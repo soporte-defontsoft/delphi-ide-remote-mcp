@@ -38,7 +38,7 @@ import mcp_cliente as mc
 from mcp_cliente import check
 
 BASE = mc.carpeta('designer-tablas')
-EXE = mc.copia_exe(BASE)
+EXE = mc.copia_exe(BASE, con_render=True)  # el preview de DSGN-206 (1.30.0) lleva sus renderizadores
 APPDATA = os.path.join(BASE, 'appdata')
 os.makedirs(APPDATA, exist_ok=True)
 CACHE = mc.cache_servidor('designer', APPDATA)
@@ -241,9 +241,36 @@ vieja = planta('tabla_%s_%s_vcl_aaaaaaaaaaaa_g%d.txt' % (version, build, gen), O
 reciente = planta('tabla_%s_%s_vcl_bbbbbbbbbbbb_g%d.txt' % (version, build, gen), FALSA, False)
 nueva = planta('tabla_%s_%s_vcl_cccccccccccc_g%d.txt' % (version, build, gen + 97), OTRA, True)
 otro = planta('tabla_99.0_99.0.1.1_vcl_dddddddddddd_g%d.txt' % gen, FALSA, True)
+# DSGN-205 (1.30.0): lo que juzga la tabla de antes lo dice. check-binding de un TButton sin campo
+# (la falsa no lo registra: componentsWithoutField) PRIMERO, dentro de la ventana; su control, con la
+# nueva ya escrita, abajo. Un RegisterFmxClasses recien escrito salia en la VM como que nadie
+# registraba la clase, sin decir de cuando era la tabla (28-nov-2026)
+UNIT205 = os.path.join(BASE, 'Sonda205.pas')
+open(UNIT205, 'w', encoding='utf-8', newline='').write(
+    'unit Sonda205;\r\n\r\ninterface\r\n\r\nuses\r\n  Vcl.Forms, Vcl.StdCtrls;\r\n\r\ntype\r\n'
+    '  TForm205 = class(TForm)\r\n  end;\r\n\r\nimplementation\r\n\r\n{$R *.dfm}\r\n\r\nend.\r\n')
+open(os.path.join(BASE, 'Sonda205.dfm'), 'w', encoding='utf-8', newline='').write(
+    'object Form205: TForm205\r\n  object Button1: TButton\r\n    Left = 8\r\n  end\r\nend\r\n')
+# DSGN-206 (1.30.0): una propiedad que el FUENTE de la clase publica (la falsa: TButton.Marca) y el
+# paquete INSTALADO no (el VCL de verdad, el que carga el lector): el lector la salta, y no es del form
+# sino de un paquete mas viejo que su fuente. EDIT-127 decia "the app dies" y la app abria el form
+# (informe de Fable, VM 28-nov-2026). Por preview, que siempre pregunta al lector; su control, abajo
+DFM206 = os.path.join(BASE, 'Sonda206.dfm')
+open(DFM206, 'w', encoding='utf-8', newline='').write(
+    'object Form206: TForm206\r\n  object Button1: TButton\r\n    Marca = 1\r\n  end\r\nend\r\n')
+OUT206 = os.path.join(BASE, 'png206')
+os.makedirs(OUT206, exist_ok=True)
 srv = mc.Stdio(EXE, env, nombre='dt2')
 call = srv.call
+r205 = call('delphi_designer', {'command': 'check-binding', 'path': os.path.join(BASE, 'Sonda205.dfm')})
+r206 = call('delphi_designer', {'command': 'preview', 'path': DFM206, 'out': OUT206 + os.sep})
 r = call('delphi_designer', {'command': 'info', 'classname': 'TButton', 'framework': 'vcl', 'filter': 'Marca'})
+check('DSGN-205 check-binding con la tabla de antes: tableNote dice de cuando es lo que juzgo',
+      mc.es(J(r205).get('tableNote', ''), 'SN_DSGN_TABLA_ANTERIOR_FMT'), r205[:600])
+check('DSGN-206 preview: lo que el fuente publica y el paquete instalado no, en su nota y no en '
+      '"fix them or remove them"',
+      mc.es(J(r206).get('ignoredPackageNote', ''), 'SN_DSGN_LECTOR_PAQUETE_ATRASADO_FMT')
+      and 'TButton' in J(r206).get('ignoredPackageNote', '') and 'ignoredNote' not in J(r206), r206[:900])
 check('mientras se genera la nueva, contesta la tabla de antes (otra huella, misma build)',
       any(p.get('name') == 'Marca' for p in J(r).get('properties', [])), r[:300])
 t0 = time.time()
@@ -260,6 +287,13 @@ check('purga: la de otra huella de hace dos horas se borra', vieja not in hay, s
 check('purga: la de otra huella de ahora se queda', reciente in hay, str(hay)[:500])
 check('purga: la de una generacion mas nueva (otro servidor) se queda', nueva in hay, str(hay)[:500])
 check('purga: la de un Delphi que no esta se borra', otro not in hay, str(hay)[:500])
+r205 = call('delphi_designer', {'command': 'check-binding', 'path': os.path.join(BASE, 'Sonda205.dfm')})
+check('DSGN-205 (control) con la nueva escrita, check-binding contesta sin tableNote',
+      not mc.fallo(r205) and J(r205).get('form') == 'Form205' and 'tableNote' not in J(r205), r205[:600])
+r206 = call('delphi_designer', {'command': 'preview', 'path': DFM206, 'out': OUT206 + os.sep})
+check('DSGN-206 (control) con la tabla de verdad, Marca es del form: DSGN-114 y sin la nota del paquete',
+      'ignoredPackageNote' not in J(r206) and mc.es(J(r206).get('ignoredNote', ''), 'SN_DESIGNER_PREVIEW_IGNORADAS'),
+      r206[:900])
 r = call('delphi_designer', {'command': 'info', 'classname': 'TButton', 'framework': 'vcl', 'filter': 'Marca'})
 # contesta, y sin Marca: el filtro vacio con su pista (DSGN-048); un info en
 # error daba {} y "sin Marca" pasaba (revisor de baterias, 18-oct-2026)

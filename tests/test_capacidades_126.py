@@ -121,7 +121,7 @@ check('H2 ...y en el preview del propio frame, su linea sin fichero (es el suyo)
       len(mala) == 1 and mala[0].get('line') == LINEA_NOEXISTE and 'file' not in mala[0], (mala, r[:300]))
 r = s.call('delphi_designer', {'command': 'lint', 'path': os.path.join(H2, 'UFV.dfm')}, t=400)
 check('H2 lint del form: lo que salto el lector, en el fichero del frame y su linea',
-      'UMarcoV.dfm line %d:' % LINEA_NOEXISTE in r, r[:600])
+      'UMarcoV.dfm' + mc.trozo_de_formato('SF_DSGN_LINEA_AVISO_EN_FMT', 1, LINEA_NOEXISTE) in r, r[:600])
 
 # H4 layout: un control de dentro de un frame en linea que el form no sobrescribe esta escrito en el fichero del
 # frame: su caja dice ese fichero y su linea alli (salia line=0 y nada mas; Hermes, dirigido de la 1.26)
@@ -184,15 +184,9 @@ escribe(os.path.join(PRUEBA, 'UP.dfm'), "object UP: TUP\n  Left = 0\n  Top = 0\n
 
 
 def de_mentira(nombre, cuerpo):
-    """Un ayudante de mentira: un programa de consola con ese cuerpo (entre begin y end.), compilado aqui."""
-    d = os.path.join(JAIL, 'stubs', nombre)
-    s.call('delphi_create', {'kind': 'project-console', 'name': nombre, 'dir': d})
-    escribe(os.path.join(d, nombre + '.dpr'), 'program %s;\n\n{$APPTYPE CONSOLE}\n\nuses\n  System.SysUtils, System.IOUtils;\n\n'
-            'begin\n%send.\n' % (nombre, cuerpo))
-    j = mc.como_json(s.call('delphi_build', {'project': os.path.join(d, nombre + '.dproj'), 'platform': 'Win64',
-                                             'config': 'Release'}, t=120)) or {}
-    check('fixture: el ayudante de mentira %s compila' % nombre, j.get('success') is True, str(j)[:300])
-    return os.path.join(d, 'Win64', 'Release', nombre + '.exe')
+    """Un ayudante de mentira: un programa de consola con ese cuerpo (entre begin y end.), compilado aqui
+    (EL de mcp_cliente desde la 1.30: test_informes_fable_130 tambien lo usa)."""
+    return mc.de_mentira(s.call, os.path.join(JAIL, 'stubs'), nombre, cuerpo)
 
 
 def dice(*lineas):
@@ -523,22 +517,7 @@ def trozo(tipo, datos):
 with open(os.path.join(os.path.dirname(ADB), 'base.png'), 'wb') as f:
     f.write(b'\x89PNG\r\n\x1a\n' + trozo(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0)) +
             trozo(b'IDAT', zlib.compress(b'\x00\xff\x00\x00')) + trozo(b'IEND', b''))
-def apunta_adb(appd, adb):
-    """El SDK de Android de un APPDATA de prueba dice que su adb es ese (FindAdb lee SDKAdbPath de los .sdk)."""
-    con = 0
-    for raiz, _, ficheros in os.walk(appd):
-        for f in ficheros:
-            if f.lower().endswith('.sdk'):
-                p = os.path.join(raiz, f)
-                t = open(p, encoding='utf-8-sig').read()
-                if '<SDKAdbPath>' in t:
-                    con += 1
-                    open(p, 'w', encoding='utf-8').write(
-                        re.sub(r'<SDKAdbPath>[^<]*</SDKAdbPath>', lambda m: '<SDKAdbPath>%s</SDKAdbPath>' % adb, t))
-    if con == 0:
-        for v in os.listdir(os.path.join(appd, 'Embarcadero', 'BDS')):
-            open(os.path.join(appd, 'Embarcadero', 'BDS', v, 'AdbFalso.sdk'), 'w', encoding='utf-8').write(
-                '<Project><PropertyGroup><SDKAdbPath>%s</SDKAdbPath></PropertyGroup></Project>\n' % adb)
+apunta_adb = mc.apunta_adb  # EL de mcp_cliente desde la 1.30
 
 
 APPD_RF, _ = mc.appdata_perfil(os.path.join(BASE, 'rf-ad'), 'mcp-e2e-rf', '127.0.0.1')

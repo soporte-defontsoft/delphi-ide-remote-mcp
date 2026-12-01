@@ -1732,6 +1732,28 @@ begin
   Result := ExtractFileDir(SinBarraFinal(APath));
 end;
 
+{ GUARD-032 con CUAL y DONDE: el primer control de la ruta (APrimero), por su
+  nombre (NombreDeCaracter) y como lo escribe el JSON (TextoEnJson, el
+  codificador de la casa: \b, \r, \u0001), lo que lleva delante y cuantos hay.
+  Decia "control character 8" y Hermes (24-nov-2026) mando doce rutas con \r
+  y \b en 23 minutos sin ver que era su escape de JSON (1.29.4). }
+function ControlEnRutaDenegado(const APath: string; APrimero: Integer): string;
+var
+  Cuantos: Integer;
+  Donde: string;
+begin
+  Cuantos := 0;
+  for var C in APath do
+    if Ord(C) < 32 then
+      Inc(Cuantos);
+  if APrimero = 1 then
+    Donde := MsgText(SF_GUARD_CONTROL_AL_INICIO)
+  else
+    Donde := MsgFmt(SF_GUARD_CONTROL_TRAS_FMT, [FinalDeTexto(Copy(APath, 1, APrimero - 1), 40)]);
+  Result := MsgFmt(SR_GUARD_CONTROL_EN_RUTA_FMT, [Cuantos, NombreDeCaracter(APath[APrimero]),
+    TextoEnJson(APath[APrimero]), Donde]);
+end;
+
 { Windows silently strips trailing dots/spaces from a file name, so a path
   like "X.pas." creates "X.pas" while any check on the literal string sees a
   different extension. Alternate Data Streams ("X.pas::$DATA") play the same
@@ -1741,13 +1763,13 @@ end;
 function PathAnomaly(const APath: string): string;
 var
   Name, Rest: string;
-  C: Char;
+  I: Integer;
 begin
   Result := '';
   // Los controles nunca nombran un fichero: NUL trunca el nombre en Win32.
-  for C in APath do
-    if Ord(C) < 32 then
-      Exit(MsgFmt(SR_GUARD_CONTROL_EN_RUTA_FMT, [Ord(C)]));
+  for I := 1 to Length(APath) do
+    if Ord(APath[I]) < 32 then
+      Exit(ControlEnRutaDenegado(APath, I));
   // A virtual unit that survived the inbound expansion is one this server does
   // not serve: it must be refused BY NAME, never resolved against the real
   // filesystem (that is what leaked the host's drive letters). Only when a
@@ -2752,7 +2774,7 @@ end;
 function NombreDeLugarProtegido(const AP: string): string;
 begin
   if ReadPathDenied(AP) = '' then
-    Result := '"' + AP + '"'
+    Result := Citados([AP]) // EL entrecomillado (Lsp.Texts; revisor del paisaje de la 1.30)
   else
     Result := MsgText(SN_LUGAR_PROTEGIDO);
 end;
@@ -3419,11 +3441,26 @@ var
   I: Integer;
   Hay: Boolean;
   Suyos: string;
-  Enviados, ConTodo, ConEse: TArray<string>;
+  Enviados, ConTodo, ConEse, Sobran: TArray<string>;
 
   function Lleva(const ALista, AParam: string): Boolean;
   begin
     Result := (' ' + LowerCase(ALista) + ' ').Contains(' ' + LowerCase(AParam) + ' ');
+  end;
+
+  { Los modos de la tabla que llevan AParam. }
+  function ModosQueLlevan(const AParam: string): TArray<string>;
+  var
+    J: Integer;
+  begin
+    Result := [];
+    J := 0;
+    while J + 1 <= High(ATabla) do
+    begin
+      if Lleva(ATabla[J + 1], AParam) then
+        Result := Result + [ATabla[J]];
+      Inc(J, 2);
+    end;
   end;
 
 begin
@@ -3448,6 +3485,7 @@ begin
   // lo enviado, en el orden de la terna; el que sobra es el primero que el
   // modo no lleva
   Enviados := [];
+  Sobran := [];
   I := 0;
   while I + 2 <= High(AEnviados) do
   begin
@@ -3455,8 +3493,13 @@ begin
        not SameText(AEnviados[I + 1].Trim, AEnviados[I + 2]) then
     begin
       Enviados := Enviados + [AEnviados[I]];
-      if (Result = '') and not Lleva(Suyos, AEnviados[I]) then
-        Result := AEnviados[I];
+      if not Lleva(Suyos, AEnviados[I]) then
+      begin
+        if Result = '' then
+          Result := AEnviados[I]
+        else
+          Sobran := Sobran + [AEnviados[I]];
+      end;
     end;
     Inc(I, 3);
   end;
@@ -3490,8 +3533,23 @@ begin
   end;
   if (Length(Enviados) > 1) and (Length(ConTodo) > 0) then
     AVaCon := MsgFmt(SF_LO_ENVIADO_VA_CON_FMT, [string.Join(', ', Enviados), string.Join(', ', ConTodo)])
-  else if Length(ConEse) > 0 then
-    AVaCon := MsgFmt(SF_PARAMETRO_VA_CON_FMT, [Result, string.Join(', ', ConEse)]);
+  else
+  begin
+    if Length(ConEse) > 0 then
+      AVaCon := MsgFmt(SF_PARAMETRO_VA_CON_FMT, [Result, string.Join(', ', ConEse)]);
+    // ...y con que modos va cada uno de los OTROS que sobran: de "items" no decia
+    // que es de insert (Hermes, dirigido de la 1.30: lo de S2 se quedo en el primero)
+    for var S in Sobran do
+    begin
+      var Modos := ModosQueLlevan(S);
+      if Length(Modos) > 0 then
+        AVaCon := AVaCon + MsgFmt(SF_PARAMETRO_VA_CON_FMT, [S, string.Join(', ', Modos)]);
+    end;
+  end;
+  // los OTROS que el modo tampoco lleva, delante de con que modos va: AVaCon lo
+  // pega cada llamador a su negativa, asi que lo dicen las 22 sin tocarlas (S2)
+  if Length(Sobran) > 0 then
+    AVaCon := MsgFmt(SF_TAMBIEN_SOBRAN_FMT, [Citados(Sobran)]) + AVaCon;
 end;
 
 function PrimerAncestroQueExiste(const ARuta: string): string;

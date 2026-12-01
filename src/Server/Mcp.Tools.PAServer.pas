@@ -420,7 +420,7 @@ begin
     if APulled <> '' then
       O.AddPair('pulled', APulled)
     else
-      O.AddPair('pulled', FormatDateTime('yyyy-mm-dd hh:nn', Now));
+      O.AddPair('pulled', FechaParaAgente(Now, FORMATO_FECHA_HORA_MINUTO));
     try
       // por la puerta de escribir, con el IDE como lugar: el sysroot de un SDK
       // registrado, y la ficha anterior copiada antes en la casa
@@ -1480,6 +1480,36 @@ begin
   end;
 end;
 
+{ jobs: los trabajos que este servidor arranco para ese proyecto y ese perfil desde
+  este workspace, del mas antiguo al mas nuevo - la lista que D32 daba solo dentro
+  de una negativa, pedida por su nombre (B-jobs de la 1.29.4). Las mismas puertas
+  que kill y output: no ensena el id de nada que no se pudiera leer ni parar. No
+  pregunta al destino: si sigue vivo lo dice output. }
+function JobsCmd(const Params: TDelphiPAServerParams): string;
+var
+  Prof, Proj, Denied: string;
+  Return: TJSONObject;
+  Lista: TJSONArray;
+begin
+  Denied := TrabajoDenegado(Params, MsgText(SR_PASERVER_JOBS_NEEDS), False, Prof, Proj);
+  if Denied <> '' then
+    Exit(Denied);
+  Return := TJSONObject.Create;
+  try
+    Return.AddPair('command', 'jobs');
+    Return.AddPair('profile', Prof);
+    Return.AddPair('project', Proj);
+    Lista := TJSONArray.Create;
+    Return.AddPair('jobs', Lista);
+    for var Id in TrabajosDe(Prof, Proj, MaxInt) do
+      Lista.Add(Id);
+    Return.AddPair('note', MsgText(SN_PASERVER_JOBS_NOTE));
+    Result := Return.ToJSON;
+  finally
+    Return.Free;
+  end;
+end;
+
 { EL juez de "este SDK lo trajo get-sdk": SU ficha en el sysroot, y en ADistro
   la distro que dice ('' si no la dice). Un sysroot sin ficha lo hizo el IDE,
   alguien a mano o un get-sdk de antes de la ficha, y no es de esta tool: ni
@@ -2165,6 +2195,7 @@ begin
       'remote-run', 'profile project exe args timeoutms out',
       'kill', 'profile project job',
       'output', 'profile project job out',
+      'jobs', 'profile project',
       'get-sdk', 'profile sdk active',
       'reseat-sdk', 'sdk',
       'remove-sdk', 'sdk'],
@@ -2210,6 +2241,8 @@ begin
     Result := KillCmd(Params)
   else if Cmd = 'output' then
     Result := OutputCmd(Params)
+  else if Cmd = 'jobs' then
+    Result := JobsCmd(Params)
   else
     Result := MsgText(SR_PASERVER_CMD);
 end;

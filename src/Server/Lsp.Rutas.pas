@@ -87,6 +87,24 @@ function RutaEnLista(const ARuta: string; const ALista: TArray<string>): Boolean
   TListaDeRutas y se elegia en ella con IndexText, el locale (C5 del cierre
   de la 1.26). }
 function IndiceDeRuta(const ARuta: string; const ALista: TArray<string>): Integer;
+{ Si dos rutas ESCRITAS (una entrada de un .dproj y la que nombra el agente)
+  son la misma: iguales (SameFileName) o, las dos con su unidad y sin macros,
+  iguales una vez que Windows las normaliza (TPath.GetFullPath: junta las
+  barras repetidas y resuelve . y .., sin mirar el disco). Un agente que
+  escribio "N:\\X" en un sitio y "N:\X" en otro no encontraba su entrada
+  (CFG-022; Hermes, test completo de la 1.30.0, 29-nov-2026). Una relativa o
+  con $(...) se compara como texto: su base es la del proyecto o del build. }
+function MismaRutaEscrita(const A, B: string): Boolean;
+{ Unas rutas recogidas en las de ARRIBA: la que esta dentro de otra de la
+  lista (RutaDentroDe) no sale y suma a la cuenta de la que la recoge, ella
+  y lo que ella ya recogia, llegue antes o despues. ACimas, en el orden en que
+  cada una quedo arriba; ACuentas, cuantas recogio cada una. Lo que anuncia
+  delphi_workspace en readableExtra: escrito alli a mano, una que llegaba
+  despues de sus hijas ponia a cero la cuenta de OTRA y perdia las de ellas
+  (VM, 28-nov-2026: Steema paso de "+3" a "+1" sin que la libreria
+  cambiara, al salir de la lista una carpeta que es raiz). }
+procedure RecogeEnLasDeArriba(const ARutas: TArray<string>; out ACimas: TArray<string>;
+  out ACuentas: TArray<Integer>);
 { La extension de ARuta es una de AExts ('.pas'...), como NTFS compara dos
   nombres (RutaEnLista). Con MatchText, el locale, 'nota.pa' + U+02E2 era un
   .pas y 'x.dpr' + U+1D3C + 'j' un proyecto del IDE: 123 caracteres asi en
@@ -656,6 +674,40 @@ begin
     (AnsiCompareFileName(Copy(R, 1, Length(C)), C) = 0);
 end;
 
+procedure RecogeEnLasDeArriba(const ARutas: TArray<string>; out ACimas: TArray<string>;
+  out ACuentas: TArray<Integer>);
+begin
+  ACimas := nil;
+  ACuentas := nil;
+  for var Ruta in ARutas do
+  begin
+    var Dentro := -1;
+    for var I := 0 to High(ACimas) do
+      if RutaDentroDe(ACimas[I], Ruta) then
+      begin
+        Dentro := I;
+        Break;
+      end;
+    if Dentro >= 0 then
+    begin
+      Inc(ACuentas[Dentro]);
+      Continue;
+    end;
+    // una que llega despues de sus hijas las recoge, con lo que ellas ya
+    // recogian, y no toca la cuenta de nadie mas
+    var Recogidas := 0;
+    for var I := High(ACimas) downto 0 do
+      if RutaDentroDe(Ruta, ACimas[I]) then
+      begin
+        Inc(Recogidas, 1 + ACuentas[I]);
+        Delete(ACimas, I, 1);
+        Delete(ACuentas, I, 1);
+      end;
+    ACimas := ACimas + [Ruta];
+    ACuentas := ACuentas + [Recogidas];
+  end;
+end;
+
 function CarpetaConocida(const AId: TGUID): string;
 var
   P: PWideChar;
@@ -744,6 +796,23 @@ begin
     if SameFileName(ARuta, ALista[I]) then
       Exit(I);
   Result := -1;
+end;
+
+function MismaRutaEscrita(const A, B: string): Boolean;
+begin
+  Result := SameFileName(A.Trim, B.Trim);
+  if Result or A.Contains('$(') or B.Contains('$(') or (ExtractFileDrive(A.Trim) = '') or
+     (ExtractFileDrive(B.Trim) = '') then
+    Exit;
+  try
+    // y la barra del final no cuenta: N:\X\ es la carpeta N:\X. Por LA forma de la
+    // casa (Lsp.NetDrives.SinBarraFinal: la raiz de una unidad conserva su barra; la
+    // de la RTL solo se llama alli - test_raiz_unidad)
+    Result := SameFileName(SinBarraFinal(TPath.GetFullPath(A.Trim)),
+      SinBarraFinal(TPath.GetFullPath(B.Trim)));
+  except
+    Result := False; // una que Windows no normaliza no es la otra
+  end;
 end;
 
 function TieneExtension(const ARuta: string; const AExts: array of string): Boolean;

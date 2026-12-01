@@ -56,6 +56,7 @@ type
     FSdk: string;
     FVerbosity: string;
     FOut: string;
+    FFiles: string;
   public
     [SchemaDescription(SP_BUILD_PROJECT)]
     [Required]
@@ -84,6 +85,9 @@ type
     [SchemaDescription(SP_BUILD_OUT)]
     [RutaDelServidor]
     property Out: string read FOut write FOut;
+    // mascaras de NOMBRE (no rutas): warnings y hints solo de esos ficheros
+    [SchemaDescription(SP_BUILD_FILES)]
+    property Files: string read FFiles write FFiles;
   end;
 
   TDelphiDiagnosticsTool = class(TMCPToolBase<TDelphiDiagnosticsParams>)
@@ -120,7 +124,8 @@ uses
   Lsp.Guard,      // ReadPathDenied: la guarda antes que nada (ruta vacia)
   Lsp.ConfigFabricator, // NotaDeRecorte, ProyectoDeLosAjustes
   Lsp.Pascal,           // SinMayusculas: EL pliegue de lo que no es una ruta
-  Lsp.Mascara;
+  Lsp.Mascara,
+  Mcp.Tools.Workspace;  // MascarasDelPatron: EL lector de las mascaras (files=)
 
 const
   DIAG_WAIT_MS = 40000; // under the 60 s most MCP clients allow per call
@@ -169,6 +174,7 @@ begin
       Errors := 0;
       WarningsC := 0;
       Hints := 0;
+      var SoloE2250 := True; // B de la 1.29.4: todos los errores, E2250
       OutArr := TJSONArray.Create;
       if Diags <> nil then
         for V in Diags do
@@ -179,7 +185,13 @@ begin
           // es que el numero llegue sin estar documentado, que es lo que
           // ocurria con el 4 (medido 2026-09-20).
           case Sev of
-            1: Inc(Errors);
+            1:
+              begin
+                Inc(Errors);
+                var Codigo := (V as TJSONObject).GetValue('code');
+                if (Codigo = nil) or not SameText(Codigo.Value, 'E2250') then
+                  SoloE2250 := False;
+              end;
             2: Inc(WarningsC);
           else
             Inc(Hints);
@@ -205,6 +217,9 @@ begin
       Return.AddPair('warnings', TJSONNumber.Create(WarningsC));
       Return.AddPair('hints', TJSONNumber.Create(Hints));
       Return.AddPair('diagnostics', OutArr);
+      // solo E2250: la raiz puede estar en una unidad usada, y aqui no sale
+      if (Errors > 0) and SoloE2250 then
+        Return.AddPair('errorsNote', MsgText(SN_DIAG_SOLO_E2250));
       // CON QUE proyecto se linteo: una unidad que no lista nadie toma el de
       // mas arriba (FindDproj), y lo que el motor dice de ella depende de
       // donde cuelga de el (H7 de la 1.19.1: Hermes no podia saberlo)
@@ -276,7 +291,17 @@ end;
 function TDelphiBuildTool.ExecuteWithParams(const Params: TDelphiBuildParams): string;
 var
   R: TJSONObject;
+  Ficheros: TArray<string>;
 begin
+  // files=, por EL lector de las mascaras (el de delphi_list y delphi_search),
+  // antes de compilar: una mascara mala no gasta un build
+  Ficheros := nil;
+  if Params.Files.Trim <> '' then
+  begin
+    Result := MascarasDelPatron(Params.Files, Ficheros, 'files');
+    if Result <> '' then
+      Exit;
+  end;
   // The engine refuses three things by POLICY (a project that would run a shell
   // during the build, a {$I}/{$R} pointing outside the jail, and an output
   // folder the session may not write or does not declare) and it does
@@ -290,7 +315,7 @@ begin
     R := RunMsBuild(Params.Project, Params.Platform, Params.Config, Params.Target,
       Params.Profile, Params.DeviceId, PLAZO_DEL_BUILD_MS, Params.Sdk,
       IfThen(Params.Verbosity.Trim = '', BUILD_VERBOSIDAD_POR_DEFECTO, SinMayusculas(Params.Verbosity.Trim)),
-      Params.Out);
+      Params.Out, Ficheros);
   except
     on E: Exception do
       // "error:" tambien, no solo "RECHAZADO": desde v1.0.4-beta el motor

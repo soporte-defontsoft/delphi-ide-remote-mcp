@@ -193,6 +193,20 @@ type
 
   Contenido = ContenidoAttribute;
 
+  { Un parametro [Required] que tambien puede llegar por un ALIAS (la tabla de
+    Lsp.PuertaDeLaLlamada.ApplyArgAliases: path por root en delphi_search y
+    delphi_list...). El servidor lo sigue exigiendo - el binder mira [Required]
+    DESPUES de aplicar el alias -, pero el esquema no lo publica como
+    obligatorio: no sabe decir "root o path", y un cliente que valida el
+    esquema cortaba llamadas que el servidor aceptaba (C2 de la 1.29.4: el
+    puente de Hermes rechazo 101 llamadas a delphi_search y delphi_list, 42 de
+    ellas con path). Lo lee TMCPSchemaGenerator.LlegaPorAlias, y
+    test_alias_1294 vigila que todo [Required] con alias lo lleve. }
+  ConAliasAttribute = class(TCustomAttribute)
+  end;
+
+  ConAlias = ConAliasAttribute;
+
 implementation
 
 constructor JsonComoTextoAttribute.Create;

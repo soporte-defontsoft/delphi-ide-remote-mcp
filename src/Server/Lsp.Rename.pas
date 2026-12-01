@@ -366,10 +366,10 @@ begin
         Inc(N);
         Inc(I);
       end;
-      Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [N, P]));
+      Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, N), P]));
     end;
     if DesignerHits > 0 then
-      Blockers.Add(MsgFmt(SR_RENAME_DESIGNER_FMT, [DesignerHits]));
+      Blockers.Add(MsgFmt(SR_RENAME_DESIGNER_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, DesignerHits)]));
     if Length(DsgIlegibles) > 0 then
     begin
       Blockers.Add(MsgFmt(SR_RENAME_ILEGIBLES_FMT, [Length(DsgIlegibles)]));
@@ -385,7 +385,7 @@ begin
     // (a una local no se llega por su nombre en una cadena: ni RTTI ni
     // FindComponent; se queda en el aviso de las menciones)
     if (StringHits > 0) and not EsLocal then
-      Blockers.Add(MsgFmt(SR_RENAME_STRINGS_FMT, [StringHits]));
+      Blockers.Add(MsgFmt(SR_RENAME_STRINGS_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, StringHits)]));
 
     // 4. collision: the new name already lives in an affected file - en su
     // CODIGO: nombrado en un comentario no choca con nada, y bloqueaba

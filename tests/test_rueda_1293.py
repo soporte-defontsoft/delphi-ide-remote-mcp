@@ -42,7 +42,9 @@ PRJDIR = os.path.join(BASE, 'proj')
 DPROJ = os.path.join(PRJDIR, NOMBRE + '.dproj')
 DEPLOY = os.path.join(SCRATCH, NOMBRE)
 CAPTURA = os.path.join(DEPLOY, 'captura.png')  # donde el servidor la pide (medido en test_escritorio_tamano_1293)
-RECUERDO = mc.cache_servidor(os.path.join('desktops', '_local', PROFILE + '.txt'))
+RECUERDO = mc.escritorio_visto(PROFILE)
+# el tope de las muescas: NODO_RUEDA_MAX del protocolo del nodo, leido del fuente (estaba a mano: 50 y 51)
+RUEDA_MAX = mc.entero_del_fuente('DesktopNode/NodeProtocolo.inc', 'NODO_RUEDA_MAX')
 if os.path.exists(RECUERDO):
     os.remove(RECUERDO)
 
@@ -109,12 +111,15 @@ try:
     open(CAPTURA, 'wb').write(png(1280, 720))
 
     malos = [('sin clicks', dict(x='10', y='20')), ('clicks=0', dict(x='10', y='20', clicks='0')),
-             ('clicks=51', dict(x='10', y='20', clicks='51')), ('clicks=-51', dict(x='10', y='20', clicks='-51')),
+             ('clicks=%d' % (RUEDA_MAX + 1), dict(x='10', y='20', clicks=str(RUEDA_MAX + 1))),
+             ('clicks=%d' % -(RUEDA_MAX + 1), dict(x='10', y='20', clicks=str(-(RUEDA_MAX + 1)))),
              ('sin x', dict(y='20', clicks='3'))]
     for nombre, extra in malos:
         r = gesto(srv, 'scroll', **extra)
-        check('R1 %s: DESK-033 con el tope (50), y el nodo no corre' % nombre,
-              mc.abre(r, 'SR_DESKTOP_SCROLL_NEED_FMT') and '50' in r and not args_del_nodo(r) and '"ran"' not in r,
+        check('R1 %s: DESK-033 con el tope (%d), y el nodo no corre' % (nombre, RUEDA_MAX),
+              mc.abre(r, 'SR_DESKTOP_SCROLL_NEED_FMT')
+              and mc.trozo_de_formato('SR_DESKTOP_SCROLL_NEED_FMT', 0, RUEDA_MAX, RUEDA_MAX) in r
+              and not args_del_nodo(r) and '"ran"' not in r,
               r[:300])
 
     r = gesto(srv, 'scroll', x='10', y='20', clicks='3')

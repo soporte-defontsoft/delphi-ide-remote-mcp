@@ -69,6 +69,7 @@ implementation
 
 uses
   System.JSON, System.StrUtils, System.NetEncoding,
+  System.SyncObjs, // el cerrojo del inicio de sesion (1.30)
   MCPServer.Registration,
   Lsp.Pascal, // SinMayusculas
   Lsp.Json, // ListaJson, ValorJson, TextoDeValor
@@ -87,6 +88,10 @@ const
   TIPO_JSON = 'application/json';
   TIPO_TEXTO = 'text/plain; charset=utf-8';
   TIPO_FORMULARIO = 'application/x-www-form-urlencoded';
+  // lo que cabe del cuerpo de un login fallido en su negativa (API-019), y cuantas
+  // rutas de la forma del JSON de uno correcto sin token (bodyShape)
+  PRESUPUESTO_LOGIN_API = 2000;
+  TOPE_FORMA_LOGIN = 40;
 
 { Los pares de una lista de objetos con name y value (query, headers, form); la
   negativa si no lo es o a una entrada le falta el name. }
@@ -118,42 +123,8 @@ begin
   end;
 end;
 
-{ Si ATexto lleva un caracter de control (el tabulador, solo si se admite). }
-function TieneControl(const ATexto: string; AAdmiteTab: Boolean): Boolean;
-begin
-  for var Ch in ATexto do
-    if ((Ch < ' ') and not (AAdmiteTab and (Ch = #9))) or (Ch = #127) then
-      Exit(True);
-  Result := False;
-end;
-
-{ La ruta de la peticion: APath (texto del agente) codificada por segmentos
-  con el juez de la RTL (TNetEncoding.URL.EncodePath, que respeta un %XX que
-  ya viene), o False si sale de la API: un esquema, un host, ? o #, una barra
-  invertida, un control, o un segmento que DECODIFICADO es . o .. o lleva una
-  barra (un %2e%2e pasaria la codificacion y el servidor lo leeria como ..).
-  Vacia = la URL base tal cual. }
-function RutaDePeticion(const APath: string; out ARuta: string): Boolean;
-var
-  Seg: string;
-begin
-  Result := False;
-  ARuta := '';
-  if APath.Trim = '' then
-    Exit(True);
-  if APath.Contains('://') or APath.StartsWith('//') or (APath.IndexOfAny(['?', '#', '\']) >= 0) or
-     TieneControl(APath, False) then
-    Exit;
-  for var S in APath.Split(['/']) do
-  begin
-    Seg := TNetEncoding.URL.URLDecode(S);
-    if (Seg = '.') or (Seg = '..') or (Seg.IndexOfAny(['/', '\']) >= 0) or TieneControl(Seg, False) then
-      Exit;
-  end;
-  ARuta := TNetEncoding.URL.EncodePath(APath);
-  Result := True;
-end;
-
+// TieneControl y RutaDePeticion viven en Lsp.Conexiones desde la 1.30: la ruta del
+// login del operador se juzga con el mismo juez que la del agente
 { Los pares como query (o cuerpo de formulario), cada nombre y valor
   codificado por la RTL (EncodeForm). }
 function QueryDe(const APares: TArray<TNombreValor>): string;
@@ -190,6 +161,9 @@ begin
   for var F in CabecerasDeLaConexion(C) do
     if SameText(F.Nombre, A.Nombre) then
       Exit;
+  // ...ni la del token de sesion (1.30): es la credencial de la conexion
+  if C.Login.Hay and SameText(C.Login.Cabecera, A.Nombre) then
+    Exit;
   Result := '';
 end;
 
@@ -293,6 +267,131 @@ begin
     Result.AddPair(Nombres[I], Valores[I]);
 end;
 
+{ La negativa de una peticion que no llego a tener respuesta (Lsp.ClienteHttp):
+  la de la peticion del agente y la del login de su sesion, UNA. }
+function NegativaDelTransporte(const C: TConexionApi; AFallo: TFalloHttp;
+  const ADetalle, APinVisto: string): string;
+var
+  Nombre: string;
+begin
+  Nombre := NombreDeConexion(C);
+  case AFallo of
+    fhCertificado:
+      Result := MsgFmt(SR_API_CERTIFICADO_FMT, [Nombre, APinVisto]);
+    fhPin:
+      Result := MsgFmt(SR_API_PIN_FMT, [Nombre, IfThen(APinVisto <> '', APinVisto, MsgText(SF_API_PIN_NO_VISTO))]);
+    fhPlazo:
+      Result := MsgFmt(SR_API_NO_RESPONDE_FMT, [Nombre, MsgFmt(SF_API_PLAZO_FMT, [C.Plazo])]);
+    fhInterno:
+      // 'Clase: mensaje' (Lsp.ClienteHttp): el criterio de toda excepcion inesperada
+      Result := MsgExcepcion(Copy(ADetalle, 1, Pos(': ', ADetalle) - 1),
+        EnmascaraApi(Copy(ADetalle, Pos(': ', ADetalle) + 2, MaxInt), C, True));
+  else
+    Result := MsgFmt(SR_API_NO_RESPONDE_FMT, [Nombre, EnmascaraApi(ADetalle.Trim.TrimRight(['.']), C, True)]);
+  end;
+end;
+
+{ El login de la API C ("login", TLoginApi): su llamada, con lo que la conexion
+  pone en cada peticion (sus cabeceras fijas, su credencial, su query) y su
+  cuerpo como JSON, y el token de su respuesta. La negativa si no llego (la de
+  una peticion) o no trae token: API-019 con su estado y sus cabeceras tapadas,
+  y su cuerpo solo si es un error - el de un exito sin token donde dice el
+  operador puede traerlo en otro sitio, y el token no se le ensena al agente. }
+function IniciaSesion(const C: TConexionApi; out AToken: string): string;
+var
+  Url, Detalle, PinVisto, Tipo, Texto: string;
+  Cabs: TArray<TNombreValor>;
+  Cuerpo: TArray<Byte>;
+  Resp: TRespuestaHttp;
+  Fallo: TFalloHttp;
+  HayTipo: Boolean;
+  R: TJSONObject;
+begin
+  Result := '';
+  AToken := '';
+  Url := C.UrlBase + C.Login.Ruta;
+  if Length(QueryDeLaConexion(C)) > 0 then
+    Url := Url + '?' + QueryDe(QueryDeLaConexion(C));
+  Cabs := CabecerasDeLaConexion(C);
+  Cuerpo := [];
+  if C.Login.Cuerpo <> '' then
+  begin
+    Cuerpo := TEncoding.UTF8.GetBytes(C.Login.Cuerpo);
+    HayTipo := False;
+    for var F in Cabs do
+      HayTipo := HayTipo or SameText(F.Nombre, CABECERA_TIPO);
+    if not HayTipo then
+      Cabs := Cabs + [NombreValor(CABECERA_TIPO, TIPO_JSON)];
+  end;
+  if not PeticionHttp(C, C.Login.Metodo, Url, Cabs, Cuerpo, Resp, Fallo, Detalle, PinVisto) then
+    Exit(NegativaDelTransporte(C, Fallo, Detalle, PinVisto));
+  Tipo := '';
+  for var H in Resp.Cabeceras do
+    if SameText(H.Nombre, CABECERA_TIPO) then
+      Tipo := H.Valor;
+  if not TextoDelCuerpo(Resp.Cuerpo, Tipo, Texto) then
+    Texto := '';
+  AToken := TokenDeLaRespuesta(C, Resp.Cabeceras, Texto);
+  if AToken <> '' then
+    Exit;
+  R := TJSONObject.Create;
+  try
+    R.AddPair('status', TJSONNumber.Create(Resp.Estado));
+    R.AddPair('headers', CabecerasEnJson(C, Resp.Cabeceras));
+    if Resp.Estado >= 400 then
+      R.AddPair('body', PrincipioDeTexto(EnmascaraApi(Texto, C, True), PRESUPUESTO_LOGIN_API))
+    else
+    begin
+      // de un exito, solo la FORMA de su JSON, sin un valor: dice donde esta el
+      // token sin ensenarlo (la API de un ERP, 1-dic-2026: el operador escribio
+      // result[0]... y el token iba en ActionResults...)
+      var Forma := ValorJson(Texto);
+      if Forma <> nil then
+      try
+        R.AddPair('bodyShape', ArrayDeTextos(FormaDeJson(Forma, TOPE_FORMA_LOGIN)));
+      finally
+        Forma.Free;
+      end;
+    end;
+    Result := MsgFmt(SR_API_SESION_FMT, [NombreDeConexion(C), Resp.Estado]);
+    AnadeLinea(Result, R.ToJSON);
+  finally
+    R.Free;
+  end;
+end;
+
+var
+  // un inicio de sesion a la vez: dos peticiones sin token no hacen dos logins
+  GInicioDeSesion: TCriticalSection;
+
+{ El token de sesion de la API C, en C.Sesion: el guardado o, sin el, el de un
+  login nuevo (IniciaSesion), que queda guardado; '' o la negativa del login. }
+function SesionDe(var C: TConexionApi): string;
+var
+  Token: string;
+begin
+  Result := '';
+  Token := TokenDeSesion(C);
+  if Token = '' then
+  begin
+    GInicioDeSesion.Enter;
+    try
+      // otro hilo pudo iniciarla mientras este esperaba
+      Token := TokenDeSesion(C);
+      if Token = '' then
+      begin
+        Result := IniciaSesion(C, Token);
+        if Result <> '' then
+          Exit;
+        GuardaTokenDeSesion(C, Token);
+      end;
+    finally
+      GInicioDeSesion.Leave;
+    end;
+  end;
+  C.Sesion := Token;
+end;
+
 function Connections: string;
 var
   Neg: string;
@@ -336,9 +435,25 @@ var
   Cuerpo: TArray<Byte>;
   Resp: TRespuestaHttp;
   Fallo: TFalloHttp;
-  EsTexto, HayTipo, Recortado: Boolean;
+  EsTexto, HayTipo, Recortado, Renovada: Boolean;
   R: TJSONObject;
   V: TJSONValue;
+
+  { La peticion, con lo que pone la conexion y, si la API tiene login, su token de
+    sesion en su cabecera (en lugar de la credencial que vaya en esa misma). }
+  function Envia: Boolean;
+  var
+    Todas: TArray<TNombreValor>;
+  begin
+    Todas := [];
+    for var F in CabecerasDeLaConexion(C) do
+      if (C.Sesion = '') or not SameText(F.Nombre, C.Login.Cabecera) then
+        Todas := Todas + [F];
+    if C.Sesion <> '' then
+      Todas := Todas + [CabeceraDeSesion(C, C.Sesion)];
+    Result := PeticionHttp(C, Metodo, Url, Todas + Cabs, Cuerpo, Resp, Fallo, Detalle, PinVisto);
+  end;
+
 begin
   if P.Api.Trim = '' then
     Exit(MsgFmt(SR_API_FALTA_FMT, ['request', 'api']));
@@ -407,22 +522,30 @@ begin
   Url := C.UrlBase + Ruta;
   if Length(Query) + Length(QueryDeLaConexion(C)) > 0 then
     Url := Url + '?' + QueryDe(Query + QueryDeLaConexion(C));
-  if not PeticionHttp(C, Metodo, Url, CabecerasDeLaConexion(C) + Cabs, Cuerpo, Resp, Fallo, Detalle,
-    PinVisto) then
-    case Fallo of
-      fhCertificado:
-        Exit(MsgFmt(SR_API_CERTIFICADO_FMT, [Nombre, PinVisto]));
-      fhPin:
-        Exit(MsgFmt(SR_API_PIN_FMT, [Nombre, IfThen(PinVisto <> '', PinVisto, MsgText(SF_API_PIN_NO_VISTO))]));
-      fhPlazo:
-        Exit(MsgFmt(SR_API_NO_RESPONDE_FMT, [Nombre, MsgFmt(SF_API_PLAZO_FMT, [C.Plazo])]));
-      fhInterno:
-        // 'Clase: mensaje' (Lsp.ClienteHttp): el criterio de toda excepcion inesperada
-        Exit(MsgExcepcion(Copy(Detalle, 1, Pos(': ', Detalle) - 1),
-          EnmascaraApi(Copy(Detalle, Pos(': ', Detalle) + 2, MaxInt), C, True)));
-    else
-      Exit(MsgFmt(SR_API_NO_RESPONDE_FMT, [Nombre, EnmascaraApi(Detalle.Trim.TrimRight(['.']), C, True)]));
-    end;
+  // la sesion de una API con login (1.30): la guardada o un login, antes de enviar
+  if C.Login.Hay then
+  begin
+    Result := SesionDe(C);
+    if Result <> '' then
+      Exit;
+  end;
+  Renovada := False;
+  if not Envia then
+    Exit(NegativaDelTransporte(C, Fallo, Detalle, PinVisto));
+  // la API dice, como declara el operador ("expired"), que la sesion caduco: otro
+  // login y la misma peticion, UNA vez. La olvida solo si sigue siendo la suya:
+  // otro hilo pudo renovarla ya
+  if SesionCaducada(C, Resp.Estado, Resp.Cabeceras) then
+  begin
+    OlvidaTokenDeSesion(C, C.Sesion);
+    C.Sesion := '';
+    Result := SesionDe(C);
+    if Result <> '' then
+      Exit;
+    Renovada := True;
+    if not Envia then
+      Exit(NegativaDelTransporte(C, Fallo, Detalle, PinVisto));
+  end;
   Tipo := '';
   for var H in Resp.Cabeceras do
     if SameText(H.Nombre, CABECERA_TIPO) then
@@ -482,6 +605,8 @@ begin
     end;
     if P.Out.Trim <> '' then
       R.AddPair('out', P.Out.Trim);
+    if Renovada then
+      R.AddPair('sessionNote', MsgText(SN_API_SESION_RENOVADA));
     Result := R.ToJSON;
   finally
     R.Free;
@@ -522,7 +647,11 @@ begin
 end;
 
 initialization
+  GInicioDeSesion := TCriticalSection.Create;
   TMCPRegistry.RegisterTool('delphi_api',
     function: IMCPTool begin Result := TDelphiApiTool.Create; end);
+
+finalization
+  FreeAndNil(GInicioDeSesion);
 
 end.

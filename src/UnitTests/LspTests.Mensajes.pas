@@ -23,6 +23,10 @@ type
     [Test] procedure ElHelperNoRevienta;
     [Test] procedure LosLectoresDelResultado;
     [Test] procedure ElEnvoltorioRespetaLaCausa;
+    // "1 hint", no "1 hints" (BUILD-081, EDIT-140; Lsp.Texts.MsgCuenta)
+    [Test] procedure LaCuentaEnSingularYEnPlural;
+    // separadores fijos aunque la region diga otros (Lsp.Texts.FechaParaAgente)
+    [Test] procedure LaFechaConSeparadoresFijos;
   end;
 
   [TestFixture]
@@ -317,6 +321,41 @@ begin
   // ...y con una nota citada antes y la de verdad al final, se va solo la del final
   Assert.AreEqual(Cita, SinNota(ConNota(Cita, 'mailbox', Nota, ''), 'mailbox', Inicio, Final),
     'la del final, no la citada');
+end;
+
+procedure TEtiquetasTests.LaCuentaEnSingularYEnPlural;
+begin
+  Assert.AreEqual('1 hint', MsgCuenta(SF_CUENTA_HINTS, 1));
+  Assert.AreEqual('0 hints', MsgCuenta(SF_CUENTA_HINTS, 0));
+  Assert.AreEqual('3 warnings', MsgCuenta(SF_CUENTA_WARNINGS, 3));
+  Assert.AreEqual('1 line', MsgCuenta(SF_CUENTA_LINEAS, 1));
+  Assert.AreEqual('once', MsgCuenta(SF_CUENTA_VECES, 1));
+  Assert.AreEqual('2 times', MsgCuenta(SF_CUENTA_VECES, 2));
+  // sin "|", la misma forma para todos
+  Assert.AreEqual('5 x', MsgCuenta('%d x', 5));
+end;
+
+procedure TEtiquetasTests.LaFechaConSeparadoresFijos;
+var
+  AntesHora, AntesFecha: Char;
+  F: TDateTime;
+begin
+  F := EncodeDate(2026, 11, 30) + EncodeTime(23, 5, 9, 0);
+  AntesHora := FormatSettings.TimeSeparator;
+  AntesFecha := FormatSettings.DateSeparator;
+  // la region de un Windows finlandes: la hora con puntos
+  FormatSettings.TimeSeparator := '.';
+  FormatSettings.DateSeparator := '.';
+  try
+    // control: lo que salia
+    Assert.AreEqual('2026-11-30 23.05.09', FormatDateTime('yyyy-mm-dd hh:nn:ss', F));
+    Assert.AreEqual('2026-11-30 23:05:09', FechaParaAgente(F));
+    Assert.AreEqual('2026-11-30 23:05', FechaParaAgente(F, FORMATO_FECHA_HORA_MINUTO));
+    Assert.AreEqual('23:05:09', FechaParaAgente(F, FORMATO_HORA));
+  finally
+    FormatSettings.TimeSeparator := AntesHora;
+    FormatSettings.DateSeparator := AntesFecha;
+  end;
 end;
 
 initialization

@@ -9,7 +9,12 @@
   escrito tres veces - el escritor del nodo y dos lectores, uno que miraba la
   firma entera y otro solo sus tres letras - (David, 11-oct-2026: "leer un
   png no lo vamos a desperdigar"). Vigilado por test_paisaje ("la cabecera de
-  un PNG"). }
+  un PNG").
+
+  Y sus TROZOS (1.29.4): EL compositor de un trozo (TrozoPng, con el CRC32 de
+  zlib; el nodo tenia su propia tabla) y su inversa (TrozosPng), y el reparto
+  de los datos de la imagen en IDAT que el lector de la VCL lee bien
+  (IdatsDe, IdatPartidos). }
 
 interface
 
@@ -23,6 +28,29 @@ const
     (la nota de tamano de delphi_desktop leia el PNG entero; revisor del paisaje
     de la 1.29.3) }
   BYTES_DE_CABECERA_PNG = 24;
+  { los tipos del trozo de los datos de la imagen y del ultimo }
+  TROZO_IDAT = 'IDAT';
+  TROZO_IEND = 'IEND';
+  { El IDAT mas largo que el lector de PNG de la VCL (Vcl.Imaging.pngimage) lee
+    siempre bien. Lee los datos en pedazos de ZLIBAllocate = High(Word) bytes y
+    deja de leer en cuanto tiene todas las filas; si eso pasa a MITAD de un IDAT
+    (uno mas largo, con la cola de zlib - su suma adler32 - en otro pedazo),
+    toma como CRC los 4 bytes que siguen y rechaza con "crc error" un PNG bueno.
+    Medido el 24-nov-2026 con una captura de gnome-screenshot: un IDAT de
+    393.215 = 6 x 65.535 + 5, y el mismo partido en IDAT de 65.535 o menos se
+    lee. ZLIBAllocate es una constante de la implementation de esa unidad: no
+    hay juez que preguntar. }
+  IDAT_MAXIMO_LEGIBLE = High(Word);
+
+type
+  { Un trozo de un PNG leido por TrozosPng: su tipo (4 letras), donde empiezan
+    sus datos y cuantos son, y si su CRC cuadra }
+  TTrozoPng = record
+    Tipo: AnsiString;
+    Desde: Integer;
+    Largo: Integer;
+    CrcBien: Boolean;
+  end;
 
 { Los 13 bytes de datos del trozo IHDR de una imagen de AAncho x AAlto,
   color verdadero RGB de 8 bits por canal, sin entrelazar: lo que escribe el
@@ -35,7 +63,33 @@ function DatosIhdr(AAncho, AAlto: Integer): TArray<Byte>;
   FIRMA_PNG + un trozo TROZO_IHDR con DatosIhdr. }
 function TamanoPngBytes(const ABytes: TArray<Byte>; out W, H: Integer): Boolean;
 
+{ Un trozo de PNG entero: la longitud de los datos (big-endian), el tipo, los
+  datos y el CRC32 de zlib sobre el tipo y los datos. EL compositor de un
+  trozo: lo usan el escritor del nodo y el reparto de un IDAT. }
+function TrozoPng(const ATipo: AnsiString; const ADatos: TArray<Byte>): TArray<Byte>;
+
+{ Los trozos de un PNG, en orden y hasta el IEND: la inversa de TrozoPng. False
+  si no empieza por FIRMA_PNG o un trozo esta cortado (en ATrozos, los leidos
+  hasta ahi). }
+function TrozosPng(const ABytes: TArray<Byte>; out ATrozos: TArray<TTrozoPng>): Boolean;
+
+{ Los trozos IDAT de unos datos comprimidos, en pedazos de AMaximo bytes o
+  menos: lo que escribe el nodo y en lo que se reparte un IDAT demasiado largo. }
+function IdatsDe(const AComprimido: TArray<Byte>;
+  AMaximo: Integer = IDAT_MAXIMO_LEGIBLE): TArray<Byte>;
+
+{ El mismo PNG con cada IDAT de mas de AMaximo bytes repartido con IdatsDe: los
+  mismos datos comprimidos, la misma imagen. Sin ninguno tan largo, ABytes tal
+  cual. Lo que no es un PNG entero, o un IDAT largo con su CRC mal, tambien sale
+  tal cual: lo juzga quien lo lea, y un PNG danado de verdad se sigue
+  rechazando. }
+function IdatPartidos(const ABytes: TArray<Byte>;
+  AMaximo: Integer = IDAT_MAXIMO_LEGIBLE): TArray<Byte>;
+
 implementation
+
+uses
+  System.ZLib; // crc32: el juez del CRC de un trozo
 
 function DatosIhdr(AAncho, AAlto: Integer): TArray<Byte>;
 begin
@@ -80,6 +134,122 @@ begin
     Exit;
   end;
   Result := True;
+end;
+
+function LeeBE(const B: TArray<Byte>; P: Integer): Int64;
+begin
+  Result := (Int64(B[P]) shl 24) or (Int64(B[P + 1]) shl 16) or (Int64(B[P + 2]) shl 8) or B[P + 3];
+end;
+
+procedure PonBE(var B: TArray<Byte>; P: Integer; V: Cardinal);
+begin
+  B[P] := Byte(V shr 24);
+  B[P + 1] := Byte(V shr 16);
+  B[P + 2] := Byte(V shr 8);
+  B[P + 3] := Byte(V);
+end;
+
+function CrcDe(const B: TArray<Byte>; ADesde, ALargo: Integer): Cardinal;
+begin
+  Result := crc32(0, nil, 0);
+  if ALargo > 0 then
+    Result := crc32(Result, @B[ADesde], ALargo);
+end;
+
+function TrozoPng(const ATipo: AnsiString; const ADatos: TArray<Byte>): TArray<Byte>;
+var
+  N, I: Integer;
+begin
+  N := Length(ADatos);
+  SetLength(Result, 12 + N);
+  PonBE(Result, 0, N);
+  for I := 0 to 3 do
+    Result[4 + I] := Byte(ATipo[I + 1]);
+  if N > 0 then
+    Move(ADatos[0], Result[8], N);
+  PonBE(Result, 8 + N, CrcDe(Result, 4, 4 + N));
+end;
+
+function TrozosPng(const ABytes: TArray<Byte>; out ATrozos: TArray<TTrozoPng>): Boolean;
+var
+  P: Integer;
+  Largo: Int64;
+  T: TTrozoPng;
+begin
+  ATrozos := nil;
+  Result := False;
+  if Length(ABytes) < Length(FIRMA_PNG) then
+    Exit;
+  for P := 0 to High(FIRMA_PNG) do
+    if ABytes[P] <> FIRMA_PNG[P] then
+      Exit;
+  P := Length(FIRMA_PNG);
+  while P + 12 <= Length(ABytes) do
+  begin
+    Largo := LeeBE(ABytes, P);
+    if P + 12 + Largo > Length(ABytes) then
+      Exit;
+    T.Tipo := AnsiChar(ABytes[P + 4]) + AnsiChar(ABytes[P + 5]) + AnsiChar(ABytes[P + 6]) +
+      AnsiChar(ABytes[P + 7]);
+    T.Desde := P + 8;
+    T.Largo := Integer(Largo);
+    T.CrcBien := CrcDe(ABytes, P + 4, 4 + T.Largo) = LeeBE(ABytes, P + 8 + T.Largo);
+    ATrozos := ATrozos + [T];
+    Inc(P, 12 + T.Largo);
+    if T.Tipo = TROZO_IEND then
+      Break;
+  end;
+  Result := True;
+end;
+
+function IdatsDe(const AComprimido: TArray<Byte>; AMaximo: Integer): TArray<Byte>;
+var
+  P, N: Integer;
+begin
+  Result := nil;
+  P := 0;
+  repeat
+    N := Length(AComprimido) - P;
+    if N > AMaximo then
+      N := AMaximo;
+    Result := Result + TrozoPng(TROZO_IDAT, Copy(AComprimido, P, N));
+    Inc(P, N);
+  until P >= Length(AComprimido);
+end;
+
+function IdatPartidos(const ABytes: TArray<Byte>; AMaximo: Integer): TArray<Byte>;
+var
+  Trozos: TArray<TTrozoPng>;
+  HayLargo: Boolean;
+  Fin: Integer;
+begin
+  Result := ABytes;
+  if not TrozosPng(ABytes, Trozos) then
+    Exit;
+  HayLargo := False;
+  for var T in Trozos do
+    if (T.Tipo = TROZO_IDAT) and (T.Largo > AMaximo) then
+    begin
+      // un CRC que no cuadra es un PNG danado de verdad: lo rechaza el lector
+      if not T.CrcBien then
+        Exit;
+      HayLargo := True;
+    end;
+  if not HayLargo then
+    Exit;
+  Result := Copy(ABytes, 0, Length(FIRMA_PNG));
+  Fin := Length(FIRMA_PNG);
+  for var T in Trozos do
+  begin
+    if (T.Tipo = TROZO_IDAT) and (T.Largo > AMaximo) then
+      Result := Result + IdatsDe(Copy(ABytes, T.Desde, T.Largo), AMaximo)
+    else
+      Result := Result + Copy(ABytes, T.Desde - 8, T.Largo + 12);
+    Fin := T.Desde + T.Largo + 4;
+  end;
+  // lo que venga detras del ultimo trozo, tal cual
+  if Fin < Length(ABytes) then
+    Result := Result + Copy(ABytes, Fin, Length(ABytes) - Fin);
 end;
 
 end.

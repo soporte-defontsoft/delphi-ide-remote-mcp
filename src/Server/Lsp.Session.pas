@@ -99,6 +99,21 @@ type
     Since: UInt64;
   end;
 
+  { Que motor sirve a un fichero: el del agente; el linter, con los ajustes de
+    su proyecto o, si la unidad cuelga DEBAJO de la carpeta del proyecto, con
+    los de su subcarpeta (V61 de la 1.25: con los del proyecto el motor solo
+    publica sus errores); o el linter con los ajustes REALES de una unidad de
+    debajo, uno por subcarpeta, del que salen sus ERRORES (E2250, caso A de la
+    1.30: el sintetico no tiene el mapa in '...' del .dpr y una copia vieja
+    junto al proyecto le ganaba a la unidad que compila el build). }
+  TMotorDe = (mdAgente, mdLinter, mdLinterReal);
+
+  { Un lint pedido a un motor, a la espera de su publishDiagnostics. }
+  TLintEnCurso = record
+    Client: TLspClient;
+    Uri, DocKey: string;
+  end;
+
   TLspSession = class
   private
     class var FInstance: TLspSession;
@@ -146,10 +161,13 @@ type
       out APartes: TArray<string>; out AHuella: string): string;
     function CreateClient(const ARootDir, ASettingsFile: string;
       AServerType: TLspServerType): TLspClient;
-    function ClientKey(const AFullPath: string; ALinter: Boolean;
-      out ASettingsUsed, ARootDir: string): string;
-    function GetClient(const AFullPath: string; ALinter: Boolean;
-      out ASettingsUsed, AClientKey, ARootDir: string): TLspClient;
+    function ClientKey(const AFullPath: string; AMotor: TMotorDe;
+      out ASettingsUsed, ARootDir, ADebajo: string): string;
+    function GetClient(const AFullPath: string; AMotor: TMotorDe;
+      out ASettingsUsed, AClientKey, ARootDir, ADebajo: string): TLspClient;
+    function LanzaLint(const AFullPath: string; AMotor: TMotorDe;
+      out ASettingsUsed, ADebajo: string): TLintEnCurso;
+    function EsperaLint(const ALint: TLintEnCurso; ATimeoutMs: Integer): TJSONObject;
     function Leaving(const AHeldReal: string): Boolean;
     function TakeRetired(AAll: Boolean): TArray<TLspClient>;
     function TakeOut(const AKey: string): TLspClient;
@@ -1365,28 +1383,36 @@ begin
 end;
 
 { The key of the client that serves a file: agent or linter, the RAD Studio
-  version and the settings file (or the root when there is none). }
-function TLspSession.ClientKey(const AFullPath: string; ALinter: Boolean;
-  out ASettingsUsed, ARootDir: string): string;
+  version and the settings file (or the root when there is none). ADebajo, la
+  subcarpeta de una unidad de DEBAJO de la carpeta del proyecto ('' si no lo
+  es, y siempre '' para el motor del agente). }
+function TLspSession.ClientKey(const AFullPath: string; AMotor: TMotorDe;
+  out ASettingsUsed, ARootDir, ADebajo: string): string;
 const
   Prefix: array [Boolean] of string = ('agent|', 'linter|');
 begin
+  ADebajo := '';
   ASettingsUsed := ResolveSettings(AFullPath, ARootDir);
+  if (AMotor <> mdAgente) and (ASettingsUsed <> '') then
+    ADebajo := CarpetaDebajoDelProyecto(ASettingsUsed, AFullPath);
   // el lint de una unidad de DEBAJO de la carpeta del proyecto, por sus ajustes
   // y su motor: con los del proyecto solo publica los errores (V61 de la 1.25)
-  if ALinter and (ASettingsUsed <> '') then
-  begin
-    var Debajo := CarpetaDebajoDelProyecto(ASettingsUsed, AFullPath);
-    if Debajo <> '' then
-      ASettingsUsed := FabricateSettings(FindDproj(AFullPath), DiscoverRadStudio, Debajo);
-  end;
+  if (AMotor = mdLinter) and (ADebajo <> '') then
+    ASettingsUsed := FabricateSettings(FindDproj(AFullPath), DiscoverRadStudio, ADebajo);
   // La VERSION entra en la clave: cada RAD Studio necesita SU DelphiLSP.
   // Hoy hay una por servidor, pero la clave no tiene que saberlo.
   var Ver := DiscoverRadStudio.Version;
   if ASettingsUsed <> '' then
-    Result := Prefix[ALinter] + Ver + '|' + ClaveDeRuta(ASettingsUsed)
+    Result := Prefix[AMotor <> mdAgente] + Ver + '|' + ClaveDeRuta(ASettingsUsed)
   else
-    Result := Prefix[ALinter] + Ver + '|(nosettings)' + ClaveDeRuta(ARootDir);
+    Result := Prefix[AMotor <> mdAgente] + Ver + '|(nosettings)' + ClaveDeRuta(ARootDir);
+  // el de los errores de una unidad de debajo, con los ajustes REALES: uno por
+  // subcarpeta, como su sintetico, y no el del proyecto. Compartido, la unidad de
+  // la subcarpeta y una de la raiz se quitaban una a otra el unico aviso que el
+  // motor da de una unidad usada rota (F4 de la medida del caso A, 30-nov-2026:
+  // por eso se retiro este arreglo el 26-nov)
+  if (AMotor = mdLinterReal) and (ADebajo <> '') then
+    Result := Result + '|' + ClaveDeRuta(ADebajo);
 end;
 
 function TLspSession.OpenDocuments(const AFilePath: string): Integer;
@@ -1395,7 +1421,8 @@ var
   C: TLspClient;
 begin
   Result := -1;
-  var Key := ClientKey(TPath.GetFullPath(AFilePath), False, Settings, RootDir);
+  var Debajo: string;
+  var Key := ClientKey(TPath.GetFullPath(AFilePath), mdAgente, Settings, RootDir, Debajo);
   FTables.Enter;
   try
     if not FClients.TryGetValue(Key, C) then
@@ -1439,10 +1466,10 @@ begin
   end;
 end;
 
-function TLspSession.GetClient(const AFullPath: string; ALinter: Boolean;
-  out ASettingsUsed, AClientKey, ARootDir: string): TLspClient;
+function TLspSession.GetClient(const AFullPath: string; AMotor: TMotorDe;
+  out ASettingsUsed, AClientKey, ARootDir, ADebajo: string): TLspClient;
 begin
-  AClientKey := ClientKey(AFullPath, ALinter, ASettingsUsed, ARootDir);
+  AClientKey := ClientKey(AFullPath, AMotor, ASettingsUsed, ARootDir, ADebajo);
 
   // Fast path under the lock; the SLOW path (spawn DelphiLSP + initialize +
   // settings load, seconds) runs UNLOCKED, so warming one project no longer
@@ -1577,7 +1604,7 @@ begin
   var Victima: TLspClient := nil;
   var VictimaKey := '';
   try
-    if ALinter then
+    if AMotor <> mdAgente then
       Fresh := CreateClient(ARootDir, ASettingsUsed, lstLinter)
     else
       Fresh := CreateClient(ARootDir, ASettingsUsed, lstAgent);
@@ -1663,10 +1690,10 @@ end;
 function TLspSession.AcquireFor(const AFilePath: string;
   out ASettingsUsed: string): TLspClient;
 var
-  FullPath, Key, RootDir: string;
+  FullPath, Key, RootDir, Debajo: string;
 begin
   FullPath := RutaParaAbrir(AFilePath, False);
-  Result := GetClient(FullPath, False, ASettingsUsed, Key, RootDir);
+  Result := GetClient(FullPath, mdAgente, ASettingsUsed, Key, RootDir, Debajo);
   AbreDocumento(Result, FullPath, ASettingsUsed);
 end;
 
@@ -1749,8 +1776,11 @@ begin
   AbreDocumento(AClient, RutaParaAbrir(AFilePath, True), '');
 end;
 
-function TLspSession.LintFile(const AFilePath: string; ATimeoutMs: Integer;
-  out ASettingsUsed: string): TJSONObject;
+{ Pide el lint de AFullPath (su contenido en disco) al motor AMotor y vuelve sin
+  esperar: lo que se espera es EsperaLint. Partido en dos para que los dos lints
+  de una unidad de debajo corran a la vez (LintFile). }
+function TLspSession.LanzaLint(const AFullPath: string; AMotor: TMotorDe;
+  out ASettingsUsed, ADebajo: string): TLintEnCurso;
 var
   FullPath, Key, DocKey, RootDir, Uri, Text: string;
   Client: TLspClient;
@@ -1758,31 +1788,8 @@ var
   Prev: string;
   SameText_: Boolean;
 begin
-  FullPath := TPath.GetFullPath(AFilePath);
-  var Denied := ReadPathDenied(FullPath); // linting never writes the file
-  if Denied <> '' then
-    raise ELspSession.Create(Denied);
-  if not FileExists(FullPath) then
-    raise ELspSession.Create(MsgFmt(SR_LSP_NO_FILE_FMT, [AFilePath]));
-  // un .inc no es una unidad: el motor lo compila dentro de la que lo
-  // incluye, y de el solo no publica nunca (medido el 24-oct-2026: tres
-  // lineas junto a su .dproj, "in-progress" seis minutos)
-  if SameText(TPath.GetExtension(FullPath), '.inc') then
-    raise ELspSession.Create(MsgFmt(SR_LSP_LINT_INCLUDE_FMT, [AFilePath]));
-  // Sin ajustes de proyecto el motor no publica NUNCA (medido 2026-10-06,
-  // ver SR_LSP_LINT_SIN_AJUSTES_FMT): se dice aqui, antes de arrancar un
-  // motor para nada, y no tras 40 s de "in-progress" en bucle. La misma
-  // resolucion que hace GetClient (FindDproj, sin hacer los ajustes: los
-  // hace GetClient, una vez por peticion).
-  if FindDproj(FullPath) = '' then
-    raise ELspSession.Create(MsgFmt(SR_LSP_LINT_SIN_AJUSTES_FMT, [AFilePath]));
-  // Bajo una ruta con un caracter mas alla de U+FFFF el motor publica una
-  // lista VACIA (medido el 14-oct con el motor solo): un "0 errors" falso. Se
-  // dice tambien antes de arrancarlo (M3 de los revisores de cierre).
-  if TLspClient.MotorPierdeLaRuta(FullPath) then
-    raise ELspSession.Create(MsgFmt(SR_LSP_LINT_MOTOR_PIERDE_FMT, [AFilePath]));
-
-  Client := GetClient(FullPath, True, ASettingsUsed, Key, RootDir);
+  FullPath := AFullPath;
+  Client := GetClient(FullPath, AMotor, ASettingsUsed, Key, RootDir, ADebajo);
   Uri := TLspClient.PathToUri(FullPath);
   // the stamp BEFORE the text: a write between the two is seen next time
   var Stamp := DiskStamp(FullPath);
@@ -1834,19 +1841,129 @@ begin
   finally
     Mine.FDocLock.Leave;
   end;
+  Result.Client := Client;
+  Result.Uri := Uri;
+  Result.DocKey := DocKey;
+end;
+
+{ Espera el publishDiagnostics de un lint lanzado (nil al plazo: sigue en el
+  motor, y la proxima llamada con el mismo texto lo recoge). }
+function TLspSession.EsperaLint(const ALint: TLintEnCurso; ATimeoutMs: Integer): TJSONObject;
+begin
   // Wait outside the lock: lints can take a while on big units.
-  Result := Client.EsperaDiagnosticos(ATimeoutMs, Uri);
+  Result := ALint.Client.EsperaDiagnosticos(ATimeoutMs, ALint.Uri);
   // Delivered: the next call on the same text is a NEW lint, not a retry
   // (measured: without this, an identical second call waited forever for a
   // notification already consumed).
   if Result <> nil then
   begin
+    var Mine := ALint.Client as TSessionClient;
     Mine.FDocLock.Enter;
     try
-      Mine.FLintText.Remove(DocKey);
+      Mine.FLintText.Remove(ALint.DocKey);
     finally
       Mine.FDocLock.Leave;
     end;
+  end;
+end;
+
+{ Los ERRORES de una unidad de DEBAJO de la carpeta del proyecto, del lint con
+  los ajustes REALES - el unico juez medido que aplica el mapa in '...' del
+  .dpr -, delante; los avisos y las pistas, del sintetico, que es el que los
+  publica (V61). ASintetico se queda con el resultado. }
+procedure ErroresDeLosReales(ASintetico, AReal: TJSONObject);
+
+  function EsError(AValor: TJSONValue): Boolean;
+  var
+    Sev: Integer;
+  begin
+    Result := (AValor is TJSONObject) and
+      TJSONObject(AValor).TryGetValue<Integer>('severity', Sev) and (Sev = 1);
+  end;
+
+var
+  Mezcla: TJSONArray;
+  V: TJSONValue;
+begin
+  Mezcla := TJSONArray.Create;
+  try
+    if AReal.GetValue('diagnostics') is TJSONArray then
+      for V in TJSONArray(AReal.GetValue('diagnostics')) do
+        if EsError(V) then
+          Mezcla.AddElement(V.Clone as TJSONValue);
+    if ASintetico.GetValue('diagnostics') is TJSONArray then
+      for V in TJSONArray(ASintetico.GetValue('diagnostics')) do
+        if not EsError(V) then
+          Mezcla.AddElement(V.Clone as TJSONValue);
+  except
+    Mezcla.Free;
+    raise;
+  end;
+  ASintetico.RemovePair('diagnostics').Free;
+  ASintetico.AddPair('diagnostics', Mezcla);
+end;
+
+function TLspSession.LintFile(const AFilePath: string; ATimeoutMs: Integer;
+  out ASettingsUsed: string): TJSONObject;
+var
+  FullPath: string;
+begin
+  FullPath := TPath.GetFullPath(AFilePath);
+  var Denied := ReadPathDenied(FullPath); // linting never writes the file
+  if Denied <> '' then
+    raise ELspSession.Create(Denied);
+  if not FileExists(FullPath) then
+    raise ELspSession.Create(MsgFmt(SR_LSP_NO_FILE_FMT, [AFilePath]));
+  // un .inc no es una unidad: el motor lo compila dentro de la que lo
+  // incluye, y de el solo no publica nunca (medido el 24-oct-2026: tres
+  // lineas junto a su .dproj, "in-progress" seis minutos)
+  if SameText(TPath.GetExtension(FullPath), '.inc') then
+    raise ELspSession.Create(MsgFmt(SR_LSP_LINT_INCLUDE_FMT, [AFilePath]));
+  // Sin ajustes de proyecto el motor no publica NUNCA (medido 2026-10-06,
+  // ver SR_LSP_LINT_SIN_AJUSTES_FMT): se dice aqui, antes de arrancar un
+  // motor para nada, y no tras 40 s de "in-progress" en bucle. La misma
+  // resolucion que hace GetClient (FindDproj, sin hacer los ajustes: los
+  // hace GetClient, una vez por peticion).
+  if FindDproj(FullPath) = '' then
+    raise ELspSession.Create(MsgFmt(SR_LSP_LINT_SIN_AJUSTES_FMT, [AFilePath]));
+  // Bajo una ruta con un caracter mas alla de U+FFFF el motor publica una
+  // lista VACIA (medido el 14-oct con el motor solo): un "0 errors" falso. Se
+  // dice tambien antes de arrancarlo (M3 de los revisores de cierre).
+  if TLspClient.MotorPierdeLaRuta(FullPath) then
+    raise ELspSession.Create(MsgFmt(SR_LSP_LINT_MOTOR_PIERDE_FMT, [AFilePath]));
+
+  var Debajo: string;
+  var Lint := LanzaLint(FullPath, mdLinter, ASettingsUsed, Debajo);
+  if Debajo = '' then
+    Exit(EsperaLint(Lint, ATimeoutMs));
+  { E2250, caso A de la 1.30: de una unidad de DEBAJO de la carpeta del
+    proyecto, el sintetico (V61) es el unico que publica sus avisos y sus
+    pistas, pero no tiene el mapa in '...' del .dpr - su "project" no existe -
+    y una copia vieja de una unidad usada junto al proyecto le ganaba a la que
+    compila el build: errores que no existen (medido con el motor solo el
+    30-nov-2026). Los errores, del motor con los ajustes REALES, que publica
+    los de esa unidad y aplica el mapa; los dos lints a la vez, y un plazo. }
+  var Reales, MismaDebajo: string;
+  var LintReal := LanzaLint(FullPath, mdLinterReal, Reales, MismaDebajo);
+  var Desde := TThread.GetTickCount64;
+  Result := EsperaLint(Lint, ATimeoutMs);
+  if Result = nil then
+    Exit;
+  var Resto := ATimeoutMs - Integer(TThread.GetTickCount64 - Desde);
+  if Resto < 1 then
+    Resto := 1;
+  var Real := EsperaLint(LintReal, Resto);
+  if Real = nil then
+  begin
+    // los errores aun no estan: "en curso", como un lint lento (sin los del
+    // sintetico, que pueden ser falsos); la proxima llamada recoge este
+    FreeAndNil(Result);
+    Exit;
+  end;
+  try
+    ErroresDeLosReales(Result, Real);
+  finally
+    Real.Free;
   end;
 end;
 

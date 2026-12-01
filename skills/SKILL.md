@@ -350,10 +350,12 @@ masked (`<project/alias>`).
   output (one that ended says `stillRunning: false`); a GUI app stays up,
   ready to be driven with delphi_desktop. With `out=`, a program still
   running writes nothing yet (`RUN-030`): `output` with that `job` and
-  `out=` writes what it has, and all of it once it ends. If a
-  job is stuck or no longer wanted, the same answer's `killNote` gives the
-  call: `delphi_paserver command=kill profile= project= job=<jobId>` - it
-  stops only that job, on that machine.
+  `out=` writes what it has, and all of it once it ends. The same
+  answer's `stillRunningNote` writes out the calls for that job, with its
+  `.dproj`: `command=output` reads what it wrote since (a line
+  `[RUN-034] --- N new line(s) below` marks what is new since your last
+  read) and `command=kill` stops only that job, on that machine.
+  `command=jobs profile= project=` lists the jobs of that project.
 - Only the NATIVE binary that project deployed can run (the native
   launcher, McpRunJob, verifies the file signature). Remember
   `target=Deploy` REWRITES that folder: copy state you need before
@@ -386,12 +388,14 @@ moves the pointer to x,y - nothing is pressed - and answers with a 1:1 crop
 around it: the way to read a tooltip (which button is this?) BEFORE pressing
 something that may open a dialog, and to see where a tap at that x,y would
 land (`hoverNote` marks the pixel; a tap with that frame presses it). Every
-capture lists `windows` (title + rectangle); `overview` brings a covered
-one into view (Linux: the desktop's overview); `screenshot region="x,y,w,h"`
+capture lists `windows` (title + rectangle); `raise window="<title>"`
+brings a covered one to the front with the focus (Linux and Windows), and
+`overview` shows them all (Linux: the desktop's overview); `screenshot region="x,y,w,h"`
 or `window="<title>"` brings a piece at full resolution to read a small
 dialog - go back to the whole desktop whenever something may have opened
-elsewhere. `key` takes an evdev code on Linux and a key NAME on Windows
-(the tool reads the profile's platform); `modifiers=ctrl` holds keys while
+elsewhere. `key` takes a key NAME (`enter`, `escape`, `f4`, `a`) on Linux
+and on Windows - on Linux the desktop's own keyboard map resolves it, and
+an evdev code (digits) works too; `modifiers=ctrl` holds keys while
 it goes down. `type` on Linux uses the desktop's own keymap, accents
 included; the text is typed, never run. A line break in `text` presses
 Enter, one per break, on Linux and on Windows: a multi-line text is ONE
@@ -640,4 +644,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.29.3 -->
+<!-- contract reviewed: v1.30.0 -->

@@ -162,8 +162,7 @@ try:
           bool(entradas) and all(set(e) == {'name', 'size', 'modified'} for e in entradas),
           entradas[:2])
     check('L2 el dir es la ruta COMPLETA de la carpeta, con su unidad virtual',
-          len(gs) == 2 and all(g['dir'].lower().startswith('srv') for g in gs)
-          and misma(gs[0]['dir'], A) and misma(gs[1]['dir'], B), dirs_de(j))
+          len(gs) == 2 and all(mc.es_virtual_de(g['dir'], d) for g, d in zip(gs, (A, B))), dirs_de(j))
     # (revisor de baterias, 18-oct-2026) EL lector de la fuga: el de aqui no la
     # veia tras un \n escapado en JSON (la n es una letra)
     check('L2 ...ninguna letra REAL en el texto y ninguna doble mascara',
@@ -235,7 +234,7 @@ try:
     jpd = mc.como_json(llama('delphi_list', {'root': PYC, 'dirs': True}))
     check('L5b dirs=true en una carpeta solo de ficheros: total 0 y LIST-014 dice cuantos ficheros hay',
           jpd.get('total') == 0 and mc.es(jpd.get('filesNote', ''), 'SN_LIST_DIRS_SOLO_FICHEROS_FMT') and
-          '1 files' in jpd.get('filesNote', ''), jpd)
+          '1 file:' in jpd.get('filesNote', ''), jpd)  # en singular desde la 1.30 (MsgCuenta)
     check('L5b ...y una con subcarpetas no lleva esa nota', 'filesNote' not in jd, jd)
     # 1.20.1: search admite un FICHERO como root; si no existe, WS-008 decia
     # "Directory not found" y Flash creyo que no admitia ficheros (17-oct)
@@ -261,7 +260,7 @@ try:
     # salida, asi que el dir lo enmascara el organizador o nadie (en list y
     # projects lo tapa ademas el filtro; medido con el mutante, 6-oct-2026)
     check('L6 ...el dir de search sale con su unidad virtual, sin letra real (lo enmascara el organizador)',
-          len(gs) == 2 and all(g['dir'].lower().startswith('srv') for g in gs)
+          len(gs) == 2 and all(any(mc.es_virtual_de(g['dir'], d) for d in (A, B)) for g in gs)
           and not mc.fuga_de_letra(raw), dirs_de(js))
     ac = mc.aciertos(js)
     check('L6 ...y carpeta + fichero de cada acierto es un fichero de disco que lo contiene',
@@ -360,7 +359,8 @@ try:
         cola = jn.get('note', '').split('(here:')[-1]
         check('L10 ...la LIST-003 de %s nombra las copias con su unidad virtual, sin la letra REAL ni doble mascara'
               ' (ROJO en search: D:\\...)' % etiqueta,
-              '(here:' in jn.get('note', '') and '__history' in cola and cola.lower().lstrip().startswith('srv')
+              '(here:' in jn.get('note', '') and '__history' in cola
+              and os.path.normcase(mc.virtual(mc.larga(os.path.join(HIST, '__history')))) in os.path.normcase(cola)
               and not mc.fuga_de_letra(jn.get('note', '')) and 'srvsrv' not in cola.lower(), jn.get('note'))
     rw = llama('delphi_textedit', {'path': os.path.join(HIST, '__recovery', 'nota.txt'),
                                    'create': True, 'content': 'x'})

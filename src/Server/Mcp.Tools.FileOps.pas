@@ -1137,6 +1137,7 @@ begin
   end;
   if Denied <> '' then
     Exit(Denied);
+  var Renombrados := 0; // los pasos que fueron un renombrado, sin copia (MOVE-028)
   try
     for var P in Pasos do
     begin
@@ -1195,24 +1196,31 @@ begin
       // restaura nada, la regla de GuardaContenidoActual que esta copia
       // rehacia sin ella (dejaba un __delphi-patch DENTRO de un __delphi-temp
       // viejo: J14 del revisor de la 1.28, medido)
-      if not DesdePapelera and not EsEnlace(SinBarraFinal(P.Origen)) and
+      // ...y SOLO para una MEZCLA en una carpeta que ya existe (entra entrada a
+      // entrada). Un RENOMBRADO - un fichero, o una carpeta a un dest que no
+      // existe - no pisa nada y se deshace moviendolo de vuelta: como el del
+      // sistema operativo y como el move de delphi_changeset (CHSET-025). Con
+      // la copia, mover 10 GB eran 10 GB copiados antes, y un agente se salio
+      // del MCP para hacerlo (informes de Fable, 26-nov-2026; David, 27-nov)
+      if Mezcla and not DesdePapelera and not EsEnlace(SinBarraFinal(P.Origen)) and
          (EnlaceDuroIlegible(P.Origen) = '') and not EnTemporal(P.Origen) then
       begin
         var Copia := TrashPathFor(P.Origen, CAJON_BORRADOS);
         Copias := Copias + [Copia];
         AncestrosCopia := AncestrosCopia + [PrimerAncestroQueExiste(TPath.GetDirectoryName(Copia))];
         CrearCarpeta(TPath.GetDirectoryName(Copia));
-        if TDirectory.Exists(P.Origen) then
-          // EL copiador, SIN seguir enlaces: el move los lleva como enlaces
-          // (MOVE-012), y sin las papeleras de dentro (V21)
-          CopiaArbol(P.Origen, Copia, True, NoSegCopia, False)
-        else
-          TFile.Copy(P.Origen, Copia);
+        // EL copiador, SIN seguir enlaces: el move los lleva como enlaces
+        // (MOVE-012), y sin las papeleras de dentro (V21). Una mezcla es
+        // siempre de una carpeta: la rama de un fichero suelto ya no se daba
+        CopiaArbol(P.Origen, Copia, True, NoSegCopia, False);
         // con SU marca, como toda copia de la papelera (MoveToTrash,
         // GuardaContenidoActual): sin ella era "de nadie" y cualquier agente
         // purgaba la red de este move (V194 de la 1.23.1, medido)
         WriteOwnerMarker(Copia);
       end;
+      // un RENOMBRADO (fichero, o carpeta a un dest que no existe): sin copia, y se dice
+      if not Mezcla then
+        Inc(Renombrados);
       if not EsCarpeta then
       begin
         // renombrar: con otras mayusculas, el mismo fichero (punto 4 de Fable);
@@ -1282,8 +1290,13 @@ begin
     if DesdePapelera then
       Result := Result + #10 + MsgText(SN_FILE_SIN_COPIA_DESDE_PAPELERA)
     else
+    begin
       for var C in Copias do
         Result := Result + #10 + MsgFmt(SN_FILE_COPIA_SEGURIDAD_EN_FMT, [C]);
+      // un renombrado no deja copia (solo una MEZCLA la deja): se dice, y como deshacerlo
+      if Renombrados > 0 then
+        Result := Result + #10 + MsgText(SN_MOVE_RENOMBRADO_SIN_COPIA);
+    end;
   // como un operador (V19): ni la cabecera, ni el par, ni los proyectos; se
   // AVISA del par partido y de lo que cruza el borde, de lo que se movio
   var Viejos, Nuevos: TArray<string>;

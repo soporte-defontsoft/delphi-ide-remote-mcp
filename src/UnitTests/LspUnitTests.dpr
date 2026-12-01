@@ -36,7 +36,9 @@ uses
   LspTests.RestauraEnlaceDuro in 'LspTests.RestauraEnlaceDuro.pas',
   LspTests.Comun in 'LspTests.Comun.pas',
   LspTests.Huella in 'LspTests.Huella.pas',
-  FormRender.Partes in '..\Render\FormRender.Partes.pas';
+  FormRender.Partes in '..\Render\FormRender.Partes.pas',
+  LspTests.Teclas in 'LspTests.Teclas.pas',
+  Mld.Win in '..\DesktopNode\Mld.Win.pas';
 
 var
   Runner: ITestRunner;

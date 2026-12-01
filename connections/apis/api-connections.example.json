@@ -18,6 +18,20 @@
               { "type": "header", "name": "X-Api-Key", "value": "change-me-too" }
             ],
             "pin": "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          },
+          "erp": {
+            "baseUrl": "https://erp.example.com/api",
+            "methods": ["GET", "POST"],
+            "auth": { "type": "basic", "user": "erp_api_user", "password": "change-me" },
+            "login": {
+              "method": "POST",
+              "path": "sessions/login",
+              "body": { "credentials": { "user": "operator", "password": "change-me-three" }, "device": "mcp-server" },
+              "secret": ["credentials.password"],
+              "token": { "body": "result.sessionToken" },
+              "send": { "header": "X-Session-Token", "prefix": "" },
+              "expired": { "status": [401, 403], "header": "X-Auth-Error", "value": "TOKEN_INVALID" }
+            }
           }
         }
       }

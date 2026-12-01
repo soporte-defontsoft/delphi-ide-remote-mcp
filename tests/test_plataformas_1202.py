@@ -13,7 +13,8 @@ maquina, ABI), el juez del perfil en Lsp.Discovery (su Profile_platform, por
 sistema: un Mac sirve a OSX e iOS) y Windows dice que maquinas corre.
 
   P1 view: Android64 needsProfileForDeploy=false y needsSDKForBuild=true
-     (ROJO en produccion); Linux64 true/true y Win64 false/false (control)
+     (ROJO en produccion); Linux64 true/true y Win64 false/true (control: desde la 1.30 un Deploy de Win64
+     lleva perfil, como pide el juez del IDE, _VerifyProfile; era false/false)
   P2 set-profile Android64: CFG-123 y el .dproj intacto (ROJO: CFG-014)
   P3 set-profile Linux64 con un perfil de Windows: CFG-124 nombrando el que
      sirve, .dproj intacto (ROJO); P3b control: el de Linux SI (CFG-014)
@@ -66,8 +67,8 @@ try:
 
     check('P1 view: Android64 lleva SDK y NO perfil para desplegar (despliega por adb)',
           par('Android64') == (True, False), (par('Android64'), r[:300]))
-    check('P1 control: Linux64 SDK y perfil, Win64 ninguno de los dos',
-          par('Linux64') == (True, True) and par('Win64') == (False, False),
+    check('P1 control: Linux64 SDK y perfil, Win64 perfil y no SDK (1.30)',
+          par('Linux64') == (True, True) and par('Win64') == (False, True),
           (par('Linux64'), par('Win64')))
 
     # ------------------------------------------------------------------ P2

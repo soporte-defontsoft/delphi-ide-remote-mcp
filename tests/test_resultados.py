@@ -727,10 +727,22 @@ try:
           os.path.isdir(JUNCTION) and res.get('isError') is True and
           sc.get('code') == 'DENIED' and os.path.exists(XJ) and arbol(VICT) == ANTES_VICT,
           '%s | %s | victima=%s' % (json.dumps(sc)[:100], t[:200], arbol(VICT)))
+    # desde la 1.30 (informes de Fable) un move a un dest que no existe es un renombrado y no copia
+    # nada a la papelera: se hace, y lo de fuera ni se toca
     res, sc, t = llama('delphi_move', {'path': XJ, 'dest': os.path.join(TJ, 'y.txt')})
-    # control: el codigo de antes tambien lo paraba (fallaba al copiar)
-    check('E48 ...y move (control, su copia previa va a esa papelera): DENIED y nada se mueve',
-          res.get('isError') is True and os.path.exists(XJ) and arbol(VICT) == ANTES_VICT,
+    check('E48 ...y move de un fichero (un renombrado, sin copia previa): se hace y la victima no se toca',
+          res.get('isError') is not True and not os.path.exists(XJ) and os.path.exists(os.path.join(TJ, 'y.txt'))
+          and arbol(VICT) == ANTES_VICT, '%s | victima=%s' % (t[:200], arbol(VICT)))
+    # ...y la MEZCLA, que SI copia antes a esa papelera: DENIED y nada se mueve (control de antes)
+    CJ, DJ = os.path.join(TJ, 'carp'), os.path.join(TJ, 'dst')
+    os.makedirs(CJ)
+    os.makedirs(DJ)
+    open(os.path.join(CJ, 'm.txt'), 'w').write('m\n')
+    open(os.path.join(DJ, 'o.txt'), 'w').write('o\n')
+    res, sc, t = llama('delphi_move', {'path': CJ, 'dest': DJ})
+    check('E48 ...y la mezcla en una carpeta que existe (su copia previa va a esa papelera): DENIED y nada se mueve',
+          res.get('isError') is True and os.path.exists(os.path.join(CJ, 'm.txt'))
+          and not os.path.exists(os.path.join(DJ, 'm.txt')) and arbol(VICT) == ANTES_VICT,
           '%s | victima=%s' % (t[:200], arbol(VICT)))
 
     res, sc, t = llama('delphi_upload', {'path': os.path.join(TAP, 'n.txt'), 'offset': 0,
@@ -1901,12 +1913,20 @@ try:
     if os.path.isdir(L138):
         res, sc, t = llama('delphi_move', {'path': os.path.join(D138, 'carpeta'),
                                            'dest': os.path.join(D138, 'carpeta2')})
-        copia138 = mc.copias(D138, 'carpeta', 'CAJON_BORRADOS')
-        check('E138 mover una carpeta con una junction a la raiz dentro: se mueve, y su copia no sigue el enlace',
+        # (desde la 1.30 un renombrado no copia nada: la copia, y que no siga el enlace, la lleva la
+        # MEZCLA de abajo; informes de Fable)
+        check('E138 mover una carpeta con una junction a la raiz dentro: se mueve con su enlace, sin copia',
               not res.get('isError') and os.path.lexists(os.path.join(D138, 'carpeta2', 'alaraiz')) and
+              not mc.copias(D138, 'carpeta', 'CAJON_BORRADOS'), t[:250])
+        os.makedirs(os.path.join(D138, 'carpeta3'))
+        res, sc, t = llama('delphi_move', {'path': os.path.join(D138, 'carpeta2'),
+                                           'dest': os.path.join(D138, 'carpeta3')})
+        copia138 = mc.copias(D138, 'carpeta2', 'CAJON_BORRADOS')
+        check('E138 ...y su mezcla en una carpeta que existe: su copia no sigue el enlace',
+              not res.get('isError') and os.path.lexists(os.path.join(D138, 'carpeta3', 'alaraiz')) and
               len(copia138) == 1 and os.path.exists(os.path.join(copia138[0], 'propio.txt')) and
               not os.path.exists(os.path.join(copia138[0], 'alaraiz')), t[:250])
-        for lk in (os.path.join(D138, 'carpeta2', 'alaraiz'), L138):
+        for lk in (os.path.join(D138, 'carpeta3', 'alaraiz'), os.path.join(D138, 'carpeta2', 'alaraiz'), L138):
             if os.path.lexists(lk):
                 os.rmdir(lk)  # el enlace, no lo de detras
     else:

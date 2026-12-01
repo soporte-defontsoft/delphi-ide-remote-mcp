@@ -46,11 +46,15 @@ const
 { AOut: el out= de delphi_build (B de la 1.29.3), un .txt/.log del agente donde
   va el log ENTERO de msbuild - un log de fichero suyo, normal o detailed con
   verbose, no la consola; el del ultimo intento -, por EL escritor de los
-  volcados (el de logcat y remote-run): juzgado antes de compilar. }
+  volcados (el de logcat y remote-run): juzgado antes de compilar.
+  AFicheros: el files= (mascaras de nombre ya leidas por MascarasDelPatron):
+  warnings y hints solo de esos ficheros, con cualquier verbosidad; los errores
+  van siempre enteros (informes de Fable, 27-nov-2026). Vacio = todos. }
 function RunMsBuild(ADprojPath: string; const APlatform, AConfig, ATarget: string;
   const AProfile: string = ''; const ADeviceId: string = '';
   ATimeoutMs: Integer = PLAZO_DEL_BUILD_MS; const ASdk: string = '';
-  const AVerbosity: string = ''; const AOut: string = ''): TJSONObject;
+  const AVerbosity: string = ''; const AOut: string = '';
+  const AFicheros: TArray<string> = nil): TJSONObject;
 
 { Runs a command line with stdout+stderr captured (no shell). }
 { Generates the deployment manifest (.deployproj + its import line in the
@@ -1636,7 +1640,8 @@ end;
   Las que el proyecto NO declara y el build SUPLE (SALIDAS_QUE_SUPLE_EL_BUILD:
   la carpeta del binario de este build, dentro del proyecto,
   BuildOutputDefault) salen en ASuplidas, juzgadas por los MISMOS jueces que
-  las declaradas; la que no se suple (la .hpp) se sigue pidiendo (BUILD-030).
+  las declaradas; una que no se supliera se pediria (BUILD-030; desde la 1.30
+  se suplen las cuatro que BuildOutputUndeclared puede pedir, la .hpp tambien).
   Lo que el proyecto declara, sea lo que sea, se respeta tal cual. }
 function SalidaDenegada(const ADprojPath, APlat, ACfg: string;
   out ASuplidas: TArray<TBuildOutputDir>): string;
@@ -1650,6 +1655,8 @@ begin
   // Program Files).
   for var Falta in BuildOutputUndeclared(ADprojPath, APlat, ACfg) do
   begin
+    // segunda barrera: hoy las cuatro que puede pedir BuildOutputUndeclared se
+    // suplen (la .hpp desde la 1.30); una que se le anada sin suplirla se niega
     if not MatchText(Falta, SALIDAS_QUE_SUPLE_EL_BUILD) then
       Exit(MsgFmt(SR_BUILD_OUTPUT_UNDECLARED_FMT, [Falta]));
     var Suplida := BuildOutputDefault(ADprojPath, APlat, ACfg);
@@ -1986,6 +1993,44 @@ begin
       Exit(S.Dir);
 end;
 
+{ Las carpetas del Library Search Path del IDE de ESTA maquina (la zona de
+  biblioteca como lugar de las puertas, LugaresDeLaBiblioteca: la que lee el
+  build, este o no encendida para el agente) que acaban como ARuta, negada por
+  BUILD-050: las que
+  comparten mas carpetas finales con ella, al menos dos, y hasta tres. Un
+  proyecto hecho en otra maquina nombraba la carpeta de componentes de una
+  version, y aqui el mismo ...\Source colgaba de la de otra (informes de Fable,
+  26-nov-2026). Se dicen, no se eligen; y salen de la lista de la biblioteca, no
+  de mirar si ARuta existe (la puerta no es un oraculo de lo de fuera). }
+function EquivalentesEnLaBiblioteca(const ARuta: string): TArray<string>;
+var
+  Trozos, DeLaRaiz: TArray<string>;
+  Mejor, Comun: Integer;
+begin
+  Result := nil;
+  Mejor := 1;
+  // (sin trozos vacios: una barra final no deja ninguno)
+  Trozos := ARuta.Split(['\', '/'], TStringSplitOptions.ExcludeEmpty);
+  for var R in LugaresDeLaBiblioteca do
+  begin
+    DeLaRaiz := R.Split(['\', '/'], TStringSplitOptions.ExcludeEmpty);
+    Comun := 0;
+    while (Comun < Length(Trozos)) and (Comun < Length(DeLaRaiz)) and
+          (ClaveDeRuta(Trozos[High(Trozos) - Comun]) = ClaveDeRuta(DeLaRaiz[High(DeLaRaiz) - Comun])) do
+      Inc(Comun);
+    // la misma ruta no es otra
+    if (Comun = Length(Trozos)) and (Comun = Length(DeLaRaiz)) then
+      Continue;
+    if Comun > Mejor then
+    begin
+      Mejor := Comun;
+      Result := [R];
+    end
+    else if (Comun = Mejor) and (Comun >= 2) and (Length(Result) < 3) then
+      Result := Result + [R];
+  end;
+end;
+
 { Lo que este build LEE por lo que el proyecto escribe - el icono, el
   manifiesto, un search path, un .rc, un DeployFile, un keystore... - tiene
   que estar donde esta sesion puede leer: cada valor de cada propiedad - de
@@ -2153,10 +2198,15 @@ var
          IfThen(SameText(ATrozo.Trim, AValor.Escrito.Trim), '',
            MsgFmt(SF_BUILD_LECTURA_ESCRITA_FMT, [AValor.Escrito]))]));
     if LugarDeLecturaDenegado(Cand, LUGARES_DEL_BUILD) <> '' then
+    begin
+      // ...y la carpeta de la biblioteca de AQUI que acaba igual, si la hay
+      var Iguales := EquivalentesEnLaBiblioteca(Cand);
       Exit(MsgFmt(SR_BUILD_LECTURA_FUERA_FMT,
         [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo,
          IfThen(SameText(ATrozo.Trim, AValor.Escrito.Trim), '',
-           MsgFmt(SF_BUILD_LECTURA_ESCRITA_FMT, [AValor.Escrito]))]));
+           MsgFmt(SF_BUILD_LECTURA_ESCRITA_FMT, [AValor.Escrito]))]) +
+        IfThen(Length(Iguales) > 0, MsgFmt(SF_BUILD_EQUIVALENTE_FMT, [string.Join(', ', Iguales)]), ''));
+    end;
     // una carpeta de unidades o de includes de la JAULA (la biblioteca es la
     // instalacion): dcc lee sus fuentes, y sus directivas se juzgan como las
     // de la carpeta del proyecto. Una unidad de un search path de la jaula
@@ -2573,6 +2623,41 @@ begin
   PosicionDelCodigo(ALinea, Result, DeDcc);
 end;
 
+{ El fichero que nombra una linea de msbuild o de dcc ("U.pas(3): error E2003",
+  "D:\x\U.pas(3,5): warning W1036", "U.pas(3) Error: E2003"): lo de antes de su
+  codigo, hasta el "(" de su linea - por EL lector de las dos formas
+  (PosicionDelCodigo). '' si no nombra ninguno. }
+function FicheroDelMensaje(const ALinea: string): string;
+var
+  Codigo: string;
+  DeDcc: Boolean;
+begin
+  Result := '';
+  var En := PosicionDelCodigo(ALinea, Codigo, DeDcc);
+  if En = 0 then
+    Exit;
+  var Antes := Copy(ALinea, 1, En - 1);
+  var P := Antes.LastIndexOf('('); // 0-based
+  // tras el "(" va la linea, en digitos (y ",columna")
+  if (P <= 0) or (P + 1 >= Length(Antes)) or not CharInSet(Antes.Chars[P + 1], ['0' .. '9']) then
+    Exit;
+  Result := Antes.Substring(0, P).Trim;
+end;
+
+{ Si la linea es de un fichero cuyo NOMBRE casa con una de AMascaras (el files=
+  de delphi_build; informes de Fable, 27-nov-2026), con la pregunta que
+  TDirectory le hace a cada nombre, la de delphi_list (TPath.MatchesPattern). }
+function MensajeDeFicheros(const ALinea: string; const AMascaras: TArray<string>): Boolean;
+begin
+  Result := False;
+  var Nombre := ExtractFileName(FicheroDelMensaje(ALinea));
+  if Nombre = '' then
+    Exit;
+  for var M in AMascaras do
+    if TPath.MatchesPattern(Nombre, M) then
+      Exit(True);
+end;
+
 function EsMensajeSinClasificar(const ALinea: string): Boolean;
 var
   Codigo: string;
@@ -2651,7 +2736,7 @@ end;
 
 function RunMsBuild(ADprojPath: string; const APlatform, AConfig, ATarget: string;
   const AProfile, ADeviceId: string; ATimeoutMs: Integer;
-  const ASdk, AVerbosity, AOut: string): TJSONObject;
+  const ASdk, AVerbosity, AOut: string; const AFicheros: TArray<string>): TJSONObject;
 const
   TOPE_HINTS = 50; // cuantos van en hints[]; hintsTotal dice los demas
   BUILD_LOGS_SUB = 'build-logs';
@@ -2661,6 +2746,7 @@ var
   ExitCode: DWORD;
   Errors, Warnings, Hints: TJSONArray;
   HintsTotal: Integer;
+  AvisosFuera, HintsFuera: Integer; // los de otros ficheros que files= dejo fuera
   EsPaquete: Boolean;
   EventosSaltados: Boolean; // eventos pre/post build vaciados en este build
   EventosAvisados: Boolean; // ...y alguno lo habria ejecutado el IDE (V18)
@@ -2942,6 +3028,9 @@ begin
   // y, con out=, el log ENTERO para el agente (B de la 1.29.3)
   var LogDelOut := TPath.Combine(LogsDelBuild, 'build.log');
   var TextoDelOut := '';
+  // el out= lleva la CONSOLA cuando msbuild no dejo su log (S4 del revisor de la
+  // 1.29.3: BUILD-078 decia "the whole msbuild log" igual)
+  var OutDeLaConsola := False;
   var QueueSW := TStopwatch.StartNew;
   GBuildLock.Enter;
   var QueuedMs := QueueSW.ElapsedMilliseconds;
@@ -3204,6 +3293,8 @@ begin
   Warnings := TJSONArray.Create;
   Hints := TJSONArray.Create;
   HintsTotal := 0;
+  AvisosFuera := 0;
+  HintsFuera := 0;
   // Lo mismo que entra en errors[]/warnings[], apuntado aparte para que la
   // cola no lo repita.
   YaDicho := TStringList.Create;
@@ -3244,6 +3335,16 @@ begin
   for Line in AvisosDelLog do
   begin
     YaDicho.Add(Line);
+    // files=: los de otros ficheros se cuentan y no van, ni a la cola (YaDicho);
+    // ANTES del tope, que se cuenta sobre los que quedan
+    if (Length(AFicheros) > 0) and not MensajeDeFicheros(Line, AFicheros) then
+    begin
+      if EsHintDelCompilador(Line) then
+        Inc(HintsFuera)
+      else
+        Inc(AvisosFuera);
+      Continue;
+    end;
     // los hints con su tope y su cuenta, y fuera de la cola aunque no quepan: son
     // lo que mas se repite de un build y los paga el contexto del agente (David,
     // 15-oct-2026)
@@ -3261,9 +3362,13 @@ begin
   if AOut.Trim <> '' then
   begin
     TextoDelOut := Output;
+    OutDeLaConsola := True;
     try
       if TFile.Exists(LogDelOut) then
+      begin
         TextoDelOut := LeeTexto(LogDelOut, [ltTemporal]);
+        OutDeLaConsola := False;
+      end;
     except
       // un log no tumba la respuesta del build (LineasDelLogDeMsBuild)
     end;
@@ -3321,6 +3426,15 @@ begin
     // lo que tardo, sin la cola (queuedMs): el mismo nombre que delphi_test y
     // remote-run (Qwen en la regresion de una app real, 1.22.1)
     Result.AddPair('durationMs', TJSONNumber.Create(QueueSW.ElapsedMilliseconds - QueuedMs));
+    // con que perfil fue un Deploy y de donde salio (call | project | ide-default, los de
+    // delphi_config view), FALLE O NO: solo iba con el exito, y un agente desplego 8 veces
+    // sin profile= contra el perfil por defecto del IDE, las 8 fallaron con E0003 y
+    // ninguna respuesta decia cual (DP de la 1.29.4)
+    if Target.Contains('Deploy') and (Perfil <> '') then
+    begin
+      Result.AddPair('profile', Perfil);
+      Result.AddPair('profileSource', FuenteDelPerfil);
+    end;
     if QueuedMs >= 500 then
     begin
       Result.AddPair('queuedMs', TJSONNumber.Create(QueuedMs));
@@ -3371,20 +3485,32 @@ begin
       Result.AddPair('cutMessagesNote', MsgFmt(SN_BUILD_CUT_MESSAGES_FMT, [Cortados]));
     // En quiet NO va un warnings:[] vacio: se leeria como "no hay warnings" y
     // seria mentira - es que no se han pedido. Y sin nota: lo dice la
-    // descripcion de verbosity, una vez (no en cada build)
-    if SameText(AVerbosity, 'quiet') then
+    // descripcion de verbosity, una vez (no en cada build). Con files= van con
+    // cualquier verbosidad: el log de avisos de msbuild se escribe tambien en
+    // quiet, y la pregunta "avisa algo lo que acabo de tocar" es de un quiet
+    var SinAvisos := SameText(AVerbosity, 'quiet') and (Length(AFicheros) = 0);
+    if SinAvisos then
       Warnings.Free
     else
       Result.AddPair('warnings', Warnings);
     // ...y hints solo si los hay: nada que pagar en el build normal sin ninguno
-    if SameText(AVerbosity, 'quiet') or (Hints.Count = 0) then
+    if SinAvisos or (Hints.Count = 0) then
       Hints.Free
     else
     begin
       Result.AddPair('hints', Hints);
+      // cortados: cuantos, y como se ven todos (un agente contaba 50 de 59 sin
+      // saber si los 9 eran justo los suyos; informes de Fable, 27-nov-2026)
       if HintsTotal > Hints.Count then
+      begin
         Result.AddPair('hintsTotal', TJSONNumber.Create(HintsTotal));
+        Result.AddPair('hintsNote', MsgFmt(SN_BUILD_HINTS_CORTADOS_FMT, [Hints.Count, HintsTotal]));
+      end;
     end;
+    if Length(AFicheros) > 0 then
+      Result.AddPair('filesNote', MsgFmt(SN_BUILD_SOLO_FICHEROS_FMT,
+        [string.Join(';', AFicheros), MsgCuenta(SF_CUENTA_WARNINGS, AvisosFuera),
+         MsgCuenta(SF_CUENTA_HINTS, HintsFuera)]));
     // W1033 en un paquete: units de OTROS paquetes compiladas dentro del
     // nuestro. El IDE ensena la lista y pregunta si anadir esos paquetes al
     // requires (David, 2026-09-23); aqui va la lista, con el paquete de cada
@@ -3572,7 +3698,11 @@ begin
       try
         var LineasDelVolcado := ColocaVolcado(AOut.Trim, TextoDelOut);
         PonElVolcado(Result, AOut.Trim, LineasDelVolcado, TFile.GetSize(AOut.Trim));
-        Result.AddPair('logfileNote', MsgText(SN_BUILD_LOGFILE));
+        // cada constante por su helper, una a una (C9 de test_catalogo)
+        if OutDeLaConsola then
+          Result.AddPair('logfileNote', MsgText(SN_BUILD_LOGFILE_CONSOLA))
+        else
+          Result.AddPair('logfileNote', MsgText(SN_BUILD_LOGFILE));
       except
         on E: Exception do
           Result.AddPair('logfileNote', MsgExcepcion(E.ClassName, E.Message));
@@ -3668,18 +3798,15 @@ begin
         Result.AddPair('deployNote', MsgFmt(SN_BUILD_DEPLOYED_FMT,
           [Perfil, NombreDeEstaCuenta, Perfil,
            CarpetaDelProyectoEnElDestino(ADprojPath)]));
-        // de donde salio: call | project | ide-default (los de delphi_config view)
-        Result.AddPair('profileSource', FuenteDelPerfil);
+        // (de donde salio el perfil: arriba, con todo Deploy)
         if Output.Contains('Local file "" not found') then
           Result.AddPair('deployWarning', MsgText(SN_BUILD_DEPLOY_EMPTY_ENTRY));
+        // Solo en verbose imprime msbuild las copias (medido 2026-09-23: en
+        // normal tampoco): sin ellas no se cuenta, y decir "no se envio nada"
+        // era falso. Como contarlas lo dice BUILD-006 ("the count:
+        // verbosity=verbose"); BUILD-011 lo repetia (fila 15, 1.29.4)
         if Shipped > 0 then
-          Result.AddPair('deployedFiles', TJSONNumber.Create(Shipped))
-        else if not SameText(AVerbosity, 'verbose') then
-          // Solo en verbose imprime msbuild las copias (medido 2026-09-23:
-          // en normal tampoco): no se puede contar, y
-          // decir "no se envio nada" era falso (medido 2026-09-23: deploy a
-          // Windows correcto y sin deployedFiles).
-          Result.AddPair('deployedFilesNote', MsgText(SN_BUILD_QUIET_DEPLOYED));
+          Result.AddPair('deployedFiles', TJSONNumber.Create(Shipped));
       end;
       // El .res de version (ResDeVersion), uno para las plataformas que
       // comparten carpeta: un build de otra plataforma lo deja SIN recursos y
@@ -3730,6 +3857,17 @@ begin
       var Aviso := AvisoDePaclient(Output);
       if Aviso <> '' then
         Result.AddPair('paserverNote', Aviso);
+      // ...y si no contesto PAServer (E0003) por un perfil que el agente no nombro, de
+      // donde salio y los perfiles de la plataforma: en 4 de los 8 casos la llamada
+      // siguiente volvio a ir sin profile= (DP de la 1.29.4)
+      if DeDonde <> '' then
+        for var IE := 0 to Errors.Count - 1 do
+          if TRegEx.IsMatch(Errors.Items[IE].Value, '\bE0003\b') then
+          begin
+            Result.AddPair('profileNote', MsgFmt(SN_BUILD_DEPLOY_PERFIL_SIN_RESPUESTA_FMT,
+              [Perfil, DeDonde, Plat, ONinguno(string.Join(', ', PerfilesDePlataforma(Info.Version, Plat)))]));
+            Break;
+          end;
     end;
     // The agent should know its project just gained a manifest whether or
     // not this particular msbuild run succeeded.

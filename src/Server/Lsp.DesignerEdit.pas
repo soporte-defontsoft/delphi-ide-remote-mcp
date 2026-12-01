@@ -1851,6 +1851,9 @@ begin
     Result := [L.Parser] + Result;
   if L.Falta.Razon <> '' then
     Result := Result + [MsgFmt(SN_DESIGNER_LINT_SIN_TABLA_FMT, [L.Falta.Razon])];
+  // ...y de cuando es la tabla que los juzgo, si es la de antes (DSGN-205)
+  if L.TablaAnterior <> '' then
+    Result := Result + [L.TablaAnterior];
   // un StyleLookup que ningun estilo que el form ve define (V75 de la 1.23.1)
   Result := Result + L.Lookups + L.Literales;
 end;
@@ -2750,10 +2753,11 @@ begin
         Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_NO_OBJETO_FMT, [I + 1]),
           string.Join(', ', CAMPOS_DE_UN_INSERT)]));
       var Obj := TJSONObject(Lista.Items[I]);
-      var Ajena := ClaveQueNoVa(Obj, CAMPOS_DE_UN_INSERT);
+      var OtrasAjenas: TArray<string>;
+      var Ajena := ClaveQueNoVa(Obj, CAMPOS_DE_UN_INSERT, OtrasAjenas);
       if Ajena <> '' then
-        Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_CAMPO_FMT, [I + 1, Ajena]),
-          string.Join(', ', CAMPOS_DE_UN_INSERT)]));
+        Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_CAMPO_FMT,
+          [I + 1, Ajena, TambienDesconocidos(OtrasAjenas)]), string.Join(', ', CAMPOS_DE_UN_INSERT)]));
       for var Par in Obj do
       begin
         var Clave := Par.JsonString.Value;

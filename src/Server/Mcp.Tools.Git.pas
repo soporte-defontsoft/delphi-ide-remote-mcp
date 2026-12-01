@@ -1425,7 +1425,7 @@ begin
   if (Length(Lineas) > 0) and (Lineas[High(Lineas)] = '') then
     SetLength(Lineas, Length(Lineas) - 1); // el salto del final no es una linea
   if ADesde >= Length(Lineas) then
-    Exit(MsgFmt(SN_GIT_OFFSET_FUERA_FMT, [ADesde, Length(Lineas)]));
+    Exit(MsgFmt(SN_GIT_OFFSET_FUERA_FMT, [ADesde, MsgCuenta(SF_CUENTA_LINEAS, Length(Lineas))]));
   Cortadas := '';
   Sb := TStringBuilder.Create;
   try

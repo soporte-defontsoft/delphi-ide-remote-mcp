@@ -47,6 +47,7 @@ type
     property Target: string read FTarget write FTarget;
     [SchemaDescription(SP_VAULT_PATTERN)]
     [Required]
+    [ConAlias] // query, filter (C2 de la 1.29.4)
     property Pattern: string read FPattern write FPattern;
     [SchemaDescription(SP_VAULT_SUBFOLDER)]
     property Subfolder: string read FSubfolder write FSubfolder;

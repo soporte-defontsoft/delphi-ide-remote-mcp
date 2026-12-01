@@ -49,6 +49,13 @@ function EnComillas(const AValor: string): string;
   analizador: estaban a mano por las unidades (V115). }
 function ComillasSinEscape(const AValor: string): string;
 
+{ UN argumento para una shell POSIX (la sh -c del dispositivo, adb shell): entre
+  comillas simples, donde todo es literal, y cada comilla simple como '\''. Medido
+  en una Tab S6 Lite (Android 13, 27-nov-2026): comillas, & ; | $HOME `id` $(id) y
+  la barra invertida llegaron tal cual a un campo de FMX por input text. Un
+  compositor por analizador, como los dos de arriba. }
+function EnComillasDeSh(const AValor: string): string;
+
 { Si un programa Delphi de Windows recibe AValor ENTERO como UN argumento, tal
   como lo compone ComillasSinEscape. Medido en su lector (System.GetParamStr):
   una comilla solo agrupa y no se recibe, un "" se salta -un valor vacio no llega
@@ -75,6 +82,11 @@ function ValorDeLaCasaLlega(const AValor: string): Boolean;
   programa (RUN-025 de remote-run), donde un tabulador vale; uno vacio no tiene
   caracter que nombrar (revisor del paisaje de la 1.27, B7). }
 function CaracterQueNoLlega(const AValor: string; AControles: Boolean = True): string;
+
+{ Un caracter como lo nombran los mensajes: U+0009, U+0022. EL nombrador:
+  CaracterQueNoLlega lo componia dentro, y GUARD-032 dice ahora cual es el
+  control de una ruta (1.29.4). }
+function NombreDeCaracter(C: Char): string;
 
 { La ruta completa de APrograma, con su extension ('msbuild.exe'), en las
   carpetas de APath (una lista con ';', la de un entorno) como la resuelve
@@ -325,6 +337,11 @@ begin
   Result := '"' + AValor + '"';
 end;
 
+function EnComillasDeSh(const AValor: string): string;
+begin
+  Result := '''' + AValor.Replace('''', '''\''''') + '''';
+end;
+
 function LlegaAParamStr(const AValor: string): Boolean;
 begin
   Result := (AValor <> '') and not AValor.Contains('"') and not AValor.Contains(#0);
@@ -341,8 +358,13 @@ begin
   // caracter a caracter por LlegaAParamStr (la comilla, el NUL), mas los de control
   for var C in AValor do
     if (AControles and (C < ' ')) or not LlegaAParamStr(C) then
-      Exit('U+' + IntToHex(Ord(C), 4));
+      Exit(NombreDeCaracter(C));
   Result := '';
+end;
+
+function NombreDeCaracter(C: Char): string;
+begin
+  Result := 'U+' + IntToHex(Ord(C), 4);
 end;
 
 function EnComillas(const AValor: string): string;

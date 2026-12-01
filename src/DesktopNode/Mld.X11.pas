@@ -23,6 +23,11 @@ type
     Pid: Cardinal;
     X, Y, Ancho, Alto: Integer;
     Visible: Boolean;
+    // la ventana que lleva el titulo: la propia, o -bajo Mutter, donde la de
+    // primer nivel es el MARCO- el cliente de dentro. A ella va _NET_ACTIVE_WINDOW
+    Cliente: NativeUInt;
+    // override_redirect: el gestor de ventanas NO la gestiona (ni la apila ni la activa)
+    SinGestor: Boolean;
   end;
 
   TOjos = class
@@ -35,6 +40,9 @@ type
     { Hasta AMax enteros (CARDINAL, formato 32) de la propiedad ANombre de
       AVentana; vacio si no la tiene. Los lee LeerPid y el marco de GTK. }
     function Cardinales(AVentana: NativeUInt; const ANombre: string; AMax: Integer): TArray<Cardinal>;
+    { ...los mismos de una propiedad de otro tipo (WINDOW, para _NET_ACTIVE_WINDOW) }
+    function Valores32(AVentana: NativeUInt; const ANombre: string; AMax: Integer;
+      ATipo: NativeUInt): TArray<Cardinal>;
     function LeerPid(AVentana: NativeUInt): Cardinal;
     function LeerTitulo(AVentana: NativeUInt): string;
   public
@@ -51,6 +59,17 @@ type
       pasar un rectangulo de X11 a pixeles de la imagen (bajo Xwayland la
       raiz no mide lo que el monitor: 5504x2304 frente a 3440x1440, medido). }
     function TamanoRaiz(out AAncho, AAlto: Integer): Boolean;
+    { SUBE una ventana de la lista al frente y le da el foco, por el gestor de
+      ventanas: la peticion _NET_ACTIVE_WINDOW de EWMH, como paginador (fuente 2).
+      Lo que diga despues _NET_ACTIVE_WINDOW de la raiz es el juez: True solo si
+      el gestor la activo. Una ventana nativa de Wayland no esta en la lista. Una
+      ventana de Wayland de otro tapaba la de la app y window= ensenaba lo suyo
+      (sesion de Opus en la VM, 30-nov-2026). }
+    function Subir(const AVentana: TVentana): Boolean;
+    { Lo que publica el gestor en la raiz (EWMH): la ventana activa (0 si ninguna)
+      y las que gestiona en su orden de apilado, de abajo arriba }
+    function Activa: Cardinal;
+    function Apiladas: TArray<Cardinal>;
     { Por que no hay ojos, en palabras que el AGENTE pueda repetirle al
       operador para que abra sesion grafica. }
     function Diagnostico: string;
@@ -69,6 +88,13 @@ uses
 const
   IsViewable = 2;
   XA_CARDINAL = 6;
+  XA_WINDOW = 33;
+  { un XClientMessageEvent (Xlib.h) }
+  X_CLIENT_MESSAGE = 33;
+  X_SUBSTRUCTURE_NOTIFY_MASK = 1 shl 19;
+  X_SUBSTRUCTURE_REDIRECT_MASK = 1 shl 20;
+  { _NET_ACTIVE_WINDOW: la peticion viene de un paginador (EWMH, "source indication") }
+  EWMH_FUENTE_PAGINADOR = 2;
 
 type
   TXWindowAttributes = record
@@ -103,6 +129,9 @@ type
     APropiedad: NativeUInt; ADesde, ALargo: NativeInt; ABorrar: Integer;
     ATipoPedido: NativeUInt; out ATipoReal: NativeUInt; out AFormato: Integer;
     out ANum, ARestan: NativeUInt; out ADatos: Pointer): Integer; cdecl;
+  TXSendEvent = function(ADisp: Pointer; AVent: NativeUInt; APropagar: Integer;
+    AMascara: NativeInt; AEvento: Pointer): Integer; cdecl;
+  TXFlush = function(ADisp: Pointer): Integer; cdecl;
 
 var
   XOpenDisplay: TXOpenDisplay;
@@ -114,6 +143,8 @@ var
   XFree: TXFree;
   XInternAtom: TXInternAtom;
   XGetWindowProperty: TXGetWindowProperty;
+  XSendEvent: TXSendEvent;
+  XFlush: TXFlush;
 
 function Texto(A: MarshaledAString): string;
 begin
@@ -159,7 +190,9 @@ begin
     Uno('XFetchName', Pointer(@XFetchName)) and
     Uno('XFree', Pointer(@XFree)) and
     Uno('XInternAtom', Pointer(@XInternAtom)) and
-    Uno('XGetWindowProperty', Pointer(@XGetWindowProperty));
+    Uno('XGetWindowProperty', Pointer(@XGetWindowProperty)) and
+    Uno('XSendEvent', Pointer(@XSendEvent)) and
+    Uno('XFlush', Pointer(@XFlush));
 end;
 
 procedure TOjos.PrepararEntorno;
@@ -257,6 +290,12 @@ begin
 end;
 
 function TOjos.Cardinales(AVentana: NativeUInt; const ANombre: string; AMax: Integer): TArray<Cardinal>;
+begin
+  Result := Valores32(AVentana, ANombre, AMax, XA_CARDINAL);
+end;
+
+function TOjos.Valores32(AVentana: NativeUInt; const ANombre: string; AMax: Integer;
+  ATipo: NativeUInt): TArray<Cardinal>;
 var
   Atomo, TipoReal, Num, Restan: NativeUInt;
   Formato, I: Integer;
@@ -269,7 +308,7 @@ begin
   if Atomo = 0 then
     Exit;
   Datos := nil;
-  if XGetWindowProperty(FDisp, AVentana, Atomo, 0, AMax, 0, XA_CARDINAL,
+  if XGetWindowProperty(FDisp, AVentana, Atomo, 0, AMax, 0, ATipo,
        TipoReal, Formato, Num, Restan, Datos) <> 0 then
     Exit;
   if Datos <> nil then
@@ -343,7 +382,11 @@ var
       for K := 1 to N do
       begin
         if AV.Titulo = '' then
+        begin
           AV.Titulo := LeerTitulo(Q^);
+          if AV.Titulo <> '' then
+            AV.Cliente := Q^;
+        end;
         if AV.Pid = 0 then
           AV.Pid := LeerPid(Q^);
         Completar(Q^, AV, ANivel + 1);
@@ -388,7 +431,10 @@ begin
         V.Ancho := At.Ancho;
         V.Alto := At.Alto;
         V.Visible := True;
+        V.SinGestor := At.OverrideRedirect <> 0;
         V.Titulo := LeerTitulo(P^);
+        if V.Titulo <> '' then
+          V.Cliente := P^;
         V.Pid := LeerPid(P^);
         Completar(P^, V, 0);
         { Una ventana que se dibuja su propio marco (GTK con CSD: una app FMX
@@ -447,6 +493,78 @@ begin
     XFree(Hijos);
   end;
   Result := True;
+end;
+
+function TOjos.Activa: Cardinal;
+begin
+  Result := 0;
+  if FDisp = nil then
+    Exit;
+  var A := Valores32(XDefaultRootWindow(FDisp), '_NET_ACTIVE_WINDOW', 1, XA_WINDOW);
+  if Length(A) = 1 then
+    Result := A[0];
+end;
+
+function TOjos.Apiladas: TArray<Cardinal>;
+begin
+  Result := nil;
+  if FDisp <> nil then
+    Result := Valores32(XDefaultRootWindow(FDisp), '_NET_CLIENT_LIST_STACKING', 1024, XA_WINDOW);
+end;
+
+function TOjos.Subir(const AVentana: TVentana): Boolean;
+var
+  Ev: array[0..23] of NativeInt; // un XEvent: 24 long de C
+  Cliente, Atomo: NativeUInt;
+  N: UTF8String;
+begin
+  Result := False;
+  FError := '';
+  if FDisp = nil then
+  begin
+    FError := MsgText(SF_NODE_SIN_CONEXION_X11);
+    Exit;
+  end;
+  Cliente := AVentana.Cliente;
+  if Cliente = 0 then
+    Cliente := AVentana.Id;
+  { La que GESTIONA el gestor no es siempre la de la lista: una app FMX en GNOME
+    (Xwayland) lleva su titulo en una ventana X11 y Mutter gestiona y publica la
+    de primer nivel que crea GTK, con el mismo titulo (medido el 30-nov-2026: la
+    peticion a la de FMX subio la otra, y _NET_ACTIVE_WINDOW dijo la otra). Se le
+    pide a la de la lista del gestor (_NET_CLIENT_LIST_STACKING) con ese titulo,
+    la de mas arriba si hay varias; sin ninguna, a la de la lista. }
+  for var W in Apiladas do
+    if (W <> 0) and (LeerTitulo(W) = AVentana.Titulo) then
+      Cliente := W;
+  N := Cadena('_NET_ACTIVE_WINDOW');
+  Atomo := XInternAtom(FDisp, MarshaledAString(PAnsiChar(N)), 0);
+  // XClientMessageEvent en LP64: type (int), serial, send_event (Bool), display,
+  // window, message_type, format (int) y data.l[5], cada uno en su long
+  FillChar(Ev, SizeOf(Ev), 0);
+  PInteger(@Ev[0])^ := X_CLIENT_MESSAGE;
+  PInteger(@Ev[2])^ := 1;
+  Ev[3] := NativeInt(FDisp);
+  Ev[4] := NativeInt(Cliente);
+  Ev[5] := NativeInt(Atomo);
+  PInteger(@Ev[6])^ := 32;
+  Ev[7] := EWMH_FUENTE_PAGINADOR; // data.l[0]; l[1] = 0, CurrentTime; l[2] = 0
+  if XSendEvent(FDisp, XDefaultRootWindow(FDisp), 0,
+       X_SUBSTRUCTURE_REDIRECT_MASK or X_SUBSTRUCTURE_NOTIFY_MASK, @Ev[0]) = 0 then
+  begin
+    FError := MsgText(SF_NODE_X11_NO_ENVIO);
+    Exit;
+  end;
+  XFlush(FDisp);
+  // el juez: la ventana activa que publica el gestor en la raiz, cuando la activa
+  for var I := 1 to 15 do
+  begin
+    Sleep(100);
+    var Activa := Valores32(XDefaultRootWindow(FDisp), '_NET_ACTIVE_WINDOW', 1, XA_WINDOW);
+    if (Length(Activa) = 1) and ((Activa[0] = Cliente) or (Activa[0] = AVentana.Id)) then
+      Exit(True);
+  end;
+  FError := MsgText(SF_NODE_GESTOR_NO_LA_ACTIVO);
 end;
 
 function TOjos.Diagnostico: string;

@@ -368,7 +368,7 @@ try:
     check('R2 el texto del fichero llega VERBATIM (un ancla copiada de aqui '
           'casa con el disco)', linea.strip() == CEBO, repr(linea))
     check('R2b la RUTA si sale enmascarada como unidad virtual',
-          ruta.lower().startswith('srv') and ':' in ruta[:6], ruta)
+          mc.es_virtual(ruta), ruta)
 
     # ----------------------------------------------------------------- R3
     # un .md de SU jaula: el del repo, ahora de solo lectura, lo para antes la regla de

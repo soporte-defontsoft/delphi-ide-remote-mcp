@@ -293,6 +293,14 @@ begin
   end;
 end;
 
+{ El destino de un move que ya ocupa OTRO fichero segun el plan: el mismo con otras
+  mayusculas no choca, se renombra, como en delphi_move (MismaEntrada; revisor del
+  paisaje de la 1.30). La pregunta del stage y la del preview: estaba dos veces }
+function DestinoDelMoveOcupado(C: TChangeset; const AOrigen, ADestino: string): Boolean;
+begin
+  Result := WillExist(C, ADestino) and not MismaEntrada(AOrigen, ADestino);
+end;
+
 { Donde esta HOY en el disco el fichero que la operacion AIndice va a tocar en
   APath: si un move anterior del lote lo trae de otro sitio, su origen (y el
   origen del origen); '' si nada en el disco lo tiene todavia (lo estrena un
@@ -523,7 +531,9 @@ begin
           AError := MsgFmt(SF_CHSET_NO_EXISTE_FMT, [Op.Path]);
           Exit;
         end;
-        if TFile.Exists(Op.Dest) then
+        // el mismo fichero con otras mayusculas es un RENOMBRADO, como en delphi_move
+        // (MismaEntrada, punto 4 de Fable): se negaba (revisor del paisaje de la 1.30)
+        if TFile.Exists(Op.Dest) and not MismaEntrada(Op.Path, Op.Dest) then
         begin
           AError := MsgFmt(SF_CHSET_DESTINO_YA_EXISTE_FMT, [Op.Dest]);
           Exit;
@@ -596,7 +606,7 @@ begin
           begin
             if not WillExist(Sub, Op.Path) then
               Exit(MsgFmt(SR_CHANGESET_VIRT_MISSING_FMT, [Op.Path]));
-            if WillExist(Sub, Op.Dest) then
+            if DestinoDelMoveOcupado(Sub, Op.Path, Op.Dest) then
               Exit(MsgFmt(SR_CHANGESET_VIRT_DEST_FMT, [Op.Dest]));
             if PadreFichero(Op.Dest) <> '' then
               Exit(MsgFmt(SR_CHANGESET_PADRE_FICHERO_FMT, [Op.Dest, PadreFichero(Op.Dest)]));
@@ -805,9 +815,11 @@ begin
             // un old de VARIAS lineas se apilaba y el preview decia NOT FOUND
             // aconsejando atline (decima revision): lo que el commit va a
             // rechazar (EDIT-001), se rechaza ahora
-            if TieneSalto(AOldLine) then
+            // (una linea con su salto final es esa linea: AnclaDeUnaLineaConSalto)
+            var Old := AnclaDeUnaLineaConSalto(AOldLine, ANewText, False);
+            if TieneSalto(Old) then
               Exit(MsgText(SR_CHANGESET_EDIT_NEEDS));
-            Op.OldLine := AOldLine;
+            Op.OldLine := Old;
             Op.NewText := ANewText;
             Op.AtLine := AAtLine;
             if not WillExist(C, Op.Path) then
@@ -870,10 +882,12 @@ begin
               Exit(MsgFmt(SR_CHANGESET_VIRT_MISSING_FMT, [Op.Path]));
             if AAtLine <= 0 then
               Exit(MsgText(SR_CHANGESET_DELLINE_NEEDS));
-            if TieneSalto(AOldLine) then // old, si va, es UNA linea
+            // old, si va, es UNA linea (con su salto final, esa: AnclaDeUnaLineaConSalto)
+            var Old := AnclaDeUnaLineaConSalto(AOldLine, '', True);
+            if TieneSalto(Old) then
               Exit(MsgText(SR_CHANGESET_DELLINE_NEEDS));
             Op.AtLine := AAtLine;
-            Op.OldLine := AOldLine;
+            Op.OldLine := Old;
           end;
         opMove:
           begin
@@ -899,7 +913,7 @@ begin
             Op.Dest := TPath.GetFullPath(ADest);
             if not WillExist(C, Op.Path) then
               Exit(MsgFmt(SR_CHANGESET_VIRT_MISSING_FMT, [Op.Path]));
-            if WillExist(C, Op.Dest) then
+            if DestinoDelMoveOcupado(C, Op.Path, Op.Dest) then
               Exit(MsgFmt(SR_CHANGESET_VIRT_DEST_FMT, [Op.Dest]));
           end;
       end;
@@ -1415,9 +1429,12 @@ begin
         GSets.Remove(Id);
         // nada cambio en disco (ediciones que ya decian lo que dice el
         // fichero): se dice, sin prometer copias que no hay
-        if Foto.Cambiados = 0 then
-          Exit(MsgFmt(SN_CHANGESET_SIN_CAMBIOS_FMT, [OpCount]));
-        Result := MsgFmt(SN_CHANGESET_COMMITTED_FMT, [OpCount, FileCount, AuditText]);
+        // (un move cambia siempre algo, el nombre: uno a sus otras mayusculas deja el
+        // contenido igual en la "misma" ruta y salia UNCHANGED; revisor de la 1.30)
+        if (Foto.Cambiados = 0) and (Length(Movidos) = 0) then
+          Exit(MsgFmt(SN_CHANGESET_SIN_CAMBIOS_FMT, [MsgCuenta(SF_CUENTA_OPERACIONES, OpCount)]));
+        Result := MsgFmt(SN_CHANGESET_COMMITTED_FMT, [MsgCuenta(SF_CUENTA_OPERACIONES, OpCount),
+          MsgCuenta(SF_CUENTA_FICHEROS, FileCount), AuditText]);
         if AvisosTodos <> '' then
           Result := Result + #10 + MsgFmt(SN_CHANGESET_AVISOS_FMT, [AvisosTodos]);
         // como delphi_move y delphi_delete (V19): un fichero se mueve o se borra

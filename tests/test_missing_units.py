@@ -116,7 +116,7 @@ if TEE:
           any(mc.real(d).rstrip('\\').lower() == TEE.rstrip('\\').lower() for d in tg.get('sourceFolders', [])),
           json.dumps(tg))
     check('folders come masked (srvc:)', bool(tg.get('sourceFolders')) and
-          all(d.lower().startswith('srv') for d in tg.get('sourceFolders', [])), json.dumps(tg))
+          all(mc.es_virtual(d) for d in tg.get('sourceFolders', [])), json.dumps(tg))
     check('note explains add-searchpath',
           mc.es(j.get('missingUnitsNote') or '', 'SN_BUILD_MISSING_UNITS_NOTE')
           and 'add-searchpath' in (j.get('missingUnitsNote') or ''), r)

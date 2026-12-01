@@ -80,7 +80,9 @@ def corre(srv, guion, timeoutms=60000):
 
 
 def lineas(j):
-    return (j.get('output') or '').splitlines()
+    # las del programa: la frontera de lo nuevo (RUN-034) va dentro de output y no es suya
+    antes, _frontera, despues = mc.frontera_de_salida(j.get('output'))
+    return antes + despues
 
 
 def bytes_de_la_nota(j):

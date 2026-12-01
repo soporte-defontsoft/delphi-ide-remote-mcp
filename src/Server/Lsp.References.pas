@@ -461,8 +461,13 @@ begin
   Motivo(Trash, 'hiddenTrash', MsgText(SN_HIDDEN_TRASH_FMT));
   Motivo(Folders, 'hiddenToolFolders', MsgText(SN_HIDDEN_FOLDERS_FMT));
   Motivo(Vault, 'hiddenVault', MsgText(SN_HIDDEN_VAULT_FMT));
-  AObj.AddPair('note', MsgFmt(SN_HIDDEN_HEAD_FMT, [Total]) + ' ' +
-    string.Join('; ', Partes) + '.');
+  // un solo motivo: su parte sola, que ya dice cuantas son y como verlas; la
+  // cabecera LIST-012 repetia la cifra (fila 16 de la revision de mensajes, 1.29.4)
+  if Length(Partes) = 1 then
+    AObj.AddPair('note', Partes[0] + '.')
+  else
+    AObj.AddPair('note', MsgFmt(SN_HIDDEN_HEAD_FMT, [Total]) + ' ' +
+      string.Join('; ', Partes) + '.');
 end;
 
 

@@ -45,7 +45,8 @@ function WrapWithAttachedImages(const AText: string): TJSONArray;
   la 1.18.0, true por defecto en el constructor de sus params), AMaxWidth = el
   maxwidth (0 = el de la casa). True si viajo inline. El anuncio de la
   captura lo pone ESTA en AReturn, no la tool: 'screenshot' (la ruta, solo si
-  es la del agente) y 'screenshotBytes' (A20 de la 1.23). Nunca modifica AFile:
+  es la del agente) y 'screenshotBytes' (A20 de la 1.23; solo de un fichero que el
+  agente tiene o va a bajar: fila 9 de la 1.29.4). Nunca modifica AFile:
   si es una captura NUESTRA (CapturaConsumible) la consume y su ruta no sale
   en la respuesta - ni en 'screenshot' ni en el enlace, que la pide por su
   nombre (2af de la 1.18.2) -; un out= es del agente y se queda.
@@ -88,6 +89,15 @@ function EscritorioDelFrame(const AFrame: string; out AW, AH: Integer): Boolean;
   si no, el rechazo: frame mal formado o punto fuera de su imagen. }
 function FramePoint(const AFrame, AX, AY: string; out AOutX, AOutY: Integer): string;
 
+{ EL lector de una region "x,y,w,h" (pixeles de la captura entera) -> cuatro
+  enteros; w y h > 0. Lo usan delphi_desktop y delphi_adb (estaba en el primero:
+  informes de Fable, 1.30). }
+function ParseRegion(const ATexto: string; out X, Y, W, H: Integer): Boolean;
+// ...y su inversa en una respuesta: los campos de una captura recortada - origin
+// (x, y), region "x,y,w,h" (lo que lee ParseRegion) y croppedFrom, el tamano de la
+// entera -, los de delphi_desktop y delphi_adb (estaban escritos en los dos; 1.30).
+procedure AnotaRecorte(AReturn: TJSONObject; AX, AY, AW, AH, AAnchoOrig, AAltoOrig: Integer);
+
 implementation
 
 uses
@@ -102,7 +112,8 @@ uses
   Lsp.Capturas, // CapturaConsumible / IsAgentCapture / ConsumeAgentCapture
   Lsp.Files,    // DownloadLinkFor: el enlace, el mismo que da delphi_fetch
   Lsp.Regex,    // GrupoDe: el grupo opcional del frame (EscritorioDelFrame)
-  Lsp.Texts;
+  Lsp.Texts,
+  System.Math;
 
 const
   // legible: el ancho; el PESO no lo da el ancho (medido el 16-oct-2026: un
@@ -188,6 +199,25 @@ begin
     (AW > 0) and (AH > 0);
 end;
 
+function ParseRegion(const ATexto: string; out X, Y, W, H: Integer): Boolean;
+var
+  P: TArray<string>;
+begin
+  P := ATexto.Replace(' ', '').Split([',']);
+  Result := (Length(P) = 4) and TryStrToInt(P[0], X) and TryStrToInt(P[1], Y) and
+    TryStrToInt(P[2], W) and TryStrToInt(P[3], H) and (W > 0) and (H > 0);
+end;
+
+procedure AnotaRecorte(AReturn: TJSONObject; AX, AY, AW, AH, AAnchoOrig, AAltoOrig: Integer);
+begin
+  var Origen := TJSONObject.Create;
+  Origen.AddPair('x', TJSONNumber.Create(AX));
+  Origen.AddPair('y', TJSONNumber.Create(AY));
+  AReturn.AddPair('origin', Origen);
+  AReturn.AddPair('region', Format('%d,%d,%d,%d', [AX, AY, AW, AH]));
+  AReturn.AddPair('croppedFrom', Format('%dx%d', [AAnchoOrig, AAltoOrig]));
+end;
+
 function FramePoint(const AFrame, AX, AY: string; out AOutX, AOutY: Integer): string;
 var
   M: TMatch;
@@ -230,6 +260,15 @@ var
 
   // El frame de la imagen que el agente va a mirar (IW x IH): cubre la
   // region del fichero en el espacio de tap, desde el origen.
+  // el tamano, solo de un fichero que el agente TIENE (su out=) o va a bajar (el
+  // enlace): el de una captura nuestra que viajo en linea y se consumio no le
+  // dice nada (fila 9 de la revision de mensajes, 1.29.4)
+  procedure PonTamano;
+  begin
+    if FalloLectura = '' then
+      AReturn.AddPair('screenshotBytes', TJSONNumber.Create(Length(Leidos)));
+  end;
+
   procedure PonFrame(IW, IH: Integer);
   begin
     if (IW <= 0) or (SrcW <= 0) then
@@ -264,8 +303,8 @@ begin
     on E: Exception do
       FalloLectura := E.Message;
   end;
-  if FalloLectura = '' then
-    AReturn.AddPair('screenshotBytes', TJSONNumber.Create(Length(Leidos)));
+  if not Nuestra then
+    PonTamano;
   if not TamanoPngBytes(Leidos, W0, H0) then
   begin
     W0 := 0;
@@ -293,11 +332,12 @@ begin
       Bytes := Cabe;
       AttachImage(Bytes, Mime);
       PonFrame(W, H);
-      AReturn.AddPair('inlineImage', TJSONBool.Create(True));
+      // sin inlineImage ni inlineBytes (la imagen ya va adjunta) y la escala a
+      // 3 decimales: con 15 acabo en el nombre de una tool, delphi_fetch_372093023255814
+      // (fila 9 de la revision de mensajes, 1.29.4)
       AReturn.AddPair('inlineWidth', TJSONNumber.Create(W));
       AReturn.AddPair('inlineHeight', TJSONNumber.Create(H));
-      AReturn.AddPair('inlineScale', TJSONNumber.Create(Escala));
-      AReturn.AddPair('inlineBytes', TJSONNumber.Create(Length(Bytes)));
+      AReturn.AddPair('inlineScale', TJSONNumber.Create(SimpleRoundTo(Escala, -3)));
       // consumida = borrada de verdad: lo dice quien borra (duodecima revision)
       if Nuestra then
         AReturn.AddPair('consumed', TJSONBool.Create(ConsumeAgentCapture(AFile)))
@@ -333,6 +373,8 @@ begin
   if Enlace <> '' then
   begin
     AReturn.AddPair('download', Enlace);
+    if Nuestra then
+      PonTamano; // lo que va a bajar
     AReturn.AddPair('downloadNote', MsgText(SN_FETCH_DOWNLOAD));
     if Nuestra then
     begin

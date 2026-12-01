@@ -187,7 +187,7 @@ try:
     j = J(r)
     sueltos = sorted(set(glob.glob(CAPS, recursive=True)) - antes)
     check('C2 ...en linea: la imagen viaja recortada (344 de ancho) y su temporal se consume',
-          j.get('inlineImage') is True and j.get('inlineWidth') == 344 and
+          'inlineScale' in j and j.get('inlineWidth') == 344 and
           j.get('consumed') is True and not sueltos, (r[:400], sueltos))
 
     # ------------------------------------------------------------------ C3
@@ -286,7 +286,7 @@ try:
     j = J(r)
     sueltos = sorted(set(glob.glob(CAPS2, recursive=True)) - antes)
     check('S2 ...y en linea: viaja recortada (344 de ancho) y se consume',
-          j.get('inlineImage') is True and j.get('inlineWidth') == 344 and
+          'inlineScale' in j and j.get('inlineWidth') == 344 and
           j.get('consumed') is True and not sueltos, (r[:400], sueltos))
     # ------------------------------------------------------------------ S3
     CARP2 = os.path.join(mc.casa_de_capturas(SRV2, 'ana', ''), 'designer')

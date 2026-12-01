@@ -187,7 +187,7 @@ begin
       Sb.AppendLine(MsgFmt(SN_COMPONENTS_PLATFORM_COMPLETE_FMT, [Plat]))
     else
     begin
-      Sb.AppendLine(MsgFmt(SN_COMPONENTS_PLATFORM_MISSING_FMT, [N, Plat]));
+      Sb.AppendLine(MsgFmt(SN_COMPONENTS_PLATFORM_MISSING_FMT, [MsgCuenta(SF_CUENTA_COMPONENTES, N), Plat]));
       Sb.Append(LineasDeCarpetas(Missing));
       Sb.AppendLine;
       Sb.AppendLine(MsgText(SN_COMPONENTS_PLATFORM_HINT));
@@ -272,7 +272,7 @@ begin
         #10#10 + Sb.ToString.TrimRight;
     if (Carpetas <> nil) and (Carpetas.Count > 0) then
       Result := Result + IfThen(Result <> '', #10#10) +
-        MsgFmt(SN_COMPONENTS_PATH_HEAD_FMT, [Carpetas.Count, Filter]) +
+        MsgFmt(SN_COMPONENTS_PATH_HEAD_FMT, [MsgCuenta(SF_CUENTA_CARPETAS, Carpetas.Count), Filter]) +
         #10 + LineasDeCarpetas(Carpetas).TrimRight;
     if Shown > 0 then
       Result := Result + #10#10 + MsgText(SN_COMPONENTS_NOTE);

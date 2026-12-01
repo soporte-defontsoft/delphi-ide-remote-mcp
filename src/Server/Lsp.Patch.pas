@@ -306,6 +306,19 @@ function ConAvisosDeLlaves(const AMsg, APath, ANuevo: string): string;
   ANegativa. Lo usan las dos gemelas, delphi_edit y delphi_textedit. }
 function TandaDeUnBloque(const AOld, ANew, AFragment: string; AAtLine, AToLine: Integer;
   ADelete: Boolean; out ANegativa: string): string;
+{ El ancla de UNA linea que llego con su salto final (o con lineas en blanco
+  detras), cuando hay algo que hacer con ella: borrarla, o un new que poner. Se
+  copio la linea de delphi_read con su salto y EDIT-013 la devolvia (a Claude el
+  29-nov y a la sesion de Opus en la VM el 30-nov-2026). Con un new vacio y sin
+  delete se deja tal cual: lo que se queria era QUITARLA, y eso lo dice EDIT-013
+  (D12 de la 1.29.3). Lo preguntan la edicion suelta (TandaDeUnBloque), las
+  entradas de una tanda y el stage de un changeset. }
+function AnclaDeUnaLineaConSalto(const AOld, ANew: string; ADelete: Boolean): string;
+{ Lo hecho en un rango de ACuantas lineas desde la ADesde (base 0) de AFichero:
+  borrado o sustituido (SN_RANGE_DELETED_FMT / SN_RANGE_REPLACED_FMT). EL
+  compositor de delphi_edit y delphi_textedit: lo escribian los dos gemelos, uno
+  con un Format crudo sobre el catalogo (revisor del paisaje de la 1.30) }
+function NotaDeRango(ABorra: Boolean; ACuantas, ADesde: Integer; const AFichero: string): string;
 { El SIGNIFICADO de old/new de una edicion suelta o de una entrada de tanda,
   escrito UNA vez (D7 de la auditoria de duplicados, 1.21.4: estaba en los
   dos gemelos y en sus dos tandas, donde ya vivio el bug de occurrence): old
@@ -367,6 +380,7 @@ uses
   Lsp.Papelera,       // BackupFile, GuardaContenidoActual: las copias de la jaula
   Lsp.Deteccion,      // DetectEnc, Measure, Auditoria: EL detector de codificacion y la auditoria de unos bytes
   Lsp.Puertas,        // LeeTexto, PatchSaveText, AtomicWrite, EnterFileEdit: las puertas de leer y escribir
+  Lsp.Rutas,          // ClaveDeRuta: si el "from" de una entrada es el mismo fichero
   Lsp.JuicioDeForms,  // JuicioDeLoEscrito, NotaDeUtf8SinBom, AplazaJuicioDeForm: el juicio de un form
   Lsp.ClausulaUses;
 
@@ -377,8 +391,8 @@ const
     mensaje), y las descripciones de delphi_edit y delphi_textedit los
     nombran: test_docs_tokens los saca de EDIT-012 y mira que las dos los
     digan todos (4-oct-2026). }
-  CAMPOS_DE_UNA_EDICION: array [0 .. 6] of string = ('old', 'new', 'atline',
-    'toline', 'delete', 'occurrence', 'fragment');
+  CAMPOS_DE_UNA_EDICION: array [0 .. 8] of string = ('old', 'new', 'atline',
+    'toline', 'delete', 'occurrence', 'fragment', 'from', 'replace');
   MAX_READ_LINES = 400;
   // las directivas de la CABECERA de una rutina: DIRECTIVAS_DE_RUTINA, del
   // lexico (Lsp.Pascal); aqui habia otra lista, sin noreturn ni unsafe
@@ -535,6 +549,15 @@ begin
     Result := MsgFmt(SR_EDIT_LINEA_ESTA_ESE_ANCLA_FMT, [AAtLine, ListaDeLineas(AHits)]);
 end;
 
+{ ...y su lector: si AMsg es la negativa de un ancla sin desempate que aparece
+  varias veces, la de una linea (la de arriba) o la de un bloque (EDIT-015, de
+  ApplyBlockEdit). La pregunta la tanda, para decir cuando la otra copia la
+  escribio una entrada anterior (informes de Fable, 27-nov-2026). }
+function EsAnclaQueNoEsUnica(const AMsg: string): Boolean;
+begin
+  Result := EsMsg(AMsg, SR_EDIT_ANCLA_NO_UNICA_FMT) or EsMsg(AMsg, SR_PATCH_BLOCK_AMBIGUOUS_FMT);
+end;
+
 function LineaDelAncla(const ALines: TArray<string>; const AHits: TArray<Integer>;
   const AOld: string; AAtLine: Integer; const AFichero: string; out AIdx: Integer): string;
 begin
@@ -560,7 +583,7 @@ function LineaEnBlancoDenegada(const ALines: TArray<string>;
 begin
   Result := '';
   if (AAtLine < 1) or (AAtLine > AReales) then
-    Exit(MsgFmt(SR_EDIT_LINEA_EN_BLANCO_NO_EXISTE_FMT, [AFichero, AReales, AAtLine]));
+    Exit(MsgFmt(SR_EDIT_LINEA_EN_BLANCO_NO_EXISTE_FMT, [AFichero, MsgCuenta(SF_CUENTA_LINEAS, AReales), AAtLine]));
   // la misma pregunta que despues elige la linea: la de la regla del motor
   if not LineaEsLaDelAncla(ALines[AAtLine - 1], '') then
     Exit(MsgFmt(SR_EDIT_LINEA_NO_EN_BLANCO_FMT, [AAtLine, AFichero,
@@ -581,7 +604,7 @@ begin
   else if Mins < 24 * 60 then
     Result := MsgFmt(SF_EDIT_EDAD_HORAS_MIN_FMT, [Mins div 60, Mins mod 60])
   else
-    Result := MsgFmt(SF_EDIT_EDAD_DIAS_FMT, [Mins div (24 * 60)]);
+    Result := MsgCuenta(SF_EDIT_EDAD_DIAS_FMT, Mins div (24 * 60));
 end;
 
 function NthOccurrenceLine(const APath, AAnchor: string; AN: Integer): Integer;
@@ -940,7 +963,11 @@ begin
   // de A15)
   if AFrag = '' then
     Exit(MsgText(SR_FRAG_EMPTY));
-  if TieneSalto(AFrag) or TieneSalto(ANew) then
+  // el TROZO es de una linea; el "new" puede llevar saltos y parte la linea ahi:
+  // es como se anade una linea detras de una de miles de caracteres sin pegarla
+  // entera de ancla (sesion de Opus en la VM, 30-nov-2026: un Pendientes.md con
+  // filas de tabla larguisimas acabo editado con el Edit local, EDIT-004 x5)
+  if TieneSalto(AFrag) then
     Exit(MsgText(SR_FRAG_MULTILINE));
   // new == fragment ya no es un error (EDIT-009): la linea sale igual y el
   // motor lo dice como la edicion suelta, UNCHANGED (EDIT-113)
@@ -985,7 +1012,7 @@ begin
     Exit(MsgFmt(SR_RANGE_BACKWARDS_FMT, [AToLine, ATarget0 + 1]));
   if AToLine > ATotal then
     Exit(MsgFmt(SR_RANGE_BEYOND_FMT,
-      [AToLine, TPath.GetFileName(APath), ATotal]));
+      [AToLine, TPath.GetFileName(APath), MsgCuenta(SF_CUENTA_LINEAS, ATotal)]));
   // Un rango de la primera a la ultima es "vaciame el fichero" por otra
   // puerta, y estas tools ya rechazan reescribirlo entero. La puerta de al
   // lado es justo donde se cuelan los agujeros (medido tres veces el
@@ -1165,6 +1192,132 @@ begin
     Lista.TrimRight([#10])]);
 end;
 
+{ Una entrada de lote con "from" (informes de Fable, 26 y 27-nov-2026: mudar 1.150 y
+  932 lineas de una unidad a otra obligaba a reteclearlas, que es justo donde se cuela
+  una errata, y la garantia de que nada cambio la ponia un diff fuera del MCP): sus
+  lineas fromline..toline de "path", leidas del DISCO por LA puerta de leer - las de
+  este mismo fichero, como estaba ANTES del lote (ALineasAntes), para que mover un
+  bloque y borrar su sitio vaya en una tanda -, con las sustituciones literales de
+  "replace", son su "new"; si la entrada trae "new", van en su linea MARCA_DE_FROM. Deja
+  "new" puesto y quita "from" y "replace": lo de despues es el lote de siempre (sus
+  puertas, su codificacion, su eco, su vuelta atras). '' y ANota (lo que tomo), o la
+  negativa. La ruta de dentro de "edits" no la ve la puerta de la llamada: se juzga
+  aqui, y llega con su letra virtual (ExpandDriveValue). }
+function ResuelveFrom(AEntrada: TJSONObject; AN: Integer; const APath: string;
+  const ALineasAntes: TArray<string>; out ANota: string): string;
+var
+  F, R: TJSONValue;
+  Ruta, Texto, Hechas: string;
+  Desde, Hasta: Integer;
+  Lineas, Tomadas, Nuevas, Final: TArray<string>;
+begin
+  Result := '';
+  ANota := '';
+  F := AEntrada.GetValue('from');
+  R := AEntrada.GetValue('replace');
+  if F = nil then
+  begin
+    if R <> nil then
+      Result := MsgFmt(SR_PATCH_FROM_REPLACE_FMT, [AN]);
+    Exit;
+  end;
+  if AEntrada.GetValue('fragment') <> nil then
+    Exit(MsgFmt(SR_PATCH_FROM_NO_VA_FMT, [AN, 'fragment']));
+  if BooleanoDeEntrada(AEntrada, 'delete') then
+    Exit(MsgFmt(SR_PATCH_FROM_NO_VA_FMT, [AN, 'delete']));
+  if not (F is TJSONObject) or not TJSONObject(F).TryGetValue<string>('path', Ruta) or
+     not TJSONObject(F).TryGetValue<Integer>('fromline', Desde) then
+    Exit(MsgFmt(SR_PATCH_FROM_FORMA_FMT, [AN]));
+  if not TJSONObject(F).TryGetValue<Integer>('toline', Hasta) then
+    Hasta := Desde;
+  Ruta := ExpandDriveValue(Ruta.Trim);
+  // completa, por LA pregunta (EsRutaAbsoluta): IsPathRooted daba por buenas \x y X:y,
+  // que se resolverian contra el proceso del servidor
+  if not EsRutaAbsoluta(Ruta) then
+    Exit(MsgFmt(SR_PATCH_FROM_FORMA_FMT, [AN]));
+  // del mismo fichero, como estaba antes del lote; de otro, por la puerta de leer
+  if (ALineasAntes <> nil) and (ClaveDeRuta(TPath.GetFullPath(Ruta)) = ClaveDeRuta(TPath.GetFullPath(APath))) then
+    Lineas := ALineasAntes
+  else
+    try
+      Lineas := LineasDelTexto(LeeTexto(Ruta, [ltJaula]));
+    except
+      on E: Exception do
+        Exit(E.Message);
+    end;
+  if (Desde < 1) or (Hasta < Desde) or (Hasta > Length(Lineas)) then
+    Exit(MsgFmt(SR_PATCH_FROM_RANGO_FMT, [AN, Desde, Hasta, Ruta, Length(Lineas)]));
+  Tomadas := Copy(Lineas, Desde - 1, Hasta - Desde + 1);
+  Texto := string.Join(#10, Tomadas);
+  Hechas := '';
+  if R <> nil then
+  begin
+    if not (R is TJSONArray) then
+      Exit(MsgFmt(SR_PATCH_FROM_REPLACE_FMT, [AN]));
+    for var Par in TJSONArray(R) do
+    begin
+      if not (Par is TJSONArray) or (TJSONArray(Par).Count <> 2) or
+         not (TJSONArray(Par).Items[0] is TJSONString) or not (TJSONArray(Par).Items[1] is TJSONString) or
+         (TJSONArray(Par).Items[0].Value = '') then
+        Exit(MsgFmt(SR_PATCH_FROM_REPLACE_FMT, [AN]));
+      var Viejo := TJSONArray(Par).Items[0].Value;
+      var Nuevo := TJSONArray(Par).Items[1].Value;
+      var Veces := 0;
+      var P := Texto.IndexOf(Viejo);
+      while P >= 0 do
+      begin
+        Inc(Veces);
+        P := Texto.IndexOf(Viejo, P + Length(Viejo));
+      end;
+      if Veces = 0 then
+        Exit(MsgFmt(SR_PATCH_FROM_REPLACE_NADA_FMT, [AN, Viejo, Desde, Hasta, Ruta]));
+      Texto := Texto.Replace(Viejo, Nuevo, [rfReplaceAll]);
+      if Hechas <> '' then
+        Hechas := Hechas + ', ';
+      Hechas := Hechas + MsgFmt(SF_PATCH_FROM_UNA_SUSTITUCION_FMT,
+        [Viejo, Nuevo, MsgCuenta(SF_CUENTA_VECES, Veces)]);
+    end;
+  end;
+  Nuevas := SplitToLines(Texto); // con la fantasma: una ultima en blanco es una linea
+  // con "new", en su linea MARCA_DE_FROM (una, y entera); sin el, las lineas solas
+  var NewV := AEntrada.GetValue('new');
+  if (NewV is TJSONString) then
+  begin
+    var DeNew := SplitToLines(NewV.Value);
+    // el salto final de un new cierra su ultima linea, no abre otra (LineasDeNew)
+    if (Length(DeNew) > 1) and (DeNew[High(DeNew)] = '') then
+      SetLength(DeNew, Length(DeNew) - 1);
+    var Marcas := 0;
+    Final := [];
+    for var L in DeNew do
+      if L.Trim = MARCA_DE_FROM then
+      begin
+        Inc(Marcas);
+        Final := Final + Nuevas;
+      end
+      else
+        Final := Final + [L];
+    if Marcas <> 1 then
+      Exit(MsgFmt(SR_PATCH_FROM_SIN_MARCA_FMT, [AN, Marcas]));
+  end
+  else
+    Final := Nuevas;
+  // el salto final de un new no es una linea (LineasDeNew): una ultima linea en
+  // blanco de lo tomado se dice con otro
+  Texto := string.Join(#10, Final);
+  if (Length(Final) > 0) and (Final[High(Final)] = '') then
+    Texto := Texto + #10;
+  AEntrada.RemovePair('new').Free;
+  AEntrada.AddPair('new', Texto);
+  AEntrada.RemovePair('from').Free;
+  AEntrada.RemovePair('replace').Free;
+  // la ruta, enmascarada a mano: delphi_edit y delphi_textedit son TOOLS_ECO y su
+  // respuesta de exito no pasa por el filtro de salida (Lsp.Mascara); salia la letra real
+  ANota := MsgFmt(SN_PATCH_FROM_TOMADAS_FMT, [AN, Desde, Hasta, MaskDriveText('', Ruta),
+    MsgCuenta(SF_CUENTA_LINEAS, Hasta - Desde + 1),
+    IfThen(Hechas = '', '', MsgFmt(SF_PATCH_FROM_SUSTITUCIONES_FMT, [Hechas]))]);
+end;
+
 function AplicaTanda(const APath, AEditsJson: string;
   const AAplicaUna: TAplicaUnaEdicion): string;
 var
@@ -1226,6 +1379,8 @@ begin
       except
         LineasAntes := nil;
       end;
+      // lo que tomo cada "from", para la respuesta
+      var NotasFrom: TArray<string> := [];
       for N := 0 to Arr.Count - 1 do
       begin
         Ocurr[N] := 0;
@@ -1236,9 +1391,11 @@ begin
           // Un campo que no existe se leia y se tiraba. Se compara SIN ignorar
           // mayusculas a proposito: "Old" tampoco lo lee nadie mas abajo, asi
           // que tampoco puede pasar por bueno (Lsp.Json.ClaveQueNoVa).
-          var Ajena := ClaveQueNoVa(O2, CAMPOS_DE_UNA_EDICION);
+          var OtrasAjenas: TArray<string>;
+          var Ajena := ClaveQueNoVa(O2, CAMPOS_DE_UNA_EDICION, OtrasAjenas);
           if Ajena <> '' then
-            Exit(MsgFmt(SR_PATCH_EDIT_KEY_FMT, [N + 1, Ajena, string.Join(', ', CAMPOS_DE_UNA_EDICION)]));
+            Exit(MsgFmt(SR_PATCH_EDIT_KEY_FMT, [N + 1, Ajena, TambienDesconocidos(OtrasAjenas),
+              string.Join(', ', CAMPOS_DE_UNA_EDICION)]));
           for var Par in O2 do
           begin
             // un "new" que llega como objeto se leia como '' y la linea
@@ -1268,20 +1425,27 @@ begin
                   [N + 1, Par.JsonString.Value, MotivoValor]));
             end;
           end;
+          // "from": lineas del disco como su new, resuelto AQUI y una vez, tras la
+          // regla de los tipos; lo de despues ya ve solo un new (informes de Fable, 1.30)
+          var NotaFrom: string;
+          var MalFrom := ResuelveFrom(O2, N + 1, APath, LineasAntes, NotaFrom);
+          if MalFrom <> '' then
+            Exit(MalFrom);
+          if NotaFrom <> '' then
+            NotasFrom := NotasFrom + [NotaFrom];
           Hasta[N] := EnteroDeEntrada(O2, 'toline');
-          // un "bloque" que se queda en UNA linea sin su salto final, con delete,
-          // es esa linea y se borra: lo que dice la pista de EDIT-013, que lo
-          // mandaba y volvia la misma negativa (revisor del paisaje de la 1.29.3,
-          // medido en edits y en la llamada suelta). Aqui, una vez: lo ven la
-          // pasada de las ocurrencias y la de aplicar
-          if BooleanoDeEntrada(O2, 'delete') then
+          // un "bloque" que se queda en UNA linea sin su salto final es esa linea,
+          // con delete (lo que dice la pista de EDIT-013, que lo mandaba y volvia la
+          // misma negativa: revisor del paisaje de la 1.29.3) o con un new que poner
+          // (AnclaDeUnaLineaConSalto). Aqui, una vez: lo ven la pasada de las
+          // ocurrencias y la de aplicar
+          var Old0 := O2.GetValue<string>('old', '');
+          var Old1 := AnclaDeUnaLineaConSalto(Old0, O2.GetValue<string>('new', ''),
+            BooleanoDeEntrada(O2, 'delete'));
+          if Old1 <> Old0 then
           begin
-            var Old0 := O2.GetValue<string>('old', '');
-            if TieneSalto(Old0) and (Length(LineasDelAncla(Old0)) = 1) then
-            begin
-              O2.RemovePair('old').Free;
-              O2.AddPair('old', LineasDelAncla(Old0)[0]);
-            end;
+            O2.RemovePair('old').Free;
+            O2.AddPair('old', Old1);
           end;
           var Nth := EnteroDeEntrada(O2, 'occurrence');
           var Anc2 := O2.GetValue<string>('old', '');
@@ -1494,6 +1658,20 @@ begin
           on E: Exception do
             Una := MsgExcepcion(E.ClassName, E.Message);
         end;
+        // "aparece 2 veces" y en el fichero que leyo el agente aparece UNA: la
+        // otra la escribio una entrada anterior de este lote, y la negativa
+        // mandaba a releer un fichero donde el ancla es unica (informes de
+        // Fable, 27-nov-2026). Se dice y se dice como elegir; no se elige por
+        // el: quien quiere editar lo que escribio la anterior caeria en la
+        // del original contestando OK
+        if EsAnclaQueNoEsUnica(Una) and
+           (EnteroDeEntrada(Obj, 'occurrence') = 0) and (EnteroDeEntrada(Obj, 'atline') = 0) and
+           (LineasAntes <> nil) then
+        begin
+          var Donde := IniciosDelAncla(LineasAntes, Anc);
+          if Length(Donde) = 1 then
+            Una := Una + #10 + MsgFmt(SF_PATCH_OTRA_DE_ESTE_LOTE_FMT, [Donde[0] + 1]);
+        end;
         var Eco := '';
         if (AntesL <> nil) and not EsFallo(Una) then
         try
@@ -1675,10 +1853,12 @@ begin
       end;
       if SinCambios = Arr.Count then
         Result := MsgFmt(SN_PATCH_EDITS_SIN_CAMBIOS_FMT,
-          [Arr.Count, TPath.GetFileName(APath)])
+          [MsgCuenta(SF_CUENTA_EDICIONES, Arr.Count), TPath.GetFileName(APath)])
       else
         Result := MsgFmt(SN_PATCH_EDITS_OK_FMT,
-          [Arr.Count, TPath.GetFileName(APath), Sb.ToString.TrimRight]);
+          [MsgCuenta(SF_CUENTA_EDICIONES, Arr.Count), TPath.GetFileName(APath), Sb.ToString.TrimRight]);
+      if Length(NotasFrom) > 0 then
+        Result := Result + #10 + string.Join(#10, NotasFrom);
       if Length(Avisos) > 0 then
         Result := Result + #10 + string.Join(#10, Avisos);
     finally
@@ -1858,14 +2038,14 @@ begin
   if IniL > Length(Lines) then
     Exit(MsgFmt(SR_EDIT_DESDE_MAS_ALLA_FINAL_FMT,
       [TPath.GetFileName(APath), EtiquetaDeCodificacion(K, not HayByteAlto(B)), Eol, Auditoria(M),
-       Length(Lines), IniL]));
+       MsgCuenta(SF_CUENTA_LINEAS, Length(Lines)), IniL]));
   FinL := ATo;
   if (FinL <= 0) or (FinL > Length(Lines)) then FinL := Length(Lines);
   // A range that runs backwards used to answer with a header and an EMPTY
   // body, which reads as "that stretch of the file is empty" (measured
   // 2026-08-25). It is a typo, and it gets told so.
   if FinL < IniL then
-    Exit(MsgFmt(SR_READ_RANGE_FMT, [IniL, ATo, Length(Lines)]));
+    Exit(MsgFmt(SR_READ_RANGE_FMT, [IniL, ATo, MsgCuenta(SF_CUENTA_LINEAS, Length(Lines))]));
   Cut := '';
   if FinL - IniL + 1 > MAX_READ_LINES then
   begin
@@ -2093,7 +2273,7 @@ begin
             var Sello := TFile.GetCreationTime(Src);
             Exit(MsgFmt(SN_EDIT_RESTAURAR_NADA_HECHO_FMT,
               [TPath.GetFileName(A.Path), MaskDriveText('', Src),
-               FormatDateTime('yyyy-mm-dd hh:nn', Sello), EdadLegible(Now - Sello),
+               FechaParaAgente(Sello, FORMATO_FECHA_HORA_MINUTO), EdadLegible(Now - Sello),
                Losses.Count, Lista]));
           end;
 
@@ -2912,6 +3092,24 @@ begin
   end;
 end;
 
+function NotaDeRango(ABorra: Boolean; ACuantas, ADesde: Integer; const AFichero: string): string;
+begin
+  if ABorra then
+    Result := MsgFmt(SN_RANGE_DELETED_FMT, [ACuantas, ADesde + 1, ADesde + ACuantas, AFichero])
+  else
+    Result := MsgFmt(SN_RANGE_REPLACED_FMT, [ACuantas, ADesde + 1, ADesde + ACuantas, AFichero]);
+end;
+
+function AnclaDeUnaLineaConSalto(const AOld, ANew: string; ADelete: Boolean): string;
+begin
+  Result := AOld;
+  if not TieneSalto(AOld) then
+    Exit;
+  var L := LineasDelAncla(AOld);
+  if (Length(L) = 1) and (ADelete or ((ANew.Trim <> '') and (L[0].Trim <> ''))) then
+    Result := L[0];
+end;
+
 function TandaDeUnBloque(const AOld, ANew, AFragment: string; AAtLine, AToLine: Integer;
   ADelete: Boolean; out ANegativa: string): string;
 begin
@@ -2919,9 +3117,11 @@ begin
   ANegativa := '';
   if not TieneSalto(AOld) or (AFragment <> '') or (ADelete and (ANew <> '')) then
     Exit;
+  // una linea con su salto final es una linea: con toline, la primera del rango
+  var Old := AnclaDeUnaLineaConSalto(AOld, ANew, ADelete);
   // el bloque dice lo que se cambia, o lo dice el rango: los dos no (como en
   // una entrada de edits)
-  if AToLine > 0 then
+  if (AToLine > 0) and TieneSalto(Old) then
   begin
     ANegativa := MsgText(SR_RANGE_WITH_BLOCK);
     Exit;
@@ -2930,7 +3130,9 @@ begin
   try
     var Entrada := TJSONObject.Create;
     Tanda.AddElement(Entrada);
-    Entrada.AddPair('old', AOld);
+    Entrada.AddPair('old', Old);
+    if AToLine > 0 then
+      Entrada.AddPair('toline', TJSONNumber.Create(AToLine));
     // el delete viaja: se cambiaba por un new vacio y la entrada no sabia que era
     // un borrado (revisor del paisaje de la 1.29.3)
     if ADelete then
@@ -3349,12 +3551,7 @@ begin
     var Accion := MsgFmt(SK_EDIT_ESCRITO_EN_FMT, [TPath.GetFileName(APath)]);
     if Cuantas > 1 then
     begin
-      if ADelete then
-        Accion := MsgFmt(SN_RANGE_DELETED_FMT,
-          [Cuantas, HitIdx + 1, HitIdx + Cuantas, TPath.GetFileName(APath)])
-      else
-        Accion := MsgFmt(SN_RANGE_REPLACED_FMT,
-          [Cuantas, HitIdx + 1, HitIdx + Cuantas, TPath.GetFileName(APath)]);
+      Accion := NotaDeRango(ADelete, Cuantas, HitIdx, TPath.GetFileName(APath));
     end
     else if ADelete then
       Accion := MsgFmt(SK_EDIT_BORRADA_LINEA_FMT,

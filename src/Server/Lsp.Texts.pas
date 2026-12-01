@@ -348,6 +348,13 @@ const
     '[SEARCH-007 INVALID_PARAM] %s is %d MB, more than the %d MB a search ' +
     'reads. Read the part you need with delphi_read (fromline/toline).';
 
+  { una query que es un comodin suelto ('*', '*.fmx'): busca esos caracteres, no
+    ficheros; un modelo la mando 6 veces creyendo que listaba (D35 de la 1.29.4). %s =
+    la query, dos veces }
+  SN_SEARCH_QUERY_COMODIN_FMT =
+    '[SEARCH-011] query "%s" is TEXT to find inside the files, so it looks for ' +
+    'those characters themselves; to list files by name: delphi_list pattern=%s.';
+
   SN_SEARCH_MASK_NO_MATCH_FMT =
     '[SEARCH-002] The mask "%s" matched no file here, so nothing was ' +
     'searched: "total 0" does NOT mean the text is not there. pattern ' +
@@ -544,8 +551,7 @@ const
     'no changes.)';
 
   SN_GIT_SILENT_OK_FMT =
-    '[GIT-002] (git %s finished fine, and it prints nothing when it ' +
-    'succeeds. It is not a lost answer: it is this command''s success.)';
+    '[GIT-002] git %s: done (git prints nothing on success).';
   { restore acaba en silencio y es SIEMPRE --staged: Hermes (15-oct-2026, sobre
     la 1.19.2) leyo en un stash pop el consejo de git "use git restore to
     discard", llamo a restore y el arbol siguio sucio. Se dice que hizo y como
@@ -1024,7 +1030,11 @@ const
     'server in __delphi-patch, of the IDE in __history), build artifacts ' +
     'and temporaries, git''s own folder, or the knowledge vault. They are ' +
     'not projects you can open. To see the copies or the artifacts, pass ' +
-    'that folder as "root"; the vault is read with the vault_* tools.';
+    'that folder as "root".%s';
+  { ...y donde se lee el vault, solo si este workspace tiene las tools vault_*
+    (ToolHiddenFromList, la de delphi_help): remitia a ellas tambien donde no
+    estan (Hermes, completo de la 1.30.0) }
+  SF_PROJECTS_VAULT_TOOLS = ' The vault is read with the vault_* tools.';
 
   SN_LIST_MASK_NO_MATCH_FMT =
     '[LIST-001] The mask "%s" matched nothing, but the folder is NOT ' +
@@ -1138,8 +1148,15 @@ const
     '[SYS-001] settings.ini on disk was modified at %s, AFTER this ' +
     'process started at %s: what was edited is NOT loaded. The file is ' +
     'read once at start-up and never reloaded live (a running agent''s ' +
-    'jail must not change under it): ask the operator to restart the ' +
-    'service (sc.exe stop DelphiLspMcp; sc.exe start DelphiLspMcp).';
+    'jail must not change under it): ask the operator to %s.';
+  { ...como se reinicia ESTE proceso, por su modo (server.mode): mandaba a
+    sc.exe tambien a un servidor de bandeja (VM, 27-nov-2026) }
+  SF_SERVER_REINICIO_SERVICIO =
+    'restart the service (sc.exe stop DelphiLspMcp; sc.exe start DelphiLspMcp)';
+  SF_SERVER_REINICIO_BANDEJA =
+    'quit this server from its tray icon and start it again';
+  SF_SERVER_REINICIO_CONSOLA =
+    'restart this server process (the MCP client that launched it does)';
   SN_SERVER_LOCALSYSTEM =
     '[SYS-002] This server runs as LocalSystem. RAD Studio keeps its ' +
     'Library Path, registered packages, SDKs and PAServer profiles in ' +
@@ -1153,7 +1170,9 @@ const
   SP_PATCH_FRAGMENT =
     'FRAGMENT mode for a LONG line: "fragment" = the exact piece to change ' +
     '(EXACTLY ONCE in that line), "atline" = its 1-based line (MANDATORY), ' +
-    '"new" = its replacement. INSTEAD of "old", with no other mode.';
+    '"new" = its replacement; a line break in "new" splits the line there (to add ' +
+    'a line after a long one: fragment = its end, new = that end + line break + ' +
+    'the new line). INSTEAD of "old", with no other mode.';
 
   SR_FRAG_NEEDS_ATLINE =
     '[EDIT-002 INVALID_PARAM] "fragment" needs "atline": the number (1-based, ' +
@@ -1166,9 +1185,9 @@ const
     '(with delete/toline if needed), or a piece of ONE line with ' +
     'fragment + atline + new.';
   SR_FRAG_MULTILINE =
-    '[EDIT-004 INVALID_PARAM] In fragment mode neither "fragment" nor "new" ' +
-    'contain line breaks: it changes a piece INSIDE one line. To add or ' +
-    'remove lines use the whole-line anchor ("old").';
+    '[EDIT-004 INVALID_PARAM] "fragment" is a piece of ONE line and has no ' +
+    'line breaks ("new" may: it splits the line there). To change several ' +
+    'lines use the whole-line anchor ("old").';
   SR_FRAG_EMPTY =
     '[EDIT-005 INVALID_PARAM] "fragment" is empty. Copy the piece from ' +
     'delphi_read.';
@@ -1188,6 +1207,10 @@ const
   // EDIT-009 ("new" igual a "fragment") se retiro el 28-sep: era un ERROR
   // donde la edicion suelta dice una NOTA (EDIT-113, sin cambios); ahora un
   // fragment que no cambia nada va por ese mismo camino.
+
+  { La linea de un "new" donde caen las lineas que trae "from" (una entrada de lote,
+    informes de Fable, 1.30): la lee Lsp.Patch.ResuelveFrom y la dicen estos textos }
+  MARCA_DE_FROM = '{{from}}';
 
   SP_PATCH_EDITS =
     'SEVERAL edits on THIS SAME file, in a single call and ALL OR ' +
@@ -1218,7 +1241,14 @@ const
     'line 12 (atline mandatory, and the piece exactly once in it). If ' +
     'the change touches SEVERAL files, that is delphi_changeset. "edits" ' +
     'is the whole call: old/new/fragment/delete are another mode ' +
-    '(EDIT-111) and atline/toline go INSIDE each entry (EDIT-115).';
+    '(EDIT-111) and atline/toline go INSIDE each entry (EDIT-115). To MOVE code ' +
+    'without retyping it, an entry takes "from": {"path":"<file>","fromline":N,' +
+    '"toline":M} instead of writing "new": those lines, read from disk (from this ' +
+    'same file, as it was BEFORE the batch), are its new text; with "new" too, they ' +
+    'go where its line ' + MARCA_DE_FROM + ' is (to keep the anchor: "new":"<anchor>\n' +
+    MARCA_DE_FROM + '"). ' +
+    '"replace": [["TOld.","TNew."]] changes literal text in them, each pair at least ' +
+    'once. The answer says what was taken.';
 
   { "edits" en delphi_textedit: un resumen que se sostiene solo - un
     ToolsOnly= puede dar la hermana sin delphi_edit. En delphi_edit sigue el
@@ -1233,7 +1263,10 @@ const
     'so it does not move like atline); "delete": true removes (a blank ' +
     'line: atline, no old); "toline" ' +
     'makes the anchor the first line of a range; "fragment" + "atline" ' +
-    'changes a piece of a long line. If one entry fails, the file goes ' +
+    'changes a piece of a long line; "from": {"path","fromline","toline"} takes ' +
+    'lines from disk as its new text (with "new", at its ' + MARCA_DE_FROM + ' line) and ' +
+    '"replace": [["a","b"]] changes literal text in them - code moves without ' +
+    'retyping. If one entry fails, the file goes ' +
     'back byte for byte and you are told which one. At most 50 entries ' +
     'per call. Several files: delphi_changeset.';
 
@@ -1263,6 +1296,15 @@ const
     'by neither "occurrence" nor "atline". Earlier entries may leave just ' +
     'one, but I do not guess which you meant. Nothing was written. Add ' +
     '"occurrence": K (it counts that same file).';
+  { ...y al reves: unica en el fichero de antes del lote y repetida al tocarle,
+    porque una entrada anterior escribio otra copia (EDIT-015 o EDIT-077 de una
+    entrada de un lote; informes de Fable, 27-nov-2026). %d = su linea en el
+    fichero de antes }
+  SF_PATCH_OTRA_DE_ESTE_LOTE_FMT =
+    'In the file as it was BEFORE this batch it appears once, at line %d: the ' +
+    'other copies were written by earlier entries of this batch. For the one you ' +
+    'read, add "occurrence": 1 (it counts that file); for what an earlier entry ' +
+    'wrote, lengthen the anchor until it is unique, or change it in that entry.';
   SR_PATCH_OCCURRENCE_FMT =
     '[EDIT-011 INVALID_PARAM] Entry %d asks for occurrence %d of "%s", ' +
     'and there are only %d. Nothing was written. Re-read with ' +
@@ -1301,7 +1343,7 @@ const
     'line %d = occurrence %d -> %s';
 
   SR_PATCH_EDIT_KEY_FMT =
-    '[EDIT-012 INVALID_PARAM] Entry %d of "edits" has the field "%s", ' +
+    '[EDIT-012 INVALID_PARAM] Entry %d of "edits" has the field "%s"%s, ' +
     'which does not exist. The fields of an edit are: %s (all ' +
     'lowercase). Nothing was written.';
 
@@ -1395,7 +1437,7 @@ const
     'included.';
 
   SR_RANGE_BEYOND_FMT =
-    '[EDIT-018 INVALID_PARAM] toline=%d, but %s has %d lines. Re-read ' +
+    '[EDIT-018 INVALID_PARAM] toline=%d, but %s has %s. Re-read ' +
     'the range with delphi_read and copy the number of the last line ' +
     'that goes.';
 
@@ -1465,15 +1507,14 @@ const
   { Una tanda en la que NINGUNA entrada cambia nada: decia APPLIED y
     prometia una copia que no existia (sexta revision). }
   SN_PATCH_EDITS_SIN_CAMBIOS_FMT =
-    '[EDIT-114] UNCHANGED: none of the %d edits changes %s (each one ' +
+    '[EDIT-114] UNCHANGED: none of the %s changes %s (each one ' +
     'already says what the file says), so nothing was written and no ' +
     'backup was taken.';
 
   SN_PATCH_EDITS_OK_FMT =
-    '[EDIT-028] APPLIED %d edits on %s, all or none:'#10 +
+    '[EDIT-028] APPLIED %s on %s, all or none:'#10 +
     '%s'#10 +
-    'Previous copy of the file in __delphi-patch (one per day and file: ' +
-    'the first one of the day is the original from before all this).';
+    'Backup: __delphi-patch keeps this file''s first copy of the day (the original).';
 
   SN_EDIT_DUP_ABOVE_FMT =
     '[EDIT-029] NOTE: line %d (just ABOVE) is identical to the first ' +
@@ -1488,7 +1529,7 @@ const
 
   SR_READ_RANGE_FMT =
     '[READ-001 INVALID_PARAM] The range is backwards (from=%d, to=%d) ' +
-    'and the file has %d lines, so there is nothing to return. Swap the ' +
+    'and the file has %s, so there is nothing to return. Swap the ' +
     'two numbers.';
 
   { Lo que delphi_list y delphi_search NO ensenan: la cabecera y una parte
@@ -1669,12 +1710,10 @@ const
     'before delphi_paserver remote-run.';
 
   SN_BUILD_DEPLOYED_FMT =
-    '[BUILD-006] Deployed through profile "%s" to %s-%s/%s/ in the target''s ' +
-    'PAServer scratch directory, executables ready to run. Every deploy REWRITES ' +
-    'that folder: copy elsewhere what the app keeps next to its binary. ' +
-    'deployedFiles (verbosity=verbose) counts what was shipped; delphi_config ' +
-    'command=view section=deploy lists what the project deploys, and ' +
-    'add-deployfile adds to it.';
+    '[BUILD-006] Deployed via profile "%s" to %s-%s/%s/ (the target''s PAServer ' +
+    'scratch dir), ready to run. Each deploy REWRITES that folder: keep elsewhere ' +
+    'what the app stores beside its binary. Its file list: delphi_config ' +
+    'command=view section=deploy (add-deployfile adds); the count: verbosity=verbose.';
 
   { W1033 en un paquete: units de OTROS paquetes compiladas dentro del
     nuestro. El IDE ensena la lista y pregunta si anadirlos al requires
@@ -1701,10 +1740,8 @@ const
     'again. Installing a package in the IDE is the operator''s job, never ' +
     'yours.';
 
-  SN_BUILD_QUIET_DEPLOYED =
-    '[BUILD-011] msbuild only prints the deploy copies at ' +
-    'verbosity=verbose, so deployedFiles cannot be counted here. Repeat ' +
-    'with verbosity=verbose if you need the count.';
+  { BUILD-011 se retiro en la 1.29.4 (fila 15 de la revision de mensajes): como se
+    cuentan las copias lo dice BUILD-006 }
 
   { E0017 sobre <job>.wait.exe = el vigia de un remote-run anterior sigue
     vivo porque su programa sigue corriendo en el target. El deploy borra
@@ -1908,7 +1945,7 @@ const
   SN_BUILD_OUTPUT_SUPPLIED =
     '[BUILD-054] The project does not declare where this platform and ' +
     'config put part of what the build writes (outputSupplied names ' +
-    'which: the .dcu, .bpl or .dcp folder). The IDE would leave those ' +
+    'which: the .dcu, .bpl, .dcp or .hpp folder). The IDE would leave those ' +
     'next to each source - a component''s inside its install folder - or ' +
     'in its global Bpl/Dcp folders, outside the project; this build put ' +
     'them in the project''s binary output folder instead (dir), the ' +
@@ -2185,9 +2222,10 @@ const
     'its partial output and stillRunning=true) | kill (stop a job a ' +
     'remote-run left running) | output (what a job has written, as ' +
     'remote-run gives it: so far while it lives; once it ended, with its ' +
-    'exit code, and then it is deleted on the target)';
+    'exit code, and then it is deleted on the target) | jobs (the jobs this server ' +
+    'started for that project and profile, newest last: the ids output and kill take)';
   SP_PASERVER_PROJECT =
-    'remote-run, kill, output: the ABSOLUTE path of the .dproj (or its .dpr) whose ' +
+    'remote-run, kill, output, jobs: the ABSOLUTE path of the .dproj (or its .dpr) whose ' +
     'DEPLOYED program it is (not its name); the server derives the path on ' +
     'the target (<user>-<profile>/<Project>/<Project>, what target=Deploy ' +
     'wrote) - nothing else there can be run.';
@@ -2211,7 +2249,7 @@ const
     'remote-run: max milliseconds to wait for the program (default ' + PLAZO_REMOTE_RUN + ', ' +
     'max ' + TOPE_REMOTE_RUN + ')';
   SP_PASERVER_NAME =
-    'The PAServer connection profile, by name (letters, digits, "_", "-") - ' +
+    'The PAServer connection profile, by name (letters, digits, "_", "-", ".") - ' +
     'the "profile" of delphi_build and delphi_desktop; add-profile creates it';
   SP_PASERVER_HOST =
     'Host or IP where the target PAServer listens (add-profile, or ' +
@@ -2245,6 +2283,11 @@ const
     ' "%s" goes with: %s.';
   SF_LO_ENVIADO_VA_CON_FMT =
     ' What you sent (%s) goes with: %s.';
+  { ...y los OTROS que tampoco van, de la misma llamada (ParametroQueNoVa nombraba
+    solo el primero, y cada uno costaba otro rechazo: S2 del revisor de la 1.29.3,
+    como SYS-015). %s = Citados }
+  SF_TAMBIEN_SOBRAN_FMT =
+    ' Nor does it take %s.';
   SF_PASERVER_NAME_ES_PROFILE =
     ' ("name" is the old spelling of "profile" here and is read as it; ' +
     'an SDK goes in "sdk".)';
@@ -2252,7 +2295,18 @@ const
   SR_PASERVER_CMD =
     '[PAS-001 INVALID_PARAM] Command must be platforms | packages | ' +
     'profiles | reseat | add-profile | remove-profile | test-connection ' +
-    '| get-sdk | reseat-sdk | remove-sdk | remote-run | kill | output';
+    '| get-sdk | reseat-sdk | remove-sdk | remote-run | kill | output | jobs';
+  { command=jobs (B-jobs de la 1.29.4): la lista que D32 daba solo en una negativa,
+    pedida por su nombre. Medido en Hermes: ~21 llamadas a jobs, list o status que
+    daban PAS-001, casi todas lejos de su remote-run o tras compactar }
+  SR_PASERVER_JOBS_NEEDS =
+    '[PAS-078 INVALID_PARAM] jobs needs "profile" and "project" (the .dproj you ' +
+    'ran with remote-run): it lists that project''s jobs on that machine.';
+  SN_PASERVER_JOBS_NOTE =
+    '[PAS-079] The jobs this server started for this workspace, project and ' +
+    'profile since it last started, newest last. command=output with profile, ' +
+    'project and job reads one (alive: what it wrote so far; ended: the rest and ' +
+    'its exit code, then it is gone); command=kill stops one.';
   { Lo que significa un salto de linea al FINAL de "new", dicho igual en
     delphi_edit, delphi_textedit y delphi_changeset (LineasDeNew, Lsp.Patch). }
   SP_NEW_SALTO_FINAL =
@@ -2271,9 +2325,8 @@ const
   OUT_DE_UN_VOLCADO_QUE_YA_ESTA =
     ' A file already there is replaced.';
   COMO_SE_LEE_UN_VOLCADO =
-    'Read it in ranges with delphi_read (400 lines per call; its end with ' +
-    'tail=N), search it with delphi_search, or download it to your machine ' +
-    'with delphi_fetch.';
+    'delphi_read reads it (400 lines a call, tail=N for its end), delphi_search ' +
+    'searches it, delphi_fetch downloads it.';
   SP_PASERVER_OUT =
     'remote-run, output: a .txt/.log FILE for ALL the program wrote, ' +
     'instead of its last lines.' +
@@ -2296,8 +2349,21 @@ const
     '[BUILD-077 INVALID_PARAM] The "out" of delphi_build must end in .txt or ' +
     '.log. Nothing was built.';
   SN_BUILD_LOGFILE =
-    '[BUILD-078] The whole msbuild log of this build is in "logfile" ON THE ' +
-    'SERVER (normal verbosity; detailed with verbose). ' + COMO_SE_LEE_UN_VOLCADO;
+    '[BUILD-078] logfile, on the server: this build''s whole msbuild log (normal ' +
+    'verbosity; detailed with verbose). ' + COMO_SE_LEE_UN_VOLCADO;
+  { ...y cuando msbuild no dejo su log (no llego a arrancar): lo que hay es su
+    CONSOLA, a la verbosidad pedida (S4 del revisor de la 1.29.3) }
+  SN_BUILD_LOGFILE_CONSOLA =
+    '[BUILD-082] logfile, on the server: msbuild left no log of its own, so this ' +
+    'is what it said on its CONSOLE, at the verbosity asked. ' + COMO_SE_LEE_UN_VOLCADO;
+  { files= de delphi_build (informes de Fable, 27-nov-2026): "avisa algo lo que
+    acabo de tocar?" con 81 avisos de siempre de otras unidades, y hints cortados a
+    50 de 59; dos agentes recompilaron con out= y buscaron con grep }
+  SP_BUILD_FILES =
+    'Only the warnings and hints of these files: a file-name mask or several ' +
+    'separated by ";" (UMain.pas;*.Maestro*.pas), matched against the file each ' +
+    'message names. With it they come at any verbosity, quiet too; errors always ' +
+    'come whole.';
   SR_PASERVER_JOB_NEEDS_FMT =
     '[PAS-002 INVALID_PARAM] %s needs "profile", "project" (the ' +
     '.dproj of that remote-run) and "job" (the jobId it returned). Only ' +
@@ -2337,39 +2403,29 @@ const
     'program killed by a signal: %d + the signal number, as the shell does - ' +
     'here signal %d (unless the program returned that number itself). Its ' +
     'output ends where the signal stopped it.';
-  SN_REMOTERUN_KILL_FMT =
-    '[RUN-002] If it hung or you no longer need it: delphi_paserver ' +
-    'command=kill profile=%s project=<the same .dproj> job=%s. It kills ' +
-    'only that job: nothing else on that machine.';
-  SN_REMOTERUN_KILL_NOTE =
-    '[RUN-003] kill stops ONLY the program that job started (its <job>.pid, ' +
-    'in THAT project''s folder); killed=false with JOB-006 = nothing to kill. ' +
-    'Its ___RC is read with command=output and the same job.';
-  SN_REMOTERUN_OUTPUT_FMT =
-    '[RUN-004] Read what it writes from now on with delphi_paserver ' +
-    'command=output profile=%s project=<the same .dproj> job=%s: partial while ' +
-    'it lives; once it ends, its output and its code (then it is deleted from ' +
-    'the target).';
+  { RUN-002, RUN-003 y RUN-004 se retiraron en la 1.29.4 (fila 13 de la revision de
+    mensajes): la plantilla de kill y output va en RUN-019, y lo que mato kill lo
+    dicen JOB-006/007 }
+  { [perfil, el .dproj, el trabajo]: la plantilla con el .dproj DE VERDAD, no
+    <the same .dproj> (los PAS-002 sin project de Hermes, 1.29.4) }
   SN_REMOTERUN_OUTPUT_ALIVE_FMT =
-    '[RUN-005] Still alive: this is what it has written so far. Ask ' +
-    'again whenever you want; once it ends it brings its output and its ' +
-    'exit code, and then it is deleted from the target. To stop it: ' +
-    'command=kill profile=%s project=<the same .dproj> job=%s.';
+    '[RUN-005] Still alive. Ask again for more; once it ends: the rest and its ' +
+    'exit code, then it is deleted from the target. To stop it: command=kill ' +
+    'profile=%s project=%s job=%s.';
   SN_REMOTERUN_OUTPUT_DONE =
     '[RUN-006] Finished: its output and its exit code. Once read, it ' +
     'has been deleted from the target (like a mailbox): asking ' +
     'for it again brings nothing.';
   { Lo NUEVO de un trabajo desde la ultima vez que este workspace lo leyo
-    (Lsp.RemoteRun.PonLoNuevo, D18 de la 1.29.3): las lineas nuevas, la hora de
-    la lectura anterior y los segundos desde ella. Caso de campo, 17-nov: un
-    agente no supo a cual de sus toques correspondia lo que leia }
+    (Lsp.RemoteRun.PonLoNuevo, D18 de la 1.29.3): una LINEA dentro de "output",
+    justo antes de lo nuevo (P4 = D34 de la 1.29.4: lo nuevo iba entero otra vez
+    en newSinceLastRead). [las lineas nuevas, la hora de la lectura anterior, los
+    segundos desde ella]. Caso de campo, 17-nov: un agente no supo a cual de sus
+    toques correspondia lo que leia }
   SN_REMOTERUN_LO_NUEVO_FMT =
-    '[RUN-034] newSinceLastRead: the %d line(s) this job wrote after your ' +
-    'last read of it, at %s (%d s ago). "output" still carries everything ' +
-    'since it started.';
+    '[RUN-034] --- %d new line(s) below, since your last read at %s (%d s ago) ---';
   SN_REMOTERUN_NADA_NUEVO_FMT =
-    '[RUN-035] Nothing new since your last read of this job, at %s (%d s ' +
-    'ago): "output" is what it had already written.';
+    '[RUN-035] Nothing new since your last read at %s (%d s ago).';
   { La salida de un programa que no cabe en una respuesta: sus ultimas
     lineas (ColaDeSalida, V80 de la 1.23.1). %d = los bytes de su fichero de
     salida en el destino, %d = las lineas que van }
@@ -2383,15 +2439,13 @@ const
     salida leida se borra del destino). Lo que escribio el programa, entero y
     con sus bytes, en un fichero del agente (Lsp.RemoteRun.GuardaLoDelPrograma) }
   SN_REMOTERUN_LOGFILE =
-    '[RUN-028] Everything the program wrote is in "logfile" ON THE SERVER, ' +
-    'as it wrote it (without the launcher''s lines). ' + COMO_SE_LEE_UN_VOLCADO;
+    '[RUN-028] logfile, on the server: all the program wrote, as written (without ' +
+    'the launcher''s lines). ' + COMO_SE_LEE_UN_VOLCADO;
   SN_REMOTERUN_LOGFILE_VIVO =
-    '[RUN-029] It is still running: the file holds what it has written so ' +
-    'far. output with this job and out= again writes it all, up to its end.';
+    '[RUN-029] Still running: output with out= again rewrites it up to now.';
   SN_REMOTERUN_OUT_PENDIENTE =
-    '[RUN-030] It is still running, so nothing was written to out yet: ' +
-    'output with this job and out=<file.txt> writes what it has written by ' +
-    'then, and all of it once it ends.';
+    '[RUN-030] Its out= file is written by output (what it has by then; all of it ' +
+    'once it ends).';
   { Un fallo del LANZADOR (el programa no esta, no es nativo: el "error" de la
     respuesta): del programa no hay nada que escribir. Se escribia el texto
     del lanzador en el out=, y RUN-028 dice "sin las lineas del lanzador" (R5
@@ -2453,6 +2507,12 @@ const
     'to see and act, DesktopViewHosts=<host> only to see (screenshot, status). ' +
     'McpDesktopNode in RemoteRunProjects no longer grants it. No tool changes ' +
     'those lists - ask the operator.';
+  { ...y si a ese host SI llega PAServer (RemoteHosts): lo que se puede hacer alli
+    (informes de Fable, 26-nov-2026). %s = el host }
+  SF_DESKTOP_REMOTO_SI_FMT =
+    ' This workspace may still reach %s through PAServer (RemoteHosts): ' +
+    'delphi_build target=Deploy with this profile works, and so does ' +
+    'delphi_paserver remote-run of the projects it may run.';
   SF_DESKTOP_VER = 'see';
   SF_DESKTOP_ACTUAR = 'act on';
 
@@ -2561,9 +2621,11 @@ const
     'has no desktop: a program with a window will not be seen or be ' +
     'operable. Start PAServer inside the user''s session (from their ' +
     'desktop)';
+  { el caso normal, y no pide nada al agente: va en cada respuesta con entorno (en
+    delphi_desktop, en cada gesto), y la frase entera salio 51 veces igual en hora y
+    media (Hermes, 24-nov). Lo que el agente tiene que leer son los otros (1.29.4) }
   SN_REMOTERUN_ENV_INHERITED =
-    '[RUN-014] inherited from PAServer: DISPLAY/WAYLAND_DISPLAY were ' +
-    'already set, nothing to add';
+    '[RUN-014] inherited from PAServer';
   SN_REMOTERUN_ENV_ADDED_FMT =
     '[RUN-015] the target''s PAServer runs OUTSIDE the graphical session ' +
     '(a service): the script has filled in %s from the open session, so ' +
@@ -2575,17 +2637,16 @@ const
     '(GTK, exit 134). An open session on the target with the SAME user ' +
     'that runs PAServer is needed';
   SN_REMOTERUN_TIMEOUT_FMT =
-    '[RUN-019] STILL RUNNING on the target after %d s, and not killed (an app ' +
-    'with a window stays up). "output" has what it wrote so far; command=output ' +
-    'reads the rest (outputNote). For something that should finish, raise ' +
-    'timeoutms; a GUI can be operated with delphi_desktop (folder %s of the ' +
-    'target).';
+    '[RUN-019] Still running after %d s, not killed (a window stays up): "output" ' +
+    'is what it wrote so far. With profile=%s project=%s job=%s: command=output ' +
+    'reads more (once it ends, the rest and its exit code; then it is deleted from ' +
+    'the target), command=kill stops this job only. To let it finish, raise ' +
+    'timeoutms; a window is operated with delphi_desktop.';
 
   SN_REMOTERUN_NOTE =
     '[RUN-017] Run on the target by PAServer: only the NATIVE BINARY that ' +
     'project deployed, in its folder (its signature is checked, not its ' +
-    'extension). exitCode/output come from the program; with stillRunning=true ' +
-    'it is still alive, "output" is PARTIAL and command=output reads the rest.';
+    'extension). exitCode and output come from the program.';
 
   SR_SHELL_META_FMT =
     '[SYS-003 DENIED] The argument contains "%s", a shell metacharacter ' +
@@ -2807,8 +2868,8 @@ const
 
   SR_PASERVER_NAME_FMT =
     '[PAS-015 INVALID_PARAM] "%s" is not valid as a profile name. Use letters, ' +
-    'digits, "_" or "-" (max 64, not starting with "-"): the name becomes a ' +
-    'file <name>.profile on the server.';
+    'digits, "_", "-" or "." (max 64, not starting with "-", no "." first or ' +
+    'last): the name becomes a file <name>.profile on the server.';
 
   SR_PASERVER_HOST_FMT =
     '[PAS-016 INVALID_PARAM] "%s" is not valid as a host. Use a hostname or an ' +
@@ -2939,8 +3000,10 @@ const
     '1:1 crop around it, for tooltips and to see where a tap would land) | type (write "text"; with x,y it ' +
     'presses there first in one trip (tap + type is two). Typed means the keys were SENT: nothing checks ' +
     'where the focus was, so read the screenshot each answer brings) | key ' +
-    '(one key: Linux code on a Linux target, key NAME on a Windows one) | ' +
-    'overview (when one window covers another - Linux: the desktop''s overview ' +
+    '(one key by its NAME - on Linux, its evdev code too) | ' +
+    'raise (the first window of "windows" whose title contains "window", to the front and ' +
+    'with the focus: when another covers it, or before typing into it) | ' +
+    'overview (to see what is open - Linux: the desktop''s overview ' +
     'brings every window into view; Windows: a fresh capture with the ' +
     'windows list) | ' +
     'status (is it reachable, and what to ask for if not)';
@@ -2963,30 +3026,36 @@ const
     'frame) as x';
   SP_DESKTOP_TOY =
     'drag: vertical pixel where it releases, as tox';
+  { D23 de la 1.29.4: tap clicks=2 tres veces para un doble clic; la negativa decia
+    "goes with: scroll" (verdad) y en las tres el gesto siguiente no fue double-tap }
   SP_DESKTOP_CLICKS =
-    'scroll: >0 down, <0 up';
+    'scroll: >0 down, <0 up (a double click is command=double-tap)';
   { los modificadores de delphi_desktop key, UNA vez: su texto, su negativa y
     el codigo, que los parte por ', ' (WHEN SEEN de F1 de la 1.29) }
   MODIFICADORES = 'ctrl, shift, alt, super';
   SP_ADBLINUX_MODIFIERS =
     'key OPTIONAL: keys held while it is pressed, comma separated - ' + MODIFICADORES +
-    ' (Ctrl+K on Linux: code=37 modifiers=ctrl; Alt+F4 on ' +
-    'Windows: code=f4 modifiers=alt). Pressed in that order and released ' +
+    ' (Ctrl+K: code=k modifiers=ctrl; Alt+F4: code=f4 modifiers=alt). ' +
+    'Pressed in that order and released ' +
     'in reverse.';
   SR_ADBLINUX_MODIFIERS_BAD_FMT =
     '[DESK-001 INVALID_PARAM] modifiers does not know "%s": the valid ones are ' +
     MODIFICADORES + ' (comma-separated).';
-  { Las teclas de un Windows por su NOMBRE, las que pulsa el nodo
-    (Mld.Win.TeclaPorNombre), UNA vez: estaban a mano en el parametro y en
-    DESK-010, y ninguno decia las cifras, que el nodo pulsa (F1-10 de la 1.29) }
-  TECLAS_DE_WINDOWS =
-    'escape, enter, tab, space, backspace, delete, home, end, up, down, ' +
-    'left, right, super, alt, ctrl, shift, f1..f12, a..z or 0..9';
+  { Las teclas por su NOMBRE, las que pulsa el nodo, UNA vez: en Windows las
+    suyas (Mld.Win.TeclaPorNombre) y en Linux el simbolo XKB del mapa de teclado
+    del escritorio (Mld.Teclado.CodigoDe, DK de la 1.29.4). Estaban a mano en el
+    parametro y en DESK-010, y ninguno decia las cifras, que el nodo de Windows
+    pulsa (F1-10 de la 1.29); en Linux una cifra es un codigo evdev. LspTests.Teclas
+    mira que el nodo de Windows sepa cada una (pageup/pagedown/insert, 30-nov-2026) }
+  TECLAS_POR_NOMBRE =
+    'escape, enter, tab, space, backspace, delete, insert, home, end, pageup, ' +
+    'pagedown, up, down, left, right, super, alt, ctrl, shift, f1..f12, a..z';
+  TECLAS_DE_WINDOWS = TECLAS_POR_NOMBRE + ' or 0..9';
   SP_ADBLINUX_CODE =
-    'key. Linux target: the evdev key code (NOT an X11 keycode): Escape 1, ' +
-    'Tab 15, Enter 28, Backspace 14, Delete 111, left Alt 56, Super 125. ' +
-    'Windows target: the key NAME - ' + TECLAS_DE_WINDOWS + '. ' +
-    'The other kind is refused.';
+    'key: the key NAME - ' + TECLAS_POR_NOMBRE + ' (Windows also 0..9; Linux, ' +
+    'any other XKB name the desktop''s keyboard has). Linux also takes the evdev ' +
+    'key code (NOT an X11 keycode): a number there is always a code - Escape 1, ' +
+    'Tab 15, Enter 28.';
   SP_ADBLINUX_TEXT =
     'type: the text to write. Windows: typed as Unicode. Linux: key by key ' +
     'with the target''s own keyboard layout (Shift, AltGr, dead keys); a ' +
@@ -3014,14 +3083,22 @@ const
   SP_CAPTURE_OUT_RULE =
     ': a FOLDER (existing, or ending in \ - the server names the file) ' +
     'or a FILE with the capture''s real extension, on THIS server and ' +
-    'jailed. Empty = it travels as "inline" says.';
+    'jailed; the image comes in the answer too unless inline=false. Empty = ' +
+    'it travels as "inline" says.';
   SP_ADBLINUX_OUT =
     'screenshot: where the capture lands' + SP_CAPTURE_OUT_RULE;
+  { tambien en los gestos (1.29.4): la imagen que vuelve de un gesto, recortada; el
+    23,8 % de los gestos con imagen iban seguidos de un screenshot, casi siempre con
+    region, para leer un detalle (revision de mensajes del 23-nov). Y como pulsar en el
+    recorte, con su frame: la suma a mano (origen + x) fallaba con un recorte mas ancho
+    que maxwidth, que viaja escalado, como la de DESK-009 (24-nov) }
   SP_ADBLINUX_REGION =
-    'screenshot OPTIONAL: "x,y,w,h" in desktop pixels - only that piece, ' +
+    'screenshot and every gesture OPTIONAL: "x,y,w,h" in desktop pixels - only that piece, ' +
     'at full resolution (every image is shrunk to one fixed size, so a ' +
-    'crop is how you read a small dialog). The answer carries origin ' +
-    '{x,y}: press at (origin.x + x, origin.y + y), or pass its frame. Not ' +
+    'crop is how you read a small dialog). On a gesture (hover too, instead of its crop ' +
+    'around the pointer) it crops only the capture that comes back: the gesture acts ' +
+    'where x,y say. The answer carries origin ' +
+    '{x,y}; to press on it, pass its frame with the x,y measured on it. Not ' +
     'with window: for a piece of a window, add the window''s origin and use ' +
     'region. When in doubt (a dialog may open elsewhere), capture the ' +
     'whole desktop.';
@@ -3037,18 +3114,21 @@ const
   SP_ADBLINUX_INLINE =
     'Default true: every capture (gestures too)' + SP_CAPTURE_INLINE_RULE;
 
+  { C1 de la 1.29.4: decia "Divide what you measure on it by the answer's inlineScale" a
+    las tools con gestos, y CAPT-003, en cada imagen, "never divide or add yourself"; el
+    23-nov Hermes leyo la descripcion a las 14:14 y desde las 14:18 mando gestos sin frame
+    con coordenadas a mano (69 de 277). La division queda solo en la preview, sin gestos }
   SP_CAPTURE_MAXWIDTH_RULE =
     'Inline only: the widest the image travels (0 = 1280); a wider capture ' +
-    'is scaled down, a narrower one never enlarged. Divide what you measure ' +
-    'on it by the answer''s inlineScale for capture pixels';
+    'is scaled down, a narrower one never enlarged';
   SP_ADBLINUX_MAXWIDTH =
-    SP_CAPTURE_MAXWIDTH_RULE + ', or pass its frame with x,y.';
+    SP_CAPTURE_MAXWIDTH_RULE + '. A gesture on it takes the x,y measured on it and ' +
+    'its frame: the server converts the scale, never divide yourself.';
 
+  { como pulsar lo dice CAPT-003, que va con toda imagen en linea (frameNote): aqui
+    se repetia en cada captura (1.29.4, revision de mensajes del 23-nov) }
   SN_CAPTURE_INLINE_NOTE_FMT =
-    '[CAPT-001] The image is IN this answer (scaled %s of the capture). ' +
-    'To press what you see, measure x,y ON THIS IMAGE and pass them to ' +
-    'tap/type with frame (below): the server converts - never divide or ' +
-    'add yourself.';
+    '[CAPT-001] The image is IN this answer (scale %s).';
 
   { La cola de la nota de una imagen en linea, la MISMA para toda tool que
     captura (desktop, adb, preview): lo que pasa con el fichero depende de
@@ -3057,13 +3137,12 @@ const
     como "perdiste la imagen" y la volvio a pedir por fetch y curl (informe
     20261016-234036, Flash por Telegram). }
   SN_CAPTURE_TEMPORAL_CONSUMIDO =
-    '[CAPT-016] It is already yours, in this answer: what was consumed is ' +
-    'only the server''s temporary file. For a new one, ask again; ' +
-    'inline=false gives a download link instead (over stdio, out=).';
+    '[CAPT-016] It is already yours: nothing to fetch (what was consumed ' +
+    'is only the server''s temporary file).';
 
   SN_CAPTURE_OUT_SE_QUEDA =
-    '[CAPT-017] The file you named in out= stays where "screenshot" says: ' +
-    'it is yours, and the image in this answer is that same capture.';
+    '[CAPT-017] It is the same capture as your out= file ("screenshot"), ' +
+    'which stays yours.';
 
   SR_BORRADO_DENEGADO_FMT =
     '[GUARD-017 DENIED] NOT DELETING "%s": %s. The tree deleter only ' +
@@ -3116,17 +3195,17 @@ const
     'arrives in the same answer, with no file to collect or pile up. ' +
     'out= is only for saving it in a folder of YOURS in the project.';
 
+  { de delphi_desktop y de delphi_adb: decia "tap", y en las dos vale para todo gesto
+    con x,y (revisor del paisaje de la 1.30) }
   SP_CAPTURE_FRAME =
-    'tap (any gesture on delphi_desktop): the "frame" of the screenshot you ' +
+    'any gesture with x,y: the "frame" of the screenshot you ' +
     'measured on, verbatim; x,y are then pixels of THAT image and the ' +
     'server converts them (inline scale, crop origin, device display). ' +
     'Without it, capture pixels.';
 
   SN_CAPTURE_FRAME_NOTE =
-    '[CAPT-003] To act on something you see in this image: the gesture''s ' +
-    'x,y measured ON THIS IMAGE and frame=<the frame above>, copied ' +
-    'as it is. The server converts scale, crop origin and display for ' +
-    'you.';
+    '[CAPT-003] To act on this image: x,y measured ON it + frame=<the frame ' +
+    'above>, verbatim. The server converts; never divide or add yourself.';
 
   SR_CAPTURE_FRAME_BAD_FMT =
     '[CAPT-004 INVALID_PARAM] frame "%s" does not have the shape of the ' +
@@ -3145,28 +3224,38 @@ const
     'to the first window of "windows" whose title contains it ' +
     '(case-insensitive), with origin {x,y} like region, plus the whole ' +
     'list (a dialog outside the crop still shows there). A native Wayland ' +
-    'window has no rectangle: use region. Not with region.';
+    'window has no rectangle: use region. Not with region. raise REQUIRED: part ' +
+    'of the title of the window to bring to the front, matched the same way.';
   SR_ADBLINUX_REGION_OR_WINDOW =
     '[DESK-003 INVALID_PARAM] region and window do not combine: either a ' +
     'rectangle or a window.';
   SR_ADBLINUX_CROP_ONLY_SHOT =
-    '[DESK-004 INVALID_PARAM] region and window are only valid with ' +
-    'command=screenshot (the gestures are still on the whole desktop).';
+    '[DESK-004 INVALID_PARAM] region goes with command=screenshot and the ' +
+    'gestures (it crops the capture that comes back; the gesture acts on ' +
+    'the whole desktop), window only with command=screenshot (it crops) and raise ' +
+    '(the window it brings to the front).';
+  { raise (1.30): la ventana que se sube se nombra siempre; sin ella no hay a quien }
+  SR_DESKTOP_RAISE_NEEDWINDOW =
+    '[DESK-037 INVALID_PARAM] raise needs "window": part of the title of the window ' +
+    'to bring to the front, as "windows" lists it in any capture. Nothing was sent.';
   SR_ADBLINUX_REGION_BAD =
     '[DESK-005 INVALID_PARAM] region must be "x,y,w,h" with four integers and ' +
     'w,h > 0, in pixels of the desktop capture.';
   { La lista de ventanas viaja con cada captura (24-sep-2026): estas notas
     dicen que contiene en cada sistema, y en Linux como leer la vista que
     abre command=overview. }
+  { "de ESTA captura" se leia como de esta imagen, y no lo es: ni de la escalada ni de
+    un recorte; los rectangulos son del escritorio entero (VentanasDeLaSalida). Van
+    con screenshot y overview, no con cada gesto (1.29.4, revision del 23-nov) }
   SN_DESKTOP_WINDOWS_WIN =
     '[DESK-006] windows: every visible top-level window, title and ' +
-    'rectangle in pixels of THIS capture (tap inside one). To crop to ' +
-    'one: screenshot window=<part of its title>.';
+    'rectangle in desktop pixels (what a gesture takes without frame), not ' +
+    'this image''s. To crop to one: screenshot window=<part of its title>.';
   SN_DESKTOP_WINDOWS_LINUX =
     '[DESK-007] windows: the X11/Xwayland ones (every FMX app), title and ' +
-    'rectangle in pixels of THIS capture. Native Wayland windows (terminal, ' +
-    'Files, a browser) are not listed though the image shows them: use region. ' +
-    'To crop to one: screenshot window=<part of its title>.';
+    'rectangle in desktop pixels (what a gesture takes without frame), not ' +
+    'this image''s. Native Wayland ones (terminal, browser) are not listed: ' +
+    'use region. To crop to one: screenshot window=<part of its title>.';
   { Super ABRE la vista general, o la CIERRA si ya estaba abierta: el
     segundo overview la cerro y esto decia que estaba abierta (Opus sobre la
     1.22.2, u). Quien lo sabe es GNOME Shell (OverviewActive): eso, a la 1.24 }
@@ -3209,11 +3298,13 @@ const
     '[DESK-022 NOT_FOUND] No visible window has "%s" in its title: look ' +
     'at "windows" in this same answer and repeat with part of one of ' +
     'those titles.';
+  { como pulsar lo dice CAPT-003 (frameNote), que va con toda imagen: aqui se repetia, y
+    la cuenta a mano "sin frame" (origen + tu x) contradecia su "never divide or add
+    yourself" y fallaba con un recorte escalado. Queda lo que solo dice esta nota: lo
+    que un recorte no ensena (Hermes, 24-nov; 1.29.4) }
   SN_ADBLINUX_CROP_NOTE_FMT =
-    '[DESK-009] CROP of the desktop: pass to tap the x,y measured on ' +
-    'THIS image with its frame and the server adds the origin; without ' +
-    'frame, tap x=(%d + your x) y=(%d + your y). When in doubt (a dialog ' +
-    'that opened outside it), capture the whole desktop.';
+    '[DESK-009] A CROP of the desktop from (%d,%d): a dialog that opened ' +
+    'outside it is not in this image. When in doubt, capture the whole desktop.';
   { Dos textos que sobrevivieron a delphi_desktop LOCAL (retirada en 1.0.16):
     los usa la tool por perfil cuando el destino es un Windows. }
   SN_DESKTOP_LOCKED =
@@ -3237,7 +3328,8 @@ const
 
   SR_ADBLINUX_CMD =
     '[DESK-011 INVALID_PARAM] command must be screenshot, tap, double-tap, ' +
-    'drag, scroll, hover, type, key, overview or status.';
+    'drag, scroll, hover, type, key, raise, overview or status. The list of windows ' +
+    'is not a command: it comes in "windows" with every capture.';
   { Un parametro que no es del comando (Lsp.Guard.ParametroQueNoVa), como en
     delphi_adb: aqui se ignoraba en silencio, y sin command la llamada es una
     captura - siete key/tap/type de un agente con command FUERA de sus
@@ -3248,7 +3340,8 @@ const
     'be ignored). Nothing was done: %s takes %s.%s%s';
   SF_DESKTOP_SIN_COMANDO =
     ' "command" did not arrive, and without it the call is a screenshot ' +
-    '(the default): send command=tap, drag, scroll, hover, type, key or overview with the gesture.';
+    '(the default): send command=tap, double-tap, drag, scroll, hover, type, key, raise or overview ' +
+    'with the gesture.';
   SR_ADBLINUX_NEEDPROFILE =
     '[DESK-012 INVALID_PARAM] "profile" is missing: the PAServer profile of the ' +
     'machine whose desktop you want (delphi_paserver command=profiles ' +
@@ -3263,18 +3356,30 @@ const
     'returns.';
   { el hover (D20 de la 1.29.3): donde quedo el puntero, en pixeles del recorte que viaja }
   SN_DESKTOP_HOVER_FMT =
-    '[DESK-034] hover: the pointer is at (%d,%d) of this crop and nothing was pressed. A ' +
-    'tooltip, if the application shows one there, is in the image - it can take a moment: ' +
-    'hover again if it is not yet - and when it is a window of its own it is in "windows" ' +
-    'too. To press there, tap with this frame.';
+    '[DESK-034] hover: pointer at (%d,%d) of this crop, nothing pressed. A tooltip shows in ' +
+    'the image (it can take a moment: hover again) and, if it is a window, in windows. To ' +
+    'press there: tap with this frame.';
+  { ...y con region= el recorte es el que pidio el agente: el puntero puede quedar fuera (1.29.4) }
+  SN_DESKTOP_HOVER_FUERA_FMT =
+    '[DESK-035] hover: the pointer is at (%d,%d) of the desktop, outside the ' +
+    'region you asked for, and nothing was pressed.';
+  { ...y un gesto que pulsa con region= puede pulsar FUERA del recorte que vuelve: el agente
+    no lo veria (Hermes, 23-nov 18:51: un double-tap con los x,y de un recorte y el frame de
+    la imagen entera pulso arriba, y su recorte ensenaba abajo; 1.29.4) }
+  SN_DESKTOP_GESTO_FUERA_FMT =
+    '[DESK-036] %s acted at (%d,%d) of the desktop, outside the region you asked for: ' +
+    'this image does not show that point. x,y go with the frame of the image you measured ' +
+    'them on.';
   { la rueda (D19 de la 1.29.3); el %d es el tope del protocolo del nodo, dos veces }
   SR_DESKTOP_SCROLL_NEED_FMT =
     '[DESK-033 INVALID_PARAM] scroll needs x,y (the wheel turns over what is ' +
     'there, measured on the screenshot that command=screenshot returns) and ' +
     'clicks, the notches: a whole number from 1 to %d to go down, -1 to -%d ' +
     'to go up.';
+  { ...y en Linux, el nombre o el codigo evdev en CIFRAS (Mcp.Tools.Desktop.TeclaDeLinux) }
   SR_ADBLINUX_NEEDCODE =
-    '[DESK-014 INVALID_PARAM] key needs "code", the Linux code of the key ' +
+    '[DESK-014 INVALID_PARAM] key needs "code": the key NAME (' + TECLAS_POR_NOMBRE +
+    ', or another the desktop''s keyboard has) or its evdev code in digits ' +
     '(Escape 1, Tab 15, Enter 28).';
   { Por que una respuesta de delphi_desktop viene SIN captura, cuando toda
     (menos status) la trae en esta misma llamada (Lsp.RemoteRun.
@@ -3302,11 +3407,16 @@ const
     'connect attaches it (Android 11+: pair it once first). The ' +
     'adb used is the one of the IDE''s own Android SDK. Building the .apk ' +
     'is delphi_build target=Deploy (the deployment manifest is generated ' +
-    'or completed). screenshot (the screen, in this answer), tap and key are ' +
-    'your eyes and hands on the device, and logcat shows what the app did. ' +
+    'or completed). screenshot (the screen, in this answer), tap, double-tap, ' +
+    'drag, type and key are your eyes and hands on the device, as delphi_desktop''s ' +
+    'on a desktop, and logcat shows what the app did. ' +
     'Typical flow: discover -> connect -> devices -> delphi_build ' +
     'target=Deploy -> install -> run -> screenshot -> tap -> logcat.';
 
+  { Lo que dura un arrastre de delphi_adb drag, UNA vez: lo dice su descripcion y lo
+    hace el codigo (input swipe; medido en una app FMX: 16 movimientos en 300 ms, 60
+    en 1000; informes de Fable, 27-nov-2026) }
+  ADB_ARRASTRE_MS = '500';
   SP_ADB_COMMAND =
     'discover (devices announcing wireless debugging, by mDNS, with their ' +
     'ip:port) | devices (attached devices; default) | connect (over the ' +
@@ -3314,8 +3424,10 @@ const
     'device) | run (launch an installed app: app, device - the IDE''s ' +
     'Deploy and Run) | stop (force-stop what run starts: app, device) | logcat (the device log, bounded: device, optional ' +
     'filter and lines) | screenshot (the screen, in this answer: device, ' +
-    'optional out) | tap (x, y measured on a screenshot, device) | key (a ' +
-    'navigation key: key, device)';
+    'optional out and region) | tap (x, y measured on a screenshot, device) | ' +
+    'double-tap (two taps there, as one double tap) | drag (press at x,y, move to ' +
+    'tox,toy over ' + ADB_ARRASTRE_MS + ' ms and release) | type (write "text"; with x,y ' +
+    'it taps there first, in the same trip) | key (a navigation key: key, device)';
   SP_ADB_ADDRESS =
     'ip:port of the device for connect/disconnect (from command=discover, ' +
     'or the device''s wireless-debugging screen)';
@@ -3336,14 +3448,27 @@ const
     'inline.' + OUT_DE_UN_VOLCADO_QUE_YA_ESTA;
   SP_ADB_INLINE =
     'screenshot, default true: the capture' + SP_CAPTURE_INLINE_RULE;
-  SP_ADB_MAXWIDTH =
-    SP_CAPTURE_MAXWIDTH_RULE + ', or pass its frame to tap.';
   SP_ADB_X =
-    'tap: X measured on a screenshot; pass its frame and the server ' +
+    'tap, double-tap, drag, type: X measured on a screenshot; pass its frame and the server ' +
     'converts to display pixels. Without frame, X is display pixels ' +
     '(multiply by tapScale.x when the answer carried it).';
   SP_ADB_Y =
-    'tap: Y, measured as x (tapScale.y when there is no frame).';
+    'Y, measured as x (tapScale.y when there is no frame).';
+  { los gestos de delphi_desktop en Android (informes de Fable, 27-nov-2026) }
+  SP_ADB_TOX =
+    'drag: X where it releases, measured on the same screenshot (and frame) as x.';
+  SP_ADB_TOY =
+    'drag: Y where it releases, as tox.';
+  SP_ADB_TEXT =
+    'type: the text to write into the field that has the focus (with x,y, the one ' +
+    'it taps first). Letters, digits, punctuation and spaces of plain ASCII - ' +
+    'Android''s input cannot type an accented letter, so one is refused by name, ' +
+    'before anything is typed. A line break presses Enter, once; a tab, Tab. Typed ' +
+    'as TEXT, never run.';
+  SP_ADB_REGION =
+    'screenshot OPTIONAL: "x,y,w,h" in pixels of the whole screenshot - only that ' +
+    'piece, at full resolution. The answer carries origin {x,y} and its frame: to ' +
+    'tap on it, x,y measured on it and that frame.';
   { las teclas de delphi_adb key por su nombre, UNA vez: sus dos textos y el
     codigo (Mcp.Tools.Adb las parte por SEPARADOR_DE_TECLAS_DE_ADB, en el
     orden de sus KEYCODE). Las lineas de un logcat, por defecto y su tope (se
@@ -3374,7 +3499,38 @@ const
   SR_ADB_CMD =
     '[ADB-001 INVALID_PARAM] Command must be discover | devices | ' +
     'connect | disconnect | install | run | stop | logcat | screenshot | tap | ' +
-    'key';
+    'double-tap | drag | type | key';
+
+  { los gestos y el recorte de la 1.30 (informes de Fable, 27-nov-2026) }
+  SR_ADB_TEXTO_FMT =
+    '[ADB-039 INVALID_PARAM] text holds %s, which Android''s input cannot type: ' +
+    'it types plain ASCII (letters, digits, punctuation, spaces), plus line breaks ' +
+    'and tab as keys. An accented letter made it fail and type nothing. Nothing ' +
+    'was typed.';
+  SR_ADB_REGION_BAD =
+    '[ADB-040 INVALID_PARAM] region must be "x,y,w,h" with four integers and w,h ' +
+    '> 0, in pixels of the whole screenshot. Nothing was captured.';
+  SR_ADB_RECORTE_FMT =
+    '[ADB-041 INTERNAL] The screenshot was taken, but cropping or placing it ' +
+    'failed: %s';
+  SR_ADB_GESTO_NEED_XY_FMT =
+    '[ADB-042 INVALID_PARAM] %s needs "x" and "y" (measured on a ' +
+    'command=screenshot, with its frame).';
+  SR_ADB_DRAG_NEED_TO =
+    '[ADB-043 INVALID_PARAM] drag needs "tox" and "toy": where it releases, ' +
+    'measured on the same screenshot as x,y.';
+  SR_ADB_NEED_TEXT =
+    '[ADB-044 INVALID_PARAM] type needs "text": what to write.';
+  SK_ADB_DOBLE_TOQUE_FMT =
+    '[ADB-045] DOUBLE-TAP at (%d,%d) %s';
+  SK_ADB_ARRASTRE_FMT =
+    '[ADB-046] DRAG from (%d,%d) to (%d,%d) %s';
+  SK_ADB_ESCRITO_FMT =
+    '[ADB-047] TYPED %s into the field with the focus. Typed means ' +
+    'sent: a command=screenshot shows where they landed. %s';
+  SK_ADB_ESCRITO_EN_FMT =
+    '[ADB-048] TYPED %s after a tap at (%d,%d). Typed means sent: a ' +
+    'command=screenshot shows where they landed. %s';
 
   { El "out" de TODA la familia de capturas (delphi_desktop, delphi_adb_linux,
     delphi_adb): una regla y un texto, en CaptureTarget (Lsp.Capturas). El
@@ -3462,6 +3618,18 @@ const
     '[ADB-027 DENIED] exit=%d - adb did not do it; its own answer ' +
     'follows and says why:'#10 +
     '%s';
+  { ...y sin una palabra de adb (exit 255 vacio cuando la depuracion inalambrica
+    se apago sola: informes de Fable, 27-nov-2026). %d = su codigo }
+  SR_ADB_FALLO_SIN_TEXTO_FMT =
+    '[ADB-037 DENIED] exit=%d - adb did not do it, and said nothing about why.';
+  { ...y lo que dice adb del dispositivo justo despues (get-state). %s = el
+    dispositivo, %s = lo que contesto }
+  SN_ADB_ESTADO_AHORA_FMT =
+    '[ADB-038] Asked right after, adb get-state for %s says: %s. "device" means it ' +
+    'is attached and answering, so it was this command that failed: try it again. ' +
+    'Anything else means the connection went: command=devices, and command=connect ' +
+    'again (wireless debugging may have switched itself off; its port changes).';
+  SF_ADB_NADA = 'nothing';
 
   { connect: adb sale con 0 aunque no conecte (medido con adb 37.0.0: "cannot
     connect to <ip:port>: ... (10061)"); lo que no conecta lo dicen sus
@@ -3612,11 +3780,9 @@ const
     'read-only library zone.';
 
   SN_FETCH_DOWNLOAD =
-    '[FETCH-006] Direct download: GET this path on the SAME host:port ' +
-    'you use for /mcp, with the SAME Authorization: Bearer header, e.g. ' +
-    'curl -H "Authorization: Bearer <token>" -o <file> ' +
-    '"http://<host>:<port><download>". The response carries ' +
-    'X-File-SHA256 to verify with sha256sum.';
+    '[FETCH-006] Download: GET <download> on the host:port of /mcp, with its same ' +
+    'header: curl -H "Authorization: Bearer <token>" -o <file> ' +
+    '"http://<host>:<port><download>". X-File-SHA256 verifies it.';
 
   SN_FETCH_BIG_FMT =
     '[FETCH-003] This file is %s: use the "download" link (curl) - no ' +
@@ -3691,10 +3857,9 @@ const
     'keeps ONE per platform for all projects and shows its own). "none" ' +
     'removes it. add-platform takes it too (all or nothing).';
 
-  SR_CONFIG_PROFILE_LOCAL_FMT =
-    '[CFG-012 INVALID_PARAM] %s is compiled and run ON this machine, so it ' +
-    'takes no PAServer profile. Profiles are for the targets a PAServer ' +
-    'deploys (Linux64, OSX64, iOS...).';
+  { CFG-012 retirado en la 1.30: negaba el perfil a Win32/Win64 ("compiled and run
+    ON this machine") cuando el juez del IDE (_VerifyProfile) lo pide a su Deploy y
+    BUILD-058 mandaba a set-profile. Lo que no despliega por PAServer lo dice CFG-123 }
 
   // ---- set-profile y el build (lote 2 del censo, 18-oct-2026) ----
   SR_CONFIG_PROFILE_SIN_PASERVER_FMT =
@@ -4484,6 +4649,21 @@ const
 
   // ---- delphi_diagnostics ----
 
+  { Todos los errores de un fichero son E2250 y ninguno mas (B de la 1.29.4,
+    medido el 26-nov): es lo que dice el compilador de una llamada cuyo
+    argumento no compila - un metodo anonimo dado a TThread.Queue, TTask.Run -,
+    y una unidad USADA que no compila en su interface lo provoca sin que la raiz
+    salga en este fichero (Hermes: 1.145 E2250 mientras editaba varias unidades).
+    La regla "solo E2250" es nuestra y declarada; el juez de verdad es
+    delphi_build, que la nota nombra. }
+  SN_DIAG_SOLO_E2250 =
+    '[LSP-055] Every error here is E2250 and nothing in this file explains it. ' +
+    'The compiler says that of a call whose argument does not compile (an ' +
+    'anonymous method given to TThread.Queue, TTask.Run...), and the root can be ' +
+    'in a unit this one uses that does not compile in its interface, which this ' +
+    'answer does not show: delphi_build of the project, or delphi_diagnostics of ' +
+    'the units it uses, shows it.';
+
   SF_DIAG_IN_PROGRESS =
     '{"status":"in-progress","note":"The lint is still running in the ' +
     'LSP (large units take more than a minute the first time). Call ' +
@@ -5112,7 +5292,7 @@ const
     'each entry is {"name", "type"} plus, as needed, size, precision, scale, ' +
     'required, key, autoinc';
   // %s = el campo dado, %s = los que lleva
-  SF_DB_COLUMNA_CAMPO_FMT = 'it has the field "%s"; an entry takes %s';
+  SF_DB_COLUMNA_CAMPO_FMT = 'it has the field "%s"%s; an entry takes %s';
   // %s = lo dado
   SF_DB_COLUMNA_TIPO_FMT =
     '"%s" is not a FireDAC data type: type takes one as FireDAC names it ' +
@@ -5256,6 +5436,27 @@ const
     'DELETE';
   // %d = el plazo mas largo (Lsp.Conexiones.PLAZO_API_MAXIMO): estaba escrito aqui (CH14 de la 1.29)
   SF_API_DEF_PLAZO_FMT = 'its "timeout" is not a number of seconds from 1 to %d';
+  { el inicio de sesion de una API ("login", 1.30): la llamada que da el token,
+    donde viene, como se manda y como dice la API que caduco. %s = cual de los
+    SF_API_LOGIN_* no vale }
+  SF_API_DEF_LOGIN_FMT = 'its "login" %s';
+  SF_API_LOGIN_OBJETO = 'is not an object';
+  SF_API_LOGIN_METODO =
+    'has a "method" that is not GET, HEAD, OPTIONS, POST, PUT, PATCH or DELETE';
+  SF_API_LOGIN_RUTA =
+    'has no "path" relative to the API (no scheme or host, no "." or ".." segment, no ' +
+    'backslash or control character, no ? or #)';
+  SF_API_LOGIN_TOKEN =
+    'has no "token" as {"body": "<where it is in the JSON answer, as a.b[0].c>"} or ' +
+    '{"header": "<the answer header that brings it>"}';
+  SF_API_LOGIN_SECRETO =
+    'has a "secret" that is not a list of places of its "body" (a.b[0].c) that hold a text';
+  SF_API_LOGIN_ENVIO =
+    'has a "send" that is not {"header": "<a header name>", "prefix": "<text before the ' +
+    'token>"}';
+  SF_API_LOGIN_CADUCA =
+    'has an "expired" that is not {"status": [HTTP codes], "header": "<name>", "value": ' +
+    '"<text>"} (header and value go together)';
   SN_API_CONNECTIONS =
     '[API-005] Your APIs: "api" is the name command=request takes, with one ' +
     'of its methods. The base address, the credentials and the certificate ' +
@@ -5323,6 +5524,15 @@ const
   SN_API_RECORTADO =
     '[API-018] The body is longer than one answer: this is its beginning; ' +
     'out= saves all of it to a file of yours.';
+  { la sesion de una API con "login" (1.30). %s = la API, %d = el estado de la
+    respuesta del login; detras, en una linea, sus cabeceras y su cuerpo tapados }
+  SR_API_SESION_FMT =
+    '[API-019 DENIED] The session login of "%s" gave no token (it answered %d, below). ' +
+    'Your request was not sent. The login and its credentials are the operator''s: ' +
+    'tell them what it answered.';
+  SN_API_SESION_RENOVADA =
+    '[API-020] The session of this API had expired: the server logged in again and ' +
+    'sent this request once more.';
 
   SD_API =
     'The HTTP APIs the operator gave this workspace, by NAME - a mini ' +
@@ -5330,7 +5540,9 @@ const
     'methods each allows); request sends a method, path, query, headers and ' +
     'body, and answers with the status, headers, time and body (JSON as ' +
     'JSON). The base address, the credentials and the certificate pin stay ' +
-    'with the operator; redirects come back, they are not followed.';
+    'with the operator; redirects come back, they are not followed. An API ' +
+    'that needs a login first works the same: the server logs in, keeps its ' +
+    'session and renews it.';
   SP_API_COMMAND = 'connections (the default) | request.';
   SP_API_API = 'request: the API, as connections lists it (project/alias).';
   SP_API_METHOD = 'GET (the default) or another the API allows.';
@@ -5512,7 +5724,7 @@ const
     FormMain y el texto decia "a published member"); la raiz no se renombra con
     set (DSGN-085) }
   SR_RENAME_DESIGNER_FMT =
-    '[RENAME-019 DENIED] %d occurrences in designers (.dfm/.fmx): a form ' +
+    '[RENAME-019 DENIED] %s in designers (.dfm/.fmx): a form ' +
     'binds by NAME what the compiler does not see - a component to its ' +
     'field, an event to its handler, the form to its own Name -, and the IDE ' +
     'only repairs that interactively. For a COMPONENT of the form, ' +
@@ -5523,7 +5735,7 @@ const
     'in the IDE.';
 
   SR_RENAME_STRINGS_FMT =
-    '[RENAME-020 DENIED] %d occurrences inside string literals ' +
+    '[RENAME-020 DENIED] %s inside string literals ' +
     '(FindComponent, RTTI by name, StyleLookup...): a textual rename ' +
     'would leave them pointing to a name that no longer exists, and the ' +
     'compiler does not warn.';
@@ -5544,7 +5756,7 @@ const
     'those calls with their unit, or pick another name.';
 
   SN_RENAME_DESIGNER_HIT_FMT =
-    '[RENAME-005] %d occurrences in %s';
+    '[RENAME-005] %s in %s';
 
   SN_RENAME_QUALIFIED_FMT =
     '[RENAME-006] The definition is a QUALIFIED header ("%s"): renaming ' +
@@ -5785,10 +5997,8 @@ const
     'announce it to you and a call would be refused.%s';
 
   SN_HELP_TOOL_NOTE =
-    '[HELP-004] What rules is the tool''s description: this is the same ' +
-    'one tools/list serves, only on its own. If something does not match ' +
-    'what it really does, say so with delphi_report: contracts are ' +
-    'corrected with real cases.';
+    '[HELP-004] Same description tools/list serves. If it does not match what the ' +
+    'tool does, delphi_report it.';
 
   SN_HELP_TASKS =
     '[HELP-005] WHAT TO USE FOR EACH THING (the detail is in the ' +
@@ -5941,7 +6151,9 @@ const
     'time, what the file said at that moment, stamped, in a drawer that ' +
     'says why: deleted, replaced, before-restore (the answer names the ' +
     'copy). A live file ALWAYS goes through there ' +
-    'first: that is the safety net. When you no longer need a copy, ' +
+    'first: that is the safety net. A move to a dest that does not exist ' +
+    'is a rename: nothing is replaced, so no copy; moving it back undoes ' +
+    'it. When you no longer need a copy, ' +
     'delphi_delete with purge=true really deletes it, but ONLY inside ' +
     'the trash and only YOURS (see rule 12).'#10#10 +
     '5. ENCODING AND LINE ENDINGS are kept as they are, each line its ' +
@@ -5962,7 +6174,12 @@ const
     '9. RUNNING IS OPTIONAL AND IS OFF unless the operator turns it on ' +
     '(AllowTests, AllowRemoteRun, AllowBuildScripts). If it is refused, ' +
     'do not insist: say so with delphi_report and go on with something ' +
-    'else.'#10#10 +
+    'else. What the operator grants lives in the server''s settings.ini, ' +
+    'read ONCE at start-up: if a call they say they allowed is still ' +
+    'refused, delphi_workspace tells the two cases apart - with ' +
+    'server.settingsChangedNote (SYS-001) the edit is not loaded yet and ' +
+    'the server needs a restart; without it, what they wrote is loaded and ' +
+    'does not grant it (another section, another key, a typo).'#10#10 +
     '10. THE MAILBOX IS A NOTICE BOARD, NOT PRIVATE MAIL. It is indexed ' +
     'by the id you declare yourself, and all of you working here share ' +
     'the same token: anyone can read, and CONSUME, the mail of an id ' +
@@ -6064,8 +6281,13 @@ const
     'run: configuration to build and run (not Base); omitted, the one the ' +
     'project has selected (defaultConfig, as delphi_build)';
 
+  { EL argumento con que delphi_test le pasa su filter a un runner: lo compone
+    Lsp.TestRunner y lo citan la plantilla de Lsp.Scaffold y las dos frases de
+    aqui (S7 del revisor del paisaje de la 1.29.3; estaba a mano en los cuatro) }
+  ARG_FILTRO_DEL_RUNNER = '--run:';
+
   SP_TEST_FILTER =
-    'run optional: test filter for frameworks that read it (DUnitX --run:, ' +
+    'run optional: test filter for frameworks that read it (DUnitX ' + ARG_FILTRO_DEL_RUNNER + ', ' +
     'through TDUnitX.CheckCommandLine, which the delphi_create ' +
     'kind=project-test project calls): a fixture by its full name or the ' +
     'start of it (Unit.TFixture) or a test by its full name ' +
@@ -6194,7 +6416,7 @@ const
     si el programa lee su linea; la respuesta no lo decia y filter=x06 corrio 99
     de 99 (W6 de la 1.29.2). %s = el filtro, dos veces }
   SN_TEST_FILTRO_CONSOLA_FMT =
-    '[TEST-040] filter=%s went to this runner as --run:%s on its command ' +
+    '[TEST-040] filter=%s went to this runner as ' + ARG_FILTRO_DEL_RUNNER + '%s on its command ' +
     'line, but it is a console program (PASS/FAIL lines and exit code), not ' +
     'DUnitX: the filter applies only if the program reads its command line ' +
     'itself. The counts of this answer say what ran.';
@@ -6533,7 +6755,8 @@ const
 
   SP_DESIGNER_COMPONENT =
     'get: the component Name as it appears in the form (object <Name>: ' +
-    '<Class>). tree: only its subtree. preview: crop the image to that component (one inside an ' +
+    '<Class>). tree: only its subtree. layout: only its boxes and what names them, ' +
+    'measured on the whole form. preview: crop the image to that component (one inside an ' +
     'inline frame goes as Frame1.Name). set/delete: the component to change or ' +
     'delete. insert optional: the Name of the new control (an identifier ' +
     'free in the form and its class), its text too when the class shows ' +
@@ -6601,8 +6824,9 @@ const
   SP_DESIGNER_INLINE =
     'preview, default true: the PNG' + SP_CAPTURE_INLINE_RULE;
   SP_DESIGNER_MAXWIDTH =
-    SP_CAPTURE_MAXWIDTH_RULE + ', or convert to form units with the ' +
-    'answer''s frame.';
+    SP_CAPTURE_MAXWIDTH_RULE + '. Divide what you measure on it by the ' +
+    'answer''s inlineScale for capture pixels, or convert to form units with ' +
+    'the answer''s frame.';
   { la escala de pantalla de la preview (C2 de la 1.29) }
   SP_DESIGNER_SCALE =
     'preview optional: the Windows display scale to draw at, in percent ' +
@@ -7414,9 +7638,8 @@ const
   { Lo que el agente puso y el IDE no guarda: es el valor que la clase da
     (su escritor no lo escribe; 1.22.1). }
   SN_DESIGNER_IDE_NO_GUARDA_FMT =
-    '[DSGN-165] The IDE does not store %s for %s: it is the value the class ' +
-    'already gives it, so its line is not written, and the form loads with ' +
-    'that value.';
+    '[DSGN-165] notStored: the IDE does not write %s of %s, the value its class ' +
+    'already gives; the form loads with it.';
 
   { Lo que el agente puso y el IDE guarda con OTRO valor: el componente lo
     cambia al cargarse (1.22.1). Lleva [prop, nombre]: los dos valores van en
@@ -7785,6 +8008,17 @@ const
     'the framework: %s. The edit itself is done: do not repeat it.';
   SF_DSGN_RAZON_SIN_FUENTE_FMT =
     '%s has no Delphi source to read them from';
+  { La tabla que contesta es la de ANTES de un cambio en el fuente de la
+    libreria (Lsp.DesignerMetaGen.TablaDeInstalacion): lo que ese cambio
+    trajo no esta en ella. Un RegisterFmxClasses recien escrito salia como
+    que nadie registraba la clase, sin decir de cuando era la tabla (VM,
+    28-nov-2026). %s = el Delphi }
+  SN_DSGN_TABLA_ANTERIOR_FMT =
+    '[DSGN-205] NOTE: the class table of %s that answered is from BEFORE the ' +
+    'last change in its library source (a unit saved, added or removed); a ' +
+    'new one follows within minutes. What that change brought - a class, a property, ' +
+    'a RegisterClass - is not in it yet, so a "does not publish" or "no unit ' +
+    'registers" here may be stale: ask again in a few minutes.';
   SF_DSGN_RAZON_GENERANDOSE_FMT =
     'the table of %s is still being generated from its source (delphi_designer ' +
     'command=lint checks this form once it is ready)';
@@ -7826,11 +8060,9 @@ const
     'component=<name> (command=get gives its block).';
 
   SN_DESIGNER_LINT_OK_FMT =
-    '[DSGN-020] LINT CLEAN: %s has no unknown classes, unpublished ' +
-    'properties or invalid enum values, the IDE''s own form reader loads ' +
-    'what the tables cannot judge, and if it has a paired .pas it ' +
-    'matches its class (check-binding: every event points to a declared, ' +
-    'published method).';
+    '[DSGN-020] LINT CLEAN: %s - no unknown class, unpublished property or bad ' +
+    'enum value; the IDE''s form reader loads it; a paired .pas matches ' +
+    '(check-binding).';
 
   SN_DESIGNER_LOOKUPS_SIN_JUZGAR_FMT =
     '[DSGN-178] Not judged: its %d StyleLookup value(s). They come from a StyleBook ' +
@@ -7915,8 +8147,8 @@ const
     '[BUILD-030 DENIED] I will not build this. The project does not ' +
     'declare %s for this platform and config (neither in the global ' +
     'group nor in the specific one), and without it the IDE puts that ' +
-    'output outside the project. The build supplies the .dcu, .bpl and ' +
-    '.dcp folders itself when a project leaves them undeclared ' +
+    'output outside the project. The build supplies the .dcu, .bpl, .dcp ' +
+    'and .hpp folders itself when a project leaves them undeclared ' +
     '(outputSupplied); this one it does not: declare it inside the ' +
     'project (Project Options > Delphi Compiler > Output directories in ' +
     'the IDE), for example .\$(Platform)\$(Config).';
@@ -7955,6 +8187,13 @@ const
     'project lists it, even one that points outside.';
 
   SF_BUILD_LECTURA_ESCRITA_FMT = ' (written in the project as %s)';
+  { ...y la carpeta del Library Search Path de ESTA maquina que acaba igual
+    (EquivalentesEnLaBiblioteca; informes de Fable, 26-nov-2026: un proyecto de la
+    13.1 en la 13.2). %s = las carpetas }
+  SF_BUILD_EQUIVALENTE_FMT =
+    ' The IDE''s library on THIS machine has a folder that ends the same: %s. ' +
+    'If it is the same component, remove-searchpath the one above and ' +
+    'add-searchpath that one.';
   { Un trozo con comodin (* o ?) de lo que lee el build: msbuild lo expande a
     ficheros que nadie nombro, y lo que lee el build se juzga fichero a
     fichero. Salia como BUILD-050 "OUTSIDE", fuera o no (I8 de la 1.21.2,
@@ -8224,7 +8463,7 @@ const
     'not both: put that insert in the list too. Nothing was written.';
   SF_DESIGNER_ITEMS_VACIA = 'the list is empty';
   SF_DESIGNER_ITEMS_NO_OBJETO_FMT = 'entry %d is not an object';
-  SF_DESIGNER_ITEMS_CAMPO_FMT = 'entry %0:d has the field "%1:s", which does not exist';
+  SF_DESIGNER_ITEMS_CAMPO_FMT = 'entry %0:d has the field "%1:s"%2:s, which does not exist';
   SF_DESIGNER_ITEMS_NO_TEXTO_FMT = 'the field "%1:s" of entry %0:d is not a text';
   { una entrada de items negada: no se escribe ninguna. %0:d cual, %1:d de cuantas,
     %2:s su clase, %3:s su negativa (su resultado manda: MsgConCausa) }
@@ -8319,6 +8558,12 @@ const
   SR_DESIGNER_NO_UNIT_FMT =
     '[DSGN-023 NOT_FOUND] I cannot find the form''s unit (%s). If it has a ' +
     'different name, pass it in "unit".';
+
+  { layout component=X (informes de Fable, 26-nov-2026): lo que queda y como se
+    midio. %s = X }
+  SN_DESIGNER_LAYOUT_COMPONENTE_FMT =
+    '[DSGN-204] Only %s and what it holds: its boxes, and the findings that name ' +
+    'one of them. Where each box lands is measured on the whole form.';
 
   SN_DESIGNER_LAYOUT_OK =
     '[DSGN-024] The geometry CHECKS OUT: nothing has zero size, nothing ' +
@@ -8470,11 +8715,8 @@ const
     'parent form too.';
 
   SN_DESIGNER_BINDING_OK =
-    '[DSGN-034] The form and its class MATCH: every object in the form file ' +
-    'has its published field, every event points to a method that ' +
-    'exists, and there is no extra field. That is what the compiler does ' +
-    'NOT check: a mismatch here compiles just the same and blows up when ' +
-    'the window is created.';
+    '[DSGN-034] Form and class MATCH: a published field per object, every ' +
+    'event''s method exists, no extra field (the compiler does not check this).';
 
   SN_DESIGNER_BINDING_BAD =
     '[DSGN-035] NOTE: the form file and the class do NOT match. This compiles ' +
@@ -9855,7 +10097,7 @@ const
     backup": un create+delete del mismo fichero deja la copia del delete
     (septima revision). }
   SN_CHANGESET_SIN_CAMBIOS_FMT =
-    '[CHSET-029] UNCHANGED: the %d operations leave every file exactly as ' +
+    '[CHSET-029] UNCHANGED: %s, and every file is exactly as ' +
     'it was, so nothing changed. The changeset is closed.';
 
   // los avisos del motor que dieron los pasos (revisor de la noche, M-6)
@@ -9864,7 +10106,7 @@ const
     'read each one before going on):'#10'%s';
 
   SN_CHANGESET_COMMITTED_FMT =
-    '[CHSET-025] COMMIT COMPLETE: %d operations applied to %d files. ' +
+    '[CHSET-025] COMMIT COMPLETE: %s applied to %s. ' +
     'This is what changed:'#10 +
     '%s'#10 +
     'What an operation edited or deleted has its backup in __delphi-patch, as ' +
@@ -9910,7 +10152,7 @@ const
     'registered on %s.';
 
   SN_COMPONENTS_PLATFORM_MISSING_FMT =
-    '[COMP-009] %d components registered on other platforms and NOT on ' +
+    '[COMP-009] %s registered on other platforms and NOT on ' +
     '%s (candidates when a build fails with F2613 "Unit X not found"):';
 
   SN_COMPONENTS_PLATFORM_HINT =
@@ -9977,7 +10219,7 @@ const
     'filter (packages) or with platform= (that platform''s path).';
 
   SN_COMPONENTS_PATH_HEAD_FMT =
-    '[COMP-012] %d folders with "%s" in the IDE''s Library Search Paths ' +
+    '[COMP-012] %s with "%s" in the IDE''s Library Search Paths ' +
     '(one per platform): their units go in a uses clause on the platforms ' +
     'in brackets, with or without a package (a library with no package is ' +
     'only here):';
@@ -10216,9 +10458,23 @@ const
     '("%s..."), and Windows allows at most 255 in one name. Use a ' +
     'shorter name.';
 
+  { %d = cuantos, %s = el primero (NombreDeCaracter: U+000D), %s = como lo
+    escribe el JSON (TextoEnJson: \r), %s = donde (SF_GUARD_CONTROL_*). Decia
+    solo "control character 13", y un modelo mando doce rutas con \r y \b en
+    23 minutos ("srvn:\backslashCodeSandBox"; Hermes, 24-nov-2026) sin ver
+    que era su escape de JSON (1.29.4) }
   SR_GUARD_CONTROL_EN_RUTA_FMT =
-    '[GUARD-032 INVALID_PARAM] The path contains control character %d ' +
-    '(U+0000..U+001F). Use a path without control characters.';
+    '[GUARD-032 INVALID_PARAM] The path contains %d control character(s) ' +
+    '(U+0000..U+001F); the first is %s, which JSON writes %s, %s. In the ' +
+    'JSON of a call a backslash is written \\: a single \ before b, f, n, ' +
+    'r or t is one of these characters, not a backslash. Use a path ' +
+    'without control characters.';
+
+  SF_GUARD_CONTROL_TRAS_FMT =
+    'right after "%s"';
+
+  SF_GUARD_CONTROL_AL_INICIO =
+    'at the start of the path';
 
   SR_GUARD_RUTA_CONTIENE_FUERA_UNIDAD_FMT =
     '[GUARD-009 INVALID_PARAM] The path "%s" contains ":" outside the drive ' +
@@ -10413,7 +10669,7 @@ const
 
   SR_EDIT_LINEA_EN_BLANCO_NO_EXISTE_FMT =
     '[EDIT-124 INVALID_PARAM] delete:true without "old" removes the BLANK ' +
-    'line that atline names, and %s has %d lines: there is no line %d. ' +
+    'line that atline names, and %s has %s: there is no line %d. ' +
     'Nothing was written.';
 
   SR_EDIT_DELETE_TRUE_LLEVA_NEW =
@@ -10675,14 +10931,16 @@ const
 
   // Mensajes que estaban en linea en Mcp.Tools.Workspace.pas (paso 3c, 27-sep-2026)
   // (el pattern de delphi_list y el de delphi_search, UN lector desde el
-  // 24-oct-2026: search pedia una y list tomaba varias; Opus sobre la 1.22.2, v)
-  SR_WS_PATTERN_DEBE_SER_MASCARA =
-    '[WS-005 INVALID_PARAM] pattern takes file-name masks: ONE (*.style, ' +
+  // 24-oct-2026: search pedia una y list tomaba varias; Opus sobre la 1.22.2, v).
+  // %s, el parametro que la trajo: pattern, el exclude de search y el files de
+  // build comparten el lector (MascarasDelPatron; informes de Fable, 27-nov-2026)
+  SR_WS_PATTERN_DEBE_SER_MASCARA_FMT =
+    '[WS-005 INVALID_PARAM] %s takes file-name masks: ONE (*.style, ' +
     '*.ini, MyApp*.rc) or several separated by ";" (*.pas;*.dfm) - a file ' +
     'name with * and ?, no folder: \ / : < > | " do not go in a mask.';
 
-  SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION =
-    '[WS-006 INVALID_PARAM] pattern does not accept braces {a,b} (shell ' +
+  SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION_FMT =
+    '[WS-006 INVALID_PARAM] %s does not accept braces {a,b} (shell ' +
     'expansion). Use ONE mask (*.pas) or several separated by ";" ' +
     '(*.pas;*.dfm).';
 
@@ -11264,18 +11522,18 @@ const
     '[DESK-019] could not place the downloaded capture: %s';
 
   SN_DESK_MIDE_PIXEL_SOBRE_IMAGEN =
-    '[DESK-020] measure the pixel ON this image and pass it to ' +
-    'command=tap. A capture without out= is collected with its download ' +
-    'link, once: it is deleted from the server when downloaded (ask for ' +
-    'another if you need it again); one saved with out= is yours and ' +
-    'delphi_fetch reads it';
+    '[DESK-020] The image is not in this answer: without out=, its download link ' +
+    'works once and then it is deleted; with out=, the file is yours (delphi_fetch ' +
+    'reads it).';
 
   // Mensajes que estaban en linea en Lsp.Imagen.pas (paso 3c a mano, 27-sep-2026)
   SN_CAPT_RECORTE_FUERA_CAPTURA_FMT =
     '[CAPT-007] the crop falls outside the capture (%dx%d)';
 
-  SN_CAPT_NO_PUDE_RECORTAR_FMT =
-    '[CAPT-008] could not crop the capture: %s';
+  { un fallo del servidor, no de lo que pidio el agente: sin resultado en la etiqueta
+    salia INVALID_PARAM (24-nov-2026, el "crc error" de un PNG bueno; 1.29.4) }
+  SR_CAPT_NO_PUDE_RECORTAR_FMT =
+    '[CAPT-008 INTERNAL] could not crop the capture: %s';
 
   SN_CAPT_NO_PUDE_ESCALAR_FMT =
     '[CAPT-009] could not scale the capture: %s';
@@ -11627,12 +11885,26 @@ const
     callan (una propiedad que la clase guarda por codigo, un frame en linea):
     lo mismo que DSGN-149 de set, como aviso de una escritura (DSGN-061 de la
     1.20). %s = el form; %s = por que se le pregunto (Lsp.JuicioDeForms.PorQueAlLector);
-    debajo, lo que dijo el lector con su linea. }
+    debajo, lo que dijo el lector con su linea. El lector carga los paquetes
+    INSTALADOS: "the app dies" es de un programa con esas clases; uno compilado
+    con un fuente mas nuevo no (DSGN-206 lo dice debajo; VM, 28-nov-2026). }
   SN_EDIT_AVISO_LECTOR_FMT =
     '[EDIT-127] *** DESIGNER WARNING: the IDE''s own form reader does NOT ' +
-    'load %s - it was asked because %s. The build packs it anyway, the IDE will not ' +
-    'open it and the app dies creating the form - on Android with no ' +
-    'message. What the reader said: ***';
+    'load %s - it was asked because %s. The build packs it anyway and the IDE will not ' +
+    'open it; a program built with the classes the IDE has installed dies creating ' +
+    'the form - on Android with no message. What the reader said: ***';
+  { ...y lo que de eso es una propiedad que el FUENTE de su clase publica (la
+    tabla se lee del fuente de la libreria) y el paquete INSTALADO no: el IDE no
+    abre el form hasta reinstalarlo, y un programa compilado con ese fuente si
+    lo carga (Lsp.FormRender.DeUnPaqueteAtrasado). Un agente que se fiaba de
+    EDIT-127 deshacia un cambio correcto (VM, 28-nov-2026). Lo dicen el lint,
+    la edicion y preview. %d = cuantas; %s = las clases }
+  SN_DSGN_LECTOR_PAQUETE_ATRASADO_FMT =
+    '[DSGN-206] NOTE: %d of these are properties the SOURCE of %s publishes ' +
+    '(the class table is read from the library source): the package the IDE ' +
+    'has INSTALLED is older than that source. The IDE opens the form once that ' +
+    'package is rebuilt and reinstalled; a program compiled from that source ' +
+    'has them and loads the form, so the change itself is not what fails.';
   { ...y cuando el LECTOR no se pudo preguntar (el plazo del cliente, sin
     renderizador, un ancestro que no ve) o lo que salto no se puede situar en
     el form: lo que el lint dice con DSGN-154. Se callaba, y un agente leia el
@@ -11750,6 +12022,47 @@ const
     'without one, so nothing was written (all or none). The compiler needs it ' +
     'to close the unit. To replace the last lines, keep the ''end.'' line out ' +
     'of the anchor, or end new with it again.';
+
+  { "from" de una entrada de lote: lineas del DISCO como su new (informes de Fable,
+    26 y 27-nov-2026: dos mudanzas de 1.150 y 932 lineas retecleadas, y un diff fuera
+    del MCP para fiarse). %d = la entrada; lo demas, lo que dice cada uno }
+  SR_PATCH_FROM_FORMA_FMT =
+    '[EDIT-134 INVALID_PARAM] Entry %d: "from" is {"path": "<absolute file>", ' +
+    '"fromline": N, "toline": M} (without toline, one line). Nothing was written.';
+  SR_PATCH_FROM_RANGO_FMT =
+    '[EDIT-135 INVALID_PARAM] Entry %d: lines %d to %d of %s do not exist: it has ' +
+    '%d. Nothing was written.';
+  SR_PATCH_FROM_SIN_MARCA_FMT =
+    '[EDIT-136 INVALID_PARAM] Entry %d: with "from", "new" needs ONE line ' + MARCA_DE_FROM + ' ' +
+    'where the lines go (it has %d). Without "new", the lines replace the anchor. ' +
+    'Nothing was written.';
+  SR_PATCH_FROM_REPLACE_FMT =
+    '[EDIT-137 INVALID_PARAM] Entry %d: "replace" is a list of pairs [["old text", ' +
+    '"new text"], ...] and goes with "from". Nothing was written.';
+  SR_PATCH_FROM_REPLACE_NADA_FMT =
+    '[EDIT-138 INVALID_PARAM] Entry %d: the "replace" pair "%s" matches nothing in ' +
+    'lines %d-%d of %s. Nothing was written.';
+  SR_PATCH_FROM_NO_VA_FMT =
+    '[EDIT-139 INVALID_PARAM] Entry %d: "from" is its new text, so it does not go ' +
+    'with "%s". Nothing was written.';
+  SN_PATCH_FROM_TOMADAS_FMT =
+    '[EDIT-140] Entry %d took lines %d-%d of %s from disk (%s)%s.';
+  SF_PATCH_FROM_SUSTITUCIONES_FMT =
+    ', replacing %s';
+  SF_PATCH_FROM_UNA_SUSTITUCION_FMT =
+    '"%s" with "%s" %s';
+  { las cuentas de los mensajes, singular|plural (MsgCuenta) }
+  SF_CUENTA_LINEAS = '%d line|%d lines';
+  SF_CUENTA_VECES = 'once|%d times';
+  SF_CUENTA_WARNINGS = '%d warning|%d warnings';
+  SF_CUENTA_HINTS = '%d hint|%d hints';
+  SF_CUENTA_EDICIONES = '%d edit|%d edits';
+  SF_CUENTA_OPERACIONES = '%d operation|%d operations';
+  SF_CUENTA_FICHEROS = '%d file|%d files';
+  SF_CUENTA_APARICIONES = '%d occurrence|%d occurrences';
+  SF_CUENTA_CARACTERES = '%d character|%d characters';
+  SF_CUENTA_COMPONENTES = '%d component|%d components';
+  SF_CUENTA_CARPETAS = '%d folder|%d folders';
 
   SK_EDIT_ESCRITO_EN_FMT =
     '[EDIT-087] WRITTEN to %s';
@@ -11897,6 +12210,12 @@ const
 
   SN_FILE_COPIA_SEGURIDAD_EN_FMT =
     '  [FILE-028] (backup in %s)';
+  { Un RENOMBRADO de delphi_move (un fichero, o una carpeta a un dest que no existia)
+    no copia nada a la papelera desde la 1.30, y MOVE-013 no lo decia: el dirigido de
+    Hermes (29-nov-2026) lo apunto. Cuando al menos un paso fue un renombrado }
+  SN_MOVE_RENOMBRADO_SIN_COPIA =
+    '  [MOVE-028] A rename: nothing was overwritten, so nothing was copied to the ' +
+    'trash. To undo it, move it back (path = where it is now, dest = where it was).';
 
   // Mensajes que estaban en linea en Lsp.Files.pas (paso 3c a mano, 27-sep-2026)
   SR_FILES_UNIDAD_VIRTUAL_NO_SERVIDA_FMT =
@@ -12000,6 +12319,14 @@ const
   SL_SYS_RAIZ_NO_DISPONIBLE_ARRANQUE_FMT =
     'Not available at startup: %s (%s). The jail stays as declared; ' +
     'delphi_workspace lists it under unavailableRoots while it lasts.';
+  // lo que el arranque cargo de cada workspace, como la linea de la jaula del
+  // modo local: los nombres solos no decian si una raiz recien declarada se
+  // habia leido (VM, 27-nov-2026: el ini se guardo despues de arrancar y el
+  // log no lo distinguia de una raiz descartada)
+  SL_SYS_WORKSPACE_RAICES_FMT =
+    'Workspace %s (roots, %d): %s';
+  SL_SYS_WORKSPACE_RAICES_REF_FMT =
+    'Workspace %s (roots, %d): %s; read-only roots: %s';
 
   // Mensajes que estaban en linea en Lsp.LogSink.pas (paso 3c a mano, 27-sep-2026)
   SL_SYS_LOG_EN_DISCO_FMT =
@@ -12171,6 +12498,26 @@ const
     ' (%s is the profile the project sets for %s - command=set-profile; ' +
     'pass profile= to choose another)';
 
+  { ...y el Deploy que llego a msbuild y no conecto (E0003) por un perfil que el agente
+    no nombro: un agente desplego 8 veces asi y en 4 la llamada siguiente volvio a ir sin
+    profile= (DP de la 1.29.4). %s = el perfil, %s = de donde salio (los dos de arriba),
+    %s = la plataforma, %s = sus perfiles }
+  SN_BUILD_DEPLOY_PERFIL_SIN_RESPUESTA_FMT =
+    '[BUILD-079] PAServer did not answer through profile %s%s. The profiles for %s: %s.';
+
+  { hints cortados a TOPE_HINTS: cuantos van de cuantos y como se ven todos (el
+    hintsTotal solo no lo decia: informes de Fable, 27-nov-2026). %d = los que van,
+    %d = todos }
+  SN_BUILD_HINTS_CORTADOS_FMT =
+    '[BUILD-080] hints shows the first %d of %d. All of them: out=<file.log> ' +
+    'writes the whole log (its end: delphi_read tail=N); only those of some ' +
+    'files: files=<mask>.';
+  { ...y lo que files= dejo fuera. %s = las mascaras, y las cuentas de warnings y
+    hints (MsgCuenta: "1 hint", no "1 hints") }
+  SN_BUILD_SOLO_FICHEROS_FMT =
+    '[BUILD-081] warnings and hints are only those of %s: %s and %s of other ' +
+    'files were left out. errors always come whole.';
+
   { un Deploy sin perfil de ningun sitio, negado antes de msbuild (V15 de la
     1.23): compilaba -41 s en Linux64- para parar en "Missing profile name", y
     Win64 igual (medido el 24-oct-2026). %s = la plataforma (dos veces), %s =
@@ -12256,7 +12603,7 @@ const
     'build READS (icon, manifest, search paths, .rc) lies outside your ' +
     'roots and the IDE''s library; its pre/post build EVENTS (signing, copies) are skipped ' +
     'instead (buildEventsSkipped says so), and an output folder the ' +
-    'project leaves undeclared (.dcu, .bpl, .dcp) is supplied inside the ' +
+    'project leaves undeclared (.dcu, .bpl, .dcp, .hpp) is supplied inside the ' +
     'project for that build (outputSupplied says where), never written ' +
     'to the .dproj. For a package (.dpk) ' +
     'the answer adds implicitImports (units of OTHER packages it compiled ' +
@@ -12520,8 +12867,9 @@ const
     'unit and its form), the folder they go into. A folder that already ' +
     'exists at dest takes the entries in, one by one; a FILE is never ' +
     'overwritten: if anything would land on one, nothing is written and the ' +
-    'answer lists them (FILE-025). A move copies the source to the ' +
-    'recoverable trash first. ' +
+    'answer lists them (FILE-025). A move to a dest that does not exist is a ' +
+    'rename and takes no copy (to undo it, move it back); one into a folder ' +
+    'that exists copies the source to the recoverable trash first. ' +
     'Jailed: dest inside the workspace roots, and so the source of a move; ' +
     'refused in read-only mode. A move is a rename on its own drive (to ' +
     'another: copy=true, then delphi_delete); links go as links. A folder ' +
@@ -12704,9 +13052,11 @@ const
     'files (search by note NAME, a glob pattern such as *meeting*.md) | ' +
     'content (search INSIDE the notes, pattern is a regular expression)';
 
+  { REQUIRED dicho aqui: el esquema ya no lo lleva en "required" porque puede
+    llegar por un alias ([ConAlias], C2 de la 1.29.4), y el servidor lo exige }
   SP_VAULT_PATTERN =
-    'Name glob if target=files (*.md, *delphi*), or a regular expression ' +
-    'if target=content';
+    'REQUIRED (query= works too). Name glob if target=files (*.md, *delphi*), ' +
+    'or a regular expression if target=content';
 
   SP_VAULT_SUBFOLDER =
     'Optional: vault-relative folder to narrow the search (projects, ' +
@@ -12758,11 +13108,12 @@ const
 
   // Descripciones que estaban en linea en Mcp.Tools.Workspace.pas (paso 3d, 27-sep-2026)
   SP_WS_ROOT =
-    'Directory to search recursively (project root) - or ONE file (a ' +
-    '.dproj, .dpr, .inc, .xml...) to search inside it in a single call';
+    'REQUIRED (path= works too). Directory to search recursively (project ' +
+    'root) - or ONE file (a .dproj, .dpr, .inc, .xml...) to search inside it ' +
+    'in a single call';
 
   SP_WS_QUERY =
-    'Text to find on ONE line (case-insensitive - it is Pascal): literal, ' +
+    'REQUIRED. Text to find on ONE line (case-insensitive - it is Pascal): literal, ' +
     'or a regular expression with regex=true. Line by line, so a query ' +
     'with a line break is refused.';
 
@@ -12781,7 +13132,8 @@ const
     'every hit.';
 
   SP_WS_CONTEXT =
-    'Lines to add around each hit, as before and after (at most 10).';
+    'Lines to add around each hit, as before and after (at most 10). A line goes ' +
+    'once: when hits are close, the lines between them are in the first hit''s after.';
 
   SP_WS_EXCLUDE =
     'Mask(s) of files to leave out of a folder: *_test.pas;Old*.pas';
@@ -12794,7 +13146,7 @@ const
     '*.pas;*.dfm';
 
   SP_WS_ROOT_2 =
-    'Directory to list recursively';
+    'REQUIRED (path= works too). Directory to list recursively';
 
   SP_WS_PATTERN_2 =
     'Filename mask(s): *.pas or *.pas;*.dfm (default: Delphi source and ' +
@@ -12815,6 +13167,17 @@ const
     'Skip the first N entries of the FULL list: pass the previous ' +
     'answer''s nextOffset; walking it until hasMore=false reaches every ' +
     'entry.';
+  { los dos de los informes de Fable (26-nov-2026): cuanto ocupa cada carpeta y
+    si dos ficheros son el mismo, sin salir del MCP }
+  SP_WS_LIST_SIZES =
+    'dirs=true: each subfolder with its files, bytes and the date of its newest ' +
+    'file, counting EVERYTHING inside (hiddenFiles/hiddenBytes: the part a file ' +
+    'listing hides - build output, trash). It walks each subfolder: on a big tree ' +
+    'it takes time.';
+  SP_WS_LIST_HASH =
+    'true = each file with its sha256: two files are the same if their sha256 ' +
+    'is, whatever their name, size or date. It reads every file on the page: ' +
+    'pattern or maxresults to hash fewer.';
 
   SP_WS_ROOT_3 =
     'Directory to search under; empty = the workspace roots.';
@@ -12925,7 +13288,7 @@ const
     'format=stat, count).';
 
   SN_GIT_OFFSET_FUERA_FMT =
-    '[GIT-054] offset=%d is past the end: the answer has %d lines.';
+    '[GIT-054] offset=%d is past the end: the answer has %s.';
 
   { log sin -n: el servidor le pone un tope (%d commits) y no se decia: 20 de
     30 commits, y offset=20 daba GIT-054 (D7 de los revisores de cierre de la
@@ -13017,11 +13380,11 @@ const
     'inside it; the hidden entries that match the mask are counted). Each ' +
     'folder once with its ' +
     'files by name, size and last-write time: folders = [{dir, files = ' +
-    '[{name, size, modified}]}]; 500 entries per page (offset walks the ' +
+    '[{name, size, modified}]}], and sha256 with hash=true; 500 entries per page (offset walks the ' +
     'rest; a page that starts inside a folder names it again). dirs=true lists ' +
     'the SUBDIRECTORIES of root ' +
-    'instead (one level, explorer-style: folders = [{dir, dirs = [names]}]) ' +
-    '- to browse the machine and ' +
+    'instead (one level, explorer-style: folders = [{dir, dirs = [names]}]; with ' +
+    'sizes=true each one is {name, files, bytes, modified}) - to browse the machine and ' +
     'decide where to create or look for projects. includeTrash=true also ' +
     'shows the recoverable trash (__delphi-patch), to find a file ' +
     'delphi_delete moved and restore it with delphi_move.';
@@ -13364,7 +13727,7 @@ const
     '%d h %.2d min';
 
   SF_EDIT_EDAD_DIAS_FMT =
-    '%d days';
+    '%d day|%d days'; // MsgCuenta
 
   SF_EDIT_PISTA_Y_MAS_FMT =
     '  ...and %d more';
@@ -13392,12 +13755,11 @@ const
 
   SR_EDIT_DESDE_MAS_ALLA_FINAL_FMT =
     '[READ-010 INVALID_PARAM] %s  encoding=%s  eol=%s  %s'#10 +
-    'The file has %d lines; fromline=%d is past the end.';
+    'The file has %s; fromline=%d is past the end.';
 
   SK_EDIT_LECTURA_NUMERADA_FMT =
     '[READ-005] %s  encoding=%s  eol=%s  %s'#10 +
-    'Lines %d-%d of %d (format number|content: copy the anchor from just ' +
-    'after the bar):'#10 +
+    'Lines %d-%d of %d (N|text: the anchor is the text after the bar):'#10 +
     '%s%s';
 
   SK_EDIT_LECTURA_VACIO_FMT =
@@ -14624,9 +14986,15 @@ const
     total:0 y nada mas, y parecia vacia (Flash, ronda 3 del encargo del
     filtro de la 1.20: source\fmx, 281 ficheros, "no hay nada"). }
   SN_LIST_DIRS_SOLO_FICHEROS_FMT =
-    '[LIST-014] No subfolder to show here, but %d files: dirs=true lists folders ' +
+    '[LIST-014] No subfolder to show here, but %s: dirs=true lists folders ' +
     'only. Without it, delphi_list lists the files (pattern=* for all of ' +
     'them, not only the Delphi ones).';
+
+  { dirs=true sizes=true: que cuenta cada cifra (informes de Fable, 26-nov-2026) }
+  SN_LIST_SIZES =
+    '[LIST-018] bytes is everything inside each folder; hiddenBytes, the part ' +
+    'a file listing hides (build output, trash, the vault): to see it, pass that ' +
+    'folder as root (includetrash=true for the trash).';
 
   SR_SYS_PARAM_VALUE_FMT =
     '[SYS-016 INVALID_PARAM] Parameter "%s": %s';
@@ -14694,6 +15062,28 @@ function MsgFmt(const AMsg: string; const AArgs: array of const): string;
 { Una lista para un mensaje, o "(none)" si esta vacia: estaba escrito a mano
   siete veces (IfThen(X = '', SF_NINGUNO, X); octava revision). }
 function ONinguno(const ALista: string): string;
+{ Una cuenta para un mensaje, en singular o en plural: APar lleva las dos formas
+  separadas por "|" ('%d hint|%d hints', 'once|%d times'), y N elige. Salia "1 hints"
+  y "1 times" (BUILD-081, EDIT-140). Las palabras siguen en el catalogo. }
+function MsgCuenta(const APar: string; N: Integer): string;
+{ Unos nombres para un mensaje, cada uno entre comillas y separados por coma:
+  "a", "b". Lo escribian a mano el serializador (los otros desconocidos de
+  SYS-015) y, desde la 1.30, sus hermanos (S2 del revisor de la 1.29.3). }
+function Citados(const ANombres: array of string): string;
+{ ' (and also "x", "y")' con los OTROS desconocidos de una llamada o de una
+  entrada, o '' si no hay: SYS-015 (el serializador) y los campos que no van de
+  una entrada de edits, de items y de columns (Lsp.Json.ClaveQueNoVa). }
+function TambienDesconocidos(const AOtros: array of string): string;
+{ Una fecha o una hora para quien la lee (una respuesta, un mensaje, un fichero que
+  vuelve a leerse), con los separadores FIJOS: en FormatDateTime ":" es el separador
+  de hora de Windows y "/" el de fecha, y en otro idioma salian otros; DateTimeToStr
+  ponia ademas el orden de la region (revisores del paisaje de la 1.30: once sitios).
+  AFormato, uno de FORMATO_FECHA_HORA / _MINUTO / FORMATO_HORA. }
+const
+  FORMATO_FECHA_HORA = 'yyyy-mm-dd hh:nn:ss';
+  FORMATO_FECHA_HORA_MINUTO = 'yyyy-mm-dd hh:nn';
+  FORMATO_HORA = 'hh:nn:ss';
+function FechaParaAgente(AFecha: TDateTime; const AFormato: string = FORMATO_FECHA_HORA): string;
 { EL paso de una CAUSA por un envoltorio del catalogo (RECHAZADO: %s,
   error: %s, Error executing tool: %s...): si la causa ya es un mensaje
   que declara su resultado, sale tal cual (envolverla le quitaria la
@@ -14817,6 +15207,36 @@ begin
     Result := ALista;
 end;
 
+function Citados(const ANombres: array of string): string;
+begin
+  Result := '';
+  for var N in ANombres do
+    Result := Result + IfThen(Result <> '', ', ') + '"' + N + '"';
+end;
+
+function FechaParaAgente(AFecha: TDateTime; const AFormato: string): string;
+begin
+  Result := FormatDateTime(AFormato, AFecha, TFormatSettings.Invariant);
+end;
+
+function TambienDesconocidos(const AOtros: array of string): string;
+begin
+  Result := '';
+  if Length(AOtros) > 0 then
+    Result := MsgFmt(SF_SYS_UNKNOWN_TAMBIEN_FMT, [Citados(AOtros)]);
+end;
+
+function MsgCuenta(const APar: string; N: Integer): string;
+begin
+  var P := Pos('|', APar);
+  if P = 0 then
+    Exit(MsgFmt(APar, [N]));
+  if N = 1 then
+    Result := MsgFmt(Copy(APar, 1, P - 1), [N])
+  else
+    Result := MsgFmt(Copy(APar, P + 1, MaxInt), [N]);
+end;
+
 function MsgFmt(const AMsg: string; const AArgs: array of const): string;
 begin
   try
@@ -14824,7 +15244,9 @@ begin
     // %s, o un dato que cite etiquetas, quedan DETRAS y no estorban (antes,
     // con la etiqueta al final, aqui se borraban... y con ellas las de los
     // datos: el eco de un ancla de Lsp.Texts salia mutilado)
-    Result := Format(MsgText(AMsg), AArgs);
+    // con TFormatSettings.Invariant: un %f o un %n del catalogo saldria con la coma de
+    // la region (hoy no hay ninguno: medido; revisor del paisaje de la 1.30)
+    Result := Format(MsgText(AMsg), AArgs, TFormatSettings.Invariant);
   except
     on E: Exception do
     begin

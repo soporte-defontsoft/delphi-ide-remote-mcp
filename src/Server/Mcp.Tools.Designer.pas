@@ -1089,6 +1089,14 @@ begin
   end;
 end;
 
+{ clean de un layout, la regla de cada marco (estaba escrita en LayoutOf y en
+  LayoutFmx, y layout component= la necesita sobre lo que queda): en FMX lo que se
+  solapa no lo quita (LayoutFmx dice por que), en la VCL si, y tambien lo cortado. }
+function LayoutLimpio(AFmx: Boolean; AZero, AFuera, ASolapados, ACortados: Integer): Boolean;
+begin
+  Result := (AZero = 0) and (AFuera = 0) and (AFmx or ((ASolapados = 0) and (ACortados = 0)));
+end;
+
 { layout de un form FMX: lo que FMX resuelve, medido; no hay un modelo que imitar
   (Size, Position, Align, Margins, Padding, los estilos). Un control oculto no se
   juzga. Lo que se solapa se dice, y no quita clean: en FMX un control sobre otro es
@@ -1151,7 +1159,7 @@ begin
       end;
       if Length(R.Sustituidas) + Length(R.SinLeer) > 0 then
         Ret.AddPair('partialNote', MsgFmt(SN_DESIGNER_LAYOUT_A_MEDIAS_FMT, [string.Join(', ', R.Sustituidas + R.SinLeer)]));
-      Ret.AddPair('clean', TJSONBool.Create((Zero.Count = 0) and (Outside.Count = 0)));
+      Ret.AddPair('clean', TJSONBool.Create(LayoutLimpio(True, Zero.Count, Outside.Count, Overlap.Count, 0)));
       Ret.AddPair('howMeasured', MsgText(SN_DESIGNER_LAYOUT_FMX_HOW));
       Result := Ret.ToJSON;
     finally
@@ -1653,14 +1661,128 @@ begin
       end;
 
       // clean = sin problemas de layout; ok es "la llamada fue bien" (novena)
-      Ret.AddPair('clean', TJSONBool.Create((Zero.Count = 0) and (Outside.Count = 0)
-        and (Overlap.Count = 0) and (NoRoom.Count = 0)));
+      var Limpio := LayoutLimpio(False, Zero.Count, Outside.Count, Overlap.Count, NoRoom.Count);
+      Ret.AddPair('clean', TJSONBool.Create(Limpio));
       if Estimated then
         Ret.AddPair('estimatedNote', MsgText(SN_DESIGNER_LAYOUT_ESTIMATED));
-      Ret.AddPair('note', IfThen((Zero.Count = 0) and (Outside.Count = 0) and
-        (Overlap.Count = 0) and (NoRoom.Count = 0), MsgText(SN_DESIGNER_LAYOUT_OK),
-        MsgText(SN_DESIGNER_LAYOUT_BAD)));
+      Ret.AddPair('note', IfThen(Limpio, MsgText(SN_DESIGNER_LAYOUT_OK), MsgText(SN_DESIGNER_LAYOUT_BAD)));
       Ret.AddPair('howMeasured', MsgText(SN_DESIGNER_LAYOUT_HOW));
+      Result := Ret.ToJSON;
+    finally
+      Ret.Free;
+    end;
+  finally
+    Doc.Free;
+  end;
+end;
+
+{ layout component=X (informes de Fable, 26-nov-2026: un form de 245 componentes
+  para ver las cinco piezas de UNA fila, y layout no lo tomaba, DSGN-047): X y lo
+  que cuelga de el, sacado de la respuesta del form ENTERO - donde queda cada caja
+  depende de todo el form -, por la cadena de padres de las cajas (tambien lo que
+  solo mide el renderizador, lo de dentro de un frame en linea); de lo juzgado, las
+  lineas que nombran a uno de ellos, y clean y note de lo que queda (LayoutLimpio).
+  X, por EL buscador de los comandos que leen uno (ComponenteQueSeLee), con su
+  negativa, como tree component=; una negativa de layout va tal cual. }
+function LayoutDeUnComponente(const APath, AComponente, ALayout: string): string;
+const
+  JUZGADOS: array [0 .. 4] of string = ('zeroSize', 'outsideParent', 'overlapping', 'clipped',
+    'sizeNotWritten');
+var
+  Doc: TStyleDoc;
+  O: TStyleObj;
+  Ret: TJSONObject;
+begin
+  Doc := nil;
+  Result := LoadDoc(APath, Doc);
+  if Result <> '' then
+    Exit;
+  try
+    Result := ComponenteQueSeLee(Doc, APath, AComponente, O);
+    if Result <> '' then
+      Exit;
+    // por EL lector de un objeto JSON (Lsp.Json): una negativa de layout no lo es
+    Ret := ObjetoJson(ALayout);
+    if Ret = nil then
+      Exit(ALayout);
+    try
+      var Cajas := Ret.GetValue('boxes') as TJSONArray;
+      // las claves del subarbol: X y, hasta que no entra ninguna mas, cada caja
+      // cuyo padre ya esta (las cajas no vienen en orden de arbol)
+      var Raiz := O.Ruta;
+      if O.ObjName = '' then
+        Raiz := O.ClassName_;
+      var Suyas := TStringList.Create;
+      var Nombres: TArray<string> := [];
+      try
+        Suyas.Sorted := True;
+        Suyas.Duplicates := dupIgnore;
+        Suyas.Add(ClaveDeIdentificador(Raiz));
+        var Entra := Cajas <> nil;
+        while Entra do
+        begin
+          Entra := False;
+          for var Bx in Cajas do
+            if (Bx is TJSONObject) and
+               (Suyas.IndexOf(ClaveDeIdentificador(TJSONObject(Bx).GetValue<string>('parent', ''))) >= 0) and
+               (Suyas.IndexOf(ClaveDeIdentificador(TJSONObject(Bx).GetValue<string>('name', ''))) < 0) then
+            begin
+              Suyas.Add(ClaveDeIdentificador(TJSONObject(Bx).GetValue<string>('name', '')));
+              Entra := True;
+            end;
+        end;
+        if Cajas <> nil then
+          for var K := Cajas.Count - 1 downto 0 do
+          begin
+            var Nm := '';
+            if Cajas.Items[K] is TJSONObject then
+              Nm := TJSONObject(Cajas.Items[K]).GetValue<string>('name', '');
+            if Suyas.IndexOf(ClaveDeIdentificador(Nm)) < 0 then
+              Cajas.Remove(K).Free
+            else
+              Nombres := Nombres + [Nm];
+          end;
+        Nombres := Nombres + [Raiz]; // X, aunque no tenga caja (el form)
+        // de lo juzgado, lo que nombra a uno de ellos entero (ni pegado a un
+        // punto: Frame1.Edit1 no es Edit1)
+        var Cuenta: array [0 .. High(JUZGADOS)] of Integer;
+        for var J := 0 to High(JUZGADOS) do
+        begin
+          Cuenta[J] := 0;
+          var Lista := Ret.GetValue(JUZGADOS[J]) as TJSONArray;
+          if Lista = nil then
+            Continue;
+          for var K := Lista.Count - 1 downto 0 do
+          begin
+            var Suya := False;
+            for var Nm in Nombres do
+              if TRegEx.IsMatch(Lista.Items[K].Value, '(?<!\.)' + PatronIdentEntero(Nm) + '(?!\.)', [roIgnoreCase]) then
+              begin
+                Suya := True;
+                Break;
+              end;
+            if not Suya then
+              Lista.Remove(K).Free;
+          end;
+          Cuenta[J] := Lista.Count;
+        end;
+        var EsFmx := EsDesignerFmx(APath);
+        var Limpio := LayoutLimpio(EsFmx, Cuenta[0], Cuenta[1], Cuenta[2], Cuenta[3]);
+        if Ret.GetValue('clean') <> nil then
+        begin
+          Ret.RemovePair('clean').Free;
+          Ret.AddPair('clean', TJSONBool.Create(Limpio));
+        end;
+        if Ret.GetValue('note') <> nil then
+        begin
+          Ret.RemovePair('note').Free;
+          Ret.AddPair('note', IfThen(Limpio, MsgText(SN_DESIGNER_LAYOUT_OK), MsgText(SN_DESIGNER_LAYOUT_BAD)));
+        end;
+        Ret.AddPair('component', Raiz);
+        Ret.AddPair('componentNote', MsgFmt(SN_DESIGNER_LAYOUT_COMPONENTE_FMT, [Raiz]));
+      finally
+        Suyas.Free;
+      end;
       Result := Ret.ToJSON;
     finally
       Ret.Free;
@@ -1773,6 +1895,10 @@ begin
       Result := Result + MsgFmt(SN_DESIGNER_LINT_SIN_LECTOR_FMT, [PorQueAlLector(L), L.SinLector]);
     end;
   end;
+  // de cuando es la tabla que juzgo los avisos, si es la de antes de un cambio
+  // en el fuente (DSGN-205): una nota, fuera de la cuenta de avisos
+  if L.TablaAnterior <> '' then
+    Result := Result + #13#10 + L.TablaAnterior;
   // lo que dice CLEAN no habla de ellos, y un agente lo leia como "lookups bien" (V156)
   if L.LookupsSinJuzgar > 0 then
     Result := Result + #13#10 + MsgFmt(SN_DESIGNER_LOOKUPS_SIN_JUZGAR_FMT, [L.LookupsSinJuzgar]);
@@ -1813,7 +1939,9 @@ begin
   if Result <> '' then
     Exit;
   Ruta := TPath.GetFullPath(APath);
-  B := TFile.ReadAllBytes(Ruta);
+  // por la puerta de leer, como toda lectura de una tool: era la unica cruda de las
+  // unidades de tool (revisor del paisaje de la 1.30)
+  B := LeeBytes(Ruta, [ltJaula]);
   Forma := DesignerShapeOf(B);
   // un form de TEXTO en UTF-16 o UTF-32, que el IDE no carga (A28 de la 1.23)
   var Ancho := (Forma = dsText) and KindDeBom(B, K) and (K in ENC_ANCHAS);
@@ -2242,6 +2370,10 @@ begin
       var NoVistas := '';
       var NoConfirmadas := '';
       var DelForm := 0;
+      // las de un paquete instalado mas viejo que su fuente (DSGN-206): el IDE no
+      // abre el form, pero no es del fichero, y "fix them or remove them" no vale
+      var Atrasadas: TArray<string> := [];
+      var NAtrasadas := 0;
       var RaizL := RaizParaElLector(Ruta, R.RaizClase, Fw = MARCO_FMX);
       var Sustituto := ClaseDelSustituto(R.RaizTipo);
       // los documentos de lo leido: el form y el frame o el ancestro en el que esta
@@ -2285,6 +2417,16 @@ begin
             NoConfirmadas := NoConfirmadas + IfThen(NoConfirmadas <> '', ' | ') + TextoDeIgnorada(Ig);
           ciDelForm:
             Inc(DelForm);
+          ciPaqueteAtrasado:
+          begin
+            Inc(NAtrasadas);
+            var Ya := False;
+            for var A in Atrasadas do
+              if MismoIdentificador(A, ClaseCn) then
+                Ya := True;
+            if not Ya then
+              Atrasadas := Atrasadas + [ClaseCn];
+          end;
           // (ciSustituida: su nota; ciFrameCiclico: un frame que se contiene a si
           // mismo no es una propiedad con su linea, RENDER-026 ya dice su fichero y
           // que hacer: Hermes, dirigido de la 1.26)
@@ -2310,6 +2452,10 @@ begin
           [NoConfirmadas]));
       if Suyas <> '' then
         Return.AddPair('ignoredUserNote', MsgFmt(SN_DESIGNER_PREVIEW_DEL_USUARIO_FMT, [Suyas]));
+      // LA nota del lint, con el mismo texto (Lsp.FormRender.LoQueNoCargo)
+      if NAtrasadas > 0 then
+        Return.AddPair('ignoredPackageNote', MsgFmt(SN_DSGN_LECTOR_PAQUETE_ATRASADO_FMT,
+          [NAtrasadas, string.Join(', ', Atrasadas)]));
     end;
     if Length(R.Avisos) > 0 then
       Return.AddPair('warnings', ArrayDeTextos(R.Avisos));
@@ -2432,7 +2578,7 @@ begin
   if Cmd = '' then
     Cmd := 'info';
   // Sin guion tambien (un modelo pequeno lo pierde, y este agente dos veces
-  // en un dia): la misma cortesia que 'windows' y 'binding'.
+  // en un dia): la misma cortesia que 'binding'.
   if Cmd = 'totext' then
     Cmd := 'to-text'
   else if Cmd = 'tobinary' then
@@ -2446,7 +2592,7 @@ begin
       // ensenaba con ese nombre (Hermes, 28-sep-2026, F2)
       'info', 'classname framework filter',
       'prop', 'classname framework prop',
-      'tree', 'path maxdepth component', 'lint', 'path styles', 'layout', 'path',
+      'tree', 'path maxdepth component', 'lint', 'path styles', 'layout', 'path component',
       'get', 'path component',
       'check-binding', 'path unit',
       'preview', 'path component framework state style nonvisual inline maxwidth scale out',
@@ -2494,6 +2640,9 @@ begin
     begin
       var Fuera: TArray<string>;
       Result := LayoutOf(Params.Path, Fuera);
+      // solo X y lo suyo, de lo medido sobre el form entero (informes de Fable)
+      if Params.Component.Trim <> '' then
+        Result := LayoutDeUnComponente(Params.Path, Params.Component, Result);
     end
     else if Cmd = 'tree' then
       Result := TreeOf(Params.Path, Params.MaxDepth, Params.Component) // (un negativo lo niega la capa de parametros, SYS-016)

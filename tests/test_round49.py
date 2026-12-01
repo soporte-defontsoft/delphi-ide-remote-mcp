@@ -85,9 +85,10 @@ try:
     check('F4 fragment + old: dos formas de decir donde, se rechaza',
           mc.rechazado(r) and mc.es(r, 'SR_FRAG_MIXED_FMT') and '"old"' in r,
           r[:200])
-    r = call('delphi_textedit', {'path': MD, 'fragment': '1570',
-                                 'new': 'a\nb', 'atline': 3})
-    check('F5 un salto de linea en "new" se rechaza en este modo',
+    # (un salto en "new" SI vale desde la 1.30: parte la linea - test_fragmento_salto_130)
+    r = call('delphi_textedit', {'path': MD, 'fragment': '1570 checks;\nde',
+                                 'new': 'a', 'atline': 3})
+    check('F5 un salto de linea en "fragment" se rechaza en este modo',
           mc.rechazado(r) and mc.es(r, 'SR_FRAG_MULTILINE'), r[:200])
     r = call('delphi_textedit', {'path': MD, 'fragment': '1570', 'new': '1575',
                                  'atline': 99})

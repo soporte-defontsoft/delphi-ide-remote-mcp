@@ -161,11 +161,28 @@ try:
     copia = glob.glob(os.path.join(SEGURIDAD, '**', 'a.txt'), recursive=True)
     anidadas = [d for d, _, _ in os.walk(SEGURIDAD)
                 if d != SEGURIDAD and os.path.basename(d).lower() == mc.PAPELERA.lower()]
-    check('E4 move de una carpeta con su papelera dentro: la papelera viaja con ella, la copia de '
-          'seguridad tiene a.txt y ninguna papelera dentro (salia la de la carpeta otra vez)',
-          mc.abre(r, 'SK_MOVE_MOVIDO_FMT') and len(copia) == 1 and not anidadas
+    # (desde la 1.30, informes de Fable: un move a un dest que no existe es un renombrado y no
+    # copia nada; la copia de seguridad, y con ella V21, la lleva la MEZCLA - E4b)
+    check('E4 move de una carpeta con su papelera dentro: la papelera viaja con ella, y un '
+          'renombrado no deja copia de seguridad',
+          mc.abre(r, 'SK_MOVE_MOVIDO_FMT') and len(copia) == 0 and not anidadas
           and len(glob.glob(os.path.join(DEST, mc.PAPELERA, '**', 'a.txt'), recursive=True)) == 1,
           (r[:300], copia, anidadas))
+    MDIR2 = os.path.join(JAIL, 'conpapelera2')
+    os.makedirs(MDIR2)
+    open(os.path.join(MDIR2, 'b.txt'), 'w', encoding='utf-8').write('uno\n')
+    srv.call('delphi_textedit', {'path': os.path.join(MDIR2, 'b.txt'), 'old': 'uno', 'new': 'dos'})
+    DEST2 = os.path.join(JAIL, 'yaesta')
+    os.makedirs(DEST2)
+    open(os.path.join(DEST2, 'otro.txt'), 'w', encoding='utf-8').write('o\n')
+    r = srv.call('delphi_move', {'path': MDIR2, 'dest': DEST2})
+    copia = [c for c in glob.glob(os.path.join(SEGURIDAD, '**', 'b.txt'), recursive=True)
+             if 'conpapelera2' in c]
+    anidadas = [d for d, _, _ in os.walk(SEGURIDAD)
+                if d != SEGURIDAD and os.path.basename(d).lower() == mc.PAPELERA.lower()]
+    check('E4b la MEZCLA en una carpeta que ya existe: su copia de seguridad tiene b.txt y ninguna '
+          'papelera dentro (V21: salia la de la carpeta otra vez)',
+          mc.abre(r, 'SK_MOVE_MOVIDO_FMT') and len(copia) == 1 and not anidadas, (r[:300], copia, anidadas))
 finally:
     srv.cierra()
     print('atomos RTL nuevos de procesos muertos:', mc.atomos_rtl_dejados(antes_atomos))

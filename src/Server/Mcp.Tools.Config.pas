@@ -166,12 +166,18 @@ end;
 procedure AddSearchPathsView(const AXml: string; AReturn: TJSONObject); forward;
 procedure AddDeployFilesView(const ADproj: string; AReturn: TJSONObject); forward;
 
-{ Un Deploy de APlatform necesita un perfil de PAServer: las remotas que
-  despliegan por el (Android no: su .apk lo instala delphi_adb; y view decia
-  needsProfileForDeploy=true con "Android takes no profile" al lado). }
+{ Un Deploy de APlatform necesita un perfil de PAServer: las que despliegan por
+  el (Android no: su .apk lo instala delphi_adb; y view decia
+  needsProfileForDeploy=true con "Android takes no profile" al lado). Windows
+  TAMBIEN: lo dice el juez, el target del IDE al que espera todo Deploy
+  (_VerifyProfile de CodeGear.Profiles.Targets: perfil para todo menos Android y
+  el paquete AppStore de Windows), y lo media BUILD-058 - que mandaba a
+  set-profile mientras set-profile lo negaba para Win64 (CFG-012) y view decia
+  false (medido el 30-nov-2026 desplegando un Win64 al Windows de una VM). UNA
+  regla: la leen view y set-profile. }
 function PlatformNeedsProfile(const APlatform: string): Boolean;
 begin
-  Result := not IsLocalPlatform(APlatform) and (SistemaDelPAServer(APlatform) <> spDesconocido);
+  Result := SistemaDelPAServer(APlatform) <> spDesconocido;
 end;
 
 { Lo que es un .groupproj: sus proyectos (<Projects Include>), por el lector
@@ -333,23 +339,28 @@ var
     // lo que lee el build por defecto de esa plataforma (la config que el
     // proyecto compila por defecto), con el lector del build
     Cfg := InfoDeDproj(Xml).ConfigPorDefecto;
-    V := EffectiveProperty(Xml, 'PlatformSDK', APlat, Cfg);
-    // valores CORTOS (project | ide-default | none): cinco destinos con la
-    // explicacion repetida en cada uno hacian del resumen un tocho; la
-    // explicacion va UNA vez, en remoteTargetsNote
-    if V <> '' then
+    // el SDK, solo de las que no se compilan aqui (una de Windows no tiene; el
+    // perfil si, abajo: tambien despliega por PAServer)
+    if not IsLocalPlatform(APlat) then
     begin
-      AObj.AddPair('sdk', V);
-      AObj.AddPair('sdkSource', 'project');
-    end
-    else
-    begin
-      V := SdkPorDefectoDelIde(Rad.Version, APlat);
-      AObj.AddPair('sdk', V);
+      V := EffectiveProperty(Xml, 'PlatformSDK', APlat, Cfg);
+      // valores CORTOS (project | ide-default | none): cinco destinos con la
+      // explicacion repetida en cada uno hacian del resumen un tocho; la
+      // explicacion va UNA vez, en remoteTargetsNote
       if V <> '' then
-        AObj.AddPair('sdkSource', 'ide-default')
+      begin
+        AObj.AddPair('sdk', V);
+        AObj.AddPair('sdkSource', 'project');
+      end
       else
-        AObj.AddPair('sdkSource', 'none');
+      begin
+        V := SdkPorDefectoDelIde(Rad.Version, APlat);
+        AObj.AddPair('sdk', V);
+        if V <> '' then
+          AObj.AddPair('sdkSource', 'ide-default')
+        else
+          AObj.AddPair('sdkSource', 'none');
+      end;
     end;
     // el PAServer solo existe en las plataformas que despliegan por el:
     // Android va por adb y no tiene perfil que fijar
@@ -468,8 +479,8 @@ begin
         // shipping. Two names, two questions.
         Obj.AddPair('needsSDKForBuild', TJSONBool.Create(not IsLocalPlatform(P.Name)));
         Obj.AddPair('needsProfileForDeploy', TJSONBool.Create(PlatformNeedsProfile(P.Name)));
-        if not IsLocalPlatform(P.Name) then
-          PonDestino(Obj, P.Name);
+        // tambien las de Windows: su perfil (set-profile lo fija desde la 1.30)
+        PonDestino(Obj, P.Name);
       end;
       // la nota de los destinos remotos, solo si hay alguno (un VCL de Windows
       // la llevaba sin ninguno: Hermes, 10-nov-2026)
@@ -1074,11 +1085,13 @@ var
   VS: Integer;
   Falta: TFaltaDeGrupo;
 
-  // ya listada en el proyecto, o repetida en la misma llamada
+  // ya listada en el proyecto, o repetida en la misma llamada; la misma
+  // carpeta escrita de otra forma (N:\\X y N:\X) tambien: EL juez de
+  // remove-searchpath (MismaRutaEscrita), que se repetia aqui con SameFileName
   function Listada(const APath: string): Boolean;
   begin
     for var A in Actuales do
-      if SameFileName(XmlUnescape(A), APath) then
+      if MismaRutaEscrita(XmlUnescape(A), APath) then
         Exit(True);
     Result := RutaEnLista(APath, Nuevos);
   end;
@@ -1168,8 +1181,9 @@ begin
   for var R in APedidas do
     // la igualdad de rutas del sistema (la de add-searchpath): SameText solo
     // junta la A..Z, y una entrada con una letra no ASCII en otra caja no se
-    // quitaba (V206 de la 1.23.1)
-    if SameFileName(XmlUnescape(AEntrada), R.Trim) then
+    // quitaba (V206 de la 1.23.1); y la misma carpeta escrita con las barras
+    // dobles no se encontraba (CFG-022; Hermes, completo de la 1.30.0)
+    if MismaRutaEscrita(XmlUnescape(AEntrada), R.Trim) then
       Exit(True);
   Result := False;
 end;
@@ -1974,13 +1988,14 @@ begin
   Result := PlataformaDelComando(ARawPlatform, APlatform);
   if Result <> '' then
     Exit;
-  if IsLocalPlatform(APlatform) then
-    Exit(MsgFmt(SR_CONFIG_PROFILE_LOCAL_FMT, [APlatform]));
   // Android no despliega por PAServer: lo aceptaba, decia "will deploy and
   // run Android64 through profile zorin-desktop", el primer Deploy fallaba
   // E8712 y los siguientes decian "Deployed through profile" con el .apk
-  // aqui (medido el 18-oct-2026)
-  if SistemaDelPAServer(APlatform) = spDesconocido then
+  // aqui (medido el 18-oct-2026). Win32/Win64 SI llevan perfil (el juez del
+  // IDE lo pide a su Deploy): se negaban con CFG-012 mientras BUILD-058 mandaba
+  // aqui (30-nov-2026). LA regla, la de view (PlatformNeedsProfile); que el
+  // perfil sea de Windows lo juzga PerfilQueNoSirve, abajo
+  if not PlatformNeedsProfile(APlatform) then
     Exit(MsgFmt(SR_CONFIG_PROFILE_SIN_PASERVER_FMT, [APlatform]));
   Info := DiscoverRadStudio;
   if not Info.Found then

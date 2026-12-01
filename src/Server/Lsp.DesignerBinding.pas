@@ -50,9 +50,11 @@ function DesignerBindingJson(const ADfm, APas: string): string;
 
 { Lo mismo, como lineas de aviso para el lint, sobre las lineas del designer
   que se le dan (las de DESPUES de escribir). Vacio = cuadra, o no hay .pas
-  pareja contra el que comparar. }
+  pareja contra el que comparar. ANotaTabla: con avisos, la nota de que los
+  juzgo la tabla de ANTES de un cambio en el fuente (DSGN-205), '' si no; va
+  aparte, que no es un aviso y no se cuenta como uno. }
 function DesignerBindingWarnings(const ADfm: string;
-  const ADfmLines: TArray<string>): TArray<string>;
+  const ADfmLines: TArray<string>; out ANotaTabla: string): TArray<string>;
 
 { EL juez de una linea de evento de un form ('OnClick = Button1Click',
   'AfterOpen = Tabla1AfterOpen', sangrada o no) en un objeto de clase AClase
@@ -332,6 +334,8 @@ const
   BINDING_EVENTO_VACIO = 'eventsWithNoHandler';
   BINDING_SIN_PRESENTACION = 'presentationUnitsMissing';
   BINDING_OTRA_FIRMA = 'eventsWithOtherSignature';
+  // la nota de que juzgo la tabla de ANTES de un cambio en el fuente (DSGN-205)
+  BINDING_NOTA_TABLA = 'tableNote';
 
 function BindingReport(const DfmLines: TArray<string>; const APasTexto, Pas: string;
   AIsFmx: Boolean; const ADfm: string): string;
@@ -644,6 +648,10 @@ begin
           [Chain]));
       Ret.AddPair('note', IfThen(Cuadra, MsgText(SN_DESIGNER_BINDING_OK), MsgText(SN_DESIGNER_BINDING_BAD)));
     end;
+    // lo que la tabla dice que no hay (un registro, una clase) puede estar en
+    // el cambio que aun no tiene: se dice de cuando es (VM, 28-nov-2026)
+    if FaltaTabla.Anterior <> '' then
+      Ret.AddPair(BINDING_NOTA_TABLA, FaltaTabla.Anterior);
     Result := Ret.ToJSON;
   finally
     Ret.Free;
@@ -687,7 +695,7 @@ begin
 end;
 
 function DesignerBindingWarnings(const ADfm: string;
-  const ADfmLines: TArray<string>): TArray<string>;
+  const ADfmLines: TArray<string>; out ANotaTabla: string): TArray<string>;
 var
   Pas, Enc, S, Nombre: string;
   O: TJSONObject;
@@ -696,6 +704,7 @@ var
   I: Integer;
 begin
   Result := [];
+  ANotaTabla := '';
   Pas := UnidadDeDesigner(ADfm);
   if not TFile.Exists(Pas) then
     Exit;
@@ -717,6 +726,9 @@ begin
     if (Res.Count = 0) and not O.GetValue<Boolean>('clean', True) and
        O.TryGetValue<string>('note', S) then
       Res.Add('  ' + S);
+    // ...y si lo juzgo la tabla de antes, se dice aparte (DSGN-205)
+    if (Res.Count > 0) and O.TryGetValue<string>(BINDING_NOTA_TABLA, S) then
+      ANotaTabla := S;
     Result := Res.ToStringArray;
   finally
     Res.Free;

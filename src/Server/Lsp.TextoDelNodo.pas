@@ -36,11 +36,17 @@ function LeeLineaDeVentana(const AValor: string; out AX, AY, AAncho, AAlto: Inte
   out ATitulo: string): Boolean;
 { La cabecera de esa lista: '  <n> visible windows:' }
 function CabeceraDeVentanas(ACuantas: Integer): string;
+{ ATitulo es el de una ventana que nombra AParte (window= de delphi_desktop): lo
+  contiene, sin mayusculas (SinMayusculas, EL pliegue). EL juez de los dos lados:
+  el servidor recorta por el (VentanasDeLaSalida) y el nodo sube por el (raise,
+  1.30); la primera de la lista que casa es la elegida en los dos. }
+function TituloCasa(const ATitulo, AParte: string): Boolean;
 
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  Lsp.Pascal; // SinMayusculas: solo la RTL, compila para Linux
 
 const
   { las palabras del protocolo con el servidor: NODO_VENTANA, NODO_VENTANAS }
@@ -92,6 +98,11 @@ begin
     Exit;
   AX := N[0]; AY := N[1]; AAncho := N[2]; AAlto := N[3];
   Result := True;
+end;
+
+function TituloCasa(const ATitulo, AParte: string): Boolean;
+begin
+  Result := (AParte <> '') and SinMayusculas(ATitulo).Contains(SinMayusculas(AParte));
 end;
 
 function CabeceraDeVentanas(ACuantas: Integer): string;

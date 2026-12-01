@@ -30,6 +30,7 @@ type
     FTeclado: Pointer;
     FBoton: Pointer;
     FRueda: Pointer;
+    FReanudados: TArray<Pointer>; // los dispositivos que el escritorio ya reanudo (EV_REANUDADO)
     FConRueda: Boolean;
     FListo: Boolean;
     FRegion: TRegion;
@@ -48,6 +49,7 @@ type
     { Baja o sube un boton donde este el puntero: Pulsar hace las dos,
       Arrastrar las separa. }
     procedure Boton(ABoton: Cardinal; APulsado: Boolean);
+    function RuedaLista: Boolean;
   public
     constructor Create;
     destructor Destroy; override;
@@ -90,6 +92,11 @@ type
       la tiene. Pide el mapa la primera vez, como Escribir. Para que el eco de
       un `key` diga que tecla fue (D22 de la 1.29.3: el 36 es la J). }
     function NombreDeTecla(ACodigo: Cardinal; out ADistribucion: string): string;
+    { Su inversa: el codigo evdev de la tecla que la tool llama ANombre (escape, enter,
+      f4, a...) en el teclado de ESTE escritorio (TMapaTeclado.CodigoDe). False, con
+      Error, si el escritorio no entrego su mapa o no la tiene: no se pulsa nada (DK de
+      la 1.29.4). }
+    function CodigoDeTecla(const ANombre: string; out ACodigo: Cardinal): Boolean;
     { Escribe un texto tecla a tecla. Solo letras, cifras y unos pocos signos:
       lo que hace falta para rellenar un campo. Un caracter que no sepa
       teclear lo dice, en vez de escribir algo distinto a lo pedido. }
@@ -128,9 +135,15 @@ const
   EV_ASIENTO = 3;
   EV_DISPOSITIVO = 5;
   EV_REANUDADO = 8;
+  { cada cuanto se mira el canal mientras se espera al escritorio }
+  SONDEO_DEL_CANAL = 40;
+  { lo que la rueda espera a que el escritorio la cree y la reanude: sin juez,
+    declarado (R15 de la 1.29.4) }
+  ESPERA_DE_LA_RUEDA = 2000;
   { El protocolo con el servidor: de el, los codigos evdev de las teclas que
     las manos pulsan por su cuenta (EVDEV_MAYUS, EVDEV_ALTGR, EVDEV_INTRO) }
   {$I NodeProtocolo.inc}
+  {$I NodeMano.inc}
 
 type
   TEiNuevo = function(ACtx: Pointer): Pointer; cdecl;
@@ -306,6 +319,7 @@ begin
     EV_REANUDADO:
       begin
         Disp := EiEventoDisp(AEvento);
+        FReanudados := FReanudados + [Disp];
         if (Disp = FPuntero) or (Disp = FTeclado) then
           FListo := (FPuntero <> nil) and (FTeclado <> nil);
       end;
@@ -373,7 +387,7 @@ begin
   begin
     Bombear;
     if not FListo then
-      Sleep(40);
+      Sleep(SONDEO_DEL_CANAL);
   end;
   Result := FListo;
   if not Result then
@@ -390,7 +404,7 @@ begin
   Result := (ALx >= 0) and (ALy >= 0) and (ALx < FRegion.Ancho) and (ALy < FRegion.Alto);
   if not Result then
     FError := MsgFmt(SF_NODE_CAE_FUERA_PANTALLA_FMT,
-      [FormatFloat('0', AX), FormatFloat('0', AY), FormatFloat('0.00', FEscala), FRegion.Ancho, FRegion.Alto]);
+      [NumeroEnTexto(AX, '0'), NumeroEnTexto(AY, '0'), NumeroEnTexto(FEscala), FRegion.Ancho, FRegion.Alto]);
 end;
 
 function TManos.Mover(AX, AY: Double): Boolean;
@@ -443,7 +457,7 @@ begin
   Result := False;
   if not Mover(AX, AY) then
     Exit;
-  Sleep(120);
+  Sleep(PAUSA_ANTES_DEL_GESTO);
   for var I := 1 to AVeces do
   begin
     if I > 1 then
@@ -456,10 +470,6 @@ begin
 end;
 
 function TManos.Arrastrar(AX1, AY1, AX2, AY2: Double; ABoton: Cardinal = 272): Boolean;
-const
-  { en pasos, como una mano: un escritorio no empieza un arrastre con un
-    salto, sino cuando el puntero se mueve con el boton abajo }
-  PASOS = 20;
 var
   Lx, Ly: Double;
 begin
@@ -474,17 +484,18 @@ begin
     Exit;
   if not Mover(AX1, AY1) then
     Exit;
-  Sleep(120);
+  Sleep(PAUSA_ANTES_DEL_GESTO);
   Boton(ABoton, True);
   try
-    Sleep(150);
-    for var I := 1 to PASOS do
+    Sleep(PAUSA_BOTON_ABAJO);
+    for var I := 1 to PASOS_DEL_ARRASTRE do
     begin
-      if not Mover(AX1 + (AX2 - AX1) * I / PASOS, AY1 + (AY2 - AY1) * I / PASOS) then
+      if not Mover(AX1 + (AX2 - AX1) * I / PASOS_DEL_ARRASTRE,
+                   AY1 + (AY2 - AY1) * I / PASOS_DEL_ARRASTRE) then
         Exit;
-      Sleep(15);
+      Sleep(PAUSA_ENTRE_PASOS);
     end;
-    Sleep(100);
+    Sleep(PAUSA_ANTES_DE_SOLTAR);
     Result := True;
   finally
     // se suelta SIEMPRE: un boton abajo dejaria el raton del operador arrastrando
@@ -496,6 +507,7 @@ function TManos.Rueda(AX, AY: Double; AClics: Integer): Boolean;
 var
   Dir: Pointer;
   Paso: Int32;
+  Reloj: TStopwatch;
 begin
   Result := False;
   if not FListo then
@@ -503,9 +515,23 @@ begin
     FError := MsgText(SF_NODE_CANAL_NO_ESTA_LISTO);
     Exit;
   end;
+  { La rueda puede ser OTRO dispositivo que el puntero, y el escritorio lo crea
+    y lo reanuda a su ritmo: Abrir solo espera al puntero y al teclado. }
+  Reloj := TStopwatch.StartNew;
+  while not RuedaLista and (Reloj.ElapsedMilliseconds < ESPERA_DE_LA_RUEDA) do
+  begin
+    Bombear;
+    if not RuedaLista then
+      Sleep(SONDEO_DEL_CANAL);
+  end;
   if FRueda = nil then
   begin
     FError := MsgText(SF_NODE_ESCRITORIO_NO_DIO_RUEDA);
+    Exit;
+  end;
+  if not RuedaLista then
+  begin
+    FError := MsgText(SF_NODE_RUEDA_SIN_REANUDAR);
     Exit;
   end;
   if not Assigned(EiRueda) then
@@ -516,7 +542,7 @@ begin
   end;
   if not Mover(AX, AY) then
     Exit;
-  Sleep(120);
+  Sleep(PAUSA_ANTES_DEL_GESTO);
   // positivo es bajar, como en libei; una muesca por evento, con su pausa
   if AClics > 0 then
     Paso := MUESCA_EI
@@ -530,7 +556,7 @@ begin
     EiCuadro(FRueda, Microsegundos);
     EiParar(FRueda);
     Bombear;
-    Sleep(40);
+    Sleep(PAUSA_ENTRE_MUESCAS);
   end;
   Result := True;
 end;
@@ -606,6 +632,21 @@ begin
     Result := '';
     ADistribucion := '';
   end;
+end;
+
+function TManos.CodigoDeTecla(const ANombre: string; out ACodigo: Cardinal): Boolean;
+begin
+  Result := False;
+  ACodigo := 0;
+  MirarMapa;
+  if (FMapa = nil) or (FMapa.Cuantas = 0) then
+  begin
+    FError := MsgText(SF_NODE_TECLA_SIN_MAPA);
+    Exit;
+  end;
+  Result := FMapa.CodigoDe(ANombre, ACodigo);
+  if not Result then
+    FError := MsgFmt(SF_NODE_TECLA_SIN_NOMBRE_FMT, [FMapa.Distribucion, ANombre]);
 end;
 
 function TManos.Tecla(ACodigo: Cardinal; APulsada: Boolean): Boolean;
@@ -782,6 +823,19 @@ begin
     if not Pulsa(G.Codigo, G.Nivel) then
       Exit;
   Result := True;
+end;
+
+{ Hay rueda y el escritorio ya la reanudo: sin eso tira sus eventos y la orden
+  diria que giro (R15 de la 1.29.4). Por dispositivo, no por orden de llegada:
+  la rueda puede pasar al puntero cuando este ya estaba reanudado. }
+function TManos.RuedaLista: Boolean;
+begin
+  Result := False;
+  if FRueda = nil then
+    Exit;
+  for var Disp in FReanudados do
+    if Disp = FRueda then
+      Exit(True);
 end;
 
 end.

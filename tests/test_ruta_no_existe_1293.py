@@ -74,7 +74,7 @@ s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='ruta-no-existe
 
 
 def lleva(r):
-    return SALIDA in r.replace('\\"', '"') and re.search(r'\[[A-Z]+-\d+ NOT_FOUND\]', r) is not None
+    return SALIDA in r.replace('\\"', '"') and mc.resultado(r) == 'NOT_FOUND'
 
 
 try:

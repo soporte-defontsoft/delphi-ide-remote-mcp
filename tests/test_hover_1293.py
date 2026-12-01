@@ -44,7 +44,21 @@ PRJDIR = os.path.join(BASE, 'proj')
 DPROJ = os.path.join(PRJDIR, NOMBRE + '.dproj')
 DEPLOY = os.path.join(SCRATCH, NOMBRE)
 CAPTURA = os.path.join(DEPLOY, 'captura.png')  # donde el servidor la pide (medido en test_escritorio_tamano_1293)
-RECUERDO = mc.cache_servidor(os.path.join('desktops', '_local', PROFILE + '.txt'))
+RECUERDO = mc.escritorio_visto(PROFILE)
+# el recuadro del puntero: las locales de RecuadroDelPuntero (Mcp.Tools.Desktop), leidas del fuente (estaban a mano
+# en lo esperado: 580,210, 440,220,725,240 y 160,80). El puntero queda a IZQUIERDA,ARRIBA de su esquina
+IZQUIERDA, ARRIBA, ANCHO, ALTO = (mc.entero_del_fuente('Server/Mcp.Tools.Desktop.pas', n)
+                                  for n in ('IZQUIERDA', 'ARRIBA', 'ANCHO', 'ALTO'))
+# H2 (100,50): el recuadro se sale por arriba y por la izquierda y se ajusta al lienzo, sin llegar al tooltip
+# (1000,330,165,59); H3 (600,300): cabe en el lienzo y crece SOLO a la derecha, hasta el tooltip, que cabe en el, y
+# la grande (1280x720) no. Si las locales cambian tanto que eso deja de ser verdad, H2/H3 no medirian lo que dicen
+NO_CABE_LA_GRANDE = 1280 > ANCHO or 720 > ALTO
+H2_VALE = (100 < IZQUIERDA and 50 < ARRIBA and 100 - IZQUIERDA + ANCHO <= 1000 and 50 - ARRIBA + ALTO <= 720
+           and NO_CABE_LA_GRANDE)
+H3_VALE = (IZQUIERDA <= 600 and ARRIBA <= 300 and 1000 < 600 - IZQUIERDA + ANCHO < 1000 + 165 and 165 <= ANCHO
+           and 300 - ARRIBA <= 330 and 330 + 59 <= 300 - ARRIBA + ALTO <= 720 and NO_CABE_LA_GRANDE)
+REGION_H2 = '0,0,%d,%d' % (100 - IZQUIERDA + ANCHO, 50 - ARRIBA + ALTO)
+REGION_H3 = '%d,%d,%d,%d' % (600 - IZQUIERDA, 300 - ARRIBA, 1000 + 165 - (600 - IZQUIERDA), ALTO)
 if os.path.exists(RECUERDO):
     os.remove(RECUERDO)
 
@@ -110,28 +124,33 @@ try:
 
     r = gesto(srv, 'hover', x='100')
     check('H1 hover sin y: DESK-013 que nombra hover, y el nodo no corre',
-          mc.abre(r, 'SR_DESKTOP_NEEDXY_FMT') and 'hover needs' in r and not args_del_nodo(r), r[:300])
+          mc.abre(r, 'SR_DESKTOP_NEEDXY_FMT') and mc.trozo_de_formato('SR_DESKTOP_NEEDXY_FMT', 0, 'hover') in r
+          and not args_del_nodo(r), r[:300])
 
     r = gesto(srv, 'hover', x='100', y='50')
     j = mc.como_json(r) or {}
     nota = j.get('hoverNote', '')
-    check('H2 hover 100,50: "pasa 100 50", recorte 0,0,580,210 con su origen y su frame, y el puntero en (100,50)',
-          args_del_nodo(r) == 'pasa 100 50' and j.get('region') == '0,0,580,210' and
-          j.get('origin') == {'x': 0, 'y': 0} and j.get('frame', '').startswith('580x210@580x210+0+0') and
-          mc.abre(nota, 'SN_DESKTOP_HOVER_FMT') and '(100,50)' in nota and len(j.get('windows', [])) == 2,
-          (args_del_nodo(r), j.get('region'), j.get('origin'), j.get('frame'), nota[:80], len(j.get('windows', []))))
+    _w, _h = REGION_H2.split(',')[2:]
+    check('H2 hover 100,50: "pasa 100 50", recorte %s con su origen y su frame, y el puntero en (100,50)' % REGION_H2,
+          H2_VALE and args_del_nodo(r) == 'pasa 100 50' and j.get('region') == REGION_H2 and
+          j.get('origin') == {'x': 0, 'y': 0} and j.get('frame', '').startswith('%sx%s@%sx%s+0+0' % (_w, _h, _w, _h)) and
+          mc.abre(nota, 'SN_DESKTOP_HOVER_FMT') and mc.trozo_de_formato('SN_DESKTOP_HOVER_FMT', 0, 100, 50) in nota
+          and len(j.get('windows', [])) == 2,
+          (H2_VALE, args_del_nodo(r), j.get('region'), j.get('origin'), j.get('frame'), nota[:80],
+           len(j.get('windows', []))))
 
     r = gesto(srv, 'hover', x='600', y='300')
     j = mc.como_json(r) or {}
-    check('H3 hover 600,300: el recuadro crece hasta el tooltip que lo toca (440,220,725,240); la grande no; '
-          'el puntero en (160,80)',
-          args_del_nodo(r) == 'pasa 600 300' and j.get('region') == '440,220,725,240' and
-          '(160,80)' in j.get('hoverNote', ''), (args_del_nodo(r), j.get('region'), j.get('hoverNote', '')[:80]))
+    check('H3 hover 600,300: el recuadro crece hasta el tooltip que lo toca (%s); la grande no; '
+          'el puntero en (%d,%d)' % (REGION_H3, IZQUIERDA, ARRIBA),
+          H3_VALE and args_del_nodo(r) == 'pasa 600 300' and j.get('region') == REGION_H3 and
+          mc.trozo_de_formato('SN_DESKTOP_HOVER_FMT', 0, IZQUIERDA, ARRIBA) in j.get('hoverNote', ''),
+          (H3_VALE, args_del_nodo(r), j.get('region'), j.get('hoverNote', '')[:80]))
 
     r = gesto(srv, 'hover', x='300', y='150', frame='640x360@1280x720+0+0')
     j = mc.como_json(r) or {}
     check('H4 con frame: 300,150 de 640x360 -> "pasa 600 300" y el recorte de H3',
-          args_del_nodo(r) == 'pasa 600 300' and j.get('region') == '440,220,725,240',
+          args_del_nodo(r) == 'pasa 600 300' and j.get('region') == REGION_H3,
           (args_del_nodo(r), j.get('region')))
 
     r = gesto(srv, 'hover', x='10', y='20', clicks='3')
@@ -139,7 +158,8 @@ try:
           mc.abre(r, 'SR_DESKTOP_NO_VA_CON_COMANDO_FMT') and '"clicks"' in r and not args_del_nodo(r), r[:300])
     r = gesto(srv, 'double-tap', y='20')
     check('H6 double-tap sin x: DESK-013 dice "double-tap needs" (decia "tap")',
-          mc.abre(r, 'SR_DESKTOP_NEEDXY_FMT') and 'double-tap needs' in r, r[:200])
+          mc.abre(r, 'SR_DESKTOP_NEEDXY_FMT') and mc.trozo_de_formato('SR_DESKTOP_NEEDXY_FMT', 0, 'double-tap') in r,
+          r[:200])
 
     r = gesto(srv, 'tap', x='600', y='300')
     j = mc.como_json(r) or {}

@@ -145,7 +145,7 @@ try:
     r = call('delphi_designer', {'command': 'tree', 'path': DFM, 'maxdepth': 1})
     nota = (mc.como_json(r) or {}).get('maxDepthNote', '')
     check('T6 DSGN-059 manda al subarbol con component=', mc.es(nota, 'SN_DESIGNER_TREE_MAXDEPTH_FMT') and
-          'subtree' in nota and 'component=<name>' in nota, nota)
+          mc.trozo_de_formato('SN_DESIGNER_TREE_MAXDEPTH_FMT', -1) in nota, nota)
 
     # --- delphi_build out= ---
     PB = os.path.join(JAIL, 'PB')

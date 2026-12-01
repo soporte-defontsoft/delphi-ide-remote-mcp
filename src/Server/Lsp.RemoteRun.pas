@@ -189,6 +189,9 @@ function RemoteOutput(const AProfile, ADprojPath, AJobId: string;
   command=jobs y command=list buscando esta lista. Solo para una llamada que ya
   paso la puerta de ejecucion remota de ese perfil y proyecto. }
 function TrabajosQueValen(const AProfile, ADprojPath: string): string;
+{ Los ids de esos trabajos, los ultimos AMax del mas antiguo al mas nuevo: lo que
+  lista delphi_paserver command=jobs (B-jobs de la 1.29.4), por el mismo dueno. }
+function TrabajosDe(const AProfile, ADprojPath: string; AMax: Integer): TArray<string>;
 
 { EL lector de una linea de la salida del nodo (NodeProtocolo.inc): si ALinea,
   sin sus blancos, empieza por AMarca, True y lo que la sigue en AValor, sin
@@ -1058,10 +1061,12 @@ begin
 end;
 
 { Lo NUEVO de la salida del trabajo AJobId desde la ultima vez que ESTE workspace la
-  leyo (D18 de la 1.29.3), en campos aparte de "output", que sigue igual: es salida
-  del programa y se lee o se parsea tal cual. Solo si hubo lectura: lastReadAt, y
-  newSinceLastRead con su recorte (EL de la casa, ColaDeSalida), newLines y su nota;
-  o la nota de que no hay nada nuevo. ALeido, lo leido del programa en BYTES y donde
+  leyo (D18 de la 1.29.3). Solo si hubo lectura: lastReadAt y newLines, y una
+  linea-frontera (RUN-034) DENTRO de "output", antes de sus newLines ultimas lineas
+  (arriba, si son mas de las que van); o la nota de que no hay nada nuevo. Hasta la
+  1.29.4 lo nuevo iba entero otra vez en newSinceLastRead, y "output" ya lo traia: el
+  57 % de la salida que se le mandaba al agente ya la tenia (P4 = D34, medido en
+  Hermes). ALeido, lo leido del programa en BYTES y donde
   empieza en el fichero (no el texto de la respuesta: lo nuevo no se pierde por el
   recorte, ni se mueve con la cola); ADice, si va a la respuesta (con out=
   el agente se lleva el fichero: se apunta sin decir); AOlvida, la ultima lectura (el
@@ -1102,7 +1107,7 @@ begin
   // sin lectura de antes, o un fichero mas corto que lo ya leido (no es el mismo): nada
   if not ADice or (AObj = nil) or not Habia or (Antes.Hasta > ALeido.Inicio + Length(ALeido.Bytes)) then
     Exit;
-  var Hora := FormatDateTime('hh:nn:ss', Antes.Cuando);
+  var Hora := FechaParaAgente(Antes.Cuando, FORMATO_HORA);
   var Segundos := SecondsBetween(Ahora.Cuando, Antes.Cuando);
   AObj.AddPair('lastReadAt', Hora);
   // lo escrito desde la marca; si la marca quedo antes de lo que se leyo (entre las
@@ -1119,12 +1124,21 @@ begin
     AObj.AddPair('newSinceLastReadNote', MsgFmt(SN_REMOTERUN_NADA_NUEVO_FMT, [Hora, Segundos]));
     Exit;
   end;
-  var Cola := ColaDeSalida(Nuevo, LineasDeSalida);
-  AObj.AddPair('newSinceLastRead', Cola.Texto);
-  AObj.AddPair('newLines', TJSONNumber.Create(Cola.Total));
-  if Cola.Cortada or Cortado then
-    AObj.AddPair('newSinceLastReadTruncated', TJSONBool.Create(True));
-  AObj.AddPair('newSinceLastReadNote', MsgFmt(SN_REMOTERUN_LO_NUEVO_FMT, [Cola.Total, Hora, Segundos]));
+  // cuantas lineas son, contadas como cuenta "output" EL recorte de la casa: lo nuevo
+  // es el final de la salida, asi que son sus ultimas lineas
+  var Nuevas := ColaDeSalida(Nuevo, 0).Total;
+  AObj.AddPair('newLines', TJSONNumber.Create(Nuevas));
+  var Par := AObj.Get('output');
+  if (Par = nil) or not (Par.JsonValue is TJSONString) then
+    Exit;
+  // las lineas de "output" por EL troceador (ColaDeSalida las une con #10)
+  var Lineas := SplitToLines(Par.JsonValue.Value);
+  var En := Length(Lineas) - Nuevas;
+  if En < 0 then
+    En := 0; // mas nuevas que las que van: todas las que van son nuevas
+  Insert(MsgFmt(SN_REMOTERUN_LO_NUEVO_FMT, [Nuevas, Hora, Segundos]), Lineas, En);
+  AObj.RemovePair('output').Free;
+  AObj.AddPair('output', string.Join(#10, Lineas));
 end;
 
 { La salida de un trabajo en la respuesta, por EL recorte de la casa
@@ -1390,11 +1404,11 @@ begin
     Result.AddPair('success', TJSONBool.Create(False));
     Result.AddPair('exitCode', TJSONNumber.Create(-1));
     Result.AddPair('stillRunning', TJSONBool.Create(True));
+    // UNA nota con la plantilla de output y kill, y el .dproj de verdad (fila 13 de
+    // la revision de mensajes, 1.29.4: eran cinco - RUN-017/019/002/004/030 -, 1.041
+    // car.): la plantilla es lo que sostiene al agente lejos de su remote-run
     Result.AddPair('stillRunningNote', MsgFmt(SN_REMOTERUN_TIMEOUT_FMT,
-      [ATimeoutMs div 1000, DeployRel]));
-    Result.AddPair('killNote', MsgFmt(SN_REMOTERUN_KILL_FMT, [AProfile, JobId]));
-    if AGuardaSiSigue then
-      Result.AddPair('outputNote', MsgFmt(SN_REMOTERUN_OUTPUT_FMT, [AProfile, JobId]));
+      [ATimeoutMs div 1000, AProfile, ADprojPath, JobId]));
     if AGuardaEn <> '' then
       PonVolcado(Result, Volcado, AGuardaEn, False);
     if Texto <> '' then
@@ -1421,7 +1435,9 @@ begin
     Ops := PaclientRemove([DeployRel + '/' + RemotoLanzador, DeployRel + '/' + MascaraDeLosVigias]);
   Paclient(Pc, Ops, AProfile, Output);
 
-  Result.AddPair('note', MsgText(SN_REMOTERUN_NOTE));
+  // vivo, lo dice stillRunningNote
+  if Terminado then
+    Result.AddPair('note', MsgText(SN_REMOTERUN_NOTE));
   except
     // una excepcion a medio camino dejaba sin liberar lo que se devuelve
     // (el patron del Result de Rename, menor de la ronda 16)
@@ -1459,9 +1475,10 @@ begin
   if Result.GetValue('exitCode') <> nil then
     Rc := Result.GetValue<Integer>('exitCode');
   Result.AddPair('killed', TJSONBool.Create(Rc = 0));
+  // la nota del remote-run (RUN-017) es del ayudante, no del trabajo. RUN-003 se
+  // retiro en la 1.29.4: lo que mato, o que no habia nada, lo dicen JOB-007/006
   if Result.GetValue('note') <> nil then
     Result.RemovePair('note').Free;
-  Result.AddPair('note', MsgText(SN_REMOTERUN_KILL_NOTE));
 end;
 
 function RemoteOutput(const AProfile, ADprojPath, AJobId: string;
@@ -1557,7 +1574,7 @@ begin
     if not Volcado.Hecho then
       PonSalida(Result, Texto, Tamano, Bytes);
     PonLoNuevo(Result, AJobId, Leido, not Volcado.Hecho, False); // lo nuevo (D18)
-    Result.AddPair('note', MsgFmt(SN_REMOTERUN_OUTPUT_ALIVE_FMT, [AProfile, AJobId]));
+    Result.AddPair('note', MsgFmt(SN_REMOTERUN_OUTPUT_ALIVE_FMT, [AProfile, ADprojPath, AJobId]));
   end;
   except
     // una excepcion a medio camino dejaba sin liberar lo que se devuelve

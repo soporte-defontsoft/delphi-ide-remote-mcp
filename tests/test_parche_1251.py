@@ -132,7 +132,7 @@ escribe(DOS, "object Dos: TDos\n  Left = 0\n  Top = 0\n  Caption = 'Dos'\n  Clie
              '  inline H1: THoja\n    Left = 0\n    Top = 0\n    TabOrder = 0\n  end\n'
              '  inline H2: THoja\n    Left = 50\n    Top = 0\n    TabOrder = 1\n  end\nend\n')
 r = d(command='preview', path=DOS, maxwidth=100)
-check('C3 control: el mismo frame dos veces, sin ciclo, se dibuja', 'screenshotBytes' in r and not mc.es(r, 'SR_RENDER_FRAME_CICLICO_FMT'), r[:220])
+check('C3 control: el mismo frame dos veces, sin ciclo, se dibuja', 'inlineWidth' in r and not mc.es(r, 'SR_RENDER_FRAME_CICLICO_FMT'), r[:220])
 
 r = d(command='preview', path=AUTO, maxwidth=100)
 r2 = d(command='lint', path=AUTO)

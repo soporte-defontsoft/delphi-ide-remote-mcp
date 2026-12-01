@@ -44,7 +44,7 @@ DEPLOY = os.path.join(SCRATCH, NOMBRE)
 # desplegada del proyecto del nodo, con el nombre de la que dijo CAPTURE=
 CAPTURA = os.path.join(DEPLOY, 'captura.png')
 # lo recordado: <cache>\desktops\<carpeta del workspace>\<perfil>.txt; por stdio no hay token y el workspace es '_local'
-RECUERDO = mc.cache_servidor(os.path.join('desktops', '_local', PROFILE + '.txt'))
+RECUERDO = mc.escritorio_visto(PROFILE)
 if os.path.exists(RECUERDO):
     os.remove(RECUERDO)  # de una vuelta anterior: Z0 mide "sin nada de antes"
 
@@ -62,14 +62,12 @@ _ad, _host = mc.appdata_perfil(BASE, PROFILE, '127.0.0.1')
 CHOQUES = ('choque_1293', 'choque-1293')
 for _p in CHOQUES:
     mc.appdata_perfil(BASE, _p, '127.0.0.1')
-DESKTOPS = os.path.dirname(RECUERDO)
 
 
 def sin_recuerdos_de_choque():
-    if os.path.isdir(DESKTOPS):
-        for _f in os.listdir(DESKTOPS):
-            if _f.startswith('choque'):
-                os.remove(os.path.join(DESKTOPS, _f))
+    for _p in CHOQUES:
+        if os.path.exists(mc.escritorio_visto(_p)):
+            os.remove(mc.escritorio_visto(_p))
 
 
 sin_recuerdos_de_choque()
@@ -140,7 +138,7 @@ try:
     nota = j.get('desktopSizeNote', '')
     check('Z5 sobrevive a un reinicio: otro servidor, una de 3440x1440 dice que era 1920x1080',
           mc.abre(nota, 'SN_DESKTOP_CAMBIO_DE_TAMANO_FMT') and '1920x1080' in nota, j)
-    dentro = [os.path.join(d, f) for d, _, fs in os.walk(BASE) for f in fs if f == PROFILE + '.txt']
+    dentro = [os.path.join(d, f) for d, _, fs in os.walk(BASE) for f in fs if f == os.path.basename(RECUERDO)]
     check('Z6 lo recordado vive en la casa del servidor (su cache), nunca en la raiz del agente',
           os.path.isfile(RECUERDO) and open(RECUERDO, encoding='utf-8-sig').read().strip() == '3440x1440'
           and not dentro, (RECUERDO, dentro))

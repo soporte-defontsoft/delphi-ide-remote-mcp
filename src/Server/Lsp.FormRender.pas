@@ -368,6 +368,9 @@ type
     ciDelCodigo,    // una excepcion del codigo de un componente, no del lector
     ciDelProyecto,  // bajo las partes de una clase que esta instalacion no tiene
     ciFrameCiclico, // un frame que se contiene a si mismo (RENDER-026)
+    // una propiedad que el FUENTE de su clase publica y el paquete INSTALADO no:
+    // el IDE no abre el form, un programa compilado con ese fuente si (DSGN-206)
+    ciPaqueteAtrasado,
     ciDelForm);     // del fichero: lo que no carga
 
   { Lo que hace falta para juzgar lo que se salto de UN form: sus documentos (de
@@ -385,9 +388,10 @@ type
 
 { Lo que es AI (TClaseDeIgnorada), en ESTE orden: lo del usuario, lo sustituido,
   lo de la raiz que el lector no ve, lo del codigo de un componente, lo de las
-  partes de una clase del proyecto, un frame ciclico y, si no, del form. ASuya,
-  la propiedad del usuario (ciDelUsuario); APropCn y AClaseCn, la propiedad que
-  elige las partes y su clase (ciDelProyecto). La raiz se compara como
+  partes de una clase del proyecto, un frame ciclico, lo de un paquete instalado
+  mas viejo que su fuente y, si no, del form. ASuya, la propiedad del usuario
+  (ciDelUsuario); APropCn y AClaseCn, la propiedad que elige las partes y su
+  clase (ciDelProyecto), o AClaseCn la del componente (ciPaqueteAtrasado). La raiz se compara como
   identificador (MismoIdentificador, la regla de B-C4: el lint tenia SameText). }
 function ClaseDeIgnorada(const AJ: TJuicioDeIgnoradas; const AI: TIgnorada;
   out ASuya: TPropiedadDelUsuario; out APropCn, AClaseCn: string): TClaseDeIgnorada;
@@ -582,6 +586,7 @@ uses
   MCPServer.Logger,
   System.RegularExpressions,
   System.Win.Registry,
+  System.RTLConsts, // SUnknownProperty: lo que dice TReader de una propiedad que la clase no tiene
   Lsp.Dproj,        // XmlEscape: las rutas del manifiesto de la caja
   Lsp.Guard,
   Lsp.BuildRunner,  // RunCapturedEnContenedor: el lanzador de los programas externos
@@ -1196,6 +1201,45 @@ begin
   end;
 end;
 
+{ El paquete INSTALADO va por detras de su fuente: el lector (que carga los
+  paquetes del IDE) se salto AI.Propiedad de un componente cuya clase, en la
+  tabla - leida del FUENTE de la libreria -, la publica entera (LlegaALaHoja,
+  EL juez de la tabla). El IDE no abre el form hasta que ese paquete se
+  reinstale, pero un programa compilado con ese fuente la tiene: EDIT-127
+  decia que la app moria (VM, 28-nov-2026: 54 lineas de DataField de un
+  TDFSDBEdit, y la app abria el form en Linux64). AClase, la del componente.
+  Lo que lanzo el codigo de un componente (Origen) ya es ciDelCodigo. Y solo
+  si el lector dijo que la clase NO TIENE la propiedad: un valor que no carga
+  (Width = abc, Color = Rojo) es de una propiedad que existe, y es del form.
+  Lo dice EL juez, el texto de la RTL (SUnknownProperty, el de TReader con el
+  trozo de la ruta que no encontro: la misma RTL que la del ayudante). }
+function DeUnPaqueteAtrasado(ADoc: TStyleDoc; const AI: TIgnorada; AFmx: Boolean;
+  out AClase: string): Boolean;
+var
+  Falta: TFaltaTabla;
+  Id: string;
+begin
+  Result := False;
+  AClase := '';
+  if (ADoc = nil) or (AI.Componente = '') or (AI.Propiedad = '') then
+    Exit;
+  var Obj := ADoc.ObjetoDeNombre(AI.Componente, True);
+  if Obj = nil then
+    Exit;
+  var NoLaTiene := False;
+  for var Trozo in AI.Propiedad.Split(['.']) do
+    if (Trozo <> '') and SameText(AI.Motivo.Trim, Format(SUnknownProperty, [Trozo])) then
+      NoLaTiene := True;
+  if not NoLaTiene then
+    Exit;
+  var M := MetaTable(AFmx, Falta, 0);
+  if (M = nil) or not M.ClaseDeNombre(Obj.ClassName_, Id) then
+    Exit;
+  Result := LlegaALaHoja(M, Id, AI.Propiedad);
+  if Result then
+    AClase := Obj.ClassName_;
+end;
+
 function ClaseDeIgnorada(const AJ: TJuicioDeIgnoradas; const AI: TIgnorada;
   out ASuya: TPropiedadDelUsuario; out APropCn, AClaseCn: string): TClaseDeIgnorada;
 var
@@ -1222,6 +1266,8 @@ begin
     Exit(ciDelProyecto);
   if EsFrameCiclico(AI) then
     Exit(ciFrameCiclico);
+  if DeUnPaqueteAtrasado(Doc, AI, AJ.EsFmx, AClaseCn) then
+    Exit(ciPaqueteAtrasado);
   Result := ciDelForm;
 end;
 
@@ -1241,6 +1287,10 @@ var
   Raiz: TRaizParaElLector;
   Proyecto: TArray<TPartesDelProyecto>;
   Ficheros: TFicherosDelForm;
+  // las clases de un paquete instalado mas viejo que su fuente, y cuantas
+  // propiedades suyas se salto el lector (DSGN-206)
+  Atrasadas: TArray<string>;
+  NAtrasadas: Integer;
 
   procedure Pon(const AI: TIgnorada);
   var
@@ -1272,6 +1322,8 @@ begin
   Lineas := [];
   SinProp := [];
   Proyecto := [];
+  Atrasadas := [];
+  NAtrasadas := 0;
   // la raiz: la que dijo el ayudante, o (si fallo antes de decirla) la del
   // fichero; lo que publica su cadena del usuario no lo conoce el lector
   RaizNombre := R.RaizNombre;
@@ -1330,6 +1382,20 @@ begin
         else
           Proyecto[K].Saltado := Proyecto[K].Saltado + ', ' + I.Propiedad;
       end;
+      // el IDE no abre el form, y se dice con su linea; detras, por que y que
+      // un programa compilado con ese fuente si lo carga (DSGN-206)
+      ciPaqueteAtrasado:
+      begin
+        Pon(I);
+        Inc(NAtrasadas);
+        // la clase, como identificador (B-C4), una vez
+        var Ya := False;
+        for var A in Atrasadas do
+          if MismoIdentificador(A, ClaseCn) then
+            Ya := True;
+        if not Ya then
+          Atrasadas := Atrasadas + [ClaseCn];
+      end;
     else
       // del form, y un frame que se contiene a si mismo: el aviso con su linea
       Pon(I);
@@ -1353,6 +1419,9 @@ begin
       E.Texto := R.Error;
     Pon(E);
   end;
+  if NAtrasadas > 0 then
+    Lineas := Lineas + [MsgFmt(SN_DSGN_LECTOR_PAQUETE_ATRASADO_FMT,
+      [NAtrasadas, string.Join(', ', Atrasadas)])];
   Result := Lineas;
   finally
     Ficheros.Free;

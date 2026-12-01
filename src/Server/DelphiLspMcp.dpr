@@ -348,7 +348,7 @@ begin
     end
     else if HasMode('gui') or HasMode('tray') then
     begin
-      GModoServidor := 'tray';
+      GModoServidor := MODO_BANDEJA;
       GTransporteServidor := 'http';
       RunTray;
     end

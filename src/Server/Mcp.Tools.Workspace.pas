@@ -40,10 +40,12 @@ type
   public
     [SchemaDescription(SP_WS_ROOT)]
     [Required]
+    [ConAlias] // path (C2 de la 1.29.4)
     [RutaDelServidor]
     property Root: string read FRoot write FRoot;
     [SchemaDescription(SP_WS_QUERY)]
     [Required]
+    [ConAlias] // text
     property Query: string read FQuery write FQuery;
     [SchemaDescription(SP_WS_MAXRESULTS)]
     [SchemaDefault(PAGINA_SEARCH)]
@@ -71,9 +73,12 @@ type
     FIncludeTrash: Boolean;
     FMaxResults: Integer;
     FOffset: Integer;
+    FSizes: Boolean;
+    FHash: Boolean;
   public
     [SchemaDescription(SP_WS_ROOT_2)]
     [Required]
+    [ConAlias] // path, dir
     [RutaDelServidor]
     property Root: string read FRoot write FRoot;
     [SchemaDescription(SP_WS_PATTERN_2)]
@@ -88,6 +93,12 @@ type
     [SchemaDescription(SP_WS_LIST_OFFSET)]
     [SchemaDefault('0')]
     property Offset: Integer read FOffset write FOffset;
+    // los dos del informe de Fable del 26-nov-2026 (10 GB que reorganizar y
+    // duplicados que borrar: du, find y SHA-256 fuera del MCP)
+    [SchemaDescription(SP_WS_LIST_SIZES)]
+    property Sizes: Boolean read FSizes write FSizes;
+    [SchemaDescription(SP_WS_LIST_HASH)]
+    property Hash: Boolean read FHash write FHash;
   end;
 
   TDelphiProjectsParams = class
@@ -225,15 +236,29 @@ type
     constructor Create; override;
   end;
 
+const
+  { Los modos de GModoServidor que no son el servicio (Lsp.Service.SERVICE_MODE):
+    con nombre, que los escribe el .dpr y los lee SYS-001 para decir como se
+    reinicia (mandaba a sc.exe tambien en la bandeja: VM, 27-nov-2026) }
+  MODO_CONSOLA = 'console';
+  MODO_BANDEJA = 'tray';
+
 var
   { Como arranco ESTE proceso: lo fija el .dpr en la rama que elige (un solo
     lector de la linea de ordenes) y lo cuenta delphi_workspace. }
-  GModoServidor: string = 'console';     // console | service | tray
+  GModoServidor: string = MODO_CONSOLA;  // console | service | tray
   GTransporteServidor: string = 'stdio'; // stdio | http
 
 { En que MAQUINA corre este proceso: lo cuenta delphi_workspace ("host") y
   Lsp.Host lo pasa al vendor para serverInfo. Un solo lector para los dos. }
 function NombreDeMaquina: string;
+
+{ EL lector de una lista de mascaras de nombre de fichero (*.pas;*.dfm): el
+  pattern de delphi_list y delphi_search, el exclude de search y el files de
+  delphi_build. '' y AMascaras, o la negativa (WS-005/WS-006), que nombra
+  AParametro. }
+function MascarasDelPatron(const APatron: string; out AMascaras: TArray<string>;
+  const AParametro: string): string;
 
 implementation
 
@@ -272,7 +297,8 @@ uses
   Lsp.Extensiones,
   Lsp.Papelera,
   Lsp.Puertas,
-  Lsp.PuertaDeLaLlamada;
+  Lsp.PuertaDeLaLlamada,
+  Lsp.Args; // PrimerTrozo: la primera linea de una negativa (hash=true)
 
 // WalkFiles vive en Lsp.Guard: la misma lectura para todas las tools.
 
@@ -299,24 +325,26 @@ end;
   da por buenos: Unit1 (copia).pas, O'Brien.pas (V17 de la 1.23). Las llaves
   de una expansion de la shell, WS-006: son legales en un nombre, pero un
   agente que las escribe pide otra cosa (varias extensiones), y no casaban
-  nada, en silencio. '' y AMascaras, o la negativa. }
-function MascarasDelPatron(const APatron: string; out AMascaras: TArray<string>): string;
+  nada, en silencio. '' y AMascaras, o la negativa, que nombra AParametro (el
+  pattern de list y search, el exclude de search, el files de build). }
+function MascarasDelPatron(const APatron: string; out AMascaras: TArray<string>;
+  const AParametro: string): string;
 begin
   Result := '';
   AMascaras := [];
   if APatron.Contains('{') or APatron.Contains('}') then
-    Exit(MsgText(SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION));
+    Exit(MsgFmt(SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION_FMT, [AParametro]));
   for var Trozo in APatron.Split([';']) do
   begin
     var M := Trozo.Trim;
     if M = '' then
       Continue;
     if not TPath.HasValidFileNameChars(M, True) then
-      Exit(MsgText(SR_WS_PATTERN_DEBE_SER_MASCARA));
+      Exit(MsgFmt(SR_WS_PATTERN_DEBE_SER_MASCARA_FMT, [AParametro]));
     AMascaras := AMascaras + [M];
   end;
   if Length(AMascaras) = 0 then
-    Result := MsgText(SR_WS_PATTERN_DEBE_SER_MASCARA);
+    Result := MsgFmt(SR_WS_PATTERN_DEBE_SER_MASCARA_FMT, [AParametro]);
 end;
 
 { La carpeta que NOMBRA quien llama y que no es una: un fichero (LIST-002,
@@ -410,7 +438,7 @@ begin
     if Params.Pattern.Trim <> '' then
     begin
       // EL lector del pattern, el de delphi_list (MascarasDelPatron)
-      var MalPatron := MascarasDelPatron(Params.Pattern, Masks);
+      var MalPatron := MascarasDelPatron(Params.Pattern, Masks, 'pattern');
       if MalPatron <> '' then
         Exit(MalPatron);
       // con UN fichero por raiz que la mascara no elige se buscaba en el igual,
@@ -440,7 +468,7 @@ begin
       if SingleFile then
         Exit(MsgFmt(SR_SEARCH_EXCLUDE_CON_FICHERO_FMT, [Params.Root]));
       var MasksFuera: TArray<string>;
-      var MalFuera := MascarasDelPatron(Params.Exclude, MasksFuera);
+      var MalFuera := MascarasDelPatron(Params.Exclude, MasksFuera, 'exclude');
       if MalFuera <> '' then
         Exit(MalFuera);
       Excluidos := WalkFiles(Params.Root, MasksFuera);
@@ -516,6 +544,10 @@ begin
         if not Params.Regex and not SinMayusculas(Text).Contains(Q) then
           Continue;
         Lines := LineasDelTexto(Text); // numeradas como delphi_read (un CR suelto es salto)
+        // el after del acierto anterior de ESTE fichero y su linea: el contexto no
+        // repite lineas (fila 10 de la revision de mensajes, 1.29.4)
+        var PrevDespues: TJSONArray := nil;
+        var PrevLinea := -1;
         for I := 0 to High(Lines) do
         begin
           LineText := Lines[I];
@@ -579,14 +611,27 @@ begin
                 Entry.AddPair('text', LineText);
                 if Contexto > 0 then
                 begin
+                  // una linea va UNA vez: con dos aciertos cerca, lo de entre los dos
+                  // va en el after del primero y el before del segundo empieza tras lo
+                  // ya dado (1,28 % de lo que se le mandaba a Hermes; simulado sobre
+                  // 1.050 respuestas reales: ni una linea perdida ni repetida)
+                  var Desde := System.Math.Max(0, I - Contexto);
+                  if PrevDespues <> nil then
+                  begin
+                    while (PrevDespues.Count > 0) and (PrevLinea + PrevDespues.Count >= I) do
+                      PrevDespues.Remove(PrevDespues.Count - 1).Free;
+                    Desde := System.Math.Max(Desde, PrevLinea + PrevDespues.Count + 1);
+                  end;
                   var Antes := TJSONArray.Create;
-                  for var K := System.Math.Max(0, I - Contexto) to I - 1 do
+                  for var K := Desde to I - 1 do
                     Antes.Add(Lines[K]);
                   Entry.AddPair('before', Antes);
                   var Despues := TJSONArray.Create;
                   for var K := I + 1 to System.Math.Min(High(Lines), I + Contexto) do
                     Despues.Add(Lines[K]);
                   Entry.AddPair('after', Despues);
+                  PrevDespues := Despues;
+                  PrevLinea := I;
                 end;
               end;
               Break; // one hit per line is enough
@@ -615,6 +660,11 @@ begin
       // enmascarada como lo demas que compone esta tool de eco (su vault_search
       // hermana enseno C:\ con un patron srvd:\, revisor de B-9)
       Return.AddPair('maskNote', MsgFmt(SN_SEARCH_MASK_NO_MATCH_FMT, [MaskDriveText('', Params.Pattern.Trim)]));
+    // una query que es un comodin suelto ('*', '*.fmx') busca esos caracteres, no
+    // ficheros: un modelo la mando 6 veces creyendo que listaba (D35 de la 1.29.4). Es
+    // una forma nuestra, no hay juez: lo que quiso el agente; la nota solo informa
+    if not Params.Regex and TRegEx.IsMatch(Params.Query.Trim, '^\*(\.[\w*?]+)?$') then
+      Return.AddPair('queryNote', MsgFmt(SN_SEARCH_QUERY_COMODIN_FMT, [Params.Query.Trim, Params.Query.Trim]));
     Ocultos.Report(Return);
     // la lista, detras de los contadores y las notas, como iba
     Lista.Cuelga(Return);
@@ -642,6 +692,57 @@ end;
   persiguio un exe recien compilado 20 llamadas porque Compiled\Win32\Release
   contestaba vacio) -, y los demas recorridos lo usan tambien: M1 del revisor
   de cierre de la 1.18.2.) }
+
+{ delphi_list dirs=true sizes=true (informes de Fable, 26-nov-2026: para decidir
+  que mover de casi 10 GB hicieron falta du y find fuera del MCP): de ACarpeta,
+  cuantos ficheros, cuantos bytes y la fecha del mas reciente, TODO lo de dentro;
+  y aparte cuanto de eso esconde un listado de ficheros con raiz ARaiz (lo
+  compilado, la papelera, el vault: casi todo el peso de un proyecto es su
+  salida), por la misma pregunta que ese listado (SkipReason, InVault; con la
+  raiz dentro de lo compilado, nada se esconde). Por EL paseo de lectura
+  (WalkFiles: solo enlaces legibles, ciclos cortados, carpetas ilegibles
+  toleradas), y un fichero cuyo tamano no se lee cuenta sin bytes, como en el
+  modo ficheros. }
+procedure TamanoDeCarpeta(const ACarpeta, ARaiz: string; ARaizEnCompilado: Boolean; AEntrada: TJSONObject);
+var
+  Ficheros, Ocultos: Integer;
+  Bytes, BytesOcultos: Int64;
+  Ultima: TDateTime;
+begin
+  Ficheros := 0;
+  Ocultos := 0;
+  Bytes := 0;
+  BytesOcultos := 0;
+  Ultima := 0;
+  for var F in WalkFiles(ACarpeta, ['*'], True) do
+  begin
+    var Tam: Int64 := 0;
+    try
+      Tam := TFile.GetSize(F);
+      var Fecha := TFile.GetLastWriteTime(F);
+      if Fecha > Ultima then
+        Ultima := Fecha;
+    except
+      // una ruta pasada del limite clasico no tumba la cuenta (modo ficheros)
+    end;
+    Inc(Ficheros);
+    Inc(Bytes, Tam);
+    if InVault(F) or (not ARaizEnCompilado and (SkipReason(RelToRoot(F, ARaiz), False) <> '')) then
+    begin
+      Inc(Ocultos);
+      Inc(BytesOcultos, Tam);
+    end;
+  end;
+  AEntrada.AddPair('files', TJSONNumber.Create(Ficheros));
+  AEntrada.AddPair('bytes', TJSONNumber.Create(Bytes));
+  if Ocultos > 0 then
+  begin
+    AEntrada.AddPair('hiddenFiles', TJSONNumber.Create(Ocultos));
+    AEntrada.AddPair('hiddenBytes', TJSONNumber.Create(BytesOcultos));
+  end;
+  if Ultima > 0 then
+    AEntrada.AddPair('modified', FechaParaAgente(Ultima));
+end;
 
 function TDelphiListTool.ExecuteWithParams(const Params: TDelphiListParams): string;
 var
@@ -676,7 +777,7 @@ begin
   Masks := MascarasPorDefecto;
   if Params.Pattern.Trim <> '' then
   begin
-    Result := MascarasDelPatron(Params.Pattern, Masks);
+    Result := MascarasDelPatron(Params.Pattern, Masks, 'pattern');
     if Result <> '' then
       Exit;
   end;
@@ -689,10 +790,11 @@ begin
   var Suyos, VaCon: string;
   var Modo := IfThen(Params.Dirs, 'dirs=true', 'dirs=false');
   var Sobra := ParametroQueNoVa(Modo, [
-      'dirs=false', 'root pattern dirs includetrash maxresults offset',
-      'dirs=true', 'root dirs includetrash maxresults offset'],
+      'dirs=false', 'root pattern dirs includetrash maxresults offset hash',
+      'dirs=true', 'root dirs includetrash maxresults offset sizes'],
     ['root', Params.Root, '', 'pattern', Params.Pattern, '',
      'includetrash', IfThen(Params.IncludeTrash, 'true'), '',
+     'sizes', IfThen(Params.Sizes, 'true'), '', 'hash', IfThen(Params.Hash, 'true'), '',
      'maxresults', IfThen(Params.MaxResults <> 0, IntToStr(Params.MaxResults)), '500',
      'offset', IfThen(Params.Offset <> 0, IntToStr(Params.Offset)), ''], Suyos, VaCon);
   if Sobra <> '' then
@@ -743,8 +845,13 @@ begin
           Continue;
         end;
         if PagDirs.Entra then
-          ListaDirs.AddNombre(F);
+          if Params.Sizes then
+            TamanoDeCarpeta(F, Root, RootInArtifacts, ListaDirs.Add(F))
+          else
+            ListaDirs.AddNombre(F);
       end;
+      if Params.Sizes then
+        Return.AddPair('sizesNote', MsgText(SN_LIST_SIZES));
       PagDirs.Report(Return);
       // el recorte se dice, como en el modo ficheros (callaba)
       if PagDirs.HayMas then
@@ -756,7 +863,7 @@ begin
         var NFicheros := Length(TDirectory.GetFiles(Root));
         if NFicheros > 0 then
           // 'note' ya puede llevarlo Ocultos (LIST-012): una clave propia
-          Return.AddPair('filesNote', MsgFmt(SN_LIST_DIRS_SOLO_FICHEROS_FMT, [NFicheros]));
+          Return.AddPair('filesNote', MsgFmt(SN_LIST_DIRS_SOLO_FICHEROS_FMT, [MsgCuenta(SF_CUENTA_FICHEROS, NFicheros)]));
       end;
       Ocultos.Report(Return);
       ListaDirs.Cuelga(Return);
@@ -831,9 +938,26 @@ begin
           try
             Entry.AddPair('size', TJSONNumber.Create(TFile.GetSize(F)));
             Entry.AddPair('modified',
-              FormatDateTime('yyyy-mm-dd hh:nn:ss', TFile.GetLastWriteTime(F)));
+              FechaParaAgente(TFile.GetLastWriteTime(F)));
           except
             Entry.AddPair('note', MsgText(SN_WS_SIZE_DATE_UNAVAILABLE));
+          end;
+          // hash=true: su SHA-256, leido por LA puerta de leer (un enlace duro
+          // con un nombre que no se lee, GUARD-042, no se abre), con la cache
+          // de los sellos (Lsp.ShaCache): dos ficheros son el mismo si su sha
+          // lo es, no su tamano (informes de Fable, 26-nov-2026)
+          if Params.Hash then
+          begin
+            var Neg := LugarDeLecturaDenegado(F, [ltJaula]);
+            if Neg = '' then
+              try
+                Entry.AddPair('sha256', CachedFileSha256(F));
+              except
+                on E: Exception do
+                  Neg := E.Message;
+              end;
+            if Neg <> '' then
+              Entry.AddPair('sha256Note', PrimerTrozo(Neg, [#10]).Trim);
           end;
         end;
       end;
@@ -1029,7 +1153,7 @@ begin
   Srv.AddPair('transport', Transporte);
   Srv.AddPair('pid', TJSONNumber.Create(GetCurrentProcessId));
   Srv.AddPair('exe', ParamStr(0));
-  Srv.AddPair('startedAt', FormatDateTime('yyyy-mm-dd hh:nn:ss', GArranque));
+  Srv.AddPair('startedAt', FechaParaAgente(GArranque));
   Srv.AddPair('uptime', TiempoEnMarcha(GArranque));
   // El ini se lee UNA vez al arrancar y no se recarga en caliente (decision
   // de David, 24-sep-2026: cambiar la jaula bajo sesiones vivas es una
@@ -1039,9 +1163,17 @@ begin
   // escribio el mismo.
   var IniEn: TDateTime;
   if SettingsIniMasNuevoQueElCargado(IniEn) then
+  begin
+    // como se reinicia ESTE proceso: el servicio por sc.exe, la bandeja
+    // saliendo de ella, uno de consola su cliente
+    var Reinicio := MsgText(SF_SERVER_REINICIO_SERVICIO);
+    if Modo = MODO_BANDEJA then
+      Reinicio := MsgText(SF_SERVER_REINICIO_BANDEJA)
+    else if Modo = MODO_CONSOLA then
+      Reinicio := MsgText(SF_SERVER_REINICIO_CONSOLA);
     Srv.AddPair('settingsChangedNote', MsgFmt(SN_SERVER_INI_CHANGED_FMT,
-      [FormatDateTime('yyyy-mm-dd hh:nn:ss', IniEn),
-       FormatDateTime('yyyy-mm-dd hh:nn:ss', GArranque)]));
+      [FechaParaAgente(IniEn), FechaParaAgente(GArranque), Reinicio]));
+  end;
   // ...y si el que esta no se pudo leer: nada de el esta en vigor (David,
   // 9-oct-2026: cerrado y nunca callado; lo decide Lsp.Settings)
   if IniSinLeer <> '' then
@@ -1171,45 +1303,37 @@ begin
     // counter, not a line.
     var ExtraArr := TJSONArray.Create;
     Return.AddPair('readableExtra', ExtraArr);
-    var Tops := TList<string>.Create;
-    var Counts := TList<Integer>.Create;
-    try
-      for R in LibraryReadRoots do
-      begin
-        var Full := IncludeTrailingPathDelimiter(R);
-        var Found := -1;
-        for var I := 0 to Tops.Count - 1 do
-          if RutaDentroDe(Tops[I], Full) then // EL juez de rutas (H1 de la 1.23)
-          begin
-            Found := I;
-            Break;
-          end;
-        if Found >= 0 then
-          Counts[Found] := Counts[Found] + 1
-        else
+    var Fuera: TArray<string> := nil;
+    for R in LibraryReadRoots do
+    begin
+      var Full := IncludeTrailingPathDelimiter(R);
+      // una carpeta de la biblioteca que es raiz (o esta dentro de una) no
+      // es "lo que se lee FUERA de las raices": ya sale en roots y la jaula
+      // la mira antes. Salia en las dos listas, con la nota de que nadie
+      // escribe en ella, y el agente la daba por de solo lectura (Fable, VM,
+      // 27-nov-2026). EL juez de rutas, el mismo con el que se recogen abajo
+      var EsDeUnaRaiz := False;
+      for var Raiz in Roots do
+        if RutaDentroDe(Raiz, Full) then
         begin
-          // a new candidate may itself be the parent of already-listed ones
-          for var I := Tops.Count - 1 downto 0 do
-            if RutaDentroDe(Full, Tops[I]) then
-            begin
-              Counts[Tops.Count - 1] := 0; // placeholder, fixed below
-              Tops.Delete(I);
-              Counts.Delete(I);
-            end;
-          Tops.Add(Full);
-          Counts.Add(0);
+          EsDeUnaRaiz := True;
+          Break;
         end;
-      end;
-      for var I := 0 to Tops.Count - 1 do
-        if Counts[I] > 0 then
-          ExtraArr.Add(MsgFmt(SF_WS_SUBCARPETAS_REGISTRADAS_FMT,
-            [SinBarraFinal(Tops[I]), Counts[I]]))
-        else
-          ExtraArr.Add(SinBarraFinal(Tops[I]));
-    finally
-      Counts.Free;
-      Tops.Free;
+      if not EsDeUnaRaiz then
+        Fuera := Fuera + [Full];
     end;
+    // las subcarpetas de una ya anunciada suman a su contador, no a una linea
+    // (EL que las recoge, Lsp.Rutas; aqui a mano ponia a cero la cuenta de
+    // otra: VM, 28-nov-2026)
+    var Cimas: TArray<string>;
+    var Cuentas: TArray<Integer>;
+    RecogeEnLasDeArriba(Fuera, Cimas, Cuentas);
+    for var I := 0 to High(Cimas) do
+      if Cuentas[I] > 0 then
+        ExtraArr.Add(MsgFmt(SF_WS_SUBCARPETAS_REGISTRADAS_FMT,
+          [SinBarraFinal(Cimas[I]), Cuentas[I]]))
+      else
+        ExtraArr.Add(SinBarraFinal(Cimas[I]));
     if LibraryZoneEnabled then
       Return.AddPair('readableExtraNote', MsgText(SN_WS_READONLY_TERRITORY))
     else
@@ -1492,7 +1616,9 @@ begin
     if Ocultos > 0 then
     begin
       Return.AddPair('hidden', TJSONNumber.Create(Ocultos));
-      Return.AddPair('hiddenNote', MsgFmt(SN_PROJECTS_HIDDEN_FMT, [Ocultos]));
+      // el vault, por sus tools solo donde estan (las que anuncia tools/list)
+      Return.AddPair('hiddenNote', MsgFmt(SN_PROJECTS_HIDDEN_FMT, [Ocultos,
+        IfThen(ToolHiddenFromList('vault_read'), '', MsgText(SF_PROJECTS_VAULT_TOOLS))]));
     end;
     if Saltadas <> '' then
       Return.AddPair('skippedRootsNote', MsgFmt(SN_PROJECTS_RAICES_SALTADAS_FMT, [Saltadas]));

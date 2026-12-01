@@ -108,7 +108,7 @@ try:
     r = srv4.call('delphi_workspace', {})
     exe = (mc.como_json(r).get('server') or {}).get('exe', '')
     check('C4 la casa dentro de una raiz no se enmascara: server.exe con su unidad virtual, que el agente puede devolver',
-          exe.lower().startswith('srv') and exe.lower().endswith('\\srvdentro\\delphilspmcp.exe') and
+          mc.es_virtual_de(exe, EXE4) and
           '<server>' not in exe, exe)
 finally:
     srv4.cierra()
@@ -130,7 +130,7 @@ for clave, nombre_srv, nombre_raiz in (('C6', 'srvv', 'srvv x'), ('C7', 'srvd', 
         r = cli.call('delphi_list', {'root': rs[0] if rs else ''})
         check('%s una raiz %s de la casa (%s): sale con su unidad virtual y el agente la puede devolver'
               % (clave, 'VECINA con un espacio' if clave == 'C6' else 'DENTRO', nombre_raiz),
-              len(rs) == 1 and rs[0].lower().startswith('srv') and '<server>' not in rs[0] and
+              len(rs) == 1 and mc.es_virtual_de(rs[0], raiz) and '<server>' not in rs[0] and
               'a.pas' in r and not mc.rechazado(r), (rs, r[:300]))
     finally:
         cli.cierra()

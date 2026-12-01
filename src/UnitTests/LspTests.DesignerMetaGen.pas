@@ -874,12 +874,14 @@ procedure TDesignerMetaGenTests.UnaInstalacionSinFuente;
 var
   Info: TRadStudioInfo;
   F, D: string;
+  Anterior: Boolean;
 begin
   Info := Default(TRadStudioInfo);
   Info.Version := '99.9';
   Info.RootDir := IncludeTrailingPathDelimiter(FDir);
-  Assert.AreEqual(Ord(etSinFuente), Ord(TablaDeInstalacion(Info, mdVcl, 0, F, D)));
+  Assert.AreEqual(Ord(etSinFuente), Ord(TablaDeInstalacion(Info, mdVcl, 0, F, D, Anterior)));
   Assert.AreEqual('', F, 'sin fichero');
+  Assert.IsFalse(Anterior, 'sin tabla no contesta ninguna de antes');
 end;
 
 procedure TDesignerMetaGenTests.LoQuePublicaUnDescendiente;

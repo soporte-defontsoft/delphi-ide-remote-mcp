@@ -7,7 +7,9 @@
   Y2 insert=rutina-global visible=true en una unit con "Implementation" (mayuscula): la declaracion
      entra en el interface y el cuerpo se queda (V202; ROJA: la segunda escritura caia y se deshacia)
   Y3 lo mismo con "implementation // nota" (V202; ROJA)
-  Y4 delphi_projects con un .dproj en __history: la nota PROJ-004 dice tambien del vault (V209; ROJA)
+  Y4 delphi_projects con un .dproj en __history: la nota PROJ-004 dice tambien del vault (V209; ROJA);
+     desde la 1.30.0, sin vault en el workspace no manda a las tools vault_*, que no tiene (Hermes,
+     completo de la 1.30.0), y con vault si (Y4b, otro servidor)
   Y5 delphi_references: la definicion trae character0, el de su declaracion (V210; ROJA)
   Y6 delphi_diagnostics, delphi_symbols, delphi_references y delphi_rename_symbol aceptan un .inc y un
      .dpk como fuente (lo que ahora dicen sus "path": el juez es SOURCE_EXTS; V212; control)
@@ -67,8 +69,20 @@ try:
     os.makedirs(hist)
     open(os.path.join(hist, 'Viejo.dproj'), 'w').write('<Project/>\n')
     r = call('delphi_projects', {'root': os.path.join(JAIL, 'pr')})
-    check('Y4 projects: PROJ-004 nombra tambien el vault y como leerlo',
-          mc.es(r, 'SN_PROJECTS_HIDDEN_FMT') and 'vault' in r, r[:400])
+    check('Y4 projects: PROJ-004 nombra tambien el vault, y sin vault en el workspace no manda a vault_*',
+          mc.es(r, 'SN_PROJECTS_HIDDEN_FMT') and 'vault' in r and 'vault_*' not in r, r[:400])
+    # Y4b: con vault, si dice como leerlo
+    VAULT = os.path.join(BASE, 'vault')
+    os.makedirs(VAULT)
+    open(os.path.join(VAULT, 'MEMORY.md'), 'w').write('# MEMORY\n')
+    srv_v = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL, 'DELPHI_MCP_VAULT_PATH': VAULT}),
+                     nombre='p2-vault', t=120)
+    try:
+        rv = srv_v.call('delphi_projects', {'root': os.path.join(JAIL, 'pr')})
+        check('Y4b projects con vault: PROJ-004 manda a las tools vault_*',
+              mc.es(rv, 'SN_PROJECTS_HIDDEN_FMT') and 'vault_* tools' in rv, rv[:400])
+    finally:
+        srv_v.cierra()
 
     # dentro de un proyecto: el motor no resuelve una unidad suelta
     prj = os.path.join(JAIL, 'prj')

@@ -152,12 +152,11 @@ begin
     end;
     if Length(Desconocidos) > 0 then
     begin
-      var Otros := '';
-      for var I := 1 to High(Desconocidos) do
-        Otros := Otros + IfThen(Otros <> '', ', ') + '"' + Desconocidos[I] + '"';
+      // los otros, por EL compositor (Lsp.Texts.TambienDesconocidos: lo usan tambien
+      // los campos de una entrada de edits, items y columns; 1.30)
       // una tool sin parametros decia "Valid parameters: ." (septima revision)
       raise EArgumentException.Create(MsgFmt(SR_SYS_UNKNOWN_PARAM_FMT,
-        [Desconocidos[0], IfThen(Otros <> '', MsgFmt(SF_SYS_UNKNOWN_TAMBIEN_FMT, [Otros])),
+        [Desconocidos[0], TambienDesconocidos(Copy(Desconocidos, 1, MaxInt)),
          ONinguno(String.Join(', ', Publicados.ToStringArray))]));
     end;
   finally

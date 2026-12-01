@@ -34,6 +34,10 @@ type
     [Test] procedure TamanoSaleDeLaCabecera;
     [Test] procedure CabeceraPngLectorInversoDelEscritor;
     [Test] procedure EscritorDelNodoLoLeeElDecodificador;
+    [Test] procedure IdatLargoQueLaVclNoLeeSeLeeRepartido;
+    [Test] procedure IdatLargoDanadoSeSigueRechazando;
+    [Test] procedure SinIdatLargoSaleTalCual;
+    [Test] procedure EscritorDelNodoReparteSusIdat;
     [Test] procedure RecorteEnMemoriaSeAjustaAlLienzo;
     [Test] procedure CasaDeEntregablesReconoceASuNombrador;
     [Test] procedure ColocarEnLaCasaLoJuzgaSuNombrador;
@@ -74,6 +78,7 @@ uses
   Vcl.Imaging.jpeg, // las imagenes en linea que no caben en PNG
   System.StrUtils,
   System.Math,
+  System.ZLib,   // adler32: la cola del zlib que se escribe a mano abajo
   Lsp.Capturas;
 
 function PngDe(W, H: Integer): TArray<Byte>;
@@ -168,6 +173,45 @@ function Iguales(const A, B: TArray<Byte>): Boolean;
 begin
   Result := (Length(A) = Length(B)) and
     ((Length(A) = 0) or CompareMem(@A[0], @B[0], Length(A)));
+end;
+
+{ Un PNG BUENO que el lector de la VCL rechaza con "crc error" (24-nov-2026, una
+  captura de gnome-screenshot del Fedora): un solo IDAT cuyo zlib son tres bloques
+  guardados, de tamano exacto, y cuya cola - la suma adler32 - queda justo detras de
+  los dos pedazos de 65.535 bytes que lee la VCL. 3360 x 13 RGB: 13 filas de
+  1 + 3360 x 3 = 10.081 bytes, 131.053; 2 (cabecera zlib) + 3 x 5 (cabeceras de
+  bloque) + 131.053 = 131.070 = 2 x 65.535, y los 4 de adler32 detras. ACrudo, las
+  filas; ADatos, el zlib entero. }
+function PngConIdatQueLaVclNoLee(out ACrudo, ADatos: TArray<Byte>): TArray<Byte>;
+const
+  ANCHO = 3360;
+  ALTO = 13;
+var
+  I, P, N, Bloque: Integer;
+  A: Cardinal;
+begin
+  SetLength(ACrudo, ALTO * (1 + ANCHO * 3));
+  for I := 0 to High(ACrudo) do
+    ACrudo[I] := Byte(I * 7 + I div 251);
+  for I := 0 to ALTO - 1 do
+    ACrudo[I * (1 + ANCHO * 3)] := 0; // el filtro de cada fila: ninguno
+  ADatos := [$78, $01];
+  P := 0;
+  for Bloque := 1 to 3 do
+  begin
+    N := Length(ACrudo) div 3;
+    if Bloque = 3 then
+      N := Length(ACrudo) - P;
+    ADatos := ADatos + [Byte(Ord(Bloque = 3)), Byte(N), Byte(N shr 8), Byte(not N),
+      Byte((not N) shr 8)] + Copy(ACrudo, P, N);
+    Inc(P, N);
+  end;
+  A := adler32(adler32(0, nil, 0), @ACrudo[0], Length(ACrudo));
+  ADatos := ADatos + [Byte(A shr 24), Byte(A shr 16), Byte(A shr 8), Byte(A)];
+  SetLength(Result, Length(FIRMA_PNG));
+  Move(FIRMA_PNG[0], Result[0], Length(FIRMA_PNG));
+  Result := Result + TrozoPng(TROZO_IHDR, DatosIhdr(ANCHO, ALTO)) + TrozoPng(TROZO_IDAT, ADatos) +
+    TrozoPng(TROZO_IEND, nil);
 end;
 
 procedure TImageTests.EscalaReduceAlAnchoMaximo;
@@ -462,6 +506,145 @@ begin
   end;
 end;
 
+procedure TImageTests.IdatLargoQueLaVclNoLeeSeLeeRepartido;
+var
+  Png, Crudo, Datos, Partido, Juntos, Sal: TArray<Byte>;
+  Trozos: TArray<TTrozoPng>;
+  Lector: TPngImage;
+  S: TBytesStream;
+  Rechazado: Boolean;
+  X, Y, W, H, AO, HO, Fila: Integer;
+begin
+  Png := PngConIdatQueLaVclNoLee(Crudo, Datos);
+  // la roja es la de la VCL: este PNG bueno, leido tal cual, es "crc error" (si un dia la
+  // VCL lo lee, esto lo dice y IdatPartidos sobra)
+  Rechazado := False;
+  Lector := TPngImage.Create;
+  S := TBytesStream.Create(Png);
+  try
+    try
+      Lector.LoadFromStream(S);
+    except
+      on EPngInvalidCRC do
+        Rechazado := True;
+    end;
+  finally
+    S.Free;
+    Lector.Free;
+  end;
+  Assert.IsTrue(Rechazado, 'la VCL rechaza este PNG bueno (si ya no, sobra IdatPartidos)');
+  // repartido: los mismos datos comprimidos, en IDAT de 65.535 o menos y con su CRC
+  Partido := IdatPartidos(Png);
+  Assert.IsTrue(TrozosPng(Partido, Trozos), 'sigue siendo un PNG');
+  Juntos := nil;
+  for var T in Trozos do
+    if T.Tipo = TROZO_IDAT then
+    begin
+      Assert.IsTrue(T.Largo <= IDAT_MAXIMO_LEGIBLE, 'un IDAT de ' + IntToStr(T.Largo));
+      Assert.IsTrue(T.CrcBien, 'con su CRC');
+      Juntos := Juntos + Copy(Partido, T.Desde, T.Largo);
+    end;
+  Assert.IsTrue(Iguales(Datos, Juntos), 'los mismos datos comprimidos');
+  // y el lector de la casa lo lee: el recorte sale, con los pixeles que son
+  X := 10;
+  Y := 5;
+  W := 4;
+  H := 4;
+  Assert.AreEqual('', RecortaPngBytes(Png, X, Y, W, H, AO, HO, Sal));
+  Assert.AreEqual(3360, AO);
+  Assert.AreEqual(13, HO);
+  Fila := 5 * (1 + 3360 * 3) + 1 + 10 * 3;
+  Lector := TPngImage.Create;
+  S := TBytesStream.Create(Sal);
+  try
+    Lector.LoadFromStream(S);
+    Assert.AreEqual(Integer(Crudo[Fila] or (Crudo[Fila + 1] shl 8) or (Crudo[Fila + 2] shl 16)),
+      Integer(Lector.Pixels[0, 0]), 'el pixel (10,5) de la imagen');
+  finally
+    S.Free;
+    Lector.Free;
+  end;
+end;
+
+procedure TImageTests.IdatLargoDanadoSeSigueRechazando;
+var
+  Png, Crudo, Datos, Sal: TArray<Byte>;
+  Trozos: TArray<TTrozoPng>;
+  X, Y, W, H, AO, HO: Integer;
+begin
+  Png := PngConIdatQueLaVclNoLee(Crudo, Datos);
+  Assert.IsTrue(TrozosPng(Png, Trozos));
+  // un byte cambiado en medio de los datos: su CRC ya no cuadra
+  for var T in Trozos do
+    if T.Tipo = TROZO_IDAT then
+      Png[T.Desde + 1000] := Png[T.Desde + 1000] xor $FF;
+  Assert.IsTrue(Iguales(Png, IdatPartidos(Png)), 'danado: sale tal cual, sin repartir');
+  X := 0;
+  Y := 0;
+  W := 4;
+  H := 4;
+  Assert.IsTrue(HasMsg(RecortaPngBytes(Png, X, Y, W, H, AO, HO, Sal), SR_CAPT_NO_PUDE_RECORTAR_FMT),
+    'y el lector lo rechaza');
+  Assert.AreEqual('INTERNAL', MsgOutcome(RecortaPngBytes(Png, X, Y, W, H, AO, HO, Sal)),
+    'un fallo del servidor, no un parametro del agente');
+end;
+
+procedure TImageTests.SinIdatLargoSaleTalCual;
+var
+  B: TArray<Byte>;
+begin
+  B := PngDe(100, 50);
+  Assert.IsTrue(Iguales(B, IdatPartidos(B)), 'ningun IDAT largo: los mismos bytes');
+  B := TEncoding.ASCII.GetBytes('no es un png');
+  Assert.IsTrue(Iguales(B, IdatPartidos(B)), 'lo que no es un PNG, tal cual');
+end;
+
+procedure TImageTests.EscritorDelNodoReparteSusIdat;
+var
+  Pix, B: TArray<Byte>;
+  Trozos: TArray<TTrozoPng>;
+  F: string;
+  N: Integer;
+  X: Cardinal;
+  Png: TPngImage;
+begin
+  // ruido (xorshift: no comprime), 400 x 200 en BGRA: 240.000 bytes de filas, mas de un IDAT
+  SetLength(Pix, 400 * 200 * 4);
+  X := 2463534242;
+  for var I := 0 to High(Pix) do
+  begin
+    X := X xor (X shl 13);
+    X := X xor (X shr 17);
+    X := X xor (X shl 5);
+    Pix[I] := Byte(X);
+  end;
+  F := TPath.Combine(ExtractFilePath(ParamStr(0)), 'nodo-idat-prueba.png');
+  try
+    Assert.IsTrue(GuardarPNG(F, @Pix[0], 400, 200, 400 * 4, 32), 'el escritor del nodo');
+    B := TFile.ReadAllBytes(F);
+    Assert.IsTrue(TrozosPng(B, Trozos), 'un PNG entero');
+    N := 0;
+    for var T in Trozos do
+      if T.Tipo = TROZO_IDAT then
+      begin
+        Inc(N);
+        Assert.IsTrue(T.Largo <= IDAT_MAXIMO_LEGIBLE, 'un IDAT de ' + IntToStr(T.Largo));
+        Assert.IsTrue(T.CrcBien, 'con su CRC');
+      end;
+    Assert.IsTrue(N > 1, 'el ruido no comprime: mas de un IDAT (' + IntToStr(N) + ')');
+    Png := TPngImage.Create;
+    try
+      Png.LoadFromFile(F);
+      Assert.AreEqual(400, Png.Width);
+      Assert.AreEqual(200, Png.Height);
+    finally
+      Png.Free;
+    end;
+  finally
+    System.SysUtils.DeleteFile(F);
+  end;
+end;
+
 procedure TImageTests.RecorteEnMemoriaSeAjustaAlLienzo;
 var
   X, Y, W, H, AO, HO, SW, SH: Integer;
@@ -502,7 +685,7 @@ begin
   W := 10;
   H := 10;
   Assert.IsTrue(HasMsg(RecortaPngBytes(TEncoding.ASCII.GetBytes('no es un png'), X, Y, W, H, AO, HO, Sal),
-    SN_CAPT_NO_PUDE_RECORTAR_FMT), 'no es un PNG');
+    SR_CAPT_NO_PUDE_RECORTAR_FMT), 'no es un PNG');
   Assert.AreEqual(0, Integer(Length(Sal)), 'un recorte que fallo no deja bytes');
 end;
 
@@ -745,7 +928,6 @@ begin
     Assert.AreEqual(1200, Ret.GetValue<Integer>('inlineWidth'));
     Assert.AreEqual(700, Ret.GetValue<Integer>('inlineHeight'));
     Assert.AreEqual('1200x700@1200x700+0+0', Ret.GetValue<string>('frame'), 'el frame de siempre');
-    Assert.IsTrue(Ret.GetValue<Integer>('inlineBytes') <= INLINE_MAX_BYTES, 'cabe: ' + Ret.ToJSON);
     Assert.AreEqual('', FramePoint(Ret.GetValue<string>('frame'), '600', '350', X, Y));
     Assert.AreEqual(600, X, 'un toque cae donde caia');
     Assert.AreEqual(350, Y);
@@ -754,6 +936,8 @@ begin
       Assert.IsNotNull(Arr, 'la imagen va adjunta');
       Assert.AreEqual('image/jpeg', (Arr.Items[1] as TJSONObject).GetValue<string>('mimeType'));
       Assert.AreEqual('', Base64ToBytes((Arr.Items[1] as TJSONObject).GetValue<string>('data'), 'data', Dec));
+      // lo que viaja cabe: se mide en la imagen adjunta (inlineBytes ya no va, fila 9 de la 1.29.4)
+      Assert.IsTrue(Length(Dec) <= INLINE_MAX_BYTES, 'cabe: ' + IntToStr(Length(Dec)));
       TamanoJpeg(Dec, W, H);
       Assert.AreEqual(1200, W);
       Assert.AreEqual(700, H);

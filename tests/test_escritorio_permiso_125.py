@@ -7,6 +7,11 @@ Ahora DesktopAllowedHosts (ver y actuar) y DesktopViewHosts (screenshot y status
 falta ademas de RemoteHosts, que dice a donde llega un perfil. Contra paclient_stub, sin red ni escritorio: lo que se
 mide es la puerta, asi que un gesto que la pasa puede fallar despues por cualquier otra cosa.
 
+Sin escritorio DE VERDAD desde el 23-nov-2026: los perfiles de prueba son Win64 y el stub arrancaba el lanzador real
+con el nodo real, en ESTA maquina - tap y double-tap en (1,1), "hola" e Intro en el escritorio de quien corriera la
+bateria (David: desmaximizaba la ventana que tenia delante). Ahora la scratch lleva _sin_trabajos, el modo del stub
+para esto (recibe los ficheros y no arranca nada), y cada gesto que pasa la puerta tiene que volver con su E0003.
+
 Usage:  python tests/test_escritorio_permiso_125.py [path-to-DelphiLspMcp.exe]
 """
 import os, shutil
@@ -20,6 +25,8 @@ RAIZ = os.path.join(BASE, 'raiz')
 os.makedirs(RAIZ)
 SCRATCH = os.path.join(BASE, 'scratch')
 os.makedirs(SCRATCH)
+# un destino que recibe los ficheros y donde NADA arranca (paclient_stub): ni un gesto en el escritorio de esta maquina
+open(os.path.join(SCRATCH, '_sin_trabajos'), 'w').write('x')
 STUB = mc.paclient_falso('escritorio_permiso_125')  # el de la casa (revisor de baterias de la 1.27)
 # 192.0.2.x (TEST-NET): nada los marca, contesta el stub
 HOSTS = {'actua': '192.0.2.10', 'mira': '192.0.2.11', 'nada': '192.0.2.12'}
@@ -35,7 +42,9 @@ BASE_ENV = {'DELPHI_MCP_ROOTS': RAIZ, 'APPDATA': AD, 'DELPHI_MCP_PACLIENT': STUB
 GESTOS = {'tap': {'x': '1', 'y': '1'}, 'double-tap': {'x': '1', 'y': '1'}, 'scroll': {'x': '1', 'y': '1', 'clicks': '1'},
           'hover': {'x': '1', 'y': '1'},
           'type': {'text': 'hola'},
-          'key': {'code': 'enter'}, 'overview': {}}
+          'key': {'code': 'enter'}, 'overview': {},
+          # raise (1.30): subir la ventana de otro tambien es actuar
+          'raise': {'window': 'x'}}
 VER = {'status': {}, 'screenshot': {'out': os.path.join(RAIZ, 'c.png'), 'inline': False}}
 N = [0]
 
@@ -82,6 +91,9 @@ try:
     for cmd, args in list(VER.items()) + list(GESTOS.items()):
         ta = pide_contando(s, cmd, 'actua', args)
         check('un host de DesktopAllowedHosts: %s pasa la puerta' % cmd, pasa(ta), ta[0][:300])
+        if cmd in GESTOS:
+            check('...y %s no arranca nada en ESTA maquina: su trabajo lo niega el stub (E0003)' % cmd,
+                  'E0003' in ta[0], ta[0][:300])
     for cmd, args in VER.items():
         ta = pide_contando(s, cmd, 'mira', args)
         check('un host de DesktopViewHosts: %s pasa la puerta' % cmd, pasa(ta), ta[0][:300])
@@ -117,6 +129,7 @@ s = servidor({'DELPHI_MCP_DESKTOP_HOSTS': '*'})
 try:
     ta = pide_contando(s, 'tap', 'nada', GESTOS['tap'])
     check('DesktopAllowedHosts=*: actua en cualquiera', pasa(ta), ta[0][:300])
+    check('...sin arrancar nada en ESTA maquina (E0003 del stub)', 'E0003' in ta[0], ta[0][:300])
 finally:
     s.cierra()
 

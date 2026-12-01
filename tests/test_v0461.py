@@ -35,7 +35,7 @@ check('search alias text->query', j.get('total') == 1, r[:200])
 
 # --- delphi_list
 r = call('delphi_list', {'root': BASE, 'pattern': '*.{pas,dfm}'})
-check('list: braces refused with hint', mc.rechazado(r) and mc.es(r, 'SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION') and ';' in r, r[:200])
+check('list: braces refused with hint', mc.rechazado(r) and mc.es(r, 'SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION_FMT') and ';' in r, r[:200])
 r = call('delphi_list', {'root': BASE, 'pattern': '*.pas;*.dfm'})
 try: j = json.loads(r)
 except Exception: j = {}

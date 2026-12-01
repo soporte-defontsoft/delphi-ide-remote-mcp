@@ -850,6 +850,21 @@ begin
     end;
 end;
 
+{ Unos sitios (raices, referencias) para el LOG del arranque: sin su barra
+  final, separados como los escribe la linea de la jaula. UNO para la del modo
+  local (WorkspaceJailSummary) y la de cada workspace (WorkspaceStartupNotes). }
+function SitiosParaElLog(const ASitios: TArray<string>): string;
+var
+  Shown: TArray<string>;
+begin
+  SetLength(Shown, Length(ASitios));
+  for var I := 0 to High(ASitios) do
+    Shown[I] := SinBarraFinal(ASitios[I]);
+  Result := string.Join('  |  ', Shown);
+end;
+
+function WorkspaceCerrado(const W: TWorkspaceDef): Boolean; forward;
+
 function WorkspaceStartupNotes: TArray<string>;
 var
   Names: string;
@@ -865,6 +880,19 @@ begin
   end;
   if Names <> '' then
     Result := Result + ['Workspaces: ' + Names];
+  // ...y lo que cargo de cada uno, sus raices y sus referencias (VM,
+  // 27-nov-2026: una raiz guardada en el ini despues de arrancar no salia, y
+  // el log no lo distinguia de una descartada). Uno CERRADO no: no admite a nadie,
+  // y su aviso ya lo dice (test_letras_red L4: de un cerrado, ni su letra ni su raiz)
+  for W in GWorkspaces do
+    if WorkspaceCerrado(W) then
+      Continue
+    else if Length(W.ReadOnlyRoots) > 0 then
+      Result := Result + [MsgFmt(SL_SYS_WORKSPACE_RAICES_REF_FMT, [W.Name, Length(W.Roots),
+        SitiosParaElLog(W.Roots), SitiosParaElLog(W.ReadOnlyRoots)])]
+    else
+      Result := Result + [MsgFmt(SL_SYS_WORKSPACE_RAICES_FMT, [W.Name, Length(W.Roots),
+        SitiosParaElLog(W.Roots)])];
   Result := Result + GWorkspaceNotes;
 end;
 
@@ -2353,8 +2381,6 @@ end;
 function WorkspaceJailSummary(out AWarning: Boolean): string;
 var
   Roots: TArray<string>;
-  Shown: TArray<string>;
-  I: Integer;
 begin
   Roots := WorkspaceRoots;
   if ModoLocalCerrado <> '' then
@@ -2376,11 +2402,8 @@ begin
   begin
     AWarning := False;
     // Roots are stored with a trailing delimiter; drop it for readability.
-    SetLength(Shown, Length(Roots));
-    for I := 0 to High(Roots) do
-      Shown[I] := SinBarraFinal(Roots[I]);
     Result := MsgFmt(SL_GUARD_WORKSPACE_JAIL_ROOTS_FMT, [Length(Roots),
-      string.Join('  |  ', Shown)]);
+      SitiosParaElLog(Roots)]);
   end;
 end;
 

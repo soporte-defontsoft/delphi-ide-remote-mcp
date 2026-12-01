@@ -20,7 +20,7 @@ unit Mcp.Tools.Desktop;
   imagen, se mide el pixel que interesa y se pulsa ahi. Sin geometrias de
   ventana, sin identificadores, sin tres espacios de coordenadas peleandose:
   el agente actua sobre LO QUE VE, y la conversion de escala la hace el nodo
-  por dentro. Cuando una ventana tapa a otra, command=windows las ensena
+  por dentro. Cuando una ventana tapa a otra, command=overview las ensena
   todas en miniatura y vuelve a ser un clic sobre algo visible.
 
   El target se nombra SIEMPRE por su perfil PAServer: el escritorio es el de
@@ -149,15 +149,9 @@ const
   // lo que puede tardar el nodo en una llamada (el plazo de su remote-run, y lo que dice DESK-029)
   PLAZO_DEL_NODO_MS = 60000;
 
-{ "x,y,w,h" en pixeles del escritorio -> cuatro enteros; w y h > 0. }
-function ParseRegion(const ATexto: string; out X, Y, W, H: Integer): Boolean;
-var
-  P: TArray<string>;
-begin
-  P := ATexto.Replace(' ', '').Split([',']);
-  Result := (Length(P) = 4) and TryStrToInt(P[0], X) and TryStrToInt(P[1], Y) and
-    TryStrToInt(P[2], W) and TryStrToInt(P[3], H) and (W > 0) and (H > 0);
-end;
+// (ParseRegion, el lector de "x,y,w,h", vive en Lsp.InlineImages desde la 1.30:
+// delphi_adb screenshot tambien lo lee, informes de Fable)
+
 
 { El tamano de un escritorio como lo recuerda el servidor (FicheroDeEscritorioVisto):
   'WxH', y su lector. Solo los usa NotaDeTamanoDelEscritorio. }
@@ -252,7 +246,7 @@ begin
 end;
 
 { Las lineas "VENTANA x y w h titulo" que el nodo Windows escribe con
-  command=windows, como JSON, y de paso la primera que casa con AWindow. }
+  command=overview, como JSON, y de paso la primera que casa con AWindow. }
 function VentanasDeLaSalida(const ASalida, AWindow: string;
   out X, Y, W, H: Integer; out AHay: Boolean): TJSONArray;
 var
@@ -287,8 +281,8 @@ begin
     O.AddPair('y', TJSONNumber.Create(VY));
     O.AddPair('w', TJSONNumber.Create(VW));
     O.AddPair('h', TJSONNumber.Create(VH));
-    if (not AHay) and (AWindow <> '') and
-       SinMayusculas(Titulo).Contains(SinMayusculas(AWindow)) then
+    // EL juez del titulo, el mismo que usa el nodo para raise (Lsp.TextoDelNodo)
+    if (not AHay) and TituloCasa(Titulo, AWindow) then
     begin
       AHay := True;
       X := VX;
@@ -397,8 +391,9 @@ end;
 { Una tecla de Windows se nombra (escape, enter, f4) o es una cifra SOLA, que
   el nodo pulsa como su tecla (VK_0..VK_9: Mld.Win.TeclaPorNombre); un NUMERO
   seria un codigo de OTRO sistema y pulsaria otra tecla. La cifra sola se
-  negaba aqui y el nodo la sabia pulsar (J19 del revisor de la 1.28). }
-function NombreDeTeclaValido(const ACode: string): Boolean;
+  negaba aqui y el nodo la sabia pulsar (J19 del revisor de la 1.28).
+  AGuionBajo: el nombre XKB de Linux lo lleva (Super_R, KP_Enter, ISO_Level3_Shift). }
+function NombreDeTeclaValido(const ACode: string; AGuionBajo: Boolean = False): Boolean;
 begin
   // una cifra sola, o un NOMBRE: letras y cifras empezando por letra. Se miraba
   // solo el primer caracter, y '+5', '$1B' o '-1' llegaban al nodo, que los
@@ -409,22 +404,44 @@ begin
     Exit;
   Result := CharInSet(ACode[Low(ACode)], ['A'..'Z', 'a'..'z']);
   for var C in ACode do
-    if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9']) then
+    if not (CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9']) or (AGuionBajo and (C = '_'))) then
       Exit(False);
 end;
 
-{ El gesto que se pide: vacio es screenshot, y "windows" se leia como el
-  sistema operativo, y desde el 24-sep ademas es el nombre de la LISTA que trae
-  cada captura: el gesto pasa a llamarse overview (David, 24-sep-2026) y
-  "windows" sigue aceptado sin anunciarse, que un agente puede tenerlo
-  apuntado. Lo leen el gesto y lo que se decide antes del cerrojo. }
+{ En Linux una tecla es su codigo evdev, en CIFRAS, o su NOMBRE, que el nodo
+  resuelve con el mapa de teclado del escritorio (Mld.Teclado.CodigoDe, DK de la
+  1.29.4). Devuelve lo que viaja al nodo, que distingue los dos por el primer
+  caracter, o '' si no vale. El codigo se leia con StrToIntDef, que acepta signo,
+  $ y x: un '$1B' (el Escape de Windows) pulsaba la evdev 27, la "]". }
+function TeclaDeLinux(const ACode: string): string;
+begin
+  Result := '';
+  if ACode = '' then
+    Exit;
+  if CharInSet(ACode[Low(ACode)], ['0'..'9']) then
+  begin
+    for var C in ACode do
+      if not CharInSet(C, ['0'..'9']) then
+        Exit;
+    if StrToIntDef(ACode, 0) > 0 then
+      Result := IntToStr(StrToIntDef(ACode, 0));
+  end
+  else if NombreDeTeclaValido(ACode, True) then
+    Result := ACode;
+end;
+
+{ El gesto que se pide: vacio es screenshot. "windows" se leia como el
+  sistema operativo, y desde el 24-sep es el nombre de la LISTA que trae cada
+  captura: el gesto paso a llamarse overview (David, 24-sep-2026) y "windows"
+  siguio aceptado sin anunciarse. Fuera desde la 1.30.0 (David, 29-nov-2026): un
+  agente que pedia la lista abria en Linux la vista de actividades (pulsaba
+  Super en el escritorio). Ahora es un comando que no existe (DESK-011). Lo
+  leen el gesto y lo que se decide antes del cerrojo. }
 function ComandoDeEscritorio(const ACommand: string): string;
 begin
   Result := SinMayusculas(ACommand.Trim);
   if Result = '' then
     Result := 'screenshot';
-  if Result = 'windows' then
-    Result := 'overview';
 end;
 
 
@@ -437,7 +454,7 @@ var
   Res: TJSONObject;
   Return: TJSONObject;
   EsWin, HayVentana, ConRecorte, Apunta: Boolean;
-  RX, RY, RW, RH, AnchoOrig, AltoOrig, PX, PY: Integer;
+  RX, RY, RW, RH, AnchoOrig, AltoOrig, PX, PY, QX, QY: Integer;
   Recorte: TArray<Byte>;
   Ventanas: TJSONArray;
 
@@ -465,9 +482,17 @@ var
     if Result = '' then
       Apunta := True;
   end;
+
+  { Si un punto del escritorio cae fuera del recorte que vuelve (RX..RH, ya ajustados al
+    lienzo por RecortaPngBytes). UN juez para el hover y para los gestos con region= (1.29.4):
+    el hover lo tenia escrito a mano y los demas gestos no lo miraban }
+  function FueraDelRecorte(AX, AY: Integer): Boolean;
+  begin
+    Result := ConRecorte and ((AX < RX) or (AY < RY) or (AX >= RX + RW) or (AY >= RY + RH));
+  end;
 begin
   Cmd := ComandoDeEscritorio(Params.Command);
-  if not MatchStr(Cmd, ['screenshot', 'tap', 'double-tap', 'drag', 'scroll', 'hover', 'type', 'key', 'overview', 'status']) then
+  if not MatchStr(Cmd, ['screenshot', 'tap', 'double-tap', 'drag', 'scroll', 'hover', 'type', 'key', 'raise', 'overview', 'status']) then
     Exit(MsgText(SR_ADBLINUX_CMD));
 
   { "out" es una ruta LOCAL que elige QUIEN LLAMA -donde baja la captura del
@@ -502,7 +527,11 @@ begin
     Exit(MsgText(SR_ADBLINUX_REGION_OR_WINDOW));
   if Params.Region.Trim <> '' then
   begin
-    if Cmd <> 'screenshot' then
+    // region tambien en los gestos (1.29.4): recorta la captura que VUELVE, y el gesto
+    // va donde dicen x,y; no la llevan las dos ordenes cuya respuesta no es una captura
+    // del escritorio que recortar (overview es la vista de actividades). window es de
+    // screenshot, que recorta, y de raise, que la sube (abajo)
+    if MatchStr(Cmd, ['overview', 'status']) then
       Exit(MsgText(SR_ADBLINUX_CROP_ONLY_SHOT));
     if not ParseRegion(Params.Region.Trim, RX, RY, RW, RH) then
       Exit(MsgText(SR_ADBLINUX_REGION_BAD));
@@ -510,7 +539,7 @@ begin
   end;
   if Params.Window.Trim <> '' then
   begin
-    if Cmd <> 'screenshot' then
+    if not MatchStr(Cmd, ['screenshot', 'raise']) then
       Exit(MsgText(SR_ADBLINUX_CROP_ONLY_SHOT));
   end;
 
@@ -540,8 +569,8 @@ begin
   begin
     if (Params.X.Trim = '') or (Params.Y.Trim = '') or (Params.ToX.Trim = '') or (Params.ToY.Trim = '') then
       Exit(MsgText(SR_DESKTOP_DRAG_NEEDXY));
-    // los dos puntos, de la MISMA imagen: un frame convierte los dos
-    var QX, QY: Integer;
+    // los dos puntos, de la MISMA imagen: un frame convierte los dos (QX,QY son de la
+    // funcion: el juez del recorte mira tambien donde se suelta)
     var FD := PuntoDelGesto(Params.X, Params.Y, PX, PY);
     if FD = '' then
       FD := PuntoDelGesto(Params.ToX, Params.ToY, QX, QY);
@@ -591,7 +620,17 @@ begin
       Args := Args + [NODO_ORDEN_TEXTO, Texto];
   end
   else if Cmd = 'overview' then
-    Args := Args + [NODO_ORDEN_VENTANAS];
+    Args := Args + [NODO_ORDEN_VENTANAS]
+  else if Cmd = 'raise' then
+  begin
+    { raise (1.30): la ventana al frente y con el foco, por el gestor de ventanas del
+      destino (Linux, EWMH) o por el foreground de Windows; el nodo la busca en SU
+      lista con el mismo juez que window= de un screenshot (TituloCasa). Viaja
+      codificado, como el texto de type (TextoParaElNodo) }
+    if Params.Window.Trim = '' then
+      Exit(MsgText(SR_DESKTOP_RAISE_NEEDWINDOW));
+    Args := Args + [NODO_ORDEN_SUBE, TextoParaElNodo(Params.Window.Trim)];
+  end;
 
   { Ejecutar en el destino es remote-run con otro volante: la MISMA puerta que
     delphi_paserver (EjecucionRemotaDenegada): AllowRemoteRun, perfil, host del
@@ -664,9 +703,10 @@ begin
     end
     else
     begin
-      if (Params.Code.Trim = '') or (StrToIntDef(Params.Code.Trim, 0) <= 0) then
+      var Tecla := TeclaDeLinux(Params.Code.Trim);
+      if Tecla = '' then
         Exit(MsgText(SR_ADBLINUX_NEEDCODE));
-      Args := Args + [NODO_ORDEN_TECLA] + Mods + [IntToStr(StrToIntDef(Params.Code.Trim, 0))];
+      Args := Args + [NODO_ORDEN_TECLA] + Mods + [Tecla];
     end;
   end;
   { La lista de ventanas viaja con CADA captura (24-sep): window= no manda
@@ -859,12 +899,19 @@ begin
         if NotaTam <> '' then
           Return.AddPair('desktopSizeNote', NotaTam);
         { La lista de ventanas viaja CON cada captura (David, 24-sep), en los
-          dos sistemas y en pixeles de la imagen: titulo y rectangulo. En
+          dos sistemas y en pixeles del escritorio entero (los de la captura: ni
+          los de la imagen escalada ni los de un recorte): titulo y rectangulo. En
           Linux son las X11/Xwayland (toda aplicacion FMX; las nativas
           Wayland no salen) y la nota lo dice. window= recorta por ella. }
-        Ventanas := VentanasDeLaSalida(Salida, Params.Window.Trim, RX, RY, RW, RH, HayVentana);
+        // window= recorta solo en screenshot; en raise es la ventana que se subio
+        Ventanas := VentanasDeLaSalida(Salida, IfThen(Cmd = 'screenshot', Params.Window.Trim),
+          RX, RY, RW, RH, HayVentana);
         Return.AddPair('windows', Ventanas);
-        Return.AddPair('windowsNote', IfThen(EsWin, MsgText(SN_DESKTOP_WINDOWS_WIN), MsgText(SN_DESKTOP_WINDOWS_LINUX)));
+        // su nota, con las capturas que se piden para MIRAR (screenshot, overview), y
+        // no con cada gesto: era el 6,2 % de todo lo que se le mandaba a Hermes
+        // (1.29.4, revision de mensajes del 23-nov)
+        if MatchStr(Cmd, ['screenshot', 'overview']) then
+          Return.AddPair('windowsNote', IfThen(EsWin, MsgText(SN_DESKTOP_WINDOWS_WIN), MsgText(SN_DESKTOP_WINDOWS_LINUX)));
         { En Linux "windows" abre la vista de actividades y la captura es ESA
           vista: se dice como leerla (un agente la tomo por el escritorio a
           secas, 24-sep). }
@@ -886,7 +933,8 @@ begin
         // el hover (D20 de la 1.29.3) viaja como un recorte 1:1 alrededor del puntero, con
         // el tooltip si "windows" lo lista: la captura entera de un 3440 llenaba el contexto
         // (Hermes compacto dos veces en 70 minutos, 17-nov)
-        if (Fallo = '') and (Cmd = 'hover') then
+        // ...salvo que el agente pida su region (1.29.4): manda la suya
+        if (Fallo = '') and (Cmd = 'hover') and (Params.Region.Trim = '') then
         begin
           RecuadroDelPuntero(PX, PY, Ventanas, RX, RY, RW, RH);
           ConRecorte := True;
@@ -933,14 +981,7 @@ begin
         // el origen del recorte, solo si el recorte quedo colocado: con el fallo
         // de colocarlo iban juntos (revisor de la noche, B-9)
         if (Fallo = '') and ConRecorte then
-        begin
-          var Origen := TJSONObject.Create;
-          Origen.AddPair('x', TJSONNumber.Create(RX));
-          Origen.AddPair('y', TJSONNumber.Create(RY));
-          Return.AddPair('origin', Origen);
-          Return.AddPair('region', Format('%d,%d,%d,%d', [RX, RY, RW, RH]));
-          Return.AddPair('croppedFrom', Format('%dx%d', [AnchoOrig, AltoOrig]));
-        end;
+          AnotaRecorte(Return, RX, RY, RW, RH, AnchoOrig, AltoOrig); // EL de la familia (Lsp.InlineImages)
         if Fallo <> '' then
           SinCaptura(Fallo)
         else
@@ -968,8 +1009,20 @@ begin
           // hecho (D17, c: lo que (b) no pudo ver, un cambio sin captura en medio)
           var FW, FH: Integer;
           // donde quedo el puntero, en pixeles del recorte del hover (RecortaPngBytes ya ajusto el origen)
+          // (con region= el puntero puede quedar FUERA del recorte: entonces, sus pixeles
+          // del escritorio; RX..RH ya son los del recorte ajustado al lienzo)
           if Cmd = 'hover' then
-            Return.AddPair('hoverNote', MsgFmt(SN_DESKTOP_HOVER_FMT, [PX - OX, PY - OY]));
+            if FueraDelRecorte(PX, PY) then
+              Return.AddPair('hoverNote', MsgFmt(SN_DESKTOP_HOVER_FUERA_FMT, [PX, PY]))
+            else
+              Return.AddPair('hoverNote', MsgFmt(SN_DESKTOP_HOVER_FMT, [PX - OX, PY - OY]))
+          // un gesto que pulso fuera de la region que pidio el agente: su recorte no ensena
+          // ese punto, y se dice (en un drag, tambien donde se suelta)
+          else if Apunta then
+            if FueraDelRecorte(PX, PY) then
+              Return.AddPair('gestureNote', MsgFmt(SN_DESKTOP_GESTO_FUERA_FMT, [Cmd, PX, PY]))
+            else if (Cmd = 'drag') and FueraDelRecorte(QX, QY) then
+              Return.AddPair('gestureNote', MsgFmt(SN_DESKTOP_GESTO_FUERA_FMT, [Cmd, QX, QY]));
           if Apunta and (EscW > 0) and
              EscritorioDelFrame(Params.Frame, FW, FH) and ((FW <> EscW) or (FH <> EscH)) then
             Return.AddPair('gestureFrameNote', MsgFmt(SN_DESKTOP_GESTO_OTRO_ESCRITORIO_FMT,
@@ -1034,13 +1087,16 @@ begin
   var Suyos, VaCon: string;
   var Sobra := ParametroQueNoVa(Cmd, [
       'screenshot', 'out region window inline maxwidth',
-      'tap', 'x y frame out inline maxwidth',
-      'double-tap', 'x y frame out inline maxwidth',
-      'drag', 'x y tox toy frame out inline maxwidth',
-      'scroll', 'x y clicks frame out inline maxwidth',
-      'hover', 'x y frame out inline maxwidth',
-      'type', 'text x y frame out inline maxwidth',
-      'key', 'code modifiers out inline maxwidth',
+      // region tambien en los gestos desde la 1.29.4 (la juzga DESK-004, arriba): aqui
+      // solo es lo que dice "va con" a quien se equivoca, y no lo decia
+      'tap', 'x y frame region out inline maxwidth',
+      'double-tap', 'x y frame region out inline maxwidth',
+      'drag', 'x y tox toy frame region out inline maxwidth',
+      'scroll', 'x y clicks frame region out inline maxwidth',
+      'hover', 'x y frame region out inline maxwidth',
+      'type', 'text x y frame region out inline maxwidth',
+      'key', 'code modifiers region out inline maxwidth',
+      'raise', 'window out inline maxwidth',
       'overview', 'out inline maxwidth',
       'status', ''],
     ['x', Params.X, '', 'y', Params.Y, '', 'tox', Params.ToX, '', 'toy', Params.ToY, '',

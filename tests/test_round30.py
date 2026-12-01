@@ -112,10 +112,17 @@ open(PROJ, 'w', encoding='utf-8').write('<Project/>')
 r = call('delphi_desktop', {"command": "bailar", "profile": "x", "project": PROJ})
 check('un command inventado se rechaza con la lista buena',
       mc.rechazado(r) and mc.es(r, 'SR_ADBLINUX_CMD'), r[:160])
+# 1.30.0: "windows" era el nombre viejo de overview, aceptado sin anunciarse; un agente que pedia la
+# LISTA de ventanas abria en Linux la vista de actividades (informe de Fable, 28-nov-2026). Fuera:
+# un comando que no existe, rechazado antes de llegar al destino, y la negativa dice donde esta la lista
+r = call('delphi_desktop', {"command": "windows", "profile": "x", "project": PROJ})
+check('command=windows ya no es overview: DESK-011, y dice que la lista viene en "windows" de cada captura',
+      mc.rechazado(r) and mc.es(r, 'SR_ADBLINUX_CMD') and 'with every capture' in r, r[:300])
 
 r = call('delphi_desktop', {"command": "tap", "profile": "x", "project": PROJ})
 check('tap sin coordenadas se rechaza diciendo de donde salen',
-      mc.rechazado(r) and mc.es(r, 'SR_DESKTOP_NEEDXY_FMT') and 'tap needs' in r, r[:160])
+      mc.rechazado(r) and mc.es(r, 'SR_DESKTOP_NEEDXY_FMT') and mc.trozo_de_formato('SR_DESKTOP_NEEDXY_FMT', 0, 'tap') in r,
+      r[:160])
 
 r = call('delphi_desktop', {"command": "type", "profile": "x", "project": PROJ})
 check('type sin texto se rechaza y explica el gesto de un solo viaje',

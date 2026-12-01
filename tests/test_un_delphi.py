@@ -402,7 +402,7 @@ try:
     check('U11 settings.ini con BOM delante de [Server]: NO arranca - no escucha y sale con 1',
           c is None and rc == 1, 'cli=%s rc=%s' % (c, rc))
     check('U11 ...y dice por que, en que linea (la 1) y como arreglarlo',
-          all(p in texto for p in partes) and ', on line 1, ' in texto, texto[-600:])
+          all(p in texto for p in partes) and mc.trozo_de_formato('SE_GUARD_INI_BOM_FMT', 1, 1) in texto, texto[-600:])
     check('U11 ...el ini no se toca', ini_de(d11) == INI11, ini_de(d11)[:200])
     para(proc)
     # con un comentario delante el BOM se queda en el comentario: arranca, y
@@ -427,7 +427,7 @@ try:
     texto = '\n'.join(mensajes(ruta))
     linea = INI11C[:INI11C.find(BOM)].count(b'\n') + 1
     check('U11c un BOM a MITAD del fichero, delante de [Workspace.Op]: NO arranca y dice la linea (%d)' % linea,
-          c is None and rc == 1 and (', on line %d, ' % linea) in texto,
+          c is None and rc == 1 and mc.trozo_de_formato('SE_GUARD_INI_BOM_FMT', 1, linea) in texto,
           'cli=%s rc=%s %s' % (c, rc, texto[-300:]))
     check('U11c ...el ini no se toca', ini_de(d11c) == INI11C, ini_de(d11c)[:200])
     para(proc)

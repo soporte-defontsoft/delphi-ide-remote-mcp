@@ -512,10 +512,13 @@ begin
 end;
 
 { La entrada I de una lista de filters o de values (AQue): un objeto con un
-  "field" de ACampos; False con la negativa (AForma: como es una entrada). }
+  "field" de ACampos; False con la negativa (AForma: como es una entrada).
+  AClaves, las que lleva una entrada: una de mas se negaba en columns y no
+  aqui, y en un update o un delete un filtro con una clave que nadie lee se
+  ignoraba sin avisar (revisor del paisaje de la 1.30; Lsp.Json.ClaveQueNoVa) }
 function EntradaConCampo(ALista: TJSONArray; const AQue: string; I: Integer; const AForma: string;
-  const ACampos: TArray<TCampoDb>; const ATabla: string; out AObj: TJSONObject; out ACampo: TCampoDb;
-  out ANeg: string): Boolean;
+  const AClaves: array of string; const ACampos: TArray<TCampoDb>; const ATabla: string;
+  out AObj: TJSONObject; out ACampo: TCampoDb; out ANeg: string): Boolean;
 begin
   AObj := nil;
   if not (ALista.Items[I] is TJSONObject) then
@@ -524,6 +527,14 @@ begin
     Exit(False);
   end;
   AObj := TJSONObject(ALista.Items[I]);
+  var OtrasAjenas: TArray<string>;
+  var Ajena := ClaveQueNoVa(AObj, AClaves, OtrasAjenas);
+  if Ajena <> '' then
+  begin
+    ANeg := MsgFmt(SR_DB_ENTRADA_FMT, [AQue, I + 1, MsgFmt(SF_DB_COLUMNA_CAMPO_FMT,
+      [Ajena, TambienDesconocidos(OtrasAjenas), string.Join(', ', AClaves)])]);
+    Exit(False);
+  end;
   Result := CampoDe(ACampos, TextoDeValor(AObj.GetValue('field')), ATabla, ACampo, ANeg);
 end;
 
@@ -561,7 +572,8 @@ begin
   try
     for I := 0 to Lista.Count - 1 do
     begin
-      if not EntradaConCampo(Lista, 'filters', I, MsgText(SF_DB_FILTRO_FORMA), ACampos, ATabla, Obj, C, Neg) then
+      if not EntradaConCampo(Lista, 'filters', I, MsgText(SF_DB_FILTRO_FORMA), ['field', 'op', 'value'],
+        ACampos, ATabla, Obj, C, Neg) then
         Exit(Neg);
       Op := SinMayusculas(TextoDeValor(Obj.GetValue('op')));
       if not MatchText(Op, OPS_DE_FILTRO) then
@@ -573,8 +585,9 @@ begin
       if Op = 'empty' then
       begin
         if not LeeSiNo(TextoDeValor(Obj.GetValue('value')), B) then
-          Exit(MsgFmt(SR_DB_ENTRADA_FMT, ['filters', I + 1, MsgFmt(SF_DB_VALOR_NO_CABE_FMT,
-            [C.Nombre, 'true or false'])]));
+          // (su texto, del catalogo: el de un valor que no cabe anadia la pista de
+          // las fechas a un empty; revisor del paisaje de la 1.30)
+          Exit(MsgFmt(SR_DB_ENTRADA_FMT, ['filters', I + 1, MsgFmt(SF_DB_COLUMNA_SI_NO_FMT, ['empty'])]));
         AWhere := AWhere + Q + IfThen(B, ' IS NULL', ' IS NOT NULL');
         Continue;
       end;
@@ -1060,8 +1073,8 @@ begin
       try
         for I := 0 to Valores.Count - 1 do
         begin
-          if not EntradaConCampo(Valores, 'values', I, MsgText(SF_DB_AGREGADO_FORMA), Campos, Tabla, Obj, C,
-            Neg) then
+          if not EntradaConCampo(Valores, 'values', I, MsgText(SF_DB_AGREGADO_FORMA), ['field', 'op'],
+            Campos, Tabla, Obj, C, Neg) then
             Exit(Neg);
           Op := SinMayusculas(TextoDeValor(Obj.GetValue('op')));
           if not MatchText(Op, OPS_DE_VALOR) then
@@ -1185,7 +1198,8 @@ begin
   try
     for I := 0 to Lista.Count - 1 do
     begin
-      if not EntradaConCampo(Lista, 'values', I, MsgText(SF_DB_VALOR_FORMA), ACampos, ATabla, Obj, C, Neg) then
+      if not EntradaConCampo(Lista, 'values', I, MsgText(SF_DB_VALOR_FORMA), ['field', 'value'],
+        ACampos, ATabla, Obj, C, Neg) then
         Exit(Neg);
       Valor := Obj.GetValue('value');
       if Valor = nil then
@@ -1455,9 +1469,11 @@ begin
       if not (Lista.Items[I] is TJSONObject) then
         Exit(Entrada(I, MsgText(SF_DB_COLUMNA_FORMA)));
       var Obj := TJSONObject(Lista.Items[I]);
-      var Ajena := ClaveQueNoVa(Obj, CAMPOS_DE_UNA_COLUMNA);
+      var OtrasAjenas: TArray<string>;
+      var Ajena := ClaveQueNoVa(Obj, CAMPOS_DE_UNA_COLUMNA, OtrasAjenas);
       if Ajena <> '' then
-        Exit(Entrada(I, MsgFmt(SF_DB_COLUMNA_CAMPO_FMT, [Ajena, string.Join(', ', CAMPOS_DE_UNA_COLUMNA)])));
+        Exit(Entrada(I, MsgFmt(SF_DB_COLUMNA_CAMPO_FMT, [Ajena, TambienDesconocidos(OtrasAjenas),
+          string.Join(', ', CAMPOS_DE_UNA_COLUMNA)])));
       var C: TColumnaNueva;
       C := Default(TColumnaNueva);
       C.Tamano := -1;

@@ -70,6 +70,13 @@ type
     function Combinacion(const ATeclas: array of Word): Boolean;
     { Las ventanas visibles con titulo, de arriba abajo en orden Z. }
     function Ventanas: TArray<TVentanaWin>;
+    { SUBE una ventana de Ventanas al frente y le da el foco, la gemela de
+      Mld.X11.Subir. Windows solo deja poner una ventana delante a quien acaba de
+      recibir entrada (SetForegroundWindow): una pulsacion de Alt mandada por
+      SendInput lo cumple, y se suelta DESPUES de cambiar, para que ninguna
+      ventana abra su menu. El juez, GetForegroundWindow: True solo si quedo
+      delante (sesion de Opus en la VM, 30-nov-2026). }
+    function Subir(const AVentana: TVentanaWin): Boolean;
     property Error: string read FError;
     property Escala: Double read FEscala;
     { '' = la captura salio por BitBlt del escritorio; si no, el camino de
@@ -113,6 +120,7 @@ const
   CAPTUREBLT = $40000000;               { incluir ventanas por capas }
   MOUSEEVENTF_VIRTUALDESK = $4000;      { coordenadas del escritorio virtual }
   PW_RENDERFULLCONTENT = $00000002;     { PrintWindow: el bufer del DWM, no WM_PRINT }
+  {$I NodeMano.inc}
 
 { No esta en Winapi.Windows de esta version. Pinta UNA ventana desde su
   superficie del DWM; llamado desde OTRO proceso (este nodo lo es) con
@@ -241,6 +249,11 @@ begin
   else if N = 'delete' then Result := VK_DELETE
   else if N = 'home' then Result := VK_HOME
   else if N = 'end' then Result := VK_END
+  // las de pagina e Insert, las mismas que en Linux (Prior/Next/Insert del mapa XKB):
+  // sin ellas no se podia probar una pantalla con Av.Pag (informe de campo, 30-nov-2026)
+  else if N = 'pageup' then Result := VK_PRIOR
+  else if N = 'pagedown' then Result := VK_NEXT
+  else if N = 'insert' then Result := VK_INSERT
   else if N = 'up' then Result := VK_UP
   else if N = 'down' then Result := VK_DOWN
   else if N = 'left' then Result := VK_LEFT
@@ -549,10 +562,6 @@ begin
 end;
 
 function TEscritorioWin.Arrastrar(AX1, AY1, AX2, AY2: Integer): Boolean;
-const
-  { en pasos, como una mano: Windows empieza un arrastre cuando el puntero se
-    mueve con el boton abajo, no con un salto }
-  PASOS = 20;
 var
   X1, Y1, X2, Y2: Integer;
 begin
@@ -563,18 +572,19 @@ begin
     Exit;
   if not Raton(X1, Y1, MOVER_ABS) then
     Exit;
-  Sleep(120);
+  Sleep(PAUSA_ANTES_DEL_GESTO);
   if not Raton(X1, Y1, MOUSEEVENTF_LEFTDOWN) then
     Exit;
   try
-    Sleep(150);
-    for var I := 1 to PASOS do
+    Sleep(PAUSA_BOTON_ABAJO);
+    for var I := 1 to PASOS_DEL_ARRASTRE do
     begin
-      if not Raton(X1 + Round((X2 - X1) * I / PASOS), Y1 + Round((Y2 - Y1) * I / PASOS), MOVER_ABS) then
+      if not Raton(X1 + Round((X2 - X1) * I / PASOS_DEL_ARRASTRE),
+                   Y1 + Round((Y2 - Y1) * I / PASOS_DEL_ARRASTRE), MOVER_ABS) then
         Exit;
-      Sleep(15);
+      Sleep(PAUSA_ENTRE_PASOS);
     end;
-    Sleep(100);
+    Sleep(PAUSA_ANTES_DE_SOLTAR);
     Result := True;
   finally
     // se suelta SIEMPRE, donde este: un boton abajo dejaria el raton del operador arrastrando
@@ -598,12 +608,12 @@ begin
   Result := False;
   if not Mover(AX, AY) then
     Exit;
-  Sleep(120);
+  Sleep(PAUSA_ANTES_DEL_GESTO);
   for var I := 1 to Abs(AClics) do
   begin
     if not Raton(0, 0, MOUSEEVENTF_WHEEL, -Sign(AClics) * WHEEL_DELTA) then
       Exit;
-    Sleep(40);
+    Sleep(PAUSA_ENTRE_MUESCAS);
   end;
   Result := True;
 end;
@@ -642,6 +652,26 @@ begin
   FError := '';
   if ATexto = '' then
     Exit(True);
+  { La regla de la mano de Linux (Mld.Eis, R4 de la 1.29): un tabulador es la tecla
+    Tab y otro caracter de control no tiene tecla: se niega ANTES de teclear nada.
+    Aqui el tabulador salia como VK_PACKET, que no mueve el foco en la VCL, y un #8
+    borraba (revisor del paisaje de la 1.30). Posicion en caracteres, como alli. }
+  var Posicion := 0;
+  I := 1;
+  while I <= Length(ATexto) do
+  begin
+    Inc(Posicion);
+    if (ATexto[I] < ' ') and not CharInSet(ATexto[I], [#9, #10]) then
+    begin
+      FError := MsgFmt(SF_NODE_NO_SE_TECLEAR_FMT, [Format('#%d', [Ord(ATexto[I])]), Posicion]);
+      Exit(False);
+    end;
+    // un par de sustitutos es UN caracter (el mismo juicio que Mld.Eis)
+    if (Ord(ATexto[I]) >= $D800) and (Ord(ATexto[I]) <= $DBFF) and (I < Length(ATexto)) and
+       (Ord(ATexto[I + 1]) >= $DC00) and (Ord(ATexto[I + 1]) <= $DFFF) then
+      Inc(I);
+    Inc(I);
+  end;
   { Una pulsacion Unicode por unidad UTF-16: asi entran acentos y emojis sin
     depender de la distribucion de teclado que tenga el operador. Un salto de
     linea es la tecla Intro (VK_RETURN), la que pulsa una persona: un caracter
@@ -655,9 +685,12 @@ begin
     E[N].Itype := INPUT_KEYBOARD;
     E[N].ki.time := 0;
     E[N].ki.dwExtraInfo := 0;
-    if ATexto[I] = #10 then
+    if CharInSet(ATexto[I], [#9, #10]) then
     begin
-      E[N].ki.wVk := VK_RETURN;
+      if ATexto[I] = #10 then
+        E[N].ki.wVk := VK_RETURN
+      else
+        E[N].ki.wVk := VK_TAB;
       E[N].ki.wScan := 0;
       E[N].ki.dwFlags := 0;
       E[N + 1] := E[N];
@@ -674,6 +707,42 @@ begin
     Inc(N, 2);
   end;
   Result := EnviarEntradas(E);
+end;
+
+function TEscritorioWin.Subir(const AVentana: TVentanaWin): Boolean;
+var
+  Alt: array[0..0] of TInput;
+  Delante: HWND;
+begin
+  FError := '';
+  Result := False;
+  if not IsWindow(AVentana.Handle) then
+  begin
+    FError := MsgText(SF_NODE_GESTOR_NO_LA_ACTIVO);
+    Exit;
+  end;
+  if IsIconic(AVentana.Handle) then
+    ShowWindow(AVentana.Handle, SW_RESTORE);
+  FillChar(Alt, SizeOf(Alt), 0);
+  Alt[0].Itype := INPUT_KEYBOARD;
+  Alt[0].ki.wVk := VK_MENU;
+  SendInput(1, Alt[0], SizeOf(TInput));
+  try
+    SetForegroundWindow(AVentana.Handle);
+    BringWindowToTop(AVentana.Handle);
+  finally
+    Alt[0].ki.dwFlags := KEYEVENTF_KEYUP;
+    SendInput(1, Alt[0], SizeOf(TInput));
+  end;
+  // el juez: la ventana de primer plano que dice Windows (ella, o su raiz duena)
+  for var I := 1 to 15 do
+  begin
+    Sleep(100);
+    Delante := GetForegroundWindow;
+    if (Delante = AVentana.Handle) or (GetAncestor(Delante, GA_ROOTOWNER) = AVentana.Handle) then
+      Exit(True);
+  end;
+  FError := MsgText(SF_NODE_GESTOR_NO_LA_ACTIVO);
 end;
 
 function TEscritorioWin.Combinacion(const ATeclas: array of Word): Boolean;

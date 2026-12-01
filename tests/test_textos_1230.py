@@ -84,13 +84,13 @@ try:
     r = srv.call('delphi_search', {'query': 'MARCA_T3', 'path': BUS, 'pattern': '*.pas;..\\*.txt'})
     r2 = srv.call('delphi_list', {'root': BUS, 'pattern': '*.pas;..\\*.txt'})
     check('T4 un trozo que no es una mascara (..\\*.txt): WS-005 en search Y en list',
-          mc.abre(r, 'SR_WS_PATTERN_DEBE_SER_MASCARA') and mc.abre(r2, 'SR_WS_PATTERN_DEBE_SER_MASCARA'),
+          mc.abre(r, 'SR_WS_PATTERN_DEBE_SER_MASCARA_FMT') and mc.abre(r2, 'SR_WS_PATTERN_DEBE_SER_MASCARA_FMT'),
           (r[:200], r2[:200]))
     r = srv.call('delphi_search', {'query': 'MARCA_T3', 'path': BUS, 'pattern': '*.{pas,dfm}'})
     r2 = srv.call('delphi_list', {'root': BUS, 'pattern': '*.{pas,dfm}'})
     check('T4 ...y las llaves de una expansion, WS-006 en los dos',
-          mc.abre(r, 'SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION')
-          and mc.abre(r2, 'SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION'), (r[:200], r2[:200]))
+          mc.abre(r, 'SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION_FMT')
+          and mc.abre(r2, 'SR_WS_PATTERN_ADMITE_LLAVES_EXPANSION_FMT'), (r[:200], r2[:200]))
     # un espacio en el nombre no abre ninguna ruta, y list lo tomaba (no se le quita)
     escribe(os.path.join(BUS, 'My Unit1.pas'), b'unit MyUnit1;\r\n// MARCA_T3\r\ninterface\r\nimplementation\r\nend.\r\n')
     r = srv.call('delphi_search', {'query': 'MARCA_T3', 'path': BUS, 'pattern': 'My Unit*.pas'})

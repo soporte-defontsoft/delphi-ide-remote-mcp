@@ -100,7 +100,7 @@ try:
     d = json.loads(call('delphi_search', {'root': RAIZ, 'query': 'AGUJA', 'exclude': '*_test.pas;Vie*.pas'}))
     check('V44 exclude deja fuera lo suyo y lo cuenta', sorted(hits(d)) == ['UNo.pas'] and d.get('excluded') == 2 and d.get('filesScanned') == 1, d)
     t = call('delphi_search', {'root': RAIZ, 'query': 'AGUJA', 'exclude': '..\\*.pas'})
-    check('V44 exclude que no es una mascara: su negativa', mc.es(t, 'SR_WS_PATTERN_DEBE_SER_MASCARA'), t[:200])
+    check('V44 exclude que no es una mascara: su negativa', mc.es(t, 'SR_WS_PATTERN_DEBE_SER_MASCARA_FMT'), t[:200])
     t = call('delphi_search', {'root': os.path.join(RAIZ, 'UNo.pas'), 'query': 'AGUJA', 'exclude': '*.pas'})
     check('V44 exclude con UN fichero por raiz: SEARCH-010', mc.es(t, 'SR_SEARCH_EXCLUDE_CON_FICHERO_FMT'), t[:200])
     d = json.loads(call('delphi_search', {'root': RAIZ, 'query': 'AGUJA', 'exclude': '*.pas', 'pattern': '*.pas'}))

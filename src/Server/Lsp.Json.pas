@@ -60,8 +60,11 @@ function ListaJson(const ATexto: string): TJSONArray;
 { La primera clave de AObj que no es una de ACampos ('' si todas lo son), con
   sus mayusculas: lo que una entrada de una lista no lee no se ignora en
   silencio. Estaba tres veces (las entradas de edits, EDIT-012; las de items
-  de delphi_designer; las columnas de delphi_db create-table, C5 de la 1.29). }
-function ClaveQueNoVa(const AObj: TJSONObject; const ACampos: array of string): string;
+  de delphi_designer; las columnas de delphi_db create-table, C5 de la 1.29).
+  AOtras, las DEMAS que tampoco son, para decirlas todas a la vez como SYS-015
+  (S2 del revisor de la 1.29.3; el mensaje, Lsp.Texts.TambienDesconocidos). }
+function ClaveQueNoVa(const AObj: TJSONObject; const ACampos: array of string;
+  out AOtras: TArray<string>): string;
 
 { ATexto como lo escribe DENTRO de una cadena el codificador JSON de la casa
   (TJSONString.ToJSON, sin sus comillas): las barras dobladas y lo que no es
@@ -84,10 +87,20 @@ function TextoDeValor(const AValor: TJSONValue): string;
   delphi_db hacia la segunda. }
 function ArrayDeTextos(const AValores: TArray<string>): TJSONArray;
 
+{ La FORMA de un valor JSON: la ruta de cada hoja (un texto, un numero, un
+  booleano o null), escrita como la lee TJSONValue.FindValue de la RTL - a.b[0].c,
+  y ['x y'] para un nombre que no es identificador -; de cada lista, solo su
+  primer elemento, y como mucho ATope rutas. Ningun valor: es lo que puede
+  ensenarse de una respuesta que no se ensena (el login de delphi_api sin token
+  donde dice el operador, 1.30: configurarlo era adivinar la ruta). }
+function FormaDeJson(AValor: TJSONValue; ATope: Integer): TArray<string>;
+
 implementation
 
 uses
   System.SysUtils,
+  System.StrUtils, // IfThen
+  System.Generics.Collections, // que se expandan los inline de TJSONObject/TJSONArray (H2443)
   System.Classes; // TStringList: los pares a reescribir
 
 function TextoDeValor(const AValor: TJSONValue): string;
@@ -237,18 +250,24 @@ begin
   Result := nil;
 end;
 
-function ClaveQueNoVa(const AObj: TJSONObject; const ACampos: array of string): string;
+function ClaveQueNoVa(const AObj: TJSONObject; const ACampos: array of string;
+  out AOtras: TArray<string>): string;
 begin
+  Result := '';
+  AOtras := nil;
   for var Par in AObj do
   begin
     var Esta := False;
     for var Campo in ACampos do
       if Par.JsonString.Value = Campo then
         Esta := True;
-    if not Esta then
-      Exit(Par.JsonString.Value);
+    if Esta then
+      Continue;
+    if Result = '' then
+      Result := Par.JsonString.Value
+    else
+      AOtras := AOtras + [Par.JsonString.Value];
   end;
-  Result := '';
 end;
 
 function ListaDeTextos(const ATexto: string; out ALista: TArray<string>): Boolean;
@@ -274,6 +293,38 @@ begin
   Result := TJSONArray.Create;
   for var V in AValores do
     Result.Add(V);
+end;
+
+function FormaDeJson(AValor: TJSONValue; ATope: Integer): TArray<string>;
+var
+  Rutas: TArray<string>;
+
+  procedure Recorre(V: TJSONValue; const ARuta: string);
+  begin
+    if Length(Rutas) >= ATope then
+      Exit;
+    if V is TJSONObject then
+    begin
+      for var P in TJSONObject(V) do
+        if IsValidIdent(P.JsonString.Value) then
+          Recorre(P.JsonValue, ARuta + IfThen(ARuta <> '', '.') + P.JsonString.Value)
+        else
+          Recorre(P.JsonValue, ARuta + '[''' + P.JsonString.Value + ''']');
+    end
+    else if V is TJSONArray then
+    begin
+      if TJSONArray(V).Count > 0 then
+        Recorre(TJSONArray(V).Items[0], ARuta + '[0]');
+    end
+    else if ARuta <> '' then
+      Rutas := Rutas + [ARuta];
+  end;
+
+begin
+  Rutas := [];
+  if AValor <> nil then
+    Recorre(AValor, '');
+  Result := Rutas;
 end;
 
 end.

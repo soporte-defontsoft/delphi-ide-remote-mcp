@@ -103,7 +103,7 @@ try:
     # dibuja = sin fallo y con su imagen: not rechazado dejaba pasar un DSGN-061 INTERNAL (revisor de
     # baterias de la 1.27)
     check('H1 preparacion: la caja de paquetes hecha, el primer preview dibuja',
-          not mc.fallo(r) and mc.como_json(r).get('inlineImage') is True, r[:300])
+          not mc.fallo(r) and 'inlineScale' in mc.como_json(r), r[:300])
     # ---- H1: el renderizador muere a media vida, desde fuera
     antes = mc.atomos_rtl_nombres()
     resp = []
@@ -152,7 +152,7 @@ try:
     dej = [n for n in mc.atomos_rtl_dejados(antes) if tid and mc.es_atomo_de(n, rpid, tid)]
     check('H2 control: el mismo preview intacto da imagen y no deja atomos',
           # (sin fallo y con imagen, como la preparacion de H1; revisor de baterias de la 1.27)
-          bool(tid) and not mc.fallo(r) and mc.como_json(r).get('inlineImage') is True and not dej,
+          bool(tid) and not mc.fallo(r) and 'inlineScale' in mc.como_json(r) and not dej,
           (r[:200], rpid, tid, dej))
     time.sleep(0.5)
     check('H2 ...y nada nuevo en el log de hijos sin finalizar',

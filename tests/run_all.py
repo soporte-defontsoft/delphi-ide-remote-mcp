@@ -97,6 +97,11 @@ notas = []
 # global decia cuantos y no de quien: el 24-oct-2026 quedaron 3 de un proceso
 # VCL muerto (Delphi00000D54) y ninguna bateria sola los volvia a dejar
 atomos_de = []
+# ...y los de un proceso que la bateria deja VIVO: si muere durante otra, sus nombres
+# ya estaban en la foto de antes de esa otra y no caia en ninguna. Medido el
+# 26-nov-2026: 5 atomos de un VCL con paquetes (dos copias de Vcl.Controls) y "ninguna
+# bateria". La primera que los dejo vivos, por nombre
+vivos_de = {}
 for b in batteries:
     name = os.path.basename(b)[:-3]
     t0 = time.time()
@@ -116,6 +121,9 @@ for b in batteries:
     dejados_b = mc.atomos_rtl_dejados(atomos_b)
     if dejados_b:
         atomos_de.append('%s (%s)' % (name, ', '.join(dejados_b[:3])))
+    for n, vivo in mc.atomos_rtl():
+        if vivo and n not in atomos_b:
+            vivos_de.setdefault(n, name)
     out = (r.stdout or '') + (r.stderr or '')
     ok = sum(1 for line in out.splitlines() if line.lstrip().startswith('PASS'))  # misma regla que FAIL: test_styles indenta sus PASS y contaban 0
     # .lstrip(): test_messages indenta sus FAIL con dos espacios, asi que el
@@ -215,8 +223,14 @@ if atomos_dejados:
           '(un servidor matado en vez de parado, un renderizador muerto por plazo sin limpiar): '
           'la tabla de la sesion se llena y la maquina deja de arrancar procesos. Los primeros: %s'
           % (len(atomos_dejados), ', '.join(atomos_dejados[:6])))
-    # los de cada bateria (uno que muere tras su bateria cae en la siguiente)
+    # los de cada bateria, y los de un proceso que una dejo vivo y murio despues
+    tardios = {}
+    for n in atomos_dejados:
+        if n in vivos_de:
+            tardios.setdefault(vivos_de[n], []).append(n)
+    atomos_de += ['%s (lo dejo VIVO al acabar y murio despues: %s)' % (b, ', '.join(ns[:3]))
+                  for b, ns in tardios.items()]
     print('    los dejo: %s' % ('; '.join(atomos_de) if atomos_de else
-                             'ninguna bateria entre su principio y su final'))
+                             'ninguna bateria entre su principio y su final, ni vivo al acabar una'))
     failed.append(('atomos', '', 0))
 sys.exit(1 if failed else 0)

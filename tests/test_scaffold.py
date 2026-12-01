@@ -37,9 +37,7 @@ out = call('delphi_build', {"project": os.path.join(CDIR, 'HolaConsola.dproj'),
                             "target": "Build"}, 600)
 try:
     d = json.loads(out)
-    outp = d.get('output', '')
-    if outp.lower().startswith('srv'):
-        outp = outp[3].upper() + outp[4:]
+    outp = mc.real(d.get('output', ''))
     check('build: resultado declara el artefacto (output)',
           outp.lower().endswith('holaconsola.exe') and os.path.isfile(outp),
           d.get('output', '(sin output)'))
@@ -249,10 +247,8 @@ import zipfile
 out = call('delphi_package', {"dir": os.path.join(VDIR, 'Win64', 'Debug')})
 try:
     d = json.loads(out)
-    zp = d['zip']
     # since v0.12 server paths travel with virtual drive units (srvX: = X:)
-    if zp.lower().startswith('srv'):
-        zp = zp[3].upper() + zp[4:]
+    zp = mc.real(d['zip'])
     names = zipfile.ZipFile(zp).namelist()
     check('package: zip creado con el exe', 'HolaVcl.exe' in names, names)
     check('package: sin dcu dentro', not any(n.endswith('.dcu') for n in names), names)

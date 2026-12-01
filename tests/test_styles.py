@@ -459,7 +459,7 @@ check('search pattern compuesto (*.style;*.ini): barre los .style y los .ini, co
       not mc.fallo(out) and json.loads(out)['filesScanned'] > solo, out[:200])
 out = call('delphi_search', {"root": STY, "query": "x", "pattern": "*.style;..\\x.ini"})
 check('search pattern con un trozo que no es mascara: rechazado', mc.rechazado(out)
-      and mc.es(out, 'SR_WS_PATTERN_DEBE_SER_MASCARA'), out[:200])
+      and mc.es(out, 'SR_WS_PATTERN_DEBE_SER_MASCARA_FMT'), out[:200])
 
 # ---- delete ----
 out = call('delphi_styles', {"path": S, "command": "delete", "style": "cardstyle_alt"})

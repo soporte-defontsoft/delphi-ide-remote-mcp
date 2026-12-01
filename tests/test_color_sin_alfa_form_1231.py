@@ -63,7 +63,8 @@ try:
     r = lint(fmx)
     linea = linea_de(con_color('xFF7DFC6'), '    Fill.Color = xFF7DFC6')
     check('C1 lint: no CLEAN y DSGN-176 nombra Rect1.Fill.Color, su linea y lo que guarda el IDE',
-          not limpio(r) and mc.es(r, NOTA) and 'Rect1.Fill.Color = xFF7DFC6 (line %d)' % linea in r and
+          not limpio(r) and mc.es(r, NOTA)
+          and 'Rect1.Fill.Color' + mc.trozo_de_formato('SF_DESIGNER_COLOR_SIN_ALFA_FMT', 2, 'xFF7DFC6', linea) in r and
           'x0FF7DFC6' in r, r[:900])
 
     escribe(ORIGINAL)

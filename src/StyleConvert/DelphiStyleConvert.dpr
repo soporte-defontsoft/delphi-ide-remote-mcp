@@ -185,17 +185,28 @@ begin
       finally
         EndGlobalLoading;
       end;
+      // en partes, por EL compositor de los renderizadores (LecturaEnPartes: el
+      // formato del RTL de ESTE proceso); el servidor las lee con PartesDeLectura y
+      // las reconstruia a mano (DH6 de la 1.29). PRIMERO lo ignorado: un fallo al
+      // mirar los pisados, abajo, no se lo puede llevar (H9 de la 1.29.4)
+      for L in R.Ignorado do
+        Writeln(SC_IGNORED + LecturaEnPartes(L));
       try
-        if Raiz is TFmxObject then
-          Pisados(TFmxObject(Raiz));
+        try
+          if Raiz is TFmxObject then
+            Pisados(TFmxObject(Raiz));
+        except
+          // el estilo CARGO: si preguntar a FMX por un nombre lanzara, salia por
+          // SC_ERROR y el lint decia que no cargaba (un hecho falso, y el agente
+          // "arregla" un estilo sano) y perdia lo ignorado (H9 de la 1.29.4; medido
+          // con un mutante que lanza en Pisados: antes ERROR y sin el IGNORED, ahora
+          // el IGNORED y OK). Se dice por la salida de errores, sin SC_ERROR
+          on E: Exception do
+            Writeln(ErrOutput, 'SHADOWED check failed: ', E.ClassName, SC_CLASE_SEP, E.Message);
+        end;
       finally
         Raiz.Free;
       end;
-      // en partes, por EL compositor de los renderizadores (LecturaEnPartes: el
-      // formato del RTL de ESTE proceso); el servidor las lee con PartesDeLectura y
-      // las reconstruia a mano (DH6 de la 1.29)
-      for L in R.Ignorado do
-        Writeln(SC_IGNORED + LecturaEnPartes(L));
     finally
       R.Free;
     end;

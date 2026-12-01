@@ -937,10 +937,11 @@ const
     fuente - los de un componente instalado, en su carpeta de Program Files
     (medido ese dia: 14 .dcu de un componente) - y el .bpl y el .dcp en las
     carpetas globales del
-    IDE. La .hpp (salida C++) no se suple: C++ queda fuera del producto
-    (David, 18-oct) y BuildOutputUndeclared la sigue pidiendo. }
-  SALIDAS_QUE_SUPLE_EL_BUILD: array [0 .. 2] of string = (
-    'DCC_DcuOutput', 'DCC_BplOutput', 'DCC_DcpOutput');
+    IDE. La .hpp (salida C++) tambien, desde la 1.30 (David, 30-nov-2026): un
+    paquete NUEVO del IDE trae DCC_CBuilderOutput=All y ninguno compilaba aqui
+    sin tocar su .dproj (BUILD-030, informe de Fable en la VM, 27-nov). }
+  SALIDAS_QUE_SUPLE_EL_BUILD: array [0 .. 3] of string = (
+    'DCC_DcuOutput', 'DCC_BplOutput', 'DCC_DcpOutput', 'DCC_HppOutput');
 
 { Value of <ATag>...</ATag> in a small TRUSTED XML (our own .profile/.sdk
   files, written by paclient or by this server). Not a general parser on
@@ -1229,7 +1230,8 @@ function ResDeVersion(const ADprojPath, APlatform, AConfig: string): string;
   .obj y .bpi van a la del .dcp). Hasta la 1.21.2 se rechazaba la primera que
   faltaba (David, 25-sep-2026; 1 de 22 proyectos de nuestras raices); desde
   la 1.21.3 las de SALIDAS_QUE_SUPLE_EL_BUILD las pone el build
-  (BuildOutputDefault) y solo la .hpp se sigue pidiendo. }
+  (BuildOutputDefault), y desde la 1.30 la .hpp tambien. Un paquete lo es por
+  AppType o por su fuente (EsFuenteDePaquete, el juez del build). }
 function BuildOutputUndeclared(const ADprojPath, APlatform, AConfig: string): TArray<string>;
 
 { La carpeta que el build usa para una salida que el proyecto no declara
@@ -4453,6 +4455,17 @@ begin
       if (V.Trim <> '') and not SameText(V.Trim, 'None') then
         Cpp := True;
   end;
+  // ...y por su FUENTE, como lo compila dcc: el juez del build (EsFuenteDePaquete,
+  // Lsp.BuildRunner; F1-3 de la 1.29). Un .dproj sin AppType=Package con un .dpk de
+  // fuente no pedia su .bpl ni su .dcp, y dcc los dejaba en las carpetas globales
+  // del IDE, fuera de las raices (revisor del paisaje de la 1.30, 30-nov-2026)
+  if not Paquete then
+    try
+      var Fuente := DprDe(TPath.GetFullPath(ADprojPath));
+      Paquete := TFile.Exists(Fuente) and EsFuenteDePaquete(LeeTexto(Fuente, [ltJaula]));
+    except
+      // sin su fuente legible se queda lo que diga el .dproj
+    end;
   // TODAS las que faltan, en este orden: el llamante suple las que puede
   // (SALIDAS_QUE_SUPLE_EL_BUILD) y rechaza por la primera que no
   if not Declara('DCC_DcuOutput') then

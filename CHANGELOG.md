@@ -8,6 +8,327 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Added
+
+- `delphi_desktop`: every gesture takes `region=` too (tap, double-tap, drag, scroll, hover, type,
+  key). The capture that comes back is that piece of the desktop at full resolution, with its
+  `origin`, `region` and `frame` as in a cropped `screenshot`; the gesture itself still acts where
+  x,y say. In a week of an agent's work on a target desktop, about one gesture in four with an
+  image was followed by a second call, a cropped `screenshot`, only to read a detail that the
+  scaled image did not show. On `hover`, the agent's region replaces the crop around the pointer,
+  and a pointer outside it is reported in desktop pixels (`DESK-035`). `window=` is still a
+  `screenshot` option, and `overview` and `status` take no `region` (`DESK-004` says which does).
+  A gesture that presses outside its region says so too, with that point in desktop pixels
+  (`gestureNote`, `DESK-036`; a drag, where it is dropped as well): in the first hour of use an
+  agent pressed with the x,y of a crop and the `frame` of the whole image, and the crop it got
+  back showed another part of the screen.
+- `delphi_desktop key` takes the key's NAME on a Linux target too (`enter`, `escape`, `f4`, `a`,
+  `shift`), as it does on Windows: `code=k modifiers=ctrl` is Ctrl+K on both. The desktop node
+  resolves the name with the desktop's own keyboard map, so any key that map has can be named by
+  its XKB name (`Super_R`, `KP_Enter`), and a name it does not have presses nothing, not even the
+  modifiers held with it. The evdev code still works, in digits. A Linux code is a position on
+  the keyboard that an agent has to know by heart, and the X11 code it may know instead is evdev
+  plus 8: an agent pressed 36 for Enter and typed two J's without noticing.
+- `delphi_paserver command=jobs`: the jobs this server started for that project and profile, from
+  this workspace and since it last started, newest last - the ids `output` and `kill` take. The
+  list came only inside a refusal (1.29.3), and agents asked for it by name: in a week, about
+  twenty calls to `jobs`, `list` or `status` were refused with `PAS-001`, most of them far from
+  their `remote-run` or right after the agent's context was compacted. It takes `profile` and
+  `project` (`PAS-078`) and passes the same gate as `kill` and `output`.
+- `delphi_edit` and `delphi_textedit` batches (`edits`) move code without retyping it. An entry
+  takes `"from": {"path", "fromline", "toline"}` instead of writing `new`: those lines, read from
+  disk through the read gate (from the same file, as it was before the batch), are its new text;
+  with `new` too, they go where its line `{{from}}` is, so an insertion after an anchor retypes
+  only the anchor. `"replace": [["TOld.", "TNew."]]` changes literal text in them, each pair at
+  least once, and the answer says what was taken and how many replacements were made
+  (`EDIT-140`). A block moved inside one file and the deletion of its old place go in one
+  all-or-nothing batch. Two agents moved 1,150 and 932 lines of tested code from one unit to
+  another by typing them again as parameters, and checked with a `diff` outside the server that
+  nothing had changed.
+- `delphi_build files=<masks>` keeps in `warnings` and `hints` only those of the files that match
+  (`UMain.pas;*.Maestro*.pas`), at any verbosity, `quiet` too, and `filesNote` (`BUILD-081`)
+  counts what other files had; `errors` always come whole. The question after an edit is "does
+  what I just touched warn about anything", and a project had 81 warnings of other units.
+- `delphi_designer layout component=X`: only X and what it holds - its boxes, the findings that
+  name one of them, and `clean`/`note` of what is left - measured on the whole form (`DSGN-204`),
+  as `tree component=` does since 1.29.3. An agent needed the five pieces of one row of a form
+  with 245 components.
+- `delphi_adb` has the gestures of `delphi_desktop`: `double-tap`, `drag` (`tox`, `toy`, over
+  500 ms), `type` (`text`; with x,y it taps there first, in the same trip) and `screenshot
+  region=x,y,w,h`, with `origin` and its `frame`. Measured on a Galaxy Tab S6 Lite with an FMX
+  app: two taps in one device command arrive 87 ms apart and FMX raises `OnDblClick` (two calls
+  to the tool arrived seconds apart); a drag is a press, 16 moves in 300 ms and a release; quotes,
+  `&`, `;`, `$HOME`, backquotes and backslashes reach the field as typed. `type` takes plain
+  ASCII: Android's input failed on an accented letter and typed nothing, so one is refused by name
+  before anything is sent (`ADB-039`); a line break presses Enter and a tab, Tab.
+- `delphi_list`: `sizes=true` with `dirs=true` gives each subfolder its files, bytes and newest
+  date, counting everything inside, with `hiddenFiles`/`hiddenBytes` for what a file listing
+  hides (build output, trash); `hash=true` gives each file its `sha256`. An agent reorganising
+  almost 10 GB used `du` and `find`, and to tell duplicates from versions one byte apart, SHA-256
+  in PowerShell.
+- `delphi_desktop key` takes `pageup`, `pagedown` and `insert`, by the same name on Windows and
+  on Linux. On Windows there was no way to press them: an agent could not test a screen that
+  pages with Page Down.
+- `delphi_build` also supplies the `.hpp` folder (`DCC_HppOutput`) inside the project when a
+  project with C++ output leaves it undeclared, as it already did for `.dcu`, `.bpl` and `.dcp`
+  (`outputSupplied` names it). A package the IDE creates comes with `DCC_CBuilderOutput=All`, and
+  none built here without editing its `.dproj` (`BUILD-030`).
+- `delphi_desktop command=raise window=<part of a title>` brings the first window of `windows`
+  whose title contains it to the front, with the focus: on a Linux target through the window
+  manager (an EWMH `_NET_ACTIVE_WINDOW` request, the way a taskbar asks), on Windows as the
+  foreground window. The capture that comes back shows it. `window` is required (`DESK-037`), and
+  a title nothing matches is `NODE-058`. A native Wayland window covered the application an agent
+  was testing, and the only way it had to see that application was `overview`. Measured on a GNOME
+  desktop with Xwayland, between two FMX windows, and on Windows 11, in both directions; over a
+  native Wayland window it is not measured yet.
+- `delphi_api` works with an API that needs a login first: a call that returns a session token,
+  which then travels on every request. The operator declares it in the API's entry (`"login"`:
+  its `method`, `path` and `body`, which places of the body are `secret`, where the answer
+  brings the `token`, how to `send` it and how the API says it `expired`), and the server does
+  the login itself, keeps the token in memory and, when the API says it expired, logs in again
+  and sends the request once more (`sessionNote`, `API-020`). The agent asks for its requests
+  as with any other API and never sees the token, the login's secrets or its answer; a login
+  that gives no token is `API-019`, with its status and headers, and with the shape of its JSON
+  when it succeeded (`bodyShape`: every path, no value), which says where the token is. Measured
+  live against the API that asked for it: the login, a query that only works with its session,
+  and a business refusal of the login (a 400) shown with its reason. Without it, the API of the
+  ERP this server's operator works with could not be used: it was declined at the close of
+  1.29.1, when the credential of an API could only be fixed.
+
+### Changed
+
+- The notes that travel with every capture are shorter. In the same week, five fixed notes were
+  about a fifth of all the text this server sent that agent.
+  - `CAPT-001` no longer repeats how to press what you see: `CAPT-003`, which comes with every
+    image, says it, and now adds "never divide or add yourself".
+  - `CAPT-016` and `CAPT-017` say the same in a third of the text.
+  - The windows note (`DESK-006`, `DESK-007`) comes with `screenshot` and `overview`, not with
+    every gesture; `windows` itself still comes with every capture.
+  - `graphicalEnv` in the normal case, when the target's session was inherited from PAServer, is
+    `[RUN-014] inherited from PAServer` (in `remote-run` too); the cases that ask something of
+    the agent (`RUN-013`, `RUN-015`, `RUN-016`) are unchanged.
+  - The note of a crop (`DESK-009`) says what a crop does not show: a dialog that opened outside
+    it. How to press on it is said by `CAPT-003`, and its sum by hand without `frame` was wrong
+    for a crop wider than `maxwidth`, which travels scaled; the description of `region` no longer
+    gives that sum either.
+- A path with a control character (`GUARD-032`) says which one, how JSON writes it and where it
+  is, and how many there are: `the first is U+000D, which JSON writes \r, right after "..."`.
+  An agent sent twelve paths with `\r` and `\b` in them in 23 minutes, and "control character
+  13" did not tell it that the slip was its own JSON escape: in the JSON of a call a backslash
+  is written `\\`.
+- Every `delphi_build target=Deploy` answer says which profile it went through and where that came
+  from (`profile`, `profileSource`: `call`, `project` or `ide-default`), a failed one too; it was
+  only in a successful one. When PAServer did not answer (`E0003`) through a profile the call did
+  not name, `profileNote` (`BUILD-079`) says where it came from and lists the platform's profiles.
+  An agent deployed eight times without `profile=`, all eight failed against the IDE's default
+  profile for Linux64, and in four of them the next call went without `profile=` again.
+- `delphi_search` with a `query` that is a lone wildcard (`*`, `*.fmx`) adds `queryNote`
+  (`SEARCH-011`): it looks for those characters in the files; listing files by name is
+  `delphi_list pattern=`. An agent sent it six times, believing it listed files.
+- The description of `clicks` in `delphi_desktop` says that a double click is `command=double-tap`:
+  three times an agent sent `tap clicks=2`, and after the refusal it did not double-click.
+- `delphi_paserver output` marks what is new since your last read with ONE line inside `output`,
+  right before it: `[RUN-034] --- N new line(s) below, since your last read at hh:nn:ss ---` (at
+  the top when every line shown is new). The new lines came a second time, whole, in
+  `newSinceLastRead`: in a week of an agent's work, 57 % of the program output sent to it was
+  output it already had. `newSinceLastRead`, `newSinceLastReadTruncated` and their note are gone;
+  `lastReadAt`, `newLines` and the note for nothing new (`RUN-035`) stay.
+- A `remote-run` whose program is still running says what to do next in ONE note
+  (`stillRunningNote`, `RUN-019`), with the calls for `output` and `kill` written out with the real
+  `.dproj`. It was five notes (`RUN-017`, `RUN-019`, `RUN-002`, `RUN-004`, `RUN-030`, 1,041
+  characters) and `<the same .dproj>`, and agents that had lost `project` were refused with
+  `PAS-002`. `killNote` and `outputNote` are gone; `RUN-005` names the `.dproj` too. `kill` no
+  longer adds `RUN-003`: what it killed, or that nothing was alive, is in its `output`.
+- Shorter notes, saying the same: `CAPT-003` (`frameNote`), `DESK-020`, `DESK-034`, `FETCH-006`,
+  `RUN-028`, `RUN-029`, `RUN-030`, `BUILD-006`, `BUILD-078`, how a dump is read (`ADB-009` too),
+  `GIT-002`, `HELP-004`, `DSGN-020`, `DSGN-034`, `DSGN-165`, the header of `delphi_read` and the
+  backup line of an edit batch. `BUILD-011` is gone: `BUILD-006` says how to count the deployed
+  files. The note of hidden entries with a single reason is that reason, without the `LIST-012`
+  header that repeated the count.
+- A capture that travels in the answer no longer carries `inlineImage` and `inlineBytes` (the
+  image is attached), `screenshotBytes` goes only with a file the agent has (`out=`) or will
+  download, and `inlineScale` has three decimals: with fifteen, one ended up in the name of a tool
+  an agent called (`delphi_fetch_372093023255814`).
+- `delphi_search` with `context` sends each line once: when two hits of a file are close, the
+  lines between them go in the first hit's `after`, and the second's `before` starts after them.
+  Simulated on a week of an agent's searches: 1.3 % of all the text this server sent it, and not
+  one line lost.
+- `delphi_diagnostics` says so when every error of a file is `E2250` (`errorsNote`, `LSP-055`).
+  The compiler says that of a call whose argument does not compile - an anonymous method given to
+  `TThread.Queue` or `TTask.Run` -, and when the cause is a unit this one uses that does not compile
+  in its interface, the root is not in this file's answer. An agent got 1,145 of them while editing
+  several units at once, none with its root. `delphi_build` of the project, or `delphi_diagnostics`
+  of the units it uses, shows it.
+- `delphi_move` to a destination that does not exist is a rename and takes no copy to the trash
+  (to undo it, move it back), as the operating system and `delphi_changeset` do; a move into a
+  folder that exists still copies the source first. Moving 10 GB meant copying 10 GB first, and
+  the agent left the server to do it.
+- `delphi_build` with more than 50 hints says it: `hintsNote` (`BUILD-080`) gives how many of
+  how many, and that `out=` writes the whole log or `files=` keeps those of some files.
+  `hintsTotal` alone did not say it, and an agent rebuilt to find out whether the nine missing
+  were its own.
+- `BUILD-050` (a path the build reads outside what it may read) names the folder of THIS
+  machine's IDE library that ends the same, when there is one: a project made on another machine
+  named the components folder of an older version, and here the same `...\Source` hung from the
+  folder of the newer one.
+- `RUN-020` (the desktop of a host this workspace may not see) adds that the workspace may still
+  reach that host through PAServer: `target=Deploy` and `remote-run` work there.
+- When adb fails without a word (`exit=255` after wireless debugging switched itself off), the
+  refusal is `ADB-037`, and the server asks adb `get-state` for that device right after and says
+  what it answered (`ADB-038`): a failed capture and a lost connection read the same before.
+- A batch entry refused because its anchor appears twice (`EDIT-015`, `EDIT-077`) says when it
+  appears once in the file as it was before the batch: the other copy was written by an earlier
+  entry, and `occurrence: 1` chooses the one you read.
+- `WS-005` and `WS-006` name the parameter that brought the mask (`pattern`, `exclude`, `files`).
+- `delphi_desktop command=windows`, the old name of `overview` that was still accepted without
+  being announced, is refused like any unknown command (`DESK-011`, which now says that the list
+  of windows comes in `windows` with every capture). An agent that asked for that list opened the
+  activities view of a Linux desktop.
+- The description of `out` of a capture (`delphi_designer preview`, `delphi_desktop`, `delphi_adb`)
+  says that the image also comes in the answer unless `inline=false`. An agent read "Empty = it
+  travels as inline says" as "with out=, nothing travels in the answer".
+- In fragment mode (`delphi_edit`, `delphi_textedit`, a batch entry, a `delphi_changeset` stage),
+  `new` may carry line breaks: the line is split there. To add a line after a line of thousands
+  of characters, `fragment` is its end and `new` that end, a line break and the new line;
+  `fragment` itself is still one line (`EDIT-004`). An agent edited a Markdown file whose table
+  rows were that long with its own editor, outside this server.
+- A rename by `delphi_move` says that nothing was copied to the trash and how to undo it
+  (`MOVE-028`).
+- The refusal of a parameter that does not go with a mode (`LIST-015`, `PAS-051`, `DSGN-047`...,
+  every tool with several modes) and of a field an entry does not have (`EDIT-012` of `edits`,
+  `items` of `delphi_designer`, `columns` of `delphi_db`) names all of them at once, as
+  `SYS-015` does: each one left out cost another refusal. When no mode takes them all, it says
+  which mode each one goes with (it said it of the first only).
+
+### Fixed
+
+- The windows note said the rectangles were "in pixels of THIS capture", which read as the image
+  in the answer. They are desktop pixels, the ones a gesture takes without `frame`, neither those
+  of the scaled image nor those of a crop. It says so now.
+- A good capture could be refused as `crc error`: a crop failed (`CAPT-008`) and a whole capture
+  came as a download link instead of in the answer (`CAPT-009`). The PNG reader of the VCL reads
+  the image data in pieces of 65,535 bytes and stops as soon as it has every row; when a data chunk
+  is longer than that and its last few bytes fall in a piece of their own, it takes the next four
+  bytes of data for the chunk's checksum. A PNG of `gnome-screenshot` has a single data chunk, so
+  about one image in ten thousand hit it, and with a screen that did not move the same capture
+  failed five times in a row. The server now splits such a chunk into pieces of 65,535 bytes or
+  less before reading - the same compressed data, after checking its checksum, so a damaged PNG
+  is still refused - and the desktop node writes its own captures that way.
+- `CAPT-008` was answered as `INVALID_PARAM`, as if the agent had sent a wrong parameter; it is
+  `INTERNAL` now.
+- On a Linux target, `delphi_desktop key` read `code` as a Pascal number, which takes a sign, `$`
+  and `x`: `$1B` (Escape among Windows virtual keys) pressed evdev 27, which is `]`, and `+5`
+  pressed key 5. Only digits are a code now; anything else is a key name or is refused
+  (`DESK-014`). The same was fixed for Windows targets in 1.29.
+- The description of `maxwidth` in `delphi_desktop` and `delphi_adb` said "divide what you measure
+  on it by the answer's inlineScale", while the note that comes with every image says "never
+  divide or add yourself". An agent read the description and went on to send gestures with
+  coordinates worked out by hand. Both now say to pass the image's `frame`; the division stays
+  only in `delphi_designer preview`, which has no gestures.
+- The schemas of `delphi_search`, `delphi_list` and `vault_search` listed `root`, `query` and
+  `pattern` as required, while the server also takes them by an alias (`path` for `root`). A client
+  that checks calls against the schema refused calls the server would have accepted: 101 in one
+  agent's week, 42 of them with `path`. A required parameter that has an alias is no longer listed
+  as required; the server still asks for it, and its description says so.
+- `delphi_styles lint`: if looking for the styles that FMX shadows had failed, a style that loads
+  would have been reported as not loading, and what FMX ignores in it would have been lost. Now
+  what FMX ignores comes first, and a failure of that look is not taken for a failure to load
+  (measured with a converter forced to fail there: before, an error and no ignored line; now, the
+  ignored line and the load).
+- The desktop node on Linux sent a `scroll` to the wheel device without waiting for the desktop
+  to resume that device, when it was not the pointer: its events would have been dropped and the
+  answer would have said it scrolled. It now waits for it, up to two seconds, and otherwise says
+  so. Found reviewing the node; not seen in the field.
+- `delphi_workspace` listed a library folder that is also a root under `readableExtra`, whose note
+  says writing tools never enter it. An agent took a root it had been given for read-only and
+  stopped. What is a root, or inside one, no longer appears there: it is in `roots`.
+- The `(+N registered subfolders)` counter of `readableExtra` was wrong when the library
+  registered a folder after some of its subfolders: it set another folder's counter to zero and
+  dropped the subfolders it took in. Taking that root out of the list moved the zero onto a real
+  counter, and a component folder went from `+3` to `+1` with the same library. The counter now
+  adds what each folder takes in, whatever the order.
+- The startup log named the workspaces and not what it loaded for each, so a root added to
+  `settings.ini` after the server started looked the same as a root the server had dropped. Each
+  open workspace now has its own line with its roots and its read-only roots; a closed one keeps
+  only its warning.
+- A PAServer profile with a dot in its name (`windows-13.2`, as the IDE lets you name one) was
+  listed by `delphi_paserver command=profiles` and refused by every tool that takes a profile
+  (`PAS-015`). paclient writes and finds `<name>.profile` with the dot, so the name rule now takes
+  a dot inside the name - not first or last: Windows drops a trailing dot from a folder name, and
+  the profile's SDK folder would be another profile's. `delphi_config set-profile` pins such a
+  profile the way the build takes it.
+- `settingsChangedNote` (`SYS-001`) of `delphi_workspace` said to restart the service with
+  `sc.exe` also when the server runs in the tray or from a console; it now says how this process
+  restarts. `delphi_help command=conventions` says that `settings.ini` is read once at start-up,
+  and how to tell an edit that is not loaded yet from one that does not grant what was asked.
+- `delphi_designer check-binding` and `lint`, and the warnings after a form edit, could judge with
+  the class table from before the last change in the library source (it answers while the new one
+  is built, at most once every ten minutes) and said nothing: a `RegisterFmxClasses` just added came
+  out as "no unit of the installation registers that class". They now say so (`DSGN-205`, and
+  `tableNote` in check-binding).
+- `delphi_edit adduses` rewrote a compact uses clause one unit per line when its only comment was
+  the one after the `;`: 22 lines of diff to add one unit. The new unit now goes after the last
+  one, which keeps its comment. `removeuses` rewrote such a clause too once a comment was inside
+  it; it now removes a unit in place from a clause with `//` comments: the `//` at the end of a
+  line goes with the unit when it is the last one there, and a line left without units goes.
+- `EDIT-127` said that the app dies creating the form for properties the IDE's form reader does
+  not load because the package installed in the IDE is older than its source: a program compiled
+  from that source opened the form. The reader loads the installed packages; when the class table,
+  read from the library source, publishes a property the reader says the class does not have, the
+  answer says so (`DSGN-206`: in lint, after an edit, and in preview as `ignoredPackageNote`), and
+  `EDIT-127` says the app dies when it is built with the classes the IDE has installed.
+- `delphi_config remove-searchpath` did not find a folder written another way than in the project
+  (`N:\\X` against `N:\X`, or with a trailing backslash) and answered `CFG-022`, and
+  `add-searchpath` added it a second time. Both now take an absolute folder without macros as the
+  same entry when Windows normalizes the two to the same path; a relative one, or one with
+  `$(...)`, is still compared as written.
+- `PROJ-004` of `delphi_projects` sent to the `vault_*` tools also in a workspace that has none;
+  it now says so only where they are.
+- `delphi_desktop key` on Linux refused an XKB name that is not the main one of its key:
+  `Page_Down` gave `NODE-011` ("no key named") because the keyboard map calls that key `Next`. The
+  name is now asked of libxkbcommon, and any name of the key is pressed.
+- An `old` of one line copied with its final line break was refused (`EDIT-013`: "send it as it
+  is"); it is that line now, also with `toline` and in a `delphi_changeset` stage. With an empty
+  `new` it is still refused, with how to delete the line.
+- The desktop node wrote the scale in its messages with the decimal comma of a Spanish desktop
+  (`scale 1,25`); it now writes a point, like the server.
+- `filesNote` of `delphi_build` and `EDIT-140` said "1 hints", "(1 lines)" and "1 times".
+- `logfileNote` of `delphi_build` said "this build's whole msbuild log" also when msbuild left no
+  log and the `out` file held its console; that case now says so (`BUILD-082`).
+- `delphi_diagnostics` of a unit in a subfolder of its project gave errors the build does not
+  give when a unit it uses, named in the `.dpr` with its path (`UProv in 'Sub2\UProv.pas'`), had
+  an old copy next to the project or next to the unit (`E2003` for what only the new one has). Such
+  a unit is linted with settings of its own, because with the project's the engine publishes only
+  its errors, and those settings do not carry the `.dpr`'s map of units. Its errors now come from
+  an engine with the project's real settings, which applies the map; its warnings and hints, as
+  before. The two lints run at once.
+- `delphi_config set-profile` refused a profile for Win32 and Win64 (`CFG-012`: "compiled and run
+  on this machine") while `BUILD-058` sent a Win64 `target=Deploy` without one there, and `view`
+  said `needsProfileForDeploy=false`. The IDE's own deploy target asks every platform but Android
+  for a profile (a Windows Store package aside), and a Win64 project deploys to another Windows
+  through one. `set-profile` now pins a Windows profile on a Windows platform (one of another
+  system is still refused), and `view` shows the profile of the Windows platforms too.
+- A package whose `.dproj` does not say `AppType=Package` - the source is what makes it one - had
+  its `.bpl` and `.dcp` folders left to the IDE's defaults, which are outside the roots. The build
+  now supplies them inside the project, as for any package.
+- `delphi_db`: a key nobody reads in an entry of `filters`, `values` or `aggregates` is refused
+  with all of them named, before anything runs. It was ignored, and a misspelt key in a filter of
+  an `update` or `delete` would have touched more rows than asked.
+- Dates and times in answers and in the server's log were written with the separators of the
+  machine's regional settings; they now use fixed ones (`2026-11-30 23:48:00`).
+- `delphi_desktop type` on a Windows target sent a tab as a character that moves no focus; it is
+  the Tab key now, as on Linux, and any other control character is refused before anything is
+  typed (on Windows a backspace would have deleted).
+- `delphi_changeset move` refused a rename that only changes the case of a name (the destination
+  "exists": it is the same entry), and its `preview` and commit said so too; `delphi_move` did it.
+  It renames now.
+- The descriptions of `frame` and `maxwidth` in `delphi_adb` said "tap" when they go with every
+  gesture; `delphi_adb` and `delphi_desktop` now share them.
+- Seventeen more messages said "1 edits", "1 files" or "1 days" (`EDIT-018`, `CHSET-029`,
+  `RENAME-019`, `READ-001`...); they say it in the singular now.
+- `delphi_desktop key` took `esc`, `return`, `win` and `back` on a Windows target and refused them
+  on Linux; they work on both.
+
 ## [1.29.3] - 2026-11-22
 
 A patch from the field: what an agent hit doing real work over a week, and what a review of the

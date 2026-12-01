@@ -251,8 +251,9 @@ begin
 
   if Cuantas > 1 then
     Exit(MsgFmt(SK_TEXT_RANGO_VERIFICACION_FMT,
-      [Format(IfThen(A.DeleteLine, MsgText(SN_RANGE_DELETED_FMT), MsgText(SN_RANGE_REPLACED_FMT)),
-         [Cuantas, Target + 1, Target + Cuantas, TPath.GetFileName(A.Path)]),
+      // EL compositor de la gemela (Lsp.Patch.NotaDeRango): aqui era el unico Format
+      // crudo sobre el catalogo (revisor del paisaje de la 1.30)
+      [NotaDeRango(A.DeleteLine, Cuantas, Target, TPath.GetFileName(A.Path)),
        Etiqueta, Copia,
        EcoDeLoEscrito(A.Path, Target, Target + Length(NewLines) + 1)]));
   if A.DeleteLine then

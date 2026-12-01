@@ -219,6 +219,17 @@ try:
         for nombre, filtros, esperado in casos:
             got, rr = ids(filtros)
             check('L4 %s %s' % (motor, nombre), got == esperado, (got, rr[:300]))
+        # una clave que nadie lee en un filtro se IGNORABA (en un update o un delete, tocaba mas filas de las
+        # que se pedian): ahora se niega, con todas las que sobran (revisor del paisaje de la 1.30)
+        rr = db({'command': 'rows', 'db': D, 'table': TABLA, 'fields': ['id'],
+                 'filters': [{'field': 'id', 'op': 'equals', 'value': 3, 'negate': True, 'or': 1}]})
+        t = rr.replace('\\"', '"')
+        check('L4b %s un filtro con claves que nadie lee: se niega nombrandolas todas' % motor,
+              mc.rechazado(rr) and '"negate"' in t and '"or"' in t and '"rows"' not in t, rr[:300])
+        rr = db({'command': 'summary', 'db': D, 'table': TABLA,
+                 'values': [{'field': 'importe', 'op': 'sum', 'as': 'total'}]})
+        check('L4b %s un agregado con una clave que nadie lee: se niega' % motor,
+              mc.rechazado(rr) and '"as"' in rr.replace('\\"', '"'), rr[:300])
         got, rr = ids([{'field': 'nombre', 'op': 'contains', 'value': 'ana'}])
         # la collation decide: Modern_Spanish_CI_AI no distingue acentos (Anade entra), PG si (medido el 6-nov)
         check('L4 %s contains "ana" sin mayusculas, con los acentos de su collation' % motor,

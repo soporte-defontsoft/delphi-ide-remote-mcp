@@ -494,9 +494,32 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   files as examples, with their real shape and invented values -
   `connections\databases\db-connections.example.json` and
   `connections\apis\api-connections.example.json`: copy one to the same folder without
-  `.example` and fill it in. **Declined** ([ROADMAP](ROADMAP.md), maintenance): an API that
-  needs a login call first, and then the session token it returns on every request; `auth`
-  holds fixed credentials only.
+  `.example` and fill it in.
+  **An API that needs a login first (1.30)** - a call that returns a session token, which then
+  travels on every request - takes `"login"`, and the server does that call itself, keeps the
+  token in memory and renews it; the agent asks for its requests as with any other API and
+  never sees the token:
+  - `method` (POST if absent) and `path`, relative to `baseUrl` like an agent's path;
+  - `body`, the JSON the login sends (`Content-Type: application/json`). It goes with what the
+    API's `auth` and `headers` put on every request, so a login that also wants Basic or a key
+    in a header gets them from there;
+  - `secret`: the places of `body` that are secrets (a password, as `credentials.password` or
+    `a.b[0].c`): their values are hidden like the credential in everything the agent sees;
+  - `token`: where the answer brings it - `{"body": "a.b[0].c"}` (a place of its JSON, read as
+    the RTL reads a JSON path) or `{"header": "X-Session"}`;
+  - `send`: how it travels - `{"header": "X-Session", "prefix": ""}`; without it,
+    `Authorization: Bearer <token>` (in place of an `Authorization` the `auth` puts);
+  - `expired`: how the API says it expired - `{"status": [401, 403], "header": "X-Auth-Error",
+    "value": "TOKEN_INVALID"}` (`header` and `value` together, optional); without it, a 401.
+    On that answer the server logs in again and sends the request ONCE more (`sessionNote`,
+    `API-020`): declare `header`/`value` when the status alone could also mean something
+    else, so a request is never repeated for another reason.
+  A login that gives no token answers `API-019` with its status and headers, and the agent's
+  request is not sent: its body when it is an error, and when it is a success, only the shape of
+  its JSON (`bodyShape`, every path without its value: `ActionResults.Results[0].SessionToken`),
+  which says where the token is without showing it. The token lives in the server's memory,
+  one per API and form of its login: a server restart, or a change of its `login`, logs in
+  again. The agent cannot set the session header itself (`API-010`).
   A driver that loads a client library loads it from `drivers\<DriverID>\` next to the
   server's exe, never from the `PATH`. The zip does not carry them: the operator puts them
   there.

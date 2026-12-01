@@ -60,16 +60,21 @@ uses
   Vcl.Graphics,
   Vcl.Imaging.pngimage,
   Vcl.Imaging.jpeg, // CabeEnLineaBytes: la misma imagen en JPEG
+  Lsp.Png,          // IdatPartidos: lo que el lector de la VCL lee bien
   Lsp.Texts;
 
 { Un PNG desde sus bytes (quien llama lo libera; lanza si no lo es): EL lector de
   las tres que transforman una captura - eran tres TBytesStream + TPngImage +
-  LoadFromStream a mano (B9 de la 1.29). }
+  LoadFromStream a mano (B9 de la 1.29). Los bytes van con sus IDAT repartidos
+  (Lsp.Png.IdatPartidos): con un IDAT de mas de 65.535 bytes la VCL rechazaba
+  como "crc error" capturas buenas (CAPT-008/009; un PNG de gnome-screenshot
+  del Fedora, 24-nov-2026). Los recortes, el escalado y lo que va en linea,
+  los tres, leen por aqui. }
 function PngDeBytes(const ABytes: TArray<Byte>): TPngImage;
 var
   Ent: TBytesStream;
 begin
-  Ent := TBytesStream.Create(ABytes);
+  Ent := TBytesStream.Create(IdatPartidos(ABytes));
   try
     Result := TPngImage.Create;
     try
@@ -156,7 +161,7 @@ begin
     on E: Exception do
     begin
       ASalida := nil;
-      Result := MsgFmt(SN_CAPT_NO_PUDE_RECORTAR_FMT, [E.Message]);
+      Result := MsgFmt(SR_CAPT_NO_PUDE_RECORTAR_FMT, [E.Message]);
     end;
   end;
 end;

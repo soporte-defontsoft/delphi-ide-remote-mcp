@@ -244,8 +244,12 @@ try:
           mc.catalogo()['SR_PATCH_BLOCK_SHORT'] in r and QUITAR in r
           and open(pt, 'rb').read() == b'uno\r\ndos\r\ntres\r\n', r[:500])
     r = plano(srv.call('delphi_textedit', {'path': pt, 'edits': [{'old': 'dos\r\n', 'new': 'DOS'}]}))
-    check('V21 control: con un new de verdad, EDIT-013 sin la pista de quitar',
-          mc.catalogo()['SR_PATCH_BLOCK_SHORT'] in r and QUITAR not in r, r[:500])
+    # desde la 1.30 una linea copiada con su salto ES esa linea cuando hay algo que hacer con ella (un new de
+    # verdad, o delete): se escribe, sin EDIT-013 (Lsp.Patch.AnclaDeUnaLineaConSalto; la sesion de Opus en la VM)
+    check('V21 control: con un new de verdad, la linea con su salto es esa linea: se escribe, sin EDIT-013 (1.30)',
+          mc.catalogo()['SR_PATCH_BLOCK_SHORT'] not in r and open(pt, 'rb').read() == b'uno\r\nDOS\r\ntres\r\n',
+          (r[:500], open(pt, 'rb').read()))
+    open(pt, 'wb').write(b'uno\r\ndos\r\ntres\r\n')
     # revisor del paisaje de la 1.29.3: la pista se SIGUE y quita la linea. Seguirla al pie de la letra devolvia
     # la misma negativa, en edits y en la llamada suelta (que ademas cambiaba delete por un new vacio): medido
     r = plano(srv.call('delphi_textedit', {'path': pt, 'edits': [{'old': 'dos\r\n', 'delete': True}]}))

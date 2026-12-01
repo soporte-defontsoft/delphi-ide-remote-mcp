@@ -338,7 +338,7 @@ begin
     else
       Sb.AppendLine('# ' + Kind + ' report');
     Sb.AppendLine;
-    Sb.AppendLine('- **Date**: ' + FormatDateTime('yyyy-mm-dd hh:nn:ss', Stamp));
+    Sb.AppendLine('- **Date**: ' + FechaParaAgente(Stamp));
     Sb.AppendLine('- **Server version**: ' + SERVER_VERSION);
     Sb.AppendLine('- **Kind**: ' + Kind);
     if Agent <> '' then

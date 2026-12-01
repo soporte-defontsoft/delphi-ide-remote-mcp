@@ -640,8 +640,8 @@ try:
     # 1.18.2); con out=, la imagen va a ese fichero y no a la respuesta
     fichero = preview(path=PRUEBA, inline='false', out=png('p3b.png'))
     check('P3b ...sin inline la imagen viaja en la respuesta; con false, booleano o texto, va a un fichero',
-          'inlineImage' in J(sin) and mc.es(falso, 'SR_CAPTURE_SIN_SALIDA') and
-          mc.es(texto, 'SR_CAPTURE_SIN_SALIDA') and 'inlineImage' not in J(fichero) and
+          'inlineScale' in J(sin) and mc.es(falso, 'SR_CAPTURE_SIN_SALIDA') and
+          mc.es(texto, 'SR_CAPTURE_SIN_SALIDA') and 'inlineScale' not in J(fichero) and
           os.path.exists(png('p3b.png')), (sorted(J(sin))[:8], falso[:160], texto[:160], fichero[:160]))
     # ...y el texto que no es true ni false se niega, no se adivina
     cero, no = preview(path=PRUEBA, inline='0'), preview(path=PRUEBA, inline='no')
@@ -871,7 +871,7 @@ end
     j = J(r)
     sueltos = sorted(set(glob.glob(capturas, recursive=True)) - antes)
     check('P9 inline (por defecto): la imagen viaja en la respuesta y su temporal se consume',
-          j.get('inlineImage') is True and j.get('consumed') is True and 'screenshot' not in j and
+          'inlineScale' in j and j.get('consumed') is True and 'screenshot' not in j and
           mc.es(j.get('inlineNote', ''), 'SN_DESIGNER_INLINE_NOTE_FMT') and
           mc.es(j.get('frameNote', ''), 'SN_DESIGNER_FRAME_NOTE'), r[:600])
     # 1.20.1: la cola de la nota dice que pasa con EL fichero (con out= decia
@@ -888,7 +888,7 @@ end
     r = preview(path=PRUEBA, out=png('p9out.png'))
     j = J(r)
     check('P9 con out= e inline: la imagen viaja, el fichero se queda y la nota lo dice (CAPT-017, nada de consumido)',
-          j.get('inlineImage') is True and os.path.exists(png('p9out.png')) and
+          'inlineScale' in j and os.path.exists(png('p9out.png')) and
           mc.es(j.get('inlineNote', ''), 'SN_DESIGNER_INLINE_NOTE_FMT') and
           mc.es(j.get('inlineNote', ''), 'SN_CAPTURE_OUT_SE_QUEDA') and
           not mc.es(j.get('inlineNote', ''), 'SN_CAPTURE_TEMPORAL_CONSUMIDO'), r[:600])

@@ -21,6 +21,9 @@ type
     // [local change 2026-09-27] publica: el deserializador la usa para
     // HACER CUMPLIR lo que el esquema publica (un solo lector del atributo)
     class function IsRequiredProperty(Prop: TRttiProperty): Boolean;
+    // [local change 2026-11-26] el UNICO lector de [ConAlias]: un [Required] que
+    // puede llegar por un alias no sale en "required" (C2 de la 1.29.4)
+    class function LlegaPorAlias(Prop: TRttiProperty): Boolean;
     // [local change 2026-10-09] el UNICO lector de [JsonComoTexto]: el
     // esquema publica "array de objetos" y el deserializador acepta el JSON
     // en ese texto - la misma pregunta para lo que se promete y lo que se hace
@@ -146,7 +149,9 @@ begin
         if Assigned(EnumArray) then
           PropSchema.AddPair('enum', EnumArray);
 
-        if IsRequiredProperty(RttiProp) then
+        // [local change 2026-11-26] ...salvo el que puede llegar por un alias: el
+        // binder lo exige igual, ya con el alias aplicado
+        if IsRequiredProperty(RttiProp) and not LlegaPorAlias(RttiProp) then
           RequiredArray.Add(JsonName);
       end;
     end;
@@ -215,6 +220,16 @@ begin
   // calls - clients that validate the schema could not call anything.
   for Attr in Prop.GetAttributes do
     if Attr is RequiredAttribute then
+      Exit(True);
+  Result := False;
+end;
+
+class function TMCPSchemaGenerator.LlegaPorAlias(Prop: TRttiProperty): Boolean;
+var
+  Attr: TCustomAttribute;
+begin
+  for Attr in Prop.GetAttributes do
+    if Attr is ConAliasAttribute then
       Exit(True);
   Result := False;
 end;

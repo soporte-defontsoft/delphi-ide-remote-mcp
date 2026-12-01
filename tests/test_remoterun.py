@@ -211,7 +211,7 @@ check('graphicalEnv: la linea ___ENV= no se cuela en el output', '___ENV' not in
 # timestamp-only jobId; now it carries a GUID fragment
 import re as _re
 check('jobId lleva fragmento GUID (timestamp-only colisionaba)',
-      bool(_re.match(r'^\d{8}-\d{9}-[0-9a-f]{8}$', j.get('jobId') or '')),
+      bool(_re.fullmatch(mc.SELLO_UNICO_PATRON, j.get('jobId') or '')),
       j.get('jobId'))
 # 3b) CADA argumento llega al programa TAL CUAL, como argv. Hasta 1.0.15 iban
 # por un /bin/sh y el filtro de metacaracteres lo ponia quien llama (medido
@@ -338,8 +338,12 @@ check('no termina: lo dice sin hablar de errores', mc.es(j.get('stillRunningNote
 job6 = j.get('jobId') or ''
 OUT6 = os.path.join(DEPLOY, job6 + '.out')
 check('no termina: su salida SE QUEDA en el target para leerla despues', os.path.isfile(OUT6), os.listdir(DEPLOY))
-check('no termina: la respuesta dice como leerla (outputNote)',
-      mc.es(j.get('outputNote'), 'SN_REMOTERUN_OUTPUT_FMT') and 'command=output' in (j.get('outputNote') or '') and job6 in (j.get('outputNote') or ''), r[:500])
+# 1.29.4 (fila 13 de la revision de mensajes): UNA nota con la plantilla de output y kill y el .dproj de verdad;
+# killNote, outputNote y la nota de RUN-017 ya no van
+_nota = j.get('stillRunningNote') or ''
+check('no termina: UNA nota dice como leerla y pararla, con su job y su .dproj (ROJO contra la 1.29.3)',
+      'command=output' in _nota and 'command=kill' in _nota and job6 in _nota and PROJNAME + '.dproj' in _nota
+      and 'outputNote' not in j and 'killNote' not in j and 'note' not in j, r[:700])
 r = call('delphi_paserver', {'command': 'output', 'name': PROFILE, 'project': DPROJ, 'job': job6}, t=120)
 jo = json.loads(r) if r.startswith('{') else {}
 check('output con el programa vivo: lo que lleva, stillRunning=true, y la salida sigue alli',
@@ -364,7 +368,7 @@ check('kill: repetido, ya no hay trabajo (killed=false, sin error)', j.get('kill
 check('kill: la respuesta no da el id del ayudante que mata, solo job (el matado) (ROJO sin el arreglo)',
       'jobId' not in j and 'killNote' not in j and 'outputNote' not in j and j.get('job') == job6, r[:400])
 r = call('delphi_paserver', {'command': 'output', 'name': PROFILE, 'project': DPROJ,
-                             'job': '20991231-235959999-deadbeef'}, t=120)
+                             'job': mc.TRABAJO_AJENO}, t=120)
 _lista = _re.search(mc.patron_de_formato('SF_REMOTERUN_TRABAJOS_FMT'), mc.como_json(r).get('error', ''))
 check('kill: tras dos kill, la lista de los que valen acaba en el matado, sin los ayudantes (ROJO sin el arreglo)',
       _lista is not None and _lista.group(1).split(', ')[-1] == job6, r[:600])
@@ -552,7 +556,7 @@ finally:
 # destino); y el deploy por la MISMA lista que remote-run (un homonimo pisaba la carpeta del permitido) ----
 for cmd in ('kill', 'output'):
     r = call('delphi_paserver', {'command': cmd, 'name': PROFILE, 'project': DPROJ,
-                                 'job': '20991231-235959999-deadbeef'}, t=120)
+                                 'job': mc.TRABAJO_AJENO}, t=120)
     check('ID1 %s con un jobId que este servidor no emitio: RUN-021 (ROJO contra r1222m: valia el alfabeto)' % cmd,
           mc.es(r, 'SR_REMOTERUN_JOB_AJENO_FMT'), r[:300])
 # ---- D32 de la 1.29.3: RUN-021 y RUN-001 acaban con los trabajos que SI valen para ese perfil y proyecto, los
@@ -574,13 +578,13 @@ def d32_ids(err):
 
 for cmd in ('kill', 'output'):
     r = call('delphi_paserver', {'command': cmd, 'name': PROFILE, 'project': DPROJ,
-                                 'job': '20991231-235959999-deadbeef'}, t=120)
+                                 'job': mc.TRABAJO_AJENO}, t=120)
     err = mc.como_json(r).get('error', '')
     ids = d32_ids(err)
     check('D32 %s con un id que no dio: RUN-021 y los que SI valen, como mucho cinco y el ultimo el mas nuevo' % cmd,
           mc.es(err, 'SR_REMOTERUN_JOB_AJENO_FMT') and ids[-1:] == [D32_ULTIMO] and len(ids) <= 5
-          and ids == sorted(ids) and all(_re.match(r'^\d{8}-\d{9}-[0-9a-f]{8}$', i) for i in ids)
-          and '20991231-235959999-deadbeef' not in ids, err[:600])
+          and ids == sorted(ids) and all(_re.fullmatch(mc.SELLO_UNICO_PATRON, i) for i in ids)
+          and mc.TRABAJO_AJENO not in ids, err[:600])
 r = call('delphi_paserver', {'command': 'output', 'name': PROFILE, 'project': DPROJ, 'job': '..\\x'})
 err = mc.como_json(r).get('error', '')
 check('D32 output con un id mal formado: RUN-001 y la misma lista', mc.es(err, 'SR_REMOTERUN_BADJOB')

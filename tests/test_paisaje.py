@@ -50,6 +50,15 @@ REGLAS = [
     # ...y el texto del catalogo puesto a mano tras un "si esta vacio" (cuatro sitios, dos de ellos nuevos en el cierre
     # de la 1.26 con DijoOtraVersion: revisor del paisaje del cierre)
     ('una lista vacia dicha a mano', r"'\(none\)'|MsgText\(\s*SF_NINGUNO\s*\)", [], 'ONinguno (Lsp.Texts)'),
+    # revisores del paisaje de la 1.30: once fechas para el agente con el separador de hora (y de fecha) de la
+    # region, y un DateTimeToStr con su orden; el nodo escribia "scale 1,25" en un Fedora en espanol
+    ('una fecha con los separadores de la region',
+     r"\bFormatDateTime\(\s*'[^']*[:/]|\b(?:DateTimeToStr|DateToStr|TimeToStr)\(",
+     [('Mcp.Tools.Db.pas', 'ValorDeCampo'),  # los cita entre comillas: "hh":"nn"
+      ('MCPServer.Logger.pas', 'TLogger.DoWriteLog')],  # vendor: el suyo, con TFormatSettings.Invariant
+     'FechaParaAgente (Lsp.Texts, 1.30): separadores fijos'),
+    ('un numero con la coma de la region', r"\bFormatFloat\(\s*'[^']*'\s*,\s*[^,()]+\)", [],
+     'FormatFloat con TFormatSettings.Invariant; en el nodo, NumeroEnTexto (Mld.Textos, 1.30)'),
     # un contenedor creado y borrado a mano: el principio y el final de una corrida en un contenedor son AbreEtapa y
     # CierraEtapa (C13 del cierre de la 1.26); ninguna regla miraba el par y el siguiente lo copiaria (revisor del
     # paisaje del cierre)
@@ -108,7 +117,8 @@ REGLAS = [
     ('una medida del ayudante a mano', r"%d,%d,%d,%d",
      # (MedidasEnTexto ya no la escribe a mano: las une por FR_LISTA_SEP, el separador del protocolo; WHEN
      # SEEN de F1 de la 1.29) lo que se le contesta al agente, no el protocolo del ayudante
-     [('Mcp.Tools.Designer.pas', 'PreviewDeForm'), ('Mcp.Tools.Desktop.pas', 'GestoEnElTarget')],
+     # (y la region de una captura recortada de desktop y adb: AnotaRecorte, la inversa de ParseRegion; 1.30)
+     [('Mcp.Tools.Designer.pas', 'PreviewDeForm'), ('Lsp.InlineImages.pas', 'AnotaRecorte')],
      'MedidasEnTexto (FormRender.Comun), y su inversa LeeCuatroEnteros (Lsp.FormRender)'),
     # V60 de la 1.25: la identidad y la version de una peticion moderna las lee UNO, el de
     # los dos transportes; un segundo lector es una segunda puerta a quien eres
@@ -293,8 +303,10 @@ REGLAS = [
     ('la negativa de un ancla repetida compuesta a mano',
      r"(?i)^(?!\s*SR_EDIT_(?:ANCLA_NO_UNICA|LINEA_ESTA_ESE_ANCLA)_FMT\s*=)"
      r".*SR_EDIT_(?:ANCLA_NO_UNICA|LINEA_ESTA_ESE_ANCLA)_FMT",
-     [('Lsp.Patch.pas', 'LineaElegida')],
-     'LineaElegida (Lsp.Patch, A15 de la 1.23)'),
+     # (y su LECTOR, que la reconoce sin componerla: la tanda lo pregunta para decir que la
+     # otra copia la escribio una entrada anterior; informes de Fable, 27-nov-2026)
+     [('Lsp.Patch.pas', 'LineaElegida'), ('Lsp.Patch.pas', 'EsAnclaQueNoEsUnica')],
+     'LineaElegida (Lsp.Patch, A15 de la 1.23); EsAnclaQueNoEsUnica la reconoce'),
     # el componente que no esta en un form: get tenia su negativa (DSGN-017, sin los nombres) y los comandos
     # que escriben otra (DSGN-078); A16 de la 1.23
     ('la negativa de un componente que no esta compuesta a mano',
@@ -556,7 +568,10 @@ REGLAS = [
       ('Lsp.DesignerEdit.pas', 'PonEnMemoria'),    # LA EXCEPCION: value y props, valor a valor
       ('Mcp.Tools.Designer.pas', 'PreviewDeForm'),   # ...y el state de preview
       ('Mcp.Tools.Db.pas', 'ValorParaCampo'),        # delphi_db: el texto de cada valor de un campo (CH7 de la 1.29)
-      ('Mcp.Tools.Db.pas', 'ClausulaDeFiltros')],    # ...y el de un filtro de texto (contains, starts_with, words)
+      ('Mcp.Tools.Db.pas', 'ClausulaDeFiltros'),     # ...y el de un filtro de texto (contains, starts_with, words)
+      # la ruta del "from" de una entrada de lote: va dentro de edits, que es [Contenido] (lleva codigo), y
+      # la lee la puerta de leer desde ahi (informes de Fable, 1.30)
+      ('Lsp.Patch.pas', 'ResuelveFrom')],
      'la puerta expande lo que no lleva [Contenido] y el disenador el TEXTO de cada valor: una '
      'expansion en otro sitio es una excepcion sin declarar (era una lista de nombres, '
      'PARAMS_CON_CONTENIDO, y un value entre comillas llegaba como srvX: al .dfm)'),
@@ -1477,7 +1492,7 @@ REGLAS = [
      ('Lsp.Patch.pas', 'ReadNumbered'), ('Lsp.Patch.pas', 'ExecutePatch'), ('Lsp.Patch.pas', 'DoEdit'),
      ('Lsp.TextEdit.pas', 'DoCreate'), ('Lsp.TextEdit.pas', 'DoEditLine'),
      ('Lsp.Changeset.pas', 'FingerprintBytes'), ('Lsp.DesignerEdit.pas', 'NombreQueLaCodificacionNoLleva'),
-     ('Mcp.Tools.Designer.pas', 'ConvertDesigner'), ('Lsp.DesignerBin.pas', 'DesignerFileToText'),
+     ('Lsp.DesignerBin.pas', 'DesignerFileToText'),
      # la foto del todo o nada: los bytes de lo que la operacion va a tocar, ya juzgado
      ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Toma'), ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Anota'),
      ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Vigila'), ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Restaura'),
@@ -2054,6 +2069,8 @@ PLANTADO = {
     'una lista de las que se ponen en fila solas': "  L := ['delphi_build', 'delphi_test'];",
     'un fichero que nace acabado en salto a mano': "  if not Body.EndsWith(CRLF) then X := 1;",
     'una lista vacia dicha a mano': "  L := IfThen(X = '', '(none)', X);",
+    'una fecha con los separadores de la region': "  S := FormatDateTime('yyyy-mm-dd hh:nn', Now);",
+    'un numero con la coma de la region': "  S := FormatFloat('0.00', Escala);",
     'un contenedor creado o borrado a mano': "  CreaContenedor('x', AC);",
     'una posicion escrita a mano': "  O.AddPair('line0', TJSONNumber.Create(I));",
     'lo que ya estaba, comparado a mano': "  Estaban := Estaban + [L.Prop];",
@@ -2869,6 +2886,9 @@ REGLAS_PY = [
     # (revisor del 2af de la 1.18.2: seis baterias componian la casa de capturas)
     ('la casa de capturas a mano', r"""(['"])captures\1""", [],
      'mc.casa_de_capturas, leido de CAPTURAS_SUB (Lsp.Casa)'),
+    # (revisor del paisaje de la 1.29.3: cuatro baterias componian lo recordado del escritorio con el perfil a secas)
+    ('lo recordado del escritorio a mano', r"""(['"])desktops\1""", [],
+     'mc.escritorio_visto, leido de FicheroDeEscritorioVisto (Lsp.Casa) y con el nombre sin choques del perfil'),
     # (revisor de baterias, 18-oct-2026: 40 lineas en 17 baterias, y 4 de reports)
     ('la carpeta de los temporales a mano', r"""(['"])__delphi-temp\1""",
      # (la casa de test_round44, que leia el fuente, salio con su T6c: 1.27)
@@ -2991,6 +3011,7 @@ PLANTADO_PY = {
     'el intermedio del escritor atomico a mano': "    t = glob.glob(os.path.join(d, '*.delphi-patch-tmp'))",
     'la carpeta de las copias del IDE a mano': "    c = os.path.join(cache, 'ide-copias', '37.0')",
     'la casa de capturas a mano': "    c = os.path.join(srv, mc.TEMPORALES, 'captures', '_local')",
+    'lo recordado del escritorio a mano': "    r = mc.cache_servidor(os.path.join('desktops', '_local', 'p.txt'))",
     'la carpeta de los temporales a mano': "    t = os.path.join(raiz, '__delphi-temp', 'agente')",
     'la carpeta de los informes a mano': "    r = mc.buzon(os.path.join(srv, 'reports'))",
     'el prefijo de la carpeta de descarga a mano': "    q = glob.glob(os.path.join(tmp, '**', '__tmp-*'))",

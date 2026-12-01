@@ -67,7 +67,7 @@ procedure TFormTray.AddLog(const S: string);
 begin
   FLogLock.Enter;
   try
-    FLogBuzon.Anade(FormatDateTime('hh:nn:ss', Now) + '  ' + S);
+    FLogBuzon.Anade(FechaParaAgente(Now, FORMATO_HORA) + '  ' + S);
   finally
     FLogLock.Leave;
   end;

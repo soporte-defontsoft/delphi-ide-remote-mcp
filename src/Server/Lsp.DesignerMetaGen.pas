@@ -269,9 +269,11 @@ function LeeNombreDeTabla(const ANombre: string; out AVersion, ABuild: string;
   antes (otra huella de la misma build); sin ninguna, se espera AEsperaMs
   (0 = nada). etSinFuente: esa instalacion no trae fuente; etGenerandose:
   no acabo a tiempo; etFallo: la generacion fallo hace poco, y ADetalle
-  dice por que. }
+  dice por que. AAnterior: la que contesta es esa de antes, la de un fuente
+  que ya cambio (lo que el cambio trajo no esta en ella: un RegisterFmxClasses
+  recien escrito salia como que nadie registraba la clase, VM 28-nov-2026). }
 function TablaDeInstalacion(const AInfo: TRadStudioInfo; AMarco: TMarcoDisenador;
-  AEsperaMs: Cardinal; out AFichero, ADetalle: string): TEstadoTabla;
+  AEsperaMs: Cardinal; out AFichero, ADetalle: string; out AAnterior: Boolean): TEstadoTabla;
 
 { Al arrancar: las tablas del Delphi de ESTE servidor, en el hilo del
   generador (prioridad baja), y fuera las de los que ya no estan instalados.
@@ -3350,7 +3352,7 @@ begin
 end;
 
 function TablaDeInstalacion(const AInfo: TRadStudioInfo; AMarco: TMarcoDisenador;
-  AEsperaMs: Cardinal; out AFichero, ADetalle: string): TEstadoTabla;
+  AEsperaMs: Cardinal; out AFichero, ADetalle: string; out AAnterior: Boolean): TEstadoTabla;
 var
   D: TDatosInstalacion;
   Dir, Anterior: string;
@@ -3369,6 +3371,7 @@ var
 begin
   AFichero := '';
   ADetalle := '';
+  AAnterior := False;
   D := DatosDeInstalacion(AInfo);
   if not D.ConFuente then
     Exit(etSinFuente);
@@ -3393,10 +3396,11 @@ begin
   finally
     TMonitor.Exit(GGenLock);
   end;
-  // mientras, vale la de antes: no se espera
+  // mientras, vale la de antes: no se espera, y se dice
   if Anterior <> '' then
   begin
     AFichero := Anterior;
+    AAnterior := True;
     Exit(etLista);
   end;
   // sin ninguna: un rato, a la que se esta generando

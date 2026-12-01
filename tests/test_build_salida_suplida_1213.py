@@ -24,7 +24,8 @@ declara se respeta tal cual; la .hpp (salida C++) no se suple.
   S4  por plataforma: Win32 y Win64 del mismo proyecto, cada uno en su carpeta
   S5  un paquete sin DCC_BplOutput ni DCC_DcpOutput: compila, el .bpl y el
       .dcp dentro, outputSupplied nombra las dos
-  S6  salida C++ (DCC_CBuilderOutput) sin DCC_HppOutput: BUILD-030 sigue
+  S6  un paquete con salida C++ (DCC_CBuilderOutput=All, como lo crea el IDE) sin
+      DCC_HppOutput: desde la 1.30 compila, la .hpp suplida dentro (antes BUILD-030)
   S7  nada en ningun sitio (ni DCC_ExeOutput): .\$(Platform)\$(Config), el exe
       junto al .dpr
   S8  target=Clean con la carpeta suplida: borra lo que borra msbuild (el exe;
@@ -173,12 +174,19 @@ try:
           hay(carpeta, 'Win64', 'Debug', 'Fixture.bpl') and hay(carpeta, 'Win64', 'Debug', 'Fixture.dcp'),
           lista(carpeta, 'Win64', 'Debug'))
 
-    # --- S6: salida C++ sin DCC_HppOutput: BUILD-030 sigue ---
-    carpeta, proyecto, xml = fixture('s6', unidad='')
+    # --- S6: salida C++ sin DCC_HppOutput: desde la 1.30 tambien se suple ---
+    # (un paquete NUEVO del IDE trae DCC_CBuilderOutput=All y BUILD-030 lo paraba sin
+    # tocar su .dproj: informe de Fable en la VM, 27-nov-2026; David, 30-nov)
+    carpeta, proyecto, xml = fixture('s6', kind='project-package', unidad='UPk6')
     escribe(proyecto, xml, '<PropertyGroup><DCC_CBuilderOutput>All</DCC_CBuilderOutput></PropertyGroup>')
     r = build(proyecto)
-    check('S6 salida C++ sin DCC_HppOutput: BUILD-030 sigue (esa no se suple)',
-          mc.rechazado(r) and mc.es(r, 'SR_BUILD_OUTPUT_UNDECLARED_FMT') and 'DCC_HppOutput' in r, r[:300])
+    check('S6 un paquete con salida C++ y sin DCC_HppOutput compila. ROJO antes: BUILD-030',
+          compila(r), detalle(r))
+    check('S6 outputSupplied nombra la .hpp', 'DCC_HppOutput' in suplidas(r), str(suplidas(r)))
+    check('S6 la .hpp de su unidad, dentro del proyecto; ninguna junto al fuente',
+          hay(carpeta, 'Win64', 'Debug', 'UPk6.hpp') and
+          not [f for f in os.listdir(carpeta) if f.lower().endswith('.hpp')],
+          lista(carpeta, 'Win64', 'Debug') + ' | ' + lista(carpeta))
 
     # --- S7: nada en ningun sitio ---
     carpeta, proyecto, xml = fixture('s7')

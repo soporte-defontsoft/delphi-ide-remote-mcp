@@ -213,6 +213,11 @@ EXCLUIDOS = {
     ('delphi_changeset', 'ops'): 'lista de operaciones: cada una vuelve a entrar por ToolCallDenied con su path y su dest '
         '(V41); lo prueba test_capacidades_125',
     ('delphi_list', 'pattern'): 'mascara de fichero, no una ruta',
+    ('delphi_list', 'sizes'): 'booleano (dirs=true con el tamano de cada subcarpeta); la ruta es root',
+    ('delphi_list', 'hash'): 'booleano (el sha256 de cada fichero); la ruta es root',
+    ('delphi_build', 'files'): 'mascaras de NOMBRE de fichero (UMain.pas;*.Maestro*.pas), no rutas: las lee '
+        'MascarasDelPatron, que niega una carpeta (WS-005); filtra los avisos por el fichero que nombran '
+        '(informes de Fable, 1.30); lo prueba test_informes_fable_130',
     ('delphi_config', 'output'): 'nombre relativo de carpeta de salida; vetado aparte',
     ('delphi_config', 'path'): 'search path: puede apuntar a la zona de biblioteca, que es legitima',
     ('delphi_styles', 'project'): 'acepta carpeta o .dproj; cubierto por test_styles',

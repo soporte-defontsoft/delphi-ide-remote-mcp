@@ -17,6 +17,7 @@ uses
   Mld.Textos in 'Mld.Textos.pas', // EL catalogo de mensajes del nodo
   Lsp.Png in '..\Server\Lsp.Png.pas', // LA cabecera de un PNG: la del servidor, la misma
   Lsp.TextoDelNodo in '..\Server\Lsp.TextoDelNodo.pas', // el texto que manda el servidor: su inversa
+  Lsp.Pascal in '..\Server\Lsp.Pascal.pas', // SinMayusculas: el pliegue de TituloCasa (raise, 1.30)
 {$IFDEF MSWINDOWS}
   Winapi.Windows,
   Mld.Captura in 'Mld.Captura.pas',
@@ -33,6 +34,7 @@ uses
 const
 {$I NodeKey.inc}
 {$I NodeProtocolo.inc}
+{$I NodeMano.inc}
   // donde deja el nodo su captura, junto a el: la que el servidor se trae
   NOMBRE_DE_LA_CAPTURA = 'captura.png';
   { lo que el hover espera en Linux a que salga un tooltip, antes de la pausa de
@@ -53,6 +55,13 @@ begin
   Result := ParamCount - 1;
   if Result < 0 then
     Result := 0;
+end;
+
+{ La orden pedida, como la comparan los dos repartos (se leia a mano en tres
+  sitios: R15 de la 1.29.4). }
+function OrdenPedida: string;
+begin
+  Result := LowerCase(Arg(1));
 end;
 
 { El texto de una orden, de AInicio al final, espacios incluidos, como lo mando
@@ -202,7 +211,7 @@ begin
     Writeln(MsgText(SN_NODE_CONTROL_ESCRITORIO_WINDOWS));
     Writeln('  ', TOSVersion.ToString);
     Writeln(MsgFmt(SN_NODE_ESCRITORIO_PIXELES_ESCALA_FMT,
-      [Escritorio.Ancho, Escritorio.Alto, FormatFloat('0.00', Escritorio.Escala)]));
+      [Escritorio.Ancho, Escritorio.Alto, NumeroEnTexto(Escritorio.Escala)]));
     { Siempre, no solo al fallar: la captura del DC de pantalla se niega a
       ratos sin causa conocida (2026-09-22) y hay que poder comparar el
       estado de los casos buenos con el de los malos. }
@@ -210,7 +219,7 @@ begin
     Writeln;
 
     { Mismas ordenes que en Linux y mismas coordenadas: las de LA CAPTURA. }
-    Orden := LowerCase(Arg(1));
+    Orden := OrdenPedida;
     Hizo := False;
     if Orden = NODO_ORDEN_VENTANAS then
     begin
@@ -230,7 +239,7 @@ begin
         Writeln(MsgFmt(SR_NODE_NO_PUDE_PULSAR_CAMPO_FMT, [Escritorio.Error]))
       else
       begin
-        Sleep(250);
+        Sleep(PAUSA_ANTES_DE_ESCRIBIR);
         Hizo := Escritorio.Escribir(Frase);
         if Hizo then
           Writeln(MsgFmt(SK_NODE_ESCRITO_EN_PIXEL_FMT, [TextoEnUnaLinea(Frase), ObjX, ObjY]))
@@ -339,6 +348,26 @@ begin
         Writeln(MsgFmt(SK_NODE_DOBLE_CLIC_EN_PIXEL_FMT, [ObjX, ObjY]))
       else
         Writeln(MsgFmt(SR_NODE_NO_PUDE_PULSAR_FMT, [Escritorio.Error]));
+    end
+    else if (Orden = NODO_ORDEN_SUBE) and (Args >= 2) then
+    begin
+      { raise: la primera de la lista cuyo titulo casa (TituloCasa, el juez de
+        window= en el servidor), al frente y con el foco (Mld.Win.Subir) }
+      Frase := TextoDesde(2);
+      var Hallada := False;
+      for var V in Escritorio.Ventanas do
+        if TituloCasa(V.Titulo, Frase) then
+        begin
+          Hallada := True;
+          Hizo := Escritorio.Subir(V);
+          if Hizo then
+            Writeln(MsgFmt(SK_NODE_SUBIDA_FMT, [TextoEnUnaLinea(V.Titulo)]))
+          else
+            Writeln(MsgFmt(SR_NODE_NO_SUBIDA_FMT, [TextoEnUnaLinea(V.Titulo), Escritorio.Error]));
+          Break;
+        end;
+      if not Hallada then
+        Writeln(MsgFmt(SR_NODE_SIN_VENTANA_FMT, [TextoEnUnaLinea(Frase)]));
     end
     else if Args >= 2 then
     begin
@@ -453,7 +482,6 @@ var
   Descriptor, ObjX, ObjY: Integer;
   Orden, Frase: string;
   Sesion: TSesionGrafica;
-  I: Integer;
   Hizo: Boolean;
   Ojos: TOjos;
   SinOjos: Boolean;
@@ -595,7 +623,7 @@ begin
         end;
         Escala := Pantallas[0].Escala;
         EscalaDelEscritorio := True;
-        Writeln(MsgFmt(SN_NODE_ESCRITORIO_DICE_ESCALA_FMT, [FormatFloat('0.00', Escala)]));
+        Writeln(MsgFmt(SN_NODE_ESCRITORIO_DICE_ESCALA_FMT, [NumeroEnTexto(Escala)]));
       end
       else
         Writeln(MsgFmt(SN_NODE_NO_LEER_ESCALA_FMT, [Bus.Error]));
@@ -628,7 +656,8 @@ begin
         try
           Manos.Escala := Escala;
           // la rueda se pide al abrir, y solo para su orden (Mld.Eis.TManos.ConRueda)
-          Manos.ConRueda := LowerCase(Arg(1)) = NODO_ORDEN_RUEDA;
+          Orden := OrdenPedida;
+          Manos.ConRueda := Orden = NODO_ORDEN_RUEDA;
           if not Manos.Abrir(Descriptor, 'mcp-linux-desktop', 6000) then
           begin
             Writeln(MsgFmt(SN_NODE_CANAL_NO_LISTO_FMT, [Manos.Error]));
@@ -644,13 +673,12 @@ begin
           begin
             Manos.Escala := CapW / Manos.Region.Ancho;
             Writeln(MsgFmt(SN_NODE_ESCALA_MEDIDA_FMT,
-              [CapW, Manos.Region.Ancho, FormatFloat('0.00', Manos.Escala)]));
+              [CapW, Manos.Region.Ancho, NumeroEnTexto(Manos.Escala)]));
           end;
           Writeln(MsgFmt(SN_NODE_LISTAS_PANTALLA_LOGICA_FMT,
-            [Manos.Region.Ancho, Manos.Region.Alto, FormatFloat('0.00', Manos.Escala)]));
+            [Manos.Region.Ancho, Manos.Region.Alto, NumeroEnTexto(Manos.Escala)]));
           { Las coordenadas son las de la CAPTURA: quien llama mide sobre la
             imagen y ya esta. La escala la aplica el nodo. }
-          Orden := LowerCase(Arg(1));
           Hizo := False;
           if Orden = NODO_ORDEN_VENTANAS then
           begin
@@ -689,7 +717,7 @@ begin
               Writeln(MsgFmt(SR_NODE_NO_PUDE_PULSAR_CAMPO_FMT, [Manos.Error]))
             else
             begin
-              Sleep(250);
+              Sleep(PAUSA_ANTES_DE_ESCRIBIR);
               Hizo := Manos.Escribir(Frase);
               if Hizo then
                 Writeln(MsgFmt(SK_NODE_ESCRITO_PIXEL_MAPA_FMT,
@@ -714,9 +742,22 @@ begin
               una combinacion, pulsadas en orden y soltadas al reves: los
               modificadores delante (tecla 29 37 = Ctrl+K). }
             var Codigos: TArray<Cardinal> := nil;
+            // ...o la tecla por su NOMBRE (enter, escape, f4, a), que dice el mapa de
+            // teclado del escritorio (DK de la 1.29.4); uno que no tiene no pulsa NADA,
+            // tampoco los modificadores de delante. Un codigo es el que compone el servidor,
+            // CIFRAS (IntToStr); un nombre empieza por letra: StrToIntDef leeria "xf" en hex
             for ObjX := 2 to Args do
-              if StrToIntDef(Arg(ObjX), 0) > 0 then
-                Codigos := Codigos + [Cardinal(StrToIntDef(Arg(ObjX), 0))];
+              if (Arg(ObjX) <> '') and CharInSet(Arg(ObjX)[1], ['0'..'9']) then
+              begin
+                if StrToIntDef(Arg(ObjX), 0) > 0 then
+                  Codigos := Codigos + [Cardinal(StrToIntDef(Arg(ObjX), 0))];
+              end
+              else
+              begin
+                var PorNombre: Cardinal;
+                if Manos.CodigoDeTecla(Arg(ObjX), PorNombre) then
+                  Codigos := Codigos + [PorNombre];
+              end;
             if Length(Codigos) < Args - 1 then
               Hizo := False
             else
@@ -798,6 +839,28 @@ begin
               Writeln(MsgFmt(SK_NODE_DOBLE_CLIC_EN_PIXEL_FMT, [ObjX, ObjY]))
             else
               Writeln(MsgFmt(SR_NODE_NO_PUDE_PULSAR_FMT, [Manos.Error]));
+          end
+          else if (Orden = NODO_ORDEN_SUBE) and (Args >= 2) then
+          begin
+            { raise: la primera de la lista de los ojos cuyo titulo casa (TituloCasa,
+              el juez de window=), por el gestor de ventanas (Mld.X11.Subir) }
+            Frase := TextoDesde(2);
+            var Hallada := False;
+            var Lista: TArray<TVentana>;
+            if (Ojos <> nil) and not SinOjos and Ojos.Principales(Lista) then
+              for var V in Lista do
+                if TituloCasa(V.Titulo, Frase) then
+                begin
+                  Hallada := True;
+                  Hizo := Ojos.Subir(V);
+                  if Hizo then
+                    Writeln(MsgFmt(SK_NODE_SUBIDA_FMT, [TextoEnUnaLinea(V.Titulo)]))
+                  else
+                    Writeln(MsgFmt(SR_NODE_NO_SUBIDA_FMT, [TextoEnUnaLinea(V.Titulo), Ojos.Error]));
+                  Break;
+                end;
+            if not Hallada then
+              Writeln(MsgFmt(SR_NODE_SIN_VENTANA_FMT, [TextoEnUnaLinea(Frase)]));
           end
           else if Args >= 2 then
           begin

@@ -325,29 +325,90 @@ try:
     # "Anadir a un proyecto" en el IDE es dar de alta las DOS cosas: la
     # conexion (el perfil) y el SDK. msbuild lee $(Profile) del proyecto
     # igual que $(PlatformSDK), asi que va en el mismo sitio.
+    # Win32/Win64 TAMBIEN llevan perfil (1.30): el juez del IDE (_VerifyProfile de
+    # CodeGear.Profiles.Targets) lo pide a su Deploy y BUILD-058 mandaba a set-profile,
+    # que lo negaba (CFG-012, retirado); view decia needsProfileForDeploy=false
+    xml_win = ('<?xml version="1.0" encoding="utf-8"?>\n'
+               '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="">\n'
+               '  <PropertyGroup>\n'
+               '    <Profile_platform>Win64</Profile_platform>\n'
+               '    <Profile_host>127.0.0.1</Profile_host>\n'
+               '    <Profile_port>64211</Profile_port>\n'
+               '    <Profile_password>00</Profile_password>\n'
+               '  </PropertyGroup>\n'
+               '</Project>\n')
+    perfil_win = os.path.join(PROFILES_DIR, 'zzwin.profile')
+    with open(perfil_win, 'w', encoding='utf-8') as f:
+        f.write(xml_win)
     out = srv.call('delphi_config', {"project": dproj, "command": "set-profile",
-                                     "platform": "Win64", "profile": "loquesea"})
-    check('set-profile en una plataforma LOCAL: RECHAZADO',
-          mc.rechazado(out) and mc.es(out, 'SR_CONFIG_PROFILE_LOCAL_FMT'), out[:200])
+                                     "platform": "Win64", "profile": "zzwin"})
+    with open(dproj, encoding='utf-8', errors='replace') as f:
+        fijado = '<Profile>zzwin</Profile>' in f.read()
+    check('set-profile Win64 con un perfil de Windows: se fija (ROJO antes: CFG-012)',
+          not mc.rechazado(out) and mc.es(out, 'SN_CONFIG_PROFILE_PUESTO_FMT') and fijado,
+          out[:200] + ('' if fijado else ' | NO fijado en el .dproj'))
+    j = mc.como_json(srv.call('delphi_config', {"project": dproj, "section": "platforms"})) or {}
+    w64 = next((p for p in j.get('platforms', []) if p.get('name') == 'Win64'), {})
+    check('...y view lo ensena: needsProfileForDeploy=true, el perfil del proyecto, y sin sdk (se compila aqui)',
+          w64.get('needsProfileForDeploy') is True and w64.get('profile') == 'zzwin' and
+          w64.get('profileSource') == 'project' and 'sdk' not in w64, w64)
+    out = srv.call('delphi_config', {"project": dproj, "command": "set-profile",
+                                     "platform": "Win64", "profile": "none"})
+    with open(dproj, encoding='utf-8', errors='replace') as f:
+        sigue = 'zzwin' in f.read()
+    check('...y none lo quita, sin dejar rastro en el .dproj', not mc.rechazado(out) and not sigue, out[:200])
+    os.remove(perfil_win)
     out = srv.call('delphi_config', {"project": dproj, "command": "set-profile",
                                      "platform": "Linux64", "profile": "no-existe-este"})
     check('set-profile de un perfil que no existe: RECHAZADO',
           mc.rechazado(out) and mc.es(out, 'SR_CONFIG_PROFILE_NOEXISTE_FMT'), out[:200])
     # 2.3 de la 1.18.0: set-profile tenia una regex propia que dejaba pasar el
-    # punto, y delphi_build profile= (la puerta, BadProfileName) lo niega: el
-    # proyecto quedaba apuntando a un perfil que el build rechaza. El perfil
-    # EXISTE aqui, para que lo unico que lo pare sea la regla del nombre.
+    # punto y delphi_build profile= (la puerta, BadProfileName) lo negaba: el
+    # proyecto quedaba apuntando a un perfil que el build rechaza. Desde la
+    # 1.30.0 la regla de la puerta ADMITE el punto dentro (el IDE crea
+    # "windows-13.2" y paclient lo encuentra, medido el 29-nov-2026) y lo sigue
+    # negando en los extremos: set-profile lo fija como lo toma el build. Los
+    # perfiles EXISTEN aqui, para que lo unico que decida sea la regla del nombre.
+    xml_linux = ('<?xml version="1.0" encoding="utf-8"?>\n'
+                 '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="">\n'
+                 '  <PropertyGroup>\n'
+                 '    <Profile_platform>Linux64</Profile_platform>\n'
+                 '    <Profile_host>127.0.0.1</Profile_host>\n'
+                 '    <Profile_port>64211</Profile_port>\n'
+                 '    <Profile_password>00</Profile_password>\n'
+                 '  </PropertyGroup>\n'
+                 '</Project>\n')
     con_punto = os.path.join(PROFILES_DIR, 'con.punto.profile')
     with open(con_punto, 'w', encoding='utf-8') as f:
-        f.write('')
+        f.write(xml_linux)
     out = srv.call('delphi_config', {"project": dproj, "command": "set-profile",
                                      "platform": "Linux64", "profile": "con.punto"})
+    with open(dproj, encoding='utf-8', errors='replace') as f:
+        fijado = '<Profile>con.punto</Profile>' in f.read()
+    check('set-profile con un punto DENTRO del nombre: se fija, como lo toma el build (1.30.0)',
+          not mc.rechazado(out) and mc.es(out, 'SN_CONFIG_PROFILE_PUESTO_FMT') and fijado,
+          out[:200] + ('' if fijado else ' | NO fijado en el .dproj'))
+    out = srv.call('delphi_config', {"project": dproj, "command": "set-profile",
+                                     "platform": "Linux64", "profile": "none"})
     os.remove(con_punto)
     with open(dproj, encoding='utf-8', errors='replace') as f:
-        fijado = 'con.punto' in f.read()
-    check('set-profile con un punto en el nombre: la regla de la puerta (PAS-015), sin tocar el .dproj',
-          mc.rechazado(out) and mc.es(out, 'SR_PASERVER_NAME_FMT') and not fijado,
-          out[:200] + (' | FIJADO en el .dproj' if fijado else ''))
+        sigue = 'con.punto' in f.read()
+    check('...y se quita con none, sin dejar rastro en el .dproj',
+          not mc.rechazado(out) and not sigue, out[:200])
+    # en los extremos, no: Windows quita el punto final de un nombre de carpeta
+    # (la del SDK de "x." seria la de "x"); el .profile existe igual
+    for malo in ('con.punto.', '.con.punto'):
+        fichero = os.path.join(PROFILES_DIR, malo + '.profile')
+        with open(fichero, 'w', encoding='utf-8') as f:
+            f.write(xml_linux)
+        out = srv.call('delphi_config', {"project": dproj, "command": "set-profile",
+                                         "platform": "Linux64", "profile": malo})
+        os.remove(fichero)
+        with open(dproj, encoding='utf-8', errors='replace') as f:
+            fijado = 'con.punto' in f.read()
+        check('set-profile %r (un punto en un extremo): la regla de la puerta (PAS-015), sin tocar el .dproj' % malo,
+              mc.rechazado(out) and mc.es(out, 'SR_PASERVER_NAME_FMT') and not fijado,
+              out[:200] + (' | FIJADO en el .dproj' if fijado else ''))
 
     # --- 6) quitar un SDK: se desregistra, pero los gigas NO se tocan ------
     raiz_limpia = os.path.join(BASE, 'sysroot-limpio')

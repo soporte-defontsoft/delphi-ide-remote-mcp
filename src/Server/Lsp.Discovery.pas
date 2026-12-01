@@ -1780,6 +1780,11 @@ begin
     Exit('');
   Result := MsgFmt(SR_DESKTOP_HOST_DENIED_FMT,
     [IfThen(AActua, MsgText(SF_DESKTOP_ACTUAR), MsgText(SF_DESKTOP_VER)), Host.Trim]);
+  // ...y si a ese host SI se llega por PAServer (RemoteHosts, EL juez que
+  // preguntan el deploy y remote-run), se dice: un agente no sabia si podia
+  // lanzar algo alli (informes de Fable, 26-nov-2026)
+  if ProbeHostDenied(Host) = '' then
+    Result := Result + MsgFmt(SF_DESKTOP_REMOTO_SI_FMT, [Host.Trim]);
 end;
 
 function SysrootsRegistrados(const AVersion: string): TArray<string>;

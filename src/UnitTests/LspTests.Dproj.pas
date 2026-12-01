@@ -39,6 +39,9 @@ type
     procedure LaCarpetaDeLosSdkEsUnaRespuesta;
     [Test]
     procedure LoQueDespliegaUnBuildCaeEnSuProyecto;
+    // un paquete por su FUENTE (el juez del build), aunque el .dproj no diga AppType
+    [Test]
+    procedure UnPaqueteLoEsPorSuFuente;
   end;
 
   { UN escritor del texto de un elemento (XmlElemento) y sus lectores, que
@@ -1588,6 +1591,40 @@ begin
       ResDeVersion(Proyecto, 'Win32', 'Debug'));
     Assert.IsTrue(ResDeVersion(Proyecto, 'Win64', 'Debug').EndsWith('\R64\App.res', True),
       ResDeVersion(Proyecto, 'Win64', 'Debug'));
+  finally
+    TDirectory.Delete(Carpeta, True);
+  end;
+end;
+
+procedure TDprojHazardTests.UnPaqueteLoEsPorSuFuente;
+var
+  Carpeta, Proyecto: string;
+  Faltan: TArray<string>;
+begin
+  // un .dproj sin AppType=Package cuyo fuente es un paquete: dcc hace un .bpl y un
+  // .dcp, y sin pedir sus carpetas iban a las globales del IDE (revisor del paisaje
+  // de la 1.30). El juez, el del build: la cabecera del fuente
+  Carpeta := TPath.Combine(ExtractFilePath(ParamStr(0)), 'pkg-' + TGUID.NewGuid.ToString);
+  Proyecto := TPath.Combine(Carpeta, 'App.dproj');
+  TDirectory.CreateDirectory(Carpeta);
+  try
+    TFile.WriteAllText(Proyecto,
+      '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">'#13#10 +
+      '  <PropertyGroup><MainSource>App.dpk</MainSource><DCC_DcuOutput>.\Dcu</DCC_DcuOutput></PropertyGroup>'#13#10 +
+      '</Project>'#13#10);
+    TFile.WriteAllText(TPath.Combine(Carpeta, 'App.dpk'), 'package App;'#13#10#13#10'end.'#13#10);
+    Faltan := BuildOutputUndeclared(Proyecto, 'Win64', 'Debug');
+    Assert.IsTrue(string.Join(',', Faltan).Contains('DCC_BplOutput') and
+      string.Join(',', Faltan).Contains('DCC_DcpOutput'), 'paquete por su fuente: ' + string.Join(',', Faltan));
+    // control: el mismo .dproj con un PROGRAMA no pide .bpl ni .dcp
+    TFile.Delete(TPath.Combine(Carpeta, 'App.dpk'));
+    TFile.WriteAllText(Proyecto,
+      '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">'#13#10 +
+      '  <PropertyGroup><MainSource>App.dpr</MainSource><DCC_DcuOutput>.\Dcu</DCC_DcuOutput></PropertyGroup>'#13#10 +
+      '</Project>'#13#10);
+    TFile.WriteAllText(TPath.Combine(Carpeta, 'App.dpr'), 'program App;'#13#10#13#10'begin'#13#10'end.'#13#10);
+    Faltan := BuildOutputUndeclared(Proyecto, 'Win64', 'Debug');
+    Assert.AreEqual<Integer>(0, Length(Faltan), 'un programa con su .dcu declarada: ' + string.Join(',', Faltan));
   finally
     TDirectory.Delete(Carpeta, True);
   end;

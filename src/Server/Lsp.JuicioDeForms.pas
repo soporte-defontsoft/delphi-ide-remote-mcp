@@ -56,6 +56,10 @@ type
     // los StyleLookup que no se juzgan: toman sus estilos de un StyleBook que no
     // se lee, o son de un frame (LookupsDeDesigner). Solo con ALector (V156 de la 1.24)
     LookupsSinJuzgar: Integer;
+    // con avisos de la tabla (Propiedades, Enlace): la nota de que los juzgo la
+    // de ANTES de un cambio en el fuente (DSGN-205), '' si no. Una nota, no un
+    // aviso: va detras y no se cuenta (VM, 28-nov-2026)
+    TablaAnterior: string;
   end;
 
 { El lint del form ADfm con el TEXTO ATexto (lo que dice o dira el disco, en
@@ -257,7 +261,10 @@ begin
       var EncF, TextoDf: string;
       if TextoDeDesigner(Df, TextoDf, EncF) <> '' then
         Continue; // un binario danado: lo dice quien lo lea, no esta escritura
-      var Enlace := DesignerBindingWarnings(Df, LineasDelTexto(TextoDf));
+      var NotaTabla: string;
+      var Enlace := DesignerBindingWarnings(Df, LineasDelTexto(TextoDf), NotaTabla);
+      if NotaTabla <> '' then
+        Enlace := Enlace + ['  ' + NotaTabla];
       if Length(Enlace) > 0 then
         for var L in [MsgText(SN_DESIGNER_BINDING_LINT_HEADER)] + Enlace do
           Result := Result + [MaskDriveText('', Df) + ': ' + L];
@@ -435,7 +442,14 @@ begin
     Result.Falta, Result.SinJuez, AEsperaMs, UnidadDeDesigner(ADfm));
   // El form contra su clase (Lsp.DesignerBinding): un OnClick a un metodo
   // en public compila y revienta al cargar el form. Se avisa AL ESCRIBIR.
-  Result.Enlace := DesignerBindingWarnings(ADfm, Lineas);
+  var NotaEnlace: string;
+  Result.Enlace := DesignerBindingWarnings(ADfm, Lineas, NotaEnlace);
+  // lo que la tabla dijo que no hay, juzgado con la de antes de un cambio en
+  // el fuente: se dice una vez, sea de las propiedades o del enlace (DSGN-205)
+  if Length(Result.Propiedades) > 0 then
+    Result.TablaAnterior := Result.Falta.Anterior;
+  if Result.TablaAnterior = '' then
+    Result.TablaAnterior := NotaEnlace;
   // ...y los StyleLookup de un form FMX contra los estilos que ve: EL juez de
   // delphi_styles lint (V75 de la 1.23.1: set los escribia y el lint daba
   // CLEAN); tras una edicion, los que ella trae (V143)
@@ -626,6 +640,9 @@ begin
       Res.Add(MsgText(SN_DESIGNER_BINDING_LINT_HEADER));
       Res.AddStrings(Bind);
     end;
+    // de cuando es la tabla que los juzgo, si es la de antes (DSGN-205)
+    if L.TablaAnterior <> '' then
+      Res.Add(L.TablaAnterior);
     Res.AddStrings(L.Lookups);
     Res.AddStrings(L.Literales);
     if NotaEnc <> '' then

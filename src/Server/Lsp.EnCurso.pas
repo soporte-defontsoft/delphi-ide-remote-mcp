@@ -112,7 +112,7 @@ end;
 
 function Desde(const AOp: TOperacion): string;
 begin
-  Result := FormatDateTime('hh:nn:ss', AOp.Inicio);
+  Result := FechaParaAgente(AOp.Inicio, FORMATO_HORA);
 end;
 
 function Segundos(const AOp: TOperacion): Integer;

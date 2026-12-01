@@ -1,6 +1,6 @@
 # Roadmap
 
-Status page as of 2026-11-22 (current release v1.29.3; 44 tools).
+Status page as of 2026-12-01 (current release v1.30.0; 44 tools).
 
 ## Delivered
 
@@ -82,9 +82,11 @@ Status page as of 2026-11-22 (current release v1.29.3; 44 tools).
 
 - The protections that need a privilege, measured in the suite: the Python batteries plant symbolic links, and the unit tests run from a folder next to the repository's build output, where Windows does not refuse them (1.29)
 
+- What the field asked for: a window raised by its title on a Linux or a Windows desktop (`delphi_desktop raise`); an API that needs a login first (`delphi_api`: the server logs in, keeps the session and renews it, and the agent never sees the token); code moved between files without retyping it (`from` in an edit batch); the gestures of a desktop on Android; and the errors of a unit in a subfolder from the project's real settings (1.30.0)
+
 ## Next
 
-For the server, nothing: 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none).
+For the server, nothing: 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none). 1.30 opened what the field asked for as capabilities, each with its case.
 
 ## Declared limits
 
@@ -110,6 +112,5 @@ For the server, nothing: 1.29.1 closed the last list, each item done, measured, 
 - Watching a running application from inside (accessibility trees): what runs is seen through the captures of the desktop node and `delphi_adb`
 - Renaming a unit as one operation: a move touches only what it names, and `delphi_config fix-references` re-points the projects
 - Dead code by symbol as an operation of the server: no agent asked for one (measured in 1.28 over some 41,000 calls of the test agents), and the compiler's own hints already come through `delphi_diagnostics` and `delphi_build`
-- `delphi_api` against an API that needs a login call first, and then the session token it returns on every request: the operator's credential is static, and the agent cannot make that login without the password travelling from it (declined at the close of 1.29.1: maintenance)
 - The defaults a component's constructor sets, read from its source: `preview` draws them - it builds the real control -, `insert` writes the size the constructor gives as the IDE stores it, and `layout` judges the box the renderer measured; beyond `insert`/`set`/`delete`, the designer binds events (1.29)
 - Remote debugging from the agent (breakpoints through the IDE's remote debugger): not on the list of any version, and a build plus `delphi_test` or `remote-run` with its output covers what the agents asked for

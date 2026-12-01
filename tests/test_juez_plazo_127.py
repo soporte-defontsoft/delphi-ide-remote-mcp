@@ -60,7 +60,7 @@ try:
     check('fixture: el proyecto nace', not mc.fallo(r) and os.path.isfile(DFM1), r[:200])
     # la caja de paquetes hecha: sus ayudantes de vida corta no son el juez
     r = d(command='preview', path=DFM1, maxwidth=100)
-    check('fixture: el preview dibuja', not mc.fallo(r) and 'screenshotBytes' in r, r[:200])
+    check('fixture: el preview dibuja', not mc.fallo(r) and 'inlineWidth' in r, r[:200])
     antes = open(DFM1, 'rb').read()
     resp = []
     hilo = threading.Thread(target=lambda: resp.append(d(command='insert', path=DFM1, classname='TButton')))

@@ -3,17 +3,21 @@
 el arranque, sin nada que marque lo nuevo. Un agente leyo a las 20:23 una salida que a las 20:08 tenia 9 lineas y ya
 traia, mezclado con todo, lo que su app escribio tras uno de sus tres toques: no supo a cual correspondia. Ahora el
 servidor recuerda, por workspace y por trabajo y en memoria, hasta donde le enseno la salida (remote-run cuenta como
-primera lectura), y output anade, en campos APARTE, lo nuevo desde entonces: lastReadAt, newSinceLastRead, newLines
-y su nota (RUN-034), o que no hay nada nuevo (RUN-035). "output" sigue igual.
+primera lectura), y output dice lo nuevo desde entonces: lastReadAt, newLines y, desde la 1.29.4 (P4 = D34), UNA
+linea-frontera (RUN-034) DENTRO de "output", justo antes de lo nuevo; o que no hay nada nuevo (RUN-035). En la
+1.29.3 lo nuevo iba entero otra vez en newSinceLastRead, y output ya lo traia: el 57 % de lo que se mandaba.
 
 Sin PAServer: el banco de test_remoterun_out_1291 (paclient_stub.py arranca el lanzador de verdad; el "programa" es
 python con un guion que escribe en tandas segun aparecen dos ficheros de control).
 
   N0 control: remote-run de un trabajo que sigue vivo: su primera lectura, sin lastReadAt
   N1 output enseguida: nada nuevo (newLines 0, RUN-035) y lastReadAt (ROJO contra produccion: nada)
-  N2 escribe dos lineas mas: newSinceLastRead trae SOLO esas dos y newLines 2; output sigue trayendo todo
+  N2 escribe dos lineas mas: la frontera va justo antes de ESAS dos, newLines 2, y no hay newSinceLastRead (ROJO
+     contra la 1.29.3: las repetia en newSinceLastRead)
   N3 output otra vez: nada nuevo
-  N4 acaba escribiendo una mas: el output del trabajo acabado trae esa como lo nuevo
+  N4 acaba escribiendo una mas: el output del trabajo acabado la trae tras la frontera
+  G1/G2 con mas de una cola: la frontera antes de las nuevas, o arriba si son mas de las que van
+  J1-J3 command=jobs (1.29.4): los trabajos de ese proyecto y perfil, en orden; sin project, PAS-078
   N5 control: el remote-run de OTRO trabajo es su primera lectura: sin lastReadAt
 
 Uso:  python tests/test_output_nuevo_1293.py [ruta-a-DelphiLspMcp.exe]
@@ -83,6 +87,12 @@ def lineas(texto):
     return [l for l in (texto or '').splitlines() if l.strip()]
 
 
+def partido(j):
+    """(lo de antes, la frontera, lo de despues) de su output; frontera '' si no la hay."""
+    antes, frontera, despues = mc.frontera_de_salida(j.get('output'))
+    return lineas('\n'.join(antes)), frontera, lineas('\n'.join(despues))
+
+
 srv = mc.Stdio(EXE, env, nombre='output-nuevo', t=300)
 try:
     open(ESPERA, 'w').write('1')
@@ -99,30 +109,45 @@ try:
                                                          'job': job}, t=120)) or {}
 
     j = salida()
-    check('N1 output enseguida: nada nuevo (newLines 0, RUN-035) y lastReadAt (ROJO: nada)',
+    check('N1 output enseguida: nada nuevo (newLines 0, RUN-035, sin frontera) y lastReadAt',
           j.get('stillRunning') is True and 'lastReadAt' in j and j.get('newLines') == 0
-          and 'newSinceLastRead' not in j and mc.abre(j.get('newSinceLastReadNote', ''), 'SN_REMOTERUN_NADA_NUEVO_FMT'),
-          j)
+          and 'newSinceLastRead' not in j and partido(j)[1] == ''
+          and mc.abre(j.get('newSinceLastReadNote', ''), 'SN_REMOTERUN_NADA_NUEVO_FMT'), j)
     open(SEGUNDA, 'w').write('1')
     time.sleep(3)
     j = salida()
-    check('N2 escribe dos lineas mas: newSinceLastRead trae SOLO esas, newLines 2, y output sigue trayendo todo',
-          lineas(j.get('newSinceLastRead')) == ['dos', 'tres'] and j.get('newLines') == 2
-          and mc.abre(j.get('newSinceLastReadNote', ''), 'SN_REMOTERUN_LO_NUEVO_FMT')
-          and lineas(j.get('output')) == ['uno', 'dos', 'tres'], j)
+    antes, frontera, despues = partido(j)
+    check('N2 escribe dos lineas mas: la frontera justo antes de ESAS dos, newLines 2, y sin newSinceLastRead '
+          '(ROJO contra la 1.29.3: las repetia)',
+          antes == ['uno'] and despues == ['dos', 'tres'] and '2 new line' in frontera
+          and j.get('newLines') == 2 and 'newSinceLastRead' not in j and 'newSinceLastReadNote' not in j, j)
     j = salida()
-    check('N3 output otra vez: nada nuevo', j.get('newLines') == 0 and 'newSinceLastRead' not in j, j)
+    check('N3 output otra vez: nada nuevo, sin frontera',
+          j.get('newLines') == 0 and partido(j)[1] == '' and lineas(j.get('output')) == ['uno', 'dos', 'tres'], j)
     open(FIN, 'w').write('1')
     time.sleep(3)
     j = salida()
-    check('N4 acaba con una linea mas: el output del trabajo acabado la trae como lo nuevo',
-          j.get('stillRunning') is False and lineas(j.get('newSinceLastRead')) == ['cuatro']
-          and j.get('newLines') == 1, j)
+    check('N4 acaba con una linea mas: el output del trabajo acabado la trae tras la frontera',
+          j.get('stillRunning') is False and partido(j)[2] == ['cuatro'] and j.get('newLines') == 1, j)
     j = mc.como_json(srv.call('delphi_paserver', {'command': 'remote-run', 'name': PROFILE, 'project': DPROJ,
                                                   'exe': PROJNAME + '.exe', 'args': 'pocas.py',
                                                   'timeoutms': 60000}, t=300)) or {}
     check('N5 control: el remote-run de OTRO trabajo es su primera lectura, sin lastReadAt',
-          j.get('stillRunning') is False and 'lastReadAt' not in j and 'newSinceLastRead' not in j, j)
+          j.get('stillRunning') is False and 'lastReadAt' not in j and partido(j)[1] == '', j)
+
+    # ---- command=jobs (B-jobs de la 1.29.4): la lista que D32 daba solo en una negativa ----
+    otro = j.get('jobId') or ''
+    jobs = mc.como_json(srv.call('delphi_paserver', {'command': 'jobs', 'name': PROFILE, 'project': DPROJ},
+                                 t=60)) or {}
+    lista = jobs.get('jobs') or []
+    check('J1 command=jobs: los trabajos de ese proyecto y perfil, del mas antiguo al mas nuevo, y como se leen '
+          '(ROJO contra la 1.29.3: PAS-001)',
+          job in lista and otro in lista and lista.index(job) < lista.index(otro) and lista[-1] == otro
+          and mc.abre(jobs.get('note', ''), 'SN_PASERVER_JOBS_NOTE'), jobs)
+    r = srv.call('delphi_paserver', {'command': 'jobs', 'name': PROFILE}, t=60)
+    check('J2 jobs sin project: PAS-078, que dice lo que falta', mc.es(r, 'SR_PASERVER_JOBS_NEEDS'), r[:300])
+    r = srv.call('delphi_paserver', {'command': 'jobs', 'name': PROFILE, 'project': DPROJ, 'job': otro}, t=60)
+    check('J3 jobs con job: no es suyo (PAS-051)', mc.es(r, 'SR_PASERVER_NO_VA_CON_COMANDO_FMT'), r[:300])
 
     # ---- con mas de una cola de salida (revisor del paisaje de la 1.29.3) ----
     open(ESPERA, 'w').write('1')
@@ -137,16 +162,19 @@ try:
     open(G2, 'w').write('1')
     time.sleep(3)
     j = salida()
-    check('G1 dos lineas nuevas tras mas de una cola: lo nuevo son ESAS dos (ROJO sin el arreglo: "nada nuevo")',
-          lineas(j.get('newSinceLastRead')) == ['nueva-1', 'nueva-2'] and j.get('newLines') == 2
-          and 'newSinceLastReadTruncated' not in j, {k: v for k, v in j.items() if k != 'output'})
+    antes, frontera, despues = partido(j)
+    check('G1 dos lineas nuevas tras mas de una cola: la frontera justo antes de ESAS dos',
+          despues == ['nueva-1', 'nueva-2'] and antes[-1:] == ['fin-de-la-primera'] and j.get('newLines') == 2,
+          {k: v for k, v in j.items() if k != 'output'})
     open(G3, 'w').write('1')
     time.sleep(4)
     j = salida()
-    nuevas = lineas(j.get('newSinceLastRead'))
-    check('G2 mas de una cola entre dos lecturas: lo nuevo acaba en lo ultimo y se dice cortado (ROJO sin el '
-          'arreglo)', nuevas[-1:] == ['tras-cola'] and j.get('newSinceLastReadTruncated') is True
-          and 'nueva-2' not in nuevas, {k: v for k, v in j.items() if k != 'output'})
+    antes, frontera, despues = partido(j)
+    check('G2 mas de una cola entre dos lecturas: la frontera ARRIBA (todo lo que va es nuevo), la salida se dice '
+          'cortada y newLines cuenta todas las nuevas',
+          antes == [] and frontera != '' and despues[-1:] == ['tras-cola'] and 'nueva-2' not in despues
+          and j.get('outputTruncated') is True and j.get('newLines', 0) > len(despues),
+          {k: v for k, v in j.items() if k != 'output'})
     open(G4, 'w').write('1')
     time.sleep(3)
     salida()  # acaba y se lee entero: su salida se borra del destino
@@ -154,4 +182,4 @@ finally:
     srv.cierra()
 
 mc.borra(BASE)
-mc.fin('output dice lo nuevo desde la ultima lectura 1.29.3 (D18)')
+mc.fin('output dice lo nuevo desde la ultima lectura 1.29.3 (D18), con su frontera 1.29.4 (P4)')

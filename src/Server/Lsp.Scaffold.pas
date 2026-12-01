@@ -848,7 +848,7 @@ begin
         '  Results: IRunResults;' + CRLF + CRLF +
         'begin' + CRLF +
         '  try' + CRLF +
-        '    // --run:<filter> (delphi_test''s filter) is read here' + CRLF +
+        '    // ' + ARG_FILTRO_DEL_RUNNER + '<filter> (delphi_test''s filter) is read here' + CRLF +
         '    TDUnitX.CheckCommandLine;' + CRLF +
         '    Runner := TDUnitX.CreateRunner;' + CRLF +
         '    // every [TestFixture] runs, registered or not' + CRLF +

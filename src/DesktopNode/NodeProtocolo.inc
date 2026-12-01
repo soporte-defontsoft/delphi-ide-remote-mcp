@@ -46,6 +46,11 @@
     un tooltip (D20 de la 1.29.3: el tooltip decia que boton era, y solo se
     veia DESPUES de pulsarlo) }
   NODO_ORDEN_PASA = 'pasa';
+  { sube <titulo>: trae al frente la primera ventana de la lista cuyo titulo
+    contiene <titulo> (Lsp.TextoDelNodo.TituloCasa, el juez de window=) y le da
+    el foco (sesion de Opus en la VM, 30-nov-2026: una ventana de otro tapaba la
+    de la app) }
+  NODO_ORDEN_SUBE = 'sube';
   { Las teclas por su codigo evdev (linux/input-event-codes.h: una POSICION del
     teclado, la misma en toda distribucion) que nombran los dos lados en Linux:
     los modificadores que manda la tool en "tecla" y las que el nodo pulsa por

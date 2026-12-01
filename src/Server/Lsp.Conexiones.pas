@@ -77,6 +77,27 @@ type
     Valor: string;
   end;
 
+  { El inicio de sesion de una API ("login", 1.30): la llamada que da un token
+    de sesion, donde viene, como viaja en cada peticion y como dice la API que
+    caduco. Una API que pide primero un login (David, 1-dic-2026: "si no, no
+    podemos trabajar con nuestros propios proyectos"); se habia declinado en el
+    cierre de la 1.29.1. Lo escribe el operador; el agente no ve nada de el. }
+  TLoginApi = record
+    Hay: Boolean;
+    Metodo: string;              // "method", POST si no hay
+    Ruta: string;                // "path", ya codificada (RutaDePeticion)
+    Cuerpo: string;              // "body", su JSON ('' = sin cuerpo)
+    Secretos: TArray<string>;    // los textos de "body" en los sitios que nombra "secret"
+    TokenEnCuerpo: string;       // "token": {"body": donde esta en el JSON, a.b[0].c}
+    TokenEnCabecera: string;     // ...o {"header": la cabecera de la respuesta que lo trae}
+    Cabecera: string;            // "send.header": Authorization si no hay
+    Prefijo: string;             // "send.prefix": 'Bearer ' con Authorization por defecto
+    Caduca: TArray<Integer>;     // "expired.status": [401] si no hay
+    CaducaCabecera: string;      // "expired.header" y su "value": juntos o ninguno
+    CaducaValor: string;
+    Huella: string;              // la de la URL base y el "login" entero: la clave de su token
+  end;
+
   TConexionApi = record
     Proyecto: string;
     Alias: string;
@@ -86,6 +107,10 @@ type
     Pin: string;                         // "pin": sha256/<base64 del SPKI>
     Metodos: TArray<string>;             // "methods", en mayusculas
     Plazo: Integer;                      // "timeout", en segundos
+    Login: TLoginApi;                    // "login" (1.30)
+    // el token de sesion con el que va ESTA peticion: lo pone quien la envia (no
+    // es del json) y lo tapa el enmascarador como una credencial mas
+    Sesion: string;
     Defecto: string;
   end;
 
@@ -163,6 +188,40 @@ function QueryDeLaConexion(const AConexion: TConexionApi): TArray<TNombreValor>;
   el lector del json. }
 function PinDeSpki(const ADer: TArray<Byte>): string;
 
+{ Si ATexto lleva un caracter de control (el tabulador, solo si se admite). }
+function TieneControl(const ATexto: string; AAdmiteTab: Boolean): Boolean;
+
+{ La ruta de una peticion: APath codificada por segmentos con el juez de la
+  RTL (TNetEncoding.URL.EncodePath, que respeta un %XX que ya viene), o False
+  si sale de la API: un esquema, un host, ? o #, una barra invertida, un
+  control, o un segmento que DECODIFICADO es . o .. o lleva una barra (un
+  %2e%2e pasaria la codificacion y el servidor lo leeria como ..). Vacia = la
+  URL base tal cual. EL juez de las dos rutas: la del agente (delphi_api) y la
+  del login del operador (1.30; vivia en Mcp.Tools.Api). }
+function RutaDePeticion(const APath: string; out ARuta: string): Boolean;
+
+{ El token de sesion guardado de la API C ('' = ninguno), guardarlo, y
+  olvidarlo si sigue siendo AToken (otro hilo pudo renovarlo ya). En memoria
+  del proceso, por la huella de su login (TLoginApi.Huella): un cambio del json
+  es otro login, y un reinicio del servidor, uno nuevo. }
+function TokenDeSesion(const C: TConexionApi): string;
+procedure GuardaTokenDeSesion(const C: TConexionApi; const AToken: string);
+procedure OlvidaTokenDeSesion(const C: TConexionApi; const AToken: string);
+
+{ La cabecera con la que viaja el token de sesion AToken ("send"). }
+function CabeceraDeSesion(const C: TConexionApi; const AToken: string): TNombreValor;
+
+{ El token que trae la respuesta del login: de la cabecera que dice "token" o
+  del sitio de su cuerpo JSON (el juez del sitio, TJSONValue.FindValue de la
+  RTL); '' si no esta o no es un texto. }
+function TokenDeLaRespuesta(const C: TConexionApi; const ACabeceras: TArray<TNombreValor>;
+  const ACuerpo: string): string;
+
+{ Si una respuesta dice que la sesion caduco: su estado es uno de "expired" y,
+  si declara cabecera, la trae con ese valor. }
+function SesionCaducada(const C: TConexionApi; AEstado: Integer;
+  const ACabeceras: TArray<TNombreValor>): Boolean;
+
 implementation
 
 uses
@@ -173,6 +232,7 @@ uses
   Lsp.Pascal, // SinMayusculas
   Lsp.Codificacion, // BomUtf8En: el BOM lo lee el de la casa
   Lsp.Base64, // BytesToBase64 / Base64ToBytes: EL base64 de la casa
+  System.Generics.Collections, System.SyncObjs, // los tokens de sesion (1.30)
   Winapi.Winsock2; // inet_pton: el juez de que es una direccion IP
 
 const
@@ -440,6 +500,35 @@ begin
     ANegativa := MsgFmt(SR_DB_DESCONOCIDA_FMT, [ANombre.Trim]);
 end;
 
+function TieneControl(const ATexto: string; AAdmiteTab: Boolean): Boolean;
+begin
+  for var Ch in ATexto do
+    if ((Ch < ' ') and not (AAdmiteTab and (Ch = #9))) or (Ch = #127) then
+      Exit(True);
+  Result := False;
+end;
+
+function RutaDePeticion(const APath: string; out ARuta: string): Boolean;
+var
+  Seg: string;
+begin
+  Result := False;
+  ARuta := '';
+  if APath.Trim = '' then
+    Exit(True);
+  if APath.Contains('://') or APath.StartsWith('//') or (APath.IndexOfAny(['?', '#', '\']) >= 0) or
+     TieneControl(APath, False) then
+    Exit;
+  for var S in APath.Split(['/']) do
+  begin
+    Seg := TNetEncoding.URL.URLDecode(S);
+    if (Seg = '.') or (Seg = '..') or (Seg.IndexOfAny(['/', '\']) >= 0) or TieneControl(Seg, False) then
+      Exit;
+  end;
+  ARuta := TNetEncoding.URL.EncodePath(APath);
+  Result := True;
+end;
+
 { ATexto como URL base de una API (http o https, con su host, sin ? ni #) y
   sin sus barras finales en AUrl; False si no lo es. El juez de la URL, TURI. }
 function UrlBaseDe(const ATexto: string; out AUrl: string): Boolean;
@@ -497,6 +586,110 @@ begin
   else
     Result := False;
   end;
+end;
+
+{ El "login" de una API (TLoginApi), o por que no vale (un SF_API_LOGIN_*); sin
+  "login", nada que decir. La huella, de la URL base y del login entero: la
+  clave de su token, y otro json es otro login. }
+function LoginDe(const AObj: TJSONObject; const AUrlBase: string; out L: TLoginApi): string;
+var
+  V, B, X: TJSONValue;
+  O: TJSONObject;
+  M: string;
+  N: Integer;
+begin
+  Result := '';
+  L := Default(TLoginApi);
+  V := AObj.GetValue('login');
+  if V = nil then
+    Exit;
+  if not (V is TJSONObject) then
+    Exit(MsgText(SF_API_LOGIN_OBJETO));
+  O := TJSONObject(V);
+  L.Hay := True;
+  // POST si no lo dice: un login manda sus credenciales en el cuerpo
+  M := UpperCase(Campo(O, 'method').Trim);
+  if M = '' then
+    M := METODOS_HTTP[3];
+  if not MatchStr(M, METODOS_HTTP) then
+    Exit(MsgText(SF_API_LOGIN_METODO));
+  L.Metodo := M;
+  // EL juez de las rutas de la API, el mismo que la del agente (vacia = la URL base)
+  if not RutaDePeticion(Campo(O, 'path'), L.Ruta) then
+    Exit(MsgText(SF_API_LOGIN_RUTA));
+  B := O.GetValue('body');
+  if B <> nil then
+    L.Cuerpo := B.ToJSON;
+  // lo que el operador marca como secreto del cuerpo (una clave, un usuario):
+  // se tapa en toda respuesta como la credencial. Que es un sitio lo dice la RTL
+  X := O.GetValue('secret');
+  if X <> nil then
+  begin
+    if not (X is TJSONArray) or (B = nil) then
+      Exit(MsgText(SF_API_LOGIN_SECRETO));
+    for var S in TJSONArray(X) do
+    begin
+      var Sitio: TJSONValue := nil;
+      if S is TJSONString then
+        try
+          Sitio := B.FindValue(TJSONString(S).Value);
+        except
+          Sitio := nil; // un sitio que la RTL no sabe leer
+        end;
+      if not (Sitio is TJSONString) or (TJSONString(Sitio).Value = '') then
+        Exit(MsgText(SF_API_LOGIN_SECRETO));
+      L.Secretos := L.Secretos + [TJSONString(Sitio).Value];
+    end;
+  end;
+  // de donde sale el token: de un sitio del cuerpo o de una cabecera, uno
+  X := O.GetValue('token');
+  if X is TJSONObject then
+  begin
+    L.TokenEnCuerpo := Campo(TJSONObject(X), 'body').Trim;
+    L.TokenEnCabecera := Campo(TJSONObject(X), 'header').Trim;
+  end;
+  if (L.TokenEnCuerpo = '') = (L.TokenEnCabecera = '') then
+    Exit(MsgText(SF_API_LOGIN_TOKEN));
+  // como viaja: Authorization: Bearer <token> si el operador no dice otra cosa
+  L.Cabecera := CABECERA_AUTORIZACION;
+  L.Prefijo := 'Bearer ';
+  X := O.GetValue('send');
+  if X <> nil then
+  begin
+    if not (X is TJSONObject) then
+      Exit(MsgText(SF_API_LOGIN_ENVIO));
+    L.Cabecera := Campo(TJSONObject(X), 'header').Trim;
+    L.Prefijo := Campo(TJSONObject(X), 'prefix');
+    if (L.Cabecera = '') or (L.Cabecera.IndexOfAny([':', ' ']) >= 0) or TieneControl(L.Cabecera, False) or
+       TieneControl(L.Prefijo, True) then
+      Exit(MsgText(SF_API_LOGIN_ENVIO));
+  end;
+  // cuando caduco: un 401 si no dice otra cosa; con cabecera, solo si la trae con su valor
+  L.Caduca := [401];
+  X := O.GetValue('expired');
+  if X <> nil then
+  begin
+    if not (X is TJSONObject) then
+      Exit(MsgText(SF_API_LOGIN_CADUCA));
+    V := TJSONObject(X).GetValue('status');
+    if V <> nil then
+    begin
+      if not (V is TJSONArray) or (TJSONArray(V).Count = 0) then
+        Exit(MsgText(SF_API_LOGIN_CADUCA));
+      L.Caduca := [];
+      for var S in TJSONArray(V) do
+      begin
+        if not (S is TJSONNumber) or not TryStrToInt(TJSONNumber(S).ToString, N) or (N < 100) or (N > 599) then
+          Exit(MsgText(SF_API_LOGIN_CADUCA));
+        L.Caduca := L.Caduca + [N];
+      end;
+    end;
+    L.CaducaCabecera := Campo(TJSONObject(X), 'header').Trim;
+    L.CaducaValor := Campo(TJSONObject(X), 'value').Trim;
+    if (L.CaducaCabecera = '') <> (L.CaducaValor = '') then
+      Exit(MsgText(SF_API_LOGIN_CADUCA));
+  end;
+  L.Huella := BytesToBase64(Sha256CrudoDeBytes(TEncoding.UTF8.GetBytes(AUrlBase + #10 + O.ToJSON)));
 end;
 
 { Una API del json, con su Defecto si no se puede usar: sin baseUrl valida,
@@ -611,6 +804,9 @@ begin
     end;
     Result.Plazo := N;
   end;
+  Result.Defecto := LoginDe(AObj, Result.UrlBase, Result.Login);
+  if Result.Defecto <> '' then
+    Result.Defecto := MsgFmt(SF_API_DEF_LOGIN_FMT, [Result.Defecto]);
 end;
 
 function ConexionesApiDeLaSesion(out ANegativa: string): TArray<TConexionApi>;
@@ -679,6 +875,105 @@ end;
 function PinDeSpki(const ADer: TArray<Byte>): string;
 begin
   Result := PREFIJO_PIN + BytesToBase64(Sha256CrudoDeBytes(ADer));
+end;
+
+var
+  // los tokens de sesion de las APIs con "login", por la huella de cada login
+  GSesionesApi: TDictionary<string, string>;
+  GCerrojoSesiones: TCriticalSection;
+
+function TokenDeSesion(const C: TConexionApi): string;
+begin
+  Result := '';
+  if not C.Login.Hay then
+    Exit;
+  GCerrojoSesiones.Enter;
+  try
+    GSesionesApi.TryGetValue(C.Login.Huella, Result);
+  finally
+    GCerrojoSesiones.Leave;
+  end;
+end;
+
+procedure GuardaTokenDeSesion(const C: TConexionApi; const AToken: string);
+begin
+  GCerrojoSesiones.Enter;
+  try
+    GSesionesApi.AddOrSetValue(C.Login.Huella, AToken);
+  finally
+    GCerrojoSesiones.Leave;
+  end;
+end;
+
+procedure OlvidaTokenDeSesion(const C: TConexionApi; const AToken: string);
+var
+  T: string;
+begin
+  GCerrojoSesiones.Enter;
+  try
+    if GSesionesApi.TryGetValue(C.Login.Huella, T) and (T = AToken) then
+      GSesionesApi.Remove(C.Login.Huella);
+  finally
+    GCerrojoSesiones.Leave;
+  end;
+end;
+
+function CabeceraDeSesion(const C: TConexionApi; const AToken: string): TNombreValor;
+begin
+  Result := NombreValor(C.Login.Cabecera, C.Login.Prefijo + AToken);
+end;
+
+function TokenDeLaRespuesta(const C: TConexionApi; const ACabeceras: TArray<TNombreValor>;
+  const ACuerpo: string): string;
+var
+  V, T: TJSONValue;
+begin
+  Result := '';
+  if C.Login.TokenEnCabecera <> '' then
+  begin
+    for var H in ACabeceras do
+      if SameText(H.Nombre, C.Login.TokenEnCabecera) then
+      begin
+        Result := H.Valor.Trim;
+        Break;
+      end;
+  end
+  else
+  begin
+    V := ValorJson(ACuerpo);
+    if V <> nil then
+    try
+      try
+        T := V.FindValue(C.Login.TokenEnCuerpo);
+        if T is TJSONString then
+          Result := TJSONString(T).Value.Trim;
+      except
+        Result := ''; // un sitio que la RTL no sabe leer: no hay token
+      end;
+    finally
+      V.Free;
+    end;
+  end;
+  // un token con un salto de linea partiria su cabecera en dos: no es un token
+  if TieneControl(Result, False) then
+    Result := '';
+end;
+
+function SesionCaducada(const C: TConexionApi; AEstado: Integer;
+  const ACabeceras: TArray<TNombreValor>): Boolean;
+begin
+  Result := False;
+  if not C.Login.Hay then
+    Exit;
+  for var E in C.Login.Caduca do
+    if E = AEstado then
+      Result := True;
+  if not Result or (C.Login.CaducaCabecera = '') then
+    Exit;
+  Result := False;
+  for var H in ACabeceras do
+    if SameText(H.Nombre, C.Login.CaducaCabecera) and SameText(H.Valor.Trim, C.Login.CaducaValor) then
+      Exit(True);
 end;
 
 function MetodoDePeticion(const AMetodo: string): string;
@@ -938,6 +1233,11 @@ begin
         Palabras := Palabras + [A.Usuario];
     end;
   end;
+  // el login (1.30): los textos de su cuerpo que el operador marca como secretos, y
+  // el token de sesion con el que fue ESTA peticion
+  Secretos := Secretos + AConexion.Login.Secretos;
+  if AConexion.Sesion <> '' then
+    Secretos := Secretos + [AConexion.Sesion];
   if ADireccion and (AConexion.UrlBase <> '') then
   begin
     // la URL entera antes que su host y su puerto (ya juzgada: UrlBaseDe)
@@ -958,5 +1258,13 @@ begin
   end;
   Result := Tapa(ATexto, '<' + NombreDeConexion(AConexion) + '>', Secretos, Palabras);
 end;
+
+initialization
+  GSesionesApi := TDictionary<string, string>.Create;
+  GCerrojoSesiones := TCriticalSection.Create;
+
+finalization
+  FreeAndNil(GSesionesApi);
+  FreeAndNil(GCerrojoSesiones);
 
 end.

@@ -287,7 +287,7 @@ paths = [f.get('path', '') for f in mc.ficheros(jw)]
 check('F6 una ruta normal NO se rompe al enmascarar (srvhost fantasma)',
       paths and all('srvhost' not in p for p in paths), paths[:2])
 check('F6 ...y sigue viajando virtualizada',
-      paths and all(p.lower().startswith('srv') for p in paths), paths[:2])
+      paths and all(mc.es_virtual(p) for p in paths), paths[:2])
 
 # ------------------------------------------------------------ C7/F11/F12 ----
 UNIT = os.path.join(BASE, 'Proy', 'UBorrar.pas')

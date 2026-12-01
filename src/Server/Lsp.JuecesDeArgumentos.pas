@@ -19,13 +19,16 @@ const
     leen la tool y la puerta (AdbArgDenied). Los que llevan device hablan con UN
     dispositivo, y la puerta exige que se nombre: un comando nuevo se escribe
     una vez (P6 del revisor: eran dos listas). }
-  ADB_CAMPOS: array[0..21] of string = (
+  ADB_CAMPOS: array[0..27] of string = (
     'discover', '', 'devices', '',
     'logcat', 'filter lines out device',
     'connect', 'address', 'disconnect', 'address',
     'install', 'apk device', 'run', 'app device', 'stop', 'app device',
-    'screenshot', 'out inline maxwidth device',
-    'tap', 'x y frame device', 'key', 'key device');
+    'screenshot', 'out inline maxwidth region device',
+    'tap', 'x y frame device', 'key', 'key device',
+    // los gestos de delphi_desktop, en Android (informes de Fable, 27-nov-2026)
+    'double-tap', 'x y frame device', 'drag', 'x y tox toy frame device',
+    'type', 'text x y frame device');
 
 { The identifier rule for a PAServer profile name: it becomes a file name in
   %APPDATA% and travels on command lines (paclient and msbuild /p:Profile=).
@@ -176,9 +179,16 @@ begin
   // regla de la casa es que ningun valor suelto lo haga (git ya la tiene;
   // V197 de la 1.23.1)
   Result := (Length(V) > 64) or V.StartsWith('-');
+  // el punto, dentro: el IDE crea "windows-13.2" y paclient escribe y encuentra
+  // windows-13.2.profile (medido el 29-nov-2026; desde el 9-oct se negaba sin
+  // haberlo medido). En los extremos no: Windows quita el punto final de un
+  // nombre de carpeta (la del SDK de "abc." seria la de "abc"), y uno solo de
+  // puntos es "." o ".." en la carpeta de SDKs que remove-profile vacia
+  if not Result then
+    Result := V.StartsWith('.') or V.EndsWith('.');
   if not Result then
     for C in V do
-      if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '_', '-']) then
+      if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '_', '-', '.']) then
         Exit(True);
 end;
 
@@ -341,7 +351,7 @@ begin
     Exit(MsgFmt(SR_ADB_APP_FMT, [V]));
   // tap coordinates reach adb shell input - digits only. The key name is
   // whitelisted in the tool; here only its charset (letters).
-  for var Coord in TArray<string>.Create('x', 'y') do
+  for var Coord in TArray<string>.Create('x', 'y', 'tox', 'toy') do
   begin
     V := ArgStr(AArguments, Coord).Trim;
     if V <> '' then
@@ -354,6 +364,15 @@ begin
     for var C in V do
       if not CharInSet(C, ['A'..'Z', 'a'..'z']) then
         Exit(MsgFmt(SR_ADB_KEY_FMT, [V]));
+  // text reaches adb shell input text, quoted for sh (EnComillasDeSh): what input
+  // text can type is printable ASCII - a non-ASCII letter made it throw and type
+  // nothing (measured: "nino" with its tilde, NullPointerException, 27-nov-2026) -
+  // plus line breaks and tab, which the tool presses as keys. Anything else is
+  // refused by name, before touching the device.
+  V := ArgStr(AArguments, 'text');
+  for var C in V do
+    if not (CharInSet(C, [#32 .. #126]) or CharInSet(C, [#9, #10, #13])) then
+      Exit(MsgFmt(SR_ADB_TEXTO_FMT, [NombreDeCaracter(C)]));
   // Y al final, el target implicito: podria ser un dispositivo NO listado
   // que casualmente es el unico conectado - se nombra o nada. Va tras las
   // reglas de formato para que el error mas util conteste primero. Desde

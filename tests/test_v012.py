@@ -493,7 +493,7 @@ check('searchpath: repetir = ya estaba, sin cambios',
       mc.es(out, 'SN_CONFIG_PATH_PRESENT_FMT'), out[:120])
 _v = json.loads(call('delphi_config', {"project": CON, "section": "all"}))
 check('searchpath: view lo ensena por plataforma (ruta enmascarada srvX:)',
-      any(e.lower().endswith('libs-extra') and e.lower().startswith('srv')
+      any(mc.es_virtual_de(e, _spdir)
           for e in (_v.get('searchPaths') or {}).get('Linux64', [])), str(_v.get('searchPaths'))[:160])
 out = call('delphi_config', {"project": CON, "command": "add-searchpath",
                              "platform": "Linux64", "path": os.path.join(INSIDE, 'no-existe-zz')})

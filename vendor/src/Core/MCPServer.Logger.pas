@@ -239,7 +239,9 @@ begin
   if Level < FMinLogLevel then
     Exit;
     
-  Timestamp := FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', Now);
+  // [local change 2026-11-30] separadores FIJOS: ':' es el de hora de la region y
+  // en otro idioma el log salia con otro (revisores del paisaje de la 1.30)
+  Timestamp := FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', Now, TFormatSettings.Invariant);
   LogLine := Format('[%s] [%-5s] %s', [Timestamp, LOG_LEVEL_NAMES[Level], Message]);
   
   FLock.Enter;

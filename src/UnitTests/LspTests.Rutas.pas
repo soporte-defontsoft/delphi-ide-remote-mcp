@@ -315,6 +315,29 @@ type
     procedure LoQueMsBuildNoClasifico;
   end;
 
+  { Las carpetas que anuncia delphi_workspace en readableExtra, recogidas en
+    las de arriba (Lsp.Rutas.RecogeEnLasDeArriba): una que llega despues de sus
+    hijas ponia a cero la cuenta de la ultima de la lista y perdia las de ellas
+    (VM, 28-nov-2026: Steema de "+3" a "+1" con la misma libreria). }
+  [TestFixture]
+  TRecogidaEnLasDeArribaTests = class
+  public
+    [Test] procedure LaMadreDespuesDeSusHijasNoTocaAOtra;
+    [Test] procedure LaHijaRecogidaLlevaLoQueYaRecogia;
+    [Test] procedure SinAnidarSalenTodasEnSuOrden;
+  end;
+
+  { Lsp.Rutas.MismaRutaEscrita: la misma carpeta escrita de otra forma (las
+    barras dobles, la barra del final) es la misma entrada de un search path;
+    una relativa o con macros solo es igual como texto (Hermes, completo de la
+    1.30.0: CFG-022 con la carpeta que si estaba). }
+  [TestFixture]
+  TMismaRutaEscritaTests = class
+  public
+    [Test] procedure LasBarrasDoblesYLaDelFinalNoCuentan;
+    [Test] procedure RelativaYConMacrosSoloComoTexto;
+  end;
+
 implementation
 
 uses
@@ -890,6 +913,16 @@ begin
       'C:\carpeta' + Char(N), Char(N) + 'C:\carpeta') do
       Assert.IsNotEmpty(PathAnomaly(P), 'Control ' + IntToStr(N));
   Assert.AreEqual('', PathAnomaly('C:\carpeta\unidad.pas'));
+  // ...y dice CUAL y DONDE (1.29.4): su nombre, como lo escribe el JSON, lo
+  // de delante y cuantos hay (Hermes escribia \r y \b dentro de las rutas)
+  var M := PathAnomaly('C:\antes'#13'_medio'#8'despues.pas');
+  Assert.StartsWith('[GUARD-032', M, M);
+  Assert.Contains(M, 'contains 2 control character', M);
+  Assert.Contains(M, 'the first is U+000D, which JSON writes \r, right after "C:\antes".', M);
+  M := PathAnomaly(#9'C:\carpeta');
+  Assert.Contains(M, 'the first is U+0009, which JSON writes \t, at the start of the path.', M);
+  M := PathAnomaly('C:\' + StringOfChar('x', 60) + #1);
+  Assert.Contains(M, 'U+0001, which JSON writes \u0001, right after "...' + StringOfChar('x', 40) + '".', M);
 end;
 
 { TClaveDeCarpetaTests }
@@ -2060,6 +2093,63 @@ begin
   Assert.IsFalse(EsMensajeSinClasificar('41 lines, 0.30 seconds, 189644 bytes code, 66640 bytes data.'), 'el resumen');
 end;
 
+{ TRecogidaEnLasDeArribaTests }
+
+// lo recogido, como 'cima=cuenta|...' en el orden en que salen
+function Recogidas(const ARutas: TArray<string>): string;
+var
+  Cimas: TArray<string>;
+  Cuentas: TArray<Integer>;
+begin
+  RecogeEnLasDeArriba(ARutas, Cimas, Cuentas);
+  Result := '';
+  for var I := 0 to High(Cimas) do
+  begin
+    if I > 0 then
+      Result := Result + '|';
+    Result := Result + Cimas[I] + '=' + IntToStr(Cuentas[I]);
+  end;
+end;
+
+procedure TRecogidaEnLasDeArribaTests.LaMadreDespuesDeSusHijasNoTocaAOtra;
+begin
+  // la forma de la VM: dos hijas de S, luego T con las suyas, y S al final
+  Assert.AreEqual('C:\T\=2|C:\S\=2', Recogidas(['C:\S\a\', 'C:\S\b\', 'C:\T\',
+    'C:\T\1\', 'C:\T\2\', 'C:\S\']));
+end;
+
+procedure TRecogidaEnLasDeArribaTests.LaHijaRecogidaLlevaLoQueYaRecogia;
+begin
+  // a\1 ya contaba en a: S recoge las dos
+  Assert.AreEqual('C:\S\=2', Recogidas(['C:\S\a\', 'C:\S\a\1\', 'C:\S\']));
+end;
+
+procedure TRecogidaEnLasDeArribaTests.SinAnidarSalenTodasEnSuOrden;
+begin
+  // Casa2 no esta dentro de Casa: el prefijo de texto no es la carpeta
+  Assert.AreEqual('C:\Casa\=0|C:\Casa2\=0|C:\B\=0',
+    Recogidas(['C:\Casa\', 'C:\Casa2\', 'C:\B\']));
+  Assert.AreEqual('', Recogidas(nil), 'ninguna');
+end;
+
+procedure TMismaRutaEscritaTests.LasBarrasDoblesYLaDelFinalNoCuentan;
+begin
+  Assert.IsTrue(MismaRutaEscrita('N:\\Code\\src', 'N:\Code\src'), 'barras dobles');
+  Assert.IsTrue(MismaRutaEscrita('N:\Code\src\', 'N:\Code\src'), 'la barra del final');
+  Assert.IsTrue(MismaRutaEscrita('n:\code\SRC', 'N:\Code\src'), 'mayusculas, como el disco');
+  Assert.IsTrue(MismaRutaEscrita('N:\Code\x\..\src', 'N:\Code\src'), 'el .. resuelto');
+  Assert.IsFalse(MismaRutaEscrita('N:\Code\src', 'N:\Code\src2'), 'otra carpeta');
+  Assert.IsFalse(MismaRutaEscrita('N:\Code\src', 'M:\Code\src'), 'otra unidad');
+end;
+
+procedure TMismaRutaEscritaTests.RelativaYConMacrosSoloComoTexto;
+begin
+  Assert.IsTrue(MismaRutaEscrita('..\Lib', '..\lib'), 'el mismo texto');
+  // su base es la del proyecto o del build: sin ella no se resuelven
+  Assert.IsFalse(MismaRutaEscrita('..\\Lib', '..\Lib'), 'una relativa, como texto');
+  Assert.IsFalse(MismaRutaEscrita('$(BDS)\\source', '$(BDS)\source'), 'con macros, como texto');
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TFinalDeUnTrabajoTests);
   TDUnitX.RegisterTestFixture(TLectoresDeJaulaTests);
@@ -2080,5 +2170,7 @@ initialization
   TDUnitX.RegisterTestFixture(TMudanzaDeOperadorTests);
   TDUnitX.RegisterTestFixture(TRsVarsTests);
   TDUnitX.RegisterTestFixture(TEnlazadorTests);
+  TDUnitX.RegisterTestFixture(TRecogidaEnLasDeArribaTests);
+  TDUnitX.RegisterTestFixture(TMismaRutaEscritaTests);
 
 end.

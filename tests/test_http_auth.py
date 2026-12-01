@@ -442,7 +442,7 @@ try:
         code, body = call('delphi_designer', {'command': 'preview', 'path': dfm_ro}, RO_TOKEN)
         jp = mc.como_json(mc.texto(json.loads(body)))
         check('ro: designer preview sin out= es LECTURA: dibuja y la imagen viaja en la respuesta (2ab)',
-              not mc.es(body, 'SR_READ_ONLY_FMT') and jp.get('inlineImage') is True and
+              not mc.es(body, 'SR_READ_ONLY_FMT') and 'inlineScale' in jp and
               jp.get('consumed') is True, '%s %s' % (code, body[:300]))
         # la carpeta existe (se dibujo ahi): con la ruta mal, un glob vacio
         # pasaria igual (la leccion de P9 de test_designer_preview)
@@ -478,6 +478,7 @@ try:
         # punta; aqui, la puerta
         for args in ({'command': 'tap', 'x': '1', 'y': '1'}, {'command': 'type', 'text': 'x'},
                      {'command': 'key', 'code': 'Enter'}, {'command': 'overview'}, {'command': 'windows'},
+                     {'command': 'raise', 'window': 'x'},
                      {'command': 'screenshot', 'out': tmpdir3},
                      {'command': 'screenshot', 'project': paspath}, {'command': 'status', 'project': paspath}):
             args['profile'] = 'zz-no-existe'

@@ -6,7 +6,10 @@
   sencillo y la RTL ya trae el deflate que necesita (System.ZLib). Asi el
   binario sigue sin depender de nada instalado en la maquina destino. La
   firma y los datos del IHDR son los de Lsp.Png, los mismos que lee el
-  servidor (11-oct-2026: se componian aqui a mano).
+  servidor (11-oct-2026: se componian aqui a mano). Y los trozos tambien
+  (1.29.4): TrozoPng, con el CRC32 de zlib - aqui habia una tabla propia - y los
+  datos en IDAT de 65.535 bytes o menos (IdatsDe), los que el lector de la VCL
+  del servidor lee bien: con uno solo, de mas, rechazaba capturas buenas.
 
   Aqui vivia tambien TCamara, la captura por XGetImage de una ventana de X11:
   nadie la llamaba desde que la captura de Linux va por el portal del
@@ -27,78 +30,15 @@ uses
   System.SysUtils,
   System.Classes,
   System.ZLib,
-  Lsp.Png,      // FIRMA_PNG, TROZO_IHDR, DatosIhdr: LA cabecera de un PNG
+  Lsp.Png,      // FIRMA_PNG, DatosIhdr, TrozoPng, IdatsDe: EL formato de un PNG
   Mld.Textos;
-
-{ ------------------------------------------------------------------ CRC32 }
-var
-  GTabla: array[0..255] of Cardinal;
-  GTablaLista: Boolean = False;
-
-procedure PrepararTabla;
-var
-  I, J: Integer;
-  C: Cardinal;
-begin
-  for I := 0 to 255 do
-  begin
-    C := Cardinal(I);
-    for J := 1 to 8 do
-      if (C and 1) <> 0 then
-        C := $EDB88320 xor (C shr 1)
-      else
-        C := C shr 1;
-    GTabla[I] := C;
-  end;
-  GTablaLista := True;
-end;
-
-function Crc32(const ADatos: TBytes; ADesde, ALargo: Integer): Cardinal;
-var
-  I: Integer;
-begin
-  if not GTablaLista then
-    PrepararTabla;
-  Result := $FFFFFFFF;
-  for I := ADesde to ADesde + ALargo - 1 do
-    Result := GTabla[(Result xor ADatos[I]) and $FF] xor (Result shr 8);
-  Result := Result xor $FFFFFFFF;
-end;
-
-{ ------------------------------------------------------------------- PNG }
-procedure EscribirBE(AStream: TStream; AValor: Cardinal);
-var
-  B: array[0..3] of Byte;
-begin
-  B[0] := Byte(AValor shr 24);
-  B[1] := Byte(AValor shr 16);
-  B[2] := Byte(AValor shr 8);
-  B[3] := Byte(AValor);
-  AStream.WriteBuffer(B, 4);
-end;
-
-procedure EscribirTrozo(AStream: TStream; const ATipo: AnsiString;
-  const ADatos: TBytes);
-var
-  Buf: TBytes;
-  I: Integer;
-begin
-  EscribirBE(AStream, Length(ADatos));
-  SetLength(Buf, 4 + Length(ADatos));
-  for I := 1 to 4 do
-    Buf[I - 1] := Byte(ATipo[I]);
-  if Length(ADatos) > 0 then
-    Move(ADatos[0], Buf[4], Length(ADatos));
-  AStream.WriteBuffer(Buf[0], Length(Buf));
-  EscribirBE(AStream, Crc32(Buf, 0, Length(Buf)));
-end;
 
 { ------------------------------------------------------- PNG desde pixeles }
 function GuardarPNG(const ARuta: string; ADatos: PByte;
   AAncho, AAlto, ABytesPorLinea, ABpp: Integer): Boolean;
 var
   Fila, Col, Destino: Integer;
-  Crudo, Comprimido, Cab: TBytes;
+  Crudo, Comprimido, Png: TBytes;
   Origen: PByte;
   MS: TMemoryStream;
   Z: TZCompressionStream;
@@ -149,11 +89,11 @@ begin
 
   Fich := TFileStream.Create(ARuta, fmCreate);
   try
-    Fich.WriteBuffer(FIRMA_PNG[0], Length(FIRMA_PNG));
-    EscribirTrozo(Fich, TROZO_IHDR, DatosIhdr(AAncho, AAlto));
-    EscribirTrozo(Fich, 'IDAT', Comprimido);
-    SetLength(Cab, 0);
-    EscribirTrozo(Fich, 'IEND', Cab);
+    SetLength(Png, Length(FIRMA_PNG));
+    Move(FIRMA_PNG[0], Png[0], Length(FIRMA_PNG));
+    Png := Png + TrozoPng(TROZO_IHDR, DatosIhdr(AAncho, AAlto)) + IdatsDe(Comprimido) +
+      TrozoPng(TROZO_IEND, nil);
+    Fich.WriteBuffer(Png[0], Length(Png));
   finally
     Fich.Free;
   end;

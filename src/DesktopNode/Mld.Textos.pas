@@ -64,6 +64,16 @@ const
   SF_NODE_TECLA_DISTRIBUCION_FMT =
     ' (%s)';
 
+  { Una tecla por su NOMBRE que el teclado del escritorio no tiene (TManos.CodigoDeTecla,
+    DK de la 1.29.4): no se pulsa nada. Lleva [la distribucion, el nombre] }
+  SF_NODE_TECLA_SIN_NOMBRE_FMT =
+    'this desktop''s keyboard (%s) has no key named "%s"; nothing was pressed (its evdev ' +
+    'code always works)';
+  { ...y sin el mapa del escritorio no hay a quien preguntar el nombre }
+  SF_NODE_TECLA_SIN_MAPA =
+    'the desktop did not give its keyboard map, so a key name cannot be found here; ' +
+    'nothing was pressed - send its evdev code (Escape 1, Tab 15, Enter 28)';
+
   SF_NODE_CON_MODIFICADORES_FMT =
     ' with %d modifier(s)';
 
@@ -227,7 +237,7 @@ const
     sLineBreak +
     '                  altab     switch window with the keyboard' +
     sLineBreak +
-    '                  tecla <n> press a key (evdev: Escape 1, Enter 28)' +
+    '                  tecla <k> press a key: its name (enter, Escape, a) or evdev code (28)' +
     sLineBreak +
     '                  texto <t> type that text wherever the focus is' +
     sLineBreak +
@@ -434,6 +444,9 @@ const
   SF_NODE_ESCRITORIO_NO_DIO_RUEDA =
     'the desktop provided no device with a wheel (scroll)';
 
+  SF_NODE_RUEDA_SIN_REANUDAR =
+    'the desktop did not resume its wheel device (scroll): nothing was sent';
+
   SF_NODE_TECLADO_SIN_TECLA_FMT =
     'the desktop keyboard (%s) has no key that gives the character "%s" ' +
     '(position %d), neither directly nor through a dead key (%d dead ' +
@@ -616,11 +629,29 @@ const
     '[JOB-011 INTERNAL] %s: %s';
 
   // Textos que estaban en linea en Mld.X11.pas (el resto, 27-sep-2026)
+  { subir una ventana al frente (orden sube, 1.30): lo hecho [titulo], lo que no
+    [titulo, motivo] y la que no esta [lo pedido] }
+  SK_NODE_SUBIDA_FMT =
+    '  [NODE-056] RAISED "%s": it is in front and has the focus';
+  SR_NODE_NO_SUBIDA_FMT =
+    '  [NODE-057 DENIED] Could not raise "%s": %s';
+  SR_NODE_SIN_VENTANA_FMT =
+    '  [NODE-058 NOT_FOUND] No window has "%s" in its title (the list comes with the capture)';
+  { subir una ventana al frente (Mld.X11.Subir, Mld.Win.Subir): por que no se pudo }
+  SF_NODE_X11_NO_ENVIO =
+    'X11 did not take the request to activate it';
+  SF_NODE_GESTOR_NO_LA_ACTIVO =
+    'it did not come to the front (another window is still the active one)';
   SF_NODE_NO_HAY_LIB_FMT =
     'there is no %s on this machine: %s';
 
 function MsgText(const AMsg: string): string;
 function MsgFmt(const AMsg: string; const AArgs: array of const): string;
+{ Un numero para un mensaje, siempre con PUNTO decimal, sea cual sea la
+  configuracion regional del escritorio: en el Fedora en espanol el nodo decia
+  "scale 1,25" (sesion de Opus en la VM, 30-nov-2026). Como el servidor, que
+  los escribe todos con TFormatSettings.Invariant. }
+function NumeroEnTexto(AValor: Double; const AFormato: string = '0.00'): string;
 
 implementation
 
@@ -637,11 +668,17 @@ end;
 function MsgFmt(const AMsg: string; const AArgs: array of const): string;
 begin
   try
-    Result := Format(MsgText(AMsg), AArgs);
+    // Invariant: un numero del catalogo, con punto (como NumeroEnTexto; 1.30)
+    Result := Format(MsgText(AMsg), AArgs, TFormatSettings.Invariant);
   except
     on E: Exception do
       Result := MsgText(AMsg) + ' (' + E.Message + ')';
   end;
+end;
+
+function NumeroEnTexto(AValor: Double; const AFormato: string): string;
+begin
+  Result := FormatFloat(AFormato, AValor, TFormatSettings.Invariant);
 end;
 
 end.

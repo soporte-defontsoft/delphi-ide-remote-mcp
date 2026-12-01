@@ -237,6 +237,10 @@ type
   TFaltaTabla = record
     Negativa: string;
     Razon: string;
+    { ...y con tabla: la nota de que contesta la de ANTES de un cambio en el
+      fuente (DSGN-205; Lsp.DesignerMetaGen.TablaDeInstalacion), '' si es la
+      de ahora. Lo que la tabla dice que NO hay puede estar en el cambio. }
+    Anterior: string;
   end;
 
 { El lint de las lineas de un form contra la tabla del framework del Delphi
@@ -517,6 +521,7 @@ var
   Info: TRadStudioInfo;
   Fichero, Detalle, Nombre: string;
   Marco: TMarcoDisenador;
+  Anterior: Boolean;
 begin
   Result := nil;
   AFalta := Default(TFaltaTabla);
@@ -529,7 +534,7 @@ begin
       Marco := mdFmx
     else
       Marco := mdVcl;
-    case TablaDeInstalacion(Info, Marco, AEsperaMs, Fichero, Detalle) of
+    case TablaDeInstalacion(Info, Marco, AEsperaMs, Fichero, Detalle, Anterior) of
       etSinFuente:
         begin
           AFalta.Negativa := MsgFmt(SR_DESIGNER_SIN_FUENTE_FMT, [Nombre]);
@@ -550,6 +555,8 @@ begin
           Exit;
         end;
     end;
+    if Anterior then
+      AFalta.Anterior := MsgFmt(SN_DSGN_TABLA_ANTERIOR_FMT, [Nombre]);
     // Lazy: the facts become dictionaries once per table file, on the first
     // designer call that needs them, never at startup (hermes, release audit
     // 2026-08-26, P2.9), under a lock

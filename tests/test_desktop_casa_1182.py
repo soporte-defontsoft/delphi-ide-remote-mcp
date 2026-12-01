@@ -92,7 +92,7 @@ def captura(srv, **kw):
 
 
 def en_casa(r):
-    return J(r).get('consumed') is True and J(r).get('inlineImage') is True
+    return J(r).get('consumed') is True and 'inlineScale' in J(r)
 
 
 CASA_ANA = os.path.join(mc.casa_de_capturas(os.path.join(BASE, 'srv'), 'ana', ''), 'desktop')

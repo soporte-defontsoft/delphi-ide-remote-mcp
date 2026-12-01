@@ -355,7 +355,15 @@ check('L2 el arranque AVISA de la raiz en una letra que no existe: letra, sin ma
 check('L3 ...y de la referencia (ReadOnlyRoots) en otra', sin_mapeo(REF, RAIZ_REF), AVISOS)
 check('L8 ...y del vault (VaultPath) en otra', sin_mapeo(VAULT, RAIZ_VAULT), AVISOS)
 check('L4 un workspace CERRADO no cuenta: de su letra no se dice nada',
-      not de_letra(CERRADA) and RAIZ_CERRADA not in out, de_letra(CERRADA))
+      not de_letra(CERRADA) and RAIZ_CERRADA not in out,
+      (de_letra(CERRADA), [l for l in lineas if RAIZ_CERRADA in l]))
+# lo que el arranque cargo de cada workspace (1.30: los nombres solos no decian si una raiz recien declarada se
+# habia leido); de uno cerrado, nada - su aviso ya dice que no admite a nadie (ROJO antes del arreglo de L4)
+_abierto = mc.trozo_de_formato('SL_SYS_WORKSPACE_RAICES_FMT', 0, 'Falta')    # 'Workspace Falta (roots, '
+_cerrado = mc.trozo_de_formato('SL_SYS_WORKSPACE_RAICES_FMT', 0, 'Cerrado')
+check('L9 el arranque dice lo que cargo de un workspace abierto (Falta: su raiz), y del cerrado ninguna linea',
+      any(_abierto in l and RAIZ_FALTA in l for l in lineas) and not any(_cerrado in l for l in lineas),
+      [l for l in lineas if 'roots' in l][:6])
 check('L7 las raices del modo local (el entorno) tambien se miran',
       sin_mapeo(ENTORNO, RAIZ_ENTORNO), AVISOS)
 check('L5 de la raiz en una unidad local no se dice nada',

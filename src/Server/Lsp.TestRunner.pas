@@ -895,7 +895,7 @@ begin
     // nobuild=true ran whatever was lying there and reported its numbers as
     // if they were today's: 200000 passing tests out of a binary whose source
     // no longer compiled (measured 2026-08-25). Say how old it is.
-    Result.AddPair('builtAt', DateTimeToStr(TFile.GetLastWriteTime(Exe)));
+    Result.AddPair('builtAt', FechaParaAgente(TFile.GetLastWriteTime(Exe)));
     Result.AddPair('noBuildNote', MsgText(SN_TEST_NOBUILD_NOTE));
     // We hold both dates: comparing them is free, and "the source is newer
     // than the binary" is the whole reason nobuild is dangerous.
@@ -917,7 +917,7 @@ begin
     // C, le doblaba una barra final (revisor del paisaje de la 1.26, 23). Un filtro
     // con un espacio llegaba troceado (2h de la 1.18.4); uno con comilla lo niega
     // la tool (TEST-037)
-    Args := ' ' + ComillasSinEscape('--run:' + AFilter); // DUnitX honours it; a plain runner ignores it
+    Args := ' ' + ComillasSinEscape(ARG_FILTRO_DEL_RUNNER + AFilter); // DUnitX honours it; a plain runner ignores it
   if not CorreEnContenedor(Exe, Args, ATimeoutMs, Result, Output, ExitCode,
     TimedOut, Ficheros, Recortado, Fuera, DuracionMs, TopeDeMemoria) then
     Exit;

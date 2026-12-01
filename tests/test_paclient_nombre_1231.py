@@ -109,7 +109,7 @@ def limpia_scratch():
             os.remove(p)
 
 
-JOB = '20991231-235959999-deadbeef'  # id con la forma buena pero que este servidor no emitio
+JOB = mc.TRABAJO_AJENO  # id con la forma buena pero que este servidor no emitio
 SIN_CAMPO = 'NOEXISTE_INOCUO.bin'  # lo que sobraria: un nombre que no existe
 
 

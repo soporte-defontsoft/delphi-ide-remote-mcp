@@ -106,6 +106,22 @@ def real(texto):
     return re.sub(r'(?i)(?<![a-z])srv([a-z]):', r'\1:', texto)
 
 
+def es_virtual(ruta):
+    """True si la ruta viaja como la ensena el servidor ('srvd:\\x'): la que real() lee y
+    virtual() vuelve a escribir igual. Para cuando la bateria no sabe la ruta entera; si la
+    sabe, compara con virtual(larga(...)). Ocho baterias la miraban a mano por su 'srv'
+    (revisor del paisaje de la 1.29.3), y dos la deshacian a mano."""
+    return bool(ruta) and real(ruta) != ruta and virtual(real(ruta)) == ruta
+
+
+def es_virtual_de(ruta, disco):
+    """True si RUTA, como la ensena el servidor, es DISCO: viaja virtual (es_virtual) y nombra
+    esa misma ruta, las dos largas. El servidor no siempre la ensena larga: una raiz o su exe
+    salen como se los dieron, y la base de las baterias es 8.3 (medido el 26-nov-2026 en
+    mascara_casa_1182: virtual(larga(raiz)) no casaba con la raiz que lista delphi_workspace)."""
+    return es_virtual(ruta) and os.path.normcase(larga(real(ruta))) == os.path.normcase(larga(disco))
+
+
 def fuga_de_letra(texto, letras=None, con_separador=True):
     """Las apariciones de una unidad REAL en un texto: [] si no se escapa
     ninguna. EL lector de la casa (revisor de baterias, 18-oct-2026: siete
@@ -158,6 +174,13 @@ def _papelera():
                     r"function TempFolderName: string;\s*begin\s*Result := '([^']*)'", t).group(1)
                 _PAPELERA['CarpetaDeInformes'] = re.search(
                     r"function CarpetaDeInformes: string;\s*begin\s*Result := ServerDir\('([^']*)'\)", t).group(1)
+                # ...y la carpeta y la extension de lo recordado de un escritorio, con la forma
+                # ENTERA de FicheroDeEscritorioVisto: si cambia, esto revienta y escritorio_visto
+                # no compone otra cosa en silencio
+                _PAPELERA['FicheroDeEscritorioVisto'] = re.search(
+                    r"function FicheroDeEscritorioVisto\(const AWorkspace, APerfil: string\): string;\s*begin\s*"
+                    r"Result := ServerCacheDir\(TPath\.Combine\(TPath\.Combine\('([^']*)', "
+                    r"CarpetaDeWorkspace\(AWorkspace\)\),\s*NombreSinChoques\(APerfil\) \+ '([^']*)'\)\);", t).groups()
     return _PAPELERA
 
 
@@ -242,17 +265,25 @@ def slug(s):
     return r.strip('-').lower()
 
 
+def nombre_sin_choques(nombre):
+    """Un nombre como trozo de un nombre de fichero sin que dos distintos coincidan
+    (NombreSinChoques del servidor): su slug, y si el slug no lo dice entero, ocho del
+    MD5 del nombre en minusculas detras. Era el cuerpo de carpeta_de_workspace; lo
+    recordado de un escritorio (escritorio_visto) nombra con el su perfil."""
+    s = slug(nombre)
+    if s != nombre.lower():
+        s = (s + '-' if s else '') + hashlib.md5(nombre.lower().encode('utf-8')).hexdigest()[:8]
+    return s
+
+
 def carpeta_de_workspace(ws=''):
     """La carpeta de un workspace dentro de un buzon (CarpetaDeWorkspace del
     servidor): sin workspace -el proceso local, las baterias en stdio-
-    BUZON_SIN_WORKSPACE; si no, BUZON_PREFIJO_WORKSPACE y su slug, y si el
-    slug no lo dice entero, ocho del MD5 del nombre en minusculas detras."""
+    BUZON_SIN_WORKSPACE; si no, BUZON_PREFIJO_WORKSPACE y su nombre sin
+    choques (nombre_sin_choques)."""
     if not ws:
         return _papelera()['BUZON_SIN_WORKSPACE']
-    s = slug(ws)
-    if s != ws.lower():
-        s = (s + '-' if s else '') + hashlib.md5(ws.lower().encode('utf-8')).hexdigest()[:8]
-    return _papelera()['BUZON_PREFIJO_WORKSPACE'] + s
+    return _papelera()['BUZON_PREFIJO_WORKSPACE'] + nombre_sin_choques(ws)
 
 
 def buzon(raiz, agente='', ws=''):
@@ -279,6 +310,16 @@ def cache_servidor(sub='', appdata=None):
     Sin appdata, la de las BATERIAS (CACHE_BATERIAS, la que da entorno). El
     compositor de esa ruta: estaba a mano en mcp_cliente y en una bateria."""
     return os.path.join(appdata or CACHE_BATERIAS, 'DelphiLspMcp', sub)
+
+
+def escritorio_visto(perfil, ws='', appdata=None):
+    """Lo recordado del escritorio de un perfil (FicheroDeEscritorioVisto del servidor):
+    <cache>\\<carpeta>\\<carpeta del workspace>\\<perfil sin choques><extension>, con la
+    carpeta y la extension leidas de esa funcion. Sin ws, el de las baterias en stdio.
+    Cuatro baterias lo componian a mano, con el perfil a secas (revisor del paisaje de
+    la 1.29.3)."""
+    sub, ext = _papelera()['FicheroDeEscritorioVisto']
+    return cache_servidor(os.path.join(sub, carpeta_de_workspace(ws), nombre_sin_choques(perfil) + ext), appdata)
 
 
 def ajustes_fabricados(dpr, appdata=None):
@@ -1868,6 +1909,19 @@ def cadena_del_fuente(rel, nombre):
     return v
 
 
+# EL patron del sello de una operacion (SelloUnico: el id de un trabajo de remote-run, el nombre de
+# una captura), leido de su lector en el servidor (SELLO_UNICO_PATRON, Lsp.Casa): test_remoterun lo
+# llevaba a mano dos veces (revisor del paisaje de la 1.29.3)
+SELLO_UNICO_PATRON = cadena_del_fuente('Server/Lsp.Casa.pas', 'SELLO_UNICO_PATRON')
+# un id de trabajo con la forma buena que ningun servidor emitio (31-dic-2099): lo que se niega por
+# AJENO (RUN-021), no por mal formado. Estaba a mano en tres baterias; si la forma del sello cambia,
+# revienta aqui y no en una negativa que pasaria por la razon equivocada (RUN-001, mal formado)
+TRABAJO_AJENO = '20991231-235959999-deadbeef'
+if not re.fullmatch(SELLO_UNICO_PATRON, TRABAJO_AJENO):
+    raise RuntimeError('TRABAJO_AJENO (%s) ya no tiene la forma de SELLO_UNICO_PATRON (%s)'
+                       % (TRABAJO_AJENO, SELLO_UNICO_PATRON))
+
+
 def id_de(nombre):
     """El id de la etiqueta de una constante del catalogo ('EDIT-007'). Una
     constante que no existe o no lleva etiqueta es un fallo de la BATERIA."""
@@ -2048,6 +2102,68 @@ def parte_por_nota(t, nombre):
     t = t or ''
     i = t.find('[%s]' % id_de(nombre))
     return (t, '') if i < 0 else (t[:i], t[i:])
+
+
+def frontera_de_salida(output):
+    """El "output" de delphi_paserver (remote-run, output) partido por la frontera de lo
+    nuevo (RUN-034, SN_REMOTERUN_LO_NUEVO_FMT; P4 de la 1.29.4: va DENTRO de output):
+    (lineas de antes, la frontera, lineas de despues); frontera '' si no la trae. Las
+    lineas del programa son antes + despues: la frontera no es suya, y contada con ellas
+    pasa del tope (test_cola_salida_1231 C5 vio 401 el 26-nov-2026)."""
+    ls = (output or '').splitlines()
+    for i, l in enumerate(ls):
+        if abre(l, 'SN_REMOTERUN_LO_NUEVO_FMT'):
+            return ls[:i], l, ls[i + 1:]
+    return ls, '', []
+
+
+def de_mentira(call, carpeta, nombre, cuerpo):
+    """Un ayudante de mentira: un programa de consola con ese cuerpo (entre begin y end.), creado en
+    carpeta\\nombre y compilado por el servidor de la bateria (call). Su exe. Estaba dentro de
+    test_capacidades_126; la segunda que lo necesita es test_informes_fable_130 (un adb que apunta su
+    linea de ordenes)."""
+    d = os.path.join(carpeta, nombre)
+    call('delphi_create', {'kind': 'project-console', 'name': nombre, 'dir': d})
+    with open(os.path.join(d, nombre + '.dpr'), 'w', newline='') as f:
+        f.write(('program %s;\n\n{$APPTYPE CONSOLE}\n\nuses\n  Winapi.Windows, System.SysUtils, System.IOUtils;\n\n'
+                 'begin\n%send.\n' % (nombre, cuerpo)).replace('\n', '\r\n'))
+    j = como_json(call('delphi_build', {'project': os.path.join(d, nombre + '.dproj'), 'platform': 'Win64',
+                                         'config': 'Release'}, t=120)) or {}
+    check('fixture: el ayudante de mentira %s compila' % nombre, j.get('success') is True, str(j)[:300])
+    return os.path.join(d, 'Win64', 'Release', nombre + '.exe')
+
+
+def apunta_adb(appd, adb):
+    """El SDK de Android de un APPDATA de prueba (appdata_perfil) dice que su adb es ese: FindAdb lee
+    SDKAdbPath de los .sdk. Estaba dentro de test_capacidades_126."""
+    con = 0
+    for raiz, _, ficheros in os.walk(appd):
+        for f in ficheros:
+            if f.lower().endswith('.sdk'):
+                p = os.path.join(raiz, f)
+                t = open(p, encoding='utf-8-sig').read()
+                if '<SDKAdbPath>' in t:
+                    con += 1
+                    open(p, 'w', encoding='utf-8').write(
+                        re.sub(r'<SDKAdbPath>[^<]*</SDKAdbPath>', lambda m: '<SDKAdbPath>%s</SDKAdbPath>' % adb, t))
+    if con == 0:
+        for v in os.listdir(os.path.join(appd, 'Embarcadero', 'BDS')):
+            open(os.path.join(appd, 'Embarcadero', 'BDS', v, 'AdbFalso.sdk'), 'w', encoding='utf-8').write(
+                '<Project><PropertyGroup><SDKAdbPath>%s</SDKAdbPath></PropertyGroup></Project>\n' % adb)
+
+
+def argv_de_windows(linea):
+    """La linea de ordenes cruda de un programa troceada como la trocea WINDOWS (CommandLineToArgvW, el
+    juez del CRT): lo que recibe un programa C como adb.exe. Para medir que un argumento compuesto por
+    el servidor (EnComillas) llega entero, sin imitar las reglas del CRT."""
+    n = ctypes.c_int(0)
+    f = ctypes.windll.shell32.CommandLineToArgvW
+    f.restype = ctypes.POINTER(ctypes.c_wchar_p)
+    p = f(ctypes.c_wchar_p(linea), ctypes.byref(n))
+    try:
+        return [p[i] for i in range(n.value)]
+    finally:
+        ctypes.windll.kernel32.LocalFree(p)
 
 
 def resultado(t):

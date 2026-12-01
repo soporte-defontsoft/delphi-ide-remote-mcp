@@ -247,7 +247,8 @@ end;
 function MsgFmt(const AMsg: string; const AArgs: array of const): string;
 begin
   try
-    Result := Format(MsgText(AMsg), AArgs);
+    // Invariant: un numero del catalogo, con punto (revisor del paisaje de la 1.30)
+    Result := Format(MsgText(AMsg), AArgs, TFormatSettings.Invariant);
   except
     on E: Exception do
       Result := MsgText(AMsg) + ' (' + E.Message + ')';

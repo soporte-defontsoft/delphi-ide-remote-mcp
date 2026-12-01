@@ -72,11 +72,12 @@ try:
     check('T1 component=pnlOculto (Visible = False): componentNote DSGN-200 con su linea y el state= que lo pinta,'
           ' y el recorte sale (ROJO: sin nota)',
           mc.abre(nota, 'SN_DSGN_PREVIEW_OCULTO_FMT') and 'state=pnlOculto.Visible=True' in nota
-          and ('line %d' % LINEA_OCULTO) in nota and os.path.isfile(png), (nota, r[:400]))
+          and mc.trozo_de_formato('SF_DSGN_EN_LINEA_FMT', 0, LINEA_OCULTO) in nota and os.path.isfile(png), (nota, r[:400]))
     r, j, png = preview('pnlTapado')
     nota = j.get('componentNote', '')
     check('T2 component=pnlTapado, recTapa despues y encima: DSGN-201 nombra recTapa con su linea (ROJO)',
-          mc.abre(nota, 'SN_DSGN_PREVIEW_TAPADO_FMT') and ('recTapa (line %d)' % LINEA_RECTAPA) in nota
+          mc.abre(nota, 'SN_DSGN_PREVIEW_TAPADO_FMT')
+          and ('recTapa (%s)' % mc.trozo_de_formato('SF_DSGN_EN_LINEA_FMT', 0, LINEA_RECTAPA)) in nota
           and 'state=recTapa.Visible=False' in nota and os.path.isfile(png), (nota, r[:400]))
     r, j, png = preview('pnlLibre')
     check('T3 control: component=pnlLibre, ni nota y el recorte sale', 'componentNote' not in j and os.path.isfile(png),

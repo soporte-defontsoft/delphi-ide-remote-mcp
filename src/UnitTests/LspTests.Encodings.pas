@@ -876,11 +876,22 @@ begin
   // enviado si un modo lo lleva entero (el command olvidado: tree)...
   Assert.AreEqual('path', ParametroQueNoVa('info', TABLA,
     ['path', 'U.fmx', '', 'maxdepth', '3', ''], Suyos, VaCon));
-  Assert.AreEqual(' What you sent (path, maxdepth) goes with: tree.', VaCon);
+  // (desde la 1.30 nombra tambien los demas que sobran, S2: uno a uno costaba una negativa cada uno)
+  Assert.AreEqual(' Nor does it take "maxdepth". What you sent (path, maxdepth) goes with: tree.', VaCon);
   // ...y si no, los que llevan el que sobra
   Assert.AreEqual('path', ParametroQueNoVa('info', TABLA,
     ['path', 'U.fmx', ''], Suyos, VaCon));
   Assert.AreEqual(' "path" goes with: tree, lint.', VaCon);
+  // ...y cuando ningun modo los lleva todos, con que va CADA uno de los que sobran
+  // (Hermes, dirigido de la 1.30: DSGN-047 decia el de scale y no el de items)
+  Assert.AreEqual('classname', ParametroQueNoVa('tree', TABLA,
+    ['classname', 'TButton', '', 'path', 'U.fmx', '', 'filter', 'x', ''], Suyos, VaCon));
+  Assert.AreEqual(' Nor does it take "filter". "classname" goes with: info.', VaCon,
+    'filter no va con ninguno: solo se nombra');
+  Assert.AreEqual('classname', ParametroQueNoVa('lint', TABLA,
+    ['classname', 'TButton', '', 'maxdepth', '3', ''], Suyos, VaCon));
+  Assert.AreEqual(' Nor does it take "maxdepth". "classname" goes with: info. "maxdepth" goes with: tree.',
+    VaCon, 'cada uno con el suyo');
 end;
 
 procedure TEncodingTests.UnEmojiQueNoCabeSeNombraEntero;

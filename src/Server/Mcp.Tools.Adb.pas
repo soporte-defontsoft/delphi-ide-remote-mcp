@@ -40,6 +40,10 @@ type
     FInline: Boolean;
     FMaxWidth: Integer;
     FFrame: string;
+    FToX: string;
+    FToY: string;
+    FText: string;
+    FRegion: string;
   public
     // inline: Boolean, true si no llega (el de delphi_designer)
     constructor Create;
@@ -76,13 +80,26 @@ type
     property Lines: string read FLines write FLines;
     [SchemaDescription(SP_ADB_INLINE)]
     property Inline_: Boolean read FInline write FInline;
-    [SchemaDescription(SP_ADB_MAXWIDTH)]
+    [SchemaDescription(SP_ADBLINUX_MAXWIDTH)] // la de delphi_desktop: decia "a tap" (revisor 1.30)
     property MaxWidth: Integer read FMaxWidth write FMaxWidth;
     [SchemaDescription(SP_CAPTURE_FRAME)]
     property Frame: string read FFrame write FFrame;
+    // los gestos de delphi_desktop en Android (informes de Fable, 27-nov-2026)
+    [SchemaDescription(SP_ADB_TOX)]
+    [NumeroComoTexto]
+    property ToX: string read FToX write FToX;
+    [SchemaDescription(SP_ADB_TOY)]
+    [NumeroComoTexto]
+    property ToY: string read FToY write FToY;
+    [SchemaDescription(SP_ADB_TEXT)]
+    property Text: string read FText write FText;
+    [SchemaDescription(SP_ADB_REGION)]
+    property Region: string read FRegion write FRegion;
   end;
 
   TDelphiAdbTool = class(TMCPToolBase<TDelphiAdbParams>)
+  private
+    function Ejecuta(const Params: TDelphiAdbParams): string;
   protected
     function ExecuteWithParams(const Params: TDelphiAdbParams): string; override;
   public
@@ -103,6 +120,7 @@ uses
   Lsp.Puertas,   // ColocaProducto / ColocaContenido: un out= se coloca con la puerta, sellando lo que habia
   Lsp.ProcessLaunch, // EnComillas: un valor en una linea de orden
   Lsp.Png,       // TamanoPngBytes: LA cabecera de un PNG
+  Lsp.Imagen,    // RecortaPngBytes: EL recortador de la familia de capturas (region=)
   Lsp.InlineImages, // DeliverCapture: la entrega de una captura, la de toda la casa
   Lsp.BuildRunner,
   Lsp.Codificacion,
@@ -223,6 +241,11 @@ function FalloDeAdb(const AOutput: string; AExitCode: Integer): string;
 begin
   if DeviceGone(AOutput) then
     Exit(MsgFmt(SR_ADB_GONE_FMT, [AOutput.Trim]));
+  // sin una palabra de adb (exit 255 tras apagarse sola la depuracion
+  // inalambrica: informes de Fable, 27-nov-2026), su negativa propia: la
+  // reconoce la salida de la tool y le pregunta a adb como esta el dispositivo
+  if AOutput.Trim = '' then
+    Exit(MsgFmt(SR_ADB_FALLO_SIN_TEXTO_FMT, [AExitCode]));
   Result := MsgFmt(SR_ADB_FALLO_FMT, [AExitCode, AOutput.Trim]);
 end;
 
@@ -270,7 +293,8 @@ const
   // la actividad de toda app FMX de Delphi: la plantilla del AndroidManifest la nombra
   ACTIVIDAD_FMX = 'com.embarcadero.firemonkey.FMXNativeActivity';
   // command=key: the whole vocabulary - fixed navigation keys, no free
-  // keycodes, no text injection. Sus NOMBRES, en el orden de estos codigos:
+  // keycodes. Text goes only by command=type (1.30): printable ASCII, quoted
+  // for sh (EnComillasDeSh). Sus NOMBRES, en el orden de estos codigos:
   // TECLAS_DE_ADB (Lsp.Texts), la misma lista que dicen sus textos
   KEY_CODES: array[0..9] of string = ('KEYCODE_BACK', 'KEYCODE_HOME',
     'KEYCODE_ENTER', 'KEYCODE_APP_SWITCH', 'KEYCODE_WAKEUP',
@@ -347,7 +371,89 @@ begin
   Result := ALinea.Trim.Replace(#9, '  ');
 end;
 
+{ La orden de dispositivo que escribe ATexto (delphi_adb type): "input text" por
+  trozos, cada uno entre comillas de sh (EnComillasDeSh) y con sus blancos como %s,
+  que es como input text los recibe; un salto de linea (LF, CRLF o CR) pulsa Enter
+  una vez y un tabulador, Tab, como teclas (input text se los comia: medido). Un
+  "%s" del propio texto se parte entre dos input text: dentro de uno seria un
+  blanco. ATexto ya paso la puerta: ASCII imprimible, saltos y tabulador. }
+{ El KEYCODE de una tecla de delphi_adb por su NOMBRE (TECLAS_DE_ADB, en el orden
+  de KEY_CODES): el Enter y el Tab que pulsa type, sin escribir sus codigos otra vez. }
+function TeclaDeAdb(const ANombre: string): string;
+begin
+  Result := KEY_CODES[IndexText(ANombre, TECLAS_DE_ADB.Split([SEPARADOR_DE_TECLAS_DE_ADB]))];
+end;
+
+function OrdenDeTexto(const ATexto: string): string;
+var
+  Trozo: string;
+  I: Integer;
+
+  procedure Anade(const S: string);
+  begin
+    if Result <> '' then
+      Result := Result + '; ';
+    Result := Result + S;
+  end;
+
+  procedure Suelta;
+  begin
+    if Trozo <> '' then
+      Anade('input text ' + EnComillasDeSh(Trozo.Replace(' ', '%s')));
+    Trozo := '';
+  end;
+
+begin
+  Result := '';
+  Trozo := '';
+  I := 1;
+  while I <= Length(ATexto) do
+  begin
+    var C := ATexto[I];
+    if CharInSet(C, [#10, #13]) then
+    begin
+      Suelta;
+      Anade('input keyevent ' + TeclaDeAdb('enter'));
+      if (C = #13) and (I < Length(ATexto)) and (ATexto[I + 1] = #10) then
+        Inc(I);
+    end
+    else if C = #9 then
+    begin
+      Suelta;
+      Anade('input keyevent ' + TeclaDeAdb('tab'));
+    end
+    else
+    begin
+      if (C = 's') and Trozo.EndsWith('%') then
+        Suelta;
+      Trozo := Trozo + C;
+    end;
+    Inc(I);
+  end;
+  Suelta;
+end;
+
+{ adb fallo sin decir por que (ADB-037): con un dispositivo nombrado, se le
+  pregunta a adb como esta AHORA (get-state, su juez) y se dice: un fallo de la
+  captura y una conexion que se fue no se distinguian (informes de Fable,
+  27-nov-2026). Lo que hizo la orden no cambia. }
 function TDelphiAdbTool.ExecuteWithParams(const Params: TDelphiAdbParams): string;
+begin
+  Result := Ejecuta(Params);
+  if (Params.Device.Trim = '') or not EsMsg(Result, SR_ADB_FALLO_SIN_TEXTO_FMT) then
+    Exit;
+  var SinAdb: string;
+  var Adb := FindAdb(SinAdb);
+  if Adb = '' then
+    Exit;
+  var Codigo: Cardinal;
+  var Estado := RunAdb(Adb, '-s ' + EnComillas(Params.Device.Trim) + ' get-state', 10000, Codigo).Trim;
+  if Estado = '' then
+    Estado := MsgText(SF_ADB_NADA);
+  Result := Result + #10 + MsgFmt(SN_ADB_ESTADO_AHORA_FMT, [Params.Device.Trim, Estado]);
+end;
+
+function TDelphiAdbTool.Ejecuta(const Params: TDelphiAdbParams): string;
 var
   Cmd, Adb, Args, Output, L, Denied, DevArg: string;
   ExitCode: Cardinal;
@@ -367,7 +473,8 @@ begin
      'out', Params.Out, '', 'x', Params.X, '', 'y', Params.Y, '', 'key', Params.Key, '',
      'filter', Params.Filter, '', 'lines', Params.Lines, '', 'inline', IfThen(Params.Inline_, 'true', 'false'), 'true',
      'maxwidth', IfThen(Params.MaxWidth <> 0, IntToStr(Params.MaxWidth)), '',
-     'frame', Params.Frame, ''], Suyos, VaCon);
+     'frame', Params.Frame, '', 'tox', Params.ToX, '', 'toy', Params.ToY, '',
+     'text', Params.Text, '', 'region', Params.Region, ''], Suyos, VaCon);
   if Sobra <> '' then
     Exit(MsgFmt(SR_ADB_NO_VA_CON_COMANDO_FMT, [Sobra, IfThen(Cmd = '', 'devices', Cmd),
       IfThen(Cmd = '', 'devices', Cmd), Suyos]) + VaCon);
@@ -655,6 +762,13 @@ begin
     Denied := CapturaSinSalidaDenegada(Params.Inline_, Params.Out);
     if Denied <> '' then
       Exit(Denied);
+    // region= (informes de Fable, 27-nov-2026: para leer un detalle habia que traer
+    // la pantalla entera), por EL lector de la familia (ParseRegion), antes de
+    // tocar el dispositivo
+    var RX, RY, RW, RH, AnchoOrig, AltoOrig: Integer;
+    var ConRecorte := Params.Region.Trim <> '';
+    if ConRecorte and not ParseRegion(Params.Region.Trim, RX, RY, RW, RH) then
+      Exit(MsgText(SR_ADB_REGION_BAD));
     // se baja SIEMPRE a un temporal nuestro y sin cerrojo (el pull tarda
     // hasta 60 s); un out= se coloca despues con ColocaProducto, como preview
     // y delphi_desktop: la puerta en el momento de escribir, la copia sellada
@@ -685,6 +799,41 @@ begin
     // (se ponia un 1 a mano para que ResultadoAdb lo viera)
     if not TFile.Exists(Destino) then
       Exit(FalloDeAdb(Output, ExitCode));
+    // el recorte, de la captura BAJADA y en memoria, por EL recortador de la familia
+    // (RecortaPngBytes, el de delphi_desktop), que lo ajusta al lienzo y dice el
+    // tamano de la entera; lo que se coloca ya es el recorte: en el out= del agente,
+    // o en un fichero NUEVO de la casa. La bajada se consume
+    if ConRecorte then
+    begin
+      var Recorte: TArray<Byte>;
+      var Fallo := '';
+      try
+        Fallo := RecortaPngBytes(LeeBytes(Destino, LUGARES_DE_UNA_CAPTURA), RX, RY, RW, RH,
+          AnchoOrig, AltoOrig, Recorte);
+      except
+        on E: Exception do
+          Fallo := E.Message;
+      end;
+      var Final := Propia;
+      var Lugar := ltJaula;
+      if EnLaCasa then
+      begin
+        Lugar := ltEntregables;
+        CaptureTarget('', CAPTURE_SUB_ANDROID, 'android', DevExt, Final);
+      end;
+      if Fallo = '' then
+        try
+          ColocaContenido(Final, Recorte, Lugar);
+        except
+          on E: Exception do
+            Fallo := E.Message;
+        end;
+      ConsumeAgentCapture(Destino); // la bajada es nuestra: no se queda
+      if Fallo <> '' then
+        Exit(MsgFmt(SR_ADB_RECORTE_FMT, [Fallo]));
+      Destino := Final;
+      Propia := Final;
+    end;
     if Destino <> Propia then
       try
         ColocaProducto(Destino, Propia);
@@ -723,11 +872,19 @@ begin
       // el tamano, de los bytes leidos por la puerta (el out= del agente o su
       // casa de entregables): una captura que no se deja leer no se mide
       var HayImagen: Boolean;
-      try
-        HayImagen := TamanoPngBytes(LeeBytes(Destino, LUGARES_DE_UNA_CAPTURA), ImgW, ImgH);
-      except
-        HayImagen := False;
-      end;
+      // la pantalla ENTERA, tambien con un recorte: con ella se compara la escala
+      if ConRecorte then
+      begin
+        ImgW := AnchoOrig;
+        ImgH := AltoOrig;
+        HayImagen := (ImgW > 0) and (ImgH > 0);
+      end
+      else
+        try
+          HayImagen := TamanoPngBytes(LeeBytes(Destino, LUGARES_DE_UNA_CAPTURA), ImgW, ImgH);
+        except
+          HayImagen := False;
+        end;
       if HayImagen then
         Return.AddPair('image', Format('%dx%d', [ImgW, ImgH]));
       var Nota := MsgText(SN_ADB_SCREENSHOT);
@@ -771,7 +928,17 @@ begin
       // UN SOLO PASO: la misma entrega que delphi_desktop (Lsp.InlineImages).
       // Antes una captura de Android se quedaba en la carpeta temporal para
       // siempre y no traia enlace de descarga.
-      DeliverCapture('delphi_adb', Destino, Params.Inline_, Params.MaxWidth, 0, 0,
+      // con region=, el origen del recorte, como delphi_desktop: el frame lo lleva en
+      // pixeles de la pantalla (los de input tap), y el agente no suma nada
+      var OX := 0;
+      var OY := 0;
+      if ConRecorte then
+      begin
+        OX := Round(RX * TSX);
+        OY := Round(RY * TSY);
+        AnotaRecorte(Return, RX, RY, RW, RH, AnchoOrig, AltoOrig); // EL de la familia (Lsp.InlineImages)
+      end;
+      DeliverCapture('delphi_adb', Destino, Params.Inline_, Params.MaxWidth, OX, OY,
         TSX, TSY, Return);
       Result := Return.ToJSON;
     finally
@@ -791,6 +958,70 @@ begin
     Output := RunAdb(Adb, DevArg + 'shell input tap ' + IntToStr(PX) + ' ' +
       IntToStr(PY), 15000, ExitCode);
     Result := ResultadoAdb(Output, ExitCode, MsgFmt(SK_ADB_TAP_EN_FMT, [PX, PY, Output.Trim]).Trim);
+  end
+  else if MatchStr(Cmd, ['double-tap', 'drag']) then
+  begin
+    // los gestos de delphi_desktop, en Android (informes de Fable, 27-nov-2026: dos tap
+    // en dos llamadas no hacian un doble toque, y no habia arrastre). Medidos en una
+    // Tab S6 Lite con una app FMX: dos input tap en UNA orden llegan a 87 ms y FMX da
+    // dblclick; input swipe con su duracion da pulsar, moverse (16 veces en 300 ms) y soltar
+    if (Params.X.Trim = '') or (Params.Y.Trim = '') then
+      Exit(MsgFmt(SR_ADB_GESTO_NEED_XY_FMT, [Cmd]));
+    var PX, PY: Integer;
+    var FP := FramePoint(Params.Frame, Params.X, Params.Y, PX, PY);
+    if FP <> '' then
+      Exit(FP);
+    var Orden: string;
+    var TX := 0;
+    var TY := 0;
+    if Cmd = 'double-tap' then
+      Orden := Format('input tap %d %d; input tap %d %d', [PX, PY, PX, PY])
+    else
+    begin
+      if (Params.ToX.Trim = '') or (Params.ToY.Trim = '') then
+        Exit(MsgText(SR_ADB_DRAG_NEED_TO));
+      FP := FramePoint(Params.Frame, Params.ToX, Params.ToY, TX, TY);
+      if FP <> '' then
+        Exit(FP);
+      Orden := Format('input swipe %d %d %d %d %s', [PX, PY, TX, TY, ADB_ARRASTRE_MS]);
+    end;
+    // la orden del dispositivo, UN argumento de adb (EnComillas: el CRT de Windows la
+    // vuelve a trocear entera); son numeros del servidor
+    Output := RunAdb(Adb, DevArg + 'shell ' + EnComillas(Orden), 15000, ExitCode);
+    if Cmd = 'double-tap' then
+      Result := ResultadoAdb(Output, ExitCode, MsgFmt(SK_ADB_DOBLE_TOQUE_FMT, [PX, PY, Output.Trim]).Trim)
+    else
+      Result := ResultadoAdb(Output, ExitCode, MsgFmt(SK_ADB_ARRASTRE_FMT, [PX, PY, TX, TY,
+        Output.Trim]).Trim);
+  end
+  else if Cmd = 'type' then
+  begin
+    // escribir: input text, con el texto entre comillas de sh (EnComillasDeSh: medido,
+    // llega tal cual, metacaracteres incluidos) y los saltos y el tabulador como teclas;
+    // la puerta ya nego lo que no es ASCII imprimible (ADB-039). Con x,y pulsa antes,
+    // en la misma orden (como delphi_desktop type)
+    if Params.Text = '' then
+      Exit(MsgText(SR_ADB_NEED_TEXT));
+    var Orden := '';
+    var PX, PY: Integer;
+    var Pulsa := (Params.X.Trim <> '') or (Params.Y.Trim <> '');
+    if Pulsa then
+    begin
+      if (Params.X.Trim = '') or (Params.Y.Trim = '') then
+        Exit(MsgFmt(SR_ADB_GESTO_NEED_XY_FMT, [Cmd]));
+      var FP := FramePoint(Params.Frame, Params.X, Params.Y, PX, PY);
+      if FP <> '' then
+        Exit(FP);
+      Orden := Format('input tap %d %d; ', [PX, PY]);
+    end;
+    Orden := Orden + OrdenDeTexto(Params.Text);
+    Output := RunAdb(Adb, DevArg + 'shell ' + EnComillas(Orden), 15000 + 60 * Length(Params.Text), ExitCode);
+    if Pulsa then
+      Result := ResultadoAdb(Output, ExitCode, MsgFmt(SK_ADB_ESCRITO_EN_FMT,
+        [MsgCuenta(SF_CUENTA_CARACTERES, Length(Params.Text)), PX, PY, Output.Trim]).Trim)
+    else
+      Result := ResultadoAdb(Output, ExitCode, MsgFmt(SK_ADB_ESCRITO_FMT,
+        [MsgCuenta(SF_CUENTA_CARACTERES, Length(Params.Text)), Output.Trim]).Trim);
   end
   else if Cmd = 'key' then
   begin

@@ -18,6 +18,9 @@ estaban se dicen, UNA escritura del .dproj; con una sola, el contrato de siempre
   L9  platform=Win64 paths=[A,B]: en el grupo Win64, y view section=searchpaths las lista
   L10 paths con una carpeta FUERA de las raices: la jaula la niega (GUARD-002), .dproj
       byte a byte
+  L11 (1.30.0) la MISMA carpeta escrita con las barras dobles: add dice que ya estaba (sin
+      repetirla) y remove la quita (MismaRutaEscrita). Hermes, completo de la 1.30.0: CFG-022
+      con la carpeta que si estaba; add la habria anadido dos veces
 
 15 de los 19 checks son ROJOS contra 1.21.3 (pasar su exe como argumento): "paths" era un
 parametro desconocido (SYS-015); solo pasan la fixture, los dos "byte a byte" y L8 con path.
@@ -125,6 +128,21 @@ try:
     check('L10 paths con una carpeta FUERA de las raices: la jaula la niega (GUARD-002)',
           mc.rechazado(r) and mc.es(r, 'SR_JAIL_FMT'), r[:300])
     check('L10 ...el .dproj byte a byte', bytes_de(dproj) == antes)
+
+    # L11: absoluta, una vez con una barra y otra con dos. LARGA (mc.larga): con un nombre 8.3 en
+    # la ruta (el %TEMP% de la bateria) la puerta la canoniza y junta las barras de paso, y L11
+    # pasaba tambien con el exe sin el arreglo (medido el 29-nov-2026 con una sonda)
+    absC = mc.larga(os.path.join(carpeta, C))
+    dobleC = absC.replace('\\', '\\\\')
+    r = srv.call('delphi_config', {'project': dproj, 'command': 'add-searchpath', 'path': absC})
+    check('L11 add-searchpath de una ABSOLUTA: CFG-019', mc.es(r, 'SN_CONFIG_PATH_ADDED_FMT'), r[:300])
+    antes = bytes_de(dproj)
+    r = srv.call('delphi_config', {'project': dproj, 'command': 'add-searchpath', 'path': dobleC})
+    check('L11 ...la misma con las barras dobles: ya estaba (CFG-020), sin repetirla',
+          mc.es(r, 'SN_CONFIG_PATH_PRESENT_FMT') and bytes_de(dproj) == antes, r[:300])
+    r = srv.call('delphi_config', {'project': dproj, 'command': 'remove-searchpath', 'path': dobleC})
+    check('L11 ...y remove con las barras dobles la quita (CFG-021). ROJO contra el exe de las 12:28',
+          mc.es(r, 'SN_CONFIG_PATH_REMOVED_FMT') and absC.lower() not in lee(dproj).lower(), r[:300])
 finally:
     srv.cierra()
     mc.borra(BASE)

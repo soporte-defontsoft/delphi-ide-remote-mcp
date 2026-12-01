@@ -5,8 +5,9 @@
      de la copia de alice: negado y U.pas sigue (V193; ROJA contra b6c7ff9: FILE-014 PURGED y la copia de
      alice desaparecia)
   P2 bob purga la carpeta X-<sello> entera: negado (V193)
-  P3 alice mueve M.txt: la copia previa de delphi_move en la papelera lleva SU marca, y bob no la purga
-     (V194; ROJA: sin marca, bob la purgaba)
+  P3 alice mezcla la carpeta MM en DD, que ya existe: la copia previa de delphi_move en la papelera lleva
+     SU marca, y bob no la purga (V194; ROJA: sin marca, bob la purgaba). Era el move de M.txt a N.txt:
+     desde la 1.30 un renombrado no copia nada (informes de Fable), la copia la lleva la mezcla
   P4 control: alice SI purga lo suyo de dentro de su copia
   P5 una CLAVE repetida (ReadOnlyPaths dos veces) bajo "[Workspace. W]", con un espacio tras el punto: el
      workspace queda CERRADO como con "[Workspace.W]" (V195; ROJA: ABIERTO, la segunda ReadOnlyPaths sin
@@ -27,7 +28,9 @@ JAIL = os.path.join(BASE, 'jail')
 os.makedirs(os.path.join(JAIL, 'X'))
 open(os.path.join(JAIL, 'X', 'U.pas'), 'w').write('unit U;\ninterface\nimplementation\nend.\n')
 open(os.path.join(JAIL, 'X', 'V.pas'), 'w').write('unit V;\ninterface\nimplementation\nend.\n')
-open(os.path.join(JAIL, 'M.txt'), 'w').write('m')
+os.makedirs(os.path.join(JAIL, 'MM'))
+open(os.path.join(JAIL, 'MM', 'm.txt'), 'w').write('m')
+os.makedirs(os.path.join(JAIL, 'DD'))
 PUERTO = mc.puerto_libre()
 TOKEN = 'seguridad-p-1231-0123456789'
 open(os.path.join(SRV, 'settings.ini'), 'w').write('[Workspace.S]\nToken=%s\nRoots=%s\n' % (TOKEN, JAIL))
@@ -47,8 +50,8 @@ try:
     r = cli.call('delphi_delete', {'path': cx[0] if cx else '', 'purge': True}, sid=bob)
     check('P2 bob purga la copia entera de alice: negado y sigue',
           mc.rechazado(r) and 'alice' in r and bool(cx) and os.path.exists(cx[0]), r[:200])
-    cli.call('delphi_move', {'path': os.path.join(JAIL, 'M.txt'), 'dest': os.path.join(JAIL, 'N.txt')}, sid=alice)
-    cm = mc.copias(JAIL, 'M.txt', 'CAJON_BORRADOS')
+    cli.call('delphi_move', {'path': os.path.join(JAIL, 'MM'), 'dest': os.path.join(JAIL, 'DD')}, sid=alice)
+    cm = mc.copias(JAIL, 'MM', 'CAJON_BORRADOS')
     marca = bool(cm) and os.path.exists(mc.marca_dueno(cm[0])) and \
         open(mc.marca_dueno(cm[0]), encoding='utf-8-sig').read().strip().endswith('alice')
     r = cli.call('delphi_delete', {'path': cm[0] if cm else '', 'purge': True}, sid=bob)

@@ -85,7 +85,7 @@ try:
     # ...y un trabajo que no se lanzo no queda entre los que valen para kill y output (D32): se apuntaba ANTES de
     # mirar el lanzador
     r = s.call('delphi_paserver', {'command': 'output', 'profile': PERFIL_MAC, 'project': DPROJ,
-                                   'job': '20991231-235959999-deadbeef'})
+                                   'job': mc.TRABAJO_AJENO})
     check('M1b ...y no deja un trabajo en la lista de los que valen (RUN-021: ninguno) (ROJO sin el arreglo)',
           mc.es(r, 'SR_REMOTERUN_JOB_AJENO_FMT')
           and mc.trozos_de_formato('SF_REMOTERUN_NINGUN_TRABAJO')[0].strip() in r, r[:400])
