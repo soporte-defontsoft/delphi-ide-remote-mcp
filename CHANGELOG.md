@@ -8,6 +8,21 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-01
+
+A minor version: what agents asked for in their field work, each with its case, and what a review of
+the landscape of the whole source found. On a target desktop a window comes to the front by its
+title (`raise`, on Linux and on Windows) and every gesture takes `region=`; Android gets the gestures
+of a desktop. `delphi_api` works with an API that needs a login first: the server logs in, keeps the
+session and renews it, and the agent never sees the token. Code moves between files without
+retyping it (`from` in an edit batch), `fragment` splits a long line, and an anchor copied with its
+final line break is that line. `delphi_diagnostics` gives a unit in a subfolder the errors the build
+gives, `delphi_config set-profile` pins a Win64 deploy profile, `delphi_paserver jobs` lists the
+jobs, and `delphi_build files=` keeps the warnings of the files asked for. Validated before the
+release through Hermes on a second machine by Qwen3.8 Flash Next UD-Q4_K_XL (a full test of every
+tool and two directed tests of what changed), after two days of field work by another agent on
+that machine.
+
 ### Added
 
 - `delphi_desktop`: every gesture takes `region=` too (tap, double-tap, drag, scroll, hover, type,
