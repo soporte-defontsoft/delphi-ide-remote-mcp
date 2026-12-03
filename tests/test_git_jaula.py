@@ -81,7 +81,12 @@ main repository's, for a linked worktree) - and git runs PINNED to them
       form before it is judged (Lsp.Lugares.FormaDeclarada). Needs a connected
       network drive in the session that runs the battery:
       DELPHI_MCP_TEST_NETDIR names a folder of it to work in; without it the
-      battery says so (NOTA) and the rule alone is in LspTests.Rutas
+      battery says so (NOTA) and the rule alone is in LspTests.Rutas. On a
+      share whose owner git does not recognise (Samba of an OMV NAS, measured
+      2026-12-03: an unmapped owner SID) git refuses the repository ("dubious
+      ownership"); the battery gives ITS OWN processes - its git and its
+      server - the exception an operator puts in the global config, through
+      GIT_CONFIG_* (git's command scope), and never touches that config
   J18 a path with its virtual unit reaches git expanded (1.18.1; in paths
       since 1.19.0)
   J19 a UNC of no declared place in paths - also //host, with spaces, after
@@ -105,10 +110,11 @@ SECRETO = os.path.join(B, 'secreto.txt')
 EXTRA = os.path.join(B, 'extra.txt')
 
 
-def git(*a, cwd):
+def git(*a, cwd, env=None):
     # el git de la maquina: el andamio, no lo que se mide
     r = subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com'] + list(a),
-                       cwd=cwd, capture_output=True, text=True)
+                       cwd=cwd, capture_output=True, text=True,
+                       env=dict(os.environ, **env) if env else None)
     return (r.stdout + r.stderr).strip()
 
 
@@ -684,13 +690,20 @@ else:
     os.makedirs(os.path.join(REPO_R, 'sub'))
     open(os.path.join(A_R, 'uno.txt'), 'w').write('uno\n')
     open(os.path.join(REPO_R, 'sub', 'f.txt'), 'w').write('f\n')
-    git('init', '-q', '-b', 'main', cwd=MONO_R)
-    git('add', '.', cwd=MONO_R)
-    git('commit', '-qm', 'base', cwd=MONO_R)
-    donde = git('rev-parse', '--show-toplevel', cwd=MONO_R)
+    # un recurso cuyo dueno git no reconoce (el Samba de un NAS OMV da un SID sin
+    # traducir, medido el 3-dic-2026) y git niega el repo ("dubious ownership"):
+    # la excepcion que el operador pone en su config global, aqui SOLO para los
+    # procesos de esta bateria -su git y su servidor- y por entorno (el ambito de
+    # orden de git); la config global no se toca. El servidor pasa su entorno a git
+    CONFIANZA = {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'safe.directory', 'GIT_CONFIG_VALUE_0': '*'}
+    git('init', '-q', '-b', 'main', cwd=MONO_R, env=CONFIANZA)
+    git('add', '.', cwd=MONO_R, env=CONFIANZA)
+    git('commit', '-qm', 'base', cwd=MONO_R, env=CONFIANZA)
+    donde = git('rev-parse', '--show-toplevel', cwd=MONO_R, env=CONFIANZA)
     check('J17 TESTIGO: en esa unidad git contesta la raiz del repo como UNC, no con la letra '
           '(si no, lo de abajo no mide nada)', donde.startswith('//') and donde.endswith('/mono'), donde)
-    srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': A_R + ';' + DENTRO_R}), nombre='git-red', t=120)
+    srv = mc.Stdio(EXE, mc.entorno(dict(CONFIANZA, DELPHI_MCP_ROOTS=A_R + ';' + DENTRO_R)), nombre='git-red',
+                   t=120)
     call = srv.call
     # (1.19.0: status siempre es --porcelain y log --oneline por defecto)
     pasos = [('init', g(REPO_R, command='init')),

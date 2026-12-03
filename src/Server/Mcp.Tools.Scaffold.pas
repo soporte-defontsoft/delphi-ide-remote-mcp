@@ -113,8 +113,63 @@ const
 var
   K, Suyos, Sobra, VaCon: string;
   AutoCrea: Boolean;
+
+  function EsDeLaTabla(const AKind: string): Boolean;
+  var
+    I: Integer;
+  begin
+    Result := False;
+    I := 0;
+    while I < High(KINDS) do
+    begin
+      if KINDS[I] = AKind then
+        Exit(True);
+      Inc(I, 2);
+    end;
+  end;
+
+  // la negativa de un kind que no existe, con los de la tabla (CREATE-034)
+  function KindQueNoExiste: string;
+  var
+    Todos: TArray<string>;
+    I: Integer;
+  begin
+    Todos := nil;
+    I := 0;
+    while I < High(KINDS) do
+    begin
+      Todos := Todos + [KINDS[I]];
+      Inc(I, 2);
+    end;
+    Result := MsgFmt(SR_CREATE_KIND_DEBE_SER_ALL_FMT, [string.Join(' | ', Todos)]);
+  end;
+
 begin
   K := SinMayusculas(Params.Kind.Trim);
+  // EL juicio del kind, aqui y una vez: a quien crea solo llega uno de la tabla.
+  // Por su prefijo, uno que NO esta y cuyo resto -recortado, como lo recortan
+  // CreateDelphiProject y CreateDelphiForm- SI es otro de ella creaba sin pasar
+  // por ParametroQueNoVa, y content y eol se ignoraban en silencio:
+  // form-frame-vcl (F5 de la 1.30.1, medido en vivo) y, con un blanco dentro,
+  // "form- frame-vcl" o "project- vcl" (revisores de la 1.30.1, que la primera
+  // forma de F5 dejaba). Ese, CREATE-034 con los que hay; uno inventado de una
+  // familia, la negativa de su familia, que nombra lo que hay (CREATE-011,
+  // CREATE-021): taparlas con CREATE-034 rompia seis baterias
+  if not EsDeLaTabla(K) then
+  begin
+    var Resto := '';
+    if K.StartsWith('project-') then
+      Resto := 'project-' + K.Substring(8).Trim
+    else if K.StartsWith('form-') then
+      Resto := K.Substring(5).Trim;
+    if (Resto <> '') and (EsDeLaTabla(Resto) or EsDeLaTabla('form-' + Resto)) then
+      Exit(KindQueNoExiste);
+    if K.StartsWith('project-') then
+      Exit(MsgText(SR_CREATE_PROJECT_KIND));
+    if K.StartsWith('form-') or K.StartsWith('frame-') then
+      Exit(MsgText(SR_CREATE_KIND_DEBE_SER_FORM));
+    Exit(KindQueNoExiste);
+  end;
   // lo que no es de este kind se dice (Lsp.Guard.ParametroQueNoVa): content
   // con un proyecto o un form, formname con una unit, se ignoraban y
   // contestaba CREATED con el esqueleto de siempre (septima revision)
@@ -147,7 +202,7 @@ begin
     Result := CreateDelphiInclude(Params.Project, Params.Name, Params.Content,
       Params.Dir, Params.Eol)
   else
-    Result := MsgText(SR_CREATE_KIND_DEBE_SER_ALL);
+    Result := KindQueNoExiste;
 end;
 
 initialization

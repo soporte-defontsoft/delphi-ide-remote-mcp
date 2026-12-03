@@ -42,6 +42,14 @@
     los dos lados: el servidor lo dice al negarse y el nodo no pasa de el. }
   NODO_ORDEN_RUEDA = 'rueda';
   NODO_RUEDA_MAX = 50;
+  { type en Linux: lo que tarda el nodo en CADA pulsacion (la tecla abajo, su
+    pausa, arriba y otra pausa: Mld.Eis.TManos.Escribir; un caracter por tecla
+    muerta son dos). Lo miran los dos lados: el nodo hace con el sus pausas y el
+    servidor alarga por el texto el plazo del nodo, y topa el texto a lo que cabe
+    en el tope de remote-run (F4 de la 1.30.1: con 60 s fijos, ~830 caracteres
+    lo pasaban, el cerrojo se soltaba con el nodo tecleando y el "call again"
+    lanzaba otro nodo encima) }
+  NODO_MS_POR_TECLA = 70;
   { pasa x y: lleva el puntero alli SIN pulsar ni teclear y espera lo que tarda
     un tooltip (D20 de la 1.29.3: el tooltip decia que boton era, y solo se
     veia DESPUES de pulsarlo) }

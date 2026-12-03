@@ -56,7 +56,7 @@ const
     constante para los dos lados: al traducir cambia en un sitio. }
   SL_MARCA_AVISO =
     'WARNING';
-  SERVER_VERSION = '1.30.0';
+  SERVER_VERSION = '1.30.1';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -3070,6 +3070,13 @@ const
   SR_DESKTOP_TYPE_NUL =
     '[DESK-027 INVALID_PARAM] This text has a NUL character (U+0000), and that does ' +
     'not travel to the target. Send the text without it. Nothing was typed.';
+  { el tope de un type (F4 de la 1.30.1): lo que el nodo de Linux teclea dentro del
+    tope de remote-run. %d = los caracteres pedidos; %d = el tope; %d = los que teclea
+    por segundo (de NODO_MS_POR_TECLA) }
+  SR_DESKTOP_TYPE_LARGO_FMT =
+    '[DESK-038 INVALID_PARAM] This text has %d characters and one type takes at most ' +
+    '%d (a Linux desktop types about %d a second). Send it in pieces, one type each, ' +
+    'in order. Nothing was typed.';
   SR_ADBLINUX_NONODE =
     '[DESK-021 INVALID_PARAM] delphi_desktop: neither "project" nor a ' +
     'bundled node for that system. Either the operator leaves the node ' +
@@ -3321,7 +3328,8 @@ const
   SN_DESKTOP_NODO_SIGUE_FMT =
     '[DESK-029] The node on the target was still running after %d s: what it ' +
     'did before that - the capture included - is in this answer. Look at the ' +
-    'capture for something waiting on that screen (a dialog), and call again.';
+    'capture for something waiting on that screen (a dialog). Before you send ' +
+    'a type again, take a screenshot: that node may still be typing it.';
   SR_DESKTOP_NEEDCODE =
     '[DESK-010 INVALID_PARAM] The target is Windows and key needs "code" with ' +
     'the key NAME: ' + TECLAS_DE_WINDOWS + '.';
@@ -3920,6 +3928,34 @@ const
     'build empties the events and refuses the free options). Nothing was ' +
     'written.';
 
+  { set-property de una APK_* (EsDelPaqueteDeAndroid): de los targets del
+    paquete de Android; el build que la lleve se niega. remove-property si la
+    quita. 2-dic-2026. }
+  SR_CFG_NAME_ES_DEL_PAQUETE_FMT =
+    '[CFG-156 INVALID_PARAM] %s is not written here: the APK_ properties belong ' +
+    'to RAD Studio''s Android package targets, a project never sets them, and a ' +
+    'build of a project that carries one is refused. command=remove-property ' +
+    'takes it out of the project, wherever it is. Nothing was written.';
+
+  { remove-property de una APK_*: quitada de DONDE ESTE (QuitaDondeEste), en
+    cualquier grupo, como el build la niega. 2-dic-2026. }
+  SN_CFG_APK_QUITADA_FMT =
+    '[CFG-157] REMOVED %s from the project, wherever it was (%d, in any group; ' +
+    'it was %s), whatever platform or config you named: a project never sets ' +
+    'the APK_ properties. Backup copy in __delphi-patch. The Android package ' +
+    'goes back under the output directory.';
+
+  { set-property de una CLAVE de VerInfo_Keys (EsClaveDeVersion): escribia un
+    elemento suelto que nada lee y decia que el IDE lo respeta. 2-dic-2026. }
+  SR_CFG_NAME_ES_CLAVE_DE_VERSION_FMT =
+    '[CFG-158 INVALID_PARAM] %0:s is not a property of this .dproj: it is a KEY ' +
+    'inside VerInfo_Keys, and the version information of the binary (the ' +
+    'Windows VERSIONINFO, the Android manifest) is built from those keys, not ' +
+    'from a property of that name. The version - FileVersion, ProductVersion ' +
+    'and the VerInfo numbers together - is command=set-version; no command ' +
+    'writes the other keys. get-property name=%0:s shows the key. Nothing was ' +
+    'written.';
+
   SR_CFG_NEED_VALUE =
     '[CFG-134 INVALID_PARAM] set-property needs "value": the text the ' +
     'property takes, as the IDE would write it. To take a property away, ' +
@@ -3960,6 +3996,21 @@ const
 
   SF_CFG_PROPERTY_SIN_VALOR =
     'not set (no group that build reads sets it)';
+
+  { get-property de una CLAVE de VerInfo_Keys (ClaveDeVersionDelBuild): decia
+    "not set" de la version que set-version acababa de escribir (Hermes, test
+    completo de la 1.30.1). %0:s la clave, %1:s su valor en ese build. }
+  SF_CFG_PROPERTY_ES_CLAVE_FMT =
+    'not a property: %0:s is a KEY inside VerInfo_Keys, and the VerInfo_Keys ' +
+    'this build reads says %0:s=%1:s (the version: command=view shows it, ' +
+    'set-version writes it)';
+
+  { ...y con un elemento de ese nombre ademas (escrito a mano, o por un
+    set-property de antes de CFG-158): lo que lleva el binario es la clave. }
+  SF_CFG_PROPERTY_TAMBIEN_CLAVE_FMT =
+    ' %0:s is also a KEY inside VerInfo_Keys, and the key is what the version ' +
+    'information of the binary carries: %0:s=%1:s for this build. ' +
+    'remove-property name=%0:s takes the property away.';
 
   SF_CFG_PROPERTY_DONDE_FMT =
     ' Set in: %s.';
@@ -4872,11 +4923,14 @@ const
     '[STYLE-062] FMX''s own writer (the IDE''s) never stores %0:s by that ' +
     'name: with %0:s = %1:s it stores %2:s. Written that way, as the IDE ' +
     'would, and no %0:s line is kept.';
-  { %d = los .style de texto de las subcarpetas de la de estilos: lint y build
-    no bajan, y no lo decian (A13 de cierre-final-1-29-1; Hermes, 10-nov-2026) }
+  { %0:d = los .style de texto de las subcarpetas de la de estilos: lint y build
+    no bajan, y no lo decian (A13 de cierre-final-1-29-1; Hermes, 10-nov-2026);
+    %1:s = las carpetas donde estan (ConTope): la nota pedia pasar una subcarpeta
+    sin decir cual (Hermes, dirigido de la 1.30.1, 2-dic-2026) }
   SN_STYLES_SUBCARPETAS_FMT =
-    '[STYLE-070] %d more text .style file(s) are in subfolders: lint and build ' +
-    'look at this folder only, not below it (pass a subfolder as path to look there).';
+    '[STYLE-070] %0:d more text .style file(s) are in subfolders: lint and build ' +
+    'look at this folder only, not below it. To look there, pass one of these ' +
+    'folders as path: %1:s.';
   { sin el conversor (o sin su respuesta) no hay a quien preguntar: lo de
     antes de V141, y dicho }
   SN_STYLES_SIN_ESCRITOR =
@@ -8286,6 +8340,23 @@ const
     'project''s own folder (its RemoteDir starts with %s\ and has no ..). ' +
     'Nothing was built. Fix that entry of the deployment manifest.';
 
+  { Un Deploy de Android que falla DENTRO de los targets de RAD Studio (todos
+    sus errores los da un fichero de <instalacion>\bin, con los codigos de
+    CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED, Lsp.BuildRunner) en una unidad de red:
+    el fallo al azar de esa cadena sobre SMB (K2 de la 1.30.1, medido: 2 a 6
+    de cada 9 en el NAS, 0 de 5 en un disco local, con y sin vaciar la carpeta
+    del paquete; informe de fable del 2-dic). Lo pide el agente: que lo diga la
+    respuesta, no un volcado de MSBuild/Java. %s la carpeta del proyecto. }
+  SN_BUILD_ANDROID_RED_FMT =
+    '[BUILD-083] This Android Deploy failed inside RAD Studio''s own Android ' +
+    'targets, and the project is on a network drive (%s). There, RAD Studio''s ' +
+    'Android chain fails at random - E2312 NoSuchFileException ...\assets, ' +
+    'MSB4018 CopyFiles DirectoryNotFoundException ...\debug\lib<project>.so, ' +
+    'MSB4018 WriteLinesToFileIfChanged - and it is not your project: repeat the ' +
+    'same call (it usually works the second time, sometimes the third), or build ' +
+    'the project from a local disk. If the error is a different one, this note ' +
+    'does not apply.';
+
   SN_BUILD_LOCKED_OUTPUT =
     '[BUILD-032] F2039 "Could not create output file" is almost never a ' +
     'fault in your code: the binary this build wants to write is OPEN. ' +
@@ -10253,7 +10324,8 @@ const
     'AndroidManifest + styles/strings/colors, default icons and splash ' +
     'artwork, the compiled library), plus an ' +
     'AndroidManifest.template.xml seed and fallback version properties ' +
-    'in the .dproj (package com.embarcadero.<project>, minSdk 23) when ' +
+    'in the .dproj (package com.embarcadero.<project>, and the minimum and ' +
+    'target SDK this RAD Studio gives a new project) when ' +
     'the project had none. Files the IDE Deployment Manager already ' +
     'wrote are never overwritten.';
 
@@ -10445,11 +10517,15 @@ const
 
   { Un FICHERO con separador final (x.txt\): se leia como el fichero y fallaba
     dentro de Windows (INTERNAL), o se CREABA una carpeta con su nombre
-    (septima revision). }
+    (septima revision). Decia "and it is a FILE (or a file goes there)", y
+    a una copia de UN fichero a "Carpeta\" no le decia que nombrar (Hermes,
+    test completo de la 1.30.1: frase criptica). }
   SR_GUARD_BARRA_FINAL_FMT =
     '[GUARD-025 INVALID_PARAM] "%s" ends in a separator (\ or /), which ' +
-    'names a FOLDER, and it is a FILE (or a file goes there): a file is ' +
-    'named without it. Drop the separator at the end.';
+    'names a FOLDER, but this path names a FILE: the file that is there, or ' +
+    'the one this call writes under that exact name - not the folder it goes ' +
+    'into. Write the file''s full name: drop the separator, or put the file''s ' +
+    'name after it.';
 
   { Un nombre de mas de 255 caracteres: Windows no lo admite, y salia
     SYS-009 INTERNAL al escribir (octava revision). }
@@ -12030,8 +12106,9 @@ const
     '[EDIT-134 INVALID_PARAM] Entry %d: "from" is {"path": "<absolute file>", ' +
     '"fromline": N, "toline": M} (without toline, one line). Nothing was written.';
   SR_PATCH_FROM_RANGO_FMT =
-    '[EDIT-135 INVALID_PARAM] Entry %d: lines %d to %d of %s do not exist: it has ' +
-    '%d. Nothing was written.';
+    '[EDIT-135 INVALID_PARAM] Entry %d: lines %d to %d are not a range of %s, which ' +
+    'has lines 1 to %d: fromline is the first line taken and toline the last, never ' +
+    'before fromline (without toline, one line). Nothing was written.';
   SR_PATCH_FROM_SIN_MARCA_FMT =
     '[EDIT-136 INVALID_PARAM] Entry %d: with "from", "new" needs ONE line ' + MARCA_DE_FROM + ' ' +
     'where the lines go (it has %d). Without "new", the lines replace the anchor. ' +
@@ -12047,6 +12124,13 @@ const
     'with "%s". Nothing was written.';
   SN_PATCH_FROM_TOMADAS_FMT =
     '[EDIT-140] Entry %d took lines %d-%d of %s from disk (%s)%s.';
+  { una clave de "from" que no es suya (F6 de la 1.30.1: un "toLine" se leia como que
+    no estaba y tomaba una linea). %d = la entrada; %s = la clave; %s = las demas
+    ajenas (TambienDesconocidos) }
+  SR_PATCH_FROM_CLAVE_FMT =
+    '[EDIT-141 INVALID_PARAM] Entry %d: "from" has the field "%s"%s, which does not ' +
+    'exist. Its fields are %s (all lowercase; without toline, one line). Nothing was ' +
+    'written.';
   SF_PATCH_FROM_SUSTITUCIONES_FMT =
     ', replacing %s';
   SF_PATCH_FROM_UNA_SUSTITUCION_FMT =
@@ -12125,10 +12209,10 @@ const
     '%s';
 
   // Mensajes que estaban en linea en Mcp.Tools.Scaffold.pas (paso 3c a mano, 27-sep-2026)
-  SR_CREATE_KIND_DEBE_SER_ALL =
-    '[CREATE-034 INVALID_PARAM] kind must be project-console | project-vcl | ' +
-    'project-fmx | project-library | project-package | project-test | form-vcl | form-fmx ' +
-    '| frame-vcl | frame-fmx | datamodule | unit | include.';
+  { %s = los kinds de la tabla de delphi_create (KINDS), compuestos de ella: la
+    lista escrita aqui era una quinta copia (revisores de la 1.30.1) }
+  SR_CREATE_KIND_DEBE_SER_ALL_FMT =
+    '[CREATE-034 INVALID_PARAM] kind must be %s.';
 
   // Mensajes que estaban en linea en Mcp.Tools.FileOps.pas (paso 3c a mano, 27-sep-2026)
   SR_FILE_PAPELERA_NO_SE_BORRA_FMT =
@@ -14071,6 +14155,16 @@ const
     'a non-empty <%s> (a command the deploy hands to an executor: locally, or ' +
     'on the target machine through PAServer)';
 
+  { Una propiedad APK_* en el proyecto (o en lo que importa): son de los
+    targets del paquete de Android del IDE y ningun proyecto escribe una; mueven
+    adonde el Deploy de Android escribe y lo que vacia antes (2-dic-2026,
+    revisores de la 1.30.1). HazardScan la niega por su nombre. }
+  SF_CFG_HAZARD_APK_FMT =
+    'a <%s> (a property of RAD Studio''s Android package targets, which a ' +
+    'project never sets: it moves the folder an Android Deploy writes into and ' +
+    'empties first. Remove it - delphi_config command=remove-property takes it ' +
+    'out of a .dproj wherever it is -; the package goes under the output directory)';
+
   // Textos que estaban en linea en Lsp.ProjectUnits.pas (el resto, 27-sep-2026)
   SF_USES_EL_FICHERO =
     '(the file)';
@@ -14597,7 +14691,7 @@ const
     un borrado PENDIENTE, retenido por un handle de algun proceso (medido el
     19-oct-2026 en el NAS: un motor con una unidad abierta; 1.21.4). }
   SF_FILE_LO_QUE_QUEDA_FMT =
-    ' Left inside: %s%s.';
+    ' Left inside: %s.';
   SF_FILE_Y_MAS_FMT =
     ' (and %d more)';
   SF_FILE_ENTRADA_RETENIDA_FMT =
@@ -15074,6 +15168,13 @@ function Citados(const ANombres: array of string): string;
   entrada, o '' si no hay: SYS-015 (el serializador) y los campos que no van de
   una entrada de edits, de items y de columns (Lsp.Json.ClaveQueNoVa). }
 function TambienDesconocidos(const AOtros: array of string): string;
+{ Una lista para un mensaje con TOPE: los ATope primeros, separados por
+  ASeparador, y ' (and N more)' (SF_FILE_Y_MAS_FMT) si hay mas. La forma estaba
+  escrita a mano en cuatro sitios (Lsp.Mudanzas: las referencias que cruzan y
+  las ilegibles; Mcp.Tools.FileOps: los choques de un destino y lo que queda en
+  una carpeta), y STYLE-070, que desde la 1.30.1 dice DONDE estan los estilos de
+  las subcarpetas, iba a ser el quinto: los cinco pasan por aqui (David, 2-dic). }
+function ConTope(const AItems: array of string; const ASeparador: string; ATope: Integer): string;
 { Una fecha o una hora para quien la lee (una respuesta, un mensaje, un fichero que
   vuelve a leerse), con los separadores FIJOS: en FormatDateTime ":" es el separador
   de hora de Windows y "/" el de fecha, y en otro idioma salian otros; DateTimeToStr
@@ -15212,6 +15313,16 @@ begin
   Result := '';
   for var N in ANombres do
     Result := Result + IfThen(Result <> '', ', ') + '"' + N + '"';
+end;
+
+function ConTope(const AItems: array of string; const ASeparador: string; ATope: Integer): string;
+begin
+  Result := '';
+  for var I := 0 to High(AItems) do
+    if I < ATope then
+      Result := Result + IfThen(I > 0, ASeparador) + AItems[I];
+  if Length(AItems) > ATope then
+    Result := Result + MsgFmt(SF_FILE_Y_MAS_FMT, [Length(AItems) - ATope]);
 end;
 
 function FechaParaAgente(AFecha: TDateTime; const AFormato: string): string;

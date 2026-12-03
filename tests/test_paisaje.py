@@ -673,6 +673,19 @@ REGLAS = [
     ('una lista de las operaciones largas', r"'delphi_move',\s*'delphi_delete'",
      [('Lsp.EnCurso.pas', '*')],
      'OPERACIONES_LARGAS (Lsp.EnCurso): la pregunta EmpiezaLlamada, al pasar la puerta'),
+    # las propiedades del paquete de Android (APK_*) son de los targets del IDE y ningun proyecto escribe una (0 en
+    # ~800 .dproj/.deployproj/.optset, 2-dic-2026): no hay juez de "que propiedad es un destino", asi que la regla
+    # es de la casa, UNA, por su prefijo (revisores de la 1.30.1: un <APK_RootDir> vaciaba una carpeta de solo
+    # lectura con el Deploy de Android)
+    ('el prefijo de las propiedades del paquete de Android a mano', r"(?i)'apk_'",
+     [('Lsp.Dproj.pas', '*')],
+     'PREFIJO_DEL_PAQUETE_DE_ANDROID y EsDelPaqueteDeAndroid (Lsp.Dproj): HazardScan y set-property le preguntan'),
+    # la forma de una ruta de la instalacion del IDE ($(BDS)\..., sin otra macro, sin .. ni escapes): el IDE no
+    # dice cual de sus imports es suyo, asi que es gramatica nuestra, UNA. Eran dos (la de los imports en los que se
+    # confia y la del recorrido de los targets del IDE), y la segunda no sabia de escapes (revisores de la 1.30.1)
+    ('la forma de una ruta de la instalacion del IDE a mano', r"Pos\(\s*'\$\('\s*,\s*\w+\s*,\s*2\s*\)",
+     [('Lsp.Dproj.pas', 'EsRutaDeLaInstalacion')],
+     'EsRutaDeLaInstalacion (Lsp.Dproj): la preguntan IsStockImport y RecorreTargetsDelIde'),
     # que tools ya se ponen en fila SOLAS (comparten la fila de msbuild y el test corre en su
     # contenedor): dos de ellas sobre el mismo proyecto esperan su turno, no se niegan (R3, 1.29.1)
     ('una lista de las que se ponen en fila solas', r"'delphi_build',\s*'delphi_test'",
@@ -2353,6 +2366,12 @@ PLANTADO = {
     'el cerrojo y la comprobacion de lo juzgado a mano': '      Result := CambioDesdeQueSeJuzgo(F, Antes, AntesPas);',
     # la de Lsp.Rename hasta el 7-nov-2026 (B9 de la 1.28)
     'la clave de una linea de un fichero a mano': "  Hechas.Add(ClaveDeRuta(P) + '|' + IntToStr(L0));",
+    # una segunda regla de las propiedades del paquete de Android (revisores de la 1.30.1)
+    'el prefijo de las propiedades del paquete de Android a mano': "  if StartsText('APK_', Nombre) then Exit;",
+    # la forma de una ruta de la instalacion escrita otra vez: el recorrido de los targets del IDE la tenia
+    # suya, sin escapes (revisores de la 1.30.1)
+    'la forma de una ruta de la instalacion del IDE a mano':
+        "  if StartsText('$(BDS)\\', R) and (Pos('$(', R, 2) = 0) then Exit;",
 }
 for regla in REGLAS:
     nombre = regla[0]

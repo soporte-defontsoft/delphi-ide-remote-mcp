@@ -278,9 +278,7 @@ begin
   end;
   if Length(Choques) > 0 then
   begin
-    var Lista := string.Join(', ', Copy(Choques, 0, TOPE));
-    if Length(Choques) > TOPE then
-      Lista := Lista + MsgFmt(SF_FILE_Y_MAS_FMT, [Length(Choques) - TOPE]);
+    var Lista := ConTope(Choques, ', ', TOPE);
     Exit(MsgFmt(SR_FILE_DESTINO_YA_EXISTE_FMT, [Lista]));
   end;
   Result := RutaLargaDenegada(Larga);
@@ -483,19 +481,17 @@ begin
   Partes := nil;
   for I := 0 to High(Entradas) do
   begin
-    if I >= TOPE then
-      Break;
     Nombre := TPath.GetFileName(Entradas[I]);
-    // listada pero sin abrir (ERROR_ACCESS_DENIED): un borrado pendiente
-    if (GetFileAttributes(PChar(Entradas[I])) = INVALID_FILE_ATTRIBUTES) and
+    // listada pero sin abrir (ERROR_ACCESS_DENIED): un borrado pendiente; se
+    // mira en las que se nombran, las demas solo se cuentan (ConTope)
+    if (I < TOPE) and (GetFileAttributes(PChar(Entradas[I])) = INVALID_FILE_ATTRIBUTES) and
        (GetLastError = ERROR_ACCESS_DENIED) then
       Nombre := MsgFmt(SF_FILE_ENTRADA_RETENIDA_FMT, [Nombre]);
     Partes := Partes + [Nombre];
   end;
   if Length(Partes) = 0 then
     Exit;
-  Result := MsgFmt(SF_FILE_LO_QUE_QUEDA_FMT, [string.Join(', ', Partes),
-    IfThen(Length(Entradas) > TOPE, MsgFmt(SF_FILE_Y_MAS_FMT, [Length(Entradas) - TOPE]), '')]);
+  Result := MsgFmt(SF_FILE_LO_QUE_QUEDA_FMT, [ConTope(Partes, ', ', TOPE)]);
 end;
 
 { Borrar DE VERDAD, sin papelera: una carpeta por el borrador con guard

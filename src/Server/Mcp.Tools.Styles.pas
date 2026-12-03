@@ -760,7 +760,7 @@ begin
   Dir := StylesDirOf(APath);
   Files := TextStylesIn(Dir);
   if Length(Files) = 0 then
-    Exit(MsgFmt(SR_STYLES_NO_TEXT_FMT, [Dir]));
+    Exit(NingunEstiloDeTexto(Dir));
   if AProject.Trim <> '' then
   begin
     // uno que no esta es NOT_FOUND, y lo que se recorre pasa por la puerta de
@@ -1178,10 +1178,10 @@ begin
     Ret.AddPair('stylesDir', MaskDriveText('', Dir));
     Ret.AddPair('projectDir', MaskDriveText('', ProjDir));
     Ret.AddPair('styleFiles', TJSONNumber.Create(Length(Files)));
-    // los de sus subcarpetas no entran: se dice cuantos (STYLE-070, A13)
-    var Debajo := EstilosEnSubcarpetas(Dir);
-    if Debajo > 0 then
-      Ret.AddPair('subfolderNote', MsgFmt(SN_STYLES_SUBCARPETAS_FMT, [Debajo]));
+    // los de sus subcarpetas no entran: se dice cuantos y donde (STYLE-070, A13)
+    var Debajo := NotaDeEstilosEnSubcarpetas(Dir);
+    if Debajo <> '' then
+      Ret.AddPair('subfolderNote', Debajo);
     Ret.AddPair('styleNames', TJSONNumber.Create(Names.Count));
     Ret.AddPair('lookupsUsed', TJSONNumber.Create(Used));
     Ret.AddPair('lookupsStandard', TJSONNumber.Create(Standard));
@@ -1473,7 +1473,7 @@ begin
     Exit(MsgText(SR_STYLES_NO_CONVERTER));
   Files := TextStylesIn(Dir);
   if Length(Files) = 0 then
-    Exit(MsgFmt(SR_STYLES_NO_TEXT_FMT, [Dir]));
+    Exit(NingunEstiloDeTexto(Dir));
   // one manifest per styles folder: con mas de uno, se dice y no se compila
   // nada (RcDeLaCarpeta, el mismo lector del lint)
   Rc := '';
@@ -1502,10 +1502,10 @@ begin
     // lanzar antes (I14 de la depuracion de la 1.23, cerrado en la 1.29). El
     // orden de la respuesta es el mismo
     Ret.AddPair('stylesDir', MaskDriveText('', Dir));
-    // los de sus subcarpetas no se convierten: se dice cuantos (STYLE-070, A13)
-    var Debajo := EstilosEnSubcarpetas(Dir);
-    if Debajo > 0 then
-      Ret.AddPair('subfolderNote', MsgFmt(SN_STYLES_SUBCARPETAS_FMT, [Debajo]));
+    // los de sus subcarpetas no se convierten: se dice cuantos y donde (STYLE-070, A13)
+    var Debajo := NotaDeEstilosEnSubcarpetas(Dir);
+    if Debajo <> '' then
+      Ret.AddPair('subfolderNote', Debajo);
     Arr := TJSONArray.Create;
     Ret.AddPair('converted', Arr);
     CrearCarpeta(Tmp);
@@ -1698,6 +1698,12 @@ begin
     if TDirectory.Exists(Params.Path) or
        not EsRutaDeEstilo(Params.Path) then
       Exit(MsgText(SR_STYLES_NEED_FILE)); // un .txt daba un view vacio "correcto"
+    // su cabecera, tras LA puerta de leer tambien en set, clone y delete (que solo
+    // pasaban la de escribir): un enlace duro a un estilo de fuera contestaba BINARY
+    // o la negativa de leer segun su contenido, el oraculo de F1 (revisores de la 1.30.1)
+    Denied := ReadPathDenied(Params.Path);
+    if Denied <> '' then
+      Exit(Denied);
     if IsBinaryStyle(Params.Path) then
       Exit(MsgFmt(SR_STYLES_BINARY_FMT, [TPath.GetFileName(Params.Path)]));
   end;

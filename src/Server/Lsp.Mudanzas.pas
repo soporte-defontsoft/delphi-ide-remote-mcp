@@ -337,21 +337,28 @@ end;
   entrar en artefactos del IDE, papelera, temporales o .git
   (SkipIdeArtifacts). Para en ATope (0 = sin tope). Una carpeta que se salta
   por su NOMBRE de artefacto (Win32, Debug...) y tiene fuentes dentro va a
-  ASaltadas, para decirlo: se saltaba en silencio. El recorredor de la
-  mudanza y de fix-references (eran dos casi iguales, revision 26-sep). }
+  ASaltadas, para decirlo: se saltaba en silencio (una vez cada una, aunque dos
+  recorridos la vean). El recorredor de la mudanza y de fix-references (eran
+  dos casi iguales, revision 26-sep). ANiveles: cuantos niveles baja por
+  debajo de ARaiz (0 = todos; la banda de quien referencia,
+  NIVELES_BAJO_EL_COMUN). }
 function FicherosBajo(const ARaiz: string; const AAcepta: TFunc<string, Boolean>;
-  ATope: Integer; var ASaltadas: TArray<string>): TArray<string>;
+  ATope: Integer; var ASaltadas: TArray<string>; ANiveles: Integer = 0): TArray<string>;
 var
   Acc, Saltadas: TArray<string>;
 
-  procedure Recorre(const D: string);
+  procedure Recorre(const D: string; ANivel: Integer);
   begin
     if (ATope > 0) and (Length(Acc) >= ATope) then
       Exit;
     try
+      // AAcepta (el nombre) antes que EsEnlace (una pregunta al disco por
+      // fichero): por SMB eran 8.152 preguntas en N:\ para 2.372 que se miran
       for var F in TDirectory.GetFiles(D) do
-        if not EsEnlace(F) and AAcepta(F) and ((ATope = 0) or (Length(Acc) < ATope)) then
+        if AAcepta(F) and not EsEnlace(F) and ((ATope = 0) or (Length(Acc) < ATope)) then
           Acc := Acc + [F];
+      if (ANiveles > 0) and (ANivel >= ANiveles) then
+        Exit;
       for var Sub in TDirectory.GetDirectories(D) do
         if EsEnlace(Sub) then
           Continue
@@ -362,7 +369,7 @@ var
             Saltadas := Saltadas + [Sub];
         end
         else
-          Recorre(Sub);
+          Recorre(Sub, ANivel + 1);
     except
       // una carpeta que no se deja listar: se sigue con lo demas
     end;
@@ -378,25 +385,29 @@ begin
         Acc := [ARaiz];
     end
     else if TDirectory.Exists(ARaiz) then
-      Recorre(ARaiz);
+      Recorre(ARaiz, 0);
   Result := Acc;
-  ASaltadas := ASaltadas + Saltadas;
+  for var S in Saltadas do
+    if not RutaEnLista(S, ASaltadas) then
+      ASaltadas := ASaltadas + [S];
 end;
 
-{ Desde donde se busca FUERA lo que apuntaba a lo movido. Con jaula: se sube
-  mientras la carpeta de encima se pueda ESCRIBIR (lo que no se puede escribir
-  tampoco se puede re-apuntar, y no se recorre). Sin jaula, la carpeta de
-  encima y nada mas: se subia por el disco entero (revision 26-sep-2026). }
-function BordeDeMudanza(const ADir: string): string;
+{ Desde donde se busca FUERA lo que apuntaba a lo movido: ADir y las de encima.
+  Con jaula: se sube mientras la carpeta de encima se pueda ESCRIBIR (lo que no
+  se puede escribir tampoco se puede re-apuntar, y no se recorre). Sin jaula,
+  la carpeta de encima y nada mas: se subia por el disco entero (revision
+  26-sep-2026). Cada una se recorre hasta NIVELES_BAJO_EL_COMUN por debajo,
+  no entera: la ultima era el borde, y se recorria todo lo de debajo (2-dic). }
+function SubidaDeMudanza(const ADir: string): TArray<string>;
 var
   Padre: string;
 begin
-  Result := ADir;
+  Result := [ADir];
   if not HayJaula then
   begin
     Padre := TPath.GetDirectoryName(ADir);
     if Padre <> '' then
-      Result := Padre;
+      Result := Result + [Padre];
     Exit;
   end;
   // las de encima de ADir (la primera de Ancestros es ella), con el tope de la
@@ -405,7 +416,7 @@ begin
   begin
     if EscrituraDenegada(D) <> '' then
       Break;
-    Result := D;
+    Result := Result + [D];
   end;
 end;
 
@@ -715,27 +726,34 @@ begin
     for var I := 0 to High(Nuevos) do
       for var F in FicherosBajo(Nuevos[I], EsDeMudanza, 0, Saltadas) do
         Mira(F, TPath.GetDirectoryName(RutaTrasladada(F, Nuevos[I], Viejos[I])), FueraDe(Viejos[I]), I);
-  // ...y FUERA, en un move o un borrado, lo que apuntaba dentro: desde el
-  // borde escribible (BordeDeMudanza), una vez por borde
+  // ...y FUERA, en un move o un borrado, lo que apuntaba dentro: desde cada
+  // carpeta de la subida escribible (SubidaDeMudanza), una vez cada una, hasta
+  // NIVELES_BAJO_EL_COMUN por debajo - donde estan los que referencian, medido -,
+  // y cada fichero una vez aunque lo vean dos. Era la raiz entera desde su borde:
+  // un NAS entero por borrar una carpeta (15 s), y MOVE-007 de otros proyectos
   if AMudanza in [mzMueve, mzBorra] then
   begin
     Bordes := [];
     for var V in Viejos do
-    begin
-      var B := BordeDeMudanza(TPath.GetDirectoryName(V));
-      if not RutaEnLista(B, Bordes) then
-        Bordes := Bordes + [B];
+      for var B in SubidaDeMudanza(TPath.GetDirectoryName(V)) do
+        if not RutaEnLista(B, Bordes) then
+          Bordes := Bordes + [B];
+    var Mirados := TDictionary<string, Boolean>.Create;
+    try
+      for var B in Bordes do
+        for var F in FicherosBajo(B, EsDeMudanza, 0, Saltadas, NIVELES_BAJO_EL_COMUN) do
+          if not DentroDeAlguno(F, Nuevos) and not Mirados.ContainsKey(ClaveDeRuta(F)) then
+          begin
+            Mirados.Add(ClaveDeRuta(F), True);
+            Mira(F, TPath.GetDirectoryName(F), Traslada, -1);
+          end;
+    finally
+      Mirados.Free;
     end;
-    for var B in Bordes do
-      for var F in FicherosBajo(B, EsDeMudanza, 0, Saltadas) do
-        if not DentroDeAlguno(F, Nuevos) then
-          Mira(F, TPath.GetDirectoryName(F), Traslada, -1);
   end;
   if Length(Lineas) > 0 then
   begin
-    var Texto := string.Join('; ', Copy(Lineas, 0, TOPE));
-    if Length(Lineas) > TOPE then
-      Texto := Texto + MsgFmt(SF_FILE_Y_MAS_FMT, [Length(Lineas) - TOPE]);
+    var Texto := ConTope(Lineas, '; ', TOPE);
     if AMudanza = mzBorra then
       Result := MsgFmt(SN_REFERENCIAS_A_LO_BORRADO_FMT, [Texto])
     else
@@ -747,9 +765,7 @@ begin
     AnadeLinea(Result, MsgFmt(SN_REUBICA_NO_LLEGA_FMT, [string.Join('; ', NoLlegan)]));
   if Length(Ilegibles) > 0 then
   begin
-    var Texto := string.Join('; ', Copy(Ilegibles, 0, TOPE));
-    if Length(Ilegibles) > TOPE then
-      Texto := Texto + MsgFmt(SF_FILE_Y_MAS_FMT, [Length(Ilegibles) - TOPE]);
+    var Texto := ConTope(Ilegibles, '; ', TOPE);
     AnadeLinea(Result, MsgFmt(SN_REFERENCIAS_ILEGIBLES_FMT, [Texto]));
   end;
 end;

@@ -95,6 +95,14 @@ function TextoDeBytes(const B: TArray<Byte>; AEsDesigner: Boolean; out AEncName:
   texto (lo que deja un test en su contenedor) o no lee texto (la version de
   la glibc de un sysroot): la misma pregunta y la misma negativa. }
 function LeeBytes(const APath: string; ALugares: TLugaresDeTexto): TArray<Byte>;
+{ ...y la pregunta de quien va a EDITAR un texto: sus bytes por esa puerta
+  (ABytes) y '' si son texto; TEXT-008 si no lo son (LooksBinaryBytes, con
+  AJuzgaTexto: un form binario tiene su negativa propia), y la negativa de la
+  puerta o del disco como la de una edicion (MsgExcepcion), nunca un INTERNAL.
+  delphi_edit y delphi_textedit la tenian escrita cada una, y F1 de la 1.30.1
+  nacio de que una leia los bytes ANTES de la puerta (revisores de la 1.30.1). }
+function NoEsTextoParaEditar(const APath: string; ALugares: TLugaresDeTexto;
+  AJuzgaTexto: Boolean; out ABytes: TArray<Byte>): string;
 { ...y un TROZO de ellos, para lo que puede ser de gigas y solo se ensena en
   parte (la salida de un programa, V80 de la 1.23.1: remote-run la leia
   entera): hasta AMax bytes desde ADesde, los que haya; ATamano, el tamano
@@ -1338,6 +1346,22 @@ function LeeBytes(const APath: string; ALugares: TLugaresDeTexto): TArray<Byte>;
 begin
   ExigeLugarDeLectura(APath, ALugares);
   Result := TFile.ReadAllBytes(APath);
+end;
+
+function NoEsTextoParaEditar(const APath: string; ALugares: TLugaresDeTexto;
+  AJuzgaTexto: Boolean; out ABytes: TArray<Byte>): string;
+begin
+  Result := '';
+  ABytes := nil;
+  try
+    ABytes := LeeBytes(APath, ALugares);
+  except
+    // la puerta, o cogido por otro proceso: la negativa de la edicion
+    on E: Exception do
+      Exit(MsgExcepcion(E.ClassName, E.Message));
+  end;
+  if AJuzgaTexto and LooksBinaryBytes(ABytes) then
+    Result := MsgFmt(SR_TEXT_PARECE_BINARIO_FMT, [TPath.GetFileName(APath)]);
 end;
 
 function AbreParaLeer(const APath: string; ALugares: TLugaresDeTexto): TStream;

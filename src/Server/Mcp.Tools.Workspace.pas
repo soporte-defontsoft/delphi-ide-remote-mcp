@@ -242,6 +242,9 @@ const
     reinicia (mandaba a sc.exe tambien en la bandeja: VM, 27-nov-2026) }
   MODO_CONSOLA = 'console';
   MODO_BANDEJA = 'tray';
+  { el transporte http, y su interruptor (--http PUERTO): estaba escrito a mano
+    tres veces en el .dpr (revisores de la 1.30.1) }
+  TRANSPORTE_HTTP = 'http';
 
 var
   { Como arranco ESTE proceso: lo fija el .dpr en la rama que elige (un solo

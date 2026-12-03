@@ -253,11 +253,19 @@ function IsBinaryStyle(const APath: string): Boolean;
 
 { The text .style files of a folder (binary ones and *.bin.style excluded). }
 function TextStylesIn(const ADir: string): TArray<string>;
-{ ...y cuantos hay en sus SUBCARPETAS, que lint y build no miran: se dice, que
-  no lo decia nadie (Hermes, 10-nov-2026: 6 .style en origen\ y styleFiles 1;
-  A13 de cierre-final-1-29-1). Por EL recorredor de la casa: sin la papelera
-  y sin cruzar enlaces. }
-function EstilosEnSubcarpetas(const ADir: string): Integer;
+{ ...y los de sus SUBCARPETAS, que lint y build no miran: la nota STYLE-070 con
+  cuantos son y en que carpetas estan, o '' si no hay ninguno. No lo decia nadie
+  (Hermes, 10-nov-2026: 6 .style en origen\ y styleFiles 1; A13 de
+  cierre-final-1-29-1), y despues decia cuantos pero no donde, pidiendo pasar
+  una subcarpeta sin decir cual (Hermes, dirigido de la 1.30.1, 2-dic-2026).
+  La escriben lint y build. Por EL recorredor de la casa: sin la papelera y sin
+  cruzar enlaces. }
+function NotaDeEstilosEnSubcarpetas(const ADir: string): string;
+{ La negativa de lint y build a una carpeta sin ningun .style de texto (STYLE-008),
+  con la nota STYLE-070 debajo si sus subcarpetas tienen alguno: es quien mas la
+  necesita (pide "point to the right folder", y la nota dice cual). Medido en vivo
+  el 2-dic-2026 al probar la nota que nombra las carpetas. }
+function NingunEstiloDeTexto(const ADir: string): string;
 
 { EL nombre del conversor de estilos: el que se lanza (StyleConverterExe) y el
   que la caja de los contenedores copia (Lsp.FormRender.CajaDePaquetes), que lo
@@ -564,6 +572,7 @@ uses
   MCPServer.Logger,
   Lsp.Listas,
   Lsp.NetDrives, // SinBarraFinal: la raiz de una unidad conserva su barra
+  Lsp.References, // WalkBajoLaRaiz: EL paseo de un arbol de codigo, sin papelera ni artefactos
   Lsp.Lineas;
 
 { TStyleObj }
@@ -1269,8 +1278,12 @@ function EsEstiloDeTexto(const AFichero: string): Boolean;
 begin
   // la cola de una RUTA, por la clave de las rutas (ClaveDeRuta), no por el pliegue
   // del idioma de lo que no es ruta (test_paisaje, V105)
+  // su contenido, solo tras LA puerta de leer: uno que la puerta niega (un enlace
+  // duro a un estilo de fuera) cuenta por su nombre, y quien lo lee lo dice
+  // ilegible. Mirado a pelo, desaparecia si era binario y salia ilegible si era de
+  // texto: el oraculo de F1 (revisores de la 1.30.1)
   Result := not ClaveDeRuta(AFichero).EndsWith(ClaveDeRuta(COLA_DE_ESTILO_BINARIO)) and
-    not IsBinaryStyle(AFichero);
+    ((ReadPathDenied(AFichero) <> '') or not IsBinaryStyle(AFichero));
 end;
 
 function TextStylesIn(const ADir: string): TArray<string>;
@@ -1291,17 +1304,45 @@ begin
   end;
 end;
 
-function EstilosEnSubcarpetas(const ADir: string): Integer;
+function NotaDeEstilosEnSubcarpetas(const ADir: string): string;
+const
+  // las carpetas que nombra la nota; las demas, contadas
+  TOPE = 10;
 begin
-  Result := 0;
+  Result := '';
   if not TDirectory.Exists(ADir) then
     Exit;
   // SinBarraFinal y no la de la RTL: de 'N:\' dejaba 'N:', y GetFullPath('N:') es la carpeta
   // ACTUAL de esa unidad (test_raiz_unidad); los estilos de la raiz contaban como de debajo
   var Aqui := TPath.GetFullPath(SinBarraFinal(ADir));
-  for var F in WalkFiles(ADir, '*.style') do
-    if not SameFileName(TPath.GetFullPath(ExtractFileDir(F)), Aqui) and EsEstiloDeTexto(F) then
-      Inc(Result);
+  // EL paseo de un arbol de codigo (WalkBajoLaRaiz), no WalkFiles a pelo: WalkFiles ENTRA en
+  // la papelera, y la copia que deja un set o un clone conserva su nombre; contaba como "1 more
+  // text .style" (Hermes, test completo de la 1.30.1, 2-dic-2026, medido en vivo)
+  var N := 0;
+  var Carpetas: TArray<string> := [];
+  for var F in WalkBajoLaRaiz(ADir, ['*.style']) do
+  begin
+    var Suya := TPath.GetFullPath(ExtractFileDir(F));
+    if not SameFileName(Suya, Aqui) and EsEstiloDeTexto(F) then
+    begin
+      Inc(N);
+      if not RutaEnLista(Suya, Carpetas) then
+        Carpetas := Carpetas + [Suya];
+    end;
+  end;
+  if N > 0 then
+  begin
+    TArray.Sort<string>(Carpetas);
+    Result := MsgFmt(SN_STYLES_SUBCARPETAS_FMT, [N, ConTope(Carpetas, '; ', TOPE)]);
+  end;
+end;
+
+function NingunEstiloDeTexto(const ADir: string): string;
+begin
+  Result := MsgFmt(SR_STYLES_NO_TEXT_FMT, [ADir]);
+  var Debajo := NotaDeEstilosEnSubcarpetas(ADir);
+  if Debajo <> '' then
+    AnadeLinea(Result, Debajo);
 end;
 
 const

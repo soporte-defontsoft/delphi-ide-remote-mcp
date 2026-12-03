@@ -1,6 +1,6 @@
 # Roadmap
 
-Status page as of 2026-12-01 (current release v1.30.0; 44 tools).
+Status page as of 2026-12-03 (current release v1.30.1; 44 tools).
 
 ## Delivered
 
@@ -86,7 +86,7 @@ Status page as of 2026-12-01 (current release v1.30.0; 44 tools).
 
 ## Next
 
-For the server, nothing: 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none). 1.30 opened what the field asked for as capabilities, each with its case.
+For the server, nothing: 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none). 1.30 opened what the field asked for as capabilities, each with its case, and 1.30.1 closed what its first days showed (an Android Deploy that could empty a folder outside the roots, a version key read as "not set", the random failures of Android on a network drive named in the answer).
 
 ## Declared limits
 

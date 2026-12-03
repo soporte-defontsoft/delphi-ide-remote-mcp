@@ -1505,7 +1505,7 @@ try:
             'INVALID_PARAM', 'SR_CREATE_KIND_DEBE_SER_FORM')
     rechazo('E110 ...y kind=widget: CREATE-034', 'delphi_create',
             {'kind': 'widget', 'name': 'Foo', 'dir': os.path.join(JAIL, 'foo'), 'content': 'x'},
-            'INVALID_PARAM', 'SR_CREATE_KIND_DEBE_SER_ALL')
+            'INVALID_PARAM', 'SR_CREATE_KIND_DEBE_SER_ALL_FMT')
 
     # E111 delete-line compara old con la regla del motor (sin la sangria en Pascal)
     D111 = os.path.join(JAIL, 'e111')

@@ -399,7 +399,12 @@ an evdev code (digits) works too; `modifiers=ctrl` holds keys while
 it goes down. `type` on Linux uses the desktop's own keymap, accents
 included; the text is typed, never run. A line break in `text` presses
 Enter, one per break, on Linux and on Windows: a multi-line text is ONE
-`type`.
+`type`. On Linux it types about 14 keys a second and one `type` takes at
+most 1714 characters (`DESK-038`: send the rest in another `type`); after
+a `DESK-029` take a `screenshot` before typing again - the node may still
+be typing. When the capture after a gesture fails, the gesture WAS done:
+`screenshotError` says why there is no image - ask for a `screenshot`,
+do not repeat the gesture.
 
 It needs `AllowRemoteRun` and the profile's host in `RemoteHosts`, as remote-run,
 and that host in `DesktopAllowedHosts` (`DesktopViewHosts` only lets you
@@ -455,7 +460,12 @@ in frame. Do the gesture you came for and nothing else.
   path - trust it, do not guess - and `errors`, `warnings` and `hints` as
   MSBuild classifies them (warnings and hints only with `verbosity=normal` or `verbose`: the default `quiet` does not ask for them). `target=Deploy` on Android builds the
   full `.apk`, or the `.aab` for a store build of Android64
-  (`BT_BuildType=AppStore`; `BUILD-064`: it does not install on a device). The
+  (`BT_BuildType=AppStore`; `BUILD-064`: it does not install on a device);
+  a Deploy that stops with `MSB3231` in `CleanAndroidApkRootDir` goes
+  through the second time. On a network drive an Android Deploy can fail at
+  random inside RAD Studio's own chain (`E2312 ...\assets`, `MSB4018`): the
+  answer says so (`networkDriveNote`, `BUILD-083`) - repeat the call or
+  build from a local disk; without that note the failure is another one. The
   server generates the deployment manifest if missing, and adds the project
   output to a configuration it does not list (`BUILD-014`).
   It is compile-only and its gate is a whitelist: an element a build does
@@ -489,7 +499,7 @@ in frame. Do the gesture you came for and nothing else.
   `Vcl.Dialogs`) comes back in `qualified`: write it qualified in the
   uses (`BUILD-049`) - there is no folder to add.
 - **A project option no other command covers** (an Android keystore, a
-  define, a version key, a search path of one configuration):
+  define, a search path of one configuration):
   `delphi_config command=set-property name=<property> value=<text>
   platform=<the one> config=<the one>` writes it in the group the IDE
   would use for that build (neither: the base group, inherited by every
@@ -499,7 +509,14 @@ in frame. Do the gesture you came for and nothing else.
   roots refuses the Android build with `BUILD-050` - re-point it to one
   inside or remove it. The structure of the `.dproj` (`Config`,
   `Platform`, `Base`, `Cfg_N`), the build events and the free compiler
-  options are refused (`CFG-132`, `CFG-133`).
+  options are refused (`CFG-132`, `CFG-133`). The version keys
+  (`FileVersion`, `ProductVersion`...) live inside `VerInfo_Keys` and are
+  not properties: `get-property name=FileVersion` shows the one the build
+  reads, `set-version` writes the version, and `set-property` of a key is
+  refused (`CFG-158`). The `APK_*` properties belong to RAD Studio's
+  Android targets: `set-property` of one is refused (`CFG-156`), a project
+  that carries one does not build (`BUILD-017`), and `remove-property
+  name=APK_RootDir` takes it out wherever it is (`CFG-157`).
 - **A component that loads a native library at runtime** (a `.so` on
   Linux, `.dylib` on macOS, `.dll` on Windows - OBR's `libzbar`, for
   instance) needs that file shipped with the binary:
@@ -644,4 +661,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.30.0 -->
+<!-- contract reviewed: v1.30.1 -->

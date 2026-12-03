@@ -332,6 +332,9 @@ function LibraryZoneEnabled: Boolean; // DELPHI_MCP_LIBRARY_ZONE=0 / LibraryZone
     to which credential the request presented (full token = read-write,
     read-only token / anonymous read-only = read-only). }
 procedure SetProcessReadOnly(AValue: Boolean);
+{ ...y si el proceso entero esta en solo lectura (--readonly): lo dice el log al
+  arrancar, en los tres modos (TMcpHost.LogStartupNotes). }
+function ProcessReadOnly: Boolean;
 procedure SetRequestReadOnly(AValue: Boolean);
 
 { Lo que el transporte fijo en ESTE hilo para su peticion, tal cual: el
@@ -955,6 +958,11 @@ end;
 procedure SetProcessReadOnly(AValue: Boolean);
 begin
   GProcessReadOnly := AValue;
+end;
+
+function ProcessReadOnly: Boolean;
+begin
+  Result := GProcessReadOnly;
 end;
 
 procedure SetRequestReadOnly(AValue: Boolean);

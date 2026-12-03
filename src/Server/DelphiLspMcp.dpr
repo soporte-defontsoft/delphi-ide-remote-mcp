@@ -182,32 +182,36 @@ var
   HttpServer: TMCPIdHTTPServer;
   ShutdownEvent: TEvent;
 
-function HasFlag(const AFlag: string): Boolean;
+{ A mode switch is accepted as /x, -x or --x: the operator types it by hand and
+  the three spellings are all reasonable. Install and uninstall are not ours:
+  the RTL's service installer reads them (see the main block). LA regla de
+  HasMode y de ModeValue: readonly y http se leian SOLO con '--', y
+  '-readonly' o '/readonly' arrancaba en lectura-escritura sin decir nada (F7
+  de la 1.30.1). }
+function EsElModo(const AArg, AName: string): Boolean;
+begin
+  Result := SameText(AArg, '/' + AName) or SameText(AArg, '-' + AName) or
+            SameText(AArg, '--' + AName);
+end;
+
+function HasMode(const AName: string): Boolean;
 var
   I: Integer;
 begin
   Result := False;
   for I := 1 to ParamCount do
-    if SameText(ParamStr(I), AFlag) then
+    if EsElModo(ParamStr(I), AName) then
       Exit(True);
 end;
 
-{ A mode switch is accepted as /x, -x or --x: the operator types it by hand and
-  the three spellings are all reasonable. Install and uninstall are not ours:
-  the RTL's service installer reads them (see the main block). }
-function HasMode(const AName: string): Boolean;
-begin
-  Result := HasFlag('/' + AName) or HasFlag('-' + AName) or
-            HasFlag('--' + AName);
-end;
-
-function FlagValue(const AFlag: string; ADefault: Integer): Integer;
+{ ...y el numero que sigue al interruptor (http 3132), o ADefault. }
+function ModeValue(const AName: string; ADefault: Integer): Integer;
 var
   I: Integer;
 begin
   Result := ADefault;
-  for I := 1 to ParamCount do
-    if SameText(ParamStr(I), AFlag) and (I < ParamCount) then
+  for I := 1 to ParamCount - 1 do
+    if EsElModo(ParamStr(I), AName) then
       Exit(StrToIntDef(ParamStr(I + 1), ADefault));
 end;
 
@@ -229,23 +233,18 @@ begin
   Host := TMcpHost.Create;
   try
     Host.Wire;
-    if HasFlag('--readonly') then
-    begin
-      SetProcessReadOnly(True);
-      TLogger.Info(MsgText(SL_SYS_READ_ONLY_MODE_READONLY));
-    end;
-    Host.LogStartupNotes;
+    Host.LogStartupNotes; // con el --readonly, que fija el bloque principal
 
-    if HasFlag('--http') then
+    if HasMode(TRANSPORTE_HTTP) then
     begin
-      GTransporteServidor := 'http';
+      GTransporteServidor := TRANSPORTE_HTTP;
       TLogger.Info(MsgFmt(SL_SYS_SERVICE_HTTP_FMT, [Host.Settings.ServerVersion,
-        FlagValue('--http', Host.Settings.Port).ToString,
+        ModeValue(TRANSPORTE_HTTP, Host.Settings.Port).ToString,
         Host.Settings.Endpoint]));
       ShutdownEvent := TEvent.Create(nil, True, False, '');
       try
         SetConsoleCtrlHandler(@ConsoleCtrl, True);
-        HttpServer := Host.CreateHttpServer(FlagValue('--http', 0));
+        HttpServer := Host.CreateHttpServer(ModeValue(TRANSPORTE_HTTP, 0));
         try
           // el aviso de "solo localhost" es de StartupNotes (Lsp.Host), con
           // la misma condicion que decide el bind en CreateHttpServer
@@ -326,6 +325,13 @@ begin
     // antes de lanzar nada, y en los tres modos
     SacaLaCarpetaActualDeLasDll;
     SoloLaCasaYElSistemaParaLasDll;
+    // --readonly vale en los tres modos, como dice la cabecera: solo lo leia
+    // RunTerminal, y "/gui --readonly" o "/service --readonly" arrancaban en
+    // lectura-escritura sin decir nada (la familia de F7, revisores de la 1.30.1).
+    // Es del proceso, antes de que ningun host atienda; el aviso lo da cada host
+    // al arrancar (LogStartupNotes)
+    if HasMode('readonly') then
+      SetProcessReadOnly(True);
     // /install and /uninstall are TServiceApplication's own switches, so they
     // have to reach the service branch too - otherwise installing the service
     // would just start a terminal. Y quien dice si este arranque instala es SU
@@ -336,7 +342,7 @@ begin
     if HasMode(SERVICE_MODE) or Vcl.SvcMgr.Application.Installing then
     begin
       GModoServidor := SERVICE_MODE;
-      GTransporteServidor := 'http';
+      GTransporteServidor := TRANSPORTE_HTTP;
       RunService;
     end
     else if HasMode('install') or HasMode('uninstall') then
@@ -346,10 +352,10 @@ begin
       Writeln(ErrOutput, MsgText(SE_SERVICIO_INTERRUPTOR_DOBLE_GUION));
       ExitCode := 2;
     end
-    else if HasMode('gui') or HasMode('tray') then
+    else if HasMode('gui') or HasMode(MODO_BANDEJA) then
     begin
       GModoServidor := MODO_BANDEJA;
-      GTransporteServidor := 'http';
+      GTransporteServidor := TRANSPORTE_HTTP;
       RunTray;
     end
     else

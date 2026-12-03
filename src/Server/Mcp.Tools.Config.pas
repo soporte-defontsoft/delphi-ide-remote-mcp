@@ -289,15 +289,9 @@ begin
       Result.Numeros := Result.Numeros + IfThen(I > 0, '.') + (if V <> '' then V else '0');
     end;
   // la clave FileVersion de ese build, en su VerInfo_Keys efectivo
-  for var Trozo in EffectiveProperty(AXml, 'VerInfo_Keys', APlat, ACfg).Split([';']) do
-  begin
-    var Igual := Pos('=', Trozo);
-    if (Igual > 1) and SameText(Copy(Trozo, 1, Igual - 1).Trim, 'FileVersion') then
-    begin
-      Result.Clave := PrefijoDeVersion(Copy(Trozo, Igual + 1, MaxInt));
-      Break;
-    end;
-  end;
+  var Clave: string;
+  if ClaveDeVersionDelBuild(AXml, 'FileVersion', APlat, ACfg, Clave) then
+    Result.Clave := PrefijoDeVersion(Clave);
   Result.Incluida := EsVerdadDeMsbuild(EffectiveProperty(AXml, 'VerInfo_IncludeVerInfo', APlat, ACfg));
   // y las que llevan los otros builds: cada FileVersion escrita en el fichero
   for var C in ClavesDeVersion(AXml) do
@@ -2265,6 +2259,27 @@ begin
     Exit(MsgFmt(SR_CFG_NAME_ES_ESTRUCTURA_FMT, [Nombre]));
   if EsTextoLibreDelBuild(Nombre) then
     Exit(MsgFmt(SR_CFG_NAME_ES_TEXTO_LIBRE_FMT, [Nombre]));
+  // una APK_* se puede QUITAR (es lo que pide la negativa del build), no poner;
+  // y se quita de DONDE ESTE, como el build la niega donde este: la peligrosa
+  // va en un grupo sin Condition tras los Import, que no es el de ningun build
+  // (2-dic-2026, medido en vivo: CFG-139 "nada que quitar")
+  if EsDelPaqueteDeAndroid(Nombre) then
+  begin
+    if not AQuitar then
+      Exit(MsgFmt(SR_CFG_NAME_ES_DEL_PAQUETE_FMT, [Nombre]));
+    var Valores: TArray<string>;
+    if QuitaDondeEste(Xml, Nombre, Valores) then
+    begin
+      PatchSaveConSuSalto(ADproj, Xml, Enc); // backs up the .dproj to __delphi-patch first
+      Exit(MsgFmt(SN_CFG_APK_QUITADA_FMT, [Nombre, Length(Valores), ONinguno(string.Join('; ', Valores))]));
+    end;
+  end;
+  // una CLAVE de VerInfo_Keys no se pone como propiedad: la informacion de version sale
+  // de las claves, y un <FileVersion> suelto no lo lee nada (medido en los .targets de la
+  // 37.0; ProductVersion es ahi la version de RAD Studio) mientras la respuesta decia que
+  // el IDE lo respeta. Quitarla si: limpia la que se escribiera antes (2-dic-2026)
+  if not AQuitar and EsClaveDeVersion(Xml, Nombre) then
+    Exit(MsgFmt(SR_CFG_NAME_ES_CLAVE_DE_VERSION_FMT, [Nombre]));
   Valor := ARawValue.Trim;
   if not AQuitar then
   begin
@@ -2367,9 +2382,19 @@ begin
     Cfg := Info.ConfigPorDefecto;
   // EL juez de una propiedad por grupos (EffectiveProperty, el del build)
   Valor := EffectiveProperty(Xml, Nombre, Plat, Cfg);
+  // una CLAVE de VerInfo_Keys (FileVersion, CompanyName...) no es una propiedad: se dice
+  // la de ese build, que es lo que lleva el binario. Decia "not set" de la version que
+  // set-version acababa de escribir (Hermes, test completo de la 1.30.1, medido)
+  var Clave: string;
+  var EsClave := ClaveDeVersionDelBuild(Xml, Nombre, Plat, Cfg, Clave);
+  var Tambien := '';
   if Valor = '' then
-    Valor := MsgText(SF_CFG_PROPERTY_SIN_VALOR);
-  Result := MsgFmt(SN_CFG_PROPERTY_GET_FMT, [Nombre, Plat, Cfg, Donde, Valor, EnOtrosGrupos(Xml, Nombre)]);
+    Valor := IfThen(EsClave, MsgFmt(SF_CFG_PROPERTY_ES_CLAVE_FMT, [Nombre, Clave]),
+      MsgText(SF_CFG_PROPERTY_SIN_VALOR))
+  else if EsClave then
+    Tambien := MsgFmt(SF_CFG_PROPERTY_TAMBIEN_CLAVE_FMT, [Nombre, Clave]);
+  Result := MsgFmt(SN_CFG_PROPERTY_GET_FMT, [Nombre, Plat, Cfg, Donde, Valor, EnOtrosGrupos(Xml, Nombre)]) +
+    Tambien;
 end;
 
 { save-as (C1 de la 1.29): el "Save Project As" del IDE, medido el 7-nov-2026

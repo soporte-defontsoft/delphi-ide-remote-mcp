@@ -149,6 +149,21 @@ const
   // lo que puede tardar el nodo en una llamada (el plazo de su remote-run, y lo que dice DESK-029)
   PLAZO_DEL_NODO_MS = 60000;
 
+{ type: el plazo del nodo para un texto de ACaracteres - el de siempre mas lo
+  que tarda el nodo de Linux en teclearlo en el peor caso (cada caracter por
+  tecla muerta, dos pulsaciones: NODO_MS_POR_TECLA, NodeProtocolo.inc) -, y el
+  texto mas largo cuyo plazo cabe en el tope de remote-run, que lo acotaria
+  (F4 de la 1.30.1). }
+function PlazoDeType(ACaracteres: Integer): Integer;
+begin
+  Result := PLAZO_DEL_NODO_MS + ACaracteres * 2 * NODO_MS_POR_TECLA;
+end;
+
+function TextoMaximoDeType: Integer;
+begin
+  Result := (StrToInt(TOPE_REMOTE_RUN) - PLAZO_DEL_NODO_MS) div (2 * NODO_MS_POR_TECLA);
+end;
+
 // (ParseRegion, el lector de "x,y,w,h", vive en Lsp.InlineImages desde la 1.30:
 // delphi_adb screenshot tambien lo lee, informes de Fable)
 
@@ -366,15 +381,29 @@ begin
   end;
 end;
 
-{ La linea CAPTURA=<ruta> que el nodo escribe al guardar una captura. }
+{ La linea CAPTURA=<ruta> que el nodo escribe al guardar una captura: la
+  ULTIMA, salvo que DESPUES diga que no pudo capturar. Un gesto de Linux
+  captura antes y despues, y si la de despues fallaba se entregaba la de ANTES
+  con ok (F3 de la 1.30.1): sin captura, SinCaptura dice por que. Si el nodo
+  dijo que no pudo lo decide EL lector de esa linea (MotivoDelNodo, que sin
+  nada que contar da SN_DESKTOP_MOTIVO_NINGUNO): leerla aqui era un segundo
+  lector, y test_paisaje lo paro en la regresion. }
 function RutaDeCaptura(const ASalida: string): string;
 var
-  L, V: string;
+  L, V, Despues: string;
 begin
   Result := '';
+  Despues := '';
   for L in LineasDelTexto(ASalida) do
     if LineaDelNodo(L, NODO_CAPTURA, V) then
+    begin
       Result := V;
+      Despues := '';
+    end
+    else
+      Despues := Despues + L + sLineBreak;
+  if (Result <> '') and (MotivoDelNodo(Despues, '') <> MsgText(SN_DESKTOP_MOTIVO_NINGUNO)) then
+    Result := '';
 end;
 
 { El nombre del perfil, apto para un nombre de fichero (lo eligio el operador
@@ -454,7 +483,7 @@ var
   Res: TJSONObject;
   Return: TJSONObject;
   EsWin, HayVentana, ConRecorte, Apunta: Boolean;
-  RX, RY, RW, RH, AnchoOrig, AltoOrig, PX, PY, QX, QY: Integer;
+  RX, RY, RW, RH, AnchoOrig, AltoOrig, PX, PY, QX, QY, Plazo, LargoDelType: Integer;
   Recorte: TArray<Byte>;
   Ventanas: TJSONArray;
 
@@ -523,6 +552,8 @@ begin
   ConRecorte := False;
   Apunta := False;
   RX := 0; RY := 0; RW := 0; RH := 0;
+  Plazo := PLAZO_DEL_NODO_MS; // type lo alarga por su texto, en Linux
+  LargoDelType := 0;
   if (Params.Region.Trim <> '') and (Params.Window.Trim <> '') then
     Exit(MsgText(SR_ADBLINUX_REGION_OR_WINDOW));
   if Params.Region.Trim <> '' then
@@ -604,7 +635,10 @@ begin
     // que el agente nunca mando. Lo pedido se escribe tal cual: el Trim
     // quitaba sin decirlo los blancos de delante y de detras (revisor del
     // paisaje de la 1.28, J10; el salto, en el nodo desde la 1.29)
-    var Texto := TextoParaElNodo(ConSalto(Params.Text, #10));
+    var Llano := ConSalto(Params.Text, #10);
+    // su tope y su plazo, tras la puerta: dependen del sistema del destino
+    LargoDelType := Length(Llano);
+    var Texto := TextoParaElNodo(Llano);
     if not ArgumentoCabeEnElTrabajo(Texto) then
       Exit(MsgText(SR_DESKTOP_TYPE_NUL));
     { Con coordenadas es UN solo viaje: pulsa para dar el foco y escribe. }
@@ -666,6 +700,19 @@ begin
     (codigo evdev en Linux, nombre en Windows), por eso su validacion va DESPUES
     de la puerta. }
   EsWin := SistemaDePlataforma(PlataformaDelPerfil(Params.Profile.Trim)) = spWindows;
+  // lo que cabe en un type y lo que tarda (PlazoDeType) es del nodo de LINUX, que
+  // teclea tecla a tecla (NODO_MS_POR_TECLA): con 60 s fijos un texto largo pasaba
+  // el plazo con el nodo tecleando (F4 de la 1.30.1). El de Windows manda el texto
+  // entero de una vez (SendInput) y se queda con el plazo de siempre y sin tope: se
+  // le aplicaba tambien (revisores de la 1.30.1). Aqui, tras la puerta: el sistema
+  // lo dice el perfil
+  if (Cmd = 'type') and not EsWin then
+  begin
+    if LargoDelType > TextoMaximoDeType then
+      Exit(MsgFmt(SR_DESKTOP_TYPE_LARGO_FMT, [LargoDelType, TextoMaximoDeType,
+        1000 div NODO_MS_POR_TECLA]));
+    Plazo := PlazoDeType(LargoDelType);
+  end;
   if Cmd = 'key' then
   begin
     { Cada nodo habla el idioma de su sistema: en Linux un codigo evdev (una
@@ -753,7 +800,7 @@ begin
     habra sustituido antes de llegar aqui. }
   // la salida ENTERA: de ella se lee el protocolo del nodo (CAPTURE=, sus
   // ventanas, WINERR=); la cola es de lo que se da al agente (V99)
-  Res := RemoteRun(Params.Profile.Trim, Proj, '', Args, PLAZO_DEL_NODO_MS, False, False, DelServidor);
+  Res := RemoteRun(Params.Profile.Trim, Proj, '', Args, Plazo, False, False, DelServidor);
   try
     Salida := '';
     if Res.GetValue('output') <> nil then
@@ -790,7 +837,7 @@ begin
       if (Res.GetValue('stillRunning') <> nil) and Res.GetValue<Boolean>('stillRunning') then
       begin
         Return.AddPair('stillRunning', TJSONBool.Create(True));
-        Return.AddPair('ranNote', MsgFmt(SN_DESKTOP_NODO_SIGUE_FMT, [PLAZO_DEL_NODO_MS div 1000]));
+        Return.AddPair('ranNote', MsgFmt(SN_DESKTOP_NODO_SIGUE_FMT, [Plazo div 1000]));
       end
       else if Res.GetValue('exitCode') <> nil then
       begin
@@ -807,8 +854,11 @@ begin
     // lo que el agente ve del nodo (Lsp.RemoteRun.SalidaParaElAgente): nunca el
     // protocolo ni el uso de consola; de un gesto o captura que salio, solo lo
     // de ESTA llamada (el arranque del nodo iba entero en cada tap; 1.20)
+    // la captura que trajo el nodo, leida UNA vez (RutaDeCaptura recorre la salida
+    // entera, y se le preguntaba cinco veces: revisores de la 1.30.1)
+    Remota := RutaDeCaptura(Salida);
     var ParaElAgente := SalidaParaElAgente(Salida, (Cmd <> 'status') and
-      (Return.GetValue('error') = nil) and (RutaDeCaptura(Salida) <> ''));
+      (Return.GetValue('error') = nil) and (Remota <> ''));
     if ParaElAgente <> '' then
       Return.AddPair('nodeOutput', ParaElAgente);
     { Un Windows con la sesion bloqueada, desconectada o sin escritorio
@@ -816,7 +866,7 @@ begin
       codigo y no por la frase de su idioma: V85 de la 1.23.1): se nombra, que despista.
       Solo cuando NO hubo captura: desde 1.0.16 el nodo tiene un respaldo
       (PrintWindow) y su linea RESPALDO cita el mismo error con captura hecha. }
-    if (RutaDeCaptura(Salida) = '') and CapturaDenegada(Salida) then
+    if (Remota = '') and CapturaDenegada(Salida) then
       Return.AddPair('hint', MsgText(SN_DESKTOP_LOCKED));
     { status promete "is the desktop reachable, and what to ask for if not":
       el motivo del nodo Linux (Could not capture: ...) no lleva etiqueta y se
@@ -835,8 +885,8 @@ begin
           Return.AddPair('hint', ErrorDelTrabajo);
         Return.RemovePair('error').Free;
       end;
-      Return.AddPair('reachable', TJSONBool.Create(RutaDeCaptura(Salida) <> ''));
-      if (RutaDeCaptura(Salida) = '') and (Return.GetValue('hint') = nil) and
+      Return.AddPair('reachable', TJSONBool.Create(Remota <> ''));
+      if (Remota = '') and (Return.GetValue('hint') = nil) and
          (Return.GetValue('error') = nil) then
       begin
         var Env := '';
@@ -848,7 +898,6 @@ begin
 
     { La captura vive en la carpeta que el nodo desplego; se trae aqui por el
       mismo transporte que lo llevo alli. }
-    Remota := RutaDeCaptura(Salida);
     if (Cmd <> 'status') and (Remota <> '') and
        (CapturaSinSalidaDenegada(Params.Inline_, Params.Out_) <> '') then
       // la de un gesto sin por donde salir (inline=false por stdio, sin out=)

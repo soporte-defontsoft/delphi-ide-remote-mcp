@@ -8,6 +8,128 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+## [1.30.1] - 2026-12-03
+
+A patch from the first days of 1.30 in the field, from the full test of every tool before it and
+from a review of the whole change. An Android `Deploy` could empty a folder outside the session's
+roots through a junction, and an `APK_` property could send the package to a folder the session
+may not write: both are closed. An Android `Deploy` on a network drive that fails at random inside
+RAD Studio's own chain says so and what to do (`BUILD-083`). `get-property` of a version key gives
+the version `set-version` wrote, and `set-property` of one is refused instead of writing what
+nothing reads. `delphi_textedit`, `delphi_designer` and `delphi_styles` ask the read gate before
+they look at a file, the log masks a secret of any type, and `-readonly` is honored in every form
+and mode. On a Linux desktop a long `type` no longer overruns its deadline, and a gesture whose
+capture failed says so. And answers that told an agent nothing now do: a kind that is not one, a
+`from` key misspelled, a file named with a trailing separator, the folders of the styles below,
+the files that point at what moved without naming unrelated projects. Validated before the release
+through Hermes on a second machine by Qwen3.8 Flash Next UD-Q4_K_XL (a full test of every tool and
+three directed tests of what changed, three rounds each).
+
+### Fixed
+
+- `delphi_textedit` read a file's bytes before the read gate, to tell whether it was binary. On a
+  hard link whose other name is outside the session's roots it answered `TEXT-008` ("looks
+  BINARY") for a binary file and the gate's `GUARD-041` for a text one: one bit about a file the
+  session cannot read (measured live). The bytes now come through the gate, as in `delphi_edit`,
+  and both answer `GUARD-041` (or `GUARD-042` where Windows does not list the link's names). The
+  same bit leaked from `delphi_designer` edits and from `delphi_styles` set, clone and delete,
+  which only asked the write gate before looking at the file's header, and from a styles folder
+  that left out a binary style before its read gate: they ask the read gate first now too.
+- The log masked the value of a secret key (`password`, `passkey`, `passfile`, `token`) only when it
+  was a JSON string. The binder takes a number or an object into a text parameter, so
+  `"password": 12345678` reached the tool and the log in clear. Every value of a secret key is
+  masked now, whatever its type, in a JSON request and in the literal sweep that every log line
+  goes through. That sweep had its own list of keys: it asks the JSON side's reader now, so
+  `pass_word` or `pass_file`, which the binder takes as their keys, are masked there too, and so
+  is a value after a line break.
+- On a Linux target, when the capture after a gesture failed, the node said nothing and the answer
+  carried the capture taken BEFORE the gesture, with no error. The node says it now, as on Windows,
+  and a capture followed by its failure does not count: the gesture is reported done and
+  `screenshotError` says why there is no image.
+- `delphi_desktop type` on Linux takes 70 ms per key and had a fixed 60 s deadline: about 830
+  characters were enough to pass it. The answer was `DESK-029` with the image from before typing,
+  and the target's lock was released while the node kept typing, so the "call again" it suggests
+  started a second node typing over the first. On a Linux target the deadline now grows with the
+  text, and one `type` takes at most 1714 characters, what fits in remote-run's ceiling
+  (`DESK-038`: send it in pieces); a Windows target types the whole text at once and keeps its
+  deadline and no limit. `DESK-029` no longer says to call again: before a `type` is sent again,
+  a screenshot.
+- `delphi_create` dispatched a kind by its prefix: `form-frame-vcl`, `form-frame-fmx` and
+  `form-datamodule`, which are not kinds, created a frame or a data module and skipped the check
+  of parameters that do not go with the kind, so `content` and `eol` were ignored without a word.
+  A kind that is not in its list never reaches the code that creates now: one whose rest, trimmed,
+  is another kind (`form-frame-vcl`, or `form- frame-vcl` and `project- vcl` with a blank inside)
+  gets `CREATE-034`, which lists the kinds from the table itself, and an invented one of a family
+  keeps that family's refusal.
+- `from` in an edit batch read a misspelled or invalid `toline` (`"toLine"`, `"24x"`) as absent
+  and took one line without a word. Its keys are checked now as an entry's are (`EDIT-141`), and
+  `fromline` and `toline` by the rule of a whole-number parameter (`EDIT-110`). A written
+  `"toline": 0` is a range backwards (`EDIT-135`), not "one line".
+- `DelphiLspMcp.exe -readonly` and `/readonly` started read-write without a word: only
+  `--readonly` was read, and only `--http`. Both switches take `/x`, `-x` and `--x` now, as the
+  others do. And `--readonly` makes the whole process read-only in every mode, as the exe's
+  header says: the tray (`/gui`) and the service started read-write with it.
+- An Android `Deploy` could empty a folder outside the session's roots. Every Android `Deploy`
+  runs RAD Studio's `paclient --Clean` on the package folder, and `paclient` follows a junction in
+  it: a junction there to a folder outside the roots left that folder empty (measured). The
+  `Deploy` now starts by emptying the package folder with RAD Studio's own target,
+  `CleanAndroidApkRootDir`, when the installation declares it: only that folder, not the compiled
+  units, and a link inside it is removed as a link before `paclient` runs (on a server running as a
+  service, the `Deploy` that finds such a link then stops with `MSB3231` and the next one goes
+  through; measured). This does not cure the
+  random `E2312 ...\assets` and `MSB4018` failures of an Android `Deploy` on a network drive
+  (field report): they happen with and without it, and are still open.
+- An Android `Deploy` wrote its package into the folder an `APK_` property of the project named
+  (`APK_RootDir`, set after the project's imports): the build gate judged it as a path the build
+  reads, so a read-only folder, a read-only root or the IDE's library passed, and the package
+  landed there (measured; with the emptying above, that folder would be emptied first). These
+  properties belong to RAD Studio's Android package targets and no project sets them (none in
+  about 800 projects measured): a build of a project that declares one is refused now, and
+  `delphi_config set-property` does not write one (`CFG-156`). `remove-property` of an `APK_`
+  property takes it out of the project wherever it is, in any group (`CFG-157`): the dangerous one
+  sits after the imports in a group with no condition, which is no build's group, and a removal
+  scoped to one build answered "nothing to remove" (measured live), leaving the refused build with
+  no way out through the tools.
+- The note of a first Android build (`BUILD-039`) said the fallback properties carry "minSdk 23";
+  they carry what the installed RAD Studio gives a new project, read from the IDE (24 on 13.2).
+  The note no longer names a number.
+- `EDIT-135` (a `from` range that is not one) said "lines 2 to 0 do not exist: it has 4" for a
+  `"toline": 0`; it now states the rule - lines 1 to N, `toline` the last line taken and never
+  before `fromline`, one line without it - for every bad range (field report, two rounds of the
+  same directed test).
+- `delphi_styles` `lint` and `build` counted the trash copy a `set` or a `clone` leaves (it keeps
+  its name) as "1 more text .style in subfolders" (`STYLE-070`). The count now walks the folder
+  as every reader of a code tree does: without the trash and without build output (field report,
+  measured live). The note also names the folders those styles are in - it asked for a subfolder
+  as `path` without saying which (first ten, then how many more; directed test of this version).
+  A folder with no text style of its own (`STYLE-008`, "point to the right folder") gets the same
+  note when its subfolders have some.
+- `delphi_config` `get-property` of a `VerInfo_Keys` key (`FileVersion`, `ProductVersion`...)
+  said "not set" right after `set-version` wrote it: a key is not a property. It now answers
+  with the key the build reads, and names both when a property of that name exists too.
+  `set-property` of such a key wrote a loose element nothing reads - the version information
+  is built from the keys - while saying the IDE honors it; it is now refused (`CFG-158`) and
+  points to `set-version`. `remove-property` still takes such an element away (field report,
+  measured live).
+- `GUARD-025` (a file named with a trailing separator) now says what to name: the file's full
+  name, without the separator or with the file's name after it. It read "and it is a FILE (or a
+  file goes there)", which told a copy of one file to `Folder\` nothing (field report).
+- `delphi_delete` and `delphi_move` looked for the files that point at what moved (`FILE-046`,
+  `MOVE-023`) through the whole root above it: with a root that is a whole network drive, 15 s
+  to delete a folder holding one text file, and `MOVE-007` named folders of unrelated projects.
+  The search now climbs from what moved as before and, from each folder, goes down at most three
+  levels - where every one of 8,173 relative references of 787 real projects sits relative to
+  what it names. Measured: 2.8 s on the same drive, and `MOVE-007` names only folders near the
+  move (field report). `fix-references` still searches the whole root: it looks for something
+  moved by hand, wherever it went.
+- An Android `Deploy` of a project on a network drive fails at random inside RAD Studio's own
+  Android chain (`E2312 ...\assets`, `MSB4018` in `CopyFiles` or `WriteLinesToFileIfChanged`;
+  measured in 2 to 6 of 9 Deploys on a NAS, none on a local disk). The answer said nothing but
+  the MSBuild/Java dump; when every error comes from RAD Studio's targets with one of those
+  codes and the project is on a network drive, it now says so and what to do: repeat the call,
+  or build from a local disk (`BUILD-083`). A real failure of the same chain (a deployment file
+  that is missing, `E0004`) or an error in the code does not get the note (field report).
+
 ## [1.30.0] - 2026-12-01
 
 A minor version: what agents asked for in their field work, each with its case, and what a review of

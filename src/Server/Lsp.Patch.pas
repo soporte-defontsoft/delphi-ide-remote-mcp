@@ -393,6 +393,8 @@ const
     digan todos (4-oct-2026). }
   CAMPOS_DE_UNA_EDICION: array [0 .. 8] of string = ('old', 'new', 'atline',
     'toline', 'delete', 'occurrence', 'fragment', 'from', 'replace');
+  { ...y los de su "from": los que lee ResuelveFrom y dice EDIT-141 }
+  CAMPOS_DE_FROM: array [0 .. 2] of string = ('path', 'fromline', 'toline');
   MAX_READ_LINES = 400;
   // las directivas de la CABECERA de una rutina: DIRECTIVAS_DE_RUTINA, del
   // lexico (Lsp.Pascal); aqui habia otra lista, sin noreturn ni unsafe
@@ -481,7 +483,15 @@ end;
 function EntradaDeFormDenegada(const APath: string; AEscribir: Boolean): string;
 begin
   if AEscribir then
-    Result := WriteTargetDenied(APath)
+  begin
+    Result := WriteTargetDenied(APath);
+    // y la de LEER: editar un form es leerlo antes, y su cabecera se mira sin mas
+    // puerta (IsBinaryDesignerFile). Con solo la de escribir, un enlace duro a un
+    // form de fuera contestaba "binario" o la negativa de leer segun su contenido:
+    // el oraculo de F1, que vivia tambien aqui (revisores de la 1.30.1)
+    if Result = '' then
+      Result := ReadPathDenied(APath);
+  end
   else
     Result := ReadPathDenied(APath);
   if Result <> '' then
@@ -1192,6 +1202,19 @@ begin
     Lista.TrimRight([#10])]);
 end;
 
+{ Por que AValor, el de un campo entero de una entrada de lote o de su "from", no
+  vale (la regla de un parametro entero, TMCPSerializer.MotivoEntero), o '' si
+  vale, falta o es null. UNA regla para los dos sitios que la escribian (revisores
+  de la 1.30.1). }
+function MotivoDeEnteroDeEntrada(AValor: TJSONValue): string;
+begin
+  Result := '';
+  if (AValor = nil) or (AValor is TJSONNull) then
+    Exit;
+  var I64: Int64;
+  Result := TMCPSerializer.MotivoEntero(AValor, High(Integer), I64);
+end;
+
 { Una entrada de lote con "from" (informes de Fable, 26 y 27-nov-2026: mudar 1.150 y
   932 lineas de una unidad a otra obligaba a reteclearlas, que es justo donde se cuela
   una errata, y la garantia de que nada cambio la ponia un diff fuera del MCP): sus
@@ -1225,11 +1248,33 @@ begin
     Exit(MsgFmt(SR_PATCH_FROM_NO_VA_FMT, [AN, 'fragment']));
   if BooleanoDeEntrada(AEntrada, 'delete') then
     Exit(MsgFmt(SR_PATCH_FROM_NO_VA_FMT, [AN, 'delete']));
-  if not (F is TJSONObject) or not TJSONObject(F).TryGetValue<string>('path', Ruta) or
-     not TJSONObject(F).TryGetValue<Integer>('fromline', Desde) then
+  if not (F is TJSONObject) then
     Exit(MsgFmt(SR_PATCH_FROM_FORMA_FMT, [AN]));
-  if not TJSONObject(F).TryGetValue<Integer>('toline', Hasta) then
-    Hasta := Desde;
+  // sus claves y sus enteros, por las reglas de la entrada (ClaveQueNoVa y
+  // MotivoEntero): un "toLine" o un "toline": "24x" se leian como que no
+  // estaban y tomaba UNA linea en silencio (F6 de la 1.30.1, medido en vivo)
+  var OtrasAjenas: TArray<string>;
+  var Ajena := ClaveQueNoVa(TJSONObject(F), CAMPOS_DE_FROM, OtrasAjenas);
+  if Ajena <> '' then
+    Exit(MsgFmt(SR_PATCH_FROM_CLAVE_FMT, [AN, Ajena, TambienDesconocidos(OtrasAjenas),
+      string.Join(', ', CAMPOS_DE_FROM)]));
+  for var Clave in TArray<string>.Create('fromline', 'toline') do
+  begin
+    var Motivo := MotivoDeEnteroDeEntrada(TJSONObject(F).GetValue(Clave));
+    if Motivo <> '' then
+      Exit(MsgFmt(SR_PATCH_EDIT_VALOR_FMT, [AN, 'from.' + Clave, Motivo]));
+  end;
+  Desde := EnteroDeEntrada(TJSONObject(F), 'fromline');
+  if not TJSONObject(F).TryGetValue<string>('path', Ruta) or (Desde = 0) then
+    Exit(MsgFmt(SR_PATCH_FROM_FORMA_FMT, [AN]));
+  // sin toline (o null), una linea. Un 0 ESCRITO es un rango al reves, no un "no
+  // vino": EnteroDeEntrada da 0 en los dos casos, y "toline": 0 tomaba UNA linea
+  // en silencio, lo que F6 quitaba (revisores de la 1.30.1)
+  var VHasta := TJSONObject(F).GetValue('toline');
+  if (VHasta = nil) or (VHasta is TJSONNull) then
+    Hasta := Desde
+  else
+    Hasta := EnteroDeEntrada(TJSONObject(F), 'toline');
   Ruta := ExpandDriveValue(Ruta.Trim);
   // completa, por LA pregunta (EsRutaAbsoluta): IsPathRooted daba por buenas \x y X:y,
   // que se resolverian contra el proceso del servidor
@@ -1411,10 +1456,7 @@ begin
             begin
               var MotivoValor := '';
               if MatchStr(Par.JsonString.Value, ['atline', 'toline', 'occurrence']) then
-              begin
-                var I64: Int64;
-                MotivoValor := TMCPSerializer.MotivoEntero(Par.JsonValue, High(Integer), I64);
-              end
+                MotivoValor := MotivoDeEnteroDeEntrada(Par.JsonValue)
               else if Par.JsonString.Value = 'delete' then
               begin
                 var B: Boolean;
@@ -2090,23 +2132,18 @@ begin
   if TFile.Exists(APath) then
   begin
     var B: TArray<Byte>;
-    try
-      B := LeeBytes(APath, [ltJaula]);
-    except
-      // cogido por otro proceso: la negativa de la edicion, no un INTERNAL
-      on E: Exception do
-        Exit(MsgExcepcion(E.ClassName, E.Message));
-    end;
     // "esto no es texto" es LooksBinaryBytes, la regla de delphi_read y de
-    // delphi_textedit: este motor editaba un .pas con bytes NUL (decima).
-    // Un designer binario tiene su negativa propia, que apunta a to-text.
+    // delphi_textedit, y la pregunta de quien edita es UNA (NoEsTextoParaEditar:
+    // sus bytes por la puerta de leer): este motor editaba un .pas con bytes NUL
+    // (decima). Un designer binario tiene su negativa propia, que apunta a to-text.
     // Two binary shapes exist (measured with the IDE's own convert.exe):
     // a raw stream starts 'TPF0'; the REAL on-disk binary .dfm/.fmx wraps
     // that stream in a 16-bit resource header whose first byte is $FF
     // (FF 0A 00 + UPPERCASED name + the TPF0 stream at ~offset 19). A text
     // form always begins with object/inherited/inline - never $FF.
-    if EsRutaDeFuente(APath) and LooksBinaryBytes(B) then
-      Exit(MsgFmt(SR_TEXT_PARECE_BINARIO_FMT, [TPath.GetFileName(APath)]));
+    Result := NoEsTextoParaEditar(APath, [ltJaula], EsRutaDeFuente(APath), B);
+    if Result <> '' then
+      Exit;
     if EsRutaDeDesigner(APath) and IsBinaryDesignerBytes(B) then
       Exit(MsgFmt(SR_EDIT_BINARIO_FIRMA_TPF0_ENVOLTORIO_FMT, [TPath.GetFileName(APath), Ext]));
   end;

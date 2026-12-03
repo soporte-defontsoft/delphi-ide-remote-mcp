@@ -538,6 +538,24 @@ var
     end;
   end;
 
+  { La captura del escritorio por el portal, con su CAPTURE= y las ventanas; si
+    no se pudo, NoPude con el motivo del bus (lo que lee RutaDeCaptura en el
+    servidor) y False. La de ANTES y la de DESPUES de un gesto: estaba escrita
+    dos veces, y F3 de la 1.30.1 fue que la de despues callaba (revisores de la
+    1.30.1). En Windows, una sola: Instantanea. }
+  function Capturar: Boolean;
+  begin
+    Result := Bus.CapturarEscritorio(Captura, 20000);
+    if Result then
+    begin
+      Captura := RecogerCaptura(Captura);
+      Writeln(NODO_CAPTURA, Captura);
+      ListarVentanas(Captura);
+    end
+    else
+      NoPude(Bus.Error);
+  end;
+
 begin
     Ojos := nil;
     SinOjos := False;
@@ -627,17 +645,8 @@ begin
       end
       else
         Writeln(MsgFmt(SN_NODE_NO_LEER_ESCALA_FMT, [Bus.Error]));
-      if Bus.CapturarEscritorio(Captura, 20000) then
-      begin
-        Captura := RecogerCaptura(Captura);
-        Writeln(NODO_CAPTURA, Captura);
-        ListarVentanas(Captura);
-      end
-      else
-      begin
-        NoPude(Bus.Error);
+      if not Capturar then
         Exit;
-      end;
       Writeln;
 
       Writeln(MsgText(SN_NODE_LAS_MANOS));
@@ -882,12 +891,9 @@ begin
           if Hizo then
           begin
             Sleep(800);
-            if Bus.CapturarEscritorio(Captura, 20000) then
-            begin
-              Captura := RecogerCaptura(Captura);
-              Writeln(NODO_CAPTURA, Captura);
-              ListarVentanas(Captura);
-            end;
+            // la de despues, por la MISMA que la de antes: callada, el servidor
+            // entregaba la captura de ANTES del gesto con ok (F3 de la 1.30.1)
+            Capturar;
           end;
         finally
           Manos.Free;

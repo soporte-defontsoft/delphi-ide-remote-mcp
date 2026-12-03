@@ -364,6 +364,10 @@ procedure TMcpHost.LogStartupNotes;
 var
   S: string;
 begin
+  // el modo --readonly, en los tres modos: lo fija el .dpr antes de elegir el suyo,
+  // y solo el de terminal lo leia y lo decia (revisores de la 1.30.1)
+  if ProcessReadOnly then
+    TLogger.Info(MsgText(SL_SYS_READ_ONLY_MODE_READONLY));
   // por EL lector de la marca (NotaAlLog), el de las notas de las otras unidades
   for S in StartupNotes do
     NotaAlLog(S);

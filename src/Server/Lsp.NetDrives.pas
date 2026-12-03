@@ -97,6 +97,10 @@ function ConBarrasNormales(const ARuta: string): string;
 { Que es esa letra para este proceso: la tabla de unidades de su sesion, sin
   tocar el disco ni la red. EL lector de esa tabla. }
 function ClaseDeLetra(ALetra: Char): TClaseDeLetra;
+{ ...y si ARuta esta en la red: un UNC (EsUnc) o una letra que para este
+  proceso es de red (ClaseDeLetra). La nota de un Deploy de Android que falla
+  al azar en una unidad de red (K2 de la 1.30.1, BUILD-083). }
+function EsRutaDeRed(const ARuta: string): Boolean;
 function ManosDeWindows: TManosDeUnidades;
 { La nota, al log del servidor: un aviso si empieza por SL_MARCA_AVISO (la
   misma lectura que Lsp.Host hace de las notas de arranque). El TDiceNota de
@@ -188,6 +192,12 @@ end;
 function ConBarrasNormales(const ARuta: string): string;
 begin
   Result := ARuta.Replace('\', '/');
+end;
+
+function EsRutaDeRed(const ARuta: string): Boolean;
+begin
+  Result := EsUnc(ARuta) or
+    ((LetraDeRuta(ARuta) <> #0) and (ClaseDeLetra(LetraDeRuta(ARuta)) = clDeRed));
 end;
 
 function ClaseDeLetra(ALetra: Char): TClaseDeLetra;

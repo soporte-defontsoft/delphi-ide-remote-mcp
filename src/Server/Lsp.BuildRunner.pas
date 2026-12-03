@@ -1254,9 +1254,7 @@ begin
   // 1b) Android fallback version properties, only when the project has no
   //     Android version block at all (ours contains minSdkVersion too, so
   //     this also makes the insert idempotent). Placed before the anchor.
-  var TieneMinSdk := False;
-  for var C in ClavesDeVersion(Dproj) do
-    TieneMinSdk := TieneMinSdk or SameText(C.Nombre, 'minSdkVersion');
+  var TieneMinSdk := EsClaveDeVersion(Dproj, 'minSdkVersion');
   if (P > 0) and (SistemaDePlataforma(APlat) = spAndroid) and not TieneMinSdk then
   begin
     // The default system-jar list is exactly the product's pre-dexed jar
@@ -2734,12 +2732,43 @@ begin
   end;
 end;
 
+const
+  { Los codigos con que falla AL AZAR la cadena de Android de RAD Studio en una
+    unidad de red (K2 de la 1.30.1): E2312 NoSuchFileException ...\assets
+    (Java/aapt) y MSB4018 (CopyFiles ...\debug\lib<P>.so, WriteLinesToFileIfChanged),
+    medidos en 2 a 6 de cada 9 Deploys en el NAS. No hay juez de "fallo al azar
+    de SMB": es una lista NUESTRA, esta, y solo crece con una medida. Un fallo
+    de verdad de la misma cadena (E0004 File does not exist: un fichero de
+    despliegue que falta, medido) no esta y no lleva la nota. }
+  CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED: array [0 .. 1] of string = ('E2312', 'MSB4018');
+
+{ Si un Deploy fallido es el fallo al azar de la cadena de Android de RAD Studio
+  (BUILD-083): TODOS sus errores los da un fichero de la instalacion
+  (<ARootDir>\bin: sus .targets, cuya ruta entera escribe msbuild al principio
+  de la linea de un error suyo), no el proyecto ni su codigo, y cada uno lleva
+  uno de CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED (como palabra). False sin errores. }
+function FalloAlAzarDeAndroid(AErrors: TJSONArray; const ARootDir: string): Boolean;
+begin
+  Result := (AErrors.Count > 0) and (ARootDir <> '');
+  var Bin := IncludeTrailingPathDelimiter(BinDelIde(ARootDir));
+  for var I := 0 to AErrors.Count - 1 do
+    if Result then
+    begin
+      var L := AErrors.Items[I].Value.Trim;
+      Result := StartsText(Bin, L) and
+        TRegEx.IsMatch(L, '\b(' + string.Join('|', CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED) + ')\b');
+    end;
+end;
+
 function RunMsBuild(ADprojPath: string; const APlatform, AConfig, ATarget: string;
   const AProfile, ADeviceId: string; ATimeoutMs: Integer;
   const ASdk, AVerbosity, AOut: string; const AFicheros: TArray<string>): TJSONObject;
 const
   TOPE_HINTS = 50; // cuantos van en hints[]; hintsTotal dice los demas
   BUILD_LOGS_SUB = 'build-logs';
+  // el target del juez que vacia la carpeta del paquete de Android
+  // ($(APK_RootDir)); su nombre, UNA vez (K2 de la 1.30.1)
+  TARGET_VACIA_EL_APK = 'CleanAndroidApkRootDir';
 var
   Info: TRadStudioInfo;
   Output, Line, Plat, Cfg, Target: string;
@@ -2890,7 +2919,23 @@ begin
   // respuesta y se lo negamos, 17-oct-2026)
   var TargetsMsBuild := Target;
   if SameText(Target, 'Deploy') then
+  begin
     TargetsMsBuild := 'Build;Deploy';
+    // ...y empieza con la carpeta del paquete de Android VACIA: es la jaula. El
+    // paclient --Clean de cada Deploy de Android (_CleanRemoteDir) limpia esa
+    // carpeta CRUZANDO una junction que haya en ella y vacia lo de detras: en
+    // la 1.30.0 una junction alli a una victima de fuera de las raices la
+    // dejaba vacia (medido con paclient a pelo y en test_deploy_android_1301
+    // A3). La vacia antes el juez: su target sabe donde esta ($(APK_RootDir))
+    // y para que plataformas (su Condition), borra solo esa carpeta -Clean
+    // entero se llevaria los .dcu- y su RemoveDir quita un enlace sin seguirlo
+    // (medido, dentro y siendo ella uno). Solo si la instalacion lo declara
+    // (TargetDelIde): pedir uno que no tiene es MSB4057. NO arregla los fallos
+    // de un Deploy en una unidad de red (E2312 ...\assets, MSB4018): salen al
+    // azar con y sin esto (K2 de la 1.30.1, medido; sigue abierto)
+    if TargetDelIde(Info.RootDir, TARGET_VACIA_EL_APK) then
+      TargetsMsBuild := TARGET_VACIA_EL_APK + ';' + TargetsMsBuild;
+  end;
   // La puerta de RemoteHosts, tambien aqui: un deploy por perfil MARCA el host
   // del perfil (PAClient), igual que test-connection / remote-run, asi que pasa
   // por la MISMA puerta (ProfileHostDenied). Hasta la 1.15 el deploy la saltaba
@@ -3621,6 +3666,15 @@ begin
     begin
       Result.AddPair('lockedOutputNote', MsgText(SN_BUILD_LOCKED_OUTPUT));
     end;
+    // Un Deploy de Android que falla DENTRO de los targets de RAD Studio con el
+    // proyecto en una unidad de red: el fallo al azar de esa cadena sobre SMB
+    // (K2 de la 1.30.1, medido; informe de fable del 2-dic: "que el servidor lo
+    // diga en vez de un volcado de pila de MSBuild/Java"). Un error del codigo o
+    // del proyecto, o el mismo fallo en un disco local, no lleva la nota
+    if (ExitCode <> 0) and SameText(Target, 'Deploy') and (SistemaDePlataforma(Plat) = spAndroid) and
+       FalloAlAzarDeAndroid(Errors, Info.RootDir) and EsRutaDeRed(TPath.GetFullPath(ADprojPath)) then
+      Result.AddPair('networkDriveNote', MsgFmt(SN_BUILD_ANDROID_RED_FMT,
+        [TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath))]));
     // Se reintento y salio: el agente merece saber que su build tardo mas
     // porque el binario estaba ocupado, no porque compilar sea lento.
     if ReintentosBloqueo > 0 then

@@ -406,6 +406,18 @@ procedure AnadeAlGrupo(var AXml: string; const AGrupo: TGrupoXml; const AElement
   (las opciones) y que ninguna tool escribe en un .dproj (set-property lo
   niega). }
 function EsTextoLibreDelBuild(const ANombre: string): Boolean;
+{ Si ANombre es una propiedad del paquete de Android (APK_*): de los targets
+  del IDE, que ningun proyecto escribe. El build que la lleve se niega
+  (HazardScan) y set-property no la escribe (quitarla, si). }
+function EsDelPaqueteDeAndroid(const ANombre: string): Boolean;
+{ Quita de AXml cada <ATag> que haya, en cualquier grupo y con cualquier
+  Condition, por el mismo recorrido con que HazardScan niega el build
+  (ElementosDe): lo que el build niega donde este se quita donde este. Una
+  dentro de otra igual se va con ella. AValores, lo que valian; False si no
+  habia ninguna o el XML esta mal formado (no se toca). remove-property de
+  una APK_* (2-dic-2026: la del grupo sin Condition tras los Import, la que
+  mueve la carpeta del paquete, quedaba fuera del grupo de un build). }
+function QuitaDondeEste(var AXml: string; const ATag: string; out AValores: TArray<string>): Boolean;
 { Si ANombre es una de las propiedades por las que los <Import> del IDE
   resuelven el fichero que cargan (RESERVED_IDE_IMPORT_PROPS: BDS, APPDATA,
   ProductVersion...): un proyecto nunca las define, el build que las lleve
@@ -700,6 +712,18 @@ type
   evento de build, y el manifiesto preguntaba por minSdkVersion en cualquier
   sitio del .dproj. }
 function ClavesDeVersion(const AXml: string): TArray<TClaveDeVersion>;
+{ ...si AClave es una clave de ALGUN <VerInfo_Keys> del proyecto, el de
+  cualquier plataforma (sin mirar mayusculas): un nombre que el IDE escribe
+  ahi no es una propiedad del .dproj. set-property (2-dic-2026: escribia un
+  <FileVersion> suelto que nada lee) y el minSdkVersion del manifiesto. }
+function EsClaveDeVersion(const AXml, AClave: string): Boolean;
+{ ...y el valor de AClave en el <VerInfo_Keys> que lee el build APlatform /
+  AConfig (EffectiveProperty, como msbuild), la primera con ese nombre; False
+  si ese build no la lleva. El FileVersion de view, y get-property de una
+  clave, que decia "not set" de la version recien escrita (Hermes, test
+  completo de la 1.30.1). }
+function ClaveDeVersionDelBuild(const AXml, AClave, APlatform, AConfig: string;
+  out AValor: string): Boolean;
 
 { EL .dproj de lo que nombra el agente: el de al lado de un .dpr o un .dpk,
   y cualquier otra cosa tal cual (la tool decide si es un proyecto). Solo
@@ -1036,6 +1060,11 @@ function EventosDeBuild: TArray<string>;
   PreLinkEvent solo lo ejecutan los targets de C++, y PostLinkEvent y
   BuildEvent ninguno). Sin poder leerlo, todos: lo que no se sabe se dice. }
 function EventosQueEjecutaElIde(const ARaizDelIde: string): TArray<string>;
+{ ...y si esos mismos targets (el mismo recorrido) declaran el <Target
+  Name="ANombre">: una orden de msbuild solo pide uno que la instalacion tiene
+  (pedir uno que no existe es MSB4057). False si no lo declaran o si no se
+  supo leer: entonces no se pide. K2 de la 1.30.1 (CleanAndroidApkRootDir). }
+function TargetDelIde(const ARaizDelIde, ANombre: string): Boolean;
 
 { Todos los elementos de AXml en orden de documento, con la pila de sus
   antepasados: EL recorrido del documento entero, el de la lista blanca del
@@ -2198,6 +2227,31 @@ begin
   end;
 end;
 
+function EsClaveDeVersion(const AXml, AClave: string): Boolean;
+begin
+  for var C in ClavesDeVersion(AXml) do
+    if SameText(C.Nombre, AClave.Trim) then
+      Exit(True);
+  Result := False;
+end;
+
+function ClaveDeVersionDelBuild(const AXml, AClave, APlatform, AConfig: string;
+  out AValor: string): Boolean;
+begin
+  AValor := '';
+  // la cadena que ese build lee, ya resuelta (las entidades no separan), a trozos
+  for var Trozo in EffectiveProperty(AXml, 'VerInfo_Keys', APlatform, AConfig).Split([';']) do
+  begin
+    var Igual := Pos('=', Trozo);
+    if (Igual > 1) and SameText(Copy(Trozo, 1, Igual - 1).Trim, AClave.Trim) then
+    begin
+      AValor := Copy(Trozo, Igual + 1, MaxInt);
+      Exit(True);
+    end;
+  end;
+  Result := False;
+end;
+
 function XmlPlataformaDelBloque(const APlatform: string; AActiva: Boolean): string;
 begin
   Result := '<Platform ' + XmlAtributo('value', APlatform) + '>' +
@@ -2512,10 +2566,45 @@ const
     y los eventos, HazardScan las niega si no estan vacias. Lo que generamos va
     vacio (plantilla, Lsp.Dproj:3015-3016). V1 de la 1.23. }
   DEPLOY_COMANDOS: array [0 .. 1] of string = ('LocalCommand', 'RemoteCommand');
+  { Las propiedades del paquete de Android son de los targets del IDE
+    (CodeGear.Deployment.Targets, APK_OutputDir, APK_RootDir, APK_BinDir...):
+    ningun proyecto escribe una (0 en ~800 .dproj/.deployproj/.optset medidos
+    el 2-dic-2026: ejemplos del IDE, sandbox y NAS). HazardScan niega la que
+    venga, por su prefijo: regla de la casa, sin juez de "que propiedad es un
+    destino" (la familia entera es de los targets). En minusculas, como da los
+    nombres ElementosDe. }
+  PREFIJO_DEL_PAQUETE_DE_ANDROID = 'apk_';
 
 function EsTextoLibreDelBuild(const ANombre: string): Boolean;
 begin
   Result := MatchText(ANombre.Trim, EVENTOS_DE_BUILD) or MatchText(ANombre.Trim, OPCIONES_LIBRES);
+end;
+
+function EsDelPaqueteDeAndroid(const ANombre: string): Boolean;
+begin
+  Result := StartsText(PREFIJO_DEL_PAQUETE_DE_ANDROID, ANombre.Trim);
+end;
+
+function QuitaDondeEste(var AXml: string; const ATag: string; out AValores: TArray<string>): Boolean;
+var
+  Mal: string;
+  Tramos: TArray<TTramoXml>;
+begin
+  AValores := [];
+  Tramos := [];
+  for var E in ElementosDe(AXml, Mal) do
+    if SameText(E.Nombre, ATag.Trim) and
+       not MatchText(ATag.Trim, E.Ruta) then // la de dentro de otra igual se va con ella
+    begin
+      Tramos := Tramos + [E.Tramo];
+      AValores := AValores + [ValorDeTramo(AXml, E.Tramo)];
+    end;
+  Result := (Mal = '') and (Length(Tramos) > 0);
+  if not Result then
+    Exit;
+  // de la ultima a la primera: las de delante no se mueven
+  for var K := High(Tramos) downto 0 do
+    QuitaConSuLinea(AXml, Tramos[K].Abre, Tramos[K].Cierra);
 end;
 
 function EventosDeBuild: TArray<string>;
@@ -3804,6 +3893,19 @@ end;
 
 { The IDE's OWN imports, trusted without reading them: they live in the RAD
   Studio installation or the user's IDE profile, not in the project. }
+{ Si ARuta es la de un fichero de la instalacion del IDE escrita como la escriben
+  sus targets: $(BDS)\..., sin otra macro, sin subir (..) y sin escapes (% , que
+  msbuild desescapa: %2E%2E es ..). LA forma de "un import de la instalacion":
+  la de los imports de un proyecto en los que se confia sin leerlos
+  (IsStockImport) y la del recorrido de los targets del IDE
+  (RecorreTargetsDelIde) eran dos, y la segunda no sabia de escapes (revisores
+  de la 1.30.1). Cada una pone despues lo suyo. }
+function EsRutaDeLaInstalacion(const ARuta: string): Boolean;
+begin
+  Result := StartsText('$(BDS)\', ARuta) and (Pos('$(', ARuta, 2) = 0) and
+    not ARuta.Contains('..') and not ARuta.Contains('%');
+end;
+
 function IsStockImport(const APathLow: string): Boolean;
 begin
   // A traversal disqualifies it outright: "$(BDS)\..\..\evil.targets" is
@@ -3818,8 +3920,8 @@ begin
   if APathLow.Contains('%') then
     Exit(False);
   // Solo rutas del IDE: el nombre de un fichero del proyecto no da confianza.
-  Result := (APathLow.StartsWith('$(bds)\bin\codegear.') and
-             (Pos('$(', APathLow, 2) = 0) and APathLow.EndsWith('.targets')) or
+  Result := (EsRutaDeLaInstalacion(APathLow) and APathLow.StartsWith('$(bds)\bin\codegear.') and
+             APathLow.EndsWith('.targets')) or
     (APathLow = '$(appdata)\embarcadero\$(bdsappdatabasedir)\$(productversion)\usertools.proj');
 end;
 
@@ -5124,13 +5226,17 @@ begin
   Result := HazardScan(AXml, AProjectPath, 0, AEventos, ExtractFileDir(AProjectPath), TPath.GetFileNameWithoutExtension(AProjectPath));
 end;
 
-function EventosQueEjecutaElIde(const ARaizDelIde: string): TArray<string>;
+{ EL recorrido de los targets del IDE: bin\CodeGear.Delphi.Targets de
+  ARaizDelIde y lo que importa de la instalacion ($(BDS)\...; una macro del
+  usuario -sus opciones, sus perfiles- no se sigue), cada fichero una vez y
+  hasta cuatro niveles; AVisita recibe el texto de cada uno, el de fuera antes
+  que sus importados. False: algo no se pudo leer, y entonces no se sabe. Era
+  el Recorre de EventosQueEjecutaElIde; desde que tambien se pregunta si un
+  target existe (TargetDelIde, K2 de la 1.30.1), uno para los dos. }
+function RecorreTargetsDelIde(const ARaizDelIde: string; const AVisita: TProc<string>): Boolean;
 var
-  Ejecutados, Leidos: TArray<string>;
+  Leidos: TArray<string>;
 
-  // los Exec de un fichero de targets y de lo que importa de la instalacion
-  // ($(BDS)\...); una macro del usuario (sus opciones, sus perfiles) no se
-  // sigue. False: algo no se pudo leer, y entonces no se sabe
   function Recorre(const AFichero: string; AProfundidad: Integer): Boolean;
   var
     Xml: string;
@@ -5146,19 +5252,12 @@ var
     except
       Exit(False);
     end;
-    // por EL analisis: lo comentado no lo ejecuta msbuild
-    for var T in TramosDeEtiqueta(Xml, 'Exec', True) do
-      for var A in AtributosDeTramo(Xml, T) do
-        if SameText(A.Nombre, 'Command') then
-          for var E in EVENTOS_DE_BUILD do
-            if SameText(ValorDeAtributo(Xml, A).Trim, '$(' + E + ')') and not MatchText(E, Ejecutados) then
-              Ejecutados := Ejecutados + [E];
+    AVisita(Xml);
     for var Ap in AperturasDe(TextoDeBusqueda(Xml), 'Import') do
       for var A in AtributosDeApertura(Xml, Ap.Abre, Ap.Cierra) do
       begin
         var Ruta := ValorDeAtributo(Xml, A).Trim;
-        if SameText(A.Nombre, 'Project') and StartsText('$(BDS)\', Ruta) and
-           (Pos('$(', Ruta, 2) = 0) and not Ruta.Contains('..') and
+        if SameText(A.Nombre, 'Project') and EsRutaDeLaInstalacion(Ruta) and
            not Recorre(TPath.Combine(ARaizDelIde, Copy(Ruta, Length('$(BDS)\') + 1, MaxInt)),
              AProfundidad + 1) then
           Exit(False);
@@ -5166,11 +5265,50 @@ var
   end;
 
 begin
-  Ejecutados := [];
   Leidos := [];
-  if (ARaizDelIde = '') or not Recorre(TPath.Combine(BinDelIde(ARaizDelIde), 'CodeGear.Delphi.Targets'), 0) then
+  Result := (ARaizDelIde <> '') and
+    Recorre(TPath.Combine(BinDelIde(ARaizDelIde), 'CodeGear.Delphi.Targets'), 0);
+end;
+
+function EventosQueEjecutaElIde(const ARaizDelIde: string): TArray<string>;
+var
+  Ejecutados: TArray<string>;
+begin
+  Ejecutados := [];
+  // los Exec de cada fichero del recorrido
+  if not RecorreTargetsDelIde(ARaizDelIde,
+    procedure(AXml: string)
+    begin
+      // por EL analisis: lo comentado no lo ejecuta msbuild
+      for var T in TramosDeEtiqueta(AXml, 'Exec', True) do
+        for var A in AtributosDeTramo(AXml, T) do
+          if SameText(A.Nombre, 'Command') then
+            for var E in EVENTOS_DE_BUILD do
+              if SameText(ValorDeAtributo(AXml, A).Trim, '$(' + E + ')') and not MatchText(E, Ejecutados) then
+                Ejecutados := Ejecutados + [E];
+    end) then
     Exit(EventosDeBuild);
   Result := Ejecutados;
+end;
+
+function TargetDelIde(const ARaizDelIde, ANombre: string): Boolean;
+var
+  Buscado: string;
+  Esta: Boolean;
+begin
+  Buscado := ANombre.Trim;
+  Esta := False;
+  // declarado es declarado: si un importado no se pudo leer pero ya salio,
+  // msbuild lo encuentra igual
+  RecorreTargetsDelIde(ARaizDelIde,
+    procedure(AXml: string)
+    begin
+      if not Esta then
+        for var T in TramosDeEtiqueta(AXml, 'Target', True) do
+          if SameText(AtributoDeTramo(AXml, T, 'Target', 'Name').Trim, Buscado) then
+            Esta := True;
+    end);
+  Result := (Buscado <> '') and Esta;
 end;
 
 { LISTA BLANCA (1.21.2): lo que un build compile-only entiende, y nada mas
@@ -5255,6 +5393,20 @@ begin
     for var T in TramosDeEtiqueta(AXml, Tag, False, True) do
       if Copy(AXml, T.Ini, T.Fin - T.Ini).Trim <> '' then
         Exit(MsgFmt(SF_CFG_HAZARD_DEPLOY_CMD_FMT, [Tag]));
+
+  // Una propiedad del paquete de Android (APK_*) mueve adonde ESCRIBE y BORRA
+  // el Deploy de Android (CleanAndroidApkRootDir es un RemoveDir de
+  // $(APK_RootDir), y el paquete se copia alli), y la puerta de lo que el build
+  // lee la juzga como LECTURA: una carpeta de solo lectura, una raiz de solo
+  // lectura o la biblioteca del IDE pasaban. Medido el 2-dic-2026 con
+  // <APK_RootDir> tras los Import: la carpeta de solo lectura, vaciada con rd /s
+  // /q (la 1.30.0 ya escribia dentro su debug\lib<P>.so). Se niega por el
+  // nombre, sea cual sea su valor; el XML ya esta bien formado (lo juzgo
+  // ElementoNoAdmitido)
+  var MalApk: string;
+  for var E in ElementosDe(AXml, MalApk) do
+    if EsDelPaqueteDeAndroid(E.Nombre) then
+      Exit(MsgFmt(SF_CFG_HAZARD_APK_FMT, [E.Escrito]));
 
   // <Import> brings in another MSBuild file, which carries its own targets -
   // so the payload can sit one file away from the project. Being macro-based

@@ -163,8 +163,15 @@ begin
     Exit(NoEsFichero(A.Path, MsgFmt(SR_TEXT_NO_EXISTE_CREARLO_FMT, [A.Path])));
   // La regla "esto no es texto" es LooksBinaryBytes (Lsp.Deteccion), la misma de
   // delphi_read: aqui habia una copia con otra ventana y sin UTF-16.
-  if LooksBinaryBytes(TFile.ReadAllBytes(A.Path)) then
-    Exit(MsgFmt(SR_TEXT_PARECE_BINARIO_FMT, [TPath.GetFileName(A.Path)]));
+  // Los bytes, por la puerta de leer, como su gemela (FicheroQueNoEditaDelphiEdit):
+  // se leian a pelo ANTES de ella, y de un enlace duro con otro nombre fuera de
+  // las raices se contaba si era binario (TEXT-008) o texto (GUARD-041): F1 de
+  // la 1.30.1, medido en vivo
+  // (la pregunta de quien edita, UNA para las dos gemelas: NoEsTextoParaEditar)
+  var Bytes: TArray<Byte>;
+  Result := NoEsTextoParaEditar(A.Path, [ltJaula], True, Bytes);
+  if Result <> '' then
+    Exit;
   // El gemelo de la negativa de delphi_edit, y por eso comparten el texto:
   // decian cosas distintas de la misma regla, y la de aqui ni siquiera
   // mencionaba que en "edits" el ancla SI puede ser un bloque.

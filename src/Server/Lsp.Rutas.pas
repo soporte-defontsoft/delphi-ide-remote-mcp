@@ -290,6 +290,16 @@ const
     una unidad: es regla de la casa, y UNA. Con jaula para antes su borde; sin
     ella, esto. Eran 8 en BuscaDproj y 12 en las otras dos (A11 de la 1.23). }
   NIVELES_DE_SUBIDA = 12;
+  { ...y cuantas BAJA, como mucho, desde cada carpeta de esa subida, quien busca
+    lo que REFERENCIA a algo (una mudanza: MOVE-023, FILE-046): quien nombra un
+    fichero esta, en los proyectos reales, a 3 niveles como mucho por debajo de
+    la carpeta que comparte con el (medido el 2-dic-2026 en N: y D:: 8.173
+    referencias relativas de 787 proyectos - 4.116 a 0, 3.894 a 1, 147 a 2, 16
+    a 3, ninguna mas -, y las 4 absolutas de N: dentro de su raiz, tambien).
+    Recorria la raiz entera: con la raiz en un NAS, 15 s por borrar una carpeta
+    con un .txt, y MOVE-007 nombraba carpetas de otros proyectos (Hermes, test
+    completo de la 1.30.1; David: "el 2 habria que arreglarlo"). }
+  NIVELES_BAJO_EL_COMUN = 3;
 
 implementation
 

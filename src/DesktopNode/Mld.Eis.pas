@@ -707,11 +707,12 @@ var
     if Odd(ANivel) and not Tecla(EVDEV_MAYUS, True) then Exit;
     if (ANivel >= 2) and not Tecla(EVDEV_ALTGR, True) then Exit;
     if not Tecla(ACodigo, True) then Exit;
-    Sleep(35);
+    // la mitad de lo que tarda una pulsacion, que el servidor cuenta (NodeProtocolo.inc)
+    Sleep(NODO_MS_POR_TECLA div 2);
     if not Tecla(ACodigo, False) then Exit;
     if (ANivel >= 2) and not Tecla(EVDEV_ALTGR, False) then Exit;
     if Odd(ANivel) and not Tecla(EVDEV_MAYUS, False) then Exit;
-    Sleep(35);
+    Sleep(NODO_MS_POR_TECLA div 2);
     Result := True;
   end;
 
