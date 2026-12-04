@@ -1,6 +1,6 @@
 # Roadmap
 
-Status page as of 2026-12-03 (current release v1.30.1; 44 tools).
+Status page as of 2026-12-04 (current release v1.31.0; 44 tools).
 
 ## Delivered
 

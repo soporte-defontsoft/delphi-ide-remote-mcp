@@ -8,6 +8,19 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-04
+
+A minor version: what agents asked for in their field work, each with its case, and what a review of
+the landscape of the source found before the release. A form edit now writes what the IDE writes in
+OTHER components too, and lists it (`othersWritten`): the anchored children of a resized parent, the
+tab a `TTabItem` insert or move makes active. `set` takes a component of the ancestor form as a
+reference, `info` and `prop` a class with its unit in front, and `vault_read` the end of a note
+(`tail`). `delphi_config add-unit`, `add-project` and `remove-project` take paths relative to the
+project. An Android `Deploy` no longer deletes the folder a crafted `<ProjectName>` points at, git no
+longer writes into the `.git` of a reference, and `BUILD-083` names the measured cause of the Android
+failures on a network share. Validated before the release through Hermes on a second machine by
+gpt-5.6-luna (a directed test of what changed).
+
 ### Added
 
 - **`vault_read` reads the end of a note with `tail`, like `delphi_read`.** An agent asked
