@@ -4109,12 +4109,12 @@ const
   SP_CONFIG_PATH =
     'add/remove-searchpath: the folder where the compiler looks for ' +
     '.pas/.dcu (e.g. an installed component''s Source; delphi_workspace ' +
-    'lists the readable library zone); $(BDS)-style macros accepted, ' +
-    'relative = from the project folder; it must exist inside the ' +
-    'workspace or the library zone; several at once go in paths. ' +
-    'add/remove-unit: the .pas. ' +
+    'lists the readable library zone); $(BDS)-style macros accepted; it ' +
+    'must exist inside the workspace or the library zone; several at once ' +
+    'go in paths. add/remove-unit: the .pas. ' +
     'add/remove-deployfile: the file to ship. add/remove-project: the ' +
-    '.dproj, in the .groupproj given in project.';
+    '.dproj, in the .groupproj given in project. Each: full or relative to ' +
+    'the project''s folder (the .groupproj''s for add/remove-project).';
 
   SP_CONFIG_PATHS =
     'add-searchpath / remove-searchpath: SEVERAL folders in one call, a ' +
@@ -4928,7 +4928,7 @@ const
     %1:s = las carpetas donde estan (ConTope): la nota pedia pasar una subcarpeta
     sin decir cual (Hermes, dirigido de la 1.30.1, 2-dic-2026) }
   SN_STYLES_SUBCARPETAS_FMT =
-    '[STYLE-070] %0:d more text .style file(s) are in subfolders: lint and build ' +
+    '[STYLE-070] %0:d text .style file(s) are in subfolders: lint and build ' +
     'look at this folder only, not below it. To look there, pass one of these ' +
     'folders as path: %1:s.';
   { sin el conversor (o sin su respuesta) no hay a quien preguntar: lo de
@@ -6739,8 +6739,9 @@ const
     'unit the way the IDE does: to add a visual control use insert (its ' +
     'block is not written by hand; a non-visual component, or a class the ' +
     'table does not have, is - the refusal says how), to change one ' +
-    'property set, to remove one delete; then preview to see it. ' +
-    'to-text/to-binary convert a .dfm. A ' +
+    'property set, to remove one delete; then preview to see it. Edits of ' +
+    'one form at once are not queued: one that finds it changed writes ' +
+    'nothing (DSGN-144) - repeat it. to-text/to-binary convert a .dfm. A ' +
     'read-only credential gets the reading commands, preview included ' +
     '(without out= or state=).';
 
@@ -6783,7 +6784,8 @@ const
     'property''s type and the ' +
     'class BEFORE writing - one the class stores by code, by the IDE''s own ' +
     'form reader - and ' +
-    'written as the IDE''s writer stores the component; parent=, before=, ' +
+    'written as the IDE''s writer stores the component, and what the IDE ' +
+    'changes in others (othersWritten); parent=, before=, ' +
     'after= or index= alone move or reorder it; prop=Name ' +
     'renames it, its field, its default-named handlers and the form lines ' +
     'that name it) | delete (the ' +
@@ -7716,6 +7718,17 @@ const
     'TextSettings value takes its flag out of StyledSettings, for one), so they are ' +
     'part of what the form says and loads with now.';
 
+  { Lo que el cambio hizo en OTROS componentes como lo hace el IDE (othersWritten /
+    othersRemoved, Lsp.DesignerEdit.LoQueHizoEnOtros, 1.31): los hijos anclados de
+    un padre que cambia de tamano, la pestana activa de un TTabControl al que se
+    suelta un TTabItem (informes de campo del 3-dic-2026). Las lineas van en los
+    campos (V103). }
+  SN_DESIGNER_EN_OTROS =
+    '[DSGN-207] The IDE''s designer changes these OTHER components too when it ' +
+    'does this - their own classes react on the loaded form: an anchored child ' +
+    'follows its parent''s new size, a tab dropped into a tab control becomes ' +
+    'the active one -, so they were written as well, as its writer stores them.';
+
   { Un set que no cambia ningun valor pedido no escribe el fichero (D28 de la
     1.29.3): cada propiedad pedida dice tras el escritor del IDE lo mismo que
     decia el form. Lo demas que el escritor reescribiria es de la CARGA (un
@@ -8071,8 +8084,9 @@ const
     '[DSGN-205] NOTE: the class table of %s that answered is from BEFORE the ' +
     'last change in its library source (a unit saved, added or removed); a ' +
     'new one follows within minutes. What that change brought - a class, a property, ' +
-    'a RegisterClass - is not in it yet, so a "does not publish" or "no unit ' +
-    'registers" here may be stale: ask again in a few minutes.';
+    'a RegisterClass - is not in it yet, so a "not in the table", "does not ' +
+    'publish" or "no unit registers" here may be stale: ask again in a few ' +
+    'minutes.';
   SF_DSGN_RAZON_GENERANDOSE_FMT =
     'the table of %s is still being generated from its source (delphi_designer ' +
     'command=lint checks this form once it is ready)';
@@ -8342,20 +8356,26 @@ const
 
   { Un Deploy de Android que falla DENTRO de los targets de RAD Studio (todos
     sus errores los da un fichero de <instalacion>\bin, con los codigos de
-    CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED, Lsp.BuildRunner) en una unidad de red:
-    el fallo al azar de esa cadena sobre SMB (K2 de la 1.30.1, medido: 2 a 6
-    de cada 9 en el NAS, 0 de 5 en un disco local, con y sin vaciar la carpeta
-    del paquete; informe de fable del 2-dic). Lo pide el agente: que lo diga la
-    respuesta, no un volcado de MSBuild/Java. %s la carpeta del proyecto. }
+    CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED, Lsp.BuildRunner) en una unidad de red
+    (K2, informe de fable del 2-dic: que lo diga la respuesta, no un volcado de
+    MSBuild/Java). MEDIDO el 3-dic-2026: lo dispara OTRO Deploy de Android a la
+    vez en el mismo recurso (19 de 20 mal; de uno en uno, 0 de 20), y repetir en
+    seguida vuelve a fallar: tras parar el otro, el proyecto siguio fallando y
+    volvio a salir a los 50-80 s (tres medidas: 57, 48-79 y 62 s). El consejo
+    viejo ("repite la misma llamada") era el que fallaba. %s la carpeta del
+    proyecto. }
   SN_BUILD_ANDROID_RED_FMT =
     '[BUILD-083] This Android Deploy failed inside RAD Studio''s own Android ' +
-    'targets, and the project is on a network drive (%s). There, RAD Studio''s ' +
-    'Android chain fails at random - E2312 NoSuchFileException ...\assets, ' +
-    'MSB4018 CopyFiles DirectoryNotFoundException ...\debug\lib<project>.so, ' +
-    'MSB4018 WriteLinesToFileIfChanged - and it is not your project: repeat the ' +
-    'same call (it usually works the second time, sometimes the third), or build ' +
-    'the project from a local disk. If the error is a different one, this note ' +
-    'does not apply.';
+    'targets, and the project is on a network drive (%s). There RAD Studio''s ' +
+    'Android chain breaks when ANOTHER Android Deploy runs on the same share at ' +
+    'the same time - from another agent, server or machine: E0009 Cannot create ' +
+    'file ...\res\..., E0018 Unable to delete directory, E2312 ' +
+    'NoSuchFileException ...\assets, MSB4018 CopyFiles or ' +
+    'WriteLinesToFileIfChanged. It is not your project. Repeating at once fails ' +
+    'again: wait until no other Android Deploy is running on that share, then ' +
+    'a minute or two more (measured: it came back 50 to 80 seconds after the ' +
+    'other one stopped), and repeat the same call - or build the project from ' +
+    'a local disk. If the error is a different one, this note does not apply.';
 
   SN_BUILD_LOCKED_OUTPUT =
     '[BUILD-032] F2039 "Could not create output file" is almost never a ' +
@@ -8617,7 +8637,9 @@ const
   SR_DESIGNER_CLASE_AMBIGUA_FMT =
     '[DSGN-056 NOT_FOUND] "%s" is declared by more than one unit of the %s ' +
     'table, with different published properties (%s): which one a form means ' +
-    'depends on the uses of its unit, so this table does not answer for it.';
+    'depends on the uses of its unit, so this table does not answer for it by ' +
+    'its name alone. Give it with its unit in front, as Pascal writes it ' +
+    '(<unit>.%0:s, one of those units).';
 
   SP_DESIGNER_UNIT =
     'check-binding, optional: the .pas with the form''s class. By ' +
@@ -11861,6 +11883,18 @@ const
     'paths of up to %d for this server (MAX_PATH): the file may well be there, but ' +
     'no tool can read or write it. Nothing was done. Use a shorter path: move the ' +
     'file to a shallower folder, or shorten the folder names.';
+  { La copia de la papelera que el servidor no podria ni restaurar ni purgar
+    (CopiaQueNoSeAbriria, Lsp.Papelera; medido el 3-dic-2026). %s = lo que va a
+    la papelera, %s = su ruta mas larga alli, %d = lo que pediria a Windows,
+    %d = RUTA_MAX_DE_WINDOWS }
+  SR_PAPELERA_COPIA_NO_SE_ABRE_FMT =
+    '[GUARD-047 DENIED] Nothing was done: "%s" goes to the trash first (to be ' +
+    'restored later), and its copy there would be out of reach of this server. ' +
+    'In the trash its longest path, %s, would ask Windows for %d characters (a ' +
+    'folder is listed as its path plus \*), and Windows opens up to %d for this ' +
+    'server: that copy could be neither restored nor purged. Move it first to a ' +
+    'folder with a shorter path (delphi_move), or shorten the names inside it, ' +
+    'and repeat.';
   { El sitio antes de copiar o mover (V19; David, 17-oct-2026: "espacio
     suficiente y con margen"): el margen es MARGEN_DISCO_LIBRE (Lsp.Guard). }
   SR_GUARD_SIN_ESPACIO_FMT =
@@ -13163,6 +13197,18 @@ const
 
   SP_VAULT_LIMIT =
     'Optional: how many lines to return from offset';
+  { tail de vault_read, el de delphi_read (SP_EDIT_TAIL): Hermes lo pidio 7 veces
+    el 3-dic-2026 para el final de una nota de log }
+  SP_VAULT_TAIL =
+    'Optional: the last N lines (the end of a log note), instead of offset/limit';
+  SR_VAULT_TAIL_SOLO =
+    '[VAULT-044 INVALID_PARAM] tail reads the last N lines on its own: send it ' +
+    'without offset or limit. Nothing was read.';
+  { %d = el tail pedido, %d = las que salen: las ULTIMAS que caben en una
+    respuesta (READ-014 de delphi_read, por lineas; aqui por caracteres) }
+  SN_VAULT_TAIL_CORTADO_FMT =
+    '[VAULT-045] tail=%d: these are the last %d lines, as many as one answer ' +
+    'holds; the ones before them, with offset/limit.';
 
   SP_VAULT_PATH_2 =
     'RELATIVE path of the note (must exist)';
@@ -14164,6 +14210,19 @@ const
     'project never sets: it moves the folder an Android Deploy writes into and ' +
     'empties first. Remove it - delphi_config command=remove-property takes it ' +
     'out of a .dproj wherever it is -; the package goes under the output directory)';
+
+  { Un <ProjectName> que no es el nombre del proyecto ni un nombre de carpeta
+    (NombreRompeCampoDePaclient): los targets de despliegue del IDE lo toman
+    por CARPETA ($(APK_FolderName), que CleanAndroidApkRootDir borra; el
+    $(RemoteDirToClean) de paclient). Con ..\..\solo entre el import de los
+    targets de Delphi y el del .deployproj, un Deploy de Android borro una
+    carpeta de solo lectura de la raiz (4-dic-2026, revisor del paisaje de la
+    1.31; sonda_apk_nombre4). HazardScan lo niega. }
+  SF_CFG_HAZARD_PROJECTNAME_FMT =
+    'a <ProjectName> of "%s" (RAD Studio''s deploy targets take it as a FOLDER - ' +
+    'the Android package folder a Deploy empties first, the one paclient cleans ' +
+    'on the target -, and it is not the project''s name nor a plain folder name. ' +
+    'Write the project''s name there)';
 
   // Textos que estaban en linea en Lsp.ProjectUnits.pas (el resto, 27-sep-2026)
   SF_USES_EL_FICHERO =

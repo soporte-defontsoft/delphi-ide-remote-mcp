@@ -45,7 +45,8 @@ answers your client did not get go to THAT name's mailbox.
 ## Reading files and logs
 
 - `delphi_read` pages at 400 lines per call - read in RANGES: `fromline` with
-  `toline`, or with `limit` (how many lines); the end of a log is `tail=N`.
+  `toline`, or with `limit` (how many lines); the end of a log is `tail=N`
+  (in `vault_read` too).
 - `delphi_search` / `delphi_list` to locate; never read whole trees.
   `delphi_search context=3` brings the lines around each hit in the same
   answer, so a hit does not need a read of its own.
@@ -193,7 +194,11 @@ answers your client did not get go to THAT name's mailbox.
   and takes a dotted path as `set` does (`TextSettings.HorzAlign`). A
   property of kind class whose type is not a component is an object: `info
   classname=<its type>` lists its own, and `filter=` on `info` looks one
-  level inside them.
+  level inside them. A class two units declare (`TColumn`, `DSGN-056`)
+  goes with its unit in front, as Pascal writes it (`FMX.Grid.TColumn`). A
+  `DSGN-015` with the note `DSGN-205` means the table is older than the
+  library's source: it catches up by itself within minutes - do not ask
+  for a restart.
   `tree path=<form>` shows the component tree; `get component=<Name>` one
   block.
 - Edit a form with the designer commands, not by hand: `insert` adds a
@@ -209,7 +214,11 @@ answers your client did not get go to THAT name's mailbox.
   says when that is not the value you gave: `notStored` (the class already
   gives it), `storedAs` (the component turns it into another when it loads)
   or `storedIn` (its class keeps it in other properties: in FMX, `Width` and
-  `Height` go in `Size`). Each writes the form and its unit together, all
+  `Height` go in `Size`). What the change makes the IDE write in OTHER
+  components - an anchored child that grows with its parent, the tab that
+  becomes active - is written too and listed in `othersWritten`. Two edits
+  of one form are not queued: one that finds it changed writes nothing
+  (`DSGN-144`) - repeat it. Each writes the form and its unit together, all
   or nothing, and a refusal says exactly what to do instead - including how
   to add by hand what insert cannot place (a non-visual component such as
   a TTimer: its block, its published field, its unit in the uses, then
@@ -462,10 +471,12 @@ in frame. Do the gesture you came for and nothing else.
   full `.apk`, or the `.aab` for a store build of Android64
   (`BT_BuildType=AppStore`; `BUILD-064`: it does not install on a device);
   a Deploy that stops with `MSB3231` in `CleanAndroidApkRootDir` goes
-  through the second time. On a network drive an Android Deploy can fail at
-  random inside RAD Studio's own chain (`E2312 ...\assets`, `MSB4018`): the
-  answer says so (`networkDriveNote`, `BUILD-083`) - repeat the call or
-  build from a local disk; without that note the failure is another one. The
+  through the second time. On a network drive an Android Deploy fails inside
+  RAD Studio's own chain when ANOTHER Android Deploy runs on the same share
+  at the same time (`E0009`, `E0018`, `E2312`, `MSB4018`): the answer says so
+  (`networkDriveNote`, `BUILD-083`). Repeating at once fails again: wait a
+  minute or two with nothing else deploying there and repeat, or build from a
+  local disk; without that note the failure is another one. The
   server generates the deployment manifest if missing, and adds the project
   output to a configuration it does not list (`BUILD-014`).
   It is compile-only and its gate is a whitelist: an element a build does
@@ -516,7 +527,9 @@ in frame. Do the gesture you came for and nothing else.
   refused (`CFG-158`). The `APK_*` properties belong to RAD Studio's
   Android targets: `set-property` of one is refused (`CFG-156`), a project
   that carries one does not build (`BUILD-017`), and `remove-property
-  name=APK_RootDir` takes it out wherever it is (`CFG-157`).
+  name=APK_RootDir` takes it out wherever it is (`CFG-157`). A
+  `<ProjectName>` that is not the project's own name (a path, `..\x`) does
+  not build either (`BUILD-017`): write the project's name there.
 - **A component that loads a native library at runtime** (a `.so` on
   Linux, `.dylib` on macOS, `.dll` on Windows - OBR's `libzbar`, for
   instance) needs that file shipped with the binary:
@@ -650,6 +663,9 @@ your roots that you can read, search and navigate to learn how things are
 done in this house, never write (bring a unit, a folder or a whole project
 in with `delphi_move copy=true`; a repository with its git, when its git is inside) -
 `delphi_workspace` lists them and `delphi_projects` flags them `readOnly`.
+If a folder the operator meant to show you answers `GUARD-002`, it was most
+likely declared in `ReadOnlyPaths` (which only protects folders INSIDE your
+roots) instead of `ReadOnlyRoots`: `delphi_report` it, naming the folder.
 
 You always work inside ONE workspace: what its declaration grants is ALL
 there is (an absent switch is off, an absent list is empty - hosts,

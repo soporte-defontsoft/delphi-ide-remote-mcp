@@ -459,7 +459,15 @@ end;
     habia TabOrder que escribir y valia el respaldo, que no ve los hermanos de
     un ancestro - 0 junto al 0 heredado (V72). Lo que hace soltarlo en el
     disenador: TabList.Add, el ultimo. Solo el soltado: uno que ya estaba sin
-    TabOrder (un form escrito a mano) lo sigue guardando sin el, como el IDE. }
+    TabOrder (un form escrito a mano) lo sigue guardando sin el, como el IDE.
+    Desde la 1.31 el soltado ENTRA en su padre como lo mete el disenador -
+    fuera de la lectura, por el AddObject de su padre logico (GetParentComponent:
+    el TTabControl de un TTabItem, no su contenedor de dentro) - y FMX hace lo
+    suyo, no una lista nuestra: el tabulador, y un TTabItem soltado en un
+    TTabControl pasa a ser su pestana activa (TTabControl.AddOrInsertObject en
+    csDesigning). Leido del fichero quedaba en TabIndex -1 y el preview no
+    ensenaba ninguna (informe de campo del 3-dic-2026). El TabList.Add de antes
+    se queda detras, por si un padre no lo mete. }
 procedure ComoLoTieneElDisenador(AForm: TForm; ARaiz: TComponent);
 var
   Controlador: ITabStopController;
@@ -470,6 +478,12 @@ begin
   var C := ComponenteDeRuta(ARaiz, GPeticion.Soltado);
   if not (C is TControl) then
     Exit;
+  var Padre := C.GetParentComponent;
+  if Padre is TFmxObject then
+  begin
+    TControl(C).Parent := nil;
+    TFmxObject(Padre).AddObject(TControl(C));
+  end;
   Controlador := TControlCrack(C).GetTabStopController;
   if (Controlador <> nil) and (Controlador.TabList.GetTabOrder(TControl(C)) < 0) then
     Controlador.TabList.Add(TControl(C));

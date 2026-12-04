@@ -35,6 +35,11 @@ function SangraComoLaLinea(const ALinea, AAncla: string;
   necesita conservar la fantasma (para volver a unir el texto). }
 function LineasDelTexto(const AText: string): TArray<string>;
 function CuantasLineasReales(const ALines: TArray<string>): Integer;
+{ La primera de las ATail ULTIMAS lineas de un texto de ATotal (1 si tiene
+  menos): EL final (tail) que leen delphi_read y vault_read. Estaba solo en
+  ReadNumbered (B de la 1.29.3); vault_read no tenia tail y Hermes se lo pidio
+  7 veces el 3-dic-2026 (SYS-015, en su state.db). }
+function PrimeraDelFinal(ATotal, ATail: Integer): Integer;
 
 type
   { ...y la misma regla sobre un texto que se lee a TROZOS de bytes, sin
@@ -660,6 +665,13 @@ begin
   Result := ALinea;
   if (ALinea > 0) and (ALinea >= ADesde) then
     Result := ALinea + ADelta;
+end;
+
+function PrimeraDelFinal(ATotal, ATail: Integer): Integer;
+begin
+  Result := ATotal - ATail + 1;
+  if Result < 1 then
+    Result := 1;
 end;
 
 function LineasDelTexto(const AText: string): TArray<string>;

@@ -26,6 +26,8 @@ y nada viaja a paclient.
   P7 control: acentos, espacios, puntos y guiones son un nombre normal y no se niegan.
   D1-D9 los campos de un DeployFile de un .deployproj a mano (BUILD-066): el ';' abre otra entrada
      del --put de msbuild (medido contra el PAServer local con un nombre que no existe).
+  D10 un <ProjectName> con ';' que pone el proyecto: desde la 1.31 lo niega antes el escaneo de
+     peligros (BUILD-017); D10b, uno que ES el nombre del .dproj, sigue en BUILD-066.
 
 Sin PAServer: paclient = tests/paclient_stub.py (DELPHI_MCP_PACLIENT), que imita el reparto por
 ',' y ';'. El servidor corre con cwd=CASA, como en produccion, para que el trozo que sobra se
@@ -211,8 +213,25 @@ try:
     open(dep_proj, 'w', encoding='utf-8').write(
         texto[:i] + '<PropertyGroup><ProjectName>Dep;' + SIN_CAMPO + '</ProjectName></PropertyGroup>' + texto[i:])
     r = call('delphi_build', {'project': dep_proj, 'platform': 'Win64'}, t=300)
-    check('D10 $(PROJECTNAME) con un ";" puesto por el proyecto: BUILD-066', mc.es(r, 'SR_BUILD_CAMPO_DE_DESPLIEGUE_FMT'), r[:240])
+    # (1.31: lo para antes el escaneo de peligros, SF_CFG_HAZARD_PROJECTNAME_FMT -BUILD-017-: un
+    # <ProjectName> que no es el nombre del proyecto ni pasa como nombre de carpeta; RemoveDir del
+    # Deploy de Android, test_deploy_android_1301 A6)
+    check('D10 $(PROJECTNAME) con un ";" puesto por el proyecto: lo niega el escaneo de peligros (BUILD-017)',
+          mc.es(r, 'SR_BUILD_HAZARD_FMT') and 'ProjectName' in r, r[:240])
     open(dep_proj, 'w', encoding='utf-8').write(texto)
+    # D10b: el camino que solo cubre BUILD-066 desde la 1.31. El escaneo deja pasar un <ProjectName>
+    # igual al nombre del .dproj (es SU nombre); si ese nombre lleva ";", $(PROJECTNAME) en un campo
+    # de paclient lo sigue parando el juez del campo
+    qn = 'Dq;' + SIN_CAMPO
+    q_proj = os.path.join(dep, qn + '.dproj')
+    open(q_proj, 'w', encoding='utf-8').write(
+        texto[:i] + '<PropertyGroup><ProjectName>' + qn + '</ProjectName></PropertyGroup>' + texto[i:])
+    manifiesto(dep, qn, remotedir='$(PROJECTNAME)\\')
+    r = call('delphi_build', {'project': q_proj, 'platform': 'Win64'}, t=300)
+    check('D10b ...y uno que es el nombre del .dproj, con ";": BUILD-066 (el escaneo no lo niega)',
+          mc.es(r, 'SR_BUILD_CAMPO_DE_DESPLIEGUE_FMT') and not mc.es(r, 'SR_BUILD_HAZARD_FMT'), r[:240])
+    os.remove(q_proj)
+    os.remove(os.path.join(dep, qn + '.deployproj'))
 
     # R1 (1.29): la carpeta del nodo de escritorio en el destino es del servidor. Un proyecto con su
     # nombre, o un DeployFile cuya carpeta no es la de su proyecto, se desplegaba ENCIMA del nodo (o

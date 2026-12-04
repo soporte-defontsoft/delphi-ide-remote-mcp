@@ -475,6 +475,13 @@ procedure RecorreSinEnlaces(const ADir: string; const AVisita: TVisitaRuta;
   borraba a medias (2g de la 1.18.x, medido el 14-oct). El juez es Windows:
   el error de FindFirstFile. }
 function EntradasDeCarpeta(const ADir: string): TArray<string>;
+{ Lo que se le pide a Windows para LISTAR ADir (FindFirstFile): la carpeta y
+  su comodin. UNA forma: la compone EntradasDeCarpeta y la mide quien tiene que
+  saber si una carpeta se podra listar (la copia de la papelera,
+  CopiaQueNoSeAbriria): una carpeta de 258 caracteres no se lista aunque su
+  ruta quepa (medido el 3-dic-2026: la purga del 14-nov se quedo atascada en
+  una de 258 de la papelera de N:, GUARD-040 "no se encuentra la ruta"). }
+function PatronDeListar(const ADir: string): string;
 { La carpeta existe y no tiene nada. False si no se deja listar: lo que no
   se sabe vacio no se trata como vacio. }
 function CarpetaVacia(const ADir: string): Boolean;
@@ -2108,7 +2115,7 @@ begin
   // vacio de la RTL = vacia DE VERDAD o FindFirst fallo: lo dice Windows
   // (una carpeta vacia que no es raiz da '.' y '..')
   // (el MISMO patron que FindFirst en WalkThroughDirectory)
-  H := FindFirstFile(PChar(IncludeTrailingPathDelimiter(ADir) + '*'), FD);
+  H := FindFirstFile(PChar(PatronDeListar(ADir)), FD);
   if H <> INVALID_HANDLE_VALUE then
   begin
     Winapi.Windows.FindClose(H);
@@ -2118,6 +2125,11 @@ begin
   if (Err <> ERROR_FILE_NOT_FOUND) and (Err <> ERROR_NO_MORE_FILES) then
     raise EInOutError.Create(MsgFmt(SR_GUARD_CARPETA_ILEGIBLE_FMT,
       [ADir, SysErrorMessage(Err).Trim]));
+end;
+
+function PatronDeListar(const ADir: string): string;
+begin
+  Result := IncludeTrailingPathDelimiter(ADir) + '*';
 end;
 
 function CarpetaVacia(const ADir: string): Boolean;

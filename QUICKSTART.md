@@ -53,9 +53,11 @@ Roots=D:\Projects
 - To let the agent **read** code it must not touch - your other projects, to
   learn how things are done - add `ReadOnlyRoots=` with those folders, wherever
   they are: `Roots=D:\Sandbox` and `ReadOnlyRoots=D:\Projects` is an agent
-  that writes in its sandbox and reads your projects. Its sibling
-  `ReadOnlyPaths=` is another thing: folders INSIDE the roots that are read and
-  never written (a `vendor\`); it opens nothing outside them.
+  that writes in its sandbox and reads your projects. Do not mix it up with
+  its sibling `ReadOnlyPaths=`, which is another thing: it PROTECTS folders
+  INSIDE the roots that are read and never written (a `vendor\`), and it opens
+  nothing outside them. To show, `ReadOnlyRoots`; to protect inside,
+  `ReadOnlyPaths`.
 - Everything else is **off until you turn it on** (tests, remote execution, a target's desktop,
   build scripts, git remotes...). The example file documents every key, one
   by one, when you want them.

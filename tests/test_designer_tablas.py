@@ -263,10 +263,26 @@ os.makedirs(OUT206, exist_ok=True)
 srv = mc.Stdio(EXE, env, nombre='dt2')
 call = srv.call
 r205 = call('delphi_designer', {'command': 'check-binding', 'path': os.path.join(BASE, 'Sonda205.dfm')})
+# ...y una clase que esa tabla no tiene (la falsa solo trae TButton): DSGN-015 CON la nota de que es la de
+# antes. Sin ella, un agente leyo "la tabla no ve unidades nuevas hasta reiniciar" a los 84 s de crear una
+# (informe de campo, 3-dic-2026; 1.31)
+r015 = call('delphi_designer', {'command': 'info', 'classname': 'TEdit', 'framework': 'vcl'})
+# ...y los "does not publish" que juzga esa tabla, que la nota tambien nombra: prop y set (revisor del paisaje
+# de la 1.31: solo la llevaba DSGN-015)
+r016 = call('delphi_designer', {'command': 'prop', 'classname': 'TButton', 'prop': 'NoLaPublica', 'framework': 'vcl'})
+r016s = call('delphi_designer', {'command': 'set', 'path': os.path.join(BASE, 'Sonda205.dfm'), 'component': 'Button1',
+                                 'prop': 'NoLaPublica', 'value': '1'})
 r206 = call('delphi_designer', {'command': 'preview', 'path': DFM206, 'out': OUT206 + os.sep})
 r = call('delphi_designer', {'command': 'info', 'classname': 'TButton', 'framework': 'vcl', 'filter': 'Marca'})
 check('DSGN-205 check-binding con la tabla de antes: tableNote dice de cuando es lo que juzgo',
       mc.es(J(r205).get('tableNote', ''), 'SN_DSGN_TABLA_ANTERIOR_FMT'), r205[:600])
+check('DSGN-015 de una clase que la tabla de antes no tiene lleva la nota DSGN-205 (ROJO contra 1.30.1)',
+      mc.abre(r015, 'SR_DESIGNER_CLASS_FMT') and mc.es(r015, 'SN_DSGN_TABLA_ANTERIOR_FMT'), r015[:600])
+check('DSGN-016 de prop con la tabla de antes lleva la nota DSGN-205 (ROJO contra la 1.31.0 de antes del revisor)',
+      mc.abre(r016, 'SR_DESIGNER_PROP_FMT') and mc.es(r016, 'SN_DSGN_TABLA_ANTERIOR_FMT'), r016[:600])
+check('set de una que esa tabla no publica: su negativa lleva la nota DSGN-205 (ROJO contra la 1.31.0 de antes del '
+      'revisor)', mc.abre(r016s, 'SR_DESIGNER_SET_INVALIDO_FMT') and mc.es(r016s, 'SN_DSGN_TABLA_ANTERIOR_FMT'),
+      r016s[:600])
 check('DSGN-206 preview: lo que el fuente publica y el paquete instalado no, en su nota y no en '
       '"fix them or remove them"',
       mc.es(J(r206).get('ignoredPackageNote', ''), 'SN_DSGN_LECTOR_PAQUETE_ATRASADO_FMT')

@@ -337,7 +337,9 @@ uses
   Lsp.PackageMap, // DcpDePaquete: la referencia de un requires en el .dproj
   // la ultima: lo suyo pesaba mas que lo de cualquier otra unidad cuando
   // vivia aqui, y asi sigue
-  Lsp.ClausulaUses;
+  Lsp.ClausulaUses,
+  Lsp.Mudanzas,  // FicherosBajo: EL recorredor de quien referencia
+  Lsp.Lugares;   // HayJaula: sin jaula no hay borde
 
 { TUnitInfo }
 
@@ -2280,57 +2282,60 @@ begin
   end;
 end;
 
-{ Los sitios donde buscar un proyecto que liste una unidad: cada carpeta de la
-  subida (SubeCarpetas) y sus subcarpetas inmediatas que esta sesion puede
-  leer. Dos trabajos viven en carpetas HERMANAS (app\ y scratch\, pkgA\ y
-  pkgB\), no una encima de otra. Un listado por carpeta, sin recursion. Lo
-  miraban solo los paquetes: delete y move solo subian, y el .dpr de la
-  carpeta de al lado se quedaba listando la unidad borrada (H5-02 de Hermes,
-  1.19.2). Un recorredor para los dos, no dos. }
-function SitiosDeProyectos(const ADirs: TArray<string>): TArray<string>;
+{ Los proyectos que AAcepta admite (EsFuentePrincipal, o solo los .dpk) donde
+  buscar quien lista una unidad: bajo cada carpeta de la subida (SubeCarpetas),
+  hasta la banda de quien referencia (NIVELES_BAJO_EL_COMUN, Lsp.Rutas), por EL
+  recorredor de la mudanza (FicherosBajo: sin cruzar enlaces - un enlace a fuera dejaba leer
+  sus .dpk de detras, medida M1 - ni entrar en artefactos, papelera o .git).
+  Dos trabajos viven en carpetas HERMANAS (app\ y scratch\, pkgA\ y pkgB\), no
+  una encima de otra (H5-02 de Hermes, 1.19.2), y bajaba UN nivel con su propio
+  listado mientras la mudanza bajaba tres: los proyectos a 2 y 3 niveles de la
+  carpeta comun no se veian (163 de 8.173 referencias, medido el 2-dic-2026;
+  Hermes, test completo de la 1.30.1). Sin jaula no hay borde y la subida llega
+  a la raiz del disco: alli se queda en uno, como antes (bajo C:\ son 24.590
+  carpetas a 3 niveles, 6 s; medido el 3-dic-2026), igual que la mudanza sin
+  jaula se queda en la carpeta de encima. Cada proyecto una vez, y solo si esta
+  sesion lo puede leer. }
+function ProyectosDeLaSubida(const ADirs: TArray<string>;
+  const AAcepta: TFunc<string, Boolean>): TArray<string>;
 var
-  D: string;
+  Niveles: Integer;
+  Saltadas: TArray<string>;
 begin
   Result := [];
-  for D in ADirs do
-  begin
-    if not TDirectory.Exists(D) then
-      Continue;
-    Result := Result + [D];
-    try
-      // una subcarpeta que la jaula no deja leer (un enlace a fuera) no se
-      // mira: se leian sus .dpk de detras (medida M1)
-      for var Sub in TDirectory.GetDirectories(D) do
-        if not RutaEnLista(Sub, ADirs) and (ReadPathDenied(Sub) = '') then
-          Result := Result + [Sub];
-    except
-      // una carpeta que no se deja listar no es motivo para no mirar el resto
-    end;
-  end;
+  Saltadas := [];
+  Niveles := NIVELES_BAJO_EL_COMUN;
+  if not HayJaula then
+    Niveles := 1;
+  for var D in ADirs do
+    for var F in FicherosBajo(D, AAcepta, 0, Saltadas, Niveles) do
+      if not RutaEnLista(F, Result) and (ReadPathDenied(F) = '') then
+        Result := Result + [F];
 end;
 
 function WorkspacePackagesWithUnit(const ADpkPath, AUnitName: string): TArray<string>;
 var
   Dirs: TArray<string>;
-  D, F: string;
+  F: string;
   P: TProjectUnit;
 begin
   Result := [];
   Dirs := [];
   SubeCarpetas(TPath.GetDirectoryName(TPath.GetFullPath(ADpkPath)), Dirs);
-  for D in SitiosDeProyectos(Dirs) do
-  begin
-    for F in TDirectory.GetFiles(D, '*.dpk') do
+  for F in ProyectosDeLaSubida(Dirs,
+    function(P: string): Boolean
     begin
-      if SameFileName(TPath.GetFullPath(F), TPath.GetFullPath(ADpkPath)) then
-        Continue;
-      for P in UnitsParaBuscar(F, AUnitName) do // el .dpk decide; sin leer .dproj
-        if MismoIdentificador(P.UnitName, AUnitName) then
-        begin
-          Result := Result + [TPath.GetFullPath(F)];
-          Break;
-        end;
-    end;
+      Result := TieneExtension(P, ['.dpk']);
+    end) do
+  begin
+    if SameFileName(TPath.GetFullPath(F), TPath.GetFullPath(ADpkPath)) then
+      Continue;
+    for P in UnitsParaBuscar(F, AUnitName) do // el .dpk decide; sin leer .dproj
+      if MismoIdentificador(P.UnitName, AUnitName) then
+      begin
+        Result := Result + [TPath.GetFullPath(F)];
+        Break;
+      end;
   end;
 end;
 
@@ -2357,7 +2362,7 @@ end;
 
 function ProjectsUsingUnit(const APasPath: string): TArray<string>;
 var
-  Dir, D, F: string;
+  Dir, F: string;
   Dirs: TArray<string>;
 begin
   Result := [];
@@ -2374,15 +2379,15 @@ begin
   // sin recursion: barato.
   Dirs := [];
   SubeCarpetas(Dir, Dirs);
-  // ...y las carpetas de al lado de cada nivel (SitiosDeProyectos): el .dpr
-  // de app\ que lista ..\scratch\U.pas no esta en la subida desde scratch\
-  for D in SitiosDeProyectos(Dirs) do
-  begin
-    for F in TDirectory.GetFiles(D, '*.dp?') do // .dpr y .dpk, no .dproj
-      if EsFuentePrincipal(F) then
-        if ProyectoListaUnidad(F, APasPath) then // the .dpr decides; no .dproj read
-          Result := Result + [F];
-  end;
+  // ...y lo de debajo de cada nivel (ProyectosDeLaSubida): el .dpr de app\
+  // que lista ..\scratch\U.pas no esta en la subida desde scratch\
+  for F in ProyectosDeLaSubida(Dirs,
+    function(P: string): Boolean
+    begin
+      Result := EsFuentePrincipal(P); // .dpr y .dpk; no .dproj
+    end) do
+    if ProyectoListaUnidad(F, APasPath) then // the .dpr decides; no .dproj read
+      Result := Result + [F];
 end;
 
 function FormsDeLasClases(const AProyecto: string; const AClases: TArray<string>;

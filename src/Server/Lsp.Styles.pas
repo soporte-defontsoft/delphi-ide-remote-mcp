@@ -261,10 +261,19 @@ function TextStylesIn(const ADir: string): TArray<string>;
   La escriben lint y build. Por EL recorredor de la casa: sin la papelera y sin
   cruzar enlaces. }
 function NotaDeEstilosEnSubcarpetas(const ADir: string): string;
+
+const
+  { EL campo de la respuesta que lleva esa nota, en el exito de lint y build y en
+    su negativa (NingunEstiloDeTexto): estaba escrito a mano en los dos exitos, y
+    la negativa la llevaba solo en el texto (Hermes, dirigido de la 1.30.1,
+    2-dic-2026: "un consumidor que parsee JSON solo vera la nota en el exito"). }
+  CAMPO_NOTA_SUBCARPETAS = 'subfolderNote';
+
 { La negativa de lint y build a una carpeta sin ningun .style de texto (STYLE-008),
-  con la nota STYLE-070 debajo si sus subcarpetas tienen alguno: es quien mas la
-  necesita (pide "point to the right folder", y la nota dice cual). Medido en vivo
-  el 2-dic-2026 al probar la nota que nombra las carpetas. }
+  y si sus subcarpetas tienen alguno, con la nota STYLE-070 en su campo
+  (CAMPO_NOTA_SUBCARPETAS), como en el exito: es quien mas la necesita (pide "point
+  to the right folder", y la nota dice cual). Medido en vivo el 2-dic-2026 al
+  probar la nota que nombra las carpetas. }
 function NingunEstiloDeTexto(const ADir: string): string;
 
 { EL nombre del conversor de estilos: el que se lanza (StyleConverterExe) y el
@@ -1341,8 +1350,18 @@ function NingunEstiloDeTexto(const ADir: string): string;
 begin
   Result := MsgFmt(SR_STYLES_NO_TEXT_FMT, [ADir]);
   var Debajo := NotaDeEstilosEnSubcarpetas(ADir);
-  if Debajo <> '' then
-    AnadeLinea(Result, Debajo);
+  if Debajo = '' then
+    Exit;
+  // una negativa con campos: su "error" declara el resultado (ToolsManager,
+  // ErrorDelObjeto), como la de delphi_styles build que no convierte
+  var O := TJSONObject.Create;
+  try
+    O.AddPair('error', Result);
+    O.AddPair(CAMPO_NOTA_SUBCARPETAS, Debajo);
+    Result := O.ToJSON;
+  finally
+    O.Free;
+  end;
 end;
 
 const

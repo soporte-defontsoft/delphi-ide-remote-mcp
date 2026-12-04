@@ -404,7 +404,8 @@ out = call('delphi_styles', {"path": STY2, "command": "lint", "project": PRJ})
 d = json.loads(out)
 check('lint: los .style de las subcarpetas no entran y se dice cuantos (STYLE-070; ROJO: callaba)',
       d.get('styleFiles') == 1 and mc.abre(d.get('subfolderNote', ''), 'SN_STYLES_SUBCARPETAS_FMT')
-      and '2 more' in d.get('subfolderNote', ''), {k: d.get(k) for k in ('styleFiles', 'subfolderNote')})
+      and mc.trozo_de_formato('SN_STYLES_SUBCARPETAS_FMT', 0, 2) in d.get('subfolderNote', ''),
+      {k: d.get(k) for k in ('styleFiles', 'subfolderNote')})
 _ign = [i for x in d.get('ignoredByFmx', []) for i in x['ignored']]
 check('lint: lo que FMX ignora, por fichero y con su mensaje (propiedad, valor, clase)',
       len(_ign) == 3 and any('TLayout.Fill.Color' in i for i in _ign) and

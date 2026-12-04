@@ -296,6 +296,21 @@ end;
   invertida se comia la comilla de cierre y el resto de la linea entraba en
   el argumento de -C (medido en la 1.7.6: GIT-036, "cannot change to ...";
   cuarta revision de la 1.7.7). }
+{ Los interruptores del propio git para no escribir nada en su .git (ver GitLinea),
+  si alguna de las carpetas que toca esta en una REFERENCIA. La pregunta es por
+  las carpetas que git toca, no por la que nombro el agente: la puerta de la tool
+  juzga las tres (la raiz, la de git y la comun), y un worktree enlazado de las
+  raices cuya comun es una referencia escribia su indice (<comun>\worktrees\<n>\
+  index, su --git-dir) DENTRO de ella con status/diff (revisor del paisaje de la
+  1.31: se preguntaba solo por -C). }
+function InterruptoresDeReferencia(const ASitios: array of string): string;
+begin
+  Result := '';
+  for var Sitio in ASitios do
+    if (Sitio <> '') and (ReadOnlyRootOf(Sitio) <> '') then
+      Exit(' --no-optional-locks -c diff.autoRefreshIndex=false');
+end;
+
 function GitLinea(const ARepo, AFijado, AResto: string): string;
 begin
   // La orden de red no hereda una recursion a remotos de submodulos sin juzgar.
@@ -317,7 +332,18 @@ begin
   // asi que con el git no entrecomilla ninguno. Lo que aun llegue con
   // comillas (la ruta de un fichero de git bajo el --git-dir) lo lee
   // LeeRutaDeGit.
-  Result := EnComillas(RutaDeGit) + ' -c submodule.recurse=false -c core.fsmonitor=false ' +
+  // En una REFERENCIA (ReadOnlyRoots), que se lee y NUNCA se escribe, git no escribe nada en su .git, tampoco
+  // una consulta: status refresca el indice en segundo plano (los bloqueos "opcionales") y diff lo refresca
+  // "en silencio" cuando un fichero solo cambio de stat; los dos reescribian .git\index (revisor del
+  // 3-dic-2026; medido contra la 1.30.1 con git 2.53: delphi_git status/diff en una referencia lo
+  // reescribian). Los interruptores del propio git, y solo ahi: en un repo de las raices el refresco es
+  // del agente y le ahorra a git releer, y sin el un diff name-only listaria los que solo cambiaron de
+  // stat (medido). A una referencia solo llegan las consultas (GitCommandIsQuery).
+  // Fijado, lo decide FijadoDelRepo por las carpetas que git TOCA; sin fijar, la de -C
+  var SoloLectura := '';
+  if AFijado = '' then
+    SoloLectura := InterruptoresDeReferencia([ARepo]);
+  Result := EnComillas(RutaDeGit) + SoloLectura + ' -c submodule.recurse=false -c core.fsmonitor=false ' +
     '-c core.quotePath=false ' +
     '-c commit.gpgsign=false -c tag.gpgsign=false -c core.hooksPath=' +
     EnComillas(ServerTempDir('git-hooks-off')) + ' -C ' +
@@ -982,7 +1008,9 @@ end;
   (WHEN SEEN de F1 de la 1.29). }
 function FijadoDelRepo(const AGitDir, ARaiz: string): string;
 begin
-  Result := ' --git-dir=' + EnComillas(AGitDir);
+  // la de git de un worktree enlazado cuelga de la comun: preguntar por ella y
+  // por el arbol cubre las tres que juzgo la puerta
+  Result := InterruptoresDeReferencia([AGitDir, ARaiz]) + ' --git-dir=' + EnComillas(AGitDir);
   if ARaiz <> '' then
     Result := Result + ' --work-tree=' + EnComillas(ARaiz)
   else

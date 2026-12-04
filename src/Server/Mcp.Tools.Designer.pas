@@ -319,7 +319,7 @@ begin
   // por su nombre o por su identidad con la unidad (dos unidades pueden
   // tener una clase con el mismo nombre)
   if not M.ClaseDeNombre(AClass, ClsId) then
-    Exit(ClaseQueNoEsta(M, AClass, AFramework));
+    Exit(ClaseQueNoEsta(M, AClass, AFramework, Falta.Anterior));
   Cls := M.Classes[ClsId];
   Ret := TJSONObject.Create;
   Names := TStringList.Create;
@@ -413,7 +413,7 @@ begin
   if M = nil then
     Exit(Falta.Negativa);
   if not M.ClaseDeNombre(AClass, ClsId) then
-    Exit(ClaseQueNoEsta(M, AClass, AFramework));
+    Exit(ClaseQueNoEsta(M, AClass, AFramework, Falta.Anterior));
   Cls := M.Classes[ClsId];
   // la ruta la recorre EL juez de set (JuzgaPropiedad): con punto
   // (TextSettings.HorzAlign, Font.Size) baja por la propiedad objeto, y por
@@ -428,7 +428,7 @@ begin
     // datos -, como antes
     if Juicio <> '' then
       Juicio := ': ' + Juicio;
-    Exit(MsgFmt(SR_DESIGNER_PROP_FMT, [AProp.Trim, Cls, Juicio]));
+    Exit(ConLaTablaDeAntes(MsgFmt(SR_DESIGNER_PROP_FMT, [AProp.Trim, Cls, Juicio]), Falta.Anterior));
   end;
   Ret := TJSONObject.Create;
   try

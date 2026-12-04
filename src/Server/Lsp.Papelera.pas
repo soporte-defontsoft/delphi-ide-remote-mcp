@@ -83,6 +83,22 @@ const
   alcanzaba, y el restore la escribia aparte, a mano. }
 function TrashPathFor(const APath, ACajon: string): string;
 
+{ La copia de APath en la papelera, en ACopia, tiene que quedar AL ALCANCE de
+  este servidor: restaurarla y purgarla la recorren, y Windows no le abre una
+  ruta de mas de RUTA_MAX_DE_WINDOWS (ni le lista una carpeta cuyo patron de
+  listar, PatronDeListar, pase de ahi). La papelera alarga cada ruta (su
+  carpeta, el dia, el cajon y el sello: 42 caracteres), y un borrado dejaba
+  una copia que ni se restauraba ni se purgaba: la purga avisaba en cada
+  arranque y el dia se quedaba (medido el 3-dic-2026: una carpeta de prueba de
+  Hermes del 14-nov, de 226 en su sitio y 268 en la papelera; la purga paraba
+  en una carpeta de 258). Se mide lo que la copia pedira a Windows: un
+  fichero, su ruta; una carpeta, su patron de listar; de una carpeta, cada
+  entrada de debajo llevada a la copia (RecorreSinEnlaces: un enlace viaja
+  como enlace y no se entra). '' si cabe; si no, GUARD-047. La pregunta
+  TrashPathFor, el nombrador de toda copia de la papelera: el borrado, la copia
+  previa de un move que mezcla y la de lo que se pisa entero. }
+function CopiaQueNoSeAbriria(const APath, ACopia: string): string;
+
 { Guarda el contenido ACTUAL de APath (un fichero) sellado en ACajon, con su
   marca de dueno, y devuelve la ruta de la copia ('' si no habia fichero).
   Para todo lo que PISA o BORRA un fichero entero: la copia de BackupFile es
@@ -131,6 +147,7 @@ uses
   Lsp.Mascara,      // MaskDriveText: la copia que se ensena
   Lsp.Identidad,    // CurrentAgent: el dueno de una copia
   Lsp.NetDrives,    // SinBarraFinal
+  Lsp.Rutas,        // RutaTrasladada: donde cae en la copia cada entrada del original
   Lsp.Json,         // TextoEnJson: como viaja la copia en una respuesta JSON
   Lsp.Texts;
 
@@ -310,8 +327,62 @@ begin
   Veto := EscrituraDenegada(TPath.GetDirectoryName(Result));
   if Veto = '' then
     Veto := EscrituraDenegada(Result);
+  // ...y una copia que luego no se podria ni restaurar ni purgar no se hace
+  if Veto = '' then
+    Veto := CopiaQueNoSeAbriria(APath, Result);
   if Veto <> '' then
     raise Exception.Create(Veto);
+end;
+
+function CopiaQueNoSeAbriria(const APath, ACopia: string): string;
+var
+  Origen, Copia, Larga, Pedida: string;
+  MideEntrada, MideEnlace: TVisitaRuta;
+begin
+  Origen := SinBarraFinal(APath);
+  Copia := SinBarraFinal(ACopia);
+  Larga := Copia;
+  Pedida := Copia;
+  if TDirectory.Exists(Origen) and not EsEnlace(Origen) then
+  begin
+    Pedida := PatronDeListar(Copia);
+    MideEntrada :=
+      procedure(const E: string)
+      begin
+        var D := RutaTrasladada(E, Origen, Copia);
+        // si es carpeta se pregunta SOLO cuando podria ser la mas larga: es una
+        // pregunta al disco por entrada, y por SMB 10.000 ficheros eran 2 s mas
+        // (medido el 3-dic-2026 en N:, contra la 1.30.1)
+        if Length(PatronDeListar(D)) <= Length(Pedida) then
+          Exit;
+        var P := D;
+        if TDirectory.Exists(E) then
+          P := PatronDeListar(D);
+        if Length(P) > Length(Pedida) then
+        begin
+          Larga := D;
+          Pedida := P;
+        end;
+      end;
+    // un enlace viaja como enlace: no se lista, se mide su nombre
+    MideEnlace :=
+      procedure(const E: string)
+      begin
+        var D := RutaTrasladada(E, Origen, Copia);
+        if Length(D) > Length(Pedida) then
+        begin
+          Larga := D;
+          Pedida := D;
+        end;
+      end;
+    // las ramas que no se dejan listar se saltan: su carpeta ya se midio al
+    // listar la de arriba, y borrar no las listaba antes
+    RecorreSinEnlaces(Origen, MideEntrada, MideEnlace);
+  end;
+  Result := '';
+  if RutaQueWindowsNoAbre(Pedida) <> '' then
+    Result := MsgFmt(SR_PAPELERA_COPIA_NO_SE_ABRE_FMT,
+      [APath, Larga, Length(Pedida), RUTA_MAX_DE_WINDOWS]);
 end;
 
 procedure WriteOwnerMarker(const ATrash: string);

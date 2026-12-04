@@ -2733,16 +2733,23 @@ begin
 end;
 
 const
-  { Los codigos con que falla AL AZAR la cadena de Android de RAD Studio en una
-    unidad de red (K2 de la 1.30.1): E2312 NoSuchFileException ...\assets
-    (Java/aapt) y MSB4018 (CopyFiles ...\debug\lib<P>.so, WriteLinesToFileIfChanged),
-    medidos en 2 a 6 de cada 9 Deploys en el NAS. No hay juez de "fallo al azar
-    de SMB": es una lista NUESTRA, esta, y solo crece con una medida. Un fallo
-    de verdad de la misma cadena (E0004 File does not exist: un fichero de
+  { Los codigos con que falla la cadena de Android de RAD Studio en una unidad
+    de red (K2): E2312 NoSuchFileException ...\assets (Java/aapt), MSB4018
+    (CopyFiles ...\debug\lib<P>.so, WriteLinesToFileIfChanged), E0009 Cannot
+    create file ...\res\<sub>\... (paclient --put) y E0018 Unable to delete
+    directory ...\<P>\ (_CleanRemoteDir). MEDIDO el 3-dic-2026 (David: "mide
+    K2"), lo que parecia azar es CONCURRENCIA: dos Deploys de Android a la vez
+    en el mismo recurso del NAS, de uno o de dos clientes, 19 de 20 y 18 de 20
+    mal; de uno en uno, 0 de 12, 0 de 16 y 0 de 20; con la misma concurrencia en
+    un recurso de Windows y en un disco local, ninguno de estos. E0009 y E0018
+    son los que mas salen desde la 1.30.1 (salen de CodeGear.Deployment.targets,
+    medido). No hay juez de "fallo de SMB": es una lista NUESTRA, esta, y solo
+    crece con una medida (un MSB3061 visto una vez, sin su fichero: fuera). Un
+    fallo de verdad de la misma cadena (E0004 File does not exist: un fichero de
     despliegue que falta, medido) no esta y no lleva la nota. }
-  CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED: array [0 .. 1] of string = ('E2312', 'MSB4018');
+  CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED: array [0 .. 3] of string = ('E2312', 'MSB4018', 'E0009', 'E0018');
 
-{ Si un Deploy fallido es el fallo al azar de la cadena de Android de RAD Studio
+{ Si un Deploy fallido es el fallo de la cadena de Android de RAD Studio en red (la concurrencia de K2)
   (BUILD-083): TODOS sus errores los da un fichero de la instalacion
   (<ARootDir>\bin: sus .targets, cuya ruta entera escribe msbuild al principio
   de la linea de un error suyo), no el proyecto ni su codigo, y cada uno lleva
@@ -3667,10 +3674,11 @@ begin
       Result.AddPair('lockedOutputNote', MsgText(SN_BUILD_LOCKED_OUTPUT));
     end;
     // Un Deploy de Android que falla DENTRO de los targets de RAD Studio con el
-    // proyecto en una unidad de red: el fallo al azar de esa cadena sobre SMB
-    // (K2 de la 1.30.1, medido; informe de fable del 2-dic: "que el servidor lo
-    // diga en vez de un volcado de pila de MSBuild/Java"). Un error del codigo o
-    // del proyecto, o el mismo fallo en un disco local, no lleva la nota
+    // proyecto en una unidad de red: esa cadena se rompe cuando OTRO Deploy de
+    // Android corre a la vez en el mismo recurso (K2, medido el 3-dic-2026;
+    // informe de fable del 2-dic: "que el servidor lo diga en vez de un volcado
+    // de pila de MSBuild/Java"). Un error del codigo o del proyecto, o el mismo
+    // fallo en un disco local, no lleva la nota
     if (ExitCode <> 0) and SameText(Target, 'Deploy') and (SistemaDePlataforma(Plat) = spAndroid) and
        FalloAlAzarDeAndroid(Errors, Info.RootDir) and EsRutaDeRed(TPath.GetFullPath(ADprojPath)) then
       Result.AddPair('networkDriveNote', MsgFmt(SN_BUILD_ANDROID_RED_FMT,

@@ -76,8 +76,9 @@ try:
     escribe(os.path.join(EST, 'Win64', 'Debug', 'Tres.style'), ESTILO)
     d = mc.como_json(srv.call('delphi_styles', {'command': 'lint', 'path': EST})) or {}
     nota = d.get('subfolderNote', '')
-    check('G1 control: uno de verdad en origen\\ si cuenta (STYLE-070 "1 more"), ni la papelera ni Win64\\Debug',
-          mc.abre(nota, 'SN_STYLES_SUBCARPETAS_FMT') and '1 more' in nota, corto(nota))
+    check('G1 control: uno de verdad en origen\\ si cuenta (STYLE-070 con 1), ni la papelera ni Win64\\Debug',
+          mc.abre(nota, 'SN_STYLES_SUBCARPETAS_FMT') and mc.trozo_de_formato('SN_STYLES_SUBCARPETAS_FMT', 0, 1) in nota,
+          corto(nota))
     # G1b (Hermes, dirigido de la 1.30.1: "cuenta pero no nombra", y la nota pedia pasar una subcarpeta sin decir
     # cual): dice DONDE, la carpeta que se pasa como path, y nada de la papelera ni de la salida
     check('G1b STYLE-070 nombra la carpeta origen, la que se pasa como path. ROJO contra produccion (sin carpetas)',
@@ -89,19 +90,24 @@ try:
     d = mc.como_json(srv.call('delphi_styles', {'command': 'build', 'path': EST})) or {}
     nota = d.get('subfolderNote', '')
     check('G1b build: 12 en 12 subcarpetas, nombra 10 y "(and 2 more)" (ConTope; build escribe la misma nota que lint)',
-          '12 more' in nota and '(and 2 more)' in nota and
+          mc.trozo_de_formato('SN_STYLES_SUBCARPETAS_FMT', 0, 12) in nota and '(and 2 more)' in nota and
           nota.lower().count('\\tema') + nota.lower().count('\\origen') == 10,
           corto(nota))
     # G1c: una carpeta SIN estilos propios y uno en una subcarpeta: la negativa (STYLE-008, "point to the right
-    # folder") lleva la nota con la carpeta, por lint y por build (medido en vivo al probar G1b)
+    # folder") lleva la nota con la carpeta, por lint y por build (medido en vivo al probar G1b). Desde la 1.31.0 en
+    # su campo, como en el exito, y sin "more" (Hermes, dirigido de estilos de la 1.30.1: "un consumidor que parsee
+    # JSON solo vera la nota en el exito"; "1 more" con ninguno en la carpeta)
     EST2 = os.path.join(JAIL, 'Estilos2')
     escribe(os.path.join(EST2, 'temas', 'Claro.style'), ESTILO)
     for orden in ('lint', 'build'):
         r = srv.call('delphi_styles', {'command': orden, 'path': EST2})
-        check('G1c %s de una carpeta sin estilos propios: STYLE-008 y debajo STYLE-070 con la carpeta temas. ROJO '
-              'contra produccion (solo STYLE-008)' % orden,
-              mc.abre(r, 'SR_STYLES_NO_TEXT_FMT') and mc.es(r, 'SN_STYLES_SUBCARPETAS_FMT') and
-              mc.virtual(mc.larga(os.path.join(EST2, 'temas'))).lower() in r.lower(), corto(r))
+        nota = (mc.como_json(r) or {}).get('subfolderNote', '')
+        check('G1c %s de una carpeta sin estilos propios: STYLE-008 y la nota STYLE-070 con la carpeta temas EN SU '
+              'CAMPO subfolderNote, como en el exito. ROJO contra 1.30.1 (en el texto del error)' % orden,
+              mc.abre(r, 'SR_STYLES_NO_TEXT_FMT') and mc.abre(nota, 'SN_STYLES_SUBCARPETAS_FMT') and
+              mc.virtual(mc.larga(os.path.join(EST2, 'temas'))).lower() in nota.lower(), corto(r))
+        check('G1c %s: la nota cuenta 1 sin decir "more" (en la carpeta no hay ninguno). ROJO contra 1.30.1' % orden,
+              mc.trozo_de_formato('SN_STYLES_SUBCARPETAS_FMT', 0, 1) in nota, corto(nota))
     escribe(os.path.join(JAIL, 'SinEstilos', 'sub', 'nada.txt'), 'x')
     r = srv.call('delphi_styles', {'command': 'lint', 'path': os.path.join(JAIL, 'SinEstilos')})
     check('G1c control: una carpeta sin estilos en ningun sitio sigue siendo STYLE-008 a secas',

@@ -436,8 +436,18 @@ function DeLaRaizQueElLectorNoVe(const R: TRaizParaElLector; const ASustituto, A
 
 { Por que una clase no esta en la tabla M: no existe para ella (DSGN-015),
   o dos unidades la declaran con otras publicadas (DSGN-056). Lo dicen info,
-  prop e insert de delphi_designer. }
-function ClaseQueNoEsta(M: TMetaTable; const AClass, AFramework: string): string;
+  prop e insert de delphi_designer. AAnterior: la nota de que M es la tabla
+  de ANTES de un cambio en el fuente (TFaltaTabla.Anterior, DSGN-205), que va
+  detras: una unidad recien escrita es justo lo que esa tabla aun no tiene. }
+function ClaseQueNoEsta(M: TMetaTable; const AClass, AFramework: string;
+  const AAnterior: string = ''): string;
+
+{ Una negativa que sale de la tabla, con la nota de que esa tabla es de antes
+  del ultimo cambio del fuente (DSGN-205, AAnterior) cuando lo es: la nota dice
+  que un "not in the table", "does not publish" o "no unit registers" puede ser
+  viejo, y solo la llevaba el primero (revisor del paisaje de la 1.31). La
+  componen la clase que no esta, prop y set. }
+function ConLaTablaDeAntes(const ANegativa, AAnterior: string): string;
 
 { The framework table of the ACTIVE Delphi - what delphi_designer asks about
   classes, published properties and enum members. nil when there is none
@@ -879,6 +889,26 @@ begin
       AId := L;
     Exit;
   end;
+  // con su unidad delante, como lo escribe Pascal (FMX.Grid.TColumn): la
+  // identidad Unidad:Clase (IdDeTipo). El nombre de una clase no lleva puntos y
+  // el de una unidad si; asi se pedia la que dos unidades declaran (DSGN-056) y
+  // salia DSGN-015 (informe de campo del 3-dic-2026, Tee.Grid.Columns.TColumn).
+  // Pero una clase ANIDADA tambien lleva puntos (TGridPanelLayout.TColumnCollection,
+  // el nombre con su contenedor que escribe la tabla y que DSGN-155 manda pedir):
+  // cada punto se prueba como frontera unidad/clase contra la tabla, que es el
+  // juez, y si ninguno casa, el nombre entero (revisor del paisaje de la 1.31:
+  // partir siempre por el ultimo dejo sin encontrar las anidadas)
+  var Punto := L.IndexOf('.');
+  while Punto > 0 do
+  begin
+    var Id := IdDeTipo(L.Substring(0, Punto), L.Substring(Punto + 1));
+    if Classes.ContainsKey(Id) then
+    begin
+      AId := Id;
+      Exit(True);
+    end;
+    Punto := L.IndexOf('.', Punto + 1);
+  end;
   if Ambiguas.ContainsKey(L) then
     Exit(False);
   Result := PorNombre.TryGetValue(L, AId);
@@ -1012,7 +1042,8 @@ begin
   Result := Hallada <> '';
 end;
 
-function ClaseQueNoEsta(M: TMetaTable; const AClass, AFramework: string): string;
+function ClaseQueNoEsta(M: TMetaTable; const AClass, AFramework: string;
+  const AAnterior: string): string;
 var
   A: string;
 begin
@@ -1021,6 +1052,18 @@ begin
     Result := MsgFmt(SR_DESIGNER_CLASE_AMBIGUA_FMT, [Nombre, UpperCase(AFramework), Unidades])
   else
     Result := MsgFmt(SR_DESIGNER_CLASS_FMT, [AClass, UpperCase(AFramework)]);
+  // la tabla que contesto es de antes del ultimo cambio en el fuente: la clase
+  // de una unidad recien escrita aun no esta, y se dice (sin la nota, un agente
+  // lo tomo por "la tabla no ve unidades nuevas hasta reiniciar"; informe de
+  // campo del 3-dic-2026: DSGN-015 a los 84 s de crear la unidad)
+  Result := ConLaTablaDeAntes(Result, AAnterior);
+end;
+
+function ConLaTablaDeAntes(const ANegativa, AAnterior: string): string;
+begin
+  Result := ANegativa;
+  if AAnterior <> '' then
+    Result := Result + ' ' + AAnterior;
 end;
 
 function DesignerMetaLint(const AIsFmx: Boolean; const ALines: TArray<string>;

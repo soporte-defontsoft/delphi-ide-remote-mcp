@@ -64,6 +64,7 @@ type
     FPath: string;
     FOffset: Integer;
     FLimit: Integer;
+    FTail: Integer;
   public
     [SchemaDescription(SP_VAULT_PATH)]
     property Path: string read FPath write FPath;
@@ -71,6 +72,8 @@ type
     property Offset: Integer read FOffset write FOffset;
     [SchemaDescription(SP_VAULT_LIMIT)]
     property Limit: Integer read FLimit write FLimit;
+    [SchemaDescription(SP_VAULT_TAIL)]
+    property Tail: Integer read FTail write FTail;
   end;
 
   TVaultAppendParams = class
@@ -578,6 +581,34 @@ begin
   end;
 end;
 
+{ La primera linea del final (tail) desde la que TODAS caben en una respuesta,
+  medidas como las escribe Numbered (su cita y su salto): las ULTIMAS, no las
+  primeras de ese tramo, que es lo que el recorte de Numbered dejaria - se perdia
+  justo el final pedido (revisor del paisaje de la 1.31; delphi_read lo hace por
+  lineas, READ-014). ACortado: no cabian todas las pedidas. }
+function PrimeraDelFinalQueCabe(const AText: string; ATail: Integer; out ACortado: Boolean): Integer;
+var
+  Lines: TArray<string>;
+  Acum, Tam, I: Integer;
+begin
+  Lines := LineasDelTexto(AText);
+  Result := PrimeraDelFinal(Length(Lines), ATail);
+  if Result < 1 then
+    Result := 1;
+  ACortado := False;
+  Acum := 0;
+  for I := Length(Lines) downto Result do
+  begin
+    Tam := Length(CitaDeLinea(I, Lines[I - 1])) + Length(sLineBreak);
+    if (Acum > 0) and (Acum + Tam > MAX_READ_CHARS) then
+    begin
+      ACortado := True;
+      Exit(I + 1);
+    end;
+    Inc(Acum, Tam);
+  end;
+end;
+
 { ------------------------------------------------------------ vault_search - }
 
 constructor TVaultSearchTool.Create;
@@ -731,11 +762,14 @@ end;
 function TVaultReadTool.ExecuteWithParams(const Params: TVaultReadParams): string;
 var
   Full, Text, Rel: string;
-  Total, LastLine, First: Integer;
+  Total, LastLine, First, Offset: Integer;
 begin
   Result := VaultNoDisponible; // EL juez (VAULT-035 / VAULT-043)
   if Result <> '' then
     Exit;
+  // tail, el final de una nota (un log), solo: como delphi_read (READ-013)
+  if (Params.Tail > 0) and ((Params.Offset > 0) or (Params.Limit > 0)) then
+    Exit(MsgText(SR_VAULT_TAIL_SOLO));
 
   // Bootstrap: no path = the vault's own rules + its index, in one call. The
   // names of these two files are a vault convention, not something a remote
@@ -765,10 +799,14 @@ begin
   // An offset past the end used to answer with a header and NOTHING else -
   // no body, no explanation - while delphi_fetch says so plainly in the same
   // situation (field round 8).
-  First := Params.Offset;
+  Offset := Params.Offset;
+  var Cortado := False;
+  if Params.Tail > 0 then
+    Offset := PrimeraDelFinalQueCabe(Text, Params.Tail, Cortado);
+  First := Offset;
   if First < 1 then
     First := 1;
-  Result := Numbered(Text, Params.Offset, Params.Limit, Total, LastLine);
+  Result := Numbered(Text, Offset, Params.Limit, Total, LastLine);
   if (First > 1) and (First > Total) then
     Exit(MsgFmt(SR_VAULT_PAST_END_FMT, [First, Rel, Total]));
   Result := MsgFmt(SN_VAULT_CABECERA_NOTA_FMT, [Rel, Total]) + #10#10 + Result;
@@ -780,6 +818,8 @@ begin
       [First, LastLine, Total, LastLine + 1])
   else if First > 1 then
     Result := Result + #10 + MsgFmt(SN_VAULT_SHOWN_FMT, [First, LastLine, Total]);
+  if Cortado then
+    Result := Result + #10 + MsgFmt(SN_VAULT_TAIL_CORTADO_FMT, [Params.Tail, LastLine - First + 1]);
 end;
 
 { ------------------------------------------------------------ vault_append - }

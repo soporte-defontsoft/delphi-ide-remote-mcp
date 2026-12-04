@@ -1328,7 +1328,8 @@ uses
   Lsp.Pascal,
   Lsp.Lineas,
   Lsp.Discovery,
-  Lsp.DesignerBin;
+  Lsp.DesignerBin,
+  Lsp.JuecesDeArgumentos;
 
 { El '>' que cierra la etiqueta abierta antes de AFrom, saltando lo que va
   entre comillas: un Condition="'$(A)'>'1'" no la cierra. 0 si no hay. }
@@ -5403,10 +5404,28 @@ begin
   // /q (la 1.30.0 ya escribia dentro su debug\lib<P>.so). Se niega por el
   // nombre, sea cual sea su valor; el XML ya esta bien formado (lo juzgo
   // ElementoNoAdmitido)
+  // ...y su otro emisor: $(APK_RootDir) es $(APK_OutputDir)$(APK_FolderName), y
+  // APK_FolderName es $(PROJECTNAME). CodeGear.Delphi.Targets lo pone al nombre
+  // del fichero, pero un <ProjectName> entre ese import y el del .deployproj
+  // (que trae CodeGear.Deployment.targets) le gana, y la puerta de lo que el
+  // build LEE lo resolvia desde la carpeta del proyecto, no desde la salida:
+  // ..\..\solo paso y el Deploy de Android borro una carpeta de SOLO LECTURA de
+  // la raiz (medido el 4-dic-2026, sonda_apk_nombre4 de c5363b2c; revisor del
+  // paisaje de la 1.31). Vale el nombre del proyecto (el que escribe el IDE, el
+  // de su fichero) o un nombre que pase como carpeta (NombreRompeCampoDePaclient:
+  // la regla del nombre que va de carpeta a paclient, que tambien lo limpia en
+  // el destino, $(RemoteDirToClean)); su Condition no cuenta, la evalua msbuild
   var MalApk: string;
   for var E in ElementosDe(AXml, MalApk) do
     if EsDelPaqueteDeAndroid(E.Nombre) then
-      Exit(MsgFmt(SF_CFG_HAZARD_APK_FMT, [E.Escrito]));
+      Exit(MsgFmt(SF_CFG_HAZARD_APK_FMT, [E.Escrito]))
+    else if SameText(E.Nombre, 'ProjectName') and (Length(E.Ruta) > 0) and
+            SameText(E.Ruta[High(E.Ruta)], 'propertygroup') then
+    begin
+      var Nombre := ValorDeTramo(AXml, E.Tramo).Trim;
+      if (Nombre <> '') and not SameText(Nombre, ANombreRaiz) and NombreRompeCampoDePaclient(Nombre) then
+        Exit(MsgFmt(SF_CFG_HAZARD_PROJECTNAME_FMT, [Nombre]));
+    end;
 
   // <Import> brings in another MSBuild file, which carries its own targets -
   // so the payload can sit one file away from the project. Being macro-based

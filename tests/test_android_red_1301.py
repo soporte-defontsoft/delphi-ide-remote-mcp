@@ -14,8 +14,12 @@ sin ella, una nota y nada que medir.
      miraba de donde venian los errores, salia "it is not your project")
   B2 un error del codigo (E2003) en un Deploy en la red tampoco
   B3 6 Deploys de un FMX nuevo en la red: el que falla con los codigos del azar lleva BUILD-083, y el que sale
-     no. ROJO contra produccion de antes (sin la nota) si alguno falla; si ningun Deploy de la bateria falla asi,
-     se dice que la mitad positiva no se ha medido (es el azar de Embarcadero: no se provoca)
+     no. ROJO contra produccion de antes (sin la nota) si alguno falla
+  B4 (K2 MEDIDO el 3-dic-2026: lo que parecia azar es CONCURRENCIA - OTRO Deploy de Android a la vez en el mismo
+     recurso, 19 de 20 mal; de uno en uno, 0 de 20) dos servidores, un FMX cada uno, tres Deploys a la vez: alguno
+     cae en la cadena rota, y cada uno que cae (E0009 Cannot create file, E0018 Unable to delete directory, E2312,
+     MSB4018) lleva BUILD-083. ROJO contra la 1.30.1: E0009 y E0018, los que mas salen, no estaban en su lista y
+     salian sin la nota. La mitad positiva ya no espera a la suerte: se provoca
   Cualquier Deploy de la red puede caer en el azar, tambien los de B1 y B2 (medido en la primera pasada: el de B1
   dio MSB4018 WriteLinesToFileIfChanged en vez del E0004, y llevo la nota): se juzga como tal y se repite hasta ver
   el fallo que se mide
@@ -25,13 +29,15 @@ Uso:  python tests/test_android_red_1301.py [ruta-a-DelphiLspMcp.exe]
 import atexit
 import os
 import shutil
+import threading
 import mcp_cliente as mc
 from mcp_cliente import check
 
 NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
 if not NETDIR:
     print('NOTA: sin DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada) no se mide BUILD-083')
-    mc.fin('1.30.1: BUILD-083, el azar de Android en una unidad de red')
+    mc.fin('1.30.1: BUILD-083, el azar de Android en una unidad de red',
+           sin_checks='sin DELPHI_MCP_TEST_NETDIR no hay unidad de red en la que medir BUILD-083')
     raise SystemExit(0)
 
 BASE = mc.carpeta('android_red_1301')
@@ -42,11 +48,15 @@ RED = os.path.join(NETDIR, 'android_red_1301_%d' % os.getpid())
 os.makedirs(RED)
 
 
+RED2 = RED + '_b'  # la del segundo servidor de B4
+
+
 def limpia():
     mc.borra(BASE)
-    shutil.rmtree(RED, ignore_errors=True)
-    if os.path.exists(RED):
-        print('NOTA: %s no se ha podido borrar entera (la red la retiene): borrala a mano' % RED)
+    for r in (RED, RED2):
+        shutil.rmtree(r, ignore_errors=True)
+        if os.path.exists(r):
+            print('NOTA: %s no se ha podido borrar entera (la red la retiene): borrala a mano' % r)
 
 
 atexit.register(limpia)
@@ -54,19 +64,20 @@ EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 S = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': RED}), nombre='android-red-1301', t=900)
 
 
-def proyecto(nombre):
-    d = os.path.join(RED, nombre)
-    r = S.call('delphi_create', {'kind': 'project-fmx', 'name': nombre, 'dir': d})
+def proyecto(nombre, srv=None, red=None):
+    srv = srv or S
+    d = os.path.join(red or RED, nombre)
+    r = srv.call('delphi_create', {'kind': 'project-fmx', 'name': nombre, 'dir': d})
     check('preparacion: el FMX %s en la red' % nombre, not mc.fallo(r), r[:200])
     dproj = os.path.join(d, nombre + '.dproj')
-    r = S.call('delphi_config', {'command': 'add-platform', 'project': dproj, 'platform': 'Android64'})
+    r = srv.call('delphi_config', {'command': 'add-platform', 'project': dproj, 'platform': 'Android64'})
     check('preparacion: Android64 en %s' % nombre, not mc.fallo(r), r[:200])
     return dproj
 
 
-def deploy(dproj):
-    return mc.como_json(S.call('delphi_build', {'project': dproj, 'platform': 'Android64', 'target': 'Deploy'},
-                               900)) or {}
+def deploy(dproj, srv=None):
+    return mc.como_json((srv or S).call('delphi_build', {'project': dproj, 'platform': 'Android64',
+                                                         'target': 'Deploy'}, 900)) or {}
 
 
 def nota(j):
@@ -76,10 +87,14 @@ def nota(j):
 AZAR = [0]  # los fallos al azar vistos en toda la bateria: cualquier Deploy de la red puede dar uno
 
 
+# los codigos de K2 (CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED, Lsp.BuildRunner): E0009 y E0018 desde el 3-dic-2026
+CODIGOS_K2 = ('E2312', 'MSB4018', 'E0009', 'E0018')
+
+
 def del_azar(j):
-    """Si el Deploy fallo con el azar de la cadena (todos sus errores E2312 o MSB4018)."""
+    """Si el Deploy fallo con la cadena rota de K2 (todos sus errores con uno de sus codigos)."""
     errores = j.get('errors', [])
-    return j.get('success') is False and bool(errores) and all('E2312' in e or 'MSB4018' in e for e in errores)
+    return j.get('success') is False and bool(errores) and all(any(c in e for c in CODIGOS_K2) for e in errores)
 
 
 def deploy_hasta(dproj, codigo, etiqueta, vueltas=4):
@@ -90,7 +105,7 @@ def deploy_hasta(dproj, codigo, etiqueta, vueltas=4):
         j = deploy(dproj)
         if del_azar(j):
             AZAR[0] += 1
-            check('%s: un Deploy que cayo en el azar de la cadena (E2312/MSB4018) lleva BUILD-083' % etiqueta,
+            check('%s: un Deploy que cayo en la cadena rota (los codigos de K2) lleva BUILD-083' % etiqueta,
                   nota(j), str(j)[:600])
             continue
         break
@@ -133,14 +148,50 @@ try:
         print('  B3 vuelta %d fallo: %s' % (vuelta + 1, ' | '.join(e[-160:] for e in errores[:2])))
         if del_azar(j):
             AZAR[0] += 1
-            check('B3 vuelta %d: el fallo al azar (E2312/MSB4018) lleva BUILD-083. ROJO contra produccion de antes'
+            check('B3 vuelta %d: el fallo de la cadena (los codigos de K2) lleva BUILD-083. ROJO contra produccion de antes'
                   % (vuelta + 1), nota(j), str(j)[:600])
-    azar = AZAR[0]
-    if not azar:
-        print('NOTA B3: ningun Deploy de la bateria fallo con E2312/MSB4018 (el azar de Embarcadero no se provoca): '
-              'la mitad positiva de BUILD-083 no se ha medido en esta pasada')
-    else:
-        print('B3: %d Deploy(s) cayeron en el azar de la cadena, y cada uno se juzgo' % azar)
+    print('B3: %d Deploy(s) cayeron en la cadena rota, y cada uno se juzgo' % AZAR[0])
+
+    # ------------------------------------------------------------------ B4
+    # K2 MEDIDO: OTRO Deploy de Android a la vez en el mismo recurso rompe la cadena. Dos servidores, tres Deploys a
+    # la vez cada uno: se provoca (medido 19 de 20, y 6/6 + 5/6 en la sonda de recuperacion)
+    os.makedirs(RED2)
+    S2 = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv2')), mc.entorno({'DELPHI_MCP_ROOTS': RED2}),
+                  nombre='android-red-1301-b', t=900)
+    try:
+        P4 = proyecto('Rb4')
+        P4b = proyecto('Rb4b', S2, RED2)
+        # el primero de cada uno, solo (compila: asi los de la carrera son los del paquete)
+        deploy(P4)
+        deploy(P4b, S2)
+        res = []
+
+        def serie(srv, dproj):
+            for _ in range(3):
+                res.append(deploy(dproj, srv))
+
+        hilos = [threading.Thread(target=serie, args=(S, P4)), threading.Thread(target=serie, args=(S2, P4b))]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+        rotos = [j for j in res if del_azar(j)]
+        otros = [j for j in res if j.get('success') is False and not del_azar(j)]
+        print('B4: %d de %d Deploys a la vez cayeron en la cadena rota; %d fallaron con otra cosa'
+              % (len(rotos), len(res), len(otros)))
+        check('B4 dos Deploys de Android a la vez en el mismo recurso rompen la cadena: alguno cae (medido 19 de 20)',
+              bool(rotos), [j.get('errors', [])[:1] for j in res])
+        check('B4 ...y CADA uno que cae (E0009/E0018/E2312/MSB4018) lleva BUILD-083. ROJO contra la 1.30.1 (E0009 y '
+              'E0018 salian sin nota)', rotos and all(nota(j) for j in rotos),
+              [str(j.get('errors', [])[:1])[:200] for j in rotos if not nota(j)])
+        # el trozo fijo de la nota tras la carpeta: la causa medida (otro Deploy a la vez) y cuanto esperar
+        cuerpo = mc.trozo_de_formato('SN_BUILD_ANDROID_RED_FMT', 1)
+        check('B4 ...y la nota dice la causa medida (otro Deploy de Android a la vez) y cuanto esperar',
+              'ANOTHER Android Deploy' in cuerpo and '50 to 80 seconds' in cuerpo
+              and all(cuerpo in j.get('networkDriveNote', '') for j in rotos),
+              [j.get('networkDriveNote', '')[:200] for j in rotos[:1]])
+    finally:
+        S2.cierra()
 finally:
     S.cierra()
 mc.fin('1.30.1: BUILD-083, el azar de Android en una unidad de red')

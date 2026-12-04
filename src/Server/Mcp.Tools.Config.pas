@@ -2560,20 +2560,27 @@ begin
         Exit(ArreglaReferencias(Proj));
       if Params.Path.Trim = '' then
         Exit(MsgText(SR_GRUPO_NECESITA_PATH));
+      // completa o RELATIVA a la carpeta del grupo, que es como el grupo las
+      // lista: por EL resolutor de la tool, como add-unit (las dos llegaban
+      // crudas a TPath.GetFullPath, que resuelve contra la carpeta del PROCESO)
+      var RutaProyecto: string;
+      Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaProyecto);
+      if Result <> '' then
+        Exit;
       // add-project lee el .dproj que entra; remove-project solo quita la
       // entrada tal como la lista el grupo (uno movido fuera, o que ya no esta)
       if Cmd = 'add-project' then
       begin
-        Result := ReadPathDenied(Params.Path);
+        Result := ReadPathDenied(RutaProyecto);
         if Result <> '' then
           Exit;
       end;
       EnterFileEdit;
       try
         if Cmd = 'add-project' then
-          Result := AnadeProyectoAGrupo(Proj, Params.Path)
+          Result := AnadeProyectoAGrupo(Proj, RutaProyecto)
         else
-          Result := QuitaProyectoDeGrupo(Proj, Params.Path);
+          Result := QuitaProyectoDeGrupo(Proj, RutaProyecto);
       finally
         LeaveFileEdit;
       end;
@@ -2598,12 +2605,26 @@ begin
   if Cmd = 'get-property' then
     Exit(GetProperty(Proj, Params.Name, Params.Platform, Params.Config));
 
+  // add-unit: la .pas, completa o RELATIVA a la carpeta del proyecto (como la
+  // escribe el propio .dproj y como la toman sus hermanos search path y
+  // deploy), por EL resolutor de esta tool (RutaEnLaCarpeta). Pasaba cruda a
+  // la puerta, que niega una relativa (GUARD-021), y a TPath.GetFullPath, que
+  // la resolvia contra la carpeta del PROCESO (informe de campo del
+  // 3-dic-2026: remove-unit la aceptaba y add-unit no)
+  var RutaUnidad := '';
+  if (Cmd = 'add-unit') and (Params.Path.Trim <> '') then
+  begin
+    Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaUnidad);
+    if Result <> '' then
+      Exit;
+  end;
+
   // add-unit juzga la raiz de un designer contra la tabla de su marco
   // (Lsp.ProjectUnits.JuzgaRaizDeDiseno), y la tabla se espera FUERA del
   // cerrojo, como la del disenador: dentro se paraban todas las ediciones
   // del servidor mientras se generaba. Sin ella, lo que no se sepa se dice
-  if (Cmd = 'add-unit') and (Params.Path.Trim <> '') and (ReadPathDenied(Params.Path) = '') then
-    for var D in DesignersDeUnidad(TPath.GetFullPath(Params.Path)) do
+  if (RutaUnidad <> '') and (ReadPathDenied(RutaUnidad) = '') then
+    for var D in DesignersDeUnidad(RutaUnidad) do
       if TFile.Exists(D) then
       begin
         var Falta: TFaltaTabla;
@@ -2626,14 +2647,14 @@ begin
     // duodecima revision, r12a)
     Result := WriteTargetDenied(Params.Project);
     if Result = '' then
-      Result := ReadPathDenied(Params.Path);
+      Result := ReadPathDenied(RutaUnidad);
     if Result <> '' then
       Exit;
     // sin decirlo, como el IDE: un form o un data module se crea al arrancar
     var AutoCrea := True;
     if (Params.AutoCreate.Trim <> '') and not LeeSiNo(Params.AutoCreate, AutoCrea) then
       Exit(MsgFmt(SR_CREATE_AUTOCREATE_NO_ES_SINO_FMT, [Params.AutoCreate.Trim]));
-    Exit(AddProjectUnit(Params.Project, Params.Path, rdDesconocida, AutoCrea));
+    Exit(AddProjectUnit(Params.Project, RutaUnidad, rdDesconocida, AutoCrea));
   end;
   if Cmd = 'fix-references' then
     Exit(ArreglaReferencias(Params.Project));

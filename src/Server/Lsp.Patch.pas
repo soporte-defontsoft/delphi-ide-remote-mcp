@@ -2059,7 +2059,7 @@ begin
   NotaCola := '';
   if ATail > 0 then
   begin
-    AFrom := Max(1, Length(Lines) - Min(ATail, MAX_READ_LINES) + 1);
+    AFrom := PrimeraDelFinal(Length(Lines), Min(ATail, MAX_READ_LINES));
     ATo := 0;
     if (ATail > MAX_READ_LINES) and (Length(Lines) > MAX_READ_LINES) then
       NotaCola := #10 + MsgFmt(SN_READ_TAIL_CORTADO_FMT, [ATail, MAX_READ_LINES]);

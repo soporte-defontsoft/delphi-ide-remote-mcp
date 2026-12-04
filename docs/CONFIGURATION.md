@@ -248,9 +248,9 @@ Token=shop-secret
 ; optional read-only twin, same roots
 ReadOnlyToken=shop-reviewer-secret
 Roots=D:\Projects\Shop;D:\Projects\Shared
-; INSIDE the jail: read, never write
+; PROTECT folders INSIDE the jail: read, never write (never a folder outside the roots: see below)
 ReadOnlyPaths=vendor;third-party\libx
-; OUTSIDE the jail: reference projects, read only, win over Roots
+; SHOW folders OUTSIDE the jail: reference projects and code examples, read only, win over Roots
 ReadOnlyRoots=D:\Projects\ReferenceERP
 ; Declare each place by a path with its DRIVE LETTER. An entry written as a network path (\\server\share\x)
 ; is NOT loaded, and the startup log says so: map the share to a letter with "reconnect at sign-in" - at
@@ -421,6 +421,14 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   its root: list, read, write, move, delete, a reference and a vault that are whole drives, a
   project built there. Not measured there: git (to git a `subst` drive is the folder under
   it: `GIT-041`, as for any `subst` letter) and the root of a real volume.
+- **Read-only folders: which key?** Two keys, two different jobs, and mixing them up is the usual mistake (measured twice on a second machine, 2026-10-02 and 2026-12-03: a codebase meant to be *shown* to the agent was put in `ReadOnlyPaths`, and the agent could not see it).
+
+  | To... | Key | Where the folder is |
+  | --- | --- | --- |
+  | **show** the agent code it reads and never touches: examples, other projects of the house, a reference codebase on another drive | `ReadOnlyRoots` | outside its roots |
+  | **protect** from every write a folder that lives in the project: a `vendor\`, a submodule, a clone with its own git | `ReadOnlyPaths` | inside its roots |
+
+  No tool ever writes in either. A `ReadOnlyPaths` entry outside the roots opens nothing: the agent gets `GUARD-002` and only the startup log warns - that folder goes in `ReadOnlyRoots`.
 - **ReadOnlyPaths**: folders INSIDE the jail that may be read but never written — a `vendor/`, a submodule, a reference clone. Semicolon-separated; a relative entry resolves against each root, an absolute one is a path with its drive letter; absent means none. An entry that is not loaded closes the workspace (see above). It is not the jail and the server says so differently: the jail is "you don't go in there", this is "you look, you don't touch". Third-party code often has to live inside the project — that is where whoever clones it will look for it — and when that folder is *another git repository*, a careless write does not even show up in the main repo's `git status`, so it can go a whole session unnoticed. This turns that into a rule the server enforces instead of one the agent has to remember. It holds for what an operation TOUCHES, not only for the path it was given: a move or a copy that would land on an entry is refused (`MOVE-020`), and so is a build whose output folder holds one, or that would rewrite one of the project's own `.res` files (`BUILD-029`, since 1.18.3). It opens nothing outside the roots: for an entry outside every root of its workspace and of its references (absolute, or relative with `..`), its agents get nothing - neither reading nor protection; to let them read a folder outside their roots without writing it, that is `ReadOnlyRoots`, below. An entry that contains a root is not outside (it makes the whole root read-only). Protection compares both the declared path and the real path through the same 8.3-aware location rule. An entry that contains a root by its declared path protects the whole root, even when that root is a junction to another folder; short and long names give the same result. On a local drive the startup checks both forms and gives no outside warning for that protection. On a network drive it is on the text, so that the startup never waits on a share. Such an entry is still loaded (no workspace may delete it), and since 1.9.1 the startup log says so, with the key and the entry: measured 2026-10-02 on a second machine, two workspaces declared `ReadOnlyPaths=L:\...` so that their agents could read our code, neither could, and the startup said nothing.
 - **ReadOnlyRoots**: **reference projects** — folders OUTSIDE the jail that the workspace may read as if they were its own (read, search, symbols, definition, git query, fetch) and never write: no edit, no build (a build writes dcu and exe), no move, no temp files. To bring a unit or a folder in from one, `delphi_move copy=true`: the copy is yours, the original stays untouched, and a whole project or repository comes in like any folder (a repository with its git, when its git stays inside it). Same syntax as `Roots`, absolute. The idea: an agent works in its roots and can also *see other projects of the house to learn how things are done here*. Deliberately separate from `Roots`, so the write jail never sees them, and it **wins over `Roots`**: a folder in both lists, or a root inside a reference, is read-only. `delphi_workspace` lists them as `readOnlyRoots` and `delphi_projects` flags their projects with `readOnly:true`.
 - **AgentConfinement**: *cooperative* subdivision inside one credential's

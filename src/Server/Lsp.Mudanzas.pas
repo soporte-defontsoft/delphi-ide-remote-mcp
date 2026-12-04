@@ -11,6 +11,9 @@ unit Lsp.Mudanzas;
 
 interface
 
+uses
+  System.SysUtils;
+
 { ---- grupos de proyectos (.groupproj) ---- }
 
 { El Include de cada <Projects> de un grupo, en orden. }
@@ -50,10 +53,22 @@ type
 function NotaDeMudanza(const AViejos, ANuevos: TArray<string>;
   AMudanza: TMudanza): string;
 
+{ ---- quien referencia algo: EL recorredor de la mudanza ---- }
+
+{ LOS ficheros bajo ARaiz que AAcepta admite, hasta ANiveles por debajo (0 =
+  todos), sin cruzar enlaces ni entrar en artefactos del IDE, papelera,
+  temporales o .git (el detalle, en la implementacion). Lo pide tambien quien
+  busca los proyectos que listan una unidad (Lsp.ProjectUnits), que bajaba UN
+  nivel con su propio listado mientras la mudanza bajaba tres
+  (NIVELES_BAJO_EL_COMUN): dos recorredores con alcances distintos (Hermes,
+  test completo de la 1.30.1; medido el 2-dic-2026). El filtro lo pone quien
+  llama, con el juez de su casa (EsFuentePrincipal para .dpr/.dpk). }
+function FicherosBajo(const ARaiz: string; const AAcepta: TFunc<string, Boolean>;
+  ATope: Integer; var ASaltadas: TArray<string>; ANiveles: Integer = 0): TArray<string>;
+
 implementation
 
 uses
-  System.SysUtils,
   System.IOUtils,
   System.StrUtils,
   System.Generics.Collections,

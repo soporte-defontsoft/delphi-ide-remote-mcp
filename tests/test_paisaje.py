@@ -200,7 +200,7 @@ REGLAS = [
      [(u, '*') for u in ('Lsp.BuildRunner.pas', 'Lsp.Casa.pas', 'Lsp.DesignerMetaGen.pas',
                          'Lsp.Discovery.pas', 'Lsp.Guard.pas', 'Lsp.LogSink.pas', 'Lsp.Mudanzas.pas',
                          'Lsp.PackageMap.pas',
-                         'Lsp.ProjectUnits.pas', 'Lsp.Session.pas', 'Lsp.Styles.pas',
+                         'Lsp.Session.pas', 'Lsp.Styles.pas',
                          'Mcp.Tools.Messages.pas', 'Mcp.Tools.PAServer.pas',
                          'Mcp.Tools.Report.pas', 'Mcp.Tools.Styles.pas', 'Mcp.Tools.Vault.pas',
                          'Mcp.Tools.Workspace.pas', 'Mcp.Vault.Seed.pas', 'Mld.Sesion.pas',

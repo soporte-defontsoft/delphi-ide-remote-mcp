@@ -27,6 +27,11 @@ abierto en plan-1-30-1.
   A5c remove-property la quita de DONDE ESTE (CFG-157: tras los Import sin Condition, y en otro grupo), y el build
       ya no se niega. ROJO contra el build sin QuitaDondeEste: CFG-139, nada que quitar (medido en vivo el 2-dic)
   A5d control: quitada, otra vez es CFG-139
+  A6 (1.31, revisor del paisaje) el otro emisor de $(APK_RootDir): un <ProjectName> ..\\..\\solo6 entre el import
+     de los targets de Delphi y el del .deployproj; el build se niega y la carpeta de SOLO LECTURA de dentro del
+     proyecto sale intacta. ROJO contra la 1.31.0 sin la regla: el juez de lecturas lo daba por bueno (lo
+     resolvia desde el proyecto) y el RemoveDir la borraba (medido, sonda_apk_nombre4)
+  A6b control: un <ProjectName> que es un nombre (un .dproj renombrado a mano) no se niega
 
 Uso:  python tests/test_deploy_android_1301.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -155,6 +160,56 @@ try:
     r = S.call('delphi_config', {'command': 'remove-property', 'project': D, 'name': 'APK_RootDir'})
     check('A5d control: otra vez, ya no hay ninguna: CFG-139, nada que quitar',
           mc.es(r, 'SN_CFG_PROPERTY_NO_ESTABA_FMT'), r[:300])
+
+    # ------------------------------------------------------------------ A6
+    # El otro emisor de $(APK_RootDir) = $(APK_OutputDir)$(APK_FolderName): APK_FolderName es $(PROJECTNAME).
+    # Un .dproj que importa su .deployproj (como los del IDE) con <ProjectName> entre el import de los targets de
+    # Delphi (que lo pone al nombre del fichero) y el del .deployproj (que trae CodeGear.Deployment.targets) le
+    # gana; la puerta de lo que el build LEE lo resolvia desde la carpeta del proyecto, y el RemoveDir lo borra
+    # desde Android64\Debug\, dos niveles mas abajo: ..\..\solo6 se juzgaba legible y se borraba <proyecto>\solo6,
+    # de SOLO LECTURA (medido el 4-dic-2026, sonda_apk_nombre4; revisor del paisaje de la 1.31). Otro servidor:
+    # la carpeta de solo lectura va dentro del proyecto
+    BASE6 = os.path.join(BASE, 'a6')
+    P6 = os.path.join(BASE6, 'x', 'Kc')
+    V6 = os.path.join(P6, 'solo6')
+    os.makedirs(BASE6)
+    S6 = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv6')),
+                  mc.entorno({'DELPHI_MCP_ROOTS': BASE6, 'DELPHI_MCP_READONLY_PATHS': V6}), nombre='deploy1301-a6',
+                  t=900)
+    try:
+        r = S6.call('delphi_create', {'kind': 'project-fmx', 'name': 'Kc', 'dir': P6})
+        D6 = os.path.join(P6, 'Kc.dproj')
+        r2 = S6.call('delphi_config', {'command': 'add-platform', 'project': D6, 'platform': 'Android64'})
+        j = mc.como_json(S6.call('delphi_build', {'project': D6, 'platform': 'Android64', 'target': 'Deploy'},
+                                 900)) or {}
+        check('preparacion A6: el FMX Kc con Android64 y su .deployproj (el primer Deploy lo escribe)',
+              not mc.fallo(r) and not mc.fallo(r2) and os.path.isfile(os.path.join(P6, 'Kc.deployproj')),
+              (r[:150], r2[:150], str(j)[:300]))
+        os.makedirs(V6)
+        with open(os.path.join(V6, 'dentro.txt'), 'w') as f:
+            f.write('victima\n')
+        with open(D6, 'rb') as f:
+            ANTES6 = f.read()
+        lineas = ANTES6.split(b'\r\n')
+        k = next(n for n, l in enumerate(lineas) if b'CodeGear.Delphi.Targets' in l)
+        lineas[k + 1:k + 1] = [b'    <PropertyGroup><ProjectName>..\\..\\solo6</ProjectName></PropertyGroup>',
+                               b'    <Import Project="$(MSBuildProjectName).deployproj" '
+                               b'Condition="Exists(\'$(MSBuildProjectName).deployproj\')"/>']
+        with open(D6, 'wb') as f:
+            f.write(b'\r\n'.join(lineas))
+        r = S6.call('delphi_build', {'project': D6, 'platform': 'Android64', 'target': 'Deploy'}, 900)
+        check('A6 <ProjectName> ..\\..\\solo6 entre los imports: el build se niega y lo nombra',
+              mc.rechazado(r) and mc.es(r, 'SR_BUILD_HAZARD_FMT') and 'ProjectName' in r, r[:400])
+        check('A6 ...y la carpeta de solo lectura sale intacta. ROJO contra 1.31.0 sin la regla (RemoveDir)',
+              os.path.isfile(os.path.join(V6, 'dentro.txt')), os.path.isdir(V6))
+        # control: un .dproj renombrado a mano conserva un ProjectName que no es el de su fichero, y es un nombre
+        with open(D6, 'wb') as f:
+            f.write(b'\r\n'.join(lineas).replace(b'..\\..\\solo6', b'Kc Viejo'))
+        r = S6.call('delphi_build', {'project': D6, 'platform': 'Win64'}, 600)
+        check('A6b control: un <ProjectName> que es un nombre (un .dproj renombrado) no se niega',
+              not mc.es(r, 'SR_BUILD_HAZARD_FMT'), r[:300])
+    finally:
+        S6.cierra()
 
 finally:
     S.cierra()

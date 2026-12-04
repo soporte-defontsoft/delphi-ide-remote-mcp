@@ -1181,7 +1181,7 @@ begin
     // los de sus subcarpetas no entran: se dice cuantos y donde (STYLE-070, A13)
     var Debajo := NotaDeEstilosEnSubcarpetas(Dir);
     if Debajo <> '' then
-      Ret.AddPair('subfolderNote', Debajo);
+      Ret.AddPair(CAMPO_NOTA_SUBCARPETAS, Debajo);
     Ret.AddPair('styleNames', TJSONNumber.Create(Names.Count));
     Ret.AddPair('lookupsUsed', TJSONNumber.Create(Used));
     Ret.AddPair('lookupsStandard', TJSONNumber.Create(Standard));
@@ -1505,7 +1505,7 @@ begin
     // los de sus subcarpetas no se convierten: se dice cuantos y donde (STYLE-070, A13)
     var Debajo := NotaDeEstilosEnSubcarpetas(Dir);
     if Debajo <> '' then
-      Ret.AddPair('subfolderNote', Debajo);
+      Ret.AddPair(CAMPO_NOTA_SUBCARPETAS, Debajo);
     Arr := TJSONArray.Create;
     Ret.AddPair('converted', Arr);
     CrearCarpeta(Tmp);
