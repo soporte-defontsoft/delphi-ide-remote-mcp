@@ -513,12 +513,24 @@ const
   fichero sin proyecto (la nota trae LSP-021), la pista LSP-036 - junto a su
   .dproj suele contestar (8-oct-2026). Lo componian a mano RenderResult y
   symbols. }
+{ El error del motor es que revento por DENTRO (-32603, "Internal server error"):
+  no habla de lo que se le pidio. LA pregunta de ErrorDelMotor y de signature,
+  que con el no culpa a la posicion (S6 de la 1.32). }
+function EsFalloInternoDelMotor(AErr: TJSONValue): Boolean;
+begin
+  Result := (AErr is TJSONObject) and (TJSONObject(AErr).GetValue<Integer>('code', 0) = -32603);
+end;
+
 function ErrorDelMotor(AErr: TJSONValue; const ANote: string): string;
 begin
   Result := MsgFmt(SR_LSP_ERROR_FMT, [AErr.ToJSON]);
-  if (AErr is TJSONObject) and (TJSONObject(AErr).GetValue<Integer>('code', 0) = -32603) and
-     HasMsg(ANote, SN_LSP_NO_SETTINGS_WARNING) then
-    Result := Result + MsgText(SN_LSP_HINT_SIN_PROYECTO);
+  // reventado DENTRO (-32603): sin proyecto, LSP-036; con el, LSP-056 - medido con
+  // varias peticiones a la vez sobre un proyecto recien cargado (S6 de la 1.32)
+  if EsFalloInternoDelMotor(AErr) then
+    if HasMsg(ANote, SN_LSP_NO_SETTINGS_WARNING) then
+      Result := Result + MsgText(SN_LSP_HINT_SIN_PROYECTO)
+    else
+      Result := Result + MsgText(SN_LSP_HINT_MOTOR_CARGANDO);
   Result := Result + ANote;
 end;
 
@@ -1605,7 +1617,9 @@ begin
   if (V = nil) or (V is TJSONNull) then
     // sus propias causas: la 1 de LSP-029, "dentro de un identificador", es lo contrario de
     // lo que aqui hace falta (Hermes, V190); si el motor fallo, la nota con su pista
-    Result := RenderResult(Resp, NoSettingsNote(Settings) + MsgText(SN_LSP_HINT_INSIDE_CALL) +
+    // ...y si revento por dentro, sin la pista de LSP-023: no es la posicion (S6)
+    Result := RenderResult(Resp, NoSettingsNote(Settings) +
+      IfThen(not EsFalloInternoDelMotor(Resp.GetValue('error')), MsgText(SN_LSP_HINT_INSIDE_CALL)) +
       DondeCae(Params.Path, Params.Line, Params.Character),
       MsgText(SN_LSP_NULL_SIGNATURE_NOTE) + DondeCae(Params.Path, Params.Line, Params.Character) +
       NoSettingsNote(Settings))

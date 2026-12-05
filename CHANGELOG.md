@@ -40,6 +40,15 @@ the MCP `initialize` response (`serverInfo.version`).
   prefix is empty: the whole scope came back (14,769 candidates) with `LSP-042`, which says to put
   the cursor after the first letters - the opposite of the parameter. It now has its own text: right
   after the letters typed. `test_completion_cursor_132` (red against 1.31.0).
+- **An engine that fails inside is no longer blamed on the position.** In the same test
+  `delphi_signature` answered `LSP-022` (`-32603`, "Internal server error") three times at good
+  positions, with the hint `LSP-023` "the position must be INSIDE the call parentheses". Measured on a
+  new console project: three requests at once on a project the engine had just loaded made one of
+  them fail, three times out of three; the same call alone answered, and three at once with the
+  engine already warm answered too. Now an internal failure with a project carries `LSP-056`, which
+  says that and to try once more, and `delphi_signature` leaves out the `LSP-023` hint for it (the
+  line with the `|` shows where the position fell). No battery provokes it: it depends on the
+  engine's timing.
 - **`delphi_test` always gives `errored` with the counts**, also when it is 0, as the description
   promises; it only came when a test had raised. `test_delphi_test`.
 - **Smaller ones from the same test.** `delphi_designer info` adds `totalProperties` and

@@ -11452,6 +11452,14 @@ const
   SN_LSP_HINT_SIN_PROYECTO =
     ' [LSP-036] [hint: the engine failed on this file OUTSIDE a project; ' +
     'next to its .dproj it usually answers]';
+  { ...y CON proyecto: medido el 5-dic-2026 (S6 de la 1.32, test completo de Hermes
+    con qwen4-35b), tres peticiones a la vez sobre un proyecto que el motor acababa
+    de cargar - una de las tres reventaba, en posiciones buenas; sola, o con el
+    motor ya caliente, contestaban. No es la posicion: la pista de LSP-023 la culpaba }
+  SN_LSP_HINT_MOTOR_CARGANDO =
+    ' [LSP-056] [hint: the engine failed inside, not on your position. Measured: ' +
+    'several requests at once on a project it had just loaded made one fail, and the ' +
+    'same call alone answered - try it once more]';
 
   SN_LSP_NULL_SIGNATURE_NOTE =
     '[LSP-052] null - the engine has no signature there. It is not an error: the ' +
