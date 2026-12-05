@@ -6296,7 +6296,8 @@ const
     'says so (pageNote, truncated, notShown); most give the next page ' +
     '(offset), and the ones that have no page (delphi_symbols of a folder, ' +
     'the info of delphi_designer, the files of delphi_test, ' +
-    'delphi_components) are narrowed with their filter or a smaller path. ' +
+    'delphi_components) are narrowed with their filter or a smaller path; ' +
+    'delphi_completion, by the letters typed before the cursor (LSP-041). ' +
     'A long line quoted in a warning is cut at 120 characters and ends in ' +
     '"...": delphi_read gives it whole.';
 
@@ -11001,7 +11002,8 @@ const
     'longer fragment that is unique in the note.';
 
   SK_VAULT_ANADIDO_COPIA_PREVIA_FMT =
-    '[VAULT-018] ADDED to %s (%s). Backup copy in %s.';
+    '[VAULT-018] ADDED to %s (%s). Backup copy (the note before this ' +
+    'session''s first change to it, not just before this one) in %s.';
 
   SR_VAULT_FALTA_CONTENT_NOTA_NUEVA =
     '[VAULT-019 INVALID_PARAM] Missing "content" (the new note cannot be ' +
@@ -11013,8 +11015,10 @@ const
     'fragment.';
 
   SK_VAULT_CREADA_NOTA_RECUERDA_ENLAZARLA_FMT =
-    '[VAULT-021] CREATED note %s. Remember to link it from the matching ' +
-    'index with [[wikilinks]] (vault_append on that index).';
+    '[VAULT-021] CREATED note %s. Remember to link it with [[wikilinks]] ' +
+    'from a note that leads to it (vault_append on that note). MEMORY.md, the ' +
+    'root index, is governance (VAULT-009): if the link belongs there, say so ' +
+    'in your answer or with delphi_report.';
 
   SR_VAULT_NOTA_EXISTE_FMT =
     '[VAULT-022 NOT_FOUND] The note "%s" does not exist.';
@@ -11029,7 +11033,8 @@ const
     'note; widen the fragment until it is unique.';
 
   SN_VAULT_MODIFICADA_SUSTITUCION_COPIA_PREVIA_FMT =
-    '[VAULT-025] MODIFIED %s (1 replacement). Backup copy in %s.';
+    '[VAULT-025] MODIFIED %s (1 replacement). Backup copy (the note before ' +
+    'this session''s first change to it, not just before this one) in %s.';
 
   // Mensajes que estaban en linea en Mcp.Tools.Workspace.pas (paso 3c, 27-sep-2026)
   // (el pattern de delphi_list y el de delphi_search, UN lector desde el
@@ -11456,6 +11461,12 @@ const
     'here. If the position is right, the file may have no project configuration ' +
     '(the warning next to this says so, if it appears).';
 
+  { ...y que hay en esa posicion, con la "|" donde cae (Lsp.Listas.LineaConCursor):
+    el agente contaba mal las columnas y LSP-052 no se lo ensenaba (menor del test
+    completo de Hermes con qwen4-35b, 1.32). [line, character, la linea marcada] }
+  SF_LSP_DONDE_CAE_FMT =
+    ' Line %d, character %d falls at the "|": %s';
+
   SN_LSP_HINT_INSIDE_CALL =
     ' [LSP-023] [hint: the position must be INSIDE the call parentheses, ' +
     'right after ( or ,]';
@@ -11558,7 +11569,9 @@ const
     'MSBuild and the tools of this server use). ideRegistrySeats = the ' +
     'RemoteProfiles keys in the registry, where the IDE gets ITS list ' +
     'from. If a name is in one and not in the other, that explains what ' +
-    'the IDE shows or fails to show.';
+    'the IDE shows or fails to show. The host of each profile is not ' +
+    'listed here: add-profile shows it when the profile is made, and a ' +
+    'desktop refusal (RUN-020) names it.';
 
   SN_PAS_NO_CONNECTION_PROFILES_SDKS =
     '[PAS-040] No connection profiles or SDKs yet. They are created ' +
@@ -12749,6 +12762,12 @@ const
     'Zero-based character right after the call''s "(" or a ",": that index + 1 ' +
     '(none on the "(" itself or the routine''s name)';
 
+  // el de delphi_completion: la columna del CURSOR tecleando, detras de las
+  // letras ya escritas; con el generico ("a hit's character0") el prefijo
+  // quedaba vacio y salia el ambito entero (S3 de la 1.32: 14.769 candidatos)
+  SP_LSP_COMPLETION_CHARACTER =
+    'Zero-based column right AFTER the letters typed (at their first one: all in scope)';
+
   SP_LSP_TRIGGER =
     'Optional trigger character, e.g. "." (empty = manual invocation). ' +
     'Only the ones the engine completes on do anything; another is said ' +
@@ -13877,6 +13896,10 @@ const
 
   SF_EDIT_EN_OBJETO_FMT =
     '  (in %s)';
+  { El eco de una entrada de una tanda que escribio VARIAS lineas: hasta cual
+    (Lsp.Patch.EcoDeEntrada; S4 de la 1.32: solo ensenaba la primera) }
+  SF_EDIT_ECO_HASTA_FMT =
+    '  (through line %d)';
 
   SF_EDIT_OK_BLOQUE_LINEAS_FMT =
     '  %d OK (block of %d lines)';
@@ -13890,6 +13913,12 @@ const
   SR_EDIT_DESDE_MAS_ALLA_FINAL_FMT =
     '[READ-010 INVALID_PARAM] %s  encoding=%s  eol=%s  %s'#10 +
     'The file has %s; fromline=%d is past the end.';
+
+  { El eol de READ-005/010 de un fichero sin NINGUN salto: decia CRLF, el que
+    pondria quien escriba (Lsp.Patch.ReadNumbered; menor del test completo de
+    Hermes con qwen4-35b, 1.32) }
+  SF_READ_SIN_SALTOS =
+    'none (CRLF when one is written)';
 
   SK_EDIT_LECTURA_NUMERADA_FMT =
     '[READ-005] %s  encoding=%s  eol=%s  %s'#10 +

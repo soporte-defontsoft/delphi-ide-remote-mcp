@@ -113,7 +113,7 @@ Code completion candidates at a 0-based line:character position (official Delphi
 |---|---|---|---|
 | `trigger` | string | optional | Optional trigger character, e.g. "." (empty = manual invocation). Only the ones the engine completes on do anything; another is said in "triggerNote" (LSP-047). |
 | `line` | integer | **yes** | Zero-based line of the identifier (a hit's "line0") |
-| `character` | integer | **yes** | Zero-based column inside the identifier (a hit's "character0") |
+| `character` | integer | **yes** | Zero-based column right AFTER the letters typed (at their first one: all in scope) |
 | `path` | string | **yes** | ONE Delphi source (.pas/.dpr/.dpk/.inc), not a folder (its units: delphi_symbols). |
 <!-- /contract -->
 
@@ -581,7 +581,7 @@ The bridge for building on OTHER platforms (Linux, macOS) through PAServer: its 
 | `out` | string | optional | remote-run, output: a .txt/.log FILE for ALL the program wrote, instead of its last lines. A file already there is replaced. |
 <!-- /contract -->
 
-`profiles` lists the profiles by NAME, with the SDKs; it does not show the host of each one - a run or a deploy that uses a profile names the host it reaches (`RUN-020`).
+`profiles` lists the profiles by NAME, with the SDKs; it does not show the host of each one - `add-profile` shows it when the profile is made, and a desktop refusal (`RUN-020`) names it (`PAS-039` says so).
 
 **Why `reseat` exists (hand-written).** `add-profile` writes the `.profile` file AND the twin seat the IDE keeps in the registry (`RemoteProfiles\<name>`); the IDE builds its Connection Profile Manager list from that key and reads it at startup, so a profile created while the IDE runs appears at its next start. A profile on disk that the IDE does not list is repaired by `command=reseat`: it walks the `.profile` files and writes the missing seats, reading each encrypted password from its own file (no PAServer, no password needed; measured 2026-09-20: two invisible profiles, one `reseat`, both listed). `paclient`, MSBuild and every tool here read the `.profile` FILES, with or without a seat. `get-sdk` registers the SDK for `delphi_build` and in the IDE's SDK Manager (path table from that install's own `Linux64.defaultsdkpaths`).
 

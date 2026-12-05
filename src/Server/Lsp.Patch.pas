@@ -1363,6 +1363,68 @@ begin
     IfThen(Hechas = '', '', MsgFmt(SF_PATCH_FROM_SUSTITUCIONES_FMT, [Hechas]))]);
 end;
 
+{ El eco de UNA entrada de una tanda, citado de ALineas (el fichero, con
+  AReales lineas de verdad): su primera linea escrita y, si escribio varias,
+  hasta cual; la que quito lineas al final, donde; '' sin eco (AIni < 0, o
+  fuera del fichero). En un form, en que objeto cayo (V148). Lo componen la
+  fila de cada momento y la del fichero final (S4 de la 1.32). }
+function EcoDeEntrada(const APath: string; const ALineas: TArray<string>;
+  AReales, AIni, AFin: Integer; AQuitada: Boolean): string;
+begin
+  Result := '';
+  if AQuitada then
+    Exit(MsgFmt(SF_EDIT_LINEA_QUITADA_FMT, [AIni + 1]));
+  if (AIni < 0) or (AIni >= AReales) then
+    Exit;
+  Result := EcoDeLinea(AIni + 1, ALineas[AIni]);
+  if Min(AFin, AReales - 1) > AIni then
+    Result := Result + MsgFmt(SF_EDIT_ECO_HASTA_FMT, [Min(AFin, AReales - 1) + 1]);
+  if EsRutaDeDesigner(APath) then
+  begin
+    var Objeto := ObjetoDeLinea(ALineas, AIni);
+    if Objeto <> '' then
+      Result := Result + MsgFmt(SF_EDIT_EN_OBJETO_FMT, [Objeto]);
+  end;
+end;
+
+{ Las filas de una tanda APLICADA con el eco de cada entrada citado del
+  fichero FINAL, leido una vez (S4 de la 1.32): las lineas que dice son las
+  que delphi_read da despues. Si no se relee, AEntonces: las filas con el eco
+  de cada momento. }
+function FilasConEcoFinal(const APath: string; const AFilas: TArray<string>;
+  const AIni, AFin: TArray<Integer>; const AQuitada: TArray<Boolean>;
+  const AEntonces: string): string;
+var
+  Enc: string;
+  Fin: TArray<string>;
+  Reales: Integer;
+  Sb: TStringBuilder;
+begin
+  try
+    Fin := SplitToLines(PatchLoadText(APath, Enc));
+  except
+    Exit(AEntonces);
+  end;
+  // la ultima de SplitToLines, vacia, va detras del ultimo salto: no es una linea
+  Reales := Length(Fin);
+  if (Reales > 0) and (Fin[Reales - 1] = '') then
+    Dec(Reales);
+  Sb := TStringBuilder.Create;
+  try
+    for var K := 0 to High(AFilas) do
+    begin
+      var Eco := EcoDeEntrada(APath, Fin, Reales, AIni[K], AFin[K], AQuitada[K]);
+      Sb.Append(AFilas[K]);
+      if Eco <> '' then
+        Sb.Append('  ->'#10 + SANGRIA_FILA + Eco);
+      Sb.Append(#10);
+    end;
+    Result := Sb.ToString.TrimRight;
+  finally
+    Sb.Free;
+  end;
+end;
+
 function AplicaTanda(const APath, AEditsJson: string;
   const AAplicaUna: TAplicaUnaEdicion): string;
 var
@@ -1573,6 +1635,27 @@ begin
       // (AvisoDeEstructura). Si al final no se puede releer, valen las de
       // las entradas, como antes.
       var DeEstructura: TArray<string> := [];
+      // EL ECO de cada entrada se cita del fichero FINAL (S4 de la 1.32): la fila
+      // de cada entrada sin su eco y donde escribio - su primera y su ultima
+      // linea, 0-based en el fichero tras ESA entrada; -1 sin eco -, arrastradas
+      // por las de despues como Ocurr y Hasta. Citado entrada a entrada, el eco
+      // de una decia la linea de entonces aunque otra de despues anadiese lineas
+      // por encima (EDIT-028 "17|" donde delphi_read daba la 16, test completo de
+      // Hermes con qwen4-35b), y una de varias lineas solo ensenaba la primera. Sb
+      // sigue con el eco de cada momento: es lo que dice un ROLLBACK, cuyo
+      // fichero ya no es el escrito
+      var Filas: TArray<string> := [];
+      var EcoIni, EcoFin: TArray<Integer>;
+      var EcoQuitada: TArray<Boolean>;
+      SetLength(EcoIni, Arr.Count);
+      SetLength(EcoFin, Arr.Count);
+      SetLength(EcoQuitada, Arr.Count);
+      for var K := 0 to Arr.Count - 1 do
+      begin
+        EcoIni[K] := -1;
+        EcoFin[K] := -1;
+        EcoQuitada[K] := False;
+      end;
       var TextoAntes := '';
       try
         var EncAntes: string;
@@ -1737,6 +1820,13 @@ begin
               Ocurr[K] := LineaTrasCambio(Ocurr[K], Desde, DeltaZ);
               Hasta[K] := LineaTrasCambio(Hasta[K], Desde, DeltaZ);
             end;
+            // ...y los ecos de las de ANTES, que se citan al final (S4)
+            for var K := 0 to N - 2 do
+              if EcoIni[K] >= 0 then
+              begin
+                EcoIni[K] := LineaTrasCambio(EcoIni[K] + 1, Desde, DeltaZ) - 1;
+                EcoFin[K] := LineaTrasCambio(EcoFin[K] + 1, Desde, DeltaZ) - 1;
+              end;
           end;
           // EL ECO DE VERIFICACION, releido del disco. Una edicion suelta lo
           // devuelve desde siempre; una TANDA solo decia "OK: <ancla>", que
@@ -1753,19 +1843,24 @@ begin
           var Reales := Length(DespuesL);
           if (Reales > 0) and (DespuesL[Reales - 1] = '') then
             Dec(Reales);
+          // donde escribio esta entrada: su primera linea distinta y la ultima
+          // (lo de debajo es el sufijo comun); o, si quito lineas al final, donde.
+          // El eco, por EL compositor del de cada entrada (EcoDeEntrada), el
+          // mismo que lo cita del fichero final (S4)
           if Cambio < Reales then
           begin
-            Eco := EcoDeLinea(Cambio + 1, DespuesL[Cambio]);
-            // en un form, en que objeto cayo: un bloque repetido puede caer en otro (V148)
-            if EsRutaDeDesigner(APath) then
-            begin
-              var Objeto := ObjetoDeLinea(DespuesL, Cambio);
-              if Objeto <> '' then
-                Eco := Eco + MsgFmt(SF_EDIT_EN_OBJETO_FMT, [Objeto]);
-            end;
+            var DesdeE, DeltaE: Integer;
+            ZonaDelCambio(AntesL, DespuesL, DesdeE, DeltaE);
+            EcoIni[N - 1] := Cambio;
+            EcoFin[N - 1] := Max(Cambio, Length(DespuesL) - (Length(AntesL) - DesdeE + 1) - 1);
           end
           else if Delta < 0 then
-            Eco := MsgFmt(SF_EDIT_LINEA_QUITADA_FMT, [Cambio + 1]);
+          begin
+            EcoIni[N - 1] := Cambio;
+            EcoFin[N - 1] := Cambio;
+            EcoQuitada[N - 1] := True;
+          end;
+          Eco := EcoDeEntrada(APath, DespuesL, Reales, EcoIni[N - 1], EcoFin[N - 1], EcoQuitada[N - 1]);
         except
           // si no se puede releer, mejor no tocar lo pendiente
         end;
@@ -1819,6 +1914,9 @@ begin
         // '[^\srv0:]' (4-oct-2026); partir la fila en el lector abria la
         // excepcion a cualquier texto del agente (revision). Es verificacion,
         // recortada: no es un ancla para copiar, eso es delphi_read.
+        // la fila sin su eco, para citarlo al final del fichero final (S4); Sb,
+        // con el de este momento (lo que dice un ROLLBACK)
+        Filas := Filas + [Una];
         if Eco <> '' then
           Una := Una + '  ->'#10 + SANGRIA_FILA + Eco;
         Sb.Append(Una).Append(#10);
@@ -1898,7 +1996,8 @@ begin
           [MsgCuenta(SF_CUENTA_EDICIONES, Arr.Count), TPath.GetFileName(APath)])
       else
         Result := MsgFmt(SN_PATCH_EDITS_OK_FMT,
-          [MsgCuenta(SF_CUENTA_EDICIONES, Arr.Count), TPath.GetFileName(APath), Sb.ToString.TrimRight]);
+          [MsgCuenta(SF_CUENTA_EDICIONES, Arr.Count), TPath.GetFileName(APath),
+           FilasConEcoFinal(APath, Filas, EcoIni, EcoFin, EcoQuitada, Sb.ToString.TrimRight)]);
       if Length(NotasFrom) > 0 then
         Result := Result + #10 + string.Join(#10, NotasFrom);
       if Length(Avisos) > 0 then
@@ -2049,7 +2148,12 @@ begin
   M := Measure(B);
   // el salto por la regla de todos (SaltoDominante): esta decia LF de un
   // fichero de solo CR, y en empate LF donde la otra decia CRLF (octava)
-  Eol := NombreDelSalto(SaltoDominante(Text));
+  // ...y uno sin NINGUN salto no tiene eol: decia CRLF, el que pondria quien
+  // escriba (menor del test completo de Hermes con qwen4-35b, 1.32)
+  if TieneSalto(Text) then
+    Eol := NombreDelSalto(SaltoDominante(Text))
+  else
+    Eol := MsgText(SF_READ_SIN_SALTOS);
   // El salto final CIERRA la ultima linea, no abre otra: "a\nb\n" son 2
   // lineas, y se ensenaba una tercera vacia que no existe (quinta revision)
   Lines := LineasDelTexto(Text);

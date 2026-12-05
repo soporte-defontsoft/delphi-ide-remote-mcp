@@ -27,6 +27,34 @@ the MCP `initialize` response (`serverInfo.version`).
   client should reconnect. In the same test the model blamed its own schema cache. Now that case is
   `SYS-046`, which names the parameter with its other names (`Missing "root" (or "path", "dir")`) and
   says the tool list is not out of date. `SYS-019` stays for the parameters without an alias.
+- **The echo of an `edits` batch quotes the final file.** `EDIT-028` quoted each entry as it was
+  applied: when a later entry added lines above an earlier one, the earlier echo kept its old line
+  number (`17|` where `delphi_read` then gave line 16), and an entry that wrote several lines showed
+  only the first. The description promises "the REAL lines read back from disk". Now each echo is
+  quoted from the file as the batch left it, read once, and an entry that wrote several lines says
+  where it ends (`3|nueva a  (through line 4)`). A `ROLLBACK` keeps the echo of each moment: its
+  file is no longer the one written. One batch for `delphi_edit` and `delphi_textedit`.
+  `test_eco_tanda_132` (red against 1.31.0).
+- **`character` of `delphi_completion` says where the cursor goes.** It shared the text of the other
+  position tools, "inside the identifier (a hit's character0)", and at a hit's `character0` the
+  prefix is empty: the whole scope came back (14,769 candidates) with `LSP-042`, which says to put
+  the cursor after the first letters - the opposite of the parameter. It now has its own text: right
+  after the letters typed. `test_completion_cursor_132` (red against 1.31.0).
+- **`delphi_test` always gives `errored` with the counts**, also when it is 0, as the description
+  promises; it only came when a test had raised. `test_delphi_test`.
+- **Smaller ones from the same test.** `delphi_designer info` adds `totalProperties` and
+  `totalEvents` next to `total`, which counts both and was read as properties (83 for 63 + 20).
+  `delphi_read` of a file with no line break says `eol=none (CRLF when one is written)` instead of
+  `CRLF`. When `delphi_signature` answers null (`LSP-052`) or the engine fails (`LSP-023`), the
+  answer shows where the position falls, with a `|` in the line: the model miscounted the column
+  three times and the hint did not show it. `PAS-039` says that `profiles` does not list the hosts
+  and where they show: `add-profile` and the desktop refusal `RUN-020` (`TOOLS.md` said that a run
+  or a deploy names them, and neither does).
+  `VAULT-021` no longer sends to link a new note from an index that may be `MEMORY.md`, which
+  `VAULT-009` refuses; `VAULT-018` and `VAULT-025` say that the backup is the note before this
+  session's first change, not just before this one. Rule 15 of the house rules names
+  `delphi_completion` among the lists without pages, and `HELP-007` lists the tools in
+  alphabetical order.
 
 ## [1.31.0] - 2026-12-04
 

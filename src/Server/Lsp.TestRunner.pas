@@ -422,7 +422,10 @@ begin
     ARet.AddPair('passed', TJSONNumber.Create(Passed));
   if Failed >= 0 then
     ARet.AddPair('failed', TJSONNumber.Create(Failed));
-  if Errored > 0 then
+  // errored va con failed: con cuentas, siempre (0 tambien). Solo salia con algo
+  // dentro, y el contrato lo promete como parte del resultado (S5 de la 1.32: el
+  // modelo del test completo de Hermes lo busco en una suite verde y no estaba)
+  if Failed >= 0 then
     ARet.AddPair('errored', TJSONNumber.Create(Errored));
   // The verdict never guesses: with numbers, they decide; without them, the
   // exit code does (0 = green), and we say which one spoke.

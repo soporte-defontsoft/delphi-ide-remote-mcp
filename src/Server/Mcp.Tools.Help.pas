@@ -51,6 +51,7 @@ implementation
 uses
   System.StrUtils,
   System.Math,
+  System.Generics.Collections, // TArray.Sort: los nombres de las tools, en orden
   System.JSON,
   MCPServer.Registration,
   Lsp.Guard, // ParametroQueNoVa: lo que no es del comando
@@ -80,6 +81,9 @@ begin
   for var T in TMCPRegistry.GetToolNames do
     if not ToolHiddenFromList(T) then
       Result := Result + [T];
+  // en orden alfabetico: salian en el del registro y en HELP-007 no se
+  // encontraba una (menor del test completo de Hermes con qwen4-35b, 1.32)
+  TArray.Sort<string>(Result);
 end;
 
 { Por que no se anuncia una tool sin nada declarado a donde ir (moSinDestino):

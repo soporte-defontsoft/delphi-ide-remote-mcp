@@ -204,6 +204,8 @@ check('sin AllowTests: discover SI funciona', not mc.fallo(r) and r.startswith('
 j = J(B.call('delphi_test', {'command': 'run', 'project': VERDE}, t=900))
 check('suite verde: result=pass', j.get('result') == 'pass', str(j)[:400])
 check('suite verde: 3 de 3', j.get('total') == 3 and j.get('passed') == 3 and j.get('failed') == 0, str(j)[:300])
+# errored va con failed, tambien con 0: el contrato lo promete (S5 de la 1.32; ROJO contra la 1.31.0, que lo callaba)
+check('suite verde: errored=0 presente, como failed', j.get('errored') == 0, str(j)[:300])
 check('suite verde: veredicto por numeros', j.get('verdictFrom') == 'counts', str(j)[:200])
 check('suite verde: dice el binario y la duracion', bool(j.get('binary')) and j.get('durationMs') is not None, str(j)[:250])
 # el campo del contrato, que desde la 1.11.0 es siempre true (sin contenedor no

@@ -210,6 +210,8 @@ function LineaCitada(const ALinea: string; AMax: Integer = 120): string;
   es otra cosa: Lsp.Mascara.CitaDeLinea. }
 function ExtractoDeLinea(const ALineas: TArray<string>; ALinea: Integer): string;
 
+function LineaConCursor(const ALinea: string; AColumna0: Integer): string;
+
 implementation
 
 uses
@@ -621,6 +623,37 @@ begin
   finally
     Dicen.Free;
   end;
+end;
+
+{ ALinea con una "|" en la columna 0-based AColumna0 (en unidades UTF-16, las
+  del LSP): DONDE cae una posicion, con hasta 30 caracteres a cada lado y
+  "..." donde se corta, sin partir un par UTF-16. La de LSP-052: el agente
+  contaba mal las columnas y la respuesta no le ensenaba que habia en la suya
+  (menor del test completo de Hermes con qwen4-35b, 1.32). }
+function LineaConCursor(const ALinea: string; AColumna0: Integer): string;
+const
+  LADO = 30;
+var
+  Col, Ini, Fin: Integer;
+begin
+  Col := AColumna0;
+  if Col < 0 then
+    Col := 0;
+  if Col > Length(ALinea) then
+    Col := Length(ALinea);
+  Ini := Col - LADO;
+  if Ini < 0 then
+    Ini := 0;
+  Fin := Col + LADO;
+  if Fin > Length(ALinea) then
+    Fin := Length(ALinea);
+  // un par UTF-16 no se parte: entra entero por cada lado
+  if (Ini > 0) and ALinea[Ini + 1].IsLowSurrogate then
+    Dec(Ini);
+  if (Fin < Length(ALinea)) and (Fin > 0) and ALinea[Fin].IsHighSurrogate then
+    Inc(Fin);
+  Result := IfThen(Ini > 0, '...') + Copy(ALinea, Ini + 1, Col - Ini) + '|' +
+    Copy(ALinea, Col + 1, Fin - Col) + IfThen(Fin < Length(ALinea), '...');
 end;
 
 end.

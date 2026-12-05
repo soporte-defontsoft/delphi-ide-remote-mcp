@@ -291,12 +291,16 @@ var
   Falta: TFaltaTabla;
   R: TPropRec;
   Names: TStringList;
-  N, Shown: Integer;
+  N, Shown, NProps, NEventos: Integer;
 
   // una en la lista, con su tipo: las de la clase y las de por dentro
   procedure Pon(const ANombre: string; const AR: TPropRec);
   begin
     Inc(N);
+    if AR.Kind = 'm' then
+      Inc(NEventos)
+    else
+      Inc(NProps);
     if Shown >= MAX_PROPS then
       Exit;
     Inc(Shown);
@@ -338,6 +342,8 @@ begin
     Names.Sort;
     N := 0;
     Shown := 0;
+    NProps := 0;
+    NEventos := 0;
     for Key in Names do
     begin
       R := M.Props[Key];
@@ -362,6 +368,10 @@ begin
       end;
     end;
     Ret.AddPair('total', TJSONNumber.Create(N));
+    // total son propiedades Y eventos, y se leia como propiedades ("83" de 63 + 20,
+    // menor del test completo de Hermes con qwen4-35b, 1.32): cada cuenta con su nombre
+    Ret.AddPair('totalProperties', TJSONNumber.Create(NProps));
+    Ret.AddPair('totalEvents', TJSONNumber.Create(NEventos));
     // lo que guarda por codigo (DefineProperties) tambien va al form, sin
     // publicarse: Left/Top de un no visual, los Explicit*, TextHeight...
     var Def := M.DefinidasDeLaCadena(ClsId);

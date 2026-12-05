@@ -83,12 +83,27 @@ type
     property Character: Integer read FCharacter write FCharacter;
   end;
 
-  TDelphiCompletionParams = class(TDelphiPositionParams)
+  { Los de delphi_completion: su columna es la del CURSOR tecleando, detras de
+    las letras ya escritas; con la generica ("inside the identifier, a hit's
+    character0") el prefijo quedaba vacio y salia el ambito entero (14.769
+    candidatos y LSP-042, que decia lo contrario que el parametro: S3 de la
+    1.32, test completo de Hermes con qwen4-35b). Como V182 de signature:
+    clase y texto propios. Trigger primero, Line y Character despues: el orden
+    publicado se queda en trigger, line, character, path. }
+  TDelphiCompletionParams = class(TDelphiFileParams)
   private
     FTrigger: string;
+    FLine: Integer;
+    FCharacter: Integer;
   public
     [SchemaDescription(SP_LSP_TRIGGER)]
     property Trigger: string read FTrigger write FTrigger;
+    [SchemaDescription(SP_LSP_LINE)]
+    [Required]
+    property Line: Integer read FLine write FLine;
+    [SchemaDescription(SP_LSP_COMPLETION_CHARACTER)]
+    [Required]
+    property Character: Integer read FCharacter write FCharacter;
   end;
 
   TDelphiDefinitionParams = class(TDelphiPositionParams)
@@ -1545,6 +1560,26 @@ begin
   FDescription := SD_LSP_SIGNATURE;
 end;
 
+{ Que hay en la posicion de una llamada que el motor no contesta: la linea con la
+  "|" donde cae (SF_LSP_DONDE_CAE_FMT; '' si no se lee). Con la pista de LSP-052
+  y la de LSP-023 el agente veia "pon la posicion dentro de los parentesis" y no
+  donde habia caido la suya: conto mal las columnas tres veces, y con una buena
+  la pista le culpaba igual (menores y S6 del test completo de Hermes con
+  qwen4-35b, 1.32). Lo de la linea es CONTENIDO del fichero: ContenidoTalCual. }
+function DondeCae(const APath: string; ALinea, ACaracter: Integer): string;
+begin
+  Result := '';
+  try
+    var Enc: string;
+    var Lineas := LineasDelTexto(PatchLoadText(APath, Enc));
+    if (ALinea >= 0) and (ALinea <= High(Lineas)) then
+      Result := MsgFmt(SF_LSP_DONDE_CAE_FMT, [ALinea, ACaracter,
+        ContenidoTalCual(LineaConCursor(Lineas[ALinea], ACaracter))]);
+  except
+    Result := ''; // sin la linea, la nota de siempre
+  end;
+end;
+
 function TDelphiSignatureTool.ExecuteWithParams(const Params: TDelphiSignatureParams): string;
 var
   Client: TLspClient;
@@ -1570,8 +1605,10 @@ begin
   if (V = nil) or (V is TJSONNull) then
     // sus propias causas: la 1 de LSP-029, "dentro de un identificador", es lo contrario de
     // lo que aqui hace falta (Hermes, V190); si el motor fallo, la nota con su pista
-    Result := RenderResult(Resp, NoSettingsNote(Settings) + MsgText(SN_LSP_HINT_INSIDE_CALL),
-      MsgText(SN_LSP_NULL_SIGNATURE_NOTE) + NoSettingsNote(Settings))
+    Result := RenderResult(Resp, NoSettingsNote(Settings) + MsgText(SN_LSP_HINT_INSIDE_CALL) +
+      DondeCae(Params.Path, Params.Line, Params.Character),
+      MsgText(SN_LSP_NULL_SIGNATURE_NOTE) + DondeCae(Params.Path, Params.Line, Params.Character) +
+      NoSettingsNote(Settings))
   else
     Result := RenderResult(Resp, NoSettingsNote(Settings));
 end;
