@@ -109,6 +109,7 @@ uses
   Lsp.Mascara,
   Lsp.PuertaDeLaLlamada,
   Lsp.EnCurso, // R3 de A22 (1.29.1): las operaciones largas en curso
+  Lsp.AliasDeLaLlamada, // OlvidaAlias: al acabar cada llamada
   Lsp.PurgaDelArranque,
   Lsp.NetDrives;
 
@@ -291,7 +292,13 @@ begin
     end;
   // ...y al acabar CADA llamada, pase lo que pase: lo que apunto la puerta
   // en el registro de las operaciones en curso se borra (Lsp.EnCurso)
-  TMCPToolsManager.CallEnded := TerminaLlamada;
+  // ...y lo que la tabla de alias apunto para ella (Lsp.AliasDeLaLlamada)
+  TMCPToolsManager.CallEnded :=
+    procedure
+    begin
+      TerminaLlamada;
+      OlvidaAlias;
+    end;
 end;
 
 function TMcpHost.StartupNotes: TArray<string>;

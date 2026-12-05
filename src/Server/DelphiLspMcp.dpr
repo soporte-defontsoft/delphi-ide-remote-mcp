@@ -172,7 +172,8 @@ uses
   Mcp.Tools.Api in 'Mcp.Tools.Api.pas',
   Lsp.ConPlazo in 'Lsp.ConPlazo.pas',
   Lsp.Progreso in 'Lsp.Progreso.pas',
-  Lsp.EnCurso in 'Lsp.EnCurso.pas';
+  Lsp.EnCurso in 'Lsp.EnCurso.pas',
+  Lsp.AliasDeLaLlamada in 'Lsp.AliasDeLaLlamada.pas';
 
 {$R *.res}
 

@@ -1653,6 +1653,13 @@ const
     'does besides: target=Deploy builds and deploys. Send target alone; the ' +
     'PAServer profile goes in profile.';
 
+  { El parametro de una negativa que llego por un alias, nombrado como lo
+    tecleo el agente: la nota dice como se leyo (Lsp.AliasDeLaLlamada.NotaDeAlias;
+    S2 de la 1.32: PAS-051 nombraba "profile" a quien habia mandado "name").
+    %s = lo tecleado, %s = el nombre declarado }
+  SF_ALIAS_LEIDO_COMO_FMT =
+    ' ("%s" is read as "%s" here.)';
+
   // delphi_build composed a cmd.exe line (rsvars.bat && msbuild ...) until
   // 2an of 1.18.2 and platform/config/target travelled through it UNQUOTED:
   // a metacharacter there WAS a shell. msbuild runs with no shell now; this
@@ -2273,7 +2280,7 @@ const
     Solo se nombra el parametro, nunca su valor (password). }
   SR_PASERVER_NO_VA_CON_COMANDO_FMT =
     '[PAS-051 INVALID_PARAM] "%s" does not go with command=%s (it would ' +
-    'be ignored). Nothing was done: %s takes %s.%s';
+    'be ignored). Nothing was done: %s takes %s.';
   // lo que toma un modo sin parametros propios (Lsp.Guard.ParametroQueNoVa)
   SF_MODO_SIN_PARAMETROS =
     'no parameters';
@@ -2288,9 +2295,6 @@ const
     como SYS-015). %s = Citados }
   SF_TAMBIEN_SOBRAN_FMT =
     ' Nor does it take %s.';
-  SF_PASERVER_NAME_ES_PROFILE =
-    ' ("name" is the old spelling of "profile" here and is read as it; ' +
-    'an SDK goes in "sdk".)';
 
   SR_PASERVER_CMD =
     '[PAS-001 INVALID_PARAM] Command must be platforms | packages | ' +
@@ -15033,7 +15037,21 @@ const
     '(tools/list names it in "required"). Nothing was done. If your ' +
     'client''s tool list does not show it, the server was updated after ' +
     'you connected: reconnect the MCP session, or read the current ' +
-    'contract with delphi_help command=tool.';
+      'contract with delphi_help command=tool.';
+
+  { ...y el que puede llegar por un ALIAS ([ConAlias]): tools/list no lo pone
+    en "required" (C2 de la 1.29.4) y SYS-019 decia que si y mandaba a
+    reconectar; el agente culpo a su cache (S1 de la 1.32, test completo de
+    Hermes con qwen4-35b). [el nombre declarado, SF_SYS_MISSING_ALIAS_TAMBIEN_FMT
+    con sus alias o ''] }
+  SR_SYS_MISSING_ALIAS_PARAM_FMT =
+    '[SYS-046 INVALID_PARAM] Missing "%s"%s: this tool requires it. tools/list ' +
+    'does not put it in "required" because it may come under another name, and a ' +
+    'schema cannot say "this one or that one": your tool list is not out of ' +
+    'date. Nothing was done.';
+  { %s = sus alias (Citados), de LA tabla (Lsp.AliasDeLaLlamada.AliasesDe) }
+  SF_SYS_MISSING_ALIAS_TAMBIEN_FMT =
+    ' (or %s)';
 
   SR_SYS_MISSING_METHOD_PARAM_FMT =
     '[SYS-026 INVALID_PARAM] Missing "%s": this method requires it. ' +

@@ -69,6 +69,7 @@ implementation
 uses
   MCPServer.Schema.Generator, // los lectores de [Required] y de [JsonComoTexto]
   Lsp.Texts, // [local change 2026-09-27] los textos, del catalogo
+  Lsp.AliasDeLaLlamada, // [local change 2026-12-05] como llego un parametro con alias (S1/S2 de la 1.32)
   System.StrUtils;
 
 { TMCPSerializer }
@@ -182,7 +183,24 @@ begin
     var NombreJson := TMCPSchemaGenerator.GetPropertyJsonName(RttiProp, RttiType);
     if ((not Assigned(JsonValue)) or (JsonValue is TJSONNull)) and
        TMCPSchemaGenerator.IsRequiredProperty(RttiProp) then
+    begin
+      // [local change 2026-12-05] uno que puede llegar por un ALIAS no esta en
+      // "required" (C2 de la 1.29.4), y SYS-019 decia que si y mandaba a
+      // reconectar: el agente culpo a su cache (S1 de la 1.32). Se dice con
+      // sus otros nombres, de LA tabla de la puerta
+      if TMCPSchemaGenerator.LlegaPorAlias(RttiProp) then
+      begin
+        var Otros := AliasesDe(NombreJson);
+        raise EArgumentException.Create(MsgFmt(SR_SYS_MISSING_ALIAS_PARAM_FMT, [NombreJson,
+          IfThen(Length(Otros) > 0, MsgFmt(SF_SYS_MISSING_ALIAS_TAMBIEN_FMT, [Citados(Otros)]))]));
+      end;
       raise EArgumentException.Create(MsgFmt(SR_SYS_MISSING_PARAM_FMT, [NombreJson]));
+    end;
+    // [local change 2026-12-05] un valor que no vale se dice con el nombre que
+    // TECLEO el agente: con un alias (from por fromline) SYS-016 nombraba uno
+    // que no habia mandado (gemelo de S2 de la 1.32)
+    var NombreDicho := NombreComoLlego(NombreJson);
+    var NotaAlias := NotaDeAlias([NombreJson]);
 
     if not Assigned(JsonValue) then
       Continue;
@@ -197,7 +215,7 @@ begin
     begin
       if not TMCPSchemaGenerator.AceptaJsonComoTexto(RttiProp) then
         raise EArgumentException.Create(MsgFmt(SR_SYS_PARAM_VALUE_FMT,
-          [NombreJson, MsgText(SF_SYS_EXPECTED_TEXT)]));
+          [NombreDicho, MsgText(SF_SYS_EXPECTED_TEXT)]) + NotaAlias);
     end;
 
     // [local change 2026-11-21] Un TEXTO que es un numero por contrato
@@ -214,7 +232,7 @@ begin
       var Entero: Int64;
       var MotivoNum := MotivoEntero(JsonValue, High(Integer), Entero, ConSigno);
       if MotivoNum <> '' then
-        raise EArgumentException.Create(MsgFmt(SR_SYS_PARAM_VALUE_FMT, [NombreJson, MotivoNum]));
+        raise EArgumentException.Create(MsgFmt(SR_SYS_PARAM_VALUE_FMT, [NombreDicho, MotivoNum]) + NotaAlias);
       {$WARN UNSAFE_CAST OFF}
       RttiProp.SetValue(Instance, TValue.From<string>(IntToStr(Entero)));
       {$WARN UNSAFE_CAST ON}
@@ -225,7 +243,7 @@ begin
       PropValue := ConvertJsonToValue(JsonValue, RttiProp.PropertyType);
     except
       on E: EArgumentException do
-        raise EArgumentException.Create(MsgFmt(SR_SYS_PARAM_VALUE_FMT, [NombreJson, E.Message]));
+        raise EArgumentException.Create(MsgFmt(SR_SYS_PARAM_VALUE_FMT, [NombreDicho, E.Message]) + NotaAlias);
     end;
 
     if not PropValue.IsEmpty then

@@ -10,7 +10,8 @@ el puente de Hermes, que valida las llamadas contra el esquema, rechazo 101, 42 
      delphi_list)
   A2 delphi_search con path y sin root: busca
   A3 delphi_list con path y sin root: lista
-  A4 delphi_search sin root ni path: SYS-014 nombrando root (el servidor lo sigue exigiendo)
+  A4 delphi_search sin root ni path: el servidor lo sigue exigiendo y nombra root (desde la 1.32 con SYS-046, que
+     dice sus alias y por que no esta en "required": SYS-019 mandaba a reconectar; test_alias_tecleado_132)
   A5 control: los obligatorios sin alias siguen publicados (path de delphi_read y de delphi_edit)
 
 Uso:  python tests/test_alias_1294.py [ruta-a-DelphiLspMcp.exe]
@@ -58,7 +59,7 @@ try:
 
     r = srv.call('delphi_search', {'query': 'MARCA_ALIAS'})
     check('A4 delphi_search sin root ni path: el servidor lo sigue exigiendo y nombra root',
-          mc.es(r, 'SR_SYS_MISSING_PARAM_FMT') and 'root' in r, r[:300])
+          mc.es(r, 'SR_SYS_MISSING_ALIAS_PARAM_FMT') and 'root' in r, r[:300])
 
     check('A5 control: los obligatorios sin alias siguen publicados (path de delphi_read y delphi_edit)',
           'path' in (esquemas.get('delphi_read', {}).get('required') or []) and

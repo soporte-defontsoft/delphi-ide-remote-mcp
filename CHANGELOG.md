@@ -8,6 +8,26 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A refusal names a parameter as the agent typed it.** After the entry gate an alias is already the
+  declared name (`name` of `delphi_paserver` is read as `profile`, `from` of `delphi_read` as `fromline`,
+  `filter` of `delphi_list` as `pattern`: 30 aliases), and every refusal that named the parameter used
+  the declared one. In the full test of 1.31.0 through Hermes with Qwen4 35B-A3B UD-Q4_K_XL,
+  `delphi_paserver command=profiles name=x` answered `"profile" does not go with command=profiles`
+  about a parameter the agent had not sent. Now the refusals of a parameter that does not go with a
+  command (`PAS-051`, `LIST-015`, `DSGN-047` and the rest of that family) and the value refusal
+  `SYS-016` name what the agent typed and add how it was read: `("name" is read as "profile" here.)`.
+  The hand-written note that `PAS-051` carried for `name` in `reseat-sdk` and `remove-sdk` is gone:
+  the general rule says it for every alias. `test_alias_tecleado_132` (red against 1.31.0).
+- **A required parameter that can come under another name is no longer reported as a stale tool
+  list.** Since 1.29.4, `root` of `delphi_list` and `delphi_search`, `query` of `delphi_search` and
+  `pattern` of `vault_search` are not in the schema's `required` (a schema cannot say "this one or
+  that one"), and when one was missing `SYS-019` said that tools/list named it there and that the
+  client should reconnect. In the same test the model blamed its own schema cache. Now that case is
+  `SYS-046`, which names the parameter with its other names (`Missing "root" (or "path", "dir")`) and
+  says the tool list is not out of date. `SYS-019` stays for the parameters without an alias.
+
 ## [1.31.0] - 2026-12-04
 
 A minor version: what agents asked for in their field work, each with its case, and what a review of

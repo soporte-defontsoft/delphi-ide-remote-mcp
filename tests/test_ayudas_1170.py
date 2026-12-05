@@ -179,15 +179,16 @@ try:
     q2 = srv.call('delphi_paserver', {'command': 'reseat-sdk', 'name': 'noexiste1170'})
     check('H11 reseat-sdk y remove-sdk toman solo "sdk": un perfil (o "name") ahi -> PAS-051 sin hacer nada',
           all(mc.es(q, 'SR_PASERVER_NO_VA_CON_COMANDO_FMT') and 'takes sdk' in q for q in (q1, q2))
-          # quien mando "name" lee por que se habla de "profile" (revision de la 1.17.0)
-          and 'old spelling of "profile"' in q2,
+          # quien mando "name" lo lee nombrado asi y como se leyo (revision de la 1.17.0; desde la
+          # 1.32 lo dice ParametroQueNoVa para todo alias: S2, test_alias_tecleado_132)
+          and '"name" does not go with' in q2 and '("name" is read as "profile" here.)' in q2,
           '%s | %s' % (q1[:200], q2[:200]))
     # en un comando que nunca tomo "name" no hay nota de "name", y uno sin
     # parametros dice que no toma ninguno, no "takes ." (segunda revision)
     q3 = srv.call('delphi_paserver', {'command': 'platforms', 'profile': 'noexiste1170'})
     check('H11 ...platforms con un perfil: PAS-051 "takes no parameters" y sin la nota de "name"',
           mc.es(q3, 'SR_PASERVER_NO_VA_CON_COMANDO_FMT') and 'takes no parameters' in q3 and
-          'old spelling' not in q3, q3[:200])
+          'is read as' not in q3, q3[:200])
 
     malos = [srv.call('delphi_paserver', {'command': 'add-profile', k: 'mal nombre!',
                                           'host': '192.0.2.1', 'password': 'x'}) for k in ('profile', 'name')]

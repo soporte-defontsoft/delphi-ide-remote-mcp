@@ -150,6 +150,7 @@ uses
   Lsp.Pascal, // SinMayusculas: EL pliegue de lo que no es una ruta
   Lsp.Conexiones, // MetodoQueLee: si una peticion de delphi_api lee
   Lsp.JuecesDeArgumentos,
+  Lsp.AliasDeLaLlamada, // lo que la tabla de alias hizo en ESTA llamada, para quien nombra un parametro
   // la ultima: lo suyo pesaba mas que lo de cualquier otra unidad cuando
   // vivia alli, y asi sigue
   Lsp.Guard;
@@ -244,6 +245,8 @@ var
   P: TJSONPair;
 begin
   Result := '';
+  // lo de la llamada anterior de este hilo no cuenta (Lsp.AliasDeLaLlamada)
+  EmpiezaAlias;
   if not Assigned(AArguments) then
     Exit;
   for I := Low(Aliases) to High(Aliases) do
@@ -258,6 +261,14 @@ begin
         P := Q;
         Break;
       end;
+    // cada fila de ESTA tool, y si la llamada la trajo, como la tecleo: lo
+    // leen las negativas que nombran un parametro (el binder, SYS-046 y
+    // SYS-016; ParametroQueNoVa): pasada la puerta el alias ya es el nombre
+    // declarado (S1 y S2 de la 1.32)
+    var Tecleado := '';
+    if (P <> nil) and (ArgStr(AArguments, Aliases[I, 2]) = '') then
+      Tecleado := P.JsonString.Value;
+    AnotaAlias(Aliases[I, 1], Aliases[I, 2], Tecleado);
     if P = nil then
       Continue;
     if ArgStr(AArguments, Aliases[I, 2]) <> '' then

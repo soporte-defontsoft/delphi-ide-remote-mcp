@@ -1010,6 +1010,7 @@ uses
   Lsp.Pascal, // SinMayusculas: EL pliegue de lo que no es una ruta
   MCPServer.Logger, // el aviso de un dia de la papelera que se queda
   Lsp.Listas,
+  Lsp.AliasDeLaLlamada, // ParametroQueNoVa: el parametro como lo tecleo el agente
   System.Character,
   Lsp.Papelera;
 
@@ -3460,6 +3461,15 @@ var
     Result := (' ' + LowerCase(ALista) + ' ').Contains(' ' + LowerCase(AParam) + ' ');
   end;
 
+  { ANombres como los tecleo el agente (un alias, no el nombre declarado al que
+    lo tradujo la puerta: S2 de la 1.32). La tabla se mira con el declarado. }
+  function Dichos(const ANombres: TArray<string>): TArray<string>;
+  begin
+    Result := [];
+    for var N in ANombres do
+      Result := Result + [NombreComoLlego(N)];
+  end;
+
   { Los modos de la tabla que llevan AParam. }
   function ModosQueLlevan(const AParam: string): TArray<string>;
   var
@@ -3544,24 +3554,30 @@ begin
     Inc(I, 2);
   end;
   if (Length(Enviados) > 1) and (Length(ConTodo) > 0) then
-    AVaCon := MsgFmt(SF_LO_ENVIADO_VA_CON_FMT, [string.Join(', ', Enviados), string.Join(', ', ConTodo)])
+    AVaCon := MsgFmt(SF_LO_ENVIADO_VA_CON_FMT, [string.Join(', ', Dichos(Enviados)), string.Join(', ', ConTodo)])
   else
   begin
     if Length(ConEse) > 0 then
-      AVaCon := MsgFmt(SF_PARAMETRO_VA_CON_FMT, [Result, string.Join(', ', ConEse)]);
+      AVaCon := MsgFmt(SF_PARAMETRO_VA_CON_FMT, [NombreComoLlego(Result), string.Join(', ', ConEse)]);
     // ...y con que modos va cada uno de los OTROS que sobran: de "items" no decia
     // que es de insert (Hermes, dirigido de la 1.30: lo de S2 se quedo en el primero)
     for var S in Sobran do
     begin
       var Modos := ModosQueLlevan(S);
       if Length(Modos) > 0 then
-        AVaCon := AVaCon + MsgFmt(SF_PARAMETRO_VA_CON_FMT, [S, string.Join(', ', Modos)]);
+        AVaCon := AVaCon + MsgFmt(SF_PARAMETRO_VA_CON_FMT, [NombreComoLlego(S), string.Join(', ', Modos)]);
     end;
   end;
   // los OTROS que el modo tampoco lleva, delante de con que modos va: AVaCon lo
   // pega cada llamador a su negativa, asi que lo dicen las 22 sin tocarlas (S2)
   if Length(Sobran) > 0 then
-    AVaCon := MsgFmt(SF_TAMBIEN_SOBRAN_FMT, [Citados(Sobran)]) + AVaCon;
+    AVaCon := MsgFmt(SF_TAMBIEN_SOBRAN_FMT, [Citados(Dichos(Sobran))]) + AVaCon;
+  // ...y el que sobra, como lo tecleo el agente, con como se leyo delante de
+  // todo: PAS-051 decia '"profile" does not go with' a quien habia mandado
+  // name (S2 de la 1.32). Lo pegan los 22 llamadores sin tocarlos
+  var LosQueSobran: TArray<string> := [Result] + Sobran;
+  AVaCon := NotaDeAlias(LosQueSobran) + AVaCon;
+  Result := NombreComoLlego(Result);
 end;
 
 function PrimerAncestroQueExiste(const ARuta: string): string;
