@@ -301,6 +301,7 @@ uses
   Lsp.Papelera,
   Lsp.Puertas,
   Lsp.PuertaDeLaLlamada,
+  Lsp.DesignerMetaGen, // NoExisteConFuenteParecida: WS-008 con lo que el IDE tiene (WS-025)
   Lsp.Args; // PrimerTrozo: la primera linea de una negativa (hash=true)
 
 // WalkFiles vive en Lsp.Guard: la misma lectura para todas las tools.
@@ -398,7 +399,7 @@ begin
   // delphi_read calls of 400 lines (field 2026-08-22, a 1909-line .dproj).
   var SingleFile := TFile.Exists(Params.Root) and not TDirectory.Exists(Params.Root);
   if not SingleFile and not TDirectory.Exists(Params.Root) then
-    Exit(MsgFmt(SR_WS_DIR_NOT_FOUND_FMT, [Params.Root]));
+    Exit(NoExisteConFuenteParecida(SR_WS_DIR_NOT_FOUND_FMT, Params.Root));
   if Params.Query = '' then
     Exit(MsgText(SR_WS_EMPTY_QUERY));
   // linea a linea: una consulta con un salto no casaria con nada
@@ -770,7 +771,7 @@ begin
   // "No esta" y "no es una carpeta" no son lo mismo, y contestar la primera
   // cuando pasa la segunda manda al agente a buscar un fichero que tiene
   // delante (medido 2026-09-20 sobre README.md).
-  Result := CarpetaQueNoEs(Root, FName, MsgFmt(SR_WS_DIR_NOT_FOUND_FMT, [Root]));
+  Result := CarpetaQueNoEs(Root, FName, NoExisteConFuenteParecida(SR_WS_DIR_NOT_FOUND_FMT, Root));
   if Result <> '' then
     Exit;
   // Shell-style brace expansion is NOT a mask: *.{pas,dfm} matched nothing
@@ -1345,6 +1346,13 @@ begin
       Return.AddPair('access', 'read-only')
     else
       Return.AddPair('access', 'read-write');
+    // el VAULT de este workspace, si lo tiene y sus tools se anuncian: lo dicen las
+    // instrucciones del servidor, pero un cliente con tools diferidas no las ensena.
+    // En el arnes de 92 preguntas de Hermes con qwen3.8-flash-next (5-dic-2026) el
+    // vault se uso 0 veces y esta era la primera llamada en 78: no lo decia
+    if VaultConfigured and not ToolHiddenFromList('vault_read') then
+      Return.AddPair('vault', MsgFmt(SN_WS_VAULT_FMT,
+        [IfThen(VaultWritable and not IsReadOnlyNow, 'read-write', 'read-only')]));
     Info := DiscoverRadStudio;
     if Info.Found then
     begin
@@ -2130,7 +2138,7 @@ begin
   Result := ReadPathDenied(Dir);
   if Result <> '' then
     Exit;
-  Result := CarpetaQueNoEs(Dir, FName, MsgFmt(SR_WS_DIR_NOT_FOUND_FMT, [Dir]));
+  Result := CarpetaQueNoEs(Dir, FName, NoExisteConFuenteParecida(SR_WS_DIR_NOT_FOUND_FMT, Dir));
   if Result <> '' then
     Exit;
 

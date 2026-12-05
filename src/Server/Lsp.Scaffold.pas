@@ -77,6 +77,7 @@ uses
   Lsp.TodoONada,
   Lsp.Args,
   Lsp.Rutas,
+  Lsp.NetDrives, // SinBarraFinal: la parte relativa de un dir absoluto dentro del proyecto
   Lsp.DesignerMeta, // TRaizDeDiseno: lo que es la raiz que se crea
   System.Generics.Collections,
   Lsp.Discovery,
@@ -1058,13 +1059,29 @@ end;
 function CarpetaEnElProyecto(const ADprPath, ASubDir: string;
   out ADir: string): string;
 var
-  S: string;
+  S, Sub: string;
 begin
   Result := '';
   ADir := TPath.GetDirectoryName(TPath.GetFullPath(ADprPath));
-  if ASubDir.Trim = '' then
+  Sub := ASubDir.Trim;
+  if Sub = '' then
     Exit;
-  if not ValidOutputFolder(ASubDir, S) then
+  // un dir ABSOLUTO que es la carpeta del proyecto, o esta dentro, es esa carpeta
+  // dicha de otra forma: vale su parte relativa, que juzga ValidOutputFolder como
+  // a cualquiera. En el arnes de 92 preguntas de Hermes con qwen3.8-flash-next
+  // (5-dic-2026) 8 mandaron como dir la carpeta del proyecto ENTERA (en las 6
+  // legibles, exactamente ella), y CREATE-001 costaba una llamada y entraba en su
+  // cortacircuitos. Fuera del proyecto sigue siendo CREATE-001. Por EL comparador
+  // de "esta en ese sitio" (EnLugar), en la forma larga de los dos
+  if EsRutaAbsoluta(Sub) and EnLugar(Sub, ADir) then
+  begin
+    var Larga := FormaLarga(Sub);
+    var Del := FormaLarga(ADir);
+    Sub := SinBarraFinal(Copy(Larga, Length(Del) + 1, MaxInt)); // LA forma (Lsp.NetDrives)
+    if Sub = '' then
+      Exit; // la carpeta del proyecto misma: dir vacio
+  end;
+  if not ValidOutputFolder(Sub, S) then
     Exit(MsgFmt(SR_CREATE_SUBDIR_REL_FMT, [ASubDir]));
   ADir := TPath.Combine(ADir, S);
   Result := WriteTargetDenied(ADir); // jaula + carpetas muertas, UNA puerta

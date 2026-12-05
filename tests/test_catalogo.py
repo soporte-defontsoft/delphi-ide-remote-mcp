@@ -194,8 +194,11 @@ for f, fuente in LIMPIAS.items():
             if m.group(1) in NOMBRES and not re.search(
                     # NotaDeRecorte (Lsp.Listas, A17-W5 de la 1.23): la nota de recorte de una lista, por MsgFmt;
                     # PlazoDelCliente (Lsp.FormRender, R4 de la 1.27): DSGN-185/188 con lo que se juzgaba y los
-                    # segundos, por MsgFmt; su primer argumento es el reloj de la llamada (F.JuzgandoDesde)
-                    r'\b(MsgText|MsgFmt|MsgEnvuelve|MsgConCausa|HasMsg|EsMsg|MsgTag|NotaDeRecorte|PlazoDelCliente)'
+                    # segundos, por MsgFmt; su primer argumento es el reloj de la llamada (F.JuzgandoDesde);
+                    # NoExisteConFuenteParecida (Lsp.DesignerMetaGen, 1.32): el "no existe" de una ruta que se lee,
+                    # por MsgFmt, con lo que el IDE tiene de ese nombre (WS-025) detras
+                    r'\b(MsgText|MsgFmt|MsgEnvuelve|MsgConCausa|HasMsg|EsMsg|MsgTag|NotaDeRecorte|PlazoDelCliente|'
+                    r'NoExisteConFuenteParecida)'
                     r'\(\s*([\w.]+,\s*)?%s\b'
                     % m.group(1), l):
                 directas.append('%s: %s' % (os.path.basename(f), l.strip()[:120]))

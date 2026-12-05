@@ -118,13 +118,20 @@ try:
     check('D4 ...y ninguna de las cinco ha dejado un UMala.pas en ningun sitio',
           not hay and 'UMala' not in proyecto()[0], hay)
     # Las dos absolutas de D3 estan FUERA de la jaula, asi que las para la
-    # jaula y no la regla "sin ruta absoluta" de la lista blanca. Esta la mide
-    # a ELLA: absoluta, pero DENTRO del proyecto.
+    # jaula y no la regla "sin ruta absoluta" de la lista blanca. Desde la 1.32 una
+    # absoluta DENTRO del proyecto es esa carpeta dicha de otra forma y vale su
+    # parte relativa (arnes de Hermes con qwen3.8-flash-next, 5-dic-2026: 8 de 92
+    # mandaron la carpeta del proyecto entera); esa parte pasa por la MISMA lista
+    # blanca, que es lo que esta comprobacion mide: D3c.
     r = call('delphi_create', {'kind': 'unit', 'name': 'UAbsDentro',
                                'project': DPR, 'dir': os.path.join(PROY, 'Abs')})
-    check('D3b una "dir" absoluta DENTRO de la jaula tambien se rechaza (la lista '
-          'blanca, no la jaula)',
-          rechazo_dir(r) and not os.path.exists(os.path.join(PROY, 'Abs')), r[:160])
+    check('D3b una "dir" absoluta DENTRO del proyecto se toma por su parte relativa: Abs\\UAbsDentro.pas',
+          not mc.rechazado(r) and os.path.isfile(os.path.join(PROY, 'Abs', 'UAbsDentro.pas'))
+          and ("in 'Abs%sUAbsDentro.pas'" % SEP) in proyecto()[0], r[:160])
+    r = call('delphi_create', {'kind': 'unit', 'name': 'UAbsMala',
+                               'project': DPR, 'dir': os.path.join(PROY, 'a+b')})
+    check('D3c ...y esa parte relativa pasa por la lista blanca: "a+b" dentro del proyecto se rechaza',
+          rechazo_dir(r) and not os.path.exists(os.path.join(PROY, 'a+b')), r[:160])
     r = call('delphi_create', {'kind': 'unit', 'name': 'UProducto',
                                'project': DPR, 'dir': 'Nucleo/Modelos',
                                'content': 'unit UProducto;\r\n\r\ninterface\r\n\r\n'

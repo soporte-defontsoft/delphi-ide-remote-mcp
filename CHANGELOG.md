@@ -8,6 +8,37 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Changed
+
+From a harness of 92 questions run through Hermes with Qwen3.8 Flash Next UD-Q4_K_XL (76 right and none
+that fails to compile with this server; 55-59 and 17-23 without it). Measured in its data: the errors of
+this server did not decide which questions failed (0.50 per question in the failed ones, 0.83 in the rest),
+they cost calls and time. Four codes were 73 % of them, and the vault was never used.
+
+- **A path the IDE has under another name says where it is (`WS-025`).** The model guessed the source of the
+  RTL and FMX (`source\rtl\common\System.SysUtils.pas`, `source\FMX\Types.pas`): 28 `WS-008` in 19
+  questions, 50 calls to reach the real file, and every pause of Hermes's circuit breaker started with three
+  of them in a row. When a path that a reading tool names does not exist and lies inside the IDE's
+  installation or its library, the refusal (`WS-008` of `delphi_search`, `delphi_list` and `delphi_package`,
+  `LSP-011` of `delphi_read` and of the engine tools) adds what the IDE's own source folders - its Browsing
+  and Search Path, where the compiler and Ctrl+Click find a unit - have with that name: the same name, or the
+  folder written as the namespace (`FMX\Types.pas`, and the folder `FMX\Controls`, are `FMX.Types.pas` and
+  `FMX.Controls.pas`), or a few that end with it. 25 of the 28 get the real file. Nothing is suggested
+  outside that zone. `test_informe_flashnext_132`.
+- **`TEST-018` says how to make a console checker a test in one call:** `delphi_config command=save-as
+  name=<its name>Tests`. Six checkers named `SearchUrlCheck`, `LeapYearsHost`... cost 5-10 calls each,
+  rebuilding the project under another name.
+- **`delphi_create` takes an absolute `dir` that is the project's folder, or inside it,** as its relative
+  part, which goes through the same check as any `dir`. Eight of the 92 sent the whole project folder and got
+  `CREATE-001`; outside the project it still does.
+- **A qualified `delphi_docs` search that finds nothing tries again without its unit,** and without a `_`
+  stuck to a name, and says so (`DOCS-018`): `FMX.Types.TControl.HitTest` finds
+  `FMX.Controls.TControl.HitTest`, `System.Generics.Collections.TList_.Sort` finds `TList.Sort`. Six of the
+  nine `DOCS-006` were that. A name of two parts (`FMX.Editors`) or a phrase is not retried.
+- **`delphi_workspace` says the workspace has a vault (`WS-026`)** and how to start, when its tools are
+  announced. The server's instructions say it, but a client with deferred tools does not show them; the
+  vault was used 0 times in the 92 and `delphi_workspace` was the first call in 78.
+
 ### Fixed
 
 - **A refusal names a parameter as the agent typed it.** After the entry gate an alias is already the

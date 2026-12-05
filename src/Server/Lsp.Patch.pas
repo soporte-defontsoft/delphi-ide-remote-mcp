@@ -378,6 +378,7 @@ uses
   Lsp.Lineas,
   Lsp.Extensiones,
   Lsp.Papelera,       // BackupFile, GuardaContenidoActual: las copias de la jaula
+  Lsp.DesignerMetaGen, // NoExisteConFuenteParecida: LSP-011 con lo que el IDE tiene (WS-025)
   Lsp.Deteccion,      // DetectEnc, Measure, Auditoria: EL detector de codificacion y la auditoria de unos bytes
   Lsp.Puertas,        // LeeTexto, PatchSaveText, AtomicWrite, EnterFileEdit: las puertas de leer y escribir
   Lsp.Rutas,          // ClaveDeRuta: si el "from" de una entrada es el mismo fichero
@@ -2016,7 +2017,7 @@ end;
 function NoEsFuenteDelphi(const APath: string): string;
 begin
   if not TFile.Exists(APath) then
-    Exit(NoEsFichero(APath, MsgFmt(SR_LSP_NO_FILE_FMT, [APath])));
+    Exit(NoEsFichero(APath, NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, APath)));
   Result := '';
   if not EsRutaDeFuente(APath) then // la lista de la unit
     Exit(MsgFmt(SR_LSP_NOT_SOURCE_FMT, [TPath.GetFileName(APath)]));
@@ -2121,7 +2122,7 @@ begin
     // "corrige y repite", o sea "error:".
     if TDirectory.Exists(APath) then
       Exit(MsgFmt(SR_LSP_IS_FOLDER_FMT, [APath]));
-    Exit(MsgFmt(SR_LSP_NO_FILE_FMT, [APath]));
+    Exit(NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, APath));
   end;
   B := TFile.ReadAllBytes(APath);
   // Un .dfm BINARIO se lee al vuelo como texto ("Ver como texto" del IDE,

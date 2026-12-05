@@ -287,7 +287,8 @@ uses
   Lsp.ProjectUnits,  // ProyectoListaUnidad, la otra mitad
   Lsp.Rutas,
   Lsp.Pascal,        // ClaveDeIdentificador: el nombre de una unidad en el mapa
-  Lsp.References;    // WalkBajoLaRaiz: el paseo de un arbol de codigo
+  Lsp.References,    // WalkBajoLaRaiz: el paseo de un arbol de codigo
+  Lsp.DesignerMetaGen; // NoExisteConFuenteParecida: LSP-011 con lo que el IDE tiene (WS-025)
 
 type
   { What the engine holds of one document. }
@@ -1682,7 +1683,7 @@ begin
   end;
   // (gone first: a file that is not there is not "in a folder that leaves")
   if Gone then
-    raise ELspSession.Create(MsgFmt(SR_LSP_NO_FILE_FMT, [AFullPath]));
+    raise ELspSession.Create(NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, AFullPath));
   if Refused then
     raise ELspSession.Create(MsgFmt(SR_LSP_FOLDER_LEAVING_FMT, [AFullPath]));
 end;
@@ -1719,7 +1720,7 @@ begin
   if Denied <> '' then
     raise ELspSession.Create(Denied);
   if not FileExists(Result) then
-    raise ELspSession.Create(MsgFmt(SR_LSP_NO_FILE_FMT, [AFilePath]));
+    raise ELspSession.Create(NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, AFilePath));
 end;
 
 { El documento abierto y al dia en ESE motor (AcquireFor y AbreEn), con la
@@ -1913,7 +1914,7 @@ begin
   if Denied <> '' then
     raise ELspSession.Create(Denied);
   if not FileExists(FullPath) then
-    raise ELspSession.Create(MsgFmt(SR_LSP_NO_FILE_FMT, [AFilePath]));
+    raise ELspSession.Create(NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, AFilePath));
   // un .inc no es una unidad: el motor lo compila dentro de la que lo
   // incluye, y de el solo no publica nunca (medido el 24-oct-2026: tres
   // lineas junto a su .dproj, "in-progress" seis minutos)

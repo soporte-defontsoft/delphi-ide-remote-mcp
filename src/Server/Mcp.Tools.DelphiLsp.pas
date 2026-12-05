@@ -171,6 +171,7 @@ uses
   Lsp.ClausulaUses,
   Lsp.Lineas,
   Lsp.Puertas,
+  Lsp.DesignerMetaGen, // NoExisteConFuenteParecida: LSP-011 con lo que el IDE tiene (WS-025)
   Lsp.Regex;
 
 const
@@ -1332,7 +1333,7 @@ begin
   if Result = '' then
     Result := NotDelphiSource(Params.Path);
   if (Result = '') and not TFile.Exists(Params.Path) then
-    Result := MsgFmt(SR_LSP_NO_FILE_FMT, [Params.Path]);
+    Result := NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, Params.Path);
   if Result <> '' then
     Exit;
   var Mode := SinMayusculas(Params.Mode.Trim);

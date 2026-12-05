@@ -118,6 +118,17 @@ function IdDePagina(const ACorto, APagina, AAncla: string): string;
   argumentos genericos (TList<T>.Add busca TList.Add), y de una firma solo
   su nombre (FormatDateTime(const Format: string) busca FormatDateTime). }
 function PalabrasDeConsulta(const AConsulta: string): TArray<string>;
+{ Las consultas MAS CORTAS que prueba una busqueda cualificada que no casa nada,
+  en orden: sin el "_" pegado a un nombre (TList_.Sort, como escribe a veces un
+  modelo un generico) y quitando segmentos por delante, la unidad. Con dos
+  segmentos (FMX.Editors: puede ser una unidad) no hay ninguna; con tres o mas,
+  hasta uno (FMX.StdCtrls.TVertScrollBox -> TVertScrollBox). Una frase (con
+  espacios) tampoco. El juez de cual vale es la ayuda: la tool las busca en este
+  orden y se queda con la primera que encuentra algo (DOCS-018). Medido el
+  5-dic-2026 en el arnes de 92 preguntas de Hermes con qwen3.8-flash-next: 6 de
+  9 DOCS-006 llevaban la unidad equivocada (FMX.Types.TControl.HitTest, que es
+  de FMX.Controls) o el "_"; sin ellos, la ayuda daba la pagina exacta. }
+function ConsultasSinLaUnidad(const AConsulta: string): TArray<string>;
 
 { --- con la ayuda instalada --- }
 
@@ -784,6 +795,40 @@ begin
     if P <> '' then
       Result := Result + [P];
   end;
+end;
+
+function ConsultasSinLaUnidad(const AConsulta: string): TArray<string>;
+var
+  Q: string;
+  Tramos: TArray<string>;
+  Hubo: Boolean;
+begin
+  Result := [];
+  Q := AConsulta.Trim;
+  if (Q = '') or (Q.IndexOfAny([' ', #9, #10, #13]) >= 0) then
+    Exit;
+  Tramos := Q.Split(['.']);
+  if Length(Tramos) < 2 then
+    Exit;
+  Hubo := False;
+  for var I := 0 to High(Tramos) do
+  begin
+    var T := Tramos[I];
+    while T.EndsWith('_') do
+      SetLength(T, Length(T) - 1);
+    if T <> Tramos[I] then
+      Hubo := True;
+    if T = '' then
+      Exit; // un tramo vacio (a..b) no es un nombre
+    Tramos[I] := T;
+  end;
+  // la misma sin el "_", si lo llevaba
+  if Hubo then
+    Result := Result + [string.Join('.', Tramos)];
+  // y sin la unidad: con tres o mas tramos, hasta uno
+  if Length(Tramos) >= 3 then
+    for var Desde := 1 to High(Tramos) do
+      Result := Result + [string.Join('.', Copy(Tramos, Desde, MaxInt))];
 end;
 
 { ------------------------------------------------------- pagina a texto }

@@ -239,6 +239,29 @@ function GeneraTablasDeFuente(const ACarpetas: TArray<string>;
   las que existen, sin repetir y en ese orden. }
 function CarpetasDeFuente(const AInfo: TRadStudioInfo): TArray<string>;
 
+{ Donde tiene el IDE el fuente que nombra APath, una ruta que NO existe DENTRO de su
+  instalacion o de su zona de biblioteca (lo que el agente lee y nunca escribe; en
+  sus raices no se le adivina nada): los ficheros de esas carpetas de fuente
+  (CarpetasDeFuente: donde lo encuentran el compilador y Ctrl+Click, carpeta a
+  carpeta sin bajar), como mucho tres; [] si no cae ahi o no hay nada. Medido el
+  5-dic-2026 en el informe del arnes de 92 preguntas (Hermes con
+  qwen3.8-flash-next-unsloth-ud-q4_k_xl): 28 WS-008 adivinando el fuente
+  (rtl\common\System.SysUtils.pas, FMX\Types.pas), 50 llamadas hasta dar con el
+  fichero, y las 19 pausas de su cortacircuitos empezaron por tres seguidos. Lo que
+  el agente QUISO decir no tiene juez: es UNA gramatica de la casa, esta: (1) el
+  nombre tal cual; (2) la carpeta que escribio como espacio de nombres
+  (FMX\Types.pas, o la carpeta FMX\Types, es FMX.Types.pas); (3) si no, los que
+  acaban en ".<nombre>", solo si son tres o menos. Resolvia 25 de las 28. }
+function FuenteDelIdeParecida(const APath: string): TArray<string>;
+{ La nota de una ruta que no existe con lo que el IDE SI tiene (FuenteDelIdeParecida,
+  SN_WS_FUENTE_PARECIDA_FMT); '' si nada. La pegan los "no existe" de las tools que
+  LEEN: search, list, read. }
+function NotaDeFuenteParecida(const APath: string): string;
+{ EL "no existe" de una ruta que se LEE (AFmt, con APath por su %s: WS-008 de search,
+  list y package; LSP-011 de read y de las tools del motor) con esa nota detras: UNA
+  composicion para los siete sitios que la dicen. }
+function NoExisteConFuenteParecida(const AFmt, APath: string): string;
+
 { La version del compilador de una instalacion ('37.0'), la que vale
   CompilerVersion: el RTLVersion que declara su System.pas (en cada Delphi
   moderno valen lo mismo; CompilerVersion lo pone el compilador y en el
@@ -322,6 +345,7 @@ uses
   Lsp.Casa,             // ServerCacheDir (EscribeEnCasaDelServidor vive en Lsp.Puertas)
   Lsp.Rutas,            // RutaDesde: EL resolutor de una ruta leida de un fichero
   Lsp.Puertas,          // PatchLoadText: el fuente con su codificacion real
+  Lsp.Lugares,          // InstalacionDelIde, LugaresDeLaBiblioteca: la zona de FuenteDelIdeParecida
   Lsp.DesignerForma;
 
 var
@@ -2837,6 +2861,96 @@ begin
     Lista.Free;
     Vistas.Free;
   end;
+end;
+
+function FuenteDelIdeParecida(const APath: string): TArray<string>;
+const
+  POCOS = 3;
+var
+  Info: TRadStudioInfo;
+  Ruta, Nombre, ConEspacio: string;
+  EnZona: Boolean;
+  Carpetas, Sufijo: TArray<string>;
+
+  { Los que hay de ANombre en las carpetas, cada uno una vez, como mucho POCOS. }
+  function Con(const ANombre: string): TArray<string>;
+  begin
+    Result := [];
+    if ANombre = '' then
+      Exit;
+    for var C in Carpetas do
+      if FileExists(TPath.Combine(C, ANombre)) and (Length(Result) < POCOS) then
+        Result := Result + [TPath.Combine(C, ANombre)];
+  end;
+
+begin
+  Result := [];
+  Ruta := SinBarraFinal(APath.Trim); // LA forma de quitar la barra (Lsp.NetDrives)
+  if Ruta = '' then
+    Exit;
+  // solo en la instalacion del IDE o en su zona de biblioteca, por EL comparador
+  // de "esta en ese sitio" (EnLugar)
+  EnZona := (InstalacionDelIde <> '') and EnLugar(Ruta, InstalacionDelIde);
+  if not EnZona then
+    for var L in LugaresDeLaBiblioteca do
+      if EnLugar(Ruta, L) then
+      begin
+        EnZona := True;
+        Break;
+      end;
+  if not EnZona then
+    Exit;
+  Info := DiscoverRadStudio;
+  if not Info.Found then
+    Exit;
+  Carpetas := CarpetasDeFuente(Info);
+  Nombre := ExtractFileName(Ruta);
+  // (2) la carpeta que escribio como espacio de nombres: de un fichero,
+  // <carpeta>.<nombre>; de una carpeta (sin extension), la unidad <carpeta>.<nombre>.pas
+  ConEspacio := ExtractFileName(ExtractFileDir(Ruta)) + '.' + Nombre;
+  if ExtractFileExt(Nombre) = '' then
+  begin
+    ConEspacio := ConEspacio + '.pas';
+    Nombre := '';
+  end;
+  // (1) el nombre tal cual
+  Result := Con(Nombre);
+  if Length(Result) = 0 then
+    Result := Con(ConEspacio);
+  if (Length(Result) > 0) or (Nombre = '') then
+    Exit;
+  // (3) los que acaban en ".<nombre>", solo si son pocos: Types.pas acaba en
+  // FMX.Types, System.Types, System.JSON.Types... y una lista larga no orienta
+  Sufijo := [];
+  for var C in Carpetas do
+    for var F in TDirectory.GetFiles(C, '*.' + Nombre) do
+    begin
+      // la cola del nombre comparada como NTFS (RutaEnLista), no con el locale: el
+      // comodin de Windows tambien casa por el nombre corto 8.3
+      var Corto := ExtractFileName(F);
+      if (Length(Corto) > Length(Nombre) + 1) and
+         RutaEnLista(Copy(Corto, Length(Corto) - Length(Nombre), MaxInt), ['.' + Nombre]) then
+        Sufijo := Sufijo + [F];
+    end;
+  if Length(Sufijo) <= POCOS then
+    Result := Sufijo;
+end;
+
+function NotaDeFuenteParecida(const APath: string): string;
+begin
+  Result := '';
+  try
+    var Hay := FuenteDelIdeParecida(APath);
+    if Length(Hay) > 0 then
+      Result := MsgFmt(SN_WS_FUENTE_PARECIDA_FMT, [string.Join(', ', Hay)]);
+  except
+    Result := ''; // sin la pista, la negativa de siempre
+  end;
+end;
+
+function NoExisteConFuenteParecida(const AFmt, APath: string): string;
+begin
+  Result := MsgFmt(AFmt, [APath]) + NotaDeFuenteParecida(APath);
 end;
 
 function VersionDelCompilador(const AInfo: TRadStudioInfo;

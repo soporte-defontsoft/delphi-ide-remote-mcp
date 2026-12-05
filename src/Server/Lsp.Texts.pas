@@ -5936,6 +5936,12 @@ const
     '[DOCS-006 NOT_FOUND] Nothing in the installed help for "%s". Try the ' +
     'class or routine alone (TStringList, FormatDateTime), its qualified ' +
     'name (System.Classes.TStringList), or fewer words for a concept.';
+  { ...salvo que la misma sin su unidad (o sin el "_" de un generico) encuentre algo:
+    lo que sale, y esta nota (Lsp.Docs.ConsultasSinLaUnidad; arnes de Hermes con
+    qwen3.8-flash-next, 5-dic-2026). [la consulta, la que encontro] }
+  SN_DOCS_SIN_LA_UNIDAD_FMT =
+    '[DOCS-018] Nothing for "%s"; these are for "%s": each title gives the unit ' +
+    'it is really in.';
 
   SR_DOCS_NO_PAGINA_FMT =
     '[DOCS-007 NOT_FOUND] There is no page "%s" in the installed help. ' +
@@ -6550,12 +6556,18 @@ const
   SR_TEST_NOPATH_FMT =
     '[TEST-017 NOT_FOUND] %s does not exist.' + SF_RUTA_NO_EXISTE_SALIDA;
 
+  { ...con el camino de UNA llamada: en el arnes de 92 preguntas de Hermes con
+    qwen3.8-flash-next (5-dic-2026) seis comprobadores de consola (SearchUrlCheck,
+    LeapYearsHost...) costaron 5-10 llamadas cada uno rehaciendo el proyecto con otro
+    nombre; save-as lo hace en una (medido en produccion) y nadie lo uso }
   SR_TEST_NOTATEST_FMT =
     '[TEST-018 INVALID_PARAM] %s does not look like a test project. What counts ' +
     'as one is a .dpr that uses DUnitX, or one with {$APPTYPE CONSOLE} ' +
     'whose name has the word test, tests, testing, spec or specs, starts with ' +
     'test or spec, or ends with tests or specs (MyAppTests, unit_tests, ' +
-    'mormot2tests - not Latest). If yours is one and I do not ' +
+    'mormot2tests - not Latest). A console checker with another name becomes ' +
+    'one in ONE call: delphi_config command=save-as name=<its name>Tests (the ' +
+    'units stay where they are). If yours is one and I do not ' +
     'detect it, say so with delphi_report: the criterion is refined with ' +
     'real cases.';
 
@@ -11125,6 +11137,22 @@ const
   SR_WS_DIR_NOT_FOUND_FMT =
     '[WS-008 NOT_FOUND] %s does not exist: there is no folder and no file ' +
     'with that path.' + SF_RUTA_NO_EXISTE_SALIDA;
+  { ...y si la ruta cae en la instalacion del IDE o en su biblioteca, lo que el IDE
+    SI tiene con ese nombre (Lsp.DesignerMetaGen.NotaDeFuenteParecida; informe del
+    arnes de Hermes con qwen3.8-flash-next, 5-dic-2026: 28 WS-008 adivinando el
+    fuente). %s = las rutas, separadas por comas }
+  SN_WS_FUENTE_PARECIDA_FMT =
+    ' [WS-025] The IDE has that name here (in its source folders, where the ' +
+    'compiler and Ctrl+Click find a unit): %s';
+
+  { El vault del workspace en delphi_workspace (Mcp.Tools.Workspace): las
+    instrucciones del servidor lo dicen, pero un cliente con tools diferidas no las
+    ensena y en el arnes de Hermes con qwen3.8-flash-next (5-dic-2026) no se uso
+    ninguna vez. %s = read-only | read-write }
+  SN_WS_VAULT_FMT =
+    '[WS-026] This workspace has a knowledge vault (%s): notes with the conventions, ' +
+    'patterns and state of each project. Start with vault_read without path (its ' +
+    'rules and index), then read only the notes the index points you to.';
 
   { Una raiz o referencia a la que el servidor no llega AHORA (informe de
     Hermes, 5-oct-2026: una referencia en una letra sin montar salia listada
