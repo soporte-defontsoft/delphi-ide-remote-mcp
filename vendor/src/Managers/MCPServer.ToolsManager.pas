@@ -146,6 +146,35 @@ begin
   end;
 end;
 
+{ [local change 2026-12-06] Un objeto cuyo UNICO campo es su "error", y ese
+  error con etiqueta, ES esa negativa: sale como el texto de las negativas en
+  prosa (la etiqueta da el resultado). Unos 40 caminos contestan asi (TestRunner,
+  RemoteRun, Rename...) y su objeto entero viajaba como texto del error, con el ok
+  y el code pegados detras; el cliente lo escapaba otra vez dentro de su propio
+  "error" (completo de Hermes con qwen4-35b-a3b-nvfp4, 6-dic-2026: delphi_test de
+  un .dpr que no existe). Con algo mas que el error (un build fallido con sus
+  errores) el objeto se queda; y un error SIN etiqueta tambien: en prosa saldria
+  como un exito. }
+function SoloSuError(const AText: string): string;
+var
+  V, Err: TJSONValue;
+begin
+  Result := AText;
+  if not AText.TrimLeft.StartsWith('{') then
+    Exit;
+  V := TJSONObject.ParseJSONValue(AText);
+  try
+    if (V is TJSONObject) and (TJSONObject(V).Count = 1) then
+    begin
+      Err := TJSONObject(V).GetValue('error');
+      if (Err is TJSONString) and (MsgOutcome(Err.Value) <> '') then
+        Result := Err.Value;
+    end;
+  finally
+    V.Free;
+  end;
+end;
+
 { TMCPToolsManager }
 
 constructor TMCPToolsManager.Create;
@@ -300,7 +329,7 @@ begin
   end
   else if ResultValue.IsType<string> then
   begin
-    TextValue := ResultValue.AsString;
+    TextValue := SoloSuError(ResultValue.AsString);
     HasError := False;
 
     ContentArray := TJSONArray.Create;

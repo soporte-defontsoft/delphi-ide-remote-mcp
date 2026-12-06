@@ -404,23 +404,37 @@ try:
           mc.es(t, 'SR_LIST_IS_FILE_FMT') and 'delphi_read' in t, t[:200])
 
     # ----------------------------------------------------------------- R6
-    # discover de una carpeta que no existe EN la jaula: TestDiscover contesta un OBJETO JSON
-    # con "error" (SR_TEST_NOPATH_FMT). Antes era run sin AllowTests, que se niega en PROSA
-    # (SR_TEST_DISABLED): su {text, ok:false} lo pone la rama de la prosa y la del objeto JSON
-    # no corria nunca (revisor de baterias de la 1.27)
+    # una negativa DENTRO de un objeto JSON con mas campos que su error va por la rama del objeto de
+    # ToolsManager: delphi_upload con el sha256 de lo ensamblado que no cuadra (path, size, nextOffset,
+    # quarantined + error). Hasta la 1.31.1 era discover de una carpeta que no existe, un objeto con SOLO su
+    # error, que desde entonces viaja como la negativa en prosa (R6c). Antes aun, run sin AllowTests, que se
+    # niega en PROSA y la rama del objeto no corria nunca (revisor de baterias de la 1.27)
+    R6F = os.path.join(JAIL, 'r6-upload.txt')
+    cli.call_msg('delphi_upload', {'path': R6F, 'chunkbase64': 'aG9sYQ==', 'offset': 0})
+    r = cli.call_msg('delphi_upload', {'path': R6F, 'chunkbase64': 'aG9sYQ==', 'offset': 4, 'sha256': '0' * 64})
+    sc = r.get('result', {}).get('structuredContent', {})
+    t6 = mc.texto(r)
+    check('R6 preparacion: la negativa viaja DENTRO de un objeto JSON con mas campos (su campo error)',
+          t6.lstrip().startswith('{') and mc.abre(t6, 'SR_UPLOAD_SHA_MISMATCH_FMT') and 'text' not in sc,
+          t6[:200])
+    check('R6 una negativa dentro de un objeto JSON no dice ok:true',
+          sc.get('ok') is False, json.dumps(sc)[:200])
+    check('R6b y lleva el code de SU etiqueta, legible por maquina',
+          # la clase, de la etiqueta de SU constante, no a mano (revisor del diff de la cola de la 1.27)
+          sc.get('code') == mc.resultado(mc.catalogo()['SR_UPLOAD_SHA_MISMATCH_FMT']) != '', json.dumps(sc)[:200])
+    # R6c (1.31.1; completo de Hermes con qwen4-35b-a3b-nvfp4, 6-dic-2026): un objeto con SOLO su error con
+    # etiqueta ES esa negativa: sale como la de prosa. Viajaba el objeto entero como texto del error, con el ok y
+    # el code pegados, y el cliente lo escapaba otra vez dentro de su propio "error"
     r = cli.call_msg('delphi_test', {
         'command': 'discover',
         'path': os.path.join(JAIL, 'NoExisteEstaCarpeta')})
     sc = r.get('result', {}).get('structuredContent', {})
     t6 = mc.texto(r)
-    check('R6 preparacion: la negativa viaja DENTRO de un objeto JSON (su campo error)',
-          t6.lstrip().startswith('{') and mc.abre(t6, 'SR_TEST_NOPATH_FMT') and 'text' not in sc,
-          t6[:200])
-    check('R6 una negativa dentro de un objeto JSON no dice ok:true',
-          sc.get('ok') is False, json.dumps(sc)[:200])
-    check('R6b y lleva el code de SU etiqueta (TEST-017 NOT_FOUND), legible por maquina',
-          # la clase, de la etiqueta de SU constante, no a mano (revisor del diff de la cola de la 1.27)
-          sc.get('code') == mc.resultado(mc.catalogo()['SR_TEST_NOPATH_FMT']) != '', json.dumps(sc)[:200])
+    check('R6c un objeto con SOLO su error sale como la negativa en prosa: su etiqueta abre el texto y '
+          'structuredContent es {text, ok:false, code} (ROJO contra a36b5fef: el objeto entero como texto)',
+          mc.abre(t6, 'SR_TEST_NOPATH_FMT') and not t6.lstrip().startswith('{')
+          and mc.abre(sc.get('text', ''), 'SR_TEST_NOPATH_FMT') and sc.get('ok') is False
+          and sc.get('code') == mc.resultado(mc.catalogo()['SR_TEST_NOPATH_FMT']) != '', (t6[:200], json.dumps(sc)[:200]))
 
     # ----------------------------------------------------------------- R7
     t = call('delphi_help', {'command': 'tasks'})

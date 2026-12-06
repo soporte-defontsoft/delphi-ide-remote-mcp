@@ -134,6 +134,14 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   said nothing (full test of 1.31.0 through Hermes with Qwen4 35B-A3B UD-Q4_K_XL). `STYLE-072` now
   says how many projects it read and asks for `project=`. The default stays: changing it left the
   repository layout without a cross-check. `test_styles` S7a-S7c (S7b red against 1.31.0).
+- **A refusal that is only its error comes as text, like every other refusal.** Some 40 refusals (of
+  `delphi_test`, `delphi_paserver remote-run`, the rename...) answered an object whose only field was
+  `error`. It travelled whole as the error text, with `ok` and `code` added, and a client escaped it
+  again inside its own error (`delphi_test` of a `.dpr` that does not exist; the full test of 1.31.1
+  through Hermes with qwen4-35b-a3b-nvfp4). It is now that message, with `structuredContent`
+  `{text, ok, code}` as for a refusal in prose. An object with more than its error (a failed build, an
+  upload whose checksum does not match) stays an object. `test_round31` R6c (red against the previous
+  build).
 
 ## [1.31.0] - 2026-12-04
 
