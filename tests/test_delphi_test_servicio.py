@@ -165,9 +165,15 @@ def foto_permisos(hobj):
     si = w.DWORD(4)
     needed = w.DWORD()
     u32.GetUserObjectSecurity(hobj, ctypes.byref(si), None, 0, ctypes.byref(needed))
-    buf = ctypes.create_string_buffer(needed.value)
-    if not u32.GetUserObjectSecurity(hobj, ctypes.byref(si), buf, len(buf), ctypes.byref(needed)):
-        raise ctypes.WinError(ctypes.get_last_error())
+    # el DACL puede crecer entre la pregunta del tamano y la lectura: el test que corre le pone su ACE, y
+    # esta foto se toma cada 20 ms justo para verla. Con el tamano nuevo, otra vez (WinError 122 en el
+    # run_all del 6-dic-2026: la bateria roja sin un check fallido, por su propia sonda)
+    while True:
+        buf = ctypes.create_string_buffer(needed.value)
+        if u32.GetUserObjectSecurity(hobj, ctypes.byref(si), buf, len(buf), ctypes.byref(needed)):
+            break
+        if ctypes.get_last_error() != 122:
+            raise ctypes.WinError(ctypes.get_last_error())
     hay = w.BOOL(); defecto = w.BOOL(); dacl = ctypes.c_void_p()
     if not adv.GetSecurityDescriptorDacl(buf, ctypes.byref(hay), ctypes.byref(dacl), ctypes.byref(defecto)):
         raise ctypes.WinError(ctypes.get_last_error())

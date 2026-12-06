@@ -114,6 +114,24 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   `test_designer_otros_131` V2-V8: V2, V3, V4, V7 and V8 red against 1.31.0; V5 and V6 red against
   a build without the second rule. V2 used to pass with nothing to compare (no `othersWritten` at
   all); it now requires the neighbour in it.
+- **The tab that `insert` makes active is written as the IDE stores it.** The new active `TTabItem`
+  now says `IsSelected = True` and the one it replaces `False` (both said `False`; `TabIndex` was
+  already right), and the tab control's `Sizes` list follows. It comes with the change above: the
+  insert's own side is now dropped as the designer drops it. Measured on the way: the IDE writes
+  `TabOrder = 0` on every `TTabItem` (121 of 121 in the samples), as the server does.
+  `test_designer_otros_131` T5 (red against 1.31.0).
+- **A unit added to or removed from the library no longer waits behind the class table's pause.**
+  While an older table serves, the designer's class table is regenerated at most once every 10
+  minutes, because saving a `.pas` in a library folder changes the source fingerprint every time. A
+  component unit just written answered `DSGN-015` for minutes (field report, 3 Dec; 1.31.0 only
+  said so, `DSGN-205`). The pause now holds only while the number of units is the same. Unit-tested;
+  not measured end to end, which would mean writing into a real library folder.
+- **`delphi_styles lint` says when its verdict mixes projects.** Without `project=` it reads the
+  forms under the styles folder's parent, which is right for a repository (`Styles` next to
+  `codigofuente\X.dproj`). With a `.style` lying in a folder of projects it read all of them and
+  said nothing (full test of 1.31.0 through Hermes with Qwen4 35B-A3B UD-Q4_K_XL). `STYLE-072` now
+  says how many projects it read and asks for `project=`. The default stays: changing it left the
+  repository layout without a cross-check. `test_styles` S7a-S7c (S7b red against 1.31.0).
 
 ## [1.31.0] - 2026-12-04
 

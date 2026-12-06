@@ -800,6 +800,18 @@ begin
   Assert.AreNotEqual(H3, HuellaDeCarpetas([FDir]), 'una unidad quitada cambia la huella');
   Assert.AreNotEqual(HuellaDeCarpetas([FDir], 'Win32'), HuellaDeCarpetas([FDir], 'Win64'),
     'la misma carpeta leida con otra plataforma es otra tabla');
+  // ...y cuantas unidades cuenta, para la pausa (EsperaLaRegeneracion, P12 de la 1.31)
+  var Unidades: Integer;
+  HuellaDeCarpetas([FDir], '', Unidades);
+  Assert.AreEqual(1, Unidades, 'Uno.pas; nota.txt no cuenta');
+  Escribe('Comun.inc', '{$DEFINE X}');
+  HuellaDeCarpetas([FDir], '', Unidades);
+  Assert.AreEqual(2, Unidades, 'un .inc cuenta');
+  // la pausa: dentro de ella y con las mismas unidades se espera; con una de mas o de menos, no
+  Assert.IsTrue(EsperaLaRegeneracion(60000, 2, 2), 'un .pas guardado: se espera');
+  Assert.IsFalse(EsperaLaRegeneracion(60000, 2, 3), 'una unidad nueva no espera (P12 de la 1.31)');
+  Assert.IsFalse(EsperaLaRegeneracion(60000, 3, 2), 'una quitada tampoco');
+  Assert.IsFalse(EsperaLaRegeneracion(11 * 60000, 2, 2), 'pasada la pausa, se regenera');
 end;
 
 { La plataforma del IDE de la instalacion decide con que simbolos se lee el

@@ -5046,6 +5046,11 @@ const
   SN_STYLES_SIN_FORMS_FMT =
     '[STYLE-064] No .fmx read under projectDir (%d .fmx and %d .pas read, %d refused by ' +
     'the jail): lookupsUsed 0 says nothing of the forms. project= takes its .dproj or folder.';
+  { Bajo projectDir hay mas de un proyecto: el veredicto mezcla los forms de todos (un
+    .style suelto en una carpeta de proyectos; S7 de la 1.32, medido el 5-dic-2026) }
+  SN_STYLES_VARIOS_PROYECTOS_FMT =
+    '[STYLE-072] %d projects (.dproj) under projectDir: the forms of all of them were read. ' +
+    'project= takes one .dproj or its folder.';
   SN_STYLES_FMX_IGNORA_FMT =
     '[STYLE-051] FMX ignores %d thing(s) of these text styles when it loads ' +
     'them ("ignored"): a property the class does not publish, a value it ' +

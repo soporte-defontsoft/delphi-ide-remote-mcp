@@ -858,6 +858,12 @@ begin
     var FmxMirados := 0;
     var PasMirados := 0;
     var Negados := 0;
+    // los proyectos cuyos forms mezcla el veredicto: sin project=, la carpeta de
+    // encima de la de estilos, que en un repo es la buena (Styles junto a
+    // codigofuente\X.dproj) y con un .style suelto en una carpeta de proyectos los
+    // recorria todos sin decirlo (S7 de la 1.32: STYLE-072, el valor por defecto se
+    // queda; cambiarlo dejaba sin cruce el caso del repo, medido en test_styles)
+    var Proyectos := 0;
     if TDirectory.Exists(ProjDir) then
       // por EL recorredor, como el de los .rc de abajo: no baja por un enlace
       // a lo que no se puede leer y una carpeta ilegible no corta el paseo (la
@@ -872,6 +878,8 @@ begin
         // el locale (C5 del cierre de la 1.26)
         var EsFmx := TieneExtension(F, ['.fmx']);
         var EsPas := TieneExtension(F, ['.pas']);
+        if TieneExtension(F, ['.dproj']) and (ReadPathDenied(F) = '') then
+          Inc(Proyectos);
         if not (EsFmx or EsPas) then
           Continue;
         if ReadPathDenied(F) <> '' then
@@ -1187,6 +1195,8 @@ begin
     Ret.AddPair('lookupsStandard', TJSONNumber.Create(Standard));
     if (FmxMirados = 0) and (Used = 0) then
       Ret.AddPair('noFormsNote', MsgFmt(SN_STYLES_SIN_FORMS_FMT, [FmxMirados, PasMirados, Negados]));
+    if Proyectos > 1 then
+      Ret.AddPair('projectsReadNote', MsgFmt(SN_STYLES_VARIOS_PROYECTOS_FMT, [Proyectos]));
     Ret.AddPair('duplicatedStyleNames', Dups);
     Ret.AddPair('lookupsWithoutStyle', Missing);
     Ret.AddPair('tokensMissing', Tokens);

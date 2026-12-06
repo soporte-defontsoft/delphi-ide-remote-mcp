@@ -37,6 +37,7 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   T2 ...y la respuesta del item lo dice en othersWritten (ROJO)
   T3 insert de uno mas en el mismo TTabControl: pasa a ser la activa (ROJO)
   T4 set parent= de un TTabItem a otro TTabControl: pasa a ser la activa de su padre nuevo (ROJO)
+  T5 (P9) el bloque de la pestana activa lleva IsSelected = True, y la de antes False (ROJO contra 1.31.0)
   C1 info de una clase con su unidad delante, como la escribe Pascal (FMX.Grid.TColumn): la de esa unidad
      (ROJO contra 1.30.1: DSGN-015; informe de campo, Tee.Grid.Columns.TColumn ambigua)
   C2 (guarda) una que esa unidad no declara: DSGN-015
@@ -240,6 +241,12 @@ try:
     check('T3 insert de uno mas en el mismo TTabControl: pasa a ser la activa (ROJO)',
           not mc.fallo(r) and any(l.strip() == 'TabIndex = 2' for l in bloque(F, 'Pest'))
           and any(x.startswith('Pest: TabIndex = 2') for x in otros(r)), (r[:400], bloque(F, 'Pest')[:12]))
+    # T5 (P9 de la 1.31, 1.32): el bloque de la activa lleva IsSelected = True, como lo guarda el IDE, y la que
+    # deja de serlo, False. Su bloque sale del juez de propiedades, que no la soltaba: ahora la suelta (--dropped)
+    check('T5 ...y su bloque dice IsSelected = True, y la de antes False (ROJO contra la 1.31.0: False en las dos)',
+          'IsSelected = True' in [l.strip() for l in bloque(F, 'TabC')] and
+          'IsSelected = False' in [l.strip() for l in bloque(F, 'TabB')] and
+          any(x.startswith('TabB: IsSelected = False') for x in otros(r)), (bloque(F, 'TabC'), bloque(F, 'TabB'), otros(r)))
 
     r = d(command='insert', path=F, items=[
         {'classname': 'TTabControl', 'component': 'Pest2',

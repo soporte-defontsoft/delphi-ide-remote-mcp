@@ -276,7 +276,19 @@ function VersionDelCompilador(const AInfo: TRadStudioInfo;
   que se lee (APlataforma): la misma instalacion con el IDE de 64 bits
   anadido despues es otra tabla. }
 function HuellaDeCarpetas(const ACarpetas: TArray<string>;
-  const APlataforma: string = ''): string;
+  const APlataforma: string = ''): string; overload;
+{ ...y cuantos .pas e .inc cuenta en todas (AUnidades): EsperaLaRegeneracion }
+function HuellaDeCarpetas(const ACarpetas: TArray<string>; const APlataforma: string;
+  out AUnidades: Integer): string; overload;
+
+{ Si una instalacion con una tabla anterior que sirve espera para regenerarla:
+  ADesdeMs desde la ultima generacion. Guardar un .pas de la biblioteca cambia
+  la huella cada vez, y regenerar a cada guardado no compensa (la pausa); una
+  unidad que ENTRA o SALE si (AUnidadesEntonces, las de la ultima generacion,
+  distintas de AUnidadesAhora): puede traer o quitar clases. P12 de la 1.31: un
+  componente recien escrito daba DSGN-015 durante minutos (informe de campo,
+  3-dic-2026; la 1.31.0 solo lo dijo, DSGN-205) }
+function EsperaLaRegeneracion(ADesdeMs: UInt64; AUnidadesEntonces, AUnidadesAhora: Integer): Boolean;
 
 { EL nombrador de una tabla en la cache, y su lector (la inversa): de que
   instalacion es, de que build, de que marco, de que fuente y de que
@@ -2984,12 +2996,21 @@ end;
 
 function HuellaDeCarpetas(const ACarpetas: TArray<string>; const APlataforma: string): string;
 var
+  Unidades: Integer;
+begin
+  Result := HuellaDeCarpetas(ACarpetas, APlataforma, Unidades);
+end;
+
+function HuellaDeCarpetas(const ACarpetas: TArray<string>; const APlataforma: string;
+  out AUnidades: Integer): string;
+var
   Sb: TStringBuilder;
   Sr: TSearchRec;
   N: Integer;
   Tam, Ultima, T: Int64;
   Ext: string;
 begin
+  AUnidades := 0;
   Sb := TStringBuilder.Create;
   try
     for var C in ACarpetas do
@@ -3023,6 +3044,7 @@ begin
       // queda a proposito, cambiarlo regeneraria todas las tablas; V105)
       Sb.Append(AnsiLowerCase(C)).Append('|').Append(N).Append('|').Append(Tam)
         .Append('|').Append(Ultima).Append(#10);
+      Inc(AUnidades, N);
     end;
     if APlataforma <> '' then
       Sb.Append(APlataforma);
@@ -3082,8 +3104,15 @@ type
     Huella: string;
     VersionCompilador: string;
     Plataforma: string;  // la del IDE: PlataformaDelIde
+    Unidades: Integer;   // los .pas e .inc de Carpetas (EsperaLaRegeneracion)
     ConFuente: Boolean;
     Tick: UInt64;
+  end;
+
+  // la ultima generacion de una version: cuando, y con cuantas unidades
+  TUltimaGen = record
+    Tick: UInt64;
+    Unidades: Integer;
   end;
 
   // un fallo del generador: se recuerda un rato, y no se repite en cada
@@ -3123,10 +3152,15 @@ var
   GEnCurso: string;       // la version que se esta generando
   GTrabajando: Boolean;   // GHilo esta dando vueltas
   GHilo: TThread;
-  GUltimaGen: TDictionary<string, UInt64>;    // por version
+  GUltimaGen: TDictionary<string, TUltimaGen>; // por version
   GFallos: TDictionary<string, TFalloTabla>;  // por version
   GDatosLock: TObject;
   GDatos: TDictionary<string, TDatosInstalacion>;
+
+function EsperaLaRegeneracion(ADesdeMs: UInt64; AUnidadesEntonces, AUnidadesAhora: Integer): Boolean;
+begin
+  Result := (ADesdeMs < PAUSA_REGENERAR_MS) and (AUnidadesEntonces = AUnidadesAhora);
+end;
 
 function DatosDeInstalacion(const AInfo: TRadStudioInfo; AFresco: Boolean = False): TDatosInstalacion;
 var
@@ -3155,7 +3189,7 @@ begin
   begin
     Result.VersionCompilador := VersionDelCompilador(AInfo, Result.Carpetas);
     Result.Plataforma := PlataformaDelIde(AInfo.RootDir);
-    Result.Huella := HuellaDeCarpetas(Result.Carpetas, Result.Plataforma);
+    Result.Huella := HuellaDeCarpetas(Result.Carpetas, Result.Plataforma, Result.Unidades);
   end;
   Result.Tick := Ahora;
   TMonitor.Enter(GDatosLock);
@@ -3430,14 +3464,22 @@ begin
     finally
       TMonitor.Exit(GGenLock);
     end;
+    // las unidades con que se genera, fuera del cerrojo (la huella mira carpetas)
+    var Ultima := Default(TUltimaGen);
     if Calentar then
       Calienta
     else
+    begin
+      Ultima.Unidades := DatosDeInstalacion(Info).Unidades;
       GeneraYGuarda(Info);
+    end;
     TMonitor.Enter(GGenLock);
     try
       if not Calentar then
-        GUltimaGen.AddOrSetValue(Info.Version, GetTickCount64);
+      begin
+        Ultima.Tick := GetTickCount64;
+        GUltimaGen.AddOrSetValue(Info.Version, Ultima);
+      end;
       GEnCurso := '';
       TMonitor.PulseAll(GGenLock);
     finally
@@ -3471,7 +3513,8 @@ var
   D: TDatosInstalacion;
   Dir, Anterior: string;
   Fallo: TFalloTabla;
-  Ultima, T0: UInt64;
+  Ultima: TUltimaGen;
+  T0: UInt64;
   Resto: Int64;
 
   function FalloLocked: Boolean;
@@ -3502,7 +3545,7 @@ begin
     // se pide; con una anterior que sirve, no mas de una vez cada tanto
     if not EnColaLocked(AInfo.Version) and
        not ((Anterior <> '') and GUltimaGen.TryGetValue(AInfo.Version, Ultima) and
-            (GetTickCount64 - Ultima < PAUSA_REGENERAR_MS)) then
+            EsperaLaRegeneracion(GetTickCount64 - Ultima.Tick, Ultima.Unidades, D.Unidades)) then
     begin
       GCola.Add(AInfo);
       ArrancaLocked;
@@ -3566,7 +3609,7 @@ const
 initialization
   GGenLock := TObject.Create;
   GCola := TList<TRadStudioInfo>.Create;
-  GUltimaGen := TDictionary<string, UInt64>.Create;
+  GUltimaGen := TDictionary<string, TUltimaGen>.Create;
   GFallos := TDictionary<string, TFalloTabla>.Create;
   GDatosLock := TObject.Create;
   GDatos := TDictionary<string, TDatosInstalacion>.Create;

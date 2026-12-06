@@ -497,6 +497,28 @@ check('...y un flujo TPF0 a pelo si es binario', mc.es(out, 'SR_STYLES_BINARY_FM
 for f in (U16, U8, TPF):
     os.remove(f)
 
+# S7 de la 1.32: sin project=, lint lee los forms de la carpeta de ENCIMA de la de estilos (Styles junto a
+# codigofuente, el repo de esta bateria: el valor por defecto se queda). Con un .style suelto en una carpeta de
+# proyectos los mezclaba todos sin decirlo (completo de la 1.31.0, 5-dic-2026): STYLE-072 lo dice, con cuantos
+UNO = os.path.join(PRJ, 'Bat.dproj')
+open(UNO, 'w', encoding='utf-8').write('<Project/>')
+out = call('delphi_styles', {"path": S, "command": "lint"})
+check('S7a lint con UN proyecto bajo projectDir: sin STYLE-072, y los forms se leen como siempre',
+      not mc.es(out, 'SN_STYLES_VARIOS_PROYECTOS_FMT') and (mc.como_json(out) or {}).get('lookupsUsed', 0) > 0,
+      out[:300])
+OTRO = os.path.join(BASE, 'Otro')
+os.makedirs(OTRO)
+open(os.path.join(OTRO, 'Otro.dproj'), 'w', encoding='utf-8').write('<Project/>')
+out = call('delphi_styles', {"path": S, "command": "lint"})
+check('S7b ...con DOS: STYLE-072 dice que el veredicto mezcla los forms de 2 proyectos (ROJO contra 1.31.0)',
+      mc.es(out, 'SN_STYLES_VARIOS_PROYECTOS_FMT') and
+      (mc.como_json(out) or {}).get('projectsReadNote', '').find('2 projects') >= 0, out[:400])
+out = call('delphi_styles', {"path": S, "command": "lint", "project": UNO})
+check('S7c ...y con project= uno de ellos, sin la nota', not mc.fallo(out) and
+      not mc.es(out, 'SN_STYLES_VARIOS_PROYECTOS_FMT'), out[:300])
+os.remove(UNO)
+mc.borra(OTRO)
+
 srv.cierra()
 
 # (read-only mode is exercised over HTTP in test_http_auth.py)
