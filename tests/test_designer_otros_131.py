@@ -26,6 +26,13 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   V2 (revisor del paisaje de la 1.31) VCL a 120 PPI, insert de un alTop junto a un alClient: lo que othersWritten
      escribe del vecino casa con el layout. El SIN de insert era el juez de propiedades, que escala el nuevo al PPI
      y no carga igual que el del orden: escribia Top = 41 con el panel a 51. ROJO contra la 1.31.0 de antes
+  V3 (1.32) VCL a 96 PPI, insert de un alTop junto a un alClient: el vecino se escribe realineado, donde lo pone el
+     layout (ROJO contra la 1.31: el SIN era el mismo texto ya con el soltado, que realineaba igual)
+  V4 ...y la respuesta lo dice en othersWritten
+  V5 ...y los Explicit* del vecino se quedan como estaban: una linea que la carga sola pone o quita no es del gesto
+  V6 (regla 7, el helper que comparte set) set Height del alTop: el vecino le sigue, sus Explicit* se quedan
+  V7 insert de un TLabel alBottom, sin TabOrder: el vecino se realinea tambien (el CON era solo con pestana)
+  V8 set parent= del alTop a otro panel: el vecino vuelve arriba
   T1 insert items de un TTabControl con dos TTabItem: queda activa la ultima soltada, como en el IDE (ROJO)
   T2 ...y la respuesta del item lo dice en othersWritten (ROJO)
   T3 insert de uno mas en el mismo TTabControl: pasa a ser la activa (ROJO)
@@ -137,6 +144,65 @@ try:
     check('V1 VCL set Width de un padre: el hijo anclado a los dos lados crece con el (ROJO contra 1.30.1)',
           not mc.fallo(r) and any(l.strip() == 'Width = 376' for l in bloque(V, 'BarraV')),
           (r[:400], bloque(V, 'BarraV')))
+    # V3 (1.32): a 96 PPI, el vecino alClient de un insert alTop se escribe REALINEADO, como lo guarda el IDE. El
+    # juez SI realinea; el SIN de insert era el mismo texto YA con el soltado, que realineaba igual, y la
+    # diferencia no lo veia: lo dejaba con su Top/Height viejos, 0/420 con el layout a 41/379 (Luna sobre la
+    # 1.31; medido el 5/6-dic-2026, sonda_orden). Ahora el SIN es el form de ANTES del gesto. Un form propio: V2
+    # cambia el PPI de V
+    VA = VCL + '_96'
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Oa', 'dir': VA})
+    W = (glob.glob(os.path.join(VA, '*.dfm')) or [''])[0]
+    r = d(command='insert', path=W, classname='TPanel', component='CuerpoA', props='Align=alClient')
+    check('fixture: un TPanel alClient en un form VCL a 96 PPI', not mc.fallo(r) and bloque(W, 'CuerpoA'), r[:300])
+    r = d(command='insert', path=W, classname='TPanel', component='CabeceraA', props='Align=alTop;Height=41')
+    lay = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=W)) or {}).get('boxes', [])}
+    cuerpo = lay.get('CuerpoA', {})
+    blo = [l.strip() for l in bloque(W, 'CuerpoA')]
+    check('V3 VCL a 96 PPI, insert de un alTop junto a un alClient: el vecino se escribe realineado, donde lo pone '
+          'el layout (ROJO contra la 1.31: Top = 0 y Height = 420 con el layout a 41/379)',
+          not mc.fallo(r) and cuerpo.get('y') == 41 and ('Top = %s' % cuerpo.get('y')) in blo
+          and ('Height = %s' % cuerpo.get('h')) in blo, (blo, cuerpo, r[:300]))
+    check('V4 ...y la respuesta lo dice en othersWritten (ROJO contra la 1.31)',
+          any(x.startswith('CuerpoA: Top = ') for x in otros(r)), otros(r))
+    # V5: sus Explicit* (los de antes de alinearlo, 10/10/185/41 del primer insert) se quedan: el realineado no los
+    # toca (csAligning, Vcl.Controls) y el juez los pierde al CARGAR - el SIN tampoco los escribe -. Una linea que la
+    # carga sola pone o quita no es del gesto: salia la mitad del fichero y la mitad del juez (10/0/185/420)
+    explicitos = ['ExplicitLeft = 10', 'ExplicitTop = 10', 'ExplicitWidth = 185', 'ExplicitHeight = 41']
+    check('V5 ...y sus Explicit* se quedan como estaban, sin mezclar los del juez (ROJO contra el SIN de antes sin '
+          'la regla de presencia: ExplicitTop = 0, ExplicitHeight = 420)',
+          [l for l in blo if l.startswith('Explicit')] == explicitos and
+          not any(x.startswith('CuerpoA: Explicit') for x in otros(r)), (blo, otros(r)))
+    # V6 (regla 7: la regla de presencia vive en el helper que comparte set desde la 1.31): set del alto del alTop
+    r = d(command='set', path=W, component='CabeceraA', prop='Height', value='61')
+    lay = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=W)) or {}).get('boxes', [])}
+    cuerpo = lay.get('CuerpoA', {})
+    blo = [l.strip() for l in bloque(W, 'CuerpoA')]
+    check('V6 set Height del alTop: el vecino alClient le sigue y sus Explicit* se quedan (ROJO la mezcla contra el '
+          'build sin la regla de presencia)',
+          not mc.fallo(r) and cuerpo.get('y') == 61 and 'Top = 61' in blo and ('Height = %s' % cuerpo.get('h')) in blo
+          and [l for l in blo if l.startswith('Explicit')] == explicitos, (blo, cuerpo, otros(r), r[:300]))
+    # V7: un control SIN pestana (un TLabel alBottom): el juez del orden no lo suelta con --dropped y el CON no
+    # se guardaba (solo con pestana: con el SIN de antes no habia diferencia que buscar)
+    r = d(command='insert', path=W, classname='TLabel', component='PieA', props='Align=alBottom')
+    lay = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=W)) or {}).get('boxes', [])}
+    cuerpo = lay.get('CuerpoA', {})
+    blo = [l.strip() for l in bloque(W, 'CuerpoA')]
+    check('V7 insert de un TLabel alBottom (sin TabOrder): el vecino alClient se escribe donde lo pone el layout '
+          '(ROJO contra el CON solo con pestana)',
+          not mc.fallo(r) and cuerpo.get('h', 0) < 359 and ('Height = %s' % cuerpo.get('h')) in blo
+          and any(x.startswith('CuerpoA: Height = ') for x in otros(r)), (blo, cuerpo, otros(r), r[:300]))
+    # V8: set parent= del alTop a otro panel: lo que deja en su padre viejo se realinea (CuerpoA vuelve arriba)
+    r = d(command='insert', path=W, classname='TPanel', component='CajaA')
+    check('fixture: un panel suelto para llevarle el alTop', not mc.fallo(r) and bloque(W, 'CajaA'), r[:300])
+    r = d(command='set', path=W, component='CabeceraA', parent='CajaA')
+    lay = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=W)) or {}).get('boxes', [])}
+    cuerpo = lay.get('CuerpoA', {})
+    blo = [l.strip() for l in bloque(W, 'CuerpoA')]
+    check('V8 set parent= del alTop a otro panel: el vecino alClient vuelve arriba, donde lo pone el layout (ROJO '
+          'contra la 1.31: el SIN era el mismo texto movido)',
+          not mc.fallo(r) and cuerpo.get('y') == 0 and 'Top = 0' in blo and ('Height = %s' % cuerpo.get('h')) in blo
+          and any(x.startswith('CuerpoA: Top = 0') for x in otros(r)), (blo, cuerpo, otros(r), r[:300]))
+
     # V2: en insert, lo que se escribe en otros sale de comparar el form soltado con EL MISMO leido sin soltar.
     # Se comparaba con el juez de propiedades, que escala el nuevo al PPI del form: a 120 PPI un alTop de 51
     # dejaba escrito su vecino alClient a 41 (el alto sin escalar), y el layout lo ponia en 51 (revisor del
@@ -155,7 +221,7 @@ try:
              (x.startswith('MemoV: Height = ') and x.split('= ')[1] != str(memo.get('h')))]
     check('V2 VCL a 120 PPI, insert de un alTop junto a un alClient: lo que othersWritten escribe del vecino casa '
           'con donde el layout lo pone (ROJO contra la 1.31.0 de antes del revisor: Top = 41 con el panel a 51)',
-          not mc.fallo(r) and memo and not malos, (o, memo, r[:300]))
+          not mc.fallo(r) and memo and not malos and any(x.startswith('MemoV: Top = ') for x in o), (o, memo, r[:300]))
 
     # ---------------------------------------------------------------- FMX: la pestana activa
     r = d(command='insert', path=F, items=[

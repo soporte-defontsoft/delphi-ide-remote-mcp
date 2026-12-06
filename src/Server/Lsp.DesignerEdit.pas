@@ -216,10 +216,8 @@ type
     // el form ENTERO como lo escribio el juez (1.31: LoQueHizoEnOtros): con lo
     // puesto (la ultima ConLasPropiedadesDelIde), sin lo puesto
     // (ComoLoCargaSinLoPuesto) y con el soltado como lo suelta el disenador
-    // (DondeLoDejaElIde con --dropped); vacio si el juez no contesto
+    // (DondeLoDejaElIde: --dropped si tiene pestana); vacio si el juez no contesto
     EscritoConLoPuesto, EscritoSinLoPuesto, EscritoDelSoltado: TArray<string>;
-    // ...y el texto que juzgo el del soltado: leido SIN soltarlo, el de set parent=
-    TextoDelSoltado: string;
   end;
 
   { Lo que la respuesta dice de UNA propiedad puesta (PonEnMemoria) }
@@ -1927,11 +1925,14 @@ end;
   AOtras con EnOtras y lo que el escritor escribe por ella (DSGN-167), no en
   ANoGuarda (completo de Opus de la 1.22.1). ANuevo: ANomObj lo acaba de crear
   su constructor (insert): en un .dfm a otro PPI que 96, su tamano y sus margenes
-  escalados al del fichero, como los deja el disenador al soltarlo (A16). }
+  escalados al del fichero, como los deja el disenador al soltarlo (A16).
+  ASoltado: el que se acaba de soltar (insert, si el IDE le da su TabOrder): el
+  juez lo suelta como el disenador y F.EscritoConLoPuesto es el form entero como
+  lo deja el insert, el CON de LoQueHizoEnOtros (1.32). }
 function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj: string; const APuestas: TArray<string>; out ANota: string;
   out ANoGuarda: TArray<string>; out AOtras: TArray<TGuardadaComo>;
-  ANuevo: Boolean = False): TArray<string>;
+  ANuevo: Boolean = False; const ASoltado: string = ''): TArray<string>;
 
   // el valor de AProp en el nivel propio de AObj, por EL lector de ADoc: de
   // un literal, su texto (cada escritor parte una cadena larga por su sitio)
@@ -2133,7 +2134,7 @@ begin
       if Length(Sueltas) > 0 then
       begin
         R := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
-          ANuevo);
+          ANuevo, ASoltado);
         // una que su ayudante no pudo poner sobre el objeto cargado (un evento, una
         // referencia de otro modulo): el juicio de siempre, leida con el form. Sin
         // tiempo, JuezDelIde contesta sin lanzar nada
@@ -2141,11 +2142,11 @@ begin
           // (aqui lo puesto viaja en el texto y se leeria antes del escalado: escalado
           // con el, un Width del agente saldria x1,25; sin --new, el tamano a 96)
           R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-            ANuevo and (Length(APuestas) = 0));
+            ANuevo and (Length(APuestas) = 0), ASoltado);
       end
       else
         R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-          ANuevo);
+          ANuevo, ASoltado);
       // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
       F.LeidoPorElJuez := F.LeidoPorElJuez + R.Leidos;
       if R.Fallo <> '' then
@@ -2381,7 +2382,9 @@ type
   con bloque en ALineas (ni la raiz, ni los de AExcepto, que van por su camino,
   ni lo de dentro de un frame en linea, que es del frame) que ACon escribe
   distinta de ASin - lo que la carga sola reescribe sale igual en los dos - Y
-  de ALineas - lo que ya estaba no se cuenta - se pone como la escribe ACon, en
+  de ALineas - lo que ya estaba no se cuenta -, y que ASin y ALineas escriben o
+  callan los dos - la que la carga sola pone o quita es de la carga -, se pone
+  como la escribe ACon, en
   su sitio; la que ACon ya no escribe, se quita. AEscritas: "Ruta: linea";
   AQuitadas: "Ruta: Prop". Sin ACon o sin ASin, ALineas tal cual. }
 function LoQueHizoEnOtros(const F: TFormEnEdicion; const ALineas, ACon: TArray<string>;
@@ -2501,12 +2504,25 @@ begin
     DocS := TStyleDoc.DeTexto(string.Join(#13#10, Sin));
     if DocS.Root = nil then
       Exit;
-    // solo lo que hizo el gesto: lo que el juez escribe igual sin el es de la carga
+    // solo lo que hizo el gesto: lo que el juez escribe igual sin el es de la carga;
+    // y una linea que la carga SOLA pone o quita (el fichero la tiene y SIN no, o al
+    // reves) tampoco es del gesto: el juez pierde al cargar los Explicit* de un
+    // control alineado y CON escribia los de la carga (CuerpoA 10/0/185/420, mitad
+    // del fichero y mitad suyos; en el IDE vivo el realineado no los toca, csAligning
+    // en Vcl.Controls; medido el 6-dic-2026, sonda_orden)
     for var I := Cambios.Count - 1 downto 0 do
     begin
       var OS := ObjetoPorNombre(DocS, Cambios[I].Ruta);
+      var OL := ObjetoPorNombre(DocL, Cambios[I].Ruta);
       var D1, D2: Integer;
-      if (OS = nil) or (Cambios[I].TextoCon = TextoDeProp(DocS, DocS.Propiedades(OS, D1, D2), Cambios[I].Prop)) then
+      if (OS = nil) or (OL = nil) then
+      begin
+        Cambios.Delete(I);
+        Continue;
+      end;
+      var TextoSin := TextoDeProp(DocS, DocS.Propiedades(OS, D1, D2), Cambios[I].Prop);
+      var TextoFichero := TextoDeProp(DocL, DocL.Propiedades(OL, D1, D2), Cambios[I].Prop);
+      if (Cambios[I].TextoCon = TextoSin) or ((TextoSin = '') <> (TextoFichero = '')) then
         Cambios.Delete(I);
     end;
     // de abajo arriba, para que no se muevan las de encima; en el mismo punto,
@@ -2551,10 +2567,15 @@ begin
 end;
 
 { El SIN de un gesto de soltar (insert, set parent=) para LoQueHizoEnOtros: el
-  MISMO texto que solto el juez del orden y la misma unidad, leidos SIN soltarlo
-  - la unica diferencia es el gesto -; corre solo si hay algo que contar. Con
-  copias, no F: corre despues. Estaba escrito en los dos (revisor del paisaje de
-  la 1.31: insert comparaba con el juez de propiedades, que no carga igual). }
+  form y la unidad de ANTES del gesto, leidos por el mismo juez - lo que no toco
+  el gesto se normaliza igual en los dos lados, y la diferencia es lo que hizo -;
+  corre solo si hay algo que contar. Con copias, no F: corre despues. Estaba
+  escrito en los dos (revisor del paisaje de la 1.31: insert comparaba con el juez
+  de propiedades, que no carga igual). Hasta la 1.32 era el texto YA con el
+  soltado dentro, sin soltarlo: lo que hace su sola presencia salia en los dos
+  lados, y un insert alTop dejaba a su vecino alClient con su Top/Height viejos
+  (0/420 con el layout a 41/379; Luna sobre la 1.31, medido el 5-dic-2026: el juez
+  SI realinea, la diferencia no lo veia). }
 function SinSoltarlo(const ADfm, ATexto, AEnc, AUnidad: string; ADesde: UInt64): TFunc<TArray<string>>;
 begin
   Result :=
@@ -2763,6 +2784,10 @@ begin
   if F.EsFmx and (Texto <> '') then
     Bloque := Bloque + LineasDePropiedad(IndProp, Texto, TrozosDeLiteral(Nombre));
   Bloque := Bloque + [Ind + 'end'];
+  // el form y la unidad de ANTES de este insert, el SIN de LoQueHizoEnOtros (abajo):
+  // con props, PonEnMemoria deja F.Doc con el bloque ya dentro
+  var FormDeAntes := F.Doc.TextoDe(F.Doc.Lines);
+  var PasDeAntes := F.PasTexto;
   DfmLineas := Copy(F.Doc.Lines);
   Ini := Padre.EndLine - 1;
   Insert(Bloque, DfmLineas, Ini);
@@ -2819,20 +2844,26 @@ begin
   var NotaIde: string;
   var NoGuarda: TArray<string>;
   var Otras: TArray<TGuardadaComo>;
-  DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, Nombre, PropsDe(Infos), NotaIde, NoGuarda, Otras, True);
+  // ...soltado como el disenador si el IDE le da su TabOrder, como el juez del orden
+  // (DondeLoDejaElIde): su F.EscritoConLoPuesto es el CON de abajo
+  DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, Nombre, PropsDe(Infos), NotaIde, NoGuarda, Otras, True,
+    (if ConTab and not TabDelAgente then Nombre else ''));
   for var I := 0 to High(Infos) do
     MarcaLoQueGuarda(Infos[I], NoGuarda, Otras);
   // ...y lo que soltarlo hizo en OTROS componentes, como en el IDE: un TTabItem
-  // en un TTabControl pasa a ser su pestana activa (1.31). CON: el juez del
-  // orden, que lo suelta como el disenador; SIN: el MISMO texto y la misma
-  // unidad, leidos sin soltarlo (como set parent=), otro juez que LoQueHizoEnOtros
-  // pide solo si hay algo que contar. Era el juez de propiedades, que no carga
-  // igual (--new escala el nuevo al PPI del form, lo puesto va tras la carga): a
-  // 120 PPI un alTop de 51 dejaba escrito su vecino alClient a 41, el alto sin
-  // escalar (revisor del paisaje de la 1.31; medido, sonda_insert_ppi)
+  // en un TTabControl pasa a ser su pestana activa (1.31), el vecino alClient de
+  // un alTop se realinea (1.32). CON: el juez de propiedades de arriba, que lo
+  // suelta como el disenador con lo puesto por el Inspector (--new lo escala al PPI
+  // del form, lo puesto va tras la carga, --dropped) - el MISMO que escribe su
+  // bloque -; un frame, que ese juez no juzga ni escala, el del orden. SIN: el form
+  // y la unidad de ANTES de este insert (FormDeAntes), otro juez que
+  // LoQueHizoEnOtros pide solo si hay algo que contar - el F.Doc de aqui, con props,
+  // ya lleva el bloque y realineaba en los dos lados (sonda_orden) -. Medido el
+  // 6-dic-2026 a 120 PPI (sonda_ppi): el del orden carga el nuevo sin escalar y
+  // dejaba al vecino alClient en 41 con el panel escrito a 51; este, en 51
   var EnOtros, QuitadasEnOtros: TArray<string>;
-  DfmLineas := LoQueHizoEnOtros(F, DfmLineas, F.EscritoDelSoltado,
-    SinSoltarlo(F.Dfm, F.TextoDelSoltado, F.Doc.Encoding, PasNuevo, F.JuzgandoDesde),
+  DfmLineas := LoQueHizoEnOtros(F, DfmLineas, (if EsFrame then F.EscritoDelSoltado else F.EscritoConLoPuesto),
+    SinSoltarlo(F.Dfm, FormDeAntes, F.Doc.Encoding, PasDeAntes, F.JuzgandoDesde),
     [Nombre], EnOtros, QuitadasEnOtros);
   // el form y la unidad como quedarian: de ellos sale la escritura, y sobre
   // ellos se aplica el siguiente de una tanda
@@ -4273,11 +4304,13 @@ begin
     end;
     // ...y lo que soltarlo en su padre nuevo hizo en OTROS componentes, como en el
     // IDE: un TTabItem llevado a otro TTabControl pasa a ser su pestana activa
-    // (1.31). CON: el juez del orden, que lo suelta; SIN: el mismo texto leido sin
-    // soltarlo, otro juez que LoQueHizoEnOtros pide solo si hay algo que contar
+    // (1.31), y lo que deja en su padre viejo se realinea (1.32). CON: el juez del
+    // orden, que lo suelta; SIN: el form de ANTES de moverlo (F aun lo es: SetLines
+    // va en EscribeLoJuzgado), otro juez que LoQueHizoEnOtros pide solo si hay algo
+    // que contar
     var EnOtros, QuitadasEnOtros: TArray<string>;
     Lineas := LoQueHizoEnOtros(F, Lineas, F.EscritoDelSoltado,
-      SinSoltarlo(F.Dfm, F.TextoDelSoltado, F.Doc.Encoding, '', F.JuzgandoDesde), [NomObj], EnOtros, QuitadasEnOtros);
+      SinSoltarlo(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', F.JuzgandoDesde), [NomObj], EnOtros, QuitadasEnOtros);
     // con el cerrojo: el form es el que se juzgo
     Result := EscribeLoJuzgado(F, Antes, AntesPas,
       function: string
@@ -4679,13 +4712,14 @@ begin
     ANota := MsgFmt(SN_DESIGNER_ULTIMO_SIN_JUEZ_FMT, [ANomObj, ANomPadre, Motivo.Trim]);
     Exit;
   end;
-  // el form entero con el soltado como lo suelta el disenador: lo que hizo en
-  // OTROS (la pestana activa de su TTabControl) sale de aqui (LoQueHizoEnOtros)
-  if ASinTabOrder then
-  begin
-    F.EscritoDelSoltado := SplitToLines(Escrito);
-    F.TextoDelSoltado := Texto;
-  end;
+  // el form entero con el soltado como lo suelta el disenador: lo que set parent=
+  // y el insert de un frame hicieron en OTROS (la pestana activa de su
+  // TTabControl, el vecino alClient que se realinea) sale de aqui
+  // (LoQueHizoEnOtros; el insert de un control, del juez de propiedades, que lo
+  // escala). Tambien sin pestana (un TLabel alTop, un TabOrder del agente): hasta
+  // la 1.32 el SIN era este mismo texto sin --dropped y sin el no habia diferencia
+  // que buscar; con el SIN de antes del gesto, la hay
+  F.EscritoDelSoltado := SplitToLines(Escrito);
   // el TabOrder que el IDE le da: el que escribe su escritor con el form
   // cargado como el disenador, ancestros incluidos (SiguienteTabOrder solo
   // cuenta los del texto: en un panel heredado salia 0; punto 7 de la 1.18.2)

@@ -95,6 +95,25 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   session's first change, not just before this one. Rule 15 of the house rules names
   `delphi_completion` among the lists without pages, and `HELP-007` lists the tools in
   alphabetical order.
+- **`delphi_designer insert` and `set parent=` write what the drop does to an aligned neighbour.**
+  Inserting an `alTop` panel next to an `alClient` one left the neighbour in the file at its old
+  `Top`/`Height` (0/420 with the layout at 41/379), seen in the directed test of 1.31.0 with
+  gpt-5.6-luna. The form compared against ("without the change") was the proposed text with the new
+  component already in it, which realigned the same way. 1.31 put the cause in the VCL not aligning
+  without window handles; measured, the helper does realign, and that change was not needed. It is
+  now the form as it was before the insert (or the move). The insert's own side ("with the change")
+  comes from the judge that writes the new block, which scales it to the form's `PixelsPerInch` and
+  applies the agent's properties after loading. At 120 PPI the neighbour follows the scaled height
+  (51, not 41), and a control with no tab order (a `TLabel` with `alBottom`) moves it too. A frame
+  still goes by the order judge, which loads it as the designer drops it.
+- **`othersWritten` no longer mixes a component's `Explicit*` lines.** A line that loading the form
+  alone adds or drops is not attributed to the change. The helper loses the explicit bounds of an
+  aligned windowed control when it loads, and a realigned neighbour came out with half of its own
+  `Explicit*` lines and half of the helper's (`10/0/185/420`). The IDE's realign leaves them
+  untouched (the child is `csAligning`). This also affected `set` since 1.31.
+  `test_designer_otros_131` V2-V8: V2, V3, V4, V7 and V8 red against 1.31.0; V5 and V6 red against
+  a build without the second rule. V2 used to pass with nothing to compare (no `othersWritten` at
+  all); it now requires the neighbour in it.
 
 ## [1.31.0] - 2026-12-04
 
