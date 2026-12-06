@@ -30,7 +30,9 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   rebuilding the project under another name.
 - **`delphi_create` takes an absolute `dir` that is the project's folder, or inside it,** as its relative
   part, which goes through the same check as any `dir`. Eight of the 92 sent the whole project folder and got
-  `CREATE-001`; outside the project it still does.
+  `CREATE-001`; outside the project it still does. The parameter's description and `CREATE-001` say so:
+  both still said "no drive, no absolute path" (the directed test of 1.31.1 through Hermes with
+  qwen4-35b-a3b-nvfp4).
 - **A qualified `delphi_docs` search that finds nothing tries again without its unit,** and without a `_`
   stuck to a name, and says so (`DOCS-018`): `FMX.Types.TControl.HitTest` finds
   `FMX.Controls.TControl.HitTest`, `System.Generics.Collections.TList_.Sort` finds `TList.Sort`. Six of the

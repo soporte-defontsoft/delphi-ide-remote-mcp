@@ -10,6 +10,7 @@ se uso ninguna vez. Las llamadas son las del informe, con las rutas del IDE de e
   F5 TEST-018 dice el camino de una llamada (save-as)
   F6 create kind=unit con un dir ABSOLUTO que es la carpeta del proyecto, o esta dentro: se crea ahi
   F7 control: un dir absoluto FUERA del proyecto sigue siendo CREATE-001
+  F7b el contrato de dir y CREATE-001 dicen que la absoluta DENTRO del proyecto vale (dirigido de la 1.31.1)
   F8 docs con la unidad equivocada (FMX.Types.TControl.HitTest) o con "_" (TList_.Sort): la pagina, con DOCS-018
   F9 control: una unidad sola (FMX.Editors) sigue en DOCS-006, y una consulta que acierta no lleva DOCS-018
   F10 delphi_workspace dice el vault (WS-026) si el workspace lo tiene, y nada si no
@@ -92,6 +93,14 @@ try:
     r = srv.call('delphi_create', {'kind': 'unit', 'name': 'Fuera', 'project': DPR, 'dir': os.path.join(JAIL, 'otro')})
     check('F7 control: un dir absoluto FUERA del proyecto sigue siendo CREATE-001',
           mc.abre(r, 'SR_CREATE_SUBDIR_REL_FMT') and not os.path.exists(os.path.join(JAIL, 'otro')), r[:300])
+    # F7b (dirigido de la 1.31.1 con qwen4-35b-a3b-nvfp4, punto 4): el contrato de dir y la propia CREATE-001 seguian
+    # diciendo "no drive, no absolute path" cuando F6 ya la aceptaba dentro del proyecto: una descripcion que miente
+    ayuda = mc.como_json(srv.call('delphi_help', {'command': 'tool', 'name': 'delphi_create'})) or {}
+    desc_dir = ((ayuda.get('parameters') or {}).get('properties') or {}).get('dir', {}).get('description', '')
+    check('F7b el contrato de dir y CREATE-001 dicen que vale la absoluta DENTRO del proyecto (ROJO contra b8214062: '
+          '"no absolute path" en los dos)',
+          'absolute inside it' in desc_dir and 'no absolute path' not in desc_dir
+          and 'inside the project folder' in r and 'no absolute path' not in r.replace('\n', ' '), (desc_dir, r[:400]))
 
     a = mc.como_json(srv.call('delphi_docs', {'command': 'search', 'query': 'FMX.Types.TControl.HitTest',
                                               'framework': 'fmx'}))

@@ -364,10 +364,10 @@ const
   SR_CREATE_SUBDIR_REL_FMT =
     '[CREATE-001 INVALID_PARAM] "dir"="%s" is not valid for creating INSIDE a ' +
     'project. Here "dir" is a SUBFOLDER of the project, relative to it ' +
-    'and with as many levels as you want (Domain\Models): no drive, no ' +
-    'absolute path, no ".." and only letters, digits, space, dot, hyphen ' +
-    'and underscore. The absolute path is only for creating a new ' +
-    'PROJECT.';
+    'and with as many levels as you want (Domain\Models), or its absolute ' +
+    'path when it is inside the project folder: no ".." and only letters, ' +
+    'digits, space, dot, hyphen and underscore. An absolute path elsewhere ' +
+    'is only for creating a new PROJECT.';
   SR_CREATE_UNIT_NEED_PROJECT =
     '[CREATE-002 INVALID_PARAM] kind=unit needs "project" (the path of the .dpr ' +
     'or .dproj to add the unit to); the folder comes from there, and ' +
@@ -5049,7 +5049,7 @@ const
   { Bajo projectDir hay mas de un proyecto: el veredicto mezcla los forms de todos (un
     .style suelto en una carpeta de proyectos; S7 de la 1.32, medido el 5-dic-2026) }
   SN_STYLES_VARIOS_PROYECTOS_FMT =
-    '[STYLE-072] %d projects (.dproj) under projectDir: the forms of all of them were read. ' +
+    '[STYLE-072] %d projects (.dproj) under projectDir: the .fmx and .pas files of all of them were read. ' +
     'project= takes one .dproj or its folder.';
   SN_STYLES_FMX_IGNORA_FMT =
     '[STYLE-051] FMX ignores %d thing(s) of these text styles when it loads ' +
@@ -13083,9 +13083,9 @@ const
 
   SP_CREATE_DIR =
     'Projects: ABSOLUTE target folder (created if missing). Units, forms, ' +
-    'frames, data modules: optional SUBFOLDER relative to the project, as ' +
-    'deep as you like (Domain\Models\Dto), created if missing and ' +
-    'registered with that path - no drive, no absolute path, no "..". ' +
+    'frames, data modules: optional SUBFOLDER relative to the project or ' +
+    'absolute inside it, as deep as you like (Domain\Models\Dto), created ' +
+    'if missing and registered with that path - no "..". ' +
     'Empty = next to the .dpr. kind=unit or include WITHOUT project: the ' +
     'ABSOLUTE folder of the standalone file.';
 
