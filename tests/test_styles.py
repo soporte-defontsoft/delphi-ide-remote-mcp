@@ -502,6 +502,9 @@ for f in (U16, U8, TPF):
 # proyectos los mezclaba todos sin decirlo (completo de la 1.31.0, 5-dic-2026): STYLE-072 lo dice, con cuantos
 UNO = os.path.join(PRJ, 'Bat.dproj')
 open(UNO, 'w', encoding='utf-8').write('<Project/>')
+# su fuente principal: el proyecto compila UMain (S7d)
+BATDPR = os.path.join(PRJ, 'Bat.dpr')
+open(BATDPR, 'w', encoding='utf-8').write("program Bat;\n\nuses\n  UMain in 'UMain.pas' {FormMain};\n\nbegin\nend.\n")
 out = call('delphi_styles', {"path": S, "command": "lint"})
 check('S7a lint con UN proyecto bajo projectDir: sin STYLE-072, y los forms se leen como siempre',
       not mc.es(out, 'SN_STYLES_VARIOS_PROYECTOS_FMT') and (mc.como_json(out) or {}).get('lookupsUsed', 0) > 0,
@@ -516,7 +519,46 @@ check('S7b ...con DOS: STYLE-072 dice que el veredicto mezcla los forms de 2 pro
 out = call('delphi_styles', {"path": S, "command": "lint", "project": UNO})
 check('S7c ...y con project= uno de ellos, sin la nota', not mc.fallo(out) and
       not mc.es(out, 'SN_STYLES_VARIOS_PROYECTOS_FMT'), out[:300])
+# S7d (revisor del paisaje de la 1.31.1): con project= un .dproj, lint lee lo que ESE proyecto compila (el in '...'
+# de su .dpr, LecturasDelIn) y sus forms, no su carpeta: otro proyecto en una subcarpeta y una unidad suelta al
+# lado no cuentan. Hasta la r3 se recorria la carpeta del .dproj entera
+SUB = os.path.join(PRJ, 'sub')
+os.makedirs(SUB)
+open(os.path.join(SUB, 'Sub.dproj'), 'w', encoding='utf-8').write('<Project/>')
+open(os.path.join(SUB, 'USub.fmx'), 'w', encoding='utf-8').write(
+    "object FormSub: TFormSub\n  object Label1: TLabel\n    StyleLookup = 'desubinventado'\n  end\nend\n")
+SUELTA = os.path.join(PRJ, 'USuelta.pas')
+open(SUELTA, 'w', encoding='utf-8').write(
+    "unit USuelta;\ninterface\nimplementation\nprocedure X;\nbegin\n  L.StyleLookup := 'sueltainventado';\nend;\nend.\n")
+out = call('delphi_styles', {"path": S, "command": "lint", "project": UNO})
+faltan = sorted(x['lookup'] for x in mc.aciertos(mc.como_json(out) or {}, 'lookupsWithoutStyle'))
+check('S7d project=<un .dproj>: lo que compila y sus forms, no su carpeta (ni sub\\USub.fmx ni USuelta.pas)',
+      faltan == ['labelinventado', 'otroinventado'] and not mc.es(out, 'SN_STYLES_VARIOS_PROYECTOS_FMT'),
+      (faltan, out[:300]))
+out = call('delphi_styles', {"path": S, "command": "lint", "project": PRJ})
+faltan = sorted(x['lookup'] for x in mc.aciertos(mc.como_json(out) or {}, 'lookupsWithoutStyle'))
+check('S7e control: project=<su carpeta> sigue leyendola entera, y STYLE-072 dice que mezcla 2 proyectos',
+      'desubinventado' in faltan and 'sueltainventado' in faltan and mc.es(out, 'SN_STYLES_VARIOS_PROYECTOS_FMT'),
+      (faltan, out[:300]))
+out = call('delphi_styles', {"path": S, "command": "lint", "project": os.path.join(SUB, 'Sub.dproj')})
+check('S7f un .dproj sin su fuente principal: la negativa de un proyecto (no se cae a su carpeta)',
+      mc.abre(out, 'SR_UNIT_NO_DPR_FMT'), out[:300])
+# S7g (revisores de la 1.31.1): una unidad que el .dpr nombra SIN in y esta en su carpeta la encuentra dcc por su
+# nombre (V107): tambien es del proyecto. Se quedaba fuera (FmxMirados 0, STYLE-064)
+DOS = os.path.join(PRJ, 'Bat2.dproj')
+open(DOS, 'w', encoding='utf-8').write('<Project/>')
+DOSDPR = os.path.join(PRJ, 'Bat2.dpr')
+open(DOSDPR, 'w', encoding='utf-8').write("program Bat2;\n\nuses\n  UMain;\n\nbegin\nend.\n")
+out = call('delphi_styles', {"path": S, "command": "lint", "project": DOS})
+faltan = sorted(x['lookup'] for x in mc.aciertos(mc.como_json(out) or {}, 'lookupsWithoutStyle'))
+check('S7g project=<un .dproj> cuyo .dpr nombra UMain sin in: la de su carpeta se lee como la lee dcc',
+      faltan == ['labelinventado', 'otroinventado'] and not mc.es(out, 'SN_STYLES_SIN_FORMS_FMT'), (faltan, out[:300]))
+os.remove(DOS)
+os.remove(DOSDPR)
 os.remove(UNO)
+os.remove(BATDPR)
+os.remove(SUELTA)
+mc.borra(SUB)
 mc.borra(OTRO)
 
 srv.cierra()

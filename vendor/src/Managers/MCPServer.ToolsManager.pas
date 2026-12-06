@@ -157,18 +157,19 @@ end;
   como un exito. }
 function SoloSuError(const AText: string): string;
 var
-  V, Err: TJSONValue;
+  V: TJSONValue;
 begin
   Result := AText;
   if not AText.TrimLeft.StartsWith('{') then
     Exit;
   V := TJSONObject.ParseJSONValue(AText);
   try
-    if (V is TJSONObject) and (TJSONObject(V).Count = 1) then
+    // su error por EL lector del campo (ErrorDelObjeto, el de las dos ramas de abajo)
+    if (V is TJSONObject) and (TJSONObject(V).Count = 1) and (TJSONObject(V).GetValue('error') <> nil) then
     begin
-      Err := TJSONObject(V).GetValue('error');
-      if (Err is TJSONString) and (MsgOutcome(Err.Value) <> '') then
-        Result := Err.Value;
+      var Err := ErrorDelObjeto(TJSONObject(V));
+      if MsgOutcome(Err) <> '' then
+        Result := Err;
     end;
   finally
     V.Free;

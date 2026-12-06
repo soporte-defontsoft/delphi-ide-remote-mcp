@@ -156,9 +156,20 @@ begin
       // los otros, por EL compositor (Lsp.Texts.TambienDesconocidos: lo usan tambien
       // los campos de una entrada de edits, items y columns; 1.30)
       // una tool sin parametros decia "Valid parameters: ." (septima revision)
+      // [local change 2026-12-06] cada valido con sus otros nombres, de LA tabla de
+      // la puerta (AliasesDe, como SYS-046): vault_search listaba "pattern" y el
+      // agente habia escrito "query", que tambien vale (completo de Hermes de la
+      // 1.31.1 con qwen4-35b-a3b-nvfp4)
+      var Validos: TArray<string> := [];
+      for var N in Publicados do
+      begin
+        var Otros := AliasesDe(N);
+        Validos := Validos + [N + IfThen(Length(Otros) > 0,
+          MsgFmt(SF_SYS_MISSING_ALIAS_TAMBIEN_FMT, [String.Join(', ', Otros)]))];
+      end;
       raise EArgumentException.Create(MsgFmt(SR_SYS_UNKNOWN_PARAM_FMT,
         [Desconocidos[0], TambienDesconocidos(Copy(Desconocidos, 1, MaxInt)),
-         ONinguno(String.Join(', ', Publicados.ToStringArray))]));
+         ONinguno(String.Join(', ', Validos))]));
     end;
   finally
     KnownNorms.Free;

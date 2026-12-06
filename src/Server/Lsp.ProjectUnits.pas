@@ -290,7 +290,11 @@ procedure SubeCarpetas(const ADesde: string; var ADirs: TArray<string>);
   lector de las entradas (LeeEntradaDeUses), el de los que las escriben; la
   pregunta de la puerta del build (V14 de la 1.23: un uses X in 'fuera.pas'
   compilaba). Lanza si el fichero no se lee. }
-function LecturasDelIn(const AFuente: string; out AUnidades, AEscritas, ARutas: TArray<string>): string;
+function LecturasDelIn(const AFuente: string; out AUnidades, AEscritas, ARutas: TArray<string>): string; overload;
+{ ...y ASinIn, las que nombra SIN in (las busca dcc por su nombre: su carpeta,
+  su search path, la biblioteca), con el mismo lector. Las pide el lint de
+  estilos de un proyecto (revisores de la 1.31.1). }
+function LecturasDelIn(const AFuente: string; out AUnidades, AEscritas, ARutas, ASinIn: TArray<string>): string; overload;
 
 type
   { Una directiva que mete un FICHERO en el build, con la posicion (1-based)
@@ -763,6 +767,13 @@ end;
 
 function LecturasDelIn(const AFuente: string; out AUnidades, AEscritas, ARutas: TArray<string>): string;
 var
+  SinIn: TArray<string>;
+begin
+  Result := LecturasDelIn(AFuente, AUnidades, AEscritas, ARutas, SinIn);
+end;
+
+function LecturasDelIn(const AFuente: string; out AUnidades, AEscritas, ARutas, ASinIn: TArray<string>): string;
+var
   Enc: string;
   U: TUsesClause;
   L: TEntradaDeUses;
@@ -771,6 +782,7 @@ begin
   AUnidades := nil;
   AEscritas := nil;
   ARutas := nil;
+  ASinIn := nil;
   U := FindUses(PatchLoadText(AFuente, Enc));
   if not U.Found then
     Exit;
@@ -783,7 +795,10 @@ begin
       Exit;
     L := LeeEntradaDeUses(E);
     if L.Include = '' then
+    begin
+      ASinIn := ASinIn + [L.Nombre];
       Continue; // una de la biblioteca: la busca dcc en sus rutas, juzgadas aparte
+    end;
     AUnidades := AUnidades + [L.Nombre];
     AEscritas := AEscritas + [L.Include];
     ARutas := ARutas + [RutaDeInclude(AFuente, L.Include)];

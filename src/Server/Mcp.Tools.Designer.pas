@@ -2173,7 +2173,7 @@ begin
   if Fallo <> '' then
     Exit(Fallo);
   if not TFile.Exists(Ruta) then
-    Exit(NoEsFichero(Ruta, MsgFmt(SR_NO_EXISTE_FMT, [Ruta])));
+    Exit(NoEsFichero(Ruta, NoExisteConFuenteParecida(SR_NO_EXISTE_FMT, Ruta)));
   // un form de texto en UTF-16 o UTF-32 no lo carga el IDE (lo niega su
   // parser): se dice antes de lanzar nada, con la causa y la salida (A28 de
   // la 1.23; un UTF-16 se dibujaba convertido)

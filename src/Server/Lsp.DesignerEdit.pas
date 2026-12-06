@@ -1861,7 +1861,9 @@ begin
   if L.Falta.Razon <> '' then
     Result := Result + [MsgFmt(SN_DESIGNER_LINT_SIN_TABLA_FMT, [L.Falta.Razon])];
   // ...y de cuando es la tabla que los juzgo, si es la de antes (DSGN-205)
-  if L.TablaAnterior <> '' then
+  // (solo con un aviso suyo: aqui no salen las clases que la tabla no tiene, DSGN-058,
+  // y la nota sola no diria de que; esas piden la tabla igual, en LintDeForm)
+  if (L.TablaAnterior <> '') and (Length(L.Propiedades) + Length(L.Enlace) > 0) then
     Result := Result + [L.TablaAnterior];
   // un StyleLookup que ningun estilo que el form ve define (V75 de la 1.23.1)
   Result := Result + L.Lookups + L.Literales;
@@ -1928,11 +1930,14 @@ end;
   escalados al del fichero, como los deja el disenador al soltarlo (A16).
   ASoltado: el que se acaba de soltar (insert, si el IDE le da su TabOrder): el
   juez lo suelta como el disenador y F.EscritoConLoPuesto es el form entero como
-  lo deja el insert, el CON de LoQueHizoEnOtros (1.32). }
+  lo deja el insert, el CON de LoQueHizoEnOtros (1.32). AUnidad: la unidad como
+  quedara ('' = la del disco), la que lee el juez del orden: en una tanda, un frame
+  del proyecto de un item anterior solo lo nombra el uses de la propuesta y, sin
+  ella, este juez no cargaba el form (revisor del paisaje de la 1.31.1). }
 function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj: string; const APuestas: TArray<string>; out ANota: string;
   out ANoGuarda: TArray<string>; out AOtras: TArray<TGuardadaComo>;
-  ANuevo: Boolean = False; const ASoltado: string = ''): TArray<string>;
+  ANuevo: Boolean = False; const ASoltado: string = ''; const AUnidad: string = ''): TArray<string>;
 
   // el valor de AProp en el nivel propio de AObj, por EL lector de ADoc: de
   // un literal, su texto (cada escritor parte una cadena larga por su sitio)
@@ -2134,7 +2139,7 @@ begin
       if Length(Sueltas) > 0 then
       begin
         R := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
-          ANuevo, ASoltado);
+          ANuevo, ASoltado, AUnidad);
         // una que su ayudante no pudo poner sobre el objeto cargado (un evento, una
         // referencia de otro modulo): el juicio de siempre, leida con el form. Sin
         // tiempo, JuezDelIde contesta sin lanzar nada
@@ -2142,11 +2147,11 @@ begin
           // (aqui lo puesto viaja en el texto y se leeria antes del escalado: escalado
           // con el, un Width del agente saldria x1,25; sin --new, el tamano a 96)
           R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-            ANuevo and (Length(APuestas) = 0), ASoltado);
+            ANuevo and (Length(APuestas) = 0), ASoltado, AUnidad);
       end
       else
         R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-          ANuevo, ASoltado);
+          ANuevo, ASoltado, AUnidad);
       // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
       F.LeidoPorElJuez := F.LeidoPorElJuez + R.Leidos;
       if R.Fallo <> '' then
@@ -2382,9 +2387,9 @@ type
   con bloque en ALineas (ni la raiz, ni los de AExcepto, que van por su camino,
   ni lo de dentro de un frame en linea, que es del frame) que ACon escribe
   distinta de ASin - lo que la carga sola reescribe sale igual en los dos - Y
-  de ALineas - lo que ya estaba no se cuenta -, y que ASin y ALineas escriben o
-  callan los dos - la que la carga sola pone o quita es de la carga -, se pone
-  como la escribe ACon, en
+  de ALineas - lo que ya estaba no se cuenta -, y que la carga sola no QUITA (el
+  fichero la tiene y ASin no: lo de ACon es de la carga), se pone como la
+  escribe ACon, en
   su sitio; la que ACon ya no escribe, se quita. AEscritas: "Ruta: linea";
   AQuitadas: "Ruta: Prop". Sin ACon o sin ASin, ALineas tal cual. }
 function LoQueHizoEnOtros(const F: TFormEnEdicion; const ALineas, ACon: TArray<string>;
@@ -2505,11 +2510,14 @@ begin
     if DocS.Root = nil then
       Exit;
     // solo lo que hizo el gesto: lo que el juez escribe igual sin el es de la carga;
-    // y una linea que la carga SOLA pone o quita (el fichero la tiene y SIN no, o al
-    // reves) tampoco es del gesto: el juez pierde al cargar los Explicit* de un
-    // control alineado y CON escribia los de la carga (CuerpoA 10/0/185/420, mitad
-    // del fichero y mitad suyos; en el IDE vivo el realineado no los toca, csAligning
-    // en Vcl.Controls; medido el 6-dic-2026, sonda_orden)
+    // y una linea que la carga SOLA quita (el fichero la tiene y SIN no) tampoco es
+    // del gesto: el juez pierde al cargar los Explicit* de un control alineado y CON
+    // escribia los de la carga (CuerpoA 10/0/185/420, mitad del fichero y mitad
+    // suyos; en el IDE vivo el realineado no los toca, csAligning en Vcl.Controls;
+    // medido el 6-dic-2026, sonda_orden). La que la carga PONE (el fichero no la
+    // tiene: un Top que un alClient escrito a mano no lleva) y el gesto cambia si es
+    // suya: se escribe, como el IDE (revisor del paisaje de la 1.31.1: cortar las dos
+    // direcciones dejaba sin su Top/Height a ese alClient en un set de su vecino)
     for var I := Cambios.Count - 1 downto 0 do
     begin
       var OS := ObjetoPorNombre(DocS, Cambios[I].Ruta);
@@ -2522,7 +2530,7 @@ begin
       end;
       var TextoSin := TextoDeProp(DocS, DocS.Propiedades(OS, D1, D2), Cambios[I].Prop);
       var TextoFichero := TextoDeProp(DocL, DocL.Propiedades(OL, D1, D2), Cambios[I].Prop);
-      if (Cambios[I].TextoCon = TextoSin) or ((TextoSin = '') <> (TextoFichero = '')) then
+      if (Cambios[I].TextoCon = TextoSin) or ((TextoSin = '') and (TextoFichero <> '')) then
         Cambios.Delete(I);
     end;
     // de abajo arriba, para que no se muevan las de encima; en el mismo punto,
@@ -2567,8 +2575,10 @@ begin
 end;
 
 { El SIN de un gesto de soltar (insert, set parent=) para LoQueHizoEnOtros: el
-  form y la unidad de ANTES del gesto, leidos por el mismo juez - lo que no toco
-  el gesto se normaliza igual en los dos lados, y la diferencia es lo que hizo -;
+  form y la unidad de ANTES del gesto, leidos por el juez de la carga
+  (ComoLoEscribeElIde) - lo que no toco el gesto se normaliza igual en los dos
+  lados, y la diferencia es lo que hizo; el CON del insert es el juez de
+  propiedades, el de set parent= el del orden -;
   corre solo si hay algo que contar. Con copias, no F: corre despues. Estaba
   escrito en los dos (revisor del paisaje de la 1.31: insert comparaba con el juez
   de propiedades, que no carga igual). Hasta la 1.32 era el texto YA con el
@@ -2847,15 +2857,16 @@ begin
   // ...soltado como el disenador si el IDE le da su TabOrder, como el juez del orden
   // (DondeLoDejaElIde): su F.EscritoConLoPuesto es el CON de abajo
   DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, Nombre, PropsDe(Infos), NotaIde, NoGuarda, Otras, True,
-    (if ConTab and not TabDelAgente then Nombre else ''));
+    (if ConTab and not TabDelAgente then Nombre else ''), PasNuevo);
   for var I := 0 to High(Infos) do
     MarcaLoQueGuarda(Infos[I], NoGuarda, Otras);
   // ...y lo que soltarlo hizo en OTROS componentes, como en el IDE: un TTabItem
   // en un TTabControl pasa a ser su pestana activa (1.31), el vecino alClient de
   // un alTop se realinea (1.32). CON: el juez de propiedades de arriba, que lo
   // suelta como el disenador con lo puesto por el Inspector (--new lo escala al PPI
-  // del form, lo puesto va tras la carga, --dropped) - el MISMO que escribe su
-  // bloque -; un frame, que ese juez no juzga ni escala, el del orden. SIN: el form
+  // del form, lo puesto va tras la carga, --dropped si el IDE le da su TabOrder, y
+  // la unidad como quedara) - el MISMO que escribe su bloque -; un frame, que ese
+  // juez no juzga ni escala, el del orden. SIN: el form
   // y la unidad de ANTES de este insert (FormDeAntes), otro juez que
   // LoQueHizoEnOtros pide solo si hay algo que contar - el F.Doc de aqui, con props,
   // ya lleva el bloque y realineaba en los dos lados (sonda_orden) -. Medido el

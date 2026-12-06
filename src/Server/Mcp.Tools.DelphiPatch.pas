@@ -131,7 +131,8 @@ uses
   MCPServer.Registration,
   Lsp.FormRender,  // EmpiezaLaEspera: el reloj de lo que espera el cliente
   Lsp.JuicioDeForms,
-  Lsp.ClausulaUses;
+  Lsp.ClausulaUses,
+  Lsp.AliasDeLaLlamada; // NotaDeAlias: el rango con el nombre que tecleo el agente (1.31.1)
 
 { TDelphiReadTool }
 
@@ -149,13 +150,13 @@ begin
   // tail, el final: solo (B de la 1.29.3); lo resuelve ReadNumbered, que sabe
   // cuantas lineas tiene el fichero
   if (Params.Tail > 0) and ((Params.FromLine > 0) or (Params.ToLine > 0) or (Params.Limit > 0)) then
-    Exit(MsgText(SR_READ_TAIL_SOLO));
+    Exit(MsgText(SR_READ_TAIL_SOLO) + NotaDeAlias(['tail', 'fromline', 'toline', 'limit']));
   // limit cuenta desde fromline (desde la 1 sin el): otra forma de decir toline
   Hasta := Params.ToLine;
   if Params.Limit > 0 then
   begin
     if Params.ToLine > 0 then
-      Exit(MsgText(SR_READ_LIMIT_Y_TOLINE));
+      Exit(MsgText(SR_READ_LIMIT_Y_TOLINE) + NotaDeAlias(['toline', 'limit']));
     // sin desbordar con un limit enorme: lo que pase de la ultima linea lo
     // recorta ReadNumbered, con su nota (EDIT-064) si pasa del tope
     Hasta := Max(1, Params.FromLine) + Min(Params.Limit, MaxInt - Max(1, Params.FromLine)) - 1;

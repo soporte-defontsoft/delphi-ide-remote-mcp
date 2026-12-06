@@ -124,7 +124,7 @@ function PalabrasDeConsulta(const AConsulta: string): TArray<string>;
   segmentos (FMX.Editors: puede ser una unidad) no hay ninguna; con tres o mas,
   hasta uno (FMX.StdCtrls.TVertScrollBox -> TVertScrollBox). Una frase (con
   espacios) tampoco. El juez de cual vale es la ayuda: la tool las busca en este
-  orden y se queda con la primera que encuentra algo (DOCS-018). Medido el
+  orden y se queda con la primera que encuentra algo (BuscaEnLaAyuda, DOCS-018). Medido el
   5-dic-2026 en el arnes de 92 preguntas de Hermes con qwen3.8-flash-next: 6 de
   9 DOCS-006 llevaban la unidad equivocada (FMX.Types.TControl.HitTest, que es
   de FMX.Controls) o el "_"; sin ellos, la ayuda daba la pagina exacta. }
@@ -148,10 +148,14 @@ function AyudasInstaladas: TArray<TAyudaInstalada>;
   ATotal, cuantas paginas del indice casaron; AAbiertas, cuantas ayudas se
   dejaron abrir (0 con ayudas = ninguna abre). AFramework 'vcl' | 'fmx' pone
   primero la de ese framework. Las paginas que solo redirigen salen como su
-  destino. }
+  destino. Si AConsulta no encuentra nada, las de ConsultasSinLaUnidad en su
+  orden, con las ayudas ya abiertas, y la primera que encuentra algo en
+  ABuscada ('' si fue AConsulta o no hubo nada; DOCS-018). El reintento estaba
+  en la tool y cada vuelta abria los .chm y leia sus indices otra vez (revisor
+  del paisaje de la 1.31.1). }
 function BuscaEnLaAyuda(const AAyudas: TArray<TAyudaInstalada>;
   const AConsulta, AFramework: string; ALimite: Integer;
-  out ATotal, AAbiertas: Integer): TArray<TResultadoDoc>;
+  out ATotal, AAbiertas: Integer; out ABuscada: string): TArray<TResultadoDoc>;
 
 { Una pagina de AAyudas por su id (el de una busqueda). Una que solo
   redirige da su destino -con la seccion pedida, si el destino no trae otra-
@@ -1496,10 +1500,14 @@ type
   private
     FAyudas: TArray<TAyudaInstalada>;
     FChm: TObjectDictionary<string, TChm>;
+    FMapas: TDictionary<string, TArray<TArray<Byte>>>;
   public
     constructor Create(const AAyudas: TArray<TAyudaInstalada>);
     destructor Destroy; override;
     function Chm(const ACorto: string): TChm;   // nil si no es de las instaladas
+    // sus mapas (MapasDe), leidos UNA vez por llamada: los reintentos de
+    // BuscaEnLaAyuda los recorren otra vez
+    function Mapas(const ACorto: string): TArray<TArray<Byte>>;
     function Ayuda(const ACorto: string; out AAyuda: TAyudaInstalada): Boolean;
     function Html(const AId: string; out AHtml: string): Boolean;
   end;
@@ -1509,10 +1517,12 @@ begin
   inherited Create;
   FAyudas := AAyudas;
   FChm := TObjectDictionary<string, TChm>.Create([doOwnsValues]);
+  FMapas := TDictionary<string, TArray<TArray<Byte>>>.Create;
 end;
 
 destructor TAbiertos.Destroy;
 begin
+  FMapas.Free;
   FChm.Free;
   inherited;
 end;
@@ -1579,6 +1589,17 @@ begin
         Result := Result + [B];
 end;
 
+function TAbiertos.Mapas(const ACorto: string): TArray<TArray<Byte>>;
+begin
+  if FMapas.TryGetValue(SinMayusculas(ACorto), Result) then
+    Exit;
+  Result := nil;
+  var C := Chm(ACorto);
+  if C <> nil then
+    Result := MapasDe(C);
+  FMapas.Add(SinMayusculas(ACorto), Result);
+end;
+
 { Cada palabra de APalabras al principio de una palabra de ATexto. }
 function TodasAlPrincipio(const ATexto: string; const APalabras: TArray<string>): Boolean;
 var
@@ -1612,13 +1633,13 @@ begin
     Result := Max(Result, 50 - Min(Max(Length(Nom) - Length(AConsulta), 0), 25));
 end;
 
-function BuscaEnLaAyuda(const AAyudas: TArray<TAyudaInstalada>;
+{ Una consulta de BuscaEnLaAyuda, con las ayudas que ya abrio (Abiertos) }
+function BuscaConLosAbiertos(Abiertos: TAbiertos; const AAyudas: TArray<TAyudaInstalada>;
   const AConsulta, AFramework: string; ALimite: Integer;
   out ATotal, AAbiertas: Integer): TArray<TResultadoDoc>;
 var
   Q, Aguja, Fw, Html, Destino, Clase, Miembro, Base, Id, Corto, Pagina, Ancla: string;
   Palabras: TArray<string>;
-  Abiertos: TAbiertos;
   Cand: TDictionary<string, Integer>;
   Paginas: TDictionary<string, Boolean>;
   Lista: TList<TResultadoDoc>;
@@ -1663,7 +1684,6 @@ begin
   if Length(Palabras) = 1 then
     Aguja := Q;
   Fw := SinMayusculas(AFramework.Trim);
-  Abiertos := TAbiertos.Create(AAyudas);
   Cand := TDictionary<string, Integer>.Create;
   Paginas := TDictionary<string, Boolean>.Create;
   Lista := TList<TResultadoDoc>.Create;
@@ -1674,7 +1694,7 @@ begin
       if C = nil then
         Continue;
       Inc(AAbiertas);
-      for var Mapa in MapasDe(C) do
+      for var Mapa in Abiertos.Mapas(A.Corto) do
         for var E in EntradasQueCasan(Mapa, Aguja, Palabras) do
         begin
           P := PuntosDeEntrada(E, Q, Palabras);
@@ -1795,6 +1815,30 @@ begin
     Lista.Free;
     Paginas.Free;
     Cand.Free;
+  end;
+end;
+
+function BuscaEnLaAyuda(const AAyudas: TArray<TAyudaInstalada>;
+  const AConsulta, AFramework: string; ALimite: Integer;
+  out ATotal, AAbiertas: Integer; out ABuscada: string): TArray<TResultadoDoc>;
+begin
+  ABuscada := '';
+  var Abiertos := TAbiertos.Create(AAyudas);
+  try
+    Result := BuscaConLosAbiertos(Abiertos, AAyudas, AConsulta, AFramework, ALimite, ATotal, AAbiertas);
+    // una consulta CUALIFICADA que no casa, otra vez sin el "_" y sin su unidad,
+    // y la primera que encuentra algo (ConsultasSinLaUnidad, DOCS-018)
+    if (Length(Result) = 0) and (AAbiertas > 0) then
+      for var Q in ConsultasSinLaUnidad(AConsulta) do
+      begin
+        Result := BuscaConLosAbiertos(Abiertos, AAyudas, Q, AFramework, ALimite, ATotal, AAbiertas);
+        if Length(Result) > 0 then
+        begin
+          ABuscada := Q;
+          Break;
+        end;
+      end;
+  finally
     Abiertos.Free;
   end;
 end;

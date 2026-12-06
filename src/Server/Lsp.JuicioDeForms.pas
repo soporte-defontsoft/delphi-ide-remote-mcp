@@ -446,10 +446,14 @@ begin
   Result.Enlace := DesignerBindingWarnings(ADfm, Lineas, NotaEnlace);
   // lo que la tabla dijo que no hay, juzgado con la de antes de un cambio en
   // el fuente: se dice una vez, sea de las propiedades o del enlace (DSGN-205)
-  if Length(Result.Propiedades) > 0 then
+  // (tambien una clase que esa tabla no tiene, DSGN-058: lo primero que trae un
+  // componente nuevo; medido, test_tabla_de_antes_1311 T5)
+  if (Length(Result.Propiedades) > 0) or (Length(Result.Notas) > 0) then
     Result.TablaAnterior := Result.Falta.Anterior;
   if Result.TablaAnterior = '' then
     Result.TablaAnterior := NotaEnlace;
+  // ...y con ella se pide la tabla de ahora (Lsp.DesignerMeta, la casa de esa nota)
+  Result.TablaAnterior := NotaDeHallazgoConLaTablaDeAntes(Result.TablaAnterior);
   // ...y los StyleLookup de un form FMX contra los estilos que ve: EL juez de
   // delphi_styles lint (V75 de la 1.23.1: set los escribia y el lint daba
   // CLEAN); tras una edicion, los que ella trae (V143)

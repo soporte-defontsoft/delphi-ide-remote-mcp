@@ -67,6 +67,7 @@ uses
   Lsp.Lineas,
   Lsp.Extensiones,
   Lsp.Deteccion,
+  Lsp.AliasDeLaLlamada, // NotaDeAlias: el rango con el nombre que tecleo el agente (1.31.1)
   Lsp.Puertas;
 
 // Las extensiones de otras tools (fuentes y designers de delphi_edit, los de
@@ -191,7 +192,7 @@ begin
   begin
     // ...y UNA: un rango (toline) sin un ancla de texto no (M-3 del revisor)
     if A.DeleteLine and (A.ToLine > 0) then
-      Exit(MsgText(SR_EDIT_RANGO_SIN_OLD));
+      Exit(MsgText(SR_EDIT_RANGO_SIN_OLD) + NotaDeAlias(['toline']));
     if not (A.DeleteLine and (A.AtLine > 0)) then
       Exit(MsgText(SR_EDIT_ANCLA_ESTA_VACIA_SOLO));
     Result := LineaEnBlancoDenegada(Lines, Length(Lines), A.AtLine,
@@ -295,7 +296,7 @@ begin
     // y un parametro que se traga en silencio es como se cree haber borrado
     // algo que sigue ahi.
     if (A.ToLine > 0) and A.CreateFile_ then
-      Exit(MsgFmt(SR_RANGE_WRONG_MODE_FMT, ['create']));
+      Exit(MsgFmt(SR_RANGE_WRONG_MODE_FMT, ['create']) + NotaDeAlias(['toline']));
     // MODO FRAGMENTO: el mismo resolvedor que delphi_edit, y despues el
     // motor de siempre con la linea COMPLETA (ver Lsp.Patch.FragmentoALinea).
     if A.Fragment <> '' then

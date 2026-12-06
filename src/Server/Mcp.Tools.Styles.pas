@@ -718,6 +718,56 @@ end;
 
 { ---- lint ---- }
 
+{ Lo que el lint mira de UN proyecto (project= su .dproj, .dpr o .dpk): las
+  unidades que lee dcc por el in '...' de su fuente principal (LecturasDelIn, el
+  juez del build), las que nombra sin in y estan en la carpeta del proyecto,
+  donde dcc las encuentra por su nombre (V107; revisores de la 1.31.1: un
+  "uses Main;" con Main.pas al lado no se leia), y los .fmx de cada una
+  (DesignersDeUnidad, su nombrador), cada uno una vez. Se recorria la carpeta
+  del proyecto entera, con los de al lado:
+  STYLE-072 lo decia y no habia como pedir uno solo (revisor del paisaje de la
+  1.31.1). Los designers de una unidad que no se lee no se buscan: decir cuales
+  hay seria un oraculo (la unidad cuenta como negada en el paseo). '' o la
+  negativa. }
+function FicherosDelProyecto(const AProject: string; out AFicheros: TArray<string>): string;
+var
+  Dpr, Dproj: string;
+  Unidades, Escritas, Rutas, SinIn: TArray<string>;
+
+  procedure Pon(const ARuta: string);
+  begin
+    for var Y in AFicheros do
+      if SameFileName(Y, ARuta) then
+        Exit;
+    AFicheros := AFicheros + [ARuta];
+  end;
+
+begin
+  AFicheros := [];
+  Result := ResolveProjectPair(AProject, Dpr, Dproj);
+  if Result = '' then
+    Result := ReadPathDenied(Dpr);
+  if Result = '' then
+    Result := LecturasDelIn(Dpr, Unidades, Escritas, Rutas, SinIn);
+  if Result <> '' then
+    Exit;
+  for var N in SinIn do
+  begin
+    var EnSuCarpeta := TPath.Combine(TPath.GetDirectoryName(Dpr), N + '.pas');
+    if TFile.Exists(EnSuCarpeta) then
+      Rutas := Rutas + [EnSuCarpeta];
+  end;
+  for var R in Rutas do
+    if R <> '' then
+    begin
+      Pon(R);
+      if ReadPathDenied(R) = '' then
+        for var D in DesignersDeUnidad(R) do
+          if EsDesignerFmx(D) and TFile.Exists(D) then
+            Pon(D);
+    end;
+end;
+
 function LintStyles(const APath, AProject: string): string;
 var
   Dir, ProjDir, F, Enc, Text, N, Sect, Key: string;
@@ -742,6 +792,8 @@ var
   Sections, Keys, AllKeys: TStringList;
   Standard, Used: Integer;
   D: string;
+  DelProyecto: TArray<string>; // con project= un fichero, lo suyo (FicherosDelProyecto)
+  EsUnProyecto: Boolean;
 
   // una form que va aparte (formsWithAStyleBook), una vez: la dicen sus
   // lineas y el codigo de su unidad (V153)
@@ -778,6 +830,14 @@ begin
   end
   else
     ProjDir := TPath.GetDirectoryName(Dir); // the styles folder's parent
+  // un proyecto se lee por lo suyo, no por su carpeta (FicherosDelProyecto)
+  EsUnProyecto := (AProject.Trim <> '') and TFile.Exists(AProject);
+  if EsUnProyecto then
+  begin
+    Result := FicherosDelProyecto(AProject, DelProyecto);
+    if Result <> '' then
+      Exit;
+  end;
   Names := TDictionary<string, string>.Create;
   Defaults := TDictionary<string, string>.Create;
   Seen := TDictionary<string, Integer>.Create;
@@ -864,7 +924,11 @@ begin
     // recorria todos sin decirlo (S7 de la 1.32: STYLE-072, el valor por defecto se
     // queda; cambiarlo dejaba sin cruce el caso del repo, medido en test_styles)
     var Proyectos := 0;
-    if TDirectory.Exists(ProjDir) then
+    // con project= un proyecto, lo suyo; si no, la carpeta (y STYLE-072 si mezcla)
+    var Mirar: TArray<string> := [];
+    if EsUnProyecto then
+      Mirar := DelProyecto
+    else if TDirectory.Exists(ProjDir) then
       // por EL recorredor, como el de los .rc de abajo: no baja por un enlace
       // a lo que no se puede leer y una carpeta ilegible no corta el paseo (la
       // RTL abortaba al primer fallo; revisor de P2b, B3)
@@ -872,7 +936,8 @@ begin
       // emisor de "que carpetas se saltan" y no conocia __delphi-temp ni
       // las carpetas de compilacion (auditoria 2026-09-21); dentro del paseo
       // (WalkBajoLaRaiz, V114 de la 1.23.1)
-      for F in WalkBajoLaRaiz(ProjDir, ['*.*']) do
+      Mirar := WalkBajoLaRaiz(ProjDir, ['*.*']);
+    for F in Mirar do
       begin
         // la extension como NTFS (TieneExtension): EndsWith con IgnoreCase es
         // el locale (C5 del cierre de la 1.26)

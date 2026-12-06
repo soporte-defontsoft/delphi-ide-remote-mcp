@@ -686,6 +686,15 @@ REGLAS = [
     ('la forma de una ruta de la instalacion del IDE a mano', r"Pos\(\s*'\$\('\s*,\s*\w+\s*,\s*2\s*\)",
      [('Lsp.Dproj.pas', 'EsRutaDeLaInstalacion')],
      'EsRutaDeLaInstalacion (Lsp.Dproj): la preguntan IsStockImport y RecorreTargetsDelIde'),
+    # el fuente del IDE que el agente QUISO decir con una ruta que no existe (WS-025): lo que quiso decir no tiene
+    # juez, asi que es gramatica nuestra, UNA (el nombre; la carpeta como espacio de nombres; las unidades de la
+    # biblioteca que acaban igual). Su forma propia es la carpeta leida como espacio de nombres (revisor del
+    # paisaje de la 1.31.1: estaba declarada en su comentario y sin fila)
+    ('el fuente que el agente quiso decir, adivinado a mano',
+     r"(?:ExtractFileName|TPath\.GetFileName)\(\s*(?:ExtractFileDir|TPath\.GetDirectoryName)\([^;]*\)\)\s*\+\s*'\.'",
+     [('Lsp.DesignerMetaGen.pas', 'FuenteDelIdeParecida')],
+     'FuenteDelIdeParecida (Lsp.DesignerMetaGen): la preguntan NotaDeFuenteParecida y NoExisteConFuenteParecida, '
+     'el "no existe" de las tools que leen'),
     # que tools ya se ponen en fila SOLAS (comparten la fila de msbuild y el test corre en su
     # contenedor): dos de ellas sobre el mismo proyecto esperan su turno, no se niegan (R3, 1.29.1)
     ('una lista de las que se ponen en fila solas', r"'delphi_build',\s*'delphi_test'",
@@ -2372,6 +2381,8 @@ PLANTADO = {
     # suya, sin escapes (revisores de la 1.30.1)
     'la forma de una ruta de la instalacion del IDE a mano':
         "  if StartsText('$(BDS)\\', R) and (Pos('$(', R, 2) = 0) then Exit;",
+    # una segunda lectura de la carpeta como espacio de nombres (revisor del paisaje de la 1.31.1)
+    'el fuente que el agente quiso decir, adivinado a mano': "  U := TPath.GetFileName(TPath.GetDirectoryName(P)) + '.' + N;",
 }
 for regla in REGLAS:
     nombre = regla[0]

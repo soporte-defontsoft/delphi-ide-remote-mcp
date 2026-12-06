@@ -78,7 +78,8 @@ uses
   Lsp.Rutas,
   Lsp.Casa,
   Lsp.Identidad,
-  Lsp.Papelera;
+  Lsp.Papelera,
+  Lsp.DesignerMetaGen; // NoExisteConFuenteParecida: FILE-024 con lo que el IDE tiene (WS-025, 1.31.1)
 
 function IsBackupPath(const APath: string): Boolean;
 begin
@@ -113,8 +114,11 @@ end;
 { Las entradas de la carpeta de APath que casan con su nombre, por EL juez del
   pattern de delphi_list y delphi_search (TDirectory, sobre el nombre LARGO:
   medido el 25-oct-2026, *.pas no casa b.pas2 aunque su nombre 8.3 si), sin
-  la papelera ni las marcas de dueno. '' con AEntradas, o la negativa. }
-function EntradasDelComodin(const APath: string; out AEntradas: TArray<string>): string;
+  la papelera ni las marcas de dueno. '' con AEntradas, o la negativa.
+  ALee: quien pregunta LEE lo que recoge (el origen de una copia): solo
+  entonces su "no existe" lleva la pista WS-025 de lo que el IDE tiene; a
+  quien borra o mueve le llevaria al fuente del IDE (revisores de la 1.31.1). }
+function EntradasDelComodin(const APath: string; out AEntradas: TArray<string>; ALee: Boolean): string;
 var
   Carpeta, Mascara: string;
   Todas: TArray<string>;
@@ -127,7 +131,8 @@ begin
   if Carpeta.IndexOfAny(['*', '?']) >= 0 then
     Exit(MsgFmt(SR_FILE_COMODIN_SOLO_EN_NOMBRE_FMT, [APath]));
   if not TDirectory.Exists(Carpeta) then
-    Exit(MsgFmt(SR_FILE_NO_EXISTE_ORIGEN_FMT, [Carpeta]));
+    Exit((if ALee then NoExisteConFuenteParecida(SR_FILE_NO_EXISTE_ORIGEN_FMT, Carpeta)
+      else MsgFmt(SR_FILE_NO_EXISTE_ORIGEN_FMT, [Carpeta])));
   // lo que no se deja listar se dice (GUARD-040): TDirectory lo daria vacio
   try
     Todas := EntradasDeCarpeta(Carpeta);
@@ -564,7 +569,7 @@ begin
     if not SameFileName(TPath.GetDirectoryName(C), Cajon) then
       Exit;
   Patron := TPath.Combine(Cajon, MascaraDeCopias(ExtractFileName(SinBarraFinal(APath))));
-  if (EntradasDelComodin(Patron, Entradas) <> '') or (Length(Entradas) <> Length(ACopias)) then
+  if (EntradasDelComodin(Patron, Entradas, False) <> '') or (Length(Entradas) <> Length(ACopias)) then
     Exit;
   for var E in Entradas do
   begin
@@ -754,7 +759,7 @@ begin
   end;
   if Comodin then
   begin
-    Denied := EntradasDelComodin(Params.Path, Rutas);
+    Denied := EntradasDelComodin(Params.Path, Rutas, False);
     if Denied <> '' then
       Exit(Denied);
   end
@@ -1074,7 +1079,7 @@ begin
   if Comodin then
   begin
     var Entradas: TArray<string>;
-    Denied := EntradasDelComodin(Params.Path, Entradas);
+    Denied := EntradasDelComodin(Params.Path, Entradas, Params.Copy);
     if Denied <> '' then
       Exit(Denied);
     // con un comodin, dest es la CARPETA adonde van
@@ -1086,7 +1091,9 @@ begin
   else
   begin
     if not StillThere(Params.Path) then // tambien un enlace colgante (H10)
-      Exit(MsgFmt(SR_FILE_NO_EXISTE_ORIGEN_FMT, [Params.Path]));
+      // la pista WS-025, solo a la copia, que LEE el origen (EntradasDelComodin)
+      Exit((if Params.Copy then NoExisteConFuenteParecida(SR_FILE_NO_EXISTE_ORIGEN_FMT, Params.Path)
+        else MsgFmt(SR_FILE_NO_EXISTE_ORIGEN_FMT, [Params.Path])));
     // un FICHERO que va a una ruta con separador final: esa ruta nombra una
     // CARPETA, y dest es el NUEVO nombre (GUARD-025; octava revision)
     if TFile.Exists(Params.Path) and (CarpetaEnVezDeFichero(Params.Dest) <> '') then

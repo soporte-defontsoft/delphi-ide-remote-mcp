@@ -1046,7 +1046,8 @@ end;
   de la jaula".
 
   ASubDir es RELATIVO a la carpeta del proyecto, con los niveles que se
-  quiera (Dominio\Modelos\Dto). QUE es una carpeta relativa valida no se
+  quiera (Dominio\Modelos\Dto), o la ruta ABSOLUTA de una carpeta dentro de
+  ella, que cuenta por su parte relativa (1.31.1). QUE es una carpeta relativa valida no se
   decide aqui: lo decide ValidOutputFolder (Lsp.Dproj), la misma regla de
   set-output - sin unidad, sin absolutas, sin ".." y con su lista blanca de
   caracteres, porque esta ruta acaba escrita en el DCCReference del .dproj y
@@ -1071,13 +1072,21 @@ begin
   // a cualquiera. En el arnes de 92 preguntas de Hermes con qwen3.8-flash-next
   // (5-dic-2026) 8 mandaron como dir la carpeta del proyecto ENTERA (en las 6
   // legibles, exactamente ella), y CREATE-001 costaba una llamada y entraba en su
-  // cortacircuitos. Fuera del proyecto sigue siendo CREATE-001. Por EL comparador
-  // de "esta en ese sitio" (EnLugar), en la forma larga de los dos
-  if EsRutaAbsoluta(Sub) and EnLugar(Sub, ADir) then
+  // cortacircuitos. Fuera del proyecto sigue siendo CREATE-001. Por EL juez que
+  // corta lo que juzgo (TrozoBajo), en la forma larga de los dos; cortaba a mano
+  // (revisor del paisaje de la 1.31.1)
+  var Trozo: string;
+  var Dentro: Boolean;
+  // una ruta que no se deja parsear (FormaLarga lanza con caracteres invalidos) no
+  // esta dentro: sigue a ValidOutputFolder, que dice CREATE-001 (revisores de la 1.31.1)
+  try
+    Dentro := EsRutaAbsoluta(Sub) and TrozoBajo(FormaLarga(ADir), FormaLarga(Sub), Trozo);
+  except
+    Dentro := False;
+  end;
+  if Dentro then
   begin
-    var Larga := FormaLarga(Sub);
-    var Del := FormaLarga(ADir);
-    Sub := SinBarraFinal(Copy(Larga, Length(Del) + 1, MaxInt)); // LA forma (Lsp.NetDrives)
+    Sub := SinBarraFinal(Trozo); // LA forma (Lsp.NetDrives)
     if Sub = '' then
       Exit; // la carpeta del proyecto misma: dir vacio
   end;

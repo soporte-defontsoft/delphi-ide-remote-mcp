@@ -196,10 +196,12 @@ for f, fuente in LIMPIAS.items():
                     # PlazoDelCliente (Lsp.FormRender, R4 de la 1.27): DSGN-185/188 con lo que se juzgaba y los
                     # segundos, por MsgFmt; su primer argumento es el reloj de la llamada (F.JuzgandoDesde);
                     # NoExisteConFuenteParecida (Lsp.DesignerMetaGen, 1.32): el "no existe" de una ruta que se lee,
-                    # por MsgFmt, con lo que el IDE tiene de ese nombre (WS-025) detras
+                    # por MsgFmt, con lo que el IDE tiene de ese nombre (WS-025) detras; CarpetaQueNoEs
+                    # (Mcp.Tools.Workspace, 1.31.1): la carpeta que no es, con ese "no existe" compuesto solo si
+                    # hace falta (la ruta y la tool delante: hasta dos argumentos antes del formato)
                     r'\b(MsgText|MsgFmt|MsgEnvuelve|MsgConCausa|HasMsg|EsMsg|MsgTag|NotaDeRecorte|PlazoDelCliente|'
-                    r'NoExisteConFuenteParecida)'
-                    r'\(\s*([\w.]+,\s*)?%s\b'
+                    r'NoExisteConFuenteParecida|CarpetaQueNoEs)'
+                    r'\(\s*([\w.]+,\s*){0,2}%s\b'
                     % m.group(1), l):
                 directas.append('%s: %s' % (os.path.basename(f), l.strip()[:120]))
 check('C9 todo mensaje sale por su helper (MsgText/MsgFmt/...)', not directas, directas[:10])

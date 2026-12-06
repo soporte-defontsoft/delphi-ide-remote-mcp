@@ -5,7 +5,11 @@ se uso ninguna vez. Las llamadas son las del informe, con las rutas del IDE de e
 
   F1 search de un fuente del IDE con la carpeta adivinada (rtl\\common\\System.SysUtils.pas): WS-008 y WS-025 con la real
   F2 ...con la unidad sin su espacio de nombres (FMX\\Types.pas) y una CARPETA que es una unidad (FMX\\Controls)
+  F2b el paso 3, por las unidades de la biblioteca: SysUtils.pas -> System.SysUtils.pas con el nombre como en el
+      disco; Types.pas (FMX.Types, System.Types...) son demasiadas y no se dice ninguna
   F3 read de un fuente del IDE adivinado (rtl\\common\\System.pas): LSP-011 y WS-025
+  F3b (revisor del paisaje de la 1.31.1) las otras tools que LEEN dicen WS-025 igual: fetch (WS-013), el origen de
+      una copia (FILE-024) y el form que el designer previsualiza (SYS-012)
   F4 control: lo que no hay (System.Date.pas) y lo que no es del IDE (la jaula) siguen sin WS-025; la ruta buena busca
   F5 TEST-018 dice el camino de una llamada (save-as)
   F6 create kind=unit con un dir ABSOLUTO que es la carpeta del proyecto, o esta dentro: se crea ahi
@@ -15,7 +19,7 @@ se uso ninguna vez. Las llamadas son las del informe, con las rutas del IDE de e
   F9 control: una unidad sola (FMX.Editors) sigue en DOCS-006, y una consulta que acierta no lleva DOCS-018
   F10 delphi_workspace dice el vault (WS-026) si el workspace lo tiene, y nada si no
 
-ROJAS contra la 1.31.0: F1, F2, F3, F5, F6, F8, F10.
+ROJAS contra la 1.31.0: F1, F2, F3, F3b, F5, F6, F8, F10.
 
 Uso:  python tests/test_informe_flashnext_132.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -44,9 +48,11 @@ srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL, 'DELPHI_MCP_ALLOW_TEST
 try:
     IDE = mc.raiz_ide(srv.call)
     SRC = os.path.join(IDE, 'source')
-    check('fixture: la instalacion del IDE tiene su fuente (rtl\\sys\\System.SysUtils.pas, fmx\\FMX.Types.pas)',
+    check('fixture: la instalacion del IDE tiene su fuente (rtl\\sys\\System.SysUtils.pas, fmx\\FMX.Types.pas, '
+          'vcl\\ColorPP.dfm de F3b)',
           os.path.isfile(os.path.join(SRC, 'rtl', 'sys', 'System.SysUtils.pas'))
-          and os.path.isfile(os.path.join(SRC, 'fmx', 'FMX.Types.pas')), SRC)
+          and os.path.isfile(os.path.join(SRC, 'fmx', 'FMX.Types.pas'))
+          and os.path.isfile(os.path.join(SRC, 'vcl', 'ColorPP.dfm')), SRC)
 
     r = srv.call('delphi_search', {'root': os.path.join(SRC, 'rtl', 'common', 'System.SysUtils.pas'), 'query': 'x'})
     check('F1 search con la carpeta adivinada: WS-008 y WS-025 con rtl\\sys\\System.SysUtils.pas',
@@ -59,10 +65,27 @@ try:
           mc.es(a, 'SN_WS_FUENTE_PARECIDA_FMT') and trae(a, 'fmx\\FMX.Types.pas')
           and mc.es(b, 'SN_WS_FUENTE_PARECIDA_FMT') and trae(b, 'fmx\\FMX.Controls.pas'), (a[:300], b[:300]))
 
+    a = srv.call('delphi_search', {'root': os.path.join(SRC, 'rtl', 'nada', 'sysutils.pas'), 'query': 'x'})
+    b = srv.call('delphi_search', {'root': os.path.join(SRC, 'rtl', 'nada', 'Types.pas'), 'query': 'x'})
+    check('F2b paso 3: sysutils.pas -> System.SysUtils.pas (como en el disco); Types.pas, demasiadas: ninguna',
+          mc.es(a, 'SN_WS_FUENTE_PARECIDA_FMT') and 'System.SysUtils.pas' in a
+          and mc.abre(b, 'SR_WS_DIR_NOT_FOUND_FMT') and not mc.es(b, 'SN_WS_FUENTE_PARECIDA_FMT'), (a[:400], b[:300]))
+
     r = srv.call('delphi_read', {'path': os.path.join(SRC, 'rtl', 'common', 'System.pas')})
     check('F3 read de un fuente adivinado: LSP-011 y WS-025 con rtl\\sys\\System.pas',
           mc.abre(r, 'SR_LSP_NO_FILE_FMT') and mc.es(r, 'SN_WS_FUENTE_PARECIDA_FMT')
           and trae(r, 'rtl\\sys\\System.pas'), r[:400])
+
+    GUESS = os.path.join(SRC, 'rtl', 'common', 'System.pas')
+    a = srv.call('delphi_fetch', {'path': GUESS})
+    b = srv.call('delphi_move', {'path': GUESS, 'dest': os.path.join(JAIL, 'System.pas'), 'copy': True})
+    c = srv.call('delphi_designer', {'command': 'preview', 'path': os.path.join(SRC, 'rtl', 'ColorPP.dfm')})
+    check('F3b fetch, el origen de una copia y el preview del designer: su "no existe" con WS-025',
+          mc.abre(a, 'SR_WS_NO_EXISTE_FMT') and mc.es(a, 'SN_WS_FUENTE_PARECIDA_FMT') and trae(a, 'rtl\\sys\\System.pas')
+          and mc.abre(b, 'SR_FILE_NO_EXISTE_ORIGEN_FMT') and mc.es(b, 'SN_WS_FUENTE_PARECIDA_FMT')
+          and trae(b, 'rtl\\sys\\System.pas') and not os.path.exists(os.path.join(JAIL, 'System.pas'))
+          and mc.abre(c, 'SR_NO_EXISTE_FMT') and mc.es(c, 'SN_WS_FUENTE_PARECIDA_FMT') and trae(c, 'vcl\\ColorPP.dfm'),
+          (a[:300], b[:300], c[:300]))
 
     a = srv.call('delphi_search', {'root': os.path.join(SRC, 'rtl', 'common', 'System.Date.pas'), 'query': 'x'})
     b = srv.call('delphi_search', {'root': os.path.join(JAIL, 'rtl', 'System.SysUtils.pas'), 'query': 'x'})
@@ -77,8 +100,8 @@ try:
     srv.call('delphi_create', {'kind': 'project-console', 'name': 'SearchUrlCheck', 'dir': PROY})
     DPR = os.path.join(PROY, 'SearchUrlCheck.dpr')
     r = srv.call('delphi_test', {'command': 'run', 'project': DPR}, t=300)
-    check('F5 TEST-018 dice el camino de una llamada: delphi_config command=save-as',
-          mc.es(r, 'SR_TEST_NOTATEST_FMT') and 'command=save-as' in r, r[:400])
+    check('F5 TEST-018 dice el camino de una llamada: delphi_config command=save-as project=<su .dproj>',
+          mc.es(r, 'SR_TEST_NOTATEST_FMT') and 'command=save-as' in r and 'project=' in r, r[:400])
 
     u1 = srv.call('delphi_create', {'kind': 'unit', 'name': 'UnoAbs', 'project': DPR, 'dir': PROY})
     u2 = srv.call('delphi_create', {'kind': 'unit', 'name': 'DosAbs', 'project': DPR,

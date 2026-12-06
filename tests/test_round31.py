@@ -23,6 +23,7 @@ verdad era "no es de ese tipo", y contaba cosas en vez de decirlas.
       "error:" (corrige y repite), no "RECHAZADO:" (no insistas)
   R5  delphi_list sobre un FICHERO lo dice
   R6  una negativa que viaja dentro de un objeto JSON no dice "ok": true
+  R6d (rondas de Hermes de la 1.31.1) la cuarentena de UPLOAD-011 no se repite en SYS-045
   R7  la coletilla del buzon no anuncia el correo de OTROS agentes
 
 Usage:  python tests/test_round31.py [path-to-DelphiLspMcp.exe]
@@ -422,6 +423,11 @@ try:
     check('R6b y lleva el code de SU etiqueta, legible por maquina',
           # la clase, de la etiqueta de SU constante, no a mano (revisor del diff de la cola de la 1.27)
           sc.get('code') == mc.resultado(mc.catalogo()['SR_UPLOAD_SHA_MISMATCH_FMT']) != '', json.dumps(sc)[:200])
+    # R6d (rondas de Hermes de la 1.31.1): la copia en cuarentena ya la nombra "quarantined"; SYS-045 la repetia
+    # como copia "tomada antes de escribir" (la nota no veia la ruta cruda escapada como JSON)
+    check('R6d la cuarentena de UPLOAD-011 no sale otra vez en SYS-045 (ROJO contra la r3)',
+          sc.get('quarantined') and 'backups' not in sc and not mc.es(t6, 'SN_COPIAS_DE_LA_LLAMADA_FMT'),
+          json.dumps(sc)[:400])
     # R6c (1.31.1; completo de Hermes con qwen4-35b-a3b-nvfp4, 6-dic-2026): un objeto con SOLO su error con
     # etiqueta ES esa negativa: sale como la de prosa. Viajaba el objeto entero como texto del error, con el ok y
     # el code pegados, y el cliente lo escapaba otra vez dentro de su propio "error"

@@ -5044,13 +5044,15 @@ const
     ' [STYLE-063] A color goes as x and its AARRGGBB digits, as xFFF6ECDB.';
   { El lint no miro ningun form: lookupsUsed 0 no dice que esten bien (V157) }
   SN_STYLES_SIN_FORMS_FMT =
-    '[STYLE-064] No .fmx read under projectDir (%d .fmx and %d .pas read, %d refused by ' +
-    'the jail): lookupsUsed 0 says nothing of the forms. project= takes its .dproj or folder.';
+    '[STYLE-064] No .fmx read (%d .fmx and %d .pas read, %d refused by ' +
+    'the jail): lookupsUsed 0 says nothing of the forms. project= takes a .dproj (the units its ' +
+    'main source names and their forms) or a folder (everything under it).';
   { Bajo projectDir hay mas de un proyecto: el veredicto mezcla los forms de todos (un
     .style suelto en una carpeta de proyectos; S7 de la 1.32, medido el 5-dic-2026) }
   SN_STYLES_VARIOS_PROYECTOS_FMT =
-    '[STYLE-072] %d projects (.dproj) under projectDir: the .fmx and .pas files of all of them were read. ' +
-    'project= takes one .dproj or its folder.';
+    '[STYLE-072] %d projects (.dproj) under projectDir: the .fmx and .pas files of all of them were read, ' +
+    'so lookupsUsed and lookupsWithoutStyle count them together. project=<one .dproj> reads only the units ' +
+    'its main source names (with in ''...'', or by a name found in its folder) and their forms.';
   SN_STYLES_FMX_IGNORA_FMT =
     '[STYLE-051] FMX ignores %d thing(s) of these text styles when it loads ' +
     'them ("ignored"): a property the class does not publish, a value it ' +
@@ -6267,7 +6269,9 @@ const
     'course. INTERNAL = I broke inside or a piece of my installation is ' +
     'missing; that is ALWAYS my failure, report it with delphi_report. A ' +
     'success declares no outcome. The same four codes are in ' +
-    'structuredContent.code. A tagged note (a warning, an advice) comes in ' +
+    'structuredContent.code. A refusal that carries data to recover with ' +
+    '(where a bad upload went, from which offset to resend) is a JSON ' +
+    'object instead, and its "error" field starts with that tag. A tagged note (a warning, an advice) comes in ' +
     '"note" or in the field of the answer it is about (lint, designer, ' +
     'readerNote, pageNote...): read the whole answer, not one field.'#10#10 +
     '12. WHO YOU ARE. You identify yourself with clientInfo.name: once, in ' +
@@ -6571,7 +6575,7 @@ const
     'whose name has the word test, tests, testing, spec or specs, starts with ' +
     'test or spec, or ends with tests or specs (MyAppTests, unit_tests, ' +
     'mormot2tests - not Latest). A console checker with another name becomes ' +
-    'one in ONE call: delphi_config command=save-as name=<its name>Tests (the ' +
+    'one in ONE call: delphi_config command=save-as project=<its .dproj> name=<its name>Tests (the ' +
     'units stay where they are). If yours is one and I do not ' +
     'detect it, say so with delphi_report: the criterion is refined with ' +
     'real cases.';
@@ -11147,7 +11151,7 @@ const
     arnes de Hermes con qwen3.8-flash-next, 5-dic-2026: 28 WS-008 adivinando el
     fuente). %s = las rutas, separadas por comas }
   SN_WS_FUENTE_PARECIDA_FMT =
-    ' [WS-025] The IDE has that name here (in its source folders, where the ' +
+    ' [WS-025] The IDE has a file like that here (in its source folders, where the ' +
     'compiler and Ctrl+Click find a unit): %s';
 
   { El vault del workspace en delphi_workspace (Mcp.Tools.Workspace): las
@@ -11490,9 +11494,11 @@ const
     de cargar - una de las tres reventaba, en posiciones buenas; sola, o con el
     motor ya caliente, contestaban. No es la posicion: la pista de LSP-023 la culpaba }
   SN_LSP_HINT_MOTOR_CARGANDO =
-    ' [LSP-056] [hint: the engine failed inside, not on your position. Measured: ' +
-    'several requests at once on a project it had just loaded made one fail, and the ' +
-    'same call alone answered - try it once more]';
+    ' [LSP-056] [hint: the engine failed inside (-32603). Measured: several ' +
+    'requests at once on a project it had just loaded made one fail (three times out of ' +
+    'three), and the same call ' +
+    'alone answered - try it once more; failing again at the same place, look at the ' +
+    'position]';
 
   SN_LSP_NULL_SIGNATURE_NOTE =
     '[LSP-052] null - the engine has no signature there. It is not an error: the ' +
@@ -15119,7 +15125,8 @@ const
     'does not put it in "required" because it may come under another name, and a ' +
     'schema cannot say "this one or that one": your tool list is not out of ' +
     'date. Nothing was done.';
-  { %s = sus alias (Citados), de LA tabla (Lsp.AliasDeLaLlamada.AliasesDe) }
+  { %s = sus alias (Citados), de LA tabla (Lsp.AliasDeLaLlamada.AliasesDe). Lo
+    lleva tambien cada valido de SYS-015, sin comillas como su lista (1.31.1) }
   SF_SYS_MISSING_ALIAS_TAMBIEN_FMT =
     ' (or %s)';
 

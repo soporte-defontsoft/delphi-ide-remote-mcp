@@ -33,6 +33,8 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   V6 (regla 7, el helper que comparte set) set Height del alTop: el vecino le sigue, sus Explicit* se quedan
   V7 insert de un TLabel alBottom, sin TabOrder: el vecino se realinea tambien (el CON era solo con pestana)
   V8 set parent= del alTop a otro panel: el vecino vuelve arriba
+  V9 (revisor 1.31.1) set del alTop junto a un alClient escrito a mano sin Top/Height: recibe los suyos
+  V10 (revisor 1.31.1) tanda con un frame del proyecto y un alTop: el alClient se realinea, el frame no recibe nada
   T1 insert items de un TTabControl con dos TTabItem: queda activa la ultima soltada, como en el IDE (ROJO)
   T2 ...y la respuesta del item lo dice en othersWritten (ROJO)
   T3 insert de uno mas en el mismo TTabControl: pasa a ser la activa (ROJO)
@@ -48,6 +50,10 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   H1 set de una referencia a un componente del ancestro: se escribe (ROJO contra 1.30.1: DSGN-098)
   H2 (guarda) una que no esta ni en el ancestro: DSGN-098, nada escrito
   H3 una del ancestro de otro tipo: la negativa del TIPO, no la de que no esta (ROJO contra 1.30.1)
+  E1 (revisor del paisaje de la 1.31.1, A4) set de una que no es de sitio en un form guardado por el IDE (el
+     DBNavigator alBottom con ExplicitLeft = -2 de los Samples): las Explicit* que la carga quita del bloque PROPIO
+     salen enteras en loadRemoved con DSGN-203, no mezcladas. El IDE hace lo mismo al guardar (medido en un guardado
+     real: quito ExplicitLeft/Top de un panel al cambiarle ImageName): el contrato es D28 de la 1.29.3
 
 Uso:  python tests/test_designer_otros_131.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -76,7 +82,8 @@ def bloque(fichero, nombre):
     lineas = mc.lee(fichero).splitlines()
     for i, l in enumerate(lineas):
         t = l.strip()
-        if t.startswith('object ' + nombre + ':') or t.startswith('inherited ' + nombre + ':'):
+        # un frame en linea se escribe 'inline' (V10 mira el bloque de Marco1: revisor de baterias de la 1.31.1)
+        if t.startswith(('object ' + nombre + ':', 'inherited ' + nombre + ':', 'inline ' + nombre + ':')):
             sangria = len(l) - len(l.lstrip())
             res = [l]
             for m in lineas[i + 1:]:
@@ -204,6 +211,54 @@ try:
           not mc.fallo(r) and cuerpo.get('y') == 0 and 'Top = 0' in blo and ('Height = %s' % cuerpo.get('h')) in blo
           and any(x.startswith('CuerpoA: Top = 0') for x in otros(r)), (blo, cuerpo, otros(r), r[:300]))
 
+    # V9 (revisor del paisaje de la 1.31.1): un alClient escrito a mano SIN Top ni Height. La regla de presencia
+    # cortaba las dos direcciones, y la carga le PONE esas lineas: en un set de su vecino ya no recibia las suyas
+    # (el IDE si las escribe). Solo corta lo que la carga QUITA (los Explicit* de V5)
+    VM = VCL + '_mano'
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Om', 'dir': VM})
+    M = (glob.glob(os.path.join(VM, '*.dfm')) or [''])[0]
+    d(command='insert', path=M, classname='TPanel', component='CuerpoM', props='Align=alClient')
+    r = d(command='insert', path=M, classname='TPanel', component='CabM', props='Align=alTop;Height=41')
+    lineas = lee_bom(M).split('\r\n')
+    i0 = next(n for n, l in enumerate(lineas) if l.strip() == 'object CuerpoM: TPanel')
+    i1 = next(n for n in range(i0, len(lineas)) if lineas[n].strip() == 'end')
+    lineas = lineas[:i0] + [l for l in lineas[i0:i1] if not l.strip().startswith(('Top =', 'Height ='))] + lineas[i1:]
+    escribe_bom(M, '\r\n'.join(lineas))
+    check('fixture: CuerpoM alClient sin Top ni Height en el fichero', not mc.fallo(r) and not any(
+        l.strip().startswith(('Top =', 'Height =')) for l in bloque(M, 'CuerpoM')), bloque(M, 'CuerpoM'))
+    r = d(command='set', path=M, component='CabM', prop='Height', value='61')
+    blo = [l.strip() for l in bloque(M, 'CuerpoM')]
+    # el alto, el que da el layout (como V6), no un numero escrito aqui
+    altoM = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=M)) or {}).get('boxes', [])}.get(
+        'CuerpoM', {}).get('h')
+    check('V9 set Height del alTop junto a un alClient escrito a mano sin Top/Height: el vecino recibe los suyos '
+          '(ROJO contra 958e79e2: la regla de presencia cortaba tambien lo que la carga pone)',
+          not mc.fallo(r) and 'Top = 61' in blo and altoM and ('Height = %s' % altoM) in blo
+          and any(x.startswith('CuerpoM: Top = 61') for x in otros(r)), (blo, otros(r), r[:300]))
+
+    # V10 (revisor del paisaje de la 1.31.1): en una TANDA, un frame del proyecto y despues un alTop. El CON del
+    # alTop (juez de propiedades) leia la unidad del DISCO, sin el uses del frame del item de antes: cargaba un
+    # sustituto y escribia en el frame lo suyo (Caption = 'TMarco', Color, ParentBackground), y no realineaba al
+    # alClient. Ahora lee la unidad como quedara, como el juez del orden (medido, sonda_tanda_frame)
+    VF = VCL + '_frame'
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Ofr', 'dir': VF})
+    DPF = (glob.glob(os.path.join(VF, '*.dproj')) or [''])[0]
+    # el form del proyecto, ANTES de que el frame traiga el suyo
+    T = (glob.glob(os.path.join(VF, '*.dfm')) or [''])[0]
+    s.call('delphi_create', {'kind': 'frame-vcl', 'name': 'UMarco', 'formname': 'Marco', 'project': DPF})
+    r = d(command='insert', path=T, classname='TPanel', component='CuerpoT', props='Align=alClient')
+    check('fixture: un alClient y un frame del proyecto', not mc.fallo(r) and bloque(T, 'CuerpoT'), r[:300])
+    r = d(command='insert', path=T, items=[{'classname': 'TMarco', 'component': 'Marco1'},
+                                          {'classname': 'TPanel', 'component': 'CabT', 'props': 'Align=alTop;Height=41'}])
+    items = (mc.como_json(r) or {}).get('items') or []
+    o2 = (items[1].get('othersWritten') or []) if len(items) == 2 else []
+    marco = [l.strip() for l in (bloque(T, 'Marco1') or [])]
+    check('V10 tanda con un frame del proyecto y un alTop: el alClient se realinea y el frame no recibe nada, ni en '
+          'othersWritten ni en el fichero (ROJO contra 958e79e2: Marco1: Caption = TMarco, Color...)',
+          not mc.fallo(r) and any(x.startswith('CuerpoT: Top = 41') for x in o2)
+          and not any(x.startswith('Marco1:') for x in o2) and marco and marco[0].startswith('inline Marco1:')
+          and not any(l.startswith(('Caption =', 'Color =', 'ParentBackground =')) for l in marco), (o2, marco, r[:300]))
+
     # V2: en insert, lo que se escribe en otros sale de comparar el form soltado con EL MISMO leido sin soltar.
     # Se comparaba con el juez de propiedades, que escala el nuevo al PPI del form: a 120 PPI un alTop de 51
     # dejaba escrito su vecino alClient a 41 (el alto sin escalar), y el layout lo ponia en 51 (revisor del
@@ -329,6 +384,30 @@ try:
     r = d(command='set', path=HDFM, component='EdNombre', prop='DataSource', value='BtnBase')
     check('H3 una del ancestro de otro tipo: la negativa del TIPO, no la de que no esta (ROJO contra 1.30.1)',
           mc.abre(r, 'SR_DESIGNER_REFERENCIA_TIPO_FMT') and mc.lee(HDFM) == antes, r[:300])
+
+    # E1: un form de los Samples, guardado por el IDE; sin ellos instalados, no se mide (y se dice)
+    # los Samples cuelgan del BDSCOMMONDIR que pone el rsvars.bat del IDE (como test_designer_corpus)
+    MUESTRA = os.path.join(mc.variable_de_rsvars(s.call, 'BDSCOMMONDIR'), 'Samples', 'Object Pascal',
+                           r'RTL\Tethering\BDShoppingList\VCL\Unit2.dfm')
+    if os.path.isfile(MUESTRA):
+        EXP = os.path.join(JAIL, 'explicit')
+        os.makedirs(EXP)
+        EDFM = os.path.join(EXP, 'Unit2.dfm')
+        open(EDFM, 'wb').write(open(MUESTRA, 'rb').read())
+        open(EDFM[:-4] + '.pas', 'wb').write(open(MUESTRA[:-4] + '.pas', 'rb').read())
+        antes = [l.strip() for l in bloque(EDFM, 'DBNavigator1')]
+        r = d(command='set', path=EDFM, component='DBNavigator1', prop='Hint', value="'x'")
+        j = mc.como_json(r) or {}
+        despues = [l.strip() for l in bloque(EDFM, 'DBNavigator1')]
+        check('E1 set Hint del DBNavigator alBottom de un form del IDE: sus Explicit* de la carga, enteras en loadRemoved '
+              'con DSGN-203, y el bloque sin ninguna',
+              'ExplicitLeft = -2' in antes and not mc.fallo(r) and "Hint = 'x'" in despues
+              and not any(l.startswith('Explicit') for l in despues)
+              and sorted(j.get('loadRemoved') or []) == sorted(l.split(' =')[0] for l in antes if l.startswith('Explicit'))
+              and mc.es(str(j.get('loadNote', '')), 'SN_DESIGNER_CARGA_TAMBIEN_ESCRIBE_FMT'), (r[:400], antes, despues))
+    else:
+        # NOTA al principio de la linea: run_all la recoge (no se pierde en silencio)
+        print('NOTA E1 sin medir: no estan los Samples del IDE (%s)' % MUESTRA)
 finally:
     s.cierra()
 

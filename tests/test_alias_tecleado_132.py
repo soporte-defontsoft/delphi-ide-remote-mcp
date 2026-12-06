@@ -15,8 +15,14 @@ Lo apunta Lsp.AliasDeLaLlamada y lo leen el binder (SYS-046, SYS-016) y Lsp.Guar
   T6 control: con los nombres declarados, las mismas negativas sin nota y con el declarado
   T7 control: lo de una llamada con alias no se queda para la siguiente (la nota no sale en otra)
   T8 control: un obligatorio SIN alias sigue en SYS-019 (delphi_read sin path)
+  T9 (1.31.1, revisor del paisaje) las negativas de RANGO dicen el alias: delphi_read endline+limit (READ-012), tail
+     con maxlines (READ-013), un rango al reves (endline), startline pasado el final; delphi_edit con endline pasado
+     el final, al reves, sin ancla y con un bloque; delphi_textedit sin ancla. Y delphi_textedit create con endline,
+     que lo para antes EDIT-115 (ya lo decia: la de Lsp.TextEdit es la segunda barrera)
+  T10 control: las mismas negativas con los nombres declarados, sin nota
+  T11 (completo de Hermes de la 1.31.1) SYS-015 lista cada valido con sus otros nombres: fromline (or from, ...)
 
-ROJAS contra la 1.31.0: T1-T5.
+ROJAS contra la 1.31.0: T1-T5, T9, T11.
 
 Uso:  python tests/test_alias_tecleado_132.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -78,6 +84,49 @@ try:
     r = srv.call('delphi_read', {'fromline': 1})
     check('T8 control: un obligatorio sin alias sigue en SYS-019 (delphi_read sin path)',
           mc.abre(r, 'SR_SYS_MISSING_PARAM_FMT') and '"path"' in r, r[:200])
+
+    # T9/T10: las negativas de rango, con alias y con el nombre declarado (las mismas llamadas)
+    NUEVO = os.path.join(JAIL, 'nuevo.txt')
+    TXT = os.path.join(JAIL, 'tres.txt')
+    open(TXT, 'w', encoding='utf-8', newline='\r\n').write('a\nb\nc\n')
+    casos = [('delphi_read limit+toline', 'delphi_read', {'path': UNO, 'limit': 3}, 'toline', 'endline', 5,
+              'SR_READ_LIMIT_Y_TOLINE'),
+             ('delphi_read tail+limit', 'delphi_read', {'path': UNO, 'tail': 2}, 'limit', 'maxlines', 3,
+              'SR_READ_TAIL_SOLO'),
+             ('delphi_read rango al reves', 'delphi_read', {'path': UNO, 'fromline': 4}, 'toline', 'endline', 2,
+              'SR_READ_RANGE_FMT'),
+             ('delphi_edit toline pasado el final', 'delphi_edit',
+              {'path': UNO, 'old': 'unit Uno;', 'new': 'unit Uno;'}, 'toline', 'endline', 99, 'SR_RANGE_BEYOND_FMT'),
+             # (revisor de baterias de la 1.31.1: las de rango que T9 no recorria)
+             ('delphi_edit rango al reves', 'delphi_edit', {'path': UNO, 'old': 'end.', 'delete': True},
+              'toline', 'endline', 2, 'SR_RANGE_BACKWARDS_FMT'),
+             ('delphi_read desde mas alla del final', 'delphi_read', {'path': UNO}, 'fromline', 'startline', 99,
+              'SR_EDIT_DESDE_MAS_ALLA_FINAL_FMT'),
+             # (delete + atline sin old borra UNA linea en blanco; con toline, un rango sin ancla: la negativa)
+             ('delphi_edit rango sin ancla', 'delphi_edit', {'path': UNO, 'delete': True, 'atline': 2},
+              'toline', 'endline', 3, 'SR_EDIT_RANGO_SIN_OLD'),
+             ('delphi_textedit rango sin ancla', 'delphi_textedit', {'path': TXT, 'delete': True, 'atline': 1},
+              'toline', 'endline', 2, 'SR_EDIT_RANGO_SIN_OLD'),
+             ('delphi_edit bloque con rango', 'delphi_edit', {'path': UNO, 'old': 'interface\n\nimplementation',
+              'new': 'x'}, 'toline', 'endline', 6, 'SR_RANGE_WITH_BLOCK'),
+             # la toma antes ParametroQueNoVa (EDIT-115); la de Lsp.TextEdit (RANGE_WRONG_MODE) es la segunda barrera
+             ('delphi_textedit create con toline', 'delphi_textedit',
+              {'path': NUEVO, 'create': True, 'content': 'x'}, 'toline', 'endline', 2, 'SR_EDIT_NO_VA_CON_MODO_FMT')]
+    for nombre, tool, args, real, alias, valor, clave in casos:
+        con = srv.call(tool, dict(args, **{alias: valor}))
+        sin = srv.call(tool, dict(args, **{real: valor}))
+        check('T9 %s con %s: la negativa dice como se leyo' % (nombre, alias),
+              mc.abre(con, clave) and '("%s" is read as "%s" here.)' % (alias, real) in con, con[:300])
+        check('T10 control %s con %s: la misma negativa, sin nota' % (nombre, real),
+              mc.abre(sin, clave) and LEIDO not in sin, sin[:300])
+    check('T9 control: nada se escribio (el create negado no creo nada; Uno.pas y tres.txt como estaban)',
+          not os.path.exists(NUEVO) and mc.lee(UNO).replace('\r\n', '\n') == 'unit Uno;\n\ninterface\n\nimplementation\n\nend.\n'
+          and mc.lee(TXT).replace('\r\n', '\n') == 'a\nb\nc\n', (NUEVO, mc.lee(UNO)[:100]))
+
+    r = srv.call('delphi_read', {'path': UNO, 'zzparam': 1})
+    check('T11 SYS-015 lista cada valido con sus alias, de la tabla de la puerta (fromline, toline, limit)',
+          mc.abre(r, 'SR_SYS_UNKNOWN_PARAM_FMT') and 'fromline (or from, startline, offset)' in r
+          and 'toline (or to, endline)' in r and 'limit (or maxlines)' in r and 'path,' in r, r[:500])
 finally:
     srv.cierra()
     mc.borra(BASE)

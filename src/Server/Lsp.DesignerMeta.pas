@@ -446,8 +446,21 @@ function ClaseQueNoEsta(M: TMetaTable; const AClass, AFramework: string;
   del ultimo cambio del fuente (DSGN-205, AAnterior) cuando lo es: la nota dice
   que un "not in the table", "does not publish" o "no unit registers" puede ser
   viejo, y solo la llevaba el primero (revisor del paisaje de la 1.31). La
-  componen la clase que no esta, prop y set. }
+  componen la clase que no esta, prop y set. La nota, por
+  NotaDeHallazgoConLaTablaDeAntes (que pide la tabla de ahora). }
 function ConLaTablaDeAntes(const ANegativa, AAnterior: string): string;
+
+{ La nota DSGN-205 de un HALLAZGO juzgado con la tabla de antes (AAnterior, la
+  de TFaltaTabla.Anterior; '' si contesto la vigente) y, con ella, la tabla de
+  ahora pedida sin esperar a la pausa (PideLaTablaDeAhora): lo que la de antes
+  dice que no hay puede ser lo que trajo el cambio (una clase nueva en un .pas
+  que ya estaba no cambia la cuenta de unidades). O una errata, y entonces la
+  generacion sobra: una por cambio del fuente, la de ahora ya no es "de antes".
+  UNA casa para quien pega la nota a un hallazgo: la negativa de info, prop,
+  insert y set (ConLaTablaDeAntes), el lint de un form (Lsp.JuicioDeForms) y
+  check-binding con algo que no cuadra (revisores del paisaje de la 1.31.1: el
+  lint la pegaba sin pedir nada y su negativa se repetia diez minutos). }
+function NotaDeHallazgoConLaTablaDeAntes(const AAnterior: string): string;
 
 { The framework table of the ACTIVE Delphi - what delphi_designer asks about
   classes, published properties and enum members. nil when there is none
@@ -1062,8 +1075,16 @@ end;
 function ConLaTablaDeAntes(const ANegativa, AAnterior: string): string;
 begin
   Result := ANegativa;
+  var Nota := NotaDeHallazgoConLaTablaDeAntes(AAnterior);
+  if Nota <> '' then
+    Result := Result + ' ' + Nota;
+end;
+
+function NotaDeHallazgoConLaTablaDeAntes(const AAnterior: string): string;
+begin
+  Result := AAnterior;
   if AAnterior <> '' then
-    Result := Result + ' ' + AAnterior;
+    PideLaTablaDeAhora(DiscoverRadStudio); // no espera ni lanza
 end;
 
 function DesignerMetaLint(const AIsFmx: Boolean; const ALines: TArray<string>;

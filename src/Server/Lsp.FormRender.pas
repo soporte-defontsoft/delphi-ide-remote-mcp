@@ -504,10 +504,12 @@ function ComoLoEscribeElIde(const APath, ATexto, AEnc: string; out AEscrito: str
   ComoLoEscribeElIde. ANuevo: AComponente lo acaba de crear su constructor
   (insert): en un .dfm a otro PPI, escalado como al soltarlo (A16). ASoltado:
   el que se acaba de soltar, como en ComoLoEscribeElIde (insert: el form entero
-  como lo deja el disenador, para LoQueHizoEnOtros; 1.32). }
+  como lo deja el disenador, para LoQueHizoEnOtros; 1.32). AUnidad: la unidad
+  como quedara, la de ComoLoEscribeElIde ('' = la del disco): en una tanda, el
+  frame del proyecto de un item anterior solo lo nombra la propuesta. }
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
   ADesde: UInt64 = 0; const APuestas: TArray<string> = nil; ANuevo: Boolean = False;
-  const ASoltado: string = ''): TRespuestaRender;
+  const ASoltado: string = ''; const AUnidad: string = ''): TRespuestaRender;
 
 { Los colores sin alfa del form FMX APath con el texto ATexto (en AEnc): los
   candidatos de la gramatica (Lsp.Styles.CandidatosSinAlfa) que no estaban
@@ -2763,9 +2765,10 @@ begin
 end;
 
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
-  ADesde: UInt64; const APuestas: TArray<string>; ANuevo: Boolean; const ASoltado: string): TRespuestaRender;
+  ADesde: UInt64; const APuestas: TArray<string>; ANuevo: Boolean; const ASoltado: string;
+  const AUnidad: string): TRespuestaRender;
 begin
-  Result := JuezDelIde(APath, ATexto, AEnc, AComponente, ASoltado, '', ADesde, False, APuestas,
+  Result := JuezDelIde(APath, ATexto, AEnc, AComponente, ASoltado, AUnidad, ADesde, False, APuestas,
     (if ANuevo then AComponente else ''));
 end;
 

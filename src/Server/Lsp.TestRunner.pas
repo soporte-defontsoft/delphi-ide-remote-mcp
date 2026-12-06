@@ -424,7 +424,10 @@ begin
     ARet.AddPair('failed', TJSONNumber.Create(Failed));
   // errored va con failed: con cuentas, siempre (0 tambien). Solo salia con algo
   // dentro, y el contrato lo promete como parte del resultado (S5 de la 1.32: el
-  // modelo del test completo de Hermes lo busco en una suite verde y no estaba)
+  // modelo del test completo de Hermes lo busco en una suite verde y no estaba). En un
+  // runner a mano (PASS/FAIL) que acaba en verde ninguno lanzo sin capturar: el 0 es
+  // cierto. Quitarlo ahi (revisor del paisaje de la 1.31.1) rompia S5: medido, la
+  // suite verde de test_delphi_test
   if Failed >= 0 then
     ARet.AddPair('errored', TJSONNumber.Create(Errored));
   // The verdict never guesses: with numbers, they decide; without them, the

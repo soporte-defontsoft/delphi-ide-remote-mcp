@@ -355,15 +355,19 @@ end;
   con la tool ATool, que anda carpetas) o nada (ANoEsta, el texto de cada
   tool). '' si es una carpeta. Eran tres copias: list y package decian LIST-002
   con el nombre de list, y projects contestaba de un fichero que "no existe"
-  (W1, A17 de la 1.23). }
-function CarpetaQueNoEs(const ADir, ATool, ANoEsta: string): string;
+  (W1, A17 de la 1.23). AFmtNoEsta, el "no existe" de cada tool (su %s, ADir):
+  se compone AQUI, solo cuando no esta, con la pista de un fuente del IDE
+  parecido (NoExisteConFuenteParecida). Llegaba compuesto por quien llamaba, y
+  esa pista recorria las carpetas de la biblioteca en CADA list y package, aunque
+  la carpeta existiera (revisor del paisaje de la 1.31.1). }
+function CarpetaQueNoEs(const ADir, ATool, AFmtNoEsta: string): string;
 begin
   Result := '';
   if TDirectory.Exists(ADir) then
     Exit;
   if TFile.Exists(ADir) then
     Exit(MsgFmt(SR_LIST_IS_FILE_FMT, [ADir, ATool]));
-  Result := ANoEsta;
+  Result := NoExisteConFuenteParecida(AFmtNoEsta, ADir);
 end;
 
 { TDelphiSearchTool }
@@ -771,7 +775,7 @@ begin
   // "No esta" y "no es una carpeta" no son lo mismo, y contestar la primera
   // cuando pasa la segunda manda al agente a buscar un fichero que tiene
   // delante (medido 2026-09-20 sobre README.md).
-  Result := CarpetaQueNoEs(Root, FName, NoExisteConFuenteParecida(SR_WS_DIR_NOT_FOUND_FMT, Root));
+  Result := CarpetaQueNoEs(Root, FName, SR_WS_DIR_NOT_FOUND_FMT);
   if Result <> '' then
     Exit;
   // Shell-style brace expansion is NOT a mask: *.{pas,dfm} matched nothing
@@ -1349,10 +1353,14 @@ begin
     // el VAULT de este workspace, si lo tiene y sus tools se anuncian: lo dicen las
     // instrucciones del servidor, pero un cliente con tools diferidas no las ensena.
     // En el arnes de 92 preguntas de Hermes con qwen3.8-flash-next (5-dic-2026) el
-    // vault se uso 0 veces y esta era la primera llamada en 78: no lo decia
-    if VaultConfigured and not ToolHiddenFromList('vault_read') then
+    // vault se uso 0 veces y esta era la primera llamada en 78: no lo decia.
+    // Lo que se ANUNCIA, por EL juez de tools/list (ToolHiddenFromList: lo declarado,
+    // sin ir al disco; de escritura si se anuncian las de escritura). Miraba la carpeta
+    // dos veces (VaultConfigured, VaultWritable): un vault en una unidad caida hacia
+    // esperar a la primera llamada de cada sesion (revisor del paisaje de la 1.31.1)
+    if not ToolHiddenFromList('vault_read') then
       Return.AddPair('vault', MsgFmt(SN_WS_VAULT_FMT,
-        [IfThen(VaultWritable and not IsReadOnlyNow, 'read-write', 'read-only')]));
+        [IfThen(not ToolHiddenFromList('vault_append'), 'read-write', 'read-only')]));
     Info := DiscoverRadStudio;
     if Info.Found then
     begin
@@ -1520,7 +1528,7 @@ begin
     if (RootDir.Trim <> '') and not TDirectory.Exists(RootDir.Trim) then
     begin
       if Params.Root <> '' then
-        Exit(CarpetaQueNoEs(RootDir.Trim, FName, MsgFmt(SR_PROJECTS_NO_ROOT_FMT, [RootDir.Trim])));
+        Exit(CarpetaQueNoEs(RootDir.Trim, FName, SR_PROJECTS_NO_ROOT_FMT));
       if Saltadas <> '' then
         Saltadas := Saltadas + ', ';
       Saltadas := Saltadas + SinBarraFinal(RootDir.Trim);
@@ -1702,7 +1710,7 @@ begin
   if Result <> '' then
     Exit;
   if not TFile.Exists(FullPath) then
-    Exit(NoEsFichero(FullPath, MsgFmt(SR_WS_NO_EXISTE_FMT, [FullPath])));
+    Exit(NoEsFichero(FullPath, NoExisteConFuenteParecida(SR_WS_NO_EXISTE_FMT, FullPath)));
   MaxB := Params.MaxBytes;
   if (MaxB <= 0) or (MaxB > MAX_CHUNK) then
     MaxB := MAX_CHUNK;
@@ -2138,7 +2146,7 @@ begin
   Result := ReadPathDenied(Dir);
   if Result <> '' then
     Exit;
-  Result := CarpetaQueNoEs(Dir, FName, NoExisteConFuenteParecida(SR_WS_DIR_NOT_FOUND_FMT, Dir));
+  Result := CarpetaQueNoEs(Dir, FName, SR_WS_DIR_NOT_FOUND_FMT);
   if Result <> '' then
     Exit;
 

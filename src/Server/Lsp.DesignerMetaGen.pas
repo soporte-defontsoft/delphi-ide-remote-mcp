@@ -250,16 +250,24 @@ function CarpetasDeFuente(const AInfo: TRadStudioInfo): TArray<string>;
   fichero, y las 19 pausas de su cortacircuitos empezaron por tres seguidos. Lo que
   el agente QUISO decir no tiene juez: es UNA gramatica de la casa, esta: (1) el
   nombre tal cual; (2) la carpeta que escribio como espacio de nombres
-  (FMX\Types.pas, o la carpeta FMX\Types, es FMX.Types.pas); (3) si no, los que
-  acaban en ".<nombre>", solo si son tres o menos. Resolvia 25 de las 28. }
+  (FMX\Types.pas, o la carpeta FMX\Types, es FMX.Types.pas); (3) si no, las
+  unidades de la biblioteca (UnidadesDeLaBiblioteca, las que resuelve dcc) que
+  acaban en ".<nombre>", solo si son tres o menos. Resolvia 25 de las 28. Vigilada
+  en test_paisaje: la gramatica de "el fuente que el agente quiso decir", aqui sola. }
 function FuenteDelIdeParecida(const APath: string): TArray<string>;
 { La nota de una ruta que no existe con lo que el IDE SI tiene (FuenteDelIdeParecida,
   SN_WS_FUENTE_PARECIDA_FMT); '' si nada. La pegan los "no existe" de las tools que
-  LEEN: search, list, read. }
+  LEEN: search, list, read, fetch, el origen de una copia, los forms del designer. }
 function NotaDeFuenteParecida(const APath: string): string;
 { EL "no existe" de una ruta que se LEE (AFmt, con APath por su %s: WS-008 de search,
-  list y package; LSP-011 de read y de las tools del motor) con esa nota detras: UNA
-  composicion para los siete sitios que la dicen. }
+  list y package; LSP-011 de read y de las tools del motor; WS-013 de fetch; FILE-024
+  del origen de una COPIA; SYS-012 de un form que el designer LEE) con esa nota
+  detras: UNA composicion para los sitios que la dicen (Lsp.Patch, Lsp.Session,
+  Mcp.Tools.DelphiLsp, Mcp.Tools.Workspace, Mcp.Tools.FileOps, Mcp.Tools.Designer:
+  delphi_search la busca). Las que ESCRIBEN no la llevan: el move, el delete con
+  comodin, set e insert del designer dicen su "no existe" a secas, que la pista
+  les llevaria al fuente del IDE (revisores del paisaje de la 1.31.1). Solo en el
+  camino del "no existe": recorre las carpetas de la biblioteca. }
 function NoExisteConFuenteParecida(const AFmt, APath: string): string;
 
 { La version del compilador de una instalacion ('37.0'), la que vale
@@ -287,7 +295,9 @@ function HuellaDeCarpetas(const ACarpetas: TArray<string>; const APlataforma: st
   unidad que ENTRA o SALE si (AUnidadesEntonces, las de la ultima generacion,
   distintas de AUnidadesAhora): puede traer o quitar clases. P12 de la 1.31: un
   componente recien escrito daba DSGN-015 durante minutos (informe de campo,
-  3-dic-2026; la 1.31.0 solo lo dijo, DSGN-205) }
+  3-dic-2026; la 1.31.0 solo lo dijo, DSGN-205). Lo que trae un .pas que ya
+  estaba no cambia la cuenta: lo pide la negativa de la tabla de antes
+  (PideLaTablaDeAhora, 1.31.1) }
 function EsperaLaRegeneracion(ADesdeMs: UInt64; AUnidadesEntonces, AUnidadesAhora: Integer): Boolean;
 
 { EL nombrador de una tabla en la cache, y su lector (la inversa): de que
@@ -309,6 +319,17 @@ function LeeNombreDeTabla(const ANombre: string; out AVersion, ABuild: string;
   recien escrito salia como que nadie registraba la clase, VM 28-nov-2026). }
 function TablaDeInstalacion(const AInfo: TRadStudioInfo; AMarco: TMarcoDisenador;
   AEsperaMs: Cardinal; out AFichero, ADetalle: string; out AAnterior: Boolean): TEstadoTabla;
+
+{ La tabla de ANTES de AInfo no sirvio: algo que se le pregunto no estaba (una
+  clase, una propiedad, un registro: DSGN-205). Puede ser lo que trajo el
+  cambio del fuente, y la de ahora se pide sin esperar a la pausa
+  (EsperaLaRegeneracion), que solo veia unidades que entran o salen: una clase
+  nueva en un .pas que ya estaba esperaba hasta diez minutos (revisores del
+  paisaje de la 1.31.1); o una errata, y entonces sobra. Una vez por cambio:
+  generada, la tabla es la vigente y deja de ser "de antes"; la que fallo con
+  esa huella no se repite (DSGN-053). La pide Lsp.DesignerMeta.
+  NotaDeHallazgoConLaTablaDeAntes. No espera ni lanza. }
+procedure PideLaTablaDeAhora(const AInfo: TRadStudioInfo);
 
 { Al arrancar: las tablas del Delphi de ESTE servidor, en el hilo del
   generador (prioridad baja), y fuera las de los que ya no estan instalados.
@@ -2884,14 +2905,18 @@ var
   EnZona: Boolean;
   Carpetas, Sufijo: TArray<string>;
 
-  { Los que hay de ANombre en las carpetas, cada uno una vez, como mucho POCOS. }
+  { Los que hay de ANombre en las carpetas, cada uno una vez, como mucho POCOS, y
+    solo los que ESTA sesion lee (ExisteYSeLee, la puerta de lectura): el Browsing
+    Path no esta en la zona de la biblioteca, y una pista hacia lo que se le niega
+    al agente era ademas un oraculo de lo que hay fuera (revisores del paisaje de
+    la 1.31.1) }
   function Con(const ANombre: string): TArray<string>;
   begin
     Result := [];
     if ANombre = '' then
       Exit;
     for var C in Carpetas do
-      if FileExists(TPath.Combine(C, ANombre)) and (Length(Result) < POCOS) then
+      if (Length(Result) < POCOS) and ExisteYSeLee(TPath.Combine(C, ANombre)) then
         Result := Result + [TPath.Combine(C, ANombre)];
   end;
 
@@ -2912,11 +2937,14 @@ begin
       end;
   if not EnZona then
     Exit;
+  Nombre := ExtractFileName(Ruta);
+  // una mascara no es un nombre: el paso 3 la hacia *.*.pas sobre cada carpeta
+  if Nombre.IndexOfAny(['*', '?']) >= 0 then
+    Exit;
   Info := DiscoverRadStudio;
   if not Info.Found then
     Exit;
   Carpetas := CarpetasDeFuente(Info);
-  Nombre := ExtractFileName(Ruta);
   // (2) la carpeta que escribio como espacio de nombres: de un fichero,
   // <carpeta>.<nombre>; de una carpeta (sin extension), la unidad <carpeta>.<nombre>.pas
   ConEspacio := ExtractFileName(ExtractFileDir(Ruta)) + '.' + Nombre;
@@ -2931,18 +2959,21 @@ begin
     Result := Con(ConEspacio);
   if (Length(Result) > 0) or (Nombre = '') then
     Exit;
-  // (3) los que acaban en ".<nombre>", solo si son pocos: Types.pas acaba en
-  // FMX.Types, System.Types, System.JSON.Types... y una lista larga no orienta
+  // (3) las unidades que acaban en ".<nombre>", solo si son pocas: Types.pas acaba
+  // en FMX.Types, System.Types, System.JSON.Types... y una lista larga no orienta.
+  // Las unidades las dice EL listador de la biblioteca, con su cache
+  // (UnidadesDeLaBiblioteca: lo que dcc resuelve), y su fuente sale como en (1);
+  // aqui se recorria cada carpeta con un comodin (revisor del paisaje de la 1.31.1)
+  var Cola := '.' + ClaveDeIdentificador(TPath.GetFileNameWithoutExtension(Nombre));
   Sufijo := [];
-  for var C in Carpetas do
-    for var F in TDirectory.GetFiles(C, '*.' + Nombre) do
+  for var U in UnidadesDeLaBiblioteca do
+    if U.EndsWith(Cola) then
     begin
-      // la cola del nombre comparada como NTFS (RutaEnLista), no con el locale: el
-      // comodin de Windows tambien casa por el nombre corto 8.3
-      var Corto := ExtractFileName(F);
-      if (Length(Corto) > Length(Nombre) + 1) and
-         RutaEnLista(Copy(Corto, Length(Corto) - Length(Nombre), MaxInt), ['.' + Nombre]) then
-        Sufijo := Sufijo + [F];
+      for var F in Con(U + ExtractFileExt(Nombre)) do
+        Sufijo := Sufijo + [ComoEnDisco(F)];
+      // pasado de POCOS ya no se dice ninguno: no se mira mas
+      if Length(Sufijo) > POCOS then
+        Break;
     end;
   if Length(Sufijo) <= POCOS then
     Result := Sufijo;
@@ -3313,8 +3344,13 @@ const
     '%d units read from %d source folders in %d ms by DelphiLspMcp %s (generation %d)';
 
 { Las dos tablas de una instalacion, si no estan: en el hilo del generador.
-  Un fallo se recuerda (GFallos); el cierre del servidor la corta (EAbort). }
-procedure GeneraYGuarda(const AInfo: TRadStudioInfo);
+  Un fallo se recuerda (GFallos); el cierre del servidor la corta (EAbort).
+  Devuelve cuantas unidades conto su lectura FRESCA de las carpetas (0 si no
+  llego a leerlas): las de la ultima generacion, EsperaLaRegeneracion. Se
+  releian de la cache despues, y una generacion de mas de un minuto las media
+  otra vez: una unidad que entrara mientras contaba como que ya estaba
+  (revisor del paisaje de la 1.31.1). }
+function GeneraYGuarda(const AInfo: TRadStudioInfo): Integer;
 var
   D: TDatosInstalacion;
   Dir, Cabecera: string;
@@ -3327,11 +3363,13 @@ var
   Mio: Boolean;
   Fallo: TFalloTabla;
 begin
+  Result := 0;
   D := Default(TDatosInstalacion);
   try
     // la huella FRESCA: con la de hace un minuto un proceso podia generar (y
     // dejar vigente) una tabla que ya no era la del fuente, y purgar la buena
     D := DatosDeInstalacion(AInfo, True);
+    Result := D.Unidades;
     if not D.ConFuente then
       Exit;
     Dir := ServerCacheDir('designer');
@@ -3404,6 +3442,8 @@ end;
 // uno no puede llevarse las tablas de otro -, y a la cola SOLO la del Delphi
 // de este servidor. Hasta el 5-oct-2026 entraban todas: unos 22 s de CPU por
 // cada version ajena (revisores R1 y R2).
+procedure PideLocked(const AInfo: TRadStudioInfo); forward;
+
 procedure Calienta;
 var
   Todas: TArray<TRadStudioInfo>;
@@ -3415,8 +3455,10 @@ begin
     LaMia := DiscoverRadStudio;
     TMonitor.Enter(GGenLock);
     try
+      // por el que pide (PideLocked): una que ya estaba en la cola no entra otra
+      // vez y se generaba dos veces (revisor de baterias de la 1.31.1)
       if LaMia.Found then
-        GCola.Add(LaMia);
+        PideLocked(LaMia);
     finally
       TMonitor.Exit(GGenLock);
     end;
@@ -3464,15 +3506,14 @@ begin
     finally
       TMonitor.Exit(GGenLock);
     end;
-    // las unidades con que se genera, fuera del cerrojo (la huella mira carpetas)
+    // las unidades con que se genero: las de la lectura fresca del generador, fuera del
+    // cerrojo (la huella mira carpetas); leidas antes eran las de hasta un minuto atras, y
+    // de la cache despues, otra medida (revisores del paisaje de la 1.31.1)
     var Ultima := Default(TUltimaGen);
     if Calentar then
       Calienta
     else
-    begin
-      Ultima.Unidades := DatosDeInstalacion(Info).Unidades;
-      GeneraYGuarda(Info);
-    end;
+      Ultima.Unidades := GeneraYGuarda(Info);
     TMonitor.Enter(GGenLock);
     try
       if not Calentar then
@@ -3507,6 +3548,25 @@ begin
   GHilo.Start;
 end;
 
+// Bajo GGenLock: la generacion de AVersion fallo hace poco con la huella AHuella
+// (DSGN-053): no se repite en cada llamada. La preguntan TablaDeInstalacion y
+// PideLaTablaDeAhora
+function FalloVigenteLocked(const AVersion, AHuella: string; out AFallo: TFalloTabla): Boolean;
+begin
+  Result := GFallos.TryGetValue(AVersion, AFallo) and (AFallo.Huella = AHuella) and
+    (GetTickCount64 - AFallo.Tick < VIDA_FALLO_MIN * 60000);
+end;
+
+// Bajo GGenLock: la de AInfo a la cola del generador, si no esta ya en ella o
+// generandose, y el hilo dando vueltas
+procedure PideLocked(const AInfo: TRadStudioInfo);
+begin
+  if EnColaLocked(AInfo.Version) then
+    Exit;
+  GCola.Add(AInfo);
+  ArrancaLocked;
+end;
+
 function TablaDeInstalacion(const AInfo: TRadStudioInfo; AMarco: TMarcoDisenador;
   AEsperaMs: Cardinal; out AFichero, ADetalle: string; out AAnterior: Boolean): TEstadoTabla;
 var
@@ -3519,8 +3579,7 @@ var
 
   function FalloLocked: Boolean;
   begin
-    Result := GFallos.TryGetValue(AInfo.Version, Fallo) and (Fallo.Huella = D.Huella) and
-      (GetTickCount64 - Fallo.Tick < VIDA_FALLO_MIN * 60000);
+    Result := FalloVigenteLocked(AInfo.Version, D.Huella, Fallo);
     if Result then
       ADetalle := Fallo.Mensaje;
   end;
@@ -3542,14 +3601,11 @@ begin
   try
     if FalloLocked then
       Exit(etFallo);
-    // se pide; con una anterior que sirve, no mas de una vez cada tanto
-    if not EnColaLocked(AInfo.Version) and
-       not ((Anterior <> '') and GUltimaGen.TryGetValue(AInfo.Version, Ultima) and
+    // se pide; con una anterior que sirve, no mas de una vez cada tanto (hasta
+    // que no sirva: PideLaTablaDeAhora)
+    if not ((Anterior <> '') and GUltimaGen.TryGetValue(AInfo.Version, Ultima) and
             EsperaLaRegeneracion(GetTickCount64 - Ultima.Tick, Ultima.Unidades, D.Unidades)) then
-    begin
-      GCola.Add(AInfo);
-      ArrancaLocked;
-    end;
+      PideLocked(AInfo);
   finally
     TMonitor.Exit(GGenLock);
   end;
@@ -3588,6 +3644,27 @@ begin
     TMonitor.Exit(GGenLock);
   end;
   Result := etGenerandose;
+end;
+
+procedure PideLaTablaDeAhora(const AInfo: TRadStudioInfo);
+var
+  D: TDatosInstalacion;
+  Fallo: TFalloTabla;
+begin
+  try
+    D := DatosDeInstalacion(AInfo);
+    if not D.ConFuente then
+      Exit;
+    TMonitor.Enter(GGenLock);
+    try
+      if not FalloVigenteLocked(AInfo.Version, D.Huella, Fallo) then
+        PideLocked(AInfo);
+    finally
+      TMonitor.Exit(GGenLock);
+    end;
+  except
+    // pedirla es una mejora: la negativa que la pidio sale igual
+  end;
 end;
 
 procedure CalientaTablasDelDisenador;

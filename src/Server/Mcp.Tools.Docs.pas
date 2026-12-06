@@ -107,22 +107,12 @@ begin
   // la pagina: limit por defecto 10 y como mucho 25 (TPagina, la de las listas);
   // la consulta trae hasta donde acaba, porque el orden es de toda la lista
   var Pag := PaginaDe(Params.Offset, Params.Limit, PAGINA_DOCS, TOPE_DOCS);
-  Res := BuscaEnLaAyuda(AAyudas, Params.Query, AFramework, Pag.Desde + Pag.Max, Total, Abiertas);
-  // una consulta CUALIFICADA que no casa, otra vez sin el "_" y sin su unidad, y
-  // la primera que encuentra algo, diciendolo (DOCS-018): el titulo de lo que sale
-  // trae la unidad buena (Lsp.Docs.ConsultasSinLaUnidad; arnes de Hermes con
-  // qwen3.8-flash-next, 5-dic-2026: 6 de 9 DOCS-006 eran eso)
-  var Buscada := '';
-  if (Length(Res) = 0) and (Abiertas > 0) then
-    for var Q in ConsultasSinLaUnidad(Params.Query) do
-    begin
-      Res := BuscaEnLaAyuda(AAyudas, Q, AFramework, Pag.Desde + Pag.Max, Total, Abiertas);
-      if Length(Res) > 0 then
-      begin
-        Buscada := Q;
-        Break;
-      end;
-    end;
+  // una consulta CUALIFICADA que no casa, la busca otra vez sin el "_" y sin su
+  // unidad, y lo que encuentra se dice (Buscada, DOCS-018): el titulo de lo que
+  // sale trae la unidad buena (arnes de Hermes con qwen3.8-flash-next, 5-dic-2026:
+  // 6 de 9 DOCS-006 eran eso). El reintento, dentro (Lsp.Docs.BuscaEnLaAyuda)
+  var Buscada: string;
+  Res := BuscaEnLaAyuda(AAyudas, Params.Query, AFramework, Pag.Desde + Pag.Max, Total, Abiertas, Buscada);
   if Length(Res) = 0 then
     if Abiertas = 0 then
       Exit(MsgText(SR_DOCS_NINGUNA_ABRE))

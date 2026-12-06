@@ -185,9 +185,12 @@ begin
     // la que ya nombra la respuesta (el backup= de delphi_edit y textedit) no
     // se repite; la que una escritura que no acabo quito (Coloca) no se nombra.
     // En una respuesta JSON (el "backup" de delphi_upload) va como la escribe el
-    // JSON, con las barras dobladas: salia dos veces (revisor del paisaje de la 1.29.1)
+    // JSON, con las barras dobladas: salia dos veces (revisor del paisaje de la 1.29.1).
+    // El texto llega SIN enmascarar (Lsp.Host enmascara despues): la cruda, tambien
+    // como la escribe el JSON - el "quarantined" de UPLOAD-011 salia otra vez en
+    // SYS-045, como copia "tomada antes de escribir" (rondas de Hermes de la 1.31.1)
     if ATexto.Contains(Vista) or ATexto.Contains(TextoEnJson(Vista)) or
-       ATexto.Contains(C) or not TFile.Exists(C) then
+       ATexto.Contains(C) or ATexto.Contains(TextoEnJson(C)) or not TFile.Exists(C) then
       Continue;
     if Nombradas <> '' then
       Nombradas := Nombradas + ', ';

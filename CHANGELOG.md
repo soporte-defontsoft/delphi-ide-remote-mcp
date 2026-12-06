@@ -26,8 +26,8 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   `FMX.Controls.pas`), or a few that end with it. 25 of the 28 get the real file. Nothing is suggested
   outside that zone. `test_informe_flashnext_132`.
 - **`TEST-018` says how to make a console checker a test in one call:** `delphi_config command=save-as
-  name=<its name>Tests`. Six checkers named `SearchUrlCheck`, `LeapYearsHost`... cost 5-10 calls each,
-  rebuilding the project under another name.
+  project=<its .dproj> name=<its name>Tests`. Six checkers named `SearchUrlCheck`, `LeapYearsHost`...
+  cost 5-10 calls each, rebuilding the project under another name.
 - **`delphi_create` takes an absolute `dir` that is the project's folder, or inside it,** as its relative
   part, which goes through the same check as any `dir`. Eight of the 92 sent the whole project folder and got
   `CREATE-001`; outside the project it still does. The parameter's description and `CREATE-001` say so:
@@ -126,14 +126,24 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   While an older table serves, the designer's class table is regenerated at most once every 10
   minutes, because saving a `.pas` in a library folder changes the source fingerprint every time. A
   component unit just written answered `DSGN-015` for minutes (field report, 3 Dec; 1.31.0 only
-  said so, `DSGN-205`). The pause now holds only while the number of units is the same. Unit-tested;
-  not measured end to end, which would mean writing into a real library folder.
+  said so, `DSGN-205`). The pause now holds only while the number of units is the same (unit-tested; not
+  measured end to end, which would mean writing into a real library folder). And whatever the older table
+  finds missing - a class, a property, a registration: what carries `DSGN-205`, in `info`, `prop`,
+  `insert`, `set`, the lint of a form and `check-binding` - asks for the current table at once: a new
+  class in a `.pas` that was already there did not change the count and waited up to 10 minutes. A
+  positive answer of the older table asks for nothing, and a typo costs one regeneration per change of
+  the source. `test_tabla_de_antes_1311` (red against the previous build: still `DSGN-015` after 240 s;
+  40 s with it, by `info` and by the lint).
 - **`delphi_styles lint` says when its verdict mixes projects.** Without `project=` it reads the
   forms under the styles folder's parent, which is right for a repository (`Styles` next to
   `codigofuente\X.dproj`). With a `.style` lying in a folder of projects it read all of them and
   said nothing (full test of 1.31.0 through Hermes with Qwen4 35B-A3B UD-Q4_K_XL). `STYLE-072` now
   says how many projects it read and asks for `project=`. The default stays: changing it left the
-  repository layout without a cross-check. `test_styles` S7a-S7c (S7b red against 1.31.0).
+  repository layout without a cross-check. With `project=` a `.dproj` (or `.dpr`, `.dpk`) it now reads
+  the units its main source names - with `in '...'`, as the build reads them, or by a name the compiler
+  finds in the project's folder - and their forms, not the project's whole folder, which took in a test
+  project below it and loose units next to it. A folder still reads everything under it. `test_styles`
+  S7a-S7g (S7b red against 1.31.0).
 - **A refusal that is only its error comes as text, like every other refusal.** Some 40 refusals (of
   `delphi_test`, `delphi_paserver remote-run`, the rename...) answered an object whose only field was
   `error`. It travelled whole as the error text, with `ok` and `code` added, and a client escaped it
@@ -142,6 +152,44 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   `{text, ok, code}` as for a refusal in prose. An object with more than its error (a failed build, an
   upload whose checksum does not match) stays an object. `test_round31` R6c (red against the previous
   build).
+- **What the landscape review before release found in this version's own changes:**
+  - `WS-025` only names files this session can read: its folders include the IDE's Browsing Path,
+    which is not in the readable library zone, so a hint could point at a refused file and tell that
+    it exists. And `delphi_list`/`delphi_package` composed that note on every call, walking the
+    library folders even when the folder existed; it is now composed only when it does not.
+  - `delphi_workspace`'s `vault` key asks what `tools/list` announces, without going to the vault's
+    folder twice (a vault on a network drive that does not answer delayed the first call).
+  - An `insert` batch with a frame of the project and then an `alTop`: the second item's side "with
+    the change" read the unit on disk, without the frame's `uses`, loaded a stand-in and wrote its
+    values into the frame (`Caption = 'TMarco'`, `Color`). It now reads the unit as it will be, as
+    the order judge does. `test_designer_otros_131` V10.
+  - The `Explicit*` rule only skips a line that loading alone removes; a line loading adds (a `Top`
+    that a hand-written `alClient` lacks) and the change moves is written, as the IDE does. V9.
+  - `TEST-018` names `project=` in its `save-as` (`test_informe_flashnext_132` F5); `LSP-056` no longer
+    rules out the position.
+  - The range refusals name an alias too: `endline` for `toline`, `maxlines` for `limit`, `startline`
+    for `fromline` (`READ-012`, `READ-013`, a read range backwards or past the end, an edit range past
+    the end or backwards, a range without an anchor, a range on a block anchor).
+    `test_alias_tecleado_132` T9-T10.
+  - `WS-025` also follows the other refusals of a path that is READ: `delphi_fetch` (`WS-013`), the
+    source of a copy (`FILE-024`) and the form `delphi_designer preview` reads (`SYS-012`). A tool that
+    writes (a move, a delete with a wildcard, `set` and `insert` of the designer) says its "does not
+    exist" without it: the hint would lead it to the IDE's own source. Its third step (the units that end
+    with the name) asks the library's unit list, the one the compiler resolves, instead of walking every
+    folder with a wildcard: a probe of 26 guessed names gave the same answers before and after. Its
+    house grammar has its row in `test_paisaje`. `test_informe_flashnext_132` F2b, F3b.
+  - `delphi_docs` retries without the unit inside the help search, with the help files opened and
+    their indexes read once: measured with a probe, a retried query took 1.5 s and now 1.1 s.
+  - Measured, no change: in a `set`, the `Explicit*` lines of the component itself that loading drops
+    go whole in `loadRemoved` with `DSGN-203`, not mixed. A real save by the IDE does the same (it
+    dropped a panel's `ExplicitLeft`/`ExplicitTop` when only its `ImageName` changed).
+    `test_designer_otros_131` E1.
+  - From three rounds through Hermes with qwen4-35b-a3b-nvfp4: `SYS-045` repeated the quarantined copy
+    of `UPLOAD-011` as a copy "taken before writing" (the answer already names it, but escaped as JSON
+    the note did not see it; `test_round31` R6d), and rule 11 of the house rules says that a refusal with data to recover
+    with is an object whose `error` starts with the tag. And from the full test before them: `SYS-015`
+    lists each valid parameter with its other names (`fromline (or from, startline, offset)`), so
+    `pattern` of `vault_search` no longer hides that `query` is taken too. `test_alias_tecleado_132` T11.
 
 ## [1.31.0] - 2026-12-04
 

@@ -98,13 +98,13 @@ check('info: la nota dice que sale del fuente del Delphi activo (DSGN-018)',
 # fuente en el nombre y una cabecera que dice de donde salio y quien la hizo
 ws = J(call('delphi_workspace', {}))
 version = str(ws.get('activeDelphi') or '')
-patron = re.compile(r'^tabla_%s_([\d.]*)_(vcl|fmx)_([0-9a-f]{12})_g(\d+)\.txt$' % re.escape(version))
+patron = mc.patron_de_tablas(version)  # EL lector del nombre de una tabla (revisor de baterias de la 1.31.1)
 ms = [m for m in (patron.match(n) for n in tablas()) if m]
 check('cache: las tablas VCL y FMX de la %s, con su huella en el nombre' % version,
       sorted(m.group(2) for m in ms) == ['fmx', 'vcl'], str(tablas())[:400])
 build = ms[0].group(1) if ms else 'x'
 gen = int(ms[0].group(4)) if ms else 0
-vcl = glob.glob(os.path.join(CACHE, 'tabla_%s_*_vcl_*.txt' % version))
+vcl = [os.path.join(CACHE, n) for n in tablas() if mc.patron_de_tablas(version, 'vcl').match(n)]
 cab = open(vcl[0], encoding='utf-8-sig').readline() if vcl else ''
 # la cabecera por SU formato, el del generador (CABECERA_DE_TABLA_FMT de Lsp.DesignerMetaGen), no por
 # su ingles: marco, version, build, compilador y plataforma, unidades, carpetas, ms, servidor, generacion
@@ -220,8 +220,9 @@ srv.cierra()
 # vieja (es de otro servidor: se queda), la de un Delphi que no esta (se
 # borra al arrancar). Los intermedios de un escritor muerto, en el 3: aqui se
 # plantaba un .tmp, que no escribe nadie desde el escritor atomico (V17 de la 1.23)
-for f in glob.glob(os.path.join(CACHE, 'tabla_%s_*.txt' % version)):
-    os.remove(f)
+for n in tablas():
+    if patron.match(n):
+        os.remove(os.path.join(CACHE, n))
 hace2h = time.time() - 7200
 
 
@@ -237,10 +238,10 @@ FALSA = '# falsa\nC Vcl.StdCtrls:TButton\nP Vcl.StdCtrls:TButton Caption o TCapt
 # Marca solo en la que debe contestar (TablaAnterior: misma build y generacion, la mas reciente); con la
 # misma en las tres, "contesta la de antes" pasaba conteste cual contestase (revisor de baterias de la 1.27)
 OTRA = FALSA.replace('Marca', 'Ajena')
-vieja = planta('tabla_%s_%s_vcl_aaaaaaaaaaaa_g%d.txt' % (version, build, gen), OTRA, True)
-reciente = planta('tabla_%s_%s_vcl_bbbbbbbbbbbb_g%d.txt' % (version, build, gen), FALSA, False)
-nueva = planta('tabla_%s_%s_vcl_cccccccccccc_g%d.txt' % (version, build, gen + 97), OTRA, True)
-otro = planta('tabla_99.0_99.0.1.1_vcl_dddddddddddd_g%d.txt' % gen, FALSA, True)
+vieja = planta(mc.nombre_de_tabla(version, build, 'vcl', 'a' * 12, gen), OTRA, True)
+reciente = planta(mc.nombre_de_tabla(version, build, 'vcl', 'b' * 12, gen), FALSA, False)
+nueva = planta(mc.nombre_de_tabla(version, build, 'vcl', 'c' * 12, gen + 97), OTRA, True)
+otro = planta(mc.nombre_de_tabla('99.0', '99.0.1.1', 'vcl', 'd' * 12, gen), FALSA, True)
 # DSGN-205 (1.30.0): lo que juzga la tabla de antes lo dice. check-binding de un TButton sin campo
 # (la falsa no lo registra: componentsWithoutField) PRIMERO, dentro de la ventana; su control, con la
 # nueva ya escrita, abajo. Un RegisterFmxClasses recien escrito salia en la VM como que nadie

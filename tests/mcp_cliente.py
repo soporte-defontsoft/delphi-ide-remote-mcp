@@ -312,6 +312,18 @@ def cache_servidor(sub='', appdata=None):
     return os.path.join(appdata or CACHE_BATERIAS, 'DelphiLspMcp', sub)
 
 
+def nombre_de_tabla(version, build, marco, huella, gen):
+    """El nombre de una tabla del disenador en su cache, como NombreDeTabla de Lsp.DesignerMetaGen:
+    tabla_<version>_<build>_<marco>_<huella>_g<generacion>.txt. Dos baterias lo componian a mano
+    (test_designer_tablas, test_tabla_de_antes_1311; revisor de baterias de la 1.31.1)."""
+    return 'tabla_%s_%s_%s_%s_g%d.txt' % (version, build, marco, huella, gen)
+
+
+def patron_de_tablas(version, marco='vcl|fmx'):
+    """El lector de nombre_de_tabla (LeeNombreDeTabla): grupos build, marco, huella y generacion."""
+    return re.compile(r'^tabla_%s_([\d.]*)_(%s)_([0-9a-f]{12})_g(\d+)\.txt$' % (re.escape(version), marco))
+
+
 def escritorio_visto(perfil, ws='', appdata=None):
     """Lo recordado del escritorio de un perfil (FicheroDeEscritorioVisto del servidor):
     <cache>\\<carpeta>\\<carpeta del workspace>\\<perfil sin choques><extension>, con la

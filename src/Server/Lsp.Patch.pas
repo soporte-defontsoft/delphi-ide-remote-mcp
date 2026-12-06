@@ -382,6 +382,7 @@ uses
   Lsp.Deteccion,      // DetectEnc, Measure, Auditoria: EL detector de codificacion y la auditoria de unos bytes
   Lsp.Puertas,        // LeeTexto, PatchSaveText, AtomicWrite, EnterFileEdit: las puertas de leer y escribir
   Lsp.Rutas,          // ClaveDeRuta: si el "from" de una entrada es el mismo fichero
+  Lsp.AliasDeLaLlamada, // NotaDeAlias: el rango con el nombre que tecleo el agente (1.31.1)
   Lsp.JuicioDeForms,  // JuicioDeLoEscrito, NotaDeUtf8SinBom, AplazaJuicioDeForm: el juicio de un form
   Lsp.ClausulaUses;
 
@@ -498,7 +499,10 @@ begin
   if Result <> '' then
     Exit;
   if not TFile.Exists(APath) then
-    Exit(NoEsFichero(APath, MsgFmt(SR_NO_EXISTE_FMT, [APath])));
+    // la pista WS-025 de lo que el IDE tiene, solo a quien LEE el form: a quien
+    // escribe (set, insert) le llevaria al fuente del IDE (revisores de la 1.31.1)
+    Exit(NoEsFichero(APath, (if AEscribir then MsgFmt(SR_NO_EXISTE_FMT, [APath])
+      else NoExisteConFuenteParecida(SR_NO_EXISTE_FMT, APath))));
   if not EsRutaDeDesigner(APath) then
     Result := MsgText(SR_DESIGNER_NOT_FORM);
 end;
@@ -1020,10 +1024,10 @@ begin
   if AToLine <= 0 then
     Exit;
   if AToLine - 1 < ATarget0 then
-    Exit(MsgFmt(SR_RANGE_BACKWARDS_FMT, [AToLine, ATarget0 + 1]));
+    Exit(MsgFmt(SR_RANGE_BACKWARDS_FMT, [AToLine, ATarget0 + 1]) + NotaDeAlias(['toline']));
   if AToLine > ATotal then
     Exit(MsgFmt(SR_RANGE_BEYOND_FMT,
-      [AToLine, TPath.GetFileName(APath), MsgCuenta(SF_CUENTA_LINEAS, ATotal)]));
+      [AToLine, TPath.GetFileName(APath), MsgCuenta(SF_CUENTA_LINEAS, ATotal)]) + NotaDeAlias(['toline']));
   // Un rango de la primera a la ultima es "vaciame el fichero" por otra
   // puerta, y estas tools ya rechazan reescribirlo entero. La puerta de al
   // lado es justo donde se cuelan los agujeros (medido tres veces el
@@ -1388,6 +1392,17 @@ begin
   end;
 end;
 
+{ LA fila de una entrada de la tanda con su eco detras ('' = sin eco): la
+  componen la del momento (AplicaTanda, lo que dice un ROLLBACK) y la final
+  (FilasConEcoFinal); el enmascarador cuenta con esta forma (las lineas que
+  empiezan por 'N|'). Estaba a mano en los dos (revisor del paisaje de la 1.31.1) }
+function FilaConEco(const AFila, AEco: string): string;
+begin
+  Result := AFila;
+  if AEco <> '' then
+    Result := Result + '  ->'#10 + SANGRIA_FILA + AEco;
+end;
+
 { Las filas de una tanda APLICADA con el eco de cada entrada citado del
   fichero FINAL, leido una vez (S4 de la 1.32): las lineas que dice son las
   que delphi_read da despues. Si no se relee, AEntonces: las filas con el eco
@@ -1415,10 +1430,7 @@ begin
     for var K := 0 to High(AFilas) do
     begin
       var Eco := EcoDeEntrada(APath, Fin, Reales, AIni[K], AFin[K], AQuitada[K]);
-      Sb.Append(AFilas[K]);
-      if Eco <> '' then
-        Sb.Append('  ->'#10 + SANGRIA_FILA + Eco);
-      Sb.Append(#10);
+      Sb.Append(FilaConEco(AFilas[K], Eco)).Append(#10);
     end;
     Result := Sb.ToString.TrimRight;
   finally
@@ -1918,9 +1930,7 @@ begin
         // la fila sin su eco, para citarlo al final del fichero final (S4); Sb,
         // con el de este momento (lo que dice un ROLLBACK)
         Filas := Filas + [Una];
-        if Eco <> '' then
-          Una := Una + '  ->'#10 + SANGRIA_FILA + Eco;
-        Sb.Append(Una).Append(#10);
+        Sb.Append(FilaConEco(Una, Eco)).Append(#10);
       end;
       if Fallo > 0 then
       begin
@@ -2185,14 +2195,15 @@ begin
   if IniL > Length(Lines) then
     Exit(MsgFmt(SR_EDIT_DESDE_MAS_ALLA_FINAL_FMT,
       [TPath.GetFileName(APath), EtiquetaDeCodificacion(K, not HayByteAlto(B)), Eol, Auditoria(M),
-       MsgCuenta(SF_CUENTA_LINEAS, Length(Lines)), IniL]));
+       MsgCuenta(SF_CUENTA_LINEAS, Length(Lines)), IniL]) + NotaDeAlias(['fromline']));
   FinL := ATo;
   if (FinL <= 0) or (FinL > Length(Lines)) then FinL := Length(Lines);
   // A range that runs backwards used to answer with a header and an EMPTY
   // body, which reads as "that stretch of the file is empty" (measured
   // 2026-08-25). It is a typo, and it gets told so.
   if FinL < IniL then
-    Exit(MsgFmt(SR_READ_RANGE_FMT, [IniL, ATo, MsgCuenta(SF_CUENTA_LINEAS, Length(Lines))]));
+    Exit(MsgFmt(SR_READ_RANGE_FMT, [IniL, ATo, MsgCuenta(SF_CUENTA_LINEAS, Length(Lines))]) +
+      NotaDeAlias(['fromline', 'toline']));
   Cut := '';
   if FinL - IniL + 1 > MAX_READ_LINES then
   begin
@@ -2340,9 +2351,9 @@ begin
       if A.ToLine > 0 then
       begin
         if A.Restore then
-          Exit(MsgFmt(SR_RANGE_WRONG_MODE_FMT, ['restore']));
+          Exit(MsgFmt(SR_RANGE_WRONG_MODE_FMT, ['restore']) + NotaDeAlias(['toline']));
         if A.Insert <> '' then
-          Exit(MsgFmt(SR_RANGE_WRONG_MODE_FMT, ['insert=' + A.Insert]));
+          Exit(MsgFmt(SR_RANGE_WRONG_MODE_FMT, ['insert=' + A.Insert]) + NotaDeAlias(['toline']));
       end;
 
       if not TFile.Exists(A.Path) then
@@ -3265,7 +3276,7 @@ begin
   // una entrada de edits)
   if (AToLine > 0) and TieneSalto(Old) then
   begin
-    ANegativa := MsgText(SR_RANGE_WITH_BLOCK);
+    ANegativa := MsgText(SR_RANGE_WITH_BLOCK) + NotaDeAlias(['toline']);
     Exit;
   end;
   var Tanda := TJSONArray.Create;
@@ -3372,7 +3383,7 @@ begin
   // (P3-L9): no hay texto que copiar; lo comprueba LineaEnBlancoDenegada
   // ...y UNA: un rango (toline) sin un ancla de texto no (M-3 del revisor)
   if (AOld.Trim = '') and ADelete and (AToLine > 0) then
-    Exit(MsgText(SR_EDIT_RANGO_SIN_OLD));
+    Exit(MsgText(SR_EDIT_RANGO_SIN_OLD) + NotaDeAlias(['toline']));
   var EnBlanco := (AOld.Trim = '') and ADelete and (AAtLine > 0);
   if (AOld.Trim = '') and not EnBlanco then
     Exit(MsgText(SR_EDIT_ANCLA_ESTA_VACIA_SOLO));

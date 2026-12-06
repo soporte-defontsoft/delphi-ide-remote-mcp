@@ -650,8 +650,12 @@ begin
     end;
     // lo que la tabla dice que no hay (un registro, una clase) puede estar en
     // el cambio que aun no tiene: se dice de cuando es (VM, 28-nov-2026)
+    // Con algo que no cuadra, la nota pide ademas la tabla de ahora (su casa,
+    // Lsp.DesignerMeta.NotaDeHallazgoConLaTablaDeAntes; revisores de la 1.31.1)
     if FaltaTabla.Anterior <> '' then
-      Ret.AddPair(BINDING_NOTA_TABLA, FaltaTabla.Anterior);
+      // (la expresion condicional, no IfThen: IfThen evalua las dos y pediria la tabla siempre)
+      Ret.AddPair(BINDING_NOTA_TABLA, (if ClassFound and Cuadra then FaltaTabla.Anterior
+        else NotaDeHallazgoConLaTablaDeAntes(FaltaTabla.Anterior)));
     Result := Ret.ToJSON;
   finally
     Ret.Free;
