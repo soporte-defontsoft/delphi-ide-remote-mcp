@@ -15438,8 +15438,20 @@ function TambienDesconocidos(const AOtros: array of string): string;
   escrita a mano en cuatro sitios (Lsp.Mudanzas: las referencias que cruzan y
   las ilegibles; Mcp.Tools.FileOps: los choques de un destino y lo que queda en
   una carpeta), y STYLE-070, que desde la 1.30.1 dice DONDE estan los estilos de
-  las subcarpetas, iba a ser el quinto: los cinco pasan por aqui (David, 2-dic). }
-function ConTope(const AItems: array of string; const ASeparador: string; ATope: Integer): string;
+  las subcarpetas, iba a ser el quinto: los cinco pasan por aqui (David, 2-dic).
+  AFmtMas es el texto del "y N mas" (un %d) de quien lo pide: el "y N mas"
+  de una lista con tope lo componen solo ConTope y ConTopeEnLineas, que lo
+  escribian a mano seis sitios mas con cuatro textos (las listas de nombres y
+  los usos del disenador, los avisos y las notas del lint de un form, las
+  pistas de un ancla, lo que se perderia en un restore: K3 del paisaje de la
+  1.32.0). Cada uno conserva su texto; test_paisaje lo vigila. }
+function ConTope(const AItems: array of string; const ASeparador: string; ATope: Integer;
+  const AFmtMas: string = SF_FILE_Y_MAS_FMT): string;
+{ La misma lista en LINEAS: las ATope primeras y, si hay mas, el "y N mas"
+  (AFmtMas) como una linea mas, para quien las une o las devuelve por su
+  cuenta. }
+function ConTopeEnLineas(const AItems: array of string; ATope: Integer;
+  const AFmtMas: string): TArray<string>;
 { Una fecha o una hora para quien la lee (una respuesta, un mensaje, un fichero que
   vuelve a leerse), con los separadores FIJOS: en FormatDateTime ":" es el separador
   de hora de Windows y "/" el de fecha, y en otro idioma salian otros; DateTimeToStr
@@ -15580,14 +15592,36 @@ begin
     Result := Result + IfThen(Result <> '', ', ') + '"' + N + '"';
 end;
 
-function ConTope(const AItems: array of string; const ASeparador: string; ATope: Integer): string;
+// el "y N mas" de una lista de ACuantos con tope ATope, o '' si cabe entera:
+// LA cuenta de ConTope y de ConTopeEnLineas
+function MasDelTope(ACuantos, ATope: Integer; const AFmtMas: string): string;
+begin
+  if ACuantos > ATope then
+    Result := MsgFmt(AFmtMas, [ACuantos - ATope])
+  else
+    Result := '';
+end;
+
+function ConTope(const AItems: array of string; const ASeparador: string; ATope: Integer;
+  const AFmtMas: string): string;
 begin
   Result := '';
   for var I := 0 to High(AItems) do
     if I < ATope then
       Result := Result + IfThen(I > 0, ASeparador) + AItems[I];
-  if Length(AItems) > ATope then
-    Result := Result + MsgFmt(SF_FILE_Y_MAS_FMT, [Length(AItems) - ATope]);
+  Result := Result + MasDelTope(Length(AItems), ATope, AFmtMas);
+end;
+
+function ConTopeEnLineas(const AItems: array of string; ATope: Integer;
+  const AFmtMas: string): TArray<string>;
+begin
+  Result := [];
+  for var I := 0 to High(AItems) do
+    if I < ATope then
+      Result := Result + [AItems[I]];
+  var Mas := MasDelTope(Length(AItems), ATope, AFmtMas);
+  if Mas <> '' then
+    Result := Result + [Mas];
 end;
 
 function FechaParaAgente(AFecha: TDateTime; const AFormato: string): string;

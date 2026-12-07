@@ -39,6 +39,18 @@ FUERA = ('__delphi-patch', '__history', '__recovery', 'Compiled', 'UnitTests', '
 # baterias, 18-oct-2026: cuatro llamadas sin casa)
 LANZA = r'\b(?:RunCaptured(?:In|EnContenedor)?|RunDetached|CreateProcess\w*|ShellExecute\w*)\s*\('
 
+
+def textos_y_mas():
+    """Los textos de Lsp.Texts que son el "y N mas" de una lista con tope (llevan 'and %d more'): la familia
+    la dice el catalogo, no una lista de esta bateria (K3 del paisaje de la 1.32.0)."""
+    texto = open(os.path.join(SRC, 'Server', 'Lsp.Texts.pas'), encoding='utf-8-sig', errors='replace').read()
+    return sorted({m.group(1) for m in
+                   re.finditer(r"(?m)^\s+(S[A-Z]_\w+)\s*=((?:\s*'(?:[^']|'')*'\s*\+?)+)\s*;", texto)
+                   if 'and %d more' in m.group(2)})
+
+
+Y_MAS = textos_y_mas()
+
 # (nombre, formato, casas: [(fichero, funcion o '*' = todo el fichero)], por que)
 REGLAS = [
     # seccion 6 de la 1.25, revisor del paisaje del 31-oct: formatos que estaban a mano en dos o mas sitios
@@ -622,8 +634,9 @@ REGLAS = [
     # del censo de jueces, 18-oct-2026). Las casas que abren sin Lee lo juzgan aparte
     ('un documento de lineas abierto sin su juez', r'\bTStyleDoc\.Create\s*\(',
      [('Lsp.Styles.pas', 'TStyleDoc.Lee'),                    # EL abridor: lee y juzga
-      ('Lsp.FormRender.pas', 'LiteralesDeRenderDenegados'),   # la puerta del preview, con su fichero
-      ('Lsp.FormRender.pas', 'CorreRender'),                  # lo que dijo el lector de uno que no cargo
+      # el form de una peticion de render: la propuesta del juez por su lugar, o el del preview; lo piden
+      # la puerta del preview (con su fichero) y lo que dijo el lector de uno que no cargo (B1 de la 1.32.0)
+      ('Lsp.FormRender.pas', 'DocDelFormDeLaPeticion'),
       ('Mcp.Tools.Styles.pas', 'LintStyles')],                # el lint dice cual no tiene la forma
      'TStyleDoc.Lee (y FormaDistinta): el parser del IDE, con su SourceLine, dice si las lineas se leen '
      'como las lee LineasDeForm (Lsp.DesignerBin.LineaQueElParserLeeDistinta, DSGN-160)'),
@@ -1970,6 +1983,22 @@ REGLAS = [
      r"'@'\s*\+\s*ClaveDeRuta\b|ClaveDeRuta\([^;]*\)\s*\+\s*'[|@]'\s*\+\s*(?:IntToStr\(|\w+\.ToString\b)",
      [('Lsp.Rutas.pas', 'ClaveDeLinea')],
      'ClaveDeLinea (Lsp.Rutas, B9 de la 1.28)'),
+    # el "y N mas" de una lista con tope compuesto a mano: seis sitios con cuatro textos, ademas de ConTope (K3
+    # del paisaje de la 1.32.0). La familia, los textos del catalogo con 'and %d more' (Y_MAS)
+    ('un "y N mas" de una lista con tope a mano', r"\bMsg\w*\(\s*(?:%s)\b" % '|'.join(Y_MAS),
+     # su "y N mas" nombra las occurrence de las que no caben: otro dato que los elementos de la lista
+     [('Lsp.Patch.pas', 'GuardaDeSangria')],
+     'ConTope y ConTopeEnLineas (Lsp.Texts, K3 de la 1.32.0): cada uno con su texto'),
+    # la re-sangria de un bloque por su cabecera escrita a mano: tres copias en Lsp.DesignerEdit (K12 del paisaje
+    # de la 1.32.0). set parent= (MueveComponente) lleva el bloque a la sangria de su NIVEL, a proposito
+    ('la re-sangria de un bloque a mano', r"\bResangra\s*\(",
+     [('Lsp.DesignerEdit.pas', 'Resangradas'), ('Lsp.DesignerEdit.pas', 'MueveComponente')],
+     'Resangradas (Lsp.DesignerEdit, K12 de la 1.32.0): de la sangria de su cabecera a la del fichero'),
+    # el documento de un form "o nil" leido a mano: cinco copias del try / Lee <> '' / nil (B1 del paisaje de la
+    # 1.32.0)
+    ('el documento de un form o nil, leido a mano', r"\bLee\([^()]*\)\s*<>\s*''",
+     [('Lsp.Styles.pas', 'TStyleDoc.LeeONil')],
+     'TStyleDoc.LeeONil (Lsp.Styles, B1 de la 1.32.0): por EL abridor, o nil'),
 ]
 
 
@@ -2383,7 +2412,14 @@ PLANTADO = {
         "  if StartsText('$(BDS)\\', R) and (Pos('$(', R, 2) = 0) then Exit;",
     # una segunda lectura de la carpeta como espacio de nombres (revisor del paisaje de la 1.31.1)
     'el fuente que el agente quiso decir, adivinado a mano': "  U := TPath.GetFileName(TPath.GetDirectoryName(P)) + '.' + N;",
+    # las del paisaje de la 1.32.0 (K3, K12, B1)
+    'un "y N mas" de una lista con tope a mano': '  Res.Add(MsgFmt(SF_EDIT_Y_MAS_FMT, [N - 8]));',
+    'la re-sangria de un bloque a mano': '  B := B + [Resangra(L, Delta)];',
+    'el documento de un form o nil, leido a mano': "  if TStyleDoc.Lee(P, Doc) <> '' then Doc := nil;",
 }
+# la familia del "y N mas" se lee del catalogo: sin ella la regla no mide nada (seis el 7-dic-2026)
+check('los textos del "y N mas" se leen de Lsp.Texts (al menos 6: %s)' % ', '.join(Y_MAS),
+      len(Y_MAS) >= 6 and 'SF_FILE_Y_MAS_FMT' in Y_MAS and 'SF_EDIT_Y_MAS_FMT' in Y_MAS, Y_MAS)
 for regla in REGLAS:
     nombre = regla[0]
     planta = ('unit Plantado;\nimplementation\nprocedure CopiaAMano;\nbegin\n  // ' + PLANTADO[nombre] +

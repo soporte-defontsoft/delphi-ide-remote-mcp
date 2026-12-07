@@ -226,6 +226,16 @@ try:
               motivo(d) != '' and motivo(base) != '' and motivo(d) != motivo(base), (motivo(base), d[:600]))
     else:
         mc.imprime('SKIP L11: el RTL del IDE no trae el aleman (rtlNNN.de junto a rtlNNN.bpl)')
+
+    # L12 lo que el lector no carga de la PROPUESTA del juez (un insert en un form que ya no cargaba): su
+    # DSGN-153 con la linea, como el preview del mismo texto. La leia por la jaula, que no lee el temporal
+    # del servidor, y salia sin ella (B1 del paisaje de la 1.32.0; ROJO contra e109b1cd, medido)
+    p = form('UL12', dentro=MALO + '\r\n')
+    n = linea_de(p, 'FontColor = -65536')
+    r = srv.call('delphi_designer', {'command': 'insert', 'path': p, 'classname': 'TButton', 'parent': 'FormC'},
+                 t=240)
+    check('L12 insert en un form que el lector no carga: su DSGN-153 (orderNote) con la linea (%d), como preview' % n,
+          mc.es(r, 'SR_DESIGNER_NO_CARGA_FMT') and en_la_linea(n) in r and lo_lleva(r, LECTOR), r[-900:])
 finally:
     srv.cierra()
 

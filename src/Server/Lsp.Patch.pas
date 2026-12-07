@@ -653,7 +653,7 @@ end;
 function PistaAncla(const ALines: TArray<string>; const AOld: string;
   out ADentro: Boolean): string;
 var
-  I, N, Mejor, MejorLen, Tope, K: Integer;
+  I, Mejor, MejorLen, Tope, K: Integer;
   Objetivo, Lt: string;
 begin
   Result := '';
@@ -675,21 +675,21 @@ begin
     if not EnElFichero then
       Exit(#10 + MsgText(SN_ANCLA_LLEVA_FFFD));
   end;
-  // 2. un TROZO de una o mas lineas
-  N := 0;
-  for I := 0 to High(ALines) do
-    if ALines[I].Contains(Objetivo) then
+  // 2. un TROZO de una o mas lineas (las cinco primeras y el "y N mas", por
+  // EL compositor de las listas con tope: Lsp.Texts)
+  var Citas := TStringList.Create;
+  try
+    for I := 0 to High(ALines) do
+      if ALines[I].Contains(Objetivo) then
+        Citas.Add('  ' + CitaDeLinea(I + 1, ALines[I]));
+    if Citas.Count > 0 then
     begin
-      Inc(N);
-      if N <= 5 then
-        Result := Result + #10'  ' + CitaDeLinea(I + 1, ALines[I]);
+      ADentro := True;
+      Exit(#10 + MsgText(SN_ANCLA_CONTIENEN) + #10 +
+        string.Join(#10, ConTopeEnLineas(Citas.ToStringArray, 5, SF_EDIT_PISTA_Y_MAS_FMT)));
     end;
-  if N > 0 then
-  begin
-    ADentro := True;
-    if N > 5 then
-      Result := Result + #10 + MsgFmt(SF_EDIT_PISTA_Y_MAS_FMT, [N - 5]);
-    Exit(#10 + MsgText(SN_ANCLA_CONTIENEN) + Result);
+  finally
+    Citas.Free;
   end;
   // 3. la linea real que mas se le parece por el principio
   Mejor := -1;
@@ -2401,18 +2401,10 @@ begin
             if Losses.Count = 0 then
               Lista := MsgText(SF_EDIT_NINGUNA_YA_EN_COPIA)
             else
-            begin
-              var Top := Losses.Count;
-              if Top > 25 then Top := 25;
-              var SbL := TStringBuilder.Create;
-              try
-                for I := 0 to Top - 1 do SbL.AppendLine(Losses[I]);
-                if Losses.Count > 25 then SbL.Append(MsgFmt(SF_EDIT_Y_MAS_FMT, [Losses.Count - 25]));
-                Lista := SbL.ToString.TrimRight;
-              finally
-                SbL.Free;
-              end;
-            end;
+              // las 25 primeras y el "y N mas", por EL compositor de las
+              // listas con tope (Lsp.Texts)
+              Lista := string.Join(sLineBreak,
+                ConTopeEnLineas(Losses.ToStringArray, 25, SF_EDIT_Y_MAS_FMT)).TrimRight;
             // "desde %s" sale al agente y delphi_edit esta EXENTA del filtro de
             // salida: la mascara va A MANO aqui y en el RESTAURADO de abajo,
             // como en BackupFile (la obligacion de la lista, ver Lsp.Mascara).

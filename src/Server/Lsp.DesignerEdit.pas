@@ -596,14 +596,8 @@ begin
         if Usos.IndexOf(Uso) < 0 then
           Usos.Add(Uso);
       end;
-    if Usos.Count > MAX_USOS then
-    begin
-      var Mas := Usos.Count - MAX_USOS;
-      while Usos.Count > MAX_USOS do
-        Usos.Delete(Usos.Count - 1);
-      Usos.Add(MsgFmt(SF_DESIGNER_USOS_MAS_FMT, [Mas]));
-    end;
-    Result := Usos.ToStringArray;
+    // el "y N mas", por EL compositor de las listas con tope (Lsp.Texts)
+    Result := ConTopeEnLineas(Usos.ToStringArray, MAX_USOS, SF_DESIGNER_USOS_MAS_FMT);
   finally
     Usos.Free;
   end;
@@ -1183,15 +1177,9 @@ end;
   entera). LA forma de las dos listas de nombres del disenador (los del form,
   los que caben en una referencia). }
 function NombresConTope(AL: TStringList): string;
-var
-  N: Integer;
 begin
-  N := AL.Count;
-  while AL.Count > MAX_NOMBRES do
-    AL.Delete(AL.Count - 1);
-  Result := string.Join(', ', AL.ToStringArray);
-  if N > MAX_NOMBRES then
-    Result := Result + MsgFmt(SF_DESIGNER_Y_MAS_NOMBRES_FMT, [N - MAX_NOMBRES]);
+  // el "y N mas", por EL compositor de las listas con tope (Lsp.Texts)
+  Result := ConTope(AL.ToStringArray, ', ', MAX_NOMBRES, SF_DESIGNER_Y_MAS_NOMBRES_FMT);
 end;
 
 function NombresDelForm(ADoc: TStyleDoc): string;
@@ -1289,6 +1277,8 @@ function DondeLoDejaElIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   out ANota: string; out ATabOrder: Integer; const AUnidad: string = ''): TArray<string>; forward;
 // la mezcla con lo que guarda el escritor del IDE (1.22.1) la usa
 function Resangra(const S: string; ADelta: Integer): string; forward;
+function Resangradas(const ALineas: TArray<string>; ADesde, AHasta: Integer;
+  const ACabeceraDe, ACabeceraA: string): TArray<string>; forward;
 
 { ---- lo heredado SIN bloque (A16-G1 de la 1.23) ----
 
@@ -1399,17 +1389,14 @@ begin
   begin
     if not (EsDesignerVcl(L.Ruta) or EsDesignerFmx(L.Ruta)) then
       Continue;
-    var Doc: TStyleDoc := nil;
+    // uno que no se deja leer, o sin objeto, no dice nada
+    var Doc := TStyleDoc.LeeONil(L.Ruta);
     try
-      try
-        if (TStyleDoc.Lee(L.Ruta, Doc) <> '') or (Doc = nil) or (Doc.Root = nil) then
-          Continue;
-        var O := Busca(Doc.Root);
-        if O <> nil then
-          Exit(O.ClassName_);
-      except
-        // uno que no se deja leer no dice nada
-      end;
+      if FormSinObjeto(Doc) <> '' then
+        Continue;
+      var O := Busca(Doc.Root);
+      if O <> nil then
+        Exit(O.ClassName_);
     finally
       Doc.Free;
     end;
@@ -2119,9 +2106,7 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
             Prop := Rg.Prop;
         if (OA <> nil) and (Prop <> '') and DocAntes.PropLines(OA, Prop, I0, I1) then
         begin
-          var Delta := Length(LeadingWhite(ADoc.Lines[Fuera[K]])) - Length(LeadingWhite(DocAntes.Lines[I0]));
-          for var J := I0 to I1 do
-            Vuelven[K] := Vuelven[K] + [Resangra(DocAntes.Lines[J], Delta)];
+          Vuelven[K] := Resangradas(DocAntes.Lines, I0, I1, DocAntes.Lines[I0], ADoc.Lines[Fuera[K]]);
         end;
       end;
     finally
@@ -2315,9 +2300,6 @@ begin
         end;
         if Motivo = '' then
         begin
-          // las suyas, con la sangria del fichero
-          var Delta := Length(LeadingWhite(Doc.Lines[O.StartLine - 1])) -
-            Length(LeadingWhite(DocE.Lines[OE.StartLine - 1]));
           // lo que el escritor guarda y no estaba tal cual en lo compuesto: lo que
           // escribe por una stored False (el Size.Width de un Width en FMX)
           // (cada una con la propiedad suya: DeCambiada)
@@ -2336,12 +2318,11 @@ begin
                 DeCambiada := DeCambiada + [S.Prop];
               end;
             end;
+          // las suyas, con la sangria del fichero
           for var S in Suyas do
           begin
-            var B: TArray<string> := [];
-            for var K := S.Ini to S.Fin do
-              B := B + [Resangra(DocE.Lines[K], Delta)];
-            Bloques.Add(B);
+            Bloques.Add(Resangradas(DocE.Lines, S.Ini, S.Fin, DocE.Lines[OE.StartLine - 1],
+              Doc.Lines[O.StartLine - 1]));
             Puestos.Add(EnElOrden(R.Orden, S.Prop));
           end;
           // ...y las nuestras que el no da, cada una en su sitio de su orden
@@ -2577,9 +2558,6 @@ var
       Exit;
     var RC := DocC.Propiedades(OC, DesdeC, HastaC);
     var RL := DocL.Propiedades(OL, DesdeL, HastaL);
-    // las del juez, con la sangria del fichero (como las del tocado)
-    var Delta := Length(LeadingWhite(DocL.Lines[OL.StartLine - 1])) -
-      Length(LeadingWhite(DocC.Lines[OC.StartLine - 1]));
     for var I := 0 to High(RC) do
     begin
       var TextoCon := TextoDeProp(DocC, RC, RC[I].Prop);
@@ -2591,8 +2569,9 @@ var
       C.Prop := RC[I].Prop;
       C.TextoCon := TextoCon;
       C.Orden := I;
-      for var K := RC[I].Ini to RC[I].Fin do
-        C.Lineas := C.Lineas + [Resangra(DocC.Lines[K], Delta)];
+      // las del juez, con la sangria del fichero (como las del tocado)
+      C.Lineas := Resangradas(DocC.Lines, RC[I].Ini, RC[I].Fin, DocC.Lines[OC.StartLine - 1],
+        DocL.Lines[OL.StartLine - 1]);
       if RangoDe(RL, C.Prop, RLp) then
       begin
         C.Desde := RLp.Ini;
@@ -4589,6 +4568,27 @@ begin
   while (K < -ADelta) and (K < Length(S)) and (S[K + 1] = ' ') do
     Inc(K);
   Result := Copy(S, K + 1, MaxInt);
+end;
+
+{ Las lineas ADesde..AHasta de ALineas, llevadas de la sangria de su cabecera
+  (ACabeceraDe, la linea de ALineas de la que cuelgan) a la de ACabeceraA (la
+  del fichero en el que van): lo que el escritor del IDE o el form de antes
+  dicen, con la sangria que el fichero TIENE. LA re-sangria de un bloque por su
+  cabecera; estaba escrita tres veces (la mezcla con el escritor, el valor de
+  antes, los cambios en otros: K12 del paisaje de la 1.32.0). set parent= no
+  pasa por aqui: lleva el bloque a la sangria de su NIVEL, a proposito.
+  Un fichero sangrado con TABULADORES (el IDE nunca los escribe: los quita al
+  guardar) recibe espacios de mas o de menos - LeadingWhite cuenta el
+  tabulador como uno y Resangra solo quita espacios. Medido el 7-dic-2026: un
+  set en un panel con dos tabs dejo sus lineas a 3 espacios; el form carga
+  igual (el parser no mira la sangria). Si se arregla, es aqui. }
+function Resangradas(const ALineas: TArray<string>; ADesde, AHasta: Integer;
+  const ACabeceraDe, ACabeceraA: string): TArray<string>;
+begin
+  var Delta := Length(LeadingWhite(ACabeceraA)) - Length(LeadingWhite(ACabeceraDe));
+  Result := [];
+  for var K := ADesde to AHasta do
+    Result := Result + [Resangra(ALineas[K], Delta)];
 end;
 
 function MueveComponente(const APath, AComponente, AParent: string): string;

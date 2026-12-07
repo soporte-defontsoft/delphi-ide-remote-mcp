@@ -1146,14 +1146,9 @@ begin
   for var I := 0 to High(FRutas) do
     if SameFileName(FRutas[I], AFichero) then
       Exit(FDocs[I]);
-  // uno por fichero, tambien el que no se lee: no se vuelve a intentar
-  Result := nil;
-  try
-    if TStyleDoc.Lee(AFichero, Result) <> '' then
-      Result := nil;
-  except
-    Result := nil; // fuera de lo que se lee, o ilegible: sin linea
-  end;
+  // uno por fichero, tambien el que no se lee (fuera de lo que se lee, o
+  // ilegible: sin linea): no se vuelve a intentar
+  Result := TStyleDoc.LeeONil(AFichero);
   FRutas := FRutas + [AFichero];
   FDocs := FDocs + [Result];
 end;
@@ -1640,6 +1635,22 @@ begin
   end;
 end;
 
+{ El documento del form ARuta de una peticion de render. La propuesta del juez
+  (AEnTemporal: la peticion trae Carpeta) vive en el temporal del servidor, que
+  la puerta de la jaula no lee: por su lugar, y es texto (la escribio el
+  servidor); el form de un preview, por el lector existente (tambien el
+  binario). Lanza si no se puede leer. LA lectura de los dos que la piden: la
+  pasada de los literales y las lineas de lo que el lector no cargo, que leia
+  la propuesta por la jaula y salia sin su linea (B1 del paisaje de la 1.32.0,
+  medido con un insert en un form que el lector no carga). }
+function DocDelFormDeLaPeticion(const ARuta: string; AEnTemporal: Boolean): TStyleDoc;
+begin
+  if AEnTemporal then
+    Result := TStyleDoc.DeTexto(LeeTexto(ARuta, [ltTemporal]))
+  else
+    Result := TStyleDoc.Create(ARuta);
+end;
+
 function LiteralesDeRenderDenegados(const APeticion: TPeticionRender; const AEtapa: string;
   out AJunto: TArray<string>): string;
 const
@@ -1693,12 +1704,7 @@ var
     Inc(BytesLeidos, TFile.GetSize(ARuta));
     if BytesLeidos > TOPE_LITERAL_BYTES then
       Exit(MsgFmt(SR_DESIGNER_LITERAL_TOPE_FMT, [TOPE_LITERAL_BYTES div (1024 * 1024)]));
-    // la propuesta del juez vive en el temporal del servidor, que la puerta
-    // de la jaula no lee: por su lugar, y es texto (la escribio el servidor)
-    if AEnTemporal then
-      Doc := TStyleDoc.DeTexto(LeeTexto(ARuta, [ltTemporal]))
-    else
-      Doc := TStyleDoc.Create(ARuta); // tambien el binario, por el lector existente
+    Doc := DocDelFormDeLaPeticion(ARuta, AEnTemporal);
     try
       // los literales se juzgan por las lineas de LineasDeForm, y el ayudante
       // carga el form con el lector del IDE: uno que el parser no lee por
@@ -2584,7 +2590,8 @@ begin
     var Doc: TStyleDoc := nil;
     try
       try
-        Doc := TStyleDoc.Create(APeticion.Path);
+        // la propuesta del juez, por su lugar (como la pasada de los literales)
+        Doc := DocDelFormDeLaPeticion(APeticion.Path, APeticion.Carpeta <> '');
       except
         Doc := nil; // sin lineas: lo que dijo el lector, tal cual
       end;

@@ -2103,13 +2103,7 @@ begin
   Result := '';
   if Length(R.Cajas) = 0 then
     Exit;
-  DocN := nil;
-  try
-    if TStyleDoc.Lee(ARuta, DocN) <> '' then
-      DocN := nil;
-  except
-    DocN := nil; // sin documento: sin linea
-  end;
+  DocN := TStyleDoc.LeeONil(ARuta); // sin documento: sin linea
   Ficheros := TFicherosDelForm.Create(DocN, ARuta);
   CajaDe := CajasPorClave(R.Cajas);
   try
@@ -2396,13 +2390,7 @@ begin
       var Sustituto := ClaseDelSustituto(R.RaizTipo);
       // los documentos de lo leido: el form y el frame o el ancestro en el que esta
       // escrito lo que se salto (EL localizador: Lsp.FormRender.TFicherosDelForm)
-      var DocP: TStyleDoc := nil;
-      try
-        if TStyleDoc.Lee(Ruta, DocP) <> '' then
-          DocP := nil;
-      except
-        DocP := nil; // sin documento: lo saltado, sin linea
-      end;
+      var DocP := TStyleDoc.LeeONil(Ruta); // sin documento: lo saltado, sin linea
       var Ficheros := TFicherosDelForm.Create(DocP, Ruta);
       try
       Return.AddPair('ignored', IgnoradasConLinea(Ficheros, R.Ignoradas));

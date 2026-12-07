@@ -110,6 +110,12 @@ type
       delphi_designer (tree, get, layout, set, insert, delete) y
       delphi_styles (view, get, set, clone, delete). }
     class function Lee(const APath: string; out ADoc: TStyleDoc): string;
+    { El documento de APath por EL abridor (Lee), o nil si no se deja leer:
+      la negativa DSGN-160, o una excepcion (fuera de lo que se lee,
+      ilegible). Para quien solo lo consulta y no tiene nada que decir de por
+      que no (una linea que citar, una clase que buscar): estaba escrito a
+      mano cinco veces (B1 del paisaje de la 1.32.0). }
+    class function LeeONil(const APath: string): TStyleDoc;
     { '' si EL parser del IDE lee las lineas leidas (Leidas) como las lee
       este documento (Lsp.DesignerBin.LineasDeForm); si no, la negativa
       DSGN-160 con la primera linea en que no. Un set sobre un form con el
@@ -674,6 +680,17 @@ begin
   end;
   if Result <> '' then
     FreeAndNil(ADoc);
+end;
+
+class function TStyleDoc.LeeONil(const APath: string): TStyleDoc;
+begin
+  Result := nil;
+  try
+    if Lee(APath, Result) <> '' then
+      Result := nil; // (Lee ya lo libero)
+  except
+    Result := nil; // Lee no deja nada vivo al lanzar
+  end;
 end;
 
 function TStyleDoc.FormaDistinta: string;
@@ -1744,12 +1761,9 @@ begin
   try
     // por EL abridor: unas lineas que el parser del IDE lee de otra forma
     // (DSGN-160) no se emparejan con las del escritor
-    try
-      if TStyleDoc.Lee(AFichero, Doc) <> '' then
-        Exit;
-    except
+    Doc := TStyleDoc.LeeONil(AFichero);
+    if Doc = nil then
       Exit; // uno que no se deja leer: no se sabe
-    end;
     var Candidatos := CandidatosSinAlfa(Doc);
     // sin candidatos no hay nada que preguntar: el conversor no se lanza
     if Length(Candidatos) = 0 then

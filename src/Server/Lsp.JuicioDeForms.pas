@@ -574,7 +574,6 @@ function DesignerLint(const APath, ATexto, AEnc, AAntes: string): TArray<string>
 var
   Raw: TArray<string>;
   Res: TStringList;
-  I: Integer;
   ExtName: string;
 begin
   Result := [];
@@ -607,15 +606,8 @@ begin
     begin
     // la cabecera, encima de SUS avisos (no encima del parser)
     var Inicio := Res.Count;
-    for I := 0 to High(Raw) do
-    begin
-      if I >= 8 then
-      begin
-        Res.Add(MsgFmt(SF_EDIT_Y_MAS_FMT, [Length(Raw) - 8]));
-        Break;
-      end;
-      Res.Add(Raw[I]);
-    end;
+    // el "y N mas", por EL compositor de las listas con tope (Lsp.Texts)
+    Res.AddStrings(ConTopeEnLineas(Raw, 8, SF_EDIT_Y_MAS_FMT));
     if EsDesignerFmx(APath) then
       ExtName := '.fmx'
     else
@@ -629,15 +621,7 @@ begin
     begin
       Res.Add(MsgFmt(SN_DESIGNER_LINT_NOTAS_FMT,
         [ExtractFileName(APath), Length(Notas)]));
-      for I := 0 to High(Notas) do
-      begin
-        if I >= 8 then
-        begin
-          Res.Add(MsgFmt(SF_EDIT_Y_MAS_FMT, [Length(Notas) - 8]));
-          Break;
-        end;
-        Res.Add(Notas[I]);
-      end;
+      Res.AddStrings(ConTopeEnLineas(Notas, 8, SF_EDIT_Y_MAS_FMT));
     end;
     if Length(Bind) > 0 then
     begin
