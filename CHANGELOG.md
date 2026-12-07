@@ -137,6 +137,21 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
 - **What is in the trash a deleted folder carried inside it belongs to whoever deleted the folder.** The
   owner of a copy was looked for upwards only as far as that inner trash, so a daily copy in it was anyone's
   and another agent could purge it. `test_identity` I9 (red against 1.31.0).
+- **A component a change realigns is written as the IDE saves it, its `Explicit*` included.** Changing the
+  height of an `alTop` panel moved its `alClient` neighbour as the IDE does, but kept the neighbour's
+  `ExplicitLeft`/`Top`/`Width`/`Height` from the file. Measured by saving the same form after the same change
+  in the IDE: it writes the neighbour's explicit bounds as it loaded them and drops the ones equal to its new
+  place (`ExplicitTop = 80` became 41; 10/10/185/89 became 41 and 379 only). `set`, `insert`, `set parent=`
+  and `delete` now write a component they realign whole, as the IDE's writer stores it; one they do not touch
+  stays as it is. `test_designer_otros_131` K13, the IDE's block line by line (red against the previous build).
+- **`delphi_desktop key` finds a key in every layout of a Linux desktop.** With two layouts (`ru,us`),
+  `key code=s modifiers=ctrl` answered `NODE-010`: only the first layout was read, and there that key gives a
+  Cyrillic letter. A key name is now looked up in the user's layouts in their order, so the shortcut reaches
+  the application; typed text still follows the first layout. Measured on a Zorin desktop: `NODE-010` before,
+  the editor's Save dialog after.
+- **The desktop node no longer guesses `DISPLAY=:0`.** When the session gave no X display, the node set `:0`
+  blindly while the launcher of `remote-run` set none; on a GNOME machine the display manager runs X servers
+  of its own, so `:0` could be another user's. Both follow one rule now: the session's display, or none.
 - **What `set` reads of the ancestor to judge a reference is checked again before writing**, as every
   other read of the IDE's reader already was. `test_paisaje` (a rule and its mutant).
 - **An insert into a form the IDE's reader cannot load names the line that stopped it**, as preview
@@ -270,14 +285,11 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   applies the agent's properties after loading. At 120 PPI the neighbour follows the scaled height
   (51, not 41), and a control with no tab order (a `TLabel` with `alBottom`) moves it too. A frame
   still goes by the order judge, which loads it as the designer drops it.
-- **`othersWritten` no longer mixes a component's `Explicit*` lines.** A line that loading the form
-  alone adds or drops is not attributed to the change. The helper loses the explicit bounds of an
-  aligned windowed control when it loads, and a realigned neighbour came out with half of its own
-  `Explicit*` lines and half of the helper's (`10/0/185/420`). The IDE's realign leaves them
-  untouched (the child is `csAligning`). This also affected `set` since 1.31.
-  `test_designer_otros_131` V2-V8: V2, V3, V4, V7 and V8 red against 1.31.0; V5 and V6 red against
-  a build without the second rule. V2 used to pass with nothing to compare (no `othersWritten` at
-  all); it now requires the neighbour in it.
+- **`othersWritten` no longer mixes a component's `Explicit*` lines.** A realigned neighbour came out
+  with half of its own `Explicit*` lines and half of the helper's (`10/0/185/420`); it is now written
+  whole, as the IDE saves it (see the entry on `Explicit*` above). This also affected `set` since 1.31.
+  `test_designer_otros_131` V2-V8: V2, V3, V4, V7 and V8 red against 1.31.0. V2 used to pass with
+  nothing to compare (no `othersWritten` at all); it now requires the neighbour in it.
 - **The tab that `insert` makes active is written as the IDE stores it.** The new active `TTabItem`
   now says `IsSelected = True` and the one it replaces `False` (both said `False`; `TabIndex` was
   already right), and the tab control's `Sizes` list follows. It comes with the change above: the
@@ -325,8 +337,8 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
     the change" read the unit on disk, without the frame's `uses`, loaded a stand-in and wrote its
     values into the frame (`Caption = 'TMarco'`, `Color`). It now reads the unit as it will be, as
     the order judge does. `test_designer_otros_131` V10.
-  - The `Explicit*` rule only skips a line that loading alone removes; a line loading adds (a `Top`
-    that a hand-written `alClient` lacks) and the change moves is written, as the IDE does. V9.
+  - A line that loading adds (a `Top` that a hand-written `alClient` lacks) and the change moves is
+    written, as the IDE does. V9.
   - `TEST-018` names `project=` in its `save-as` (`test_informe_flashnext_132` F5); `LSP-056` no longer
     rules out the position.
   - The range refusals name an alias too: `endline` for `toline`, `maxlines` for `limit`, `startline`

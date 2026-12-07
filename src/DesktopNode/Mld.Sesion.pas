@@ -53,12 +53,23 @@ function RuntimeDelUsuario: string;
   la autorizacion de X, por el juez de la cabecera. }
 function SesionGrafica: TSesionGrafica;
 
+{ LA regla del entorno X que FALTA para abrir la pantalla de ESTE usuario,
+  puesta en el proceso desde ASesion: su DISPLAY si no hay ninguno, y su
+  XAUTHORITY si hay DISPLAY y ninguna autorizacion. Un DISPLAY no se adivina:
+  sin el de su sesion no se pone ninguno (N6 del cierre de la 1.32.0: el nodo
+  ponia ':0' a ciegas y el lanzador no; medido en el Zorin el 7-dic-2026, donde
+  gdm tiene sus propios X - X1024 a X1027 -, asi que ':0' puede ser el de otro
+  usuario, y el juez de la sesion ya da el suyo). Devuelve los nombres que puso.
+  La usan el nodo (Mld.X11) y el lanzador (McpRunJob): la escribian los dos. }
+function CompletaEntornoX(const ASesion: TSesionGrafica): TArray<string>;
+
 implementation
 
 uses
   System.SysUtils,
   System.IOUtils,
   System.Classes,
+  Posix.Stdlib,
   Posix.Unistd,
   Posix.SysStat,
   Mld.DBus,
@@ -232,6 +243,38 @@ begin
   end;
   if not Result.Hay then
     Result.Motivo := MsgFmt(SF_NODE_SIN_SESION_GRAFICA_FMT, [Result.Usuario]);
+end;
+
+function CompletaEntornoX(const ASesion: TSesionGrafica): TArray<string>;
+var
+  Puestas: TArray<string>;
+
+  function Valor(const ANombre: string): string;
+  var
+    P: MarshaledAString;
+  begin
+    P := getenv(MarshaledAString(UTF8String(ANombre)));
+    if P = nil then
+      Result := ''
+    else
+      Result := string(UTF8String(P));
+  end;
+
+  procedure Pon(const ANombre, AValor: string);
+  begin
+    setenv(MarshaledAString(UTF8String(ANombre)), MarshaledAString(UTF8String(AValor)), 1);
+    Puestas := Puestas + [ANombre];
+  end;
+
+begin
+  Puestas := nil;
+  if (Valor('DISPLAY') = '') and (ASesion.Display <> '') then
+    Pon('DISPLAY', ASesion.Display);
+  // la de la sesion, por su juez: la de Plasma es xauth_*, y sin ella una app
+  // FMX moria (exit 134); sin DISPLAY no hay a que autorizar
+  if (Valor('DISPLAY') <> '') and (Valor('XAUTHORITY') = '') and (ASesion.Xauthority <> '') then
+    Pon('XAUTHORITY', ASesion.Xauthority);
+  Result := Puestas;
 end;
 
 end.

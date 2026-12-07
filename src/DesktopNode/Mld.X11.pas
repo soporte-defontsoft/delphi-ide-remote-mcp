@@ -201,30 +201,18 @@ end;
 procedure TOjos.PrepararEntorno;
 var
   S: TSesionGrafica;
-  U, N: UTF8String;
 begin
   if (GetEnvironmentVariable('DISPLAY') <> '') and (GetEnvironmentVariable('XAUTHORITY') <> '') then
     Exit;
   S := SesionGrafica;
-  if GetEnvironmentVariable('DISPLAY') = '' then
-  begin
-    N := Cadena('DISPLAY');
-    // el X de ESTE usuario (no siempre es :0: un xrdp es :10)
-    U := Cadena(S.Display);
-    if U = '' then
-      U := Cadena(':0');
-    setenv(MarshaledAString(PAnsiChar(N)), MarshaledAString(PAnsiChar(U)), 1);
-  end;
-  if GetEnvironmentVariable('XAUTHORITY') <> '' then
-    Exit;
-  if S.NoPudeMirar <> '' then
+  var SinAutorizacion := GetEnvironmentVariable('XAUTHORITY') = '';
+  // LA regla, la del lanzador (Mld.Sesion): el X de ESTE usuario (no siempre es
+  // :0, un xrdp es :10) y su autorizacion; sin el de su sesion no se adivina
+  // ninguno (aqui se ponia ':0': N6 del cierre de la 1.32.0), y XOpenDisplay
+  // falla con su diagnostico
+  CompletaEntornoX(S);
+  if SinAutorizacion and (S.NoPudeMirar <> '') then
     FError := MsgFmt(SF_NODE_NO_PUDE_MIRAR_FMT, [RuntimeDelUsuario, S.NoPudeMirar]);
-  if S.Xauthority <> '' then
-  begin
-    N := Cadena('XAUTHORITY');
-    U := Cadena(S.Xauthority);
-    setenv(MarshaledAString(PAnsiChar(N)), MarshaledAString(PAnsiChar(U)), 1);
-  end;
 end;
 
 function TOjos.Abrir: Boolean;

@@ -2492,6 +2492,7 @@ type
     Orden: Integer;         // su sitio entre las del juez: dos en el mismo punto
     Ruta, Prop, TextoCon: string;
     EsRaiz: Boolean;        // la del form mismo (AConLaRaiz): se busca por su raiz, no por su nombre
+    DelGesto: Boolean;      // el juez la escribe distinta CON y SIN el gesto, y no es lo que la carga sola quita
   end;
 
 { ALineas, el form propuesto; ACon, el form que escribe el juez CON el gesto;
@@ -2503,7 +2504,10 @@ type
   de ALineas - lo que ya estaba no se cuenta -, y que la carga sola no QUITA (el
   fichero la tiene y ASin no: lo de ACon es de la carga), se pone como la
   escribe ACon, en
-  su sitio; la que ACon ya no escribe, se quita. AEscritas: "Ruta: linea";
+  su sitio; la que ACon ya no escribe, se quita. Y de un componente con alguna
+  propiedad asi (el gesto lo TOCA), todas las que ACon escribe distintas de
+  ALineas, como el IDE guarda el componente entero (K13, medido en el IDE); de
+  la raiz, solo las del gesto. AEscritas: "Ruta: linea";
   AQuitadas: "Ruta: Prop". Sin ACon o sin ASin, ALineas tal cual. AConLaRaiz:
   tambien las del form mismo, con el mismo juicio (el insert de un no visual: un
   TMainMenu soltado pone el Menu del form, 1.32.0); lo demas no la mira, medido
@@ -2626,29 +2630,50 @@ begin
     DocS := TStyleDoc.DeTexto(string.Join(#13#10, Sin));
     if DocS.Root = nil then
       Exit;
-    // solo lo que hizo el gesto: lo que el juez escribe igual sin el es de la carga;
-    // y una linea que la carga SOLA quita (el fichero la tiene y SIN no) tampoco es
-    // del gesto: el juez pierde al cargar los Explicit* de un control alineado y CON
-    // escribia los de la carga (CuerpoA 10/0/185/420, mitad del fichero y mitad
-    // suyos; en el IDE vivo el realineado no los toca, csAligning en Vcl.Controls;
-    // medido el 6-dic-2026, sonda_orden). La que la carga PONE (el fichero no la
-    // tiene: un Top que un alClient escrito a mano no lleva) y el gesto cambia si es
-    // suya: se escribe, como el IDE (revisor del paisaje de la 1.31.1: cortar las dos
-    // direcciones dejaba sin su Top/Height a ese alClient en un set de su vecino)
-    for var I := Cambios.Count - 1 downto 0 do
-    begin
-      var OS := (if Cambios[I].EsRaiz then DocS.Root else ObjetoPorNombre(DocS, Cambios[I].Ruta));
-      var OL := (if Cambios[I].EsRaiz then DocL.Root else ObjetoPorNombre(DocL, Cambios[I].Ruta));
-      var D1, D2: Integer;
-      if (OS = nil) or (OL = nil) then
+    // Lo que hizo el gesto. Una propiedad es SUYA si el juez la escribe distinta
+    // CON y SIN el - lo que escribe igual es de la carga - y no es una linea que
+    // la carga SOLA quita (el fichero la tiene y SIN no). La que la carga PONE (un
+    // Top que un alClient escrito a mano no lleva) y el gesto cambia si es suya
+    // (revisor del paisaje de la 1.31.1).
+    // Y un componente que el gesto TOCA se escribe ENTERO como lo escribe el juez,
+    // lo que pone, cambia y quita: asi lo guarda el IDE (K13 del cierre de la
+    // 1.32.0, MEDIDO en el IDE por David el 7-dic-2026: un set del Height de un
+    // alTop; el vecino alClient pasa de ExplicitTop 80 a 41, y de 10/10/185/89 a
+    // solo ExplicitTop 41 y ExplicitHeight 379). Al cargar, el IDE pierde los
+    // Explicit* del fichero - su explicito pasa a ser lo cargado -, el realineado no
+    // lo toca (csAligning) y su escritor pone los que difieren de lo nuevo. La
+    // regla de presencia del 6-dic (dejar los del fichero) salia de una teoria sin
+    // un guardado del IDE y mezclaba al reves. Uno que el gesto NO toca se queda
+    // como esta: lo que solo cambia la carga no es del gesto. La raiz no entra
+    // entera: el ayudante la carga oculta y su Top no es el del IDE
+    var Tocados := TStringList.Create;
+    try
+      Tocados.CaseSensitive := False;
+      Tocados.Sorted := True;
+      Tocados.Duplicates := dupIgnore;
+      for var I := Cambios.Count - 1 downto 0 do
       begin
-        Cambios.Delete(I);
-        Continue;
+        var OS := (if Cambios[I].EsRaiz then DocS.Root else ObjetoPorNombre(DocS, Cambios[I].Ruta));
+        var OL := (if Cambios[I].EsRaiz then DocL.Root else ObjetoPorNombre(DocL, Cambios[I].Ruta));
+        var D1, D2: Integer;
+        if (OS = nil) or (OL = nil) then
+        begin
+          Cambios.Delete(I);
+          Continue;
+        end;
+        var TextoSin := TextoDeProp(DocS, DocS.Propiedades(OS, D1, D2), Cambios[I].Prop);
+        var TextoFichero := TextoDeProp(DocL, DocL.Propiedades(OL, D1, D2), Cambios[I].Prop);
+        var C := Cambios[I];
+        C.DelGesto := not ((C.TextoCon = TextoSin) or ((TextoSin = '') and (TextoFichero <> '')));
+        Cambios[I] := C;
+        if C.DelGesto and not C.EsRaiz then
+          Tocados.Add(C.Ruta);
       end;
-      var TextoSin := TextoDeProp(DocS, DocS.Propiedades(OS, D1, D2), Cambios[I].Prop);
-      var TextoFichero := TextoDeProp(DocL, DocL.Propiedades(OL, D1, D2), Cambios[I].Prop);
-      if (Cambios[I].TextoCon = TextoSin) or ((TextoSin = '') and (TextoFichero <> '')) then
-        Cambios.Delete(I);
+      for var I := Cambios.Count - 1 downto 0 do
+        if not Cambios[I].DelGesto and (Cambios[I].EsRaiz or (Tocados.IndexOf(Cambios[I].Ruta) < 0)) then
+          Cambios.Delete(I);
+    finally
+      Tocados.Free;
     end;
     // de abajo arriba, para que no se muevan las de encima; en el mismo punto,
     // primero la de despues en el juez (y una que se quita, antes que ninguna)

@@ -32,14 +32,22 @@ type
     Nivel: Integer;    // 0 sola, 1 Mayus, 2 AltGr, 3 Mayus+AltGr
   end;
 
+  { Lo que da cada tecla SOLA (nivel 0) en UNA distribucion del teclado: codigo
+    evdev -> su nombre XKB (j, Return, dead_acute...) y su keysym. }
+  TNivel0 = record
+    Nombre: TDictionary<Cardinal, string>;
+    Simbolo: TDictionary<Cardinal, Cardinal>;
+  end;
+
   TMapaTeclado = class
   private
     FLib: TLibreria;
     FTeclas: TDictionary<Cardinal, TPulsacion>; // por punto de codigo Unicode
     FMuertas: TDictionary<Cardinal, TPulsacion>; // por keysym XKB de tecla MUERTA (dead_acute...)
     FSimboloDe: TDictionary<Cardinal, Cardinal>; // punto de codigo -> su keysym en el mapa
-    FNombreDe: TDictionary<Cardinal, string>; // codigo evdev -> lo que da SOLA (nivel 0), por su nombre XKB
-    FSimboloNivel0: TDictionary<Cardinal, Cardinal>; // codigo evdev -> el keysym que da SOLA (nivel 0)
+    // lo que da cada tecla SOLA en cada distribucion de la lista del usuario, en su
+    // orden: [0] la primera, la de NombreDe y del texto que se teclea
+    FNivel0: TArray<TNivel0>;
     // xkb_keysym_from_name (opcional): el juez de un nombre XKB que no es el canonico
     // (Page_Down es el keysym de Next; Cargar lo resuelve, nil si la libreria no lo tiene)
     FDeNombre: Pointer;
@@ -121,6 +129,8 @@ type
     out ASimbolos: PCardinal): Integer; cdecl;
   TXkbAUnicode = function(ASimbolo: Cardinal): Cardinal; cdecl;
   TXkbNombreDistrib = function(AMapa: Pointer; AIdx: Cardinal): MarshaledAString; cdecl;
+  // xkb_keymap_num_layouts: cuantas distribuciones tiene el mapa ("ru,us" = 2)
+  TXkbCuantasDistrib = function(AMapa: Pointer): Cardinal; cdecl;
   // xkb_keysym_get_name: el nombre de un keysym (ASCII: j, Return, ntilde); su largo o -1
   TXkbNombreSimbolo = function(ASimbolo: Cardinal; ABuffer: Pointer; ATam: NativeUInt): Integer; cdecl;
   // xkb_keysym_from_name: el keysym de un nombre XKB, canonico o no (Page_Down = Next); 0 si no existe
@@ -193,16 +203,25 @@ begin
   FTeclas := TDictionary<Cardinal, TPulsacion>.Create;
   FMuertas := TDictionary<Cardinal, TPulsacion>.Create;
   FSimboloDe := TDictionary<Cardinal, Cardinal>.Create;
-  FNombreDe := TDictionary<Cardinal, string>.Create;
-  FSimboloNivel0 := TDictionary<Cardinal, Cardinal>.Create;
+  FNivel0 := nil;
   FCompuestas := TDictionary<Cardinal, TArray<TPulsacion>>.Create;
+end;
+
+{ Suelta lo de cada distribucion (Cargar lo rehace). }
+procedure SueltaNivel0(var ANivel0: TArray<TNivel0>);
+begin
+  for var D in ANivel0 do
+  begin
+    D.Nombre.Free;
+    D.Simbolo.Free;
+  end;
+  ANivel0 := nil;
 end;
 
 destructor TMapaTeclado.Destroy;
 begin
   FCompuestas.Free;
-  FSimboloNivel0.Free;
-  FNombreDe.Free;
+  SueltaNivel0(FNivel0);
   FSimboloDe.Free;
   FMuertas.Free;
   FTeclas.Free;
@@ -261,7 +280,7 @@ end;
 
 function TMapaTeclado.NombreDe(ACodigo: Cardinal): string;
 begin
-  if not FNombreDe.TryGetValue(ACodigo, Result) then
+  if (Length(FNivel0) = 0) or not FNivel0[0].Nombre.TryGetValue(ACodigo, Result) then
     Result := '';
 end;
 
@@ -275,31 +294,44 @@ begin
       Xkb := NOMBRE_XKB[I, 1];
   Result := False;
   ACodigo := 0;
-  // la de codigo mas bajo si el simbolo esta en varias teclas: la misma cada vez
-  for var Par in FNombreDe do
-    if SameText(Par.Value, Xkb) and (not Result or (Par.Key < ACodigo)) then
-    begin
-      ACodigo := Par.Key;
-      Result := True;
-    end;
   // Un nombre XKB que no es el CANONICO del keysym: xkb_keysym_get_name da Next y
   // el agente escribe Page_Down, que es el mismo keysym (NODE-011 en el Fedora,
   // 30-nov-2026). Lo dice libxkbcommon, el juez, y se busca la tecla por el keysym;
   // solo cuando el nombre no casa, asi que lo que ya casaba no cambia.
-  if Result or (FDeNombre = nil) then
-    Exit;
-  var NombreA: UTF8String := UTF8String(Xkb);
-  var Ks := TXkbSimboloDeNombre(FDeNombre)(MarshaledAString(NombreA), 0);
-  if Ks = 0 then
-    Ks := TXkbSimboloDeNombre(FDeNombre)(MarshaledAString(NombreA), XKB_KEYSYM_SIN_MAYUSCULAS);
-  if Ks = 0 then
-    Exit;
-  for var Par in FSimboloNivel0 do
-    if (Par.Value = Ks) and (not Result or (Par.Key < ACodigo)) then
-    begin
-      ACodigo := Par.Key;
-      Result := True;
-    end;
+  var Ks: Cardinal := 0;
+  if FDeNombre <> nil then
+  begin
+    var NombreA: UTF8String := UTF8String(Xkb);
+    Ks := TXkbSimboloDeNombre(FDeNombre)(MarshaledAString(NombreA), 0);
+    if Ks = 0 then
+      Ks := TXkbSimboloDeNombre(FDeNombre)(MarshaledAString(NombreA), XKB_KEYSYM_SIN_MAYUSCULAS);
+  end;
+  // Distribucion a distribucion, en el orden de la lista del usuario: la primera,
+  // y solo si no la tiene, las otras. Con "ru,us" la tecla de la s da ы en la
+  // primera y s en la segunda, y un key ctrl+s contestaba NODE-010 (N2 del cierre
+  // de la 1.32.0, medido en el Zorin el 7-dic-2026): un atajo es esa TECLA, y la
+  // aplicacion lo casa por la distribucion que lo tenga. La de codigo mas bajo si
+  // el simbolo esta en varias teclas: la misma cada vez
+  for var D in FNivel0 do
+  begin
+    for var Par in D.Nombre do
+      if SameText(Par.Value, Xkb) and (not Result or (Par.Key < ACodigo)) then
+      begin
+        ACodigo := Par.Key;
+        Result := True;
+      end;
+    if Result then
+      Exit;
+    if Ks <> 0 then
+      for var Par in D.Simbolo do
+        if (Par.Value = Ks) and (not Result or (Par.Key < ACodigo)) then
+        begin
+          ACodigo := Par.Key;
+          Result := True;
+        end;
+    if Result then
+      Exit;
+  end;
 end;
 
 procedure TMapaTeclado.AprendeLoQueCompone(ACtx: Pointer; AUnicode: Pointer);
@@ -393,6 +425,7 @@ var
   Simbolos: TXkbSimbolos;
   AUnicode: TXkbAUnicode;
   NombreDistrib: TXkbNombreDistrib;
+  CuantasDistrib: TXkbCuantasDistrib;
   NombreSimbolo: TXkbNombreSimbolo;
   Ctx, Mapa, Dir: Pointer;
   Tecla, Nivel, Cuantos, Car, Evdev: Cardinal;
@@ -428,8 +461,7 @@ begin
   FTeclas.Clear;
   FMuertas.Clear;
   FSimboloDe.Clear;
-  FNombreDe.Clear;
-  FSimboloNivel0.Clear;
+  SueltaNivel0(FNivel0);
   FDeNombre := nil;
   FCompuestas.Clear;
   FConTabla := False;
@@ -470,6 +502,10 @@ begin
   // opcional tambien: sin ella, un `key` por nombre solo casa con el canonico
   if FLib.Simbolo('xkb_keysym_from_name', Dir) then
     FDeNombre := Dir;
+  // y esta: sin ella, solo la primera distribucion (como hasta la 1.32.0)
+  CuantasDistrib := nil;
+  if FLib.Simbolo('xkb_keymap_num_layouts', Dir) then
+    CuantasDistrib := TXkbCuantasDistrib(Dir);
 
   Ctx := CtxNuevo(0);
   if Ctx = nil then
@@ -487,6 +523,15 @@ begin
     try
       if NombreDistrib(Mapa, 0) <> nil then
         FDistribucion := string(UTF8String(NombreDistrib(Mapa, 0)));
+      var NumDistrib: Cardinal := 1;
+      if Assigned(CuantasDistrib) and (CuantasDistrib(Mapa) > 1) then
+        NumDistrib := CuantasDistrib(Mapa);
+      SetLength(FNivel0, NumDistrib);
+      for var I := 0 to High(FNivel0) do
+      begin
+        FNivel0[I].Nombre := TDictionary<Cardinal, string>.Create;
+        FNivel0[I].Simbolo := TDictionary<Cardinal, Cardinal>.Create;
+      end;
       // Solo la distribucion 0, la primera de la lista del usuario. Los
       // niveles, del mas simple al mas rebuscado: si un caracter sale en
       // varias teclas gana la que menos modificadores pide.
@@ -505,13 +550,13 @@ begin
             Continue; // ninguno, o una tecla que emite varios simbolos
           // lo que da SOLA, por su nombre, sea caracter o no (Return, Shift_L, dead_acute):
           // para decir que tecla fue la de un `key` (NODE-044)
-          if (Nivel = 0) and not FSimboloNivel0.ContainsKey(Evdev) then
-            FSimboloNivel0.Add(Evdev, Lista^);
-          if (Nivel = 0) and not FNombreDe.ContainsKey(Evdev) then
+          if (Nivel = 0) and not FNivel0[0].Simbolo.ContainsKey(Evdev) then
+            FNivel0[0].Simbolo.Add(Evdev, Lista^);
+          if (Nivel = 0) and not FNivel0[0].Nombre.ContainsKey(Evdev) then
           begin
             var Nombre := NombreDeSimbolo(Lista^);
             if Nombre <> '' then
-              FNombreDe.Add(Evdev, Nombre);
+              FNivel0[0].Nombre.Add(Evdev, Nombre);
           end;
           // Una tecla MUERTA no da caracter (xkb_keysym_to_utf32 = 0): se
           // apunta por su keysym, para componer tildes con ella.
@@ -540,6 +585,24 @@ begin
           P.Nivel := Nivel;
           FTeclas.Add(Car, P);
           FSimboloDe.Add(Car, Lista^);
+        end;
+      // ...y lo que da cada tecla SOLA en las OTRAS distribuciones de la lista: para
+      // un key por su nombre que la primera no tiene (CodigoDe, N2 del cierre de la
+      // 1.32.0). El texto que se teclea sigue siendo el de la primera
+      for var Dis := 1 to High(FNivel0) do
+        for Tecla := CodigoMin(Mapa) to CodigoMax(Mapa) do
+        begin
+          if (Tecla < XKB_MAS_EVDEV) or (Niveles(Mapa, Tecla, Dis) = 0) then
+            Continue;
+          Lista := nil;
+          N := Simbolos(Mapa, Tecla, Dis, 0, Lista);
+          if (N <> 1) or (Lista = nil) then
+            Continue;
+          Evdev := Tecla - XKB_MAS_EVDEV;
+          FNivel0[Dis].Simbolo.AddOrSetValue(Evdev, Lista^);
+          var Nombre := NombreDeSimbolo(Lista^);
+          if Nombre <> '' then
+            FNivel0[Dis].Nombre.AddOrSetValue(Evdev, Nombre);
         end;
       AprendeLoQueCompone(Ctx, @AUnicode);
       Result := FTeclas.Count > 0;

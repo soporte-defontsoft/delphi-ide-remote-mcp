@@ -298,18 +298,11 @@ begin
     PonEntorno('WAYLAND_DISPLAY', Sesion.WaylandDisplay);
     Anadido := Anadido + ' WAYLAND_DISPLAY';
   end;
-  if (Entorno('DISPLAY') = '') and (Sesion.Display <> '') then
-  begin
-    PonEntorno('DISPLAY', Sesion.Display);
-    Anadido := Anadido + ' DISPLAY';
-  end;
-  // la de la sesion, por su juez: la de Plasma es xauth_*, y sin ella una app
-  // FMX moria (exit 134); la mas reciente de mutter era la de GNOME
-  if (Entorno('DISPLAY') <> '') and (Entorno('XAUTHORITY') = '') and (Sesion.Xauthority <> '') then
-  begin
-    PonEntorno('XAUTHORITY', Sesion.Xauthority);
-    Anadido := Anadido + ' XAUTHORITY';
-  end;
+  // DISPLAY y XAUTHORITY: LA regla del entorno X, la que comparte con el nodo
+  // (Mld.Sesion; la escribian los dos, y el nodo adivinaba ':0': N6 del cierre
+  // de la 1.32.0)
+  for var Puesta in CompletaEntornoX(Sesion) do
+    Anadido := Anadido + ' ' + Puesta;
   // un DISPLAY heredado de una sesion que ya se cerro no es un entorno
   Result := LineaEnv(Sesion.Hay and
     ((Entorno('DISPLAY') <> '') or (Entorno('WAYLAND_DISPLAY') <> '')), Anadido.Trim);

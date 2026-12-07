@@ -29,8 +29,12 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   V3 (1.32) VCL a 96 PPI, insert de un alTop junto a un alClient: el vecino se escribe realineado, donde lo pone el
      layout (ROJO contra la 1.31: el SIN era el mismo texto ya con el soltado, que realineaba igual)
   V4 ...y la respuesta lo dice en othersWritten
-  V5 ...y los Explicit* del vecino se quedan como estaban: una linea que la carga sola pone o quita no es del gesto
-  V6 (regla 7, el helper que comparte set) set Height del alTop: el vecino le sigue, sus Explicit* se quedan
+  V5 ...y los Explicit* del vecino son los de su CARGA, como los guarda el IDE: lo que cargo donde difiere de lo
+     nuevo, y fuera los demas (K13 del cierre de la 1.32.0, medido en el IDE; la teoria del 6-dic - se quedan los
+     del fichero - era falsa)
+  V6 (regla 7, el helper que comparte set) set Height del alTop: el vecino le sigue, con los Explicit* de su carga
+  K13 el MISMO form y el MISMO gesto que David hizo en el IDE (7-dic): el bloque del vecino, linea a linea, el que
+     guardo el IDE (ROJO contra la regla de presencia: dejaba los cuatro Explicit* del fichero)
   V7 insert de un TLabel alBottom, sin TabOrder: el vecino se realinea tambien (el CON era solo con pestana)
   V8 set parent= del alTop a otro panel: el vecino vuelve arriba
   V9 (revisor 1.31.1) set del alTop junto a un alClient escrito a mano sin Top/Height: recibe los suyos
@@ -113,6 +117,16 @@ def otros(r):
     return (mc.como_json(r) or {}).get('othersWritten') or []
 
 
+def explicitos_de_la_carga(antes, despues):
+    """Los Explicit* que el IDE guarda de un control que el gesto REALINEA (K13, medido en el IDE el 7-dic-2026):
+    al cargar, su explicito pasa a ser lo cargado (los Explicit* del fichero se pierden) y el realineado no lo toca
+    (csAligning); el escritor pone los que difieren de lo nuevo. antes/despues: su bloque, lineas sin sangria."""
+    def valor(blo, p):
+        return next((l.split('=', 1)[1].strip() for l in blo if l.startswith(p + ' =')), None)
+    return ['Explicit%s = %s' % (p, valor(antes, p)) for p in ('Left', 'Top', 'Width', 'Height')
+            if valor(antes, p) != valor(despues, p)]
+
+
 def lee_bom(ruta):
     with open(ruta, encoding='utf-8-sig', newline='') as f:
         return f.read()
@@ -177,6 +191,7 @@ try:
     W = (glob.glob(os.path.join(VA, '*.dfm')) or [''])[0]
     r = d(command='insert', path=W, classname='TPanel', component='CuerpoA', props='Align=alClient')
     check('fixture: un TPanel alClient en un form VCL a 96 PPI', not mc.fallo(r) and bloque(W, 'CuerpoA'), r[:300])
+    antes = [l.strip() for l in bloque(W, 'CuerpoA')]
     r = d(command='insert', path=W, classname='TPanel', component='CabeceraA', props='Align=alTop;Height=41')
     lay = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=W)) or {}).get('boxes', [])}
     cuerpo = lay.get('CuerpoA', {})
@@ -187,23 +202,43 @@ try:
           and ('Height = %s' % cuerpo.get('h')) in blo, (blo, cuerpo, r[:300]))
     check('V4 ...y la respuesta lo dice en othersWritten (ROJO contra la 1.31)',
           any(x.startswith('CuerpoA: Top = ') for x in otros(r)), otros(r))
-    # V5: sus Explicit* (los de antes de alinearlo, 10/10/185/41 del primer insert) se quedan: el realineado no los
-    # toca (csAligning, Vcl.Controls) y el juez los pierde al CARGAR - el SIN tampoco los escribe -. Una linea que la
-    # carga sola pone o quita no es del gesto: salia la mitad del fichero y la mitad del juez (10/0/185/420)
-    explicitos = ['ExplicitLeft = 10', 'ExplicitTop = 10', 'ExplicitWidth = 185', 'ExplicitHeight = 41']
-    check('V5 ...y sus Explicit* se quedan como estaban, sin mezclar los del juez (ROJO contra el SIN de antes sin '
-          'la regla de presencia: ExplicitTop = 0, ExplicitHeight = 420)',
-          [l for l in blo if l.startswith('Explicit')] == explicitos and
-          not any(x.startswith('CuerpoA: Explicit') for x in otros(r)), (blo, otros(r)))
-    # V6 (regla 7: la regla de presencia vive en el helper que comparte set desde la 1.31): set del alto del alTop
+    # V5 (K13 del cierre de la 1.32.0, MEDIDO en el IDE por David el 7-dic): el vecino que el gesto realinea se
+    # escribe ENTERO como lo escribe el juez. El IDE pierde al cargar los Explicit* del fichero (10/10/185/41 del
+    # primer insert) - su explicito pasa a ser lo cargado - y el realineado no lo toca: guarda los de la carga donde
+    # difieren de lo nuevo y quita los demas. La teoria del 6-dic (se quedan los del fichero) era falsa, y el
+    # arreglo de entonces cortaba la mezcla al reves
+    explicitos = explicitos_de_la_carga(antes, blo)
+    check('V5 ...y sus Explicit* son los de su carga, como los guarda el IDE (K13; ROJO contra la regla de presencia: '
+          'dejaba los del fichero)',
+          bool(explicitos) and [l for l in blo if l.startswith('Explicit')] == explicitos, (blo, explicitos, otros(r)))
+    # V6 (regla 7: el helper lo comparte set desde la 1.31): set del alto del alTop
+    antes = blo
     r = d(command='set', path=W, component='CabeceraA', prop='Height', value='61')
     lay = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=W)) or {}).get('boxes', [])}
     cuerpo = lay.get('CuerpoA', {})
     blo = [l.strip() for l in bloque(W, 'CuerpoA')]
-    check('V6 set Height del alTop: el vecino alClient le sigue y sus Explicit* se quedan (ROJO la mezcla contra el '
-          'build sin la regla de presencia)',
+    explicitos = explicitos_de_la_carga(antes, blo)
+    check('V6 set Height del alTop: el vecino alClient le sigue, con los Explicit* de su carga (K13)',
           not mc.fallo(r) and cuerpo.get('y') == 61 and 'Top = 61' in blo and ('Height = %s' % cuerpo.get('h')) in blo
-          and [l for l in blo if l.startswith('Explicit')] == explicitos, (blo, cuerpo, otros(r), r[:300]))
+          and bool(explicitos) and [l for l in blo if l.startswith('Explicit')] == explicitos,
+          (blo, explicitos, cuerpo, otros(r), r[:300]))
+    # K13: el MISMO form y el MISMO gesto que David hizo en el IDE el 7-dic-2026 (K13Ide2 en test-mcp-server: un
+    # proyecto de delphi_create, insert de un TPanel alTop de 41 y un TMemo alClient, Height del panel a 100 en el
+    # Object Inspector, Ctrl+S). El bloque del vecino es, linea a linea, el que guardo el IDE
+    VK = VCL + '_k13'
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'K13b', 'dir': VK})
+    K = (glob.glob(os.path.join(VK, '*.dfm')) or [''])[0]
+    r = d(command='insert', path=K, items=[{'classname': 'TPanel', 'component': 'Panel1', 'props': 'Align=alTop;Height=41'},
+                                           {'classname': 'TMemo', 'component': 'Memo1', 'props': 'Align=alClient'}])
+    check('fixture K13: el memo nace con sus cuatro Explicit* (los del sitio donde se suelta)',
+          not mc.fallo(r) and len([l for l in bloque(K, 'Memo1') if l.strip().startswith('Explicit')]) == 4,
+          bloque(K, 'Memo1'))
+    r = d(command='set', path=K, component='Panel1', prop='Height', value='100')
+    GUARDO_EL_IDE = ['object Memo1: TMemo', 'Left = 0', 'Top = 100', 'Width = 620', 'Height = 320', 'Align = alClient',
+                     'TabOrder = 1', 'ExplicitTop = 41', 'ExplicitHeight = 379', 'end']
+    check('K13 el vecino realineado, linea a linea como lo guardo el IDE (ROJO contra la regla de presencia: '
+          'los cuatro Explicit* del fichero)',
+          not mc.fallo(r) and [l.strip() for l in bloque(K, 'Memo1')] == GUARDO_EL_IDE, (bloque(K, 'Memo1'), r[:300]))
     # V7: un control SIN pestana (un TLabel alBottom): el juez del orden no lo suelta con --dropped y el CON no
     # se guardaba (solo con pestana: con el SIN de antes no habia diferencia que buscar)
     r = d(command='insert', path=W, classname='TLabel', component='PieA', props='Align=alBottom')
