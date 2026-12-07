@@ -859,16 +859,21 @@ var
   GObjetoDeExcepcionDelRtl: Pointer = nil;
   GErrorDelRtl: procedure(ErrorCode: Byte; ErrorAddr: Pointer) = nil;
 
+// (lo que pasa mientras se cargan los paquetes del IDE, GCargandoPaquetes, no cuenta: la
+// carga va UNA vez por proceso y es la de siempre, la del de una vez; contada, un juez
+// con paquetes no pasaba de su primera peticion - medido el 7-dic-2026, test_juez_vivo_132
+// J1-J3 con los paquetes de esta maquina)
 function ObjetoDeExcepcionQueToca(P: PExceptionRecord): Exception;
 begin
-  GReciclar := True;
+  if not GCargandoPaquetes then
+    GReciclar := True;
   Result := TObjetoDeExcepcion(GObjetoDeExcepcionDelRtl)(P);
 end;
 
 procedure ErrorQueToca(ErrorCode: Byte; ErrorAddr: Pointer);
 begin
-  if TRuntimeError(ErrorCode) in [reOutOfMemory, reInvalidPtr, reAccessViolation, rePrivInstruction,
-     reStackOverflow] then
+  if not GCargandoPaquetes and (TRuntimeError(ErrorCode) in [reOutOfMemory, reInvalidPtr, reAccessViolation,
+     rePrivInstruction, reStackOverflow]) then
     GReciclar := True;
   GErrorDelRtl(ErrorCode, ErrorAddr);
 end;
@@ -960,6 +965,10 @@ begin
       Exit(AAtiende(ArgumentosDelProceso));
     GSirviendo := True;
     VigilaLoQueToca;
+    // su casa: cada peticion corre en su etapa (ArrancaAyudanteCon) y vuelve aqui al
+    // acabar - Windows no borra el directorio actual de un proceso vivo, y la etapa se
+    // quedaba (medido en el run_all de la candidata, test_designer_orden O15)
+    var Casa := GetCurrentDir;
     APrepara();
     Result := FR_RC_OK;
     while LineaDeLaEntrada(Linea) do
@@ -973,6 +982,7 @@ begin
         Args := [];
       GReciclar := False;
       var Codigo := AAtiende(Args);
+      SetCurrentDir(Casa);
       if GReciclar then
         Responde(FR_RECYCLE, '1');
       Responde(FR_END, IntToStr(Codigo));
