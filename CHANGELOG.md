@@ -10,6 +10,14 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Added
 
+- **`delphi_designer set` takes `items`: several components in ONE write, all or nothing.** A field report
+  counted about 50 calls to lay out one ticket, one `set` per component. `items` is a list of
+  `{component, prop, value}` or `{component, props}`; each entry is judged as a single `set` judges it, on
+  what the entry before it left - its properties as the IDE's writer stores them and what it does to others
+  (`othersWritten`) -, and if one is refused nothing is written (`DSGN-196`, with how many fitted when the
+  time ran out). An entry that changes nothing says so and does not stop the others. A rename and a move go
+  alone (`DSGN-220`); `items` with a loose `component` is refused (`DSGN-219`). `set` of one property and
+  `set` with `props` are now the same code (they were two copies). `test_set_items_132` (red against 1.31).
 - **`delphi_edit insert=metodo` creates the section the class lacks.** Asked for a visibility the class did
   not have (`protected` in a class with only `private`), it answered `EDIT-055` and the agent wrote the
   section by hand in a second call. The section is now created where the IDE keeps it - before the first one
