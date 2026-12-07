@@ -2,7 +2,7 @@
 """El tools/list VIVO del exe, para los generadores de docs (CAPABILITIES.json,
 los bloques de contrato de TOOLS.md). Arranca el exe en stdio con un vault de
 mentira y escribible (para que las cinco vault_* se registren y la superficie
-sea completa), pide initialize + tools/list y lo mata. No deja nada en el
+sea completa), pide initialize + tools/list y lo PARA (stdin cerrado: sale solo). No deja nada en el
 %TEMP% de la maquina (26-sep-2026). Estaba dentro de gen-capabilities.py; a la
 segunda (tools_md.py), helper."""
 import json, os, queue, shutil, subprocess, tempfile, threading, time
@@ -74,8 +74,22 @@ def tools_list(exe=None):
         send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         send({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
         tools = recv(2)['result']['tools']
-        proc.kill()
-        proc.wait(timeout=10)
+        # fin de stdin = el cliente se fue: el servidor sale SOLO y su finalizacion borra sus
+        # atomos globales del RTL. Con proc.kill() quedaban dos o tres por llamada (el exe lleva
+        # VCL por la bandeja), y run_all culpaba de ellos a la bateria que corria (medido el
+        # 7-dic-2026: tools_md.py lanzado en mitad de la familia designer). Si no sale, el kill de
+        # verdad del arnes, que recoge lo que deje (mcp_cliente.mata_y_recoge)
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            import sys
+            sys.path.insert(0, os.path.join(REPO, 'tests'))
+            import mcp_cliente
+            mcp_cliente.mata_y_recoge(proc)
         return version, tools
     finally:
         # y no se deja nada en el %TEMP% de la maquina: la copia del exe y el
