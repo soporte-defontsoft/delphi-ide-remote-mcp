@@ -3038,8 +3038,10 @@ begin
         FotoMet.Toma([A.Path]);
         var R1 := '';
         var DeclLinea := '';
+        var LineaSeccion := ''; // la palabra de una seccion que se crea, con su salto
         var DeclNota := '';
         var NotaPublished := '';
+        var NotaSeccion := ''; // EDIT-143: la seccion que no tenia la clase se creo
         if IDeclExiste >= 0 then
           DeclNota := MsgFmt(SF_EDIT_CLASE_YA_DECLARABA_FMT,
             [Nombre, IDeclExiste + 1])
@@ -3048,7 +3050,19 @@ begin
         var IDecl := IFin;
         var Vis := SinMayusculas(A.Visibility.Trim);
         if Vis = 'default' then
-          Vis := 'published';
+          Vis := PalabraDeVisibilidad(vpPublicada, False);
+        // la palabra, por EL lector de las secciones (Lsp.PascalDecl), y escrita como
+        // la escribe el IDE: una que no es una visibilidad ya no puede llegar a ser
+        // una seccion nueva
+        if Vis <> '' then
+        begin
+          var VisV: TVisibilidadPas;
+          var VisE: Boolean;
+          if not VisibilidadDePalabra(Vis, VisV, VisE) then
+            Exit(MsgFmt(SR_EDIT_VISIBILIDAD_NO_ES_FMT, [A.Visibility.Trim]));
+          Vis := PalabraDeVisibilidad(VisV, VisE);
+        end;
+        var SeccionNueva := '';
         // Sin visibility, un metodo que el designer pareja YA cablea como
         // evento (OnClick = Nombre) va a published: es lo unico que resuelve
         // el streaming (hermes, 25-sep-2026: cayo en public, build verde,
@@ -3057,7 +3071,7 @@ begin
           for var Dsg in DesignersDeUnidad(A.Path) do
             if DesignerWiresMethodFile(Dsg, Nombre) then
             begin
-              Vis := 'published';
+              Vis := PalabraDeVisibilidad(vpPublicada, False);
               NotaPublished := MsgFmt(SN_PATCH_INSERT_PUBLISHED_BY_EVENT_FMT,
                 [TPath.GetFileName(Dsg), Nombre]);
               Break;
@@ -3082,14 +3096,35 @@ begin
             // that section (after the component fields), never right after the
             // header: a method before a field is E2169 (round 3, C1-bis). The
             // first explicit visibility specifier ends the implicit section.
-            if Vis = 'published' then
+            if Vis = PalabraDeVisibilidad(vpPublicada, False) then
             begin
               if Length(Secciones) > 0 then
                 IDecl := Secciones[0].Linea;
             end
             else
-              Exit(MsgFmt(SR_EDIT_CLASE_TIENE_SECCION_OMITE_FMT,
-                [A.ClassName_, Vis]));
+            begin
+              // la seccion que falta se CREA (era EDIT-055, una negativa: C7 del
+              // cierre de la 1.32.0): delante de la primera de rango mayor
+              // (RangoDeSeccion, el orden en que el IDE las guarda), o al final
+              var VisV: TVisibilidadPas;
+              var VisE: Boolean;
+              VisibilidadDePalabra(Vis, VisV, VisE);
+              NotaSeccion := MsgText(SF_EDIT_SECCION_AL_FINAL);
+              for var KS := 0 to High(Secciones) do
+              begin
+                var SV: TVisibilidadPas;
+                var SE: Boolean;
+                if VisibilidadDePalabra(Secciones[KS].Palabra, SV, SE) and
+                   (RangoDeSeccion(SV, SE) > RangoDeSeccion(VisV, VisE)) then
+                begin
+                  IDecl := Secciones[KS].Linea;
+                  NotaSeccion := MsgFmt(SF_EDIT_SECCION_ANTES_DE_FMT, [Secciones[KS].Palabra]);
+                  Break;
+                end;
+              end;
+              SeccionNueva := Vis;
+              NotaSeccion := MsgFmt(SN_EDIT_SECCION_CREADA_FMT, [A.ClassName_, Vis, NotaSeccion]);
+            end;
           end
           else if KVis < High(Secciones) then
             IDecl := Secciones[KVis + 1].Linea;
@@ -3114,6 +3149,12 @@ begin
             Break;
           end;
         end;
+        // la palabra de la seccion nueva, con la sangria de las que tiene la clase
+        // (o la de su cabecera, como la plantilla del IDE: 'private' bajo 'TForm1'),
+        // encima de la declaracion; la respuesta cita la declaracion
+        if SeccionNueva <> '' then
+          LineaSeccion := LeadingWhite(Lines[(if Length(Secciones) > 0 then Secciones[0].Linea else IClase)]) +
+            SeccionNueva + #10;
         for var LAtr in AtribLineas do
           DeclLinea := DeclLinea + Sangria + LAtr + #10;
         DeclLinea := DeclLinea + Sangria + FirmaLineas[0];
@@ -3129,7 +3170,7 @@ begin
         // revisor de cierre)
         AplazaJuicioDeForm(True);
         try
-          R1 := DoEdit(A.Path, AnclaDecl, AnclaDecl + #10 + DeclLinea, IDecl, False);
+          R1 := DoEdit(A.Path, AnclaDecl, AnclaDecl + #10 + LineaSeccion + DeclLinea, IDecl, False);
         finally
           AplazaJuicioDeForm(False);
         end;
@@ -3182,7 +3223,7 @@ begin
         // (revision de la 1.10.0, medido; la rutina-global ya lo llevaba)
         var LineaFront := FrontIdx + 1;
         if IDeclExiste < 0 then
-          Inc(LineaFront, Length(LineasDelTexto(DeclLinea)));
+          Inc(LineaFront, Length(LineasDelTexto(LineaSeccion + DeclLinea)));
         var R2 := '';
         try
           FotoMet.Vigila(A.Path);
@@ -3204,7 +3245,8 @@ begin
           Exit(MsgFmt(SK_EDIT_INSERT_METODO_SOLO_IMPL_FMT,
             [A.ClassName_, DeclNota, LineaCitada(FirmaCual, 70), R2]) + NotaCabecera);
         Exit(MsgFmt(SK_EDIT_INSERT_METODO_DOS_MITADES_FMT,
-          [A.ClassName_, IfThen(NotaPublished <> '', #10'  ' + NotaPublished, ''),
+          [A.ClassName_, IfThen(NotaPublished <> '', #10'  ' + NotaPublished, '') +
+           IfThen(NotaSeccion <> '', #10'  ' + NotaSeccion, ''),
            LineaCitada(DeclLinea), R1, LineaCitada(FirmaCual, 70), R2]));
       end;
 

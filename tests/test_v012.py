@@ -177,12 +177,43 @@ check('published implicita: declaracion tras la cabecera de la clase',
 iimpl = raw.find('procedure TFormPrueba.BotonClick')
 check('published implicita: implementacion cualificada presente', iimpl > ipriv, raw[-200:])
 
+# C7 del cierre de la 1.32.0: la seccion que la clase no tiene se CREA (era EDIT-055, una negativa), donde la guarda
+# el IDE: delante de la primera de rango mayor (strict private, private, strict protected, protected, public,
+# published), o al final de la clase
 out = call('delphi_edit', {"path": UF, "insert": "metodo", "inclass": "TFormPrueba",
                            "visibility": "protected",
                            "code": "procedure Otra;\nbegin\nend;"})
-check('visibility inexistente distinta de published: sigue rechazada',
-      mc.rechazado(out) and mc.es(out, 'SR_EDIT_CLASE_TIENE_SECCION_OMITE_FMT')
-      and "'protected'" in out, out)
+raw = open(UF, 'rb').read().decode('cp1252')
+ipriv, iprot, iotra = raw.find('  private\r\n'), raw.find('  protected\r\n'), raw.find('    procedure Otra;')
+ifin = raw.find('  end;', iotra)
+check('C7 protected en una clase sin ella: se crea al final, tras private, con la sangria de la seccion (ROJO '
+      'contra la 1.31.0: EDIT-055)',
+      mc.es(out, 'SK_EDIT_INSERT_METODO_DOS_MITADES_FMT') and mc.es(out, 'SN_EDIT_SECCION_CREADA_FMT') and
+      -1 < ipriv < iprot < iotra < ifin, (out[:300], ipriv, iprot, iotra, ifin))
+out = call('delphi_edit', {"path": UF, "insert": "metodo", "inclass": "TFormPrueba",
+                           "visibility": "strict  private",
+                           "code": "procedure Escondida;\nbegin\nend;"})
+raw = open(UF, 'rb').read().decode('cp1252')
+istr, iesc, ipriv = raw.find('  strict private\r\n'), raw.find('    procedure Escondida;'), raw.find('  private\r\n')
+check('C7 strict private (con dos espacios): se crea ANTES de private, escrita como el IDE',
+      mc.es(out, 'SN_EDIT_SECCION_CREADA_FMT') and "before its 'private' section" in out and
+      -1 < istr < iesc < ipriv, (out[:300], istr, iesc, ipriv))
+UP = os.path.join(INSIDE, 'UP.pas')
+open(UP, 'wb').write(('unit UP;\r\n\r\ninterface\r\n\r\ntype\r\n  TSoloPublica = class\r\n  public\r\n'
+                      '    procedure Uno;\r\n  end;\r\n\r\nimplementation\r\n\r\nprocedure TSoloPublica.Uno;\r\n'
+                      'begin\r\nend;\r\n\r\nend.\r\n').encode('cp1252'))
+out = call('delphi_edit', {"path": UP, "insert": "metodo", "inclass": "TSoloPublica", "visibility": "private",
+                           "code": "procedure Dos;\nbegin\nend;"})
+raw = open(UP, 'rb').read().decode('cp1252')
+ipriv, idos, ipub = raw.find('  private\r\n'), raw.find('    procedure Dos;'), raw.find('  public\r\n')
+check('C7 private en una clase que solo tiene public: se crea ANTES de public',
+      mc.es(out, 'SN_EDIT_SECCION_CREADA_FMT') and -1 < ipriv < idos < ipub and
+      'procedure TSoloPublica.Dos;' in raw, (out[:300], ipriv, idos, ipub))
+antes = open(UP, 'rb').read()
+out = call('delphi_edit', {"path": UP, "insert": "metodo", "inclass": "TSoloPublica", "visibility": "protectd",
+                           "code": "procedure Tres;\nbegin\nend;"})
+check('C7 una palabra que no es una visibilidad no crea nada: EDIT-142 y el fichero como estaba',
+      mc.rechazado(out) and mc.es(out, 'SR_EDIT_VISIBILIDAD_NO_ES_FMT') and open(UP, 'rb').read() == antes, out)
 
 # ---- B2: acentos= sin contar el BOM ---------------------------------------
 NU = os.path.join(INSIDE, 'Nueva.Unidad.pas')

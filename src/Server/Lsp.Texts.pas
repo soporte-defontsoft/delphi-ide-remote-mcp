@@ -7171,6 +7171,11 @@ const
   SL_RENDER_PAQUETE_SIN_COPIAR_FMT =
     'A package could not be copied for the renderer, which will load without it: %s (%s).';
 
+  { Lo que costo cada paso de un juicio del ayudante (CorreEnSuContenedor), para
+    saber donde se va el tiempo de una edicion lenta (P3 de la 1.32.0) }
+  SL_RENDER_TIEMPOS_FMT =
+    'Renderer %s on %s: stage %d ms, package box %d ms, copies %d ms, helper %d ms.';
+
   SL_RENDER_CLASES_SIN_DAR_FMT =
     'The renderer''s container was left without the COM classes it cannot look up itself, ' +
     'so components that need them will not load in a form: %s.';
@@ -10898,9 +10903,22 @@ const
     'class does not declare it - inconsistent file. Check it and add the ' +
     'declaration with old/new.';
 
-  SR_EDIT_CLASE_TIENE_SECCION_OMITE_FMT =
-    '[EDIT-055 INVALID_PARAM] Class %s has no ''%s'' section. Omit visibility or ' +
-    'use one that exists.';
+  { visibility con una palabra que no es una visibilidad (VisibilidadDePalabra):
+    con la creacion de la seccion que falta (EDIT-143) se crearia una seccion
+    inventada }
+  SR_EDIT_VISIBILIDAD_NO_ES_FMT =
+    '[EDIT-142 INVALID_PARAM] ''%s'' is not a visibility. visibility takes private, ' +
+    'protected, public, published, strict private or strict protected (empty = the ' +
+    'end of the class).';
+
+  { El insert de un metodo en una visibilidad que la clase no tiene: la seccion se
+    CREA donde la guarda el IDE (RangoDeSeccion). Era EDIT-055, una negativa (C7
+    del cierre de la 1.32.0, pedido por un agente en la VM). %2:s: donde }
+  SN_EDIT_SECCION_CREADA_FMT =
+    '[EDIT-143] Class %0:s had no ''%1:s'' section: it was created %2:s, in the order ' +
+    'the IDE keeps them.';
+  SF_EDIT_SECCION_ANTES_DE_FMT = 'before its ''%s'' section';
+  SF_EDIT_SECCION_AL_FINAL = 'at the end of the class';
 
   SR_EDIT_DELETE_TRUE_NECESITA_OLD =
     '[EDIT-056 INVALID_PARAM] delete:true needs "old" with the exact line to ' +
@@ -13088,10 +13106,11 @@ const
     'INSERT "metodo": exact class name (e.g. TOrderForm)';
 
   SP_EDIT_VISIBILITY =
-    'INSERT "metodo" optional: private/protected/public/published; empty ' +
-    '= end of class. "published" also works on a form class without the ' +
-    'keyword (the implicit section after the class header, where event ' +
-    'handlers go).';
+    'INSERT "metodo" optional: private/protected/public/published (or strict ' +
+    'private/protected); a section the class lacks is created where the IDE ' +
+    'keeps it. Empty = end of class. "published" on a form class without the ' +
+    'keyword = the implicit section after the class header, where event ' +
+    'handlers go.';
 
   SP_EDIT_VISIBLE =
     'INSERT "rutina-global" optional: true = also declare it in the ' +

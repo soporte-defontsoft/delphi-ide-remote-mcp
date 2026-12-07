@@ -280,12 +280,80 @@ function FirmaLegible(const AFirma: string): string;
   escribio el IDE, dicen Char). }
 function MismaFirma(const A, B: string): Boolean;
 
+{ LA gramatica de las secciones de una clase. No hay juez que preguntar (el
+  compilador no se consulta): gramatica PROPIA y UNA, vigilada por test_paisaje.
+  La visibilidad de una palabra de seccion ('private', 'strict protected',
+  'published'...), sin mayusculas y con cualquier blanco entre 'strict' y la
+  otra; False si no lo es. La leen el lector de clases y el insert de un metodo. }
+function VisibilidadDePalabra(const APalabra: string; out AVis: TVisibilidadPas;
+  out AEstricta: Boolean): Boolean;
+{ ...su inversa: la palabra como la escribe el IDE ('' de vpDefecto) }
+function PalabraDeVisibilidad(AVis: TVisibilidadPas; AEstricta: Boolean): string;
+{ ...y el orden de las secciones en una clase: strict private, private, strict
+  protected, protected, public, published, automated - el de la plantilla de un
+  form del IDE y el de la visibilidad del lenguaje. Donde va una seccion que se
+  CREA (EDIT-055 de la 1.32.0): delante de la primera de rango mayor. }
+function RangoDeSeccion(AVis: TVisibilidadPas; AEstricta: Boolean): Integer;
+
 implementation
 
 uses
   System.SysUtils,
   System.RegularExpressions,
   Lsp.Pascal;
+
+function VisibilidadDePalabra(const APalabra: string; out AVis: TVisibilidadPas;
+  out AEstricta: Boolean): Boolean;
+var
+  P: string;
+begin
+  AVis := vpDefecto;
+  AEstricta := False;
+  P := LowerCase(APalabra.Trim);
+  // 'strict' y un blanco: la otra palabra va detras ('strict' solo no es nada)
+  if (Length(P) > 6) and P.StartsWith('strict') and (P[7] <= ' ') then
+  begin
+    AEstricta := True;
+    P := Copy(P, 7, MaxInt).Trim;
+  end;
+  Result := True;
+  if P = 'private' then
+    AVis := vpPrivada
+  else if P = 'protected' then
+    AVis := vpProtegida
+  else if not AEstricta and (P = 'public') then
+    AVis := vpPublica
+  else if not AEstricta and (P = 'published') then
+    AVis := vpPublicada
+  else if not AEstricta and (P = 'automated') then
+    AVis := vpAutomatizada
+  else
+  begin
+    AVis := vpDefecto;
+    AEstricta := False;
+    Result := False;
+  end;
+end;
+
+function PalabraDeVisibilidad(AVis: TVisibilidadPas; AEstricta: Boolean): string;
+begin
+  case AVis of
+    vpPrivada: Result := 'private';
+    vpProtegida: Result := 'protected';
+    vpPublica: Result := 'public';
+    vpPublicada: Result := 'published';
+    vpAutomatizada: Result := 'automated';
+  else
+    Exit('');
+  end;
+  if AEstricta then
+    Result := 'strict ' + Result;
+end;
+
+function RangoDeSeccion(AVis: TVisibilidadPas; AEstricta: Boolean): Integer;
+begin
+  Result := Ord(AVis) * 2 - Ord(AEstricta);
+end;
 
 type
   // ttIdentEsc: un identificador escrito con & (&Object, &End): nunca es la
@@ -1863,21 +1931,12 @@ var
     Props.Add(P);
   end;
 
+  // UNA palabra (un token): 'strict' y la suya van aparte, abajo
   function EsVisibilidad(const S: string; out AVis: TVisibilidadPas): Boolean;
+  var
+    Estricta: Boolean;
   begin
-    Result := True;
-    if S = 'private' then
-      AVis := vpPrivada
-    else if S = 'protected' then
-      AVis := vpProtegida
-    else if S = 'public' then
-      AVis := vpPublica
-    else if S = 'published' then
-      AVis := vpPublicada
-    else if S = 'automated' then
-      AVis := vpAutomatizada
-    else
-      Result := False;
+    Result := VisibilidadDePalabra(S, AVis, Estricta) and not Estricta;
   end;
 
   procedure AnotaSeccion(AVis: TVisibilidadPas; const APalabra: string; ALinea: Integer);
@@ -1997,16 +2056,13 @@ begin
         Break;
       end;
       // 'strict' delante de private/protected; un campo Strict: Boolean no
-      if (T = 'strict') and ((Mira(1) = 'private') or (Mira(1) = 'protected')) then
+      var Estricta: Boolean;
+      if (T = 'strict') and VisibilidadDePalabra(T + ' ' + Mira(1), Vis, Estricta) then
       begin
         EnClassVar := False;
         var LineaStrict := LineaDeTok(FI);
         Toma;
-        if Mira = 'private' then
-          Vis := vpPrivada
-        else
-          Vis := vpProtegida;
-        AnotaSeccion(Vis, 'strict ' + Mira, LineaStrict);
+        AnotaSeccion(Vis, PalabraDeVisibilidad(Vis, True), LineaStrict);
         Toma;
         Continue;
       end;

@@ -10,6 +10,15 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Added
 
+- **`delphi_edit insert=metodo` creates the section the class lacks.** Asked for a visibility the class did
+  not have (`protected` in a class with only `private`), it answered `EDIT-055` and the agent wrote the
+  section by hand in a second call. The section is now created where the IDE keeps it - before the first one
+  that comes later in the order strict private, private, strict protected, protected, public, published, or
+  at the end of the class - and the answer says so (`EDIT-143`). A word that is not a visibility is refused
+  (`EDIT-142`) instead of becoming a section. `test_v012` C7 (red against the previous build).
+- **The server log says what each judgement of a form cost**: the stage, the package box, the copies and the
+  form helper itself, one line per run. Measured with it: on a 180 KB FMX form the form helper takes
+  1.0-2.4 s of each judgement and the form itself 0.6 s.
 - **`delphi_designer insert` places non-visual components, and every insert brings the units its class's
   editors ask for.** The designer refused a non-visual class (`DSGN-079`) and the house rule sent the agent
   to write the block, the field and the uses by hand; the FireDAC datasets (`TFDMemTable`, `TFDQuery`),

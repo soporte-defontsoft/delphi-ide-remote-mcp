@@ -2389,6 +2389,13 @@ begin
   ACodigo := 0;
   AVencido := False;
   Caja := '';
+  // lo que cuesta cada paso, al registro (P3 de la 1.32.0: un juicio de un form FMX
+  // de 180 KB tardaba 2,9 s y el form, 0,7)
+  var Reloj := TStopwatch.StartNew;
+  var MsEtapa, MsCaja, MsCopia: Int64;
+  MsEtapa := 0;
+  MsCaja := 0;
+  MsCopia := 0;
   Etapa := NuevaCarpetaDescarga(ServerTempDir(CAPTURE_SUB_DESIGNER));
   try
     try
@@ -2404,11 +2411,14 @@ begin
         Result := LiteralesDeRenderDenegados(APeticion, Etapa, Junto);
       if Result <> '' then
         Exit;
+      MsEtapa := Reloj.ElapsedMilliseconds;
       Result := CajaDePaquetes(DiscoverRadStudio, Caja, PathHijo, Paquetes);
       if Result <> '' then
         Exit(MsgFmt(SR_DESIGNER_SIN_CONTENEDOR_FMT, [Result]));
+      MsCaja := Reloj.ElapsedMilliseconds;
       var Pet := APeticion;
       Pet.Path := CopiaLoQueLee(APeticion, Etapa, Junto);
+      MsCopia := Reloj.ElapsedMilliseconds;
       Pet.Carpeta := '';
       Pet.RaizBds := PrefijoSinBarra(DiscoverRadStudio.RootDir);
       Pet.FicheroPaquetes := TPath.Combine(Etapa, 'paquetes.lst');
@@ -2428,6 +2438,8 @@ begin
       if Result <> '' then
         Exit;
       ASalida := CorreAyudante(Orden, Etapa, AC, PathHijo, PlazoDeRender(APeticion), ACodigo, AVencido);
+      TLogger.Info(MsgFmt(SL_RENDER_TIEMPOS_FMT, [TPath.GetFileName(AExe), TPath.GetFileName(APeticion.Path),
+        MsEtapa, MsCaja - MsEtapa, MsCopia - MsCaja, Reloj.ElapsedMilliseconds - MsCopia]));
       Origen := CarpetaDelFormDeVerdad(APeticion);
       // un lejano vuelve a su carpeta, no a la del form: CambioEnLoLeido lo relee
       for var L in APeticion.Lejanos do

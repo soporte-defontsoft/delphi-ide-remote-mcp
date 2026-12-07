@@ -437,6 +437,16 @@ REGLAS = [
     ('los nombres de las directivas de fichero a mano', r"'(?:INCLUDE|RESOURCE|LINK)'",
      [('Lsp.Pascal.pas', 'DirectivaDeFicheroDe')],
      'DirectivaDeFicheroDe (Lsp.Pascal): que fichero nombra una directiva de fichero'),
+    # LA gramatica de las secciones de una clase (C7 del cierre de la 1.32.0): que palabra es una visibilidad, como
+    # se escribe y en que orden van. No hay juez (el compilador no se pregunta): gramatica PROPIA, UNA. La tenian el
+    # lector de clases (EsVisibilidad, con 'strict' aparte) y el insert de un metodo ('published' a mano)
+    ('las palabras de visibilidad de una clase a mano',
+     r"'(?:strict\s+)?(?:private|protected|public|published|automated)'",
+     [('Lsp.PascalDecl.pas', 'VisibilidadDePalabra'), ('Lsp.PascalDecl.pas', 'PalabraDeVisibilidad'),
+      # otra palabra: el cacheScope del protocolo MCP, no una seccion de una clase
+      ('MCPServer.JsonRpcProcessor.pas', 'TMCPJsonRpcProcessor.AnotaModerno')],
+     'VisibilidadDePalabra, su inversa PalabraDeVisibilidad y RangoDeSeccion (Lsp.PascalDecl): la palabra de '
+     'una seccion, como la escribe el IDE y donde va'),
     # ...y lo que ABRE una directiva, llave-dolar o parentesis-asterisco-dolar: lo de ClasesPascal, que la mudanza de
     # un uses volvia a mirar a mano tras un comentario (C12 del cierre de la 1.26)
     # (AbreDirectiva compone la apertura con su marca desde el revisor del paisaje del cierre, que hallo el lector de
@@ -2207,6 +2217,7 @@ PLANTADO = {
         "    EstrenaClausula(AText, FinLinea, 'uses' + NL + '  ' + string.Join(', ', AFaltan) + ';');",
     'los nombres de los condicionales de Pascal a mano': "    else if MatchText(D.Nombre, ['ENDIF', 'IFEND']) then",
     'los nombres de las directivas de fichero a mano': "    if MatchText(X.Nombre, ['R', 'RESOURCE']) then",
+    'las palabras de visibilidad de una clase a mano': "    if Vis = 'published' then",
     'lo que abre una directiva de Pascal a mano': "  if Copy(T, P, 2).Equals('{$') then",
     'el trozo unico de la casa fuera de su nombrador': "  Tmp := ServerTempDir('sdk-' + FragmentoUnico);",
     'el agente de la llamada comparado a mano': "  if (Owner <> '') and not SameText(Owner, Me) then",
