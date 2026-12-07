@@ -9546,6 +9546,22 @@ const
     'this really is yours, connect with the same clientInfo.name you ' +
     'deleted it with.)';
 
+  { Una copia SELLADA sin marca de dueno (K4 del cierre de la 1.32.0): la
+    marca no cupo junto a una ruta tan larga, o la copia se hizo sin
+    identidad. Nadie sabe de quien es: no la purga ningun agente, y la
+    caducidad de la papelera (RETENTION_DAYS) la quita. }
+  SR_FILE_PURGE_SIN_DUENO_FMT =
+    '[FILE-054 DENIED] That copy carries no owner mark (it did not fit ' +
+    'next to such a long path, or the copy was made with no identity), so ' +
+    'no agent can tell it is its own and none purges it. The trash removes ' +
+    'it by itself when its day is %d days old.';
+
+  SR_FILE_PURGE_FOLDER_SIN_DUENO_FMT =
+    '[FILE-055 DENIED] Inside that folder there are %d copy(ies) with no ' +
+    'owner mark, which no agent purges. A folder is purged whole or not at ' +
+    'all: purge your copies one by one; the trash removes those by itself ' +
+    'when their day is %d days old.';
+
   SR_FILE_PURGE_NOT_ROOT =
     '[FILE-010 DENIED] That is the WHOLE __delphi-patch folder, and ' +
     'inside there are copies belonging to others. Purge what is yours: ' +

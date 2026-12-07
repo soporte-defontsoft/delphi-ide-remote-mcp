@@ -215,6 +215,17 @@ def marca_dueno(copia):
     return copia + _papelera()['MARCA_DUENO_EXT']
 
 
+def marca_como(real, plantada):
+    """Planta la marca de dueno de una copia <plantada> por la bateria con lo que el SERVIDOR escribio en la de
+    <real>, una copia que hizo el mismo agente: la bateria no compone el nombre del agente. Una copia sellada de
+    verdad lleva siempre su marca, y sin ella no la purga ningun agente (K4 del cierre de la 1.32.0): un fixture
+    de "copia propia" sin marca ya no es propia."""
+    with open(marca_dueno(real), 'rb') as f:
+        b = f.read()
+    with open(marca_dueno(plantada), 'wb') as f:
+        f.write(b)
+
+
 def es_marca_dueno(nombre):
     """La inversa: este fichero es la marca de dueno de una copia."""
     return nombre.lower().endswith(_papelera()['MARCA_DUENO_EXT'].lower())

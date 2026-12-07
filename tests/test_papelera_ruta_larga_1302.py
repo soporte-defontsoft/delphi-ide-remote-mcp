@@ -12,7 +12,9 @@ papelera con 268, y desde entonces la purga avisaba en cada arranque de producci
   P2 la misma con 260: GUARD-047, la carpeta intacta y nada en la papelera (ROJO contra 1.30.1: la borraba y la
      purga de su copia no podia)
   P3 un fichero suelto cuya copia tendria 260: GUARD-047, sigue en su sitio (ROJO contra 1.30.1)
-  P4 (guarda) el mismo con 259: se borra y su copia se purga
+  P4 (guarda) el mismo con 259: se borra y su copia la purga el operador. Un agente no: esa copia no lleva marca
+     de dueno (la copia + '.by' pasa del tope del escritor atomico) y desde K4 del cierre de la 1.32.0 una copia
+     sellada sin marca no la purga ningun agente (FILE-054)
   P5 delphi_move que MEZCLA en una carpeta que existe: la copia previa del origen no cabria (el destino si):
      GUARD-047, origen y destino como estaban, nada en la papelera
   P6 delphi_upload que PISA un fichero entero cuya copia no cabria: GUARD-047, el fichero con su contenido
@@ -114,9 +116,11 @@ try:
     r = srv.call('delphi_delete', {'path': p259})
     copia4 = mc.copias(JAIL, os.path.basename(p259), 'CAJON_BORRADOS')
     r2 = srv.call('delphi_delete', {'path': copia4[0], 'purge': True}) if copia4 else 'sin copia'
-    check('P4 (guarda) 259: se borra y su copia se purga',
-          not mc.rechazado(r) and not os.path.exists(p259) and len(copia4) == 1 and not mc.rechazado(r2) and
-          not mc.copias(JAIL, os.path.basename(p259), 'CAJON_BORRADOS'), r[:160] + ' | ' + r2[:160])
+    check('P4 (guarda) 259: se borra a la papelera',
+          not mc.rechazado(r) and not os.path.exists(p259) and len(copia4) == 1, r[:160])
+    check('P4 su copia de 259 va sin marca de dueno (K4): el agente no la purga (FILE-054) y sigue',
+          len(copia4) == 1 and not os.path.exists(mc.marca_dueno(copia4[0])) and mc.rechazado(r2) and
+          mc.es(r2, 'SR_FILE_PURGE_SIN_DUENO_FMT') and os.path.isfile(copia4[0]), r2[:200])
 
     # P5: delphi_move que mezcla en una carpeta que existe (la copia previa del origen va a la papelera)
     mov = os.path.join(JAIL, 'mov')
@@ -157,6 +161,16 @@ try:
           mc.es(pv, 'SR_PAPELERA_COPIA_NO_SE_ABRE_FMT') and os.path.isfile(p7), pv[:400])
 finally:
     srv.cierra()
+
+# P4 (guarda): el operador (stdio SIN nombre) si purga la copia de 259 - Windows se la abre al servidor
+op = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='', t=120)
+try:
+    r = op.call('delphi_delete', {'path': copia4[0], 'purge': True}) if copia4 else 'sin copia'
+    check('P4 (guarda) 259: y el operador la purga: el servidor la alcanza',
+          mc.abre(r, 'SN_FILE_PURGED_FMT') and not mc.copias(JAIL, os.path.basename(p259), 'CAJON_BORRADOS'),
+          r[:160])
+finally:
+    op.cierra()
 
 mc.borra(BASE)
 mc.fin('1.31.0: la copia de la papelera que no se podria restaurar ni purgar no se hace')

@@ -308,6 +308,12 @@ procedure BorraArbol(const ADir: string);
   queda y BorraArbol lo dice, como hoy. Fuera de la casa no hace nada. }
 procedure ReclamaArbol(const ADir: string);
 
+const
+  { Los dias que la papelera guarda una carpeta de dia: la caducidad
+    (PurgeOldBackups) tira las de antes. La cita la negativa de purgar una
+    copia sellada sin marca (FILE-054/055): esa se va por aqui. }
+  RETENTION_DAYS = 15;
+
 { Tira las carpetas de dia caducadas (RETENTION_DAYS) de UNA papelera. Coste
   medido cuando no hay nada que tirar, que es casi siempre: 0,012 ms - leer
   una carpeta de tres entradas y comparar nombres. Nunca lanza.
@@ -2719,8 +2725,6 @@ begin
 end;
 
 procedure PurgeOldBackups(const ADir: string);
-const
-  RETENTION_DAYS = 15;
 var
   D, Limit: string;
 begin

@@ -206,6 +206,11 @@ try:
 
     vieja = os.path.join(hist, mc.PAPELERA, mc.dia_de_papelera(), mc.CAJON_BORRADOS, 'UUsos.pas.~2~-123456789')
     escribe(vieja, 'vieja\r\n')
+    # con la marca de este agente (la de su copia de C5, que escribio el servidor): una copia sellada sin marca no
+    # la purga ningun agente (K4 del cierre de la 1.32.0), y C6 mide la puerta del borrado, no eso
+    reales5 = mc.copias(c5, HISTORIA, 'CAJON_BORRADOS')
+    if reales5:
+        mc.marca_como(reales5[0], vieja)
     r = call('delphi_delete', {'path': vieja, 'purge': True})
     check('C6 (guarda) una copia de una papelera dentro de __history se purga',
           not mc.fallo(r) and not os.path.exists(vieja), r[:300])

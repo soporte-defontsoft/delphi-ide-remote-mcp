@@ -99,10 +99,12 @@ function TrashPathFor(const APath, ACajon: string): string;
   previa de un move que mezcla y la de lo que se pisa entero.
   La MARCA de dueno (la copia + '.by') NO se mide aqui, a proposito: va por el
   escritor atomico, hasta RUTA_ESCRIBIBLE_MAX, y una copia de 230 a 259
-  caracteres queda sin ella, "de nadie", purgable por cualquier agente (K4,
-  medido el 7-dic-2026). Medirla aqui (probado esa noche) dejaba SIN BORRAR los
-  ficheros de 188 a 217 caracteres, que se borraban: peor que el riesgo que
-  quitaba. Declarado; el arreglo es que la marca quepa, no negar el borrado. }
+  caracteres queda sin ella (K4, medido el 7-dic-2026). Medirla aqui (probado
+  esa noche) dejaba SIN BORRAR los ficheros de 188 a 217 caracteres, que se
+  borraban: peor que el riesgo que quitaba. Y esa copia ya no es "de nadie",
+  purgable por cualquier agente: una copia sellada sin marca no la purga
+  ningun agente (CopiaSelladaDe, en la purga de delphi_delete) y la quita la
+  caducidad (David, 7-dic: la opcion b). }
 function CopiaQueNoSeAbriria(const APath, ACopia: string): string;
 
 { Guarda el contenido ACTUAL de APath (un fichero) sellado en ACajon, con su
@@ -154,6 +156,17 @@ function TrashOwner(const APath: string): string;
   cada fichero de dentro, y otro agente purgaba lo de dentro de una copia
   ajena (V193 de la 1.23.1, medido). '' si nadie la marco. }
 function DuenoEnLaPapelera(const APath: string): string;
+{ La copia SELLADA que es APath o lo contiene, '' si no esta en una: la lee
+  por su SITIO, la inversa del nombrador (TrashPathFor: <papelera>\<dia>\
+  <cajon>\<copia>). La copia diaria (<papelera>\<dia>\<nombre>), la carpeta
+  de un dia y la de un cajon no lo son. Toda copia sellada lleva la marca de
+  quien la hizo (WriteOwnerMarker): una sin ella es de nadie que se sepa (K4
+  del cierre de la 1.32.0). }
+function CopiaSelladaDe(const APath: string): string;
+{ ...y las que hay DEBAJO de APath, en todo su arbol: las de un dia o un
+  cajon, y las de la papelera que una carpeta tirada entera llevaba dentro.
+  No cruza enlaces. }
+function CopiasSelladasBajo(const APath: string): TArray<string>;
 
 implementation
 
@@ -479,6 +492,60 @@ begin
       Break;
     A := Padre;
   end;
+end;
+
+{ ACarpeta es la carpeta de un dia de una papelera (<papelera>\<yyyymmdd>). }
+function EsDiaDePapelera(const ACarpeta: string): Boolean;
+begin
+  var C := SinBarraFinal(ACarpeta);
+  Result := EsCarpetaDeDia(TPath.GetFileName(C)) and
+    EsNombreDePapelera(TPath.GetFileName(TPath.GetDirectoryName(C)));
+end;
+
+function CopiaSelladaDe(const APath: string): string;
+var
+  A, Cajon: string;
+begin
+  Result := '';
+  A := SinBarraFinal(APath);
+  // hacia arriba: la primera que cuelga de un cajon (Cajon) que cuelga de un
+  // dia. Sin parar en una papelera de dentro: la de una carpeta que se tiro
+  // entera esta DENTRO de su copia sellada
+  while A <> '' do
+  begin
+    Cajon := TPath.GetDirectoryName(A);
+    if (Cajon = '') or SameFileName(Cajon, A) then
+      Exit;
+    if EsDiaDePapelera(TPath.GetDirectoryName(Cajon)) then
+      Exit(A);
+    A := Cajon;
+  end;
+end;
+
+function CopiasSelladasBajo(const APath: string): TArray<string>;
+var
+  C: string;
+  Copias: TArray<string>;
+begin
+  Result := nil;
+  C := SinBarraFinal(APath);
+  // un enlace: purgarlo quita el enlace, y lo de detras ni se lista
+  if EsEnlace(C) then
+    Exit;
+  Copias := nil;
+  // TODO el arbol, por el recorredor que nunca cruza un enlace (lo de detras
+  // de uno no se purga): una carpeta tirada entera lleva su papelera DENTRO, y
+  // lo de alli se purga con ella (I11 de test_identity, medido). Una copia
+  // sellada cuelga de un cajon de un dia: su abuelo es el dia, el de la
+  // diaria es la papelera y el de un cajon tambien. Nombres, sin disco
+  RecorreSinEnlaces(C,
+    procedure(const E: string)
+    begin
+      if not EsMarcaDeDueno(E) and
+         EsDiaDePapelera(TPath.GetDirectoryName(TPath.GetDirectoryName(E))) then
+        Copias := Copias + [E];
+    end);
+  Result := Copias;
 end;
 
 function GuardaContenidoActual(const APath, ACajon: string): string;

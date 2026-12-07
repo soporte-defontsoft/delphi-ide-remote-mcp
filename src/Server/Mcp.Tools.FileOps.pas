@@ -370,9 +370,10 @@ begin
     QuitaCarpetasCreadas(TPath.GetDirectoryName(ATrash), Ancestro);
     raise;
   end;
-  // Who trashed it, so a later purge can be told "yours only". A file with no
-  // marker (or an unknown agent) is nobody's in particular and any caller may
-  // purge it - which keeps the operator's own cleanup, and stdio, working.
+  // Who trashed it, so a later purge can be told "yours only". A copy with no
+  // marker (it did not fit, or there was no identity) is nobody's that we know
+  // of: no agent purges it, the operator (stdio) can, and expiry removes it
+  // (K4 of the 1.32.0 closing, PurgeOwnershipDenied).
   WriteOwnerMarker(ATrash);
   AAncestro := Ancestro; // para quien tenga que deshacerlo (QuitaCopiaDeSeguridad)
 end;
@@ -406,6 +407,25 @@ begin
   // fichero de DENTRO de la carpeta que otro tiro no lleva marca propia, y se
   // purgaba - y con el, la copia entera (V193 de la 1.23.1, medido)
   Owner := DuenoEnLaPapelera(APath);
+  // ...y sin ella, la de la copia SELLADA en la que esta (K4 del cierre de la
+  // 1.32.0): toda copia sellada lleva la marca de quien la hizo, y una que no
+  // la tiene - no cupo junto a una ruta de 230 a 259, o se hizo sin
+  // identidad - no se sabe de quien es. Era "de nadie" y la purgaba cualquier
+  // agente (medido); ahora ninguno, y la quita la caducidad (David, 7-dic: la
+  // opcion b). La copia DIARIA no es sellada ni lleva marca nunca: esa la
+  // sigue purgando quien quiera, como siempre. Y la de una papelera de DENTRO
+  // de una carpeta tirada entera, donde DuenoEnLaPapelera se para, sale aqui
+  // con el dueno de la copia que la contiene
+  if Owner = '' then
+  begin
+    var Sellada := CopiaSelladaDe(APath);
+    if Sellada <> '' then
+    begin
+      Owner := TrashOwner(Sellada);
+      if Owner = '' then
+        Exit(MsgFmt(SR_FILE_PURGE_SIN_DUENO_FMT, [RETENTION_DAYS]));
+    end;
+  end;
   if EsDeOtroAgente(Owner) then
     Exit(MsgFmt(SR_FILE_PURGE_NOT_YOURS_FMT, [Owner]));
   if TFile.Exists(APath) then
@@ -434,6 +454,18 @@ begin
         [Others.Count, Others.CommaText]);
   finally
     Others.Free;
+  end;
+  // ...y las copias selladas SIN marca de debajo, en todo el arbol como las
+  // marcas (las de un dia, un cajon o la papelera que una carpeta tirada
+  // llevaba dentro): una carpeta se purga entera o nada (K4)
+  if Result = '' then
+  begin
+    var SinDueno := 0;
+    for var S in CopiasSelladasBajo(APath) do
+      if TrashOwner(S) = '' then
+        Inc(SinDueno);
+    if SinDueno > 0 then
+      Result := MsgFmt(SR_FILE_PURGE_FOLDER_SIN_DUENO_FMT, [SinDueno, RETENTION_DAYS]);
   end;
 end;
 

@@ -125,6 +125,18 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
 - **A changeset delete whose trash copy could not be reopened says so at preview.** It was staged with a
   clean preview and the commit rolled back with `GUARD-047`; the preview now rehearses a delete as the
   commit will do it. `test_papelera_ruta_larga_1302` P7 (red against the previous build).
+- **A sealed copy in the trash with no owner marker is no longer anybody's to purge.** Every copy the trash
+  stamps (deleted, replaced, before-restore, corrupt) carries the marker of the agent that made it, written
+  next to it as `<copy>.by`. When that path did not fit the writer's limit - a copy of 230 to 259 characters,
+  from a file of about 188 to 217 - the copy was left without it, and any agent could purge it, someone
+  else's included. Now no agent purges a sealed copy with no marker (`FILE-054`), nor a folder that holds
+  one (`FILE-055`) - a day, a drawer, or the copy of a folder deleted whole with its own trash inside, which
+  is purged with it; the trash removes it when its day is 15 days old, and the operator (stdio with no name)
+  still can. A daily copy, the one taken before the day's first edit, never carries a marker and anyone
+  purges it, as before. `test_identity` I8 and I11 (red against 1.31.0).
+- **What is in the trash a deleted folder carried inside it belongs to whoever deleted the folder.** The
+  owner of a copy was looked for upwards only as far as that inner trash, so a daily copy in it was anyone's
+  and another agent could purge it. `test_identity` I9 (red against 1.31.0).
 - **What `set` reads of the ancestor to judge a reference is checked again before writing**, as every
   other read of the IDE's reader already was. `test_paisaje` (a rule and its mutant).
 - **An insert into a form the IDE's reader cannot load names the line that stopped it**, as preview

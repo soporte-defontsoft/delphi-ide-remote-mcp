@@ -55,6 +55,13 @@ try:
     os.makedirs(TRASH)
     TLINK = os.path.join(TRASH, 'enlace')
     check('fixture junction en papelera propia', mc.junction(TLINK, OUT))
+    # PROPIA: con la marca que el servidor escribio a este agente en la copia de 'borrar' (sin marca no la
+    # purga ningun agente, K4 del cierre de la 1.32.0); la de fuera ('JaulaVictimaDueno') sigue tras el enlace
+    reales = mc.copias(MINE, 'borrar', 'CAJON_BORRADOS')
+    check('fixture la copia de borrar tiene su marca', len(reales) == 1 and os.path.isfile(mc.marca_dueno(reales[0])),
+          reales)
+    if reales:
+        mc.marca_como(reales[0], TRASH)
     try:
         r = srv.call('delphi_delete', {'path': TRASH, 'purge': True})
         check('purge no lee ni anuncia el dueno de fuera, y purga',
