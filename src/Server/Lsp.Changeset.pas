@@ -378,7 +378,20 @@ begin
   // operaban en la de fuera (revisor 4.8 de la 1.18.0, M2)
   // ...y un borrado, por LA puerta del borrado, la de delphi_delete (S1c)
   if Op.Kind = opDelete then
-    AError := PuertaDelBorrado(Op.Path)
+  begin
+    AError := PuertaDelBorrado(Op.Path);
+    // ...y la copia que hara en la papelera, tambien al ENSAYAR: una que luego no
+    // se podria ni restaurar ni purgar (GUARD-047) la decia el commit con el
+    // preview limpio (S1e del cierre de la 1.32.0). TrashPathFor solo compone y
+    // juzga, no crea nada; lo que no esta lo dice el borrado
+    if (AError = '') and (TFile.Exists(Op.Path) or TDirectory.Exists(Op.Path)) then
+      try
+        TrashPathFor(Op.Path, CAJON_BORRADOS);
+      except
+        on E: Exception do
+          AError := E.Message;
+      end;
+  end
   else if Op.Kind = opMove then
     AError := EntradaDenegada(Op.Path)
   else
@@ -1083,6 +1096,14 @@ begin
           end;
           // un create: la codificacion de su contenido y la puerta (decima)
           if (Op.Kind = opCreate) and not ApplyOne(Op, Err, True) then
+          begin
+            Obj.AddPair('anchor', Err);
+            Inc(N);
+          end;
+          // ...y un delete: su puerta y la copia que hara en la papelera. Uno cuya copia
+          // no se podria ni restaurar ni purgar se apilaba con el preview limpio y lo
+          // decia el commit (GUARD-047; S1e del cierre de la 1.32.0, medido)
+          if (Op.Kind = opDelete) and not ApplyOne(Op, Err, True) then
           begin
             Obj.AddPair('anchor', Err);
             Inc(N);

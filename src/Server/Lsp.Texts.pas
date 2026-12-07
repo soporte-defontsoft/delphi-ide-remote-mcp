@@ -868,6 +868,16 @@ const
     '(outside the roots, a reference, a read-only folder or a vault): ' +
     'removing, moving or creating it would happen there. Nothing was done.';
 
+  { ...y la entrada que esta DE VERDAD en la papelera, nombrada por un enlace que
+    no lo dice: sus reglas (de quien es la copia, su marca) solo se aplican por su
+    ruta alli. Por el enlace, delete la metia en otra papelera y move la sacaba
+    dejando su marca huerfana (S1d del cierre de la 1.32.0, medido). %s = la ruta }
+  SR_ENTRADA_PAPELERA_POR_ENLACE_FMT =
+    '[GUARD-048 DENIED] "%s" reaches into the trash (__delphi-patch) through a ' +
+    'LINK. A copy in the trash is restored or purged by its own path there ' +
+    '(delphi_list includetrash=true shows it), where whose copy it is can be ' +
+    'told. Nothing was done.';
+
   // la gemela de GUARD-001 para un ENLACE DURO: el mismo fichero con otro
   // nombre que esta sesion no lee (2al-H2, 1.21.1)
   SR_JAIL_ENLACE_DURO_FMT =
@@ -6811,7 +6821,7 @@ const
     'it was painted) | insert (a NEW component: classname; component, ' +
     'its Name; parent - the ' +
     'form by default; placed at 10,10 (aligned: where its Align puts ' +
-    'it; non-visual: a free spot) where the IDE keeps it among its ' +
+    'it; non-visual: a free spot, only on the form) where the IDE keeps it among its ' +
     'siblings, its properties as the IDE''s writer stores them, with its published ' +
     'field in the form''s class and its unit and its editors'' units in the uses (in FMX also its ' +
     'styled presentation''s, FMX.Grid.Style for a grid); the ' +

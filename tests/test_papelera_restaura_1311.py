@@ -23,6 +23,10 @@ negaba con GUARD-005. UNA puerta del borrado (PuertaDelBorrado, Lsp.Guard):
   C6 (guarda) la purga no es un borrado de lo que nombra el agente: una copia de una papelera DENTRO de un
      __history (la que dejaba el fallo) se purga
 
+S1d - una copia de la papelera nombrada por un enlace que entra en ella no seguia sus reglas:
+  D1 delete (la metia en otra papelera) y move (la sacaba sin mirar su dueno, marca huerfana): GUARD-048
+     (EntradaDenegada, Lsp.Guard); el delete de un changeset ya daba GUARD-004 por la ruta real. La copia sigue con
+     su marca (move ROJO contra la 1.32.0 de antes, medido con una sonda)
 Con identidad (HTTP, alice): sin agente no se escribe ninguna marca.
 
 Uso:  python tests/test_papelera_restaura_1311.py [ruta-a-DelphiLspMcp.exe]
@@ -205,6 +209,33 @@ try:
     r = call('delphi_delete', {'path': vieja, 'purge': True})
     check('C6 (guarda) una copia de una papelera dentro de __history se purga',
           not mc.fallo(r) and not os.path.exists(vieja), r[:300])
+
+    # ---------------------------------------------------------------- S1d
+    d1 = os.path.join(JAIL, 'd1')
+    dfile = os.path.join(d1, 'd.txt')
+    escribe(dfile, 'd\r\n')
+    call('delphi_delete', {'path': dfile})
+    cd = mc.copias(d1, 'd.txt', 'CAJON_BORRADOS')
+    lnk = os.path.join(JAIL, 'dj')
+    if cd and mc.junction(lnk, os.path.dirname(cd[0])):
+        por_enlace = os.path.join(lnk, os.path.basename(cd[0]))
+        r = call('delphi_delete', {'path': por_enlace})
+        r2 = call('delphi_move', {'path': por_enlace, 'dest': os.path.join(JAIL, 'd2.txt')})
+        cid = mc.id_changeset(call('delphi_changeset', {'command': 'begin'}))
+        r3 = call('delphi_changeset', {'command': 'stage', 'id': cid, 'kind': 'delete', 'path': por_enlace})
+        call('delphi_changeset', {'command': 'rollback', 'id': cid})
+        # el changeset ya lo negaba: su puerta de destino (WriteTargetDenied) mira la papelera tambien por la ruta
+        # REAL (V112 de la 1.23.1), y dice lo mismo que por su texto (GUARD-004)
+        check('D1 (S1d) una copia de la papelera nombrada por un enlace que entra en ella: delete y move dan '
+              'GUARD-048 (ROJO contra la 1.32.0 de antes: move la sacaba sin mirar su dueno y dejaba la marca sola), '
+              'el delete de un changeset GUARD-004 como siempre, y la copia sigue con su marca',
+              mc.abre(r, 'SR_ENTRADA_PAPELERA_POR_ENLACE_FMT') and
+              mc.abre(r2, 'SR_ENTRADA_PAPELERA_POR_ENLACE_FMT') and mc.abre(r3, 'SR_GUARD_DEAD_TRASH') and
+              os.path.exists(cd[0]) and de_alice(cd[0]) and not os.path.exists(os.path.join(JAIL, 'd2.txt')),
+              (r3[:300], r[:120], r2[:120]))
+        os.rmdir(lnk)  # el enlace, no lo de detras
+    else:
+        check('D1 fixture: la copia y la union a su cajon', False, cd)
 finally:
     proc.kill()
 

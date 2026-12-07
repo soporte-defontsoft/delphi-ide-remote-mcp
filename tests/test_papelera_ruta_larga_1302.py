@@ -16,6 +16,8 @@ papelera con 268, y desde entonces la purga avisaba en cada arranque de producci
   P5 delphi_move que MEZCLA en una carpeta que existe: la copia previa del origen no cabria (el destino si):
      GUARD-047, origen y destino como estaban, nada en la papelera
   P6 delphi_upload que PISA un fichero entero cuya copia no cabria: GUARD-047, el fichero con su contenido
+  P7 (S1e del cierre de la 1.32.0) el delete de un changeset de ese fichero: GUARD-047 ya en el PREVIEW (se apilaba
+     con el preview limpio y lo decia el commit)
 
 Uso:  python tests/test_papelera_ruta_larga_1302.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -140,6 +142,19 @@ try:
         sigue = h.read() == b'original\n'
     check('P6 upload que pisa: GUARD-047 y el fichero con su contenido',
           mc.rechazado(r) and mc.es(r, 'SR_PAPELERA_COPIA_NO_SE_ABRE_FMT') and sigue, r[:260])
+
+    # P7 (S1e del cierre de la 1.32.0): el delete de un changeset de un fichero cuya copia pediria 260 lo dice el
+    # PREVIEW, no solo el commit: se apilaba con el preview limpio y el commit daba GUARD-047
+    cs = os.path.join(JAIL, 'cs')
+    os.makedirs(cs)
+    p7 = fichero_de(cs, TOPE + 1, 'CAJON_BORRADOS')
+    cid = mc.id_changeset(srv.call('delphi_changeset', {'command': 'begin'}))
+    srv.call('delphi_changeset', {'command': 'stage', 'id': cid, 'kind': 'delete', 'path': p7})
+    pv = srv.call('delphi_changeset', {'command': 'preview', 'id': cid})
+    srv.call('delphi_changeset', {'command': 'rollback', 'id': cid})
+    check('P7 (S1e) el delete de un changeset cuya copia pediria 260: el PREVIEW lo dice (GUARD-047) y el fichero '
+          'sigue (ROJO contra la 1.32.0 de antes: preview limpio)',
+          mc.es(pv, 'SR_PAPELERA_COPIA_NO_SE_ABRE_FMT') and os.path.isfile(p7), pv[:400])
 finally:
     srv.cierra()
 

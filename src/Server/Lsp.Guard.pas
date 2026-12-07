@@ -782,7 +782,11 @@ function SustitucionDenegada(const APath: string): string;
   renombre se hacian en la carpeta de FUERA (revisor 4.8 de la 1.18.0, M2:
   delete y move de un changeset; delphi_delete y delphi_move tenian la
   misma forma). Sin el +R: mover o mandar a la papelera un fichero de solo
-  lectura se puede. '' = se puede. }
+  lectura se puede. Y una entrada que esta DE VERDAD en la papelera (su carpeta
+  real) nombrada por un enlace que no lo dice: GUARD-048. A una copia se la
+  nombra por su ruta alli, donde se sabe de quien es; por el enlace, delete la
+  metia en otra papelera y move la sacaba sin mirar su dueno y dejando su marca
+  huerfana (S1d del cierre de la 1.32.0, medido). '' = se puede. }
 function EntradaDenegada(const APath: string): string;
 
 { LA PUERTA de un borrado de lo que nombra el agente: la jaula, las copias
@@ -1447,6 +1451,14 @@ begin
   Result := EscrituraDenegada(APath);
   if (Result = '') and not EscribibleDeVerdad(RutaDelEnlace(APath)) then
     Result := MsgFmt(SR_ENTRADA_CARPETA_REAL_FMT, [APath]);
+  // la papelera por un enlace: la que se nombra por su texto sigue sus reglas
+  if (Result = '') and not EnPapelera(APath) then
+    try
+      if EnPapelera(RutaDelEnlace(APath)) then
+        Result := MsgFmt(SR_ENTRADA_PAPELERA_POR_ENLACE_FMT, [APath]);
+    except
+      // lo que no se resuelve ya lo juzgaron las de arriba
+    end;
 end;
 
 function PuertaDelBorrado(const APath: string): string;

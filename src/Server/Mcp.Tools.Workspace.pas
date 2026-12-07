@@ -2180,8 +2180,13 @@ begin
   if not SameText(TPath.GetExtension(OutZip), '.zip') then
     Exit(MsgFmt(SR_PACKAGE_OUTFILE_ZIP_FMT, [OutZip]));
   // un zip con el atributo de solo lectura no se sustituye: se dice ANTES de
-  // empaquetar, no despues de todo el trabajo (revisor de P4)
-  Result := SoloLecturaDenegado(OutZip);
+  // empaquetar, no despues de todo el trabajo (revisor de P4). Y LA pregunta de
+  // colocar entera (ColocacionDenegada: la carpeta REAL donde nace el zip en
+  // proceso, la de sustituir y el +R), no solo el +R: el intermedio nace junto al
+  // destino REAL, y por una union afuera con un enlace de vuelta a un .zip de la
+  // raiz se armaba FUERA de las raices; solo la colocacion lo negaba, despues
+  // (S9b del cierre de la 1.32.0, medido: .P.zip.<n>.delphi-patch-tmp en la victima)
+  Result := ColocacionDenegada(OutZip);
   if Result <> '' then
     Exit;
   // La carpeta del zip se crea, como en toda tool que escribe: una que no

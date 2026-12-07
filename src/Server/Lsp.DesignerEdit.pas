@@ -1267,7 +1267,7 @@ end;
 
 function ClaseDeJuez(const F: TFormEnEdicion; AObj: TStyleObj; out AClsId: string): string; forward;
 // las piezas de set que insert con propiedades usa (3.10): viven con set
-function PonEnMemoria(const F: TFormEnEdicion; const ANombre, AProp, AValor: string;
+function PonEnMemoria(var F: TFormEnEdicion; const ANombre, AProp, AValor: string;
   out AInfo: TValorPuesto): string; forward;
 function ParesDeProps(const AProps: string; out AProps_, AValores: TArray<string>): string; forward;
 procedure PonValorPuesto(AObj: TJSONObject; const ANombre: string; const AInfo: TValorPuesto); forward;
@@ -3688,7 +3688,7 @@ end;
   lo demas, por la base de su tipo (BaseQueNoCasa: un entero o una constante
   suya, un numero, un caracter, una cadena). Los enumerados y los conjuntos
   ya los juzgo JuzgaPropiedad. }
-function TipoQueNoCasa(const F: TFormEnEdicion; AObj: TStyleObj;
+function TipoQueNoCasa(var F: TFormEnEdicion; AObj: TStyleObj;
   const AProp, AValor: string; const AHoja: TPropRec; out AAviso: string): string;
 var
   Toma, Parecida, RefId: string;
@@ -3730,7 +3730,12 @@ begin
         // DSGN-098 lo negaba y el inspector del IDE lo ofrece (Hermes en su
         // ficha de sucursal; informe de campo del 3-dic-2026)
         var H: TLoHeredado;
-        if not HeredadoSegunElIde(F.Doc, F.Dfm, AValor, H, F.JuzgandoDesde) then
+        var Hay := HeredadoSegunElIde(F.Doc, F.Dfm, AValor, H, F.JuzgandoDesde);
+        // lo que leyo el lector (el ancestro), para mirarlo otra vez antes de escribir,
+        // como BuscaOPonHeredado: si al juez de despues no le quedaba tiempo, un cambio
+        // en el ancestro entre medias no se veia (K10 del cierre de la 1.32.0)
+        F.LeidoPorElJuez := F.LeidoPorElJuez + H.Leidos;
+        if not Hay then
           Exit(MsgFmt(SR_DESIGNER_REFERENCIA_NO_ESTA_FMT, [AValor, F.DfmNombre, NombreDe(AObj), AProp]));
         ClaseRef := H.Cadena[High(H.Cadena)].Clase;
         Conocida := F.Tabla.ClaseDeNombre(ClaseRef, RefId);
@@ -3811,7 +3816,7 @@ end;
   AInfo; si no, la negativa. Despues el arbol se relee (Reparsea): un objeto
   leido antes no vale. La usan set de una propiedad, set de varias (props) e
   insert con propiedades (3.10 de la 1.18.0); estaba dentro de PoneValor. }
-function PonEnMemoria(const F: TFormEnEdicion; const ANombre, AProp, AValor: string;
+function PonEnMemoria(var F: TFormEnEdicion; const ANombre, AProp, AValor: string;
   out AInfo: TValorPuesto): string;
 var
   Obj: TStyleObj;

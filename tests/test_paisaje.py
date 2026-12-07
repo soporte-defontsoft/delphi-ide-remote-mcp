@@ -2789,6 +2789,33 @@ check('BUILD-083: la nota nombra los codigos de CODIGOS_DEL_AZAR_DE_ANDROID_EN_R
       % len(_K2_CONST), len(_K2_CONST) >= 4 and _K2_CONST == _K2_NOTA, (sorted(_K2_CONST), sorted(_K2_NOTA)))
 check('mutante BUILD-083: un codigo de mas en la constante se caza',
       codigos_de_k2(_BR_K2.replace("'E0018')", "'E0018', 'E9999')")) != _K2_NOTA)
+
+# ---- K10 del cierre de la 1.32.0: lo que lee el lector del IDE para una EDICION se apunta en F.LeidoPorElJuez,
+# para mirarlo otra vez antes de escribir. TipoQueNoCasa preguntaba por un heredado del ancestro y no lo
+# apuntaba (BuscaOPonHeredado si). BuscaElQueSeToca solo niega (no escribe nada) y HeredadoParaGet no lleva F
+def heredados_sin_apuntar(texto):
+    lineas = texto.splitlines()
+    malas, vistas = [], set()
+    for n, l in enumerate(lineas):
+        if 'HeredadoSegunElIde(F.' not in l:
+            continue
+        r = funcion_de(lineas, n)
+        if r in vistas or r == 'BuscaElQueSeToca':
+            continue
+        vistas.add(r)
+        ini = next(k for k in range(n, -1, -1) if CABECERA.match(lineas[k]))
+        fin = next((k for k in range(n + 1, len(lineas)) if CABECERA.match(lineas[k])), len(lineas))
+        if not any('F.LeidoPorElJuez' in x and 'H.Leidos' in x for x in lineas[ini:fin]):
+            malas.append(r)
+    return malas
+
+
+_DE_K10 = next((t for f, t in TEXTOS if os.path.basename(f) == 'Lsp.DesignerEdit.pas'), '')
+check('K10: toda rutina que pregunta al lector del IDE por un heredado para una edicion apunta lo que leyo',
+      'HeredadoSegunElIde(F.' in _DE_K10 and not heredados_sin_apuntar(_DE_K10), heredados_sin_apuntar(_DE_K10))
+check('mutante K10: TipoQueNoCasa sin apuntarlo se caza',
+      'TipoQueNoCasa' in heredados_sin_apuntar(
+          _DE_K10.replace('        F.LeidoPorElJuez := F.LeidoPorElJuez + H.Leidos;', '')))
 for fichero,funcion in LISTAS_NEGRAS:
     texto=next(t for f,t in TEXTOS if os.path.basename(f)==fichero)
     check('deuda declarada '+fichero+' '+funcion,negra_declarada(texto,funcion))

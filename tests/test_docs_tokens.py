@@ -1,7 +1,9 @@
 """E2E battery for v1.13.0 - what an agent pays in tokens (the token reviewer
 of 4-oct-2026: ~27K fixed per session, tools/list 26.9K of it).
 
-  T1  tools/list stays under its budget: 115.000 characters since 1.29.3 (David,
+  T1  tools/list stays under its budget: 116.000 characters since 1.32.0 (David, 7-dic-2026, on the closing list:
+      L2, "a non-visual only goes on the form" was left out of insert's description to fit 115.000; the house
+      rule is that what was measured is not cut to fit, the budget goes up). Before: 115.000 since 1.29.3 (David,
       21-nov-2026, on the three capabilities of its point B - delphi_read limit/tail,
       tree component=, delphi_build out=, +474 to 110.461: "subelo, o empezaremos a
       perder detalles que los modelos pequenos necesitan", and then "a 115, y asi
@@ -59,7 +61,7 @@ call = srv.call
 
 TOOLS = srv.request('tools/list', {})['result']['tools']
 TAM = len(json.dumps(TOOLS, ensure_ascii=False))
-check('T1 tools/list por debajo de su presupuesto (115.000 caracteres)', TAM < 115000, TAM)
+check('T1 tools/list por debajo de su presupuesto (116.000 caracteres)', TAM < 116000, TAM)
 
 
 def prop(tool, p):

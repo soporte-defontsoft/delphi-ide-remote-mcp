@@ -22,6 +22,8 @@ W3 (S9 del 7-dic-2026) delphi_upload por la union de W1, offset=0: la negativa d
    GUARD-037), y nada cambia detras. upload componia su puerta a mano: la negativa
    salia tarde, de la papelera (GUARD-001 envuelto en el fallo de la copia). ROJA
    contra la 1.31.0
+W4 (S9b del cierre de la 1.32.0) delphi_package con outfile por esa union: la negativa de colocar antes de
+   empaquetar; su intermedio nacia en la carpeta REAL (la victima) y solo la colocacion lo negaba.
 W3b lo mismo con offset>0: sin copia de por medio, upload escribia a traves de la
    union (el enlace de vuelta llevaba los bytes al fichero de la raiz). ROJA contra
    la 1.31.0
@@ -30,6 +32,8 @@ Uso:  python tests/test_puerta_escribir.py [ruta-de-DelphiLspMcp.exe]
 """
 import base64
 import os
+import threading
+import time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -104,6 +108,44 @@ try:
                   'ROJA contra la 1.31.0' % (_et, mc.id_de('SR_SUSTITUCION_CARPETA_REAL_FMT')),
                   mc.abre(r, 'SR_SUSTITUCION_CARPETA_REAL_FMT') and open(_u, 'rb').read() == _antes_u and
                   os.path.islink(os.path.join(_v, 'U.pas')) and os.listdir(_v) == ['U.pas'], r[:300])
+        # W4 (S9b del cierre de la 1.32.0): delphi_package con outfile= por la MISMA union, a un .zip de la raiz
+        # (un enlace de fichero de vuelta). Su intermedio nace en la carpeta REAL del destino - la victima - y
+        # solo la colocacion final preguntaba la puerta de sustituir: el zip se armaba FUERA de las raices. Ahora
+        # la pregunta de colocar va antes de empaquetar (ColocacionDenegada)
+        _zip = os.path.join(_real, 'P.zip')
+        open(_zip, 'wb').write(b'PK\x05\x06' + b'\x00' * 18)
+        # un paquete que tarde en armarse (bytes que no se comprimen): mientras dura la llamada se mira la
+        # victima, y lo que aparezca en ella aunque luego se quite es una escritura FUERA de las raices
+        _pk = os.path.join(RAIZ_SRV, 'pk')
+        os.makedirs(_pk, exist_ok=True)
+        for _i in range(150):
+            open(os.path.join(_pk, 'a%03d.bin' % _i), 'wb').write(os.urandom(40000))
+        try:
+            os.symlink(_zip, os.path.join(_v, 'P.zip'))
+            _antes_z = open(_zip, 'rb').read()
+            _visto, _fin = set(), threading.Event()
+
+            def _vigila():
+                while not _fin.is_set():
+                    try:
+                        _visto.update(os.listdir(_v))
+                    except OSError:
+                        pass
+                    time.sleep(0.002)
+            _hilo = threading.Thread(target=_vigila, daemon=True)
+            _hilo.start()
+            r = srv.call('delphi_package', {'dir': _pk, 'outfile': os.path.join(_j, 'P.zip')}, t=300)
+            _fin.set()
+            _hilo.join()
+            check('W4 delphi_package con outfile por una union afuera con un enlace de vuelta: la negativa de '
+                  'colocar ANTES de empaquetar (GUARD-001 de la carpeta), el zip de la raiz igual y NADA en la '
+                  'victima en ningun momento (ROJA contra la 1.32.0 de antes: su intermedio nacia en ella)',
+                  mc.rechazado(r) and (mc.abre(r, 'SR_JAIL_LINK_FMT') or mc.abre(r, 'SR_SUSTITUCION_CARPETA_REAL_FMT'))
+                  and open(_zip, 'rb').read() == _antes_z and _visto <= {'P.zip', 'U.pas'}
+                  and sorted(os.listdir(_v)) == ['P.zip', 'U.pas'], (r[:200], sorted(_visto)))
+        finally:
+            if os.path.lexists(os.path.join(_v, 'P.zip')):
+                os.remove(os.path.join(_v, 'P.zip'))  # el enlace, no lo de detras
         mc.borra(_j)
     elif not _hay_enlace:
         print('NOTA W1 (P4-a) no se mide: esta cuenta no puede crear un enlace de FICHERO (privilegio o '
