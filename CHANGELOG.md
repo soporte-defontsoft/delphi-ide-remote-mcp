@@ -84,6 +84,16 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
 - **`delphi_workspace` says the workspace has a vault (`WS-026`)** and how to start, when its tools are
   announced. The server's instructions say it, but a client with deferred tools does not show them; the
   vault was used 0 times in the 92 and `delphi_workspace` was the first call in 78.
+- **Editing a form is faster: the IDE's judge stays running between edits.** Each judgement of `set`,
+  `insert`, `delete` and `set parent=` started the form helper again - in an FMX form of 180 KB, 2.9 s of a
+  judgement against 0.7 s for the form itself. The helper now starts once (`--serve`) and answers one
+  judgement per line of its input, inside its container. The server keeps up to four, one per package box and
+  kind (with or without the IDE's packages, which a form loads only when it needs them); it retires one after
+  50 judgements, after five idle minutes, when it dies, or when its answer says it was hurt (an access
+  violation or out of memory, `RECYCLE=`), and a judgement whose live helper died before answering runs again
+  with one of its own. Measured on that form: a `set` from 9 s to 3.3-3.9 s, an `insert` from 15 s to 8 s,
+  four items at once from 53 s to 22 s. `preview` and the other reading commands still start one helper
+  each. The helper's protocol goes to 18. `test_juez_vivo_132` P0 and J1-J3 (red against 1.31).
 
 ### Fixed
 
@@ -152,7 +162,17 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   in the IDE: it writes the neighbour's explicit bounds as it loaded them and drops the ones equal to its new
   place (`ExplicitTop = 80` became 41; 10/10/185/89 became 41 and 379 only). `set`, `insert`, `set parent=`
   and `delete` now write a component they realign whole, as the IDE's writer stores it; one they do not touch
-  stays as it is. `test_designer_otros_131` K13, the IDE's block line by line (red against the previous build).
+  stays as it is. Its events and the references the helper cannot resolve (a component of another module)
+  stay too: the IDE keeps them, and the helper, which has no code, does not write them.
+  `test_designer_otros_131` K13, the IDE's block line by line (red against the previous build), and K13e (red
+  against the first cut of this entry, which removed a realigned memo's `OnChange`).
+- **A form that names a component of a class that is not installed draws and edits again.** Such a
+  component is read as a stand-in (the pink box with its class name), and the reader assigned it to the
+  property that named it without looking at its class: the `DataSet` of a `TDataSource` pointing to a
+  dataset of an uninstalled class ran garbage, and `preview` answered `DSGN-061` with an access violation, in
+  VCL and in FMX. A reference to a stand-in now stays empty, as in the IDE, which does not create that
+  component, and the server keeps its line in the file, as it keeps a reference to another module.
+  `test_juez_vivo_132` A1 and A3 (red against 1.31).
 - **`delphi_desktop key` finds a key in every layout of a Linux desktop.** With two layouts (`ru,us`),
   `key code=s modifiers=ctrl` answered `NODE-010`: only the first layout was read, and there that key gives a
   Cyrillic letter. A key name is now looked up in the user's layouts in their order, so the shortcut reaches

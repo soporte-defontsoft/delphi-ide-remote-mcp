@@ -234,20 +234,23 @@ try:
     check('L12 un frame lejano que se contiene a si mismo: RENDER-026 con su cadena, y el resto dibujado',
           not mc.fallo(r) and mc.es(r, 'SR_RENDER_FRAME_CICLICO_FMT') and 'UMalF.dfm' in r, r[:700])
 
-    def suspende_la_segunda_vuelta(salida):
+    def suspende_la_segunda_vuelta(salida, vivos):
+        # las vueltas de ESTE preview son ayudantes que no estaban al empezar: desde el juez vivo (P3 de
+        # la 1.32.0) uno de una edicion anterior sigue vivo, libre, y la primera vuelta era el
         primera = 0
         fin = time.time() + 30
         while time.time() < fin:
-            p = mc.renderizador_hijo_de(srv.p.pid)
+            p = mc.renderizador_hijo_de(srv.p.pid, excluir=vivos + ([primera] if primera else []))
             if p and not primera:
                 primera = p
-            elif p and p != primera:
+            elif p:
                 salida.append(mc.suspende(p))
                 return
             time.sleep(0.002)
 
     suspendida = []
-    hilo = threading.Thread(target=suspende_la_segunda_vuelta, args=(suspendida,))
+    vivos = mc.renderizadores_hijos_de(srv.p.pid)
+    hilo = threading.Thread(target=suspende_la_segunda_vuelta, args=(suspendida, vivos))
     hilo.start()
     r = preview(HIJA_SUSP, 'susp.png')
     hilo.join()

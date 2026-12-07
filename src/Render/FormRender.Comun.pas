@@ -130,6 +130,7 @@ type
     procedure CreateComponent(Reader: TReader; ComponentClass: TComponentClass; var Component: TComponent);
     procedure FindMethod(Reader: TReader; const MethodName: string; var Address: Pointer; var Error: Boolean);
     procedure FindComponentInstance(Reader: TReader; const Name: string; var Instance: Pointer);
+    procedure ReferenceName(Reader: TReader; var Name: string);
     procedure ReaderError(Reader: TReader; const Message: string; var Handled: Boolean);
     procedure SetName(Reader: TReader; Component: TComponent; var Name: string);
     procedure AncestorNotFound(Reader: TReader; const ComponentName: string;
@@ -166,8 +167,9 @@ type
       metodo de un evento (aqui no hay codigo: FindMethod) y cada referencia a
       un componente que no resolvio en el form (OnFindComponentInstance,
       System.Classes DoFixupReferences: la de otro modulo, que no esta
-      cargado). El escritor no las escribe, y no es porque el IDE no las
-      guarde: el servidor las conserva (1.22.1) }
+      cargado) o que nombra a un sustituto (ReferenceName). El escritor no las
+      escribe, y no es porque el IDE no las guarde: el servidor las conserva
+      (1.22.1) }
     property NoAplicados: TStringList read FNoAplicados;
     { El fichero en el que esta escrito AComp ('' si no se sabe) y su ruta en el
       (ARuta: desde la raiz de ese fichero) }
@@ -198,13 +200,25 @@ type
 var
   GPeticion: TPeticion;
 
-{ Linea de comandos -> GPeticion. '' si bien; si no, el error de uso. }
-function ParseaArgumentos(out AUso: string): string;
+{ Los argumentos de una peticion -> GPeticion (de nuevo, entera). '' si bien; si no,
+  el error de uso. Son los del proceso (ArgumentosDelProceso) o, con --serve, los de
+  cada linea de la entrada. }
+function ParseaArgumentosDe(const AArgs: TArray<string>; out AUso: string): string;
+function ArgumentosDelProceso: TArray<string>;
 function TextoDeUso(const AExe: string): string;
-{ El arranque de los dos renderizadores: la peticion, lo que no carga ningun form
-  (--convert, --unreadableclasses) y el vigia. False = ya se contesto, y el proceso
-  sale con ACodigo. }
-function ArrancaAyudante(out ACodigo: Integer): Boolean;
+{ El arranque de una peticion de los dos renderizadores: la peticion, lo que no carga
+  ningun form (--convert, --unreadableclasses) y el vigia. False = ya se contesto, con
+  ACodigo. }
+function ArrancaAyudanteCon(const AArgs: TArray<string>; out ACodigo: Integer): Boolean;
+{ EL bucle de los dos ayudantes (P3 de la 1.32.0, el juez vivo). Con --serve, y solo
+  con el: APrepara UNA vez y AAtiende por cada peticion de la entrada - una linea, un
+  array JSON con los argumentos de siempre, en UTF-8 -, cada respuesta acabada en
+  END=<codigo>; sin entrada (EOF) sale con 0. Sin --serve, AAtiende una vez con los
+  argumentos del proceso, y su codigo es el de salida. AAtiende llama a APrepara
+  tambien (lo que ya se hizo no se repite). Al final, ParaGuardaDeVentanas. }
+type
+  TAtiendePeticion = reference to function(const AArgs: TArray<string>): Integer;
+function SirveOAtiende(const APrepara: TProc; const AAtiende: TAtiendePeticion): Integer;
 
 { EL escritor del protocolo: una linea CLAVE=valor en stdout }
 procedure Responde(const AClave, AValor: string);
@@ -475,6 +489,7 @@ uses
   System.Variants,
   System.SyncObjs,
   System.Diagnostics,
+  Lsp.Json,          // la peticion de --serve: un array JSON de argumentos por linea (ListaDeTextos)
   Winapi.PsAPI,      // EnumProcessModules: el paquete que exporta el registro de modulos
   FormRender.Textos,
   Lsp.DesignerForma, // la forma del fichero, la misma que lee el servidor
@@ -551,6 +566,9 @@ end;
 
 var
   GVerbose: Boolean = False;
+  // la peticion en curso acabo en una excepcion que puede dejar tocado el proceso
+  // (RespondeFallo): con --serve, RECYCLE= y fuera
+  GReciclar: Boolean = False;
   GVigia: TThread = nil;
   GVigiaPara: TEvent = nil;
   // por la CLASE, no por su nombre: la VCL y FMX tienen clases con el mismo
@@ -620,17 +638,24 @@ begin
   Result := MsgFmt(SF_RENDER_USO_FMT, [AExe, AExe, AExe, AExe, AExe]);
 end;
 
-function ParseaArgumentos(out AUso: string): string;
+function ArgumentosDelProceso: TArray<string>;
+begin
+  Result := [];
+  for var I := 1 to ParamCount do
+    Result := Result + [ParamStr(I)];
+end;
+
+function ParseaArgumentosDe(const AArgs: TArray<string>; out AUso: string): string;
 var
   I: Integer;
   P: string;
 
   function Valor: string;
   begin
-    if I >= ParamCount then
+    if I >= High(AArgs) then
       raise ERender.Create(MsgFmt(SR_RENDER_ARG_SIN_VALOR_FMT, [P]));
     Inc(I);
-    Result := ParamStr(I);
+    Result := AArgs[I];
   end;
 
   function Entre(const AValor: string; const AOpciones: array of string): string;
@@ -664,10 +689,10 @@ begin
   GPeticion.NoVisuales := False;
   GPeticion.TiempoMs := 60000;
   try
-    I := 1;
-    while I <= ParamCount do
+    I := 0;
+    while I <= High(AArgs) do
     begin
-      P := ParamStr(I);
+      P := AArgs[I];
       if P = FR_ARG_PATH then GPeticion.Path := Valor
       else if P = FR_ARG_OUT then GPeticion.Salida := Valor
       else if P = FR_ARG_STYLE then GPeticion.Estilo := Valor
@@ -700,7 +725,7 @@ begin
         // la segunda barrera: el servidor ya la juzga (delphi_designer preview scale=)
         GPeticion.Escala := StrToIntDef(Valor, 0);
         if (GPeticion.Escala < FR_ESCALA_MIN) or (GPeticion.Escala > FR_ESCALA_MAX) then
-          raise ERender.Create(MsgFmt(SR_RENDER_ESCALA_FUERA_FMT, [ParamStr(I), FR_ESCALA_MIN, FR_ESCALA_MAX]));
+          raise ERender.Create(MsgFmt(SR_RENDER_ESCALA_FUERA_FMT, [AArgs[I], FR_ESCALA_MIN, FR_ESCALA_MAX]));
       end
       else
         raise ERender.Create(MsgFmt(SR_RENDER_ARG_DESCONOCIDO_FMT, [P]));
@@ -811,12 +836,12 @@ begin
   RespondeMs(AMsCarga, AMsPintado);
 end;
 
-function ArrancaAyudante(out ACodigo: Integer): Boolean;
+function ArrancaAyudanteCon(const AArgs: TArray<string>; out ACodigo: Integer): Boolean;
 var
   Uso, Error: string;
 begin
   Result := False;
-  Error := ParseaArgumentos(Uso);
+  Error := ParseaArgumentosDe(AArgs, Uso);
   if Error <> '' then
   begin
     Responde(FR_ERROR, Error);
@@ -838,6 +863,67 @@ begin
   ACodigo := FR_RC_OK;
   ArrancaVigia(GPeticion.TiempoMs);
   Result := True;
+end;
+
+{ Una linea de la entrada, sin su salto y en UTF-8 (las rutas con acentos llegan
+  enteras); False al acabarse (EOF o tubo roto). Por ReadFile: un THandleStream
+  sobre un tubo roto devuelve -1, y TStreamReader no lo espera }
+function LineaDeLaEntrada(out ALinea: string): Boolean;
+var
+  B: Byte;
+  Leidos: DWORD;
+  Bytes: TBytesStream;
+begin
+  Bytes := TBytesStream.Create;
+  try
+    Result := True;
+    while True do
+    begin
+      if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), B, 1, Leidos, nil) or (Leidos = 0) then
+      begin
+        Result := Bytes.Size > 0;
+        Break;
+      end;
+      if B = 10 then
+        Break;
+      if B <> 13 then
+        Bytes.Write(B, 1);
+    end;
+    ALinea := TEncoding.UTF8.GetString(Bytes.Bytes, 0, Bytes.Size);
+  finally
+    Bytes.Free;
+  end;
+end;
+
+function SirveOAtiende(const APrepara: TProc; const AAtiende: TAtiendePeticion): Integer;
+var
+  Linea: string;
+begin
+  try
+    if (ParamCount <> 1) or (ParamStr(1) <> FR_ARG_SERVE) then
+      Exit(AAtiende(ArgumentosDelProceso));
+    APrepara();
+    Result := FR_RC_OK;
+    while LineaDeLaEntrada(Linea) do
+    begin
+      if Linea.Trim = '' then
+        Continue;
+      // por EL lector de una lista de textos (Lsp.Json): lo que no lo es no es una
+      // peticion, y sin argumentos AAtiende contesta el uso (ERROR=) con su codigo
+      var Args: TArray<string>;
+      if not ListaDeTextos(Linea, Args) then
+        Args := [];
+      GReciclar := False;
+      var Codigo := AAtiende(Args);
+      if GReciclar then
+        Responde(FR_RECYCLE, '1');
+      Responde(FR_END, IntToStr(Codigo));
+      if GReciclar then
+        Break;
+    end;
+  finally
+    ParaGuardaDeVentanas;
+  end;
 end;
 
 function ListaClasesSinLeer: Integer;
@@ -2455,9 +2541,38 @@ end;
 
 procedure TCargador.FindComponentInstance(Reader: TReader; const Name: string; var Instance: Pointer);
 begin
+  // la de un sustituto ya se apunto con su nombre (ReferenceName); un form no
+  // escribe una referencia vacia: su parser la niega
+  if Name = '' then
+    Exit;
   // el lector no la encontro en el form: Instance sigue nil, como sin este
   // manejador, y se apunta
   FNoAplicados.Add(Name);
+end;
+
+procedure TCargador.ReferenceName(Reader: TReader; var Name: string);
+begin
+  // Una referencia a un SUSTITUTO no se resuelve: se queda en nil, como en el
+  // IDE, que no crea el componente de una clase que no tiene (Ignore). La RTL
+  // la pondria sin mirar su clase (System.Classes, TPropFixup.ResolveReference:
+  // SetOrdProp), y el sustituto no es de la que la propiedad espera: el
+  // DataSet de un TDataSource con el rectangulo de un dataset de una clase sin
+  // registrar ejecutaba basura - AV en el ayudante FMX y en dbrtl, y el form no
+  // se dibujaba ni se editaba (medido el 7-dic-2026: sin esa linea, se dibuja).
+  // Lo busca EL lector de una ruta de componente del ayudante (ComponenteDeRuta:
+  // lo que hace el lector justo despues, DoFixupReferences, FindNestedComponent
+  // desde la raiz con la que se creo la referencia, Root; y la raiz por su nombre,
+  // que nunca es un sustituto), y se apunta como una que no resolvio (UNAPPLIED=):
+  // el servidor la conserva. Con '' el lector no encuentra nada y la pone a nil
+  // (sin raiz no hay a que referirse: la RTL siempre la pone en ReadRootComponent)
+  if Reader.Root = nil then
+    Exit;
+  var C := ComponenteDeRuta(Reader.Root, Name);
+  if (C <> nil) and C.InheritsFrom(ClaseSustituto) then
+  begin
+    FNoAplicados.Add(Name);
+    Name := '';
+  end;
 end;
 
 procedure TCargador.ReaderError(Reader: TReader; const Message: string; var Handled: Boolean);
@@ -2541,6 +2656,7 @@ begin
       Reader.OnCreateComponent := CreateComponent;
       Reader.OnFindMethod := FindMethod;
       Reader.OnFindComponentInstance := FindComponentInstance;
+      Reader.OnReferenceName := ReferenceName;
       Reader.OnError := ReaderError;
       Reader.OnSetName := SetName;
       Reader.OnAncestorNotFound := AncestorNotFound;
@@ -2577,6 +2693,11 @@ end;
 
 function RespondeFallo(E: Exception; ACargador: TCargador; ACargando, AYaLeido: Boolean): Integer;
 begin
+  // una excepcion del procesador (EExternal: un acceso invalido, una instruccion
+  // privilegiada, la pila) o sin memoria: el proceso puede haber quedado tocado, y
+  // con --serve no atiende otra (RECYCLE=, SirveOAtiende)
+  if (E is EExternal) or (E is EOutOfMemory) then
+    GReciclar := True;
   if not AYaLeido and (ACargador <> nil) then
     RespondeLoLeido(ACargador);
   if ACargando and ((E is EFilerError) or (E is EParserError)) then

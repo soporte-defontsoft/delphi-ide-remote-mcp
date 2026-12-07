@@ -161,8 +161,7 @@ begin
 
   // stderr -> NUL: DelphiLSP must never pollute the framed stdout stream,
   // and inheriting our own stderr would mix its logs into the console.
-  FNulHandle := CreateFile('NUL', GENERIC_WRITE, FILE_SHARE_WRITE, @SA,
-    OPEN_EXISTING, 0, 0);
+  FNulHandle := NulParaUnHijo;
 
   FillChar(SI, SizeOf(SI), 0);
   SI.cb := SizeOf(SI);

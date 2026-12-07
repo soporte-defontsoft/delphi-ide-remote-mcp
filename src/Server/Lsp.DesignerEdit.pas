@@ -218,6 +218,15 @@ type
     PorQueNo: string;              // por que no se juzgo (el motivo), si no se juzgo
   end;
 
+  { El form ENTERO como lo escribio un juez y lo que ese juez no pudo aplicar al
+    cargarlo, que no escribe y el servidor conserva del fichero
+    (LaConservaDelFichero). Juntos: el CON de LoQueHizoEnOtros decide con los dos
+    (K13 de la 1.32.0: sin lo segundo, un vecino realineado perdia su OnChange) }
+  TEscritoPorElJuez = record
+    Lineas: TArray<string>;
+    NoAplicado: TNoAplicadoPorElJuez;
+  end;
+
   TFormEnEdicion = record
     Dfm, Pas, DfmNombre, PasNombre, Marco: string;
     JuzgandoDesde: UInt64; // AbreFormParaJuzgar: desde cuando se juzga esta edicion (EmpiezaLaEspera, JuezQueTardo)
@@ -240,7 +249,7 @@ type
     // puesto (la ultima ConLasPropiedadesDelIde), sin lo puesto
     // (ComoLoCargaSinLoPuesto) y con el soltado como lo suelta el disenador
     // (DondeLoDejaElIde: --dropped si tiene pestana); vacio si el juez no contesto
-    EscritoConLoPuesto, EscritoSinLoPuesto, EscritoDelSoltado: TArray<string>;
+    EscritoConLoPuesto, EscritoSinLoPuesto, EscritoDelSoltado: TEscritoPorElJuez;
     // del componente que suelta un insert, lo que dice de el el juez de propiedades
     // (sus editores de seleccion, si vive dentro de otro; 1.32.0)
     DelSoltado: TDelSoltado;
@@ -1923,6 +1932,28 @@ begin
     end);
 end;
 
+{ Si la linea AProp = AValor de AComp, que el juez de ANoAplicado no escribe, se
+  conserva del fichero: su ayudante no pudo aplicarla - el metodo de un evento (alli
+  no hay codigo), una referencia que no resolvio (la de otro modulo, la de un
+  sustituto) -, o su lector se la salto de ESE componente de ESTE form (ADfm: el
+  Edit1 de un frame en linea se llama igual, C9 de la 1.28). El IDE la guarda y su
+  juez no la ve (1.22.1). Lo dice el cargador, no una regla nuestra de que es un
+  evento. EL juicio del componente del gesto (ConLasPropiedadesDelIde) y de los
+  otros que el gesto toca (LoQueHizoEnOtros: K13 de la 1.32.0 le quitaba su
+  OnChange a un vecino realineado, medido el 7-dic-2026) }
+function LaConservaDelFichero(const ANoAplicado: TNoAplicadoPorElJuez; const ADfm, AComp, AProp,
+  AValor: string): Boolean;
+begin
+  for var V in ANoAplicado.Valores do
+    if SameText(V, AValor) then
+      Exit(True);
+  for var Ig in ANoAplicado.Ignoradas do
+    if LeidoEnElForm(Ig.Fichero, ADfm) and MismoIdentificador(Ig.Componente, AComp) and
+       (MismoIdentificador(Ig.Propiedad, AProp) or MismoIdentificador(Ig.Propiedad, PrimerTrozo(AProp, ['.']))) then
+      Exit(True);
+  Result := False;
+end;
+
 { ALineas -un form con el bloque de ANomObj ya compuesto- con las propiedades
   de ANomObj como las guarda el escritor del IDE (1.22.1, David: "el juez da
   tambien el orden"). Se le pregunta a el (PropiedadesComoLasEscribeElIde: lo
@@ -2142,7 +2173,7 @@ begin
   ANoGuarda := [];
   AOtras := [];
   Motivo := '';
-  F.EscritoConLoPuesto := [];
+  F.EscritoConLoPuesto := Default(TEscritoPorElJuez);
   // lo del soltado es del juicio que lo pide (insert): otro (set, ComoLoCargaSinLoPuesto)
   // no lo toca
   if APreguntaEditores then
@@ -2282,7 +2313,8 @@ begin
     if Motivo = '' then
     begin
       // el form entero, para lo que el cambio hizo en OTROS (LoQueHizoEnOtros)
-      F.EscritoConLoPuesto := R.Escrito;
+      F.EscritoConLoPuesto.Lineas := R.Escrito;
+      F.EscritoConLoPuesto.NoAplicado := NoAplicadoPor(R);
       DocE := TStyleDoc.DeTexto(string.Join(#13#10, R.Escrito));
       Bloques := TList<TArray<string>>.Create;
       Puestos := TList<Integer>.Create;
@@ -2350,14 +2382,7 @@ begin
             // ESTE form: el Edit1 de un frame en linea se llama igual (C9 de la 1.28)
             var Hay: Boolean;
             var Valor := Doc.ValorDe(O, N.Prop, Hay);
-            var Queda := False;
-            for var V in R.NoAplicados do
-              if SameText(V, Valor) then
-                Queda := True;
-            for var Ig in R.Ignoradas do
-              if LeidoEnElForm(Ig.Fichero, F.Dfm) and MismoIdentificador(Ig.Componente, ANomObj) and
-                 (MismoIdentificador(Ig.Propiedad, N.Prop) or MismoIdentificador(Ig.Propiedad, ArribaDe(N.Prop))) then
-                Queda := True;
+            var Queda := LaConservaDelFichero(NoAplicadoPor(R), F.Dfm, ANomObj, N.Prop, Valor);
             if not Queda then
             begin
               // una que su clase no guarda nunca por su nombre (stored False: en
@@ -2493,6 +2518,9 @@ type
     Ruta, Prop, TextoCon: string;
     EsRaiz: Boolean;        // la del form mismo (AConLaRaiz): se busca por su raiz, no por su nombre
     DelGesto: Boolean;      // el juez la escribe distinta CON y SIN el gesto, y no es lo que la carga sola quita
+    // una que ACon no escribe porque su juez no pudo aplicarla (un evento, una referencia
+    // que no resolvio): se conserva del fichero (LaConservaDelFichero), nunca se quita
+    Conserva: Boolean;
   end;
 
 { ALineas, el form propuesto; ACon, el form que escribe el juez CON el gesto;
@@ -2507,12 +2535,14 @@ type
   su sitio; la que ACon ya no escribe, se quita. Y de un componente con alguna
   propiedad asi (el gesto lo TOCA), todas las que ACon escribe distintas de
   ALineas, como el IDE guarda el componente entero (K13, medido en el IDE); de
-  la raiz, solo las del gesto. AEscritas: "Ruta: linea";
+  la raiz, solo las del gesto. Lo que ACon no escribe porque su juez no pudo
+  aplicarlo (ACon.NoAplicado: un evento, una referencia que no resolvio) no se
+  quita nunca: el IDE lo guarda (LaConservaDelFichero). AEscritas: "Ruta: linea";
   AQuitadas: "Ruta: Prop". Sin ACon o sin ASin, ALineas tal cual. AConLaRaiz:
   tambien las del form mismo, con el mismo juicio (el insert de un no visual: un
   TMainMenu soltado pone el Menu del form, 1.32.0); lo demas no la mira, medido
   solo en ese gesto }
-function LoQueHizoEnOtros(const F: TFormEnEdicion; const ALineas, ACon: TArray<string>;
+function LoQueHizoEnOtros(const F: TFormEnEdicion; const ALineas: TArray<string>; const ACon: TEscritoPorElJuez;
   const ASin: TFunc<TArray<string>>; const AExcepto: TArray<string>;
   out AEscritas, AQuitadas: TArray<string>; AConLaRaiz: Boolean = False): TArray<string>;
 
@@ -2593,7 +2623,8 @@ var
       end;
       Cambios.Add(C);
     end;
-    // ...y las que el fichero tiene y el juez ya no escribe (su valor por defecto)
+    // ...y las que el fichero tiene y el juez ya no escribe (su valor por defecto; o
+    // una que no pudo aplicar, que se conserva)
     for var R in RL do
       if TextoDeProp(DocC, RC, R.Prop) = '' then
       begin
@@ -2604,6 +2635,8 @@ var
         C.Desde := R.Ini;
         C.Quita := R.Fin - R.Ini + 1;
         C.Orden := MaxInt; // antes que una que entre en su mismo punto
+        var Hay: Boolean;
+        C.Conserva := LaConservaDelFichero(ACon.NoAplicado, F.Dfm, Ruta, R.Prop, DocL.ValorDe(OL, R.Prop, Hay));
         Cambios.Add(C);
       end;
   end;
@@ -2612,11 +2645,11 @@ begin
   Result := ALineas;
   AEscritas := [];
   AQuitadas := [];
-  if Length(ACon) = 0 then
+  if Length(ACon.Lineas) = 0 then
     Exit;
   DocS := nil;
   DocL := TStyleDoc.DeTexto(F.Doc.TextoDe(ALineas));
-  DocC := TStyleDoc.DeTexto(string.Join(#13#10, ACon));
+  DocC := TStyleDoc.DeTexto(string.Join(#13#10, ACon.Lineas));
   Cambios := TList<TCambioEnOtro>.Create;
   try
     if (DocL.Root = nil) or (DocC.Root = nil) then
@@ -2669,8 +2702,12 @@ begin
         if C.DelGesto and not C.EsRaiz then
           Tocados.Add(C.Ruta);
       end;
+      // ...y lo que su juez no pudo aplicar no se quita nunca, tocado o no: que ACon no
+      // lo escriba no dice nada (un vecino realineado perdia su OnChange: K13 de la
+      // 1.32.0, medido el 7-dic-2026)
       for var I := Cambios.Count - 1 downto 0 do
-        if not Cambios[I].DelGesto and (Cambios[I].EsRaiz or (Tocados.IndexOf(Cambios[I].Ruta) < 0)) then
+        if Cambios[I].Conserva or
+           (not Cambios[I].DelGesto and (Cambios[I].EsRaiz or (Tocados.IndexOf(Cambios[I].Ruta) < 0))) then
           Cambios.Delete(I);
     finally
       Tocados.Free;
@@ -2729,22 +2766,23 @@ end;
   (0/420 con el layout a 41/379; Luna sobre la 1.31, medido el 5-dic-2026: el juez
   SI realinea, la diferencia no lo veia). }
 { El form ATexto - con la unidad AUnidad, '' = la del disco - como lo escribe el
-  juez de la carga (ComoLoEscribeElIde), en lineas; nil si no contesto, y AFallo
-  dice por que. AQuitado: el que se borra, liberado en el form cargado antes de
-  escribirlo (delete). ALeidos: lo que leyo. El de SinSoltarlo y el CON del
-  borrado (K15 del cierre de la 1.32.0) }
+  juez de la carga (JuicioDeLaCarga, el de ComoLoEscribeElIde), en lineas, y lo que
+  no pudo aplicar al cargarlo; vacio si no contesto, y AFallo dice por que.
+  AQuitado: el que se borra, liberado en el form cargado antes de escribirlo
+  (delete). ALeidos: lo que leyo. El de SinSoltarlo y el CON del borrado (K15 del
+  cierre de la 1.32.0) }
 function EscritoPorElJuez(const ADfm, ATexto, AEnc, AUnidad: string; ADesde: UInt64;
-  const AQuitado: string; out ALeidos: TArray<TLeidoPorElJuez>; out AFallo: string): TArray<string>;
-var
-  Escrito, ErrorAyudante: string;
-  Sustituidas, Avisos, SinLeer: TArray<string>;
-  Parada: TIgnorada;
+  const AQuitado: string; out ALeidos: TArray<TLeidoPorElJuez>; out AFallo: string): TEscritoPorElJuez;
 begin
-  Result := nil;
-  AFallo := ComoLoEscribeElIde(ADfm, ATexto, AEnc, Escrito, Sustituidas, Avisos, SinLeer, ALeidos,
-    ErrorAyudante, Parada, '', AUnidad, ADesde, AQuitado);
-  if AFallo = '' then
-    Result := SplitToLines(Escrito);
+  Result := Default(TEscritoPorElJuez);
+  ALeidos := [];
+  var R := JuicioDeLaCarga(ADfm, ATexto, AEnc, '', AUnidad, ADesde, AQuitado);
+  AFallo := R.Fallo;
+  if AFallo <> '' then
+    Exit;
+  ALeidos := R.Leidos;
+  Result.Lineas := SplitToLines(string.Join(#13#10, R.Escrito));
+  Result.NoAplicado := NoAplicadoPor(R);
 end;
 
 function SinSoltarlo(const ADfm, ATexto, AEnc, AUnidad: string; ADesde: UInt64): TFunc<TArray<string>>;
@@ -2755,7 +2793,7 @@ begin
       Leidos: TArray<TLeidoPorElJuez>;
       Fallo: string;
     begin
-      Result := EscritoPorElJuez(ADfm, ATexto, AEnc, AUnidad, ADesde, '', Leidos, Fallo);
+      Result := EscritoPorElJuez(ADfm, ATexto, AEnc, AUnidad, ADesde, '', Leidos, Fallo).Lineas;
     end;
 end;
 
@@ -2960,7 +2998,7 @@ var
 begin
   AH := Default(TInsertado);
   // el de la entrada anterior de una tanda no vale para esta (LoQueHizoEnOtros)
-  F.EscritoDelSoltado := [];
+  F.EscritoDelSoltado := Default(TEscritoPorElJuez);
   if AClase.Trim = '' then
     Exit(MsgText(SR_DESIGNER_NEED_CLASS));
   // las propiedades iniciales, lo que se mira sin abrir nada (3.10)
@@ -4177,7 +4215,7 @@ begin
     begin
       Result := nil;
       if ASinLoPuesto(Carga) then
-        Result := AF^.EscritoSinLoPuesto;
+        Result := AF^.EscritoSinLoPuesto.Lineas;
     end;
 end;
 
@@ -5026,31 +5064,36 @@ end;
   sabe donde lo dejaria el IDE) o un hijo que no escribio. Estaba dentro de
   set before=/after=/index=, que niega con eso; insert y set parent= dejan el
   componente donde lo dejaria el IDE, o el ultimo si no se sabe. ASoltado: el
-  que se acaba de soltar, que el juez deja como el disenador (V72). }
+  que se acaba de soltar, que el juez deja como el disenador (V72). AEscrito y
+  ANoAplicado: el form como lo escribio y lo que no pudo aplicar al cargarlo (el
+  CON de LoQueHizoEnOtros), si contesto. }
 function JuezDelOrden(var F: TFormEnEdicion; const ATexto, ANomObj, ANomPadre: string;
-  out ANuestro, ASuyo: TArray<string>; out AEscrito: string; const ASoltado: string = '';
-  const AUnidad: string = ''): string;
+  out ANuestro, ASuyo: TArray<string>; out AEscrito: string; out ANoAplicado: TNoAplicadoPorElJuez;
+  const ASoltado: string = ''; const AUnidad: string = ''): string;
 var
-  Escrito, ErrorAyudante: string;
   Sustituidas, Avisos, SinLeer, Faltan: TArray<string>;
-  Leidos: TArray<TLeidoPorElJuez>;
-  Parada: TIgnorada;
   Doc: TStyleDoc;
   P: TStyleObj;
 begin
   ANuestro := [];
   ASuyo := [];
   AEscrito := '';
-  Result := ComoLoEscribeElIde(F.Dfm, ATexto, F.Doc.Encoding, Escrito, Sustituidas, Avisos, SinLeer,
-    Leidos, ErrorAyudante, Parada, ASoltado, AUnidad, F.JuzgandoDesde);
-  if EsFrameCiclico(Parada) then
-    F.FrameCiclico := Parada.Texto;
-  // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
-  F.LeidoPorElJuez := F.LeidoPorElJuez + Leidos;
+  ANoAplicado := Default(TNoAplicadoPorElJuez);
+  // el juicio de ComoLoEscribeElIde, con lo que no aplico (K13 de la 1.32.0)
+  var R := JuicioDeLaCarga(F.Dfm, ATexto, F.Doc.Encoding, ASoltado, AUnidad, F.JuzgandoDesde);
+  Result := R.Fallo;
+  if EsFrameCiclico(R.Parada) then
+    F.FrameCiclico := R.Parada.Texto;
   if Result <> '' then
     Exit;
+  // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
+  F.LeidoPorElJuez := F.LeidoPorElJuez + R.Leidos;
   // lo que escribio el IDE: de ahi sale tambien el TabOrder que le da
-  AEscrito := Escrito;
+  AEscrito := string.Join(#13#10, R.Escrito);
+  ANoAplicado := NoAplicadoPor(R);
+  Sustituidas := R.Sustituidas;
+  Avisos := R.Avisos;
+  SinLeer := R.SinLeer;
   // un ancestro que el ayudante no encontro (sin .pas que lo diga o sin
   // fichero en la carpeta): leyo el form SIN el y su orden no es el del IDE,
   // aunque ningun hermano escrito falte (revisor 6 del 3.11, A2: un [n]
@@ -5075,7 +5118,7 @@ begin
   finally
     Doc.Free;
   end;
-  HijosAlineados(ATexto, Escrito, ANomPadre, ANuestro, ASuyo);
+  HijosAlineados(ATexto, AEscrito, ANomPadre, ANuestro, ASuyo);
   // lo que el juez no escribio no lo cargo (un componente que el lector
   // salto; un ancestro sin leer ya lo dijo PARTIAL= arriba): juzgaria un
   // form a medias (revisor 5 de la noche, A2 y B6)
@@ -5117,8 +5160,9 @@ begin
     Texto := SinSuTabOrder(Texto, ANomObj);
   // ...y como el que se acaba de soltar: sin su linea, FMX no lo mete en el
   // tabulador de su padre al leerlo y su escritor no le daba ninguno (V72)
-  F.EscritoDelSoltado := [];
-  var Motivo := JuezDelOrden(F, Texto, ANomObj, ANomPadre, Nuestro, Suyo, Escrito,
+  F.EscritoDelSoltado := Default(TEscritoPorElJuez);
+  var NoAplicado: TNoAplicadoPorElJuez;
+  var Motivo := JuezDelOrden(F, Texto, ANomObj, ANomPadre, Nuestro, Suyo, Escrito, NoAplicado,
     (if ASinTabOrder then ANomObj else ''), AUnidad);
   if Motivo <> '' then
   begin
@@ -5132,7 +5176,8 @@ begin
   // escala). Tambien sin pestana (un TLabel alTop, un TabOrder del agente): hasta
   // la 1.32 el SIN era este mismo texto sin --dropped y sin el no habia diferencia
   // que buscar; con el SIN de antes del gesto, la hay
-  F.EscritoDelSoltado := SplitToLines(Escrito);
+  F.EscritoDelSoltado.Lineas := SplitToLines(Escrito);
+  F.EscritoDelSoltado.NoAplicado := NoAplicado;
   // el TabOrder que el IDE le da: el que escribe su escritor con el form
   // cargado como el disenador, ancestros incluidos (SiguienteTabOrder solo
   // cuenta los del texto: en un panel heredado salia 0; punto 7 de la 1.18.2)
@@ -5451,7 +5496,8 @@ begin
     Texto := F.Doc.TextoDe(Lineas);
     // EL JUEZ: el IDE, cargando la propuesta, la guardaria con el ahi?
     var Escrito: string;
-    Result := JuezDelOrden(F, Texto, NomObj, NomPadre, Nuestro, Suyo, Escrito);
+    var NoAplicado: TNoAplicadoPorElJuez;
+    Result := JuezDelOrden(F, Texto, NomObj, NomPadre, Nuestro, Suyo, Escrito, NoAplicado);
     if Result <> '' then
       Exit(Result + MsgText(SF_DESIGNER_ORDEN_NADA_ESCRITO));
     if not MismaPosicion(NomObj, NomRef, Original, Nuestro, Suyo) then

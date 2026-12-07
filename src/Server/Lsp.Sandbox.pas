@@ -92,6 +92,10 @@ function PreparaCarpetaParaLosContenedores(const ADir: string): DWORD;
   de estilos, brcc32 y delphi_test: C13 del revisor del paisaje del cierre de la
   1.26). }
 function AbreEtapa(const AEtapa: string; AConVentanas: Boolean; out AC: TContenedor): DWORD;
+{ ...o la de una ejecucion MAS en un contenedor que ya vive (el juez vivo de los
+  forms, P3 de la 1.32.0): solo su carpeta AEtapa, creada vacia y SUYA. 0 o el
+  error de Windows; la carpeta la cierra quien la abrio (CierraEtapaEn). }
+function AbreEtapaEn(const AC: TContenedor; const AEtapa: string): DWORD;
 
 { ...y su final, el UNICO: el contenedor fuera y la carpeta recuperada
   (ReclamaArbol: una que dejo cerrada lo que corrio dentro, el codigo de un
@@ -101,6 +105,9 @@ function AbreEtapa(const AEtapa: string; AConVentanas: Boolean; out AC: TContene
   proceso (la carpeta da permiso a SU SID). El conversor y brcc32 no la
   recuperaban. }
 function CierraEtapa(var AC: TContenedor; const AEtapa: string): string;
+{ ...y el de la carpeta sola, la de AbreEtapaEn: recuperada y borrada sin cruzar
+  enlaces; el contenedor sigue. '' o por que se quedo. Nunca lanza. }
+function CierraEtapaEn(const AEtapa: string): string;
 
 { CreateProcess DENTRO del contenedor, heredando handles (la tuberia de la
   salida) como el de siempre, y con el entorno SIN la configuracion del
@@ -726,8 +733,7 @@ begin
     Exit;
   AC.ConVentanas := AConVentanas;
   try
-    CrearCarpeta(AEtapa);
-    Result := PreparaCarpetaDelContenedor(AC, AEtapa);
+    Result := AbreEtapaEn(AC, AEtapa);
   except
     CierraEtapa(AC, AEtapa);
     raise;
@@ -736,10 +742,15 @@ begin
     CierraEtapa(AC, AEtapa);
 end;
 
-function CierraEtapa(var AC: TContenedor; const AEtapa: string): string;
+function AbreEtapaEn(const AC: TContenedor; const AEtapa: string): DWORD;
+begin
+  CrearCarpeta(AEtapa);
+  Result := PreparaCarpetaDelContenedor(AC, AEtapa);
+end;
+
+function CierraEtapaEn(const AEtapa: string): string;
 begin
   Result := '';
-  var PerfilQuitado := QuitaContenedor(AC);
   if AEtapa <> '' then
     try
       ReclamaArbol(AEtapa);
@@ -748,6 +759,12 @@ begin
       on E: Exception do
         Result := E.Message;
     end;
+end;
+
+function CierraEtapa(var AC: TContenedor; const AEtapa: string): string;
+begin
+  var PerfilQuitado := QuitaContenedor(AC);
+  Result := CierraEtapaEn(AEtapa);
   // una etapa que se queda da permiso al SID de su puesto: no se devuelve hasta
   // que se pueda con ella (RecuperaRetirados)
   SueltaPuesto(AC, (if Result <> '' then AEtapa else ''), not PerfilQuitado);

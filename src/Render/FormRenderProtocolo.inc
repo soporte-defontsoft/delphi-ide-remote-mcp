@@ -7,7 +7,7 @@
   FR_PROTOCOL = 'PROTOCOL=';     // PROTOCOL=<FR_PROTOCOLO_VERSION>, lo primero que escribe: un ayudante y un servidor
                                  // de versiones distintas no se entienden, y sin decirlo se leerian mal (V25)
   // Se sube al cambiar una clave de aqui o un argumento del ayudante (test_paisaje lo vigila)
-  FR_PROTOCOLO_VERSION = 17; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+  FR_PROTOCOLO_VERSION = 18; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
                             // la 9: los VALORES de abajo como constantes (C2-3 de la 1.28; en el cable, los mismos);
                             // la 10: --scale y SCALE= (C2 de la 1.29); la 11: el estilo none y windows
                             // y la fidelidad canvas como constantes (DH4 de la 1.29; en el cable, los mismos);
@@ -18,7 +18,8 @@
                             // imagen del mismo render (preview component=, D7 de la 1.29.3): un ayudante de la 15
                             // daria las cajas sin la imagen; la 17: REQUIRES= y NOTASKED= con --askeditors (las
                             // unidades que piden los editores de seleccion), PARENTOF=, --textprops y --removed
-                            // (insert y delete de la 1.32.0)
+                            // (insert y delete de la 1.32.0); la 18: --serve, END= y RECYCLE= (el juez vivo, P3 de la
+                            // 1.32.0)
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -76,6 +77,13 @@
   FR_ARG_TIMEOUT = '--timeout';
   FR_ARG_PACKAGES_TIMEOUT = '--packagestimeout';
   FR_ARG_VERBOSE = '--verbose';
+  // --serve, SOLO: el JUEZ VIVO (P3 de la 1.32.0). El ayudante prepara su proceso UNA vez (DPI,
+  // ventana oculta, guardas, lo estandar) y atiende peticiones por su entrada: una por linea, un
+  // array JSON con los argumentos de siempre, y cada respuesta acaba en END=<codigo>. Los paquetes
+  // que cargue se quedan cargados. Sin entrada (EOF), sale. Solo para los juicios de una edicion
+  // (--writeback): no pintan ni ponen un estilo global. Medido: de cada juicio de un form FMX de
+  // 180 KB, el ayudante entero eran 1,0-2,4 s y el form 0,6
+  FR_ARG_SERVE = '--serve';
   // --scale <porcentaje>: la escala de pantalla de Windows a la que se pinta (C2 de la 1.29). Lo que
   // hace cada marco con ella es SU juez: la VCL, ScaleForPPI (lo que hace un form al cambiar de
   // monitor, WMDpiChanged, y que no toca un form con Scaled = False); FMX, la escala forzada de la
@@ -186,6 +194,10 @@
   FR_UNREADABLE_CLASS = 'UNREADABLECLASS='; // UNREADABLECLASS=<clsid> (repetible; --unreadableclasses): una clase
                                  // COM cuya clave InprocServer32 no se deja leer desde el contenedor
   FR_MS = 'MS=';                 // MS=<carga>,<pintado> en milisegundos
+  FR_END = 'END=';               // END=<codigo de salida>: con --serve, el final de UNA respuesta
+  FR_RECYCLE = 'RECYCLE=';       // RECYCLE=1, con --serve y antes de END=: la peticion acabo en una excepcion del
+                                 // procesador o sin memoria, el proceso puede haber quedado tocado y sale tras ella.
+                                 // Lo dice el ayudante, que sabe la clase; un codigo 1 (no cargo todo) no es eso
   FR_ERROR = 'ERROR=';           // ERROR=<motivo>; va con codigo de salida 1 (3 si fue el tiempo limite)
   FR_NOT_LOADED = 'NOTLOADED=';  // NOTLOADED=<clase de la excepcion>|<fichero que leia>|<su mensaje EN PARTES>, antes del ERROR=:
                                  // lo que fallo fue el LECTOR mientras cargaba el form (EFilerError o

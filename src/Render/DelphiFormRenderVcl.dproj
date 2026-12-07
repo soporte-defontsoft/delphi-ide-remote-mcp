@@ -67,6 +67,7 @@
         <DCCReference Include="..\Server\Lsp.Reparse.pas"/>
         <DCCReference Include="..\Server\Lsp.PascalDecl.pas"/>
         <DCCReference Include="FormRender.Partes.pas"/>
+        <DCCReference Include="..\Server\Lsp.Json.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

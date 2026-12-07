@@ -157,6 +157,9 @@ REGLAS = [
       # un ayudante de la caja en su contenedor (los renderizadores, su pregunta de
       # las clases COM y el conversor de estilos): eran tres a mano, R5 de la 1.27
       ('Lsp.FormRender.pas', 'CorreAyudante'),
+      # ...y el que sigue vivo entre peticiones (el juez vivo, P3 de la 1.32.0): tuberias en
+      # los dos sentidos, en su contenedor y su Job, con el entorno de un hijo
+      ('Lsp.BuildRunner.pas', 'TProcesoVivo.Create'),
       # los que la regla no veia hasta el 18-oct-2026: el nucleo de RunCaptured*
       # (con y sin contenedor), el lanzador del AppContainer, el del motor LSP
       # (DelphiLSP.exe) y el ayudante de remote-run que arranca lo pedido
@@ -1523,7 +1526,8 @@ REGLAS = [
       # (la lista de paquetes que le da el servidor; V65 de la 1.24)
       ('FormRender.Comun.pas', 'LeeConocidos'),
       ('FormRender.Comun.pas', 'TCargador.LeeUno'), ('FormRender.Fmx.pas', 'AplicaEstilo'),
-      ('FormRender.Vcl.pas', 'Main'), ('DelphiStyleConvert.dpr', 'Entrada'),
+      # (el estilo de una peticion: Atiende, la de cada linea de --serve desde la 1.32.0; era Main)
+      ('FormRender.Vcl.pas', 'Atiende'), ('DelphiStyleConvert.dpr', 'Entrada'),
       # (la copia que el servidor le da a convertir en su temporal, V71)
       ('FormRender.Comun.pas', 'ConvierteComoElIde'),
      # los OLFATEADORES: la cabecera de lo que la tool ya juzgo (la forma de un designer o
@@ -1593,8 +1597,9 @@ REGLAS = [
       ('Lsp.Puertas.pas', 'ReservaNombreDeDocumento'),  # la reserva CREATE_NEW de un documento nuevo (1.29.1: era de Mcp.Tools.Report, ReservarNombre)
       # settings.ini: su lector y escritor es Lsp.Settings (C1), ninguna puerta
       ('Lsp.Settings.pas', 'LoadSecurity'), ('Lsp.Settings.pas', 'FijaDelphiVersionEnElIni'),
-      # NUL como salida de error de un hijo: no es un fichero
-      ('Lsp.Transport.Process.pas', 'TLspProcessTransport.Start'),
+      # NUL como salida de error de un hijo: no es un fichero (NulParaUnHijo: lo abrian a mano
+      # el motor y el juez vivo, 1.32.0)
+      ('Lsp.ProcessLaunch.pas', 'NulParaUnHijo'),
       # el zip de delphi_package se arma en su temporal de sustitucion junto al
       # destino, ya comprobado por la jaula, y se pone de un golpe
       ('Mcp.Tools.Workspace.pas', 'TDelphiPackageTool.ExecuteWithParams'),
@@ -1624,7 +1629,7 @@ REGLAS = [
       # programas que NO son el servidor: escriben donde el servidor les dijo, ya
       # comprobado, o en el destino
       ('Mld.Captura.pas', 'GuardarPNG'), ('McpDesktopNode.dpr', 'RecogerCaptura'),
-      ('FormRender.Fmx.pas', 'Main'), ('FormRender.Vcl.pas', 'GuardaPng'),
+      ('FormRender.Fmx.pas', 'Atiende'), ('FormRender.Vcl.pas', 'GuardaPng'),
       # (lo convertido, en el --out que le da el servidor en su temporal, V71)
       ('FormRender.Comun.pas', 'ConvierteComoElIde'),
       ('McpRunJob.dpr', 'EscribePid'), ('McpRunJob.dpr', 'LanzarYVigilar'),
@@ -3239,7 +3244,7 @@ check('mutante de los eventos: un /p:PreBuildEvent= escrito a mano se caza',
 # 1.27-, y uno que ParseaArgumentos leyera a mano). Si cambia uno sin
 # subirlo, un ayudante viejo y un servidor nuevo se creen iguales. Cambia: sube FR_PROTOCOLO_VERSION y
 # pon aqui el numero y la firma que dice el fallo
-FIRMA_DEL_PROTOCOLO = (17, 'ead354e90ab7d8b8')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+FIRMA_DEL_PROTOCOLO = (18, '6297315f649576d1')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
 # la 9: los valores de los argumentos y las claves como constantes del .inc (C2-3 de la 1.28); la 10: --scale y SCALE= (C2
 # de la 1.29); la 11: el estilo none/windows y la fidelidad canvas como constantes (DH4 de la 1.29); la 12: los
 # separadores de NONVISUALS= como constantes (B-I18 de la 1.29); la 13: --bplsuffix, el sufijo medido (F1-2 de la 1.29);
@@ -3247,7 +3252,8 @@ FIRMA_DEL_PROTOCOLO = (17, 'ead354e90ab7d8b8')  # la 6: --set (B2 de la 1.28); l
 # control que acaba de crear su constructor (A16 de la 1.29.1); la 16: --boxes CON --out, las cajas y la imagen del
 # mismo render (preview component=, D7 de la 1.29.3): mismas claves y argumentos, otra combinacion; un ayudante de la
 # 15 daria las cajas sin la imagen; la 17: REQUIRES=, NOTASKED= y --askeditors (las unidades que piden los editores de
-# seleccion, con --classgroup) y PARENTOF= (si la clase vive dentro de otro): el insert de no visuales de la 1.32.0
+# seleccion, con --classgroup) y PARENTOF= (si la clase vive dentro de otro): el insert de no visuales de la 1.32.0;
+# la 18: --serve, END= y RECYCLE= (el juez vivo, P3 de la 1.32.0)
 # (un campo nuevo en el VALOR de una clave no cambia la firma, que mira claves y argumentos: ese
 # numero se sube a mano, y el lector exige los campos de su version: BOX= de ocho no se lee)
 

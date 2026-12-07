@@ -44,10 +44,7 @@ s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='juez-plazo-127
 d = lambda **kw: s.call('delphi_designer', kw, t=400)
 rpid = 0
 suspendido = False
-rpid3 = 0
-suspendido3 = False
-rpid5 = 0
-suspendido5 = False
+colgados = []  # los suspendidos de J3 y J5, que se reanudan al final
 try:
     # las tablas listas: con la cache fria el juez no llega a lanzarse y J1 seria otro rojo
     tablas = mc.espera_tablas(s.call)
@@ -63,12 +60,15 @@ try:
     check('fixture: el preview dibuja', not mc.fallo(r) and 'inlineWidth' in r, r[:200])
     antes = open(DFM1, 'rb').read()
     resp = []
+    # el ayudante que atiende ESTA llamada es uno que no estaba al empezarla: desde el juez vivo (P3 de la
+    # 1.32.0) uno de una llamada anterior sigue vivo y libre, y suspender ese no suspende nada de esta
+    vivos = mc.renderizadores_hijos_de(s.p.pid)
     hilo = threading.Thread(target=lambda: resp.append(d(command='insert', path=DFM1, classname='TButton')))
     t0 = time.time()
     hilo.start()
     fin = time.time() + 30
     while time.time() < fin and not rpid:
-        rpid = mc.renderizador_hijo_de(s.p.pid)
+        rpid = mc.renderizador_hijo_de(s.p.pid, excluir=vivos)
         time.sleep(0.002)
     suspendido = bool(rpid) and mc.suspende(rpid)
     hilo.join(300)
@@ -103,52 +103,45 @@ try:
         with open(os.path.join(F3, nombre), 'w', newline='\r\n') as f:
             f.write(texto)
     DFM3 = os.path.join(F3, 'UConMarco.dfm')
-    resp = []
-    hilo = threading.Thread(target=lambda: resp.append(
-        s.call('delphi_edit', {'path': DFM3, 'old': "Caption = 'Antes'", 'new': "  Caption = 'Despues'"}, t=400)))
-    t0 = time.time()
-    hilo.start()
-    fin = time.time() + 30
-    while time.time() < fin and not rpid3:
-        p = mc.renderizador_hijo_de(s.p.pid)
-        if p and p != rpid:
-            rpid3 = p
-        time.sleep(0.002)
-    # el juez que se suspende es el de DESPUES de escribir: la edicion ya esta en disco
-    ya_escrito = bool(rpid3) and b'Despues' in open(DFM3, 'rb').read()
-    suspendido3 = bool(rpid3) and mc.suspende(rpid3)
-    hilo.join(300)
-    dt = time.time() - t0
-    r = resp[0] if resp else ''
+
+    def con_los_ayudantes_colgados(llamada):
+        """La llamada con TODOS los ayudantes de este servidor suspendidos: los que hay al empezarla - desde el
+        juez vivo (P3 de la 1.32.0) uno libre de una llamada anterior atiende la siguiente sin lanzar nada, y el
+        lint y el lector de lo escrito ya van a el - y el que lance, en cuanto aparece. Asi el que la atienda esta
+        colgado, sea cual sea. (respuesta, segundos, cuantos se suspendieron)"""
+        suyos = [p for p in mc.renderizadores_hijos_de(s.p.pid) if mc.suspende(p)]
+        resp = []
+        hilo = threading.Thread(target=lambda: resp.append(llamada()))
+        t0 = time.time()
+        hilo.start()
+        while hilo.is_alive() and time.time() - t0 < 300:
+            p = mc.renderizador_hijo_de(s.p.pid, excluir=suyos)
+            if p and mc.suspende(p):
+                suyos.append(p)
+            time.sleep(0.002)
+        hilo.join(300)
+        colgados.extend(suyos)
+        return (resp[0] if resp else ''), time.time() - t0, len(suyos)
+
+    # el lector que juzga lo escrito va DESPUES de escribir: la edicion en disco y sin fallo prueba que el colgado
+    # fue ese (uno colgado antes de escribir no la dejaria escrita)
+    r, dt, n3 = con_los_ayudantes_colgados(lambda: s.call('delphi_edit', {'path': DFM3, 'old': "Caption = 'Antes'",
+                                                                         'new': "  Caption = 'Despues'"}, t=400))
     check('J3 delphi_edit de un form: el lector del IDE que juzga lo escrito tiene lo que le queda a la llamada, '
           'no el plazo de un preview: respuesta entre %.0f y %.0f s, la edicion escrita y sin fallo' % (ESPERA_S, RENDER_S - 2),
-          suspendido3 and ya_escrito and not mc.fallo(r) and ESPERA_S <= dt < RENDER_S - 2 and
-          b'Despues' in open(DFM3, 'rb').read(),
-          ('%.1f s' % dt, 'suspendido=%s' % suspendido3, 'ya_escrito=%s' % ya_escrito, r[:260]))
+          n3 > 0 and not mc.fallo(r) and ESPERA_S <= dt < RENDER_S - 2 and b'Despues' in open(DFM3, 'rb').read(),
+          ('%.1f s' % dt, 'suspendidos=%d' % n3, r[:260]))
     check('J4 ...y la respuesta lo DICE: el lector del IDE no confirmo que el form carga (EDIT-131), con su porque',
           mc.es(r, 'SN_EDIT_LECTOR_SIN_CONFIRMAR_FMT') and 'UConMarco.dfm' in r, r[-600:])
     edit3 = [r]
 
     # J5: el lint del mismo form, con su lector suspendido
-    resp = []
-    hilo = threading.Thread(target=lambda: resp.append(d(command='lint', path=DFM3)))
-    t0 = time.time()
-    hilo.start()
-    fin = time.time() + 30
-    while time.time() < fin and not rpid5:
-        p = mc.renderizador_hijo_de(s.p.pid)
-        if p and p not in (rpid, rpid3):
-            rpid5 = p
-        time.sleep(0.002)
-    suspendido5 = bool(rpid5) and mc.suspende(rpid5)
-    hilo.join(300)
-    dt = time.time() - t0
-    r = resp[0] if resp else ''
+    r, dt, n5 = con_los_ayudantes_colgados(lambda: d(command='lint', path=DFM3))
     check('J5 delphi_designer lint: su lector del IDE tiene lo que le queda a la llamada, no el plazo de un preview: '
           'respuesta entre %.0f y %.0f s, y DSGN-154 (no CLEAN)' % (ESPERA_S, RENDER_S - 2),
-          suspendido5 and ESPERA_S <= dt < RENDER_S - 2 and mc.es(r, 'SN_DESIGNER_LINT_SIN_LECTOR_FMT') and
+          n5 > 0 and ESPERA_S <= dt < RENDER_S - 2 and mc.es(r, 'SN_DESIGNER_LINT_SIN_LECTOR_FMT') and
           not mc.es(r, 'SN_DESIGNER_LINT_OK_FMT'),
-          ('%.1f s' % dt, 'suspendido=%s' % suspendido5, r[:400]))
+          ('%.1f s' % dt, 'suspendidos=%d' % n5, r[:400]))
     POR_FRAME = mc.catalogo()['SF_DSGN_LECTOR_POR_FRAME']
     check('J6 ...y dice el motivo real: un frame en linea, sin contar lineas que no hay (ni el lint ni la edicion)',
           POR_FRAME in r and '0 line(s)' not in r and POR_FRAME in ''.join(edit3), (r[:400], edit3[0][-400:]))
@@ -156,10 +149,8 @@ finally:
     # el renderizador suspendido, si sigue vivo, se reanuda: lo recoge el servidor
     if suspendido:
         mc.reanuda(rpid)
-    if suspendido3:
-        mc.reanuda(rpid3)
-    if suspendido5:
-        mc.reanuda(rpid5)
+    for _p in colgados:
+        mc.reanuda(_p)
     s.cierra()
 mc.borra(BASE)
 mc.fin('el juez con el plazo de la edicion 1.27 (R4)')

@@ -35,6 +35,8 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   V6 (regla 7, el helper que comparte set) set Height del alTop: el vecino le sigue, con los Explicit* de su carga
   K13 el MISMO form y el MISMO gesto que David hizo en el IDE (7-dic): el bloque del vecino, linea a linea, el que
      guardo el IDE (ROJO contra la regla de presencia: dejaba los cuatro Explicit* del fichero)
+  K13e el vecino realineado conserva su evento y su referencia de otro modulo, que el juez no escribe porque no
+     pudo aplicarlos (ROJO contra la candidata del 7-dic: othersRemoved "Memo1: OnChange")
   V7 insert de un TLabel alBottom, sin TabOrder: el vecino se realinea tambien (el CON era solo con pestana)
   V8 set parent= del alTop a otro panel: el vecino vuelve arriba
   V9 (revisor 1.31.1) set del alTop junto a un alClient escrito a mano sin Top/Height: recibe los suyos
@@ -239,6 +241,35 @@ try:
     check('K13 el vecino realineado, linea a linea como lo guardo el IDE (ROJO contra la regla de presencia: '
           'los cuatro Explicit* del fichero)',
           not mc.fallo(r) and [l.strip() for l in bloque(K, 'Memo1')] == GUARDO_EL_IDE, (bloque(K, 'Memo1'), r[:300]))
+    # K13e (medido en produccion el 7-dic-2026, tras K13): el vecino que el gesto toca se escribia ENTERO como lo
+    # escribe el juez, y el juez no escribe lo que su ayudante no pudo aplicar - un evento (alli no hay codigo),
+    # una referencia de otro modulo -: othersRemoved decia "Memo1: OnChange" y la linea se iba. El IDE las guarda;
+    # el servidor las conserva (LaConservaDelFichero, la regla del componente tocado desde la 1.22.1)
+    VE = VCL + '_k13e'
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'K13e', 'dir': VE})
+    KE = (glob.glob(os.path.join(VE, '*.dfm')) or [''])[0]
+    d(command='insert', path=KE, items=[{'classname': 'TPanel', 'component': 'Panel1', 'props': 'Align=alTop;Height=41'},
+                                        {'classname': 'TMemo', 'component': 'Memo1', 'props': 'Align=alClient'}])
+    s.call('delphi_edit', {'path': KE[:-4] + '.pas', 'insert': 'metodo', 'inclass': 'TFormMain',
+                           'visibility': 'published', 'code': 'procedure Memo1Change(Sender: TObject);\nbegin\n'
+                           '  Caption := Memo1.Text;\nend;'})
+    r = d(command='set', path=KE, component='Memo1', prop='OnChange', value='Memo1Change')
+    # la de otro modulo, a mano: set la juzgaria contra el form
+    texto = lee_bom(KE)
+    escribe_bom(KE, texto.replace('    OnChange = Memo1Change\r\n',
+                                  '    OnChange = Memo1Change\r\n    PopupMenu = DatosRemotos.Menu1\r\n'))
+    check('fixture K13e: el memo alClient con su evento y una referencia de otro modulo',
+          not mc.fallo(r) and 'OnChange = Memo1Change' in [l.strip() for l in bloque(KE, 'Memo1')]
+          and 'PopupMenu = DatosRemotos.Menu1' in [l.strip() for l in bloque(KE, 'Memo1')], (r[:300], bloque(KE, 'Memo1')))
+    r = d(command='set', path=KE, component='Panel1', prop='Height', value='100')
+    blo = [l.strip() for l in bloque(KE, 'Memo1')]
+    quitadas = (mc.como_json(r) or {}).get('othersRemoved') or []
+    check('K13e el vecino realineado conserva su evento y su referencia de otro modulo (ROJO contra la candidata del '
+          '7-dic: othersRemoved "Memo1: OnChange" y la linea fuera)',
+          not mc.fallo(r) and 'Top = 100' in blo and 'OnChange = Memo1Change' in blo
+          and 'PopupMenu = DatosRemotos.Menu1' in blo and 'Memo1: OnChange' not in quitadas
+          and 'Memo1: PopupMenu' not in quitadas
+          and any(x.startswith('Memo1: Top = 100') for x in otros(r)), (blo, quitadas, otros(r), r[:300]))
     # V7: un control SIN pestana (un TLabel alBottom): el juez del orden no lo suelta con --dropped y el CON no
     # se guardaba (solo con pestana: con el SIN de antes no habia diferencia que buscar)
     r = d(command='insert', path=W, classname='TLabel', component='PieA', props='Align=alBottom')

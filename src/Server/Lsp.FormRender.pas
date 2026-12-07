@@ -233,6 +233,16 @@ type
     Leidos: TArray<TLeidoPorElJuez>; // READ=: lo que leyo para cargarlo, con su huella
   end;
 
+  { Lo que un juez NO escribe porque su ayudante no pudo aplicarlo al form cargado,
+    no porque el IDE no lo guarde: el valor de cada evento y de cada referencia que
+    no resolvio o que nombra a un sustituto (UNAPPLIED=) y lo que su lector se salto
+    (IGNORED=). Quien escribe lo conserva del fichero (1.22.1; Lsp.DesignerEdit,
+    LaConservaDelFichero). De una respuesta, NoAplicadoPor }
+  TNoAplicadoPorElJuez = record
+    Valores: TArray<string>;
+    Ignoradas: TArray<TIgnorada>;
+  end;
+
   { Los documentos de lo que el ayudante leyo para un form: el del form (de quien
     llama, que lo libera) y, uno por fichero, el de cada frame en linea o ancestro
     que nombra lo que dijo (IGNORED=, NOTLOADED=, BOX=). EL sitio donde se busca lo
@@ -566,6 +576,14 @@ function ComoLoEscribeElIde(const APath, ATexto, AEnc: string; out AEscrito: str
   out ASustituidas, AAvisos, ASinLeer: TArray<string>; out ALeidos: TArray<TLeidoPorElJuez>;
   out AError: string; out AParada: TIgnorada; const ASoltado: string = '';
   const AUnidad: string = ''; ADesde: UInt64 = 0; const AQuitado: string = ''): string;
+{ ...y EL juicio que da, con la respuesta entera: Error sin el de un plazo vencido y
+  Parada con un ciclo de frames, como ComoLoEscribeElIde, que es lo que saca de aqui.
+  Para quien necesita mas: lo que no aplico (NoAplicadoPor), el CON de
+  LoQueHizoEnOtros (K13 de la 1.32.0) }
+function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: string = '';
+  const AUnidad: string = ''; ADesde: UInt64 = 0; const AQuitado: string = ''): TRespuestaRender;
+{ Lo que el juez de ARespuesta no aplico (UNAPPLIED=, IGNORED=) }
+function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez;
 
 { EL JUEZ de las propiedades de UN componente (1.22.1): ATexto, un form
   PROPUESTO para APath, cargado y escrito como lo guarda el IDE (el de
@@ -663,6 +681,8 @@ uses
   System.Diagnostics,
   System.Generics.Collections,
   System.Generics.Defaults,
+  System.JSON,      // la peticion al juez vivo: un array JSON de argumentos
+  System.SyncObjs,  // el vigia de los jueces vivos ociosos
   Winapi.Windows,
   MCPServer.Logger,
   System.RegularExpressions,
@@ -799,28 +819,51 @@ begin
   Result := (APeticion.Cajas and (APeticion.Salida = '')) or TFile.Exists(APeticion.Salida);
 end;
 
-function ComponeOrdenDeRender(const AExe: string; const APeticion: TPeticionRender;
-  out AOrden: string): string;
+type
+  { Un argumento de una peticion al ayudante: un interruptor o un numero (va tal
+    cual) o un VALOR (en la linea de ordenes, entre comillas) }
+  TArgDeRender = record
+    Texto: string;
+    EsValor: Boolean;
+  end;
+
+{ LOS argumentos de una peticion al ayudante, en orden, compuestos UNA vez: viajan
+  como linea de ordenes (ComponeOrdenDeRender) o, al juez vivo, como array JSON
+  (P3 de la 1.32.0). '' o por que no se pueden mandar. }
+function ArgumentosDeRender(const APeticion: TPeticionRender; out AArgs: TArray<TArgDeRender>): string;
 var
   NoLlega: string;
+  Lista: TArray<TArgDeRender>;
+
+  procedure Pon(const ATexto: string; AEsValor: Boolean = False);
+  var
+    A: TArgDeRender;
+  begin
+    A.Texto := ATexto;
+    A.EsValor := AEsValor;
+    Lista := Lista + [A];
+  end;
 
   // LA puerta de todo valor que viaja: el que no llega (ValorDeLaCasaLlega) deja la
   // orden sin componer. La lista de abajo se olvido de --dropped en la 1.27 (A4) y de
   // --classgroup en la 1.32.0 (revisor): un valor nuevo pasa por aqui sin acordarse
-  function Arg(const AInterruptor, AValor: string): string;
+  procedure Arg(const AInterruptor, AValor: string);
   begin
     if (NoLlega = '') and not ValorDeLaCasaLlega(AValor) then
       NoLlega := AValor;
-    Result := ' ' + AInterruptor + ' ' + ComillasSinEscape(AValor);
+    Pon(AInterruptor);
+    Pon(AValor, True);
   end;
 
 begin
   Result := '';
-  AOrden := '';
+  AArgs := nil;
+  Lista := nil;
   NoLlega := '';
   if APeticion.ClasesSinLeer then
   begin
-    AOrden := ComillasSinEscape(AExe) + ' ' + FR_ARG_UNREADABLE_CLASSES;
+    Pon(FR_ARG_UNREADABLE_CLASSES);
+    AArgs := Lista;
     Exit;
   end;
   // un valor vacio no se pasa nunca: el lector de Delphi se salta un "" y
@@ -831,72 +874,110 @@ begin
     APeticion.FicheroPaquetes, APeticion.Soltado, APeticion.Nuevo) + APeticion.Estados + APeticion.Puestas do
     if not ValorDeLaCasaLlega(V) then
       Exit(MsgFmt(SR_DESIGNER_VALOR_CON_COMILLAS_FMT, [V, CaracterQueNoLlega(V)])); // y CUAL, como TEST-037 (B7)
-  AOrden := ComillasSinEscape(AExe) + Arg(FR_ARG_PATH, APeticion.Path);
+  Arg(FR_ARG_PATH, APeticion.Path);
   // el conversor (V71) ni carga ni pinta: los bytes de --path, en --out
   if APeticion.Convierte <> '' then
-    AOrden := AOrden + ' ' + FR_ARG_CONVERT + ' ' +
-      (if APeticion.Convierte = FR_CONVIERTE_TEXTO then FR_CONVIERTE_TEXTO else FR_CONVIERTE_BINARIO) +
-      Arg(FR_ARG_OUT, APeticion.Salida)
+  begin
+    Pon(FR_ARG_CONVERT);
+    Pon((if APeticion.Convierte = FR_CONVIERTE_TEXTO then FR_CONVIERTE_TEXTO else FR_CONVIERTE_BINARIO));
+    Arg(FR_ARG_OUT, APeticion.Salida);
+  end
   // el juez no pinta: sin --out (3.11)
   else if APeticion.Escribe then
-    AOrden := AOrden + ' ' + FR_ARG_WRITEBACK + ' ' + FR_ARG_SI
+  begin
+    Pon(FR_ARG_WRITEBACK);
+    Pon(FR_ARG_SI);
+  end
   else if APeticion.Cajas and (APeticion.Salida = '') then
-    AOrden := AOrden + ' ' + FR_ARG_BOXES + ' ' + FR_ARG_NONVISUAL + ' ' + FR_ARG_NO
+  begin
+    Pon(FR_ARG_BOXES);
+    Pon(FR_ARG_NONVISUAL);
+    Pon(FR_ARG_NO);
+  end
   else
+  begin
     // ...y con una salida, las cajas del MISMO render si se piden (preview component=,
     // D7 de la 1.29.3: el ayudante desde el protocolo 16)
-    AOrden := AOrden + (if APeticion.Cajas then ' ' + FR_ARG_BOXES else '') + Arg(FR_ARG_OUT, APeticion.Salida) +
-      ' ' + FR_ARG_NONVISUAL + ' ' + (if APeticion.NoVisuales then FR_ARG_SI else FR_ARG_NO);
+    if APeticion.Cajas then
+      Pon(FR_ARG_BOXES);
+    Arg(FR_ARG_OUT, APeticion.Salida);
+    Pon(FR_ARG_NONVISUAL);
+    Pon((if APeticion.NoVisuales then FR_ARG_SI else FR_ARG_NO));
+  end;
   // el vigia y la fase de los paquetes, del plazo de ESTA peticion
   var Vigia := VigiaDelAyudante(PlazoDeRender(APeticion));
-  AOrden := AOrden + ' ' + FR_ARG_TIMEOUT + ' ' + IntToStr(Vigia);
+  Pon(FR_ARG_TIMEOUT);
+  Pon(IntToStr(Vigia));
   if APeticion.Convierte = '' then
-    AOrden := AOrden + ' ' + FR_ARG_PACKAGES_TIMEOUT + ' ' + IntToStr(Min(ESPERA_DEL_CLIENTE_MS, Vigia));
+  begin
+    Pon(FR_ARG_PACKAGES_TIMEOUT);
+    Pon(IntToStr(Min(ESPERA_DEL_CLIENTE_MS, Vigia)));
+  end;
   if APeticion.Bds <> '' then
-    AOrden := AOrden + Arg(FR_ARG_BDS, APeticion.Bds);
+    Arg(FR_ARG_BDS, APeticion.Bds);
   if APeticion.RaizBds <> '' then
-    AOrden := AOrden + Arg(FR_ARG_BDSROOT, APeticion.RaizBds);
+    Arg(FR_ARG_BDSROOT, APeticion.RaizBds);
   if APeticion.SufijoBpl <> '' then
-    AOrden := AOrden + Arg(FR_ARG_BPLSUFFIX, APeticion.SufijoBpl);
+    Arg(FR_ARG_BPLSUFFIX, APeticion.SufijoBpl);
   if APeticion.FicheroPaquetes <> '' then
-    AOrden := AOrden + Arg(FR_ARG_KNOWNFILE, APeticion.FicheroPaquetes);
+    Arg(FR_ARG_KNOWNFILE, APeticion.FicheroPaquetes);
   for var E in APeticion.Estados do
     if E <> '' then
-      AOrden := AOrden + Arg(FR_ARG_STATE, E);
+      Arg(FR_ARG_STATE, E);
   if APeticion.Componente <> '' then
-    AOrden := AOrden + Arg(FR_ARG_COMPONENT, APeticion.Componente);
+    Arg(FR_ARG_COMPONENT, APeticion.Componente);
   if APeticion.Escribe and (APeticion.Soltado <> '') then
   begin
-    AOrden := AOrden + Arg(FR_ARG_DROPPED, APeticion.Soltado);
+    Arg(FR_ARG_DROPPED, APeticion.Soltado);
     if Length(APeticion.PropsDelTexto) > 0 then
-      AOrden := AOrden + Arg(FR_ARG_TEXT_PROPS, string.Join(FR_LISTA_SEP, APeticion.PropsDelTexto));
+      Arg(FR_ARG_TEXT_PROPS, string.Join(FR_LISTA_SEP, APeticion.PropsDelTexto));
   end;
   if APeticion.Escribe and (APeticion.Nuevo <> '') then
-    AOrden := AOrden + Arg(FR_ARG_NEW, APeticion.Nuevo);
+    Arg(FR_ARG_NEW, APeticion.Nuevo);
   if APeticion.Escribe and (APeticion.Quitado <> '') then
-    AOrden := AOrden + Arg(FR_ARG_REMOVED, APeticion.Quitado);
+    Arg(FR_ARG_REMOVED, APeticion.Quitado);
   if APeticion.Escribe and APeticion.PreguntaEditores and (APeticion.Componente <> '') then
   begin
-    AOrden := AOrden + ' ' + FR_ARG_ASK_EDITORS + ' ' + FR_ARG_SI;
+    Pon(FR_ARG_ASK_EDITORS);
+    Pon(FR_ARG_SI);
     if APeticion.GrupoDeClases <> '' then
-      AOrden := AOrden + Arg(FR_ARG_CLASS_GROUP, APeticion.GrupoDeClases);
+      Arg(FR_ARG_CLASS_GROUP, APeticion.GrupoDeClases);
   end;
   if APeticion.Escribe then
     for var P in APeticion.Puestas do
       if P <> '' then
-        AOrden := AOrden + Arg(FR_ARG_SET, P);
+        Arg(FR_ARG_SET, P);
   if (APeticion.Raiz = FR_RAIZ_FORM) or (APeticion.Raiz = FR_RAIZ_FRAME) then
-    AOrden := AOrden + ' ' + FR_ARG_ROOT + ' ' + APeticion.Raiz;
+  begin
+    Pon(FR_ARG_ROOT);
+    Pon(APeticion.Raiz);
+  end;
   if APeticion.Escala > 0 then
-    AOrden := AOrden + ' ' + FR_ARG_SCALE + ' ' + IntToStr(APeticion.Escala);
+  begin
+    Pon(FR_ARG_SCALE);
+    Pon(IntToStr(APeticion.Escala));
+  end;
   if APeticion.Estilo <> '' then
-    AOrden := AOrden + Arg(FR_ARG_STYLE, APeticion.Estilo);
+    Arg(FR_ARG_STYLE, APeticion.Estilo);
   // (la puerta de Arg, con la orden ya entera: lo que no llega no se manda)
   if NoLlega <> '' then
-  begin
-    AOrden := '';
     Exit(MsgFmt(SR_DESIGNER_VALOR_CON_COMILLAS_FMT, [NoLlega, CaracterQueNoLlega(NoLlega)]));
-  end;
+  AArgs := Lista;
+end;
+
+function ComponeOrdenDeRender(const AExe: string; const APeticion: TPeticionRender;
+  out AOrden: string): string;
+var
+  Args: TArray<TArgDeRender>;
+begin
+  AOrden := '';
+  Result := ArgumentosDeRender(APeticion, Args);
+  if Result <> '' then
+    Exit;
+  // los interruptores tal cual, los valores entre comillas: la linea de siempre
+  AOrden := ComillasSinEscape(AExe);
+  for var A in Args do
+    AOrden := AOrden + ' ' + (if A.EsValor then ComillasSinEscape(A.Texto) else A.Texto);
 end;
 
 function PartesDeLectura(const AValor: string): TIgnorada;
@@ -2080,10 +2161,31 @@ end;
 
 const
   PREFIJO_CAJA_DE_PAQUETES = 'render-paquetes-';
+  // la carpeta de la casa de cada juez vivo (su contenedor y su directorio de
+  // trabajo): APARTE de la de las etapas de cada llamada (CAPTURE_SUB_DESIGNER),
+  // que es lo que se borra al acabar una; la de un juez vive lo que vive el. La
+  // diferencia, en la carpeta y no en el nombre (un solo nombrador: NuevaCarpetaDescarga)
+  CASAS_DE_JUECES_SUB = 'designer-vivos';
 
 var
   GCajaDePaquetes: TObject;
   GUsosDeCaja: TDictionary<string, Integer>; // los ayudantes que usan cada generacion, bajo ese cerrojo
+
+{ Un uso MAS de ACaja, la que ya dio CajaDePaquetes: el de un juez vivo, que la lee
+  mientras vive (P3 de la 1.32.0); lo devuelve SueltaCaja. Una generacion en uso no
+  se borra. }
+procedure UsaCaja(const ACaja: string);
+begin
+  System.TMonitor.Enter(GCajaDePaquetes);
+  try
+    var Usos: Integer;
+    if not GUsosDeCaja.TryGetValue(ClaveDeRuta(ACaja), Usos) then
+      Usos := 0;
+    GUsosDeCaja.AddOrSetValue(ClaveDeRuta(ACaja), Usos + 1);
+  finally
+    System.TMonitor.Exit(GCajaDePaquetes);
+  end;
+end;
 
 { El ayudante que usaba ACaja ya acabo. }
 procedure SueltaCaja(const ACaja: string);
@@ -2269,10 +2371,8 @@ begin
         else
           // lo que no se pudo copiar otra vez, o lo que se llevo una purga a medias
           CopiaLoQueFalta(ACaja);
-        var Usos: Integer;
-        if not GUsosDeCaja.TryGetValue(ClaveDeRuta(ACaja), Usos) then
-          Usos := 0;
-        GUsosDeCaja.AddOrSetValue(ClaveDeRuta(ACaja), Usos + 1);
+        // (el cerrojo es el mismo y TMonitor entra otra vez: un uso, por UsaCaja)
+        UsaCaja(ACaja);
       finally
         System.TMonitor.Exit(GCajaDePaquetes);
       end;
@@ -2376,19 +2476,282 @@ end;
   APeticion.Salida. Lo que dice sale ya con las rutas de verdad: ni un agente ve
   nuestra casa ni CambioEnLoLeido relee una copia. '' o el fallo; lo demas lo
   juzga quien llama. }
+{ ---- EL JUEZ VIVO (P3 de la 1.32.0) ----
+
+  Un ayudante que sigue vivo entre llamadas (--serve): su arranque y sus paquetes
+  se pagan una vez. Medido en un form FMX de 180 KB: de cada juicio, el ayudante
+  entero eran 1,0-2,4 s y el form 0,6, y un set lanza unos 5 juicios y un insert
+  unos 8. Solo los juicios de una edicion (ParaElJuezVivo): no pintan ni ponen un
+  estilo global, que se quedaria para el siguiente. Cada juez vive en su contenedor
+  (AbreEtapa: esa carpeta es su directorio de trabajo) y cada peticion en una etapa
+  suya (AbreEtapaEn), que se borra al acabar.
+
+  Cargar los paquetes del IDE solo cuando el form los pide es lo que hace el de una
+  vez (--packages auto: sin ellos, y con ellos si faltan clases); uno vivo que ya
+  los cargo daria a un form sin ellos otro estado. Por eso hay dos clases de juez:
+  el VIRGEN y el CON PAQUETES. Un form va a un virgen hasta que su respuesta dice que
+  los cargo (PACKAGES=<n>/..., n > 0): ese juez pasa a con paquetes, el form se
+  apunta (GFormsConPaquetes) y sus juicios siguientes van a uno con paquetes. El que
+  pregunta a los editores (los carga todos), siempre a uno con paquetes.
+
+  Un juez se apaga si contesta con un fallo o sin contestar (murio, su vigia, el
+  plazo), tras PETICIONES_POR_JUEZ, ocioso JUEZ_OCIOSO_MS o al cerrar el servidor.
+  Como mucho MAX_JUECES_VIVOS: sin sitio, el de una vez, como siempre. }
+
+type
+  TJuezVivo = class
+    Proceso: TProcesoVivo;
+    AC: TContenedor;
+    Casa, Caja, Exe: string;  // su carpeta, la caja que lee y el ayudante en ella
+    CajaUsada: Boolean;       // tiene su uso de la caja (UsaCaja)
+    ConPaquetes, Ocupado: Boolean;
+    UltimoUso: UInt64;
+  end;
+
+const
+  MAX_JUECES_VIVOS = 4;
+  PETICIONES_POR_JUEZ = 50;
+  JUEZ_OCIOSO_MS = 5 * 60 * 1000;
+
+var
+  GJuecesLock: TObject;
+  GJueces: TList<TJuezVivo>;
+  GFormsConPaquetes: TDictionary<string, Boolean>; // por ClaveDeRuta del form de verdad
+  GVigiaDeJueces: TThread = nil;
+  GParaVigiaDeJueces: TEvent = nil;
+
+{ Los juicios que van al juez vivo: los de una edicion, sin pintar ni estilo, escala,
+  cajas o estados de vista }
+function ParaElJuezVivo(const APeticion: TPeticionRender): Boolean;
+begin
+  Result := APeticion.Escribe and (APeticion.Convierte = '') and not APeticion.ClasesSinLeer and
+    (APeticion.Salida = '') and (APeticion.Estilo = '') and (APeticion.Escala = 0) and not APeticion.Cajas and
+    (Length(APeticion.Estados) = 0);
+end;
+
+{ Apaga AJuez fuera del cerrojo: su proceso primero (sale solo al cerrarle la
+  entrada), luego su contenedor con su carpeta y su uso de la caja. Nunca lanza. }
+procedure ApagaJuez(AJuez: TJuezVivo);
+begin
+  try
+    try
+      FreeAndNil(AJuez.Proceso);
+    finally
+      if AJuez.AC.Nombre <> '' then
+        CierraEtapa(AJuez.AC, AJuez.Casa)
+      else
+        CierraEtapaEn(AJuez.Casa);
+      if AJuez.CajaUsada then
+        SueltaCaja(AJuez.Caja);
+    end;
+  except
+    // apagar no tumba a nadie: la purga del arranque se lleva lo que quede
+  end;
+  AJuez.Free;
+end;
+
+{ Los libres que llevan ociosos JUEZ_OCIOSO_MS (o todos, ATodos), fuera de la lista:
+  se apagan fuera del cerrojo }
+function SacaOciosos(ATodos: Boolean): TArray<TJuezVivo>;
+begin
+  Result := [];
+  System.TMonitor.Enter(GJuecesLock);
+  try
+    for var I := GJueces.Count - 1 downto 0 do
+      if not GJueces[I].Ocupado and (ATodos or (GetTickCount64 - GJueces[I].UltimoUso >= JUEZ_OCIOSO_MS)) then
+      begin
+        Result := Result + [GJueces[I]];
+        GJueces.Delete(I);
+      end;
+  finally
+    System.TMonitor.Exit(GJuecesLock);
+  end;
+end;
+
+{ El vigia de los ociosos, uno, desde el primer juez (con el cerrojo tomado) }
+procedure ArrancaVigiaDeJueces;
+begin
+  if GVigiaDeJueces <> nil then
+    Exit;
+  GParaVigiaDeJueces := TEvent.Create(nil, True, False, '');
+  GVigiaDeJueces := TThread.CreateAnonymousThread(
+    procedure
+    begin
+      while GParaVigiaDeJueces.WaitFor(60000) = wrTimeout do
+        for var J in SacaOciosos(False) do
+          ApagaJuez(J);
+    end);
+  GVigiaDeJueces.FreeOnTerminate := False;
+  GVigiaDeJueces.Start;
+end;
+
+{ El juez de APeticion: de los que su form pide los paquetes (o pregunta a los
+  editores), uno con paquetes; si no, uno virgen }
+function PideLosPaquetes(const APeticion: TPeticionRender): Boolean;
+begin
+  Result := APeticion.PreguntaEditores;
+  if Result then
+    Exit;
+  System.TMonitor.Enter(GJuecesLock);
+  try
+    Result := GFormsConPaquetes.ContainsKey(ClaveDeRuta(FormDeVerdad(APeticion)));
+  finally
+    System.TMonitor.Exit(GJuecesLock);
+  end;
+end;
+
+{ Un juez libre de AExe en ACaja de su clase, o uno nuevo; nil si no hay sitio (todos
+  ocupados) o no arranca: entonces el de una vez. El nuevo nace ya ocupado. }
+function TomaJuezVivo(const AExe, ACaja, APathHijo: string; AConPaquetes: Boolean): TJuezVivo;
+var
+  Apagar: TArray<TJuezVivo>;
+begin
+  Result := nil;
+  Apagar := [];
+  var Nuevo := False;
+  System.TMonitor.Enter(GJuecesLock);
+  try
+    // uno libre que murio (lo mataron, se cayo estando libre) no ocupa sitio hasta
+    // el vigia: se apaga ya (uno ocupado aun puede no tener proceso: nace ocupado)
+    for var I := GJueces.Count - 1 downto 0 do
+      if not GJueces[I].Ocupado and not GJueces[I].Proceso.Vivo then
+      begin
+        Apagar := Apagar + [GJueces[I]];
+        GJueces.Delete(I);
+      end;
+    for var J in GJueces do
+      if not J.Ocupado and SameFileName(J.Exe, AExe) and SameFileName(J.Caja, ACaja) and
+         (J.ConPaquetes = AConPaquetes) then
+      begin
+        J.Ocupado := True;
+        Result := J;
+        Break;
+      end;
+    if Result = nil then
+    begin
+      // sin sitio: fuera el libre que lleva mas sin usarse (de otra caja o clase); todos
+      // ocupados, el de una vez (nil)
+      var Viejo := -1;
+      if GJueces.Count >= MAX_JUECES_VIVOS then
+        for var I := 0 to GJueces.Count - 1 do
+          if not GJueces[I].Ocupado and ((Viejo < 0) or (GJueces[I].UltimoUso < GJueces[Viejo].UltimoUso)) then
+            Viejo := I;
+      if Viejo >= 0 then
+      begin
+        Apagar := Apagar + [GJueces[Viejo]];
+        GJueces.Delete(Viejo);
+      end;
+      if GJueces.Count < MAX_JUECES_VIVOS then
+      begin
+        Result := TJuezVivo.Create;
+        Result.Exe := AExe;
+        Result.Caja := ACaja;
+        Result.ConPaquetes := AConPaquetes;
+        Result.Ocupado := True;
+        GJueces.Add(Result);
+        ArrancaVigiaDeJueces;
+        Nuevo := True;
+      end;
+    end;
+  finally
+    System.TMonitor.Exit(GJuecesLock);
+  end;
+  // lo que sale, fuera del cerrojo (apagar espera a su proceso), salga por donde salga
+  for var J in Apagar do
+    ApagaJuez(J);
+  // uno libre, o ninguno (todos ocupados): nada que arrancar
+  if not Nuevo then
+    Exit;
+  // su proceso, fuera del cerrojo (arrancar cuesta)
+  try
+    Result.Casa := NuevaCarpetaDescarga(ServerTempDir(CASAS_DE_JUECES_SUB));
+    var Err := AbreEtapa(Result.Casa, True, Result.AC);
+    if Err <> 0 then
+      raise Exception.Create(IntToHex(Err, 8) + ' ' + SysErrorMessage(Err));
+    UsaCaja(ACaja);
+    Result.CajaUsada := True;
+    Result.Proceso := TProcesoVivo.Create(ComillasSinEscape(AExe) + ' ' + FR_ARG_SERVE, Result.Casa, Result.AC,
+      EntornoSinConfiguracion(['PATH=' + APathHijo]));
+  except
+    on E: Exception do
+    begin
+      try
+        TLogger.Warning(MsgFmt(SL_JUEZ_VIVO_NO_ARRANCA_FMT, [TPath.GetFileName(AExe), SinNuestraCasa(E.Message)]));
+      except
+      end;
+      System.TMonitor.Enter(GJuecesLock);
+      try
+        GJueces.Remove(Result);
+      finally
+        System.TMonitor.Exit(GJuecesLock);
+      end;
+      ApagaJuez(Result);
+      Result := nil;
+    end;
+  end;
+end;
+
+{ AJuez vuelve libre, o se apaga si ya no sirve (contesto con un fallo o no
+  contesto, murio, o lleva PETICIONES_POR_JUEZ) }
+procedure SueltaJuezVivo(AJuez: TJuezVivo; ASirve: Boolean);
+begin
+  System.TMonitor.Enter(GJuecesLock);
+  try
+    if ASirve and AJuez.Proceso.Vivo and (AJuez.Proceso.Peticiones < PETICIONES_POR_JUEZ) then
+    begin
+      AJuez.Ocupado := False;
+      AJuez.UltimoUso := GetTickCount64;
+      Exit;
+    end;
+    GJueces.Remove(AJuez);
+  finally
+    System.TMonitor.Exit(GJuecesLock);
+  end;
+  ApagaJuez(AJuez);
+end;
+
+{ Lo que dice ASalida de los paquetes que cargo (PACKAGES=<n>/...): si los cargo, el
+  juez ya es con paquetes y el form de APeticion los pide }
+procedure ApuntaLosPaquetes(AJuez: TJuezVivo; const APeticion: TPeticionRender; const ASalida: string);
+begin
+  for var L in LineasDelTexto(ASalida) do
+  begin
+    var T := L.Trim;
+    if T.StartsWith(FR_PACKAGES) and
+       (StrToIntDef(Copy(T, Length(FR_PACKAGES) + 1, Pos(FR_RAZON_SEP, T) - Length(FR_PACKAGES) - 1), 0) > 0) then
+    begin
+      System.TMonitor.Enter(GJuecesLock);
+      try
+        AJuez.ConPaquetes := True;
+        GFormsConPaquetes.AddOrSetValue(ClaveDeRuta(FormDeVerdad(APeticion)), True);
+      finally
+        System.TMonitor.Exit(GJuecesLock);
+      end;
+      Exit;
+    end;
+  end;
+end;
+
 function CorreEnSuContenedor(const APeticion: TPeticionRender; const AExe: string;
-  out ASalida: string; out ACodigo: Cardinal; out AVencido: Boolean): string;
+  out ASalida: string; out ACodigo: Cardinal; out AVencido: Boolean;
+  ASinJuezVivo: Boolean = False): string;
 var
   AC: TContenedor;
   Etapa, Caja, PathHijo, Orden, Origen: string;
   Paquetes, Junto: TArray<string>;
   Err: DWORD;
+  Juez: TJuezVivo;
+  Reintenta, Pedido, SirveElJuez: Boolean;
 begin
   Result := '';
   ASalida := '';
   ACodigo := 0;
   AVencido := False;
   Caja := '';
+  Juez := nil;
+  Reintenta := False;
+  Pedido := False;
+  SirveElJuez := False;
   // lo que cuesta cada paso, al registro (P3 de la 1.32.0: un juicio de un form FMX
   // de 180 KB tardaba 2,9 s y el form, 0,7)
   var Reloj := TStopwatch.StartNew;
@@ -2399,8 +2762,21 @@ begin
   Etapa := NuevaCarpetaDescarga(ServerTempDir(CAPTURE_SUB_DESIGNER));
   try
     try
-      // con ventanas: el ayudante las crea aunque no se vean
-      Err := AbreEtapa(Etapa, True, AC);
+      // la caja primero: de ella sale el juez vivo que la lee (y el contenedor de su
+      // etapa); iba tras la etapa, y nada de lo que se juzga depende del orden
+      Result := CajaDePaquetes(DiscoverRadStudio, Caja, PathHijo, Paquetes);
+      if Result <> '' then
+        Exit(MsgFmt(SR_DESIGNER_SIN_CONTENEDOR_FMT, [Result]));
+      MsCaja := Reloj.ElapsedMilliseconds;
+      var ExeEnCaja := TPath.Combine(Caja, TPath.GetFileName(AExe));
+      if not ASinJuezVivo and ParaElJuezVivo(APeticion) then
+        Juez := TomaJuezVivo(ExeEnCaja, Caja, PathHijo, PideLosPaquetes(APeticion));
+      // la etapa: con un juez vivo, una mas en SU contenedor; si no, con el suyo
+      // nuevo, con ventanas (el ayudante las crea aunque no se vean)
+      if Juez <> nil then
+        Err := AbreEtapaEn(Juez.AC, Etapa)
+      else
+        Err := AbreEtapa(Etapa, True, AC);
       if Err <> 0 then
         Exit(MsgFmt(SR_DESIGNER_SIN_CONTENEDOR_FMT, [IntToHex(Err, 8) + ' ' + SysErrorMessage(Err)]));
       // el conversor (V71) no carga el form: ningun literal suyo se resuelve, y
@@ -2412,10 +2788,6 @@ begin
       if Result <> '' then
         Exit;
       MsEtapa := Reloj.ElapsedMilliseconds;
-      Result := CajaDePaquetes(DiscoverRadStudio, Caja, PathHijo, Paquetes);
-      if Result <> '' then
-        Exit(MsgFmt(SR_DESIGNER_SIN_CONTENEDOR_FMT, [Result]));
-      MsCaja := Reloj.ElapsedMilliseconds;
       var Pet := APeticion;
       Pet.Path := CopiaLoQueLee(APeticion, Etapa, Junto);
       MsCopia := Reloj.ElapsedMilliseconds;
@@ -2434,12 +2806,49 @@ begin
         Pet.Estilo := TPath.Combine(Etapa, TPath.GetFileName(APeticion.Estilo));
         EscribeBytes(Pet.Estilo, LeeBytes(APeticion.Estilo, LUGARES_DEL_MOTOR), ltTemporal);
       end;
-      Result := ComponeOrdenDeRender(TPath.Combine(Caja, TPath.GetFileName(AExe)), Pet, Orden);
-      if Result <> '' then
-        Exit;
-      ASalida := CorreAyudante(Orden, Etapa, AC, PathHijo, PlazoDeRender(APeticion), ACodigo, AVencido);
-      TLogger.Info(MsgFmt(SL_RENDER_TIEMPOS_FMT, [TPath.GetFileName(AExe), TPath.GetFileName(APeticion.Path),
-        MsEtapa, MsCaja - MsEtapa, MsCopia - MsCaja, Reloj.ElapsedMilliseconds - MsCopia]));
+      if Juez <> nil then
+      begin
+        // los MISMOS argumentos (ArgumentosDeRender), en una linea: un array JSON
+        var Args: TArray<TArgDeRender>;
+        Result := ArgumentosDeRender(Pet, Args);
+        if Result <> '' then
+          Exit;
+        var Lista := TJSONArray.Create;
+        var Linea: string;
+        try
+          for var A in Args do
+            Lista.Add(A.Texto);
+          Linea := Lista.ToJSON;
+        finally
+          Lista.Free;
+        end;
+        Pedido := True;
+        var Contesto := Juez.Proceso.Pide(Linea, FR_END, PlazoDeRender(APeticion), ASalida, ACodigo, AVencido);
+        // muerto sin decir nada de ESTA peticion (se fue estando libre, o al leerla):
+        // no es su respuesta; otra vez, con el de una vez
+        if not Contesto and (ASalida.Trim = '') and not AVencido then
+        begin
+          Reintenta := True;
+          Exit;
+        end;
+        ApuntaLosPaquetes(Juez, APeticion, ASalida);
+        // sirve si contesto entero y no dijo que quedo tocado (RECYCLE=, una excepcion
+        // del procesador): un codigo 1 es una respuesta normal (el lector no cargo
+        // todo), y por ese criterio un form que lo da siempre arrancaba un juez nuevo
+        // en cada juicio, mas lento que el de una vez (medido en un frame de 70 KB)
+        SirveElJuez := Contesto and (Pos(#10 + FR_RECYCLE, #10 + ASalida) = 0);
+      end
+      else
+      begin
+        Result := ComponeOrdenDeRender(ExeEnCaja, Pet, Orden);
+        if Result <> '' then
+          Exit;
+        ASalida := CorreAyudante(Orden, Etapa, AC, PathHijo, PlazoDeRender(APeticion), ACodigo, AVencido);
+      end;
+      TLogger.Info(MsgFmt(SL_RENDER_TIEMPOS_FMT, [TPath.GetFileName(AExe) + (if Juez <> nil then ' (live)' else ''),
+        TPath.GetFileName(APeticion.Path), MsEtapa - MsCaja, MsCaja, MsCopia - MsEtapa,
+        Reloj.ElapsedMilliseconds - MsCopia, Integer(ACodigo),
+        (if Juez <> nil then Juez.Proceso.Peticiones else 1)]));
       Origen := CarpetaDelFormDeVerdad(APeticion);
       // un lejano vuelve a su carpeta, no a la del form: CambioEnLoLeido lo relee
       for var L in APeticion.Lejanos do
@@ -2468,10 +2877,19 @@ begin
     finally
       // la etapa, recuperada (una carpeta que dejo cerrada el codigo de un paquete) y
       // borrada, aunque soltar la caja lance: con ella va el puesto del contenedor;
-      // limpiar no tumba la respuesta: la purga del arranque se la lleva
-      CierraEtapa(AC, Etapa);
+      // limpiar no tumba la respuesta: la purga del arranque se la lleva. La de un
+      // juez vivo, sola: su contenedor sigue, y el juez vuelve libre o se apaga
+      if Juez <> nil then
+      begin
+        CierraEtapaEn(Etapa);
+        SueltaJuezVivo(Juez, (not Pedido) or SirveElJuez);
+      end
+      else
+        CierraEtapa(AC, Etapa);
     end;
   end;
+  if Reintenta then
+    Result := CorreEnSuContenedor(APeticion, AExe, ASalida, ACodigo, AVencido, True);
 end;
 
 { El ancestro de la clase raiz de AForm como lo escribe su unidad (el nombre
@@ -2898,18 +3316,9 @@ begin
   AAvisos := [];
   ASinLeer := [];
   ALeidos := [];
-  var R := JuezDelIde(APath, ATexto, AEnc, '', ASoltado, AUnidad, ADesde, False, nil, '', False, nil, AQuitado);
-  // el que se paro por tiempo (su vigia: RENDER-027, RENDER-007) no juzgo nada.
-  // CargaLoPuesto lo tomaba por un juicio, juzgaba el form de antes y, si ese
-  // cargaba ya con los paquetes revisados, negaba DSGN-158 un valor sano
-  // (revisor del paisaje de la 1.26)
-  AError := (if R.Codigo = FR_RC_TIMEOUT then '' else R.Error);
+  var R := JuicioDeLaCarga(APath, ATexto, AEnc, ASoltado, AUnidad, ADesde, AQuitado);
+  AError := R.Error;
   AParada := R.Parada;
-  // un ciclo de frames no para al lector, que lo salta, y el form propuesto no se
-  // cargaria nunca en el IDE: quien juzga una edicion lo tiene que ver
-  for var I in R.Ignoradas do
-    if EsFrameCiclico(I) then
-      AParada := I;
   Result := R.Fallo;
   if Result <> '' then
     Exit;
@@ -2918,6 +3327,29 @@ begin
   AAvisos := R.Avisos;
   ASinLeer := R.SinLeer;
   ALeidos := R.Leidos;
+end;
+
+function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: string;
+  const AUnidad: string; ADesde: UInt64; const AQuitado: string): TRespuestaRender;
+begin
+  Result := JuezDelIde(APath, ATexto, AEnc, '', ASoltado, AUnidad, ADesde, False, nil, '', False, nil, AQuitado);
+  // el que se paro por tiempo (su vigia: RENDER-027, RENDER-007) no juzgo nada.
+  // CargaLoPuesto lo tomaba por un juicio, juzgaba el form de antes y, si ese
+  // cargaba ya con los paquetes revisados, negaba DSGN-158 un valor sano
+  // (revisor del paisaje de la 1.26)
+  if Result.Codigo = FR_RC_TIMEOUT then
+    Result.Error := '';
+  // un ciclo de frames no para al lector, que lo salta, y el form propuesto no se
+  // cargaria nunca en el IDE: quien juzga una edicion lo tiene que ver
+  for var I in Result.Ignoradas do
+    if EsFrameCiclico(I) then
+      Result.Parada := I;
+end;
+
+function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez;
+begin
+  Result.Valores := ARespuesta.NoAplicados;
+  Result.Ignoradas := ARespuesta.Ignoradas;
 end;
 
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
@@ -3062,8 +3494,26 @@ end;
 initialization
   GCajaDePaquetes := TObject.Create;
   GUsosDeCaja := TDictionary<string, Integer>.Create;
+  GJuecesLock := TObject.Create;
+  GJueces := TList<TJuezVivo>.Create;
+  GFormsConPaquetes := TDictionary<string, Boolean>.Create;
 
 finalization
+  // los jueces vivos, antes que la caja (sueltan su uso de ella): el vigia parado,
+  // y cada uno sale solo al cerrarle la entrada (sus atomos se van con el)
+  if GParaVigiaDeJueces <> nil then
+    GParaVigiaDeJueces.SetEvent;
+  if GVigiaDeJueces <> nil then
+  begin
+    GVigiaDeJueces.WaitFor;
+    GVigiaDeJueces.Free;
+  end;
+  GParaVigiaDeJueces.Free;
+  for var J in SacaOciosos(True) do
+    ApagaJuez(J);
+  GFormsConPaquetes.Free;
+  GJueces.Free;
+  GJuecesLock.Free;
   GUsosDeCaja.Free;
   GCajaDePaquetes.Free;
 

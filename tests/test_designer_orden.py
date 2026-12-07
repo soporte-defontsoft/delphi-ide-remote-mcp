@@ -35,7 +35,8 @@ un TToolBar, en una form heredada con [n]...).
       hermano que ningun paquete carga, el ultimo y DSGN-145; en un fichero
       que ya no estaba en el orden del IDE, detras del que el IDE escribe
       delante (su z-order, revisor del 17f4edd)
-  O15 no queda ninguna carpeta __tmp- (B5)
+  O15 no queda ninguna carpeta __tmp- (B5); O15b cerrado el servidor, tampoco la casa de un juez vivo
+      (P3 de la 1.32.0: las casas viven aparte, en mc.CASAS_DE_JUECES, y las llamadas se ven por su etapa)
 
 Uso:  python tests/test_designer_orden.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -534,6 +535,13 @@ try:
     import time
     tmp = os.path.join(os.path.dirname(EXE), mc.TEMPORALES)
 
+    def etapas():
+        """Las carpetas __tmp- de las llamadas del juez: las de las casas de los jueces vivos no
+        (P3 de la 1.32.0: viven lo que vive su juez, aparte, en mc.CASAS_DE_JUECES; con ellas,
+        'una carpeta del juez' se veia antes de que la llamada leyera el form)."""
+        return [c for c in glob.glob(os.path.join(tmp, '**', mc.DESCARGA_PREFIJO + '*'), recursive=True)
+                if os.path.basename(os.path.dirname(c)).lower() != mc.CASAS_DE_JUECES.lower()]
+
     def mientras_juzga(path, args, accion):
         """set con orden en un hilo; al aparecer la carpeta __tmp- del juez, accion().
         Devuelve (vista, respuesta): sin ver la carpeta, la accion no se hace."""
@@ -543,7 +551,7 @@ try:
         vista = False
         tope = time.time() + 120
         while hilo.is_alive() and time.time() < tope:
-            if glob.glob(os.path.join(tmp, '**', mc.DESCARGA_PREFIJO + '*'), recursive=True):
+            if etapas():
                 vista = True
                 break
             time.sleep(0.005)
@@ -705,9 +713,13 @@ try:
           and _t.index('object EditN') < _t.index('object ButtonX'), (r[:300], _t))
 
     # B5: la carpeta de cada llamada del juez se borra siempre (en el temporal del SERVIDOR)
-    quedan = glob.glob(os.path.join(os.path.dirname(EXE), mc.TEMPORALES, '**', mc.DESCARGA_PREFIJO + '*'), recursive=True)
+    quedan = etapas()
     check('O15 no queda ninguna carpeta __tmp- del juez en el temporal del servidor (B5)', not quedan, quedan)
 finally:
     srv.cierra()
+# O15b: las casas de los jueces vivos se van con el servidor (P3 de la 1.32.0)
+quedan = glob.glob(os.path.join(os.path.dirname(EXE), mc.TEMPORALES, '**', mc.DESCARGA_PREFIJO + '*'), recursive=True)
+check('O15b cerrado el servidor, no queda ninguna carpeta __tmp- en su temporal, tampoco la casa de un juez vivo',
+      not quedan, quedan)
 mc.borra(BASE)
 mc.fin('designer orden')

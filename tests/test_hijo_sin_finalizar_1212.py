@@ -182,9 +182,9 @@ try:
             return 1
         f = PROC(cb)
         while not parar[0]:
-            rp = renderizador_hijo_de(srv.p.pid)
-            if rp:
-                pids.add(rp)
+            # todos los de este servidor: con un juez vivo libre (P3 de la 1.32.0) el primero seria
+            # siempre el, y los de los previews no se mirarian
+            pids.update(mc.renderizadores_hijos_de(srv.p.pid))
             u32.EnumWindows(f, None)
             time.sleep(0.0005)
 

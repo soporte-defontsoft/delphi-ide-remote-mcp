@@ -20,6 +20,13 @@ function CreateProcessConHandles(const ACmdLine: string; AWorkDir: PChar;
   out API: TProcessInformation; ASid: PSID = nil;
   const AExtra: TArray<THandle> = nil): Boolean;
 
+{ NUL como el stderr de un hijo: un handle HEREDABLE en el que lo que escribe no
+  va a ninguna parte; INVALID_HANDLE_VALUE si no se abre. Es del hijo: quien
+  lanza lo cierra en cuanto lo lanzo. No es un fichero, no pasa por la puerta de
+  escribir. Lo abrian a mano el motor (TLspProcessTransport) y el juez vivo del
+  disenador (TProcesoVivo, 1.32.0) }
+function NulParaUnHijo: THandle;
+
 { Trocea una linea de argumentos con las reglas del runtime de C de Windows
   (CommandLineToArgvW), las mismas que aplica git.exe: las comillas dobles
   agrupan y desaparecen ("mis notas.txt" es UNO), "" dentro de comillas es una
@@ -254,6 +261,16 @@ end;
   recompone la linea desde el MISMO argv, asi que nadie lee la cadena de dos
   formas distintas (medido 26-sep-2026: --o"utput"= colaba una opcion prohibida
   ante un troceo que solo miraba espacios). }
+function NulParaUnHijo: THandle;
+var
+  SA: TSecurityAttributes;
+begin
+  FillChar(SA, SizeOf(SA), 0);
+  SA.nLength := SizeOf(SA);
+  SA.bInheritHandle := True;
+  Result := CreateFile('NUL', GENERIC_WRITE, FILE_SHARE_READ or FILE_SHARE_WRITE, @SA, OPEN_EXISTING, 0, 0);
+end;
+
 function TrocearArgs(const AArgs: string): TArray<string>;
 var
   I, N, Barras, K: Integer;

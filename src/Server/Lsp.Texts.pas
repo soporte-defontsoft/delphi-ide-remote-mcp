@@ -7174,7 +7174,11 @@ const
   { Lo que costo cada paso de un juicio del ayudante (CorreEnSuContenedor), para
     saber donde se va el tiempo de una edicion lenta (P3 de la 1.32.0) }
   SL_RENDER_TIEMPOS_FMT =
-    'Renderer %s on %s: stage %d ms, package box %d ms, copies %d ms, helper %d ms.';
+    'Renderer %s on %s: stage %d ms, package box %d ms, copies %d ms, helper %d ms, code %d, request %d.';
+  { el juez vivo (P3 de la 1.32.0) que no arranca: la llamada sigue con el ayudante
+    de una vez, como siempre }
+  SL_JUEZ_VIVO_NO_ARRANCA_FMT =
+    'The live form judge %s could not start (%s): this call uses a one-shot helper.';
 
   SL_RENDER_CLASES_SIN_DAR_FMT =
     'The renderer''s container was left without the COM classes it cannot look up itself, ' +

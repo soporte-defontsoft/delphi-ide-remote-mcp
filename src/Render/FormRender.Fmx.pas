@@ -524,7 +524,33 @@ begin
   TFormCrack(AForm).Realign;
 end;
 
-function Main: Integer;
+var
+  GPreparado: Boolean = False;
+
+{ Lo de ESTE proceso, una vez (SirveOAtiende: con --serve, antes de la primera
+  peticion; sin el, en la unica): ajeno al DPI antes de cualquier ventana, la
+  ventana de aplicacion oculta, la guarda de ventanas, sin dialogos, cualquier
+  plataforma de estilo y las clases estandar. Estaba al principio de Main }
+procedure PreparaProceso;
+begin
+  if GPreparado then
+    Exit;
+  DeclaraAjenoAlDpi;
+  // nada en la barra de tareas: la ventana de aplicacion de FMX es la
+  // nuestra, oculta (VentanaDeAplicacionOculta), antes de cargar paquetes
+  RegisterApplicationHWNDProc(VentanaDeAplicacionOculta); // la copia estatica de FMX; la de los paquetes, Comun
+  ArrancaGuardaDeVentanas; // ningun cuadro, ninguna activacion (Comun)
+  // nada al escritorio: sin servicio de dialogos, TDialogService no tiene a quien llamar
+  TPlatformServices.Current.RemovePlatformService(IFMXDialogService);
+  TPlatformServices.Current.RemovePlatformService(IFMXDialogServiceSync);
+  TStyleStreaming.SetSupportedPlatformHook(AceptaCualquierPlataforma);
+  RegistraEstandar;
+  GPreparado := True;
+end;
+
+{ UNA peticion: la de la linea de ordenes o, con --serve, la de una linea de la
+  entrada. Lo que carga se libera aqui; los paquetes del IDE se quedan }
+function Atiende(const AArgs: TArray<string>): Integer;
 var
   Cargador: TCargador;
   F: TForm;
@@ -540,24 +566,16 @@ var
 begin
   Cargando := False;
   YaLeido := False;
-  if not ArrancaAyudante(Result) then
+  if not ArrancaAyudanteCon(AArgs, Result) then
     Exit;
   Cargador := TCargadorFmx.Create;
   F := nil;
   Bmp := nil;
   try
     try
+      PreparaProceso;
       Responde(FR_DPI, IntToStr(DeclaraAjenoAlDpi));
-      // nada en la barra de tareas: la ventana de aplicacion de FMX es la
-      // nuestra, oculta (VentanaDeAplicacionOculta), antes de cargar paquetes
-      RegisterApplicationHWNDProc(VentanaDeAplicacionOculta); // la copia estatica de FMX; la de los paquetes, Comun
-      ArrancaGuardaDeVentanas; // ningun cuadro, ninguna activacion (Comun)
       Responde(FR_SESSION, IntToStr(SesionActual));
-      // nada al escritorio: sin servicio de dialogos, TDialogService no tiene a quien llamar
-      TPlatformServices.Current.RemovePlatformService(IFMXDialogService);
-      TPlatformServices.Current.RemovePlatformService(IFMXDialogServiceSync);
-      TStyleStreaming.SetSupportedPlatformHook(AceptaCualquierPlataforma);
-      RegistraEstandar;
       Cargados := 0;
       Conocidos := 0;
       if GPeticion.Paquetes = FR_PAQUETES_TODOS then
@@ -647,8 +665,12 @@ begin
     F.Free;
     Cargador.Free;
     ParaVigia;
-    ParaGuardaDeVentanas;
   end;
+end;
+
+function Main: Integer;
+begin
+  Result := SirveOAtiende(PreparaProceso, Atiende);
 end;
 
 end.

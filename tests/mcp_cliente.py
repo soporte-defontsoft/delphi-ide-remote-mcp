@@ -161,7 +161,8 @@ def _papelera():
                                                   'IDE_COPIAS_SUB', 'CAPTURAS_SUB', 'DESCARGA_PREFIJO')),
                                 ('Lsp.Papelera.pas', ('CAJON_BORRADOS', 'CAJON_ANTES_DE_RESTAURAR',
                                                       'CAJON_SUSTITUIDOS', 'CAJON_CORRUPTOS')),
-                                ('Lsp.Puertas.pas', ('TEMPORAL_DE_SUSTITUCION_EXT',))):
+                                ('Lsp.Puertas.pas', ('TEMPORAL_DE_SUSTITUCION_EXT',)),
+                                ('Lsp.FormRender.pas', ('CASAS_DE_JUECES_SUB',))):
             with open(os.path.join(REPO, 'src', 'Server', unidad),
                       encoding='utf-8-sig', errors='replace') as fh:
                 t = fh.read()
@@ -208,6 +209,9 @@ INFORMES = _papelera()['CarpetaDeInformes']
 # ...y el prefijo de la carpeta de cada llamada (NuevaCarpetaDescarga): tres
 # baterias lo escribian a mano en sus comprobaciones de que no queda (V22)
 DESCARGA_PREFIJO = _papelera()['DESCARGA_PREFIJO']
+# ...y la carpeta de las casas de los jueces vivos del disenador (P3 de la 1.32.0): viven lo
+# que vive el juez, aparte de las etapas de cada llamada, que si se borran al acabar
+CASAS_DE_JUECES = _papelera()['CASAS_DE_JUECES_SUB']
 
 
 def marca_dueno(copia):
@@ -651,9 +655,12 @@ def reanuda(pid):
     return rc == 0
 
 
-def renderizador_hijo_de(pid_padre, nombre='delphiformrendervcl.exe'):
-    """El pid del renderizador que lanzo ESE servidor (0 si aun no hay). Sin
-    powershell: un renderizador vive un segundo. Estaba en test_hijo_sin_finalizar_1212."""
+def renderizador_hijo_de(pid_padre, nombre='delphiformrendervcl.exe', excluir=()):
+    """El pid del renderizador que lanzo ESE servidor (0 si aun no hay), salvo los de
+    excluir. Sin powershell: un renderizador vive un segundo. Estaba en
+    test_hijo_sin_finalizar_1212. Desde el juez vivo (P3 de la 1.32.0) un ayudante de una
+    llamada ANTERIOR puede seguir vivo, libre: el que atiende ESTA llamada es uno que no
+    estaba al empezarla - excluir = renderizadores_hijos_de(...) tomados antes."""
     import ctypes
     from ctypes import wintypes as w
 
@@ -673,11 +680,23 @@ def renderizador_hijo_de(pid_padre, nombre='delphiformrendervcl.exe'):
     hallado = 0
     ok = k32.Process32FirstW(snap, ctypes.byref(pe))
     while ok and not hallado:
-        if pe.th32ParentProcessID == pid_padre and pe.szExeFile.lower() == nombre:
+        if (pe.th32ParentProcessID == pid_padre and pe.szExeFile.lower() == nombre
+                and pe.th32ProcessID not in excluir):
             hallado = pe.th32ProcessID
         ok = k32.Process32NextW(snap, ctypes.byref(pe))
     k32.CloseHandle(snap)
     return hallado
+
+
+def renderizadores_hijos_de(pid_padre, nombre='delphiformrendervcl.exe'):
+    """Todos los renderizadores vivos de ESE servidor (sus pids): los que hay ANTES de una
+    llamada, para que renderizador_hijo_de encuentre el que la atiende."""
+    vistos = []
+    while True:
+        p = renderizador_hijo_de(pid_padre, nombre, vistos)
+        if not p:
+            return vistos
+        vistos.append(p)
 
 
 def es_esta_maquina(host):

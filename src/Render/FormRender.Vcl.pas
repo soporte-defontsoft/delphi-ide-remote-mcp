@@ -556,7 +556,31 @@ begin
   end;
 end;
 
-function Main: Integer;
+var
+  GPreparado: Boolean = False;
+  GSinCuadro: TSinCuadro = nil; // el OnException de la aplicacion: vive con el proceso
+
+{ Lo de ESTE proceso, una vez (SirveOAtiende: con --serve, antes de la primera
+  peticion; sin el, en la unica): ajeno al DPI antes de cualquier ventana, la
+  guarda de ventanas, ninguna excepcion en un cuadro, sin pistas y las clases
+  estandar. Estaba al principio de Main }
+procedure PreparaProceso;
+begin
+  if GPreparado then
+    Exit;
+  DeclaraAjenoAlDpi;
+  ArrancaGuardaDeVentanas; // ningun cuadro, ninguna activacion (Comun; FireDAC, 19-oct-2026)
+  if GSinCuadro = nil then
+    GSinCuadro := TSinCuadro.Create;
+  Application.OnException := GSinCuadro.Excepcion;
+  Application.ShowHint := False;
+  RegistraEstandar;
+  GPreparado := True;
+end;
+
+{ UNA peticion: la de la linea de ordenes o, con --serve, la de una linea de la
+  entrada. Lo que carga se libera aqui; los paquetes del IDE se quedan }
+function Atiende(const AArgs: TArray<string>): Integer;
 var
   Captor, Usado: string;
   Cargador: TCargador;
@@ -565,7 +589,6 @@ var
   Bmp: TBitmap;
   Reloj: TStopwatch;
   MsCarga, MsPintado, Cargados, Conocidos, N: Integer;
-  SinCuadro: TSinCuadro;
   R: TRect;
   Designing: Boolean;
   // mientras lee el form (lo que falle ahi y sea del lector es el fichero:
@@ -574,20 +597,16 @@ var
 begin
   Cargando := False;
   YaLeido := False;
-  if not ArrancaAyudante(Result) then
+  if not ArrancaAyudanteCon(AArgs, Result) then
     Exit;
-  SinCuadro := TSinCuadro.Create;
   Cargador := TCargadorVcl.Create;
   F := nil;
   Bmp := nil;
   try
     try
+      PreparaProceso;
       Responde(FR_DPI, IntToStr(DeclaraAjenoAlDpi));
-      ArrancaGuardaDeVentanas; // ningun cuadro, ninguna activacion (Comun; FireDAC, 19-oct-2026)
       Responde(FR_SESSION, IntToStr(SesionActual));
-      Application.OnException := SinCuadro.Excepcion;
-      Application.ShowHint := False;
-      RegistraEstandar;
       Cargados := 0;
       Conocidos := 0;
       if GPeticion.Paquetes = FR_PAQUETES_TODOS then
@@ -733,9 +752,17 @@ begin
     Bmp.Free;
     F.Free;
     Cargador.Free;
-    SinCuadro.Free;
     ParaVigia;
-    ParaGuardaDeVentanas;
+  end;
+end;
+
+function Main: Integer;
+begin
+  try
+    Result := SirveOAtiende(PreparaProceso, Atiende);
+  finally
+    Application.OnException := nil;
+    FreeAndNil(GSinCuadro);
   end;
 end;
 

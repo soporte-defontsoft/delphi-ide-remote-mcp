@@ -158,6 +158,49 @@ function RunCapturedEnContenedor(const ACmdLine, AWorkDir: string;
   out ATimedOut: Boolean; APagina: TPaginaDelHijo = phConsola;
   const AEntorno: string = ''; ATopeAlcanzado: PUInt64 = nil): string;
 
+type
+  { UN proceso en su contenedor que atiende PETICIONES por su entrada, una por
+    linea, y vive entre llamadas: el juez vivo de los forms (P3 de la 1.32.0;
+    medido en un form FMX de 180 KB: de cada juicio, el ayudante entero eran
+    1,0-2,4 s y el form 0,6). Se lanza y se confina como RunCore - suspendido,
+    dentro del Job del codigo ajeno, sin cuadros de error, en EnterSpawn - y
+    hereda solo sus tuberias. Atiende una peticion a la vez: quien lo usa lo toma
+    de su conjunto (Lsp.FormRender). Su stderr no va a ninguna parte: un texto de
+    uso que se quedara en su bufer se colaria en la respuesta siguiente. El
+    contenedor es de quien lo lanzo, que lo borra con el proceso ya muerto (Free
+    antes). }
+  TProcesoVivo = class
+  private
+    FJob, FPuerto, FProceso, FHilo, FEscribe, FLee: THandle;
+    FPid, FTid: Cardinal;
+    FCmd: string;
+    FMuerto: Boolean;
+    FPeticiones: Integer;
+    FCodigoDeSalida: Cardinal; // el suyo, cuando ya murio (Entierra)
+    // lo cierra todo como RunCore: muerto (o matado, AMatar), su arbol, su Job y lo
+    // que dejaron en la tabla de atomos de la sesion
+    procedure Entierra(AMatar: Boolean);
+  public
+    { Lanza ACmdLine dentro de AC con AWorkDir (una carpeta que el contenedor lee)
+      y AEntorno. Lanza lo que lanza RunCore si no se puede: ETestNoConfinado sin
+      su Job, EOSError si Windows no lo lanza. }
+    constructor Create(const ACmdLine, AWorkDir: string; const AC: TContenedor;
+      const AEntorno: string);
+    { Manda ALinea (con su salto, en UTF-8) y lee hasta la linea que empiece por
+      AFin, hasta que el proceso muera o hasta ATimeoutMs (entonces lo mata:
+      AVencido). ASalida: lo que escribio, sin la linea AFin (DecodificaHijo,
+      phConsola); ACodigo: el numero de AFin o, si murio, su codigo de salida.
+      True si contesto entero; False si murio o se le mato: ya no sirve. }
+    function Pide(const ALinea, AFin: string; ATimeoutMs: Integer; out ASalida: string;
+      out ACodigo: Cardinal; out AVencido: Boolean): Boolean;
+    function Vivo: Boolean;
+    { Cuantas peticiones lleva contestadas }
+    property Peticiones: Integer read FPeticiones;
+    { Cierra su entrada y espera a que salga SOLO (finaliza: sus atomos se van con
+      el); si no sale en ESPERA_SALIDA_MS, lo mata y borra lo que dejo. }
+    destructor Destroy; override;
+  end;
+
 implementation
 
 uses
@@ -585,16 +628,18 @@ begin
   end;
 end;
 
+const
+  // lo que se espera a que el hijo acabe de salir una vez leida su salida, y a
+  // su hilo principal (o a uno matado por su plazo): plazos de cierre, no de
+  // trabajo (eran cuatro literales: C30 de la 1.28). Los de RunCore y los del
+  // proceso vivo (TProcesoVivo)
+  ESPERA_SALIDA_MS = 10000;
+  ESPERA_CIERRE_MS = 5000;
+
 function RunCore(const ACmdLine, AWorkDir: string; ATimeoutMs: Integer;
   AContenedor: PContenedor; out AExitCode: Cardinal;
   out ATimedOut: Boolean; const AEntorno: string = '';
   APagina: TPaginaDelHijo = phConsola; ATopeAlcanzado: PUInt64 = nil): string;
-const
-  // lo que se espera a que el hijo acabe de salir una vez leida su salida, y a
-  // su hilo principal (o a uno matado por su plazo): plazos de cierre, no de
-  // trabajo (eran cuatro literales: C30 de la 1.28)
-  ESPERA_SALIDA_MS = 10000;
-  ESPERA_CIERRE_MS = 5000;
 var
   SA: TSecurityAttributes;
   ReadH, WriteH: THandle;
@@ -909,6 +954,267 @@ begin
   Copia := AC; // RunCore lo quiere por puntero, y AC es const
   Result := RunCore(ACmdLine, AWorkDir, ATimeoutMs, @Copia, AExitCode,
     ATimedOut, AEntorno, APagina, ATopeAlcanzado);
+end;
+
+{ ---- el proceso vivo (P3 de la 1.32.0) ---- }
+
+constructor TProcesoVivo.Create(const ACmdLine, AWorkDir: string; const AC: TContenedor;
+  const AEntorno: string);
+var
+  SA: TSecurityAttributes;
+  SI: TStartupInfo;
+  PI: TProcessInformation;
+  LeeHijo, EscribeHijo, Nul: THandle;
+begin
+  inherited Create;
+  FCmd := ACmdLine;
+  LeeHijo := 0;
+  EscribeHijo := 0;
+  Nul := INVALID_HANDLE_VALUE;
+  // como RunCore: desde las tuberias hasta cerrar los extremos del hijo nadie mas
+  // lanza, o otro hijo se llevaria uno (Lsp.Sandbox, 29-sep-2026). Lo que falle aqui
+  // lo limpia Destroy, que Delphi llama si el constructor lanza
+  EnterSpawn;
+  try
+    FillChar(SA, SizeOf(SA), 0);
+    SA.nLength := SizeOf(SA);
+    SA.bInheritHandle := True;
+    // su salida (el extremo de leer, nuestro) y su entrada (el de escribir, nuestro)
+    if not CreatePipe(FLee, EscribeHijo, @SA, 0) or not CreatePipe(LeeHijo, FEscribe, @SA, 0) then
+      raise Exception.Create(MsgText(SE_BUILD_CREATEPIPE_FAILED));
+    SetHandleInformation(FLee, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(FEscribe, HANDLE_FLAG_INHERIT, 0);
+    // su stderr, a ninguna parte (el texto de uso se colaria en otra respuesta)
+    Nul := NulParaUnHijo;
+    FillChar(SI, SizeOf(SI), 0);
+    SI.cb := SizeOf(SI);
+    SI.dwFlags := STARTF_USESTDHANDLES;
+    SI.hStdInput := LeeHijo;
+    SI.hStdOutput := EscribeHijo;
+    SI.hStdError := (if Nul <> INVALID_HANDLE_VALUE then Nul else 0);
+    // el Job del codigo ajeno, OBLIGATORIO: sin el no corre (fail-closed, como RunCore)
+    FJob := CreateConfinedJob(True);
+    if FJob = 0 then
+      raise ETestNoConfinado.Create(MsgText(SR_TEST_SIN_JAULA));
+    var Cmd := ACmdLine;
+    UniqueString(Cmd);
+    FillChar(PI, SizeOf(PI), 0);
+    // el entorno de un hijo, como RunCore: nada de la configuracion del servidor
+    if not CreateProcessEnContenedor(AC, Cmd, PChar(AWorkDir), CREATE_NO_WINDOW or CREATE_SUSPENDED,
+      SI, PI, EntornoDelHijo(AEntorno)) then
+    begin
+      var Error := GetLastError;
+      var NoLanzado := EOSError.Create(MsgFmt(SE_BUILD_CREATEPROCESS_FAILED_FMT, [Error]));
+      NoLanzado.ErrorCode := Error;
+      raise NoLanzado;
+    end;
+    FProceso := PI.hProcess;
+    FHilo := PI.hThread;
+    FPid := PI.dwProcessId;
+    FTid := PI.dwThreadId;
+    // suspendido: dentro de su Job o muerto sin haber corrido nada
+    if not AssignProcessToJobObject(FJob, FProceso) then
+    begin
+      TerminateProcess(FProceso, 1);
+      raise ETestNoConfinado.Create(MsgText(SR_TEST_SIN_JAULA));
+    end;
+    FPuerto := PuertoDelJob(FJob);
+    NoErrorDialogs(FProceso);
+    ResumeThread(FHilo);
+  finally
+    // los extremos del hijo: suyos, ya no nuestros
+    if LeeHijo <> 0 then
+      CloseHandle(LeeHijo);
+    if EscribeHijo <> 0 then
+      CloseHandle(EscribeHijo);
+    if Nul <> INVALID_HANDLE_VALUE then
+      CloseHandle(Nul);
+    LeaveSpawn;
+  end;
+end;
+
+procedure TProcesoVivo.Entierra(AMatar: Boolean);
+begin
+  if FMuerto then
+    Exit;
+  FMuerto := True;
+  FCodigoDeSalida := DWORD(-1);
+  if FEscribe <> 0 then
+  begin
+    CloseHandle(FEscribe);
+    FEscribe := 0;
+  end;
+  if FProceso <> 0 then
+  begin
+    if AMatar and (WaitForSingleObject(FProceso, 0) = WAIT_TIMEOUT) then
+      TerminateProcess(FProceso, 1);
+    // y su hilo: el proceso se senala antes de que el hilo deje de contestar
+    // STILL_ACTIVE (RunCore, medido el 19-oct-2026)
+    WaitForSingleObject(FProceso, ESPERA_CIERRE_MS);
+    if FHilo <> 0 then
+      WaitForSingleObject(FHilo, ESPERA_CIERRE_MS);
+    if not GetExitCodeProcess(FProceso, FCodigoDeSalida) then
+      FCodigoDeSalida := DWORD(-1);
+    CloseHandle(FProceso);
+    if FHilo <> 0 then
+      CloseHandle(FHilo);
+    FProceso := 0;
+    FHilo := 0;
+    // lo que dejo en la tabla de atomos de la sesion (Lsp.AtomosRtl), con sus
+    // handles YA cerrados: matado, todo; acabado sin finalizar (un paquete que
+    // revento, DIE_ON_UNHANDLED_EXCEPTION), lo que quede
+    if AMatar then
+      BorraAtomosDeProceso(FPid, FTid)
+    else
+    begin
+      var Dejados := BorraAtomosSiLosDejo(FPid, FTid);
+      if (Dejados > 0) or (FCodigoDeSalida >= $C0000000) then
+        try TLogger.Warning(MsgFmt(SL_HIJO_SIN_FINALIZAR_FMT,
+          [ProgramaDe(FCmd), FCodigoDeSalida, Dejados])); except end;
+    end;
+  end;
+  if FJob <> 0 then
+  begin
+    // los nietos que siga habiendo, tomados vivos antes de que el Job los mate
+    var Nietos: TArray<TProcesoTomado> := nil;
+    try Nietos := TomaProcesosDelJob(FJob, ProcesosDelJob(FJob)); except Nietos := nil; end;
+    EsperaJobVacio(FJob, ESPERA_CIERRE_MS);
+    if FPuerto <> 0 then
+    begin
+      CloseHandle(FPuerto);
+      FPuerto := 0;
+    end;
+    CloseHandle(FJob);
+    FJob := 0;
+    if Length(Nietos) > 0 then
+    try
+      var DeNietos := BorraAtomosDeLosTomados(Nietos, ESPERA_CIERRE_MS);
+      if DeNietos > 0 then
+        TLogger.Warning(MsgFmt(SL_NIETOS_SIN_FINALIZAR_FMT, [ProgramaDe(FCmd), Length(Nietos), DeNietos]));
+    except
+    end;
+  end;
+  if FLee <> 0 then
+  begin
+    CloseHandle(FLee);
+    FLee := 0;
+  end;
+end;
+
+function TProcesoVivo.Vivo: Boolean;
+begin
+  Result := not FMuerto and (FProceso <> 0) and (WaitForSingleObject(FProceso, 0) = WAIT_TIMEOUT);
+end;
+
+function TProcesoVivo.Pide(const ALinea, AFin: string; ATimeoutMs: Integer; out ASalida: string;
+  out ACodigo: Cardinal; out AVencido: Boolean): Boolean;
+var
+  Bytes, Fin: TBytes;
+  Buffer: array [0 .. 65535] of Byte;
+  Leidos, Avail, Escritos: DWORD;
+  Deadline: UInt64;
+
+  // donde empieza la linea AFin y donde acaba (tras su salto), si ya llego entera
+  function LineaDeFin(out AIni, AAcaba: Integer): Boolean;
+  begin
+    for var I := 0 to Length(Bytes) - Length(Fin) do
+      if ((I = 0) or (Bytes[I - 1] = 10)) and CompareMem(@Bytes[I], @Fin[0], Length(Fin)) then
+        for var J := I + Length(Fin) to High(Bytes) do
+          if Bytes[J] = 10 then
+          begin
+            AIni := I;
+            AAcaba := J + 1;
+            Exit(True);
+          end;
+    Result := False;
+  end;
+
+begin
+  ASalida := '';
+  ACodigo := DWORD(-1);
+  AVencido := False;
+  Result := False;
+  Bytes := nil;
+  if not Vivo then
+  begin
+    Entierra(False);
+    Exit;
+  end;
+  Fin := TEncoding.ASCII.GetBytes(AFin);
+  var Envio := TEncoding.UTF8.GetBytes(ALinea + #10);
+  if not WriteFile(FEscribe, Envio[0], Length(Envio), Escritos, nil) or (Escritos <> DWORD(Length(Envio))) then
+  begin
+    // se fue antes de leerla: no contesto nada
+    Entierra(False);
+    ACodigo := FCodigoDeSalida;
+    Exit;
+  end;
+  Deadline := GetTickCount64 + UInt64(ATimeoutMs);
+  // por SONDEO, como RunCore: un ReadFile que bloquea no veria nunca el plazo
+  repeat
+    var Ini, Acaba: Integer;
+    if LineaDeFin(Ini, Acaba) then
+    begin
+      ACodigo := Cardinal(StrToIntDef(TEncoding.ASCII.GetString(Bytes, Ini + Length(Fin),
+        Acaba - Ini - Length(Fin)).Trim, -1));
+      ASalida := DecodificaHijo(Copy(Bytes, 0, Ini), phConsola);
+      Inc(FPeticiones);
+      Exit(True);
+    end;
+    Avail := 0;
+    if not PeekNamedPipe(FLee, nil, 0, nil, @Avail, nil) then
+      Break; // su salida se cerro: murio
+    if Avail > 0 then
+    begin
+      if not ReadFile(FLee, Buffer, SizeOf(Buffer), Leidos, nil) or (Leidos = 0) then
+        Break;
+      var Prev := Length(Bytes);
+      SetLength(Bytes, Prev + Integer(Leidos));
+      Move(Buffer[0], Bytes[Prev], Leidos);
+      Continue;
+    end;
+    // nada ahora: hasta el plazo y no mas, a golpes de 50 ms como RunCore
+    var Resta: UInt64 := 0;
+    var Ahora := GetTickCount64;
+    if Ahora < Deadline then
+      Resta := Deadline - Ahora;
+    if Resta > 50 then
+      Resta := 50;
+    if WaitForSingleObject(FProceso, DWORD(Resta)) = WAIT_OBJECT_0 then
+    begin
+      // murio: lo que quede en el tubo, y fuera
+      if PeekNamedPipe(FLee, nil, 0, nil, @Avail, nil) and (Avail > 0) then
+        Continue;
+      Break;
+    end;
+    if GetTickCount64 >= Deadline then
+    begin
+      AVencido := True;
+      Break;
+    end;
+  until False;
+  // no contesto entero: murio (su vigia, un paquete que revento) o se le mata por el
+  // plazo. Lo que dijo es su respuesta, como la de un ayudante de una vez
+  Entierra(AVencido);
+  ASalida := DecodificaHijo(Bytes, phConsola);
+  ACodigo := FCodigoDeSalida;
+end;
+
+destructor TProcesoVivo.Destroy;
+begin
+  if not FMuerto then
+  begin
+    // su entrada cerrada: lee EOF, sale de su bucle y finaliza SOLO (sus atomos se
+    // van con el); si no sale en un rato, se le mata
+    if FEscribe <> 0 then
+    begin
+      CloseHandle(FEscribe);
+      FEscribe := 0;
+    end;
+    var Salio := (FProceso = 0) or (WaitForSingleObject(FProceso, ESPERA_SALIDA_MS) = WAIT_OBJECT_0);
+    Entierra(not Salio);
+  end;
+  inherited;
 end;
 
 { The Android staging map, measured against an IDE-written .deployproj
