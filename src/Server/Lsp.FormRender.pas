@@ -110,6 +110,9 @@ type
     ClasesSinLeer: Boolean;
     // --boxes: sin png, donde queda cada control (BOX=). Lo pone delphi_designer layout
     Cajas: Boolean;
+    // --orders, con Escribe: ORDER= de CADA componente, no solo del de Componente. Lo pide el
+    // aplanado (JuicioDeLaCarga AOrdenes; P5 de la 1.32.0)
+    Ordenes: Boolean;
     // --scale: la escala de pantalla de Windows a la que se pinta, en porcentaje
     // (FR_ESCALA_MIN..MAX); 0 = la de siempre. Lo pone preview scale= (C2 de la 1.29)
     Escala: Integer;
@@ -155,6 +158,14 @@ type
     que uso (B5 rev6 de la 1.18.2). }
   TLeidoPorElJuez = record
     Huella, Ruta: string;
+  end;
+
+  { El orden del escritor de UN componente (ORDER=<ruta>=<prop>,...): la raiz por su
+    nombre, lo de dentro de un frame en linea por su ruta. Con --orders, uno por
+    componente (P5 de la 1.32.0); OrdenDelEscritorDe lo busca }
+  TOrdenDelEscritor = record
+    Componente: string;
+    Props: TArray<string>;
   end;
 
   { Un control donde queda de verdad (BOX=), en coordenadas del form }
@@ -208,6 +219,8 @@ type
     // ORDER=: del componente pedido, sus propiedades publicadas en el orden en
     // que las escribe su escritor (1.22.1)
     Orden: TArray<string>;
+    // ...y con --orders, el de cada componente (OrdenDelEscritorDe)
+    Ordenes: TArray<TOrdenDelEscritor>;
     // UNSTORED=: del componente pedido, las publicadas que su clase declara
     // stored False - el escritor no las escribe nunca por su nombre (1.22.1)
     NuncaGuardadas: TArray<string>;
@@ -582,9 +595,14 @@ function ComoLoEscribeElIde(const APath, ATexto, AEnc: string; out AEscrito: str
 { ...y EL juicio que da, con la respuesta entera: Error sin el de un plazo vencido y
   Parada con un ciclo de frames, como ComoLoEscribeElIde, que es lo que saca de aqui.
   Para quien necesita mas: lo que no aplico (NoAplicadoPor), el CON de
-  LoQueHizoEnOtros (K13 de la 1.32.0) }
+  LoQueHizoEnOtros (K13 de la 1.32.0). AOrdenes: ademas, el orden del escritor de
+  CADA componente (Ordenes, OrdenDelEscritorDe): el aplanado (P5 de la 1.32.0) }
 function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: string = '';
-  const AUnidad: string = ''; ADesde: UInt64 = 0; const AQuitado: string = ''): TRespuestaRender;
+  const AUnidad: string = ''; ADesde: UInt64 = 0; const AQuitado: string = '';
+  AOrdenes: Boolean = False): TRespuestaRender;
+{ Del juicio ARespuesta (con AOrdenes), el orden del escritor del componente ARuta (la
+  raiz por su nombre, lo de un frame en linea por su ruta); [] si no lo dijo }
+function OrdenDelEscritorDe(const ARespuesta: TRespuestaRender; const ARuta: string): TArray<string>;
 { Lo que el juez de ARespuesta no aplico (UNAPPLIED=, IGNORED=) }
 function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez;
 { Donde queda cada control de ATexto, un form PROPUESTO para APath, cargado como lo
@@ -943,6 +961,9 @@ begin
     Arg(FR_ARG_NEW, APeticion.Nuevo);
   if APeticion.Escribe and (APeticion.Quitado <> '') then
     Arg(FR_ARG_REMOVED, APeticion.Quitado);
+  // el orden del escritor de cada componente (el aplanado, P5 de la 1.32.0)
+  if APeticion.Escribe and APeticion.Ordenes then
+    Pon(FR_ARG_ORDERS);
   if APeticion.Escribe and APeticion.PreguntaEditores and (APeticion.Componente <> '') then
   begin
     Pon(FR_ARG_ASK_EDITORS);
@@ -1207,7 +1228,14 @@ begin
       end;
     end
     else if Es(FR_ORDER) then
-      Result.Orden := ListaDelComponente
+    begin
+      Result.Orden := ListaDelComponente;
+      // ...y con --orders, el de cada uno, por su ruta (P5 de la 1.32.0)
+      var Od := Default(TOrdenDelEscritor);
+      Od.Componente := V.Substring(0, Max(V.IndexOf(FR_NOMBRE_SEP), 0));
+      Od.Props := Result.Orden;
+      Result.Ordenes := Result.Ordenes + [Od];
+    end
     else if Es(FR_BYCODE) then
       Result.PorCodigo := ListaDelComponente
     else if Es(FR_UNSTORED) then
@@ -3297,7 +3325,7 @@ function JuezDelIde(const APath, ATexto, AEnc: string; const AComponente: string
   AYaEscrito: Boolean = False; const APuestas: TArray<string> = nil;
   const ANuevo: string = ''; APreguntaEditores: Boolean = False;
   const APropsDelTexto: TArray<string> = nil; const AQuitado: string = '';
-  ACajas: Boolean = False): TRespuestaRender;
+  ACajas: Boolean = False; AOrdenes: Boolean = False): TRespuestaRender;
 var
   Pet: TPeticionRender;
   Dir, Cand: string;
@@ -3357,6 +3385,8 @@ begin
     // ayudante que escribe sale sin cajas - (P6 de la 1.32.0, CajasDeLaPropuesta)
     Pet.Escribe := not ACajas;
     Pet.Cajas := ACajas;
+    // ...y el orden del escritor de cada componente (el aplanado, P5 de la 1.32.0)
+    Pet.Ordenes := AOrdenes;
     Pet.Componente := AComponente; // con el, tambien su orden (ORDER=)
     Pet.Soltado := ASoltado;
     Pet.Nuevo := ANuevo;
@@ -3416,9 +3446,10 @@ begin
 end;
 
 function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: string;
-  const AUnidad: string; ADesde: UInt64; const AQuitado: string): TRespuestaRender;
+  const AUnidad: string; ADesde: UInt64; const AQuitado: string; AOrdenes: Boolean): TRespuestaRender;
 begin
-  Result := JuezDelIde(APath, ATexto, AEnc, '', ASoltado, AUnidad, ADesde, False, nil, '', False, nil, AQuitado);
+  Result := JuezDelIde(APath, ATexto, AEnc, '', ASoltado, AUnidad, ADesde, False, nil, '', False, nil, AQuitado,
+    False, AOrdenes);
   // el que se paro por tiempo (su vigia: RENDER-027, RENDER-007) no juzgo nada.
   // CargaLoPuesto lo tomaba por un juicio, juzgaba el form de antes y, si ese
   // cargaba ya con los paquetes revisados, negaba DSGN-158 un valor sano
@@ -3435,6 +3466,14 @@ end;
 function CajasDeLaPropuesta(const APath, ATexto, AEnc: string; ADesde: UInt64): TRespuestaRender;
 begin
   Result := JuezDelIde(APath, ATexto, AEnc, '', '', '', ADesde, False, nil, '', False, nil, '', True);
+end;
+
+function OrdenDelEscritorDe(const ARespuesta: TRespuestaRender; const ARuta: string): TArray<string>;
+begin
+  for var Od in ARespuesta.Ordenes do
+    if SameText(Od.Componente, ARuta) then
+      Exit(Od.Props);
+  Result := [];
 end;
 
 function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez;

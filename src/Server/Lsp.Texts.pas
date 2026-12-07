@@ -6166,6 +6166,7 @@ const
     '  see a form as the designer does .... delphi_designer preview'#10 +
     '  add a control, change, remove ...... delphi_designer insert / set ' +
     '/ delete'#10 +
+    '  stop a form inheriting another ..... delphi_designer flatten'#10 +
     '  FMX styles: view, set, lint ........ delphi_styles'#10 +
     // D5 de la 1.29.3 (Hermes, 15-nov): para regenerar el .bin.style escribio
     // su propio programa; la palabra que buscaba era "binary"
@@ -6808,7 +6809,7 @@ const
     'browsing paths, so installed components with source are in too; forms ' +
     '(tree, get, lint, check-binding, layout) from the .dfm/.fmx, a BINARY ' +
     '.dfm read on the fly; preview DRAWS the form as the IDE designer shows ' +
-    'it and returns the image. insert, set and delete EDIT the form and its ' +
+    'it and returns the image. insert, set, delete and flatten EDIT the form and its ' +
     'unit the way the IDE does: to add a component use ' +
     'insert (its block is not written by hand; a class the ' +
     'table does not have is - the refusal says how), to change one ' +
@@ -6864,14 +6865,18 @@ const
     'that name it) | delete (the ' +
     'component and what is inside it, the references to it in the form, its ' +
     'field and its EMPTY handlers; refused while a method of its own has ' +
-    'code - the answer lists them with their line, to clean first). ' +
+    'code - the answer lists them with their line, to clean first) | flatten (an ' +
+    'inherited form stops inheriting: every component an object with what it had ' +
+    'from the chain, as the IDE''s writer stores it; its class descends from the ' +
+    'base of the topmost form and declares the fields it inherited; refused while ' +
+    'a handler lives only in a class it leaves). ' +
     'Default: info';
 
   SP_DESIGNER_PATH =
     'every command but info/prop: the .dfm or .fmx file. The reading ' +
     'commands and preview ' +
-    'read a binary .dfm too, on the fly; insert, set and delete edit a text ' +
-    'form (command=to-text converts it, backup first). insert, delete and a ' +
+    'read a binary .dfm too, on the fly; insert, set, delete and flatten edit a text ' +
+    'form (command=to-text converts it, backup first). insert, delete, flatten and a ' +
     'rename also write its unit, the .pas of the same name';
 
   SP_DESIGNER_CLASS =
@@ -7642,6 +7647,65 @@ const
     '[DSGN-227 INVALID_PARAM] %0:s.%1:s: the IDE''s form parser does not read that ' +
     'value: %2:s. A list is ( ''line'' ''line'' ), a collection < item Prop = value ' +
     'end item ... end >, as the form writes them. Nothing was written.';
+
+  { flatten: aplanar una form heredada (P5 de la 1.32.0) }
+  { %0:s el form, %1:s la palabra de su raiz }
+  SR_DESIGNER_APLANA_NO_HEREDA_FMT =
+    '[DSGN-228 INVALID_PARAM] %0:s does not inherit another form (its root is %1:s, not inherited): ' +
+    'there is nothing to flatten. Nothing was written.';
+  { %0:s la clase, %1:s la unidad }
+  SR_DESIGNER_APLANA_CABECERA_FMT =
+    '[DSGN-229 INVALID_PARAM] The ancestor of %0:s cannot be changed in %1:s: flatten needs its ' +
+    'declaration with the ancestor written on one line, as class(TAncestor) - not generic, not ' +
+    'split across lines. Nothing was written.';
+  { %0:s la clase, %1:s la unidad }
+  SR_DESIGNER_APLANA_SIN_MOTOR_FMT =
+    '[DSGN-230 INVALID_PARAM] flatten asks the project''s engine which classes %0:s descends ' +
+    'from, and %1:s is not in a project (.dpr or .dproj) it can ask about: add the unit to its ' +
+    'project (delphi_config add-unit). Nothing was written.';
+  { %s la clase }
+  SR_DESIGNER_APLANA_SIN_CADENA_FMT =
+    '[DSGN-231 NOT_FOUND] The engine did not reach the form at the top of the chain of %s (one ' +
+    'whose root is object): its ancestors'' units are not readable, or not in its project. ' +
+    'Nothing was written.';
+  { %0:s el form, %1:s por que }
+  SR_DESIGNER_APLANA_SIN_JUEZ_FMT =
+    '[DSGN-232 INVALID_PARAM] The IDE''s form reader could not load %0:s with its whole chain, ' +
+    'and flatten writes what that reader loads: %1:s. Nothing was written.';
+  { %0:s el form, %1:s el ancestro }
+  SR_DESIGNER_APLANA_OTRA_CADENA_FMT =
+    '[DSGN-233 INVALID_PARAM] The IDE''s form reader loaded %0:s without %1:s, the form the ' +
+    'engine names for its ancestor (another form of that class in the folder?). Nothing was ' +
+    'written.';
+  { uno de los de DSGN-234: %0:s el componente, %1:s el evento, %2:s el metodo, %3:s la clase que lo declara }
+  SF_DESIGNER_APLANA_PERDIDO_FMT = '%0:s.%1:s = %2:s (%3:s)';
+  { %0:s la clase, %1:s las lineas: Componente.Evento = Metodo (Clase) }
+  SR_DESIGNER_APLANA_MANEJADORES_FMT =
+    '[DSGN-234 INVALID_PARAM] Flattening %0:s would lose handlers that only a class it stops ' +
+    'descending from declares: %1:s. Declare them in %0:s with their code (delphi_edit) and ' +
+    'flatten again. Nothing was written.';
+  { %0:s el form, %1:s componente.propiedad, ... }
+  SR_DESIGNER_APLANA_FALTA_FMT =
+    '[DSGN-235 INVALID_PARAM] The IDE''s writer left out of the flat form what %0:s keeps for ' +
+    '%1:s, and there is nowhere to put it. Nothing was written.';
+  { %0:s la clase, %1:s el componente }
+  SR_DESIGNER_APLANA_CLASE_FMT =
+    '[DSGN-236 INVALID_PARAM] %1:s is a %0:s, a class neither the designer table nor the ' +
+    'project''s frames know: its unit cannot be put in the uses of the flat form''s unit. ' +
+    'Nothing was written.';
+  { %0:s el form, %1:s por que }
+  SR_DESIGNER_APLANA_NO_CARGA_FMT =
+    '[DSGN-237 INVALID_PARAM] The IDE''s form reader does not load the flat %0:s with its new ' +
+    'unit: %1:s. Nothing was written.';
+  { %0:s la raiz, %1:s el ancestro de antes, %2:s el de ahora, %3:s la unidad, %4:d las lineas llevadas }
+  SN_DESIGNER_APLANADO_FMT =
+    '[DSGN-238] FLATTENED %0:s: its form no longer inherits - every component is an object with ' +
+    'what it had from the chain, as the IDE''s writer stores it, and %4:d line(s) the writer ' +
+    'does not store by itself (events, references) carried from the forms of the chain - and ' +
+    'its class in %3:s descends from %2:s instead of %1:s, with the fields it inherited ' +
+    '(fieldsAdded). notCarried: what the classes left behind declared besides its components ' +
+    'and the handlers it keeps; the compiler says whether anything still uses them. The copies ' +
+    'in __delphi-patch are the way back.';
 
   SR_DESIGNER_SET_SIN_VALOR =
     '[DSGN-090 INVALID_PARAM] "value" is missing: set writes prop = value ' +

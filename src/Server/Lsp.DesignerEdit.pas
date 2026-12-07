@@ -130,6 +130,9 @@ function CambiaPropiedad(const APath, AComponente, AProp, AValor, AParent: strin
   const AProps: string = ''; const ABefore: string = ''; const AAfter: string = '';
   AIndex: Integer = -1): string;
 function BorraComponente(const APath, AComponente: string): string;
+// flatten (P5 de la 1.32.0): la form heredada APath pasa a ser una form sin ancestro,
+// con lo efectivo de su cadena, y su clase a descender de la base de la mas alta
+function AplanaForm(const APath: string): string;
 
 { Si el form de ADoc tiene frames en linea, la frase que dice como se nombra
   uno de dentro: las rutas de los que se llaman ANombre, si los hay; si no,
@@ -1958,6 +1961,25 @@ begin
   Result := False;
 end;
 
+// la propiedad de arriba de AProp (Size de Size.Width): la que esta en el orden
+function ArribaDe(const AProp: string): string;
+begin
+  Result := AProp;
+  if Pos('.', Result) > 0 then
+    Result := Copy(Result, 1, Pos('.', Result) - 1);
+end;
+
+// el sitio de AProp en el orden de su escritor (ORDER=); MaxInt si no esta (la
+// escribe DefineProperties, detras de las publicadas). La de la mezcla con el
+// escritor y la del aplanado (P5 de la 1.32.0): estaba anidada en la primera
+function EnElOrden(const AOrden: TArray<string>; const AProp: string): Integer;
+begin
+  for var I := 0 to High(AOrden) do
+    if SameText(AOrden[I], ArribaDe(AProp)) then
+      Exit(I);
+  Result := MaxInt;
+end;
+
 { ALineas -un form con el bloque de ANomObj ya compuesto- con las propiedades
   de ANomObj como las guarda el escritor del IDE (1.22.1, David: "el juez da
   tambien el orden"). Se le pregunta a el (PropiedadesComoLasEscribeElIde: lo
@@ -2012,23 +2034,6 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
       Result := ADoc.ValorDe(AObj, AProp, Hay);
   end;
 
-  // la propiedad de arriba de AProp (Size de Size.Width): la que esta en el orden
-  function ArribaDe(const AProp: string): string;
-  begin
-    Result := AProp;
-    if Pos('.', Result) > 0 then
-      Result := Copy(Result, 1, Pos('.', Result) - 1);
-  end;
-
-  // su sitio en el orden del escritor; MaxInt si no esta (la escribe
-  // DefineProperties, detras de las publicadas)
-  function EnElOrden(const AOrden: TArray<string>; const AProp: string): Integer;
-  begin
-    for var I := 0 to High(AOrden) do
-      if SameText(AOrden[I], ArribaDe(AProp)) then
-        Exit(I);
-    Result := MaxInt;
-  end;
 
   // las lineas ADesde..AHasta de ADoc son las de ARangos, o en blanco (esas
   // las quita el IDE al guardar)
@@ -5145,6 +5150,383 @@ begin
       Ret.Free;
     end;
   finally
+    F.Doc.Free;
+  end;
+end;
+
+{ ---- aplanar una form heredada (P5 de la 1.32.0) ---- }
+
+type
+  { Una linea de la cadena que el escritor del IDE no da (su cargador no la pudo
+    aplicar: un evento, una referencia de otro modulo) y el aplanado lleva al form
+    plano: la del fichero mas bajo de la cadena que la tiene }
+  TLlevadaAlPlano = record
+    Ruta, Prop, Valor: string; // Ruta '' = la raiz
+    Lineas: TArray<string>;
+    Cabecera: string;          // la linea de su objeto en su fichero (su sangria)
+  end;
+
+{ La form heredada APath, aplanada: su form sin ancestro y su clase descendiendo de
+  la base de la form mas alta de su cadena. Los jueces de siempre: la cadena la da
+  EL motor (Lsp.Herencia); el form lo escribe el escritor del IDE cargado con toda
+  ella (plano: TWriter sin ancestro, todo object, lo efectivo); lo que ese escritor
+  no da (su cargador no aplica los eventos: alli no hay codigo) lo coloca el
+  servidor en el orden de SU escritor (ORDER= de cada componente) y por la regla de
+  siempre (LaConservaDelFichero); la clase declara los componentes que heredaba,
+  con sus unidades en el uses (PonEnElUses, el de insert), y el lector del IDE
+  carga el resultado antes de escribirlo. Un manejador que solo declara una clase
+  que se quita se perderia: se niega diciendo cual (lo demas que esas clases
+  declaran va en la respuesta: lo juzgara el compilador). Un informe de campo del
+  3-dic-2026: un agente lo hizo a mano. }
+function AplanaForm(const APath: string): string;
+var
+  F: TFormEnEdicion;
+  Antes, AntesPas: TArray<Byte>;
+  UPas: TUnidadPas;
+  Cls: TTipoPas;
+  Cadena: TCadenaPorElMotor;
+  Docs: TObjectList<TStyleDoc>;
+  Forms, Unidades, Campos, Perdidos, NoLlevados, Faltan, Pendientes: TArray<string>;
+  Quitadas: TArray<TTipoPas>;
+  Llevadas: TArray<TLlevadaAlPlano>;
+  R: TRespuestaRender;
+  NoA: TNoAplicadoPorElJuez;
+  DocE: TStyleDoc;
+  Fichero, Ext, NuevoAncestro, Texto, PasNuevo, Sangria: string;
+  Linea, Salto, Detras: Integer;
+  AH: TInsertado;
+
+  // la clase de AClases que declara la rutina ANombre; '' si ninguna
+  function QuienDeclara(const ANombre: string; const AClases: TArray<TTipoPas>): string;
+  begin
+    for var T in AClases do
+      for var Rt in T.Rutinas do
+        if MismoIdentificador(Rt.Nombre, ANombre) then
+          Exit(T.Nombre);
+    Result := '';
+  end;
+
+  // lo que el escritor no da de ADoc (un form de la cadena, AFichero), por la regla
+  // de siempre: lo de un fichero mas bajo pisa lo de uno mas alto, y uno que alli
+  // tiene un valor que el escritor SI da (otro, o nil) quita el de arriba
+  procedure Apunta(ADoc: TStyleDoc; const AFichero: string);
+
+    procedure Recorre(O: TStyleObj);
+    var
+      De, A: Integer;
+      Hay: Boolean;
+    begin
+      var Ruta := (if O = ADoc.Root then '' else O.Ruta);
+      if (O = ADoc.Root) or (O.ObjName <> '') then
+        for var Rg in ADoc.Propiedades(O, De, A) do
+        begin
+          var Valor := ADoc.ValorDe(O, Rg.Prop, Hay);
+          var Ix := -1;
+          for var I := 0 to High(Llevadas) do
+            if SameText(Llevadas[I].Ruta, Ruta) and SameText(Llevadas[I].Prop, Rg.Prop) then
+              Ix := I;
+          if LaConservaDelFichero(NoA, AFichero, O.ObjName, Rg.Prop, Valor) then
+          begin
+            var Ll := Default(TLlevadaAlPlano);
+            Ll.Ruta := Ruta;
+            Ll.Prop := Rg.Prop;
+            Ll.Valor := Valor;
+            Ll.Lineas := Copy(ADoc.Lines, Rg.Ini, Rg.Fin - Rg.Ini + 1);
+            Ll.Cabecera := ADoc.Lines[O.StartLine - 1];
+            if Ix >= 0 then
+              Llevadas[Ix] := Ll
+            else
+              Llevadas := Llevadas + [Ll];
+          end
+          else if Ix >= 0 then
+            Delete(Llevadas, Ix, 1);
+        end;
+      for var K in O.Children do
+        Recorre(K);
+    end;
+
+  begin
+    if ADoc.Root <> nil then
+      Recorre(ADoc.Root);
+  end;
+
+  // los componentes del form plano sin campo en la clase, con la unidad de su clase
+  function Declara(O: TStyleObj): string;
+  var
+    Id: string;
+    Frame: TFormDelProyecto;
+  begin
+    Result := '';
+    for var K in O.Children do
+    begin
+      if K.ObjName <> '' then
+      begin
+        var Tiene := False;
+        for var C in Cls.Campos do
+          if MismoIdentificador(C.Nombre, K.ObjName) then
+            Tiene := True;
+        if not Tiene then
+        begin
+          Campos := Campos + [K.ObjName + ': ' + K.ClassName_ + ';'];
+          if F.Tabla.ClaseDeNombre(K.ClassName_, Id) and EsIdDeTipo(Id) then
+            Unidades := Unidades + [UnidadDeIdDeTipo(F.Tabla.IdEscrito[Id])] + F.Tabla.UnidadesDePresentacion(Id)
+          else if FrameDelProyecto(F, K.ClassName_, Frame) then
+            Unidades := Unidades + [Frame.Unidad]
+          else
+            Exit(MsgFmt(SR_DESIGNER_APLANA_CLASE_FMT, [K.ClassName_, NombreDe(K)]));
+        end;
+      end;
+      // lo de dentro de un frame en linea es del frame, no un campo del form
+      if not K.EsFrameIncrustado then
+      begin
+        Result := Declara(K);
+        if Result <> '' then
+          Exit;
+      end;
+    end;
+  end;
+
+begin
+  Result := AbreFormParaJuzgar(APath, True, True, F, Antes, AntesPas);
+  if Result <> '' then
+    Exit;
+  UPas := nil;
+  Cadena := nil;
+  DocE := nil;
+  Docs := TObjectList<TStyleDoc>.Create;
+  try
+    if not SameText(F.Doc.Root.Clave, 'inherited') then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_NO_HEREDA_FMT, [F.DfmNombre, F.Doc.Root.Clave]));
+    UPas := LeeFuentePascal(F.PasTexto);
+    Cls := UPas.Clase(ClaseEnSuUnidad(F.Dfm, F.Doc.Root.ClassName_));
+    if (Cls = nil) or (Cls.AncestroLinea < 0) or (Cls.AncestroAridad > 0) then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_CABECERA_FMT, [F.Doc.Root.ClassName_, F.PasNombre]));
+    // la cadena, por EL motor (Lsp.Herencia), hasta la form mas alta - la que no
+    // hereda -: las clases que se quitan y los forms que se leen (los de abajo pisan)
+    Cadena := CadenaPara(F.Pas);
+    if Cadena = nil then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_SIN_MOTOR_FMT, [F.Doc.Root.ClassName_, F.PasNombre]));
+    Ext := ExtractFileExt(F.Dfm);
+    Fichero := F.Pas;
+    Linea := Cls.Linea;
+    Salto := 0;
+    NuevoAncestro := '';
+    Quitadas := [];
+    Forms := [];
+    while Cadena.Siguiente(Fichero, Linea, Salto) do
+    begin
+      var T := Cadena.TipoEn(Fichero, Linea);
+      if T = nil then
+        Break;
+      Quitadas := Quitadas + [T];
+      // su form, el de su unidad, por EL nombrador de la pareja (DesignersDeUnidad): el
+      // primero del marco de este que exista y se pueda leer
+      var FormA := '';
+      for var D in DesignersDeUnidad(Fichero) do
+        if (FormA = '') and SameText(ExtractFileExt(D), Ext) and ExisteYSeLee(D) then
+          FormA := D;
+      if FormA = '' then
+        Continue; // una clase sin form en medio: solo codigo
+      var DocA := TStyleDoc.LeeONil(FormA);
+      if (DocA = nil) or (DocA.Root = nil) or not MismoIdentificador(DocA.Root.ClassName_, T.Nombre) then
+      begin
+        DocA.Free;
+        Continue;
+      end;
+      Docs.Insert(0, DocA);
+      Forms := [FormA] + Forms;
+      if SameText(DocA.Root.Clave, 'object') then
+      begin
+        NuevoAncestro := T.Ancestro;
+        Break;
+      end;
+    end;
+    if NuevoAncestro = '' then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_SIN_CADENA_FMT, [F.Doc.Root.ClassName_]));
+    // la unidad de la base nueva: la de la tabla o, una del usuario, la que dice el motor
+    var IdAnc: string;
+    Unidades := [];
+    if F.Tabla.ClaseDeNombre(UltimoTrozo(NuevoAncestro), IdAnc) and EsIdDeTipo(IdAnc) then
+      Unidades := [UnidadDeIdDeTipo(F.Tabla.IdEscrito[IdAnc])]
+    else if Cadena.Siguiente(Fichero, Linea, Salto) then
+      Unidades := [TPath.GetFileNameWithoutExtension(Fichero)];
+    // EL juez: el form cargado con su cadena y escrito por el escritor del IDE (plano),
+    // con el orden de cada componente
+    R := JuicioDeLaCarga(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', '', F.JuzgandoDesde, '', True);
+    if (R.Fallo <> '') and EsMsg(R.Fallo, SR_DESIGNER_JUEZ_TARDO_FMT) then
+      Exit(R.Fallo);
+    var Motivo := '';
+    if R.Fallo <> '' then
+      Motivo := MsgCuerpo(R.Fallo)
+    else if R.Error <> '' then
+      Motivo := R.Error
+    else if Length(R.SinLeer) > 0 then
+      Motivo := MsgFmt(SF_DESIGNER_IDE_SIN_ANCESTRO_FMT, [string.Join(', ', R.SinLeer)])
+    else if Length(R.Sustituidas) > 0 then
+      Motivo := MsgFmt(SF_DESIGNER_IDE_SUSTITUIDA_FMT, [string.Join(', ', R.Sustituidas)])
+    else if R.Parada.Texto <> '' then
+      Motivo := TextoDeIgnorada(R.Parada)
+    else if Length(R.Escrito) = 0 then
+      Motivo := MsgText(SF_DESIGNER_IDE_NO_LO_ESCRIBE);
+    for var Ig in R.Ignoradas do
+      if (Motivo = '') and (Ig.Componente = '') then
+        Motivo := MsgFmt(SF_DESIGNER_IDE_SALTO_SIN_DUENO_FMT, [Ig.Texto]);
+    if Motivo <> '' then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_SIN_JUEZ_FMT, [F.DfmNombre, Motivo]));
+    // ...que leyo los forms de la cadena que dice el motor, no otros
+    for var FA in Forms do
+    begin
+      var Leido := False;
+      for var L in R.Leidos do
+        if SameFileName(L.Ruta, FA) then
+          Leido := True;
+      if not Leido then
+        Exit(MsgFmt(SR_DESIGNER_APLANA_OTRA_CADENA_FMT, [F.DfmNombre, FA]));
+    end;
+    F.LeidoPorElJuez := F.LeidoPorElJuez + R.Leidos;
+    // el form plano: la raiz por su compositor, con su nombre y su clase
+    DocE := TStyleDoc.DeTexto(string.Join(#13#10, R.Escrito));
+    if DocE.Root = nil then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_SIN_JUEZ_FMT, [F.DfmNombre, MsgText(SF_DESIGNER_IDE_NO_LO_ESCRIBE)]));
+    var LE := Copy(DocE.Lines);
+    LE[DocE.Root.StartLine - 1] := LeadingWhite(LE[DocE.Root.StartLine - 1]) +
+      ComponeLineaDeObjeto('object', F.Doc.Root.ObjName, F.Doc.Root.ClassName_);
+    DocE.SetLines(LE);
+    DocE.Reparsea;
+    // lo que el escritor no da, de toda la cadena (de arriba abajo: los de abajo pisan)
+    NoA := NoAplicadoPor(R);
+    Llevadas := [];
+    for var I := 0 to Docs.Count - 1 do
+      Apunta(Docs[I], Forms[I]);
+    Apunta(F.Doc, F.Dfm);
+    // un manejador que solo declara una clase que se quita: se perderia
+    Perdidos := [];
+    for var Ll in Llevadas do
+    begin
+      var De := QuienDeclara(Ll.Valor, Quitadas);
+      if (De <> '') and (QuienDeclara(Ll.Valor, [Cls]) = '') then
+        Perdidos := Perdidos + [MsgFmt(SF_DESIGNER_APLANA_PERDIDO_FMT, [IfThen(Ll.Ruta = '', F.Doc.Root.ObjName,
+          Ll.Ruta), Ll.Prop, Ll.Valor, De])];
+    end;
+    if Length(Perdidos) > 0 then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_MANEJADORES_FMT, [Cls.Nombre, string.Join(', ', Perdidos)]));
+    // ...y cada una en su sitio del orden de SU escritor: detras de la ultima suya que el
+    // escribe antes (las de DefineProperties, sin orden, van detras de las publicadas)
+    Faltan := [];
+    for var Ll in Llevadas do
+    begin
+      var O := (if Ll.Ruta = '' then DocE.Root else DocE.ObjetoDeNombre(Ll.Ruta));
+      if O = nil then
+      begin
+        Faltan := Faltan + [Ll.Ruta + '.' + Ll.Prop];
+        Continue;
+      end;
+      var Orden := OrdenDelEscritorDe(R, IfThen(Ll.Ruta = '', DocE.Root.ObjName, Ll.Ruta));
+      var Mio := EnElOrden(Orden, Ll.Prop);
+      var De, A: Integer;
+      var Ya := False;
+      var Destino := O.StartLine;
+      for var Rg in DocE.Propiedades(O, De, A) do
+      begin
+        if SameText(Rg.Prop, Ll.Prop) then
+          Ya := True;
+        if EnElOrden(Orden, Rg.Prop) <= Mio then
+          Destino := Rg.Fin + 1;
+      end;
+      if Ya then
+        Continue;
+      LE := Copy(DocE.Lines);
+      Insert(Resangradas(Ll.Lineas, 0, High(Ll.Lineas), Ll.Cabecera, LE[O.StartLine - 1]), LE, Destino);
+      DocE.SetLines(LE);
+      DocE.Reparsea;
+    end;
+    if Length(Faltan) > 0 then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_FALTA_FMT, [F.DfmNombre, string.Join(', ', Faltan)]));
+    Texto := F.Doc.TextoDe(DocE.Lines);
+    // la unidad: la base nueva en la cabecera, por donde la escribio el agente
+    var PasLineas := SplitToLines(F.PasTexto);
+    var LA := PasLineas[Cls.AncestroLinea];
+    var Fin := Cls.AncestroColumna + Length(UltimoTrozo(Cls.Ancestro));
+    var Ini := Fin - Length(Cls.Ancestro);
+    if (Ini < 0) or not SameText(Copy(LA, Ini + 1, Length(Cls.Ancestro)), Cls.Ancestro) then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_CABECERA_FMT, [Cls.Nombre, F.PasNombre]));
+    PasNuevo := CambiaLineasEnSuTexto(F.PasTexto, Cls.AncestroLinea, 1,
+      [Copy(LA, 1, Ini) + NuevoAncestro + Copy(LA, Fin + 1, MaxInt)], SaltoDominante(F.PasTexto));
+    // ...los campos de lo que heredaba (la cabecera no cambio de lineas: el sitio vale)
+    Campos := [];
+    Result := Declara(DocE.Root);
+    if Result <> '' then
+      Exit;
+    if Length(Campos) > 0 then
+    begin
+      SitioDelCampo(Cls, PasLineas, Detras, Sangria);
+      for var I := 0 to High(Campos) do
+        Campos[I] := Sangria + Campos[I];
+      PasNuevo := CambiaLineasEnSuTexto(PasNuevo, Detras + 1, 0, Campos, SaltoDominante(F.PasTexto));
+    end;
+    // ...y sus unidades, por EL compositor de las de un insert
+    AH := Default(TInsertado);
+    Result := PonEnElUses(F, PasNuevo, Unidades, AH, Pendientes);
+    if Result <> '' then
+      Exit(Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pendientes)]));
+    // lo demas que declaraban las clases que se quitan: no viaja (lo juzga el compilador)
+    NoLlevados := [];
+    for var T in Quitadas do
+    begin
+      for var C in T.Campos do
+        if DocE.ObjetoDeNombre(C.Nombre) = nil then
+          NoLlevados := NoLlevados + [T.Nombre + '.' + C.Nombre];
+      for var Rt in T.Rutinas do
+        if QuienDeclara(Rt.Nombre, [Cls]) = '' then
+          NoLlevados := NoLlevados + [T.Nombre + '.' + Rt.Nombre];
+      for var Pr in T.Propiedades do
+        NoLlevados := NoLlevados + [T.Nombre + '.' + Pr.Nombre];
+    end;
+    // el lector del IDE carga el form plano con su unidad nueva: sin eso, no se escribe
+    var R2 := JuicioDeLaCarga(F.Dfm, Texto, F.Doc.Encoding, '', PasNuevo, F.JuzgandoDesde);
+    if (R2.Fallo <> '') and EsMsg(R2.Fallo, SR_DESIGNER_JUEZ_TARDO_FMT) then
+      Exit(R2.Fallo);
+    Motivo := '';
+    if R2.Fallo <> '' then
+      Motivo := MsgCuerpo(R2.Fallo)
+    else if R2.Error <> '' then
+      Motivo := R2.Error
+    else if Length(R2.SinLeer) > 0 then
+      Motivo := MsgFmt(SF_DESIGNER_IDE_SIN_ANCESTRO_FMT, [string.Join(', ', R2.SinLeer)]);
+    if Motivo <> '' then
+      Exit(MsgFmt(SR_DESIGNER_APLANA_NO_CARGA_FMT, [F.DfmNombre, Motivo]));
+    Result := EscribeLoJuzgado(F, Antes, AntesPas,
+      function: string
+      begin
+        Result := EscribeFormYUnidad(F, Texto, PasNuevo, True);
+      end);
+    if Result <> '' then
+      Exit;
+    var Ret := TJSONObject.Create;
+    try
+      Ret.AddPair('flattened', F.Doc.Root.ObjName);
+      Ret.AddPair('file', F.DfmNombre);
+      Ret.AddPair('class', Cls.Nombre);
+      Ret.AddPair('was', Cls.Ancestro);
+      Ret.AddPair('now', NuevoAncestro);
+      PonLista(Ret, 'fieldsAdded', Campos);
+      if AH.UsesAnadida <> '' then
+        Ret.AddPair('usesAdded', AH.UsesAnadida);
+      if AH.UsesNota <> '' then
+        Ret.AddPair('usesNote', AH.UsesNota);
+      PonLista(Ret, 'notCarried', NoLlevados);
+      PonLista(Ret, 'lint', AvisosDespues(F, Texto));
+      Ret.AddPair('note', MsgFmt(SN_DESIGNER_APLANADO_FMT, [F.Doc.Root.ObjName, Cls.Ancestro, NuevoAncestro,
+        F.PasNombre, Length(Llevadas)]));
+      Result := Ret.ToJSON;
+    finally
+      Ret.Free;
+    end;
+  finally
+    DocE.Free;
+    Docs.Free;
+    UPas.Free;
+    Cadena.Free;
     F.Doc.Free;
   end;
 end;

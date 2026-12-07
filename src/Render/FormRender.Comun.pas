@@ -80,6 +80,8 @@ type
     ClasesSinLeer: Boolean;
     // --boxes: donde queda cada control (BOX=), sin png: lo pide delphi_designer layout
     Cajas: Boolean;
+    // --orders, con --writeback: ORDER= de cada componente (el aplanado, P5 de la 1.32.0)
+    Ordenes: Boolean;
     // --scale <porcentaje>: la escala de pantalla a la que se pinta (FR_ESCALA_MIN..MAX); 0 = sin
     // ella, la de siempre (C2 de la 1.29)
     Escala: Integer;
@@ -717,6 +719,7 @@ begin
       else if P = FR_ARG_CONVERT then GPeticion.Convierte := Entre(Valor, [FR_CONVIERTE_TEXTO, FR_CONVIERTE_BINARIO])
       else if P = FR_ARG_UNREADABLE_CLASSES then GPeticion.ClasesSinLeer := True
       else if P = FR_ARG_BOXES then GPeticion.Cajas := True
+      else if P = FR_ARG_ORDERS then GPeticion.Ordenes := True
       else if P = FR_ARG_TIMEOUT then GPeticion.TiempoMs := StrToInt(Valor)
       else if P = FR_ARG_PACKAGES_TIMEOUT then GPeticion.TiempoPaquetesMs := StrToInt(Valor)
       else if P = FR_ARG_VERBOSE then GPeticion.Verbose := True
@@ -2920,6 +2923,28 @@ begin
     Quitado.Free;
 end;
 
+{ ORDER= de la raiz (por su nombre) y de cada componente que posee, por su ruta: los de
+  dentro de un frame en linea con la del frame delante (Frame11.Edit1), como los nombra
+  ComponenteDeRuta. Uno sin nombre no se puede nombrar: fuera }
+procedure RespondeOrdenes(ARaiz: TComponent);
+
+  procedure DeLosSuyos(ADueno: TComponent; const APrefijo: string);
+  begin
+    for var I := 0 to ADueno.ComponentCount - 1 do
+    begin
+      var C := ADueno.Components[I];
+      if C.Name = '' then
+        Continue;
+      Responde(FR_ORDER, ListaDelComponente(APrefijo + C.Name, OrdenDelEscritor(C)));
+      DeLosSuyos(C, APrefijo + C.Name + '.');
+    end;
+  end;
+
+begin
+  Responde(FR_ORDER, ListaDelComponente(ARaiz.Name, OrdenDelEscritor(ARaiz)));
+  DeLosSuyos(ARaiz, '');
+end;
+
 procedure EscribeComoElIde(ARaiz: TComponent);
 var
   Bin: TMemoryStream;
@@ -2937,6 +2962,11 @@ begin
     Lineas.Text := DesignerBinarioATexto(Bytes);
     for var L in Lineas do
       Responde(FR_WRITTEN, L);
+    // ...y con --orders, el orden del escritor de CADA componente (ORDER=, uno por
+    // componente): el aplanado coloca ahi lo que este escritor no da de toda la
+    // cadena (P5 de la 1.32.0)
+    if GPeticion.Ordenes then
+      RespondeOrdenes(ARaiz);
     // ...y del componente pedido, el orden de su escritor (ORDER=): ahi coloca
     // el servidor lo que este escritor no puede dar (1.22.1)
     if GPeticion.Componente <> '' then

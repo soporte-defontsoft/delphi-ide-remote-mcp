@@ -224,7 +224,7 @@ const
     '[--fidelity auto|window|print] [--bds 37.0] [--bdsroot <dir>] [--bplsuffix 370] [--knownfile <file>] ' +
     '[--timeout ms] [--packagestimeout ms] [--scale <percent>] [--verbose] | ' +
     '%s --path <dfm|fmx> --writeback on ' +
-    '[--component Name] [--dropped Name] ' +
+    '[--component Name] [--orders] [--dropped Name] ' +
     '[--packages ...] [--root ...] [--bds] [--bdsroot] [--knownfile] [--timeout ms] [--packagestimeout ms] | ' +
     '%s --path <dfm|fmx> --convert text|binary --out <file> [--timeout ms] | ' +
     '%s --unreadableclasses | %s --path <dfm|fmx> --boxes [--packages ...] [--bds] [--bdsroot] [--knownfile] [--timeout ms] [--packagestimeout ms]';

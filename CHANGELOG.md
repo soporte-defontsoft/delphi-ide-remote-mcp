@@ -48,6 +48,20 @@ the MCP `initialize` response (`serverInfo.version`).
   or a property the class does not publish, is refused and nothing is written; a name another part of the
   same place already has is `STYLE-076`. `test_styles_partes_132` (E1, E2, E5 red against 1.31; E6
   `delete` of a whole style as before).
+- **`delphi_designer flatten`: an inherited form stops inheriting.** A field report rebuilt what a form
+  inherited by flattening it by hand - `inherited` to `object` with the effective values, and the class
+  moved to the base in the unit - because the designer refuses to delete or restructure what comes from the
+  ancestor (`DSGN-084`). `flatten` does it with the usual judges: the IDE's form writer, with the form loaded
+  with its whole chain, writes it flat (every component an `object` with what it has from the chain); what
+  that writer does not store by itself (events and references: the helper has no code) is carried from
+  the forms of the chain and placed where the writer puts it, by the order of EACH component's writer
+  (the helper's `--orders`, protocol 19); the class now descends from the base of the topmost form of the
+  chain (found by the project's engine) and declares the fields it inherited, with their units in the
+  uses; and the IDE's reader loads the result with its new unit before anything is written (`DSGN-238`).
+  A handler that only a class being left declares would be lost: refused, naming it (`DSGN-234`) - declare
+  it in the class first. What those classes declare besides components and handlers is listed in
+  `notCarried`. `test_designer_aplana_132` (F1-F6 red against 1.31; the project compiles with the flat
+  unit; F7: the chain's files are not touched).
 - **`delphi_edit insert=metodo` creates the section the class lacks.** Asked for a visibility the class did
   not have (`protected` in a class with only `private`), it answered `EDIT-055` and the agent wrote the
   section by hand in a second call. The section is now created where the IDE keeps it - before the first one

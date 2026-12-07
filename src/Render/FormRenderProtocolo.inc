@@ -7,7 +7,7 @@
   FR_PROTOCOL = 'PROTOCOL=';     // PROTOCOL=<FR_PROTOCOLO_VERSION>, lo primero que escribe: un ayudante y un servidor
                                  // de versiones distintas no se entienden, y sin decirlo se leerian mal (V25)
   // Se sube al cambiar una clave de aqui o un argumento del ayudante (test_paisaje lo vigila)
-  FR_PROTOCOLO_VERSION = 18; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+  FR_PROTOCOLO_VERSION = 19; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
                             // la 9: los VALORES de abajo como constantes (C2-3 de la 1.28; en el cable, los mismos);
                             // la 10: --scale y SCALE= (C2 de la 1.29); la 11: el estilo none y windows
                             // y la fidelidad canvas como constantes (DH4 de la 1.29; en el cable, los mismos);
@@ -19,7 +19,7 @@
                             // daria las cajas sin la imagen; la 17: REQUIRES= y NOTASKED= con --askeditors (las
                             // unidades que piden los editores de seleccion), PARENTOF=, --textprops y --removed
                             // (insert y delete de la 1.32.0); la 18: --serve, END= y RECYCLE= (el juez vivo, P3 de la
-                            // 1.32.0)
+                            // 1.32.0); la 19: --orders, ORDER= de cada componente (el aplanado, P5 de la 1.32.0)
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -74,6 +74,10 @@
   FR_ARG_CONVERT = '--convert';
   FR_ARG_UNREADABLE_CLASSES = '--unreadableclasses';
   FR_ARG_BOXES = '--boxes';
+  // --orders, con --writeback: ORDER= de CADA componente del form (la raiz por su nombre, lo de dentro
+  // de un frame en linea por su ruta), no solo del de --component. El aplanado (P5 de la 1.32.0) coloca
+  // ahi lo que el escritor no da de toda la cadena (los eventos: el ayudante no tiene su codigo)
+  FR_ARG_ORDERS = '--orders';
   FR_ARG_TIMEOUT = '--timeout';
   FR_ARG_PACKAGES_TIMEOUT = '--packagestimeout';
   FR_ARG_VERBOSE = '--verbose';
@@ -153,7 +157,7 @@
                                  // vuelve a mirar antes de escribir lo juzgado (B5 rev6, 1.18.2)
   FR_WRITTEN = 'WRITTEN=';       // WRITTEN=<una linea del form como lo guarda el IDE> (repetible, con sus
                                  // blancos; --writeback on: el juez del orden, 3.11 de la 1.18.0)
-  FR_ORDER = 'ORDER=';           // ORDER=<Nombre>=<prop>,<prop>,... con --writeback y --component: las
+  FR_ORDER = 'ORDER=';           // ORDER=<Nombre>=<prop>,<prop>,... con --writeback y --component (con --orders, uno por componente): las
                                  // propiedades publicadas de SU clase en el orden en que las escribe TWriter
                                  // (GetPropInfos). El servidor coloca ahi lo que el escritor no puede dar:
                                  // lo de UNAPPLIED= y lo que su lector salto (1.22.1)

@@ -2628,7 +2628,7 @@ begin
       'preview', 'path component framework state style nonvisual inline maxwidth scale out',
       'insert', 'path classname component parent props items',
       'set', 'path component prop value parent props before after index items',
-      'delete', 'path component',
+      'delete', 'path component', 'flatten', 'path',
       'to-text', 'path', 'to-binary', 'path'],
     ['path', Params.Path, '', 'classname', Params.ClassName_, '', 'prop', Params.Prop, '',
      'component', Params.Component, '', 'unit', Params.Unit_, '',
@@ -2707,7 +2707,7 @@ begin
       Exit(MsgText(SR_DESIGNER_NEED_PATH));
     Result := ConvertDesigner(Params.Path, Cmd = 'to-text');
   end
-  else if MatchText(Cmd, ['insert', 'set', 'delete']) then
+  else if MatchText(Cmd, ['insert', 'set', 'delete', 'flatten']) then
   begin
     // editar el form y su unidad como el IDE (Lsp.DesignerEdit, 1.17.0)
     if Params.Path.Trim = '' then
@@ -2745,6 +2745,9 @@ begin
       Result := ConFueraDelPadre(CambiaPropiedad(Params.Path, Params.Component,
         Params.Prop, Params.Value, Params.Parent, Params.Props, Params.Before,
         Params.After, Params.Index), Params.Path)
+    // una form heredada pasa a no heredar (P5 de la 1.32.0)
+    else if Cmd = 'flatten' then
+      Result := AplanaForm(Params.Path)
     else
       Result := BorraComponente(Params.Path, Params.Component);
     // ...y la nota de codificacion que dice lint, tras escribir (r5-L3 de la
@@ -2772,7 +2775,7 @@ begin
   // leen como delphi_read, que tampoco lo coge (lo que se escribe se escribe
   // entero o nada).
   Cmd := SinMayusculas(Params.Command.Trim);
-  if not MatchText(Cmd, ['to-text', 'to-binary', 'totext', 'tobinary', 'insert', 'set', 'delete']) then
+  if not MatchText(Cmd, ['to-text', 'to-binary', 'totext', 'tobinary', 'insert', 'set', 'delete', 'flatten']) then
     Exit(GestoDeDisenador(Params, Desde));
   // el orden entre hermanos pregunta al renderizador (segundos con paquetes):
   // FUERA del cerrojo, que coge el mismo solo para releer y escribir; dentro
@@ -2789,7 +2792,8 @@ begin
   // el texto pregunta al juez del IDE. La tabla la esperan ellos tambien fuera
   // del cerrojo (AbreFormParaJuzgar la pone tras soltarlo): la espera que
   // habia aqui para delete ya no tiene a quien servir
-  if MatchText(Cmd, ['set', 'insert', 'delete']) then
+  // (flatten tambien: dos juicios del ayudante y el motor, P5 de la 1.32.0)
+  if MatchText(Cmd, ['set', 'insert', 'delete', 'flatten']) then
     Exit(GestoDeDisenador(Params, Desde));
   EnterFileEdit;
   try
