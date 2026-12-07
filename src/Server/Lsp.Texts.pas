@@ -4758,7 +4758,9 @@ const
     'refused if FMX would ignore it when it loads the ' +
     'style or could not load the style with it; clone copies a style under ' +
     'a new StyleName - the way to ' +
-    'add a variant; delete removes a whole style by StyleName; lint: ' +
+    'add a variant; delete removes a whole style by StyleName, or with child one ' +
+    'part and what it holds; insert adds a part (classname, its StyleName in name, ' +
+    'props) as the last of the part in child or of the style, refused like set; lint: ' +
     'duplicated StyleNames, ' +
     'StyleLookup values in the project''s .fmx/.pas that NO style defines ' +
     '(the platform default style counts; a form or frame that may take its ' +
@@ -4975,6 +4977,31 @@ const
     'Adjust its properties with set and regenerate with build; in the ' +
     '.fmx it is used with StyleLookup = ''%0:s''.';
 
+  { insert y delete de una parte (C9 de la 1.32.0) }
+  SR_STYLES_PARTE_SIN_CLASE =
+    '[STYLE-073 INVALID_PARAM] insert needs classname: the class of the new part ' +
+    '(TRectangle, TFloatAnimation...).';
+  SR_STYLES_PARTE_CLASE_FMT =
+    '[STYLE-074 INVALID_PARAM] classname "%s" is not a class name (letters, digits ' +
+    'and _, as Delphi writes one).';
+  SR_STYLES_PARTE_STYLENAME =
+    '[STYLE-075 INVALID_PARAM] the StyleName of the new part goes in name, not in props.';
+  { %0:s la ruta de la parte, %1:s el estilo }
+  SR_STYLES_PARTE_YA_ESTA_FMT =
+    '[STYLE-076 INVALID_PARAM] style %1:s already has a part %0:s: give the new one ' +
+    'another name. Nothing was written.';
+  { %0:s la parte, %1:s el estilo, %2:s lo que dijo FMX }
+  SR_STYLES_PARTE_NO_CARGARIA_FMT =
+    '[STYLE-077 DENIED] FMX could not load style %1:s with that change to %0:s: %2:s. ' +
+    'Nothing was written.';
+  { %0:s la parte, %1:s el estilo, %2:d-%3:d sus lineas, %4:s el fichero }
+  SN_STYLES_PARTE_BORRADA_FMT =
+    '[STYLE-078] Part %0:s of style %1:s (lines %2:d-%3:d) removed from %4:s, with ' +
+    'what it held. The copy in __delphi-patch is the way back.';
+  { %0:s la ruta, %1:s su clase, %2:s el estilo, %3:d-%4:d sus lineas, %5:s el fichero }
+  SN_STYLES_PARTE_INSERTADA_FMT =
+    '[STYLE-079] Part %0:s (%1:s) added to style %2:s at lines %3:d-%4:d of %5:s; ' +
+    'FMX loads it. Change it with set child=%0:s.';
   SN_STYLES_DELETED_FMT =
     '[STYLE-015] DELETED style ''%s'' (lines %d-%d of %s; %d styles left). ' +
     'The copy in __delphi-patch\<day>\ (delphi_list includetrash=true pattern=*.style shows ' +
@@ -13352,7 +13379,7 @@ const
   { lo que hace cada uno lo dice la descripcion: aqui se repetia entero, y
     el presupuesto de tools/list no da para dos copias (V152 de la 1.23.1) }
   SP_STYLE_COMMAND =
-    'view | get | set | clone | delete | lint | build - what each one does, ' +
+    'view | get | set | clone | delete | insert | lint | build - what each one does, ' +
     'in the tool''s description';
 
   SP_STYLE_PROJECT =
@@ -13365,8 +13392,9 @@ const
     'container), e.g. buttonstyle or cardstyle';
 
   SP_STYLE_CHILD =
-    'set optional: a part inside the style, by StyleName or object name, ' +
-    'as a path: background or background/text';
+    'set, delete and insert optional: a part inside the style, by StyleName or ' +
+    'object name, as a path: background or background/text (insert: the part ' +
+    'that receives the new one)';
 
   SP_STYLE_PROP =
     'set: the property, as written in the file: Fill.Color, Size.Height, ' +
@@ -13378,7 +13406,14 @@ const
     '(strings quoted), Center (enums)';
 
   SP_STYLE_NAME =
-    'clone: the StyleName of the new style';
+    'clone: the StyleName of the new style. insert: the StyleName of the new part';
+
+  { insert de una parte (C9 de la 1.32.0) }
+  SP_STYLE_CLASSNAME =
+    'insert: the class of the new part (TRectangle, TFloatAnimation, TText...)';
+  SP_STYLE_PROPS =
+    'insert optional: its properties, Prop=value pairs separated by ; ' +
+    '(Fill.Color=xFFF0F0F0;Align=Client), each value as set takes it';
 
   SP_STYLE_FILTER =
     'view optional: substring the StyleName must contain';

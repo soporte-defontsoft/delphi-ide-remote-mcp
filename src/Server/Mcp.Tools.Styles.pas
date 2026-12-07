@@ -27,6 +27,8 @@ type
     FName: string;
     FFilter: string;
     FDelete: Boolean;
+    FClassName: string;
+    FProps: string;
   public
     [SchemaDescription(SP_STYLE_COMMAND)]
     property Command: string read FCommand write FCommand;
@@ -52,6 +54,12 @@ type
     property Filter: string read FFilter write FFilter;
     [SchemaDescription(SP_STYLE_DELETE)]
     property Delete: Boolean read FDelete write FDelete;
+    // insert de una parte (C9 de la 1.32.0): su clase y sus propiedades
+    [SchemaDescription(SP_STYLE_CLASSNAME)]
+    property ClassName_: string read FClassName write FClassName;
+    [SchemaDescription(SP_STYLE_PROPS)]
+    [Contenido]
+    property Props: string read FProps write FProps;
   end;
 
   TDelphiStylesTool = class(TMCPToolBase<TDelphiStylesParams>)
@@ -217,6 +225,85 @@ type
     EnOtras: TArray<TPropiedadConClave>;
   end;
 
+{ Lo que FMX ignoraria del texto de ADoc (sus lineas de ahora) y no ignoraba en el
+  fichero tal cual esta (el juez: su lector, IgnoradoPorFmx): lo NUEVO es este
+  cambio. '' si nada, o si no se pudo preguntar (sin conversor, o un texto que ni el
+  parser lee: eso lo dice Guarda). ANoCarga: el error con el que FMX no podria cargar
+  el estilo con este cambio, si SIN el si cargaba (uno que ya no cargaba no se le
+  achaca a este cambio). Un texto que ni se PARSEA (EParserError, la conversion a
+  binario) no es de aqui: lo niega Guarda con el parser del IDE y su linea
+  (DSGN-124). AClase/AProp/AYaEstaba: la propiedad que escribe un set, de este cambio
+  aunque FMX ya la ignorase antes. EL juez de set, insert y delete de una parte (C9
+  de la 1.32.0; vivia dentro de set) }
+function NuevoIgnoradoPorFmx(ADoc: TStyleDoc; out ANoCarga: string; const AClase: string = '';
+  const AProp: string = ''; AYaEstaba: Boolean = False): string;
+var
+  Antes, Despues: TArray<TIgnoradoPorFmx>;
+  Quedan: TList<string>;
+  NoCargaba: string;
+begin
+  Result := '';
+  if not IgnoradoPorFmxDeTexto(ADoc.TextoDe(ADoc.Lines), ADoc.Encoding, Despues, ANoCarga) then
+    Exit;
+  if ANoCarga <> '' then
+  begin
+    if NoCargaDelParser(ANoCarga) or
+       not IgnoradoPorFmx(ADoc.Path, Antes, NoCargaba) or (NoCargaba <> '') then
+      ANoCarga := '';
+    Exit;
+  end;
+  if (Length(Despues) = 0) or not IgnoradoPorFmx(ADoc.Path, Antes, NoCargaba) then
+    Exit;
+  Quedan := TList<string>.Create;
+  try
+    for var A in Antes do
+      Quedan.Add(A.Texto);
+    // La propiedad que ESTE set escribe es de este cambio aunque FMX ya la
+    // ignorase antes: reescribirla salia CHANGED y nunca llegaba a la app
+    // (deep-test de Hermes sobre la 1.21.2, 21-oct-2026: Fill.Color en un
+    // TButton puesto el dia antes). El mensaje del RTL (SReadError) nombra
+    // la CLASE del objeto y la propiedad: "Error reading TButton.Fill.Color:
+    // Property Fill.Color does not exist". Solo si la propiedad YA ESTABA en
+    // este objeto (AYaEstaba): si es nueva, el diff de abajo la ve.
+    // (por sus partes, que manda el conversor partidas por SU RTL:
+    // Lsp.Styles.IgnoradoDeLaPropiedad, DH6 de la 1.29; se componia aqui, 'Clase.Prop:')
+    for var D in Despues do
+      if AYaEstaba and IgnoradoDeLaPropiedad(D, AClase, AProp) then
+        Result := Result + IfThen(Result = '', '', '; ') + D.Texto
+      else if Quedan.Contains(D.Texto) then
+        Quedan.Remove(D.Texto) // uno que ya estaba: no es de este cambio
+      else
+        Result := Result + IfThen(Result = '', '', '; ') + D.Texto;
+  finally
+    Quedan.Free;
+  end;
+end;
+
+{ AValor de AProp en el objeto AObj de ADoc, como lo escribe el IDE: un literal de
+  cadena por el compositor de la casa (TrozosDeLiteral: los acentos como #N, en trozos
+  de 64 en las lineas de debajo; iba en crudo, y uno de 4.095 caracteres en una linea
+  que el IDE no lee: P6 de la segunda revision de la 1.17.0), lo demas tal cual. '' y
+  ALinea, AHabia y AEsLiteral, o la negativa (medio caracter: el literal lo escribe #N
+  y el codificador no lo ve; el que ya estaba se escribe como estaba, R8 de la 1.18.2).
+  EL de set y el de insert de una parte (C9 de la 1.32.0) }
+function PonValorDeEstilo(ADoc: TStyleDoc; AObj: TStyleObj; const AProp, AValor: string; out ALinea: string;
+  out AHabia, AEsLiteral: Boolean): string;
+var
+  Texto: string;
+begin
+  Result := '';
+  AEsLiteral := LeeLiteralDeForm(AValor.Trim, Texto);
+  if AEsLiteral then
+  begin
+    Result := SueltoEnLiteral(Texto, ADoc.LiteralDe(AObj, AProp.Trim));
+    if Result <> '' then
+      Exit;
+    ALinea := ADoc.SetPropTrozos(AObj, AProp.Trim, TrozosDeLiteral(Texto), AHabia);
+  end
+  else
+    ALinea := ADoc.SetProp(AObj, AProp.Trim, AValor.Trim, AHabia);
+end;
+
 { ASoloJuicioFmx: la pasada que solo JUZGA, sin escribir nada: compone el
   cambio y dice si FMX ignoraria algo nuevo (su negativa, o ''), y deja en
   AJuicio como lo guarda su escritor, que la pasada que escribe aplica. La hace
@@ -226,59 +313,8 @@ function SetStyleProp(const APath, AStyle, AChild, AProp, AValue: string; ADelet
 var
   Doc: TStyleDoc;
   O: TStyleObj;
-  Err, Line, NewName, Texto, NoCarga: string;
+  Err, Line, NewName, NoCarga: string;
   WasThere: Boolean;
-
-  { Lo que FMX ignoraria del texto que se va a escribir y no ignoraba en el
-    fichero tal cual esta (el juez: su lector, IgnoradoPorFmx): lo NUEVO es
-    este cambio. '' si nada, o si no se pudo preguntar (sin conversor, o un
-    texto que ni el parser lee: eso lo dice Guarda). ANoCarga: el error con
-    el que FMX no podria cargar el estilo con este cambio, si SIN el si
-    cargaba (uno que ya no cargaba no se le achaca a este cambio). Un texto
-    que ni se PARSEA (EParserError, la conversion a binario) no es de aqui:
-    lo niega Guarda con el parser del IDE y su linea (DSGN-124). }
-  function NuevoIgnoradoPorFmx(out ANoCarga: string): string;
-  var
-    Antes, Despues: TArray<TIgnoradoPorFmx>;
-    Quedan: TList<string>;
-    NoCargaba: string;
-  begin
-    Result := '';
-    if not IgnoradoPorFmxDeTexto(Doc.TextoDe(Doc.Lines), Doc.Encoding, Despues, ANoCarga) then
-      Exit;
-    if ANoCarga <> '' then
-    begin
-      if NoCargaDelParser(ANoCarga) or
-         not IgnoradoPorFmx(Doc.Path, Antes, NoCargaba) or (NoCargaba <> '') then
-        ANoCarga := '';
-      Exit;
-    end;
-    if (Length(Despues) = 0) or not IgnoradoPorFmx(Doc.Path, Antes, NoCargaba) then
-      Exit;
-    Quedan := TList<string>.Create;
-    try
-      for var A in Antes do
-        Quedan.Add(A.Texto);
-      // La propiedad que ESTE set escribe es de este cambio aunque FMX ya la
-      // ignorase antes: reescribirla salia CHANGED y nunca llegaba a la app
-      // (deep-test de Hermes sobre la 1.21.2, 21-oct-2026: Fill.Color en un
-      // TButton puesto el dia antes). El mensaje del RTL (SReadError) nombra
-      // la CLASE del objeto y la propiedad: "Error reading TButton.Fill.Color:
-      // Property Fill.Color does not exist". Solo si la propiedad YA ESTABA en
-      // este objeto (WasThere): si es nueva, el diff de abajo la ve.
-      // (por sus partes, que manda el conversor partidas por SU RTL:
-      // Lsp.Styles.IgnoradoDeLaPropiedad, DH6 de la 1.29; se componia aqui, 'Clase.Prop:')
-      for var D in Despues do
-        if WasThere and IgnoradoDeLaPropiedad(D, O.ClassName_, AProp) then
-          Result := Result + IfThen(Result = '', '', '; ') + D.Texto
-        else if Quedan.Contains(D.Texto) then
-          Quedan.Remove(D.Texto) // uno que ya estaba: no es de este cambio
-        else
-          Result := Result + IfThen(Result = '', '', '; ') + D.Texto;
-    finally
-      Quedan.Free;
-    end;
-  end;
 
   { Una que el escritor no guarda por su nombre puede guardarla en OTRAS (una
     stored False: Width de FMX va en Size.Width): lo que escribe del objeto OE
@@ -474,22 +510,12 @@ begin
       Exit(MsgFmt(SN_STYLES_PROP_DELETED_FMT, [AProp, AStyle, IfThen(AChild <> '', '/' + AChild, ''),
         TPath.GetFileName(Doc.Path)]));
     end;
-    // un literal de cadena, escrito como el IDE (TrozosDeLiteral: los
-    // acentos como #N, en trozos de 64 en las lineas de debajo), como hace
-    // delphi_designer set: iba en crudo, y uno de 4.095 caracteres en una
-    // linea que el IDE no lee (P6 de la segunda revision de la 1.17.0)
-    var EsLiteral := LeeLiteralDeForm(AValue.Trim, Texto);
-    if EsLiteral then
-    begin
-      // medio caracter: el literal lo escribe #N y el codificador no lo ve; el
-      // que ya estaba en el valor se escribe como estaba (R8, 1.18.2)
-      Err := SueltoEnLiteral(Texto, Doc.LiteralDe(O, AProp.Trim));
-      if Err <> '' then
-        Exit(Err);
-      Line := Doc.SetPropTrozos(O, AProp.Trim, TrozosDeLiteral(Texto), WasThere);
-    end
-    else
-      Line := Doc.SetProp(O, AProp.Trim, AValue.Trim, WasThere);
+    // el valor como lo escribe el IDE (PonValorDeEstilo: un literal, por el compositor
+    // de la casa), como hace delphi_designer set
+    var EsLiteral: Boolean;
+    Err := PonValorDeEstilo(Doc, O, AProp, AValue, Line, WasThere, EsLiteral);
+    if Err <> '' then
+      Exit(Err);
     // una propiedad que la clase no publica o un valor que no lee pasaba el
     // parser del IDE y FMX lo tiraba al cargar: en la app y en el .bin.style
     // no estaba (Hermes, completo de la 1.20.1). Lo juzga la pasada sin
@@ -512,7 +538,7 @@ begin
             EnOrden := EnOrden + [Rg.Prop];
         ColocaComoElEscritor(EnOrden + [AProp.Trim], AProp.Trim);
       end;
-      Err := NuevoIgnoradoPorFmx(NoCarga);
+      Err := NuevoIgnoradoPorFmx(Doc, NoCarga, (if O <> nil then O.ClassName_ else ''), AProp, WasThere);
       // lo que FMX ni siquiera puede cargar: pasaba set y lint, y solo build lo
       // negaba (TextSettings.FontColor = $FFFF0000; Hermes, test completo de la 1.21.0)
       if NoCarga <> '' then
@@ -666,29 +692,148 @@ end;
   __delphi-patch is the way back (delphi_move it over the file). Field
   2026-08-23: cleaning a test clone took delphi_delete of the .style plus a
   delphi_move of the backup - two calls and a whole-file swap for one block. }
-function DeleteStyle(const APath, AStyle: string): string;
+function DeleteStyle(const APath, AStyle, AChild: string; ASoloJuicioFmx: Boolean = False): string;
 var
   Doc: TStyleDoc;
   Src: TStyleObj;
   First, Last, N: Integer;
 begin
+  // un estilo entero no se juzga (nada suyo queda que FMX pueda ignorar)
+  if ASoloJuicioFmx and (AChild.Trim = '') then
+    Exit('');
   Result := TStyleDoc.Lee(APath, Doc);
   if Result <> '' then
     Exit;
   try
     var Err: string;
-    Src := Doc.Resolve(AStyle, '', Err);
+    Src := Doc.Resolve(AStyle, AChild.Trim, Err);
     if Src = nil then
       Exit(Err);
     First := Src.StartLine;
     Last := Src.EndLine;
     N := Length(Doc.Styles);
+    // con child, UNA parte del estilo y lo que lleva dentro (C9 de la 1.32.0: solo se
+    // borraba un estilo entero, y quitar una parte se hacia con delphi_textedit)
     Doc.DeleteStyle(Src);
+    if AChild.Trim <> '' then
+    begin
+      // lo que FMX no podria cargar sin ella (si con ella cargaba), antes de escribir
+      if ASoloJuicioFmx then
+      begin
+        var NoCarga: string;
+        NuevoIgnoradoPorFmx(Doc, NoCarga);
+        if NoCarga <> '' then
+          Exit(MsgFmt(SR_STYLES_PARTE_NO_CARGARIA_FMT, [AChild.Trim, AStyle, NoCarga]));
+        Exit('');
+      end;
+      Result := Doc.Guarda;
+      if Result <> '' then
+        Exit;
+      Exit(MsgFmt(SN_STYLES_PARTE_BORRADA_FMT, [AChild.Trim, AStyle, First, Last, TPath.GetFileName(Doc.Path)]));
+    end;
     Result := Doc.Guarda;
     if Result <> '' then
       Exit;
     Result := MsgFmt(SN_STYLES_DELETED_FMT, [AStyle, First, Last,
       TPath.GetFileName(Doc.Path), N - 1]);
+  finally
+    Doc.Free;
+  end;
+end;
+
+{ insert (C9 de la 1.32.0, un informe de campo): una parte NUEVA de un estilo - un objeto
+  de clase AClase con su StyleName ANombre y sus props ('Prop=valor;...', cada valor como
+  lo escribe set) - la ultima de las de la parte AChild ('' = el estilo mismo), como la
+  escribe el IDE: 'object TClase', su StyleName y sus propiedades una sangria mas
+  adentro. El juez: lo que FMX ignoraria o no podria cargar con ella (NuevoIgnoradoPorFmx:
+  una clase o una propiedad que no tiene), en la pasada sin cerrojo (ASoloJuicioFmx).
+  Se hacia reescribiendo el bloque a mano con delphi_textedit }
+function InsertaParte(const APath, AStyle, AChild, AClase, ANombre, AProps: string;
+  ASoloJuicioFmx: Boolean = False): string;
+var
+  Doc: TStyleDoc;
+  Props, Valores: TArray<string>;
+begin
+  if AClase.Trim = '' then
+    Exit(MsgText(SR_STYLES_PARTE_SIN_CLASE));
+  if not EsIdentificador(AClase.Trim, False) then
+    Exit(MsgFmt(SR_STYLES_PARTE_CLASE_FMT, [AClase]));
+  var Nombre := NombreDeValor(ANombre);
+  if Nombre = '' then
+    Exit(MsgText(SR_STYLES_NEED_NAME));
+  Result := NombreDeEstiloQueNoVale(Nombre);
+  if Result <> '' then
+    Exit;
+  Props := [];
+  Valores := [];
+  if AProps.Trim <> '' then
+  begin
+    Result := ParesDeEstado(AProps, Props, Valores);
+    if Result <> '' then
+      Exit;
+    for var I := 0 to High(Props) do
+    begin
+      // su nombre va en name; cada valor, como lo toma set (su gramatica, de una linea)
+      if SameText(Props[I], 'StyleName') then
+        Exit(MsgText(SR_STYLES_PARTE_STYLENAME));
+      if not EsIdentificador(Props[I], True) then
+        Exit(MsgFmt(SR_STYLES_PROP_CHARS_FMT, [Props[I]]));
+      if Valores[I].Contains(#10) or Valores[I].Contains(#13) then
+        Exit(MsgText(SR_STYLES_VALUE_LINE));
+      if not ValidStyleValue(Valores[I]) then
+        Exit(MsgFmt(SR_STYLES_VALUE_GRAMMAR_FMT, [Valores[I].Trim]));
+    end;
+  end;
+  Result := TStyleDoc.Lee(APath, Doc);
+  if Result <> '' then
+    Exit;
+  try
+    var Err: string;
+    var Padre := Doc.Resolve(AStyle, AChild.Trim, Err);
+    if Padre = nil then
+      Exit(Err);
+    // la ruta de la nueva: no puede ser ya la de otra parte del estilo
+    var Ruta := IfThen(AChild.Trim <> '', AChild.Trim + '/', '') + Nombre;
+    if Doc.Resolve(AStyle, Ruta, Err) <> nil then
+      Exit(MsgFmt(SR_STYLES_PARTE_YA_ESTA_FMT, [Ruta, AStyle]));
+    // la cabecera, su StyleName y su end, delante del end de su padre
+    var Lineas := Copy(Doc.Lines);
+    var Sangria := SangriaDeNivel(Padre.Depth + 1);
+    var Bloque: TArray<string> := [Sangria + ComponeLineaDeObjeto('object', '', AClase.Trim)] +
+      LineasDePropiedad(SangriaDeNivel(Padre.Depth + 2), 'StyleName', TrozosDeLiteral(Nombre)) + [Sangria + 'end'];
+    Insert(Bloque, Lineas, Padre.EndLine - 1);
+    Doc.SetLines(Lineas);
+    // ...y sus propiedades, por EL compositor de set
+    for var I := 0 to High(Props) do
+    begin
+      Doc.Reparsea;
+      var O := Doc.Resolve(AStyle, Ruta, Err);
+      if O = nil then
+        Exit(Err);
+      var Linea: string;
+      var Habia, EsLiteral: Boolean;
+      Result := PonValorDeEstilo(Doc, O, Props[I], Valores[I], Linea, Habia, EsLiteral);
+      if Result <> '' then
+        Exit;
+    end;
+    Doc.Reparsea;
+    if ASoloJuicioFmx then
+    begin
+      var NoCarga: string;
+      Err := NuevoIgnoradoPorFmx(Doc, NoCarga);
+      if NoCarga <> '' then
+        Exit(MsgFmt(SR_STYLES_PARTE_NO_CARGARIA_FMT, [Ruta, AStyle, NoCarga]));
+      if Err <> '' then
+        Exit(MsgFmt(SR_STYLES_FMX_LO_IGNORARIA_FMT, [Err]));
+      Exit('');
+    end;
+    Result := Doc.Guarda;
+    if Result <> '' then
+      Exit;
+    var Nueva := Doc.Resolve(AStyle, Ruta, Err);
+    Result := MsgFmt(SN_STYLES_PARTE_INSERTADA_FMT, [Ruta, AClase.Trim, AStyle,
+      (if Nueva <> nil then Nueva.StartLine else 0), (if Nueva <> nil then Nueva.EndLine else 0),
+      TPath.GetFileName(Doc.Path)]);
   finally
     Doc.Free;
   end;
@@ -1749,13 +1894,15 @@ begin
       'get', 'style child',
       'set', 'style child prop value delete',
       'clone', 'style name',
-      'delete', 'style',
+      'delete', 'style child',
+      'insert', 'style child classname name props',
       'lint', 'project',
       'build', ''],
     ['project', Params.Project, '', 'style', Params.Style, '',
      'child', Params.Child, '', 'prop', Params.Prop, '', 'value', Params.Value, '',
      'name', Params.Name, '', 'filter', Params.Filter, '',
-     'delete', IfThen(Params.Delete, 'true'), ''], Suyos, VaCon);
+     'delete', IfThen(Params.Delete, 'true'), '',
+     'classname', Params.ClassName_, '', 'props', Params.Props, ''], Suyos, VaCon);
   if Sobra <> '' then
     Exit(MsgFmt(SR_STYLES_NO_VA_CON_COMANDO_FMT, [Sobra, Cmd, Cmd, ONinguno(Suyos)]) + VaCon);
   // que comando lee lo dice LA tabla de accesos, la de la credencial de solo
@@ -1768,7 +1915,7 @@ begin
     Exit(Denied);
   if not (TFile.Exists(Params.Path) or TDirectory.Exists(Params.Path)) then
     Exit(MsgFmt(SR_STYLES_MISSING_FMT, [Params.Path]));
-  if MatchText(Cmd, ['view', 'get', 'set', 'clone', 'delete']) then
+  if MatchText(Cmd, ['view', 'get', 'set', 'clone', 'delete', 'insert']) then
   begin
     if TDirectory.Exists(Params.Path) or
        not EsRutaDeEstilo(Params.Path) then
@@ -1799,7 +1946,7 @@ begin
         Exit(Denied);
     end;
   end;
-  if MatchText(Cmd, ['get', 'set', 'clone', 'delete']) and (Params.Style.Trim = '') then
+  if MatchText(Cmd, ['get', 'set', 'clone', 'delete', 'insert']) and (Params.Style.Trim = '') then
     Exit(MsgText(SR_STYLES_NEED_STYLE));
   try
     if Cmd = 'view' then
@@ -1812,7 +1959,10 @@ begin
     else if Cmd = 'clone' then
       Result := CloneStyle(Params.Path, Params.Style.Trim, Params.Name)
     else if Cmd = 'delete' then
-      Result := DeleteStyle(Params.Path, Params.Style.Trim)
+      Result := DeleteStyle(Params.Path, Params.Style.Trim, Params.Child, ASoloJuicioFmx)
+    else if Cmd = 'insert' then
+      Result := InsertaParte(Params.Path, Params.Style.Trim, Params.Child, Params.ClassName_, Params.Name,
+        Params.Props, ASoloJuicioFmx)
     else if Cmd = 'lint' then
       Result := LintStyles(Ruta, Params.Project.Trim)
     else if Cmd = 'build' then
@@ -1840,13 +1990,13 @@ begin
   // cualquier otra edicion. build NO entra - lanza el conversor externo y
   // puede tardar segundos; tener ahi dentro el cerrojo de TODAS las escrituras
   // del servidor seria peor que la carrera que evita.
-  if not MatchText(SinMayusculas(Params.Command.Trim), ['set', 'clone', 'delete']) then
+  if not MatchText(SinMayusculas(Params.Command.Trim), ['set', 'clone', 'delete', 'insert']) then
     Exit(GestoDeEstilos(Params, Juicio));
-  // set: lo que FMX ignoraria se juzga ANTES y sin el cerrojo - lanza el
-  // conversor externo, decimas o hasta su tope si se cuelga -, como build.
-  // El veredicto depende de la clase del objeto, la propiedad y el valor, y
-  // una escritura de este fichero entre medias no cambia ninguno de los tres
-  if SameText(Params.Command.Trim, 'set') then
+  // set, insert y delete de una parte: lo que FMX ignoraria se juzga ANTES y sin el
+  // cerrojo - lanza el conversor externo, decimas o hasta su tope si se cuelga -,
+  // como build. El veredicto depende de la clase del objeto, la propiedad y el
+  // valor, y una escritura de este fichero entre medias no cambia ninguno de los tres
+  if MatchText(SinMayusculas(Params.Command.Trim), ['set', 'insert', 'delete']) then
   begin
     Result := GestoDeEstilos(Params, Juicio, True);
     if Result <> '' then

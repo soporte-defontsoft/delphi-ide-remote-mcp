@@ -4697,38 +4697,18 @@ end;
   nada detras es el valor VACIO (V73). }
 function ParesDeProps(const AProps: string; out AProps_, AValores: TArray<string>): string;
 begin
-  Result := '';
-  AProps_ := [];
-  AValores := [];
-  var Trozos: TArray<string>;
-  Result := TrozosDeEstado(AProps, Trozos);
+  // los pares, por EL lector de props (Lsp.DesignerBin.ParesDeEstado, el de styles insert
+  // tambien), y lo que set mira de cada uno
+  Result := ParesDeEstado(AProps, AProps_, AValores);
   if Result <> '' then
     Exit;
-  if Length(Trozos) = 0 then
-    Exit(MsgText(SR_DESIGNER_PROPS_VACIO));
-  for var I := 0 to High(Trozos) do
+  for var I := 0 to High(AProps_) do
   begin
-    var P := Pos('=', Trozos[I]);
-    if P = 0 then
-      Exit(MsgFmt(SR_DESIGNER_PROPS_PAR_FMT, [I + 1, Trozos[I]]));
-    var Prop := Copy(Trozos[I], 1, P - 1).Trim;
-    var Valor := Copy(Trozos[I], P + 1, MaxInt).Trim;
-    // 'Prop=' con nada detras es el valor VACIO, dicho a proposito: en el form,
-    // la cadena vacia - su literal, '' -, y lo juzga su tipo como a cualquier
-    // otro (Opacity= lo niega el suyo). Salia DSGN-090 "value is missing" y
-    // Text='' pasaba (V73 de la 1.23.1). El literal, por SU compositor
-    if Valor = '' then
-      Valor := TrozosDeLiteral('')[0];
-    var Mal := PropiedadQueNoVa(Prop, Valor);
+    var Mal := PropiedadQueNoVa(AProps_[I], AValores[I]);
     if Mal <> '' then
-      Exit(MsgFmt(SR_DESIGNER_PROPS_ENTRADA_FMT, [I + 1, Prop, Mal]));
-    if SameText(Prop, 'Name') then
+      Exit(MsgFmt(SR_DESIGNER_PROPS_ENTRADA_FMT, [I + 1, AProps_[I], Mal]));
+    if SameText(AProps_[I], 'Name') then
       Exit(MsgFmt(SR_DESIGNER_PROPS_NAME_FMT, [I + 1]));
-    for var J := 0 to High(AProps_) do
-      if SameText(AProps_[J], Prop) then
-        Exit(MsgFmt(SR_DESIGNER_PROPS_DOBLE_FMT, [Prop, J + 1, I + 1]));
-    AProps_ := AProps_ + [Prop];
-    AValores := AValores + [Valor];
   end;
 end;
 

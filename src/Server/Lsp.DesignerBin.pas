@@ -296,6 +296,13 @@ function AvisoDeFormaDeLineas(const ALineas: TArray<string>): string;
   ningun trozo. Es la sintaxis de un parametro de la casa, no la de un form:
   cada valor lo juzgan despues set y el parser del IDE (3.10 de la 1.18.0). }
 function TrozosDeEstado(const AEspec: string; out ATrozos: TArray<string>): string;
+{ Los pares 'Prop=valor' de una lista de props (TrozosDeEstado), en su orden: '' y los
+  pares, o la negativa - vacia, una entrada sin '=', una propiedad dos veces - con el
+  numero de la entrada. 'Prop=' sin nada detras es el valor VACIO, dicho a proposito: en
+  el form la cadena vacia, su literal '' (V73 de la 1.23.1). EL lector de props de
+  delphi_designer set e insert y de delphi_styles insert (C9 de la 1.32.0); lo que mira
+  cada uno de cada par, quien llama }
+function ParesDeEstado(const AEspec: string; out AProps, AValores: TArray<string>): string;
 
 implementation
 
@@ -751,6 +758,36 @@ begin
     Result := MsgFmt(SN_DSGN_FORMA_DISTINTA_FMT, [N, ExtractoDeLinea(ALineas, N)])
   else if Detras > 0 then
     Result := MsgFmt(SN_DSGN_DETRAS_DE_LA_RAIZ_FMT, [Detras, ExtractoDeLinea(ALineas, Detras)]);
+end;
+
+function ParesDeEstado(const AEspec: string; out AProps, AValores: TArray<string>): string;
+var
+  Trozos: TArray<string>;
+begin
+  AProps := [];
+  AValores := [];
+  Result := TrozosDeEstado(AEspec, Trozos);
+  if Result <> '' then
+    Exit;
+  if Length(Trozos) = 0 then
+    Exit(MsgText(SR_DESIGNER_PROPS_VACIO));
+  for var I := 0 to High(Trozos) do
+  begin
+    var P := Pos('=', Trozos[I]);
+    if P = 0 then
+      Exit(MsgFmt(SR_DESIGNER_PROPS_PAR_FMT, [I + 1, Trozos[I]]));
+    var Prop := Copy(Trozos[I], 1, P - 1).Trim;
+    var Valor := Copy(Trozos[I], P + 1, MaxInt).Trim;
+    // el valor vacio, por SU compositor: salia DSGN-090 "value is missing" y Text=''
+    // pasaba (V73 de la 1.23.1)
+    if Valor = '' then
+      Valor := TrozosDeLiteral('')[0];
+    for var J := 0 to High(AProps) do
+      if SameText(AProps[J], Prop) then
+        Exit(MsgFmt(SR_DESIGNER_PROPS_DOBLE_FMT, [Prop, J + 1, I + 1]));
+    AProps := AProps + [Prop];
+    AValores := AValores + [Valor];
+  end;
 end;
 
 function TrozosDeEstado(const AEspec: string; out ATrozos: TArray<string>): string;

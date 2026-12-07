@@ -39,6 +39,15 @@ the MCP `initialize` response (`serverInfo.version`).
   `<` (`Caption=(beta)`) is still a string, decided by the property's type. A change inside a list is now
   seen by what compares a component's properties (it saw only the list's first line, `(`).
   `test_listas_colecciones_132` (L1-L4 and L6 red against 1.31).
+- **`delphi_styles` removes and adds a part INSIDE a style.** A field report turning a piece of a `.style`
+  from raised to flat had to remove nested parts and add another, and `delphi_styles` only had `set` (one
+  property), `clone` and `delete` of a whole style: the block was rewritten by hand with `delphi_textedit`.
+  `delete` with `child` now removes that part and what it holds (`STYLE-078`); `insert` adds one
+  (`classname`, its `StyleName` in `name`, `props` as in `set`) as the last part of `child` or of the style
+  (`STYLE-079`). Both are judged by the FMX reader before writing, as `set` is: a class FMX does not have,
+  or a property the class does not publish, is refused and nothing is written; a name another part of the
+  same place already has is `STYLE-076`. `test_styles_partes_132` (E1, E2, E5 red against 1.31; E6
+  `delete` of a whole style as before).
 - **`delphi_edit insert=metodo` creates the section the class lacks.** Asked for a visibility the class did
   not have (`protected` in a class with only `private`), it answered `EDIT-055` and the agent wrote the
   section by hand in a second call. The section is now created where the IDE keeps it - before the first one
