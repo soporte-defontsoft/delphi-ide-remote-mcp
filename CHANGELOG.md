@@ -8,6 +8,41 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Added
+
+- **`delphi_designer insert` places non-visual components, and every insert brings the units its class's
+  editors ask for.** The designer refused a non-visual class (`DSGN-079`) and the house rule sent the agent
+  to write the block, the field and the uses by hand; the FireDAC datasets (`TFDMemTable`, `TFDQuery`),
+  `TClientDataSet` and the like were all done that way (field report, 6 Dec). A non-visual component now
+  goes where the IDE keeps it - measured in the IDE's Samples: on the form itself in every VCL form, after
+  the controls in 124 of the 128 that have both; in FMX the form writes its children (an FMX `TTimer`)
+  before the components with no parent, and the order judge places it - with its `Left`/`Top` in a free
+  spot (or the one `props` gives), its block as the IDE's writer stores a new one (a `TFDMemTable` brings
+  its `FetchOptions` and `UpdateOptions`), its field and its unit, in a form, a data module or a frame; the
+  answer says `nonVisual` and its note (`DSGN-212`) where it landed. Dropping it does what it does in the
+  IDE, because the form helper now CREATES it as the designer does - its class's constructor on the loaded
+  form, then what `props` set -, not a rule of ours: a `TFDQuery` takes the form's connection
+  (`Connection = FDConnection1`) and a VCL `TMainMenu` becomes the form's `Menu` (`othersWritten`). A
+  `parent=` other than the form is refused (`DSGN-208`); so is a class that lives inside another component
+  by its own `HasParent`, asked of the loaded class - a field inside its dataset, a menu item (`DSGN-210`;
+  an action or a binding link says so only inside its list, and alone its class keeps it on the form) -, a
+  designer root (`DSGN-079`) or an FMX 3D object (`DSGN-215`, by hand inside a `TViewport3D`); without
+  the helper's answer nothing says which, so a non-visual one is not written
+  (`DSGN-211`). And when the IDE drops a component it also adds what the class's selection editors ask for
+  (`RequiresUnits`, the types of its events): seven FireDAC units for a `TFDMemTable` (in 23 of 23
+  Samples forms), `FireDAC.VCLUI.Wait` (or `FMXUI`) for a `TFDConnection`, `FireDAC.DApt` for a
+  `TFDQuery`, three `FMX.ListView` units for a `TListView`, `Data.DB` for a `TDBGrid`. The form helper now
+  asks those editors themselves, only for `insert` and with the IDE's packages loaded (about 2 s more on a
+  form with only standard classes), giving them a whole `IDesigner` whose `Root` is the loaded form, with
+  the framework they ask for (`ActiveClassGroup`: the unit's `%CLASSGROUP`, `DesignerExtention`), and
+  `insert` adds what they answer, for controls too; if the helper cannot answer with them, it is asked
+  again without them, and only the units are lost. What could not be added is named in `unitsNote`: an
+  editor that failed when asked (`DSGN-209`), a `uses` split in `{$IFDEF}` branches that will not take
+  them - the insert is written anyway, the field compiles without them (`DSGN-213`) -, a name that is not
+  a unit (`DSGN-216`), or editors that could not be asked (`DSGN-214`). The helper's protocol goes to 17.
+  `test_insert_no_visual_1320` (N1, N5, N10, N11, N19 and N21 red against 1.31.x or against the first cut of
+  this entry).
+
 ### Changed
 
 From a harness of 92 questions run through Hermes with Qwen3.8 Flash Next UD-Q4_K_XL (76 right and none
@@ -190,6 +225,10 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
     with is an object whose `error` starts with the tag. And from the full test before them: `SYS-015`
     lists each valid parameter with its other names (`fromline (or from, startline, offset)`), so
     `pattern` of `vault_search` no longer hides that `query` is taken too. `test_alias_tecleado_132` T11.
+  - From the rounds on the next candidate: purging the last copy inside a folder deleted whole left that
+    folder's copy, empty, and its owner mark (`.by`) in the trash for good: the cleanup of emptied trash
+    folders stopped at the trash the folder carried inside. It now stops at the real one.
+    `test_purga_bordes_1184` G4 (red against the previous build).
 
 ## [1.31.0] - 2026-12-04
 

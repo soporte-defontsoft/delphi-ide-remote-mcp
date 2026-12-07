@@ -84,6 +84,15 @@ type
     // en un .dfm a otro PPI, la VCL lo escala del de su constructor al del
     // fichero, como al soltarlo en el disenador (A16 de cierre-final-1-29-1)
     Nuevo: string;
+    // con Escribe y Componente, lo que piden los editores de seleccion de su clase
+    // (--askeditors, REQUIRES=): solo insert (1.32.0)
+    PreguntaEditores: Boolean;
+    // ...y el %CLASSGROUP de su unidad (--classgroup): lo que el IDE da a esos editores
+    // por ActiveClassGroup (un data module neutro no es de ningun marco)
+    GrupoDeClases: string;
+    // con Soltado de uno no visual, lo que el agente puso y viaja en el texto (--textprops):
+    // el ayudante lo rehace por su constructor y se lo copia del leido (cierre de la 1.32.0)
+    PropsDelTexto: TArray<string>;
     // con Escribe, Componente.Propiedad=Valor que el ayudante aplica sobre el form
     // YA cargado antes de escribirlo (--set), como el Inspector del IDE: lo que
     // puso el agente, que leido con el form no hacia lo que hace su clase
@@ -202,6 +211,15 @@ type
     // escritor - tampoco se escribe por su nombre, y su lector lo pone donde
     // quiere (FontColor de un TEdit FMX va a TextSettings; C9 de la 1.28)
     PorCodigo: TArray<string>;
+    // REQUIRES=: del componente pedido, las unidades que piden los editores de
+    // seleccion de su clase (RequiresUnits: el IDE las pone en el uses al soltarlo)
+    // y NOTASKED=, los que no se dejaron preguntar (sus nombres), con --askeditors
+    // (insert, 1.32.0)
+    UnidadesQuePide, EditoresSinPreguntar: TArray<string>;
+    // PARENTOF=: del componente pedido, si SU clase dice que vive dentro de otro
+    // (HasParent) y en cual quedo ('' = en ninguno); sin la clave, no vive en otro
+    ViveDentro: Boolean;
+    SuPadre: string;
     // UNAPPLIED=: lo que el lector leyo y no pudo aplicar - el metodo de un
     // evento, una referencia que no resolvio -, por su valor (1.22.1)
     NoAplicados: TArray<string>;
@@ -506,10 +524,15 @@ function ComoLoEscribeElIde(const APath, ATexto, AEnc: string; out AEscrito: str
   el que se acaba de soltar, como en ComoLoEscribeElIde (insert: el form entero
   como lo deja el disenador, para LoQueHizoEnOtros; 1.32). AUnidad: la unidad
   como quedara, la de ComoLoEscribeElIde ('' = la del disco): en una tanda, el
-  frame del proyecto de un item anterior solo lo nombra la propuesta. }
+  frame del proyecto de un item anterior solo lo nombra la propuesta. APreguntaEditores:
+  ademas, lo que piden los editores de seleccion de su clase (--askeditors: solo
+  insert, codigo de diseno de terceros que un set no necesita; 1.32.0). APropsDelTexto:
+  con ASoltado de uno no visual, lo que el agente puso y va en el texto, que el
+  rehecho copia del leido (--textprops). }
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
   ADesde: UInt64 = 0; const APuestas: TArray<string> = nil; ANuevo: Boolean = False;
-  const ASoltado: string = ''; const AUnidad: string = ''): TRespuestaRender;
+  const ASoltado: string = ''; const AUnidad: string = ''; APreguntaEditores: Boolean = False;
+  const APropsDelTexto: TArray<string> = nil): TRespuestaRender;
 
 { Los colores sin alfa del form FMX APath con el texto ATexto (en AEnc): los
   candidatos de la gramatica (Lsp.Styles.CandidatosSinAlfa) que no estaban
@@ -614,7 +637,8 @@ uses
   Lsp.Mascara,
   Lsp.PascalDecl,
   Lsp.Lineas,
-  Lsp.Capturas;
+  Lsp.Capturas,
+  Lsp.Args;
 
 const
   {$I ..\Render\FormRenderProtocolo.inc}
@@ -724,15 +748,23 @@ end;
 
 function ComponeOrdenDeRender(const AExe: string; const APeticion: TPeticionRender;
   out AOrden: string): string;
+var
+  NoLlega: string;
 
+  // LA puerta de todo valor que viaja: el que no llega (ValorDeLaCasaLlega) deja la
+  // orden sin componer. La lista de abajo se olvido de --dropped en la 1.27 (A4) y de
+  // --classgroup en la 1.32.0 (revisor): un valor nuevo pasa por aqui sin acordarse
   function Arg(const AInterruptor, AValor: string): string;
   begin
+    if (NoLlega = '') and not ValorDeLaCasaLlega(AValor) then
+      NoLlega := AValor;
     Result := ' ' + AInterruptor + ' ' + ComillasSinEscape(AValor);
   end;
 
 begin
   Result := '';
   AOrden := '';
+  NoLlega := '';
   if APeticion.ClasesSinLeer then
   begin
     AOrden := ComillasSinEscape(AExe) + ' ' + FR_ARG_UNREADABLE_CLASSES;
@@ -781,9 +813,19 @@ begin
   if APeticion.Componente <> '' then
     AOrden := AOrden + Arg(FR_ARG_COMPONENT, APeticion.Componente);
   if APeticion.Escribe and (APeticion.Soltado <> '') then
+  begin
     AOrden := AOrden + Arg(FR_ARG_DROPPED, APeticion.Soltado);
+    if Length(APeticion.PropsDelTexto) > 0 then
+      AOrden := AOrden + Arg(FR_ARG_TEXT_PROPS, string.Join(FR_LISTA_SEP, APeticion.PropsDelTexto));
+  end;
   if APeticion.Escribe and (APeticion.Nuevo <> '') then
     AOrden := AOrden + Arg(FR_ARG_NEW, APeticion.Nuevo);
+  if APeticion.Escribe and APeticion.PreguntaEditores and (APeticion.Componente <> '') then
+  begin
+    AOrden := AOrden + ' ' + FR_ARG_ASK_EDITORS + ' ' + FR_ARG_SI;
+    if APeticion.GrupoDeClases <> '' then
+      AOrden := AOrden + Arg(FR_ARG_CLASS_GROUP, APeticion.GrupoDeClases);
+  end;
   if APeticion.Escribe then
     for var P in APeticion.Puestas do
       if P <> '' then
@@ -794,6 +836,12 @@ begin
     AOrden := AOrden + ' ' + FR_ARG_SCALE + ' ' + IntToStr(APeticion.Escala);
   if APeticion.Estilo <> '' then
     AOrden := AOrden + Arg(FR_ARG_STYLE, APeticion.Estilo);
+  // (la puerta de Arg, con la orden ya entera: lo que no llega no se manda)
+  if NoLlega <> '' then
+  begin
+    AOrden := '';
+    Exit(MsgFmt(SR_DESIGNER_VALOR_CON_COMILLAS_FMT, [NoLlega, CaracterQueNoLlega(NoLlega)]));
+  end;
 end;
 
 function PartesDeLectura(const AValor: string): TIgnorada;
@@ -1021,6 +1069,22 @@ begin
       Result.PorCodigo := ListaDelComponente
     else if Es(FR_UNSTORED) then
       Result.NuncaGuardadas := ListaDelComponente
+    else if Es(FR_REQUIRES) then
+      Result.UnidadesQuePide := ListaDelComponente
+    else if Es(FR_NOT_ASKED) then
+    begin
+      // <editor>:<clase para la que se registro>: el editor (FR_EDITOR_CLASE_SEP; se
+      // partia a mano en Lsp.DesignerEdit, revisor de la 1.32.0)
+      Result.EditoresSinPreguntar := [];
+      for var E in ListaDelComponente do
+        Result.EditoresSinPreguntar := Result.EditoresSinPreguntar + [PrimerTrozo(E, [FR_EDITOR_CLASE_SEP])];
+    end
+    else if Es(FR_PARENT_OF) then
+    begin
+      var Padre := ListaDelComponente;
+      Result.ViveDentro := True;
+      Result.SuPadre := (if Length(Padre) > 0 then Padre[0] else '');
+    end
     else if Es(FR_UNAPPLIED) then
       Result.NoAplicados := Result.NoAplicados + [V]
     else if Es(FR_PARTIAL) then
@@ -2652,7 +2716,8 @@ end;
 function JuezDelIde(const APath, ATexto, AEnc: string; const AComponente: string = '';
   const ASoltado: string = ''; const AUnidad: string = ''; ADesde: UInt64 = 0;
   AYaEscrito: Boolean = False; const APuestas: TArray<string> = nil;
-  const ANuevo: string = ''): TRespuestaRender;
+  const ANuevo: string = ''; APreguntaEditores: Boolean = False;
+  const APropsDelTexto: TArray<string> = nil): TRespuestaRender;
 var
   Pet: TPeticionRender;
   Dir, Cand: string;
@@ -2668,6 +2733,10 @@ begin
     Result.Codigo := FR_RC_TIMEOUT;
     Exit;
   end;
+  // con los editores (todos los paquetes del IDE), la mitad de lo que queda: si no
+  // contesta, el juicio sin ellos tiene la otra mitad (revisor de la 1.32.0)
+  if APreguntaEditores and (Plazo > 0) then
+    Plazo := Plazo div 2;
   // sin llamada que espere, 0: el plazo de un preview
   if Plazo > 0 then
     Plazo := Plazo + MARGEN_DEL_VIGIA_MS;
@@ -2708,6 +2777,13 @@ begin
     Pet.Componente := AComponente; // con el, tambien su orden (ORDER=)
     Pet.Soltado := ASoltado;
     Pet.Nuevo := ANuevo;
+    Pet.PreguntaEditores := APreguntaEditores;
+    Pet.PropsDelTexto := APropsDelTexto;
+    // el grupo de clases de la unidad como quedara, por SU lector (Lsp.Pascal): el
+    // ayudante solo distingue el neutro, y lo que viaja es la constante, no lo que
+    // diga el .pas del agente (revisor de la 1.32.0)
+    if APreguntaEditores and (AUnidad <> '') and SameText(GrupoDeClasesDe(AUnidad), FR_GRUPO_NEUTRO) then
+      Pet.GrupoDeClases := FR_GRUPO_NEUTRO;
     Pet.Puestas := APuestas;
     Pet.PlazoMs := Plazo;
     if AUnidad <> '' then
@@ -2766,10 +2842,10 @@ end;
 
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
   ADesde: UInt64; const APuestas: TArray<string>; ANuevo: Boolean; const ASoltado: string;
-  const AUnidad: string): TRespuestaRender;
+  const AUnidad: string; APreguntaEditores: Boolean; const APropsDelTexto: TArray<string>): TRespuestaRender;
 begin
   Result := JuezDelIde(APath, ATexto, AEnc, AComponente, ASoltado, AUnidad, ADesde, False, APuestas,
-    (if ANuevo then AComponente else ''));
+    (if ANuevo then AComponente else ''), APreguntaEditores, APropsDelTexto);
 end;
 
 function ColoresSinAlfaDeForm(const APath, ATexto, AEnc, AAntes: string;

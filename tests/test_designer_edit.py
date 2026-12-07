@@ -300,7 +300,10 @@ try:
     r = dsg(command='insert', path=VDFM, classname='TButton', parent='Label1')
     check('V5 un padre que no es contenedor en VCL: DSGN-080', mc.abre(r, 'SR_DESIGNER_PADRE_VCL_FMT'), r[:300])
     r = dsg(command='insert', path=VDFM, classname='TTimer')
-    check('V5 una clase no visual: DSGN-079', mc.abre(r, 'SR_DESIGNER_INSERT_NO_VISUAL_FMT'), r[:300])
+    # (1.32.0: un no visual se pone en el form mismo; hasta la 1.31 era DSGN-079 y a mano)
+    check('V5 una clase no visual (TTimer): en el form mismo, con su Left/Top, y el proyecto compila abajo',
+          not mc.fallo(r) and re.search(r"\r\n  object Timer1: TTimer\r\n    Left = \d+\r\n    Top = \d+\r\n  end\r\n",
+                                        mc.lee(VDFM)) is not None, r[:300])
     r = dsg(command='insert', path=VDFM, classname='TNoExisteJamas')
     check('V5 una clase que no esta en la tabla: DSGN-015', mc.abre(r, 'SR_DESIGNER_CLASS_FMT'), r[:300])
     compila_y_cuadra('V5', VPROJ, VDFM)
@@ -423,10 +426,11 @@ try:
     # ------------------------------------------------------------------ V9
     # el ejemplo de David: el DataSource de un TDBGrid solo apunta a un
     # TDataSource (o a una hija); otra clase se niega y la respuesta dice cuales
-    # caben. El TDataSource no es visual (insert no lo pone): a mano, como el IDE
+    # caben. El TDataSource va a mano aqui (desde la 1.32.0 lo pone insert tambien: test_insert_no_visual_1320)
     r = dsg(command='insert', path=VDFM, classname='TDBGrid', component='Rejilla')
-    check('V9 insert de un TDBGrid (Vcl.DBGrids en el uses)', J(r).get('inserted') == 'Rejilla' and
-          J(r).get('usesAdded') == 'Vcl.DBGrids', r[:300])
+    # (1.32.0: y Data.DB, lo que pide su editor de seleccion, como el IDE al soltarlo)
+    check('V9 insert de un TDBGrid (Vcl.DBGrids y Data.DB, la de su editor, en el uses)', J(r).get('inserted') == 'Rejilla' and
+          J(r).get('usesAdded') == 'Vcl.DBGrids, Data.DB', r[:300])
     escribe(VDFM, re.sub(r'\r\nend\r\n$', '\r\n  object DataSource1: TDataSource\r\n    Left = 300\r\n'
                          '    Top = 10\r\n  end\r\nend\r\n', mc.lee(VDFM)))
     escribe(VPAS, mc.lee(VPAS).replace('    Rejilla: TDBGrid;\r\n',
@@ -927,12 +931,16 @@ try:
     # con TImageList: el ejemplo del mensaje es un TTimer fijo, y un check que
     # buscaba 'object Timer1' no podia fallar (segunda revision de la 1.17.0)
     antes = bytes_de(RDFM)
-    r = dsg(command='insert', path=RDFM, classname='TImageList')
-    check('R15 un no visual: DSGN-079 nombra su clase y dice como ponerlo a mano (bloque, campo, uses con '
+    # (1.32.0: un no visual ya lo pone insert; la salida a mano sigue para una clase que la tabla no tiene)
+    r = dsg(command='insert', path=RDFM, classname='TNoEstaEnLaTabla')
+    check('R15 una clase que la tabla no tiene: DSGN-015 y como ponerla a mano (bloque, campo, uses con '
           'section=interface, check-binding), nada escrito',
-          mc.abre(r, 'SR_DESIGNER_INSERT_NO_VISUAL_FMT') and r.startswith('[DSGN-079') and
-          'TImageList is not a visual control' in r and 'section=interface' in r and 'check-binding' in r and
+          mc.abre(r, 'SR_DESIGNER_CLASS_FMT') and 'section=interface' in r and 'check-binding' in r and
           bytes_de(RDFM) == antes, r[:500])
+    r = dsg(command='insert', path=RDFM, classname='TFont')
+    check('R15b una que no es un componente (TFont): DSGN-079, nada escrito',
+          mc.abre(r, 'SR_DESIGNER_INSERT_NO_VISUAL_FMT') and 'TFont is neither a control' in r and
+          bytes_de(RDFM) == antes, r[:400])
     call('delphi_create', {'kind': 'form-vcl', 'name': 'URamas', 'formname': 'FormRamas', 'project': RDPR})
     RAMDFM, RAMPAS = os.path.join(RDIR, 'URamas.dfm'), os.path.join(RDIR, 'URamas.pas')
     pas = mc.lee(RAMPAS)

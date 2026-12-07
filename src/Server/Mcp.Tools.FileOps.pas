@@ -539,12 +539,20 @@ begin
   begin
     if not IsBackupPath(P) then
       Break;
-    EsLaPapelera := IsBackupRoot(P);
+    // la papelera de VERDAD: una que viaja DENTRO de otra (la de una carpeta borrada
+    // entera) se recoge como lo demas, y se sigue subiendo (ronda 2 de Hermes de la
+    // 1.31.1: se paraba en la de dentro y la copia de la carpeta se quedaba vacia)
+    EsLaPapelera := IsBackupRoot(P) and not IsBackupPath(TPath.GetDirectoryName(P));
     // un ENLACE no es una carpeta vacia: RemoveDir lo quitaria tenga lo que
     // tenga detras (revision de la 1.9.0). Ahi se para
     var Codigo: Cardinal;
     if EsEnlace(P) or not QuitaCarpetaConReintentos(P, Codigo) then
       Break;
+    // una carpeta que era la COPIA de otra (d-<sello>: un borrado entero) deja su
+    // marca de dueno al lado; con ella fuera, la de encima puede quedar vacia y
+    // seguir. Purgar la ultima copia de dentro dejaba d-<sello>.by para siempre
+    // (ronda 2 de Hermes de la 1.31.1, medido: sonda_marca_by)
+    QuitaMarcaDeDueno(P);
     if EsLaPapelera then
       Break;
   end;

@@ -472,6 +472,14 @@ procedure ComoLoTieneElDisenador(AForm: TForm; ARaiz: TComponent);
 var
   Controlador: ITabStopController;
 begin
+  // la raiz donde la tiene el disenador: en diseno, el Top de una form es el de su
+  // DesignInfo (el del fichero) solo si tiene Parent (TCommonCustomForm.GetTop), y esta
+  // no lo tiene: escribia el Top de la ventana que coloco Windows (DefaultPosOnly), otro
+  // en cada proceso - 52 y 78 con 0 en el fichero, medido el 7-dic-2026 - y comparar dos
+  // juicios lo tomaba por un cambio. Su Left sale siempre de su DesignInfo
+  if ARaiz = AForm then
+    AForm.SetBoundsF(AForm.BoundsF.Left, SmallInt(Cardinal(AForm.DesignInfo) shr 16), AForm.BoundsF.Width,
+      AForm.BoundsF.Height);
   TFormCrack(AForm).Realign;
   if GPeticion.Soltado = '' then
     Exit;
@@ -547,7 +555,9 @@ begin
       begin
         // lo que puso el agente, sobre el form YA cargado, como el Inspector del
         // IDE: su clase hace lo suyo (FMX saca de StyledSettings lo cambiado,
-        // TTextSettingsInfo.DoTextChanged fuera de csReading; B2 de la 1.28)
+        // TTextSettingsInfo.DoTextChanged fuera de csReading; B2 de la 1.28). Antes, uno
+        // no visual soltado, rehecho por su constructor como lo crea el IDE
+        RehazElSoltadoNoVisual(Cargador, Raiz, TControl);
         for var S in GPeticion.Puestas do
           AplicaEstado(Cargador, Raiz, S);
         ComoLoTieneElDisenador(F, Raiz);

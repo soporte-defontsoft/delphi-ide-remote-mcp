@@ -7,7 +7,7 @@
   FR_PROTOCOL = 'PROTOCOL=';     // PROTOCOL=<FR_PROTOCOLO_VERSION>, lo primero que escribe: un ayudante y un servidor
                                  // de versiones distintas no se entienden, y sin decirlo se leerian mal (V25)
   // Se sube al cambiar una clave de aqui o un argumento del ayudante (test_paisaje lo vigila)
-  FR_PROTOCOLO_VERSION = 16; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+  FR_PROTOCOLO_VERSION = 17; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
                             // la 9: los VALORES de abajo como constantes (C2-3 de la 1.28; en el cable, los mismos);
                             // la 10: --scale y SCALE= (C2 de la 1.29); la 11: el estilo none y windows
                             // y la fidelidad canvas como constantes (DH4 de la 1.29; en el cable, los mismos);
@@ -16,7 +16,8 @@
                             // de los demas valores como constantes (WHEN SEEN de F1 de la 1.29; en el cable, los
                             // mismos); la 15: --new (A16 de la 1.29.1); la 16: --boxes CON --out, las cajas y la
                             // imagen del mismo render (preview component=, D7 de la 1.29.3): un ayudante de la 15
-                            // daria las cajas sin la imagen
+                            // daria las cajas sin la imagen; la 17: REQUIRES= y NOTASKED= con --askeditors (las
+                            // unidades que piden los editores de seleccion) y PARENTOF= (insert de la 1.32.0)
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -47,6 +48,21 @@
   // set parent=): lo que el texto no trae lo dio el, a 96 PPI, y el disenador lo
   // escala al soltarlo (A16 de cierre-final-1-29-1)
   FR_ARG_NEW = '--new';
+  // --askeditors on, con --writeback y --component: pregunta a los editores de seleccion de su
+  // clase lo que piden (REQUIRES=, NOTASKED=). Solo lo compone insert: es codigo de diseno de
+  // terceros, y un set no lo necesita (revisor de la 1.32.0)
+  FR_ARG_ASK_EDITORS = '--askeditors';
+  // --classgroup <grupo>, con --askeditors: el %CLASSGROUP de la unidad del form, lo que el IDE da
+  // por ActiveClassGroup a sus editores. Solo viaja el neutro, la constante (el servidor lo elige: lo
+  // que escribe el .pas no va a la linea; revisor de la 1.32.0); sin el, el del marco del ayudante
+  FR_ARG_CLASS_GROUP = '--classgroup';
+  FR_GRUPO_NEUTRO = 'System.Classes.TPersistent';
+  // --textprops <ruta>,<ruta>,..., con --dropped de uno no visual: las propiedades que el agente puso
+  // y viajan en el TEXTO del form (una cadena, un bloque), con su ruta como la escribe el form
+  // (UpdateOptions.UpdateTableName) y su primer tramo publicado: el ayudante rehace el soltado por su
+  // constructor y se las copia del leido, la hoja. Sin ellas se perdian al rehacerlo (cierre de la
+  // 1.32.0, L1)
+  FR_ARG_TEXT_PROPS = '--textprops';
   FR_ARG_CONVERT = '--convert';
   FR_ARG_UNREADABLE_CLASSES = '--unreadableclasses';
   FR_ARG_BOXES = '--boxes';
@@ -136,6 +152,18 @@
                                  // escribirlo - TWriter no lo escribe nunca por su nombre y su lector lo pone
                                  // donde quiere (en FMX, FontColor y Font.Size de un TEdit van a TextSettings).
                                  // El servidor dice donde quedo, no "el valor de la clase" (C9 de la 1.28)
+  FR_REQUIRES = 'REQUIRES=';     // REQUIRES=<Nombre>=<unidad>,<unidad>,... con ORDER=: lo que piden por
+                                 // RequiresUnits los editores de seleccion registrados para SU clase o una
+                                 // antecesora (los tipos de sus eventos). El IDE las pone en el uses al
+                                 // soltarlo, ademas de la unidad de su clase: insert las anade (1.32.0)
+  FR_NOT_ASKED = 'NOTASKED=';    // NOTASKED=<Nombre>=<editor>:<clase>,... con REQUIRES=: los editores de
+                                 // seleccion que no se dejaron preguntar (lanzaron al crearlos o al
+                                 // preguntarles), con la clase para la que se registraron (FR_EDITOR_CLASE_SEP)
+  FR_PARENT_OF = 'PARENTOF=';    // PARENTOF=<Nombre>=<su padre> con ORDER=, solo si su clase dice HasParent: el
+                                 // componente vive DENTRO de otro (GetParentComponent, tras leerlo donde lo pone el
+                                 // fichero), vacio si no quedo en ninguno - un TField en un dataset, un enlace de
+                                 // LiveBindings en su TBindingsList, un objeto FMX en el form. insert no pone en la
+                                 // raiz un no visual cuyo padre no es ella (1.32.0)
   FR_UNAPPLIED = 'UNAPPLIED=';   // UNAPPLIED=<valor> (repetible): lo que el lector leyo y NO pudo aplicar, el
                                  // nombre del metodo de un evento (no hay codigo) o una referencia a un
                                  // componente que no resolvio en el form (la de otro modulo). El escritor no
@@ -169,6 +197,9 @@
   // compone FormRender.Comun.ListaDeNoVisuales y los lee Lsp.FormRender (se escribian a mano en los dos lados)
   FR_NOVISUALES_SEP = ',';
   FR_NOVISUAL_CLASE_SEP = ':';
+  // ...el de NOTASKED=, entre el editor y la clase para la que se registro: lo compone
+  // FormRender.Comun.UnidadesQuePide y lo lee Lsp.FormRender (revisor de la 1.32.0)
+  FR_EDITOR_CLASE_SEP = ':';
   // ...y los de los demas valores, que se escribian a mano en los dos lados (WHEN SEEN de F1 de la 1.29): los
   // escribe FormRender.Comun (Responde*) y los lee Lsp.FormRender.LeeRespuestaDeRender
   FR_CAMPOS_SEP = '|';           // entre los campos de BOX= y de READ=

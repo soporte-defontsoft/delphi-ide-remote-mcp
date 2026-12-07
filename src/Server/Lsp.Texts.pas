@@ -1202,8 +1202,12 @@ const
   SR_FRAG_SEVERAL_FMT =
     '[EDIT-008 INVALID_PARAM] The fragment |%s| appears %d times on line %d, ' +
     'and I will not guess which one. Nothing was written. Lengthen it ' +
-    'with what is next to it until it is unique. The real line is:'#10 +
-    '  %s'; // la cita, de su compositor (Lsp.Mascara.CitaDeLinea)
+    'with what is next to it until it is unique - or, on a line that repeats ' +
+    'itself, anchor the WHOLE line instead: old = the line, new = the line with ' +
+    'your change (atline if the line repeats in the file). The real line is:'#10 +
+    '  %s'; // la cita, de su compositor (Lsp.Mascara.CitaDeLinea). La salida old/new:
+            // en una linea periodica el fragmento unico es casi la linea entera (B6,
+            // medido en el cierre de la 1.32.0: unico desde el 89 %)
   // EDIT-009 ("new" igual a "fragment") se retiro el 28-sep: era un ERROR
   // donde la edicion suelta dice una NOTA (EDIT-113, sin cambios); ahora un
   // fragment que no cambia nada va por ese mismo camino.
@@ -4139,9 +4143,14 @@ const
     'is too long. One folder per entry, without ";" (several at once: ' +
     '"paths", a list).';
 
+  { Una ruta que no se resuelve (RutaEnLaCarpeta: RutaDesde da ''): en la practica un
+    caracter que Windows no admite en un nombre. Decia "use an IDE macro such as $(BDS)"
+    a comandos que no expanden macros (add-unit, add/remove-project, remove-deployfile):
+    el consejo llevaba a otro fallo (cierre de la 1.32.0, K7, medido) }
   SR_CONFIG_PATH_MACRO_FMT =
-    '[CFG-017 INVALID_PARAM] I cannot resolve "%s" (unknown macro or invalid ' +
-    'path). Use a real path or an IDE macro such as $(BDS).';
+    '[CFG-017 INVALID_PARAM] "%s" is not a valid path (a character Windows does ' +
+    'not allow in a name: | < > " ? * or a control character). Give it relative ' +
+    'to the project folder or in full.';
 
   { Un parametro que no es del comando: se ignoraba (set-output con path=
     contestaba "puesto en Compiled", el valor por defecto; sexta revision). }
@@ -6762,9 +6771,9 @@ const
     '(tree, get, lint, check-binding, layout) from the .dfm/.fmx, a BINARY ' +
     '.dfm read on the fly; preview DRAWS the form as the IDE designer shows ' +
     'it and returns the image. insert, set and delete EDIT the form and its ' +
-    'unit the way the IDE does: to add a visual control use insert (its ' +
-    'block is not written by hand; a non-visual component, or a class the ' +
-    'table does not have, is - the refusal says how), to change one ' +
+    'unit the way the IDE does: to add a component use ' +
+    'insert (its block is not written by hand; a class the ' +
+    'table does not have is - the refusal says how), to change one ' +
     'property set, to remove one delete; then preview to see it. Edits of ' +
     'one form at once are not queued: one that finds it changed writes ' +
     'nothing (DSGN-144) - repeat it. to-text/to-binary convert a .dfm. A ' +
@@ -6798,12 +6807,12 @@ const
     'designer shows for the .dfm/.fmx, in this answer: built in design mode ' +
     'with the IDE''s installed packages, none of the project''s code run and nothing on any ' +
     'screen; fidelity says how ' +
-    'it was painted) | insert (a NEW visual control: classname; component, ' +
+    'it was painted) | insert (a NEW component: classname; component, ' +
     'its Name; parent - the ' +
-    'form by default; placed at 10,10 (an aligned one, where its Align puts ' +
-    'it) where the IDE keeps it among its ' +
+    'form by default; placed at 10,10 (aligned: where its Align puts ' +
+    'it; non-visual: a free spot) where the IDE keeps it among its ' +
     'siblings, its properties as the IDE''s writer stores them, with its published ' +
-    'field in the form''s class and its unit in the uses (in FMX also its ' +
+    'field in the form''s class and its unit and its editors'' units in the uses (in FMX also its ' +
     'styled presentation''s, FMX.Grid.Style for a grid); the ' +
     'answer is its ' +
     'numbered block) | set (ONE property: prop + value, checked against the ' +
@@ -6829,7 +6838,7 @@ const
 
   SP_DESIGNER_CLASS =
     'info/prop: the component class, e.g. TButton, TEdit, TLayout. insert: ' +
-    'the class of the new control';
+    'the class of the new component';
 
   SP_DESIGNER_PROP =
     'prop and set: the property, dotted for a sub-property (Font.Size, ' +
@@ -6840,7 +6849,7 @@ const
     '<Class>). tree: only its subtree. layout: only its boxes and what names them, ' +
     'measured on the whole form. preview: crop the image to that component (one inside an ' +
     'inline frame goes as Frame1.Name). set/delete: the component to change or ' +
-    'delete. insert optional: the Name of the new control (an identifier ' +
+    'delete. insert optional: the Name of the new component (an identifier ' +
     'free in the form and its class), its text too when the class shows ' +
     'one; without it, the IDE''s own (Button1, Button2...)';
 
@@ -7292,11 +7301,77 @@ const
     ' Inside its inline frames: %s - a component of a frame goes by its ' +
     'path.';
 
+  { Lo que insert no pone: ni un control ni un no visual que el disenador suelta en un
+    form - no es un componente, o es la raiz de un disenador (un form FMX, un data
+    module) o un objeto 3D de FMX (un control para FMX: IControl). [la clase] }
   SR_DESIGNER_INSERT_NO_VISUAL_FMT =
-    '[DSGN-079 INVALID_PARAM] %s is not a visual control (it does not descend ' +
-    'from %s): insert places controls only, so nothing was written. A ' +
-    'non-visual component (a TTimer, a dataset, an image list) goes in by ' +
-    'hand: %s';
+    '[DSGN-079 INVALID_PARAM] %s is neither a control nor a non-visual component ' +
+    'the designer drops on a form (it is not a component, or it is a form or a data ' +
+    'module): insert places those two, so nothing was written.';
+  { Un componente NO visual (un dataset, un timer) va en el form mismo, donde lo
+    deja el IDE caiga donde caiga (insert, 1.32.0). [la clase, el parent= pedido, el
+    form] }
+  SR_DESIGNER_NO_VISUAL_EN_EL_FORM_FMT =
+    '[DSGN-208 INVALID_PARAM] %0:s is not a control: insert places a non-visual ' +
+    'component on the form itself (%2:s). Nothing was ' +
+    'written: insert it without parent= (not in %1:s). One that lives inside ' +
+    'another component - a field in its dataset, a binding link or an action in ' +
+    'its list, an FMX animation or effect in its control - goes in by hand with ' +
+    'delphi_edit.';
+  { Lo que un editor de seleccion de la clase pide (RequiresUnits: las unidades
+    de los tipos de sus eventos) y que no se dejo preguntar: lanzo al crearlo o al
+    preguntarle, fuera del IDE (el ayudante le da un IDesigner entero con el form
+    por Root; uno que pida mas). [la clase, los editores] }
+  SN_DESIGNER_EDITORES_SIN_PREGUNTAR_FMT =
+    '[DSGN-209] When %s is dropped in the IDE, its selection editor (%s) also ' +
+    'adds the units its events and its runtime use; here, outside the IDE, that ' +
+    'editor failed when asked, so they are not in usesAdded. The field compiles ' +
+    'without them; add the ones an event handler or the program needs with ' +
+    'delphi_edit adduses (delphi_build names a unit it misses).';
+  { Un no visual cuya clase dice que vive DENTRO de otro componente (HasParent, y
+    leido en el form no queda en el: PARENTOF=): un TField, un TMenuItem - no es de
+    los que el IDE suelta en el form (revisor de la 1.32.0). Una accion o un enlace
+    de LiveBindings solo lo dicen dentro de su lista: sueltos, su clase los deja en
+    la raiz (medido en System.Actions y Data.Bind.Components). [la clase, la salida
+    a mano] }
+  SR_DESIGNER_NO_VISUAL_DENTRO_FMT =
+    '[DSGN-210 INVALID_PARAM] %0:s lives inside another component, not on the ' +
+    'form (its class says so: a field inside its dataset, a menu item inside its ' +
+    'menu), so insert does not place it and nothing was written. To add it by ' +
+    'hand: %1:s';
+  { ...y uno no visual cuando el ayudante no lo cargo: sin el no se sabe si va en el
+    form o dentro de otro, y no se pone. [la clase, la salida a mano, el motivo; no la
+    nota DSGN-164, que dice que se escribe como se compuso: revisor de la 1.32.0] }
+  SR_DESIGNER_NO_VISUAL_SIN_JUEZ_FMT =
+    '[DSGN-211 DENIED] %0:s is not a control, and the IDE helper could not judge ' +
+    'it (%2:s): without it nothing says whether it goes on the form or inside ' +
+    'another component, so nothing was written. Repeat it, or add it by hand: %1:s';
+  { Un objeto 3D de FMX (TControl3D) va dentro de un TViewport3D o en un form 3D:
+    insert no lo pone, como antes de la 1.32.0. [la clase, la salida a mano] }
+  SR_DESIGNER_INSERT_3D_FMT =
+    '[DSGN-215 INVALID_PARAM] %0:s is an FMX 3D object: it goes inside a ' +
+    'TViewport3D or on a 3D form, which insert does not place, so nothing was ' +
+    'written. To add it by hand: %1:s';
+  { Lo que un editor de seleccion pidio y no es el nombre de una unidad (EsIdentificador,
+    como adduses): no entra en el .pas, y adduses tampoco lo pondria (revisor de la
+    1.32.0: DSGN-213 decia que se anadiera con adduses). [la clase, lo pedido] }
+  SN_DESIGNER_EDITORES_PIDEN_NO_UNIDADES_FMT =
+    '[DSGN-216] A selection editor of %s also asked for %s, which are not unit ' +
+    'names: nothing was written for them.';
+  { Las unidades que piden los editores de seleccion y que el uses no deja poner (un
+    uses partido en ramas): el insert se escribe igual y se dicen; hasta aqui lo negaba
+    entero (revisor de la 1.32.0). [las unidades, el porque] }
+  SN_DESIGNER_UNIDADES_DE_EDITORES_FUERA_FMT =
+    '[DSGN-213] The units its selection editors ask for (%s) are not in the uses: ' +
+    '%s The field compiles without them; add them with delphi_edit adduses where ' +
+    'the clause allows it.';
+  { ...y si el ayudante no contesto con sus editores cargados, no se les pregunto:
+    usesAdded tiene solo su unidad (revisor de la 1.32.0). [la clase] }
+  SN_DESIGNER_EDITORES_SIN_JUEZ_FMT =
+    '[DSGN-214] The IDE helper did not answer with the selection editors of %s ' +
+    'loaded, so what they add when it is dropped in the IDE was not asked: ' +
+    'usesAdded has only its own unit. The field compiles without them; ' +
+    'delphi_build names a unit the program misses.';
 
   SR_DESIGNER_PADRE_VCL_FMT =
     '[DSGN-080 INVALID_PARAM] %s (%s) cannot hold controls: in VCL a parent ' +
@@ -7334,14 +7409,14 @@ const
     'with delphi_edit, its object block (with everything inside it) moved ' +
     'inside that parent''s block, before its end; its field and its unit ' +
     'stay as they are. Then command=check-binding and layout.';
-  { La salida de insert cuando no puede (no visual, clase sin tabla, padre
-    sin tabla): el bloque, el campo y el uses a mano (revision de la 1.17.0:
+  { La salida de insert cuando no puede (clase sin tabla, padre sin tabla; uno no
+    visual lo pone desde la 1.32.0): el bloque, el campo y el uses a mano (revision de la 1.17.0:
     "su bloque nunca se escribe a mano" no dejaba camino). }
   SF_DESIGNER_A_MANO =
     'with delphi_edit, its object block inside its parent''s block in the ' +
-    'form, before that parent''s end - a non-visual one in the form''s own ' +
-    'block (object Timer1: TTimer ... end) -; its published field in the ' +
-    'form''s class (Timer1: TTimer;); its unit in the uses of the interface ' +
+    'form, before that parent''s end - a field inside its dataset''s block, a ' +
+    'link inside its TBindingsList''s (object X: TClass ... end) -; its published ' +
+    'field in the form''s class (X: TClass;); its unit in the uses of the interface ' +
     '(delphi_edit adduses=<unit> section=interface: without section it goes ' +
     'to the implementation, which the field cannot see). Then ' +
     'command=check-binding and lint.';
@@ -7678,6 +7753,14 @@ const
   // ...y de lo que su escritor guarda SIN posicion (una pagina llena su
   // control de paginas: medido, solo Caption), que no tiene 10,10 que decir
   // (1.22.2)
+  // ...y de uno no visual: en el form mismo, en su Left/Top (su DesignInfo, donde el
+  // disenador pinta su icono), un sitio libre si props no le dio otro (1.32.0). [x, y]
+  SN_DESIGNER_INSERT_NO_VISUAL_FMT =
+    '[DSGN-212] Inserted as the IDE''s writer stores it: a non-visual component on ' +
+    'the form itself, at %s,%s (its Left/Top, where the designer shows its icon: a ' +
+    'free spot unless props gave one), with its field and its units. Change a ' +
+    'property with command=set, see it with command=preview nonvisual=true.';
+
   SN_DESIGNER_INSERT_SIN_SITIO_NOTE =
     '[DSGN-169] Inserted as the IDE''s writer stores it: this class keeps no ' +
     'position of its own in the form, so there is nothing to place. Change a ' +
@@ -8392,7 +8475,8 @@ const
     proyecto. }
   SN_BUILD_ANDROID_RED_FMT =
     '[BUILD-083] This Android Deploy failed inside RAD Studio''s own Android ' +
-    'targets, and the project is on a network drive (%s). There RAD Studio''s ' +
+    'targets, and the project is on a network drive (%s). On a Samba/NAS share ' +
+    '(where it was measured; on a Windows share it was not seen) RAD Studio''s ' +
     'Android chain breaks when ANOTHER Android Deploy runs on the same share at ' +
     'the same time - from another agent, server or machine: E0009 Cannot create ' +
     'file ...\res\..., E0018 Unable to delete directory, E2312 ' +
@@ -8593,7 +8677,7 @@ const
     'that many.';
   { la nota de un insert items= escrito. %0:d cuantos, %1:s el form, %2:s su unidad }
   SN_DESIGNER_ITEMS_FMT =
-    '[DSGN-197] Inserted %0:d controls in ONE write of %1:s and %2:s, each as a single ' +
+    '[DSGN-197] Inserted %0:d components in ONE write of %1:s and %2:s, each as a single ' +
     'insert puts it - its properties as the IDE''s writer stores them, its place among ' +
     'its siblings, its field and its units -; items lists them in order. Change one ' +
     'with command=set, see them with command=preview.';

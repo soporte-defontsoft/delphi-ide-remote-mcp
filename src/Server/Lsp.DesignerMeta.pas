@@ -224,6 +224,12 @@ const
   // otra (la de FMX, de ID_FMX_FORMA: TForm3D tambien)
   ID_VCL_CUSTOM_FRAME = 'Vcl.Forms:TCustomFrame';
   ID_VCL_FORMA = 'Vcl.Forms:TCustomForm';
+  // ...y la de un data module, en los dos marcos: ni este ni un form son lo que
+  // insert suelta en un form (1.32.0, revisor)
+  ID_MODULO_DE_DATOS = 'System.Classes:TDataModule';
+  // un objeto 3D de FMX tambien es un control para FMX (IControl, como TControl):
+  // no es uno no visual que insert ponga en el form (1.32.0, revisor)
+  ID_FMX_CONTROL3D = 'FMX.Controls3D:TControl3D';
   // lo que una propiedad de clase guarda: un componente (una referencia) o un
   // objeto suyo (TFont, una lista de cadenas)
   ID_COMPONENTE = 'System.Classes:TComponent';

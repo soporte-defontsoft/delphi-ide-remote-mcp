@@ -621,6 +621,9 @@ begin
             TControl(Nuevo).SetBounds(Sitio.X, Sitio.Y, TControl(Nuevo).Width, TControl(Nuevo).Height);
           end;
         end;
+        // uno no visual soltado, rehecho por su constructor como lo crea el IDE (el
+        // Menu de un TMainMenu, la conexion de un TFDQuery), antes de lo puesto
+        RehazElSoltadoNoVisual(Cargador, Raiz, TControl);
         // lo que puso el agente, sobre el form YA cargado, como el Inspector del
         // IDE: su clase hace lo suyo fuera de la lectura (B2 de la 1.28, como FMX).
         // DESPUES del escalado del nuevo: su Width esta en unidades del fichero y gana

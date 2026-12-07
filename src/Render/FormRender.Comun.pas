@@ -57,6 +57,13 @@ type
     // --new <Nombre>: el que acaba de crear su constructor (insert): la VCL lo
     // escala del PPI del constructor al del fichero, como SetParent al soltarlo
     Nuevo: string;
+    // --askeditors on: los editores de seleccion de --component, preguntados (insert)
+    PreguntaEditores: Boolean;
+    // --classgroup <grupo>: el %CLASSGROUP de la unidad del form, el que el IDE da por
+    // ActiveClassGroup de su disenador (un data module neutro: System.Classes.TPersistent)
+    GrupoDeClases: string;
+    // --textprops: lo que el agente puso y viaja en el texto, que el soltado rehecho copia del leido
+    PropsDelTexto: TArray<string>;
     // --set Comp.Prop=Valor (repetible), con --writeback: lo que puso el agente,
     // aplicado sobre el form YA CARGADO (AplicaEstado), como el IDE lo pone desde
     // el Inspector. Leido con el form, el componente estaba en csReading y su
@@ -238,6 +245,22 @@ function SesionActual: Cardinal;
   por TWriter (WriteComponent + ObjectBinaryToText, lo que hace el IDE al
   guardar) y devuelta linea a linea en WRITTEN= }
 procedure EscribeComoElIde(ARaiz: TComponent);
+{ --dropped de un componente NO visual (no es AClaseControl): lo que hace
+  soltarlo en el disenador, ANTES de lo puesto (--set). El IDE lo CREA con el form
+  ya cargado (TDesigner.CreateComponent: su constructor en diseno, Owner.
+  InsertComponent -> Notification(opInsert), su padre si lo tiene) y la clase y el
+  form hacen lo suyo: un TFDQuery toma la conexion del form (TFDRdbmsDataSet.Create,
+  FDIsDesigning exige el dueno sin csLoading), la VCL pone el primer TMainMenu en el
+  Menu del form (TCustomForm.Notification). Leido con el form, todo eso llegaba con
+  csLoading y no hacia nada. Aqui se rehace: uno nuevo por el constructor de SU
+  clase, con su nombre, su sitio y su padre, y el leido se va; lo que haga lo dice su
+  clase, no una lista nuestra (1.32.0, revisores). Lo puesto viaja en --set (detras,
+  sobre el nuevo); lo que el agente puso y va en el texto (una cadena, un bloque) se
+  copia del leido (--textprops). Un sustituto (la
+  clase no se cargo) o un constructor que falla: se queda el leido y se repite el
+  aviso de su creacion. Un control no: sus avisos ya llegan al leerlo y lo suyo es
+  el tabulador (cada renderizador) }
+procedure RehazElSoltadoNoVisual(ACargador: TCargador; ARaiz: TComponent; AClaseControl: TClass);
 { --convert: los bytes de --path por EL conversor de la casa
   (Lsp.DesignerForma) en ESTE proceso de 32 bits, el del IDE - el servidor es
   Win64, donde Extended es Double, y un flotante convertido alli perdia sus
@@ -565,7 +588,7 @@ end;
 function ParseaArgumentos(out AUso: string): string;
 var
   I: Integer;
-  P, V: string;
+  P: string;
 
   function Valor: string;
   begin
@@ -581,6 +604,13 @@ var
       if SameText(O, AValor) then
         Exit(O);
     raise ERender.Create(MsgFmt(SR_RENDER_ARG_FUERA_FMT, [P, AValor, string.Join('|', AOpciones)]));
+  end;
+
+  // el valor de un interruptor si/no (on|off; true|false y 1|0 tambien), UN lector
+  function Interruptor: Boolean;
+  begin
+    var Vi := Entre(Valor, [FR_ARG_SI, FR_ARG_NO, 'true', 'false', '1', '0']);
+    Result := (Vi = FR_ARG_SI) or (Vi = 'true') or (Vi = '1');
   end;
 
 begin
@@ -615,18 +645,13 @@ begin
       else if P = FR_ARG_FIDELITY then GPeticion.Fidelidad := Entre(Valor, [FR_AUTO, FR_FIDELIDAD_WINDOW, FR_FIDELIDAD_PRINT])
       else if P = FR_ARG_ROOT then GPeticion.Raiz := Entre(Valor, [FR_AUTO, FR_RAIZ_FORM, FR_RAIZ_FRAME])
       else if P = FR_ARG_STATE then GPeticion.Estados := GPeticion.Estados + [Valor]
-      else if P = FR_ARG_NONVISUAL then
-      begin
-        V := Entre(Valor, [FR_ARG_SI, FR_ARG_NO, 'true', 'false', '1', '0']);
-        GPeticion.NoVisuales := (V = FR_ARG_SI) or (V = 'true') or (V = '1');
-      end
-      else if P = FR_ARG_WRITEBACK then
-      begin
-        V := Entre(Valor, [FR_ARG_SI, FR_ARG_NO, 'true', 'false', '1', '0']);
-        GPeticion.Escribe := (V = FR_ARG_SI) or (V = 'true') or (V = '1');
-      end
+      else if P = FR_ARG_NONVISUAL then GPeticion.NoVisuales := Interruptor
+      else if P = FR_ARG_WRITEBACK then GPeticion.Escribe := Interruptor
       else if P = FR_ARG_DROPPED then GPeticion.Soltado := Valor
       else if P = FR_ARG_NEW then GPeticion.Nuevo := Valor
+      else if P = FR_ARG_ASK_EDITORS then GPeticion.PreguntaEditores := Interruptor
+      else if P = FR_ARG_CLASS_GROUP then GPeticion.GrupoDeClases := Valor
+      else if P = FR_ARG_TEXT_PROPS then GPeticion.PropsDelTexto := Valor.Split([FR_LISTA_SEP], TStringSplitOptions.ExcludeEmpty)
       else if P = FR_ARG_SET then GPeticion.Puestas := GPeticion.Puestas + [Valor]
       else if P = FR_ARG_CONVERT then GPeticion.Convierte := Entre(Valor, [FR_CONVIERTE_TEXTO, FR_CONVIERTE_BINARIO])
       else if P = FR_ARG_UNREADABLE_CLASSES then GPeticion.ClasesSinLeer := True
@@ -645,6 +670,12 @@ begin
         raise ERender.Create(MsgFmt(SR_RENDER_ARG_DESCONOCIDO_FMT, [P]));
       Inc(I);
     end;
+    // preguntar a los editores pide sus paquetes: los de una clase estandar se
+    // registran en un paquete de diseno, y sin cargarlos (--packages auto con todas
+    // las clases conocidas) REQUIRES= salia vacio - un TListView de FMX, al que el IDE
+    // le pone tres unidades; medido: 2,1 s mas por juicio (revisor de la 1.32.0)
+    if GPeticion.PreguntaEditores and (GPeticion.Paquetes = FR_AUTO) then
+      GPeticion.Paquetes := FR_PAQUETES_TODOS;
     if GPeticion.ClasesSinLeer then
       Exit;
     if GPeticion.Path = '' then
@@ -1301,10 +1332,23 @@ var
   lo que un paquete registra como raiz de un designer propio - un TWebModule,
   un modulo remoto -, con la clase de su modulo de diseno (AModulo, un
   TCustomModuleClass: aqui no se enlaza DesignIntf) }
+type
+  TApuntaModulo = procedure(AGrupo: Integer; ABase: TComponentClass; AModulo: TClass);
+  TApuntaEditorDeSeleccion = procedure(AClase: TClass; AEditor: TClass);
+var
+  // los ganchos que ya tenia DesignIntf al poner los nuestros (PonGanchos): el de
+  // designide (DesignEditors) llena SU lista de editores de seleccion, la que lee su
+  // GetSelectionEditors; pisado sin mas, esa lista quedaba a nil en el ayudante
+  // (revisor de la 1.32.0). Los nuestros apuntan y siguen con el
+  GModuloDelIde: TApuntaModulo;
+  GEditorDeSeleccionDelIde: TApuntaEditorDeSeleccion;
+
 procedure ApuntaModulo(AGrupo: Integer; ABase: TComponentClass; AModulo: TClass);
 begin
   if (ABase <> nil) and (AModulo <> nil) then
     GModulosDeDiseno.Values[ABase.ClassName] := AModulo.ClassName;
+  if Assigned(GModuloDelIde) then
+    GModuloDelIde(AGrupo, ABase, AModulo);
 end;
 
 { La variable RegisterCustomModuleProc de DesignIntf, por el simbolo que
@@ -1332,15 +1376,432 @@ begin
   SetLength(Result, Bytes div SizeOf(HMODULE));
 end;
 
-function VariableDeModulos: PPointer;
+function VariableDeDesignIntf(const ASimbolo: AnsiString): PPointer;
 begin
   for var M in ModulosDelProceso do
   begin
-    Result := GetProcAddress(M, '@Designintf@RegisterCustomModuleProc');
+    Result := GetProcAddress(M, PAnsiChar(ASimbolo));
     if Result <> nil then
       Exit;
   end;
   Result := nil;
+end;
+
+type
+  { La forma de DesignIntf.TBaseSelectionEditor sin enlazar DesignIntf: su
+    constructor virtual, el PRIMERO que declara sobre TInterfacedObject, recibe
+    el IDesigner. Llamado por la referencia a la clase que se registro, el VMT
+    despacha al suyo; aqui el IDesigner va nil (no hay disenador) }
+  TEditorDeSeleccion = class(TInterfacedObject)
+  public
+    constructor Create(const ADesigner: IInterface); virtual;
+  end;
+  TClaseEditorDeSeleccion = class of TEditorDeSeleccion;
+
+  { DesignIntf.ISelectionEditor, por su GUID y el orden de sus metodos (sus
+    parametros de interfaz, como IInterface: el mismo puntero) }
+  IEditorDeSeleccion = interface
+    ['{B91F7A78-BB2C-45D9-957A-8A45A2D30435}']
+    procedure ExecuteVerb(Index: Integer; const List: IInterface);
+    function GetVerb(Index: Integer): string;
+    function GetVerbCount: Integer;
+    procedure PrepareItem(Index: Integer; const AItem: IInterface);
+    procedure RequiresUnits(Proc: TGetStrProc);
+  end;
+
+  { Lo que dice RequiresUnits (un TGetStrProc es un metodo), cada una una vez }
+  TUnidadesPedidas = class
+    Lista: TStringList;
+    procedure Apunta(const S: string);
+  end;
+
+  { DesignIntf.IDesigner ENTERO, interfaz a interfaz (IDesigner60, 70, 80, 100,
+    170, 200, 290 e IDesigner), con sus GUID y sus metodos con sus firmas, en su
+    orden (copiados de ToolsAPI\DesignIntf.pas; un tipo de DesignIntf, por uno de
+    su tamano y su paso: una interfaz, IInterface; un objeto, TObject; un metodo de
+    objeto, TGetStrProc). Es el vtable que ve un editor de seleccion en su
+    Designer, y un Supports por cualquiera de sus GUID lo encuentra. Lo que leen
+    los de RequiresUnits: Designer.Root (el de LiveBindings, los componentes del
+    form, Property Editors\BindCompReg.pas; el de FireDAC, su GetDefaultProvider;
+    sin disenador, acceso a nil), Designer.ActiveClassGroup y DesignerExtention
+    (el framework: los de LiveBindings, y el de FireDAC para un TFDConnection o un
+    TFDQuery). Hasta GetRoot solo, un TFDConnection saltaba a la entrada 52 de una
+    tabla de 47: "Execution of address", medido el 7-dic-2026 }
+  IDisenador60 = interface
+    ['{A29C6480-D4AF-11D3-BA96-0080C78ADCDB}']
+    procedure Activate;
+    procedure Modified;
+    function CreateMethod(const Name: string; TypeData: PTypeData): TMethod; overload;
+    function GetMethodName(const Method: TMethod): string;
+    procedure GetMethods(TypeData: PTypeData; Proc: TGetStrProc); overload;
+    function GetPathAndBaseExeName: string;
+    function GetPrivateDirectory: string;
+    function GetBaseRegKey: string;
+    function GetIDEOptions: TObject;
+    procedure GetSelections(const List: IInterface);
+    function MethodExists(const Name: string): Boolean;
+    procedure RenameMethod(const CurName, NewName: string);
+    procedure SelectComponent(Instance: TPersistent); overload;
+    procedure SetSelections(const List: IInterface);
+    procedure ShowMethod(const Name: string);
+    procedure GetComponentNames(TypeData: PTypeData; Proc: TGetStrProc);
+    function GetComponent(const Name: string): TComponent;
+    function GetComponentName(Component: TComponent): string;
+    function GetObject(const Name: string): TPersistent;
+    function GetObjectName(Instance: TPersistent): string;
+    procedure GetObjectNames(TypeData: PTypeData; Proc: TGetStrProc);
+    function MethodFromAncestor(const Method: TMethod): Boolean;
+    function CreateComponent(ComponentClass: TComponentClass; Parent: TComponent;
+      Left, Top, Width, Height: Integer): TComponent;
+    function CreateCurrentComponent(Parent: TComponent; const Rect: TRect): TComponent;
+    function IsComponentLinkable(Component: TComponent): Boolean;
+    function IsComponentHidden(Component: TComponent): Boolean;
+    procedure MakeComponentLinkable(Component: TComponent);
+    procedure Revert(Instance: TPersistent; PropInfo: PPropInfo);
+    function GetIsDormant: Boolean;
+    procedure GetProjectModules(Proc: TGetStrProc);
+    function GetAncestorDesigner: IInterface;
+    function IsSourceReadOnly: Boolean;
+    function GetScrollRanges(const ScrollPosition: TPoint): TPoint;
+    procedure Edit(const Component: TComponent);
+    procedure ChainCall(const MethodName, InstanceName, InstanceMethod: string;
+      TypeData: PTypeData); overload;
+    procedure ChainCall(const MethodName, InstanceName, InstanceMethod: string;
+      const AEventInfo: IInterface); overload;
+    procedure CopySelection;
+    procedure CutSelection;
+    function CanPaste: Boolean;
+    procedure PasteSelection;
+    procedure DeleteSelection(ADoAll: Boolean);
+    procedure ClearSelection;
+    procedure NoSelection;
+    procedure ModuleFileNames(var ImplFileName, IntfFileName, FormFileName: string);
+    function GetRootClassName: string;
+    function UniqueName(const BaseName: string): string;
+    function GetRoot: TComponent;
+    function GetShiftState: TShiftState;
+    procedure ModalEdit(EditKey: Char; const ReturnWindow: IInterface);
+    procedure SelectItemName(const PropertyName: string);
+    procedure Resurrect;
+  end;
+  IDisenador70 = interface(IDisenador60)
+    ['{2F704CE2-7614-4AAF-B177-357D00D9634B}']
+    function GetActiveClassGroup: TPersistentClass;
+    function FindRootAncestor(const AClassName: string): TComponent;
+  end;
+  IDisenador80 = interface(IDisenador70)
+    ['{BCE34322-B22A-4494-BEA5-5B2B9754DE36}']
+    function CreateMethod(const Name: string; const AEventInfo: IInterface): TMethod; overload;
+    procedure GetMethods(const AEventInfo: IInterface; Proc: TGetStrProc); overload;
+    procedure SelectComponent(const ADesignObject: IInterface); overload;
+  end;
+  IDisenador100 = interface(IDisenador80)
+    ['{55501C77-FE8D-4844-A407-A7F90F7D5303}']
+    function GetDesignerExtension: string;
+  end;
+  IDisenador170 = interface(IDisenador100)
+    ['{17ACD4A3-ED00-483E-8480-B5FBD4589440}']
+    function GetAppDataDirectory(Local: Boolean = False): string;
+  end;
+  IDisenador200 = interface(IDisenador170)
+    ['{4B854DD8-2C2C-455A-B1DC-08AAED7370A6}']
+    function GetCurrentParent: TComponent;
+  end;
+  IDisenador290 = interface(IDisenador200)
+    ['{15F03ED4-C151-4401-818E-057CB227C042}']
+    function CreateCurrentComponentScaled(Parent: TComponent; const Rect: TRect; ScaleRect: Boolean): TComponent;
+  end;
+  IDisenadorMinimo = interface(IDisenador290)
+    ['{93F3FCBC-968E-45A9-9641-609E8FB3AC60}']
+    function CreateChild(ComponentClass: TComponentClass; Parent: TComponent): TComponent;
+  end;
+
+  { Un disenador que solo sabe del form cargado (ARaiz): lo que pregunta contesta
+    sobre el; lo que haria algo (crear, borrar, seleccionar, renombrar) no hace nada.
+    Para preguntar a un editor de seleccion lo que pide (UnidadesQuePide) }
+  TDisenadorMinimo = class(TInterfacedObject, IDisenadorMinimo, IDisenador290, IDisenador200,
+    IDisenador170, IDisenador100, IDisenador80, IDisenador70, IDisenador60)
+  private
+    FRaiz: TComponent;
+  public
+    constructor Create(ARaiz: TComponent);
+    procedure Activate;
+    procedure Modified;
+    function CreateMethod(const Name: string; TypeData: PTypeData): TMethod; overload;
+    function GetMethodName(const Method: TMethod): string;
+    procedure GetMethods(TypeData: PTypeData; Proc: TGetStrProc); overload;
+    function GetPathAndBaseExeName: string;
+    function GetPrivateDirectory: string;
+    function GetBaseRegKey: string;
+    function GetIDEOptions: TObject;
+    procedure GetSelections(const List: IInterface);
+    function MethodExists(const Name: string): Boolean;
+    procedure RenameMethod(const CurName, NewName: string);
+    procedure SelectComponent(Instance: TPersistent); overload;
+    procedure SetSelections(const List: IInterface);
+    procedure ShowMethod(const Name: string);
+    procedure GetComponentNames(TypeData: PTypeData; Proc: TGetStrProc);
+    function GetComponent(const Name: string): TComponent;
+    function GetComponentName(Component: TComponent): string;
+    function GetObject(const Name: string): TPersistent;
+    function GetObjectName(Instance: TPersistent): string;
+    procedure GetObjectNames(TypeData: PTypeData; Proc: TGetStrProc);
+    function MethodFromAncestor(const Method: TMethod): Boolean;
+    function CreateComponent(ComponentClass: TComponentClass; Parent: TComponent;
+      Left, Top, Width, Height: Integer): TComponent;
+    function CreateCurrentComponent(Parent: TComponent; const Rect: TRect): TComponent;
+    function IsComponentLinkable(Component: TComponent): Boolean;
+    function IsComponentHidden(Component: TComponent): Boolean;
+    procedure MakeComponentLinkable(Component: TComponent);
+    procedure Revert(Instance: TPersistent; PropInfo: PPropInfo);
+    function GetIsDormant: Boolean;
+    procedure GetProjectModules(Proc: TGetStrProc);
+    function GetAncestorDesigner: IInterface;
+    function IsSourceReadOnly: Boolean;
+    function GetScrollRanges(const ScrollPosition: TPoint): TPoint;
+    procedure Edit(const Component: TComponent);
+    procedure ChainCall(const MethodName, InstanceName, InstanceMethod: string;
+      TypeData: PTypeData); overload;
+    procedure ChainCall(const MethodName, InstanceName, InstanceMethod: string;
+      const AEventInfo: IInterface); overload;
+    procedure CopySelection;
+    procedure CutSelection;
+    function CanPaste: Boolean;
+    procedure PasteSelection;
+    procedure DeleteSelection(ADoAll: Boolean);
+    procedure ClearSelection;
+    procedure NoSelection;
+    procedure ModuleFileNames(var ImplFileName, IntfFileName, FormFileName: string);
+    function GetRootClassName: string;
+    function UniqueName(const BaseName: string): string;
+    function GetRoot: TComponent;
+    function GetShiftState: TShiftState;
+    procedure ModalEdit(EditKey: Char; const ReturnWindow: IInterface);
+    procedure SelectItemName(const PropertyName: string);
+    procedure Resurrect;
+    function GetActiveClassGroup: TPersistentClass;
+    function FindRootAncestor(const AClassName: string): TComponent;
+    function CreateMethod(const Name: string; const AEventInfo: IInterface): TMethod; overload;
+    procedure GetMethods(const AEventInfo: IInterface; Proc: TGetStrProc); overload;
+    procedure SelectComponent(const ADesignObject: IInterface); overload;
+    function GetDesignerExtension: string;
+    function GetAppDataDirectory(Local: Boolean = False): string;
+    function GetCurrentParent: TComponent;
+    function CreateCurrentComponentScaled(Parent: TComponent; const Rect: TRect; ScaleRect: Boolean): TComponent;
+    function CreateChild(ComponentClass: TComponentClass; Parent: TComponent): TComponent;
+  end;
+
+constructor TDisenadorMinimo.Create(ARaiz: TComponent);
+begin
+  inherited Create;
+  FRaiz := ARaiz;
+end;
+
+procedure TDisenadorMinimo.Activate; begin end;
+procedure TDisenadorMinimo.Modified; begin end;
+function TDisenadorMinimo.CreateMethod(const Name: string; TypeData: PTypeData): TMethod;
+begin
+  Result := Default(TMethod);
+end;
+function TDisenadorMinimo.GetMethodName(const Method: TMethod): string; begin Result := ''; end;
+procedure TDisenadorMinimo.GetMethods(TypeData: PTypeData; Proc: TGetStrProc); begin end;
+function TDisenadorMinimo.GetPathAndBaseExeName: string; begin Result := ''; end;
+function TDisenadorMinimo.GetPrivateDirectory: string; begin Result := ''; end;
+function TDisenadorMinimo.GetBaseRegKey: string; begin Result := ''; end;
+function TDisenadorMinimo.GetIDEOptions: TObject; begin Result := nil; end;
+procedure TDisenadorMinimo.GetSelections(const List: IInterface); begin end;
+function TDisenadorMinimo.MethodExists(const Name: string): Boolean; begin Result := False; end;
+procedure TDisenadorMinimo.RenameMethod(const CurName, NewName: string); begin end;
+procedure TDisenadorMinimo.SelectComponent(Instance: TPersistent); begin end;
+procedure TDisenadorMinimo.SetSelections(const List: IInterface); begin end;
+procedure TDisenadorMinimo.ShowMethod(const Name: string); begin end;
+procedure TDisenadorMinimo.GetComponentNames(TypeData: PTypeData; Proc: TGetStrProc); begin end;
+function TDisenadorMinimo.GetComponent(const Name: string): TComponent;
+begin
+  Result := nil;
+  if FRaiz <> nil then
+    Result := FRaiz.FindComponent(Name);
+end;
+function TDisenadorMinimo.GetComponentName(Component: TComponent): string;
+begin
+  Result := '';
+  if Component <> nil then
+    Result := Component.Name;
+end;
+function TDisenadorMinimo.GetObject(const Name: string): TPersistent; begin Result := GetComponent(Name); end;
+function TDisenadorMinimo.GetObjectName(Instance: TPersistent): string;
+begin
+  Result := '';
+  if Instance is TComponent then
+    Result := TComponent(Instance).Name;
+end;
+procedure TDisenadorMinimo.GetObjectNames(TypeData: PTypeData; Proc: TGetStrProc); begin end;
+function TDisenadorMinimo.MethodFromAncestor(const Method: TMethod): Boolean; begin Result := False; end;
+function TDisenadorMinimo.CreateComponent(ComponentClass: TComponentClass; Parent: TComponent;
+  Left, Top, Width, Height: Integer): TComponent;
+begin
+  Result := nil;
+end;
+function TDisenadorMinimo.CreateCurrentComponent(Parent: TComponent; const Rect: TRect): TComponent;
+begin
+  Result := nil;
+end;
+function TDisenadorMinimo.IsComponentLinkable(Component: TComponent): Boolean; begin Result := False; end;
+function TDisenadorMinimo.IsComponentHidden(Component: TComponent): Boolean; begin Result := False; end;
+procedure TDisenadorMinimo.MakeComponentLinkable(Component: TComponent); begin end;
+procedure TDisenadorMinimo.Revert(Instance: TPersistent; PropInfo: PPropInfo); begin end;
+function TDisenadorMinimo.GetIsDormant: Boolean; begin Result := False; end;
+procedure TDisenadorMinimo.GetProjectModules(Proc: TGetStrProc); begin end;
+function TDisenadorMinimo.GetAncestorDesigner: IInterface; begin Result := nil; end;
+function TDisenadorMinimo.IsSourceReadOnly: Boolean; begin Result := True; end;
+function TDisenadorMinimo.GetScrollRanges(const ScrollPosition: TPoint): TPoint; begin Result := ScrollPosition; end;
+procedure TDisenadorMinimo.Edit(const Component: TComponent); begin end;
+procedure TDisenadorMinimo.ChainCall(const MethodName, InstanceName, InstanceMethod: string;
+  TypeData: PTypeData);
+begin
+end;
+procedure TDisenadorMinimo.ChainCall(const MethodName, InstanceName, InstanceMethod: string;
+  const AEventInfo: IInterface);
+begin
+end;
+procedure TDisenadorMinimo.CopySelection; begin end;
+procedure TDisenadorMinimo.CutSelection; begin end;
+function TDisenadorMinimo.CanPaste: Boolean; begin Result := False; end;
+procedure TDisenadorMinimo.PasteSelection; begin end;
+procedure TDisenadorMinimo.DeleteSelection(ADoAll: Boolean); begin end;
+procedure TDisenadorMinimo.ClearSelection; begin end;
+procedure TDisenadorMinimo.NoSelection; begin end;
+procedure TDisenadorMinimo.ModuleFileNames(var ImplFileName, IntfFileName, FormFileName: string); begin end;
+function TDisenadorMinimo.GetRootClassName: string;
+begin
+  Result := '';
+  if FRaiz <> nil then
+    Result := FRaiz.ClassName;
+end;
+function TDisenadorMinimo.UniqueName(const BaseName: string): string; begin Result := BaseName; end;
+function TDisenadorMinimo.GetRoot: TComponent; begin Result := FRaiz; end;
+function TDisenadorMinimo.GetShiftState: TShiftState; begin Result := []; end;
+procedure TDisenadorMinimo.ModalEdit(EditKey: Char; const ReturnWindow: IInterface); begin end;
+procedure TDisenadorMinimo.SelectItemName(const PropertyName: string); begin end;
+procedure TDisenadorMinimo.Resurrect; begin end;
+{ El grupo de clases del form, el que el IDE da por el de su disenador: el de la
+  clase de la raiz (el framework la agrupa: StartClassGroup de Vcl.Controls o de
+  FMX.Types). Un data module cae en el grupo por defecto (TPersistent, TRegGroups);
+  el IDE le da el de su directiva %CLASSGROUP, que el servidor lee y pasa
+  (--classgroup): uno neutro, TPersistent; si no, el activo de este proceso, el de su
+  framework, con el que el servidor eligio este ayudante (el VCL o el FMX) }
+function TDisenadorMinimo.GetActiveClassGroup: TPersistentClass;
+begin
+  if SameText(GPeticion.GrupoDeClases, FR_GRUPO_NEUTRO) then
+    Exit(TPersistent);
+  Result := nil;
+  if FRaiz <> nil then
+    Result := ClassGroupOf(FRaiz);
+  if (Result = nil) or (Result = TPersistent) then
+    Result := ActiveClassGroup;
+end;
+function TDisenadorMinimo.FindRootAncestor(const AClassName: string): TComponent; begin Result := nil; end;
+function TDisenadorMinimo.CreateMethod(const Name: string; const AEventInfo: IInterface): TMethod;
+begin
+  Result := Default(TMethod);
+end;
+procedure TDisenadorMinimo.GetMethods(const AEventInfo: IInterface; Proc: TGetStrProc); begin end;
+procedure TDisenadorMinimo.SelectComponent(const ADesignObject: IInterface); begin end;
+{ La extension del fichero del form, sin el punto, como la da el IDE (dfm, fmx);
+  quien la pregunta la compara sin mayusculas (SameText en BindCompReg) }
+function TDisenadorMinimo.GetDesignerExtension: string;
+begin
+  Result := ExtractFileExt(GPeticion.Path).TrimLeft(['.']);
+end;
+function TDisenadorMinimo.GetAppDataDirectory(Local: Boolean): string; begin Result := ''; end;
+function TDisenadorMinimo.GetCurrentParent: TComponent; begin Result := FRaiz; end;
+function TDisenadorMinimo.CreateCurrentComponentScaled(Parent: TComponent; const Rect: TRect;
+  ScaleRect: Boolean): TComponent;
+begin
+  Result := nil;
+end;
+function TDisenadorMinimo.CreateChild(ComponentClass: TComponentClass; Parent: TComponent): TComponent;
+begin
+  Result := nil;
+end;
+
+constructor TEditorDeSeleccion.Create(const ADesigner: IInterface);
+begin
+  inherited Create;
+end;
+
+procedure TUnidadesPedidas.Apunta(const S: string);
+begin
+  if (S.Trim <> '') and (Lista.IndexOf(S.Trim) < 0) then
+    Lista.Add(S.Trim);
+end;
+
+var
+  // cada RegisterSelectionEditor de los paquetes: la clase y su editor, en orden
+  GEditoresDeSeleccion: TList<TPair<TClass, TClass>>;
+
+{ El RegisterSelectionEditorProc del IDE (DesignIntf.TRegisterSelectionEditorProc):
+  el editor de seleccion de una clase, el que dice por RequiresUnits las unidades
+  que el IDE pone en el uses al soltar uno (los tipos de sus eventos: FireDAC pide
+  las suyas). AEditor es un TSelectionEditorClass: aqui no se enlaza DesignIntf }
+procedure ApuntaEditorDeSeleccion(AClase: TClass; AEditor: TClass);
+begin
+  if (AClase <> nil) and (AEditor <> nil) then
+    GEditoresDeSeleccion.Add(TPair<TClass, TClass>.Create(AClase, AEditor));
+  if Assigned(GEditorDeSeleccionDelIde) then
+    GEditorDeSeleccionDelIde(AClase, AEditor);
+end;
+
+{ LISTA QUE IMITA A UN JUEZ, declarada (revisor de la 1.32.0): que editores se le
+  preguntan a una clase lo decide en el IDE DesignEditors.GetSelectionEditors (de
+  designide, en este proceso); aqui se repite su regla - el orden de registro y
+  InheritsFrom, TSelectionEditorDefinition.Matches - porque llamarlo pide enlazar
+  DesignIntf o su nombre decorado, y porque el suyo es todo o nada: un editor que
+  falla tumbaba a los demas. Si el IDE cambia su regla, esta se queda atras.
+  Las unidades que piden los editores de seleccion registrados para la clase de
+  AObj o para una antecesora (RequiresUnits), sin repetir, separadas por
+  FR_LISTA_SEP: lo que el IDE anade al uses al soltarlo, ademas de la unidad de su
+  clase (DesignIntf lo documenta). Un editor que no se deja crear ni preguntar va
+  en ASinPreguntar (<editor>:<clase para la que se registro>, separados por
+  FR_LISTA_SEP) y en la traza: el IDE le pasa su IDesigner, aqui nil, y el de
+  FireDAC lo usa (medido el 7-dic-2026: acceso a nil en su RequiresUnits). Por eso
+  se le da uno minimo (TDisenadorMinimo) cuyo Root es el form cargado, ARaiz. Los
+  que se preguntan, con la regla del IDE: su orden de registro y InheritsFrom
+  (DesignEditors, TSelectionEditorDefinition.Matches) }
+function UnidadesQuePide(AObj, ARaiz: TComponent; out ASinPreguntar: string): string;
+var
+  Pedidas: TUnidadesPedidas;
+  Disenador: IDisenadorMinimo;
+begin
+  Disenador := TDisenadorMinimo.Create(ARaiz);
+  ASinPreguntar := '';
+  Pedidas := TUnidadesPedidas.Create;
+  Pedidas.Lista := TStringList.Create;
+  try
+    for var P in GEditoresDeSeleccion do
+      if AObj.ClassType.InheritsFrom(P.Key) then
+      try
+        // vivo por su cuenta de referencias, no por Free: un Supports que no lo
+        // encuentra lo libera al soltar su IUnknown (System.SysUtils), y un Free detras
+        // lo liberaba dos veces (revisor de la 1.32.0)
+        var Vivo: IInterface := TClaseEditorDeSeleccion(P.Value).Create(Disenador);
+        var Ed: IEditorDeSeleccion;
+        if Supports(Vivo, IEditorDeSeleccion, Ed) then
+          Ed.RequiresUnits(Pedidas.Apunta);
+      except
+        on E: Exception do
+        begin
+          Traza(Format('%s: RequiresUnits de %s: %s: %s', [AObj.ClassName, P.Value.ClassName,
+            E.ClassName, E.Message]));
+          ASinPreguntar := ASinPreguntar + (if ASinPreguntar <> '' then FR_LISTA_SEP else '') +
+            P.Value.ClassName + FR_EDITOR_CLASE_SEP + P.Key.ClassName;
+        end;
+      end;
+    Result := String.Join(FR_LISTA_SEP, Pedidas.Lista.ToStringArray);
+  finally
+    Pedidas.Lista.Free;
+    Pedidas.Free;
+  end;
 end;
 
 { Los ganchos de registro del IDE, apuntados a los nuestros }
@@ -1351,9 +1812,20 @@ begin
   RegisterNonActiveXProc := ApuntaNoActiveX;
   RegisterActionsProc := ApuntaAcciones;
   UnRegisterActionsProc := DesapuntaAcciones;
-  var V := VariableDeModulos;
-  if V <> nil then
+  // los de DesignIntf, encadenados al que ya estuviera (el de designide)
+  var V := VariableDeDesignIntf('@Designintf@RegisterCustomModuleProc');
+  if (V <> nil) and (V^ <> @ApuntaModulo) then
+  begin
+    GModuloDelIde := TApuntaModulo(V^);
     V^ := @ApuntaModulo;
+  end;
+  // ...y el de los editores de seleccion: las unidades que pide una clase (REQUIRES=)
+  V := VariableDeDesignIntf('@Designintf@RegisterSelectionEditorProc');
+  if (V <> nil) and (V^ <> @ApuntaEditorDeSeleccion) then
+  begin
+    GEditorDeSeleccionDelIde := TApuntaEditorDeSeleccion(V^);
+    V^ := @ApuntaEditorDeSeleccion;
+  end;
 end;
 
 procedure CargaPaquetesDelIde(out ACargados, AConocidos: Integer);
@@ -2157,6 +2629,111 @@ begin
   Result := ANombre + FR_NOMBRE_SEP + ALista;
 end;
 
+type
+  // Notification y SetParentComponent son protegidos en TComponent
+  TComponenteAvisable = class(TComponent);
+
+{ La propiedad ARuta (como la escribe el form: UpdateOptions.UpdateTableName,
+  SQL.Strings) de ADe a AA, como la pone el Inspector: la HOJA, bajando por sus
+  objetos (un Assign de UpdateOptions entero pisaria lo que el constructor de diseno
+  pone en el nuevo); un tramo que no es una propiedad (el Strings de un TStrings,
+  que su clase guarda por codigo), el objeto entero por su Assign. En la hoja: un
+  objeto suyo por su Assign, una referencia a un componente la misma, lo demas su
+  valor; un evento no (el ayudante no los liga). Lo que no se puede, lanza }
+procedure CopiaPropiedad(ADe, AA: TObject; const ARuta: string);
+var
+  Info: PPropInfo;
+begin
+  var Tramos := ARuta.Split(['.']);
+  var De := ADe;
+  var A := AA;
+  for var I := 0 to High(Tramos) do
+  begin
+    Info := GetPropInfo(De, Tramos[I]);
+    if Info = nil then
+    begin
+      if (I > 0) and (De is TPersistent) and (A is TPersistent) then
+      begin
+        TPersistent(A).Assign(TPersistent(De));
+        Exit;
+      end;
+      raise ERender.Create(ARuta);
+    end;
+    if I < High(Tramos) then
+    begin
+      if Info^.PropType^.Kind <> tkClass then
+        raise ERender.Create(ARuta);
+      De := GetObjectProp(De, Info);
+      A := GetObjectProp(A, Info);
+      if (De = nil) or (A = nil) then
+        raise ERender.Create(ARuta);
+      Continue;
+    end;
+    case Info^.PropType^.Kind of
+      tkMethod: ;
+      tkClass:
+        begin
+          var O := GetObjectProp(De, Info);
+          if (O = nil) or (O is TComponent) then
+            SetObjectProp(A, Info, O)
+          else
+          begin
+            var Suyo := GetObjectProp(A, Info);
+            if not (O is TPersistent) or not (Suyo is TPersistent) then
+              raise ERender.Create(ARuta);
+            TPersistent(Suyo).Assign(TPersistent(O));
+          end;
+        end;
+    else
+      SetPropValue(A, Info, GetPropValue(De, Info));
+    end;
+  end;
+end;
+
+procedure RehazElSoltadoNoVisual(ACargador: TCargador; ARaiz: TComponent; AClaseControl: TClass);
+begin
+  if GPeticion.Soltado = '' then
+    Exit;
+  var Viejo := ComponenteDeRuta(ARaiz, GPeticion.Soltado);
+  if (Viejo = nil) or Viejo.InheritsFrom(AClaseControl) or (Viejo.Owner = nil) then
+    Exit;
+  var Dueno := Viejo.Owner;
+  var Rehecho := False;
+  if SameText(ACargador.ClaseEscrita(Viejo, ARaiz), Viejo.ClassName) then
+  try
+    var Nombre := Viejo.Name;
+    var Padre: TComponent := nil;
+    if Viejo.HasParent then
+      Padre := Viejo.GetParentComponent;
+    var Nuevo := TComponentClass(Viejo.ClassType).Create(Dueno);
+    try
+      Nuevo.DesignInfo := Viejo.DesignInfo;
+      if Padre <> nil then
+        TComponenteAvisable(Nuevo).SetParentComponent(Padre);
+      // lo que el agente puso y viajo en el texto (--textprops), del leido: una que no
+      // se deja copiar deja el leido como estaba (la perderia el rehecho)
+      for var P in GPeticion.PropsDelTexto do
+        CopiaPropiedad(Viejo, Nuevo, P);
+      // el nombre pasa del leido al nuevo: dos con el mismo en un dueno no caben
+      Viejo.Name := '';
+      Nuevo.Name := Nombre;
+    except
+      Nuevo.Free;
+      if Viejo.Name = '' then
+        Viejo.Name := Nombre;
+      raise;
+    end;
+    // desde aqui el leido ya no esta: su destructor no vuelve atras
+    Rehecho := True;
+    Viejo.Free;
+  except
+    on E: Exception do
+      Traza(Format('%s: no se rehizo por su constructor: %s: %s', [GPeticion.Soltado, E.ClassName, E.Message]));
+  end;
+  if not Rehecho then
+    TComponenteAvisable(Dueno).Notification(Viejo, opInsert);
+end;
+
 procedure EscribeComoElIde(ARaiz: TComponent);
 var
   Bin: TMemoryStream;
@@ -2187,6 +2764,21 @@ begin
         var PorCodigo: string;
         Responde(FR_UNSTORED, ListaDelComponente(GPeticion.Componente, NuncaGuardadas(C, PorCodigo)));
         Responde(FR_BYCODE, ListaDelComponente(GPeticion.Componente, PorCodigo));
+        // ...si vive dentro de otro (PARENTOF=): lo dice SU clase (HasParent), y en cual
+        // quedo, la suya (GetParentComponent), leido donde lo pone el fichero
+        if C.HasParent then
+        begin
+          var Padre := C.GetParentComponent;
+          Responde(FR_PARENT_OF, ListaDelComponente(GPeticion.Componente, (if Padre <> nil then Padre.Name else '')));
+        end;
+        // ...y las unidades que su clase pide al soltarla (REQUIRES=, sus editores de
+        // seleccion), si se pregunta (--askeditors: insert)
+        if GPeticion.PreguntaEditores then
+        begin
+          var SinPreguntar: string;
+          Responde(FR_REQUIRES, ListaDelComponente(GPeticion.Componente, UnidadesQuePide(C, ARaiz, SinPreguntar)));
+          Responde(FR_NOT_ASKED, ListaDelComponente(GPeticion.Componente, SinPreguntar));
+        end;
       end;
     end;
   finally
@@ -2409,6 +3001,7 @@ initialization
   SetTextCodePage(Output, CP_UTF8);
   GRegistradas := TDictionary<TClass, Boolean>.Create;
   GModulosDeDiseno := TStringList.Create;
+  GEditoresDeSeleccion := TList<TPair<TClass, TClass>>.Create;
   GModulos := TList<HMODULE>.Create;
   GModulosDatos := TDictionary<string, HMODULE>.Create;
 
@@ -2417,6 +3010,7 @@ finalization
   GModulos.Free;
   GRegistradas.Free;
   GModulosDeDiseno.Free;
+  GEditoresDeSeleccion.Free;
   GConocidos.Free;
 
 end.

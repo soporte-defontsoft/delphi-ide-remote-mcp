@@ -28,6 +28,7 @@ Uso:  python tests/test_android_red_1301.py [ruta-a-DelphiLspMcp.exe]
 """
 import atexit
 import os
+import re
 import shutil
 import threading
 import mcp_cliente as mc
@@ -87,8 +88,11 @@ def nota(j):
 AZAR = [0]  # los fallos al azar vistos en toda la bateria: cualquier Deploy de la red puede dar uno
 
 
-# los codigos de K2 (CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED, Lsp.BuildRunner): E0009 y E0018 desde el 3-dic-2026
-CODIGOS_K2 = ('E2312', 'MSB4018', 'E0009', 'E0018')
+# los codigos de K2, de SU casa (CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED, Lsp.BuildRunner): era una copia a mano
+# (cierre de la 1.32.0, K9: test_paisaje vigila que la nota diga los mismos)
+_m = re.search(r"CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED\s*:[^=]*=\s*\(([^)]*)\)",
+               mc.lee(os.path.join(mc.REPO, 'src', 'Server', 'Lsp.BuildRunner.pas')))
+CODIGOS_K2 = tuple(re.findall(r"'([^']+)'", _m.group(1))) if _m else ()
 
 
 def del_azar(j):

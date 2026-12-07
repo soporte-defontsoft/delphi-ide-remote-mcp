@@ -11,6 +11,10 @@ escape). GUARDAS: verdes ya en la 1.18.3; vigilan que siga asi.
   G3 ...pero con un enlace en su .git hacia fuera de las raices, se niega
      (el juicio de los enlaces de los metadatos se queda al borrar, David
      11-oct) y la victima sale intacta
+  G4 (ronda 2 de Hermes de la 1.31.1) la papelera de una carpeta borrada entera
+     viaja dentro de su copia; purgar la ultima copia de dentro recoge tambien la
+     copia de la carpeta, ya vacia, y su marca de dueno (.by): no queda papelera.
+     La recogida se paraba en la papelera de dentro (ROJO contra 9f659ad4)
 
 Uso:  python tests/test_purga_bordes_1184.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -71,6 +75,19 @@ try:
     r = s.call('delphi_delete', {'path': T3})
     check('G3 ...con un enlace en su .git hacia fuera: negado (GUARD-033) y la victima intacta',
           mc.es(r, 'SR_GUARD_GIT_METADATA_FMT') and os.path.isdir(T3) and foto(FUERA) == ANTES, (r[:300], foto(FUERA) == ANTES))
+
+    D = os.path.join(JAIL, 'D')
+    os.makedirs(D)
+    open(os.path.join(D, 'x.txt'), 'w').write('x')
+    s.call('delphi_delete', {'path': os.path.join(D, 'x.txt')})
+    s.call('delphi_delete', {'path': D})
+    PAP = os.path.join(JAIL, mc.PAPELERA)
+    dentro = [os.path.join(r_, f) for r_, _, fs in os.walk(PAP) for f in fs
+              if f.startswith('x.txt-') and not f.endswith('.by')]
+    r = s.call('delphi_delete', {'path': dentro[0], 'purge': True}) if dentro else 'sin copia dentro'
+    quedan = [os.path.relpath(os.path.join(r_, x), JAIL) for r_, ds, fs in os.walk(PAP) for x in ds + fs]
+    check('G4 purgar la ultima copia dentro de una carpeta borrada entera recoge su copia vacia y su .by: no queda '
+          'papelera', len(dentro) == 1 and not mc.fallo(r) and not os.path.exists(PAP), (r[:200], quedan[:8]))
 finally:
     s.cierra()
 

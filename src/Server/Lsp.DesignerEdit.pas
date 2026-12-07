@@ -195,6 +195,23 @@ const
   // 'hola' o un TCursor 3.5: medido en vivo el 7-oct-2026)
 
 type
+  { Lo que dice el juez de propiedades del componente que insert suelta (con
+    --askeditors, 1.32.0): lo llena ConLasPropiedadesDelIde solo cuando se lo pide el
+    insert, y lo lee el insert }
+  TDelSoltado = record
+    // REQUIRES= y NOTASKED=: lo que piden sus editores de seleccion (las unidades que el
+    // IDE pone en el uses al soltarlo) y los que no se dejaron preguntar (sus nombres)
+    UnidadesQuePide, EditoresSinPreguntar: TArray<string>;
+    SePregunto: Boolean;           // se le llamo con sus editores (un bloque heredado o inline, no)
+    EditoresPreguntados: Boolean;  // contesto CON sus editores (si no, se le pregunto sin ellos)
+    ConocioLaClase: Boolean;       // contesto, con su clase cargada (no un sustituto)
+    // PARENTOF=: su clase dice que vive DENTRO de otro (HasParent) y en cual quedo ('' =
+    // en ninguno): un TField, un TMenuItem no van en la raiz
+    ViveDentro: Boolean;
+    SuPadre: string;
+    PorQueNo: string;              // por que no se juzgo (el motivo), si no se juzgo
+  end;
+
   TFormEnEdicion = record
     Dfm, Pas, DfmNombre, PasNombre, Marco: string;
     JuzgandoDesde: UInt64; // AbreFormParaJuzgar: desde cuando se juzga esta edicion (EmpiezaLaEspera, JuezQueTardo)
@@ -218,6 +235,9 @@ type
     // (ComoLoCargaSinLoPuesto) y con el soltado como lo suelta el disenador
     // (DondeLoDejaElIde: --dropped si tiene pestana); vacio si el juez no contesto
     EscritoConLoPuesto, EscritoSinLoPuesto, EscritoDelSoltado: TArray<string>;
+    // del componente que suelta un insert, lo que dice de el el juez de propiedades
+    // (sus editores de seleccion, si vive dentro de otro; 1.32.0)
+    DelSoltado: TDelSoltado;
   end;
 
   { Lo que la respuesta dice de UNA propiedad puesta (PonEnMemoria) }
@@ -1928,16 +1948,20 @@ end;
   ANoGuarda (completo de Opus de la 1.22.1). ANuevo: ANomObj lo acaba de crear
   su constructor (insert): en un .dfm a otro PPI que 96, su tamano y sus margenes
   escalados al del fichero, como los deja el disenador al soltarlo (A16).
-  ASoltado: el que se acaba de soltar (insert, si el IDE le da su TabOrder): el
+  ASoltado: el que se acaba de soltar (insert, si el IDE le da su TabOrder, o uno no
+  visual, cuya creacion avisa al form: el Menu de un TMainMenu, 1.32.0): el
   juez lo suelta como el disenador y F.EscritoConLoPuesto es el form entero como
   lo deja el insert, el CON de LoQueHizoEnOtros (1.32). AUnidad: la unidad como
   quedara ('' = la del disco), la que lee el juez del orden: en una tanda, un frame
   del proyecto de un item anterior solo lo nombra el uses de la propuesta y, sin
-  ella, este juez no cargaba el form (revisor del paisaje de la 1.31.1). }
+  ella, este juez no cargaba el form (revisor del paisaje de la 1.31.1).
+  APreguntaEditores: ademas, lo que piden los editores de seleccion de su clase
+  y lo demas que dice del soltado (F.DelSoltado): solo insert, que es quien suelta (1.32.0). }
 function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj: string; const APuestas: TArray<string>; out ANota: string;
   out ANoGuarda: TArray<string>; out AOtras: TArray<TGuardadaComo>;
-  ANuevo: Boolean = False; const ASoltado: string = ''; const AUnidad: string = ''): TArray<string>;
+  ANuevo: Boolean = False; const ASoltado: string = ''; const AUnidad: string = '';
+  APreguntaEditores: Boolean = False): TArray<string>;
 
   // el valor de AProp en el nivel propio de AObj, por EL lector de ADoc: de
   // un literal, su texto (cada escritor parte una cadena larga por su sitio)
@@ -2028,9 +2052,21 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     Result := '';
     ASueltas := [];
     Fuera := [];
+    var IdC := '';
+    if (F.Tabla = nil) or not F.Tabla.ClaseDeNombre(AObj.ClassName_, IdC) then
+      IdC := '';
     for var Rg in ADoc.Propiedades(AObj, De, A) do
     begin
       if (Rg.Ini <> Rg.Fin) or not MatchText(Rg.Prop, APuestas) then
+        Continue;
+      // lo que su clase guarda por codigo sin publicarlo (el Left/Top de uno no visual:
+      // su DesignInfo) no se pone por RTTI: se queda en el texto y lo lee su lector. Suelto
+      // fallaba, el juicio se repetia con todo en el texto y el no visual no se rehacia
+      // (revisor de la 1.32.0)
+      // (publicada: su primer tramo, la clave de la tabla; con la ruta entera, Font.Size de
+      // una clase con un D de Font.Size no contaba y dejaba de ir por --set: cuarto revisor)
+      if (IdC <> '') and F.Tabla.DefinidaPorCodigo(IdC, Rg.Prop) and
+         not Publica(F.Tabla, IdC, PrimerTrozo(Rg.Prop, ['.'])) then
         Continue;
       var Hay: Boolean;
       var Valor := ADoc.ValorDe(AObj, Rg.Prop, Hay).Trim;
@@ -2106,6 +2142,10 @@ begin
   AOtras := [];
   Motivo := '';
   F.EscritoConLoPuesto := [];
+  // lo del soltado es del juicio que lo pide (insert): otro (set, ComoLoCargaSinLoPuesto)
+  // no lo toca
+  if APreguntaEditores then
+    F.DelSoltado := Default(TDelSoltado);
   var Texto := F.Doc.TextoDe(ALineas);
   Doc := TStyleDoc.DeTexto(Texto);
   try
@@ -2136,24 +2176,93 @@ begin
     begin
       var Sueltas: TArray<string>;
       var AlJuez := AlObjetoCargado(Doc, O, Sueltas);
-      if Length(Sueltas) > 0 then
+      // uno no visual se REHACE con su constructor en el juez (--dropped, 1.32.0): lo puesto
+      // que viaja en --set va detras sobre el nuevo, y lo que el agente puso y va en el
+      // texto (una cadena, un bloque) se lo copia el ayudante del leido (--textprops: su
+      // ruta tal cual, si su clase publica su primer tramo). Su Left/Top es su DesignInfo,
+      // que pasa con el. Otra cosa que no se copia (algo que su clase guarda por codigo)
+      // no se rehace: se perderia y se daria por no guardada. Un control (ANuevo) se
+      // suelta siempre: lo suyo es el tabulador
+      var IdO := '';
+      if (F.Tabla = nil) or not F.Tabla.ClaseDeNombre(O.ClassName_, IdO) then
+        IdO := '';
+      var LasSueltas: TArray<string> := [];
+      for var S in Sueltas do
       begin
-        R := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
-          ANuevo, ASoltado, AUnidad);
-        // una que su ayudante no pudo poner sobre el objeto cargado (un evento, una
-        // referencia de otro modulo): el juicio de siempre, leida con el form. Sin
-        // tiempo, JuezDelIde contesta sin lanzar nada
-        if R.Error <> '' then
-          // (aqui lo puesto viaja en el texto y se leeria antes del escalado: escalado
-          // con el, un Width del agente saldria x1,25; sin --new, el tamano a 96)
+        var RutaS, ValorS: string;
+        if LeePuestaDeRuta(S, RutaS, ValorS) then
+          LasSueltas := LasSueltas + [RutaS.Substring(Length(ANomObj) + 1)];
+      end;
+      var PorTexto: TArray<string> := [];       // con lo suelto en --set
+      var PorTextoTodas: TArray<string> := [];  // todo en el texto (el reintento de abajo)
+      var SeRehace := not ANuevo and (IdO <> '');
+      if SeRehace then
+        for var Rg in Doc.Propiedades(O, Desde, Hasta) do
+        begin
+          var Arriba := PrimerTrozo(Rg.Prop, ['.']);
+          if not Publica(F.Tabla, IdO, Arriba) then
+          begin
+            if not MatchText(Rg.Prop, ['Left', 'Top']) then
+              SeRehace := False;
+            Continue;
+          end;
+          if IndexText(Rg.Prop, PorTextoTodas) < 0 then
+            PorTextoTodas := PorTextoTodas + [Rg.Prop];
+          if (IndexText(Rg.Prop, LasSueltas) < 0) and (IndexText(Rg.Prop, PorTexto) < 0) then
+            PorTexto := PorTexto + [Rg.Prop];
+        end;
+      var Soltado := (if ANuevo or SeRehace then ASoltado else '');
+      if not SeRehace then
+      begin
+        PorTexto := [];
+        PorTextoTodas := [];
+      end;
+      // el juicio, con las preguntas a sus editores si se piden; si con ellas no contesta
+      // (un paquete que no carga, un editor que se cuelga), otra vez sin ellas: se pierden
+      // sus unidades, no el bloque como lo guarda el IDE (revisor de la 1.32.0)
+      var Pregunta := APreguntaEditores;
+      if APreguntaEditores then
+        F.DelSoltado.SePregunto := True;
+      for var Vez := 1 to (if APreguntaEditores then 2 else 1) do
+      begin
+        if Length(Sueltas) > 0 then
+        begin
+          R := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
+            ANuevo, Soltado, AUnidad, Pregunta, PorTexto);
+          // una que su ayudante no pudo poner sobre el objeto cargado (un evento, una
+          // referencia de otro modulo): el juicio de siempre, leida con el form. Sin
+          // tiempo, JuezDelIde contesta sin lanzar nada
+          if R.Error <> '' then
+            // (aqui lo puesto viaja en el texto y se leeria antes del escalado: escalado
+            // con el, un Width del agente saldria x1,25; sin --new, el tamano a 96; uno no
+            // visual rehecho se lleva del leido TODO lo puesto, que va en el texto)
+            R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
+              ANuevo and (Length(APuestas) = 0), Soltado, AUnidad, Pregunta, PorTextoTodas);
+        end
+        else
           R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-            ANuevo and (Length(APuestas) = 0), ASoltado, AUnidad);
-      end
-      else
-        R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-          ANuevo, ASoltado, AUnidad);
-      // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
-      F.LeidoPorElJuez := F.LeidoPorElJuez + R.Leidos;
+            ANuevo, Soltado, AUnidad, Pregunta, PorTextoTodas);
+        // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
+        F.LeidoPorElJuez := F.LeidoPorElJuez + R.Leidos;
+        if (R.Fallo = '') or not Pregunta then
+          Break;
+        Pregunta := False;
+      end;
+      // lo que dice del soltado (insert): sus editores, si vive dentro de otro, si conocio
+      // su clase; siempre que contesto, aunque lo de sus propiedades no valga por otro
+      // motivo (revisor de la 1.32.0: se tiraba, y la nota decia que no contesto)
+      if APreguntaEditores and (R.Fallo = '') then
+      begin
+        F.DelSoltado.EditoresPreguntados := Pregunta;
+        F.DelSoltado.UnidadesQuePide := R.UnidadesQuePide;
+        F.DelSoltado.EditoresSinPreguntar := R.EditoresSinPreguntar;
+        F.DelSoltado.ViveDentro := R.ViveDentro;
+        F.DelSoltado.SuPadre := R.SuPadre;
+        F.DelSoltado.ConocioLaClase := Length(R.Orden) > 0;
+        for var S in R.Sustituidas do
+          if MismoIdentificador(S, O.ClassName_) then
+            F.DelSoltado.ConocioLaClase := False;
+      end;
       if R.Fallo <> '' then
         Motivo := MsgFmt(SF_DESIGNER_IDE_SIN_RESPUESTA_FMT, [MsgCuerpo(R.Fallo)])
       else if Length(R.SinLeer) > 0 then
@@ -2322,7 +2431,13 @@ begin
       end;
     end;
     if Motivo <> '' then
+    begin
       ANota := MsgFmt(SN_DESIGNER_PROPIEDADES_SIN_JUEZ_FMT, [ANomObj, Motivo]);
+      // ...y el motivo a secas, para la negativa de uno no visual (DSGN-211): esta nota
+      // dice que se escribe como se compuso, y alli no se escribe nada
+      if APreguntaEditores then
+        F.DelSoltado.PorQueNo := Motivo;
+    end;
   finally
     Doc.Free;
   end;
@@ -2379,6 +2494,7 @@ type
     Lineas: TArray<string>; // las del juez con la sangria del fichero; nil = quitarla
     Orden: Integer;         // su sitio entre las del juez: dos en el mismo punto
     Ruta, Prop, TextoCon: string;
+    EsRaiz: Boolean;        // la del form mismo (AConLaRaiz): se busca por su raiz, no por su nombre
   end;
 
 { ALineas, el form propuesto; ACon, el form que escribe el juez CON el gesto;
@@ -2391,10 +2507,13 @@ type
   fichero la tiene y ASin no: lo de ACon es de la carga), se pone como la
   escribe ACon, en
   su sitio; la que ACon ya no escribe, se quita. AEscritas: "Ruta: linea";
-  AQuitadas: "Ruta: Prop". Sin ACon o sin ASin, ALineas tal cual. }
+  AQuitadas: "Ruta: Prop". Sin ACon o sin ASin, ALineas tal cual. AConLaRaiz:
+  tambien las del form mismo, con el mismo juicio (el insert de un no visual: un
+  TMainMenu soltado pone el Menu del form, 1.32.0); lo demas no la mira, medido
+  solo en ese gesto }
 function LoQueHizoEnOtros(const F: TFormEnEdicion; const ALineas, ACon: TArray<string>;
   const ASin: TFunc<TArray<string>>; const AExcepto: TArray<string>;
-  out AEscritas, AQuitadas: TArray<string>): TArray<string>;
+  out AEscritas, AQuitadas: TArray<string>; AConLaRaiz: Boolean = False): TArray<string>;
 
   function TextoDeProp(ADoc: TStyleDoc; const ARangos: TArray<TRangoDeLineas>; const AProp: string): string;
   begin
@@ -2430,13 +2549,14 @@ var
   begin
     for var H in OC.Children do
       Candidatos(H);
-    if (OC = DocC.Root) or (OC.ObjName = '') or (InlineQueLoContiene(OC) <> nil) then
+    var EsRaiz := OC = DocC.Root;
+    if (EsRaiz and not AConLaRaiz) or (OC.ObjName = '') or (InlineQueLoContiene(OC) <> nil) then
       Exit;
     var Ruta := NombreDe(OC);
     for var X in AExcepto do
       if SameText(X, Ruta) then
         Exit;
-    var OL := ObjetoPorNombre(DocL, Ruta);
+    var OL := (if EsRaiz then DocL.Root else ObjetoPorNombre(DocL, Ruta));
     if (OL = nil) or (InlineQueLoContiene(OL) <> nil) then
       Exit;
     var RC := DocC.Propiedades(OC, DesdeC, HastaC);
@@ -2451,6 +2571,7 @@ var
         Continue;
       var C := Default(TCambioEnOtro);
       C.Ruta := Ruta;
+      C.EsRaiz := EsRaiz;
       C.Prop := RC[I].Prop;
       C.TextoCon := TextoCon;
       C.Orden := I;
@@ -2479,6 +2600,7 @@ var
       begin
         var C := Default(TCambioEnOtro);
         C.Ruta := Ruta;
+        C.EsRaiz := EsRaiz;
         C.Prop := R.Prop;
         C.Desde := R.Ini;
         C.Quita := R.Fin - R.Ini + 1;
@@ -2520,8 +2642,8 @@ begin
     // direcciones dejaba sin su Top/Height a ese alClient en un set de su vecino)
     for var I := Cambios.Count - 1 downto 0 do
     begin
-      var OS := ObjetoPorNombre(DocS, Cambios[I].Ruta);
-      var OL := ObjetoPorNombre(DocL, Cambios[I].Ruta);
+      var OS := (if Cambios[I].EsRaiz then DocS.Root else ObjetoPorNombre(DocS, Cambios[I].Ruta));
+      var OL := (if Cambios[I].EsRaiz then DocL.Root else ObjetoPorNombre(DocL, Cambios[I].Ruta));
       var D1, D2: Integer;
       if (OS = nil) or (OL = nil) then
       begin
@@ -2636,7 +2758,150 @@ type
     SitioX: string;                 // la propiedad de su sitio (Position.X en FMX); '' en la VCL (Left)
     EsPagina: Boolean;              // una TTabSheet de la VCL: la nota dice cual abre
     EnOtros, QuitadasEnOtros: TArray<string>; // lo que soltarlo hizo en otros (LoQueHizoEnOtros)
+    // los editores de seleccion de su clase que no se dejaron preguntar sin el IDE
+    // (NOTASKED=): sus unidades no estan en usesAdded, y la nota lo dice (1.32.0)
+    NotaEditores: string;
+    NoVisual: Boolean;              // uno no visual: su nota dice su Left/Top (1.32.0)
   end;
+
+const
+  // la distancia entre dos componentes no visuales que pone insert, en su fila
+  PASO_NO_VISUAL = 56;
+
+{ El sitio (su DesignInfo: el Left y el Top del bloque) de un componente NO
+  visual que insert pone en el form: el IDE lo deja donde se suelta, y aqui no
+  hay raton. Regla de la casa, sin juez: el primero libre de la fila de INSERT_Y,
+  desde INSERT_X y cada PASO_NO_VISUAL, que no pise el Left/Top de otro hijo del
+  form: uno a menos de un paso en las dos direcciones lo ocupa (un icono en 30,10
+  tapaba el de 10,10; revisor de la 1.32.0) (1.32.0) }
+procedure SitioDeNoVisual(const F: TFormEnEdicion; out AX, AY: Integer);
+var
+  Ocupados: TList<TPoint>;
+
+  function Ocupado(X, Y: Integer): Boolean;
+  begin
+    for var P in Ocupados do
+      if (Abs(P.X - X) < PASO_NO_VISUAL) and (Abs(P.Y - Y) < PASO_NO_VISUAL) then
+        Exit(True);
+    Result := False;
+  end;
+
+begin
+  AY := INSERT_Y;
+  Ocupados := TList<TPoint>.Create;
+  try
+    for var H in F.Doc.Root.Children do
+    begin
+      var HayL, HayT: Boolean;
+      var L := F.Doc.ValorDe(H, 'Left', HayL);
+      var T := F.Doc.ValorDe(H, 'Top', HayT);
+      // TComponent no escribe un Left o un Top que valgan 0 (su DefineProperties): el
+      // que falta, 0. Sin ninguno de los dos: un bloque object de una clase que no es un
+      // control (la tabla) es uno no visual en 0,0; un control (FMX va por Position) o
+      // un bloque inherited sin su sitio no lo dicen (cuarto revisor: la tabla, no la
+      // palabra object sola)
+      var IdH: string;
+      if HayL or HayT or (SameText(H.Clave, 'object') and F.Tabla.ClaseDeNombre(H.ClassName_, IdH) and
+         not F.Tabla.Desciende(IdH, IfThen(F.EsFmx, ID_FMX_CONTROL, ID_VCL_CONTROL))) then
+        Ocupados.Add(TPoint.Create(StrToIntDef(L.Trim, 0), StrToIntDef(T.Trim, 0)));
+    end;
+    AX := INSERT_X;
+    while Ocupado(AX, AY) do
+      Inc(AX, PASO_NO_VISUAL);
+  finally
+    Ocupados.Free;
+  end;
+end;
+
+{ AUnidades en el uses de la INTERFAZ de APas, como las pone el IDE al soltar:
+  por EL compositor de un uses (UsesConUnidades) con el juez de dcc
+  (ResolutorDeUnidades: la que ya esta, por su nombre o por sus ambitos, no se
+  repite). La que esta en el de la implementacion no entra (E2004) y se dice en
+  AH.UsesNota (un manejador en la interfaz no la ve); las que entran, en
+  AH.UsesAnadida - las que de verdad entraron: dos nombres de una unidad entran y
+  se dicen una vez -. APendientes, las que habia que poner. '' o la negativa de la
+  clausula (un uses en ramas IFDEF); sin nada que poner, la clausula no se toca.
+  La unidad de la clase y las de sus editores de seleccion: eran dos copias y ya
+  no decian lo mismo (revisor de la 1.32.0) }
+function PonEnElUses(const F: TFormEnEdicion; var APas: string; const AUnidades: TArray<string>;
+  var AH: TInsertado; out APendientes: TArray<string>): string;
+var
+  UPas: TUnidadPas;
+  Faltan, YaEstan, EnOtra: TArray<string>;
+  Creada: Boolean;
+begin
+  Result := '';
+  APendientes := [];
+  var Resolutor := ResolutorDeUnidades(F.Pas);
+  UPas := LeeFuentePascal(APas);
+  try
+    for var U in AUnidades do
+      if (U <> '') and not Resolutor.EnUses(UPas.UsesInterface, U) then
+      begin
+        if Resolutor.EnUses(UPas.UsesImplementation, U) then
+          AH.UsesNota := (AH.UsesNota + ' ' + MsgFmt(SF_DESIGNER_USES_EN_IMPL_FMT, [U, F.PasNombre])).Trim
+        else
+          APendientes := APendientes + [U];
+      end;
+  finally
+    UPas.Free;
+  end;
+  if Length(APendientes) = 0 then
+    Exit;
+  Result := UsesConUnidades(APas, APendientes, 'interface', F.PasNombre, Resolutor, Faltan, YaEstan, EnOtra,
+    Creada);
+  if (Result = '') and (Length(Faltan) > 0) then
+    AH.UsesAnadida := AH.UsesAnadida + (if AH.UsesAnadida <> '' then ', ' else '') + string.Join(', ', Faltan);
+end;
+
+{ Lo que dicen los editores de seleccion de la clase del ultimo juicio de
+  propiedades (ConLasPropiedadesDelIde, REQUIRES= y NOTASKED=) en el insert de
+  AClase: sus unidades, en el uses de la interfaz de APas (PonEnElUses); y en
+  AH.NotaEditores, lo que no se pudo: los editores que no se dejaron preguntar (el
+  ayudante les da un IDesigner entero con el form por Root: medido, contestan el de
+  FireDAC, el de LiveBindings y el de TDBGrid), las unidades que la clausula no deja
+  poner (un uses en ramas: el insert se escribe igual, el campo compila sin ellas;
+  antes lo negaba entero, revisor de la 1.32.0), las que no son el nombre de una unidad
+  (lo que dice un paquete de terceros no entra sin juzgar en el .pas: EsIdentificador,
+  como adduses) y, si no se le pudo preguntar, eso. Nunca niega }
+procedure ConLasUnidadesQuePide(const F: TFormEnEdicion; const AClase: string; var APas: string;
+  var AH: TInsertado);
+
+  procedure Nota(const ATexto: string);
+  begin
+    AH.NotaEditores := (AH.NotaEditores + ' ' + ATexto).Trim;
+  end;
+
+begin
+  // sin preguntar (su bloque es de un frame en linea o heredado: el juez de propiedades no
+  // lo juzga), nada que decir; preguntado y sin respuesta con sus editores, eso (revisor)
+  if not F.DelSoltado.SePregunto then
+    Exit;
+  if not F.DelSoltado.EditoresPreguntados then
+  begin
+    Nota(MsgFmt(SN_DESIGNER_EDITORES_SIN_JUEZ_FMT, [AClase]));
+    Exit;
+  end;
+  var Unidades: TArray<string> := [];
+  var NoSonUnidad: TArray<string> := [];
+  for var U in F.DelSoltado.UnidadesQuePide do
+    if EsIdentificador(U, True) then
+      Unidades := Unidades + [U]
+    else
+      NoSonUnidad := NoSonUnidad + [U];
+  if Length(NoSonUnidad) > 0 then
+    Nota(MsgFmt(SN_DESIGNER_EDITORES_PIDEN_NO_UNIDADES_FMT, [AClase, string.Join(', ', NoSonUnidad)]));
+  var Pendientes: TArray<string>;
+  var PasAntes := APas;
+  var NoCabe := PonEnElUses(F, APas, Unidades, AH, Pendientes);
+  if NoCabe <> '' then
+  begin
+    APas := PasAntes;
+    Nota(MsgFmt(SN_DESIGNER_UNIDADES_DE_EDITORES_FUERA_FMT, [string.Join(', ', Pendientes), MsgCuerpo(NoCabe)]));
+  end;
+  if Length(F.DelSoltado.EditoresSinPreguntar) > 0 then
+    Nota(MsgFmt(SN_DESIGNER_EDITORES_SIN_PREGUNTAR_FMT, [AClase, string.Join(', ', F.DelSoltado.EditoresSinPreguntar)]));
+end;
 
 { UN insert sobre el form ABIERTO F (AbreFormParaJuzgar), EN MEMORIA y con
   todos sus jueces: la clase, el padre (un heredado sin bloque recibe el suyo),
@@ -2650,12 +2915,11 @@ function InsertaEnMemoria(var F: TFormEnEdicion; const AClase, AComponente, APar
   out AH: TInsertado): string;
 var
   Padre: TStyleObj;
-  ClsId, Clase, Unidad, Nombre, Ind, Texto, PasNuevo, Sangria: string;
-  Bloque, DfmLineas, PasLineas, Faltan, YaEstan, EnOtra: TArray<string>;
+  ClsId, Clase, Nombre, Ind, Texto, PasNuevo, Sangria: string;
+  Bloque, DfmLineas, PasLineas: TArray<string>;
   UPas: TUnidadPas;
   Cls: TTipoPas;
   Detras, Ini, FinBloque: Integer;
-  Creada: Boolean;
   Props, Valores: TArray<string>;
   Infos: TArray<TValorPuesto>;
   NotaOrden, NotaLector: string;
@@ -2684,22 +2948,46 @@ begin
     Exit(ClaseQueNoEsta(F.Tabla, AClase.Trim, F.Marco, F.TablaAnterior) +
       MsgFmt(SF_DESIGNER_INSERT_SIN_TABLA_FMT, [MsgText(SF_DESIGNER_A_MANO)]));
   Clase := (if EsFrame then Frame.Clase else F.Tabla.Classes[ClsId]);
-  if not F.Tabla.Desciende(ClsId, IfThen(F.EsFmx, ID_FMX_CONTROL, ID_VCL_CONTROL)) then
-    Exit(MsgFmt(SR_DESIGNER_INSERT_NO_VISUAL_FMT, [Clase, IfThen(F.EsFmx, ID_FMX_CONTROL, ID_VCL_CONTROL),
-      MsgText(SF_DESIGNER_A_MANO)]));
+  // un control, o un componente NO visual (un dataset, un timer, una lista de
+  // imagenes: 1.32.0; los de FireDAC se metian a mano, informe de campo): ese va en
+  // el form mismo, donde lo deja el IDE caiga donde caiga, sin padre, sin pestana
+  // y detras de los demas (lo escribe el ultimo: medido en los Samples, 124 de 128
+  // forms VCL). Lo que no es un componente, no; ni la raiz de un disenador (un form
+  // FMX, un data module) ni un objeto 3D de FMX (un control para FMX: IControl), que
+  // antes de la 1.32.0 ya se negaban (revisor). El que vive DENTRO de otro (un
+  // TField, un enlace de LiveBindings) lo dice su clase, abajo (PARENTOF=)
+  var NoVisual := not EsFrame and not F.Tabla.Desciende(ClsId, IfThen(F.EsFmx, ID_FMX_CONTROL, ID_VCL_CONTROL));
+  // (lo que no es un componente: EsObjetoPropio, LA casa de esa pregunta)
+  if NoVisual and (F.Tabla.EsObjetoPropio(ClsId) or F.Tabla.Desciende(ClsId, ID_FMX_FORMA) or
+     F.Tabla.Desciende(ClsId, ID_MODULO_DE_DATOS)) then
+    Exit(MsgFmt(SR_DESIGNER_INSERT_NO_VISUAL_FMT, [Clase]));
+  // ...y uno 3D de FMX va dentro de un TViewport3D o en un form 3D: a mano, como antes
+  if NoVisual and F.Tabla.Desciende(ClsId, ID_FMX_CONTROL3D) then
+    Exit(MsgFmt(SR_DESIGNER_INSERT_3D_FMT, [Clase, MsgText(SF_DESIGNER_A_MANO)]));
   // un padre heredado sin bloque recibe el suyo, como en el IDE (A16-G1)
   var NotaHeredado := '';
   if AParent.Trim = '' then
     Padre := F.Doc.Root
+  else if NoVisual then
+  begin
+    // uno no visual no tiene padre: el form, o nada (un objeto FMX que vive DENTRO
+    // de un control, una animacion o un efecto, va a mano: lo dice la negativa)
+    if not MismoIdentificador(AParent.Trim, NombreDe(F.Doc.Root)) then
+      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_EN_EL_FORM_FMT, [Clase, AParent.Trim, NombreDe(F.Doc.Root)]));
+    Padre := F.Doc.Root;
+  end
   else
   begin
     Result := BuscaOPonHeredado(F, AParent, Padre, NotaHeredado);
     if Result <> '' then
       Exit;
   end;
-  Result := PadreQueNoVale(F, Padre, False, ClsId);
-  if Result <> '' then
-    Exit;
+  if not NoVisual then
+  begin
+    Result := PadreQueNoVale(F, Padre, False, ClsId);
+    if Result <> '' then
+      Exit;
+  end;
   // la unidad: el nombre libre, el campo y el uses
   AH.UsesAnadida := '';
   AH.UsesNota := '';
@@ -2734,26 +3022,13 @@ begin
       Unidades := [Frame.Unidad]
     else if EsIdDeTipo(ClsId) then
       Unidades := [UnidadDeIdDeTipo(F.Tabla.IdEscrito[ClsId])] + F.Tabla.UnidadesDePresentacion(ClsId);
-    var Pedidas: TArray<string> := [];
-    // "ya esta" por EL juez de dcc, con los ambitos de SU proyecto (V79): el
-    // ultimo trozo de cualquier ambito era otra regla
-    var Resolutor := ResolutorDeUnidades(F.Pas);
-    for Unidad in Unidades do
-      if (Unidad <> '') and not Resolutor.EnUses(UPas.UsesInterface, Unidad) then
-      begin
-        if Resolutor.EnUses(UPas.UsesImplementation, Unidad) then
-          AH.UsesNota := (AH.UsesNota + ' ' + MsgFmt(SF_DESIGNER_USES_EN_IMPL_FMT, [Unidad, F.PasNombre])).Trim
-        else
-          Pedidas := Pedidas + [Unidad];
-      end;
-    if Length(Pedidas) > 0 then
-    begin
-      Result := UsesConUnidades(PasNuevo, Pedidas, 'interface', F.PasNombre, Resolutor,
-        Faltan, YaEstan, EnOtra, Creada);
-      if Result <> '' then
-        Exit(Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pedidas)]));
-      AH.UsesAnadida := string.Join(', ', Pedidas);
-    end;
+    // "ya esta" por EL juez de dcc, con los ambitos de SU proyecto (V79), en EL
+    // compositor de las unidades de un insert (PonEnElUses); sin la suya no hay campo
+    // que compile: la clausula que no la deja poner niega el insert
+    var Pendientes: TArray<string>;
+    Result := PonEnElUses(F, PasNuevo, Unidades, AH, Pendientes);
+    if Result <> '' then
+      Exit(Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pendientes)]));
   finally
     UPas.Free;
   end;
@@ -2768,15 +3043,20 @@ begin
   Bloque := [Ind + ComponeLineaDeObjeto((if EsFrame then 'inline' else 'object'), Nombre, Clase)];
   // su sitio por LA regla de set y el lint (SitioFmxDeLeftTop): Position.X/Y
   // en un control FMX, Left/Top en la VCL (lo decidia aqui un if propio;
-  // C1-7 del revisor de la 1.28). insert solo pone controles (DSGN-079)
+  // C1-7 del revisor de la 1.28). Uno no visual, en VCL y en FMX, guarda Left/Top
+  // (su DesignInfo: SitioFmxDeLeftTop no le da Position), en un sitio libre
   var SitioX := SitioFmxDeLeftTop(F.Tabla, F.EsFmx, ClsId, 'Left');
   var SitioY := SitioFmxDeLeftTop(F.Tabla, F.EsFmx, ClsId, 'Top');
+  var PosX := INSERT_X;
+  var PosY := INSERT_Y;
+  if NoVisual then
+    SitioDeNoVisual(F, PosX, PosY);
   if SitioX <> '' then
     Bloque := Bloque + LineasDePropiedad(IndProp, SitioX, [FlotanteFmx(INSERT_X)]) +
       LineasDePropiedad(IndProp, SitioY, [FlotanteFmx(INSERT_Y)])
   else
-    Bloque := Bloque + LineasDePropiedad(IndProp, 'Left', [IntToStr(INSERT_X)]) +
-      LineasDePropiedad(IndProp, 'Top', [IntToStr(INSERT_Y)]);
+    Bloque := Bloque + LineasDePropiedad(IndProp, 'Left', [IntToStr(PosX)]) +
+      LineasDePropiedad(IndProp, 'Top', [IntToStr(PosY)]);
   // su texto, con su nombre, si su SetName lo hace: EL juez
   // (PropiedadesDeTexto, el mismo del renombrado)
   Texto := '';
@@ -2837,7 +3117,13 @@ begin
       TabDelAgente := True;
   // ...y con la unidad como quedara: un frame del proyecto solo se toma si el uses
   // lo nombra, y en un insert lo nombra la propuesta, no el disco (dirigido de
-  // Hermes de la 1.24, punto 2: DSGN-145 en cada frame)
+  // Hermes de la 1.24, punto 2: DSGN-145 en cada frame). Uno no visual tambien: la
+  // VCL lo escribe detras de los controles, pero un form FMX escribe primero sus
+  // hijos - un TTimer de FMX tiene la form por Parent - y luego los componentes sin
+  // padre (TCommonCustomForm.GetChildren): el nuevo no siempre es el ultimo
+  // (revisor de la 1.32.0)
+  TabDelIde := -1;
+  NotaOrden := '';
   DfmLineas := DondeLoDejaElIde(F, DfmLineas, Nombre, NombrePadre, Ini, Largo, ConTab and not TabDelAgente,
     NotaOrden, TabDelIde, PasNuevo);
   // solo un frame cierra un ciclo: un control en un form que ya lo tenia no es culpable
@@ -2855,9 +3141,37 @@ begin
   var NoGuarda: TArray<string>;
   var Otras: TArray<TGuardadaComo>;
   // ...soltado como el disenador si el IDE le da su TabOrder, como el juez del orden
-  // (DondeLoDejaElIde): su F.EscritoConLoPuesto es el CON de abajo
-  DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, Nombre, PropsDe(Infos), NotaIde, NoGuarda, Otras, True,
-    (if ConTab and not TabDelAgente then Nombre else ''), PasNuevo);
+  // (DondeLoDejaElIde): su F.EscritoConLoPuesto es el CON de abajo. Uno no visual,
+  // soltado siempre: el juez repite con el form cargado el aviso de su creacion
+  // (Notification), y el form hace lo suyo - el Menu de un TMainMenu (1.32.0)
+  // Y a sus editores de seleccion, lo que piden (insert es quien suelta)
+  DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, Nombre, PropsDe(Infos), NotaIde, NoGuarda, Otras, not NoVisual,
+    (if NoVisual or (ConTab and not TabDelAgente) then Nombre else ''), PasNuevo, True);
+  // uno no visual, donde vive segun SU clase (PARENTOF=): el que vive DENTRO de otro y
+  // leido en el form no queda en el no es de los que el IDE suelta en el form - un
+  // TField, un enlace de LiveBindings, una accion - (revisor de la 1.32.0); sin el
+  // juez no se sabe, y no se pone
+  // (el juicio que no llego a tiempo se dice como tal: en una tanda, su nota de cuantos
+  // cupieron; DSGN-211 lo tapaba - revisor de la 1.32.0)
+  if NoVisual then
+  begin
+    Result := JuezQueTardo(F);
+    if Result <> '' then
+      Exit;
+  end;
+  if NoVisual then
+    if not F.DelSoltado.ConocioLaClase then
+      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_SIN_JUEZ_FMT, [Clase, MsgText(SF_DESIGNER_A_MANO),
+        (if F.DelSoltado.PorQueNo <> '' then F.DelSoltado.PorQueNo else MsgText(SF_DESIGNER_IDE_SIN_ORDEN))]))
+    else if F.DelSoltado.ViveDentro and not MismoIdentificador(F.DelSoltado.SuPadre, NombreDe(F.Doc.Root)) then
+      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_DENTRO_FMT, [Clase, MsgText(SF_DESIGNER_A_MANO)]));
+  // las unidades que piden los editores de seleccion de su clase, como las pone el IDE
+  // al soltarlo (RequiresUnits: los tipos de sus eventos; un TDBGrid pide Data.DB), en
+  // todo insert; lo que no se pudo, en su nota (1.32.0). Un frame del proyecto no: el
+  // juez de propiedades no lo juzga (su bloque inline es del frame) ni se le pregunta,
+  // y DSGN-214 diria que no contesto (revisor de la 1.32.0)
+  if not EsFrame then
+    ConLasUnidadesQuePide(F, Clase, PasNuevo, AH);
   for var I := 0 to High(Infos) do
     MarcaLoQueGuarda(Infos[I], NoGuarda, Otras);
   // ...y lo que soltarlo hizo en OTROS componentes, como en el IDE: un TTabItem
@@ -2866,7 +3180,11 @@ begin
   // suelta como el disenador con lo puesto por el Inspector (--new lo escala al PPI
   // del form, lo puesto va tras la carga, --dropped si el IDE le da su TabOrder, y
   // la unidad como quedara) - el MISMO que escribe su bloque -; un frame, que ese
-  // juez no juzga ni escala, el del orden. SIN: el form
+  // juez no juzga ni escala, el del orden. Uno no visual no mueve a nadie, pero
+  // su creacion avisa al form y a los suyos: con la raiz (un TMainMenu pone el Menu
+  // del form; medido en Vcl.Forms, TCustomForm.Notification, 1.32.0), y solo en un
+  // form: el ayudante lee un data module en una form oculta, y lo que ella haga
+  // (Menu = MainMenu1) no es de un TDataModule (revisor de la 1.32.0). SIN: el form
   // y la unidad de ANTES de este insert (FormDeAntes), otro juez que
   // LoQueHizoEnOtros pide solo si hay algo que contar - el F.Doc de aqui, con props,
   // ya lleva el bloque y realineaba en los dos lados (sonda_orden) -. Medido el
@@ -2875,7 +3193,7 @@ begin
   var EnOtros, QuitadasEnOtros: TArray<string>;
   DfmLineas := LoQueHizoEnOtros(F, DfmLineas, (if EsFrame then F.EscritoDelSoltado else F.EscritoConLoPuesto),
     SinSoltarlo(F.Dfm, FormDeAntes, F.Doc.Encoding, PasDeAntes, F.JuzgandoDesde),
-    [Nombre], EnOtros, QuitadasEnOtros);
+    [Nombre], EnOtros, QuitadasEnOtros, NoVisual and (RaizDeDesigner(F.Dfm) = rdForm));
   // el form y la unidad como quedarian: de ellos sale la escritura, y sobre
   // ellos se aplica el siguiente de una tanda
   F.Doc.SetLines(DfmLineas);
@@ -2883,6 +3201,7 @@ begin
   F.PasTexto := PasNuevo;
   AH.Nombre := Nombre;
   AH.Clase := Clase;
+  AH.NoVisual := NoVisual;
   AH.Padre := NombrePadre;
   AH.Props := Props;
   AH.Infos := Infos;
@@ -2942,6 +3261,8 @@ begin
   try
     Result.AddPair('inserted', AH.Nombre);
     Result.AddPair('class', AH.Clase);
+    if AH.NoVisual then
+      Result.AddPair('nonVisual', TJSONBool.Create(True));
     Result.AddPair('parent', AH.Padre);
     Result.AddPair('file', F.DfmNombre);
     Result.AddPair('line', TJSONNumber.Create(Ini + 1));
@@ -2966,11 +3287,24 @@ begin
       Result.AddPair('usesAdded', AH.UsesAnadida);
     if AH.UsesNota <> '' then
       Result.AddPair('usesNote', AH.UsesNota);
+    // los editores de seleccion que solo contestan dentro del IDE (1.32.0)
+    if AH.NotaEditores <> '' then
+      Result.AddPair('unitsNote', AH.NotaEditores);
     if ALint <> nil then
       PonLista(Result, 'lint', ALint);
-    // la nota, por lo que guardo su escritor; una pagina dice ademas cual abre
+    // la nota, por lo que guardo su escritor; una pagina dice ademas cual abre; uno no
+    // visual, en el form y en que Left/Top (lo de 10,10 y TabOrder no es suyo: revisor
+    // de la 1.32.0)
     var Nota: string;
-    if ConSitio or (Alineado <> '') then
+    if AH.NoVisual and (Puesto <> nil) then
+    begin
+      // (el que no esta escrito vale 0: TComponent no escribe un 0)
+      var HayL, HayT: Boolean;
+      var L := F.Doc.ValorDe(Puesto, 'Left', HayL).Trim;
+      var T := F.Doc.ValorDe(Puesto, 'Top', HayT).Trim;
+      Nota := MsgFmt(SN_DESIGNER_INSERT_NO_VISUAL_FMT, [(if L = '' then '0' else L), (if T = '' then '0' else T)]);
+    end
+    else if ConSitio or (Alineado <> '') then
     begin
       // el 10,10, salvo que props le diera su sitio o que lo coloque su Align
       // (decia 10,10 de un alineado: V68)

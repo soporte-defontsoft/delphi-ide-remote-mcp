@@ -137,7 +137,10 @@ inheritance as far as the unit goes and says so when the ancestor lives elsewher
 reporting inherited members as missing. And the commonest edits do not go through hand-written text
 at all: `delphi_designer insert`, `set` and `delete` compose the lines the IDE would write, check
 them against the same tables first, and write the form (and its unit, when the edit touches it) all
-or nothing.
+or nothing. `insert` places controls and non-visual components alike - a dataset, a menu, a timer, on
+the form itself - and does what dropping one does in the IDE: the component is created by its own
+class on the loaded form (a FireDAC query takes the form's connection, a main menu becomes the form's
+menu), and the units its selection editors add go into the `uses` with the class's own.
 Those tables are **read from each installed Delphi's own source** — the IDE's Library Search Path
 and Browsing Path, Win32 and Win64, so the components you installed from source are in too —
 never compiled into the server for one version. Every class, enumeration and set is known by its

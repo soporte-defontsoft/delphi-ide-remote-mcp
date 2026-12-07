@@ -202,8 +202,11 @@ answers your client did not get go to THAT name's mailbox.
   `tree path=<form>` shows the component tree; `get component=<Name>` one
   block.
 - Edit a form with the designer commands, not by hand: `insert` adds a
-  visual control (its block, its published field and its unit in the uses,
-  where the IDE keeps it), `set` changes a property (several with `props`,
+  control or a non-visual component - a dataset, a timer, a menu: on the form
+  itself, at a free spot unless `props` gives its `Left`/`Top` - (its block,
+  its published field and its unit in the uses, plus the units its selection
+  editors add when the IDE drops it, where the IDE keeps it), `set` changes a
+  property (several with `props`,
   all or none) after checking it against the class (on the form itself, a
   property your own base class publishes is judged by the type it
   declares), `delete` removes one
@@ -220,8 +223,9 @@ answers your client did not get go to THAT name's mailbox.
   of one form are not queued: one that finds it changed writes nothing
   (`DSGN-144`) - repeat it. Each writes the form and its unit together, all
   or nothing, and a refusal says exactly what to do instead - including how
-  to add by hand what insert cannot place (a non-visual component such as
-  a TTimer: its block, its published field, its unit in the uses, then
+  to add by hand what insert cannot place (a class the tables do not have, or
+  one that lives inside another component, such as a field inside its dataset:
+  its block, its published field, its unit in the uses, then
   `check-binding`). A frame of the project goes by `insert` too, by its class
   (one that would end up containing itself is refused, `DSGN-186`);
   a new form or frame that inherits from one of the project is `delphi_create`

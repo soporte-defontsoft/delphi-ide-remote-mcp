@@ -2543,14 +2543,22 @@ begin
   if Ret = nil then
     Exit;
   try
-    // el insertado o el movido; o los de un insert items= (C4 de la 1.29), con UN layout
+    // el insertado o el movido; o los de un insert items= (C4 de la 1.29), con UN layout.
+    // Uno no visual (nonVisual) no: layout no lo mide ni sale de su padre, y un insert
+    // de solo esos lanzaba el renderizador para nada (revisor de la 1.32.0)
     var Propios: TArray<string> := [];
     var Lista: TJSONArray;
+    var NoVis: Boolean;
     if Ret.TryGetValue<string>('inserted', Nombre) or Ret.TryGetValue<string>('moved', Nombre) then
-      Propios := [Nombre]
-    else if Ret.TryGetValue<TJSONArray>('inserted', Lista) then
+    begin
+      if not (Ret.TryGetValue<Boolean>('nonVisual', NoVis) and NoVis) then
+        Propios := [Nombre];
+    end
+    else if Ret.TryGetValue<TJSONArray>('items', Lista) then
       for var V in Lista do
-        Propios := Propios + [V.Value];
+        if (V is TJSONObject) and TJSONObject(V).TryGetValue<string>('inserted', Nombre) and
+           not (TJSONObject(V).TryGetValue<Boolean>('nonVisual', NoVis) and NoVis) then
+          Propios := Propios + [Nombre];
     if Length(Propios) = 0 then
       Exit;
     Lay := ObjetoJson(LayoutOf(APath.Trim, Nombres, True));

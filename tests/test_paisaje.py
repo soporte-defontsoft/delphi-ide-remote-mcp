@@ -2758,9 +2758,11 @@ def negra_declarada(texto,funcion):
     return False
 # Una lista que imita a un juez que solo contesta en prosa (P21): se declara, y solo puede encoger. Las platforms de
 # paclient, las palabras reservadas de dcc, las frases de adb sin dispositivo y los expertos del IDE (las tres
-# ultimas, WHEN SEEN de F1 de la 1.29); cada una con su mutante
+# ultimas, WHEN SEEN de F1 de la 1.29); cada una con su mutante. Y la regla de que editores de seleccion se le
+# preguntan a una clase, la de DesignEditors.GetSelectionEditors repetida en el ayudante (revisor de la 1.32.0)
 LISTAS_QUE_IMITAN = [('Lsp.Dproj.pas', 'PACLIENT_PLATFORMS'), ('Lsp.Pascal.pas', 'RESERVADAS'),
-                     ('Mcp.Tools.Adb.pas', 'function DeviceGone'), ('FormRender.Comun.pas', 'EXPERTOS')]
+                     ('Mcp.Tools.Adb.pas', 'function DeviceGone'), ('FormRender.Comun.pas', 'EXPERTOS'),
+                     ('FormRender.Comun.pas', 'function UnidadesQuePide')]
 
 
 def imita_declarada(texto, nombre):
@@ -2772,6 +2774,21 @@ for fichero, nombre in LISTAS_QUE_IMITAN:
     check('deuda declarada %s %s' % (fichero, nombre), imita_declarada(texto, nombre), fichero)
     check('mutante lista sin declarar %s' % nombre,
           not imita_declarada(texto.replace('LISTA QUE IMITA A UN JUEZ', 'sin declarar'), nombre))
+# BUILD-083 (cierre de la 1.32.0, K9): los codigos de la cadena de Android en red viven en
+# CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED (Lsp.BuildRunner: lista NUESTRA, declarada, que solo crece con una
+# medida) y la nota los nombra (SN_BUILD_ANDROID_RED_FMT): los mismos, o la nota dice otra cosa que el juez
+def codigos_de_k2(texto):
+    m = re.search(r"CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED\s*:[^=]*=\s*\(([^)]*)\)", texto)
+    return set(re.findall(r"'([^']+)'", m.group(1))) if m else set()
+
+
+_BR_K2 = next((t for f, t in TEXTOS if os.path.basename(f) == 'Lsp.BuildRunner.pas'), '')
+_K2_CONST = codigos_de_k2(_BR_K2)
+_K2_NOTA = set(re.findall(r'\b(E\d{4}|MSB\d{4})\b', mc.catalogo().get('SN_BUILD_ANDROID_RED_FMT', '')))
+check('BUILD-083: la nota nombra los codigos de CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED (%d), ni uno mas ni uno menos'
+      % len(_K2_CONST), len(_K2_CONST) >= 4 and _K2_CONST == _K2_NOTA, (sorted(_K2_CONST), sorted(_K2_NOTA)))
+check('mutante BUILD-083: un codigo de mas en la constante se caza',
+      codigos_de_k2(_BR_K2.replace("'E0018')", "'E0018', 'E9999')")) != _K2_NOTA)
 for fichero,funcion in LISTAS_NEGRAS:
     texto=next(t for f,t in TEXTOS if os.path.basename(f)==fichero)
     check('deuda declarada '+fichero+' '+funcion,negra_declarada(texto,funcion))
@@ -3148,14 +3165,15 @@ check('mutante de los eventos: un /p:PreBuildEvent= escrito a mano se caza',
 # 1.27-, y uno que ParseaArgumentos leyera a mano). Si cambia uno sin
 # subirlo, un ayudante viejo y un servidor nuevo se creen iguales. Cambia: sube FR_PROTOCOLO_VERSION y
 # pon aqui el numero y la firma que dice el fallo
-FIRMA_DEL_PROTOCOLO = (16, 'cb17bd7fa44cf469')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+FIRMA_DEL_PROTOCOLO = (17, 'fe85692306e20144')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
 # la 9: los valores de los argumentos y las claves como constantes del .inc (C2-3 de la 1.28); la 10: --scale y SCALE= (C2
 # de la 1.29); la 11: el estilo none/windows y la fidelidad canvas como constantes (DH4 de la 1.29); la 12: los
 # separadores de NONVISUALS= como constantes (B-I18 de la 1.29); la 13: --bplsuffix, el sufijo medido (F1-2 de la 1.29);
 # la 14: los separadores de los demas valores como constantes (WHEN SEEN de F1 de la 1.29); la 15: --new, el
 # control que acaba de crear su constructor (A16 de la 1.29.1); la 16: --boxes CON --out, las cajas y la imagen del
 # mismo render (preview component=, D7 de la 1.29.3): mismas claves y argumentos, otra combinacion; un ayudante de la
-# 15 daria las cajas sin la imagen
+# 15 daria las cajas sin la imagen; la 17: REQUIRES=, NOTASKED= y --askeditors (las unidades que piden los editores de
+# seleccion, con --classgroup) y PARENTOF= (si la clase vive dentro de otro): el insert de no visuales de la 1.32.0
 # (un campo nuevo en el VALOR de una clave no cambia la firma, que mira claves y argumentos: ese
 # numero se sube a mano, y el lector exige los campos de su version: BOX= de ocho no se lee)
 
