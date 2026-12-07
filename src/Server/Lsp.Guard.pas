@@ -785,6 +785,21 @@ function SustitucionDenegada(const APath: string): string;
   lectura se puede. '' = se puede. }
 function EntradaDenegada(const APath: string): string;
 
+{ LA PUERTA de un borrado de lo que nombra el agente: la jaula, las copias
+  muertas del IDE y la carpeta REAL de la que se quita (EntradaDenegada).
+  De DENTRO de un __history o un __recovery no se quita nada, como no se
+  escribe en ellos (GUARD-005): el changeset ya lo negaba (WriteTargetDenied)
+  y delphi_delete lo mandaba a la papelera, dejando un __delphi-patch DENTRO
+  de la carpeta muerta que delphi_move ya no dejaba restaurar (S1c, medido el
+  7-dic-2026). Por el texto y por donde esta DE VERDAD la entrada
+  (RutaDelEnlace: un enlace se juzga por donde esta, no por adonde apunta).
+  La preguntan delphi_delete, su escritor (MoveToTrash) y el delete de un
+  changeset, al apilar y al aplicar; vivia en Mcp.Tools.FileOps, donde el
+  changeset no la alcanzaba. La purga de la papelera no pasa por aqui: no
+  borra lo que nombra el agente, sino copias (delphi_delete purge=true y
+  PurgeOldBackups). '' = se puede. }
+function PuertaDelBorrado(const APath: string): string;
+
 { Quita el atributo de solo lectura a un FICHERO; una carpeta o un enlace
   no se tocan (lo de detras no es de la operacion), ni un enlace duro: su
   atributo es el del otro nombre, quiza fuera de las raices (11-oct-2026).
@@ -1432,6 +1447,25 @@ begin
   Result := EscrituraDenegada(APath);
   if (Result = '') and not EscribibleDeVerdad(RutaDelEnlace(APath)) then
     Result := MsgFmt(SR_ENTRADA_CARPETA_REAL_FMT, [APath]);
+end;
+
+function PuertaDelBorrado(const APath: string): string;
+var
+  Real: string;
+begin
+  Result := PathDenied(APath);
+  if Result <> '' then
+    Exit;
+  // la carpeta muerta del IDE, por el texto y por donde esta la entrada: una
+  // union a un __history no hace pasar su contenido por otra cosa
+  try
+    Real := RutaDelEnlace(SinBarraFinal(TPath.GetFullPath(APath)));
+  except
+    Real := ''; // lo que no se resuelve lo dice EntradaDenegada
+  end;
+  if EnCopiaDelIde(APath) or ((Real <> '') and EnCopiaDelIde(Real)) then
+    Exit(MsgText(SR_GUARD_DEAD_IDE));
+  Result := EntradaDenegada(APath);
 end;
 
 { Cuantos NOMBRES tiene el fichero de APath: 1 en uno normal; mas de 1 es un

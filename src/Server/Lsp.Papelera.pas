@@ -96,7 +96,13 @@ function TrashPathFor(const APath, ACajon: string): string;
   entrada de debajo llevada a la copia (RecorreSinEnlaces: un enlace viaja
   como enlace y no se entra). '' si cabe; si no, GUARD-047. La pregunta
   TrashPathFor, el nombrador de toda copia de la papelera: el borrado, la copia
-  previa de un move que mezcla y la de lo que se pisa entero. }
+  previa de un move que mezcla y la de lo que se pisa entero.
+  La MARCA de dueno (la copia + '.by') NO se mide aqui, a proposito: va por el
+  escritor atomico, hasta RUTA_ESCRIBIBLE_MAX, y una copia de 230 a 259
+  caracteres queda sin ella, "de nadie", purgable por cualquier agente (K4,
+  medido el 7-dic-2026). Medirla aqui (probado esa noche) dejaba SIN BORRAR los
+  ficheros de 188 a 217 caracteres, que se borraban: peor que el riesgo que
+  quitaba. Declarado; el arreglo es que la marca quepa, no negar el borrado. }
 function CopiaQueNoSeAbriria(const APath, ACopia: string): string;
 
 { Guarda el contenido ACTUAL de APath (un fichero) sellado en ACajon, con su
@@ -118,6 +124,14 @@ function GuardaContenidoActual(const APath: string;
   10-nov-2026). Por hilo, como los origenes de Lsp.Puertas: OlvidaOrigenes las
   vacia al empezar y al acabar la llamada. }
 procedure OlvidaCopiasDeLaLlamada(AEnLlamada: Boolean);
+{ ...las QUITA, con su marca y las carpetas que se crearon para ellas: las de
+  una llamada que se DESHIZO entera (el rollback de un changeset). Son todas
+  de esta llamada - una copia diaria que ya existia no se apunta (BackupFile)
+  -, y lo que deshizo el rollback ya esta como estaba: dejarlas era anunciar
+  como recuperables copias de algo que no paso (S1b, medido el 7-dic-2026:
+  un lote [delete c.txt, edit que quita el end.] dejaba c.txt-NNN, su .by y
+  la diaria de la unit, y SYS-045 las nombraba). Nunca lanza. }
+procedure QuitaCopiasDeLaLlamada;
 { ...y la nota: las copias que siguen en el disco y que ATexto no nombra ya
   (el backup= de delphi_edit), enmascaradas como toda ruta que se ensena; ''
   si no queda ninguna. }
@@ -125,6 +139,14 @@ function NotaDeLasCopias(const ATexto: string): string;
 
 { Deja "<copia>.by" con el agente que la tiro; sin identidad, nada. }
 procedure WriteOwnerMarker(const ATrash: string);
+{ Lo que SALIO de la papelera (un move que restaura: delphi_move, o el move
+  de un changeset que se confirmo) deja su marca de dueno sin nada que
+  marcar: fuera. Solo la de cada origen que estaba EN la papelera y ya no
+  esta. UNA: delphi_move la quitaba a mano y el changeset no, y su commit
+  dejaba deleted\b.txt-NNN.by sola (S1a, medido el 7-dic-2026). Quien llama
+  lo hace cuando el movimiento ya no se deshace: un rollback devuelve la copia
+  y la copia necesita su marca. Nunca lanza. }
+procedure SueltaMarcasDeLoRestaurado(const AOrigenes: TArray<string>);
 { El agente dueno de una copia, '' si no consta. }
 function TrashOwner(const APath: string): string;
 { El agente dueno de lo que hay en APath dentro de la papelera: su marca, o
@@ -155,15 +177,20 @@ threadvar
   // por hilo, como los origenes de Lsp.Puertas: el servidor HTTP atiende
   // varias llamadas a la vez, y fuera de una llamada no se apunta nada
   GCopias: TArray<string>;
+  // el primer ancestro que existia de la carpeta de cada copia (uno por
+  // copia, en el mismo orden): lo que se creo para ella, para quitarlo con
+  // ella (QuitaCopiasDeLaLlamada)
+  GAncestrosDeCopias: TArray<string>;
   GCopiasEnLlamada: Boolean;
 
 procedure OlvidaCopiasDeLaLlamada(AEnLlamada: Boolean);
 begin
   GCopias := nil;
+  GAncestrosDeCopias := nil;
   GCopiasEnLlamada := AEnLlamada;
 end;
 
-procedure ApuntaCopia(const ACopia: string);
+procedure ApuntaCopia(const ACopia, AAncestro: string);
 begin
   if not GCopiasEnLlamada or (ACopia = '') then
     Exit;
@@ -171,6 +198,22 @@ begin
     if SameFileName(C, ACopia) then
       Exit;
   GCopias := GCopias + [ACopia];
+  GAncestrosDeCopias := GAncestrosDeCopias + [AAncestro];
+end;
+
+procedure QuitaCopiasDeLaLlamada;
+begin
+  // al reves de como se hicieron: la carpeta que creo la primera solo se
+  // queda vacia cuando se van las de despues
+  for var I := High(GCopias) downto 0 do
+    QuitaCopiaDeSeguridad(GCopias[I], GAncestrosDeCopias[I]);
+end;
+
+procedure SueltaMarcasDeLoRestaurado(const AOrigenes: TArray<string>);
+begin
+  for var O in AOrigenes do
+    if EnPapelera(O) and not (TFile.Exists(O) or TDirectory.Exists(O)) then
+      QuitaMarcaDeDueno(O);
 end;
 
 function NotaDeLasCopias(const ATexto: string): string;
@@ -275,6 +318,8 @@ begin
   // (test_docs_tokens T6: la segunda dice "ya existia" sin la ruta)
   if TFile.Exists(Dest) then
     Exit(MsgText(SF_EDIT_COPIA_YA_EXISTIA));
+  // lo que se crea para ella, por si la llamada se deshace (QuitaCopiasDeLaLlamada)
+  var Ancestro := PrimerAncestroQueExiste(DayDir);
   CrearCarpeta(DayDir);
   // "Existe?" y "copia" no son un solo gesto: dos escrituras del mismo fichero
   // a la vez pasaban las dos por el if y la segunda moria con "Cannot create
@@ -291,7 +336,7 @@ begin
       else
         raise;
   end;
-  ApuntaCopia(Dest);
+  ApuntaCopia(Dest, Ancestro);
   PurgeOldBackups(Dir);
   Result := MaskDriveText('', Dest);
 end;
@@ -461,10 +506,11 @@ begin
   if Motivo <> '' then
     raise Exception.Create(Motivo);
   Result := TrashPathFor(APath, ACajon); // la puerta, o la negativa
+  var Ancestro := PrimerAncestroQueExiste(TPath.GetDirectoryName(Result));
   CrearCarpeta(TPath.GetDirectoryName(Result));
   TFile.Copy(APath, Result);
   WriteOwnerMarker(Result);
-  ApuntaCopia(Result); // la respuesta la nombra (R6)
+  ApuntaCopia(Result, Ancestro); // la respuesta la nombra (R6)
 end;
 
 function TrashOriginalName(const AName: string): string;

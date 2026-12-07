@@ -90,11 +90,18 @@ check('commit falla en la operacion 7 y hace ROLLBACK COMPLETO',
 after = {p: sha(p) for p in files}
 check('CERO cambios netos tras el rollback (byte a byte)', before == after,
       [p for p in files if before[p] != after[p]])
-# la nota SYS-045 sale tambien en un fallo (las copias se tomaron antes de escribir y siguen):
-# no puede decir que la llamada cambio nada (decia "the copies of what this call changed", 11-nov)
+# S1b de la 1.31.1: un lote que se deshace ENTERO quita las copias que hizo (la diaria de cada edit), y
+# la nota SYS-045 no tiene nada que nombrar (hasta la 1.31.0 las nombraba como recuperables, de algo que
+# no paso). La nota sigue saliendo en un fallo que deja copias (un rollback que no devolvio algo): no
+# puede decir que la llamada cambio nada (decia "the copies of what this call changed", 11-nov), y eso
+# se mide en su texto
 _nota = mc.parte_por_nota(r, 'SN_COPIAS_DE_LA_LLAMADA_FMT')[1]
-check('...y si nombra las copias de la papelera, no dice que algo cambio (ROJO: "what this call changed")',
-      _nota != '' and 'changed' not in _nota, r[-300:])
+_dia = os.path.join(BASE, mc.PAPELERA, mc.dia_de_papelera())
+_quedan = [f for f in (os.listdir(_dia) if os.path.isdir(_dia) else []) if f.startswith('lote')]
+check('...y no deja las copias que hizo ni la nota que las nombra (S1b; ROJO contra 1.31.0)',
+      _nota == '' and not _quedan, (_quedan, r[-300:]))
+check('la nota de las copias no dice que la llamada cambiara algo (ROJO: "what this call changed")',
+      'changed' not in mc.catalogo()['SN_COPIAS_DE_LA_LLAMADA_FMT'], mc.catalogo()['SN_COPIAS_DE_LA_LLAMADA_FMT'])
 
 # ---- 3. FILE_CHANGED entre preview y commit ----
 cid = begin()

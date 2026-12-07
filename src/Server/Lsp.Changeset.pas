@@ -376,7 +376,10 @@ begin
   // (EntradaDenegada); la ruta real del fichero sola dejaba pasar un enlace de
   // vuelta dentro en una carpeta que es una union afuera, y TFile.Delete/Move
   // operaban en la de fuera (revisor 4.8 de la 1.18.0, M2)
-  if Op.Kind in [opDelete, opMove] then
+  // ...y un borrado, por LA puerta del borrado, la de delphi_delete (S1c)
+  if Op.Kind = opDelete then
+    AError := PuertaDelBorrado(Op.Path)
+  else if Op.Kind = opMove then
     AError := EntradaDenegada(Op.Path)
   else
     AError := EscrituraDenegada(Op.Path);
@@ -776,7 +779,10 @@ begin
         Denied := WriteTargetDenied(APath);
       // ...y lo que se QUITA o se mueve, por la carpeta real que lo contiene,
       // como lo juzgara el commit (EntradaDenegada; revisor 4.8 de la 1.18.0)
-      if (Denied = '') and (Op.Kind in [opDelete, opMove]) then
+      // (un borrado, por LA puerta del borrado: la de delphi_delete, S1c)
+      if (Denied = '') and (Op.Kind = opDelete) then
+        Denied := PuertaDelBorrado(APath)
+      else if (Denied = '') and (Op.Kind = opMove) then
         Denied := EntradaDenegada(APath);
       if Denied <> '' then
         Exit(Denied);
@@ -1420,6 +1426,11 @@ begin
           // se cierra SIEMPRE; antes una restauracion que fallaba lo dejaba
           // abierto, ocupando uno de los huecos durante 30 minutos
           var NoVolvio := Foto.Restaura;
+          // ...y las copias que el lote dejo en la papelera, si todo volvio: son
+          // de algo que no paso (S1b). Si algo no volvio, se quedan: pueden ser
+          // lo unico que queda de ello
+          if NoVolvio = '' then
+            QuitaCopiasDeLaLlamada;
           GSets.Remove(Id);
           Result := MsgConCausa(SR_CHANGESET_ROLLED_BACK_FMT, Err, [N, OpCount, Err]);
           if NoVolvio <> '' then
@@ -1427,6 +1438,9 @@ begin
           Exit;
         end;
         GSets.Remove(Id);
+        // lo que el lote saco de la papelera deja su marca fuera, como
+        // delphi_move (S1a): ahora, que el lote ya no se deshace
+        SueltaMarcasDeLoRestaurado(Movidos);
         // nada cambio en disco (ediciones que ya decian lo que dice el
         // fichero): se dice, sin prometer copias que no hay
         // (un move cambia siempre algo, el nombre: uno a sus otras mayusculas deja el

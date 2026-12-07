@@ -116,6 +116,27 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   without the real folder the bytes land in: through a junction out of the roots with a link back in,
   `offset=0` was refused late, by the trash, and an append wrote through the junction. Now both get the
   refusal the other writers give there (`GUARD-037`). `test_puerta_escribir` W3 and W3b (red against 1.31.0).
+- **The projects that list a unit are found behind a junction of the jail again, and looking for them no
+  longer holds every write.** Since 1.31.0 the search walked with the movers' walker, which never crosses
+  a link: a frame known only to a `.dpr` beside a form reached through a junction was "not in the table"
+  (`DSGN-015`), and the package a build suggests (`W1033`) was not found behind one. The readers now cross
+  a link whose target this session can read, each real folder once; moving and `fix-references`, which
+  write, still never cross one. And `add-unit` looked for the other projects inside the write lock: under
+  a wide root, 3.5 s with every write of the server waiting. That search now runs before the lock, and
+  inside only the project being written is read again (0.18 s). `test_buscador_enlaces_1311` (E2, E3 and
+  C1 red against 1.31.0) and `test_cerrojo_motor_v173` Q8 (red against 1.31.0).
+- **The trash keeps its books straight after a changeset.** A changeset `move` that brought a copy back
+  out of the trash left its owner marker behind (`deleted\b.txt-NNN.by` alone), as `delphi_move` did not;
+  both now drop it once the move can no longer be undone. And a changeset rolled back whole left the copies
+  it had taken (the deleted file's copy, its marker, the day's copy of an edited unit), and `SYS-045`
+  announced them as recoverable copies of things that never happened; now they go with the rollback, unless
+  something could not be put back, when they may be all that is left. `test_papelera_restaura_1311` (red
+  against 1.31.0) and `test_changeset`.
+- **Nothing is deleted from inside `__history` or `__recovery`.** The changeset refused it (`GUARD-005`),
+  while `delphi_delete` moved the file to a trash it created INSIDE the IDE's dead folder, from where
+  `delphi_move` could not bring it back. One delete gate now answers for both, `delphi_delete` and the
+  changeset's `delete`, by the path given and by where the entry really is. Purging the trash is not a
+  delete of the agent's files and still works there. `test_papelera_restaura_1311` (red against 1.31.0).
 - **`delphi_config remove-unit` reads its path as `add-unit` does.** It passed the path raw: a path with
   blanks around it was "not a .pas unit" (`CFG-036`), a half path that `add-unit` refuses (`CFG-109`) removed
   the unit, and a character a path cannot have threw `SYS-011` from the runtime. What the answer says about

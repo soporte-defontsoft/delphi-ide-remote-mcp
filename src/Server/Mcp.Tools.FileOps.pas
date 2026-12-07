@@ -317,15 +317,9 @@ begin
     Result := EntradaDenegada(ADestino);
 end;
 
-{ ...y LA PUERTA de un borrado, la de la unit y la de su designer: la de
-  escribir y la carpeta REAL de la que se quita (EntradaDenegada). La
-  pregunta tambien el escritor de la papelera (MoveToTrash). '' si pasa. }
-function PuertaDelBorrado(const APath: string): string;
-begin
-  Result := PathDenied(APath);
-  if Result = '' then
-    Result := EntradaDenegada(APath);
-end;
+// ...y LA PUERTA de un borrado (PuertaDelBorrado) vive en Lsp.Guard desde la
+// 1.31.1: la pregunta tambien el delete de un changeset, que no la alcanzaba
+// aqui y juzgaba __history por su cuenta (S1c)
 
 // QuitaMarcaDeDueno y QuitaCopiaDeSeguridad viven en Lsp.Guard desde la 1.23:
 // Lsp.Patch las necesitaba y escribia la segunda a mano (H7 de Fable)
@@ -1270,10 +1264,15 @@ begin
     end;
   end;
   // Lo que sale de la papelera deja su marca de dueno sin nada que marcar:
-  // fuera, y la papelera queda limpia sin el operador
+  // fuera, y la papelera queda limpia sin el operador. EL helper, el mismo
+  // del move de un changeset (S1a)
   if DesdePapelera then
+  begin
+    var Origenes: TArray<string> := [];
     for var P in Pasos do
-      QuitaMarcaDeDueno(P.Origen);
+      Origenes := Origenes + [P.Origen];
+    SueltaMarcasDeLoRestaurado(Origenes);
+  end;
   Result := '';
   for var P in Pasos do
     if Params.Copy then
