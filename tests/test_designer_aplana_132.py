@@ -42,7 +42,9 @@ def escribe(nombre, texto):
 PADRE_PAS = ('unit UPadre;\n\ninterface\n\nuses\n  Winapi.Windows, System.SysUtils, System.Classes, Vcl.Graphics, '
              'Vcl.Controls,\n  Vcl.Forms, Vcl.StdCtrls, Vcl.ExtCtrls;\n\ntype\n  TFPadre = class(TForm)\n'
              '    Panel1: TPanel;\n    Button1: TButton;\n    Edit1: TEdit;\n'
-             '    procedure Button1Click(Sender: TObject);\n  private\n  public\n  end;\n\nimplementation\n\n'
+             '    procedure Button1Click(Sender: TObject);\n  private\n  public\n  end;\n\n'
+             # la variable de la form: add-unit pone su Application.CreateForm en el .dpr
+             'var\n  FPadre: TFPadre;\n\nimplementation\n\n'
              '{$R *.dfm}\n\nprocedure TFPadre.Button1Click(Sender: TObject);\nbegin\n  Edit1.Text := \'padre\';\nend;\n\n'
              'end.\n')
 PADRE_DFM = ("object FPadre: TFPadre\n  Left = 0\n  Top = 0\n  Caption = 'Padre'\n  ClientHeight = 300\n"
@@ -126,10 +128,13 @@ try:
 
     # F3
     pas = mc.lee(HPAS)
-    check('F3 la unidad: desciende de TForm, declara lo heredado y Vcl.ExtCtrls entra en el uses (ROJO)',
+    jf = mc.como_json(r) or {}
+    check('F3 la unidad: desciende de TForm, declara lo heredado y Vcl.ExtCtrls entra en el uses; la respuesta los '
+          'nombra sin la sangria de la unidad (ROJO)',
+          jf.get('fieldsAdded') == ['Panel1: TPanel;', 'Button1: TButton;', 'Edit1: TEdit;'] and
           'TFHija = class(TForm)' in pas and 'Panel1: TPanel;' in pas and 'Button1: TButton;' in pas
           and 'Edit1: TEdit;' in pas and 'Vcl.ExtCtrls' in pas.split('implementation')[0]
-          and 'Label1: TLabel;' in pas and 'procedure Button1Click(Sender: TObject);' in pas, pas)
+          and 'Label1: TLabel;' in pas and 'procedure Button1Click(Sender: TObject);' in pas, (r[:400], pas))
 
     # F4
     rl = s.call('delphi_designer', {'command': 'lint', 'path': HDFM}, t=300)
@@ -145,7 +150,9 @@ try:
     r = s.call('delphi_build', {'project': DPROJ, 'platform': 'Win32', 'config': 'Debug'}, 600)
     j = mc.como_json(r) or {}
     check('F5 el proyecto compila con la unidad aplanada (dcc la juzga)',
-          plano and 'TFHija = class(TForm)' in mc.lee(HPAS) and (j.get('success') is True or j.get('ok') is True),
+          # success, no ok: ok es de la llamada y viene true con el build fallido (pasaba por casualidad: la
+          # prueba en vivo dio E2003 de un FPadre que el fixture no declaraba)
+          plano and 'TFHija = class(TForm)' in mc.lee(HPAS) and j.get('success') is True,
           r[:600])
 
     # F6

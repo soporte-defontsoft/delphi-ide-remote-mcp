@@ -5459,10 +5459,12 @@ begin
       Exit;
     if Length(Campos) > 0 then
     begin
+      // con la sangria de los campos en la unidad; en la respuesta (fieldsAdded), sin ella
       SitioDelCampo(Cls, PasLineas, Detras, Sangria);
-      for var I := 0 to High(Campos) do
-        Campos[I] := Sangria + Campos[I];
-      PasNuevo := CambiaLineasEnSuTexto(PasNuevo, Detras + 1, 0, Campos, SaltoDominante(F.PasTexto));
+      var Sangrados: TArray<string> := [];
+      for var C in Campos do
+        Sangrados := Sangrados + [Sangria + C];
+      PasNuevo := CambiaLineasEnSuTexto(PasNuevo, Detras + 1, 0, Sangrados, SaltoDominante(F.PasTexto));
     end;
     // ...y sus unidades, por EL compositor de las de un insert
     AH := Default(TInsertado);
