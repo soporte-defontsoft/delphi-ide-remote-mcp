@@ -587,6 +587,10 @@ function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: stri
   const AUnidad: string = ''; ADesde: UInt64 = 0; const AQuitado: string = ''): TRespuestaRender;
 { Lo que el juez de ARespuesta no aplico (UNAPPLIED=, IGNORED=) }
 function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez;
+{ Donde queda cada control de ATexto, un form PROPUESTO para APath, cargado como lo
+  carga el disenador (Cajas, BOX=), sin escribirlo: el juez del orden A LA VISTA de
+  los alineados (P6 de la 1.32.0). ADesde, como en ComoLoEscribeElIde }
+function CajasDeLaPropuesta(const APath, ATexto, AEnc: string; ADesde: UInt64): TRespuestaRender;
 
 { EL JUEZ de las propiedades de UN componente (1.22.1): ATexto, un form
   PROPUESTO para APath, cargado y escrito como lo guarda el IDE (el de
@@ -3292,7 +3296,8 @@ function JuezDelIde(const APath, ATexto, AEnc: string; const AComponente: string
   const ASoltado: string = ''; const AUnidad: string = ''; ADesde: UInt64 = 0;
   AYaEscrito: Boolean = False; const APuestas: TArray<string> = nil;
   const ANuevo: string = ''; APreguntaEditores: Boolean = False;
-  const APropsDelTexto: TArray<string> = nil; const AQuitado: string = ''): TRespuestaRender;
+  const APropsDelTexto: TArray<string> = nil; const AQuitado: string = '';
+  ACajas: Boolean = False): TRespuestaRender;
 var
   Pet: TPeticionRender;
   Dir, Cand: string;
@@ -3348,7 +3353,10 @@ begin
     Pet := PeticionDeRender(APath, '');
     Pet.Path := Cand;
     Pet.Carpeta := TPath.GetDirectoryName(APath);
-    Pet.Escribe := True;
+    // ACajas: donde queda cada control de la propuesta (BOX=), sin escribirla - el
+    // ayudante que escribe sale sin cajas - (P6 de la 1.32.0, CajasDeLaPropuesta)
+    Pet.Escribe := not ACajas;
+    Pet.Cajas := ACajas;
     Pet.Componente := AComponente; // con el, tambien su orden (ORDER=)
     Pet.Soltado := ASoltado;
     Pet.Nuevo := ANuevo;
@@ -3422,6 +3430,11 @@ begin
   for var I in Result.Ignoradas do
     if EsFrameCiclico(I) then
       Result.Parada := I;
+end;
+
+function CajasDeLaPropuesta(const APath, ATexto, AEnc: string; ADesde: UInt64): TRespuestaRender;
+begin
+  Result := JuezDelIde(APath, ATexto, AEnc, '', '', '', ADesde, False, nil, '', False, nil, '', True);
 end;
 
 function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez;

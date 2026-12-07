@@ -14853,6 +14853,26 @@ const
     'after the ancestor''s, unless a [n] places it among them); in a toolbar ' +
     'or a page control, their place -; the keyboard order is TabOrder, which ' +
     'this does not change.';
+  { P6 de la 1.32.0: un control alineado por su posicion, colocado tambien a la vista.
+    %0:s el componente, %1:s la direccion (SF_DESIGNER_DE_*) }
+  SN_DESIGNER_ORDEN_ALINEADO_FMT =
+    '[DSGN-222] %0:s is aligned: among the controls aligned the same way in its ' +
+    'parent, their place on the form comes from where they are, not from the file ' +
+    'order, so they were placed there too, each where the IDE lays it out after ' +
+    'this order - alignedOrder lists them %1:s, as measured - and their positions ' +
+    'written as the IDE''s writer stores them.';
+  SF_DESIGNER_DE_ARRIBA_ABAJO = 'from top to bottom';
+  SF_DESIGNER_DE_IZQUIERDA_A_DERECHA = 'from left to right';
+  { %0:s el componente, %1:s como quedarian (o por que no se juzgo), %2:s el orden del fichero }
+  SR_DESIGNER_ORDEN_ALINEADO_NO_FMT =
+    '[DSGN-223 DENIED] %0:s is aligned by its position, and the controls aligned ' +
+    'with it would not end up in their file order (%2:s) on the form: %1:s. ' +
+    'Nothing was written.';
+  { %0:s el componente, %1:s por que no se midio }
+  SN_DESIGNER_ORDEN_ALINEADO_SIN_JUEZ_FMT =
+    '[DSGN-224] %0:s is aligned by its position, and the IDE helper could not say ' +
+    'where the controls aligned with it end up (%1:s): only the file order ' +
+    'changed, which does not move them on the form.';
   // insert / set parent= cuando el juez del orden no contesta (3.11): se
   // escribe igual, el ultimo, y se dice
   // (con el motivo del juez, %s: decia siempre "el renderizador no cargo el form";

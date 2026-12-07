@@ -18,6 +18,15 @@ the MCP `initialize` response (`serverInfo.version`).
   time ran out). An entry that changes nothing says so and does not stop the others. A rename and a move go
   alone (`DSGN-220`); `items` with a loose `component` is refused (`DSGN-219`). `set` of one property and
   `set` with `props` are now the same code (they were two copies). `test_set_items_132` (red against 1.31).
+- **`set before=`, `after=` and `index=` place an aligned control there on the form too.** Among controls
+  aligned the same way in a parent (Top, Bottom, Left, Right, in FMX and VCL), their place on the form comes
+  from their positions, not from the file order: three `Align = Right` buttons kept their places after
+  `set index=3` of the first, and the answer said it was placed. Now the positions of the whole group are
+  tied in the proposal, which the framework breaks by the file order (as `AlignObjects` does), the IDE's
+  load lays them out once, their positions are written as its writer stores them, and where they end up is
+  measured before writing: `alignedOrder` lists them, from left to right or from top to bottom, with
+  `DSGN-222`; if they would not end up in the file order, nothing is written (`DSGN-223`).
+  `test_orden_alineados_132` A1-A4 (red against 1.31), A5 unaligned controls as before.
 - **`delphi_edit insert=metodo` creates the section the class lacks.** Asked for a visibility the class did
   not have (`protected` in a class with only `private`), it answered `EDIT-055` and the agent wrote the
   section by hand in a second call. The section is now created where the IDE keeps it - before the first one

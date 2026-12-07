@@ -5526,6 +5526,247 @@ begin
   end;
 end;
 
+type
+  { Como ordena un marco a los controles alineados por su posicion. GRAMATICA PROPIA,
+    declarada: la del juez al que no se le pregunta sin cargar el form (FMX.Types
+    AlignObjects/InsertBefore y Vcl.Controls TWinControl.AlignControls/InsertBefore,
+    leidos el 7-dic-2026): cada grupo se ordena por su clave - arriba, su Top; abajo,
+    Top + Height; izquierda, su Left; derecha, Left + Width - y, EMPATADOS, por su orden
+    entre hermanos, que es entonces el de arriba abajo y el de izquierda a derecha en
+    los cuatro. Lo que sale lo comprueba despues el juez de verdad (CajasDeLaPropuesta) }
+  TClaveDeAlineado = (caNinguna, caArriba, caAbajo, caIzquierda, caDerecha);
+
+{ La clave de un Align (el texto del form, FMX o VCL) y su grupo (los Most* van solos;
+  Top, TopLeft, TopCenter y TopRight juntos...); caNinguna si no se ordena por posicion }
+function AlineadoPorPosicion(const AAlign: string; AFmx: Boolean; out AGrupo: string): TClaveDeAlineado;
+var
+  A: string;
+begin
+  Result := caNinguna;
+  AGrupo := '';
+  A := AAlign.Trim;
+  if AFmx then
+  begin
+    if SameText(A, 'MostTop') then
+      Result := caArriba
+    else if MatchText(A, ['Top', 'TopLeft', 'TopCenter', 'TopRight']) then
+    begin
+      Result := caArriba;
+      A := 'Top';
+    end
+    else if SameText(A, 'MostBottom') then
+      Result := caAbajo
+    else if MatchText(A, ['Bottom', 'BottomLeft', 'BottomCenter', 'BottomRight']) then
+    begin
+      Result := caAbajo;
+      A := 'Bottom';
+    end
+    else if SameText(A, 'MostLeft') then
+      Result := caIzquierda
+    else if MatchText(A, ['Left', 'LeftTop', 'LeftCenter', 'LeftBottom']) then
+    begin
+      Result := caIzquierda;
+      A := 'Left';
+    end
+    else if SameText(A, 'MostRight') then
+      Result := caDerecha
+    else if MatchText(A, ['Right', 'RightTop', 'RightCenter', 'RightBottom']) then
+    begin
+      Result := caDerecha;
+      A := 'Right';
+    end;
+  end
+  else if SameText(A, 'alTop') then
+    Result := caArriba
+  else if SameText(A, 'alBottom') then
+    Result := caAbajo
+  else if SameText(A, 'alLeft') then
+    Result := caIzquierda
+  else if SameText(A, 'alRight') then
+    Result := caDerecha;
+  if Result <> caNinguna then
+    AGrupo := LowerCase(A);
+end;
+
+{ P6 de la 1.32.0: before=/after=/index= de un control ALINEADO por su posicion lo
+  ponen ahi tambien A LA VISTA. Su sitio entre los alineados igual lo da su posicion,
+  no el fichero (medido el 7-dic-2026: tres TButton Align=Right en un TLayout, set
+  index=3 del primero y el layout no cambiaba, con la respuesta diciendo que se
+  coloco). Las claves de TODOS los del grupo, empatadas en la propuesta (lo deshace el
+  orden del fichero: AlineadoPorPosicion), con lo que miden sus cajas; el juez de la
+  carga realinea UNA vez y lo que escribe de su sitio se queda; y las cajas de eso
+  tienen que salir en el orden del fichero: si no, la negativa con el que dan.
+  ALineas: el form con el bloque ya en su sitio del fichero; sale con las posiciones.
+  AOrden: el grupo a la vista (vacio si no hay grupo); ANota: no se pudo medir y se
+  queda el orden del fichero, dicho }
+function ColocaAlineados(var F: TFormEnEdicion; var ALineas: TArray<string>; const ANomObj: string;
+  out AOrden: TArray<string>; out ANota: string): string;
+var
+  Miembros: TArray<string>;
+  Clave: TClaveDeAlineado;
+  NomPadre: string;
+  PadreEsRaiz: Boolean;
+
+  function CajaDe(const R: TRespuestaRender; const ANombre: string; out ACaja: TCajaDeRender): Boolean;
+  begin
+    for var C in R.Cajas do
+      if SameText(C.Ruta, ANombre) then
+      begin
+        ACaja := C;
+        Exit(True);
+      end;
+    Result := False;
+  end;
+
+  // la clave de un control, en las coordenadas de su padre
+  function ClaveDe(const C, P: TCajaDeRender): Integer;
+  begin
+    case Clave of
+      caArriba: Result := C.Y - P.Y;
+      caAbajo: Result := C.Y + C.H - P.Y;
+      caIzquierda: Result := C.X - P.X;
+    else
+      Result := C.X + C.W - P.X;
+    end;
+  end;
+
+  // el orden a la vista de los del grupo en R; '' y AOrden, o por que no se sabe
+  function OrdenALaVista(const R: TRespuestaRender; out AVista: TArray<string>): Boolean;
+  var
+    Sitios: TArray<Integer>;
+  begin
+    AVista := Copy(Miembros);
+    SetLength(Sitios, Length(Miembros));
+    for var I := 0 to High(Miembros) do
+    begin
+      var C: TCajaDeRender;
+      if not CajaDe(R, Miembros[I], C) then
+        Exit(False);
+      Sitios[I] := (if Clave in [caArriba, caAbajo] then C.Y else C.X);
+    end;
+    // por su sitio; empatados, como estan (no deberian empatar)
+    for var I := 1 to High(AVista) do
+      for var J := I downto 1 do
+        if Sitios[J] < Sitios[J - 1] then
+        begin
+          var T := Sitios[J];
+          Sitios[J] := Sitios[J - 1];
+          Sitios[J - 1] := T;
+          var N := AVista[J];
+          AVista[J] := AVista[J - 1];
+          AVista[J - 1] := N;
+        end;
+    Result := True;
+  end;
+
+begin
+  Result := '';
+  AOrden := [];
+  ANota := '';
+  Miembros := [];
+  Clave := caNinguna;
+  // el grupo: los hermanos alineados como el, en el orden del fichero
+  var D := TStyleDoc.DeTexto(F.Doc.TextoDe(ALineas));
+  try
+    var X := ObjetoPorNombre(D, ANomObj);
+    if (X = nil) or (X.Parent = nil) then
+      Exit;
+    var Hay: Boolean;
+    var Grupo: string;
+    Clave := AlineadoPorPosicion(D.ValorDe(X, 'Align', Hay), F.EsFmx, Grupo);
+    if Clave = caNinguna then
+      Exit;
+    PadreEsRaiz := X.Parent = D.Root;
+    NomPadre := NombreDe(X.Parent);
+    for var H in X.Parent.Children do
+    begin
+      var G: string;
+      if (H.ObjName <> '') and (AlineadoPorPosicion(D.ValorDe(H, 'Align', Hay), F.EsFmx, G) <> caNinguna) and
+         (G = Grupo) then
+        Miembros := Miembros + [NombreDe(H)];
+    end;
+  finally
+    D.Free;
+  end;
+  if Length(Miembros) < 2 then
+    Exit;
+  // lo que miden: el tamano de cada uno y el sitio de su padre
+  var R := CajasDeLaPropuesta(F.Dfm, F.Doc.TextoDe(ALineas), F.Doc.Encoding, F.JuzgandoDesde);
+  var CP := Default(TCajaDeRender);
+  var Cajas: TArray<TCajaDeRender>;
+  SetLength(Cajas, Length(Miembros));
+  var Medidas := R.Fallo = '';
+  if Medidas and not PadreEsRaiz then
+    Medidas := CajaDe(R, NomPadre, CP);
+  for var I := 0 to High(Miembros) do
+    if Medidas then
+      Medidas := CajaDe(R, Miembros[I], Cajas[I]);
+  if not Medidas then
+  begin
+    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_SIN_JUEZ_FMT, [ANomObj,
+      (if R.Fallo <> '' then MsgCuerpo(R.Fallo) else string.Join(', ', Miembros))]);
+    Exit;
+  end;
+  // la clave de todos, la del primero: el empate lo deshace el orden del fichero
+  var K := ClaveDe(Cajas[0], CP);
+  var Prop := (if Clave in [caArriba, caAbajo] then (if F.EsFmx then 'Position.Y' else 'Top')
+    else (if F.EsFmx then 'Position.X' else 'Left'));
+  F.Doc.SetLines(ALineas);
+  F.Doc.Reparsea;
+  for var I := 0 to High(Miembros) do
+  begin
+    var V := K;
+    case Clave of
+      caAbajo: V := K - Cajas[I].H;
+      caDerecha: V := K - Cajas[I].W;
+    end;
+    var Info: TValorPuesto;
+    Result := PonEnMemoria(F, Miembros[I], Prop, IntToStr(V), Info);
+    if Result <> '' then
+      Exit;
+  end;
+  // el juez de la carga: realinea una vez, y lo que escribe de su sitio es lo que se queda
+  var C := JuicioDeLaCarga(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', '', F.JuzgandoDesde);
+  if C.Fallo <> '' then
+    Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_NO_FMT, [ANomObj, MsgCuerpo(C.Fallo), string.Join(', ', Miembros)]));
+  var DocC := TStyleDoc.DeTexto(string.Join(#13#10, C.Escrito));
+  try
+    for var M in Miembros do
+    begin
+      var OC := ObjetoPorNombre(DocC, M);
+      var O := ObjetoPorNombre(F.Doc, M);
+      if (OC = nil) or (O = nil) then
+        Continue;
+      var Hay: Boolean;
+      var Valor := DocC.ValorDe(OC, Prop, Hay);
+      var Habia: Boolean;
+      if Hay then
+        F.Doc.SetPropTrozos(O, Prop, [Valor], Habia)
+      else
+        F.Doc.DeleteProp(O, Prop);
+      F.Doc.Reparsea;
+    end;
+  finally
+    DocC.Free;
+  end;
+  // ...y donde quedan de verdad: en el orden del fichero, o la negativa con el suyo
+  var V := CajasDeLaPropuesta(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, F.JuzgandoDesde);
+  if (V.Fallo <> '') or not OrdenALaVista(V, AOrden) then
+  begin
+    AOrden := [];
+    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_SIN_JUEZ_FMT, [ANomObj,
+      (if V.Fallo <> '' then MsgCuerpo(V.Fallo) else string.Join(', ', Miembros))]);
+    Exit;
+  end;
+  for var I := 0 to High(Miembros) do
+    if not SameText(AOrden[I], Miembros[I]) then
+      Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_NO_FMT, [ANomObj, string.Join(', ', AOrden),
+        string.Join(', ', Miembros)]));
+  ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_FMT, [ANomObj, MsgText(IfThen(Clave in [caArriba, caAbajo],
+    SF_DESIGNER_DE_ARRIBA_ABAJO, SF_DESIGNER_DE_IZQUIERDA_A_DERECHA))]);
+  ALineas := Copy(F.Doc.Lines);
+end;
+
 { set before= / after= / index=: el bloque del componente, entero, a su sitio
   nuevo entre sus hermanos, SOLO si el IDE lo guarda ahi - se le pregunta
   (ComoLoEscribeElIde: la propuesta cargada como la carga el designer y
@@ -5570,8 +5811,9 @@ var
   end;
 
 begin
-  // los bytes que se juzgan, leidos con el cerrojo (el juez corre sin el)
-  Result := AbreFormParaJuzgar(APath, False, False, F, Antes, AntesPas);
+  // los bytes que se juzgan, leidos con el cerrojo (el juez corre sin el); con la tabla:
+  // un alineado se coloca tambien a la vista con lo que juzga set (P6 de la 1.32.0)
+  Result := AbreFormParaJuzgar(APath, False, True, F, Antes, AntesPas);
   if Result <> '' then
     Exit;
   try
@@ -5676,6 +5918,12 @@ begin
         D.Free;
       end;
     end;
+    // ...y uno alineado por su posicion, ahi tambien a la vista (P6 de la 1.32.0)
+    var OrdenALaVista: TArray<string>;
+    var NotaAlineado: string;
+    Result := ColocaAlineados(F, Lineas, NomObj, OrdenALaVista, NotaAlineado);
+    if Result <> '' then
+      Exit;
     // con el cerrojo, solo releer y escribir: el fichero tiene que ser el que
     // se juzgo (revisor 5 de la noche, A3)
     Result := EscribeLoJuzgado(F, Antes, AntesPas,
@@ -5705,6 +5953,11 @@ begin
       Ret.AddPair('line', TJSONNumber.Create(Obj.StartLine));
       Ret.AddPair('endLine', TJSONNumber.Create(Obj.EndLine));
       Ret.AddPair('note', MsgText(SN_DESIGNER_ORDEN_NOTA));
+      // un alineado: donde queda a la vista con los suyos (P6 de la 1.32.0)
+      if Length(OrdenALaVista) > 0 then
+        PonLista(Ret, 'alignedOrder', OrdenALaVista);
+      if NotaAlineado <> '' then
+        Ret.AddPair('alignedNote', NotaAlineado);
       PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
       Result := Ret.ToJSON;
     finally
