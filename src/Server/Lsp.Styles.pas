@@ -97,6 +97,10 @@ type
     function Clasificadas: TArray<TLineaForm>;
     procedure Parse;
     procedure AplicaFramesHeredados;
+    // las lineas de AProp en AObj, las que compone ACompone con su sangria, en su
+    // sitio (SetPropTrozos y SetPropLineas)
+    function PonLineasDePropiedad(AObj: TStyleObj; const AProp: string;
+      const ACompone: TFunc<string, TArray<string>>; out AWasThere: Boolean): string;
     constructor CreateVacio;
   public
     constructor Create(const APath: string);
@@ -151,6 +155,12 @@ type
       TArray<string> frente a string tumban a DelphiLSP con una copia suelta
       de esta unidad (-32603, medido el 9-oct-2026; test_paisaje). }
     function SetPropTrozos(AObj: TStyleObj; const AProp: string; const ATrozos: TArray<string>;
+      out AWasThere: Boolean): string;
+    { ...and with a value of several lines - a list ( ... ) or a collection < ... >, as
+      the IDE writes them -: ALineas, the property's lines without the property's own
+      indentation ('Prop = (', then the value's, with theirs); each gets it (P4 and C8
+      of 1.32.0). Returns the property's line. }
+    function SetPropLineas(AObj: TStyleObj; const AProp: string; const ALineas: TArray<string>;
       out AWasThere: Boolean): string;
     { Removes a property line of AObj; False when absent. }
     function DeleteProp(AObj: TStyleObj; const AProp: string): Boolean;
@@ -964,6 +974,28 @@ end;
 
 function TStyleDoc.SetPropTrozos(AObj: TStyleObj; const AProp: string; const ATrozos: TArray<string>;
   out AWasThere: Boolean): string;
+begin
+  Result := PonLineasDePropiedad(AObj, AProp,
+    function(ASangria: string): TArray<string>
+    begin
+      Result := LineasDePropiedad(ASangria, AProp, ATrozos);
+    end, AWasThere);
+end;
+
+function TStyleDoc.SetPropLineas(AObj: TStyleObj; const AProp: string; const ALineas: TArray<string>;
+  out AWasThere: Boolean): string;
+begin
+  Result := PonLineasDePropiedad(AObj, AProp,
+    function(ASangria: string): TArray<string>
+    begin
+      Result := [];
+      for var L in ALineas do
+        Result := Result + [ASangria + L];
+    end, AWasThere);
+end;
+
+function TStyleDoc.PonLineasDePropiedad(AObj: TStyleObj; const AProp: string;
+  const ACompone: TFunc<string, TArray<string>>; out AWasThere: Boolean): string;
 var
   Ini, Fin, InsertAt, K: Integer;
   Sangria: string;
@@ -978,7 +1010,7 @@ begin
     Sangria := LeadingWhite(FLines[Rangos[High(Rangos)].Ini])
   else
     Sangria := SangriaDeNivel(AObj.Depth + 1);
-  Nuevas := LineasDePropiedad(Sangria, AProp, ATrozos);
+  Nuevas := ACompone(Sangria);
   L := TList<string>.Create;
   try
     L.AddRange(FLines);
@@ -1194,6 +1226,12 @@ begin
           begin
             P.Clave := Prefijo + Form[I].Prop;
             P.Valor := ValorEnteroDe(FLines, Form, I);
+            // una lista o un bloque binario: su valor ENTERO, no su primera linea, que
+            // es '(' en todas - lo que comparan quienes preguntan si cambio algo (set
+            // de una lista que ya habia: 'nada cambia', P4 y C8 de la 1.32.0)
+            if (P.Valor <> '') and CharInSet(P.Valor[1], ['(', '{']) then
+              for var K := I + 1 to Form[I].Fin do
+                P.Valor := P.Valor + ' ' + FLines[K].Trim;
             P.Linea := I;
             Result := Result + [P];
           end;

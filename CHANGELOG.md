@@ -27,6 +27,18 @@ the MCP `initialize` response (`serverInfo.version`).
   measured before writing: `alignedOrder` lists them, from left to right or from top to bottom, with
   `DSGN-222`; if they would not end up in the file order, nothing is written (`DSGN-223`).
   `test_orden_alineados_132` A1-A4 (red against 1.31), A5 unaligned controls as before.
+- **`delphi_designer set` writes a list or a collection with its whole value.** A field report set the query
+  of a dataset (a `TStrings`) and got `DSGN-091` with the value on several lines and `DSGN-092` with it on
+  one, "lists ... with delphi_edit"; collections (columns, panels) the same. `value` now takes a whole list
+  `( 'a' 'b' )` or a whole collection `< item ... end >` as the form writes them, on several lines if
+  needed, and replaces what the property held. The IDE's own form converter (the 32-bit helper) says
+  whether it reads it (`DSGN-227` with what the parser said, nothing written) and writes it as the IDE does
+  - quotes, accents as `#N`, long lines cut -, then the load judges it as any `set`. A list of a `TStrings`
+  goes in `Prop.Strings`, and `prop=Lines` is enough when the designer table says it is one; a list on a
+  property that is not a `TStrings` is refused (`DSGN-225`). An unquoted string that starts with `(` or
+  `<` (`Caption=(beta)`) is still a string, decided by the property's type. A change inside a list is now
+  seen by what compares a component's properties (it saw only the list's first line, `(`).
+  `test_listas_colecciones_132` (L1-L4 and L6 red against 1.31).
 - **`delphi_edit insert=metodo` creates the section the class lacks.** Asked for a visibility the class did
   not have (`protected` in a class with only `private`), it answered `EDIT-055` and the agent wrote the
   section by hand in a second call. The section is now created where the IDE keeps it - before the first one

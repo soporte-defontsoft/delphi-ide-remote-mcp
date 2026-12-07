@@ -234,6 +234,8 @@ const
   // objeto suyo (TFont, una lista de cadenas)
   ID_COMPONENTE = 'System.Classes:TComponent';
   ID_CADENAS = 'System.Classes:TStrings';
+  // ...y una coleccion (Columns, Items de un TStatusBar...): su valor es < item ... end >
+  ID_COLECCION = 'System.Classes:TCollection';
 
 type
   { Por que no hay tabla, de las dos formas que hacen falta: la respuesta

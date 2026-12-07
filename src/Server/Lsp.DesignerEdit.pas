@@ -3869,6 +3869,14 @@ begin
     end;
 end;
 
+// Un valor que es una lista '( ... )' o una coleccion '< ... >' (el bloque binario,
+// el de las llaves, no): va entero, y puede ocupar varias lineas (P4 y C8 de la 1.32.0)
+function EsListaOColeccion(const AValor: string): Boolean;
+begin
+  var V := AValor.Trim;
+  Result := V.StartsWith('(') or V.StartsWith('<');
+end;
+
 { Lo que set mira de una propiedad y su valor antes de abrir nada: el nombre,
   que haya valor y que sea de una linea. '' si vale. }
 function PropiedadQueNoVa(const AProp, AValor: string): string;
@@ -3878,8 +3886,115 @@ begin
     Exit(MsgFmt(SR_DESIGNER_SET_PROP_FMT, [AProp]));
   if AValor.Trim = '' then
     Exit(MsgText(SR_DESIGNER_SET_SIN_VALOR));
-  if AValor.Contains(#10) or AValor.Contains(#13) then
+  // una lista o una coleccion va entera, en varias lineas si hace falta (P4 y C8)
+  if (AValor.Contains(#10) or AValor.Contains(#13)) and not EsListaOColeccion(AValor) then
     Exit(MsgText(SR_DESIGNER_SET_VALOR_LINEA));
+end;
+
+{ Si AValor (una lista o una coleccion por su forma: EsListaOColeccion) va como el valor
+  ENTERO de una lista o de una coleccion, y no como el texto de una cadena sin comillas
+  - un Caption=(beta), un Hint=<ninguno>, que set escribe como cadena desde siempre -.
+  Lo dice el TIPO de la propiedad, por la tabla: una lista, si es un TStrings o se
+  escribe Prop.Strings; una coleccion, si es un TCollection o, sin la tabla (la clase
+  no esta: un sustituto), si tiene la forma de una: < item ... > o <> }
+// Si AProp es la lista de otra (Consulta.Strings: su ultimo tramo es Strings), y esa otra
+function ListaDe(const AProp: string; out ABase: string): Boolean;
+begin
+  var P := AProp.LastIndexOf('.');
+  Result := (P > 0) and SameText(AProp.Substring(P + 1), 'Strings');
+  ABase := (if Result then AProp.Substring(0, P) else AProp);
+end;
+
+function VaComoBloque(const F: TFormEnEdicion; const AClsId, AProp, AValor: string): Boolean;
+var
+  Hoja: TPropRec;
+  HayHoja: Boolean;
+  Base: string;
+begin
+  var V := AValor.Trim;
+  var Prop := AProp.Trim;
+  if V.StartsWith('(') and ListaDe(Prop, Base) then
+    Exit(True);
+  HayHoja := False;
+  if (F.Tabla <> nil) and (AClsId <> '') then
+    JuzgaPropiedad(F.Tabla, AClsId, Prop, '', Hoja, HayHoja);
+  if HayHoja and (Hoja.Kind <> '?') then
+    Exit((V.StartsWith('(') and F.Tabla.Desciende(LowerCase(Hoja.TypeId), ID_CADENAS)) or
+      (V.StartsWith('<') and F.Tabla.Desciende(LowerCase(Hoja.TypeId), ID_COLECCION)));
+  Result := TRegEx.IsMatch(V, '^<\s*(item\b|>)', [roIgnoreCase]);
+end;
+
+{ Una lista '( ... )' (un TStrings: Lines, Items, SQL...) o una coleccion
+  '< item ... end >' (Columns...) con su valor ENTERO, como lo escribe el fichero y en
+  varias lineas si hace falta (P4 y C8 de la 1.32.0: se negaban, DSGN-091/092, y el
+  agente los escribia a mano con delphi_edit; un informe de campo con la Consulta de
+  un dataset). El juez de su forma y de como la escribe el IDE es su conversor de
+  forms, en el ayudante de 32 bits (ConversionDelIde: comillas, #N, cortes); el de lo
+  que vale para su clase, la carga y el escritor, despues, como cualquier set. Una
+  lista va en Prop.Strings: con Prop a secas, si la tabla dice que es un TStrings (que
+  vaya como bloque lo decide VaComoBloque). AObj, AClsId: el componente y su clase }
+function PonBloqueEnMemoria(var F: TFormEnEdicion; AObj: TStyleObj; const AClsId, AProp, AValor: string;
+  out AInfo: TValorPuesto): string;
+var
+  Hoja: TPropRec;
+  HayHoja, Habia: Boolean;
+  Salida: TArray<Byte>;
+  Clase, Mensaje, Base: string;
+  Linea, Ini, Fin: Integer;
+begin
+  AInfo := Default(TValorPuesto);
+  var Prop := AProp.Trim;
+  var V := AValor.Trim;
+  var EsLista := V.StartsWith('(');
+  // de que clase es la propiedad: la de arriba en una lista (Consulta de Consulta.Strings)
+  if not EsLista or not ListaDe(Prop, Base) then
+    Base := Prop;
+  HayHoja := False;
+  if (F.Tabla <> nil) and (AClsId <> '') then
+    JuzgaPropiedad(F.Tabla, AClsId, Base, '', Hoja, HayHoja);
+  if HayHoja and (Hoja.Kind <> '?') then
+  begin
+    var Tipo := LowerCase(Hoja.TypeId);
+    if EsLista and not F.Tabla.Desciende(Tipo, ID_CADENAS) then
+      Exit(MsgFmt(SR_DESIGNER_SET_BLOQUE_TIPO_FMT, [NombreDe(AObj), Base, Hoja.TypeName,
+        MsgText(SF_DESIGNER_UNA_LISTA)]));
+    if not EsLista and not F.Tabla.Desciende(Tipo, ID_COLECCION) then
+      Exit(MsgFmt(SR_DESIGNER_SET_BLOQUE_TIPO_FMT, [NombreDe(AObj), Base, Hoja.TypeName,
+        MsgText(SF_DESIGNER_UNA_COLECCION)]));
+    if EsLista then
+      Prop := Base + '.Strings';
+  end;
+  // su forma, por el conversor del IDE: un form de una linea de propiedad, normalizado
+  var Mini := 'object X: TX' + sLineBreak + string.Join(sLineBreak, LineasDePropiedad(SangriaDeNivel(1), Prop, [V])) +
+    sLineBreak + 'end' + sLineBreak;
+  Result := ConversionDelIde(TEncoding.UTF8.GetPreamble + TEncoding.UTF8.GetBytes(Mini), True, Salida, Clase,
+    Mensaje, Linea);
+  if Result <> '' then
+    Exit;
+  if Mensaje <> '' then
+    Exit(MsgFmt(SR_DESIGNER_SET_BLOQUE_NO_FMT, [NombreDe(AObj), Prop, Mensaje]));
+  // lo de dentro del objeto, sin la sangria de su raiz: la propiedad y su valor
+  var Cuerpo: TArray<string> := [];
+  for var L in SplitToLines(TEncoding.UTF8.GetString(Salida)) do
+    if L.StartsWith('  ') then
+      Cuerpo := Cuerpo + [Copy(L, 3, MaxInt)];
+  if (Length(Cuerpo) = 0) or not Cuerpo[0].StartsWith(Prop + ' = ', True) then
+    Exit(MsgFmt(SR_DESIGNER_SET_BLOQUE_NO_FMT, [NombreDe(AObj), Prop, string.Join(' ', Cuerpo)]));
+  // lo que habia, entero
+  var Antes := '';
+  if F.Doc.PropLines(AObj, Prop, Ini, Fin) then
+    for var K := Ini to Fin do
+      Antes := Antes + IfThen(Antes <> '', sLineBreak) + F.Doc.Lines[K].Trim;
+  F.Doc.SetPropLineas(AObj, Prop, Cuerpo, Habia);
+  var Valor := Copy(Cuerpo[0], Length(Prop) + 4, MaxInt);
+  for var K := 1 to High(Cuerpo) do
+    Valor := Valor + sLineBreak + Cuerpo[K].Trim;
+  AInfo.Prop := Prop;
+  AInfo.Valor := Valor;
+  AInfo.SinJuez := not HayHoja;
+  AInfo.Antes := Antes;
+  AInfo.HabiaAntes := Habia;
+  F.Doc.Reparsea;
 end;
 
 { UNA propiedad de ANombre sobre el form ABIERTO, sin guardar: lo que set
@@ -3929,6 +4044,9 @@ begin
     Exit(MsgFmt(SR_DESIGNER_SET_POR_REFERENCIA_FMT, [NombreDe(Obj), Pre, Ref,
       Copy(Prop, Length(Pre) + 2, MaxInt), Pre, Ref, Ref, Copy(Prop, Length(Pre) + 2, MaxInt)]));
   V := AValor.Trim;
+  // una lista o una coleccion: su valor entero, por el conversor del IDE (P4 y C8 de la 1.32.0)
+  if EsListaOColeccion(V) and VaComoBloque(F, ClsId, Prop, V) then
+    Exit(PonBloqueEnMemoria(F, Obj, ClsId, Prop, V, AInfo));
   // una propiedad que publica una clase del USUARIO en la raiz (TBaseForm.Modo):
   // la tabla no la conoce y se negaba "no existe en TForm"; se juzga por su
   // tipo escrito (HojaDelUsuario) y el resto del juicio sigue con su hoja. Una

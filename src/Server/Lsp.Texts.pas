@@ -6950,7 +6950,9 @@ const
     'an event''s handler (published, with its signature); nil clears either. ' +
     'A string goes quoted (''OK'', ''Acci''#243''n'') or not ' +
     '(OK): set writes it the way the IDE does, accents as #N and a long one ' +
-    'in pieces; so does a number as typed (0.7). A path shown as srvd:\... ' +
+    'in pieces; so does a number as typed (0.7). A list (a TStrings: ' +
+    'Lines, SQL) or a collection (Columns) goes whole, on several lines if ' +
+    'needed: ( ''a'' ''b'' ) or < item ... end >. A path shown as srvd:\... ' +
     'is written with its real drive.';
 
   SP_DESIGNER_PROPS =
@@ -7599,8 +7601,20 @@ const
 
   SR_DESIGNER_SET_BLOQUE_FMT =
     '[DSGN-089 INVALID_PARAM] %s.%s holds a list, a collection or a binary ' +
-    'block (lines %d-%d of %s): set writes one-line values. Edit that block ' +
-    'with delphi_edit.';
+    'block (lines %d-%d of %s): give its whole new value as the form writes ' +
+    'it - ( ... ) for a list, < ... > for a collection, on several lines if ' +
+    'needed -; a binary block is edited with delphi_edit.';
+  { P4 y C8 de la 1.32.0: una lista o una coleccion con su valor entero. %0:s el
+    componente, %1:s la propiedad, %2:s su tipo, %3:s lo que se dio (SF_DESIGNER_UNA_*) }
+  SR_DESIGNER_SET_BLOQUE_TIPO_FMT =
+    '[DSGN-225 INVALID_PARAM] %0:s.%1:s is %2:s, and %3:s was given. Nothing was written.';
+  SF_DESIGNER_UNA_LISTA = 'a list ( ... ) goes in a TStrings';
+  SF_DESIGNER_UNA_COLECCION = 'a collection < ... > goes in a TCollection';
+  { %0:s el componente, %1:s la propiedad, %2:s lo que dijo el conversor del IDE }
+  SR_DESIGNER_SET_BLOQUE_NO_FMT =
+    '[DSGN-227 INVALID_PARAM] %0:s.%1:s: the IDE''s form parser does not read that ' +
+    'value: %2:s. A list is ( ''line'' ''line'' ), a collection < item Prop = value ' +
+    'end item ... end >, as the form writes them. Nothing was written.';
 
   SR_DESIGNER_SET_SIN_VALOR =
     '[DSGN-090 INVALID_PARAM] "value" is missing: set writes prop = value ' +
@@ -7610,13 +7624,14 @@ const
 
   SR_DESIGNER_SET_VALOR_LINEA =
     '[DSGN-091 INVALID_PARAM] value is one line: a form property holds no ' +
-    'line break (#13#10 in a string value writes one).';
+    'line break (#13#10 in a string value writes one) - except a list ( ... ) ' +
+    'or a collection < ... >, given whole.';
 
   SR_DESIGNER_SET_GRAMATICA_FMT =
     '[DSGN-092 INVALID_PARAM] value %s is not a one-line form value: a ' +
     'number, True/False, an identifier (alClient, clRed, a component name), ' +
-    'a set [a, b] or a string. Nothing was written; lists, collections and ' +
-    'binary blocks are edited with delphi_edit.';
+    'a set [a, b] or a string, or a whole list ( ... ) or collection < ... >. ' +
+    'Nothing was written; binary blocks are edited with delphi_edit.';
 
   SR_DESIGNER_SET_TIPO_FMT =
     '[DSGN-093 INVALID_PARAM] %s.%s is %s and takes %s, not %s.%s Nothing ' +
