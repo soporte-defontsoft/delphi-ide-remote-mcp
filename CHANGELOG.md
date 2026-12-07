@@ -101,6 +101,36 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
 - **A form file with no object gets one answer.** `tree` answered a null root, `layout` the refusal of
   `check-binding` (`DSGN-031`), and `get`, `set`, `insert` and `delete` `DSGN-014`. Every command that
   opens the form now answers `DSGN-014`. `test_designer_otros_131` S14 (red against 1.31.0).
+- **`delphi_package` never builds its zip outside the roots.** Its zip in progress is born next to the
+  destination's REAL folder, and only the final placement asked the gate of replacing a file: with `outfile`
+  through a junction out of the roots and a link back to a `.zip` inside, the zip was built in the folder
+  outside (measured with a watcher on that folder) and only then refused. The whole placement gate is now
+  asked before packing anything. `test_puerta_escribir` W4 (red against the previous build).
+- **A copy in the trash is reached only by its own path there.** Named through a link that leads into the
+  trash, `delphi_delete` put it into a second trash and `delphi_move` took it out without asking whose copy
+  it was, leaving its owner marker behind. Both now refuse it (`GUARD-048`): a copy is restored or purged by
+  its path in the trash, where its owner can be told. The changeset already refused it (`GUARD-004`).
+  `test_papelera_restaura_1311` D1 (red against the previous build).
+- **A changeset delete whose trash copy could not be reopened says so at preview.** It was staged with a
+  clean preview and the commit rolled back with `GUARD-047`; the preview now rehearses a delete as the
+  commit will do it. `test_papelera_ruta_larga_1302` P7 (red against the previous build).
+- **What `set` reads of the ancestor to judge a reference is checked again before writing**, as every
+  other read of the IDE's reader already was. `test_paisaje` (a rule and its mutant).
+- **An insert into a form the IDE's reader cannot load names the line that stopped it**, as preview
+  does: the judge read its proposal through the jail and lost it. `test_lector_puertas_120` L12 (red
+  against the previous build).
+- **`preview` says as much as `lint` about a project class it could not confirm.** Its
+  `ignoredUnconfirmedNote` (`DSGN-163`) did not name the class or the property the reader needs
+  (`ItemAppearanceClassName = 'TMultiDetailItemAppearance'`); both now read one summary.
+  `test_lint_vistas_1202` S4b (red against the previous build).
+- **A non-visual component's box in `preview` holds its name.** The box painted under its icon and given as
+  `componentRect` was 28 px wide and cut the name ("ctionLis"); it is now the icon and the name as the
+  canvas measures it, in VCL and FMX. `test_designer_preview` P7c and P7d (red against the previous build).
+- **`layout component=` keeps only what names that component.** It filtered the findings with a pattern
+  over their text, so a component called `Line` took "line 17" of another one's finding; each finding now
+  carries the names it is about. `test_informes_fable_130` L1b (red against the previous build).
+- **`delphi_designer insert` says in its description that a non-visual component only goes on the form.**
+  The tools/list budget goes to 116,000 characters for it. `test_docs_tokens` T1.
 - **A read-only session no longer writes into a repository's `.git`.** With the read-only credential (or
   `--readonly`), `delphi_git status` and `diff` of a repository inside the roots rewrote `.git\index`, as git
   does when it refreshes it. A read-only session now runs git with the same switches as a reference
