@@ -55,16 +55,29 @@ function NotaDeMudanza(const AViejos, ANuevos: TArray<string>;
 
 { ---- quien referencia algo: EL recorredor de la mudanza ---- }
 
+type
+  { Que hace FicherosBajo con un enlace (un junction, un symlink), la raiz
+    del recorrido incluida. ceNoCruza: no lo cruza nunca - quien recorre para
+    ESCRIBIR (la mudanza, fix-references): lo de detras de un junction no es
+    parte de lo que se reescribe -. ceSiSeLee: lo cruza si lo de detras se
+    puede LEER en esta sesion (Lsp.Guard.EnlaceLegible, la regla de quien
+    recorre un arbol para leer), con los ciclos cortados por la ruta real -
+    quien solo LEE: los proyectos que listan una unidad (K5 de la 1.31.1: la
+    1.30 los buscaba en las subcarpetas que se leian, junctions de la jaula
+    incluidos, y al pasar por este recorredor dejo de verlos). }
+  TCruceDeEnlaces = (ceNoCruza, ceSiSeLee);
+
 { LOS ficheros bajo ARaiz que AAcepta admite, hasta ANiveles por debajo (0 =
-  todos), sin cruzar enlaces ni entrar en artefactos del IDE, papelera,
-  temporales o .git (el detalle, en la implementacion). Lo pide tambien quien
-  busca los proyectos que listan una unidad (Lsp.ProjectUnits), que bajaba UN
-  nivel con su propio listado mientras la mudanza bajaba tres
+  todos), sin cruzar enlaces (AEnlaces) ni entrar en artefactos del IDE,
+  papelera, temporales o .git (el detalle, en la implementacion). Lo pide
+  tambien quien busca los proyectos que listan una unidad (Lsp.ProjectUnits),
+  que bajaba UN nivel con su propio listado mientras la mudanza bajaba tres
   (NIVELES_BAJO_EL_COMUN): dos recorredores con alcances distintos (Hermes,
   test completo de la 1.30.1; medido el 2-dic-2026). El filtro lo pone quien
   llama, con el juez de su casa (EsFuentePrincipal para .dpr/.dpk). }
 function FicherosBajo(const ARaiz: string; const AAcepta: TFunc<string, Boolean>;
-  ATope: Integer; var ASaltadas: TArray<string>; ANiveles: Integer = 0): TArray<string>;
+  ATope: Integer; var ASaltadas: TArray<string>; ANiveles: Integer = 0;
+  AEnlaces: TCruceDeEnlaces = ceNoCruza): TArray<string>;
 
 implementation
 
@@ -347,20 +360,54 @@ end;
 { Los fuentes, proyectos y grupos de un arbol, SIN cruzar un enlace (un
   junction dentro de lo movido no hace de lo de detras parte de la mudanza)
   y sin artefactos, papelera ni temporales. Un fichero suelto es el mismo. }
-{ LOS ficheros bajo ARaiz que AAcepta admite, sin cruzar enlaces -tampoco si
-  ARaiz lo es: lo de detras de un junction no se recorre ni se reescribe- ni
-  entrar en artefactos del IDE, papelera, temporales o .git
-  (SkipIdeArtifacts). Para en ATope (0 = sin tope). Una carpeta que se salta
-  por su NOMBRE de artefacto (Win32, Debug...) y tiene fuentes dentro va a
-  ASaltadas, para decirlo: se saltaba en silencio (una vez cada una, aunque dos
-  recorridos la vean). El recorredor de la mudanza y de fix-references (eran
-  dos casi iguales, revision 26-sep). ANiveles: cuantos niveles baja por
-  debajo de ARaiz (0 = todos; la banda de quien referencia,
-  NIVELES_BAJO_EL_COMUN). }
+{ LOS ficheros bajo ARaiz que AAcepta admite, sin entrar en artefactos del
+  IDE, papelera, temporales o .git (SkipIdeArtifacts). Para en ATope (0 = sin
+  tope). Una carpeta que se salta por su NOMBRE de artefacto (Win32,
+  Debug...) y tiene fuentes dentro va a ASaltadas, para decirlo: se saltaba en
+  silencio (una vez cada una, aunque dos recorridos la vean). El recorredor de
+  la mudanza y de fix-references (eran dos casi iguales, revision 26-sep).
+  ANiveles: cuantos niveles baja por debajo de ARaiz (0 = todos; la banda de
+  quien referencia, NIVELES_BAJO_EL_COMUN). AEnlaces: con ceNoCruza (quien
+  escribe) no cruza un enlace, tampoco si ARaiz lo es: lo de detras de un
+  junction no se recorre ni se reescribe. Con ceSiSeLee (quien solo lee) lo
+  cruza si lo de detras se lee (EnlaceLegible), y cada destino REAL una vez:
+  la raiz y los enlaces cruzados se apuntan por su ruta real (como WalkFiles),
+  y un enlace que vuelve a uno de ellos - un ciclo - no se recorre. }
 function FicherosBajo(const ARaiz: string; const AAcepta: TFunc<string, Boolean>;
-  ATope: Integer; var ASaltadas: TArray<string>; ANiveles: Integer = 0): TArray<string>;
+  ATope: Integer; var ASaltadas: TArray<string>; ANiveles: Integer;
+  AEnlaces: TCruceDeEnlaces): TArray<string>;
 var
   Acc, Saltadas: TArray<string>;
+  // con ceSiSeLee: las rutas REALES de la raiz y de los enlaces ya cruzados,
+  // por ClaveDeRuta (la de WalkFiles: NTFS separa ss de la eszett)
+  Vistos: TDictionary<string, Boolean>;
+
+  // la ruta real de P como clave de Vistos
+  function ClaveReal(const P: string): string;
+  begin
+    Result := ClaveDeRuta(SinBarraFinal(RealPath(P)));
+  end;
+
+  // un enlace se cruza solo si quien recorre LEE, lo de detras se lee y no se
+  // cruzo ya. Lo que no se deja juzgar (una ruta que no parsea) no se cruza: la
+  // excepcion cortaria el listado del resto de la carpeta
+  function CruzaEnlace(const P: string): Boolean;
+  begin
+    Result := False;
+    if AEnlaces <> ceSiSeLee then
+      Exit;
+    try
+      if not EnlaceLegible(P) then
+        Exit;
+      var Clave := ClaveReal(P);
+      if Vistos.ContainsKey(Clave) then
+        Exit; // un ciclo, o un destino que ya se recorrio por otro enlace
+      Vistos.Add(Clave, True);
+      Result := True;
+    except
+      Result := False;
+    end;
+  end;
 
   procedure Recorre(const D: string; ANivel: Integer);
   begin
@@ -370,12 +417,12 @@ var
       // AAcepta (el nombre) antes que EsEnlace (una pregunta al disco por
       // fichero): por SMB eran 8.152 preguntas en N:\ para 2.372 que se miran
       for var F in TDirectory.GetFiles(D) do
-        if AAcepta(F) and not EsEnlace(F) and ((ATope = 0) or (Length(Acc) < ATope)) then
+        if AAcepta(F) and (not EsEnlace(F) or CruzaEnlace(F)) and ((ATope = 0) or (Length(Acc) < ATope)) then
           Acc := Acc + [F];
       if (ANiveles > 0) and (ANivel >= ANiveles) then
         Exit;
       for var Sub in TDirectory.GetDirectories(D) do
-        if EsEnlace(Sub) then
+        if EsEnlace(Sub) and not CruzaEnlace(Sub) then
           Continue
         else if SkipIdeArtifacts('\' + TPath.GetFileName(Sub) + '\') then
         begin
@@ -393,14 +440,29 @@ var
 begin
   Acc := [];
   Saltadas := [];
-  if not EsEnlace(ARaiz) then
-    if TFile.Exists(ARaiz) then
-    begin
-      if AAcepta(ARaiz) then
-        Acc := [ARaiz];
-    end
-    else if TDirectory.Exists(ARaiz) then
-      Recorre(ARaiz, 0);
+  Vistos := TDictionary<string, Boolean>.Create;
+  try
+    if not EsEnlace(ARaiz) or CruzaEnlace(ARaiz) then
+      if TFile.Exists(ARaiz) then
+      begin
+        if AAcepta(ARaiz) then
+          Acc := [ARaiz];
+      end
+      else if TDirectory.Exists(ARaiz) then
+      begin
+        // la raiz, por su ruta real: un enlace de debajo que vuelve a ella es un
+        // ciclo (si ARaiz es un enlace, CruzaEnlace ya la apunto)
+        if AEnlaces = ceSiSeLee then
+        try
+          Vistos.AddOrSetValue(ClaveReal(ARaiz), True);
+        except
+          // sin ruta real que apuntar: los enlaces de debajo se cortan por los suyos
+        end;
+        Recorre(ARaiz, 0);
+      end;
+  finally
+    Vistos.Free;
+  end;
   Result := Acc;
   for var S in Saltadas do
     if not RutaEnLista(S, ASaltadas) then

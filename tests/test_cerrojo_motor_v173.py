@@ -36,6 +36,12 @@ solo para leer y para escribir (AbreFormParaJuzgar), como insert.
   Q7 (V177) el mismo fix-references con la unidad SIN registro de designer en el
      .dproj (el juez va a la cadena, el motor), motor FRIO: B no espera a A, y
      se re-apunta como el data module que es
+  Q8 (K5 de la 1.31.1) add-unit de una .pas SIN designer bajo una raiz ANCHA
+     (8.420 carpetas en la banda de tres niveles bajo el borde): el registro del
+     IDE en los otros proyectos (ProjectsUsingUnit, la subida entera) se buscaba
+     dos veces, fuera del cerrojo (PrejuzgaRaiz, que lo tiraba) y DENTRO, para una
+     unidad que no lo usa. B escribe otro fichero una y otra vez mientras A dura:
+     ninguna B espera a A (ROJO contra 1.31.0)
 
 Cada caso con un servidor recien lanzado (el motor frio es el que tarda). Si
 A no tarda lo bastante para separar "espera" de "no espera", el caso sale
@@ -43,7 +49,7 @@ como NOTA, no en falso verde (como test_lector_cerrojo_120).
 
 Uso:  python tests/test_cerrojo_motor_v173.py [ruta-al-exe]
 """
-import os, sys
+import os, sys, threading, time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -210,6 +216,73 @@ try:
               ('delphi_config', {'project': DPROJV, 'command': 'fix-references'}, 300), 'siete', 'ocho',
               lambda ra: not mc.fallo(ra) and
               b"UDatos in 'Sub2\\UDatos.pas' {Datos: TDataModule}" in open(DPRV, 'rb').read())
+
+    # Q8 (K5 de la 1.31.1): add-unit de una .pas sin designer bajo una raiz ancha, y B una y otra vez mientras A dura.
+    # Con una B sola (no_espera) no se mide: en la 1.31.0 A recorria la subida FUERA del cerrojo y luego DENTRO, y una B
+    # que entra durante lo de fuera no espera; muchas B seguidas caen tambien en lo de dentro
+    P8 = os.path.join(JAIL, 'q8')
+    proc, cli = servidor()
+    try:
+        r = cli.call('delphi_create', {'kind': 'project-console', 'name': 'P8', 'dir': P8})
+        assert not mc.fallo(r), r[:300]
+    finally:
+        proc.kill()
+    open(os.path.join(P8, 'USimple.pas'), 'wb').write(
+        b'unit USimple;\r\n\r\ninterface\r\n\r\nimplementation\r\n\r\nend.\r\n')
+    TXT8 = os.path.join(JAIL, 'notas8.txt')
+    open(TXT8, 'wb').write(b'a0\r\nb0\r\n')
+    # la raiz ancha: 20 x 20 x 20 carpetas en la banda de tres niveles bajo el borde (NIVELES_BAJO_EL_COMUN)
+    t0 = time.time()
+    for i in range(20):
+        for j in range(20):
+            for k in range(20):
+                os.makedirs(os.path.join(JAIL, 'w%02d' % i, 'x%02d' % j, 'y%02d' % k))
+    print('  (Q8: 8.420 carpetas en %.1f s)' % (time.time() - t0))
+    proc, cli = servidor()
+    res = {}
+    tiempos_b, fallos_b, previas_b = [], [], []
+    try:
+        # B sola antes de A, dos veces: lo que B tarda por su cuenta bajo la raiz ancha no se cuenta como espera
+        # (medido: la primera B de un servidor nuevo, 2,95 s con A acabada a los 0,60)
+        for n in range(2):
+            t = time.time()
+            rb = cli.call('delphi_textedit', {'path': TXT8, 'old': 'a%d' % n, 'new': 'a%d' % (n + 1)}, 300)
+            previas_b.append(time.time() - t)
+            if mc.fallo(rb):
+                fallos_b.append(rb[:200])
+
+        def lanza_a():
+            t = time.time()
+            res['r'] = cli.call('delphi_config', {'project': os.path.join(P8, 'P8.dproj'), 'command': 'add-unit',
+                                                  'path': os.path.join(P8, 'USimple.pas')}, 300)
+            res['t'] = time.time() - t
+        hilo = threading.Thread(target=lanza_a)
+        hilo.start()
+        n = 0
+        while n == 0 or hilo.is_alive():
+            time.sleep(0.1)
+            t = time.time()
+            rb = cli.call('delphi_textedit', {'path': TXT8, 'old': 'b%d' % n, 'new': 'b%d' % (n + 1)}, 300)
+            tiempos_b.append(time.time() - t)
+            if mc.fallo(rb):
+                fallos_b.append(rb[:200])
+            n += 1
+        hilo.join(600)
+    finally:
+        proc.kill()
+    ra, a_t = res.get('r', ''), res.get('t', 0)
+    peor = max(tiempos_b) if tiempos_b else 0
+    print('  (Q8: B sola antes de A %s s; A tardo %.2f s; %d B a la vez, la peor %.2f s)'
+          % ('/'.join('%.2f' % x for x in previas_b), a_t, len(tiempos_b), peor))
+    check('Q8 preparacion: A registro la unidad y todas las B escribieron',
+          not mc.fallo(ra) and b"USimple in 'USimple.pas'" in open(os.path.join(P8, 'P8.dpr'), 'rb').read() and
+          not fallos_b and ('b%d' % len(tiempos_b)).encode() in open(TXT8, 'rb').read(), (ra[:300], fallos_b[:2]))
+    # con el recorrido DENTRO del cerrojo, la B que entra con el cogido espera casi todo el recorrido (la mitad de A,
+    # que recorria dos veces: medido contra 1.31.0, B sola 0,15 y 0,03 s, A 3,47 y la peor de 12 B 1,51); sin el,
+    # una escritura de un .txt, centesimas (con el arreglo: A 0,18 s, la peor B 0,09). El medio segundo de margen es
+    # la carga de la maquina, no el cerrojo
+    check('Q8 add-unit de una .pas sin designer bajo una raiz ancha: ninguna B (otro fichero) espera a A',
+          peor < max(0.5, a_t / 4), (a_t, peor, len(tiempos_b)))
 finally:
     mc.borra(WORK)
 

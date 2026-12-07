@@ -39,9 +39,27 @@ type
     DesignClass: string;
     RaizSinJuez: string;
     function IsDesigner: Boolean;
+    // un designer con su variable (Form1): el .dpr lo lista con su {Form1}, el
+    // .dproj con su <Form>, y su raiz se juzga. La condicion estaba escrita
+    // cinco veces a mano
+    function DesignerConNombre: Boolean;
     function NeedsCreateForm: Boolean; // forms and data modules, not frames
   end;
   PUnitInfo = ^TUnitInfo;
+
+  { Lo que add-unit y el rename de una unidad juzgan FUERA del cerrojo de
+    escritura (PrejuzgaRaiz) y viaja a su nucleo, que lo coge dentro: el
+    registro del IDE en los OTROS proyectos que listan la unidad - buscarlos
+    sube hasta el borde de la jaula y baja tres niveles en cada carpeta
+    (ProjectsUsingUnit) - y su raiz por su cadena. El .dproj que se toca no
+    viaja: se relee dentro, que es lo que se escribe (K5 de la 1.31.1). }
+  TPreviaDeRaiz = record
+    RegistroDe: string;    // la ruta por la que se busco el registro
+    OtrosMirados: Boolean; // los otros proyectos se miraron: Otros es lo que dijeron
+    Otros: string;         // su <DCCReference> con <Form>; '' si ninguno lo tiene
+    Info: TUnitInfo;       // la unidad con su raiz por su cadena; vacia si no hizo falta
+  end;
+  PPreviaDeRaiz = ^TPreviaDeRaiz;
 
   TProjectUnit = record
     UnitName: string;
@@ -78,17 +96,19 @@ function InspectUnit(const APasPath: string; out AInfo: TUnitInfo): string;
   ediciones del servidor mientras se generaba. Nunca lanza. }
 procedure JuzgaRaizDeDiseno(var AInfo: TUnitInfo; const ARegistro: string;
   AEsperaMs: Cardinal; ARaizDelCreador: TRaizDeDiseno = rdDesconocida; APrevia: PUnitInfo = nil);
-{ La unidad APasPath inspeccionada y su raiz juzgada por su CADENA (el paso 3
-  de JuzgaRaizDeDiseno), FUERA del cerrojo de escritura: la cadena puede
-  arrancar el motor, y dentro paraba TODAS las escrituras del servidor (V177
-  de la 1.23.1, medido: 1,91 s de los 2,33 de un add-unit). Solo cuando los
-  pasos 1 y 2 no contestan - ni el creador ni el registro del IDE de
-  ARegistroDe en AProject -: con ellos no hay motor, y juzgar antes lo
-  arrancaba (medido: un fix-references de 0,13 s pasaba a 2,34, con el cerrojo
-  cogido). Quien escribe la pasa como APrevia a JuzgaRaizDeDiseno, que la toma
-  si es de la misma unidad. Vacia si no hace falta o no se pudo. Nunca lanza. }
+{ Lo que es la raiz de APasPath para el IDE, juzgado FUERA del cerrojo de
+  escritura (TPreviaDeRaiz): el registro del IDE de ARegistroDe en los OTROS
+  proyectos que la listan, si AProject no la registra ya (buscarlos recorre la
+  subida entera: K5 de la 1.31.1), y su raiz por su CADENA (el paso 3 de
+  JuzgaRaizDeDiseno) si ninguno contesta: la cadena puede arrancar el motor, y
+  dentro paraba TODAS las escrituras del servidor (V177 de la 1.23.1, medido:
+  1,91 s de los 2,33 de un add-unit). Solo cuando el paso 1 no contesta (el
+  creador) y la unidad tiene designer: con el registro no hay motor, y juzgar
+  antes lo arrancaba (medido: un fix-references de 0,13 s pasaba a 2,34, con
+  el cerrojo cogido). Quien escribe la pasa a su nucleo, que la toma si es de
+  la misma unidad. Vacia si no hace falta o no se pudo. Nunca lanza. }
 function PrejuzgaRaiz(const AProject, APasPath, ARegistroDe: string;
-  ARaizDelCreador: TRaizDeDiseno = rdDesconocida): TUnitInfo;
+  ARaizDelCreador: TRaizDeDiseno = rdDesconocida): TPreviaDeRaiz;
 { EL lector de lo que es la raiz de un designer (ARuta, un .dfm/.fmx): su
   unidad (UnidadDeDesigner) inspeccionada y, si su designer es ese fichero (un
   X.fmx al lado de un X.dfm: la unidad es del .dfm), JuzgaRaizDeDiseno - su
@@ -153,9 +173,10 @@ function ProjectUnits(const AProject: string; ANeedDproj: Boolean): TArray<TProj
 procedure AddUnitsView(const ADproj: string; AReturn: TJSONObject);
 
 { Los proyectos (.dpr/.dpk) que listan APasPath por su ruta, subiendo desde su
-  carpeta hasta el borde de la jaula y en las carpetas de al lado de cada
-  nivel (SitiosDeProyectos). Lo pregunta RegistroDelIde (el <DCCReference> de
-  un designer); hasta V19 tambien delete y move, para re-apuntarlos. }
+  carpeta hasta el borde de la jaula y bajando en cada nivel la banda de quien
+  referencia, por los enlaces que se leen (ProyectosDeLaSubida). Lo pregunta
+  RegistroDelIde (el <DCCReference> de un designer); hasta V19 tambien delete y
+  move, para re-apuntarlos. }
 function ProjectsUsingUnit(const APasPath: string): TArray<string>;
 
 type
@@ -352,9 +373,14 @@ begin
   Result := Designer <> '';
 end;
 
+function TUnitInfo.DesignerConNombre: Boolean;
+begin
+  Result := IsDesigner and (FormName <> '');
+end;
+
 function TUnitInfo.NeedsCreateForm: Boolean;
 begin
-  Result := IsDesigner and (FormName <> '') and (Raiz <> rdFrame);
+  Result := DesignerConNombre and (Raiz <> rdFrame);
 end;
 
 { ---- paths ---- }
@@ -484,42 +510,58 @@ end;
 
 { ---- lo que es la raiz de un designer para el IDE ---- }
 
-function RegistroDelIde(const APasPath, ADproj: string): string;
-
-  function EnUno(const ADprojDe: string): string;
-  var
-    Xml, Enc: string;
-  begin
-    Result := '';
-    if (ADprojDe = '') or not TFile.Exists(ADprojDe) then
+{ Lo barato de RegistroDelIde: el <DCCReference> con <Form> con que ADproj
+  registra APasPath; '' si no hay .dproj, no la lista o la lista sin designer.
+  Lanza si el .dproj no se deja leer (quien pregunta decide: sin registro). }
+function RegistroEnDproj(const APasPath, ADproj: string): string;
+var
+  Xml, Enc: string;
+begin
+  Result := '';
+  if (ADproj = '') or not TFile.Exists(ADproj) then
+    Exit;
+  Xml := PatchLoadText(ADproj, Enc);
+  // por EL analisis del .dproj, y por la ruta que resuelve el Include (como
+  // ProyectoListaUnidad), no por como va escrito
+  // EL resolutor del Include (RutaDeInclude): un TPath.Combine resolvia
+  // '\Comun\U.pas' o 'D:Comun\U.pas' contra el PROCESO del servidor (V204)
+  for var T in TramosDeEtiqueta(Xml, 'DCCReference', True) do
+    if MismoInclude(ADproj, AtributoDeTramo(Xml, T, 'DCCReference', 'Include'), APasPath) then
+    begin
+      Result := Copy(Xml, T.Abre, T.Cierra - T.Abre);
+      if Length(AllTagValues(Result, 'Form')) = 0 then
+        Result := ''; // la registro como unit sin designer
       Exit;
-    Xml := PatchLoadText(ADprojDe, Enc);
-    // por EL analisis del .dproj, y por la ruta que resuelve el Include (como
-    // ProyectoListaUnidad), no por como va escrito
-    // EL resolutor del Include (RutaDeInclude): un TPath.Combine resolvia
-    // '\Comun\U.pas' o 'D:Comun\U.pas' contra el PROCESO del servidor (V204)
-    for var T in TramosDeEtiqueta(Xml, 'DCCReference', True) do
-      if MismoInclude(ADprojDe, AtributoDeTramo(Xml, T, 'DCCReference', 'Include'), APasPath) then
-      begin
-        Result := Copy(Xml, T.Abre, T.Cierra - T.Abre);
-        if Length(AllTagValues(Result, 'Form')) = 0 then
-          Result := ''; // la registro como unit sin designer
-        Exit;
-      end;
-  end;
+    end;
+end;
 
+{ Lo caro de RegistroDelIde: el registro de APasPath en los OTROS proyectos que
+  la listan (ProjectsUsingUnit, que sube hasta el borde de la jaula y baja tres
+  niveles en cada carpeta), el del primero que lo tenga; '' si ninguno o si uno
+  no se deja leer. Quien escribe lo pregunta FUERA del cerrojo (PrejuzgaRaiz).
+  Nunca lanza. }
+function RegistroDeOtros(const APasPath: string): string;
 begin
   Result := '';
   try
-    Result := EnUno(ADproj);
-    if Result <> '' then
-      Exit;
     for var P in ProjectsUsingUnit(APasPath) do
     begin
-      Result := EnUno(DprojDe(P));
+      Result := RegistroEnDproj(APasPath, DprojDe(P));
       if Result <> '' then
         Exit;
     end;
+  except
+    Result := ''; // un proyecto que no se deja leer: sin registro
+  end;
+end;
+
+function RegistroDelIde(const APasPath, ADproj: string): string;
+begin
+  Result := '';
+  try
+    Result := RegistroEnDproj(APasPath, ADproj);
+    if Result = '' then
+      Result := RegistroDeOtros(APasPath);
   except
     Result := ''; // un proyecto que no se deja leer: sin registro
   end;
@@ -536,7 +578,7 @@ begin
   AInfo.Raiz := rdDesconocida;
   AInfo.DesignClass := '';
   AInfo.RaizSinJuez := '';
-  if not AInfo.IsDesigner or (AInfo.FormName = '') then
+  if not AInfo.DesignerConNombre then
     Exit; // nada de designer que escribir
   Fmx := EsDesignerFmx(AInfo.Designer);
   // 1) quien la creo sabe lo que escribio; el nombre, el de su fuente
@@ -595,22 +637,87 @@ begin
 end;
 
 function PrejuzgaRaiz(const AProject, APasPath, ARegistroDe: string;
-  ARaizDelCreador: TRaizDeDiseno): TUnitInfo;
+  ARaizDelCreador: TRaizDeDiseno): TPreviaDeRaiz;
 var
   Dpr, Dproj: string;
+  Info: TUnitInfo;
+  ConSuDproj: Boolean;
 begin
-  Result := Default(TUnitInfo);
-  // los pasos 1 y 2 contestan sin la cadena: nada que juzgar antes
+  Result := Default(TPreviaDeRaiz);
+  // el paso 1 contesta sin registro ni cadena: nada que juzgar antes
   if ARaizDelCreador <> rdDesconocida then
     Exit;
   try
-    if (ResolveProjectPair(AProject, Dpr, Dproj) <> '') or (RegistroDelIde(ARegistroDe, Dproj) <> '') or
-       (InspectUnit(APasPath, Result) <> '') then
-      Exit(Default(TUnitInfo));
-    JuzgaRaizDeDiseno(Result, '', 0);
+    // sin designer no hay raiz que juzgar: ni registro ni cadena. Se buscaba el
+    // registro igual, aqui y otra vez dentro del cerrojo, recorriendo la subida
+    if (ResolveProjectPair(AProject, Dpr, Dproj) <> '') or (InspectUnit(APasPath, Info) <> '') or
+       not Info.DesignerConNombre then
+      Exit;
+    // 2) el registro del IDE: si el .dproj que se toca ya lo tiene, contesta el
+    // (el nucleo lo relee dentro); si no, los OTROS proyectos, aqui, y viaja
+    ConSuDproj := True;
+    try
+      if RegistroEnDproj(ARegistroDe, Dproj) <> '' then
+        Exit;
+    except
+      ConSuDproj := False; // un .dproj que no se deja leer: sin registro, como RegistroDelIde
+    end;
+    if ConSuDproj then
+    begin
+      Result.RegistroDe := ARegistroDe;
+      Result.Otros := RegistroDeOtros(ARegistroDe);
+      Result.OtrosMirados := True;
+      if Result.Otros <> '' then
+        Exit;
+    end;
+    // 3) sin registro, la cadena
+    JuzgaRaizDeDiseno(Info, '', 0);
+    Result.Info := Info;
   except
-    Result := Default(TUnitInfo); // una unidad que no se deja leer: se juzga dentro, como antes
+    Result := Default(TPreviaDeRaiz); // una unidad que no se deja leer: se juzga dentro, como antes
   end;
+end;
+
+{ Lo que es la raiz de AInfo para el IDE, DENTRO del cerrojo de escritura (los
+  nucleos de add-unit y del rename): JuzgaRaizDeDiseno con el registro del IDE
+  de ARegistroDe, releido en el .dproj que se toca (ADproj: es lo que se
+  escribe, y es barato) y, si no lo tiene, el de los OTROS proyectos que la
+  previa miro FUERA (PrejuzgaRaiz). Buscarlos sube hasta el borde de la jaula y
+  baja tres niveles en cada carpeta (ProjectsUsingUnit), y dentro paraba todas
+  las escrituras del servidor; con una .pas sin designer se buscaban igual, dos
+  veces, para nada (K5 de la 1.31.1). Lo que un agente cambie entre la previa y
+  el cerrojo en OTRO proyecto - un .dpr nuevo que la lista - no se ve: el
+  cerrojo no ordena lo que el IDE escribe en otros proyectos, que tampoco veia
+  el recorrido de dentro si llegaba un instante despues, y ese registro es una
+  pista de lo que el IDE escribiria; lo que se ESCRIBE, el par del proyecto, se
+  lee dentro. Sin previa que los mirase - el .dproj perdio la entrada entre
+  medias, o la unidad no tenia designer cuando se miro - se miran aqui, como
+  antes. A una unidad sin designer, o con la raiz que dice quien la creo, no se
+  le busca registro: JuzgaRaizDeDiseno no lo usa. }
+procedure JuzgaRaizEnElCerrojo(var AInfo: TUnitInfo; const ARegistroDe, ADproj: string;
+  ARaizDelCreador: TRaizDeDiseno; APrevia: PPreviaDeRaiz);
+var
+  Registro: string;
+  DeLaPrevia: PUnitInfo;
+begin
+  Registro := '';
+  DeLaPrevia := nil;
+  if APrevia <> nil then
+    DeLaPrevia := @APrevia.Info;
+  if AInfo.DesignerConNombre and (ARaizDelCreador = rdDesconocida) then
+  try
+    Registro := RegistroEnDproj(ARegistroDe, ADproj);
+    if Registro = '' then
+    begin
+      if (APrevia <> nil) and APrevia.OtrosMirados and (NormPath(APrevia.RegistroDe) = NormPath(ARegistroDe)) then
+        Registro := APrevia.Otros
+      else
+        Registro := RegistroDeOtros(ARegistroDe);
+    end;
+  except
+    Registro := ''; // un .dproj que no se deja leer: sin registro, como RegistroDelIde
+  end;
+  JuzgaRaizDeDiseno(AInfo, Registro, 0, ARaizDelCreador, DeLaPrevia);
 end;
 
 function RaizDeDesigner(const ARuta: string): TRaizDeDiseno;
@@ -644,7 +751,7 @@ end;
 function NotaDeRaiz(const AInfo: TUnitInfo): string;
 begin
   Result := '';
-  if AInfo.IsDesigner and (AInfo.FormName <> '') and (AInfo.Raiz = rdDesconocida) then
+  if AInfo.DesignerConNombre and (AInfo.Raiz = rdDesconocida) then
     Result := MsgFmt(SN_UNIT_RAIZ_SIN_JUEZ_FMT, [AInfo.ClassName, AInfo.RaizSinJuez]);
 end;
 
@@ -954,7 +1061,7 @@ function DccRefXml(const AInfo: TUnitInfo; const AInclude: string): string;
 const
   CRLF = #13#10;
 begin
-  if AInfo.IsDesigner and (AInfo.FormName <> '') then
+  if AInfo.DesignerConNombre then
   begin
     Result := '        <DCCReference ' + XmlAtributo('Include', AInclude) + '>' + CRLF +
       LineaXml('            ', 'Form', AInfo.FormName);
@@ -1052,7 +1159,7 @@ end;
 { ---- public operations ---- }
 
 function AddProjectUnitNucleo(const AProject, APasPath: string;
-  ARaizDelCreador: TRaizDeDiseno; APrevia: PUnitInfo; AAutoCreate: Boolean): string;
+  ARaizDelCreador: TRaizDeDiseno; APrevia: PPreviaDeRaiz; AAutoCreate: Boolean): string;
 var
   Dpr, Dproj, Enc, Text, Include, Entry, Note: string;
   Info: TUnitInfo;
@@ -1069,9 +1176,10 @@ begin
   if Result <> '' then
     Exit;
   // lo que es su raiz para el IDE, con la tabla como este: quien la espera lo
-  // hace antes de coger el cerrojo; y su cadena, juzgada antes tambien
-  // (APrevia, PrejuzgaRaiz: V177 de la 1.23.1)
-  JuzgaRaizDeDiseno(Info, RegistroDelIde(Info.PasPath, Dproj), 0, ARaizDelCreador, APrevia);
+  // hace antes de coger el cerrojo; y su cadena y el registro de los otros
+  // proyectos, juzgados antes tambien (APrevia, PrejuzgaRaiz: V177 de la 1.23.1,
+  // K5 de la 1.31.1)
+  JuzgaRaizEnElCerrojo(Info, Info.PasPath, Dproj, ARaizDelCreador, APrevia);
   Include := IncludeFor(Dpr, Info.PasPath);
 
   // .dpr
@@ -1480,7 +1588,7 @@ begin
 end;
 
 function RenameProjectUnitNucleo(const AProject, AOldPasPath, ANewPasPath: string;
-  APrevia: PUnitInfo): string;
+  APrevia: PPreviaDeRaiz): string;
 var
   Dpr, Dproj, Enc, Text, OldName, OldInclude, Entry, NewInclude: string;
   U: TUsesClause;
@@ -1496,9 +1604,10 @@ begin
   Result := InspectUnit(ANewPasPath, Info);
   if Result <> '' then
     Exit;
-  // su raiz: la registro el IDE con la ruta VIEJA; su cadena, juzgada antes
-  // del cerrojo (APrevia, V177 de la 1.23.1)
-  JuzgaRaizDeDiseno(Info, RegistroDelIde(AOldPasPath, Dproj), 0, rdDesconocida, APrevia);
+  // su raiz: la registro el IDE con la ruta VIEJA; su cadena y el registro de
+  // los otros proyectos, juzgados antes del cerrojo (APrevia, V177 de la 1.23.1,
+  // K5 de la 1.31.1)
+  JuzgaRaizEnElCerrojo(Info, AOldPasPath, Dproj, rdDesconocida, APrevia);
   OldName := TPath.GetFileNameWithoutExtension(AOldPasPath);
   NewInclude := IncludeFor(Dpr, Info.PasPath);
 
@@ -2302,8 +2411,12 @@ end;
 { Los proyectos que AAcepta admite (EsFuentePrincipal, o solo los .dpk) donde
   buscar quien lista una unidad: bajo cada carpeta de la subida (SubeCarpetas),
   hasta la banda de quien referencia (NIVELES_BAJO_EL_COMUN, Lsp.Rutas), por EL
-  recorredor de la mudanza (FicherosBajo: sin cruzar enlaces - un enlace a fuera dejaba leer
-  sus .dpk de detras, medida M1 - ni entrar en artefactos, papelera o .git).
+  recorredor de la mudanza (FicherosBajo) en su modo de LEER (ceSiSeLee): un
+  enlace se cruza solo si lo de detras se lee - un enlace a fuera dejaba leer sus
+  .dpk de detras, medida M1 -, y sin entrar en artefactos, papelera o .git. Aqui
+  solo se lee; la mudanza, que escribe, no cruza ninguno. En la 1.31.0 tampoco
+  cruzaba los de la jaula, que la 1.30 si miraba: un form alcanzado por un
+  junction no encontraba el .dpr de su lado, ni su frame (K5 de la 1.31.1).
   Dos trabajos viven en carpetas HERMANAS (app\ y scratch\, pkgA\ y pkgB\), no
   una encima de otra (H5-02 de Hermes, 1.19.2), y bajaba UN nivel con su propio
   listado mientras la mudanza bajaba tres: los proyectos a 2 y 3 niveles de la
@@ -2325,7 +2438,7 @@ begin
   if not HayJaula then
     Niveles := 1;
   for var D in ADirs do
-    for var F in FicherosBajo(D, AAcepta, 0, Saltadas, Niveles) do
+    for var F in FicherosBajo(D, AAcepta, 0, Saltadas, Niveles, ceSiSeLee) do
       if not RutaEnLista(F, Result) and (ReadPathDenied(F) = '') then
         Result := Result + [F];
 end;
