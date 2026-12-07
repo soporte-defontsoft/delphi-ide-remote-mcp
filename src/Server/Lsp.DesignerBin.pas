@@ -829,8 +829,10 @@ begin
             EnCadena := True;
           end
           // un literal del form tambien empieza por un caracter #N (#39'a;b',
-          // #13#10'x'): el ';' de su cadena no parte (revisor 3, B-4)
-          else if C = '#' then
+          // #13#10'x'): el ';' de su cadena no parte (revisor 3, B-4); y un bloque, una
+          // lista ( 'a;b' ) o una coleccion < item ... end >: sus cadenas tampoco (B10
+          // del revisor de la 1.32.0: SQL.Strings=('SELECT 1;' 'x') se partia)
+          else if (C = '#') or (C = '(') or (C = '<') then
             Tramo := ttLiteral
           else if C > ' ' then
             Tramo := ttTexto;

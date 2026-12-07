@@ -42,12 +42,13 @@ def escribe(nombre, texto):
 PADRE_PAS = ('unit UPadre;\n\ninterface\n\nuses\n  Winapi.Windows, System.SysUtils, System.Classes, Vcl.Graphics, '
              'Vcl.Controls,\n  Vcl.Forms, Vcl.StdCtrls, Vcl.ExtCtrls;\n\ntype\n  TFPadre = class(TForm)\n'
              '    Panel1: TPanel;\n    Button1: TButton;\n    Edit1: TEdit;\n'
-             '    procedure Button1Click(Sender: TObject);\n  private\n  public\n  end;\n\n'
+             '    procedure Button1Click(Sender: TObject);\n  private\n  public\n    procedure Saluda; virtual;\n'
+             '  end;\n\n'
              # la variable de la form: add-unit pone su Application.CreateForm en el .dpr
              'var\n  FPadre: TFPadre;\n\nimplementation\n\n'
              '{$R *.dfm}\n\nprocedure TFPadre.Button1Click(Sender: TObject);\nbegin\n  Edit1.Text := \'padre\';\nend;\n\n'
-             'end.\n')
-PADRE_DFM = ("object FPadre: TFPadre\n  Left = 0\n  Top = 0\n  Caption = 'Padre'\n  ClientHeight = 300\n"
+             'procedure TFPadre.Saluda;\nbegin\nend;\n\nend.\n')
+PADRE_DFM = ("object FPadre: TFPadre\n  Left = 150\n  Top = 90\n  Caption = 'Padre'\n  ClientHeight = 300\n"
              "  ClientWidth = 400\n  Color = clBtnFace\n  Font.Charset = DEFAULT_CHARSET\n  Font.Color = clWindowText\n"
              "  Font.Height = -12\n  Font.Name = 'Segoe UI'\n  Font.Style = []\n  TextHeight = 15\n"
              "  object Panel1: TPanel\n    Left = 8\n    Top = 8\n    Width = 300\n    Height = 80\n    TabOrder = 0\n"
@@ -69,7 +70,7 @@ def hija_pas(con_manejador):
             % (decl, cuerpo))
 
 
-HIJA_DFM = ("inherited FHija: TFHija\n  Caption = 'Hija'\n  TextHeight = 15\n  inherited Panel1: TPanel\n"
+HIJA_DFM = ("inherited FHija: TFHija\n  Left = 300\n  Caption = 'Hija'\n  TextHeight = 15\n  inherited Panel1: TPanel\n"
             "    inherited Button1: TButton\n      Left = 100\n    end\n  end\n"
             "  object Label1: TLabel\n    Left = 8\n    Top = 140\n    Width = 34\n    Height = 15\n"
             "    Caption = 'Label1'\n    OnClick = Label1Click\n  end\nend\n")
@@ -119,9 +120,11 @@ try:
         return L[i + 1:j]
 
     b1, e1, l1 = bloque('Button1'), bloque('Edit1'), bloque('Label1')
-    check('F2 el form plano: object, sin inherited, lo heredado con lo efectivo y los eventos de las dos en su sitio '
-          '(ROJO)',
+    raiz = L[1:next((k for k, l in enumerate(L) if l.startswith('object ') and k > 0), len(L))]
+    check('F2 el form plano: object, sin inherited, lo heredado con lo efectivo (la raiz: el Left de la hija y el Top '
+          'del padre, de la cadena; B5 del revisor) y los eventos de las dos en su sitio (ROJO)',
           not mc.fallo(r) and L[0] == 'object FHija: TFHija' and not any(l.startswith('inherited ') for l in L)
+          and 'Left = 300' in raiz and 'Top = 90' in raiz
           and "Caption = 'Hija'" in L and 'Left = 100' in b1 and "Caption = 'Uno'" in b1
           and 'OnClick = Button1Click' in b1 and b1.index('TabOrder = 0') < b1.index('OnClick = Button1Click')
           and "Text = 'Edit1'" in e1 and 'OnClick = Label1Click' in l1, (r[:500], dfm))
@@ -132,8 +135,9 @@ try:
     check('F3 la unidad: desciende de TForm, declara lo heredado y Vcl.ExtCtrls entra en el uses; la respuesta los '
           'nombra sin la sangria de la unidad (ROJO)',
           jf.get('fieldsAdded') == ['Panel1: TPanel;', 'Button1: TButton;', 'Edit1: TEdit;'] and
-          # (nada se deja atras: ni la lista ni la nota la nombran; el cliente Haiku de la 1.32.0 la buscaba)
-          'notCarried' not in r and
+          # lo que el padre declara ademas (Saluda) se queda atras, y la nota lo explica (el cliente Haiku de la
+          # 1.32.0 buscaba la lista que la nota nombraba vacia)
+          jf.get('notCarried') == ['TFPadre.Saluda'] and 'notCarried:' in jf.get('note', '') and
           'TFHija = class(TForm)' in pas and 'Panel1: TPanel;' in pas and 'Button1: TButton;' in pas
           and 'Edit1: TEdit;' in pas and 'Vcl.ExtCtrls' in pas.split('implementation')[0]
           and 'Label1: TLabel;' in pas and 'procedure Button1Click(Sender: TObject);' in pas, (r[:400], pas))
@@ -165,6 +169,20 @@ try:
 
     # F7
     check('F7 (guarda) el padre sigue igual: flatten no toca la cadena', bytes_de(PDFM, PPAS) == padre_antes)
+
+    # F8: otra hija, con su manejador y un override de un virtual del padre (fuera del build de F5)
+    escribe('UHija2.pas', 'unit UHija2;\n\ninterface\n\nuses\n  System.Classes, Vcl.Controls, Vcl.Forms, Vcl.StdCtrls, '
+            'UPadre;\n\ntype\n  TFHija2 = class(TFPadre)\n    procedure Button1Click(Sender: TObject);\n  public\n'
+            '    procedure Saluda; override;\n  end;\n\nimplementation\n\n{$R *.dfm}\n\n'
+            'procedure TFHija2.Button1Click(Sender: TObject);\nbegin\nend;\n\nprocedure TFHija2.Saluda;\nbegin\nend;\n\n'
+            'end.\n')
+    escribe('UHija2.dfm', "inherited FHija2: TFHija2\n  Caption = 'Hija2'\n  TextHeight = 15\nend\n")
+    r = s.call('delphi_config', {'command': 'add-unit', 'project': DPROJ, 'path': os.path.join(P, 'UHija2.pas')},
+               t=120)
+    r = s.call('delphi_designer', {'command': 'flatten', 'path': os.path.join(P, 'UHija2.dfm')}, t=300)
+    nc = (mc.como_json(r) or {}).get('notCarried') or []
+    check('F8 un override de un virtual del padre: notCarried lo dice, el compilador lo pedira (B7 del revisor) (ROJO)',
+          not mc.fallo(r) and any(x.startswith('TFPadre.Saluda (TFHija2 overrides it') for x in nc), (r[:500], nc))
 finally:
     s.cierra()
 

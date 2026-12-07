@@ -569,8 +569,11 @@ end;
 var
   GVerbose: Boolean = False;
   // la peticion en curso acabo en una excepcion que puede dejar tocado el proceso
-  // (RespondeFallo): con --serve, RECYCLE= y fuera
+  // (RespondeFallo, y cualquiera que el RTL convierte o ve: VigilaLoQueToca): con
+  // --serve, RECYCLE= y fuera
   GReciclar: Boolean = False;
+  // con --serve (SirveOAtiende): el juez vivo, que atiende una peticion tras otra
+  GSirviendo: Boolean = False;
   GVigia: TThread = nil;
   GVigiaPara: TEvent = nil;
   // por la CLASE, no por su nombre: la VCL y FMX tienen clases con el mismo
@@ -839,6 +842,49 @@ begin
   RespondeMs(AMsCarga, AMsPintado);
 end;
 
+{ Lo que deja tocado el proceso aunque alguien se lo trague (A5 del revisor de la
+  1.32.0): RECYCLE= salia solo de RespondeFallo, y un AV que se tragaba ReaderError
+  (el de un paquete), un except nuestro o un doble Free (EInvalidPointer, que no es
+  EExternal) dejaban al juez vivo atendiendo a otros. El juez es el RTL, no una
+  lista de nuestros except: avisa de CADA excepcion del procesador al convertirla
+  (ExceptObjProc) y de cada error de puntero o de memoria (ErrorProc). Con --serve
+  se envuelven los dos (VigilaLoQueToca, desde SirveOAtiende) y la peticion acaba
+  con RECYCLE=. Los ayudantes son de 32 bits: ahi ExceptObjProc es la funcion de
+  SysUtils que da el objeto de una excepcion del sistema. Es el RTL de ESTE exe: la
+  que un paquete atrapa y trata dentro, con su copia del RTL (rtl370.bpl), no llega;
+  la que sube a un except nuestro (ReaderError, la carga, los editores) si }
+type
+  TObjetoDeExcepcion = function(P: PExceptionRecord): Exception;
+var
+  GObjetoDeExcepcionDelRtl: Pointer = nil;
+  GErrorDelRtl: procedure(ErrorCode: Byte; ErrorAddr: Pointer) = nil;
+
+function ObjetoDeExcepcionQueToca(P: PExceptionRecord): Exception;
+begin
+  GReciclar := True;
+  Result := TObjetoDeExcepcion(GObjetoDeExcepcionDelRtl)(P);
+end;
+
+procedure ErrorQueToca(ErrorCode: Byte; ErrorAddr: Pointer);
+begin
+  if TRuntimeError(ErrorCode) in [reOutOfMemory, reInvalidPtr, reAccessViolation, rePrivInstruction,
+     reStackOverflow] then
+    GReciclar := True;
+  GErrorDelRtl(ErrorCode, ErrorAddr);
+end;
+
+procedure VigilaLoQueToca;
+begin
+  if GObjetoDeExcepcionDelRtl <> nil then
+    Exit;
+  GObjetoDeExcepcionDelRtl := ExceptObjProc;
+  if GObjetoDeExcepcionDelRtl <> nil then
+    ExceptObjProc := @ObjetoDeExcepcionQueToca;
+  GErrorDelRtl := ErrorProc;
+  if Assigned(GErrorDelRtl) then
+    ErrorProc := ErrorQueToca;
+end;
+
 function ArrancaAyudanteCon(const AArgs: TArray<string>; out ACodigo: Integer): Boolean;
 var
   Uso, Error: string;
@@ -852,6 +898,13 @@ begin
     ACodigo := FR_RC_USAGE;
     Exit;
   end;
+  // el juez vivo corre cada peticion en la carpeta de SU etapa, como el de una vez
+  // (que arranca en ella): su directorio era la casa del juez, que vive entre
+  // peticiones de cualquier sesion, y una ruta relativa del codigo de un componente
+  // leia o escribia ahi (A2 del revisor de la 1.32.0). La etapa es la carpeta del
+  // form que se pide (CopiaLoQueLee lo pone en su raiz)
+  if GSirviendo and (GPeticion.Path <> '') then
+    SetCurrentDir(ExtractFilePath(GPeticion.Path));
   // el conversor del IDE no carga ningun form (V71)
   if GPeticion.Convierte <> '' then
   begin
@@ -905,6 +958,8 @@ begin
   try
     if (ParamCount <> 1) or (ParamStr(1) <> FR_ARG_SERVE) then
       Exit(AAtiende(ArgumentosDelProceso));
+    GSirviendo := True;
+    VigilaLoQueToca;
     APrepara();
     Result := FR_RC_OK;
     while LineaDeLaEntrada(Linea) do

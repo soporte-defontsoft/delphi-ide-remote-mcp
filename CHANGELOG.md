@@ -157,6 +157,19 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
 
 ### Fixed
 
+- **An event inside a collection item survives a `set` of its component.** A `set` on a `TButtonGroup`
+  (or anything whose collection items have events) dropped the `OnClick` of its items: the IDE's loader
+  does not apply events (it has no code), so its writer wrote the items without them, and the answer put
+  it down to the load (`loadRemoved: Items[0].OnClick`). What the loader could not apply is now kept from
+  the file inside a collection too - for the component set, for the neighbours the change touches and in
+  `flatten`. `test_revisores_132` R2 (red against the previous build).
+- **A `set` of an inherited component to the value it already inherits writes nothing.** Setting
+  `Button1.Caption` of an inherited form to its ancestor's own value wrote an `inherited Button1` block
+  with that value, which the IDE does not write - and from then on a change of the caption in the
+  ancestor no longer reached the child. It is now "nothing changes", as for any other component, and in
+  a batch (`items`) an inherited entry that changes nothing leaves no empty block either.
+  `test_revisores_132` R3, R3b.
+
 - **`delphi_designer delete` writes what removing a component does to the others, as the IDE does.**
   Deleting the `TAction` of a button removed its `Action = Action1` line and nothing else, so the button
   was left with no text: while linked, the IDE does not store the `Caption`, `Hint` and `ImageIndex` the

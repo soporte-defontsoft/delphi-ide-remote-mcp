@@ -2814,7 +2814,11 @@ def negra_declarada(texto,funcion):
 # preguntan a una clase, la de DesignEditors.GetSelectionEditors repetida en el ayudante (revisor de la 1.32.0)
 LISTAS_QUE_IMITAN = [('Lsp.Dproj.pas', 'PACLIENT_PLATFORMS'), ('Lsp.Pascal.pas', 'RESERVADAS'),
                      ('Mcp.Tools.Adb.pas', 'function DeviceGone'), ('FormRender.Comun.pas', 'EXPERTOS'),
-                     ('FormRender.Comun.pas', 'function UnidadesQuePide')]
+                     ('FormRender.Comun.pas', 'function UnidadesQuePide'),
+                     # P6 y P4 de la 1.32.0 (C4 de su revisor): los miembros de TAlignLayout/TAlign por
+                     # grupo, y la forma de una coleccion de una clase que la tabla no tiene
+                     ('Lsp.DesignerEdit.pas', 'function AlineadoPorPosicion'),
+                     ('Lsp.DesignerEdit.pas', 'function VaComoBloque')]
 
 
 def imita_declarada(texto, nombre):

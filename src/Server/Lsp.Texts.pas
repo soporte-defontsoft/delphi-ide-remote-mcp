@@ -5002,6 +5002,11 @@ const
   SN_STYLES_PARTE_INSERTADA_FMT =
     '[STYLE-079] Part %0:s (%1:s) added to style %2:s at lines %3:d-%4:d of %5:s; ' +
     'FMX loads it. Change it with set child=%0:s.';
+  { ...sin que FMX contestara (sin su conversor): los mismos }
+  SN_STYLES_PARTE_INSERTADA_SIN_FMX_FMT =
+    '[STYLE-080] Part %0:s (%1:s) added to style %2:s at lines %3:d-%4:d of %5:s, as ' +
+    'written; FMX was not asked whether it loads it (its converter did not answer): lint ' +
+    'and build will. Change it with set child=%0:s.';
   SN_STYLES_DELETED_FMT =
     '[STYLE-015] DELETED style ''%s'' (lines %d-%d of %s; %d styles left). ' +
     'The copy in __delphi-patch\<day>\ (delphi_list includetrash=true pattern=*.style shows ' +
@@ -7677,6 +7682,8 @@ const
     'written.';
   { uno de los de DSGN-234: %0:s el componente, %1:s el evento, %2:s el metodo, %3:s la clase que lo declara }
   SF_DESIGNER_APLANA_PERDIDO_FMT = '%0:s.%1:s = %2:s (%3:s)';
+  { uno de notCarried: %0:s la clase que se quita, %1:s su rutina, %2:s la clase que la sobrescribe }
+  SF_DESIGNER_APLANA_OVERRIDE_FMT = '%0:s.%1:s (%2:s overrides it: its virtual leaves with %0:s)';
   { %0:s la clase, %1:s las lineas: Componente.Evento = Metodo (Clase) }
   SR_DESIGNER_APLANA_MANEJADORES_FMT =
     '[DSGN-234 INVALID_PARAM] Flattening %0:s would lose handlers that only a class it stops ' +

@@ -219,6 +219,9 @@ type
     Valor: string;         // como la escribe
     EnUnaLinea: Boolean;   // en una linea (un bloque o una coleccion no se toma: Valor es su primera)
     Orden: TArray<string>; // las propiedades del objeto, en el orden en que las escribe
+    // insert: las de la parte nueva como las escribe, con sus valores y en su orden (sin su
+    // cabecera ni su end); vacio si no contesto (C5 del revisor de la 1.32.0)
+    Lineas: TArray<string>;
     // si no la guarda por su nombre: lo que escribe por ella (stored False:
     // Width de FMX en Size.Width) - lo que de su objeto escribe distinto
     // despues del cambio que antes (V173b de la 1.23.1)
@@ -749,7 +752,7 @@ end;
   una clase o una propiedad que no tiene), en la pasada sin cerrojo (ASoloJuicioFmx).
   Se hacia reescribiendo el bloque a mano con delphi_textedit }
 function InsertaParte(const APath, AStyle, AChild, AClase, ANombre, AProps: string;
-  ASoloJuicioFmx: Boolean = False): string;
+  var AJuicio: TJuicioDelEscritor; ASoloJuicioFmx: Boolean = False): string;
 var
   Doc: TStyleDoc;
   Props, Valores: TArray<string>;
@@ -799,13 +802,22 @@ begin
     // la cabecera, su StyleName y su end, delante del end de su padre
     var Lineas := Copy(Doc.Lines);
     var Sangria := SangriaDeNivel(Padre.Depth + 1);
-    var Bloque: TArray<string> := [Sangria + ComponeLineaDeObjeto('object', '', AClase.Trim)] +
-      LineasDePropiedad(SangriaDeNivel(Padre.Depth + 2), 'StyleName', TrozosDeLiteral(Nombre)) + [Sangria + 'end'];
+    // (la pasada que escribe, con lo que juzgo la otra: el bloque como lo escribe el
+    // escritor de FMX, sus propiedades en su orden; sin el, el nuestro)
+    var DelEscritor := not ASoloJuicioFmx and (Length(AJuicio.Lineas) > 0);
+    var Bloque: TArray<string> := [Sangria + ComponeLineaDeObjeto('object', '', AClase.Trim)];
+    if DelEscritor then
+      Bloque := Bloque + AJuicio.Lineas
+    else
+      Bloque := Bloque + LineasDePropiedad(SangriaDeNivel(Padre.Depth + 2), 'StyleName', TrozosDeLiteral(Nombre));
+    Bloque := Bloque + [Sangria + 'end'];
     Insert(Bloque, Lineas, Padre.EndLine - 1);
     Doc.SetLines(Lineas);
     // ...y sus propiedades, por EL compositor de set
     for var I := 0 to High(Props) do
     begin
+      if DelEscritor then
+        Break;
       Doc.Reparsea;
       var O := Doc.Resolve(AStyle, Ruta, Err);
       if O = nil then
@@ -825,12 +837,52 @@ begin
         Exit(MsgFmt(SR_STYLES_PARTE_NO_CARGARIA_FMT, [Ruta, AStyle, NoCarga]));
       if Err <> '' then
         Exit(MsgFmt(SR_STYLES_FMX_LO_IGNORARIA_FMT, [Err]));
+      // ...y como la escribe el escritor de FMX, el del IDE: sus propiedades en SU orden y
+      // con SUS valores. Cada una iba tras StyleName (SetPropTrozos) y salian al reves
+      // (C5 del revisor de la 1.32.0). La parte nueva, por su POSICION en lo escrito
+      // (ObjetosEmparejados: el escritor no nombra los objetos), como en set
+      var Escrito: string;
+      if ComoLoEscribeFmxDeTexto(Doc.TextoDe(Doc.Lines), Doc.Encoding, Escrito) then
+      begin
+        var DocE := TStyleDoc.DeTexto(Escrito);
+        try
+          var Objs, ObjsE: TArray<TStyleObj>;
+          var ONueva := Doc.Resolve(AStyle, Ruta, Err);
+          if (ONueva <> nil) and ObjetosEmparejados(Doc, DocE, Objs, ObjsE) then
+            for var K := 0 to High(Objs) do
+              if Objs[K] = ONueva then
+              begin
+                // con la sangria de su sitio en el fichero
+                var Delta := Length(Sangria) - Length(LeadingWhite(DocE.Lines[ObjsE[K].StartLine - 1]));
+                var De, A: Integer;
+                AJuicio.Lineas := [];
+                for var Rg in DocE.Propiedades(ObjsE[K], De, A) do
+                  for var J := Rg.Ini to Rg.Fin do
+                  begin
+                    var L := DocE.Lines[J];
+                    if Delta > 0 then
+                      L := StringOfChar(' ', Delta) + L
+                    else if (Delta < 0) and (Length(LeadingWhite(L)) >= -Delta) then
+                      L := Copy(L, 1 - Delta, MaxInt);
+                    AJuicio.Lineas := AJuicio.Lineas + [L];
+                  end;
+                AJuicio.Preguntado := True;
+              end;
+        finally
+          DocE.Free;
+        end;
+      end;
       Exit('');
     end;
     Result := Doc.Guarda;
     if Result <> '' then
       Exit;
     var Nueva := Doc.Resolve(AStyle, Ruta, Err);
+    // sin el escritor de FMX no se le pregunto: no se dice que la carga (C6 del revisor)
+    if not AJuicio.Preguntado then
+      Exit(MsgFmt(SN_STYLES_PARTE_INSERTADA_SIN_FMX_FMT, [Ruta, AClase.Trim, AStyle,
+        (if Nueva <> nil then Nueva.StartLine else 0), (if Nueva <> nil then Nueva.EndLine else 0),
+        TPath.GetFileName(Doc.Path)]));
     Result := MsgFmt(SN_STYLES_PARTE_INSERTADA_FMT, [Ruta, AClase.Trim, AStyle,
       (if Nueva <> nil then Nueva.StartLine else 0), (if Nueva <> nil then Nueva.EndLine else 0),
       TPath.GetFileName(Doc.Path)]);
@@ -1962,7 +2014,7 @@ begin
       Result := DeleteStyle(Params.Path, Params.Style.Trim, Params.Child, ASoloJuicioFmx)
     else if Cmd = 'insert' then
       Result := InsertaParte(Params.Path, Params.Style.Trim, Params.Child, Params.ClassName_, Params.Name,
-        Params.Props, ASoloJuicioFmx)
+        Params.Props, AJuicio, ASoloJuicioFmx)
     else if Cmd = 'lint' then
       Result := LintStyles(Ruta, Params.Project.Trim)
     else if Cmd = 'build' then
