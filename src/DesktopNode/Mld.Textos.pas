@@ -42,8 +42,13 @@ const
   SR_NODE_NO_PUDE_ESCRIBIR_FMT =
     '  [NODE-009 DENIED] Could not type: %s';
 
+  { Una tecla que el escritorio no conoce, en los DOS (TeclasPedidas del dpr; Linux
+    daba NODE-011 y Windows este: N1 de la 1.31). Lleva [la tecla,
+    SF_NODE_TECLA_MOTIVO_FMT o ''] }
   SR_NODE_NO_CONOZCO_TECLA_FMT =
-    '  [NODE-010 INVALID_PARAM] Unknown key %s';
+    '  [NODE-010 INVALID_PARAM] Unknown key %s%s';
+  SF_NODE_TECLA_MOTIVO_FMT =
+    ': %s';
 
   SR_NODE_NO_ENVIAR_TECLA_FMT =
     '  [NODE-011 DENIED] Could not send the key: %s';
@@ -644,6 +649,13 @@ const
     'it did not come to the front (another window is still the active one)';
   SF_NODE_NO_HAY_LIB_FMT =
     'there is no %s on this machine: %s';
+
+  { Con que identidad corre el nodo en Linux: su cgroup, de donde el portal deduce
+    la app-id de una aplicacion sin sandbox (decision 5, 24-sep-2026). Se decia
+    sin etiqueta y llegaba asi al agente en un status o un fallo (B2 de la 1.31);
+    es del arranque (NODO_RUTINA). Lleva [las lineas de /proc/self/cgroup] }
+  SN_NODE_CGROUP_FMT =
+    '  [NODE-059] cgroup: %s';
 
 function MsgText(const AMsg: string): string;
 function MsgFmt(const AMsg: string; const AArgs: array of const): string;

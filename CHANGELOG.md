@@ -303,6 +303,19 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
     folder's copy, empty, and its owner mark (`.by`) in the trash for good: the cleanup of emptied trash
     folders stopped at the trash the folder carried inside. It now stops at the real one.
     `test_purga_bordes_1184` G4 (red against the previous build).
+- **`delphi_desktop key` on a Linux target answers a key its keyboard does not have as Windows does.** A
+  key name the desktop's keyboard map does not know (or a desktop that gave no map) answered
+  `NODE-011 DENIED` ("could not send the key") on Linux and `NODE-010 INVALID_PARAM` ("unknown key") on
+  Windows, for the same mistake. Both nodes now read the keys of the order in one place and answer
+  `NODE-010`, on Linux with what the keyboard map said; nothing is pressed, the modifiers in front neither.
+  The pause before the capture after a gesture (400 ms on Windows, 800 on Linux) and the other pauses of the
+  node's hands now live with their reasons in one place, with the same values. And two lines of the Linux
+  node reached the agent outside the catalog: its `cgroup:` line, untagged, in `status` and in a failure -
+  now a note of the node's start-up (`NODE-059`), which a gesture that worked leaves out as before - and the
+  `[DISPLAY=... XAUTHORITY=...]` appended to the reason why there is no window list, the node's own
+  plumbing (the reason in words stays). `test_nodo_reparto_1320` (21 checks red against the previous
+  commit's source), `test_nodo_teclas` K5, unit test `NodoLinuxCgroupEsDelArranque` (red with `NODE-059`
+  out of the start-up list).
 
 ## [1.31.0] - 2026-12-04
 

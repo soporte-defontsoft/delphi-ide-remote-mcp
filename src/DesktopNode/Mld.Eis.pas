@@ -461,9 +461,9 @@ begin
   for var I := 1 to AVeces do
   begin
     if I > 1 then
-      Sleep(80);
+      Sleep(PAUSA_BOTON_PULSADO);
     Boton(ABoton, True);
-    Sleep(80);
+    Sleep(PAUSA_BOTON_PULSADO);
     Boton(ABoton, False);
   end;
   Result := True;
@@ -680,13 +680,13 @@ begin
   begin
     if not Tecla(ACodigos[I], True) then
       Exit;
-    Sleep(60);
+    Sleep(PAUSA_ENTRE_TECLAS);
   end;
   for I := High(ACodigos) downto 0 do
   begin
     if not Tecla(ACodigos[I], False) then
       Exit;
-    Sleep(60);
+    Sleep(PAUSA_ENTRE_TECLAS);
   end;
   Result := True;
 end;

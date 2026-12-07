@@ -19,6 +19,11 @@ salida distingue lo que se mide:
   K2  ctrl k, ctrl s, ctrl a: las letras se resuelven (NODE-011, no 010)
   K3  f4 y alt+tab siguen como antes (NODE-011)
   K4  un nombre que no existe sigue diciendo NODE-010
+  K5  la lectura comun de los dos nodos (TeclasPedidas, N1 de la 1.31) no cambia
+      Windows: un codigo de dos cifras se resuelve (NODE-011), '0x1b' no es un
+      codigo (StrToIntDef lo aceptaria) y una desconocida tras un modificador
+      dice NODE-010 con su nombre; un codigo que no cabe en el de Windows (65537)
+      es NODE-010 (se truncaba a 1, un boton del raton: ROJO contra e109b1cd)
 
 Usage:  python tests/test_nodo_teclas.py [path-to-McpDesktopNode.exe]
 """
@@ -140,6 +145,18 @@ try:
             check('K3 %s: sigue resolviendose' % '+'.join(combo), codigo(s) == 'NODE-011', s[-300:])
         s = tecla('xx')
         check('K4 un nombre que no existe: NODE-010', codigo(s) == 'NODE-010', s[-300:])
+        s = tecla('27')
+        check('K5 un codigo de dos cifras (27, Escape) se resuelve: NODE-011', codigo(s) == 'NODE-011',
+              s[-300:])
+        s = tecla('0x1b')
+        check('K5 0x1b no es un codigo: NODE-010', codigo(s) == 'NODE-010' and 'Unknown key 0x1b' in s,
+              s[-300:])
+        s = tecla('ctrl', 'xx')
+        check('K5 ctrl xx: NODE-010 con la tecla que no conoce', codigo(s) == 'NODE-010' and
+              'Unknown key xx' in s, s[-300:])
+        s = tecla('65537')
+        check('K5 65537 no cabe en un codigo de Windows: NODE-010 (se truncaba a 1)', codigo(s) == 'NODE-010',
+              s[-300:])
 finally:
     mc.borra(BASE)
 

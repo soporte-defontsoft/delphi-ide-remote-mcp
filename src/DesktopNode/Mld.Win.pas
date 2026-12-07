@@ -735,9 +735,9 @@ begin
     SendInput(1, Alt[0], SizeOf(TInput));
   end;
   // el juez: la ventana de primer plano que dice Windows (ella, o su raiz duena)
-  for var I := 1 to 15 do
+  for var I := 1 to SONDEOS_DE_LA_SUBIDA do
   begin
-    Sleep(100);
+    Sleep(SONDEO_DE_LA_SUBIDA);
     Delante := GetForegroundWindow;
     if (Delante = AVentana.Handle) or (GetAncestor(Delante, GA_ROOTOWNER) = AVentana.Handle) then
       Exit(True);

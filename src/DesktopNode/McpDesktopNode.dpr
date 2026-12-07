@@ -37,10 +37,6 @@ const
 {$I NodeMano.inc}
   // donde deja el nodo su captura, junto a el: la que el servidor se trae
   NOMBRE_DE_LA_CAPTURA = 'captura.png';
-  { lo que el hover espera en Linux a que salga un tooltip, antes de la pausa de
-    todo gesto: FIJA y declarada, sin medir aun en FMX sobre Linux (en Windows
-    se pregunta: GetDoubleClickTime) }
-  ESPERA_DEL_TOOLTIP_LINUX = 600;
 
 { Los argumentos van DESPLAZADOS uno: el primero es la clave que prueba que
   llama el servidor MCP, y las ordenes empiezan detras. Todo el reparto de
@@ -122,12 +118,54 @@ begin
   for var I := 1 to 3 do
     if Result then
     begin
-      Sleep(60);
+      Sleep(PAUSA_ENTRE_MOVIMIENTOS);
       if Odd(I) then
         Result := AMueve(AX, AY)
       else
         Result := AMueve(VX, AY);
     end;
+end;
+
+type
+  { Una tecla por su NOMBRE en el escritorio de cada sistema: True y su codigo, o
+    False y por que no ('' si no hay mas que decir) }
+  TTeclaPorNombre = reference to function(const ANombre: string; out ACodigo: Cardinal;
+    out AMotivo: string): Boolean;
+
+{ Las teclas de la orden tecla (argumentos 2..), leidas IGUAL en los dos
+  escritorios: cada reparto las leia a su modo y la misma tecla desconocida daba
+  NODE-010 en Windows y NODE-011 en Linux (N1 de la 1.31). Cada una es el CODIGO
+  del sistema en cifras (SoloCifras: sin signo ni prefijos; StrToIntDef acepta
+  '0x1B', y Linux lo pulsaba como la evdev 27) o un NOMBRE, que resuelve
+  APorNombre. Lo unico que es de cada sistema es una cifra SOLA, y lo dice
+  ACifraSolaEsNombre: en Windows la tool manda la tecla por su nombre y '5' es la
+  tecla 5 (Mld.Win.TeclaPorNombre); en Linux es el codigo evdev 5. ACodigoMax es
+  lo que cabe en el codigo del sistema (en Windows un Word: 65536 se truncaba a
+  0 y 65537 a 1, un boton del raton). '' = todas valen, en ACodigos; si no, la
+  linea NODE-010 de la primera que no, y no se pulsa nada. }
+function TeclasPedidas(const APorNombre: TTeclaPorNombre; ACifraSolaEsNombre: Boolean;
+  ACodigoMax: Cardinal; out ACodigos: TArray<Cardinal>): string;
+var
+  Codigo: Cardinal;
+  Motivo: string;
+begin
+  Result := '';
+  ACodigos := nil;
+  for var I := 2 to Args do
+  begin
+    var A := Arg(I);
+    Codigo := 0;
+    Motivo := '';
+    // un numero que no cabe da 0, y 0 no es ninguna tecla
+    if SoloCifras(A) and not (ACifraSolaEsNombre and (Length(A) = 1)) then
+      Codigo := Cardinal(StrToIntDef(A, 0))
+    else if not APorNombre(A, Codigo, Motivo) then
+      Codigo := 0;
+    if (Codigo = 0) or (Codigo > ACodigoMax) then
+      Exit(MsgFmt(SR_NODE_NO_CONOZCO_TECLA_FMT, [A,
+        IfThen(Motivo <> '', MsgFmt(SF_NODE_TECLA_MOTIVO_FMT, [Motivo]), '')]));
+    ACodigos := ACodigos + [Codigo];
+  end;
 end;
 
 { El eco de una rueda que giro, el mismo en los dos escritorios }
@@ -166,8 +204,7 @@ procedure EjecutarWindows;
 var
   Escritorio: TEscritorioWin;
   Ruta, Orden, Frase: string;
-  ObjX, ObjY, I: Integer;
-  Tecla: Word;
+  ObjX, ObjY: Integer;
   Hizo: Boolean;
 
   procedure Instantanea;
@@ -260,26 +297,24 @@ begin
     begin
       { Por NOMBRE ('escape', 'enter'), que es lo mismo en los dos sistemas;
         una cifra sola es su tecla, y un numero de dos o mas cifras se toma
-        como codigo virtual de Windows. VARIAS = una
-        combinacion: se pulsan en orden y se sueltan al reves, asi que los
-        modificadores van delante (tecla ctrl k = Ctrl+K). }
-      var Teclas: TArray<Word> := nil;
-      Tecla := 1;
-      for I := 2 to Args do
-      begin
-        Tecla := TeclaPorNombre(Arg(I));
-        // el numero, solo de cifras: StrToIntDef acepta signo, $ y x, y 'x5' o
-        // '+5' pulsaban el codigo 5, un boton del raton (R2 de la 1.29)
-        if (Tecla = 0) and SoloCifras(Arg(I)) then
-          Tecla := Word(StrToIntDef(Arg(I), 0));
-        if Tecla = 0 then
-          Break;
-        Teclas := Teclas + [Tecla];
-      end;
-      if Tecla = 0 then
-        Writeln(MsgFmt(SR_NODE_NO_CONOZCO_TECLA_FMT, [Arg(I)]))
+        como codigo virtual de Windows (TeclasPedidas, la lectura de los dos).
+        VARIAS = una combinacion: se pulsan en orden y se sueltan al reves, asi
+        que los modificadores van delante (tecla ctrl k = Ctrl+K). }
+      var Codigos: TArray<Cardinal>;
+      var Desconocida := TeclasPedidas(
+        function(const ANombre: string; out ACodigo: Cardinal; out AMotivo: string): Boolean
+        begin
+          ACodigo := TeclaPorNombre(ANombre);
+          AMotivo := '';
+          Result := ACodigo <> 0;
+        end, True, High(Word), Codigos);
+      if Desconocida <> '' then
+        Writeln(Desconocida)
       else
       begin
+        var Teclas: TArray<Word> := nil;
+        for var C in Codigos do
+          Teclas := Teclas + [Word(C)];
         Hizo := Escritorio.Combinacion(Teclas);
         if Hizo then
           // en Windows la tecla va por su NOMBRE: el eco ya dice cual es
@@ -388,7 +423,7 @@ begin
     end;
 
     if Hizo then
-      Sleep(400);
+      Sleep(PAUSA_TRAS_EL_GESTO);
     Instantanea;
     Writeln;
     Writeln(MsgText(SN_NODE_NODO_LISTO));
@@ -577,7 +612,7 @@ begin
       if TFile.Exists('/proc/self/cgroup') then
         with TStreamReader.Create('/proc/self/cgroup') do
         try
-          Writeln('  cgroup: ', ReadToEnd.Trim.Replace(#10, ' | '));
+          Writeln(MsgFmt(SN_NODE_CGROUP_FMT, [ReadToEnd.Trim.Replace(#10, ' | ')]));
         finally
           Free;
         end;
@@ -750,25 +785,19 @@ begin
             { Teclas en codigo evdev: Escape 1, Tab 15, Enter 28. VARIAS =
               una combinacion, pulsadas en orden y soltadas al reves: los
               modificadores delante (tecla 29 37 = Ctrl+K). }
-            var Codigos: TArray<Cardinal> := nil;
             // ...o la tecla por su NOMBRE (enter, escape, f4, a), que dice el mapa de
-            // teclado del escritorio (DK de la 1.29.4); uno que no tiene no pulsa NADA,
-            // tampoco los modificadores de delante. Un codigo es el que compone el servidor,
-            // CIFRAS (IntToStr); un nombre empieza por letra: StrToIntDef leeria "xf" en hex
-            for ObjX := 2 to Args do
-              if (Arg(ObjX) <> '') and CharInSet(Arg(ObjX)[1], ['0'..'9']) then
+            // teclado del escritorio (DK de la 1.29.4); una que no tiene no pulsa NADA,
+            // tampoco los modificadores de delante, y se dice como en Windows: NODE-010
+            // con el motivo del mapa (TeclasPedidas, la lectura de los dos; N1 de la 1.31)
+            var Codigos: TArray<Cardinal>;
+            var Desconocida := TeclasPedidas(
+              function(const ANombre: string; out ACodigo: Cardinal; out AMotivo: string): Boolean
               begin
-                if StrToIntDef(Arg(ObjX), 0) > 0 then
-                  Codigos := Codigos + [Cardinal(StrToIntDef(Arg(ObjX), 0))];
-              end
-              else
-              begin
-                var PorNombre: Cardinal;
-                if Manos.CodigoDeTecla(Arg(ObjX), PorNombre) then
-                  Codigos := Codigos + [PorNombre];
-              end;
-            if Length(Codigos) < Args - 1 then
-              Hizo := False
+                Result := Manos.CodigoDeTecla(ANombre, ACodigo);
+                AMotivo := IfThen(Result, '', Manos.Error);
+              end, False, High(Cardinal), Codigos);
+            if Desconocida <> '' then
+              Writeln(Desconocida)
             else
               Hizo := Manos.Combinacion(Codigos);
             if Hizo then
@@ -783,7 +812,7 @@ begin
               Writeln(MsgFmt(SK_NODE_TECLA_ENVIADA_FMT, [Arg(Args),
                 IfThen(Args > 2, MsgFmt(SF_NODE_CON_MODIFICADORES_FMT, [Args - 2]), ''), Es]));
             end
-            else
+            else if Desconocida = '' then
               Writeln(MsgFmt(SR_NODE_NO_ENVIAR_TECLA_FMT, [Manos.Error]));
           end
           else if (Orden = NODO_ORDEN_ARRASTRA) and (Args >= 5) then
@@ -890,7 +919,7 @@ begin
           end;
           if Hizo then
           begin
-            Sleep(800);
+            Sleep(PAUSA_TRAS_EL_GESTO);
             // la de despues, por la MISMA que la de antes: callada, el servidor
             // entregaba la captura de ANTES del gesto con ok (F3 de la 1.30.1)
             Capturar;

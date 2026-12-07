@@ -52,6 +52,8 @@ type
     [Test] procedure NodoWindowsGestoBienDejaSoloLaAccion;
     [Test]
     procedure LasLineasDelNodoTienenUnLector;
+    [Test]
+    procedure NodoLinuxCgroupEsDelArranque;
   end;
 
 implementation
@@ -968,6 +970,23 @@ begin
   Assert.IsTrue(EsCabeceraDeVentanas('  3 ' + NODO_VENTANAS));
   Assert.IsFalse(EsCabeceraDeVentanas('  ' + NODO_VENTANA + '0 0 10 10 Lista de ' + NODO_VENTANAS),
     'una ventana con la marca en su titulo no abre la lista');
+end;
+
+procedure TImageTests.NodoLinuxCgroupEsDelArranque;
+var
+  Cgroup, Tap, R: string;
+begin
+  // el cgroup del nodo Linux como lo dice HOY (B2 de la 1.31): con la etiqueta de su
+  // catalogo, y no sin ninguna. Es del arranque (NODO_RUTINA): de un gesto que salio no
+  // llega al agente; en un status o un fallo, que son el diagnostico, si
+  Cgroup := Format(Mld.Textos.SN_NODE_CGROUP_FMT,
+    ['0::/user.slice/user-1000.slice/user@1000.service/app.slice/paserver-132.service']);
+  Tap := '[NODE-026] McpDesktop - Linux desktop control node'#10 + Cgroup + #10 +
+    '  [NODE-014] CLICK at pixel (10,20) of the screenshot'#10 + '[NODE-017] node ready';
+  Assert.AreEqual('[NODE-014] CLICK at pixel (10,20) of the screenshot', SalidaParaElAgente(Tap, True),
+    'de un gesto que salio, el cgroup no llega al agente');
+  R := SalidaParaElAgente(Tap, False);
+  Assert.IsTrue(R.Contains(Cgroup.Trim), 'en un status o un fallo es diagnostico, con su etiqueta: ' + R);
 end;
 
 initialization

@@ -95,6 +95,9 @@ const
   X_SUBSTRUCTURE_REDIRECT_MASK = 1 shl 20;
   { _NET_ACTIVE_WINDOW: la peticion viene de un paginador (EWMH, "source indication") }
   EWMH_FUENTE_PAGINADOR = 2;
+  { las pausas de una mano: aqui, el sondeo del juez de Subir, el mismo que el
+    de Windows (Mld.Win.Subir) }
+  {$I NodeMano.inc}
 
 type
   TXWindowAttributes = record
@@ -238,9 +241,12 @@ begin
   PrepararEntorno;
   FDisp := XOpenDisplay(nil);
   Result := FDisp <> nil;
+  { El motivo en palabras del catalogo y nada mas: el DISPLAY y la ruta del
+    XAUTHORITY que el nodo se puso a si mismo (PrepararEntorno) son su fontaneria,
+    y viajaban en un texto a mano al agente, que no puede hacer nada con ellos (B2
+    de la 1.31) }
   if not Result then
-    FError := Diagnostico + ' [DISPLAY=' + GetEnvironmentVariable('DISPLAY') +
-      ' XAUTHORITY=' + GetEnvironmentVariable('XAUTHORITY') + ']';
+    FError := Diagnostico;
 end;
 
 { El titulo como lo pone la aplicacion: _NET_WM_NAME (EWMH), en UTF-8; y si no
@@ -557,9 +563,9 @@ begin
   end;
   XFlush(FDisp);
   // el juez: la ventana activa que publica el gestor en la raiz, cuando la activa
-  for var I := 1 to 15 do
+  for var I := 1 to SONDEOS_DE_LA_SUBIDA do
   begin
-    Sleep(100);
+    Sleep(SONDEO_DE_LA_SUBIDA);
     var Activa := Valores32(XDefaultRootWindow(FDisp), '_NET_ACTIVE_WINDOW', 1, XA_WINDOW);
     if (Length(Activa) = 1) and ((Activa[0] = Cliente) or (Activa[0] = AVentana.Id)) then
       Exit(True);
