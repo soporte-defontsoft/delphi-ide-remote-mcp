@@ -94,6 +94,14 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   with one of its own. Measured on that form: a `set` from 9 s to 3.3-3.9 s, an `insert` from 15 s to 8 s,
   four items at once from 53 s to 22 s. `preview` and the other reading commands still start one helper
   each. The helper's protocol goes to 18. `test_juez_vivo_132` P0 and J1-J3 (red against 1.31).
+- **A form whose frames live in another folder of its project is judged in one pass.** Each judgement of
+  such a form ran the helper twice: once without the frames (it finds them substituted) and again with
+  them. Within one call, what a form needed from other folders is now brought from the first pass of its
+  next judgements, and forgotten when the call ends (what one session may read, another may not). If a pass
+  with it does not come out, it runs again without it, as before. Measured on an FMX form of 180 KB with
+  its frames elsewhere: an `insert` of four items made 12 judgements, all different, and 24 helper runs;
+  now 13, and the call went from 26 s to 17 s (53 s before the live judge). `test_juez_vivo_132` L1 (red
+  against the previous build: twice the runs).
 
 ### Fixed
 

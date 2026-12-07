@@ -22,6 +22,9 @@ aplicada (UNAPPLIED=), que el servidor conserva del fichero.
   J1 dos set seguidos en el mismo form: UN ayudante vivo, el mismo (ROJO contra la 1.31: ninguno vive)
   J2 el juez vivo muere estando libre (lo matamos, por su pid medido): el siguiente set se escribe con uno nuevo
   J3 el registro: los juicios del form van al juez vivo, con la peticion contada, y todos con codigo 0
+  L1 (P1 de la 1.32.0) un insert en un form con su frame en OTRA carpeta del proyecto cuesta UN render mas que el
+     mismo insert con el frame al lado (solo el primer juicio de la llamada lo busca); costaba el doble: cada juicio
+     corria un ayudante sin el frame y otro con el (medido el 7-dic-2026: 24 vueltas en un insert de 4 items)
 
 No se mide aqui (y se dice): RECYCLE= (una excepcion del procesador; el AV que lo daba es el que arregla A1), el
 plazo de un juez vivo, el vigia de los ociosos (5 min) y dos juicios a la vez.
@@ -86,6 +89,51 @@ escribe(os.path.join(SRV, 'UServe.pas'),
         "    Button1: TButton;\n  end;\n\nimplementation\n\n{$R *.dfm}\n\nend.\n")
 FAVF = os.path.join(FMX, 'UAvF.fmx')
 FAVV = os.path.join(VCL, 'UAvV.dfm')
+
+
+# L1: el mismo proyecto dos veces, con el frame en otra carpeta (lej) y al lado del form (cerca)
+def proyecto(raiz, forms, frames):
+    os.makedirs(os.path.join(raiz, forms), exist_ok=True)
+    os.makedirs(os.path.join(raiz, frames), exist_ok=True)
+    uf = os.path.join(forms, 'UHija.pas') if forms else 'UHija.pas'
+    um = os.path.join(frames, 'UMarcoL.pas') if frames else 'UMarcoL.pas'
+    escribe(os.path.join(raiz, 'App.dpr'),
+            "program App;\n\nuses\n  Vcl.Forms,\n  UHija in '%s' {FormHija},\n  UMarcoL in '%s' {MarcoL: TFrame};\n\n"
+            "{$R *.res}\n\nbegin\n  Application.Initialize;\n  Application.CreateForm(TFormHija, FormHija);\n"
+            "  Application.Run;\nend.\n" % (uf, um))
+    escribe(os.path.join(raiz, frames, 'UMarcoL.pas'),
+            "unit UMarcoL;\n\ninterface\n\nuses\n  System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls;\n\ntype\n"
+            "  TMarcoL = class(TFrame)\n    BotonM: TButton;\n  end;\n\nimplementation\n\n{$R *.dfm}\n\nend.\n")
+    escribe(os.path.join(raiz, frames, 'UMarcoL.dfm'),
+            "object MarcoL: TMarcoL\n  Left = 0\n  Top = 0\n  Width = 200\n  Height = 60\n  TabOrder = 0\n"
+            "  object BotonM: TButton\n    Left = 8\n    Top = 8\n    Width = 75\n    Height = 25\n    Caption = 'M'\n"
+            "    TabOrder = 0\n  end\nend\n")
+    escribe(os.path.join(raiz, forms, 'UHija.pas'),
+            "unit UHija;\n\ninterface\n\nuses\n  System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, UMarcoL;\n\n"
+            "type\n  TFormHija = class(TForm)\n    MarcoL1: TMarcoL;\n    Boton: TButton;\n  end;\n\nvar\n"
+            "  FormHija: TFormHija;\n\nimplementation\n\n{$R *.dfm}\n\nend.\n")
+    dfm = os.path.join(raiz, forms, 'UHija.dfm')
+    escribe(dfm,
+            "object FormHija: TFormHija\n  Left = 0\n  Top = 0\n  Caption = 'Hija'\n  ClientHeight = 200\n"
+            "  ClientWidth = 400\n  TextHeight = 15\n  inline MarcoL1: TMarcoL\n    Left = 0\n    Top = 0\n"
+            "    Width = 200\n    Height = 60\n    TabOrder = 0\n  end\n  object Boton: TButton\n    Left = 10\n"
+            "    Top = 100\n    Width = 75\n    Height = 25\n    Caption = 'Uno'\n    TabOrder = 1\n  end\nend\n")
+    return dfm
+
+
+HIJA_LEJ = proyecto(os.path.join(JAIL, 'lej'), 'forms', 'frames')
+HIJA_CERCA = proyecto(os.path.join(JAIL, 'cerca'), '', '')
+
+
+def renders_de(nombre):
+    """Las lineas de render del registro del servidor de esta bateria que nombran ese form."""
+    n = 0
+    for raiz, _, fich in os.walk(os.path.join(BASE, 'srv', 'logs')):
+        for f in fich:
+            if f.lower().endswith('.log'):
+                n += sum(1 for l in mc.lee(os.path.join(raiz, f)).splitlines()
+                         if 'Renderer ' in l and (' on %s:' % nombre) in l)
+    return n
 
 
 def bloque(fichero, nombre):
@@ -197,6 +245,22 @@ try:
               (vivos2, nuevo, r[:300]))
     else:
         check('J2 el juez vivo muere estando libre (sin un juez vivo que matar: J1 rojo)', False, vivos2)
+    # ------------------------------------------------------------ L1: lo que el form trajo de lejos
+    # cada uno su preview antes (la caja de paquetes hecha, y lo que el lector busca de cada uno visto)
+    for _f in (HIJA_CERCA, HIJA_LEJ):
+        d(command='preview', path=_f, out=_f[:-4] + '.png')
+    cuenta = {}
+    # un insert: varios juicios en la misma llamada (el del orden, el de propiedades...)
+    for etiqueta, form in (('cerca', HIJA_CERCA), ('lej', HIJA_LEJ)):
+        time.sleep(1)
+        antes = renders_de('UHija.dfm')
+        r = d(command='insert', path=form, classname='TButton', component='Nuevo')
+        time.sleep(1)
+        cuenta[etiqueta] = (renders_de('UHija.dfm') - antes, mc.fallo(r), r[:200])
+    check('L1 un insert en un form con su frame en otra carpeta cuesta UN render mas que con el frame al lado (solo el '
+          'primer juicio de la llamada lo busca; ROJO contra la candidata del 7-dic: el doble)',
+          not cuenta['cerca'][1] and not cuenta['lej'][1] and cuenta['cerca'][0] > 1
+          and cuenta['lej'][0] == cuenta['cerca'][0] + 1, cuenta)
 finally:
     s.cierra()
 

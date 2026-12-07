@@ -493,6 +493,9 @@ function EsEstiloNinguno(const AEstilo: string): Boolean;
   COPIADOS a la carpeta de esta llamada, lo que dice se traduce de vuelta a las
   rutas de verdad, y sin contenedor no se dibuja (DSGN-177). }
 function CorreRender(const APeticion: TPeticionRender): TRespuestaRender;
+{ Al acabar la llamada (Lsp.Host, CallEnded): lo que CorreRender recordo de ella - los
+  forms de otra carpeta que necesito cada form - se olvida }
+procedure OlvidaLejanosDeLaLlamada;
 
 { LA caja de los ayudantes que corren en un contenedor (los paquetes del IDE, los
   dos renderizadores y el conversor de estilos, CajaDePaquetes) y el PATH con el
@@ -2955,6 +2958,50 @@ begin
   end;
 end;
 
+type
+  { Los lejanos que necesito un form (ClaveDeRuta del de verdad) en la llamada en curso }
+  TLejanosDeUnForm = record
+    Form: string;
+    Lejanos: TArray<string>;
+  end;
+
+threadvar
+  // por hilo, como los alias de la llamada (Lsp.AliasDeLaLlamada): el servidor atiende
+  // varias a la vez. Nunca entre llamadas: lo que una sesion lee no lo lee otra. Lo
+  // vacia el final de cada llamada (OlvidaLejanosDeLaLlamada, Lsp.Host)
+  TLejanosRecordados: TArray<TLejanosDeUnForm>;
+
+procedure OlvidaLejanosDeLaLlamada;
+begin
+  TLejanosRecordados := nil;
+end;
+
+function LejanosRecordados(const AForm: string): TArray<string>;
+begin
+  for var R in TLejanosRecordados do
+    if R.Form = AForm then
+      Exit(R.Lejanos);
+  Result := nil;
+end;
+
+procedure RecuerdaLejanos(const AForm: string; const ALejanos: TArray<string>);
+var
+  Lista: TArray<TLejanosDeUnForm>;
+begin
+  Lista := TLejanosRecordados;
+  for var I := 0 to High(Lista) do
+    if Lista[I].Form = AForm then
+    begin
+      Lista[I].Lejanos := ALejanos;
+      TLejanosRecordados := Lista;
+      Exit;
+    end;
+  SetLength(Lista, Length(Lista) + 1);
+  Lista[High(Lista)].Form := AForm;
+  Lista[High(Lista)].Lejanos := ALejanos;
+  TLejanosRecordados := Lista;
+end;
+
 function CorreRender(const APeticion: TPeticionRender): TRespuestaRender;
 var
   Exe, Nombre, Salida, Fallo: string;
@@ -2990,9 +3037,21 @@ begin
   end;
   Reloj := TStopwatch.StartNew;
   Pet := APeticion;
+  // lo que este form necesito de lejos en esta llamada, ya en la primera vuelta: cada
+  // juicio de una edicion de un form con frames en otra carpeta corria dos ayudantes,
+  // uno sin ellos y otro con ellos (medido el 7-dic-2026: 24 vueltas en un insert de 4
+  // items en un form FMX de 180 KB, 12 juicios). Si con ello no sale, otra vez sin ello
+  var Clave := ClaveDeRuta(FormDeVerdad(APeticion));
+  var Recordados: TArray<string> := [];
+  if APeticion.Convierte = '' then
+    for var F in LejanosRecordados(Clave) do
+      if not RutaEnLista(F, Pet.Lejanos) then
+        Recordados := Recordados + [F];
+  Pet.Lejanos := Pet.Lejanos + Recordados;
   var Buena := Default(TRespuestaRender);
   var HayBuena := False;
   var CodigoBueno: Cardinal := 0;
+  var LejanosDeLaBuena: TArray<string> := [];
   var LoTraido: TArray<string> := [];
   // cada vuelta es un ayudante entero con lo que le falto la anterior (la cadena
   // de ancestros entera la trae FormsLejanos de una vez; otra vuelta es para lo
@@ -3023,6 +3082,15 @@ begin
       Result.Fallo := MsgFmt(SR_DESIGNER_RENDER_OTRA_VERSION_FMT, [Nombre, Dijo, FR_PROTOCOLO_VERSION]);
       Exit;
     end;
+    // con lo recordado no salio: la vuelta otra vez sin ello, como si no se recordara
+    if (Length(Recordados) > 0) and not Salio(Result) then
+    begin
+      Pet.Lejanos := APeticion.Lejanos;
+      Recordados := [];
+      Inc(Vuelta);
+      Continue;
+    end;
+    Recordados := [];
     // lo que se trajo hizo fallar al ayudante: el form a medias que ya salio es mejor
     // respuesta que un fallo, y dice que no entro
     if HayBuena and not Salio(Result) then
@@ -3038,6 +3106,7 @@ begin
       Buena := Result;
       HayBuena := True;
       CodigoBueno := Codigo;
+      LejanosDeLaBuena := Pet.Lejanos;
     end;
     // lo que le falto y el proyecto tiene en otra carpeta: otra vuelta con ello, si
     // queda tiempo: el plazo es de la llamada y no de cada vuelta
@@ -3054,6 +3123,15 @@ begin
     for var F in Nuevos do
       LoTraido := LoTraido + [TPath.GetFileName(F)];
     Inc(Vuelta);
+  end;
+  // ...y lo que necesito la que salio, para el siguiente juicio de este form en la llamada
+  if HayBuena and (APeticion.Convierte = '') then
+  begin
+    var Suyos: TArray<string> := [];
+    for var F in LejanosDeLaBuena do
+      if not RutaEnLista(F, APeticion.Lejanos) then
+        Suyos := Suyos + [F];
+    RecuerdaLejanos(Clave, Suyos);
   end;
   Result.Codigo := Codigo;
   Result.MsTotal := Reloj.ElapsedMilliseconds;

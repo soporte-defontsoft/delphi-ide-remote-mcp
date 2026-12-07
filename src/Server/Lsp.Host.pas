@@ -110,6 +110,7 @@ uses
   Lsp.PuertaDeLaLlamada,
   Lsp.EnCurso, // R3 de A22 (1.29.1): las operaciones largas en curso
   Lsp.AliasDeLaLlamada, // OlvidaAlias: al acabar cada llamada
+  Lsp.FormRender,       // OlvidaLejanosDeLaLlamada: al acabar cada llamada
   Lsp.PurgaDelArranque,
   Lsp.NetDrives;
 
@@ -293,11 +294,13 @@ begin
   // ...y al acabar CADA llamada, pase lo que pase: lo que apunto la puerta
   // en el registro de las operaciones en curso se borra (Lsp.EnCurso)
   // ...y lo que la tabla de alias apunto para ella (Lsp.AliasDeLaLlamada)
+  // ...y los forms de otra carpeta que recordo el renderizador (Lsp.FormRender)
   TMCPToolsManager.CallEnded :=
     procedure
     begin
       TerminaLlamada;
       OlvidaAlias;
+      OlvidaLejanosDeLaLlamada;
     end;
 end;
 
