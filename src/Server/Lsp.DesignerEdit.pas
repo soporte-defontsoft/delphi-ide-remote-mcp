@@ -5519,7 +5519,7 @@ begin
       PonLista(Ret, 'notCarried', NoLlevados);
       PonLista(Ret, 'lint', AvisosDespues(F, Texto));
       Ret.AddPair('note', MsgFmt(SN_DESIGNER_APLANADO_FMT, [F.Doc.Root.ObjName, Cls.Ancestro, NuevoAncestro,
-        F.PasNombre, Length(Llevadas)]));
+        F.PasNombre, Length(Llevadas)]) + IfThen(Length(NoLlevados) > 0, MsgText(SF_DESIGNER_APLANA_NO_LLEVADOS)));
       Result := Ret.ToJSON;
     finally
       Ret.Free;

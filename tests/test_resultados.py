@@ -1460,11 +1460,12 @@ try:
     else:
         check('E104 fixture: mklink /J crea la junction', False, L104)
 
-    # E105 styles delete con child: se borraba el estilo ENTERO
+    # E105 styles delete con child: se borraba el estilo ENTERO. Desde la 1.32.0 (C9) delete con child
+    # quita ESA parte; una que no esta se niega por su nombre y el estilo queda (test_styles_partes_132)
     ANT105 = open(ESTILO, 'rb').read()
-    rechazo('E105 styles delete con child: STYLE-043 (borraba el estilo entero)', 'delphi_styles',
+    rechazo('E105 styles delete con child que no esta: STYLE-037 (borraba el estilo entero)', 'delphi_styles',
             {'command': 'delete', 'path': ESTILO, 'style': 'boton', 'child': 'x'},
-            'INVALID_PARAM', 'SR_STYLES_NO_VA_CON_COMANDO_FMT')
+            'NOT_FOUND', 'SR_STYLE_NO_TIENE_UNA_PARTE_FMT')
     check('E105 ...el .style sin tocar', open(ESTILO, 'rb').read() == ANT105, '')
 
     # E106 git commit con path: commiteaba TODO el indice

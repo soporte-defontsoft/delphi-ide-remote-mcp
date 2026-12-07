@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """1.32.0 (P5 del cierre): delphi_designer flatten - una form heredada pasa a ser una form sin ancestro.
 
-Un informe de campo (Galatea, 3-dic-2026): para quitar y rehacer lo que una form hereda, un agente la aplano a mano
+Un informe de campo (3-dic-2026): para quitar y rehacer lo que una form hereda, un agente la aplano a mano
 (inherited -> object con lo efectivo, y la clase madre en el .pas), porque el disenador niega lo heredado (DSGN-084).
 flatten lo hace con los jueces de siempre: el form lo escribe el escritor del IDE cargado con toda su cadena (plano:
 todo object, lo efectivo); lo que ese escritor no aplica (los eventos, sin codigo en el ayudante) lo coloca el
@@ -132,6 +132,8 @@ try:
     check('F3 la unidad: desciende de TForm, declara lo heredado y Vcl.ExtCtrls entra en el uses; la respuesta los '
           'nombra sin la sangria de la unidad (ROJO)',
           jf.get('fieldsAdded') == ['Panel1: TPanel;', 'Button1: TButton;', 'Edit1: TEdit;'] and
+          # (nada se deja atras: ni la lista ni la nota la nombran; el cliente Haiku de la 1.32.0 la buscaba)
+          'notCarried' not in r and
           'TFHija = class(TForm)' in pas and 'Panel1: TPanel;' in pas and 'Button1: TButton;' in pas
           and 'Edit1: TEdit;' in pas and 'Vcl.ExtCtrls' in pas.split('implementation')[0]
           and 'Label1: TLabel;' in pas and 'procedure Button1Click(Sender: TObject);' in pas, (r[:400], pas))

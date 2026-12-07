@@ -6166,7 +6166,6 @@ const
     '  see a form as the designer does .... delphi_designer preview'#10 +
     '  add a control, change, remove ...... delphi_designer insert / set ' +
     '/ delete'#10 +
-    '  stop a form inheriting another ..... delphi_designer flatten'#10 +
     '  FMX styles: view, set, lint ........ delphi_styles'#10 +
     // D5 de la 1.29.3 (Hermes, 15-nov): para regenerar el .bin.style escribio
     // su propio programa; la palabra que buscaba era "binary"
@@ -6866,10 +6865,9 @@ const
     'component and what is inside it, the references to it in the form, its ' +
     'field and its EMPTY handlers; refused while a method of its own has ' +
     'code - the answer lists them with their line, to clean first) | flatten (an ' +
-    'inherited form stops inheriting: every component an object with what it had ' +
-    'from the chain, as the IDE''s writer stores it; its class descends from the ' +
-    'base of the topmost form and declares the fields it inherited; refused while ' +
-    'a handler lives only in a class it leaves). ' +
+    'inherited form stops inheriting, written whole as the IDE''s writer stores it; its ' +
+    'class takes the topmost form''s base and the fields it inherited; refused while a ' +
+    'handler lives only in a class it leaves). ' +
     'Default: info';
 
   SP_DESIGNER_PATH =
@@ -7703,9 +7701,12 @@ const
     'what it had from the chain, as the IDE''s writer stores it, and %4:d line(s) the writer ' +
     'does not store by itself (events, references) carried from the forms of the chain - and ' +
     'its class in %3:s descends from %2:s instead of %1:s, with the fields it inherited ' +
-    '(fieldsAdded). notCarried: what the classes left behind declared besides its components ' +
-    'and the handlers it keeps; the compiler says whether anything still uses them. The copies ' +
-    'in __delphi-patch are the way back.';
+    '(fieldsAdded). The copies in __delphi-patch are the way back.';
+  { con notCarried en la respuesta: lo que es (solo entonces se nombra; el cliente de la 1.32.0
+    buscaba la lista que la nota prometia y no venia, vacia) }
+  SF_DESIGNER_APLANA_NO_LLEVADOS =
+    ' notCarried: what the classes left behind declared besides its components and the ' +
+    'handlers it keeps; the compiler says whether anything still uses them.';
 
   SR_DESIGNER_SET_SIN_VALOR =
     '[DSGN-090 INVALID_PARAM] "value" is missing: set writes prop = value ' +

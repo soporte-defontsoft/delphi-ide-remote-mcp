@@ -168,6 +168,12 @@ try:
           malos == [('D', 'falta.bin', '')], (malos, str(j)[:400]))
 
     # ------------------------------------------------------------------ M4
+    # las tablas del disenador, antes: esta bateria tiene su propia cache (LOCALAPPDATA) y las genera
+    # desde cero; M4 esperaba a la que se generaba como mucho 30 s (DSGN-051) y la generacion paso de
+    # ~14 a ~30 s (medido el 7-dic-2026, tambien con el build anterior): una carrera, no una medida
+    listas = mc.espera_tablas(lambda tool, args, t=120: srv.call(tool, args, t=t))
+    check('M4 (preparacion) las tablas del disenador estan listas', all(mc.tabla_lista(r) for _, r in listas),
+          str(listas)[:300])
     antes = open(DFM_SISTEMA, 'rb').read()
     r = srv.call('delphi_designer', {'command': 'set', 'path': DFM_SISTEMA, 'component': 'Button2',
                                      'before': 'Button1'}, t=240)
