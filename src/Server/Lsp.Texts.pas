@@ -6914,7 +6914,9 @@ const
   SP_DESIGNER_ITEMS =
     'insert optional: several in ONE write, all or nothing - a list of ' +
     '{classname, component, parent, props}, each as a single insert takes them; ' +
-    'a parent may be an earlier entry.';
+    'a parent may be an earlier entry. set optional: several components in ONE ' +
+    'write, all or nothing - a list of {component, prop, value} or ' +
+    '{component, props}, each judged on what the one before left.';
 
   SP_DESIGNER_NONVISUAL =
     'preview optional: true = draw the non-visual components (TTimer, ' +
@@ -8698,9 +8700,28 @@ const
   { insert items= (C4 de la 1.29): la forma de la lista (Lsp.DesignerEdit.EntradasDeInsert).
     %0:s: por que (SF_DESIGNER_ITEMS_*); %1:s: los campos de una entrada }
   SR_DESIGNER_ITEMS_FORMA_FMT =
-    '[DSGN-195 INVALID_PARAM] items: %0:s. It is the list of the inserts to make in ' +
-    'ONE write, each an object with %1:s as a single insert takes them (classname ' +
-    'required). Nothing was written.';
+    '[DSGN-195 INVALID_PARAM] items: %0:s. %1:s Nothing was written.';
+  { ...lo que es la lista de cada comando (Lsp.DesignerEdit.EntradasDeItems). %s: los campos }
+  SF_DESIGNER_ITEMS_DE_INSERT_FMT =
+    'It is the list of the inserts to make in ONE write, each an object with %s as a ' +
+    'single insert takes them (classname required).';
+  { set items= (P2 de la 1.32.0) }
+  SF_DESIGNER_ITEMS_DE_SET =
+    'It is the list of the components to set in ONE write, each an object with ' +
+    'component and either prop with value or props, as a single set takes them.';
+  SR_DESIGNER_SET_ITEMS_Y_SUELTO =
+    '[DSGN-219 INVALID_PARAM] set takes items OR component/prop/value/props/parent/' +
+    'before/after/index, not both: put that set in the list too. Nothing was written.';
+  { una entrada de set items= sin su forma. %0:d cual, %1:d de cuantas }
+  SR_DESIGNER_SET_ITEMS_ENTRADA_FMT =
+    '[DSGN-220 INVALID_PARAM] items: entry %0:d of %1:d needs component and either ' +
+    'prop with value or props. A rename (prop Name) and a move (parent, before, after, ' +
+    'index) go alone, as a set of their own. Nothing was written.';
+  { la nota de un set items= escrito. %0:d cuantos, %1:s el form }
+  SN_DESIGNER_SET_ITEMS_FMT =
+    '[DSGN-221] Set %0:d components in ONE write of %1:s, each judged as a single set ' +
+    'judges it, on what the entry before it left - its properties as the IDE''s writer ' +
+    'stores them and what it does to others (othersWritten) -; items lists them in order.';
   SF_DESIGNER_ITEMS_NO_LISTA = 'it is not a JSON list';
   { items junto a classname/component/parent/props: lo de fuera de la lista se perderia }
   SR_DESIGNER_ITEMS_Y_SUELTO =

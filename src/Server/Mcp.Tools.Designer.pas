@@ -2627,7 +2627,7 @@ begin
       'check-binding', 'path unit',
       'preview', 'path component framework state style nonvisual inline maxwidth scale out',
       'insert', 'path classname component parent props items',
-      'set', 'path component prop value parent props before after index',
+      'set', 'path component prop value parent props before after index items',
       'delete', 'path component',
       'to-text', 'path', 'to-binary', 'path'],
     ['path', Params.Path, '', 'classname', Params.ClassName_, '', 'prop', Params.Prop, '',
@@ -2732,6 +2732,15 @@ begin
     else if Cmd = 'insert' then
       Result := ConFueraDelPadre(InsertaComponente(Params.Path, Params.ClassName_,
         Params.Component, Params.Parent, Params.Props), Params.Path)
+    else if (Cmd = 'set') and (Params.Items.Trim <> '') then
+    begin
+      // items o el set suelto, no los dos: lo de fuera de items se perderia (P2 de la 1.32.0)
+      if (Params.Component.Trim <> '') or (Params.Prop.Trim <> '') or (Params.Value <> '') or
+         (Params.Props.Trim <> '') or (Params.Parent.Trim <> '') or (Params.Before.Trim <> '') or
+         (Params.After.Trim <> '') or (Params.Index >= 0) then
+        Exit(MsgText(SR_DESIGNER_SET_ITEMS_Y_SUELTO));
+      Result := PoneVarios(Params.Path, Params.Items);
+    end
     else if Cmd = 'set' then
       Result := ConFueraDelPadre(CambiaPropiedad(Params.Path, Params.Component,
         Params.Prop, Params.Value, Params.Parent, Params.Props, Params.Before,

@@ -120,6 +120,10 @@ function InsertaComponente(const APath, AClase, AComponente, AParent: string;
 // como uno suelto (sus jueces) sobre lo que deja el anterior: [{classname,
 // component, parent, props}, ...]
 function InsertaVarios(const APath, AItems: string): string;
+// AItems de set (P2 de la 1.32.0): varios componentes en UNA escritura, todo o nada,
+// cada uno juzgado como un set suelto sobre lo que deja el anterior: una lista de
+// objetos con component y prop/value, o component y props
+function PoneVarios(const APath, AItems: string): string;
 // ABefore / AAfter / AIndex (3.11 de la 1.18.0): el orden del componente entre
 // sus hermanos, si el IDE lo guarda ahi (AIndex 1 = el primero; -1 = no se pide)
 function CambiaPropiedad(const APath, AComponente, AProp, AValor, AParent: string;
@@ -3467,52 +3471,72 @@ const
   CAMPOS_DE_UN_INSERT: array [0 .. 3] of string = ('classname', 'component', 'parent', 'props');
 
 { La lista de items (el texto de un [JsonComoTexto], por EL lector de una lista:
-  Lsp.Json.ListaJson) en sus entradas: '' y AEntradas, o DSGN-195 con por que,
-  sin abrir el form. Cada campo, un texto; uno que no existe se niega (lo que no
-  se lee no se ignora en silencio, como EDIT-012 en una tanda) }
-function EntradasDeInsert(const AItems: string; out AEntradas: TArray<TEntradaDeInsert>): string;
+  Lsp.Json.ListaJson) en sus filas: un texto por campo de ACampos, en su orden ('' el
+  que la entrada no trae). '' y AFilas, o DSGN-195 con por que y AQueEs (lo que es la
+  lista de ese comando), sin abrir el form. Cada campo, un texto; uno que no existe se
+  niega (lo que no se lee no se ignora en silencio, como EDIT-012 en una tanda). EL
+  lector de items de insert y de set (P2 de la 1.32.0) }
+function EntradasDeItems(const AItems: string; const ACampos: array of string; const AQueEs: string;
+  out AFilas: TArray<TArray<string>>): string;
 var
   Lista: TJSONArray;
+  Campos: TArray<string>;
 begin
   Result := '';
-  AEntradas := [];
+  AFilas := [];
+  Campos := [];
+  for var C in ACampos do
+    Campos := Campos + [C];
   Lista := ListaJson(AItems);
   if Lista = nil then
-    Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgText(SF_DESIGNER_ITEMS_NO_LISTA),
-      string.Join(', ', CAMPOS_DE_UN_INSERT)]));
+    Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgText(SF_DESIGNER_ITEMS_NO_LISTA), AQueEs]));
   try
     if Lista.Count = 0 then
-      Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgText(SF_DESIGNER_ITEMS_VACIA),
-        string.Join(', ', CAMPOS_DE_UN_INSERT)]));
-    SetLength(AEntradas, Lista.Count);
+      Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgText(SF_DESIGNER_ITEMS_VACIA), AQueEs]));
+    SetLength(AFilas, Lista.Count);
     for var I := 0 to Lista.Count - 1 do
     begin
       if not (Lista.Items[I] is TJSONObject) then
-        Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_NO_OBJETO_FMT, [I + 1]),
-          string.Join(', ', CAMPOS_DE_UN_INSERT)]));
+        Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_NO_OBJETO_FMT, [I + 1]), AQueEs]));
       var Obj := TJSONObject(Lista.Items[I]);
       var OtrasAjenas: TArray<string>;
-      var Ajena := ClaveQueNoVa(Obj, CAMPOS_DE_UN_INSERT, OtrasAjenas);
+      var Ajena := ClaveQueNoVa(Obj, Campos, OtrasAjenas);
       if Ajena <> '' then
         Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_CAMPO_FMT,
-          [I + 1, Ajena, TambienDesconocidos(OtrasAjenas)]), string.Join(', ', CAMPOS_DE_UN_INSERT)]));
+          [I + 1, Ajena, TambienDesconocidos(OtrasAjenas)]), AQueEs]));
+      SetLength(AFilas[I], Length(Campos));
       for var Par in Obj do
       begin
         var Clave := Par.JsonString.Value;
         if not (Par.JsonValue is TJSONString) then
-          Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_NO_TEXTO_FMT, [I + 1, Clave]),
-            string.Join(', ', CAMPOS_DE_UN_INSERT)]));
-        var Valor := TJSONString(Par.JsonValue).Value;
-        case IndexStr(Clave, CAMPOS_DE_UN_INSERT) of
-          0: AEntradas[I].Clase := Valor;
-          1: AEntradas[I].Componente := Valor;
-          2: AEntradas[I].Padre := Valor;
-          3: AEntradas[I].Props := Valor;
-        end;
+          Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_NO_TEXTO_FMT, [I + 1, Clave]), AQueEs]));
+        var K := IndexStr(Clave, Campos);
+        if K >= 0 then
+          AFilas[I][K] := TJSONString(Par.JsonValue).Value;
       end;
     end;
   finally
     Lista.Free;
+  end;
+end;
+
+{ ...las de insert, en sus entradas }
+function EntradasDeInsert(const AItems: string; out AEntradas: TArray<TEntradaDeInsert>): string;
+var
+  Filas: TArray<TArray<string>>;
+begin
+  AEntradas := [];
+  Result := EntradasDeItems(AItems, CAMPOS_DE_UN_INSERT,
+    MsgFmt(SF_DESIGNER_ITEMS_DE_INSERT_FMT, [string.Join(', ', CAMPOS_DE_UN_INSERT)]), Filas);
+  if Result <> '' then
+    Exit;
+  SetLength(AEntradas, Length(Filas));
+  for var I := 0 to High(Filas) do
+  begin
+    AEntradas[I].Clase := Filas[I][0];
+    AEntradas[I].Componente := Filas[I][1];
+    AEntradas[I].Padre := Filas[I][2];
+    AEntradas[I].Props := Filas[I][3];
   end;
 end;
 
@@ -4356,13 +4380,125 @@ begin
   end;
 end;
 
+type
+  { Lo que set hizo en UN componente, en memoria (PoneEnMemoria): lo que dice su respuesta }
+  TPuestoEnUno = record
+    Nombre, NotaHeredado, NotaLector, NotaIde: string;
+    Infos: TArray<TValorPuesto>;
+    PropsAntes: TArray<TPropiedadConClave>;  // lo que decia el componente
+    SinLoPuesto: TComoCargaSinLoPuesto;      // el form sin lo puesto, por su juez (perezoso)
+    NadaQueQuitar: Boolean;                  // todo era nil sobre referencias que no estan
+    NadaCambia: Boolean;                     // lo pedido no cambia nada (D28 de la 1.29.3)
+    EnOtros, QuitadasEnOtros: TArray<string>;
+  end;
+
+{ set de AProps (con sus AValores) de AComponente sobre el form ABIERTO, sin guardar:
+  cada una juzgada como set juzga una (PonEnMemoria), lo que guarda de ellas el
+  escritor del IDE (ConLasPropiedadesDelIde) y lo que hacen en otros componentes
+  (LoQueHizoEnOtros). '' y AP; si no, la negativa, y AFallida la propiedad que la dio
+  (-1 si no fue una). Si nada cambia, el form se queda como estaba (lo que la carga
+  sola reescribe no se escribe). EL set de una propiedad, de varias (props) y de
+  varios componentes (items, P2 de la 1.32.0): estaba dos veces, en PoneValor y
+  PoneValores. El arbol queda releido: el siguiente de una tanda lo busca en el }
+function PoneEnMemoria(var F: TFormEnEdicion; const AComponente: string; const AProps, AValores: TArray<string>;
+  out AP: TPuestoEnUno; out AFallida: Integer): string;
+var
+  Obj: TStyleObj;
+begin
+  AP := Default(TPuestoEnUno);
+  AFallida := -1;
+  // un heredado sin bloque recibe el suyo, como en el IDE (A16-G1)
+  Result := BuscaOPonHeredado(F, AComponente, Obj, AP.NotaHeredado);
+  if Result <> '' then
+    Exit;
+  AP.Nombre := NombreDe(Obj);
+  // lo que decia el componente, para lo que el escritor cambie ademas
+  AP.PropsAntes := F.Doc.PropiedadesConItems(Obj);
+  // ...y el form sin lo puesto, para lo que la carga sola reescribe (D28)
+  var LineasAntes := Copy(F.Doc.Lines);
+  SetLength(AP.Infos, Length(AProps));
+  for var I := 0 to High(AProps) do
+  begin
+    Result := PonEnMemoria(F, AP.Nombre, AProps[I], AValores[I], AP.Infos[I]);
+    if Result <> '' then
+    begin
+      AFallida := I;
+      Exit;
+    end;
+  end;
+  // ninguna cambia nada (solo nil sobre referencias que no estan): no se escribe,
+  // y quien llama lo dice (reescribia, con copia en la papelera y el EOL
+  // normalizado, y decia OK: revisor 2 de la noche, B-3)
+  AP.NadaQueQuitar := True;
+  for var Info in AP.Infos do
+    if not Info.NadaQueQuitar then
+      AP.NadaQueQuitar := False;
+  if AP.NadaQueQuitar then
+    Exit;
+  Result := CargaLoPuesto(F, AP.Nombre, AP.Infos, AP.NotaLector);
+  if Result <> '' then
+    Exit;
+  // sus propiedades como las guarda el escritor del IDE (1.22.1)
+  var NoGuarda: TArray<string>;
+  var Otras: TArray<TGuardadaComo>;
+  F.Doc.SetLines(ConLasPropiedadesDelIde(F, F.Doc.Lines, AP.Nombre, PropsDe(AP.Infos), AP.NotaIde, NoGuarda, Otras));
+  var EscritoCon := F.EscritoConLoPuesto;
+  for var I := 0 to High(AP.Infos) do
+    MarcaLoQueGuarda(AP.Infos[I], NoGuarda, Otras);
+  // lo pedido no cambia nada: no se escribe (D28 de la 1.29.3), y en una tanda el form
+  // se queda como estaba (lo que solo reescribe la carga no es de nadie)
+  AP.SinLoPuesto := SinLoPuestoUnaVez(@F, LineasAntes, AP.Nombre);
+  AP.NadaCambia := NadaCambiaLoPuesto(F, AP.PropsAntes, AP.Nombre, PropsPuestas(AP.Infos), AP.SinLoPuesto);
+  if AP.NadaCambia then
+    F.Doc.SetLines(LineasAntes)
+  else
+    // ...y lo que el cambio hizo en OTROS componentes, como en el IDE: los
+    // hijos anclados de un padre que cambia de tamano (1.31)
+    F.Doc.SetLines(LoQueHizoEnOtros(F, F.Doc.Lines, EscritoCon, EscritoSinUnaVez(@F, AP.SinLoPuesto),
+      [AP.Nombre], AP.EnOtros, AP.QuitadasEnOtros));
+  F.Doc.Reparsea;
+end;
+
+{ Lo que dice la respuesta de UN componente de set (props, items), con el form ya
+  escrito (el arbol, el de ahora): sus propiedades, sus notas, lo que el escritor
+  cambio ademas y lo que hizo en otros. Quien llama lo libera }
+function PuestoEnJson(const F: TFormEnEdicion; const AP: TPuestoEnUno): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('set', AP.Nombre);
+  var Lista := TJSONArray.Create;
+  Result.AddPair('props', Lista);
+  for var Info in AP.Infos do
+  begin
+    var Una := TJSONObject.Create;
+    Lista.AddElement(Una);
+    Una.AddPair('prop', Info.Prop);
+    PonValorPuesto(Una, AP.Nombre, Info);
+  end;
+  if AP.NotaHeredado <> '' then
+    Result.AddPair('inheritedNote', AP.NotaHeredado);
+  if AP.NotaLector <> '' then
+    Result.AddPair('readerNote', AP.NotaLector);
+  if AP.NotaIde <> '' then
+    Result.AddPair('ideNote', AP.NotaIde);
+  if AP.NadaCambia then
+    Result.AddPair('note', MsgFmt(SN_DESIGNER_NADA_CAMBIA_FMT, [AP.Nombre]))
+  else
+  begin
+    var Obj := ObjetoPorNombre(F.Doc, AP.Nombre);
+    if Obj <> nil then
+      PonLoQueTambienEscribio(Result, AP.Nombre, AP.PropsAntes, F.Doc.PropiedadesConItems(Obj),
+        PropsPuestas(AP.Infos), AP.SinLoPuesto);
+    PonEnOtros(Result, AP.EnOtros, AP.QuitadasEnOtros);
+  end;
+end;
+
 function PoneValor(const APath, AComponente, AProp, AValor: string): string;
 var
   F: TFormEnEdicion;
   Obj: TStyleObj;
-  Info: TValorPuesto;
-  Nombre, NotaLector: string;
-  LineaN, Ini, Fin: Integer;
+  P: TPuestoEnUno;
+  LineaN, Ini, Fin, Fallida: Integer;
   Ret: TJSONObject;
   Antes, AntesPas: TArray<Byte>;
 begin
@@ -4377,41 +4513,14 @@ begin
   if Result <> '' then
     Exit;
   try
-    // un heredado sin bloque recibe el suyo, como en el IDE (A16-G1)
-    var NotaHeredado: string;
-    Result := BuscaOPonHeredado(F, AComponente, Obj, NotaHeredado);
+    Result := PoneEnMemoria(F, AComponente, [AProp], [AValor], P, Fallida);
     if Result <> '' then
       Exit;
-    Nombre := NombreDe(Obj);
-    // lo que decia el componente, para lo que el escritor cambie ademas
-    var PropsAntes := F.Doc.PropiedadesConItems(Obj);
-    // ...y el form sin lo puesto, para lo que la carga sola reescribe (D28)
-    var LineasAntes := Copy(F.Doc.Lines);
-    Result := PonEnMemoria(F, Nombre, AProp, AValor, Info);
-    if Result <> '' then
-      Exit;
-    if Info.NadaQueQuitar then
-      Exit(MsgFmt(SN_DESIGNER_NADA_QUE_QUITAR_FMT, [Nombre, Info.Prop]));
-    Result := CargaLoPuesto(F, Nombre, [Info], NotaLector);
-    if Result <> '' then
-      Exit;
-    // sus propiedades como las guarda el escritor del IDE (1.22.1)
-    var NotaIde: string;
-    var NoGuarda: TArray<string>;
-    var Otras: TArray<TGuardadaComo>;
-    F.Doc.SetLines(ConLasPropiedadesDelIde(F, F.Doc.Lines, Nombre, [Info.Prop], NotaIde, NoGuarda, Otras));
-    var EscritoCon := F.EscritoConLoPuesto;
-    MarcaLoQueGuarda(Info, NoGuarda, Otras);
-    // lo pedido no cambia nada: no se escribe (D28 de la 1.29.3)
-    var SinLoPuesto := SinLoPuestoUnaVez(@F, LineasAntes, Nombre);
-    var NadaCambia := NadaCambiaLoPuesto(F, PropsAntes, Nombre, PropsPuestas([Info]), SinLoPuesto);
-    var EnOtros, QuitadasEnOtros: TArray<string>;
-    if not NadaCambia then
+    var Info := P.Infos[0];
+    if P.NadaQueQuitar then
+      Exit(MsgFmt(SN_DESIGNER_NADA_QUE_QUITAR_FMT, [P.Nombre, Info.Prop]));
+    if not P.NadaCambia then
     begin
-      // ...y lo que el cambio hizo en OTROS componentes, como en el IDE: los
-      // hijos anclados de un padre que cambia de tamano (1.31)
-      F.Doc.SetLines(LoQueHizoEnOtros(F, F.Doc.Lines, EscritoCon, EscritoSinUnaVez(@F, SinLoPuesto),
-        [Nombre], EnOtros, QuitadasEnOtros));
       // con el cerrojo: el form es el que se juzgo
       Result := EscribeLoJuzgado(F, Antes, AntesPas,
         function: string
@@ -4424,8 +4533,8 @@ begin
     // el arbol se releyo al guardar: su linea, la de ahora (sin escribir, ninguna)
     LineaN := 0;
     Obj := nil;
-    if not NadaCambia then
-      Obj := ObjetoPorNombre(F.Doc, Nombre);
+    if not P.NadaCambia then
+      Obj := ObjetoPorNombre(F.Doc, P.Nombre);
     if not Info.Quitada and (Obj <> nil) and F.Doc.PropLines(Obj, Info.Prop, Ini, Fin) then
       LineaN := Ini + 1
     // una stored False no tiene su linea: la de lo que el IDE escribe por ella
@@ -4434,24 +4543,24 @@ begin
       LineaN := Ini + 1;
     Ret := TJSONObject.Create;
     try
-      Ret.AddPair('set', Nombre + '.' + Info.Prop);
-      PonValorPuesto(Ret, Nombre, Info);
+      Ret.AddPair('set', P.Nombre + '.' + Info.Prop);
+      PonValorPuesto(Ret, P.Nombre, Info);
       Ret.AddPair('file', F.DfmNombre);
       Ret.AddPair('line', TJSONNumber.Create(LineaN));
-      if NotaHeredado <> '' then
-        Ret.AddPair('inheritedNote', NotaHeredado);
-      if NotaLector <> '' then
-        Ret.AddPair('readerNote', NotaLector);
-      if NotaIde <> '' then
-        Ret.AddPair('ideNote', NotaIde);
-      if NadaCambia then
-        Ret.AddPair('note', MsgFmt(SN_DESIGNER_NADA_CAMBIA_FMT, [Nombre]))
+      if P.NotaHeredado <> '' then
+        Ret.AddPair('inheritedNote', P.NotaHeredado);
+      if P.NotaLector <> '' then
+        Ret.AddPair('readerNote', P.NotaLector);
+      if P.NotaIde <> '' then
+        Ret.AddPair('ideNote', P.NotaIde);
+      if P.NadaCambia then
+        Ret.AddPair('note', MsgFmt(SN_DESIGNER_NADA_CAMBIA_FMT, [P.Nombre]))
       else
       begin
         if Obj <> nil then
-          PonLoQueTambienEscribio(Ret, Nombre, PropsAntes, F.Doc.PropiedadesConItems(Obj),
-            PropsPuestas([Info]), SinLoPuesto);
-        PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
+          PonLoQueTambienEscribio(Ret, P.Nombre, P.PropsAntes, F.Doc.PropiedadesConItems(Obj),
+            PropsPuestas(P.Infos), P.SinLoPuesto);
+        PonEnOtros(Ret, P.EnOtros, P.QuitadasEnOtros);
         PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
       end;
       Result := Ret.ToJSON;
@@ -4512,12 +4621,9 @@ end;
 function PoneValores(const APath, AComponente, AProps: string): string;
 var
   F: TFormEnEdicion;
-  Obj: TStyleObj;
   Props, Valores: TArray<string>;
-  Infos: TArray<TValorPuesto>;
-  Nombre, NotaLector: string;
-  Ret, Una: TJSONObject;
-  Lista: TJSONArray;
+  P: TPuestoEnUno;
+  Fallida: Integer;
   Antes, AntesPas: TArray<Byte>;
 begin
   Result := ParesDeProps(AProps, Props, Valores);
@@ -4528,52 +4634,18 @@ begin
   if Result <> '' then
     Exit;
   try
-    // un heredado sin bloque recibe el suyo, como en el IDE (A16-G1)
-    var NotaHeredado: string;
-    Result := BuscaOPonHeredado(F, AComponente, Obj, NotaHeredado);
+    Result := PoneEnMemoria(F, AComponente, Props, Valores, P, Fallida);
     if Result <> '' then
-      Exit;
-    Nombre := NombreDe(Obj);
-    // lo que decia el componente, para lo que el escritor cambie ademas
-    var PropsAntes := F.Doc.PropiedadesConItems(Obj);
-    // ...y el form sin lo puesto, para lo que la carga sola reescribe (D28)
-    var LineasAntes := Copy(F.Doc.Lines);
-    SetLength(Infos, Length(Props));
-    for var I := 0 to High(Props) do
     begin
-      Result := PonEnMemoria(F, Nombre, Props[I], Valores[I], Infos[I]);
-      if Result <> '' then
-        Exit(MsgFmt(SR_DESIGNER_PROPS_ENTRADA_FMT, [I + 1, Props[I], Result]));
+      if Fallida >= 0 then
+        Result := MsgFmt(SR_DESIGNER_PROPS_ENTRADA_FMT, [Fallida + 1, Props[Fallida], Result]);
+      Exit;
     end;
-    // ninguna cambia nada (solo nil sobre referencias que no estan): no se
-    // escribe, como set de una - reescribia, con copia en la papelera y el EOL
-    // normalizado, y decia OK (revisor 2 de la noche, B-3)
-    var Cambia := False;
-    for var I := 0 to High(Infos) do
-      if not Infos[I].NadaQueQuitar then
-        Cambia := True;
-    if not Cambia then
-      Exit(MsgFmt(SN_DESIGNER_NADA_QUE_QUITAR_FMT, [Nombre, string.Join(', ', Props)]));
-    Result := CargaLoPuesto(F, Nombre, Infos, NotaLector);
-    if Result <> '' then
-      Exit;
-    // sus propiedades como las guarda el escritor del IDE (1.22.1)
-    var NotaIde: string;
-    var NoGuarda: TArray<string>;
-    var Otras: TArray<TGuardadaComo>;
-    F.Doc.SetLines(ConLasPropiedadesDelIde(F, F.Doc.Lines, Nombre, PropsDe(Infos), NotaIde, NoGuarda, Otras));
-    var EscritoCon := F.EscritoConLoPuesto;
-    for var I := 0 to High(Infos) do
-      MarcaLoQueGuarda(Infos[I], NoGuarda, Otras);
+    if P.NadaQueQuitar then
+      Exit(MsgFmt(SN_DESIGNER_NADA_QUE_QUITAR_FMT, [P.Nombre, string.Join(', ', Props)]));
     // nada de lo pedido cambia: no se escribe, como set de una (D28 de la 1.29.3)
-    var SinLoPuesto := SinLoPuestoUnaVez(@F, LineasAntes, Nombre);
-    var NadaCambia := NadaCambiaLoPuesto(F, PropsAntes, Nombre, PropsPuestas(Infos), SinLoPuesto);
-    var EnOtros, QuitadasEnOtros: TArray<string>;
-    if not NadaCambia then
+    if not P.NadaCambia then
     begin
-      // ...y lo que hizo en OTROS componentes, como set de una (1.31)
-      F.Doc.SetLines(LoQueHizoEnOtros(F, F.Doc.Lines, EscritoCon, EscritoSinUnaVez(@F, SinLoPuesto),
-        [Nombre], EnOtros, QuitadasEnOtros));
       // con el cerrojo: el form es el que se juzgo
       Result := EscribeLoJuzgado(F, Antes, AntesPas,
         function: string
@@ -4583,37 +4655,125 @@ begin
       if Result <> '' then
         Exit;
     end;
-    Ret := TJSONObject.Create;
+    var Ret := PuestoEnJson(F, P);
     try
-      Ret.AddPair('set', Nombre);
-      Lista := TJSONArray.Create;
-      Ret.AddPair('props', Lista);
-      for var I := 0 to High(Infos) do
+      Ret.AddPair('file', F.DfmNombre);
+      if not P.NadaCambia then
+        PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
+      Result := Ret.ToJSON;
+    finally
+      Ret.Free;
+    end;
+  finally
+    F.Doc.Free;
+  end;
+end;
+
+{ set items= (P2 de la 1.32.0): varios componentes en UNA escritura, todo o nada, cada
+  uno juzgado como un set suelto (PoneEnMemoria) sobre lo que deja el anterior:
+  una lista de objetos con component y prop/value, o component y props. Name (un renombre: toca
+  la unidad) y los movimientos (parent, before, after, index) van solos. Un componente
+  dos veces vale: el segundo ve lo que dejo el primero, y su respuesta lo de despues }
+function PoneVarios(const APath, AItems: string): string;
+const
+  CAMPOS: array [0 .. 3] of string = ('component', 'prop', 'value', 'props');
+var
+  F: TFormEnEdicion;
+  Filas: TArray<TArray<string>>;
+  Puestos: TArray<TPuestoEnUno>;
+  Props, Valores: TArray<TArray<string>>;
+  Antes, AntesPas: TArray<Byte>;
+begin
+  // la forma de la lista y de cada entrada, antes de abrir nada
+  Result := EntradasDeItems(AItems, CAMPOS, MsgText(SF_DESIGNER_ITEMS_DE_SET), Filas);
+  if Result <> '' then
+    Exit;
+  SetLength(Props, Length(Filas));
+  SetLength(Valores, Length(Filas));
+  for var I := 0 to High(Filas) do
+  begin
+    var Comp := Filas[I][0].Trim;
+    var Prop := Filas[I][1];
+    var Unas := Filas[I][3];
+    // component y una de las dos formas: prop con value, o props
+    if (Comp = '') or ((Prop.Trim = '') = (Unas.Trim = '')) or ((Unas.Trim <> '') and (Filas[I][2] <> '')) then
+      Exit(MsgFmt(SR_DESIGNER_SET_ITEMS_ENTRADA_FMT, [I + 1, Length(Filas)]));
+    if Unas.Trim <> '' then
+    begin
+      Result := ParesDeProps(Unas, Props[I], Valores[I]);
+      if Result <> '' then
+        Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Filas), Comp, Result]));
+    end
+    else
+    begin
+      if SameText(Prop.Trim, 'Name') then
+        Exit(MsgFmt(SR_DESIGNER_SET_ITEMS_ENTRADA_FMT, [I + 1, Length(Filas)]));
+      Result := PropiedadQueNoVa(Prop, Filas[I][2]);
+      if Result <> '' then
+        Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Filas), Comp, Result]));
+      Props[I] := [Prop];
+      Valores[I] := [Filas[I][2]];
+    end;
+  end;
+  // como set de uno: el juicio FUERA del cerrojo (V173c de la 1.23.1)
+  Result := AbreFormParaJuzgar(APath, False, True, F, Antes, AntesPas);
+  if Result <> '' then
+    Exit;
+  try
+    // uno detras de otro sobre el form como lo deja el anterior, y todo o nada: una
+    // negativa, o el plazo del cliente agotado, y no se escribe ninguno
+    SetLength(Puestos, Length(Filas));
+    var Cambia := False;
+    for var I := 0 to High(Filas) do
+    begin
+      var Fallida: Integer;
+      Result := PoneEnMemoria(F, Filas[I][0].Trim, Props[I], Valores[I], Puestos[I], Fallida);
+      if (Result <> '') and (Fallida >= 0) and (Length(Props[I]) > 1) then
+        Result := MsgFmt(SR_DESIGNER_PROPS_ENTRADA_FMT, [Fallida + 1, Props[I][Fallida], Result]);
+      if Result <> '' then
       begin
-        Una := TJSONObject.Create;
-        Lista.AddElement(Una);
-        Una.AddPair('prop', Infos[I].Prop);
-        PonValorPuesto(Una, Nombre, Infos[I]);
+        // sin tiempo: cuantos cupieron, para partir la lista
+        if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) then
+          Result := Result + MsgFmt(SF_DESIGNER_ITEMS_SIN_TIEMPO_FMT, [I, Length(Filas)]);
+        Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Filas), Filas[I][0].Trim, Result]));
+      end;
+      if not Puestos[I].NadaQueQuitar and not Puestos[I].NadaCambia then
+        Cambia := True;
+    end;
+    if Cambia then
+    begin
+      // con el cerrojo: el form es el que se juzgo
+      Result := EscribeLoJuzgado(F, Antes, AntesPas,
+        function: string
+        begin
+          Result := F.Doc.Guarda; // una escritura, si el parser del IDE la lee (9.B)
+        end);
+      if Result <> '' then
+        Exit;
+    end;
+    var Ret := TJSONObject.Create;
+    try
+      var Nombres := TJSONArray.Create;
+      Ret.AddPair('set', Nombres);
+      var Lista := TJSONArray.Create;
+      Ret.AddPair('items', Lista);
+      for var P in Puestos do
+      begin
+        Nombres.Add(P.Nombre);
+        if P.NadaQueQuitar then
+        begin
+          var Nada := TJSONObject.Create;
+          Nada.AddPair('set', P.Nombre);
+          Nada.AddPair('note', MsgFmt(SN_DESIGNER_NADA_QUE_QUITAR_FMT, [P.Nombre, string.Join(', ', PropsDe(P.Infos))]));
+          Lista.AddElement(Nada);
+        end
+        else
+          Lista.AddElement(PuestoEnJson(F, P));
       end;
       Ret.AddPair('file', F.DfmNombre);
-      if NotaHeredado <> '' then
-        Ret.AddPair('inheritedNote', NotaHeredado);
-      if NotaLector <> '' then
-        Ret.AddPair('readerNote', NotaLector);
-      if NotaIde <> '' then
-        Ret.AddPair('ideNote', NotaIde);
-      if NadaCambia then
-        Ret.AddPair('note', MsgFmt(SN_DESIGNER_NADA_CAMBIA_FMT, [Nombre]))
-      else
-      begin
-        // el arbol se releyo al guardar: el componente, el de ahora
-        Obj := ObjetoPorNombre(F.Doc, Nombre);
-        if Obj <> nil then
-          PonLoQueTambienEscribio(Ret, Nombre, PropsAntes, F.Doc.PropiedadesConItems(Obj),
-            PropsPuestas(Infos), SinLoPuesto);
-        PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
+      if Cambia then
         PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
-      end;
+      Ret.AddPair('note', MsgFmt(SN_DESIGNER_SET_ITEMS_FMT, [Length(Puestos), F.DfmNombre]));
       Result := Ret.ToJSON;
     finally
       Ret.Free;
