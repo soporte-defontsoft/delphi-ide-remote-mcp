@@ -13,6 +13,10 @@ donde quedan y sus cajas lo comprueban.
   A3 FMX, tres Align=Top: set before= del ultimo delante del primero, arriba del todo a la vista
   A4 VCL, tres alLeft: set after= y a la vista, de izquierda a derecha, el orden del fichero
   A5 (guarda, regla 7) dos sin alinear: el orden del fichero como antes, sin alignedOrder
+  A6 VCL, un TStatusBar entre dos alBottom: su Align es el DEFECTO de su clase y el form no lo escribe; el grupo lo
+     cuenta igual (el Align de la clase cargada, ALIGNED=) y a la vista queda donde el fichero (B4 del revisor de la
+     1.32.0; ROJO contra la candidata anterior: el grupo salia sin el). Un TSplitter no vale aqui: es grafico, y la
+     VCL lo guarda siempre delante de los de ventana (DSGN-136, medido)
 """
 import glob
 import os
@@ -101,6 +105,22 @@ try:
     check('A5 (guarda) dos sin alinear: el orden del fichero como antes (DSGN-142), sin alignedOrder',
           not mc.fallo(r) and en_fichero(V, ['S1', 'S2']) == ['S2', 'S1'] and 'alignedOrder' not in j
           and mc.es(str(j.get('note', '')), 'SN_DESIGNER_ORDEN_NOTA'), r[:400])
+
+    # A6
+    r = d(command='insert', path=V, items=[{'classname': 'TPanel', 'component': 'D1', 'props': 'Align=alBottom;Height=30'},
+                                           {'classname': 'TPanel', 'component': 'D2', 'props': 'Align=alBottom;Height=30'},
+                                           {'classname': 'TStatusBar', 'component': 'SB'}])
+    t = mc.lee(V)
+    bloque = t.split('object SB: TStatusBar')[1].split('end')[0] if 'object SB:' in t else ''
+    check('fixture: un TStatusBar insertado, sin linea Align (alBottom es el defecto de su clase)',
+          not mc.fallo(r) and bloque != '' and 'Align' not in bloque, (r[:300], bloque))
+    r = d(command='set', path=V, component='SB', after='D1')
+    j = mc.como_json(r) or {}
+    G = ['D1', 'SB', 'D2']
+    check('A6 VCL: el TStatusBar (alBottom por defecto) cuenta en el grupo: alignedOrder lo lleva y a la vista, de '
+          'arriba abajo, queda donde el fichero (ROJO contra la candidata anterior)',
+          not mc.fallo(r) and j.get('alignedOrder') == G and en_fichero(V, G) == G and a_la_vista(V, G, 'y') == G,
+          (r[:500], en_fichero(V, G), a_la_vista(V, G, 'y')))
 finally:
     s.cierra()
 

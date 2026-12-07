@@ -168,6 +168,13 @@ type
     Props: TArray<string>;
   end;
 
+  { El Align de un control como lo tiene su clase cargada (ALIGNED=<ruta>=<Align>): el que
+    el form no escribe por ser el valor por defecto de su clase tambien (B4 del revisor de
+    la 1.32.0) }
+  TAlineadoCargado = record
+    Componente, Align: string;
+  end;
+
   { Un control donde queda de verdad (BOX=), en coordenadas del form }
   TCajaDeRender = record
     Ruta, Clase, Padre: string; // Padre: su ruta, '' si es la raiz
@@ -228,6 +235,10 @@ type
     Orden: TArray<string>;
     // ...y con --orders, el de cada componente (OrdenDelEscritorDe)
     Ordenes: TArray<TOrdenDelEscritor>;
+    // ALIGNED=: el Align cargado de cada control con uno (con --writeback); DijoAlineados, si
+    // el escritor contesto (sin ninguno alineado, la lista va vacia y dicha)
+    Alineados: TArray<TAlineadoCargado>;
+    DijoAlineados: Boolean;
     // UNSTORED=: del componente pedido, las publicadas que su clase declara
     // stored False - el escritor no las escribe nunca por su nombre (1.22.1)
     NuncaGuardadas: TArray<string>;
@@ -1162,6 +1173,15 @@ begin
     end
     else if Es(FR_RECYCLE) then
       Result.Reciclar := True
+    else if Es(FR_ALIGNED) then
+    begin
+      var Al := Default(TAlineadoCargado);
+      Al.Componente := NombreDelComponente;
+      P := V.IndexOf(FR_NOMBRE_SEP);
+      if P > 0 then
+        Al.Align := V.Substring(P + 1);
+      Result.Alineados := Result.Alineados + [Al];
+    end
     else if Es(FR_PHASE) then
       Result.Fase := V
     else if Es(FR_COMPONENTS) then
@@ -1307,6 +1327,8 @@ begin
     else if Es(FR_LINE) then
       Result.LineaDeLaParada := StrToIntDef(V, 0);
   end;
+  // el escritor contesto (WRITTEN=): los controles que no dijo en ALIGNED= no se alinean
+  Result.DijoAlineados := Length(Result.Escrito) > 0;
 end;
 
 { TFicherosDelForm }
@@ -2571,6 +2593,10 @@ type
 const
   MAX_JUECES_VIVOS = 4;
   PETICIONES_POR_JUEZ = 50;
+  // los forms que se apuntan como "pide los paquetes" (GFormsConPaquetes): llegado aqui la
+  // lista se vacia y cada form lo vuelve a decir en su siguiente juicio (A9 del revisor de
+  // la 1.32.0: crecia sin tope mientras viviera el servicio)
+  MAX_FORMS_CON_PAQUETES = 1000;
   JUEZ_OCIOSO_MS = 5 * 60 * 1000;
 
 var
@@ -2783,7 +2809,11 @@ begin
   try
     AJuez.ConPaquetes := True;
     if not APeticion.PreguntaEditores then
+    begin
+      if GFormsConPaquetes.Count >= MAX_FORMS_CON_PAQUETES then
+        GFormsConPaquetes.Clear;
       GFormsConPaquetes.AddOrSetValue(ClaveDeRuta(FormDeVerdad(APeticion)), True);
+    end;
   finally
     System.TMonitor.Exit(GJuecesLock);
   end;

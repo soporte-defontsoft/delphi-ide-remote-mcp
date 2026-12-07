@@ -249,6 +249,11 @@ type
     // el componente tiene AHORA, y un item lo cargaba con el de abrir el form (B2 del
     // revisor de la 1.32.0: un hijo anclado de un panel que estiro el item anterior)
     AntesDelGesto: string;
+    // el Align cargado de cada control (ALIGNED=) del ultimo juicio del orden
+    // (JuezDelOrden), y si contesto: el orden a la vista de los alineados agrupa por el
+    // (ColocaAlineados) - el texto no dice el Align que es el defecto de su clase (B4)
+    AlineadosCargados: TArray<TAlineadoCargado>;
+    DijoAlineados: Boolean;
     Tabla: TMetaTable;
     // la nota de que Tabla es la de ANTES de un cambio en el fuente (DSGN-205):
     // la dice una clase que no esta (ClaseQueNoEsta), como info y prop (1.31)
@@ -5935,6 +5940,9 @@ begin
   // lo que escribio el IDE: de ahi sale tambien el TabOrder que le da
   AEscrito := string.Join(#13#10, R.Escrito);
   ANoAplicado := NoAplicadoPor(R);
+  // ...y el Align cargado de cada control, para el orden a la vista (B4 del revisor)
+  F.AlineadosCargados := R.Alineados;
+  F.DijoAlineados := R.DijoAlineados;
   Sustituidas := R.Sustituidas;
   Avisos := R.Avisos;
   SinLeer := R.SinLeer;
@@ -6319,6 +6327,21 @@ var
     end;
   end;
 
+  // el Align de O: el de su clase CARGADA, si el juez del orden lo dijo (el defecto de su
+  // clase tambien: un TSplitter alLeft, un TStatusBar alBottom, que el form no escribe;
+  // B4 del revisor de la 1.32.0); si no contesto, el del texto, como antes
+  function AlignDe(D: TStyleDoc; O: TStyleObj): string;
+  var
+    Hay: Boolean;
+  begin
+    if not F.DijoAlineados then
+      Exit(D.ValorDe(O, 'Align', Hay));
+    Result := '';
+    for var Al in F.AlineadosCargados do
+      if SameText(Al.Componente, NombreDe(O)) then
+        Exit(Al.Align);
+  end;
+
   // el orden a la vista de los del grupo en R; '' y AOrden, o por que no se sabe
   function OrdenALaVista(const R: TRespuestaRender; out AVista: TArray<string>): Boolean;
   var
@@ -6360,9 +6383,8 @@ begin
     var X := ObjetoPorNombre(D, ANomObj);
     if (X = nil) or (X.Parent = nil) then
       Exit;
-    var Hay: Boolean;
     var Grupo: string;
-    Clave := AlineadoPorPosicion(D.ValorDe(X, 'Align', Hay), F.EsFmx, Grupo);
+    Clave := AlineadoPorPosicion(AlignDe(D, X), F.EsFmx, Grupo);
     if Clave = caNinguna then
       Exit;
     PadreEsRaiz := X.Parent = D.Root;
@@ -6370,7 +6392,7 @@ begin
     for var H in X.Parent.Children do
     begin
       var G: string;
-      if (H.ObjName <> '') and (AlineadoPorPosicion(D.ValorDe(H, 'Align', Hay), F.EsFmx, G) <> caNinguna) and
+      if (H.ObjName <> '') and (AlineadoPorPosicion(AlignDe(D, H), F.EsFmx, G) <> caNinguna) and
          (G = Grupo) then
         Miembros := Miembros + [NombreDe(H)];
     end;

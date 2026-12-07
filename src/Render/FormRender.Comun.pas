@@ -3010,6 +3010,35 @@ begin
   DeLosSuyos(ARaiz, '');
 end;
 
+{ ALIGNED= de cada control con Align, por su ruta (la de RespondeOrdenes): el de su clase
+  CARGADA, por la RTTI - tambien el que el form no escribe por ser el valor por defecto de
+  su clase (un TSplitter alLeft, un TStatusBar alBottom), que el texto no dice y la tabla
+  no guarda -; los de ninguno (alNone, None) no salen. El orden a la vista de los alineados
+  agrupaba por el texto (B4 del revisor de la 1.32.0) }
+procedure RespondeAlineados(ARaiz: TComponent);
+
+  procedure DeLosSuyos(ADueno: TComponent; const APrefijo: string);
+  begin
+    for var I := 0 to ADueno.ComponentCount - 1 do
+    begin
+      var C := ADueno.Components[I];
+      if C.Name = '' then
+        Continue;
+      var PI := GetPropInfo(C, 'Align');
+      if (PI <> nil) and (PI.PropType^.Kind = tkEnumeration) then
+      begin
+        var A := GetEnumProp(C, PI);
+        if not SameText(A, 'alNone') and not SameText(A, 'None') then
+          Responde(FR_ALIGNED, ListaDelComponente(APrefijo + C.Name, A));
+      end;
+      DeLosSuyos(C, APrefijo + C.Name + '.');
+    end;
+  end;
+
+begin
+  DeLosSuyos(ARaiz, '');
+end;
+
 procedure EscribeComoElIde(ARaiz: TComponent);
 var
   Bin: TMemoryStream;
@@ -3032,6 +3061,8 @@ begin
     // cadena (P5 de la 1.32.0)
     if GPeticion.Ordenes then
       RespondeOrdenes(ARaiz);
+    // ...y el Align cargado de cada control (B4 del revisor de la 1.32.0)
+    RespondeAlineados(ARaiz);
     // ...y del componente pedido, el orden de su escritor (ORDER=): ahi coloca
     // el servidor lo que este escritor no puede dar (1.22.1)
     if GPeticion.Componente <> '' then

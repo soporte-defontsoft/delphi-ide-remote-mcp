@@ -25,8 +25,10 @@ the MCP `initialize` response (`serverInfo.version`).
   tied in the proposal, which the framework breaks by the file order (as `AlignObjects` does), the IDE's
   load lays them out once, their positions are written as its writer stores them, and where they end up is
   measured before writing: `alignedOrder` lists them, from left to right or from top to bottom, with
-  `DSGN-222`; if they would not end up in the file order, nothing is written (`DSGN-223`).
-  `test_orden_alineados_132` A1-A4 (red against 1.31), A5 unaligned controls as before.
+  `DSGN-222`; if they would not end up in the file order, nothing is written (`DSGN-223`). A control whose
+  `Align` is its class's default, which the form does not write (a `TStatusBar`'s `alBottom`), counts in its
+  group too: the IDE's own loader says each control's `Align` as its class has it (the helpers' protocol
+  goes to 20). `test_orden_alineados_132` A1-A4 and A6 (red against 1.31), A5 unaligned controls as before.
 - **`delphi_designer set` writes a list or a collection with its whole value.** A field report set the query
   of a dataset (a `TStrings`) and got `DSGN-091` with the value on several lines and `DSGN-092` with it on
   one, "lists ... with delphi_edit"; collections (columns, panels) the same. `value` now takes a whole list
