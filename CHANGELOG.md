@@ -78,6 +78,59 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
 
 ### Fixed
 
+- **`delphi_designer delete` writes what removing a component does to the others, as the IDE does.**
+  Deleting the `TAction` of a button removed its `Action = Action1` line and nothing else, so the button
+  was left with no text: while linked, the IDE does not store the `Caption`, `Hint` and `ImageIndex` the
+  action gives, and when the action goes it writes them. Deleting an `alTop` panel left the controls below
+  it where they were. The form helper now frees the deleted component on the loaded form, as the designer
+  does (`--removed`): each class reacts to its own notification, and what that changes in the other
+  components is written and listed in `othersWritten` (`DSGN-207`), as `set` and `insert` already did.
+  When the helper cannot answer, the delete is written as before and `ideNote` says so (`DSGN-217`).
+  `test_designer_otros_131` B1-B3 (B1 and B3 red against 1.31.0).
+- **A tab inserted with the agent's own `TabOrder` is dropped as the IDE drops it.** `insert` of a
+  `TTabItem` with `props=TabOrder=1` left the tab control's `TabIndex` where it was and the new tab with
+  `IsSelected = False`; without `TabOrder` it became the active tab. The insert only dropped the control
+  (`--dropped`) when the IDE was to give it its tab order, and the helper dropped it after applying what the
+  agent set, so it was the drop that won. The IDE drops first and the Inspector sets the value afterwards: the
+  helpers now do the same, and an insert always drops a control that has a tab order.
+  `test_designer_otros_131` T6 (red against 1.31.0).
+- **A class written with a unit that does not declare it says where it is.** `info` and `insert` of
+  `Vcl.Foo.TButton` answered `DSGN-015`, "a typo, a class of the other framework or a component that is
+  not installed", about a class that is installed. Now `DSGN-218` names the unit that declares it
+  (`Vcl.StdCtrls`) and how to give it. `test_designer_otros_131` C4 (red against 1.31.0).
+- **A form file with no object gets one answer.** `tree` answered a null root, `layout` the refusal of
+  `check-binding` (`DSGN-031`), and `get`, `set`, `insert` and `delete` `DSGN-014`. Every command that
+  opens the form now answers `DSGN-014`. `test_designer_otros_131` S14 (red against 1.31.0).
+- **A read-only session no longer writes into a repository's `.git`.** With the read-only credential (or
+  `--readonly`), `delphi_git status` and `diff` of a repository inside the roots rewrote `.git\index`, as git
+  does when it refreshes it. A read-only session now runs git with the same switches as a reference
+  (`--no-optional-locks -c diff.autoRefreshIndex=false`); the price, as there, is that `diff format=name-only`
+  also lists a file whose only change is its timestamp. The question "a query on a reference" is asked in
+  one place instead of three. `test_git_referencia_intacta` G4 (red against 1.31.0) and G5.
+- **`delphi_test nobuild` no longer tells whether a file exists outside the roots.** With the project's
+  output folder pointed anywhere, it answered `TEST-036` when `<project>.exe` was there and `TEST-002` when
+  it was not. The build output is now judged before it is looked at: a path this session cannot read is
+  refused with `TEST-036` whether or not something is there. The Android package lookup after a build asks
+  the same "exists and can be read" helper. `test_test_nobuild_jaula_v160` A1b (red against 1.31.0).
+- **`delphi_upload` asks the gate every other writer asks before replacing a file.** It composed its own,
+  without the real folder the bytes land in: through a junction out of the roots with a link back in,
+  `offset=0` was refused late, by the trash, and an append wrote through the junction. Now both get the
+  refusal the other writers give there (`GUARD-037`). `test_puerta_escribir` W3 and W3b (red against 1.31.0).
+- **`delphi_config remove-unit` reads its path as `add-unit` does.** It passed the path raw: a path with
+  blanks around it was "not a .pas unit" (`CFG-036`), a half path that `add-unit` refuses (`CFG-109`) removed
+  the unit, and a character a path cannot have threw `SYS-011` from the runtime. What the answer says about
+  the file is now judged on the entry that was removed, as the project listed it: a path given another way
+  no longer gets a false "lies outside" (`CFG-125`), and an entry outside the roots removed by its bare name
+  is no longer looked up on disk there (its answer said whether that file existed). The bare name still
+  removes the unit by its name. `test_config_relativa_131` U6-U11 (U6-U9 and U11 red against 1.31.0).
+- **`add-unit` and `add-project` judge the text of the path, as `add-searchpath` and `add-deployfile` do.**
+  A `;` went into the project as `<DCCReference Include="..\x;y\U8.pas"/>`, which msbuild reads as two
+  items; now it is refused (`CFG-016`) and nothing is written. `remove-unit`, `remove-project` and
+  `remove-deployfile` still take an entry as the project lists it, `;` included. `test_texto_de_ruta_129`
+  (red against 1.31.0).
+- **Three refusals said something that was not true.** `CFG-017` spoke of macros about a `|` in a path,
+  `BUILD-083` stated a NAS limit measured only on a Samba share, and `EDIT-008` did not offer the way out
+  that works (the whole line as `old`, the new one as `new`).
 - **A refusal names a parameter as the agent typed it.** After the entry gate an alias is already the
   declared name (`name` of `delphi_paserver` is read as `profile`, `from` of `delphi_read` as `fromline`,
   `filter` of `delphi_list` as `pattern`: 30 aliases), and every refusal that named the parameter used

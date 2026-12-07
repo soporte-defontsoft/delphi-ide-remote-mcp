@@ -3800,7 +3800,9 @@ begin
         except
           Paquete := ''; // sin leerlo (o con un macro sin resolver), el binario de arriba
         end;
-        if (Paquete <> '') and TFile.Exists(Paquete) then
+        // ...y se mira por EL helper de "existe y se lee": la carpeta ya paso
+        // SalidaDenegada, asi que es la segunda barrera (K2, 7-dic-2026)
+        if ExisteYSeLee(Paquete) then
         begin
           Artifact := Paquete;
           if SameText(TPath.GetExtension(Paquete), '.aab') then

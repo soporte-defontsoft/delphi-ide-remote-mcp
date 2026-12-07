@@ -4609,14 +4609,15 @@ const
     '[CFG-055] REMOVED unit %s from project %s (%s%s%s). The file %s ' +
     'goes to the trash with this same delete. Backups in __delphi-patch.';
 
-  { ...y la ruta dada cae FUERA de lo que esta sesion puede leer: nada se abre
-    alli (ni se dice si existe), la entrada se va del proyecto tal como la
+  { ...y la entrada quitada cae FUERA de lo que esta sesion puede leer: nada se
+    abre alli (ni se dice si existe), la entrada se va del proyecto tal como la
     listaba - lo que BUILD-050 pide para una <DCCReference> de fuera
     (21-oct-2026). %s = unidad, .dpr, donde, CreateForm, DCCReference, la
-    ruta dada. }
+    entrada como la listaba el proyecto (se juzga sobre ella desde K6 del
+    cierre de la 1.32.0: decia "the path given" de una que el agente no dio) }
   SN_UNIT_REMOVED_FUERA_FMT =
-    '[CFG-125] REMOVED unit %s from project %s (%s%s%s). The path given, %s, ' +
-    'lies outside what this session can read: nothing was opened there, ' +
+    '[CFG-125] REMOVED unit %s from project %s (%s%s%s). The project listed ' +
+    'it as %s, which lies outside what this session can read: nothing was opened there, ' +
     'the entry is simply gone from the project (the compiler will look the ' +
     'unit up by name in the search and library paths, as the IDE does). ' +
     'Backups in __delphi-patch.';
@@ -7898,6 +7899,14 @@ const
     'that still name a deleted component: the compiler stops there (E2003) - ' +
     'fix them with delphi_edit.';
 
+  { delete sin el juez de la carga (K15 del cierre de la 1.32.0): no se pudo preguntar
+    que hace su quitada en los demas, y se dice. %s = por que (el fallo del ayudante) }
+  SN_DESIGNER_BORRADO_SIN_JUEZ_FMT =
+    '[DSGN-217] Deleted, but the IDE helper could not say what removing it does ' +
+    'to the other components (%s). In the IDE a control whose Action goes keeps ' +
+    'the Caption and Hint the action gave it, and an aligned neighbour takes the ' +
+    'space: check them with get.';
+
   { decia que el IDE no renombra sus metodos; los que el IDE nombro por el
     (Button1Click) los renombra: su declaracion, su cabecera y su linea del
     form, y el codigo no lo toca (medido en el IDE con David, 24-oct-2026) }
@@ -8077,6 +8086,14 @@ const
     'browsing paths reach: a typo, a class of the other framework, or a ' +
     'component whose source is not installed). delphi_components lists the ' +
     'installed packages.';
+
+  { ...con una unidad delante que no la declara, y la clase sola si esta (K16 del
+    cierre de la 1.32.0: Vcl.Foo.TButton decia DSGN-015, "un typo"). [lo pedido, el
+    marco, la clase, su unidad] }
+  SR_DESIGNER_CLASE_OTRA_UNIDAD_FMT =
+    '[DSGN-218 NOT_FOUND] "%0:s" is not in the %1:s table: the unit in front of ' +
+    'it does not declare %2:s, which is in %3:s. Give it as %3:s.%2:s, or by ' +
+    'its name alone.';
 
   { El tercero, ': ' y lo que dice EL juez de set (JuzgaPropiedad) - el
     porque, con la pista del otro marco (1.20) -, o '' cuando el juez calla. }

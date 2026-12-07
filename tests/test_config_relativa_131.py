@@ -18,9 +18,23 @@ grupo las lista.
   G1 add-project con rel\\Rel.dproj, relativa a la carpeta del grupo: entra (ROJO contra 1.30.1)
   G2 remove-project con la misma relativa la quita (ROJO contra 1.30.1)
 
+K6 del cierre (medido en produccion, 1.31.0): remove-unit pasaba path CRUDO al nucleo (RemoveProjectUnit) y
+add-unit por EL resolutor de la tool (RutaEnLaCarpeta). Con ..\\Shared\\UShared.pas listada:
+  U6  remove-unit con espacios alrededor la quita, como add-unit (ROJO contra 1.31.0: CFG-036, "no es una .pas")
+  U7  una a medias (\\...\\Shared\\UShared.pas): CFG-109 y nada escrito, como add-unit y remove-deployfile (ROJO
+      contra 1.31.0: la quitaba, CFG-054)
+  U8  Sub\\U|x.pas: la negativa del catalogo (CFG-017), nada escrito (ROJO contra 1.31.0: SYS-011, la excepcion
+      cruda de TPath.GetExtension)
+  U9  una ruta rara (srvX:..\\Shared\\UShared.pas) con la entrada listada legible: quitada por su nombre, CFG-054 de
+      la listada, que sigue en disco (ROJO contra 1.31.0: CFG-125, "the path given ... lies outside", del Include)
+  U10 (guarda) el nombre a secas (UShared.pas) sigue quitandola por su nombre: CFG-113 (verde contra 1.31.0)
+  U11 una entrada listada FUERA de lo legible y su nombre a secas: CFG-125 exista o no el fichero de fuera, sin
+      oraculo de existencia (ROJO contra 1.31.0: CFG-113 "THAT file is still on disk" o CFG-112)
+
 Uso:  python tests/test_config_relativa_131.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
+import re
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -28,22 +42,6 @@ BASE = mc.carpeta('config_relativa_131')
 MINE = os.path.join(BASE, 'mio')
 os.makedirs(MINE)
 REL = os.path.join(MINE, 'rel')
-
-GRUPO_VACIO = (
-    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\r\n'
-    '    <PropertyGroup>\r\n'
-    '        <ProjectGuid>{8CE8EDB2-1C71-4284-B6E5-466F36010B99}</ProjectGuid>\r\n'
-    '    </PropertyGroup>\r\n'
-    '    <ProjectExtensions>\r\n'
-    '        <Borland.Personality>Default.Personality.12</Borland.Personality>\r\n'
-    '        <Borland.ProjectType/>\r\n'
-    '        <BorlandProject>\r\n'
-    '            <Default.Personality/>\r\n'
-    '        </BorlandProject>\r\n'
-    '    </ProjectExtensions>\r\n'
-    '    <Import Project="$(BDS)\\Bin\\CodeGear.Group.Targets" '
-    'Condition="Exists(\'$(BDS)\\Bin\\CodeGear.Group.Targets\')"/>\r\n'
-    '</Project>\r\n')
 
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': MINE}), nombre='config-relativa', t=300)
@@ -77,9 +75,78 @@ try:
     check('U5 una a medias (\\Sub\\UExtra.pas) se niega con CFG-109 y nada se escribe (1.30.1: GUARD-021)',
           mc.abre(r, 'SR_CONFIG_PATH_A_MEDIAS_FMT') and mc.lee(DPR) == antes, r[:300])
 
+    # ---- K6: remove-unit toma la ruta por EL resolutor de add-unit, y la entrada se juzga a ELLA ----
+    SHARED = os.path.join(MINE, 'Shared')
+    os.makedirs(SHARED)
+    with open(os.path.join(SHARED, 'UShared.pas'), 'w', encoding='utf-8', newline='') as f:
+        f.write('unit UShared;\r\n\r\ninterface\r\n\r\nimplementation\r\n\r\nend.\r\n')
+
+    def pon_shared():
+        """Que el proyecto liste ..\\Shared\\UShared.pas (cada roja, por SU motivo: contra 1.31.0 U7 la quitaba)."""
+        if 'UShared' in mc.lee(DPR):
+            return
+        r = srv.call('delphi_config', {'project': DPROJ, 'command': 'add-unit', 'path': '..\\Shared\\UShared.pas'})
+        check('fixture: add-unit de ..\\Shared\\UShared.pas', mc.abre(r, 'SN_UNIT_ADDED_FMT') and
+              "UShared in '..\\Shared\\UShared.pas'" in mc.lee(DPR), r[:300])
+
+    pon_shared()
+    r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': ' ..\\Shared\\UShared.pas '})
+    check('U6 remove-unit con espacios alrededor la quita, como add-unit (1.31.0: CFG-036, "no es una .pas")',
+          mc.abre(r, 'SN_UNIT_REMOVED_FMT') and 'UShared' not in mc.lee(DPR), r[:300])
+
+    pon_shared()
+    antes, antes_dproj = mc.lee(DPR), mc.lee(DPROJ)
+    a_medias = os.path.splitdrive(os.path.join(SHARED, 'UShared.pas'))[1]
+    r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': a_medias})
+    check('U7 una a medias (\\...\\Shared\\UShared.pas) se niega con CFG-109 y nada se escribe, como add-unit '
+          '(1.31.0: la quitaba, CFG-054)',
+          mc.abre(r, 'SR_CONFIG_PATH_A_MEDIAS_FMT') and mc.lee(DPR) == antes and mc.lee(DPROJ) == antes_dproj,
+          r[:300])
+
+    pon_shared()
+    antes, antes_dproj = mc.lee(DPR), mc.lee(DPROJ)
+    r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': 'Sub\\U|x.pas'})
+    check('U8 Sub\\U|x.pas: la negativa del catalogo (CFG-017), como add-unit, y nada se escribe '
+          '(1.31.0: SYS-011, la excepcion cruda de TPath.GetExtension)',
+          mc.abre(r, 'SR_CONFIG_PATH_MACRO_FMT') and mc.lee(DPR) == antes and mc.lee(DPROJ) == antes_dproj, r[:300])
+
+    pon_shared()
+    rara = 'srv' + os.path.splitdrive(MINE)[0][0].lower() + ':..\\Shared\\UShared.pas'
+    r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': rara})
+    check('U9 una ruta rara (%s) con la entrada listada legible: quitada por su nombre, CFG-054 de la listada, '
+          'que sigue en disco (1.31.0: CFG-125, "the path given ... lies outside", del Include)' % rara,
+          mc.abre(r, 'SN_UNIT_REMOVED_FMT') and '..\\Shared\\UShared.pas' in r and 'UShared' not in mc.lee(DPR),
+          r[:300])
+
+    pon_shared()
+    r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': 'UShared.pas'})
+    check('U10 (guarda) el nombre a secas (UShared.pas) sigue quitandola por su nombre: CFG-113, la listada sigue '
+          'en disco', mc.abre(r, 'SN_UNIT_REMOVED_OTRA_RUTA_FMT') and 'UShared' not in mc.lee(DPR), r[:300])
+
+    # el .dpr lista dos unidades de FUERA de la jaula (MINE), una que existe y otra que no, como un proyecto
+    # copiado de otra maquina; el agente da su nombre a secas
+    FUERA = os.path.join(BASE, 'fuera')
+    os.makedirs(FUERA)
+    SECRETO = 'SECRETO_K6_FUERA'
+    with open(os.path.join(FUERA, 'UFuera.pas'), 'w', encoding='utf-8', newline='') as f:
+        f.write('unit UFuera;\r\n\r\ninterface\r\n\r\nprocedure %s;\r\n\r\nimplementation\r\n\r\n'
+                'procedure %s;\r\nbegin\r\nend;\r\n\r\nend.\r\n' % (SECRETO, SECRETO))
+    src = mc.lee(DPR)
+    src2 = re.sub(r'(\buses\s*\r?\n)', lambda m: m.group(1) + "  UFuera in '%s',\r\n  UFantasma in '%s',\r\n" % (
+        os.path.join(FUERA, 'UFuera.pas'), os.path.join(FUERA, 'UFantasma.pas')), src, count=1)
+    check('fixture: el .dpr lista dos unidades de fuera', src2 != src, src[:300])
+    with open(DPR, 'w', encoding='utf-8-sig', newline='') as f:
+        f.write(src2)
+    r1 = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': 'UFuera.pas'})
+    r2 = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': 'UFantasma.pas'})
+    check('U11 una entrada listada FUERA de lo legible, por su nombre a secas: CFG-125 exista o no el fichero de '
+          'fuera, sin oraculo de existencia ni su contenido (1.31.0: CFG-113 "THAT file is still on disk" y CFG-112)',
+          mc.abre(r1, 'SN_UNIT_REMOVED_FUERA_FMT') and mc.abre(r2, 'SN_UNIT_REMOVED_FUERA_FMT') and
+          'UFuera' not in mc.lee(DPR) and 'UFantasma' not in mc.lee(DPR) and SECRETO not in r1,
+          r1[:300] + ' | ' + r2[:300])
+
     GRUPO = os.path.join(MINE, 'Todo.groupproj')
-    with open(GRUPO, 'w', encoding='utf-8-sig', newline='') as f:
-        f.write(GRUPO_VACIO)
+    mc.escribe_grupo_vacio(GRUPO)
     r = srv.call('delphi_config', {'project': GRUPO, 'command': 'add-project', 'path': 'rel\\Rel.dproj'})
     check('G1 add-project con rel\\Rel.dproj, relativa al grupo, entra (ROJO contra 1.30.1)',
           mc.abre(r, 'SN_GRUPO_ANADIDO_FMT') and 'rel\\Rel.dproj' in mc.lee(GRUPO), r[:300])

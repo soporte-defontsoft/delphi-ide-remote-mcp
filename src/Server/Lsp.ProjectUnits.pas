@@ -1378,8 +1378,8 @@ begin
   // una ruta de FUERA de lo legible no se abre: la entrada se quita por su
   // nombre, como una que no existe (remove-unit de una <DCCReference> que
   // BUILD-050 pide quitar, 21-oct-2026)
-  var Fuera := ReadPathDenied(Pas) <> '';
-  if (not Fuera) and (InspectUnit(Pas, Info) = '') then
+  var DadoFuera := ReadPathDenied(Pas) <> '';
+  if (not DadoFuera) and (InspectUnit(Pas, Info) = '') then
   begin
     UnitName := Info.UnitName;
     ClassName := Info.ClassName;
@@ -1435,26 +1435,28 @@ begin
   // la entrada como la lista el proyecto (Lib\UX.pas): decia solo el fichero
   // (rondas de Opus de la 1.22.2)
   var Dado := Include;
-  var Listado := '';
+  // lo que se dice del fichero (de fuera, en disco o no) es de la ENTRADA
+  // que se quito: Include es lo que la listaba (o la ruta dada, si no la
+  // listaba nadie). Se juzgaba sobre lo DADO: una ruta rara con la entrada
+  // legible decia CFG-125 "the path given ... lies outside" nombrando el
+  // Include, que si se lee, y una entrada de fuera dada por su nombre se
+  // miraba en disco, un oraculo de existencia fuera de las raices (K6 del
+  // cierre de la 1.31, medido en produccion)
+  var Listado := RutaDeInclude(Dpr, Include);
   if AFileGoesToo then
     Plantilla := MsgText(SN_UNIT_REMOVED_GONE_FMT)
-  else if Fuera then
+  else if (Listado <> '') and (ReadPathDenied(Listado) <> '') then
     // de fuera no se dice ni si existe: nada se abre alli
     Plantilla := MsgText(SN_UNIT_REMOVED_FUERA_FMT)
-  else if not TFile.Exists(Pas) then
+  else if not TFile.Exists(Listado) then
+    Plantilla := MsgText(SN_UNIT_REMOVED_SIN_FICHERO_FMT)
+  else if (not DadoFuera) and not TFile.Exists(Pas) then
   begin
-    // ...y si el proyecto la listaba por OTRA ruta que SI existe, es esa la
-    // que sigue en disco y se nombra, con la dada entera al lado: CFG-112
-    // negaba un fichero que estaba (M5 de los revisores de cierre). Include
-    // es lo que listaba la entrada (o la ruta dada, si no la listaba nadie)
-    Listado := RutaDeInclude(Dpr, Include);
-    if TFile.Exists(Listado) then
-    begin
-      Plantilla := MsgText(SN_UNIT_REMOVED_OTRA_RUTA_FMT);
-      Dado := Pas;
-    end
-    else
-      Plantilla := MsgText(SN_UNIT_REMOVED_SIN_FICHERO_FMT);
+    // ...la listada sigue en disco y la dada no esta: se nombran las dos, la
+    // dada entera al lado (CFG-112 negaba un fichero que estaba, M5 de los
+    // revisores de cierre). De una dada que no se lee no se dice si existe
+    Plantilla := MsgText(SN_UNIT_REMOVED_OTRA_RUTA_FMT);
+    Dado := Pas;
   end;
   // (Format ignora el septimo argumento en las plantillas de seis)
   Result := Format(Plantilla, [UnitName, TPath.GetFileName(Dpr),

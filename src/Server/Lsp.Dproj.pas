@@ -1127,7 +1127,10 @@ function ProjectXmlChain(const ADprojPath: string): TArray<string>; overload;
   DCC_BplOutput declared in the .dproj plus the IDE default
   .\$(Platform)\$(Config), with the common macros expanded; the newest
   existing <project>.exe/.dll/.bpl among them wins. Returns '' when nothing
-  is there (build failed, macro we cannot resolve, unusual layout). }
+  is there (build failed, macro we cannot resolve, unusual layout).
+  Lo que esta sesion no lee (ReadPathDenied) no se mira: si no hay uno que se
+  lea, devuelve la primera ruta compuesta FUERA, exista o no, y su lector la
+  niega (delphi_test, TEST-036) sin decir si alli hay algo (K2, 7-dic-2026). }
 function ResolveBuildOutput(const ADprojPath, APlatform, AConfig: string): string;
 { EL lector de las macros RESERVADAS de msbuild que dependen del proyecto que
   compila y de la CARPETA del fichero donde se escribe el valor: UNA casa (V118,
@@ -1329,7 +1332,8 @@ uses
   Lsp.Lineas,
   Lsp.Discovery,
   Lsp.DesignerBin,
-  Lsp.JuecesDeArgumentos;
+  Lsp.JuecesDeArgumentos,
+  Lsp.Guard; // ReadPathDenied / ExisteYSeLee: la salida del build, juzgada antes de mirarla (K2)
 
 { El '>' que cierra la etiqueta abierta antes de AFrom, saltando lo que va
   entre comillas: un Condition="'$(A)'>'1'" no la cierra. 0 si no hay. }
@@ -4894,7 +4898,7 @@ end;
 
 function ResolveBuildOutput(const ADprojPath, APlatform, AConfig: string): string;
 var
-  Xml, Dir, Base, D, Cand, Artifact, Nombre: string;
+  Xml, Dir, Base, D, Cand, Artifact, Nombre, Fuera: string;
   Nombres, Dirs: TArray<string>;
   Best: string;
   BestTime, T: TDateTime;
@@ -4926,6 +4930,7 @@ begin
   Nombres := [NombreDelBinario(Xml, Dir, Base, APlatform, AConfig)];
   Best := '';
   BestTime := 0;
+  Fuera := '';
   // Las carpetas de ESTE build, por EL compositor y EL evaluador: se miraban
   // TODOS los DCC_ExeOutput del .dproj y ganaba el mas nuevo, y con una carpeta
   // literal por configuracion delphi_test nobuild de Release corria el binario
@@ -4945,7 +4950,20 @@ begin
       // (Android: lib<Project>.so por el nombrador; buscando <Project>.so el
       // build contestaba exito sin "output", field round 8)
       Artifact := TPath.Combine(Cand, Nombre);
-      if TFile.Exists(Artifact) then
+      // EL JUEZ ANTES DE MIRAR: lo que esta sesion no lee no se mira. Se miraba
+      // sin juez y la puerta de delphi_test juzgaba despues: con DCC_ExeOutput en
+      // una carpeta cualquiera, nobuild contestaba TEST-036 si alli habia un
+      // <proyecto>.exe y TEST-002 si no, un oraculo de existencia (K2 de la noche
+      // del 7-dic-2026, medido contra la 1.31.0). La ruta compuesta, sin mirar, y
+      // la primera: la respuesta no depende de lo que haya alli. Lo que si se lee
+      // gana (el binario de este build); sin el, la de fuera, para su negativa
+      if ReadPathDenied(Artifact) <> '' then
+      begin
+        if Fuera = '' then
+          Fuera := Artifact;
+        Continue;
+      end;
+      if ExisteYSeLee(Artifact) then
       begin
         T := TFile.GetLastWriteTime(Artifact);
         if (Best = '') or (T > BestTime) then
@@ -4957,6 +4975,8 @@ begin
     end;
   end;
   Result := Best;
+  if Result = '' then
+    Result := Fuera;
 end;
 
 function ElementosDe(const AXml: string; out AMalFormado: string): TArray<TElementoXml>;

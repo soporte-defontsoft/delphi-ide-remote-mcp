@@ -15,6 +15,11 @@ anything is named, copied or run.
 
   A1  nobuild=true with a DCC_ExeOutput that points OUTSIDE the roots, and a
       binary of the project's name there: refused TEST-036, nothing named/run.
+  A1b (K2, 2026-12-07) the same with NO binary there - an outside folder that
+      exists without <project>.exe, and one that does not exist: TEST-036 too.
+      ResolveBuildOutput looked before judging, so the answer was TEST-036 when
+      the file was there and TEST-002 when not: an existence oracle on any
+      folder of the machine. RED against 1.31.0 (TEST-002).
   A2  (control) nobuild=true on a binary INSIDE the roots still runs: the fix
       does not break legitimate nobuild.
 
@@ -90,6 +95,24 @@ try:
           mc.rechazado(r1) and mc.es(r1, 'SR_TEST_BINARY_FUERA_FMT')
           and j1.get('binary') is None and j1.get('sandboxed') is None,
           r1[:300])
+
+    # --- A1b (K2): lo mismo SIN binario alli: la respuesta no puede depender de lo que haya fuera ---
+    d1b = os.path.join(J, 'malo-sin')
+    assert mc.abre(S.call('delphi_create', {'kind': 'project-test', 'name': 'TP4', 'dir': d1b}),
+                   'SK_CREATE_CREADO_PROYECTO_FMT')
+    p1b = os.path.join(d1b, 'TP4.dproj')
+    base1b = lee(p1b)
+    i = base1b.index('<Import ')
+    r1b = {}
+    # una carpeta de fuera que existe sin TP4.exe (alli solo esta TP2.exe), y una que no existe
+    for etiqueta, sal in (('existe', FUERA), ('no existe', os.path.join(FUERA, 'no-existe'))):
+        escribe(p1b, base1b[:i] + ('<PropertyGroup><DCC_ExeOutput>%s</DCC_ExeOutput></PropertyGroup>\r\n    '
+                                   % sal.rstrip('\\')) + base1b[i:])
+        r1b[etiqueta] = S.call('delphi_test', {'project': p1b, 'platform': 'Win32', 'nobuild': True}, 300)
+    check('A1b nobuild con DCC_ExeOutput fuera de las raices y SIN binario alli (carpeta que existe y que no): '
+          'TEST-036 tambien, no TEST-002 (un oraculo de existencia). ROJO contra la 1.31.0',
+          all(mc.rechazado(r) and mc.es(r, 'SR_TEST_BINARY_FUERA_FMT') and not mc.es(r, 'SR_TEST_NOBINARY_NOBUILD')
+              for r in r1b.values()), {k: v[:200] for k, v in r1b.items()})
 
     # --- A3-A5 (V160f, 1.25): una carpeta literal por configuracion ---
     d3 = os.path.join(J, 'dos')

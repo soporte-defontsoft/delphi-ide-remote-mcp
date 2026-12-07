@@ -17,7 +17,8 @@
                             // mismos); la 15: --new (A16 de la 1.29.1); la 16: --boxes CON --out, las cajas y la
                             // imagen del mismo render (preview component=, D7 de la 1.29.3): un ayudante de la 15
                             // daria las cajas sin la imagen; la 17: REQUIRES= y NOTASKED= con --askeditors (las
-                            // unidades que piden los editores de seleccion) y PARENTOF= (insert de la 1.32.0)
+                            // unidades que piden los editores de seleccion), PARENTOF=, --textprops y --removed
+                            // (insert y delete de la 1.32.0)
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -63,6 +64,12 @@
   // constructor y se las copia del leido, la hoja. Sin ellas se perdian al rehacerlo (cierre de la
   // 1.32.0, L1)
   FR_ARG_TEXT_PROPS = '--textprops';
+  // --removed <ruta>, con --writeback: el que el agente BORRA (delete). El ayudante lo libera en el
+  // form ya cargado, como lo quita el disenador: al irse avisa a los demas (Notification opRemove) y
+  // ellos hacen lo suyo - un boton cuya Action se va se queda su Caption y su Hint, que ya no da la
+  // accion, y el vecino alClient de un alTop que se va se realinea -. Lo que escribe es el CON del
+  // borrado para LoQueHizoEnOtros (K15 del cierre de la 1.32.0)
+  FR_ARG_REMOVED = '--removed';
   FR_ARG_CONVERT = '--convert';
   FR_ARG_UNREADABLE_CLASSES = '--unreadableclasses';
   FR_ARG_BOXES = '--boxes';

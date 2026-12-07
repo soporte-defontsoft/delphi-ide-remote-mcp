@@ -498,6 +498,14 @@ begin
     on E: Exception do
       Exit(MsgEnvuelve(SR_DESIGNER_ILEGIBLE_FMT, E.Message, [APath, E.Message]));
   end;
+  // ...y uno sin objeto, con LA respuesta de los que lo abren para editar: layout
+  // decia DSGN-031 y tree un root null (S14 del cierre de la 1.32.0)
+  if Result = '' then
+  begin
+    Result := FormSinObjeto(ADoc);
+    if Result <> '' then
+      FreeAndNil(ADoc);
+  end;
 end;
 
 { Las propiedades que el lector se salto en un preview, como objetos que
@@ -1125,7 +1133,7 @@ begin
     Exit;
   try
     if Doc.Root = nil then
-      Exit(MsgText(SR_DESIGNER_BINDING_NO_ROOT));
+      Exit(MsgText(SR_DESIGNER_EMPTY));
     // lo que hace cada contenedor con sus hijos, por su herencia (ClasesDeFamilia):
     // la tabla FMX si ya esta, como la VCL en LayoutOf
     var FaltaFmx: TFaltaTabla;
@@ -1537,7 +1545,7 @@ begin
   if Result <> '' then Exit;
   TablaVcl := MetaTable(False, FaltaVcl, 0);
   try
-    if Doc.Root = nil then Exit(MsgText(SR_DESIGNER_BINDING_NO_ROOT));
+    if Doc.Root = nil then Exit(MsgText(SR_DESIGNER_EMPTY));
     // a truncated .dfm parses into something; only openers left unclosed betray
     // it. THE reader of the lines (Lsp.DesignerBin.LineasDeForm) tells the end
     // of a collection item from the end of an object; we still flag ONLY

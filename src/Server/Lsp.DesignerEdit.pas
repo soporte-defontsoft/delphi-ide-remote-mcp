@@ -85,6 +85,12 @@ type
 function AnalizaImpacto(ADoc: TStyleDoc; AObj: TStyleObj; ASoloEl: Boolean;
   const APasTexto, APasNombre: string; AJuez: TJuezDeReferencia = nil; ATabla: TMetaTable = nil): TImpacto;
 
+{ LA respuesta a un form sin objeto (DSGN-014), o '' si lo tiene: la de los que lo
+  abren para editar (AbreFormNucleo) y para leer (LoadDoc de delphi_designer). Un
+  .dfm vacio daba DSGN-014 en get y set, DSGN-031 - la de check-binding - en layout y
+  root null en tree (S14 del cierre de la 1.32.0) }
+function FormSinObjeto(ADoc: TStyleDoc): string;
+
 { El delete sobre los TEXTOS: '' y el form y la unidad como quedan, o la
   negativa (un metodo propio con cuerpo). AImp, el impacto, con SeBorra
   puesto en los metodos que se van. }
@@ -805,6 +811,14 @@ begin
   ACodigo := Copy(ACodigo, 1, M.Index - 1) + ANuevo + Copy(ACodigo, M.Index + M.Length, MaxInt);
 end;
 
+function FormSinObjeto(ADoc: TStyleDoc): string;
+begin
+  if (ADoc = nil) or (ADoc.Root = nil) or (ADoc.Root.ClassName_ = '') then
+    Result := MsgText(SR_DESIGNER_EMPTY)
+  else
+    Result := '';
+end;
+
 function PlanDeBorrado(ADoc: TStyleDoc; AObj: TStyleObj;
   const APasTexto, APasNombre: string; out AImp: TImpacto;
   out ADfm, APas: string; AJuez: TJuezDeReferencia = nil; ATabla: TMetaTable = nil): string;
@@ -1115,8 +1129,9 @@ begin
   end;
   if Result <> '' then
     Exit;
-  if (F.Doc.Root = nil) or (F.Doc.Root.ClassName_ = '') then
-    Exit(MsgText(SR_DESIGNER_EMPTY));
+  Result := FormSinObjeto(F.Doc);
+  if Result <> '' then
+    Exit;
   F.TextoAntes := F.Doc.TextoDe(F.Doc.Leidas);
   // en un form heredado, cuales de sus inherited son frames (lo dice el
   // lector del IDE): lo de dentro va por su ruta (A2 de la 1.29)
@@ -1948,7 +1963,8 @@ end;
   ANoGuarda (completo de Opus de la 1.22.1). ANuevo: ANomObj lo acaba de crear
   su constructor (insert): en un .dfm a otro PPI que 96, su tamano y sus margenes
   escalados al del fichero, como los deja el disenador al soltarlo (A16).
-  ASoltado: el que se acaba de soltar (insert, si el IDE le da su TabOrder, o uno no
+  ASoltado: el que se acaba de soltar (insert, si tiene TabOrder - el del agente va
+  como lo puesto, tras soltarlo: K11 de la 1.32.0 -, o uno no
   visual, cuya creacion avisa al form: el Menu de un TMainMenu, 1.32.0): el
   juez lo suelta como el disenador y F.EscritoConLoPuesto es el form entero como
   lo deja el insert, el CON de LoQueHizoEnOtros (1.32). AUnidad: la unidad como
@@ -2696,7 +2712,7 @@ begin
   AObj.AddPair('othersNote', MsgText(SN_DESIGNER_EN_OTROS));
 end;
 
-{ El SIN de un gesto de soltar (insert, set parent=) para LoQueHizoEnOtros: el
+{ El SIN de un gesto de soltar (insert, set parent=) o de quitar (delete) para LoQueHizoEnOtros: el
   form y la unidad de ANTES del gesto, leidos por el juez de la carga
   (ComoLoEscribeElIde) - lo que no toco el gesto se normaliza igual en los dos
   lados, y la diferencia es lo que hizo; el CON del insert es el juez de
@@ -2708,20 +2724,34 @@ end;
   lados, y un insert alTop dejaba a su vecino alClient con su Top/Height viejos
   (0/420 con el layout a 41/379; Luna sobre la 1.31, medido el 5-dic-2026: el juez
   SI realinea, la diferencia no lo veia). }
+{ El form ATexto - con la unidad AUnidad, '' = la del disco - como lo escribe el
+  juez de la carga (ComoLoEscribeElIde), en lineas; nil si no contesto, y AFallo
+  dice por que. AQuitado: el que se borra, liberado en el form cargado antes de
+  escribirlo (delete). ALeidos: lo que leyo. El de SinSoltarlo y el CON del
+  borrado (K15 del cierre de la 1.32.0) }
+function EscritoPorElJuez(const ADfm, ATexto, AEnc, AUnidad: string; ADesde: UInt64;
+  const AQuitado: string; out ALeidos: TArray<TLeidoPorElJuez>; out AFallo: string): TArray<string>;
+var
+  Escrito, ErrorAyudante: string;
+  Sustituidas, Avisos, SinLeer: TArray<string>;
+  Parada: TIgnorada;
+begin
+  Result := nil;
+  AFallo := ComoLoEscribeElIde(ADfm, ATexto, AEnc, Escrito, Sustituidas, Avisos, SinLeer, ALeidos,
+    ErrorAyudante, Parada, '', AUnidad, ADesde, AQuitado);
+  if AFallo = '' then
+    Result := SplitToLines(Escrito);
+end;
+
 function SinSoltarlo(const ADfm, ATexto, AEnc, AUnidad: string; ADesde: UInt64): TFunc<TArray<string>>;
 begin
   Result :=
     function: TArray<string>
     var
-      Escrito, ErrorAyudante: string;
-      Sustituidas, Avisos, SinLeer: TArray<string>;
       Leidos: TArray<TLeidoPorElJuez>;
-      Parada: TIgnorada;
+      Fallo: string;
     begin
-      Result := nil;
-      if ComoLoEscribeElIde(ADfm, ATexto, AEnc, Escrito, Sustituidas, Avisos, SinLeer, Leidos,
-        ErrorAyudante, Parada, '', AUnidad, ADesde) = '' then
-        Result := SplitToLines(Escrito);
+      Result := EscritoPorElJuez(ADfm, ATexto, AEnc, AUnidad, ADesde, '', Leidos, Fallo);
     end;
 end;
 
@@ -3140,13 +3170,16 @@ begin
   var NotaIde: string;
   var NoGuarda: TArray<string>;
   var Otras: TArray<TGuardadaComo>;
-  // ...soltado como el disenador si el IDE le da su TabOrder, como el juez del orden
-  // (DondeLoDejaElIde): su F.EscritoConLoPuesto es el CON de abajo. Uno no visual,
-  // soltado siempre: el juez repite con el form cargado el aviso de su creacion
-  // (Notification), y el form hace lo suyo - el Menu de un TMainMenu (1.32.0)
+  // ...soltado como el disenador si tiene TabOrder, como el juez del orden
+  // (DondeLoDejaElIde): su F.EscritoConLoPuesto es el CON de abajo. Tambien con el
+  // TabOrder del agente: viaja como lo puesto (--set) y el ayudante lo pone DESPUES
+  // de soltarlo, como el Inspector; sin soltarlo, un TTabItem no pasaba a ser la
+  // pestana activa (K11 del cierre de la 1.32.0). Uno no visual, soltado siempre: el
+  // juez repite con el form cargado el aviso de su creacion (Notification), y el form
+  // hace lo suyo - el Menu de un TMainMenu (1.32.0)
   // Y a sus editores de seleccion, lo que piden (insert es quien suelta)
   DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, Nombre, PropsDe(Infos), NotaIde, NoGuarda, Otras, not NoVisual,
-    (if NoVisual or (ConTab and not TabDelAgente) then Nombre else ''), PasNuevo, True);
+    (if NoVisual or ConTab then Nombre else ''), PasNuevo, True);
   // uno no visual, donde vive segun SU clase (PARENTOF=): el que vive DENTRO de otro y
   // leido en el form no queda en el no es de los que el IDE suelta en el form - un
   // TField, un enlace de LiveBindings, una accion - (revisor de la 1.32.0); sin el
@@ -5514,6 +5547,23 @@ begin
     Result := PlanDeBorrado(F.Doc, Obj, F.PasTexto, F.PasNombre, Imp, Dfm, Pas, JuezDeReferencias(F), F.Tabla);
     if Result <> '' then
       Exit;
+    // ...y lo que quitarlo hace en OTROS, como en el IDE: su destructor les avisa y
+    // cada clase hace lo suyo. Un boton cuya Action se va se queda el Caption, el Hint
+    // y el ImageIndex que le daba, y el IDE los escribe; aqui se quitaba la linea
+    // Action = y el boton se quedaba sin texto (K15 del cierre de la 1.32.0, medido).
+    // CON: el form cargado con el borrado liberado (--removed); SIN: el mismo sin
+    // liberarlo, que LoQueHizoEnOtros pide solo si hay algo que contar. La raiz no:
+    // solo se midio en el insert de un no visual. Sin juez se borra como antes, y se dice
+    var EnOtros, QuitadasEnOtros: TArray<string>;
+    var LeidosCon: TArray<TLeidoPorElJuez>;
+    var SinJuez: string;
+    var Texto := F.Doc.TextoDe(F.Doc.Lines);
+    var Con := EscritoPorElJuez(F.Dfm, Texto, F.Doc.Encoding, '', F.JuzgandoDesde, NombreDe(Obj), LeidosCon,
+      SinJuez);
+    F.LeidoPorElJuez := F.LeidoPorElJuez + LeidosCon;
+    Dfm := F.Doc.TextoDe(LoQueHizoEnOtros(F, SplitToLines(Dfm), Con,
+      SinSoltarlo(F.Dfm, Texto, F.Doc.Encoding, '', F.JuzgandoDesde), Imp.Nombres + [NombreDe(Obj)],
+      EnOtros, QuitadasEnOtros));
     // con el cerrojo: el form y la unidad son los que se juzgaron
     Result := EscribeLoJuzgado(F, Antes, AntesPas,
       function: string
@@ -5563,8 +5613,11 @@ begin
           Quedan.AddElement(Q);
         end;
       PonLista(Ret, 'usesInCode', Imp.Usos);
+      PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
       PonLista(Ret, 'lint', AvisosDespues(F, Dfm));
       Ret.AddPair('note', MsgText(SN_DESIGNER_DELETE_NOTE));
+      if SinJuez <> '' then
+        Ret.AddPair('ideNote', MsgFmt(SN_DESIGNER_BORRADO_SIN_JUEZ_FMT, [MsgCuerpo(SinJuez)]));
       Result := Ret.ToJSON;
     finally
       Ret.Free;

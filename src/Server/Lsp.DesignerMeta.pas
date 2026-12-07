@@ -1066,9 +1066,24 @@ function ClaseQueNoEsta(M: TMetaTable; const AClass, AFramework: string;
 var
   A: string;
 begin
-  var Nombre, Unidades: string;
+  var Nombre, Unidades, Id: string;
+  // con una unidad delante que no la declara (Vcl.Foo.TButton): la clase sola, la
+  // que tiene la tabla, dice donde esta - salia DSGN-015, "un typo o una clase que no
+  // esta instalada", de una que si lo esta (K16 del cierre de la 1.32.0). Lo de
+  // detras del ultimo punto, por la tabla, que es el juez: una anidada que no esta
+  // sigue en DSGN-015
+  var Sola := AClass.Trim;
+  if Sola.Contains('.') then
+    Sola := Sola.Substring(Sola.LastIndexOf('.') + 1).Trim;
   if M.Ambiguas.TryGetValue(ClaveDeIdentificador(AClass.Trim), A) and AmbiguaEnPartes(A, Nombre, Unidades) then
     Result := MsgFmt(SR_DESIGNER_CLASE_AMBIGUA_FMT, [Nombre, UpperCase(AFramework), Unidades])
+  else if (Sola <> AClass.Trim) and M.Ambiguas.TryGetValue(ClaveDeIdentificador(Sola), A) and
+    AmbiguaEnPartes(A, Nombre, Unidades) then
+    Result := MsgFmt(SR_DESIGNER_CLASE_AMBIGUA_FMT, [Nombre, UpperCase(AFramework), Unidades])
+  else if (Sola <> AClass.Trim) and (Sola <> '') and M.ClaseDeNombre(Sola, Id) and M.IdEscrito.TryGetValue(Id, A) and
+    EsIdDeTipo(A) then
+    Result := MsgFmt(SR_DESIGNER_CLASE_OTRA_UNIDAD_FMT, [AClass.Trim, UpperCase(AFramework),
+      NombreDeIdDeTipo(A), UnidadDeIdDeTipo(A)])
   else
     Result := MsgFmt(SR_DESIGNER_CLASS_FMT, [AClass, UpperCase(AFramework)]);
   // la tabla que contesto es de antes del ultimo cambio en el fuente: la clase

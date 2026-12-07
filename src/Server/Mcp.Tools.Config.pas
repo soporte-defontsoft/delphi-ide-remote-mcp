@@ -910,6 +910,24 @@ begin
     Exit(MsgFmt(SR_CONFIG_PATH_MACRO_FMT, [AEco.Trim]));
 end;
 
+{ Una ruta que ENTRA en el proyecto o en el grupo (add-unit, add-project,
+  add-deployfile): el juez de su texto (TextoDeRutaVetado: un ';' son dos
+  items para msbuild) y despues EL resolutor desde la carpeta
+  (RutaEnLaCarpeta). add-unit y add-project iban al resolutor sin el juez y
+  escribian <DCCReference Include="..\x;y\U.pas"/> (K8 del cierre de la
+  1.31, medido en produccion). Lo que se QUITA (remove-unit, remove-project,
+  remove-deployfile) no pasa por aqui: la entrada se quita tal como esta
+  listada, con un ';' tambien. AAdmiteAmpersand: lo que solo acaba en el
+  proyecto lo admite (el escritor escapa); lo que viaja al destino, no. }
+function RutaQueEntra(const ACarpeta, ARaw: string; AAdmiteAmpersand: Boolean;
+  out AFull: string): string;
+begin
+  AFull := '';
+  if TextoDeRutaVetado(ARaw, TEXTO_MAX_DE_RUTA, AAdmiteAmpersand) then
+    Exit(MsgText(SR_CONFIG_PATH_CHARS));
+  Result := RutaEnLaCarpeta(ACarpeta, ARaw, ARaw, AFull);
+end;
+
 { EL sitio donde add-searchpath pone una ruta en el grupo G: el DCC_UnitSearchPath
   que ya hay -el escritor antepone la ruta DENTRO de su valor (Tramo.Ini); la sonda
   de la puerta pone un elemento igual JUSTO DELANTE (Tramo.Abre), para leer lo que
@@ -1361,9 +1379,7 @@ begin
   AFull := '';
   if ARaw.Trim = '' then
     Exit(MsgText(SR_CONFIG_DEPLOY_NEED_PATH));
-  if TextoDeRutaVetado(ARaw, TEXTO_MAX_DE_RUTA, False) then
-    Exit(MsgText(SR_CONFIG_PATH_CHARS));
-  Result := RutaEnLaCarpeta(TPath.GetDirectoryName(ADproj), ARaw, ARaw, P);
+  Result := RutaQueEntra(TPath.GetDirectoryName(ADproj), ARaw, False, P);
   if Result <> '' then
     Exit;
   AFull := P;
@@ -2562,9 +2578,14 @@ begin
         Exit(MsgText(SR_GRUPO_NECESITA_PATH));
       // completa o RELATIVA a la carpeta del grupo, que es como el grupo las
       // lista: por EL resolutor de la tool, como add-unit (las dos llegaban
-      // crudas a TPath.GetFullPath, que resuelve contra la carpeta del PROCESO)
+      // crudas a TPath.GetFullPath, que resuelve contra la carpeta del PROCESO).
+      // La que ENTRA, ademas, por el juez de su texto (RutaQueEntra, K8); la
+      // que se quita, tal como la lista el grupo
       var RutaProyecto: string;
-      Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaProyecto);
+      if Cmd = 'add-project' then
+        Result := RutaQueEntra(TPath.GetDirectoryName(Proj), Params.Path, True, RutaProyecto)
+      else
+        Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaProyecto);
       if Result <> '' then
         Exit;
       // add-project lee el .dproj que entra; remove-project solo quita la
@@ -2610,11 +2631,20 @@ begin
   // deploy), por EL resolutor de esta tool (RutaEnLaCarpeta). Pasaba cruda a
   // la puerta, que niega una relativa (GUARD-021), y a TPath.GetFullPath, que
   // la resolvia contra la carpeta del PROCESO (informe de campo del
-  // 3-dic-2026: remove-unit la aceptaba y add-unit no)
+  // 3-dic-2026: remove-unit la aceptaba y add-unit no). remove-unit, por el
+  // MISMO resolutor: la pasaba cruda al nucleo, que no recortaba los blancos
+  // (CFG-036 de " ..\X.pas "), quitaba una a medias que add-unit niega
+  // (CFG-109) y lanzaba con un caracter que no vale en una ruta (SYS-011,
+  // K6 del cierre de la 1.31). La que entra pasa ademas el juez de su texto
+  // (RutaQueEntra, K8); la que se quita no: va tal como la lista el proyecto,
+  // con un ';' tambien
   var RutaUnidad := '';
-  if (Cmd = 'add-unit') and (Params.Path.Trim <> '') then
+  if ((Cmd = 'add-unit') or (Cmd = 'remove-unit')) and (Params.Path.Trim <> '') then
   begin
-    Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaUnidad);
+    if Cmd = 'add-unit' then
+      Result := RutaQueEntra(TPath.GetDirectoryName(Proj), Params.Path, True, RutaUnidad)
+    else
+      Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaUnidad);
     if Result <> '' then
       Exit;
   end;
@@ -2623,7 +2653,7 @@ begin
   // (Lsp.ProjectUnits.JuzgaRaizDeDiseno), y la tabla se espera FUERA del
   // cerrojo, como la del disenador: dentro se paraban todas las ediciones
   // del servidor mientras se generaba. Sin ella, lo que no se sepa se dice
-  if (RutaUnidad <> '') and (ReadPathDenied(RutaUnidad) = '') then
+  if (Cmd = 'add-unit') and (RutaUnidad <> '') and (ReadPathDenied(RutaUnidad) = '') then
     for var D in DesignersDeUnidad(RutaUnidad) do
       if TFile.Exists(D) then
       begin
@@ -2766,10 +2796,11 @@ begin
       // la ruta es la ENTRADA que se quita, tal como la lista el proyecto, y
       // no se lee ni se escribe: una de fuera (BUILD-050 pide quitarla) o que
       // ya no existe se quita igual (21-oct-2026; el nucleo no la abre si
-      // esta fuera). add-unit y fix-references, arriba, fuera de este cerrojo
+      // esta fuera). add-unit y fix-references, arriba, fuera de este cerrojo.
+      // Ya resuelta desde la carpeta del proyecto (RutaUnidad, arriba)
       if Result <> '' then
         Exit;
-      Result := RemoveProjectUnit(Params.Project, Params.Path);
+      Result := RemoveProjectUnit(Params.Project, RutaUnidad);
     end
     else if (Cmd = 'add-project') or (Cmd = 'remove-project') then
       Result := MsgFmt(SR_GRUPO_SOLO_GRUPO_FMT, [Cmd, TPath.GetFileName(Proj)])

@@ -880,10 +880,13 @@ begin
   // casa del servidor (CopiaArbol, mas abajo): esa carpeta se LEE, asi que
   // tiene que estar DENTRO de las raices, por la jaula. Con build lo garantiza
   // SalidaDenegada sobre la carpeta de salida; con nobuild=true, Exe sale de
-  // ResolveBuildOutput (el DCC_ExeOutput de este build, sin juez), y uno fuera de las
+  // ResolveBuildOutput (el DCC_ExeOutput de este build), y uno fuera de las
   // raices nombraba el binario, lo fechaba, COPIABA su carpeta a la casa del
   // servidor y lo corria (V160b de la 1.23.1, medido). EL mismo juez de lectura
   // de la jaula que los <Import> del escaneo (LugarDeLecturaDenegado [ltJaula]).
+  // ResolveBuildOutput ya juzga ANTES de mirar y da la ruta de fuera sin mirarla:
+  // aqui se niega exista o no (era TEST-036 si existia y TEST-002 si no, un
+  // oraculo: K2 del 7-dic-2026). Esta puerta se queda: es la que la dice
   if (Exe <> '') and (LugarDeLecturaDenegado(Exe, [ltJaula]) <> '') then
   begin
     Result.AddPair('error', MsgFmt(SR_TEST_BINARY_FUERA_FMT, [Exe]));

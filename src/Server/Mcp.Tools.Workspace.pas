@@ -1877,9 +1877,15 @@ begin
   if Result <> '' then
     Exit;
   Result := CarpetaEnVezDeFichero(FullPath); // un fmCreate sobre una carpeta era un INTERNAL
-  // ...y uno de solo lectura, SYS-006 INTERNAL "Cannot create file" (sexta revision)
+  // ...y LA puerta de "sustituir un fichero" de los demas escritores
+  // (SustitucionDenegada): la de escritura sobre la ruta real, la carpeta REAL
+  // donde nace lo escrito y el +R (uno de solo lectura era SYS-006 INTERNAL
+  // "Cannot create file", sexta revision). upload la componia a mano y sin la
+  // carpeta real: por una union afuera con un enlace de vuelta, offset=0 se
+  // negaba tarde (GUARD-001 de la papelera, envuelto en el fallo de la copia) y
+  // offset>0 escribia a traves de la union (S9 del 7-dic-2026, medido)
   if Result = '' then
-    Result := SoloLecturaDenegado(FullPath);
+    Result := SustitucionDenegada(FullPath);
   // ...y uno con OTRO nombre (un enlace duro): upload escribe DENTRO del
   // fichero, con cualquier offset, y los bytes cambiaban bajo todos sus
   // nombres - el de fuera de las raices tambien (medido el 20-oct-2026)

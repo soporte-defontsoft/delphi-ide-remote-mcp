@@ -17,9 +17,18 @@ C1 la cache de las tablas del disenador (designer\\) que es una union: la
    generacion falla con su motivo (DSGN-053 con el GUARD-034) y nada en la
    victima (hasta 4f10790 las tablas se escribian detras).
 R2 el control: sin la union, el informe se escribe entero, en UTF-8 con BOM.
+W3 (S9 del 7-dic-2026) delphi_upload por la union de W1, offset=0: la negativa de
+   la puerta de "sustituir un fichero" de los demas escritores (SustitucionDenegada,
+   GUARD-037), y nada cambia detras. upload componia su puerta a mano: la negativa
+   salia tarde, de la papelera (GUARD-001 envuelto en el fallo de la copia). ROJA
+   contra la 1.31.0
+W3b lo mismo con offset>0: sin copia de por medio, upload escribia a traves de la
+   union (el enlace de vuelta llevaba los bytes al fichero de la raiz). ROJA contra
+   la 1.31.0
 
 Uso:  python tests/test_puerta_escribir.py [ruta-de-DelphiLspMcp.exe]
 """
+import base64
 import os
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -83,6 +92,18 @@ try:
               'sigue con su enlace', mc.abre(r, 'SR_SUSTITUCION_CARPETA_REAL_FMT') and
               os.path.islink(os.path.join(_v, 'U.pas')) and
               b'por la union' not in open(_u, 'rb').read(), r[:300])
+        # W3/W3b (S9): delphi_upload por la MISMA union, con offset=0 (sustituye) y con offset>0 (continua
+        # el fichero): la puerta de "sustituir" de los demas escritores, antes de copiar ni abrir nada
+        _antes_u = open(_u, 'rb').read()
+        _sube = base64.b64encode(b'SUBIDO POR LA UNION').decode()
+        # offset>0 en el FINAL del fichero, el de continuar una subida: uno dentro se niega por otra cosa (UPLOAD-001)
+        for _et, _off in (('W3 offset=0', 0), ('W3b offset>0', len(_antes_u))):
+            r = srv.call('delphi_upload', {'path': os.path.join(_j, 'U.pas'), 'offset': _off, 'chunkbase64': _sube})
+            check('%s: delphi_upload de un fichero de la raiz por una union afuera con un enlace de vuelta da la '
+                  'negativa de SustitucionDenegada (%s), y nada cambia: ni el fichero de la raiz ni la victima. '
+                  'ROJA contra la 1.31.0' % (_et, mc.id_de('SR_SUSTITUCION_CARPETA_REAL_FMT')),
+                  mc.abre(r, 'SR_SUSTITUCION_CARPETA_REAL_FMT') and open(_u, 'rb').read() == _antes_u and
+                  os.path.islink(os.path.join(_v, 'U.pas')) and os.listdir(_v) == ['U.pas'], r[:300])
         mc.borra(_j)
     elif not _hay_enlace:
         print('NOTA W1 (P4-a) no se mide: esta cuenta no puede crear un enlace de FICHERO (privilegio o '

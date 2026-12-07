@@ -467,20 +467,14 @@ end;
     TTabControl pasa a ser su pestana activa (TTabControl.AddOrInsertObject en
     csDesigning). Leido del fichero quedaba en TabIndex -1 y el preview no
     ensenaba ninguna (informe de campo del 3-dic-2026). El TabList.Add de antes
-    se queda detras, por si un padre no lo mete. }
-procedure ComoLoTieneElDisenador(AForm: TForm; ARaiz: TComponent);
+    se queda detras, por si un padre no lo mete. Va en SueltaComoElDisenador,
+    ANTES de lo puesto (--set): el IDE suelta y despues el Inspector pone el
+    valor; detras, un TabOrder del agente perdia contra el soltado (K11 del
+    cierre de la 1.32.0). Lo de aqui, el alineado y la raiz, despues de todo. }
+procedure SueltaComoElDisenador(ARaiz: TComponent);
 var
   Controlador: ITabStopController;
 begin
-  // la raiz donde la tiene el disenador: en diseno, el Top de una form es el de su
-  // DesignInfo (el del fichero) solo si tiene Parent (TCommonCustomForm.GetTop), y esta
-  // no lo tiene: escribia el Top de la ventana que coloco Windows (DefaultPosOnly), otro
-  // en cada proceso - 52 y 78 con 0 en el fichero, medido el 7-dic-2026 - y comparar dos
-  // juicios lo tomaba por un cambio. Su Left sale siempre de su DesignInfo
-  if ARaiz = AForm then
-    AForm.SetBoundsF(AForm.BoundsF.Left, SmallInt(Cardinal(AForm.DesignInfo) shr 16), AForm.BoundsF.Width,
-      AForm.BoundsF.Height);
-  TFormCrack(AForm).Realign;
   if GPeticion.Soltado = '' then
     Exit;
   var C := ComponenteDeRuta(ARaiz, GPeticion.Soltado);
@@ -495,6 +489,19 @@ begin
   Controlador := TControlCrack(C).GetTabStopController;
   if (Controlador <> nil) and (Controlador.TabList.GetTabOrder(TControl(C)) < 0) then
     Controlador.TabList.Add(TControl(C));
+end;
+
+procedure ComoLoTieneElDisenador(AForm: TForm; ARaiz: TComponent);
+begin
+  // la raiz donde la tiene el disenador: en diseno, el Top de una form es el de su
+  // DesignInfo (el del fichero) solo si tiene Parent (TCommonCustomForm.GetTop), y esta
+  // no lo tiene: escribia el Top de la ventana que coloco Windows (DefaultPosOnly), otro
+  // en cada proceso - 52 y 78 con 0 en el fichero, medido el 7-dic-2026 - y comparar dos
+  // juicios lo tomaba por un cambio. Su Left sale siempre de su DesignInfo
+  if ARaiz = AForm then
+    AForm.SetBoundsF(AForm.BoundsF.Left, SmallInt(Cardinal(AForm.DesignInfo) shr 16), AForm.BoundsF.Width,
+      AForm.BoundsF.Height);
+  TFormCrack(AForm).Realign;
 end;
 
 function Main: Integer;
@@ -556,8 +563,11 @@ begin
         // lo que puso el agente, sobre el form YA cargado, como el Inspector del
         // IDE: su clase hace lo suyo (FMX saca de StyledSettings lo cambiado,
         // TTextSettingsInfo.DoTextChanged fuera de csReading; B2 de la 1.28). Antes, uno
-        // no visual soltado, rehecho por su constructor como lo crea el IDE
+        // no visual soltado, rehecho por su constructor como lo crea el IDE; antes aun,
+        // el que se borra (--removed), liberado: lo que eso hace en los demas (K15)
+        QuitaElBorrado(Raiz);
         RehazElSoltadoNoVisual(Cargador, Raiz, TControl);
+        SueltaComoElDisenador(Raiz);
         for var S in GPeticion.Puestas do
           AplicaEstado(Cargador, Raiz, S);
         ComoLoTieneElDisenador(F, Raiz);

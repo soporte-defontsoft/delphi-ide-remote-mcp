@@ -93,6 +93,10 @@ type
     // con Soltado de uno no visual, lo que el agente puso y viaja en el texto (--textprops):
     // el ayudante lo rehace por su constructor y se lo copia del leido (cierre de la 1.32.0)
     PropsDelTexto: TArray<string>;
+    // con Escribe, el que el agente borra (delete, --removed): el ayudante lo libera en el
+    // form ya cargado, y lo que escribe es lo que su quitada hizo en los demas (K15 del
+    // cierre de la 1.32.0)
+    Quitado: string;
     // con Escribe, Componente.Propiedad=Valor que el ayudante aplica sobre el form
     // YA cargado antes de escribirlo (--set), como el Inspector del IDE: lo que
     // puso el agente, que leido con el form no hacia lo que hace su clase
@@ -508,11 +512,12 @@ function ManifiestoDeClases(const AClases: TArray<TClaseCom>; const ABase: strin
   y se borra siempre. ASoltado: el componente que se acaba de soltar en el
   form (TPeticionRender.Soltado). ADesde: el GetTickCount64 en que empezo a
   juzgarse la edicion, que tiene ESPERA_DEL_CLIENTE_MS desde ahi; 0 = el
-  plazo de un preview (JuezDelIde). }
+  plazo de un preview (JuezDelIde). AQuitado: el que se borra, liberado en el
+  form cargado antes de escribirlo (TPeticionRender.Quitado; delete). }
 function ComoLoEscribeElIde(const APath, ATexto, AEnc: string; out AEscrito: string;
   out ASustituidas, AAvisos, ASinLeer: TArray<string>; out ALeidos: TArray<TLeidoPorElJuez>;
   out AError: string; out AParada: TIgnorada; const ASoltado: string = '';
-  const AUnidad: string = ''; ADesde: UInt64 = 0): string;
+  const AUnidad: string = ''; ADesde: UInt64 = 0; const AQuitado: string = ''): string;
 
 { EL JUEZ de las propiedades de UN componente (1.22.1): ATexto, un form
   PROPUESTO para APath, cargado y escrito como lo guarda el IDE (el de
@@ -820,6 +825,8 @@ begin
   end;
   if APeticion.Escribe and (APeticion.Nuevo <> '') then
     AOrden := AOrden + Arg(FR_ARG_NEW, APeticion.Nuevo);
+  if APeticion.Escribe and (APeticion.Quitado <> '') then
+    AOrden := AOrden + Arg(FR_ARG_REMOVED, APeticion.Quitado);
   if APeticion.Escribe and APeticion.PreguntaEditores and (APeticion.Componente <> '') then
   begin
     AOrden := AOrden + ' ' + FR_ARG_ASK_EDITORS + ' ' + FR_ARG_SI;
@@ -2717,7 +2724,7 @@ function JuezDelIde(const APath, ATexto, AEnc: string; const AComponente: string
   const ASoltado: string = ''; const AUnidad: string = ''; ADesde: UInt64 = 0;
   AYaEscrito: Boolean = False; const APuestas: TArray<string> = nil;
   const ANuevo: string = ''; APreguntaEditores: Boolean = False;
-  const APropsDelTexto: TArray<string> = nil): TRespuestaRender;
+  const APropsDelTexto: TArray<string> = nil; const AQuitado: string = ''): TRespuestaRender;
 var
   Pet: TPeticionRender;
   Dir, Cand: string;
@@ -2779,6 +2786,7 @@ begin
     Pet.Nuevo := ANuevo;
     Pet.PreguntaEditores := APreguntaEditores;
     Pet.PropsDelTexto := APropsDelTexto;
+    Pet.Quitado := AQuitado;
     // el grupo de clases de la unidad como quedara, por SU lector (Lsp.Pascal): el
     // ayudante solo distingue el neutro, y lo que viaja es la constante, no lo que
     // diga el .pas del agente (revisor de la 1.32.0)
@@ -2811,14 +2819,14 @@ end;
 function ComoLoEscribeElIde(const APath, ATexto, AEnc: string; out AEscrito: string;
   out ASustituidas, AAvisos, ASinLeer: TArray<string>; out ALeidos: TArray<TLeidoPorElJuez>;
   out AError: string; out AParada: TIgnorada; const ASoltado: string;
-  const AUnidad: string; ADesde: UInt64): string;
+  const AUnidad: string; ADesde: UInt64; const AQuitado: string): string;
 begin
   AEscrito := '';
   ASustituidas := [];
   AAvisos := [];
   ASinLeer := [];
   ALeidos := [];
-  var R := JuezDelIde(APath, ATexto, AEnc, '', ASoltado, AUnidad, ADesde);
+  var R := JuezDelIde(APath, ATexto, AEnc, '', ASoltado, AUnidad, ADesde, False, nil, '', False, nil, AQuitado);
   // el que se paro por tiempo (su vigia: RENDER-027, RENDER-007) no juzgo nada.
   // CargaLoPuesto lo tomaba por un juicio, juzgaba el form de antes y, si ese
   // cargaba ya con los paquetes revisados, negaba DSGN-158 un valor sano

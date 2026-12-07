@@ -152,7 +152,8 @@ uses
   Lsp.Pascal, // SinMayusculas: EL pliegue de lo que no es una ruta
   Lsp.Mascara,
   Lsp.Listas,
-  Lsp.Lineas;
+  Lsp.Lineas,
+  Lsp.Settings; // IsReadOnlyNow: la sesion de solo lectura no escribe en ningun .git (K1)
 
 // la tool git va por delante de sus compositores
 function GitExito(const ACuerpo: string; AExit: Integer): string; forward;
@@ -296,19 +297,44 @@ end;
   invertida se comia la comilla de cierre y el resto de la linea entraba en
   el argumento de -C (medido en la 1.7.6: GIT-036, "cannot change to ...";
   cuarta revision de la 1.7.7). }
+{ LA PREGUNTA de la referencia para git, UNA vez: ASitio esta en una REFERENCIA
+  (ReadOnlyRoots, que se lee y NUNCA se escribe) y lo pedido es una CONSULTA
+  (AConsulta: Lsp.Args.GitCommandIsQuery, la clasificacion de la credencial de
+  solo lectura). Entonces git solo LEE alli: la puerta es la de lectura y git
+  corre con los interruptores que no escriben en su .git. Se escribia a mano en
+  tres sitios - la puerta de "repo" y la de las tres carpetas del repo (Execute)
+  y los interruptores de aqui abajo - (K1 de la noche del 7-dic-2026). }
+function ConsultaEnReferencia(const ASitio: string; AConsulta: Boolean): Boolean;
+begin
+  Result := AConsulta and (ASitio <> '') and (ReadOnlyRootOf(ASitio) <> '');
+end;
+
 { Los interruptores del propio git para no escribir nada en su .git (ver GitLinea),
-  si alguna de las carpetas que toca esta en una REFERENCIA. La pregunta es por
+  si la sesion es de SOLO LECTURA o si alguna de las carpetas que toca esta en una
+  REFERENCIA. La pregunta es por
   las carpetas que git toca, no por la que nombro el agente: la puerta de la tool
   juzga las tres (la raiz, la de git y la comun), y un worktree enlazado de las
   raices cuya comun es una referencia escribia su indice (<comun>\worktrees\<n>\
   index, su --git-dir) DENTRO de ella con status/diff (revisor del paisaje de la
   1.31: se preguntaba solo por -C). }
 function InterruptoresDeReferencia(const ASitios: array of string): string;
+const
+  NO_ESCRIBE_EN_GIT = ' --no-optional-locks -c diff.autoRefreshIndex=false';
 begin
-  Result := '';
+  // una sesion de SOLO LECTURA (IsReadOnlyNow, por peticion) tampoco escribe en
+  // ningun .git: status y diff reescribian .git\index de un repo de las raices
+  // con la credencial de lectura (medido contra la 1.31.0 el 7-dic-2026, K1). A
+  // ella solo llegan las consultas (la puerta de la llamada, GitCommandIsQuery).
+  // No EscrituraDenegada: sobre la carpeta de git niega siempre
+  // (MetadatosGitDenegados) y pondria los interruptores en todo repo
+  if IsReadOnlyNow then
+    Exit(NO_ESCRIBE_EN_GIT);
+  // ...y en una referencia, adonde tambien llegan solo las consultas: las
+  // demas las niegan antes las puertas de Execute (ConsultaEnReferencia)
   for var Sitio in ASitios do
-    if (Sitio <> '') and (ReadOnlyRootOf(Sitio) <> '') then
-      Exit(' --no-optional-locks -c diff.autoRefreshIndex=false');
+    if ConsultaEnReferencia(Sitio, True) then
+      Exit(NO_ESCRIBE_EN_GIT);
+  Result := '';
 end;
 
 function GitLinea(const ARepo, AFijado, AResto: string): string;
@@ -336,9 +362,10 @@ begin
   // una consulta: status refresca el indice en segundo plano (los bloqueos "opcionales") y diff lo refresca
   // "en silencio" cuando un fichero solo cambio de stat; los dos reescribian .git\index (revisor del
   // 3-dic-2026; medido contra la 1.30.1 con git 2.53: delphi_git status/diff en una referencia lo
-  // reescribian). Los interruptores del propio git, y solo ahi: en un repo de las raices el refresco es
-  // del agente y le ahorra a git releer, y sin el un diff name-only listaria los que solo cambiaron de
-  // stat (medido). A una referencia solo llegan las consultas (GitCommandIsQuery).
+  // reescribian). Los interruptores del propio git, y solo ahi y en una sesion de SOLO LECTURA (K1 del
+  // 7-dic-2026): en un repo de las raices con la credencial de escritura el refresco es del agente y le
+  // ahorra a git releer, y sin el un diff name-only listaria los que solo cambiaron de stat (medido; con
+  // ellos, ese es el precio en solo lectura). A las dos solo llegan las consultas (GitCommandIsQuery).
   // Fijado, lo decide FijadoDelRepo por las carpetas que git TOCA; sin fijar, la de -C
   var SoloLectura := '';
   if AFijado = '' then
@@ -1675,8 +1702,7 @@ begin
   // de git - la misma clasificacion que la credencial de solo lectura, en
   // UNA funcion (Lsp.Args.GitCommandIsQuery). Lo demas pasa por la puerta
   // de escritura y sale con el motivo de referencia.
-  if (ReadOnlyRootOf(Repo) <> '') and
-     GitCommandIsQuery(Params.Command, Params.Action, Params.Name, Params.Message) then
+  if ConsultaEnReferencia(Repo, GitCommandIsQuery(Params.Command, Params.Action, Params.Name, Params.Message)) then
     Result := ReadPathDenied(Repo, True)
   // el destino de un clone es un sitio donde se ESCRIBE: la puerta de
   // escritura (jaula + carpetas muertas), como su gemela worktree add. Se
@@ -1822,8 +1848,8 @@ begin
     for Sitio in TArray<string>.Create(Raiz, GitDir, Comun) do
       if Sitio <> '' then
       begin
-        if (ReadOnlyRootOf(Sitio) <> '') and
-           GitCommandIsQuery(Params.Command, Params.Action, Params.Name, Params.Message) then
+        if ConsultaEnReferencia(Sitio, GitCommandIsQuery(Params.Command, Params.Action, Params.Name,
+          Params.Message)) then
           Result := ReadPathDenied(Sitio, True)
         else
           Result := PathDenied(Sitio, True);

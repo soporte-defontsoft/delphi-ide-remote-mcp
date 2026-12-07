@@ -40,9 +40,14 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   T3 insert de uno mas en el mismo TTabControl: pasa a ser la activa (ROJO)
   T4 set parent= de un TTabItem a otro TTabControl: pasa a ser la activa de su padre nuevo (ROJO)
   T5 (P9) el bloque de la pestana activa lleva IsSelected = True, y la de antes False (ROJO contra 1.31.0)
+  T6 (K11 del cierre de la 1.32.0) insert de un TTabItem con el TabOrder que pone el agente: se suelta como en el
+     IDE y pasa a ser la activa (ROJO contra la 1.31.0: sin --dropped, ni TabIndex ni IsSelected). El ayudante suelta
+     ANTES de aplicar lo puesto, como el disenador y luego el Inspector
   C1 info de una clase con su unidad delante, como la escribe Pascal (FMX.Grid.TColumn): la de esa unidad
      (ROJO contra 1.30.1: DSGN-015; informe de campo, Tee.Grid.Columns.TColumn ambigua)
   C2 (guarda) una que esa unidad no declara: DSGN-015
+  C4 (K16 del cierre de la 1.32.0) info e insert de Vcl.Foo.TButton: DSGN-218 con la unidad que la declara (ROJO
+     contra la 1.31.0: DSGN-015, "un typo")
   C3 (revisor del paisaje de la 1.31) una clase ANIDADA (TGridPanelLayout.TColumnCollection, como la nombra la
      tabla y la pide DSGN-155) se encuentra, y con su unidad delante tambien (C3b): cada punto se prueba como
      frontera unidad/clase contra la tabla. ROJO contra la 1.31.0 de antes del revisor (partia por el ultimo)
@@ -54,6 +59,14 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
      DBNavigator alBottom con ExplicitLeft = -2 de los Samples): las Explicit* que la carga quita del bloque PROPIO
      salen enteras en loadRemoved con DSGN-203, no mezcladas. El IDE hace lo mismo al guardar (medido en un guardado
      real: quito ExplicitLeft/Top de un panel al cambiarle ImageName): el contrato es D28 de la 1.29.3
+  B1 (K15 del cierre de la 1.32.0) delete de la TAction de un boton: el boton se queda el Caption y el Hint que le
+     daba, como en el IDE (su Notification opRemove: Action := nil, y el texto ya no viene de la accion), y la
+     respuesta lo dice en othersWritten. ROJO contra la 1.31.0: se quitaba la linea Action = y el boton se quedaba
+     sin texto
+  B2 (guarda, regla 7) delete de uno al que nadie nombra: el form es el de antes sin su bloque, nada en otros
+  B3 delete de un alTop: el de debajo sube y el alClient crece, como en el IDE (ROJO contra la 1.31.0)
+  S14 (cierre de la 1.32.0) un .dfm sin objeto: tree, get, layout, layout component=, set, insert y delete dan LA
+     misma respuesta, DSGN-014 (ROJO contra la 1.31.0: layout DSGN-031, la de check-binding, y tree un root null)
 
 Uso:  python tests/test_designer_otros_131.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -314,6 +327,22 @@ try:
           not mc.fallo(r) and any(l.strip() == 'TabIndex = 1' for l in bloque(F, 'Pest2'))
           and any(x.startswith('Pest2: TabIndex = 1') for x in otros(r)), (r[:400], bloque(F, 'Pest2')[:12]))
 
+    # T6 (K11): con el TabOrder del agente el insert no soltaba la pestana (--dropped iba atado a que el IDE le diera
+    # el suyo) y el ayudante soltaba DESPUES de lo puesto: el TabOrder del agente se perdia. Medido en produccion
+    # (1.31.1): sin TabIndex en othersWritten e IsSelected = False
+    r = d(command='insert', path=F, items=[
+        {'classname': 'TTabControl', 'component': 'Pest3',
+         'props': 'Position.X=12;Position.Y=430;Width=280;Height=200'},
+        {'classname': 'TTabItem', 'component': 'TabP', 'parent': 'Pest3'}])
+    check('fixture: un TTabControl con una pestana', not mc.fallo(r) and bloque(F, 'TabP'), r[:300])
+    r = d(command='insert', path=F, classname='TTabItem', component='TabQ', parent='Pest3', props='TabOrder=1')
+    check('T6 insert de un TTabItem con TabOrder del agente: pasa a ser la activa, como sin el (ROJO contra la 1.31.0: '
+          'ni TabIndex ni IsSelected)',
+          not mc.fallo(r) and any(l.strip() == 'TabIndex = 1' for l in bloque(F, 'Pest3'))
+          and 'IsSelected = True' in [l.strip() for l in bloque(F, 'TabQ')]
+          and any(x.startswith('Pest3: TabIndex = 1') for x in otros(r)),
+          (r[:500], bloque(F, 'Pest3')[:12], bloque(F, 'TabQ')))
+
     # ---------------------------------------------------------------- una clase con su unidad
     r = d(command='info', classname='FMX.Grid.TColumn', framework='fmx', filter='Header')
     check('C1 info de una clase con su unidad delante, como Pascal: la de esa unidad (ROJO contra 1.30.1)',
@@ -321,6 +350,15 @@ try:
           r[:300])
     r = d(command='info', classname='FMX.Grid.TNoHay', framework='fmx')
     check('C2 (guarda) una que esa unidad no declara: DSGN-015', mc.abre(r, 'SR_DESIGNER_CLASS_FMT'), r[:300])
+    # C4 (K16 del cierre de la 1.32.0): una que existe, con una unidad delante que no la declara, decia DSGN-015 ("un
+    # typo o una clase no instalada"): la clase sola, por la tabla, dice donde esta. Por info y por insert, los dos
+    # llamadores de ClaseQueNoEsta (regla 7)
+    r = d(command='info', classname='Vcl.Foo.TButton', framework='vcl')
+    check('C4 info de Vcl.Foo.TButton: DSGN-218 con la unidad que la declara (ROJO contra 1.31.0: DSGN-015)',
+          mc.abre(r, 'SR_DESIGNER_CLASE_OTRA_UNIDAD_FMT') and 'Vcl.StdCtrls' in r, r[:400])
+    r = d(command='insert', path=V, classname='Vcl.Foo.TButton', component='BotonC4')
+    check('C4b ...y el insert, lo mismo y nada escrito',
+          mc.abre(r, 'SR_DESIGNER_CLASE_OTRA_UNIDAD_FMT') and 'Vcl.StdCtrls' in r and not bloque(V, 'BotonC4'), r[:400])
     # una ANIDADA tambien lleva punto: la tabla la escribe con su contenedor, y DSGN-155 manda pedirla asi
     # (revisor del paisaje de la 1.31: partir siempre por el ultimo punto la dejo sin encontrar)
     r = d(command='info', classname='TGridPanelLayout.TColumnCollection', framework='fmx')
@@ -384,6 +422,76 @@ try:
     r = d(command='set', path=HDFM, component='EdNombre', prop='DataSource', value='BtnBase')
     check('H3 una del ancestro de otro tipo: la negativa del TIPO, no la de que no esta (ROJO contra 1.30.1)',
           mc.abre(r, 'SR_DESIGNER_REFERENCIA_TIPO_FMT') and mc.lee(HDFM) == antes, r[:300])
+
+    # ---------------------------------------------------------------- delete: lo que quitarlo hace en otros (K15)
+    # Un form escrito a mano con lo que hace falta: un boton con Action (insert no suelta una TAction dentro de su
+    # lista: su padre no es la raiz, DSGN-210), dos alTop y un alClient, y uno al que nadie nombra
+    BOR = os.path.join(JAIL, 'borra')
+    os.makedirs(BOR)
+    BDFM = os.path.join(BOR, 'UBorra.dfm')
+    with open(BDFM[:-4] + '.pas', 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write('unit UBorra;\n\ninterface\n\nuses\n  System.SysUtils, System.Classes, System.Actions, Vcl.Controls, '
+                'Vcl.Forms, Vcl.StdCtrls,\n  Vcl.ExtCtrls, Vcl.ActnList;\n\ntype\n  TFormBorra = class(TForm)\n'
+                '    PanelArriba: TPanel;\n    PanelTop: TPanel;\n    Button1: TButton;\n    MemoC: TMemo;\n'
+                '    ActionList1: TActionList;\n    Action1: TAction;\n    Reloj: TTimer;\n  private\n  public\n'
+                '  end;\n\nvar\n  FormBorra: TFormBorra;\n\nimplementation\n\n{$R *.dfm}\n\nend.\n')
+    with open(BDFM, 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write('object FormBorra: TFormBorra\n  Left = 0\n  Top = 0\n  Caption = \'FormBorra\'\n  ClientHeight = 441\n'
+                '  ClientWidth = 624\n  Color = clBtnFace\n  Font.Charset = DEFAULT_CHARSET\n  Font.Color = clWindowText\n'
+                '  Font.Height = -12\n  Font.Name = \'Segoe UI\'\n  Font.Style = []\n  TextHeight = 15\n'
+                '  object PanelArriba: TPanel\n    Left = 0\n    Top = 0\n    Width = 624\n    Height = 30\n'
+                '    Align = alTop\n    TabOrder = 0\n  end\n'
+                '  object PanelTop: TPanel\n    Left = 0\n    Top = 30\n    Width = 624\n    Height = 41\n'
+                '    Align = alTop\n    TabOrder = 1\n'
+                '    object Button1: TButton\n      Left = 8\n      Top = 8\n      Width = 75\n      Height = 25\n'
+                '      Action = Action1\n      TabOrder = 0\n    end\n  end\n'
+                '  object MemoC: TMemo\n    Left = 0\n    Top = 71\n    Width = 624\n    Height = 370\n'
+                '    Align = alClient\n    TabOrder = 2\n  end\n'
+                '  object ActionList1: TActionList\n    Left = 200\n    Top = 200\n'
+                '    object Action1: TAction\n      Caption = \'Guardar\'\n      Hint = \'Guarda el registro\'\n    end\n  end\n'
+                '  object Reloj: TTimer\n    Left = 300\n    Top = 200\n  end\nend\n')
+    r = d(command='delete', path=BDFM, component='Action1')
+    blo = [l.strip() for l in bloque(BDFM, 'Button1')]
+    check('B1 delete de la TAction de un boton: el boton se queda su Caption y su Hint, como en el IDE (ROJO contra '
+          'la 1.31.0: sin texto)',
+          not mc.fallo(r) and "Caption = 'Guardar'" in blo and "Hint = 'Guarda el registro'" in blo
+          and not any(l.startswith('Action =') for l in blo), (r[:500], blo))
+    check('B1b ...y la respuesta lo dice en othersWritten, con DSGN-207',
+          any(x.startswith("Button1: Caption = 'Guardar'") for x in otros(r)) and mc.es(r, 'SN_DESIGNER_EN_OTROS'),
+          r[:600])
+    antes = mc.lee(BDFM)
+    reloj = ''.join(l + '\r\n' for l in bloque(BDFM, 'Reloj'))
+    r = d(command='delete', path=BDFM, component='Reloj')
+    check('B2 (guarda, regla 7) delete de uno al que nadie nombra: el form es el de antes sin su bloque, nada en otros',
+          not mc.fallo(r) and reloj and mc.lee(BDFM) == antes.replace(reloj, '') and not otros(r)
+          and 'othersRemoved' not in (mc.como_json(r) or {}), (r[:500], mc.lee(BDFM)))
+    r = d(command='delete', path=BDFM, component='PanelArriba')
+    top = [l.strip() for l in bloque(BDFM, 'PanelTop')]
+    memo = [l.strip() for l in bloque(BDFM, 'MemoC')]
+    check('B3 delete de un alTop: el de debajo sube y el alClient crece, como en el IDE (ROJO contra la 1.31.0)',
+          not mc.fallo(r) and 'Top = 0' in top and 'Top = 41' in memo and 'Height = 400' in memo
+          and any(x.startswith('MemoC: Top = 41') for x in otros(r)), (r[:600], top, memo))
+
+    # S14: un .dfm sin objeto (solo un comentario de linea no lo es: el parser del IDE no lo leeria; vacio)
+    VAC = os.path.join(JAIL, 'vacio')
+    os.makedirs(VAC)
+    VDFM = os.path.join(VAC, 'UVacio.dfm')
+    open(VDFM, 'wb').write(b'\r\n')
+    with open(VDFM[:-4] + '.pas', 'w', encoding='utf-8', newline='\r\n') as f:
+        f.write('unit UVacio;\n\ninterface\n\nuses\n  Vcl.Forms;\n\ntype\n  TFormVacio = class(TForm)\n  end;\n\n'
+                'implementation\n\n{$R *.dfm}\n\nend.\n')
+    respuestas = {
+        'tree': d(command='tree', path=VDFM),
+        'get': d(command='get', path=VDFM, component='Uno'),
+        'layout': d(command='layout', path=VDFM),
+        'layout component=': d(command='layout', path=VDFM, component='Uno'),
+        'set': d(command='set', path=VDFM, component='Uno', prop='Left', value='1'),
+        'insert': d(command='insert', path=VDFM, classname='TButton', component='Uno'),
+        'delete': d(command='delete', path=VDFM, component='Uno')}
+    check('S14 un .dfm sin objeto: los siete comandos dan DSGN-014 (ROJO contra la 1.31.0: layout DSGN-031, tree '
+          'root null) y el fichero sigue como estaba',
+          all(mc.abre(v, 'SR_DESIGNER_EMPTY') for v in respuestas.values()) and open(VDFM, 'rb').read() == b'\r\n',
+          {k: v[:160] for k, v in respuestas.items()})
 
     # E1: un form de los Samples, guardado por el IDE; sin ellos instalados, no se mide (y se dice)
     # los Samples cuelgan del BDSCOMMONDIR que pone el rsvars.bat del IDE (como test_designer_corpus)

@@ -64,6 +64,8 @@ type
     GrupoDeClases: string;
     // --textprops: lo que el agente puso y viaja en el texto, que el soltado rehecho copia del leido
     PropsDelTexto: TArray<string>;
+    // --removed <ruta>: el que el agente borra (delete), liberado en el form ya cargado
+    Quitado: string;
     // --set Comp.Prop=Valor (repetible), con --writeback: lo que puso el agente,
     // aplicado sobre el form YA CARGADO (AplicaEstado), como el IDE lo pone desde
     // el Inspector. Leido con el form, el componente estaba en csReading y su
@@ -261,6 +263,14 @@ procedure EscribeComoElIde(ARaiz: TComponent);
   aviso de su creacion. Un control no: sus avisos ya llegan al leerlo y lo suyo es
   el tabulador (cada renderizador) }
 procedure RehazElSoltadoNoVisual(ACargador: TCargador; ARaiz: TComponent; AClaseControl: TClass);
+{ --removed: el que el agente borra, liberado en el form ya cargado como lo quita el
+  disenador. Su destructor avisa al dueno y a los suyos (Notification opRemove) y
+  cada clase hace lo suyo - un control cuya Action se va se queda su Caption, que ya
+  no da la accion; el vecino alClient de un alTop que se va se realinea -, y con el
+  se van los de dentro. Lo que hace lo dice su clase, no una lista nuestra (K15 del
+  cierre de la 1.32.0). Uno que no esta se niega (el juicio no seria del borrado); la
+  raiz no se toca: no la manda el servidor }
+procedure QuitaElBorrado(ARaiz: TComponent);
 { --convert: los bytes de --path por EL conversor de la casa
   (Lsp.DesignerForma) en ESTE proceso de 32 bits, el del IDE - el servidor es
   Win64, donde Extended es Double, y un flotante convertido alli perdia sus
@@ -652,6 +662,7 @@ begin
       else if P = FR_ARG_ASK_EDITORS then GPeticion.PreguntaEditores := Interruptor
       else if P = FR_ARG_CLASS_GROUP then GPeticion.GrupoDeClases := Valor
       else if P = FR_ARG_TEXT_PROPS then GPeticion.PropsDelTexto := Valor.Split([FR_LISTA_SEP], TStringSplitOptions.ExcludeEmpty)
+      else if P = FR_ARG_REMOVED then GPeticion.Quitado := Valor
       else if P = FR_ARG_SET then GPeticion.Puestas := GPeticion.Puestas + [Valor]
       else if P = FR_ARG_CONVERT then GPeticion.Convierte := Entre(Valor, [FR_CONVIERTE_TEXTO, FR_CONVIERTE_BINARIO])
       else if P = FR_ARG_UNREADABLE_CLASSES then GPeticion.ClasesSinLeer := True
@@ -2732,6 +2743,17 @@ begin
   end;
   if not Rehecho then
     TComponenteAvisable(Dueno).Notification(Viejo, opInsert);
+end;
+
+procedure QuitaElBorrado(ARaiz: TComponent);
+begin
+  if GPeticion.Quitado = '' then
+    Exit;
+  var Quitado := ComponenteDeRuta(ARaiz, GPeticion.Quitado);
+  if Quitado = nil then
+    raise ERender.Create(MsgFmt(SR_RENDER_ESTADO_SIN_COMPONENTE_FMT, [GPeticion.Quitado]));
+  if Quitado <> ARaiz then
+    Quitado.Free;
 end;
 
 procedure EscribeComoElIde(ARaiz: TComponent);

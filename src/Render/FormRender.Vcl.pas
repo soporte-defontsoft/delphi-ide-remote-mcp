@@ -621,24 +621,28 @@ begin
             TControl(Nuevo).SetBounds(Sitio.X, Sitio.Y, TControl(Nuevo).Width, TControl(Nuevo).Height);
           end;
         end;
+        // el que se borra (--removed), liberado: lo que eso hace en los demas (K15)
+        QuitaElBorrado(Raiz);
         // uno no visual soltado, rehecho por su constructor como lo crea el IDE (el
         // Menu de un TMainMenu, la conexion de un TFDQuery), antes de lo puesto
         RehazElSoltadoNoVisual(Cargador, Raiz, TControl);
-        // lo que puso el agente, sobre el form YA cargado, como el Inspector del
-        // IDE: su clase hace lo suyo fuera de la lectura (B2 de la 1.28, como FMX).
-        // DESPUES del escalado del nuevo: su Width esta en unidades del fichero y gana
-        // tal cual, como en el IDE, que lo pone en el control ya soltado
-        for var S in GPeticion.Puestas do
-          AplicaEstado(Cargador, Raiz, S);
         // el SOLTADO, el ultimo del tabulador de su padre, lo que hace soltarlo en el
         // disenador (--dropped). Un control lo es ya al leerlo, pero un frame inline
-        // salia con 0, repetido, porque se crea antes de tener padre (1-nov-2026)
+        // salia con 0, repetido, porque se crea antes de tener padre (1-nov-2026).
+        // ANTES de lo puesto: el IDE suelta y despues el Inspector pone el valor, y un
+        // TabOrder del agente perdia contra el soltado (K11 del cierre de la 1.32.0)
         if GPeticion.Soltado <> '' then
         begin
           var Soltado := ComponenteDeRuta(Raiz, GPeticion.Soltado);
           if Soltado is TWinControl then
             TWinControl(Soltado).TabOrder := High(TTabOrder);
         end;
+        // lo que puso el agente, sobre el form YA cargado, como el Inspector del
+        // IDE: su clase hace lo suyo fuera de la lectura (B2 de la 1.28, como FMX).
+        // DESPUES del escalado del nuevo: su Width esta en unidades del fichero y gana
+        // tal cual, como en el IDE, que lo pone en el control ya soltado
+        for var S in GPeticion.Puestas do
+          AplicaEstado(Cargador, Raiz, S);
         EscribeComoElIde(Raiz);
         Exit;
       end;

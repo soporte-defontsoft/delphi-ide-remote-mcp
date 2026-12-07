@@ -1769,6 +1769,33 @@ def lee(p):
     return open(p, 'rb').read().decode('utf-8-sig')
 
 
+# Un .groupproj sin proyectos, como lo deja el IDE: ninguna tool crea un grupo. Estaba escrito a mano en
+# test_config_relativa_131, test_mudanza y test_xml_ide_1221; test_config_relativa_131 y test_texto_de_ruta_129
+# (K8 del cierre de la 1.31) lo toman de aqui, las otras dos siguen con su copia
+GRUPO_VACIO = (
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\r\n'
+    '    <PropertyGroup>\r\n'
+    '        <ProjectGuid>{8CE8EDB2-1C71-4284-B6E5-466F36010B99}</ProjectGuid>\r\n'
+    '    </PropertyGroup>\r\n'
+    '    <ProjectExtensions>\r\n'
+    '        <Borland.Personality>Default.Personality.12</Borland.Personality>\r\n'
+    '        <Borland.ProjectType/>\r\n'
+    '        <BorlandProject>\r\n'
+    '            <Default.Personality/>\r\n'
+    '        </BorlandProject>\r\n'
+    '    </ProjectExtensions>\r\n'
+    '    <Import Project="$(BDS)\\Bin\\CodeGear.Group.Targets" '
+    'Condition="Exists(\'$(BDS)\\Bin\\CodeGear.Group.Targets\')"/>\r\n'
+    '</Project>\r\n')
+
+
+def escribe_grupo_vacio(p):
+    """Escribe en p un .groupproj sin proyectos (GRUPO_VACIO, utf-8 con BOM, como el IDE)."""
+    with open(p, 'w', encoding='utf-8-sig', newline='') as f:
+        f.write(GRUPO_VACIO)
+
+
+
 def clave_de_config(dproj_xml, config):
     """La clave (Cfg_N) con la que un .dproj nombra una configuracion: se lee de
     su <BuildConfiguration>, nunca se supone (desde la 1.20.2 delphi_create

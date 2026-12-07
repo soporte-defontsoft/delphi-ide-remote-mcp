@@ -20,6 +20,12 @@ referencia.
       diff contestan y no reescriben su indice (<comun>\\worktrees\\wt\\index, dentro de la referencia). Los
       interruptores se deciden por las carpetas que git toca (FijadoDelRepo: su --git-dir y su arbol), no por la
       que nombra el agente. ROJO contra la 1.31.0 de antes del revisor
+  G4  (K1 del 7-dic-2026) una sesion de SOLO LECTURA (--readonly) sobre un repo de la RAIZ: status, diff, diff staged
+      y diff name-only CONTESTAN y dejan su .git byte a byte; antes de cada una se envejece el stat de un fichero
+      seguido. Mcp.Tools.Git no preguntaba IsReadOnlyNow: status cambiaba el mtime y el sha del indice y name-only
+      de un cambio de solo stat contestaba GIT-001 y lo reescribia. ROJO contra la 1.31.0
+  G5  (control de K1) con la credencial de ESCRITURA, name-only de un cambio de solo stat en un repo de la raiz
+      sigue dando GIT-001: el refresco del indice es del agente y los interruptores no van ahi
 
 Uso:  python tests/test_git_referencia_intacta.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -136,6 +142,40 @@ try:
     check('G3 status y diff de un worktree de la raiz cuya comun es una referencia CONTESTAN', not negadas, negadas)
     check('G3 ...y no reescriben su indice en la referencia (worktrees\\wt\\index). ROJO contra la 1.31.0 de antes '
           'del revisor', not cambiadas, cambiadas)
+
+    # ---- G5 (control de K1): con la credencial de ESCRITURA el refresco del indice sigue siendo del agente: un
+    # cambio de solo stat no sale en name-only (git refresca el indice y no ve diferencias: GIT-001)
+    envejece(PROPIO)
+    t = S.call('delphi_git', {'repo': PROPIO, 'command': 'diff', 'format': 'name-only'})
+    check('G5 (control) en escritura, name-only de un cambio de solo stat en un repo de la raiz sigue dando GIT-001',
+          mc.es(t, 'SN_GIT_DIFF_CLEAN'), t[:200])
+
+    # ---- G4 (K1 del 7-dic-2026): una sesion de SOLO LECTURA tampoco escribe en el .git de un repo de la RAIZ.
+    # Mcp.Tools.Git no preguntaba IsReadOnlyNow (InterruptoresDeReferencia solo miraba ReadOnlyRootOf): status
+    # cambiaba el mtime y el sha del indice, y diff name-only de un cambio de solo stat contestaba GIT-001 y lo
+    # reescribia (medido contra la 1.31.0)
+    RO = os.path.join(RAIZ, 'ro')
+    repo(RO)
+    SRO = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': RAIZ}), nombre='git-ref-ro', args=('--readonly',), t=120)
+    try:
+        cambiadas, negadas = {}, {}
+        for etiqueta, args in (('status', {'command': 'status'}), ('diff', {'command': 'diff'}),
+                               ('diff staged', {'command': 'diff', 'staged': True}),
+                               ('diff name-only', {'command': 'diff', 'format': 'name-only'})):
+            envejece(RO)
+            antes = foto(RO)
+            t = SRO.call('delphi_git', dict(args, repo=RO))
+            despues = foto(RO)
+            if mc.fallo(t):
+                negadas[etiqueta] = t[:160]
+            distintos = sorted(k for k in set(antes) | set(despues) if antes.get(k) != despues.get(k))
+            if distintos:
+                cambiadas[etiqueta] = distintos
+        check('G4 en una sesion de solo lectura status, diff, diff staged y name-only de un repo de la raiz CONTESTAN '
+              '(no es una negativa)', not negadas, negadas)
+        check('G4 ...y dejan su .git byte a byte como estaba. ROJO contra la 1.31.0', not cambiadas, cambiadas)
+    finally:
+        SRO.cierra()
 finally:
     S.cierra()
     mc.borra(BASE)
