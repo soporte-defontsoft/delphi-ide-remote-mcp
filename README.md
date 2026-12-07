@@ -140,7 +140,10 @@ them against the same tables first, and write the form (and its unit, when the e
 or nothing. `insert` places controls and non-visual components alike - a dataset, a menu, a timer, on
 the form itself - and does what dropping one does in the IDE: the component is created by its own
 class on the loaded form (a FireDAC query takes the form's connection, a main menu becomes the form's
-menu), and the units its selection editors add go into the `uses` with the class's own.
+menu), and the units its selection editors add go into the `uses` with the class's own. `delete`
+does what removing one does in the IDE: what that makes the IDE write in the other components - a
+button keeps the Caption its deleted action gave it, the control below a deleted `alTop` panel moves
+up - is written too, and the answer lists it.
 Those tables are **read from each installed Delphi's own source** — the IDE's Library Search Path
 and Browsing Path, Win32 and Win64, so the components you installed from source are in too —
 never compiled into the server for one version. Every class, enumeration and set is known by its

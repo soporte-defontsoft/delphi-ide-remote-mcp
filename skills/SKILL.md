@@ -219,7 +219,8 @@ answers your client did not get go to THAT name's mailbox.
   or `storedIn` (its class keeps it in other properties: in FMX, `Width` and
   `Height` go in `Size`). What the change makes the IDE write in OTHER
   components - an anchored child that grows with its parent, the tab that
-  becomes active - is written too and listed in `othersWritten`. Two edits
+  becomes active, a button that keeps the Caption its deleted action gave
+  it - is written too and listed in `othersWritten`. Two edits
   of one form are not queued: one that finds it changed writes nothing
   (`DSGN-144`) - repeat it. Each writes the form and its unit together, all
   or nothing, and a refusal says exactly what to do instead - including how
