@@ -332,6 +332,30 @@ check('E1 eol=mac se niega (la regla de los que crean) y eol con kind=delete no 
 check('E1 ...y dice lo que toma el delete: "kind=delete takes path."',
       'kind=delete takes path.' in r5 and 'no parameters' not in r5, r5[:300])
 
+# L1 (prueba de cliente de Haiku, 7-dic-2026): el informe del commit contaba lineas de un BINARIO ("-2133 lines in
+# total" de un .res borrado) y de un MOVE ("-14 lines" de su origen, que no pierde ninguna; medido en produccion).
+# Las lineas se cuentan de un texto cuyo contenido cambia el lote: el delete de un texto las sigue contando (guarda)
+_bin = os.path.join(BASE, 'Recurso.res')
+open(_bin, 'wb').write(b'\x00\x00\x00\x00\x20\x00\x00\x00\xff\xff\x00\x00\r\nlinea\r\notra\r\n' * 50)
+_mov = os.path.join(BASE, 'Mueve.txt')
+open(_mov, 'wb').write(b'a\r\nb\r\nc\r\n')
+_txt = os.path.join(BASE, 'Borra.txt')
+open(_txt, 'wb').write(b'uno\r\ndos\r\n')
+cid = begin()
+cs({'command': 'stage', 'id': cid, 'ops': [{'kind': 'delete', 'path': _bin},
+                                          {'kind': 'move', 'path': _mov, 'dest': os.path.join(BASE, 'Movido.txt')},
+                                          {'kind': 'delete', 'path': _txt}]})
+cs({'command': 'preview', 'id': cid})
+r = cs({'command': 'commit', 'id': cid})
+cuerpo, _nota = mc.parte_por_nota(r, 'SN_COPIAS_DE_LA_LLAMADA_FMT')
+lin = {n: [l for l in cuerpo.splitlines() if ('\\%s:' % n) in l]
+       for n in ('Recurso.res', 'Mueve.txt', 'Movido.txt', 'Borra.txt')}
+check('L1 el commit no cuenta lineas de un binario borrado ni de un move (ROJO contra la candidata del 7-dic: '
+      '"-N lines in total" de los dos), y el delete de un texto si: (-2 lines in total)',
+      mc.abre(r, 'SN_CHANGESET_COMMITTED_FMT') and all(len(v) == 1 for v in lin.values())
+      and not any('lines' in lin[n][0] for n in ('Recurso.res', 'Mueve.txt', 'Movido.txt'))
+      and '(-2 lines in total)' in lin['Borra.txt'][0], (lin, r[:500]))
+
 srv.mata()
 mc.borra(BASE)  # no se quedaba en la maquina (revisor de baterias de la 1.27)
 mc.fin('changeset battery')

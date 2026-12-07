@@ -67,6 +67,8 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   B3 delete de un alTop: el de debajo sube y el alClient crece, como en el IDE (ROJO contra la 1.31.0)
   S14 (cierre de la 1.32.0) un .dfm sin objeto: tree, get, layout, layout component=, set, insert y delete dan LA
      misma respuesta, DSGN-014 (ROJO contra la 1.31.0: layout DSGN-031, la de check-binding, y tree un root null)
+  S14b ...y DSGN-014 dice el paso siguiente (papelera, delphi_upload, delphi_create); T6b el insert no dice
+     "previous" de un componente nuevo (los dos, de la prueba de cliente de Haiku del 7-dic)
 
 Uso:  python tests/test_designer_otros_131.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -342,6 +344,12 @@ try:
           and 'IsSelected = True' in [l.strip() for l in bloque(F, 'TabQ')]
           and any(x.startswith('Pest3: TabIndex = 1') for x in otros(r)),
           (r[:500], bloque(F, 'Pest3')[:12], bloque(F, 'TabQ')))
+    pt = [p for p in (mc.como_json(r) or {}).get('props', []) if p.get('prop') == 'TabOrder']
+    check('T6b ...y no dice "previous" de un componente nuevo (era el bloque que compusimos antes de lo puesto, '
+          'nunca escrito: "previous 1" de un TabOrder que el IDE guarda en 0; ROJO contra la candidata del 7-dic, '
+          'medido por Haiku), con storedAs 0 y TabOrder = 0 en el fichero, como las pestanas de los Samples',
+          len(pt) == 1 and 'previous' not in pt[0] and pt[0].get('storedAs') == '0'
+          and 'TabOrder = 0' in [l.strip() for l in bloque(F, 'TabQ')], (pt, bloque(F, 'TabQ')))
 
     # ---------------------------------------------------------------- una clase con su unidad
     r = d(command='info', classname='FMX.Grid.TColumn', framework='fmx', filter='Header')
@@ -492,6 +500,10 @@ try:
           'root null) y el fichero sigue como estaba',
           all(mc.abre(v, 'SR_DESIGNER_EMPTY') for v in respuestas.values()) and open(VDFM, 'rb').read() == b'\r\n',
           {k: v[:160] for k, v in respuestas.items()})
+    t = respuestas['tree']
+    check('S14b ...y DSGN-014 dice el paso siguiente: la papelera, delphi_upload (lo juzga el parser del IDE) o '
+          'delphi_create para uno nuevo (ROJO contra la candidata del 7-dic: "The file contains no object.", Haiku)',
+          'includetrash' in t and 'delphi_upload' in t and 'delphi_create' in t, t[:400])
 
     # E1: un form de los Samples, guardado por el IDE; sin ellos instalados, no se mide (y se dice)
     # los Samples cuelgan del BDSCOMMONDIR que pone el rsvars.bat del IDE (como test_designer_corpus)

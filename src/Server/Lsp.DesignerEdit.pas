@@ -3290,7 +3290,12 @@ begin
         var Una := TJSONObject.Create;
         Lista.AddElement(Una);
         Una.AddPair('prop', AH.Infos[I].Prop);
-        PonValorPuesto(Una, AH.Nombre, AH.Infos[I]);
+        // un componente nuevo no tenia nada antes: lo "de antes" era el bloque
+        // que compusimos para soltarlo, nunca escrito ni del IDE (Haiku, 7-dic:
+        // "previous 1" de un TabOrder que el IDE guarda en 0). Solo set lo dice
+        var Info := AH.Infos[I];
+        Info.HabiaAntes := False;
+        PonValorPuesto(Una, AH.Nombre, Info);
       end;
     end;
     Result.AddPair('field', AH.Nombre + ': ' + AH.Clase);

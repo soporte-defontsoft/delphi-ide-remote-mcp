@@ -8090,7 +8090,13 @@ const
     'nothing to do. This server keeps the file as it is.';
 
   SR_DESIGNER_EMPTY =
-    '[DSGN-014 DENIED] The file contains no object.';
+    '[DSGN-014 DENIED] The file contains no object: a form file is ONE ' +
+    'object block, the form itself (object Form1: TForm1 ... end), and every ' +
+    'command reads it. A copy that had it comes back from the trash ' +
+    '(delphi_list includetrash=true, then delphi_move); otherwise write the ' +
+    'whole text with delphi_upload, which the IDE''s form parser judges. A ' +
+    'NEW form is delphi_create kind=form-vcl or form-fmx with project=: it ' +
+    'writes the unit and its form together.';
 
   SR_DESIGNER_CLASS_FMT =
     '[DSGN-015 NOT_FOUND] The class "%s" is not in the %s table of this ' +

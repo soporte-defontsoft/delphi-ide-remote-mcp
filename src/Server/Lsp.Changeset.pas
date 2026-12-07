@@ -218,14 +218,24 @@ begin
     Result := '...';
 end;
 
-{ Las lineas de un fichero como las cuenta delphi_read; ninguna si no esta. }
-function LineasDeFichero(const APath: string): TArray<string>;
+{ Las lineas de un fichero como las cuenta delphi_read; ninguna si no esta, ni
+  si es un binario (ABinario): delphi_read no numera uno (LooksBinaryBytes, la
+  regla de Lsp.Patch y de delphi_textedit), y el informe contaba "-2133 lines"
+  de un .res borrado (Haiku, 7-dic-2026) }
+function LineasDeFichero(const APath: string; out ABinario: Boolean): TArray<string>;
 var
   Enc: string;
 begin
+  ABinario := False;
   if not TFile.Exists(APath) then
     Exit(nil);
-  Result := LineasDelTexto(PatchLoadText(APath, Enc));
+  // UNA lectura por la puerta de la jaula (LeeBytes, la de PatchLoadText), y
+  // su texto de esos MISMOS bytes (TextoDeBytes, el decodificador de la puerta)
+  var B := LeeBytes(APath, [ltJaula]);
+  ABinario := LooksBinaryBytes(B);
+  if ABinario then
+    Exit(nil);
+  Result := LineasDelTexto(TextoDeBytes(B, EsRutaDeDesigner(APath), Enc));
 end;
 
 const
@@ -699,6 +709,7 @@ var
   Applied: Boolean;
   OpCount, FileCount, Before, After: Integer;
   Deltas2: TDictionary<string, Integer>;  // el cambio de lineas de cada fichero, para el informe
+  SinLineas: TDictionary<string, Boolean>;  // los binarios del lote: el informe no les cuenta lineas
   Audit: TStringBuilder;
   Seen: TStringList;
   AuditText: string;
@@ -1143,6 +1154,7 @@ begin
       // an auditor hit on the TOCTOU rejection path (2026-08-25) and could
       // not always reproduce. A local is nil because we say so, never by luck.
       Deltas2 := nil;
+      SinLineas := nil;
       Changed := TList<string>.Create;
       // El cerrojo de escritura de la huella al deshacer: sin el, lo que otro
       // agente escribia a mitad del commit se lo llevaba la vuelta atras
@@ -1176,6 +1188,7 @@ begin
         // the WHOLE file, and a change BELOW shifted the line - COMMIT
         // COMPLETE on the wrong line (tenth review)
         Deltas2 := TDictionary<string, Integer>.Create;
+        SinLineas := TDictionary<string, Boolean>.Create;
         var Lineas: TArray<Integer>;
         SetLength(Lineas, C.Ops.Count);
         for I := 0 to C.Ops.Count - 1 do
@@ -1229,7 +1242,8 @@ begin
               Foto.Vigila(Op.Path);
               if Op.Kind = opMove then
                 Foto.Vigila(Op.Dest);
-              var AntesL := LineasDeFichero(Op.Path);
+              var AntesBin: Boolean;
+              var AntesL := LineasDeFichero(Op.Path, AntesBin);
               Before := Length(AntesL);
               var AvisosPaso, CopiaPaso: string;
               Ok := ApplyOneConAvisos(Op, Err, AvisosPaso, CopiaPaso);
@@ -1265,7 +1279,10 @@ begin
                     CopiasB := CopiasB + [CopiaPaso];
                   end;
                 end;
-                var DespuesL := LineasDeFichero(Op.Path);
+                var DespuesBin: Boolean;
+                var DespuesL := LineasDeFichero(Op.Path, DespuesBin);
+                if AntesBin or DespuesBin then
+                  SinLineas.AddOrSetValue(ClaveDeRuta(Op.Path), True);
                 After := Length(DespuesL);
                 // solo mueve las lineas de los siguientes lo que CAMBIA lineas de
                 // un fichero que ya estaba (editar, quitar una): el atline de un
@@ -1273,7 +1290,9 @@ begin
                 // create se tomaba por tres lineas metidas delante (medido:
                 // delete-line atline=2 iba a la 5, "x.txt has 3"); un delete o
                 // un move no cambian las lineas de nadie
-                if After <> Before then
+                // un move no cambia las lineas de nadie: su origen se quedaba con
+                // "-14 lines" y un create despues en esa ruta las restaba
+                if (After <> Before) and (Op.Kind <> opMove) then
                 begin
                   // (el informe cuenta las de todos, el create tambien)
                   var Acc := 0;
@@ -1397,16 +1416,24 @@ begin
           for var FPath in Seen do
           begin
             var Kinds := '';
+            // las lineas se cuentan de un TEXTO cuyo contenido cambio el lote:
+            // un move no cambia ninguna (decia "-14 lines" de su origen) y un
+            // binario no tiene (un .res borrado, "-2133 lines": Haiku, 7-dic)
+            var Cuenta := False;
             for Op in C.Ops do
               if SameFileName(Op.Path, FPath) or ((Op.Kind = opMove) and SameFileName(Op.Dest, FPath)) then
+              begin
                 Kinds := Kinds + IfThen(Kinds <> '', ' + ', '') + KindName(Op.Kind);
+                if Op.Kind <> opMove then
+                  Cuenta := True;
+              end;
             var D := 0;
             Deltas2.TryGetValue(ClaveDeRuta(FPath), D);
-            Audit.AppendLine(Format('  %s: %s%s',
-              [MaskDriveText('', FPath), Kinds,
-               IfThen(D = 0, MsgText(SF_CHSET_MISMO_NUMERO_LINEAS),
-                 MsgFmt(SF_CHSET_LINEAS_EN_TOTAL_FMT,
-                   [IfThen(D > 0, '+', ''), D]))]));
+            var Sufijo := '';
+            if Cuenta and not SinLineas.ContainsKey(ClaveDeRuta(FPath)) then
+              Sufijo := IfThen(D = 0, MsgText(SF_CHSET_MISMO_NUMERO_LINEAS),
+                MsgFmt(SF_CHSET_LINEAS_EN_TOTAL_FMT, [IfThen(D > 0, '+', ''), D]));
+            Audit.AppendLine(Format('  %s: %s%s', [MaskDriveText('', FPath), Kinds, Sufijo]));
             // el juicio de cada FORM que el lote toco - el suyo, o su unidad:
             // el enlace del form con su clase se rompe tambien desde el .pas -,
             // UNA vez y sobre lo que quedo escrito, con su ruta delante como
@@ -1481,6 +1508,7 @@ begin
         LeaveFileEdit;
         Changed.Free;
         Deltas2.Free; // nil-safe: TObject.Free checks Self
+        SinLineas.Free;
       end;
     end;
 

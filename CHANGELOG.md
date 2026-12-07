@@ -100,7 +100,18 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   (`Vcl.StdCtrls`) and how to give it. `test_designer_otros_131` C4 (red against 1.31.0).
 - **A form file with no object gets one answer.** `tree` answered a null root, `layout` the refusal of
   `check-binding` (`DSGN-031`), and `get`, `set`, `insert` and `delete` `DSGN-014`. Every command that
-  opens the form now answers `DSGN-014`. `test_designer_otros_131` S14 (red against 1.31.0).
+  opens the form now answers `DSGN-014`, and it says what to do: bring back a copy from the trash, write the
+  whole text with `delphi_upload` (which the IDE's form parser judges) or `delphi_create` a new form - it
+  said only "The file contains no object". `test_designer_otros_131` S14 (red against 1.31.0) and S14b.
+- **`insert` no longer reports a `previous` value for a new component.** With `props`, each property
+  listed what the block composed for the drop held before the agent's value - never written, and not the
+  IDE's: a `TTabItem` with `TabOrder=1` said `previous: 1` while the IDE stores `0` in every tab
+  (`storedAs`). Only `set`, which changes a component that exists, says `previous`.
+  `test_designer_otros_131` T6b.
+- **A changeset commit counts lines only of the text files whose content it changed.** It reported
+  `-2133 lines in total` for a deleted `.res` and `-14 lines` for the source of a `move`, which loses
+  none. A binary (the rule `delphi_read` uses) and a move now get no count; an edit, a create and a
+  deleted text file keep theirs. `test_changeset` L1.
 - **`delphi_package` never builds its zip outside the roots.** Its zip in progress is born next to the
   destination's REAL folder, and only the final placement asked the gate of replacing a file: with `outfile`
   through a junction out of the roots and a link back to a `.zip` inside, the zip was built in the folder
