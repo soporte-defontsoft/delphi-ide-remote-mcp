@@ -304,6 +304,24 @@ try:
           str(j)[:300])
     t = call('delphi_designer', {'command': 'layout', 'path': DFM, 'component': 'NoEsta'}, t=120)
     check('L1 un componente que el form no tiene: la negativa de get, sin layout', mc.rechazado(t) and '"boxes"' not in t, t[:200])
+    # L1b (S8 de la revision del preview, 7-dic-2026): lo juzgado se filtra por los nombres que da quien lo
+    # escribe, no con una regex sobre su texto: un TShape que se llama Line casaba con el "line N" de cualquier
+    # aviso, y layout component=Line se quedaba con el Button2 de lado cero de otro panel
+    DFM2 = os.path.join(LD, 'ULine.dfm')
+    escribe(DFM2, 'object Form2: TForm2\n  Left = 0\n  Top = 0\n  ClientHeight = 300\n  ClientWidth = 400\n'
+            '  object Line: TShape\n    Left = 0\n    Top = 200\n    Width = 400\n    Height = 2\n  end\n' +
+            bloque % (2, 200, 2) + 'end\n')
+    escribe(os.path.join(LD, 'ULine.pas'), 'unit ULine;\n\ninterface\n\nuses\n  Vcl.Forms, Vcl.StdCtrls, Vcl.ExtCtrls;\n\n'
+            'type\n  TForm2 = class(TForm)\n    Line: TShape;\n    Panel2: TPanel;\n    Button2: TButton;\n  end;\n\n'
+            'implementation\n\n{$R *.dfm}\n\nend.\n')
+    j = mc.como_json(call('delphi_designer', {'command': 'layout', 'path': DFM2}, t=120))
+    check('L1b control: sin component, el lado cero de Button2, con su "line N"',
+          any('Button2' in z and 'line' in z for z in j.get('zeroSize', [])), str(j)[:400])
+    j = mc.como_json(call('delphi_designer', {'command': 'layout', 'path': DFM2, 'component': 'Line'}, t=120))
+    check('L1b component=Line: su caja, y de lo juzgado nada de Button2 (su aviso dice "line N", no nombra a Line). '
+          'ROJO contra e109b1cd',
+          cajas(j) == ['Line'] and not any('Button2' in z for z in j.get('zeroSize', [])) and j.get('clean') is True,
+          str(j)[:500])
 
     # ---------------------------------------------------------------- D1: delphi_list sizes / hash
     TAM = os.path.join(RAIZ, 'tam')

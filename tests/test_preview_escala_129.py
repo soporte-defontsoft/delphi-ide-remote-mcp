@@ -13,7 +13,8 @@ respuesta decia "1 pixel = 1 unidad" (medido en produccion: OKBtn 300,8,75,25 en
   E3 scale=150 component=Anclado (anclado abajo a la derecha): componentRect en unidades del fichero
      (300,150,75,25) y el frame a 1,5 pixeles por unidad (el anclaje no lo mueve; medido aparte que escalar
      antes o despues de mostrar da lo mismo aqui: este check no vigila ese orden)
-  E4 scale=150 nonvisual=true component=Timer1: el icono de un no visual, en unidades del fichero (200,100,28,40)
+  E4 scale=150 nonvisual=true component=Timer1: la caja de un no visual (su icono y su nombre), en unidades del
+     fichero
   E5 un form guardado a 120 PPI: sin estilo, como siempre, en sus unidades (OKBtn 375,10,94,31)
   E6 ...con un .vsf: componentRect y frame en SUS unidades, no 300,8,75,25. ROJO contra 166bea8b
   E7 ...scale=150: OKBtn a 1,2 pixeles por unidad (144/120), componentRect en sus unidades
@@ -233,6 +234,17 @@ def cerca(a, b, tol=0.03):
     return abs(a - b) <= tol
 
 
+def icono_dentro(rect, x, y, lado=28):
+    """La caja de un no visual (componentRect) empieza en su Top y contiene su icono, en x,y, y algo debajo: su
+    nombre, medido en el canvas que lo pinta (R1 de la revision del preview, 7-dic-2026: era el icono y un alto a
+    mano, 28x40 en la VCL y 28x42 en FMX)."""
+    try:
+        rx, ry, rw, rh = [int(v) for v in rect.split(',')]
+    except Exception:
+        return False
+    return ry == y and rx <= x and rx + rw >= x + lado and rh > lado
+
+
 try:
     # ------------------------------------------------------------------ E1, E2
     r = preview(path=F96, scale=150)
@@ -257,8 +269,9 @@ try:
     # ------------------------------------------------------------------ E4
     r = preview(path=F96, scale=150, nonvisual=True, component='Timer1')
     f = marco(r)
-    check('E4 scale=150 nonvisual=true component=Timer1: el icono en unidades del fichero (200,100,28,40)',
-          J(r).get('componentRect') == '200,100,28,40' and f is not None and all(cerca(x, 1.5) for x in razon(f)),
+    check('E4 scale=150 nonvisual=true component=Timer1: su caja en unidades del fichero (el icono en 200,100,28,28 '
+          'y el nombre debajo)',
+          icono_dentro(J(r).get('componentRect'), 200, 100) and f is not None and all(cerca(x, 1.5) for x in razon(f)),
           (J(r).get('componentRect'), f, r[:300]))
     # ------------------------------------------------------------------ E5, E6, E7
     r = preview(path=F120, component='OKBtn')
@@ -304,8 +317,9 @@ try:
     check('E10 FMX scale=200: 800x400', f is not None and f[:4] == (800, 400, 400, 200), r[:300])
     r = preview(path=FFMX, scale=150, nonvisual=True, component='Timer1')
     f = marco(r)
-    check('E10 FMX scale=150 nonvisual=true component=Timer1: el icono en unidades del fichero (200,100,28,42)',
-          J(r).get('componentRect') == '200,100,28,42' and f is not None and all(cerca(x, 1.5) for x in razon(f)),
+    check('E10 FMX scale=150 nonvisual=true component=Timer1: su caja en unidades del fichero (el icono en '
+          '200,100,28,28 y el nombre debajo)',
+          icono_dentro(J(r).get('componentRect'), 200, 100) and f is not None and all(cerca(x, 1.5) for x in razon(f)),
           (J(r).get('componentRect'), f, r[:300]))
     # ------------------------------------------------------------------ E11
     nota_fmx = str(J(r).get('scaleNote', ''))

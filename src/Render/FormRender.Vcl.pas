@@ -344,28 +344,44 @@ begin
   end;
 end;
 
+{ La fuente del nombre de un no visual: con la que lo pinta DibujaNoVisuales y
+  con la que mide RectDe }
+procedure FuenteDeNoVisual(ACanvas: TCanvas);
+begin
+  ACanvas.Font.Name := 'Segoe UI';
+  ACanvas.Font.Size := 7;
+  ACanvas.Font.Height := EnPixeles(ACanvas.Font.Height);
+end;
+
+{ Lo que ocupa C en pixeles del png, con el nombre MEDIDO por ACanvas (con
+  FuenteDeNoVisual): lo que pinta DibujaNoVisuales y lo que da RectDe, de aqui
+  (FormRender.Comun.CajaDeNoVisual) }
+function CajaDe(C: TComponent; ACanvas: TCanvas): TCajaDeNoVisual;
+begin
+  var P := PosicionDeNoVisual(C);
+  // el nombre, un pixel bajo el icono (TextOut en R.Bottom + 1)
+  Result := CajaDeNoVisual(TRectF.Create(EnPixeles(P.X), EnPixeles(P.Y), EnPixeles(P.X + LADO_DE_NO_VISUAL),
+    EnPixeles(P.Y + LADO_DE_NO_VISUAL)), ACanvas.TextWidth(C.Name), ACanvas.TextHeight(C.Name), 1);
+end;
+
 { Los no visuales como los ensena el designer: su icono en un recuadro en el
   Left/Top que guarda el dfm y el nombre debajo. Cuenta los dibujados. }
 function DibujaNoVisuales(ARaiz: TComponent; ABmp: TBitmap): Integer;
-const
-  LADO = LADO_DE_NO_VISUAL;
 var
   Png: TBytes;
   Imagen: TPngImage;
-  P: TPoint;
   M: TMemoryStream;
   R: TRect;
+  Caja: TCajaDeNoVisual;
 begin
   Result := 0;
   ABmp.Canvas.Lock;
   try
-    ABmp.Canvas.Font.Name := 'Segoe UI';
-    ABmp.Canvas.Font.Size := 7;
-    ABmp.Canvas.Font.Height := EnPixeles(ABmp.Canvas.Font.Height);
+    FuenteDeNoVisual(ABmp.Canvas);
     for var C in NoVisualesDe(ARaiz, TControl) do
     begin
-      P := PosicionDeNoVisual(C);
-      R := Rect(EnPixeles(P.X), EnPixeles(P.Y), EnPixeles(P.X + LADO), EnPixeles(P.Y + LADO));
+      Caja := CajaDe(C, ABmp.Canvas);
+      R := Caja.Icono.Round;
       ABmp.Canvas.Brush.Color := clWindow;
       ABmp.Canvas.Pen.Color := clGray;
       ABmp.Canvas.Rectangle(R);
@@ -393,7 +409,9 @@ begin
         ABmp.Canvas.Brush.Style := bsSolid;
       end;
       ABmp.Canvas.Brush.Style := bsClear;
-      ABmp.Canvas.TextOut(R.Left + (R.Width - ABmp.Canvas.TextWidth(C.Name)) div 2, R.Bottom + 1, C.Name);
+      // en su caja, la de RectDe: el pixel en el que empieza, hacia fuera
+      var Donde := RectHaciaFuera(Caja.Nombre);
+      ABmp.Canvas.TextOut(Donde.Left, Donde.Top, C.Name);
       ABmp.Canvas.Brush.Style := bsSolid;
       Inc(Result);
     end;
@@ -430,13 +448,19 @@ begin
     // un no visual esta en la imagen solo si se dibujan (nonvisual=true) y es
     // de la raiz, como en el designer: el de un frame metido no se ensena, y
     // su "rect" era un trozo de form cualquiera (segunda revision de la 1.17.0)
+    // la caja, la que pinta DibujaNoVisuales: el icono y su nombre, medido con su
+    // fuente en un canvas de medir
     if GPeticion.NoVisuales then
       for var N in NoVisualesDe(ARaiz, TControl) do
         if N = C then
         begin
-          P := PosicionDeNoVisual(C);
-          R := Rect(EnPixeles(P.X), EnPixeles(P.Y), EnPixeles(P.X + LADO_DE_NO_VISUAL),
-            EnPixeles(P.Y + LADO_DE_NO_VISUAL + 12));
+          var Medidor := TBitmap.Create;
+          try
+            FuenteDeNoVisual(Medidor.Canvas);
+            R := RectHaciaFuera(CajaDe(C, Medidor.Canvas).Caja);
+          finally
+            Medidor.Free;
+          end;
           Exit(True);
         end;
 end;

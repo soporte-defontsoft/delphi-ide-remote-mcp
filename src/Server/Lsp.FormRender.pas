@@ -418,6 +418,54 @@ type
 function ClaseDeIgnorada(const AJ: TJuicioDeIgnoradas; const AI: TIgnorada;
   out ASuya: TPropiedadDelUsuario; out APropCn, AClaseCn: string): TClaseDeIgnorada;
 
+type
+  // las partes de un componente de una clase que no esta instalada: que
+  // propiedad las elige, con que clase, y lo que el lector salto debajo
+  TPartesDelProyecto = record
+    Componente, Prop, Clase, Saltado: string;
+  end;
+
+  { Lo que el lector del IDE se salto de UN form, juzgado por ClaseDeIgnorada y
+    agrupado UNA vez para el lint (LoQueNoCargo) y el preview. Cada uno lo
+    resumia a mano: de las partes de una clase del proyecto el preview decia
+    solo lo que dijo el lector, sin el componente, la propiedad ni la clase que
+    el lint nombraba, y la clase de un paquete atrasado se contaba "una vez" con
+    un bucle propio en cada lado (S2 de la revision del preview, 7-dic-2026). }
+  TResumenDeIgnoradas = record
+    // lo que publica en la raiz una clase del usuario, 'Prop (Clase, fichero)':
+    // el preview lo nombra (DSGN-152: su imagen no lo pinta); el lint lo calla
+    // a proposito, que el form real lo lee: ni es un aviso ni un "no se sabe"
+    Suyas: TArray<string>;
+    // de la clase de la raiz, que el lector lee en otra: las propiedades
+    NoVistas: TArray<string>;
+    // una excepcion del codigo de un componente: lo que dijo (TextoDeIgnorada)
+    DelCodigo: TArray<string>;
+    // bajo las partes de una clase del proyecto: por componente (B-C4)
+    Proyecto: TArray<TPartesDelProyecto>;
+    // lo que es del fichero, en el orden en que se lo salto el lector: del form,
+    // un frame ciclico y lo de un paquete atrasado (el lint lo dice con su linea)
+    ConLinea: TArray<TIgnorada>;
+    // cuantas son del form (ciDelForm): las de "no abrira" del preview (DSGN-114)
+    DelForm: Integer;
+    // las clases de un paquete instalado mas viejo que su fuente, una vez como
+    // identificador, y cuantas propiedades suyas se salto el lector (DSGN-206)
+    Atrasadas: TArray<string>;
+    NAtrasadas: Integer;
+  end;
+
+{ EL resumen de lo que el lector se salto (AIgnoradas), juzgado por AJ: lo leen el
+  lint (LoQueNoCargo) y el preview, que no lo rehacen. }
+function ResumenDeIgnoradas(const AJ: TJuicioDeIgnoradas;
+  const AIgnoradas: TArray<TIgnorada>): TResumenDeIgnoradas;
+
+{ Los motivos de lo que no se puede afirmar del fichero: el codigo de un
+  componente (SF_DSGN_LECTOR_DEL_CODIGO_FMT) y las partes de una clase del
+  proyecto, con el componente, la propiedad y la clase
+  (SF_DSGN_LECTOR_CLASE_DEL_PROYECTO_FMT). UN compositor para el DSGN-154 del
+  lint y el DSGN-163 del preview. Lo de la raiz que el lector no ve no va: cada
+  uno lo dice con su texto (el lint en su motivo, el preview en DSGN-157). }
+function MotivosNoConfirmados(const AR: TResumenDeIgnoradas): TArray<string>;
+
 { La salida del renderizador -> sus campos (las lineas '#' son traza). }
 function LeeRespuestaDeRender(const ASalida: string): TRespuestaRender;
 
@@ -1342,26 +1390,82 @@ begin
   Result := ciDelForm;
 end;
 
-type
-  // las partes de un componente de una clase que no esta instalada: que
-  // propiedad las elige, con que clase, y lo que el lector salto debajo
-  TPartesDelProyecto = record
-    Componente, Prop, Clase, Saltado: string;
-  end;
+function ResumenDeIgnoradas(const AJ: TJuicioDeIgnoradas;
+  const AIgnoradas: TArray<TIgnorada>): TResumenDeIgnoradas;
+var
+  Suya: TPropiedadDelUsuario;
+  PropCn, ClaseCn: string;
+begin
+  Result := Default(TResumenDeIgnoradas);
+  for var I in AIgnoradas do
+    case ClaseDeIgnorada(AJ, I, Suya, PropCn, ClaseCn) of
+      ciDelUsuario:
+        Result.Suyas := Result.Suyas + [I.Propiedad + ' (' + Suya.Clase + ', ' +
+          TPath.GetFileName(Suya.Fichero) + ')'];
+      // la nota de una clase de terceros (DSGN-039): nada que resumir
+      ciSustituida:
+        ;
+      ciRaizNoVista:
+        Result.NoVistas := Result.NoVistas + [I.Propiedad];
+      ciDelCodigo:
+        Result.DelCodigo := Result.DelCodigo + [TextoDeIgnorada(I)];
+      ciDelProyecto:
+      begin
+        // el componente, como identificador (B-C4)
+        var K := -1;
+        for var J := 0 to High(Result.Proyecto) do
+          if MismoIdentificador(Result.Proyecto[J].Componente, I.Componente) then
+            K := J;
+        if K < 0 then
+        begin
+          var Nueva: TPartesDelProyecto;
+          Nueva.Componente := I.Componente;
+          Nueva.Prop := PropCn;
+          Nueva.Clase := ClaseCn;
+          Nueva.Saltado := I.Propiedad;
+          Result.Proyecto := Result.Proyecto + [Nueva];
+        end
+        else
+          Result.Proyecto[K].Saltado := Result.Proyecto[K].Saltado + ', ' + I.Propiedad;
+      end;
+      ciPaqueteAtrasado:
+      begin
+        Result.ConLinea := Result.ConLinea + [I];
+        Inc(Result.NAtrasadas);
+        // la clase, como identificador (B-C4), una vez
+        if not IdentificadorEnLista(ClaseCn, Result.Atrasadas) then
+          Result.Atrasadas := Result.Atrasadas + [ClaseCn];
+      end;
+      ciDelForm:
+      begin
+        Result.ConLinea := Result.ConLinea + [I];
+        Inc(Result.DelForm);
+      end;
+      // un frame que se contiene a si mismo: del fichero, con su linea en el lint;
+      // el preview no lo cuenta, RENDER-026 ya dice su fichero y que hacer
+      ciFrameCiclico:
+        Result.ConLinea := Result.ConLinea + [I];
+    end;
+end;
+
+function MotivosNoConfirmados(const AR: TResumenDeIgnoradas): TArray<string>;
+begin
+  Result := [];
+  if Length(AR.DelCodigo) > 0 then
+    Result := Result + [MsgFmt(SF_DSGN_LECTOR_DEL_CODIGO_FMT, [string.Join(' | ', AR.DelCodigo)])];
+  for var Pr in AR.Proyecto do
+    Result := Result + [MsgFmt(SF_DSGN_LECTOR_CLASE_DEL_PROYECTO_FMT,
+      [Pr.Componente, Pr.Prop, Pr.Clase, Pr.Saltado])];
+end;
 
 function LoQueNoCargo(const R: TRespuestaRender; ADoc: TStyleDoc; const AForm: string;
   out ANoConfirmado: string): TArray<string>;
 var
   Vistos: TArray<string>;
-  Lineas, SinProp: TArray<string>;
-  RaizNombre, RaizClase, Sustituto, NoVistas, PropCn, ClaseCn: string;
+  Lineas: TArray<string>;
+  RaizNombre, RaizClase, Sustituto: string;
   Raiz: TRaizParaElLector;
-  Proyecto: TArray<TPartesDelProyecto>;
   Ficheros: TFicherosDelForm;
-  // las clases de un paquete instalado mas viejo que su fuente, y cuantas
-  // propiedades suyas se salto el lector (DSGN-206)
-  Atrasadas: TArray<string>;
-  NAtrasadas: Integer;
 
   procedure Pon(const AI: TIgnorada);
   var
@@ -1391,10 +1495,6 @@ begin
   try
   Vistos := [];
   Lineas := [];
-  SinProp := [];
-  Proyecto := [];
-  Atrasadas := [];
-  NAtrasadas := 0;
   // la raiz: la que dijo el ayudante, o (si fallo antes de decirla) la del
   // fichero; lo que publica su cadena del usuario no lo conoce el lector
   RaizNombre := R.RaizNombre;
@@ -1409,7 +1509,6 @@ begin
     Raiz := RaizParaElLector(AForm, RaizClase, EsDesignerFmx(AForm));
   // la clase en la que el lector lee la raiz
   Sustituto := ClaseDelSustituto(R.RaizTipo);
-  NoVistas := '';
   // EL juicio de lo saltado, el del preview (ClaseDeIgnorada, DH5 de la 1.29)
   var Juicio := Default(TJuicioDeIgnoradas);
   Juicio.Ficheros := Ficheros;
@@ -1418,69 +1517,23 @@ begin
   Juicio.Sustituto := Sustituto;
   Juicio.Sustituidas := R.Sustituidas;
   Juicio.EsFmx := EsDesignerFmx(AForm);
-  for var I in R.Ignoradas do
-  begin
-    var Suya: TPropiedadDelUsuario;
-    case ClaseDeIgnorada(Juicio, I, Suya, PropCn, ClaseCn) of
-      // lo que publica el usuario no lo conoce el lector, y lo de una clase
-      // sustituida es la nota de una clase de terceros (DSGN-039): ningun aviso
-      ciDelUsuario, ciSustituida:
-        Continue;
-      // de la raiz, y de su clase y no de la form en la que la lee el lector: un
-      // TQuickRep, un TForm3D, un modulo de datos FMX - no se sabe (DSGN-154)
-      ciRaizNoVista:
-        NoVistas := NoVistas + (if NoVistas <> '' then ', ' else '') + I.Propiedad;
-      // una excepcion del codigo de un componente (no del lector) y lo saltado
-      // bajo las partes de una clase del proyecto: no se sabe (DSGN-154)
-      ciDelCodigo:
-        SinProp := SinProp + [TextoDeIgnorada(I)];
-      ciDelProyecto:
-      begin
-        // el componente, como identificador (B-C4)
-        var K := -1;
-        for var J := 0 to High(Proyecto) do
-          if MismoIdentificador(Proyecto[J].Componente, I.Componente) then
-            K := J;
-        if K < 0 then
-        begin
-          var Nueva: TPartesDelProyecto;
-          Nueva.Componente := I.Componente;
-          Nueva.Prop := PropCn;
-          Nueva.Clase := ClaseCn;
-          Nueva.Saltado := I.Propiedad;
-          Proyecto := Proyecto + [Nueva];
-        end
-        else
-          Proyecto[K].Saltado := Proyecto[K].Saltado + ', ' + I.Propiedad;
-      end;
-      // el IDE no abre el form, y se dice con su linea; detras, por que y que
-      // un programa compilado con ese fuente si lo carga (DSGN-206)
-      ciPaqueteAtrasado:
-      begin
-        Pon(I);
-        Inc(NAtrasadas);
-        // la clase, como identificador (B-C4), una vez
-        var Ya := False;
-        for var A in Atrasadas do
-          if MismoIdentificador(A, ClaseCn) then
-            Ya := True;
-        if not Ya then
-          Atrasadas := Atrasadas + [ClaseCn];
-      end;
-    else
-      // del form, y un frame que se contiene a si mismo: el aviso con su linea
-      Pon(I);
-    end;
-  end;
+  // EL resumen, el del preview (S2 de la revision del preview: cada uno lo
+  // agrupaba a mano). Lo que es del fichero, con su linea y en el orden del
+  // lector: el del form, un frame ciclico y lo de un paquete atrasado, que el
+  // IDE no abre (detras, por que y que un programa compilado con ese fuente si
+  // lo carga: DSGN-206). Lo del usuario y lo sustituido no es un aviso
+  var Res := ResumenDeIgnoradas(Juicio, R.Ignoradas);
+  for var I in Res.ConLinea do
+    Pon(I);
+  // lo que no se sabe (DSGN-154): de la raiz, y de su clase y no de la form en
+  // la que la lee el lector (un TQuickRep, un TForm3D, un modulo de datos FMX),
+  // una excepcion del codigo de un componente y las partes de una clase del proyecto
   ANoConfirmado := '';
-  if NoVistas <> '' then
-    ANoConfirmado := MsgFmt(SF_DSGN_LECTOR_RAIZ_NO_VISTA_FMT, [Sustituto, Raiz.Clase, NoVistas]);
-  if Length(SinProp) > 0 then
-    ANoConfirmado := ANoConfirmado + (if ANoConfirmado <> '' then '; ' else '') +
-      MsgFmt(SF_DSGN_LECTOR_DEL_CODIGO_FMT, [string.Join(' | ', SinProp)]);
-  for var Pr in Proyecto do
-    ANoConfirmado := ANoConfirmado + (if ANoConfirmado <> '' then '; ' else '') +
-      MsgFmt(SF_DSGN_LECTOR_CLASE_DEL_PROYECTO_FMT, [Pr.Componente, Pr.Prop, Pr.Clase, Pr.Saltado]);
+  if Length(Res.NoVistas) > 0 then
+    ANoConfirmado := MsgFmt(SF_DSGN_LECTOR_RAIZ_NO_VISTA_FMT, [Sustituto, Raiz.Clase,
+      string.Join(', ', Res.NoVistas)]);
+  for var M in MotivosNoConfirmados(Res) do
+    ANoConfirmado := ANoConfirmado + (if ANoConfirmado <> '' then '; ' else '') + M;
   if R.NoCarga then
   begin
     // el error que lo paro, sin la clase delante: como lo dice el lector, y
@@ -1490,9 +1543,9 @@ begin
       E.Texto := R.Error;
     Pon(E);
   end;
-  if NAtrasadas > 0 then
+  if Res.NAtrasadas > 0 then
     Lineas := Lineas + [MsgFmt(SN_DSGN_LECTOR_PAQUETE_ATRASADO_FMT,
-      [NAtrasadas, string.Join(', ', Atrasadas)])];
+      [Res.NAtrasadas, string.Join(', ', Res.Atrasadas)])];
   Result := Lineas;
   finally
     Ficheros.Free;

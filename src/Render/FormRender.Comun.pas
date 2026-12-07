@@ -15,7 +15,7 @@ unit FormRender.Comun;
 interface
 
 uses
-  Winapi.Windows, System.Classes, System.SysUtils, System.Generics.Collections;
+  System.Types, Winapi.Windows, System.Classes, System.SysUtils, System.Generics.Collections;
 
 const
   {$I FormRenderProtocolo.inc}
@@ -429,6 +429,30 @@ const
 
 function PosicionDeNoVisual(AComp: TComponent): TPoint;
 
+type
+  { Lo que ocupa un no visual como lo ensena el designer: su icono
+    (LADO_DE_NO_VISUAL) en su Left/Top y su nombre centrado debajo, del ancho
+    y el alto que MIDE el canvas que lo pinta (el juez: cada renderizador, con
+    su fuente). UNA cuenta para lo que pinta DibujaNoVisuales y la caja que da
+    RectDe en los dos renderizadores: eran el icono y una altura a mano (+12 en
+    la VCL, +14 en FMX), 28 de ancho, y el recorte de component= cortaba el
+    nombre ("ctionLis": R1 de la revision del preview, 7-dic-2026). }
+  TCajaDeNoVisual = record
+    Icono: TRectF;  // el recuadro del icono
+    Nombre: TRectF; // el del nombre, centrado bajo el icono
+    Caja: TRectF;   // los dos: lo que se da a component=
+  end;
+
+{ AIcono, el recuadro del icono en las unidades en las que pinta el canvas;
+  AAnchoNombre y AAltoNombre, lo que ese canvas mide del nombre; ASeparacion,
+  entre el icono y el nombre. }
+function CajaDeNoVisual(const AIcono: TRectF; AAnchoNombre, AAltoNombre,
+  ASeparacion: Single): TCajaDeNoVisual;
+
+{ AR por AEscala, en pixeles enteros HACIA FUERA: lo que se pinta dentro de AR
+  queda dentro del rectangulo (un redondeo podia dejar fuera medio pixel) }
+function RectHaciaFuera(const AR: TRectF; AEscala: Single = 1): TRect;
+
 { Los no visuales de ARaiz como los ensena el designer: componentes suyos
   (no los de un frame metido) que no son un control del framework
   (AClaseControl: el TControl de la VCL o el de FMX), y con posicion de
@@ -442,6 +466,7 @@ function ListaDeNoVisuales(const ALista: TArray<TComponent>): string;
 implementation
 
 uses
+  System.Math,       // Floor y Ceil (RectHaciaFuera); el primero: los de detras ganan
   System.TypInfo,
   System.IOUtils,
   System.RegularExpressions,
@@ -2117,6 +2142,24 @@ function PosicionDeNoVisual(AComp: TComponent): TPoint;
 begin
   Result.X := LongRec(AComp.DesignInfo).Lo;
   Result.Y := LongRec(AComp.DesignInfo).Hi;
+end;
+
+function CajaDeNoVisual(const AIcono: TRectF; AAnchoNombre, AAltoNombre,
+  ASeparacion: Single): TCajaDeNoVisual;
+begin
+  Result.Icono := AIcono;
+  // el nombre centrado en el icono, como lo pinta el designer: el de un nombre
+  // mas ancho que el icono sale por los dos lados
+  var Centro := (AIcono.Left + AIcono.Right) / 2;
+  Result.Nombre := TRectF.Create(Centro - AAnchoNombre / 2, AIcono.Bottom + ASeparacion,
+    Centro + AAnchoNombre / 2, AIcono.Bottom + ASeparacion + AAltoNombre);
+  Result.Caja := TRectF.Union(Result.Icono, Result.Nombre);
+end;
+
+function RectHaciaFuera(const AR: TRectF; AEscala: Single): TRect;
+begin
+  Result := Rect(Floor(AR.Left * AEscala), Floor(AR.Top * AEscala), Ceil(AR.Right * AEscala),
+    Ceil(AR.Bottom * AEscala));
 end;
 
 function NoVisualesDe(ARaiz: TComponent; AClaseControl: TClass): TArray<TComponent>;

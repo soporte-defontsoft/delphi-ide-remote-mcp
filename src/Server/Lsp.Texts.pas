@@ -7042,7 +7042,9 @@ const
   { ...y lo que el lector salto SIN nombrar una propiedad del form, o de las
     partes de un componente que elige por una clase que no esta instalada
     (la del proyecto): no es un defecto del fichero que esta preview pueda
-    afirmar (corpus del 18-oct-2026). %s: lo que dijo, uno por linea }
+    afirmar (corpus del 18-oct-2026). %s: los motivos, los mismos del DSGN-154
+    del lint (Lsp.FormRender.MotivosNoConfirmados: el componente, la propiedad y
+    la clase de las partes; S2 de la revision del preview, 7-dic-2026) }
   SN_DESIGNER_PREVIEW_IGNORADAS_NO_CONFIRMADAS_FMT =
     '[DSGN-163] Skipped by the IDE''s reader because of an exception that is ' +
     'not a reader error (the code of a component in this environment), or ' +

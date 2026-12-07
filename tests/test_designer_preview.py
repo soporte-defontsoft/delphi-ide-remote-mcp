@@ -26,6 +26,10 @@ pedir uno corto (lo dice una NOTA).
   P6  FMX: frames inline por pixel, fidelity canvas, el estilo de una
       plataforma del designer y la que no existe (RENDER-017)
   P7  nonvisual=true dibuja el icono donde lo guarda el dfm
+  P7c/P7d (R1 de la revision del preview, 7-dic-2026) la caja de un no visual
+      (component=) es la de su icono Y su nombre, medido en el canvas que lo
+      pinta: en VCL y en FMX cubre el nombre tal como se pinto en la imagen
+      entera. Era la del icono, 28 de ancho, y cortaba el nombre ("ctionLis")
   P8  una clase que ningun paquete registra: substituted y su nota
   P8b un paquete de diseno con 'wizard' en el nombre no es un experto: TJvWizard (JVCL,
       donde esta instalado) se registra y no sale sustituido (V17 de la 1.23; rojo
@@ -481,6 +485,38 @@ def linea_de(ruta, texto):
 
 FORM_FUERA = escribe('Fuera.dfm', open(PRUEBA, encoding='utf-8').read(), FUERA)
 
+# R1 (revision del preview, 7-dic-2026): un no visual de nombre largo, solo en su form (su nombre no pisa el de
+# otro), en VCL y en FMX
+LARGO = 'ActionListConNombreLargo1'
+NOVIS = escribe('NoVis.dfm', """object FormNoVis: TFormNoVis
+  Left = 0
+  Top = 0
+  Caption = 'NoVis'
+  ClientHeight = 200
+  ClientWidth = 400
+""" + FONT + """  object %s: TActionList
+    Left = 200
+    Top = 60
+  end
+end
+""" % LARGO)
+NOVISF = escribe('NoVisF.fmx', """object FormNoVisF: TFormNoVisF
+  Left = 0
+  Top = 0
+  Caption = 'NoVisF'
+  ClientHeight = 200
+  ClientWidth = 400
+  FormFactor.Width = 320
+  FormFactor.Height = 480
+  FormFactor.Devices = [Desktop]
+  DesignerMasterStyle = 0
+  object %s: TActionList
+    Left = 200
+    Top = 60
+  end
+end
+""" % LARGO)
+
 CIELO = (166, 202, 240)     # clSkyBlue = $F0CAA6
 VERDE = (192, 220, 192)     # clMoneyGreen = $C0DCC0
 AMARILLO = (255, 255, 0)    # clYellow
@@ -501,6 +537,27 @@ def pixel_de(png, x, y):
 
 def png(nombre):
     return os.path.join(OUT, nombre)
+
+
+def rect_de(r):
+    """componentRect de una respuesta como (x, y, w, h), o None."""
+    try:
+        return tuple(int(v) for v in J(r).get('componentRect', '').split(','))
+    except Exception:
+        return None
+
+
+def nombre_pintado(ruta, x, y, lado=28):
+    """(xmin, xmax) de lo PINTADO bajo el icono de un no visual en x,y (la imagen entera, a 1 pixel por
+    unidad): los pixeles oscuros de la franja de su nombre. El juez es lo que pinto el renderizador, no una
+    cuenta de la bateria (R1 de la revision del preview, 7-dic-2026)."""
+    try:
+        ancho, alto, px = mc.png_pixeles(ruta)
+    except Exception:
+        return None
+    xs = [i for i in range(max(0, x - 100), min(ancho, x + lado + 100))
+          for j in range(y + lado, min(alto, y + lado + 20)) if sum(px(i, j)[:3]) < 300]
+    return (min(xs), max(xs)) if xs else None
 
 
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'), con_render=True)
@@ -808,8 +865,25 @@ end
     check('P7 component=Timer1 sin nonvisual: DSGN-066 (no esta en la imagen), no un recorte cualquiera',
           mc.abre(r, 'SR_DESIGNER_PREVIEW_SIN_COMPONENTE_FMT'), r[:300])
     r = preview(path=PRUEBA, component='Timer1', nonvisual=True, out=png('p7d.png'), inline='false')
-    check('P7 ...con nonvisual=true, el recuadro de su icono en su Left/Top',
-          (J(r).get('componentRect') or '').startswith('300,60,'), r[:300])
+    c = rect_de(r)
+    check('P7 ...con nonvisual=true, su caja con el recuadro de su icono en su Left/Top',
+          c is not None and c[1] == 60 and c[0] <= 300 <= c[0] + c[2] - 28, r[:300])
+    # R1 (revision del preview, 7-dic-2026): la caja de un no visual es la de su icono Y la de su nombre, MEDIDO
+    # en el canvas que lo pinta; era la del icono (28 de ancho, el alto a mano) y el recorte cortaba el nombre
+    # ("ctionLis")
+    r = preview(path=PRUEBA, component='ActionList1', nonvisual=True, out=png('p7e.png'), inline='false')
+    c = rect_de(r)
+    check('P7c VCL component=ActionList1 nonvisual=true: su caja, mas ancha que el icono (28). ROJO contra e109b1cd',
+          c is not None and c[2] > 28 and c[1] == 60 and c[0] <= 340 <= c[0] + c[2] - 28, r[:300])
+    for clave, ruta in (('VCL', NOVIS), ('FMX', NOVISF)):
+        entera = png('p7n%s.png' % clave)
+        preview(path=ruta, nonvisual=True, out=entera, inline='false')
+        r = preview(path=ruta, component=LARGO, nonvisual=True, out=png('p7r%s.png' % clave), inline='false')
+        c, n = rect_de(r), nombre_pintado(entera, 200, 60)
+        check('P7d %s: la caja de %s cubre su icono y su nombre tal como se PINTO en la imagen entera (%s). '
+              'ROJO contra e109b1cd' % (clave, LARGO, n),
+              c is not None and n is not None and c[0] <= n[0] and n[1] < c[0] + c[2] and c[1] == 60 and
+              c[0] <= 200 and c[0] + c[2] >= 228 and c[3] > 28, (c, n, r[:300]))
     # 3.6: sin Left/Top se lista y se dibuja en 0,0 (como el IDE); un item de
     # menu (vive DENTRO de su menu) no se lista; nonVisualDrawn dice lo dibujado
     preview(path=SINSITIO, out=png('p7boff.png'), inline='false')

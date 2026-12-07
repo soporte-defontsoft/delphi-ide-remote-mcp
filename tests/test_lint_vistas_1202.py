@@ -54,6 +54,9 @@ registradas).
      del PROYECTO (la registra MultiDetailAppearanceU) que el lector no carga:
      lo saltado bajo ItemAppearanceObjects no se confirma (DSGN-154), no es
      un aviso; y su preview lo dice (DSGN-163) en vez de "no abrira"
+  S4b ...y su preview dice lo que el lint: la clase y la propiedad que eligen
+     las partes (EL resumen, Lsp.FormRender.ResumenDeIgnoradas; el preview
+     solo decia lo que dijo el lector: S2 de la revision del preview, 7-dic-2026)
   (S2-S4, ROJAS contra h1c: salian como avisos del form en el corpus)
 
 V1, V2 y V4 son ROJAS contra bb246ed (la vista se leia sola); B1 tambien.
@@ -257,6 +260,10 @@ try:
             check('S4 su preview: DSGN-163 (no confirmado), no DSGN-114 ("no abrira")',
                   mc.es(j.get('ignoredUnconfirmedNote') or '', 'SN_DESIGNER_PREVIEW_IGNORADAS_NO_CONFIRMADAS_FMT')
                   and not mc.es(j.get('ignoredNote') or '', 'SN_DESIGNER_PREVIEW_IGNORADAS'), str(j)[:500])
+            nota = j.get('ignoredUnconfirmedNote') or ''
+            check('S4b ...y dice lo que el lint: la clase y la propiedad que eligen las partes '
+                  '(TMultiDetailItemAppearance, ItemAppearanceClassName). ROJO contra e109b1cd',
+                  pista in nota and 'ItemAppearanceClassName' in nota and pista in r, (nota[:600], r[:300]))
 finally:
     S.cierra()
     mc.borra(BASE)

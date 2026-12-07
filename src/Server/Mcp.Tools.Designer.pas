@@ -1001,10 +1001,36 @@ begin
     (C.X < O.X + O.W) and (O.X < C.X + C.W) and (C.Y < O.Y + O.H) and (O.Y < C.Y + C.H);
 end;
 
+type
+  { Los componentes que nombra cada hallazgo de un layout, por su texto: los da
+    QUIEN lo escribe (JuzgaCajas, la aritmetica del texto de LayoutOf), y layout
+    component= filtra por ellos. Filtraba con una regex sobre el texto del
+    hallazgo: un TShape que se llama Line casaba con el "line N" de cualquier
+    aviso (S8 de la revision del preview, 7-dic-2026). }
+  TNombresDeHallazgos = TDictionary<string, TArray<string>>;
+
+{ UN hallazgo de layout: ATexto en ALista y, si quien llama los pide (ANombres),
+  los componentes que nombra (AQuien). EL escritor de lo juzgado de los dos
+  marcos y de los dos caminos de la VCL }
+procedure Hallazgo(ALista: TJSONArray; ANombres: TNombresDeHallazgos; const ATexto: string;
+  const AQuien: array of string);
+begin
+  ALista.Add(ATexto);
+  if ANombres = nil then
+    Exit;
+  var Ya: TArray<string>;
+  if not ANombres.TryGetValue(ATexto, Ya) then
+    Ya := [];
+  for var Q in AQuien do
+    if (Q <> '') and not IdentificadorEnLista(Q, Ya) then
+      Ya := Ya + [Q];
+  ANombres.AddOrSetValue(ATexto, Ya);
+end;
+
 procedure JuzgaCajas(const AMedido: TRespuestaRender; ACajaDe: TDictionary<string, TCajaDeRender>;
   ATabla: TMetaTable; AFmx: Boolean; const ARaiz: string; AFicheros: TFicherosDelForm;
   ATexto: TDictionary<string, TJSONObject>; AZero, AOutside, AOverlap, ANoRoom: TJSONArray;
-  var AFuera: TArray<string>);
+  var AFuera: TArray<string>; ANombres: TNombresDeHallazgos);
 
   function AlignDe(const ACaja: TCajaDeRender): string;
   var
@@ -1047,7 +1073,8 @@ begin
     PadreMedido(ACajaDe, AMedido, ARaiz, C, Padre, PX, PY, PW, PH);
     var Al := AlignDe(C);
     if (C.W = 0) or (C.H = 0) then
-      AZero.Add(MsgFmt(SF_DSGN_LADO_A_CERO_FMT, [C.Ruta, C.Clase, Donde(C), IntToStr(C.W), IntToStr(C.H)]));
+      Hallazgo(AZero, ANombres, MsgFmt(SF_DSGN_LADO_A_CERO_FMT, [C.Ruta, C.Clase, Donde(C), IntToStr(C.W),
+        IntToStr(C.H)]), [C.Ruta]);
     // que coloca a sus hijos (paginas, celdas, flujo) o se desplaza: no se juzga
     var Coloca := (Padre.Clase <> '') and ColocaASusHijos(ATabla, Padre.Clase, AFmx);
     var Desplaza := (Padre.Clase <> '') and EsDeFamilia(ATabla, Padre.Clase, fcScroll, AFmx);
@@ -1055,17 +1082,17 @@ begin
        ((C.X < PX) or (C.Y < PY) or (C.X + C.W > PX + PW) or (C.Y + C.H > PY + PH)) then
     begin
       if SameText(Al, 'alTop') then
-        ANoRoom.Add(MsgFmt(SF_DSGN_NO_CABE_ALTO_FUERA_FMT, [C.Ruta, Donde(C), Padre.Ruta, C.H,
-          Max(0, PY + PH - C.Y)]))
+        Hallazgo(ANoRoom, ANombres, MsgFmt(SF_DSGN_NO_CABE_ALTO_FUERA_FMT, [C.Ruta, Donde(C), Padre.Ruta, C.H,
+          Max(0, PY + PH - C.Y)]), [C.Ruta, Padre.Ruta])
       else if SameText(Al, 'alBottom') then
-        ANoRoom.Add(MsgFmt(SF_DSGN_NO_CABE_ALTO_FMT, [C.Ruta, Donde(C), Padre.Ruta, C.H,
-          Max(0, C.Y + C.H - PY)]))
+        Hallazgo(ANoRoom, ANombres, MsgFmt(SF_DSGN_NO_CABE_ALTO_FMT, [C.Ruta, Donde(C), Padre.Ruta, C.H,
+          Max(0, C.Y + C.H - PY)]), [C.Ruta, Padre.Ruta])
       else if SameText(Al, 'alLeft') then
-        ANoRoom.Add(MsgFmt(SF_DSGN_NO_CABE_ANCHO_FMT, [C.Ruta, Donde(C), Padre.Ruta, C.W,
-          Max(0, PX + PW - C.X)]))
+        Hallazgo(ANoRoom, ANombres, MsgFmt(SF_DSGN_NO_CABE_ANCHO_FMT, [C.Ruta, Donde(C), Padre.Ruta, C.W,
+          Max(0, PX + PW - C.X)]), [C.Ruta, Padre.Ruta])
       else if SameText(Al, 'alRight') then
-        ANoRoom.Add(MsgFmt(SF_DSGN_NO_CABE_ANCHO_FMT, [C.Ruta, Donde(C), Padre.Ruta, C.W,
-          Max(0, C.X + C.W - PX)]))
+        Hallazgo(ANoRoom, ANombres, MsgFmt(SF_DSGN_NO_CABE_ANCHO_FMT, [C.Ruta, Donde(C), Padre.Ruta, C.W,
+          Max(0, C.X + C.W - PX)]), [C.Ruta, Padre.Ruta])
       else if not SameText(Al, 'alCustom') then
       begin
         // "no se ve" es de la VCL; en FMX, lo que la clase dice que pinta de la caja
@@ -1081,9 +1108,9 @@ begin
           Formato := SF_DSGN_OCUPA_SE_SALE_FMX_FMT;
         // los mismos argumentos para los cuatro; el recortado usa ademas los cuatro ultimos,
         // lo pintado en las del padre que nombra
-        AOutside.Add(MsgFmt(Formato, [C.Ruta, C.Clase, Donde(C), C.X - PX, C.Y - PY,
+        Hallazgo(AOutside, ANombres, MsgFmt(Formato, [C.Ruta, C.Clase, Donde(C), C.X - PX, C.Y - PY,
           C.X - PX + C.W, C.Y - PY + C.H, Padre.Ruta, PW, PH,
-          C.PinX - PX, C.PinY - PY, C.PinX - PX + C.PinW, C.PinY - PY + C.PinH]));
+          C.PinX - PX, C.PinY - PY, C.PinX - PX + C.PinW, C.PinY - PY + C.PinH]), [C.Ruta, Padre.Ruta]);
         AFuera := AFuera + [C.Ruta];
       end;
     end;
@@ -1097,11 +1124,12 @@ begin
       if LoPisa(ATabla, AFmx, C, O, AlO) then
       begin
         if SameText(Al, 'alClient') and SameText(AlO, 'alClient') then
-          AOverlap.Add(MsgFmt(SF_DSGN_AMBOS_ALCLIENT_FMT, [C.Ruta, Donde(C), O.Ruta, Donde(O), Padre.Ruta]))
+          Hallazgo(AOverlap, ANombres, MsgFmt(SF_DSGN_AMBOS_ALCLIENT_FMT, [C.Ruta, Donde(C), O.Ruta, Donde(O),
+            Padre.Ruta]), [C.Ruta, O.Ruta, Padre.Ruta])
         else
-          AOverlap.Add(MsgFmt(SF_DSGN_SE_SOLAPAN_FMT, [C.Ruta, Donde(C), O.Ruta, Donde(O), Padre.Ruta,
-            Max(C.X, O.X) - PX, Max(C.Y, O.Y) - PY, Min(C.X + C.W, O.X + O.W) - PX,
-            Min(C.Y + C.H, O.Y + O.H) - PY]));
+          Hallazgo(AOverlap, ANombres, MsgFmt(SF_DSGN_SE_SOLAPAN_FMT, [C.Ruta, Donde(C), O.Ruta, Donde(O),
+            Padre.Ruta, Max(C.X, O.X) - PX, Max(C.Y, O.Y) - PY, Min(C.X + C.W, O.X + O.W) - PX,
+            Min(C.Y + C.H, O.Y + O.H) - PY]), [C.Ruta, O.Ruta, Padre.Ruta]);
       end;
     end;
   end;
@@ -1122,7 +1150,8 @@ end;
   renderizador se dice, nunca clean:true (DSGN-027). AFuera: los nombres de lo que
   se sale de su padre, en el orden de outsideParent (ConFueraDelPadre). APlazoMs,
   el de CajasDelRender (LayoutOf). }
-function LayoutFmx(const APath: string; out AFuera: TArray<string>; APlazoMs: Integer): string;
+function LayoutFmx(const APath: string; out AFuera: TArray<string>; APlazoMs: Integer;
+  ANombres: TNombresDeHallazgos): string;
 var
   Doc: TStyleDoc;
 begin
@@ -1171,7 +1200,8 @@ begin
             C.Visible, FicheroCaja));
         end;
         // y lo que se juzga, por EL juez de las cajas medidas, el mismo de la VCL (A2 de la 1.27)
-        JuzgaCajas(R, CajaDe, TablaFmx, True, Doc.Root.ObjName, Ficheros, nil, Zero, Outside, Overlap, nil, AFuera);
+        JuzgaCajas(R, CajaDe, TablaFmx, True, Doc.Root.ObjName, Ficheros, nil, Zero, Outside, Overlap, nil, AFuera,
+          ANombres);
       finally
         CajaDe.Free;
       end;
@@ -1220,7 +1250,8 @@ end;
   texto; JuzgaCajas, el juez de los dos marcos); este texto, cuando no lo hay. FMX, LayoutFmx. AConOtraRespuesta: la
   llamada ya tiene su respuesta (insert, set parent=), y el renderizador FMX espera lo
   que el de la VCL, LAYOUT_PLAZO_MS (C9 del revisor del paisaje del cierre de la 1.26). }
-function LayoutOf(const APath: string; out AFuera: TArray<string>; AConOtraRespuesta: Boolean = False): string;
+function LayoutOf(const APath: string; out AFuera: TArray<string>; AConOtraRespuesta: Boolean = False;
+  ANombres: TNombresDeHallazgos = nil): string;
 type
   TBox = record
     Nm, Cls, Align: string;
@@ -1364,16 +1395,17 @@ var
       if not InhUnknown then
       begin
         if (HasW and (W = 0)) or (HasH and (H = 0)) then
-          Zero.Add(MsgFmt(SF_DSGN_LADO_A_CERO_FMT, [Nm, Cls, DondeDeCaja(Kid.StartLine, ''),
-            IfThen(HasW, IntToStr(W), '?'), IfThen(HasH, IntToStr(H), '?')]));
+          Hallazgo(Zero, ANombres, MsgFmt(SF_DSGN_LADO_A_CERO_FMT, [Nm, Cls, DondeDeCaja(Kid.StartLine, ''),
+            IfThen(HasW, IntToStr(W), '?'), IfThen(HasH, IntToStr(H), '?')]), [Nm]);
         if (NeedW and not HasW) or (NeedH and not HasH) then
           // un control sin tamano en el .dfm tiene el de su constructor: lo
           // que deja el insert de delphi_designer, como el IDE
           if not HasW and not HasH and SameText(Align, 'alNone') and EsControl(Kid) then
-            Unknown.Add(MsgFmt(SF_DSGN_TAMANO_DEL_CONSTRUCTOR_FMT, [Nm, Cls, DondeDeCaja(Kid.StartLine, '')]))
+            Hallazgo(Unknown, ANombres, MsgFmt(SF_DSGN_TAMANO_DEL_CONSTRUCTOR_FMT, [Nm, Cls,
+              DondeDeCaja(Kid.StartLine, '')]), [Nm])
           else
-            Unknown.Add(MsgFmt(SF_DSGN_NO_LLEVA_EN_DFM_FMT, [Nm, Cls, DondeDeCaja(Kid.StartLine, ''),
-              IfThen(NeedW and not HasW, 'Width', 'Height'), Align]));
+            Hallazgo(Unknown, ANombres, MsgFmt(SF_DSGN_NO_LLEVA_EN_DFM_FMT, [Nm, Cls, DondeDeCaja(Kid.StartLine, ''),
+              IfThen(NeedW and not HasW, 'Width', 'Height'), Align]), [Nm]);
       end;
       if W < 0 then W := 0;
       if H < 0 then H := 0;
@@ -1401,8 +1433,8 @@ var
         Kids[Cnt].X1 := RL + MgnL; Kids[Cnt].Y1 := RT + MgnT;
         Kids[Cnt].X2 := RR - MgnR; Kids[Cnt].Y2 := RT + MgnT + H;
         if AKnown and (RT + MgnT + H + MgnB > RB) then
-          NoRoom.Add(MsgFmt(SF_DSGN_NO_CABE_ALTO_FUERA_FMT, [Nm, DondeDeCaja(Kid.StartLine, ''),
-            AWhere, H, Max(0, RB - RT - MgnT)]));
+          Hallazgo(NoRoom, ANombres, MsgFmt(SF_DSGN_NO_CABE_ALTO_FUERA_FMT, [Nm, DondeDeCaja(Kid.StartLine, ''),
+            AWhere, H, Max(0, RB - RT - MgnT)]), [Nm, AWhere]);
         RT := Min(RB, RT + MgnT + H + MgnB);
       end
       else if SameText(Align, 'alBottom') then
@@ -1410,7 +1442,8 @@ var
         Kids[Cnt].X1 := RL + MgnL; Kids[Cnt].Y1 := Max(RT, RB - MgnB - H);
         Kids[Cnt].X2 := RR - MgnR; Kids[Cnt].Y2 := RB - MgnB;
         if AKnown and (RB - MgnB - H - MgnT < RT) then
-          NoRoom.Add(MsgFmt(SF_DSGN_NO_CABE_ALTO_FMT, [Nm, DondeDeCaja(Kid.StartLine, ''), AWhere, H, Max(0, RB - RT - MgnB)]));
+          Hallazgo(NoRoom, ANombres, MsgFmt(SF_DSGN_NO_CABE_ALTO_FMT, [Nm, DondeDeCaja(Kid.StartLine, ''), AWhere, H,
+            Max(0, RB - RT - MgnB)]), [Nm, AWhere]);
         RB := Max(RT, RB - MgnB - H - MgnT);
       end
       else if SameText(Align, 'alLeft') then
@@ -1418,7 +1451,8 @@ var
         Kids[Cnt].X1 := RL + MgnL; Kids[Cnt].Y1 := RT + MgnT;
         Kids[Cnt].X2 := RL + MgnL + W; Kids[Cnt].Y2 := RB - MgnB;
         if AKnown and (RL + MgnL + W + MgnR > RR) then
-          NoRoom.Add(MsgFmt(SF_DSGN_NO_CABE_ANCHO_FMT, [Nm, DondeDeCaja(Kid.StartLine, ''), AWhere, W, Max(0, RR - RL - MgnL)]));
+          Hallazgo(NoRoom, ANombres, MsgFmt(SF_DSGN_NO_CABE_ANCHO_FMT, [Nm, DondeDeCaja(Kid.StartLine, ''), AWhere, W,
+            Max(0, RR - RL - MgnL)]), [Nm, AWhere]);
         RL := Min(RR, RL + MgnL + W + MgnR);
       end
       else if SameText(Align, 'alRight') then
@@ -1426,7 +1460,8 @@ var
         Kids[Cnt].X1 := Max(RL, RR - MgnR - W); Kids[Cnt].Y1 := RT + MgnT;
         Kids[Cnt].X2 := RR - MgnR; Kids[Cnt].Y2 := RB - MgnB;
         if AKnown and (RR - MgnR - W - MgnL < RL) then
-          NoRoom.Add(MsgFmt(SF_DSGN_NO_CABE_ANCHO_FMT, [Nm, DondeDeCaja(Kid.StartLine, ''), AWhere, W, Max(0, RR - RL - MgnR)]));
+          Hallazgo(NoRoom, ANombres, MsgFmt(SF_DSGN_NO_CABE_ANCHO_FMT, [Nm, DondeDeCaja(Kid.StartLine, ''), AWhere, W,
+            Max(0, RR - RL - MgnR)]), [Nm, AWhere]);
         RR := Max(RL, RR - MgnR - W - MgnL);
       end
       else if SameText(Align, 'alClient') then
@@ -1447,8 +1482,8 @@ var
            SameText(Align, 'alNone') and
            ((X < 0) or (Y < 0) or (X + W > AClientW) or (Y + H > AClientH)) then
         begin
-          Outside.Add(MsgFmt(SF_DSGN_OCUPA_SE_SALE_FMT, [Nm, Cls,
-            DondeDeCaja(Kid.StartLine, ''), X, Y, X + W, Y + H, AWhere, AClientW, AClientH]));
+          Hallazgo(Outside, ANombres, MsgFmt(SF_DSGN_OCUPA_SE_SALE_FMT, [Nm, Cls,
+            DondeDeCaja(Kid.StartLine, ''), X, Y, X + W, Y + H, AWhere, AClientW, AClientH]), [Nm, AWhere]);
           AFuera := AFuera + [Nm];
         end;
       end;
@@ -1488,13 +1523,13 @@ var
                (Kids[K].Y1 < Kids[J].Y2) and (Kids[J].Y1 < Kids[K].Y2) then
             begin
               if Kids[K].Client and Kids[J].Client then
-                Overlap.Add(MsgFmt(SF_DSGN_AMBOS_ALCLIENT_FMT, [Kids[K].Nm, DondeDeCaja(Kids[K].Line, ''),
-                  Kids[J].Nm, DondeDeCaja(Kids[J].Line, ''), AWhere]))
+                Hallazgo(Overlap, ANombres, MsgFmt(SF_DSGN_AMBOS_ALCLIENT_FMT, [Kids[K].Nm, DondeDeCaja(Kids[K].Line, ''),
+                  Kids[J].Nm, DondeDeCaja(Kids[J].Line, ''), AWhere]), [Kids[K].Nm, Kids[J].Nm, AWhere])
               else
-                Overlap.Add(MsgFmt(SF_DSGN_SE_SOLAPAN_FMT,
+                Hallazgo(Overlap, ANombres, MsgFmt(SF_DSGN_SE_SOLAPAN_FMT,
                   [Kids[K].Nm, DondeDeCaja(Kids[K].Line, ''), Kids[J].Nm, DondeDeCaja(Kids[J].Line, ''), AWhere,
                    Max(Kids[K].X1, Kids[J].X1), Max(Kids[K].Y1, Kids[J].Y1),
-                   Min(Kids[K].X2, Kids[J].X2), Min(Kids[K].Y2, Kids[J].Y2)]));
+                   Min(Kids[K].X2, Kids[J].X2), Min(Kids[K].Y2, Kids[J].Y2)]), [Kids[K].Nm, Kids[J].Nm, AWhere]);
             end;
 
     // recurse into containers, each with its OWN resolved rect as client area
@@ -1538,7 +1573,7 @@ begin
   begin
     // sin otra respuesta, la del renderizador es la unica: el plazo de un preview
     if EsDesignerFmx(APath) then
-      Exit(LayoutFmx(APath, AFuera, (if AConOtraRespuesta then LAYOUT_PLAZO_MS else 0)));
+      Exit(LayoutFmx(APath, AFuera, (if AConOtraRespuesta then LAYOUT_PLAZO_MS else 0), ANombres));
     Exit(MsgText(SR_DESIGNER_NOT_FORM));
   end;
   Result := LoadDoc(APath, Doc);
@@ -1591,7 +1626,8 @@ begin
         Ret.AddPair('truncatedNote', MsgText(SN_DESIGNER_LAYOUT_TRUNC));
 
       if (RootW <= 0) or (RootH <= 0) then
-        NoRoom.Add(MsgFmt(SF_DSGN_NO_DICE_CUANTO_MIDE_FMT, [Doc.Root.ObjName, RootW, RootH]))
+        Hallazgo(NoRoom, ANombres, MsgFmt(SF_DSGN_NO_DICE_CUANTO_MIDE_FMT, [Doc.Root.ObjName, RootW, RootH]),
+          [Doc.Root.ObjName])
       else
         Walk(Doc.Root, RootW, RootH, 0, 0, Doc.Root.ObjName, not Estimated, False);
 
@@ -1654,8 +1690,10 @@ begin
           Vacia(NoRoom);
           Vacia(Unknown);
           AFuera := nil;
+          if ANombres <> nil then
+            ANombres.Clear;
           JuzgaCajas(Medido, CajaDe, TablaVcl, False, Doc.Root.ObjName, Ficheros, DelTexto, Zero, Outside, Overlap,
-            NoRoom, AFuera);
+            NoRoom, AFuera, ANombres);
         finally
           Ficheros.Free;
           CajaDe.Free;
@@ -1698,11 +1736,14 @@ end;
   para ver las cinco piezas de UNA fila, y layout no lo tomaba, DSGN-047): X y lo
   que cuelga de el, sacado de la respuesta del form ENTERO - donde queda cada caja
   depende de todo el form -, por la cadena de padres de las cajas (tambien lo que
-  solo mide el renderizador, lo de dentro de un frame en linea); de lo juzgado, las
-  lineas que nombran a uno de ellos, y clean y note de lo que queda (LayoutLimpio).
-  X, por EL buscador de los comandos que leen uno (ComponenteQueSeLee), con su
-  negativa, como tree component=; una negativa de layout va tal cual. }
-function LayoutDeUnComponente(const APath, AComponente, ALayout: string): string;
+  solo mide el renderizador, lo de dentro de un frame en linea); de lo juzgado, lo
+  que nombra a uno de ellos por los nombres que dio quien lo escribio (ANombres,
+  Hallazgo: era una regex sobre su texto, S8 de la revision del preview), y clean y
+  note de lo que queda (LayoutLimpio). X, por EL buscador de los comandos que leen
+  uno (ComponenteQueSeLee), con su negativa, como tree component=; una negativa de
+  layout va tal cual. }
+function LayoutDeUnComponente(const APath, AComponente, ALayout: string;
+  ANombres: TNombresDeHallazgos): string;
 const
   JUZGADOS: array [0 .. 4] of string = ('zeroSize', 'outsideParent', 'overlapping', 'clipped',
     'sizeNotWritten');
@@ -1761,8 +1802,8 @@ begin
               Nombres := Nombres + [Nm];
           end;
         Nombres := Nombres + [Raiz]; // X, aunque no tenga caja (el form)
-        // de lo juzgado, lo que nombra a uno de ellos entero (ni pegado a un
-        // punto: Frame1.Edit1 no es Edit1)
+        // de lo juzgado, lo que nombra a uno de ellos, por los nombres que dio quien
+        // lo escribio, como identificador entero (Frame1.Edit1 no es Edit1)
         var Cuenta: array [0 .. High(JUZGADOS)] of Integer;
         for var J := 0 to High(JUZGADOS) do
         begin
@@ -1773,12 +1814,14 @@ begin
           for var K := Lista.Count - 1 downto 0 do
           begin
             var Suya := False;
-            for var Nm in Nombres do
-              if TRegEx.IsMatch(Lista.Items[K].Value, '(?<!\.)' + PatronIdentEntero(Nm) + '(?!\.)', [roIgnoreCase]) then
-              begin
-                Suya := True;
-                Break;
-              end;
+            var Quien: TArray<string>;
+            if (ANombres <> nil) and ANombres.TryGetValue(Lista.Items[K].Value, Quien) then
+              for var Q in Quien do
+                if IdentificadorEnLista(Q, Nombres) then
+                begin
+                  Suya := True;
+                  Break;
+                end;
             if not Suya then
               Lista.Remove(K).Free;
           end;
@@ -2378,14 +2421,11 @@ begin
       // form en la que la lee (un TQuickRep, un TForm3D, un modulo de datos
       // FMX: DSGN-157, corpus del 18-oct-2026). EL juicio, el de lo que no
       // carga: Lsp.FormRender.ClaseDeIgnorada
-      var Suyas := '';
-      var NoVistas := '';
-      var NoConfirmadas := '';
-      var DelForm := 0;
-      // las de un paquete instalado mas viejo que su fuente (DSGN-206): el IDE no
-      // abre el form, pero no es del fichero, y "fix them or remove them" no vale
-      var Atrasadas: TArray<string> := [];
-      var NAtrasadas := 0;
+      // EL resumen de lo saltado, el del lint (Lsp.FormRender.ResumenDeIgnoradas:
+      // de una clase del proyecto, este decia solo lo que dijo el lector, sin el
+      // componente, la propiedad ni la clase que nombraba el lint; S2 de la
+      // revision del preview, 7-dic-2026)
+      var Res: TResumenDeIgnoradas;
       var RaizL := RaizParaElLector(Ruta, R.RaizClase, Fw = MARCO_FMX);
       var Sustituto := ClaseDelSustituto(R.RaizTipo);
       // los documentos de lo leido: el form y el frame o el ancestro en el que esta
@@ -2403,41 +2443,12 @@ begin
       Juicio.Sustituto := Sustituto;
       Juicio.Sustituidas := R.Sustituidas;
       Juicio.EsFmx := Fw = MARCO_FMX;
-      for var Ig in R.Ignoradas do
-      begin
-        var Suya: TPropiedadDelUsuario;
-        var PropCn, ClaseCn: string;
-        case ClaseDeIgnorada(Juicio, Ig, Suya, PropCn, ClaseCn) of
-          // lo publicado por las clases del usuario NO es del form (DSGN-152 lo
-          // dice) y lo de una clase sustituida es la nota de una clase de
-          // terceros (DSGN-039): ninguno cuenta para DSGN-114, "fix them or
-          // remove them" (revisor del paisaje de la 1.28, J2)
-          ciDelUsuario:
-            Suyas := Suyas + IfThen(Suyas <> '', ', ') + Ig.Propiedad + ' (' + Suya.Clase + ', ' +
-              TPath.GetFileName(Suya.Fichero) + ')';
-          ciRaizNoVista:
-            NoVistas := NoVistas + IfThen(NoVistas <> '', ', ') + Ig.Propiedad;
-          // una excepcion del codigo de un componente (no del lector), o bajo las
-          // partes de una clase del proyecto: no es del fichero que se sepa
-          ciDelCodigo, ciDelProyecto:
-            NoConfirmadas := NoConfirmadas + IfThen(NoConfirmadas <> '', ' | ') + TextoDeIgnorada(Ig);
-          ciDelForm:
-            Inc(DelForm);
-          ciPaqueteAtrasado:
-          begin
-            Inc(NAtrasadas);
-            var Ya := False;
-            for var A in Atrasadas do
-              if MismoIdentificador(A, ClaseCn) then
-                Ya := True;
-            if not Ya then
-              Atrasadas := Atrasadas + [ClaseCn];
-          end;
-          // (ciSustituida: su nota; ciFrameCiclico: un frame que se contiene a si
-          // mismo no es una propiedad con su linea, RENDER-026 ya dice su fichero y
-          // que hacer: Hermes, dirigido de la 1.26)
-        end;
-      end;
+      // lo de un paquete instalado mas viejo que su fuente (DSGN-206): el IDE no
+      // abre el form, pero no es del fichero, y "fix them or remove them" no vale;
+      // lo publicado por las clases del usuario NO es del form (DSGN-152 lo dice)
+      // y lo de una clase sustituida es la nota de una clase de terceros
+      // (DSGN-039): ninguno cuenta para DSGN-114 (revisor del paisaje de la 1.28, J2)
+      Res := ResumenDeIgnoradas(Juicio, R.Ignoradas);
       finally
         Ficheros.Free;
         DocP.Free;
@@ -2448,20 +2459,25 @@ begin
       if Length(R.SinLeer) > 0 then
         Return.AddPair('ignoredNote', MsgFmt(SN_DESIGNER_PREVIEW_IGNORADAS_PARCIAL_FMT,
           [string.Join(', ', R.SinLeer)]))
-      else if DelForm > 0 then
+      else if Res.DelForm > 0 then
         Return.AddPair('ignoredNote', MsgText(SN_DESIGNER_PREVIEW_IGNORADAS));
-      if NoVistas <> '' then
+      if Length(Res.NoVistas) > 0 then
         Return.AddPair('ignoredRootNote', MsgFmt(SN_DESIGNER_PREVIEW_RAIZ_NO_VISTA_FMT,
-          [Sustituto, RaizL.Clase, Sustituto, NoVistas]));
-      if NoConfirmadas <> '' then
+          [Sustituto, RaizL.Clase, Sustituto, string.Join(', ', Res.NoVistas)]));
+      // una excepcion del codigo de un componente (no del lector), o bajo las
+      // partes de una clase del proyecto: no es del fichero que se sepa, con los
+      // motivos del lint (EL compositor: Lsp.FormRender.MotivosNoConfirmados)
+      var Motivos := MotivosNoConfirmados(Res);
+      if Length(Motivos) > 0 then
         Return.AddPair('ignoredUnconfirmedNote', MsgFmt(SN_DESIGNER_PREVIEW_IGNORADAS_NO_CONFIRMADAS_FMT,
-          [NoConfirmadas]));
-      if Suyas <> '' then
-        Return.AddPair('ignoredUserNote', MsgFmt(SN_DESIGNER_PREVIEW_DEL_USUARIO_FMT, [Suyas]));
+          [string.Join('; ', Motivos)]));
+      if Length(Res.Suyas) > 0 then
+        Return.AddPair('ignoredUserNote', MsgFmt(SN_DESIGNER_PREVIEW_DEL_USUARIO_FMT,
+          [string.Join(', ', Res.Suyas)]));
       // LA nota del lint, con el mismo texto (Lsp.FormRender.LoQueNoCargo)
-      if NAtrasadas > 0 then
+      if Res.NAtrasadas > 0 then
         Return.AddPair('ignoredPackageNote', MsgFmt(SN_DSGN_LECTOR_PAQUETE_ATRASADO_FMT,
-          [NAtrasadas, string.Join(', ', Atrasadas)]));
+          [Res.NAtrasadas, string.Join(', ', Res.Atrasadas)]));
     end;
     if Length(R.Avisos) > 0 then
       Return.AddPair('warnings', ArrayDeTextos(R.Avisos));
@@ -2653,10 +2669,16 @@ begin
     else if Cmd = 'layout' then
     begin
       var Fuera: TArray<string>;
-      Result := LayoutOf(Params.Path, Fuera);
-      // solo X y lo suyo, de lo medido sobre el form entero (informes de Fable)
-      if Params.Component.Trim <> '' then
-        Result := LayoutDeUnComponente(Params.Path, Params.Component, Result);
+      // lo que nombra cada hallazgo, por quien lo escribe: lo lee component= (S8)
+      var DeQuien := TNombresDeHallazgos.Create;
+      try
+        Result := LayoutOf(Params.Path, Fuera, False, DeQuien);
+        // solo X y lo suyo, de lo medido sobre el form entero (informes de Fable)
+        if Params.Component.Trim <> '' then
+          Result := LayoutDeUnComponente(Params.Path, Params.Component, Result, DeQuien);
+      finally
+        DeQuien.Free;
+      end;
     end
     else if Cmd = 'tree' then
       Result := TreeOf(Params.Path, Params.MaxDepth, Params.Component) // (un negativo lo niega la capa de parametros, SYS-016)

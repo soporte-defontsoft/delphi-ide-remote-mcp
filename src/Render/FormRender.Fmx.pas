@@ -235,12 +235,27 @@ begin
     [LowerCase(GPeticion.Estilo), Recurso, ExtractFileName(Bpl)]), Lleva]);
 end;
 
-{ Los no visuales como los ensena el designer: icono en su Left/Top y el nombre debajo }
-const
-  // la caja del nombre de un no visual, debajo de su icono: la que pinta
-  // DibujaNoVisuales y la que da RectDe (estaba escrita dos veces, C2-6 de la 1.29)
-  ALTO_DEL_ROTULO = 14;
+{ La fuente del nombre de un no visual: con la que lo pinta DibujaNoVisuales y
+  con la que mide RectDe }
+procedure FuenteDeNoVisual(ACanvas: TCanvas);
+begin
+  ACanvas.Font.Family := 'Segoe UI';
+  ACanvas.Font.Size := 9;
+end;
 
+{ Lo que ocupa C en unidades del form, con el nombre MEDIDO por ACanvas (con
+  FuenteDeNoVisual): lo que pinta DibujaNoVisuales y lo que da RectDe, de aqui
+  (FormRender.Comun.CajaDeNoVisual). Sustituye a ALTO_DEL_ROTULO = 14 y a un
+  rotulo de 108 de ancho, con una caja de 28 (R1 de la revision del preview) }
+function CajaDe(C: TComponent; ACanvas: TCanvas): TCajaDeNoVisual;
+begin
+  var P := PosicionDeNoVisual(C);
+  // el nombre, pegado bajo el icono
+  Result := CajaDeNoVisual(TRectF.Create(P.X, P.Y, P.X + LADO_DE_NO_VISUAL, P.Y + LADO_DE_NO_VISUAL),
+    ACanvas.TextWidth(C.Name), ACanvas.TextHeight(C.Name), 0);
+end;
+
+{ Los no visuales como los ensena el designer: icono en su Left/Top y el nombre debajo }
 function DibujaNoVisuales(ARaiz: TComponent; ABmp: TBitmap): Integer;
 const
   LADO = LADO_DE_NO_VISUAL;
@@ -250,19 +265,20 @@ var
   M: TMemoryStream;
   P: TPoint;
   R: TRectF;
+  Caja: TCajaDeNoVisual;
 begin
   Result := 0;
   if not ABmp.Canvas.BeginScene then
     Exit;
   try
-    ABmp.Canvas.Font.Family := 'Segoe UI';
-    ABmp.Canvas.Font.Size := 9;
+    FuenteDeNoVisual(ABmp.Canvas);
     ABmp.Canvas.Stroke.Kind := TBrushKind.Solid;
     ABmp.Canvas.Stroke.Color := TAlphaColors.Gray;
     for var C in NoVisualesDe(ARaiz, TControl) do
     begin
       P := PosicionDeNoVisual(C);
-      R := TRectF.Create(P.X, P.Y, P.X + LADO, P.Y + LADO);
+      Caja := CajaDe(C, ABmp.Canvas);
+      R := Caja.Icono;
       ABmp.Canvas.Fill.Color := TAlphaColors.White;
       ABmp.Canvas.FillRect(R, 0, 0, [], 1);
       ABmp.Canvas.DrawRect(R, 0, 0, [], 1);
@@ -287,8 +303,7 @@ begin
         ABmp.Canvas.FillText(R, C.ClassName.Substring(1, 3), False, 1, [], TTextAlign.Center, TTextAlign.Center);
       end;
       ABmp.Canvas.Fill.Color := TAlphaColors.Black;
-      ABmp.Canvas.FillText(TRectF.Create(P.X - 40, P.Y + LADO, P.X + LADO + 40, P.Y + LADO + ALTO_DEL_ROTULO), C.Name,
-        False, 1, [], TTextAlign.Center, TTextAlign.Leading);
+      ABmp.Canvas.FillText(Caja.Nombre, C.Name, False, 1, [], TTextAlign.Center, TTextAlign.Leading);
       Inc(Result);
     end;
   finally
@@ -301,7 +316,6 @@ end;
 function RectDe(AForm: TForm; ARaiz: TComponent; const ANombre: string; AEscala: Single; out R: TRect): Boolean;
 var
   C: TComponent;
-  P: TPoint;
   RF: TRectF;
 begin
   Result := False;
@@ -322,13 +336,19 @@ begin
     // un no visual esta en la imagen solo si se dibujan (nonvisual=true) y es
     // de la raiz, como en el designer: el de un frame metido no se ensena, y
     // su "rect" era un trozo de form cualquiera (segunda revision de la 1.17.0)
+    // la caja, la que pinta DibujaNoVisuales: el icono y su nombre, medido con su
+    // fuente en un canvas de medir; en pixeles del png, a AEscala
     if GPeticion.NoVisuales then
       for var N in NoVisualesDe(ARaiz, TControl) do
         if N = C then
         begin
-          P := PosicionDeNoVisual(C);
-          R := Rect(Round(P.X * AEscala), Round(P.Y * AEscala), Round((P.X + LADO_DE_NO_VISUAL) * AEscala),
-            Round((P.Y + LADO_DE_NO_VISUAL + ALTO_DEL_ROTULO) * AEscala));
+          var Medidor := TBitmap.Create(1, 1);
+          try
+            FuenteDeNoVisual(Medidor.Canvas);
+            R := RectHaciaFuera(CajaDe(C, Medidor.Canvas).Caja, AEscala);
+          finally
+            Medidor.Free;
+          end;
           Exit(True);
         end;
 end;

@@ -60,6 +60,8 @@ type
     procedure LaEscalaDelPngTieneLector;
     [Test]
     procedure ClaseDeIgnoradaEnUnOrdenYComoIdentificador;
+    [Test]
+    procedure CajaDeNoVisualConSuNombreMedido;
   end;
 
 { Una UNION de carpeta (punto de montaje) AUnion -> ADestino, para las pruebas
@@ -81,7 +83,8 @@ uses
   Lsp.ShaCache,     // Sha256DeBytes: la huella de READ=
   Lsp.Casa,
   Lsp.DesignerMeta, // RaizDeDiseno: lo que es la raiz para el IDE, con una tabla dada
-  Lsp.Capturas;
+  Lsp.Capturas,
+  System.Types;
 
 type
   // el "control" del framework para NoVisualesDe, sin VCL ni FMX
@@ -930,6 +933,38 @@ begin
   I.Componente := 'Ñandu';
   I.Origen := 'EAccessViolation';
   Assert.IsTrue(ClaseDeIgnorada(J, I, Suya, PropCn, ClaseCn) = ciDelUsuario, 'el usuario primero');
+end;
+
+procedure TFormRenderTests.CajaDeNoVisualConSuNombreMedido;
+begin
+  // R1 de la revision del preview (7-dic-2026): la caja de un no visual es su icono
+  // Y su nombre, del ancho y el alto que mide el canvas; era el icono (28 de ancho)
+  // y el recorte cortaba el nombre ("ctionLis")
+  var C := CajaDeNoVisual(TRectF.Create(100, 50, 128, 78), 60, 12, 1);
+  // el nombre, centrado bajo el icono, sale por los dos lados
+  Assert.AreEqual(Double(84), Double(C.Nombre.Left), 'el nombre centrado: izquierda');
+  Assert.AreEqual(Double(144), Double(C.Nombre.Right), 'el nombre centrado: derecha');
+  Assert.AreEqual(Double(79), Double(C.Nombre.Top), 'el nombre, a ASeparacion del icono');
+  Assert.AreEqual(Double(91), Double(C.Nombre.Bottom), 'su alto, el medido');
+  // la caja, los dos
+  Assert.AreEqual(Double(84), Double(C.Caja.Left), 'la caja empieza en el nombre');
+  Assert.AreEqual(Double(50), Double(C.Caja.Top), 'y arriba, en el icono');
+  Assert.AreEqual(Double(60), Double(C.Caja.Width), 'tan ancha como el nombre');
+  Assert.AreEqual(Double(41), Double(C.Caja.Height), 'el icono, la separacion y el nombre');
+  // un nombre mas estrecho que el icono: la caja es la del icono a lo ancho
+  C := CajaDeNoVisual(TRectF.Create(100, 50, 128, 78), 10, 12, 0);
+  Assert.AreEqual(Double(100), Double(C.Caja.Left), 'nombre estrecho: el icono manda');
+  Assert.AreEqual(Double(28), Double(C.Caja.Width), 'nombre estrecho: 28 de ancho');
+  // hacia fuera: lo pintado en medio pixel queda dentro
+  var R := RectHaciaFuera(TRectF.Create(10.5, 20.5, 30.25, 40.75));
+  Assert.AreEqual(10, R.Left, 'hacia fuera: izquierda');
+  Assert.AreEqual(20, R.Top, 'hacia fuera: arriba');
+  Assert.AreEqual(31, R.Right, 'hacia fuera: derecha');
+  Assert.AreEqual(41, R.Bottom, 'hacia fuera: abajo');
+  R := RectHaciaFuera(TRectF.Create(200, 100, 228, 141), 1.5);
+  Assert.AreEqual(300, R.Left, 'a escala: izquierda');
+  Assert.AreEqual(342, R.Right, 'a escala: derecha');
+  Assert.AreEqual(212, R.Bottom, 'a escala: abajo, hacia arriba (211,5)');
 end;
 
 initialization
