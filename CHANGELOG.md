@@ -32,7 +32,9 @@ the MCP `initialize` response (`serverInfo.version`).
   `alLeft` panels) cannot be placed by the file order - the IDE writes graphic controls first -: when one
   stands after a window control on the form, `before=` and `after=` place the control next to the one they
   name by its position, as dragging it does, and the others keep their order (`DSGN-241`, checked by the
-  load before writing); `index=`, which names no neighbour, is refused and says to name one (`DSGN-239`).
+  load before writing, with the controls it moved past); `index=`, which names no neighbour, is refused
+  and says to name one (`DSGN-239`). Measured through three Haiku clients against production, three times:
+  each placement in one call.
   `test_orden_alineados_132` A1-A4, A6, A7, A7b and A8 (red against 1.31 or the previous build), A5 and A9
   as before.
 - **`delphi_designer set` writes a list or a collection with its whole value.** A field report set the query
