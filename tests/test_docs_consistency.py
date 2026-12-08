@@ -67,16 +67,22 @@ PARAMS = {}
 for t in resp['result']['tools']:
     for p in (t.get('inputSchema') or {}).get('properties', {}):
         PARAMS.setdefault(p.lower(), set()).add(p)
+# No ve (declarado): un nombre que empieza por mayuscula (al principio de una frase
+# seria la palabra, no el parametro), uno partido entre dos literales ni los textos
+# fuera de Lsp.Texts.
 TEXTOS = open(os.path.join(REPO, 'src', 'Server', 'Lsp.Texts.pas'), encoding='utf-8-sig', errors='replace').read()
-mal = ['%s:%d' % (w, n) for n, linea in enumerate(TEXTOS.splitlines(), 1)
-       for lit in re.findall(r"'((?:[^']|'')*)'", linea)
-       for w in re.findall(r'\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b', lit)
+LITERALES = [(n, lit) for n, linea in enumerate(TEXTOS.splitlines(), 1)
+             for lit in re.findall(r"'((?:[^']|'')*)'", linea)]
+PALABRAS = [(n, w) for n, lit in LITERALES for w in re.findall(r'\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b', lit)]
+mal = ['%s:%d' % (w, n) for n, w in PALABRAS
        if w.lower() in PARAMS and w not in PARAMS[w.lower()] and w not in CAMPOS_DE_RESPUESTA]
-check('ningun texto de Lsp.Texts nombra un parametro con otras mayusculas que tools/list (%d parametros)'
-      % len(PARAMS), len(PARAMS) > 100 and not mal, mal)
-check('lo declarado sigue en los textos y sigue coincidiendo con un parametro',
-      all(re.search(r'\b%s\b' % k, TEXTOS) and k.lower() in PARAMS for k in CAMPOS_DE_RESPUESTA),
-      sorted(CAMPOS_DE_RESPUESTA))
+check('ningun texto de Lsp.Texts nombra un parametro con otras mayusculas que tools/list (%d parametros, '
+      '%d literales)' % (len(PARAMS), len(LITERALES)), len(PARAMS) > 100 and len(LITERALES) > 5000 and not mal, mal)
+# el control positivo: lo declarado lo encuentra EL MISMO escaner dentro de un literal (si dejara de
+# leerlos, el de arriba daria verde en vacio; revisor del diff de la 1.32.0)
+VISTAS = {w for _, w in PALABRAS}
+check('lo declarado lo ve el mismo escaner en un literal y sigue coincidiendo con un parametro',
+      all(k in VISTAS and k.lower() in PARAMS for k in CAMPOS_DE_RESPUESTA), sorted(CAMPOS_DE_RESPUESTA))
 
 # ---- "N tools" en todos los .md de hoy -------------------------------------
 # Solo se miraba el README: con delphi_db y delphi_api (1.29) el README decia 44

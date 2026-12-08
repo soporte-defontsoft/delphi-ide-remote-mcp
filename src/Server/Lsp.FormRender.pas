@@ -1105,8 +1105,8 @@ var
       V := L.Substring(Length(AClave));
   end;
 
-  // <Nombre>=<prop>,<prop>,... (ORDER=, UNSTORED=, BYCODE=): el nombre no lleva
-  // '='. La inversa de FormRender.Comun.ListaDelComponente
+  // <Nombre>=<prop>,<prop>,... (ORDER=, UNSTORED=, BYCODE=; ALIGNED=, con un valor): el
+  // nombre no lleva '='. La inversa de FormRender.Comun.ListaDelComponente
   function ListaDelComponente: TArray<string>;
   begin
     Result := [];
@@ -1175,11 +1175,13 @@ begin
       Result.Reciclar := True
     else if Es(FR_ALIGNED) then
     begin
+      // <ruta>=<Align>, compuesto por FormRender.Comun.ListaDelComponente: se lee con su
+      // inversa (se partia a mano aqui; revisor del diff de la 1.32.0)
       var Al := Default(TAlineadoCargado);
       Al.Componente := NombreDelComponente;
-      P := V.IndexOf(FR_NOMBRE_SEP);
-      if P > 0 then
-        Al.Align := V.Substring(P + 1);
+      var Valores := ListaDelComponente;
+      if Length(Valores) > 0 then
+        Al.Align := Valores[0];
       Result.Alineados := Result.Alineados + [Al];
     end
     else if Es(FR_PHASE) then

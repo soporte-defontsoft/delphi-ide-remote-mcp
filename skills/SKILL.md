@@ -103,7 +103,8 @@ answers your client did not get go to THAT name's mailbox.
   file end. Half an edit is not an edit.
 - A NEW routine or method goes in with `insert` (`rutina-global`, or
   `metodo` + `inclass`): ONE routine per call - a `code` with two is
-  refused (`EDIT-129`) naming them, and nothing is written.
+  refused (`EDIT-129`) naming them, and nothing is written. A visibility
+  the class lacks is created where the IDE keeps it (`EDIT-143`).
 - `.fmx`/`.dfm` are DATA, not code. The compiler only checks their text
   grammar - a wrong property name or enum value compiles fine and then
   **crashes the form at load time on the target, silently**. The server
@@ -231,6 +232,17 @@ answers your client did not get go to THAT name's mailbox.
   (one that would end up containing itself is refused, `DSGN-186`);
   a new form or frame that inherits from one of the project is `delphi_create`
   with `ancestor`.
+- Several components in ONE write: `set items=[{component, prop, value} or
+  {component, props}, ...]`, all or nothing (a rename or a move goes alone,
+  `DSGN-220`). `value` may be a whole list `( 'a' 'b' )` (a `TStrings`: a
+  query's `SQL`, a memo's `Lines`) or a whole collection `< item ... end >`,
+  as the form writes it: it replaces what the property held. `before=`,
+  `after=` or `index=` on a control aligned like its siblings (Top, Bottom,
+  Left, Right) places it on the form too: `alignedOrder` lists the group as
+  the IDE lays it out. `flatten` makes an inherited form stop inheriting
+  (every component an `object`, the class descending from the chain's base);
+  a handler only a class being left declares is refused (`DSGN-234`), and
+  what is not carried is listed in `notCarried`.
 - After a form edit made with `delphi_edit`, run `delphi_designer lint
   path=<form>`: a property the class does not publish, or a value its type
   does not take, will not stream, and nobody tells you at build time.
@@ -265,7 +277,10 @@ answers your client did not get go to THAT name's mailbox.
   shows one, `set style=cardstyle child=background prop=Fill.Color
   value=xFF112233` changes one property (value exactly as the file writes
   it), `clone style=cardstyle name=cardstyle_alt` adds a variant and
-  `delete style=cardstyle_alt` removes one. `set` refuses a change FMX
+  `delete style=cardstyle_alt` removes one; inside a style, `insert
+  style=cardstyle classname=TRectangle name=fondo` adds a part (the last of
+  `child`, or of the style) and `delete style=cardstyle child=<part>` removes
+  one with what it holds. `set` refuses a change FMX
   would ignore when it loads the style (`STYLE-050`: a property the class
   does not publish, a value it cannot read - `delphi_designer command=prop`
   says what the class publishes) or with which it could not load the style
@@ -457,7 +472,8 @@ in frame. Do the gesture you came for and nothing else.
   `include=true` makes the binaries carry it (a console is born, as in the
   IDE, without it - the answer says so); `view` reads it back (`version`, `versionIncluded`, and `versionMismatch` / `versionElsewhere` when the file says more than one).
 - **The folder layout is yours**: inside a project, `dir=` is a SUBFOLDER
-  of the project (relative, as deep as you like - no drive, no `..`); the
+  of the project (relative, as deep as you like, no `..`; an absolute one only
+  if it is the project's folder or inside it); the
   unit is born there and registered with its relative path.
 - **Project membership is the server's job, never a hand edit of the
   `.dpr`/`.dproj`**: an existing `.pas` joins with `delphi_config

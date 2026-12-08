@@ -11,12 +11,13 @@ fills its window early.
 
 ## The budget
 
-`tests/test_docs_tokens.py` (T1) keeps `tools/list` under **115,000
+`tests/test_docs_tokens.py` (T1) keeps `tools/list` under **120,000
 characters** (measured without a vault - the five `vault_*` tools come on top -
 and with every destination declared, so `delphi_adb`, `delphi_desktop` and
 `delphi_db` are in it). It was 105,000 until 1.29, which raised it to 110,000
 for the new database and API tools, and 1.29.3 raised it again for three small
-capabilities agents kept asking for: the details of the descriptions are what a
+capabilities agents kept asking for, and 1.32.0 to 120,000 for the commands the
+field asked of the designer and the styles: the details of the descriptions are what a
 small model needs to get a call right the first time, so a capability that does
 not fit raises the budget rather than cutting them.
 Going over it is a decision, not an accident: the battery fails and names the

@@ -825,7 +825,14 @@ editors ask for (`RequiresUnits`, what the IDE adds when it drops one). What
 `insert` cannot place - a class or a parent the tables do not have, a component
 that lives inside another one (a field inside its dataset, a menu item), an FMX
 3D object, a unit missing from a `uses` split in `{$IFDEF}` branches - is written
-by hand, and its refusal says how. An edit whose
+by hand, and its refusal says how. Also since 1.32.0, `set` writes several
+components in one call (`items`, all or nothing, `DSGN-196`) and a whole list or
+collection as the form writes it (the IDE's converter reads it first,
+`DSGN-227`); `before`/`after`/`index` among controls aligned the same way is
+measured by the IDE's load before writing (`alignedOrder`, `DSGN-223` when they
+would not end up in the file order); and `flatten` writes an inherited form flat,
+as the IDE's writer does with its whole chain loaded (`notCarried`, `DSGN-234`).
+An edit whose
 judging took 50 s or more writes nothing (`DSGN-185`, 1.25.1): the client may have
 given up, and a late write would land twice when it repeats the call. Repeating it
 is safe. A frame that would end up containing itself, directly or through another

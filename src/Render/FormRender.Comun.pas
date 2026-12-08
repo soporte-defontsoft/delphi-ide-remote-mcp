@@ -2865,8 +2865,8 @@ begin
   APorCodigo := PorCodigo;
 end;
 
-{ <Nombre>=<prop>,<prop>,... de ORDER=, UNSTORED= y BYCODE= (ALista ya va
-  separada por comas). La inversa: Lsp.FormRender.LeeRespuestaDeRender }
+{ <Nombre>=<prop>,<prop>,... de ORDER=, UNSTORED= y BYCODE=, y <ruta>=<Align> de
+  ALIGNED= (ALista ya va separada por comas). La inversa: Lsp.FormRender.LeeRespuestaDeRender }
 function ListaDelComponente(const ANombre, ALista: string): string;
 begin
   Result := ANombre + FR_NOMBRE_SEP + ALista;

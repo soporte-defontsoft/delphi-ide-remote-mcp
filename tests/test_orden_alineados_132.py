@@ -17,6 +17,13 @@ donde quedan y sus cajas lo comprueban.
      cuenta igual (el Align de la clase cargada, ALIGNED=) y a la vista queda donde el fichero (B4 del revisor de la
      1.32.0; ROJO contra la candidata anterior: el grupo salia sin el). Un TSplitter no vale aqui: es grafico, y la
      VCL lo guarda siempre delante de los de ventana (DSGN-136, medido)
+  A7 VCL, un TSplitter que a la vista va DETRAS de un panel alLeft: set before= de otro panel se niega (DSGN-239) y
+     el fichero queda igual. El empate lo llevaba al borde (graficos delante en el fichero) y la respuesta decia
+     DSGN-222 (revisor del diff de la 1.32.0, medido el 8-dic-2026; ROJO contra la r5)
+  A8 ...y el camino que da la negativa existe: con su Left, el panel queda justo delante del otro y los demas no
+     se mueven
+  A9 (guarda, regla 7) un TLabel alTop que a la vista ya va el primero: set before= entre dos paneles alTop coloca
+     como antes (alignedOrder con el label delante)
 """
 import glob
 import os
@@ -121,6 +128,45 @@ try:
           'arriba abajo, queda donde el fichero (ROJO contra la candidata anterior)',
           not mc.fallo(r) and j.get('alignedOrder') == G and en_fichero(V, G) == G and a_la_vista(V, G, 'y') == G,
           (r[:500], en_fichero(V, G), a_la_vista(V, G, 'y')))
+
+    # A7 / A8 (un proyecto VCL aparte: el grupo de A4 no lleva graficos)
+    VM = os.path.join(JAIL, 'vclm')
+    os.makedirs(VM)
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Am', 'dir': VM})
+    M = (glob.glob(os.path.join(VM, '*.dfm')) or [''])[0]
+    r = d(command='insert', path=M, items=[{'classname': 'TPanel', 'component': n, 'props': 'Align=alLeft;Width=60'}
+                                           for n in ('P1', 'P2', 'P3')])
+    r2 = d(command='insert', path=M, classname='TSplitter', component='S', props='Left=90')
+    G = ['P1', 'P2', 'P3', 'S']
+    v0 = a_la_vista(M, G, 'x')
+    check('fixture: un TSplitter (alLeft por defecto) que a la vista va detras de algun panel',
+          not mc.fallo(r) and not mc.fallo(r2) and v0[0] != 'S', (r[:200], r2[:300], v0))
+    antes = open(M, 'rb').read()
+    r = d(command='set', path=M, component='P3', before='P2')
+    check('A7 VCL: set before= de un panel con un TSplitter detras de otro a la vista: DSGN-239 y el fichero igual '
+          '(ROJO contra la r5: el splitter saltaba al borde con DSGN-222)',
+          mc.abre(r, 'SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT') and "S, a graphic control" in r
+          and open(M, 'rb').read() == antes and a_la_vista(M, G, 'x') == v0, (r[:500], a_la_vista(M, G, 'x'), v0))
+    cajas = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=M)) or {}).get('boxes', [])}
+    esperado = [n for n in v0 if n != 'P3']
+    esperado.insert(esperado.index('P2'), 'P3')
+    r = d(command='set', path=M, component='P3', prop='Left', value=str(cajas.get('P2', {}).get('x', 0) - 1))
+    check('A8 ...y el camino de la negativa: con su Left, P3 queda justo delante de P2 y los demas como estaban',
+          not mc.fallo(r) and a_la_vista(M, G, 'x') == esperado, (r[:300], v0, a_la_vista(M, G, 'x'), esperado))
+
+    # A9 (guarda)
+    r = d(command='insert', path=M, items=[{'classname': 'TPanel', 'component': 'T1', 'props': 'Align=alTop;Height=30'},
+                                           {'classname': 'TPanel', 'component': 'T2', 'props': 'Align=alTop;Height=30'},
+                                           {'classname': 'TLabel', 'component': 'L', 'props': 'Align=alTop'}])
+    r2 = d(command='set', path=M, component='L', prop='Top', value='0')
+    G = ['L', 'T1', 'T2']
+    check('fixture: un TLabel alTop que a la vista va el primero del grupo',
+          not mc.fallo(r) and not mc.fallo(r2) and a_la_vista(M, G, 'y')[0] == 'L', (r[:200], r2[:200], a_la_vista(M, G, 'y')))
+    r = d(command='set', path=M, component='T2', before='T1')
+    j = mc.como_json(r) or {}
+    check('A9 (guarda) el grafico ya va el primero: set before= entre dos paneles alTop coloca como antes (DSGN-222)',
+          not mc.fallo(r) and j.get('alignedOrder') == ['L', 'T2', 'T1'] and a_la_vista(M, G, 'y') == ['L', 'T2', 'T1']
+          and mc.es(str(j.get('alignedNote', '')), 'SN_DESIGNER_ORDEN_ALINEADO_FMT'), (r[:500], a_la_vista(M, G, 'y')))
 finally:
     s.cierra()
 

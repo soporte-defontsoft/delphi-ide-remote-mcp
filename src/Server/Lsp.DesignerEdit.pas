@@ -6294,9 +6294,9 @@ end;
   carga realinea UNA vez y lo que escribe de su sitio se queda; y las cajas de eso
   tienen que salir en el orden del fichero: si no, la negativa con el que dan.
   ALineas: el form con el bloque ya en su sitio del fichero; sale con las posiciones.
-  AOrden: el grupo a la vista (vacio si no hay grupo); ANota: no se pudo medir y se
-  queda el orden del fichero, dicho }
-function ColocaAlineados(var F: TFormEnEdicion; var ALineas: TArray<string>; const ANomObj: string;
+  AAncla: el de before=/after= ('' con index=). AOrden: el grupo a la vista (vacio si
+  no hay grupo); ANota: no se pudo medir y se queda el orden del fichero, dicho }
+function ColocaAlineados(var F: TFormEnEdicion; var ALineas: TArray<string>; const ANomObj, AAncla: string;
   out AOrden: TArray<string>; out ANota: string): string;
 var
   Miembros: TArray<string>;
@@ -6329,7 +6329,8 @@ var
 
   // el Align de O: el de su clase CARGADA, si el juez del orden lo dijo (el defecto de su
   // clase tambien: un TSplitter alLeft, un TStatusBar alBottom, que el form no escribe;
-  // B4 del revisor de la 1.32.0); si no contesto, el del texto, como antes
+  // B4 del revisor de la 1.32.0); si no contesto, el del texto, como antes. Un grafico
+  // detras de uno de ventana a la vista no se coloca asi: DSGN-239, abajo
   function AlignDe(D: TStyleDoc; O: TStyleObj): string;
   var
     Hay: Boolean;
@@ -6430,6 +6431,35 @@ begin
   var K := ClaveDe(Cajas[0], CP);
   var Prop := (if Clave in [caArriba, caAbajo] then (if F.EsFmx then 'Position.Y' else 'Top')
     else (if F.EsFmx then 'Position.X' else 'Left'));
+  // VCL: el escritor guarda los graficos delante de los de ventana (DSGN-136), asi que con el
+  // empate de abajo todo grafico del grupo acaba a la vista delante de todo control de ventana.
+  // Uno que ya iba detras de uno de ventana daria un salto que nadie pidio - un TSplitter entre
+  // dos paneles alLeft acababa en el borde y la respuesta decia DSGN-222 (revisor del diff de la
+  // 1.32.0, medido el 8-dic-2026) -: la negativa, con el camino de su sitio. La unica pareja que
+  // se pide invertir es la del control y su before=/after=. Que es grafico lo dice la tabla
+  // (el fuente: no desciende de TWinControl); una clase que no sabe, no niega
+  if not F.EsFmx then
+  begin
+    var Vista0: TArray<string>;
+    if OrdenALaVista(R, Vista0) then
+    begin
+      var Ventanas: TArray<string> := [];
+      for var N in Vista0 do
+      begin
+        var O := ObjetoPorNombre(F.Doc, N);
+        var Id: string;
+        if (O = nil) or (ClaseDeJuez(F, O, Id) <> '') then
+          Continue;
+        if F.Tabla.Desciende(Id, ID_VCL_WINCONTROL) then
+          Ventanas := Ventanas + [N]
+        else
+          for var W in Ventanas do
+            if not ((SameText(N, ANomObj) and SameText(W, AAncla)) or
+                    (SameText(W, ANomObj) and SameText(N, AAncla))) then
+              Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT, [ANomObj, N, W, Prop]));
+      end;
+    end;
+  end;
   F.Doc.SetLines(ALineas);
   F.Doc.Reparsea;
   for var I := 0 to High(Miembros) do
@@ -6641,7 +6671,7 @@ begin
     // ...y uno alineado por su posicion, ahi tambien a la vista (P6 de la 1.32.0)
     var OrdenALaVista: TArray<string>;
     var NotaAlineado: string;
-    Result := ColocaAlineados(F, Lineas, NomObj, OrdenALaVista, NotaAlineado);
+    Result := ColocaAlineados(F, Lineas, NomObj, NomRef, OrdenALaVista, NotaAlineado);
     if Result <> '' then
       Exit;
     // con el cerrojo, solo releer y escribir: el fichero tiene que ser el que

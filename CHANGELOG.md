@@ -28,7 +28,11 @@ the MCP `initialize` response (`serverInfo.version`).
   `DSGN-222`; if they would not end up in the file order, nothing is written (`DSGN-223`). A control whose
   `Align` is its class's default, which the form does not write (a `TStatusBar`'s `alBottom`), counts in its
   group too: the IDE's own loader says each control's `Align` as its class has it (the helpers' protocol
-  goes to 20). `test_orden_alineados_132` A1-A4 and A6 (red against 1.31), A5 unaligned controls as before.
+  goes to 20). In the VCL a graphic control aligned among window controls (a `TSplitter` between two
+  `alLeft` panels) cannot be placed by the file order - the IDE writes graphic controls first -: when one
+  stands after a window control on the form, the edit is refused (`DSGN-239`) and says to place the control
+  by its position, as dragging it does. `test_orden_alineados_132` A1-A4, A6 and A7 (red against 1.31 or
+  the previous build), A5 and A9 as before, A8 the way the refusal gives.
 - **`delphi_designer set` writes a list or a collection with its whole value.** A field report set the query
   of a dataset (a `TStrings`) and got `DSGN-091` with the value on several lines and `DSGN-092` with it on
   one, "lists ... with delphi_edit"; collections (columns, panels) the same. `value` now takes a whole list
@@ -178,7 +182,8 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
 - **Descriptions and messages name a parameter as the schema does.** Seven texts of `delphi_upload` said
   `chunkSha256` and the description of `delphi_list` said `includeTrash`, while the schema publishes
   `chunksha256` and `includetrash`: a client that validates arguments against the schema refused the
-  name the text gave. `test_docs_consistency` now checks every text against `tools/list`.
+  name the text gave. `test_docs_consistency` now checks the server's message catalog (`Lsp.Texts`) for a
+  parameter written with capitals the schema does not have.
 - **`STYLE-034` names what is being created.** A `delphi_styles insert` without `name` was told "the
   StyleName of the new style"; it creates a part. `test_styles_partes_132` E7.
 
@@ -284,7 +289,7 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   over their text, so a component called `Line` took "line 17" of another one's finding; each finding now
   carries the names it is about. `test_informes_fable_130` L1b (red against the previous build).
 - **`delphi_designer insert` says in its description that a non-visual component only goes on the form.**
-  The tools/list budget goes to 116,000 characters for it. `test_docs_tokens` T1.
+  The tools/list budget goes to 120,000 characters with this version's commands. `test_docs_tokens` T1.
 - **A read-only session no longer writes into a repository's `.git`.** With the read-only credential (or
   `--readonly`), `delphi_git status` and `diff` of a repository inside the roots rewrote `.git\index`, as git
   does when it refreshes it. A read-only session now runs git with the same switches as a reference
@@ -497,6 +502,16 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   plumbing (the reason in words stays). `test_nodo_reparto_1320` (21 checks red against the previous
   commit's source), `test_nodo_teclas` K5, unit test `NodoLinuxCgroupEsDelArranque` (red with `NODE-059`
   out of the start-up list).
+
+### Documentation
+
+- **The guides say what 1.32.0 added.** The agent's guide (`skills/SKILL.md`), the README, `docs/TOOLS.md`
+  and the roadmap now name `set items`, a whole list or collection by `set`, `alignedOrder`, `flatten`, parts
+  inside a style and the section `insert=metodo` creates; the guide no longer says that `delphi_create`'s
+  `dir` takes no drive. `docs/CONFIGURATION.md` says that a form helper stays up to five minutes after the last
+  edit (the live judge) and `docs/TOOL-DESCRIPTIONS.md` gives the budget of `tools/list` the battery checks
+  (120,000; it still said 115,000). `src/Render/README.md` lists the helpers' arguments and keys up to
+  protocol 20: it had not followed them since `--set` (1.28).
 
 ## [1.31.0] - 2026-12-04
 

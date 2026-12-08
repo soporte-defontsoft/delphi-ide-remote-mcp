@@ -156,7 +156,7 @@ package it has not seen under those signatures, up to about 10 s each (measured 
 4-core VM with 4 GB and 41 third-party packages: 86 to 110 s once, 1.6 s afterwards). Then the
 answer is `RENDER-027`, with how many packages were loaded and the one it was on. What it checked stays checked, so the
 same call repeated goes on from there (measured 2026-11-02: 50 s and then 17 to 20 s, against 69 s
-in one go). The IDE's form reader, when it judges an edit or a `lint`, gets only what is left of 50 s from the start of the call: an edit not yet written answers `DSGN-185`, and a write already on disk or a `lint` says the reader was not asked (`DSGN-188`). The rest is in `src/Render/README.md`.
+in one go). The IDE's form reader, when it judges an edit or a `lint`, gets only what is left of 50 s from the start of the call: an edit not yet written answers `DSGN-185`, and a write already on disk or a `lint` says the reader was not asked (`DSGN-188`). To judge edits the server keeps the form helper running between them (`--serve`, since 1.32.0): up to four, one per package box and kind (with or without the IDE's packages), each in its container; it retires one after 50 judgements, after five idle minutes, when it dies or when it says it was hurt - so a `DelphiFormRender*` process may stay up to five minutes after the last edit. A preview still starts one per call. The rest is in `src/Render/README.md`.
 
 RAD Studio 13.1 and 13.2 are both BDS 37.0: one replaces the other, they never sit side by
 side. For that, one machine (or VM) per version, each with its own server - the same model,

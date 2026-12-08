@@ -119,6 +119,7 @@ DelphiFormRenderFmx --path <fmx> --out <png> [--state ...]* [--component Name]
                     [--knownfile] [--scale <percent>] [--timeout] [--packagestimeout] [--verbose]
 DelphiFormRender*   --unreadableclasses
 DelphiFormRender*   --path <form> --boxes [--packages ...] [--bds] [--bdsroot] [--knownfile] [--timeout] [--packagestimeout]
+DelphiFormRender*   --serve        (then one JSON array of the usual arguments per input line)
 ```
 
 - `--state`: a view state applied through RTTI after the form is built and
@@ -138,6 +139,27 @@ DelphiFormRender*   --path <form> --boxes [--packages ...] [--bds] [--bdsroot] [
   it is not started (`DSGN-185`, `DSGN-188`, `EDIT-131`); `--dropped` names
   the control just dropped, which gets what the designer gives it (alignment,
   tab order).
+- `--set Comp.Prop=Value` (repeatable, with `--writeback`): what the agent
+  sets, applied on the form ALREADY loaded before it is written, as the IDE
+  puts it on the component from the Object Inspector. `--new <Name>`: the
+  component its constructor has just created (`insert`, not `set parent=`):
+  what the text does not bring, it gave at 96 PPI, and the designer scales it
+  when it is dropped. `--removed <path>`: the component the agent deletes,
+  freed on the loaded form as the designer removes it, so the others do what
+  they do when it goes (a button keeps the Caption its action gave it).
+- `--askeditors on` (with `--writeback` and `--component`, only for
+  `insert`): asks the selection editors of its class what they require
+  (`REQUIRES=`, `NOTASKED=`), with `--classgroup` as their
+  `ActiveClassGroup`. `--textprops <path>,...` (with `--dropped` of a
+  non-visual one): the properties the agent set that travel in the form's
+  TEXT, copied from what was read onto the component its constructor made.
+- `--orders` (with `--writeback`): `ORDER=` of EVERY component, not only of
+  `--component` (`flatten`).
+- `--serve`, alone: the live judge. The helper prepares its process once and
+  answers requests on its input, one per line - a JSON array with the usual
+  arguments, `--writeback` judgements only -, each answer ending in
+  `END=<exit code>`; the packages it loads stay loaded, and with no more
+  input it exits.
 - `--convert text|binary`: no load and no paint: the bytes of `--path` converted
   into `--out`, with the IDE's own conversion. `delphi_designer to-text`/`to-binary`
   and every reading of a binary `.dfm` use it.
@@ -214,10 +236,22 @@ READ=<sha256>|<path>          repeatable: a file read to load the form (an
                               judged
 WRITTEN=<line>                repeatable, --writeback on: the form as the
                               IDE's own writer saves it (no CAPTURE)
-ORDER=<Name>=<prop>,...       with --writeback and --component: the published
-                              properties of its class in TWriter's order
+ORDER=<Name>=<prop>,...       with --writeback and --component (with --orders,
+                              one per component): the published properties of
+                              its class in TWriter's order
 UNSTORED=<Name>=<prop>,...    with --writeback and --component: the published
                               ones its class declares stored False
+BYCODE=<Name>=<prop>,...      with UNSTORED=: what its class defines by code
+                              (DefineProperties), which TWriter never writes by
+                              its name
+REQUIRES=<Name>=<unit>,...    with --askeditors: the units its selection
+                              editors require; insert adds them to the uses
+NOTASKED=<Name>=<editor>:<class>,...
+                              with REQUIRES=: the editors that could not be asked
+PARENTOF=<Name>=<parent>      with ORDER=, when its class says HasParent: the
+                              component it lives inside (empty: none)
+ALIGNED=<path>=<Align>        repeatable, --writeback: each control's Align as
+                              its LOADED class has it, its default included
 UNAPPLIED=<value>             repeatable: read and not applied (an event's
                               method, a reference to another module)
 NONVISUAL=<n>                 icons drawn (only with --nonvisual on)
@@ -244,6 +278,10 @@ NOTLOADED=<class>|<file>|<error> before ERROR=: what failed was the form READER
                               with the reader's words and the line, not DSGN-061
                               (<error> in parts, as in IGNORED=)
 ERROR=<text>                  with exit code 1 (3 = timeout, 2 = usage)
+RECYCLE=1                     --serve, before END=: the request ended in a
+                              processor exception or out of memory; the helper
+                              leaves after it
+END=<exit code>               --serve: the end of ONE answer
 ```
 
 What reaches the agent in `ERROR=` and `WARNING=` lives in

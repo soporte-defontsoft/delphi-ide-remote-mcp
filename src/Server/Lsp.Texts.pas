@@ -14998,6 +14998,17 @@ const
     '[DSGN-223 DENIED] %0:s is aligned by its position, and the controls aligned ' +
     'with it would not end up in their file order (%2:s) on the form: %1:s. ' +
     'Nothing was written.';
+  { VCL: un grafico alineado detras de uno de ventana a la vista (un TSplitter entre dos paneles
+    alLeft). El escritor guarda los graficos delante (DSGN-136) y el empate los llevaria al
+    principio (revisor del diff de la 1.32.0, medido el 8-dic-2026). %0:s el componente, %1:s el
+    grafico, %2:s el de ventana que tiene delante, %3:s la propiedad de su sitio (Left, Top) }
+  SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT =
+    '[DSGN-239 DENIED] %0:s is aligned by its position, and %1:s, a graphic ' +
+    'control aligned the same way, stands after %2:s on the form: the IDE writes ' +
+    'graphic controls before window controls, so placing %0:s by the file order ' +
+    'would move %1:s ahead of them. Nothing was written. Place %0:s by its ' +
+    'position instead, as dragging it in the designer does: set its %3:s to a ' +
+    'spot between its new neighbours (layout gives where they are).';
   { %0:s el componente, %1:s por que no se midio }
   SN_DESIGNER_ORDEN_ALINEADO_SIN_JUEZ_FMT =
     '[DSGN-224] %0:s is aligned by its position, and the IDE helper could not say ' +
