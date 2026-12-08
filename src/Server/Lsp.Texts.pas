@@ -14990,13 +14990,16 @@ const
     'or a page control, their place -; the keyboard order is TabOrder, which ' +
     'this does not change.';
   { P6 de la 1.32.0: un control alineado por su posicion, colocado tambien a la vista.
-    %0:s el componente, %1:s la direccion (SF_DESIGNER_DE_*) }
+    %0:s el componente, %1:s la direccion (SF_DESIGNER_DE_*), %2:s los demas que cambiaron de sitio
+    a la vista (SF_DESIGNER_ORDEN_TAMBIEN_FMT, o nada): tres clientes Haiku de tres no veian en la
+    nota que dos botones Align=Right cambiaban de extremo (8-dic-2026) }
   SN_DESIGNER_ORDEN_ALINEADO_FMT =
     '[DSGN-222] %0:s is aligned: among the controls aligned the same way in its ' +
     'parent, their place on the form comes from where they are, not from the file ' +
     'order, so they were placed there too, each where the IDE lays it out after ' +
-    'this order - alignedOrder lists them %1:s, as measured - and their positions ' +
+    'this order%2:s - alignedOrder lists them %1:s, as measured - and their positions ' +
     'written as the IDE''s writer stores them.';
+  SF_DESIGNER_ORDEN_TAMBIEN_FMT = ' (%s changed places on the form too, to follow the file order)';
   SF_DESIGNER_DE_ARRIBA_ABAJO = 'from top to bottom';
   SF_DESIGNER_DE_IZQUIERDA_A_DERECHA = 'from left to right';
   { %0:s el componente, %1:s como quedarian (o por que no se juzgo), %2:s el orden del fichero }
@@ -15024,9 +15027,9 @@ const
     acababa de hacer (revisor del diff de la 1.32.0). %0:s el componente, %1:s el vecino, %2:s el grupo }
   SR_DESIGNER_ORDEN_ALINEADO_VECINO_FMT =
     '[DSGN-242 DENIED] %0:s is aligned by its position among controls that include ' +
-    'graphic ones, which the file order cannot place, and %1:s is not one of the ' +
-    'controls aligned the same way in this file (%2:s): there is no place next to it ' +
-    'on the form. Nothing was written. Name one of them in before= or after=.';
+    'graphic ones, so before= and after= place it on the form next to the control they ' +
+    'name, and %1:s is not one of the controls aligned the same way (%2:s). Nothing ' +
+    'was written. Name one of those.';
   { ...y el juez de la carga no lo pudo realinear (decia DSGN-223, "their file order", de lo que
     no va por el fichero; revisor del diff de la 1.32.0). %0:s el componente, %1:s donde, %2:s por que }
   SR_DESIGNER_ORDEN_ALINEADO_POSICION_SIN_JUEZ_FMT =

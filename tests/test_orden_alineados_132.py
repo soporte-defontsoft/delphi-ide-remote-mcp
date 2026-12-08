@@ -31,6 +31,7 @@ Lo que encontro el revisor del diff de la r9 (8-dic-2026, medido en produccion):
 iban antes que la colocacion a la vista.
   A10 FMX, tres Align=Right que el insert deja de derecha a izquierda: set after= del que en el fichero YA va detras
       lo coloca a la vista (ROJO contra la r9: DSGN-141 "already at position", y a la vista seguia delante)
+  A10b ...y la nota DSGN-222 nombra los que cambiaron de sitio (tres clientes Haiku de tres no lo veian)
   A11 ...y repetido, ya en su sitio en el fichero Y a la vista: DSGN-244 (ya esta a la vista) y el fichero igual
   A12 VCL, grupo mixto: set after=S del panel que en el fichero ya va detras del TSplitter (ROJO contra la r9:
       DSGN-141)
@@ -225,6 +226,9 @@ try:
           'y C2 seguia a la izquierda de C1)',
           not mc.fallo(r) and j.get('alignedOrder') == C and a_la_vista(F, C, 'x') == C and en_fichero(F, C) == C,
           (r[:500], a_la_vista(F, C, 'x'), en_fichero(F, C)))
+    check('A10b ...y la nota nombra los que cambiaron de sitio para seguir el orden del fichero (C1 y C3 cambian de '
+          'extremo: tres clientes Haiku de tres no lo veian en ella)',
+          '(C1, C3 changed places on the form too' in str(j.get('alignedNote', '')), str(j.get('alignedNote', ''))[:400])
     antes = open(F, 'rb').read()
     r = d(command='set', path=F, component='C2', after='C1')
     check('A11 ...y otra vez, ya en su sitio en el fichero y a la vista: DSGN-244 (ya esta a la vista) y el fichero '

@@ -6505,10 +6505,14 @@ begin
   // (DeVentana); una que el juez no dijo, no cuenta
   var Esperado := Miembros;
   var Grafico := '';
+  // el orden a la vista de antes: el de los graficos (abajo) y, en las dos, el de la nota de los
+  // que cambian de sitio
   var Vista0: TArray<string> := [];
+  if not OrdenALaVista(R, Vista0) then
+    Vista0 := [];
   if not F.EsFmx then
   begin
-    if OrdenALaVista(R, Vista0) then
+    if Length(Vista0) > 0 then
     begin
       // el orden pedido con before=/after=: el de antes, con el control junto a su vecino
       var Pedido: TArray<string> := [];
@@ -6638,7 +6642,24 @@ begin
       (if Length(Cruzados) = 0 then '' else MsgFmt(SF_DESIGNER_ORDEN_PASA_FMT, [string.Join(', ', Cruzados)]))]);
   end
   else
-    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_FMT, [ANomObj, Direccion]);
+  begin
+    // ...y con el empate, los DEMAS que cambiaron de sitio a la vista para seguir el orden del
+    // fichero: una pareja suya que se invirtio (tres clientes Haiku de tres no veian en la nota que
+    // dos botones Align=Right cambiaban de extremo; 8-dic-2026)
+    var Movidos: TArray<string> := [];
+    if Length(Vista0) = Length(AOrden) then
+      for var N in AOrden do
+        if not MismoIdentificador(N, ANomObj) then
+          for var X in AOrden do
+            if not MismoIdentificador(X, ANomObj) and not MismoIdentificador(X, N) and
+               CambiaDeLado(X, N, Vista0, AOrden) then
+            begin
+              Movidos := Movidos + [N];
+              Break;
+            end;
+    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_FMT, [ANomObj, Direccion,
+      (if Length(Movidos) = 0 then '' else MsgFmt(SF_DESIGNER_ORDEN_TAMBIEN_FMT, [string.Join(', ', Movidos)]))]);
+  end;
   ALineas := Copy(F.Doc.Lines);
 end;
 
