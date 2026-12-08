@@ -15000,15 +15000,30 @@ const
     'Nothing was written.';
   { VCL: un grafico alineado detras de uno de ventana a la vista (un TSplitter entre dos paneles
     alLeft). El escritor guarda los graficos delante (DSGN-136) y el empate los llevaria al
-    principio (revisor del diff de la 1.32.0, medido el 8-dic-2026). %0:s el componente, %1:s el
-    grafico, %2:s el de ventana que tiene delante, %3:s la propiedad de su sitio (Left, Top) }
+    principio (revisor del diff de la 1.32.0, medido el 8-dic-2026). Con before=/after= el control
+    se coloca por su posicion (DSGN-241); esto, con index= o un vecino que no se alinea igual.
+    %0:s el componente, %1:s el grafico, %2:s el de ventana que tiene delante }
   SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT =
     '[DSGN-239 DENIED] %0:s is aligned by its position, and %1:s, a graphic ' +
     'control aligned the same way, stands after %2:s on the form: the IDE writes ' +
     'graphic controls before window controls, so placing %0:s by the file order ' +
-    'would move %1:s ahead of them. Nothing was written. Place %0:s by its ' +
-    'position instead, as dragging it in the designer does: set its %3:s to a ' +
-    'spot between its new neighbours (layout gives where they are).';
+    'would move %1:s ahead of them. Nothing was written. Name the control aligned ' +
+    'the same way that %0:s goes next to, with before= or after=: then it is ' +
+    'placed there by its position, as dragging it does, and the others keep theirs.';
+  { ...y lo colocado por su posicion no salio donde se pidio (no deberia: lo mide el juez de la
+    carga). %0:s el componente, %1:s donde (SF_DESIGNER_ORDEN_*_DE_FMT), %2:s como quedarian,
+    %3:s el orden pedido }
+  SR_DESIGNER_ORDEN_ALINEADO_POSICION_NO_FMT =
+    '[DSGN-240 DENIED] %0:s is aligned by its position among controls that include ' +
+    'graphic ones, which the file order cannot place; placed %1:s by its position, ' +
+    'they would end up %2:s on the form, not %3:s. Nothing was written.';
+  { el exito de eso: %0:s el componente, %1:s donde, %2:s el grafico, %3:s la direccion (SF_DESIGNER_DE_*) }
+  SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT =
+    '[DSGN-241] %0:s is aligned by its position, and %2:s, a graphic control aligned ' +
+    'the same way, stands among window controls: the IDE writes graphic controls ' +
+    'first in the file, so the file order cannot place them. %0:s was placed %1:s by ' +
+    'its position, as dragging it does, and the others keep theirs - alignedOrder ' +
+    'lists them %3:s, as measured.';
   { %0:s el componente, %1:s por que no se midio }
   SN_DESIGNER_ORDEN_ALINEADO_SIN_JUEZ_FMT =
     '[DSGN-224] %0:s is aligned by its position, and the IDE helper could not say ' +

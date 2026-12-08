@@ -17,11 +17,12 @@ donde quedan y sus cajas lo comprueban.
      cuenta igual (el Align de la clase cargada, ALIGNED=) y a la vista queda donde el fichero (B4 del revisor de la
      1.32.0; ROJO contra la candidata anterior: el grupo salia sin el). Un TSplitter no vale aqui: es grafico, y la
      VCL lo guarda siempre delante de los de ventana (DSGN-136, medido)
-  A7 VCL, un TSplitter que a la vista va DETRAS de un panel alLeft: set before= de otro panel se niega (DSGN-239) y
-     el fichero queda igual. El empate lo llevaba al borde (graficos delante en el fichero) y la respuesta decia
-     DSGN-222 (revisor del diff de la 1.32.0, medido el 8-dic-2026; ROJO contra la r5)
-  A8 ...y el camino que da la negativa existe: con su Left, el panel queda justo delante del otro y los demas no
-     se mueven
+  A7 VCL, un TSplitter que a la vista va DETRAS de un panel alLeft: set before= de otro panel lo coloca junto a su
+     vecino POR SU POSICION y los demas se quedan donde estaban (DSGN-241). El empate lo llevaba al borde (graficos
+     delante en el fichero) y la respuesta decia DSGN-222 (revisor del diff de la 1.32.0, medido el 8-dic-2026; ROJO
+     contra la r5). La primera version se negaba y dejaba el Left a mano: Hermes fallo el numero dos de dos
+  A7b ...con index= no hay vecino: DSGN-239, que manda a before=/after=, y el fichero igual (ROJO contra la r5)
+  A8 ...y con after=, igual
   A9 (guarda, regla 7) un TLabel alTop que a la vista ya va el primero: set before= entre dos paneles alTop coloca
      como antes (alignedOrder con el label delante)
 """
@@ -142,17 +143,35 @@ try:
     check('fixture: un TSplitter (alLeft por defecto) que a la vista va detras de algun panel',
           not mc.fallo(r) and not mc.fallo(r2) and v0[0] != 'S', (r[:200], r2[:300], v0))
     antes = open(M, 'rb').read()
+    # A7b primero, con el form sin tocar. En el fichero S va el primero (grafico): index=3 de P3 lo deja delante
+    # de P2, un orden que el escritor del IDE si guarda
+    r = d(command='set', path=M, component='P3', index=3)
+    check('A7b VCL: index= con un grafico detras de un panel: DSGN-239, que manda a before=/after=, y el fichero '
+          'igual (ROJO contra la r5)',
+          mc.abre(r, 'SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT') and 'before= or after=' in r
+          and open(M, 'rb').read() == antes, (r[:500], a_la_vista(M, G, 'x'), v0))
+
+    def pedido(vista, quien, vecino, detras):
+        """El orden a la vista que se pide: el de antes, con quien junto a su vecino."""
+        o = [n for n in vista if n != quien]
+        o.insert(o.index(vecino) + (1 if detras else 0), quien)
+        return o
+
+    esperado = pedido(v0, 'P3', 'P2', False)
     r = d(command='set', path=M, component='P3', before='P2')
-    check('A7 VCL: set before= de un panel con un TSplitter detras de otro a la vista: DSGN-239 y el fichero igual '
-          '(ROJO contra la r5: el splitter saltaba al borde con DSGN-222)',
-          mc.abre(r, 'SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT') and "S, a graphic control" in r
-          and open(M, 'rb').read() == antes and a_la_vista(M, G, 'x') == v0, (r[:500], a_la_vista(M, G, 'x'), v0))
-    cajas = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=M)) or {}).get('boxes', [])}
-    esperado = [n for n in v0 if n != 'P3']
-    esperado.insert(esperado.index('P2'), 'P3')
-    r = d(command='set', path=M, component='P3', prop='Left', value=str(cajas.get('P2', {}).get('x', 0) - 1))
-    check('A8 ...y el camino de la negativa: con su Left, P3 queda justo delante de P2 y los demas como estaban',
-          not mc.fallo(r) and a_la_vista(M, G, 'x') == esperado, (r[:300], v0, a_la_vista(M, G, 'x'), esperado))
+    j = mc.como_json(r) or {}
+    check('A7 VCL: set before= de un panel con un TSplitter detras de otro a la vista: P3 junto a P2 por su posicion '
+          'y los demas donde estaban (DSGN-241; ROJO contra la r5: el splitter saltaba al borde con DSGN-222)',
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(M, G, 'x') == esperado
+          and mc.es(str(j.get('alignedNote', '')), 'SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT'),
+          (r[:600], v0, a_la_vista(M, G, 'x'), esperado))
+    v1 = a_la_vista(M, G, 'x')
+    esperado = pedido(v1, 'P1', 'P3', True)
+    r = d(command='set', path=M, component='P1', after='P3')
+    j = mc.como_json(r) or {}
+    check('A8 ...y con after=: P1 justo detras de P3 y los demas donde estaban',
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(M, G, 'x') == esperado,
+          (r[:600], v1, a_la_vista(M, G, 'x'), esperado))
 
     # A9 (guarda)
     r = d(command='insert', path=M, items=[{'classname': 'TPanel', 'component': 'T1', 'props': 'Align=alTop;Height=30'},

@@ -6294,10 +6294,10 @@ end;
   carga realinea UNA vez y lo que escribe de su sitio se queda; y las cajas de eso
   tienen que salir en el orden del fichero: si no, la negativa con el que dan.
   ALineas: el form con el bloque ya en su sitio del fichero; sale con las posiciones.
-  AAncla: el de before=/after= ('' con index=). AOrden: el grupo a la vista (vacio si
-  no hay grupo); ANota: no se pudo medir y se queda el orden del fichero, dicho }
+  AAncla: el de before=/after= ('' con index=), ADetras: after=. AOrden: el grupo a la vista
+  (vacio si no hay grupo); ANota: no se pudo medir y se queda el orden del fichero, dicho }
 function ColocaAlineados(var F: TFormEnEdicion; var ALineas: TArray<string>; const ANomObj, AAncla: string;
-  out AOrden: TArray<string>; out ANota: string): string;
+  ADetras: Boolean; out AOrden: TArray<string>; out ANota: string): string;
 var
   Miembros: TArray<string>;
   Clave: TClaveDeAlineado;
@@ -6435,15 +6435,22 @@ begin
   // empate de abajo todo grafico del grupo acaba a la vista delante de todo control de ventana.
   // Uno que ya iba detras de uno de ventana daria un salto que nadie pidio - un TSplitter entre
   // dos paneles alLeft acababa en el borde y la respuesta decia DSGN-222 (revisor del diff de la
-  // 1.32.0, medido el 8-dic-2026) -: la negativa, con el camino de su sitio. La unica pareja que
-  // se pide invertir es la del control y su before=/after=. Que es grafico lo dice la tabla
-  // (el fuente: no desciende de TWinControl); una clase que no sabe, no niega
+  // 1.32.0, medido el 8-dic-2026) -. Entonces el control se coloca por su POSICION junto a su
+  // before=/after= (su clave, una antes o una despues de la del vecino: lo que hace arrastrarlo)
+  // y los demas se quedan donde estan (DSGN-241); con index=, o un vecino que no se alinea igual,
+  // la negativa (DSGN-239). Negarse y dejar el sitio a mano costo a un modelo pequeno dos intentos
+  // fallidos de dos (Hermes, dirigido r6). La unica pareja que se pide invertir es la del control
+  // y su vecino. Que es grafico lo dice la tabla (el fuente: no desciende de TWinControl); una
+  // clase que no sabe, no cuenta
+  var Esperado := Miembros;
+  var Grafico := '';
   if not F.EsFmx then
   begin
     var Vista0: TArray<string>;
     if OrdenALaVista(R, Vista0) then
     begin
       var Ventanas: TArray<string> := [];
+      var DeVentana := '';
       for var N in Vista0 do
       begin
         var O := ObjetoPorNombre(F.Doc, N);
@@ -6452,11 +6459,31 @@ begin
           Continue;
         if F.Tabla.Desciende(Id, ID_VCL_WINCONTROL) then
           Ventanas := Ventanas + [N]
-        else
+        else if Grafico = '' then
           for var W in Ventanas do
             if not ((SameText(N, ANomObj) and SameText(W, AAncla)) or
                     (SameText(W, ANomObj) and SameText(N, AAncla))) then
-              Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT, [ANomObj, N, W, Prop]));
+            begin
+              Grafico := N;
+              DeVentana := W;
+              Break;
+            end;
+      end;
+      if Grafico <> '' then
+      begin
+        if IndexText(AAncla, Vista0) < 0 then
+          Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT, [ANomObj, Grafico, DeVentana]));
+        // el orden pedido: el de antes, con el control junto a su vecino
+        Esperado := [];
+        for var N in Vista0 do
+          if not SameText(N, ANomObj) then
+          begin
+            if SameText(N, AAncla) and not ADetras then
+              Esperado := Esperado + [ANomObj];
+            Esperado := Esperado + [N];
+            if SameText(N, AAncla) and ADetras then
+              Esperado := Esperado + [ANomObj];
+          end;
       end;
     end;
   end;
@@ -6464,10 +6491,16 @@ begin
   F.Doc.Reparsea;
   for var I := 0 to High(Miembros) do
   begin
-    var V := K;
+    // con un grafico en medio, solo el control, por su clave junto a la de su vecino
+    if (Grafico <> '') and not SameText(Miembros[I], ANomObj) then
+      Continue;
+    var KI := K;
+    if Grafico <> '' then
+      KI := ClaveDe(Cajas[IndexText(AAncla, Miembros)], CP) + (if ADetras then 1 else -1);
+    var V := KI;
     case Clave of
-      caAbajo: V := K - Cajas[I].H;
-      caDerecha: V := K - Cajas[I].W;
+      caAbajo: V := KI - Cajas[I].H;
+      caDerecha: V := KI - Cajas[I].W;
     end;
     var Info: TValorPuesto;
     Result := PonEnMemoria(F, Miembros[I], Prop, IntToStr(V), Info);
@@ -6498,7 +6531,8 @@ begin
   finally
     DocC.Free;
   end;
-  // ...y donde quedan de verdad: en el orden del fichero, o la negativa con el suyo
+  // ...y donde quedan de verdad: en el orden del fichero (con un grafico en medio, en el pedido), o la
+  // negativa con el suyo
   var V := CajasDeLaPropuesta(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, F.JuzgandoDesde);
   if (V.Fallo <> '') or not OrdenALaVista(V, AOrden) then
   begin
@@ -6507,12 +6541,22 @@ begin
       (if V.Fallo <> '' then MsgCuerpo(V.Fallo) else string.Join(', ', Miembros))]);
     Exit;
   end;
-  for var I := 0 to High(Miembros) do
-    if not SameText(AOrden[I], Miembros[I]) then
-      Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_NO_FMT, [ANomObj, string.Join(', ', AOrden),
-        string.Join(', ', Miembros)]));
-  ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_FMT, [ANomObj, MsgText(IfThen(Clave in [caArriba, caAbajo],
-    SF_DESIGNER_DE_ARRIBA_ABAJO, SF_DESIGNER_DE_IZQUIERDA_A_DERECHA))]);
+  var Donde := (if Grafico = '' then '' else MsgFmt(IfThen(ADetras, SF_DESIGNER_ORDEN_DETRAS_DE_FMT,
+    SF_DESIGNER_ORDEN_DELANTE_DE_FMT), [AAncla]));
+  for var I := 0 to High(Esperado) do
+    if not SameText(AOrden[I], Esperado[I]) then
+      if Grafico <> '' then
+        Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_POSICION_NO_FMT, [ANomObj, Donde, string.Join(', ', AOrden),
+          string.Join(', ', Esperado)]))
+      else
+        Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_NO_FMT, [ANomObj, string.Join(', ', AOrden),
+          string.Join(', ', Miembros)]));
+  var Direccion := MsgText(IfThen(Clave in [caArriba, caAbajo], SF_DESIGNER_DE_ARRIBA_ABAJO,
+    SF_DESIGNER_DE_IZQUIERDA_A_DERECHA));
+  if Grafico <> '' then
+    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT, [ANomObj, Donde, Grafico, Direccion])
+  else
+    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_FMT, [ANomObj, Direccion]);
   ALineas := Copy(F.Doc.Lines);
 end;
 
@@ -6671,7 +6715,7 @@ begin
     // ...y uno alineado por su posicion, ahi tambien a la vista (P6 de la 1.32.0)
     var OrdenALaVista: TArray<string>;
     var NotaAlineado: string;
-    Result := ColocaAlineados(F, Lineas, NomObj, NomRef, OrdenALaVista, NotaAlineado);
+    Result := ColocaAlineados(F, Lineas, NomObj, NomRef, AAfter.Trim <> '', OrdenALaVista, NotaAlineado);
     if Result <> '' then
       Exit;
     // con el cerrojo, solo releer y escribir: el fichero tiene que ser el que

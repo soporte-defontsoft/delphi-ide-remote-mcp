@@ -30,9 +30,11 @@ the MCP `initialize` response (`serverInfo.version`).
   group too: the IDE's own loader says each control's `Align` as its class has it (the helpers' protocol
   goes to 20). In the VCL a graphic control aligned among window controls (a `TSplitter` between two
   `alLeft` panels) cannot be placed by the file order - the IDE writes graphic controls first -: when one
-  stands after a window control on the form, the edit is refused (`DSGN-239`) and says to place the control
-  by its position, as dragging it does. `test_orden_alineados_132` A1-A4, A6 and A7 (red against 1.31 or
-  the previous build), A5 and A9 as before, A8 the way the refusal gives.
+  stands after a window control on the form, `before=` and `after=` place the control next to the one they
+  name by its position, as dragging it does, and the others keep their places (`DSGN-241`, checked by the
+  load before writing); `index=`, which names no neighbour, is refused and says to name one (`DSGN-239`).
+  `test_orden_alineados_132` A1-A4, A6, A7, A7b and A8 (red against 1.31 or the previous build), A5 and A9
+  as before.
 - **`delphi_designer set` writes a list or a collection with its whole value.** A field report set the query
   of a dataset (a `TStrings`) and got `DSGN-091` with the value on several lines and `DSGN-092` with it on
   one, "lists ... with delphi_edit"; collections (columns, panels) the same. `value` now takes a whole list
