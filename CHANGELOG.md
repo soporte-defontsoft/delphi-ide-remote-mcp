@@ -8,6 +8,19 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-08
+
+A minor version: what agents asked for in their field work, what a harness of 92 questions through
+Hermes measured, and what the reviews of the source found before the release. `delphi_designer set`
+writes several components in one call (`items`), takes a whole list or collection as a value, and
+places an aligned control where `before=`, `after=` or `index=` say on the form too (`alignedOrder`);
+`insert` places non-visual components and adds the units their editors ask for; `flatten` makes an
+inherited form stop inheriting; `delphi_styles` removes and adds a part inside a style; `delphi_edit
+insert=metodo` creates the section a class lacks. Editing a form is faster: the IDE's judge stays
+running between edits. Validated before the release through Hermes on a second machine with
+qwen4-35b-a3b-nvfp4 (its full test and directed tests of what changed) and through Claude Haiku
+clients against production.
+
 ### Added
 
 - **`delphi_designer set` takes `items`: several components in ONE write, all or nothing.** A field report
