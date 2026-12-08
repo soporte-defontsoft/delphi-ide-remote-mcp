@@ -78,6 +78,11 @@ try:
     check('fixture: otro form junto al .dpr', not mc.rechazado(r), r[:200])
     ENL = os.path.join(MINE, 'enlace')
     check('fixture: junction de la jaula (mio\\enlace) a la carpeta del proyecto', enlace(ENL, APP))
+    # el insert necesita la tabla VCL del disenador, y la cache de las baterias empieza vacia (run_all la barre):
+    # sin esperarla, E1 caia en DSGN-051 cuando ninguna bateria anterior la habia dejado hecha (medido el
+    # 8-dic-2026 con la cache vacia: la tabla acabo a los ~32 s, la espera del servidor es de 30)
+    r = mc.espera_info(srv.call, {'command': 'info', 'classname': 'TButton'})
+    check('fixture: la tabla VCL del disenador, lista', mc.tabla_lista(r), r[:200])
 
     r = srv.call('delphi_designer', {'command': 'insert', 'path': os.path.join(APP, 'UReal.dfm'),
                                      'classname': 'TFrame1'}, t=240)
