@@ -18,7 +18,7 @@ donde quedan y sus cajas lo comprueban.
      1.32.0; ROJO contra la candidata anterior: el grupo salia sin el). Un TSplitter no vale aqui: es grafico, y la
      VCL lo guarda siempre delante de los de ventana (DSGN-136, medido)
   A7 VCL, un TSplitter que a la vista va DETRAS de un panel alLeft: set before= de otro panel lo coloca junto a su
-     vecino POR SU POSICION y los demas se quedan donde estaban (DSGN-241). El empate lo llevaba al borde (graficos
+     vecino POR SU POSICION y los demas guardan su orden entre ellos (DSGN-241). El empate lo llevaba al borde (graficos
      delante en el fichero) y la respuesta decia DSGN-222 (revisor del diff de la 1.32.0, medido el 8-dic-2026; ROJO
      contra la r5). La primera version se negaba y dejaba el Left a mano: Hermes fallo el numero dos de dos
   A7b ...con index= no hay vecino: DSGN-239, que manda a before=/after=, y el fichero igual (ROJO contra la r5)
@@ -161,7 +161,7 @@ try:
     r = d(command='set', path=M, component='P3', before='P2')
     j = mc.como_json(r) or {}
     check('A7 VCL: set before= de un panel con un TSplitter detras de otro a la vista: P3 junto a P2 por su posicion '
-          'y los demas donde estaban (DSGN-241; ROJO contra la r5: el splitter saltaba al borde con DSGN-222)',
+          'y los demas en su orden (DSGN-241; ROJO contra la r5: el splitter saltaba al borde con DSGN-222)',
           not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(M, G, 'x') == esperado
           and mc.es(str(j.get('alignedNote', '')), 'SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT'),
           (r[:600], v0, a_la_vista(M, G, 'x'), esperado))
@@ -169,7 +169,7 @@ try:
     esperado = pedido(v1, 'P1', 'P3', True)
     r = d(command='set', path=M, component='P1', after='P3')
     j = mc.como_json(r) or {}
-    check('A8 ...y con after=: P1 justo detras de P3 y los demas donde estaban',
+    check('A8 ...y con after=: P1 justo detras de P3 y los demas en su orden',
           not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(M, G, 'x') == esperado,
           (r[:600], v1, a_la_vista(M, G, 'x'), esperado))
 

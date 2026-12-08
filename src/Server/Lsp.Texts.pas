@@ -15009,7 +15009,8 @@ const
     'graphic controls before window controls, so placing %0:s by the file order ' +
     'would move %1:s ahead of them. Nothing was written. Name the control aligned ' +
     'the same way that %0:s goes next to, with before= or after=: then it is ' +
-    'placed there by its position, as dragging it does, and the others keep theirs.';
+    'placed there by its position, as dragging it does, and the others keep their ' +
+    'order among themselves.';
   { ...y lo colocado por su posicion no salio donde se pidio (no deberia: lo mide el juez de la
     carga). %0:s el componente, %1:s donde (SF_DESIGNER_ORDEN_*_DE_FMT), %2:s como quedarian,
     %3:s el orden pedido }
@@ -15022,8 +15023,9 @@ const
     '[DSGN-241] %0:s is aligned by its position, and %2:s, a graphic control aligned ' +
     'the same way, stands among window controls: the IDE writes graphic controls ' +
     'first in the file, so the file order cannot place them. %0:s was placed %1:s by ' +
-    'its position, as dragging it does, and the others keep theirs - alignedOrder ' +
-    'lists them %3:s, as measured.';
+    'its position, as dragging it does, and the others keep their order among ' +
+    'themselves (their positions move only to make room) - alignedOrder lists them ' +
+    '%3:s, as measured.';
   { %0:s el componente, %1:s por que no se midio }
   SN_DESIGNER_ORDEN_ALINEADO_SIN_JUEZ_FMT =
     '[DSGN-224] %0:s is aligned by its position, and the IDE helper could not say ' +
