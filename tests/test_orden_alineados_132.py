@@ -22,7 +22,8 @@ donde quedan y sus cajas lo comprueban.
      delante en el fichero) y la respuesta decia DSGN-222 (revisor del diff de la 1.32.0, medido el 8-dic-2026; ROJO
      contra la r5). La primera version se negaba y dejaba el Left a mano: Hermes fallo el numero dos de dos
   A7b ...con index= no hay vecino: DSGN-239, que manda a before=/after=, y el fichero igual (ROJO contra la r5)
-  A8 ...y con after=, igual
+  A8 ...y con after=, igual. Las dos notas nombran los que cruzo ("moving past S"): cuatro clientes Haiku de seis
+     leian el cambio de vecino del splitter como un salto que la nota callaba
   A9 (guarda, regla 7) un TLabel alTop que a la vista ya va el primero: set before= entre dos paneles alTop coloca
      como antes (alignedOrder con el label delante)
 """
@@ -163,14 +164,16 @@ try:
     check('A7 VCL: set before= de un panel con un TSplitter detras de otro a la vista: P3 junto a P2 por su posicion '
           'y los demas en su orden (DSGN-241; ROJO contra la r5: el splitter saltaba al borde con DSGN-222)',
           not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(M, G, 'x') == esperado
-          and mc.es(str(j.get('alignedNote', '')), 'SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT'),
+          and mc.es(str(j.get('alignedNote', '')), 'SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT')
+          and 'moving past S;' in str(j.get('alignedNote', '')),
           (r[:600], v0, a_la_vista(M, G, 'x'), esperado))
     v1 = a_la_vista(M, G, 'x')
     esperado = pedido(v1, 'P1', 'P3', True)
     r = d(command='set', path=M, component='P1', after='P3')
     j = mc.como_json(r) or {}
     check('A8 ...y con after=: P1 justo detras de P3 y los demas en su orden',
-          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(M, G, 'x') == esperado,
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(M, G, 'x') == esperado
+          and 'moving past S, P3;' in str(j.get('alignedNote', '')),
           (r[:600], v1, a_la_vista(M, G, 'x'), esperado))
 
     # A9 (guarda)

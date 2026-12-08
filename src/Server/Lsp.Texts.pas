@@ -15018,14 +15018,17 @@ const
     '[DSGN-240 DENIED] %0:s is aligned by its position among controls that include ' +
     'graphic ones, which the file order cannot place; placed %1:s by its position, ' +
     'they would end up %2:s on the form, not %3:s. Nothing was written.';
-  { el exito de eso: %0:s el componente, %1:s donde, %2:s el grafico, %3:s la direccion (SF_DESIGNER_DE_*) }
+  { el exito de eso: %0:s el componente, %1:s donde, %2:s el grafico, %3:s la direccion (SF_DESIGNER_DE_*),
+    %4:s los que cruzo (SF_DESIGNER_ORDEN_PASA_FMT, o nada): cuatro clientes Haiku de seis leian el
+    cambio de vecino del grafico como un salto que la nota callaba (8-dic-2026) }
   SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT =
     '[DSGN-241] %0:s is aligned by its position, and %2:s, a graphic control aligned ' +
     'the same way, stands among window controls: the IDE writes graphic controls ' +
     'first in the file, so the file order cannot place them. %0:s was placed %1:s by ' +
-    'its position, as dragging it does, and the others keep their order among ' +
+    'its position, as dragging it does%4:s; the others keep their order among ' +
     'themselves (their positions move only to make room) - alignedOrder lists them ' +
     '%3:s, as measured.';
+  SF_DESIGNER_ORDEN_PASA_FMT = ', moving past %s';
   { %0:s el componente, %1:s por que no se midio }
   SN_DESIGNER_ORDEN_ALINEADO_SIN_JUEZ_FMT =
     '[DSGN-224] %0:s is aligned by its position, and the IDE helper could not say ' +

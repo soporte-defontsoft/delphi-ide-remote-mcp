@@ -6444,9 +6444,9 @@ begin
   // clase que no sabe, no cuenta
   var Esperado := Miembros;
   var Grafico := '';
+  var Vista0: TArray<string> := [];
   if not F.EsFmx then
   begin
-    var Vista0: TArray<string>;
     if OrdenALaVista(R, Vista0) then
     begin
       var Ventanas: TArray<string> := [];
@@ -6554,7 +6554,20 @@ begin
   var Direccion := MsgText(IfThen(Clave in [caArriba, caAbajo], SF_DESIGNER_DE_ARRIBA_ABAJO,
     SF_DESIGNER_DE_IZQUIERDA_A_DERECHA));
   if Grafico <> '' then
-    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT, [ANomObj, Donde, Grafico, Direccion])
+  begin
+    // los que cruzo: su lado respecto al control cambio entre el orden de antes y el medido
+    // (el grafico cambia de vecino cuando el control pasa por encima: decirlo, no dejarlo a
+    // la vista de alignedOrder)
+    var Cruzados: TArray<string> := [];
+    var Antes := IndexText(ANomObj, Vista0);
+    var Ahora := IndexText(ANomObj, AOrden);
+    for var N in Vista0 do
+      if not SameText(N, ANomObj) and
+         ((IndexText(N, Vista0) < Antes) <> (IndexText(N, AOrden) < Ahora)) then
+        Cruzados := Cruzados + [N];
+    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT, [ANomObj, Donde, Grafico, Direccion,
+      (if Length(Cruzados) = 0 then '' else MsgFmt(SF_DESIGNER_ORDEN_PASA_FMT, [string.Join(', ', Cruzados)]))]);
+  end
   else
     ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_FMT, [ANomObj, Direccion]);
   ALineas := Copy(F.Doc.Lines);
