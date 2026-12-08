@@ -39,7 +39,8 @@ the MCP `initialize` response (`serverInfo.version`).
   neither. A control already at that place in the file but not on the form is placed too: it answered
   `DSGN-141` ("already at position") with the control still on the other side, and a splitter asked to go
   after a panel answered `DSGN-136` (both measured on production, in FMX and in the VCL, by the review of
-  the diff before the release). Measured through three Haiku clients against production, three times: each
+  the diff before the release); one already there on the form, with nothing to move in the file, says so
+  (`DSGN-244`). Measured through three Haiku clients against production, three times: each
   placement in one call. `test_orden_alineados_132` A1-A4, A6-A8, A10, A12-A14 and A16 (red against 1.31 or
   the previous build), A5, A9, A11 and A15 as before.
 - **`delphi_designer set` writes a list or a collection with its whole value.** A field report set the query

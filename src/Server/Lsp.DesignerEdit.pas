@@ -6822,9 +6822,13 @@ begin
       Exit;
     if SoloPorPosicion and not PorPosicion then
       Exit(MsgFmt(SR_DESIGNER_ORDEN_EL_IDE_FMT, [NomObj, Donde, NomPadre, string.Join(', ', Suyo)]));
-    // nada cambia, ni en el fichero ni a la vista
-    if YaEnSuSitio and (F.Doc.TextoDe(Lineas) = F.Doc.TextoDe(LineasDelDisco)) then
-      Exit(YaEsta);
+    // nada cambia, ni en el fichero ni a la vista: ya esta - a la vista, si se pidio junto a un
+    // alineado de su grupo (decia DSGN-241 "placed" sin cambiar nada; en vivo, 8-dic-2026)
+    if (YaEnSuSitio or SoloPorPosicion) and (F.Doc.TextoDe(Lineas) = F.Doc.TextoDe(LineasDelDisco)) then
+      if (NomRef <> '') and (Length(OrdenALaVista) > 0) then
+        Exit(MsgFmt(SN_DESIGNER_ORDEN_YA_ESTA_A_LA_VISTA_FMT, [NomObj, Donde, string.Join(', ', OrdenALaVista)]))
+      else
+        Exit(YaEsta);
     // con el cerrojo, solo releer y escribir: el fichero tiene que ser el que
     // se juzgo (revisor 5 de la noche, A3)
     Result := EscribeLoJuzgado(F, Antes, AntesPas,

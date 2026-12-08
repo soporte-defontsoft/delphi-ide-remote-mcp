@@ -14975,6 +14975,12 @@ const
     'asked: nothing was written. Repeat the call.';
   SN_DESIGNER_ORDEN_YA_ESTA_FMT =
     '[DSGN-141] %s is already at position %d of %d in %s: nothing was changed.';
+  { ...y uno alineado con before=/after= que ya esta ahi A LA VISTA, con el fichero sin mover: la
+    respuesta decia "placed" (DSGN-241) sin cambiar nada (8-dic-2026, en vivo). %0:s el componente,
+    %1:s donde (SF_DESIGNER_ORDEN_*_DE_FMT), %2:s el grupo a la vista }
+  SN_DESIGNER_ORDEN_YA_ESTA_A_LA_VISTA_FMT =
+    '[DSGN-244] %0:s is already %1:s on the form, among the controls aligned the ' +
+    'same way (%2:s), and its place in the file stays as it is: nothing was changed.';
   SN_DESIGNER_ORDEN_NOTA =
     '[DSGN-142] Placed where the IDE''s own writer keeps it (asked before ' +
     'writing, with the form loaded as the designer loads it). The file order ' +

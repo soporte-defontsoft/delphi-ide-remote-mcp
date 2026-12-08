@@ -31,13 +31,14 @@ Lo que encontro el revisor del diff de la r9 (8-dic-2026, medido en produccion):
 iban antes que la colocacion a la vista.
   A10 FMX, tres Align=Right que el insert deja de derecha a izquierda: set after= del que en el fichero YA va detras
       lo coloca a la vista (ROJO contra la r9: DSGN-141 "already at position", y a la vista seguia delante)
-  A11 (guarda) ...y repetido, ya en su sitio en el fichero Y a la vista: DSGN-141 y el fichero igual
+  A11 ...y repetido, ya en su sitio en el fichero Y a la vista: DSGN-244 (ya esta a la vista) y el fichero igual
   A12 VCL, grupo mixto: set after=S del panel que en el fichero ya va detras del TSplitter (ROJO contra la r9:
       DSGN-141)
   A13 VCL, el propio TSplitter: set S after= de un panel lo coloca por su posicion y el fichero lo deja delante, como
       lo escribe el IDE (ROJO contra la r9: DSGN-136); la nota no se cita a si misma como "and S, a graphic control"
   A13b/A13c ...al borde con before= del primero, y de vuelta entre los paneles con after=: el grafico detras de uno
       de ventana esta en el orden PEDIDO, no en el de antes (ROJO contra el primer corte del arreglo)
+  A13d ...y otra vez, ya ahi a la vista: DSGN-244 y nada escrito (decia DSGN-241 "placed"; en vivo)
   A14 VCL, un vecino que no se alinea igual: DSGN-242, que lo nombra, y nada escrito (ROJO contra la r9: DSGN-239)
   A14b (guarda) ...y ya en su sitio en el fichero respecto a ese vecino: DSGN-141, como antes
   A15 VCL alBottom, un TSplitter entre paneles: la clave por el borde de abajo (guarda de la rama por posicion)
@@ -226,8 +227,8 @@ try:
           (r[:500], a_la_vista(F, C, 'x'), en_fichero(F, C)))
     antes = open(F, 'rb').read()
     r = d(command='set', path=F, component='C2', after='C1')
-    check('A11 (guarda) ...y otra vez, ya en su sitio en el fichero y a la vista: DSGN-141 y el fichero igual',
-          mc.es(r, 'SN_DESIGNER_ORDEN_YA_ESTA_FMT') and open(F, 'rb').read() == antes, r[:300])
+    check('A11 ...y otra vez, ya en su sitio en el fichero y a la vista: DSGN-244 (ya esta a la vista) y el fichero '
+          'igual', mc.es(r, 'SN_DESIGNER_ORDEN_YA_ESTA_A_LA_VISTA_FMT') and open(F, 'rb').read() == antes, r[:300])
 
     # A12 / A13 / A14 (VCL mixto, un proyecto nuevo: tras A8 el splitter de Am va el primero a la vista)
     VX = os.path.join(JAIL, 'vclx')
@@ -277,6 +278,12 @@ try:
           'DSGN-136)',
           not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(MX, G, 'x') == esperado,
           (r[:600], v, a_la_vista(MX, G, 'x'), esperado))
+    v = a_la_vista(MX, G, 'x')
+    antes = open(MX, 'rb').read()
+    r = d(command='set', path=MX, component='S', after=v[v.index('S') - 1])
+    check('A13d ...y otra vez, ya detras de ese panel a la vista: DSGN-244, nada escrito (decia DSGN-241 "placed" '
+          'sin cambiar nada; en vivo, 8-dic-2026)',
+          mc.es(r, 'SN_DESIGNER_ORDEN_YA_ESTA_A_LA_VISTA_FMT') and open(MX, 'rb').read() == antes, (v, r[:400]))
     r = d(command='insert', path=MX, classname='TButton', component='Bx', props='Left=500;Top=200')
     antes = open(MX, 'rb').read()
     r = d(command='set', path=MX, component='P1', before='Bx')
