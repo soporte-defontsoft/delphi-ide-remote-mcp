@@ -69,7 +69,11 @@ for t in resp['result']['tools']:
         PARAMS.setdefault(p.lower(), set()).add(p)
 # No ve (declarado): un nombre que empieza por mayuscula (al principio de una frase
 # seria la palabra, no el parametro), uno partido entre dos literales ni los textos
-# fuera de Lsp.Texts.
+# fuera de Lsp.Texts; tampoco los parametros ANIDADOS del esquema (los campos de
+# items[] de delphi_designer: solo se leen los de primer nivel), ni un texto en
+# minusculas frente a un parametro camelCase (la palabra que se busca lleva una
+# mayuscula dentro: hoy todo el esquema va en minusculas). Revisor del diff de la
+# 1.32.0.
 TEXTOS = open(os.path.join(REPO, 'src', 'Server', 'Lsp.Texts.pas'), encoding='utf-8-sig', errors='replace').read()
 LITERALES = [(n, lit) for n, linea in enumerate(TEXTOS.splitlines(), 1)
              for lit in re.findall(r"'((?:[^']|'')*)'", linea)]

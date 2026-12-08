@@ -830,7 +830,9 @@ components in one call (`items`, all or nothing, `DSGN-196`) and a whole list or
 collection as the form writes it (the IDE's converter reads it first,
 `DSGN-227`); `before`/`after`/`index` among controls aligned the same way is
 measured by the IDE's load before writing (`alignedOrder`, `DSGN-223` when they
-would not end up in the file order); and `flatten` writes an inherited form flat,
+would not end up in the file order; in the VCL, a group that includes a graphic
+control places `before`/`after` by position, `DSGN-241`, and refuses `index`,
+`DSGN-239`); and `flatten` writes an inherited form flat,
 as the IDE's writer does with its whole chain loaded (`notCarried`, `DSGN-234`).
 An edit whose
 judging took 50 s or more writes nothing (`DSGN-185`, 1.25.1): the client may have

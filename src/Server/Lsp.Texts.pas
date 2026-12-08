@@ -15001,16 +15001,32 @@ const
   { VCL: un grafico alineado detras de uno de ventana a la vista (un TSplitter entre dos paneles
     alLeft). El escritor guarda los graficos delante (DSGN-136) y el empate los llevaria al
     principio (revisor del diff de la 1.32.0, medido el 8-dic-2026). Con before=/after= el control
-    se coloca por su posicion (DSGN-241); esto, con index= o un vecino que no se alinea igual.
-    %0:s el componente, %1:s el grafico, %2:s el de ventana que tiene delante }
+    se coloca por su posicion (DSGN-241); esto, con index=, que no nombra vecino (uno que no es del
+    grupo: DSGN-242).
+    %0:s el componente, %1:s el grafico (el mismo, si es el unico), %2:s el de ventana que tiene
+    delante: "and S, a graphic control" se citaba a si mismo (revisor del diff de la 1.32.0) }
   SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT =
-    '[DSGN-239 DENIED] %0:s is aligned by its position, and %1:s, a graphic ' +
-    'control aligned the same way, stands after %2:s on the form: the IDE writes ' +
-    'graphic controls before window controls, so placing %0:s by the file order ' +
-    'would move %1:s ahead of them. Nothing was written. Name the control aligned ' +
+    '[DSGN-239 DENIED] %0:s is aligned by its position among controls aligned ' +
+    'the same way that include graphic ones: %1:s stands after %2:s on the form, ' +
+    'and the IDE writes graphic controls before window controls, so placing %0:s ' +
+    'by the file order would move %1:s ahead of them. Nothing was written. Name the control aligned ' +
     'the same way that %0:s goes next to, with before= or after=: then it is ' +
     'placed there by its position, as dragging it does, and the others keep their ' +
     'order among themselves.';
+  { ...y el vecino de before=/after= no es del grupo en este fichero (no se alinea igual, o es un
+    heredado sin bloque aqui): DSGN-239 no lo nombraba y mandaba a before=/after=, lo que el agente
+    acababa de hacer (revisor del diff de la 1.32.0). %0:s el componente, %1:s el vecino, %2:s el grupo }
+  SR_DESIGNER_ORDEN_ALINEADO_VECINO_FMT =
+    '[DSGN-242 DENIED] %0:s is aligned by its position among controls that include ' +
+    'graphic ones, which the file order cannot place, and %1:s is not one of the ' +
+    'controls aligned the same way in this file (%2:s): there is no place next to it ' +
+    'on the form. Nothing was written. Name one of them in before= or after=.';
+  { ...y el juez de la carga no lo pudo realinear (decia DSGN-223, "their file order", de lo que
+    no va por el fichero; revisor del diff de la 1.32.0). %0:s el componente, %1:s donde, %2:s por que }
+  SR_DESIGNER_ORDEN_ALINEADO_POSICION_SIN_JUEZ_FMT =
+    '[DSGN-243 DENIED] %0:s is aligned by its position among controls that include ' +
+    'graphic ones, which the file order cannot place, and the IDE helper could not lay ' +
+    'the form out with %0:s placed %1:s by its position (%2:s). Nothing was written.';
   { ...y lo colocado por su posicion no salio donde se pidio (no deberia: lo mide el juez de la
     carga). %0:s el componente, %1:s donde (SF_DESIGNER_ORDEN_*_DE_FMT), %2:s como quedarian,
     %3:s el orden pedido }
@@ -15018,13 +15034,13 @@ const
     '[DSGN-240 DENIED] %0:s is aligned by its position among controls that include ' +
     'graphic ones, which the file order cannot place; placed %1:s by its position, ' +
     'they would end up %2:s on the form, not %3:s. Nothing was written.';
-  { el exito de eso: %0:s el componente, %1:s donde, %2:s el grafico, %3:s la direccion (SF_DESIGNER_DE_*),
+  { el exito de eso: %0:s el componente, %1:s donde, %2:s el grafico (el mismo, si es el unico), %3:s la direccion (SF_DESIGNER_DE_*),
     %4:s los que cruzo (SF_DESIGNER_ORDEN_PASA_FMT, o nada): cuatro clientes Haiku de seis leian el
     cambio de vecino del grafico como un salto que la nota callaba (8-dic-2026) }
   SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT =
-    '[DSGN-241] %0:s is aligned by its position, and %2:s, a graphic control aligned ' +
-    'the same way, stands among window controls: the IDE writes graphic controls ' +
-    'first in the file, so the file order cannot place them. %0:s was placed %1:s by ' +
+    '[DSGN-241] %0:s is aligned by its position among controls aligned the same way ' +
+    'that include graphic ones (%2:s, among window controls): the IDE writes graphic ' +
+    'controls first in the file, so the file order cannot place them. %0:s was placed %1:s by ' +
     'its position, as dragging it does%4:s; the others keep their order among ' +
     'themselves (their positions move only to make room) - alignedOrder lists them ' +
     '%3:s, as measured.';

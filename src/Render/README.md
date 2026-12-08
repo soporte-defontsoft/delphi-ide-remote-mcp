@@ -250,8 +250,11 @@ NOTASKED=<Name>=<editor>:<class>,...
                               with REQUIRES=: the editors that could not be asked
 PARENTOF=<Name>=<parent>      with ORDER=, when its class says HasParent: the
                               component it lives inside (empty: none)
-ALIGNED=<path>=<Align>        repeatable, --writeback: each control's Align as
-                              its LOADED class has it, its default included
+ALIGNED=<path>=<Align>[,window|graphic]
+                              repeatable, --writeback: each control's Align as
+                              its LOADED class has it, its default included;
+                              in the VCL, whether that class is a window
+                              control (TWinControl) or a graphic one
 UNAPPLIED=<value>             repeatable: read and not applied (an event's
                               method, a reference to another module)
 NONVISUAL=<n>                 icons drawn (only with --nonvisual on)

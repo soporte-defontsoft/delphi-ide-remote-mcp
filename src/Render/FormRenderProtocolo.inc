@@ -7,7 +7,7 @@
   FR_PROTOCOL = 'PROTOCOL=';     // PROTOCOL=<FR_PROTOCOLO_VERSION>, lo primero que escribe: un ayudante y un servidor
                                  // de versiones distintas no se entienden, y sin decirlo se leerian mal (V25)
   // Se sube al cambiar una clave de aqui o un argumento del ayudante (test_paisaje lo vigila)
-  FR_PROTOCOLO_VERSION = 20; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+  FR_PROTOCOLO_VERSION = 21; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
                             // la 9: los VALORES de abajo como constantes (C2-3 de la 1.28; en el cable, los mismos);
                             // la 10: --scale y SCALE= (C2 de la 1.29); la 11: el estilo none y windows
                             // y la fidelidad canvas como constantes (DH4 de la 1.29; en el cable, los mismos);
@@ -20,7 +20,8 @@
                             // unidades que piden los editores de seleccion), PARENTOF=, --textprops y --removed
                             // (insert y delete de la 1.32.0); la 18: --serve, END= y RECYCLE= (el juez vivo, P3 de la
                             // 1.32.0); la 19: --orders, ORDER= de cada componente (el aplanado, P5 de la 1.32.0);
-                            // la 20: ALIGNED=, el Align cargado de cada control (B4 del revisor de la 1.32.0)
+                            // la 20: ALIGNED=, el Align cargado de cada control (B4 del revisor de la 1.32.0); la 21:
+                            // ALIGNED= dice en la VCL si es de ventana o grafico (revisor del diff de la 1.32.0, P4)
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -161,7 +162,13 @@
   FR_ALIGNED = 'ALIGNED=';       // ALIGNED=<ruta>=<Align> con --writeback (repetible): el Align de cada control como lo
                                  // tiene su clase CARGADA - tambien el que el form no escribe por ser su valor por
                                  // defecto (un TSplitter alLeft, un TStatusBar alBottom) -; los de ninguno no salen.
-                                 // El orden a la vista de los alineados agrupa por el (B4 del revisor de la 1.32.0)
+                                 // El orden a la vista de los alineados agrupa por el (B4 del revisor de la 1.32.0).
+                                 // En la VCL, ALIGNED=<ruta>=<Align>,<FR_ALIGNED_VENTANA|FR_ALIGNED_GRAFICO>: si su
+                                 // clase CARGADA desciende de TWinControl; el escritor guarda los graficos delante
+                                 // y el servidor coloca por su posicion a uno de un grupo mixto (P4 del revisor del
+                                 // diff de la 1.32.0: lo decia la tabla, y una clase sin fuente no contaba)
+  FR_ALIGNED_VENTANA = 'window';
+  FR_ALIGNED_GRAFICO = 'graphic';
   FR_ORDER = 'ORDER=';           // ORDER=<Nombre>=<prop>,<prop>,... con --writeback y --component (con --orders, uno por componente): las
                                  // propiedades publicadas de SU clase en el orden en que las escribe TWriter
                                  // (GetPropInfos). El servidor coloca ahi lo que el escritor no puede dar:

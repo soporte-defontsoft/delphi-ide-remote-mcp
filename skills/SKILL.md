@@ -239,7 +239,11 @@ answers your client did not get go to THAT name's mailbox.
   as the form writes it: it replaces what the property held. `before=`,
   `after=` or `index=` on a control aligned like its siblings (Top, Bottom,
   Left, Right) places it on the form too: `alignedOrder` lists the group as
-  the IDE lays it out. `flatten` makes an inherited form stop inheriting
+  the IDE lays it out. In the VCL, among aligned controls that include a
+  graphic one (a `TSplitter` between panels), `before=`/`after=` place it by
+  its position (`DSGN-241` names what it moved past) and `index=` is refused
+  (`DSGN-239`): name the neighbour instead. `flatten` makes an inherited
+  form stop inheriting
   (every component an `object`, the class descending from the chain's base);
   a handler only a class being left declares is refused (`DSGN-234`), and
   what is not carried is listed in `notCarried`.

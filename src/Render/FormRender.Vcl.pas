@@ -575,6 +575,8 @@ begin
   Application.OnException := GSinCuadro.Excepcion;
   Application.ShowHint := False;
   RegistraEstandar;
+  // ALIGNED= dice por ella si un control es de ventana o grafico (P4 del revisor del diff de la 1.32.0)
+  GClaseDeVentana := TWinControl;
   GPreparado := True;
 end;
 

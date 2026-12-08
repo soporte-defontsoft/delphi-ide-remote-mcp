@@ -62,6 +62,8 @@ type
     procedure ClaseDeIgnoradaEnUnOrdenYComoIdentificador;
     [Test]
     procedure CajaDeNoVisualConSuNombreMedido;
+    [Test]
+    procedure LectorDeAlineadosDiceSiEsDeVentana;
   end;
 
 { Una UNION de carpeta (punto de montaje) AUnion -> ADestino, para las pruebas
@@ -965,6 +967,30 @@ begin
   Assert.AreEqual(300, R.Left, 'a escala: izquierda');
   Assert.AreEqual(342, R.Right, 'a escala: derecha');
   Assert.AreEqual(212, R.Bottom, 'a escala: abajo, hacia arriba (211,5)');
+end;
+
+procedure TFormRenderTests.LectorDeAlineadosDiceSiEsDeVentana;
+var
+  R: TRespuestaRender;
+begin
+  // ALIGNED=<ruta>=<Align>[,window|graphic] (protocolo 21): la VCL dice si la clase CARGADA es de
+  // ventana; FMX no lo dice, y un segundo valor que no es ninguno de los dos no cuenta (P4 del
+  // revisor del diff de la 1.32.0: lo decia la tabla)
+  R := LeeRespuestaDeRender(FR_WRITTEN + 'object F: TF'#13#10 +
+    FR_ALIGNED + 'P1=alLeft' + FR_LISTA_SEP + FR_ALIGNED_VENTANA + #13#10 +
+    FR_ALIGNED + 'S=alLeft' + FR_LISTA_SEP + FR_ALIGNED_GRAFICO + #13#10 +
+    FR_ALIGNED + 'B1=Right'#13#10 +
+    FR_ALIGNED + 'X=alTop' + FR_LISTA_SEP + 'otra'#13#10);
+  Assert.IsTrue(R.DijoAlineados);
+  Assert.AreEqual<NativeInt>(4, Length(R.Alineados));
+  Assert.AreEqual('P1', R.Alineados[0].Componente);
+  Assert.AreEqual('alLeft', R.Alineados[0].Align);
+  Assert.IsTrue(R.Alineados[0].DijoVentana and R.Alineados[0].DeVentana, 'P1 es de ventana');
+  Assert.IsTrue(R.Alineados[1].DijoVentana and not R.Alineados[1].DeVentana, 'S es grafico');
+  Assert.AreEqual('Right', R.Alineados[2].Align);
+  Assert.IsFalse(R.Alineados[2].DijoVentana, 'FMX no lo dice');
+  Assert.AreEqual('alTop', R.Alineados[3].Align);
+  Assert.IsFalse(R.Alineados[3].DijoVentana or R.Alineados[3].DeVentana, 'un valor ajeno no cuenta');
 end;
 
 initialization

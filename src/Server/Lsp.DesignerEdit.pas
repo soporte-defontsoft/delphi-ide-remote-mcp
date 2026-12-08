@@ -5855,6 +5855,15 @@ begin
   end;
 end;
 
+{ Si S cambia de lado respecto a ANombre entre AAntes y ADespues (delante en uno, detras en el
+  otro): uno que la orden le hace SALTAR. EL predicado de MismaPosicion y de los que cruzo un
+  alineado colocado por su posicion (P1 del revisor del diff de la 1.32.0: eran dos copias) }
+function CambiaDeLado(const S, ANombre: string; const AAntes, ADespues: TArray<string>): Boolean;
+begin
+  Result := (IndiceDeIdentificador(S, AAntes) < IndiceDeIdentificador(ANombre, AAntes)) <>
+    (IndiceDeIdentificador(S, ADespues) < IndiceDeIdentificador(ANombre, ADespues));
+end;
+
 { El juez guarda a ANombre donde lo pusimos. Con before=/after= (ARef, el
   hermano que nombra el agente): respecto a ARef queda del lado pedido, y
   respecto a CADA hermano que la orden le hace SALTAR (el que estaba delante y
@@ -5881,7 +5890,7 @@ begin
     if not MismoIdentificador(S, ANombre) then
     begin
       var Delante := IndiceDeIdentificador(S, ANuestro) < PN;
-      if (ARef = '') or MismoIdentificador(S, ARef) or (Delante <> (IndiceDeIdentificador(S, AOriginal) < PO)) then
+      if (ARef = '') or MismoIdentificador(S, ARef) or CambiaDeLado(S, ANombre, AOriginal, ANuestro) then
       begin
         var SS := IndiceDeIdentificador(S, ASuyo);
         if (SS < 0) or ((SS < PS) <> Delante) then
@@ -6294,10 +6303,16 @@ end;
   carga realinea UNA vez y lo que escribe de su sitio se queda; y las cajas de eso
   tienen que salir en el orden del fichero: si no, la negativa con el que dan.
   ALineas: el form con el bloque ya en su sitio del fichero; sale con las posiciones.
-  AAncla: el de before=/after= ('' con index=), ADetras: after=. AOrden: el grupo a la vista
-  (vacio si no hay grupo); ANota: no se pudo medir y se queda el orden del fichero, dicho }
-function ColocaAlineados(var F: TFormEnEdicion; var ALineas: TArray<string>; const ANomObj, AAncla: string;
-  ADetras: Boolean; out AOrden: TArray<string>; out ANota: string): string;
+  AAncla: el de before=/after= ('' con index=), ADetras: after=, ADonde: como lo dice la
+  respuesta (SF_DESIGNER_ORDEN_*). ASinMover: el fichero no cambia (ya estaba en su sitio, o el
+  IDE no lo guarda donde se pidio): con un vecino que no es del grupo no hay nada que hacer aqui.
+  ASoloPorPosicion: el IDE no guarda el bloque donde se pidio (DSGN-136) y ALineas es el fichero
+  como esta: solo se coloca si va por su posicion, y si no, nada (APorPosicion False). AOrden:
+  el grupo a la vista (vacio si no hay grupo); ANota: no se pudo medir y se queda el orden del
+  fichero, dicho; APorPosicion: se coloco por su posicion }
+function ColocaAlineados(var F: TFormEnEdicion; var ALineas: TArray<string>; const ANomObj, AAncla,
+  ADonde: string; ADetras, ASinMover, ASoloPorPosicion: Boolean; out AOrden: TArray<string>;
+  out ANota: string; out APorPosicion: Boolean): string;
 var
   Miembros: TArray<string>;
   Clave: TClaveDeAlineado;
@@ -6343,6 +6358,55 @@ var
         Exit(Al.Align);
   end;
 
+  // si N es un control de VENTANA, por su clase CARGADA (ALIGNED=, el juez del orden); False si
+  // no lo dijo, y entonces no cuenta (P4 del revisor del diff de la 1.32.0: lo decia la tabla, y
+  // una clase sin fuente no contaba: el grafico saltaba al borde y la respuesta decia colocado)
+  function DeVentana(const N: string; out AEsVentana: Boolean): Boolean;
+  begin
+    for var Al in F.AlineadosCargados do
+      if MismoIdentificador(Al.Componente, N) and Al.DijoVentana then
+      begin
+        AEsVentana := Al.DeVentana;
+        Exit(True);
+      end;
+    Result := False;
+  end;
+
+  // en AOrden, un grafico detras de uno de ventana (AGrafico, AVentana); el que se cita, otro que
+  // el control si lo hay (se citaba a si mismo, "S ..., and S, a graphic control"; revisor del
+  // diff de la 1.32.0). ASinLaPareja: sin la del control y su vecino, la que se pide invertir
+  function GraficoTrasVentana(const AOrden: TArray<string>; ASinLaPareja: Boolean;
+    out AGrafico, AVentana: string): Boolean;
+  var
+    Ventanas: TArray<string>;
+  begin
+    AGrafico := '';
+    AVentana := '';
+    Ventanas := [];
+    for var N in AOrden do
+    begin
+      var EsVentana: Boolean;
+      if not DeVentana(N, EsVentana) then
+        Continue;
+      if EsVentana then
+        Ventanas := Ventanas + [N]
+      else
+        for var W in Ventanas do
+          if not (ASinLaPareja and
+                  ((MismoIdentificador(N, ANomObj) and MismoIdentificador(W, AAncla)) or
+                   (MismoIdentificador(W, ANomObj) and MismoIdentificador(N, AAncla)))) then
+          begin
+            if (AGrafico = '') or MismoIdentificador(AGrafico, ANomObj) then
+            begin
+              AGrafico := N;
+              AVentana := W;
+            end;
+            Break;
+          end;
+    end;
+    Result := AGrafico <> '';
+  end;
+
   // el orden a la vista de los del grupo en R; '' y AOrden, o por que no se sabe
   function OrdenALaVista(const R: TRespuestaRender; out AVista: TArray<string>): Boolean;
   var
@@ -6378,6 +6442,7 @@ begin
   ANota := '';
   Miembros := [];
   Clave := caNinguna;
+  APorPosicion := False;
   // el grupo: los hermanos alineados como el, en el orden del fichero
   var D := TStyleDoc.DeTexto(F.Doc.TextoDe(ALineas));
   try
@@ -6402,6 +6467,10 @@ begin
   end;
   if Length(Miembros) < 2 then
     Exit;
+  // sin mover nada en el fichero, un vecino de fuera del grupo no dice nada de su orden a la vista:
+  // DSGN-141 o DSGN-136, como antes (y no el grupo realineado por una orden que no era suya)
+  if ASinMover and (AAncla <> '') and (IndiceDeIdentificador(AAncla, Miembros) < 0) then
+    Exit;
   // lo que miden: el tamano de cada uno y el sitio de su padre
   var R := CajasDeLaPropuesta(F.Dfm, F.Doc.TextoDe(ALineas), F.Doc.Encoding, F.JuzgandoDesde);
   var CP := Default(TCajaDeRender);
@@ -6419,14 +6488,6 @@ begin
       (if R.Fallo <> '' then MsgCuerpo(R.Fallo) else string.Join(', ', Miembros))]);
     Exit;
   end;
-  // ...y lo que juzga set, la tabla, solo aqui: un control que no se alinea no la pide
-  // (B9 del revisor de la 1.32.0); sin ella, su negativa
-  if F.Tabla = nil then
-  begin
-    Result := PonTabla(F);
-    if Result <> '' then
-      Exit;
-  end;
   // la clave de todos, la del primero: el empate lo deshace el orden del fichero
   var K := ClaveDe(Cajas[0], CP);
   var Prop := (if Clave in [caArriba, caAbajo] then (if F.EsFmx then 'Position.Y' else 'Top')
@@ -6437,11 +6498,11 @@ begin
   // dos paneles alLeft acababa en el borde y la respuesta decia DSGN-222 (revisor del diff de la
   // 1.32.0, medido el 8-dic-2026) -. Entonces el control se coloca por su POSICION junto a su
   // before=/after= (su clave, una antes o una despues de la del vecino: lo que hace arrastrarlo)
-  // y los demas se quedan donde estan (DSGN-241); con index=, o un vecino que no se alinea igual,
-  // la negativa (DSGN-239). Negarse y dejar el sitio a mano costo a un modelo pequeno dos intentos
-  // fallidos de dos (Hermes, dirigido r6). La unica pareja que se pide invertir es la del control
-  // y su vecino. Que es grafico lo dice la tabla (el fuente: no desciende de TWinControl); una
-  // clase que no sabe, no cuenta
+  // y los demas se quedan donde estan (DSGN-241); con index=, que no nombra vecino, la negativa
+  // (DSGN-239), y con un vecino que no es del grupo, DSGN-242. Negarse y dejar el sitio a mano
+  // costo a un modelo pequeno dos intentos fallidos de dos (Hermes, dirigido r6). La unica pareja
+  // que se pide invertir es la del control y su vecino. Que es grafico lo dice la clase CARGADA
+  // (DeVentana); una que el juez no dijo, no cuenta
   var Esperado := Miembros;
   var Grafico := '';
   var Vista0: TArray<string> := [];
@@ -6449,54 +6510,60 @@ begin
   begin
     if OrdenALaVista(R, Vista0) then
     begin
-      var Ventanas: TArray<string> := [];
-      var DeVentana := '';
-      for var N in Vista0 do
-      begin
-        var O := ObjetoPorNombre(F.Doc, N);
-        var Id: string;
-        if (O = nil) or (ClaseDeJuez(F, O, Id) <> '') then
-          Continue;
-        if F.Tabla.Desciende(Id, ID_VCL_WINCONTROL) then
-          Ventanas := Ventanas + [N]
-        else if Grafico = '' then
-          for var W in Ventanas do
-            if not ((SameText(N, ANomObj) and SameText(W, AAncla)) or
-                    (SameText(W, ANomObj) and SameText(N, AAncla))) then
-            begin
-              Grafico := N;
-              DeVentana := W;
-              Break;
-            end;
-      end;
+      // el orden pedido con before=/after=: el de antes, con el control junto a su vecino
+      var Pedido: TArray<string> := [];
+      if (AAncla <> '') and (IndiceDeIdentificador(AAncla, Vista0) >= 0) then
+        for var N in Vista0 do
+          if not MismoIdentificador(N, ANomObj) then
+          begin
+            if MismoIdentificador(N, AAncla) and not ADetras then
+              Pedido := Pedido + [ANomObj];
+            Pedido := Pedido + [N];
+            if MismoIdentificador(N, AAncla) and ADetras then
+              Pedido := Pedido + [ANomObj];
+          end;
+      // un grafico detras de uno de ventana: en el orden de antes (menos la pareja que se pide
+      // invertir) o en el pedido - un TSplitter en el borde que se pide entre dos paneles: el
+      // empate lo dejaba en el borde y decia DSGN-136 (revisor del diff de la 1.32.0) -
+      var Ventana := '';
+      if not GraficoTrasVentana(Vista0, True, Grafico, Ventana) and (Length(Pedido) > 0) then
+        GraficoTrasVentana(Pedido, False, Grafico, Ventana);
       if Grafico <> '' then
       begin
-        if IndexText(AAncla, Vista0) < 0 then
-          Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT, [ANomObj, Grafico, DeVentana]));
-        // el orden pedido: el de antes, con el control junto a su vecino
-        Esperado := [];
-        for var N in Vista0 do
-          if not SameText(N, ANomObj) then
-          begin
-            if SameText(N, AAncla) and not ADetras then
-              Esperado := Esperado + [ANomObj];
-            Esperado := Esperado + [N];
-            if SameText(N, AAncla) and ADetras then
-              Esperado := Esperado + [ANomObj];
-          end;
+        if AAncla = '' then
+          Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_GRAFICO_FMT, [ANomObj, Grafico, Ventana]));
+        if Length(Pedido) = 0 then
+          Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_VECINO_FMT, [ANomObj, AAncla, string.Join(', ', Vista0)]));
+        Esperado := Pedido;
       end;
     end;
   end;
+  // el IDE no guarda el bloque donde se pidio (DSGN-136): solo vale colocarlo por su posicion
+  if ASoloPorPosicion and (Grafico = '') then
+    Exit;
+  // ...y lo que juzga set, la tabla, solo aqui: un control que no se alinea no la pide
+  // (B9 del revisor de la 1.32.0); sin ella, su negativa. Despues de lo de arriba, que no
+  // la usa: DSGN-136 no espera a la tabla
+  if F.Tabla = nil then
+  begin
+    Result := PonTabla(F);
+    if Result <> '' then
+      Exit;
+  end;
+  APorPosicion := Grafico <> '';
   F.Doc.SetLines(ALineas);
   F.Doc.Reparsea;
   for var I := 0 to High(Miembros) do
   begin
-    // con un grafico en medio, solo el control, por su clave junto a la de su vecino
-    if (Grafico <> '') and not SameText(Miembros[I], ANomObj) then
-      Continue;
+    // con un grafico en medio, por su POSICION: cada uno en la que mide su caja - un form con
+    // posiciones viejas no las tiene en el texto, y el control se comparaba con ellas (revisor
+    // del diff de la 1.32.0) - y el control, una antes o una despues de la de su vecino
     var KI := K;
     if Grafico <> '' then
-      KI := ClaveDe(Cajas[IndexText(AAncla, Miembros)], CP) + (if ADetras then 1 else -1);
+      if MismoIdentificador(Miembros[I], ANomObj) then
+        KI := ClaveDe(Cajas[IndiceDeIdentificador(AAncla, Miembros)], CP) + (if ADetras then 1 else -1)
+      else
+        KI := ClaveDe(Cajas[I], CP);
     var V := KI;
     case Clave of
       caAbajo: V := KI - Cajas[I].H;
@@ -6510,7 +6577,10 @@ begin
   // el juez de la carga: realinea una vez, y lo que escribe de su sitio es lo que se queda
   var C := JuicioDeLaCarga(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', '', F.JuzgandoDesde);
   if C.Fallo <> '' then
-    Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_NO_FMT, [ANomObj, MsgCuerpo(C.Fallo), string.Join(', ', Miembros)]));
+    if Grafico <> '' then
+      Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_POSICION_SIN_JUEZ_FMT, [ANomObj, ADonde, MsgCuerpo(C.Fallo)]))
+    else
+      Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_NO_FMT, [ANomObj, MsgCuerpo(C.Fallo), string.Join(', ', Miembros)]));
   var DocC := TStyleDoc.DeTexto(string.Join(#13#10, C.Escrito));
   try
     for var M in Miembros do
@@ -6537,16 +6607,18 @@ begin
   if (V.Fallo <> '') or not OrdenALaVista(V, AOrden) then
   begin
     AOrden := [];
+    // por su posicion no cambia el orden del fichero: sin medirlo, nada (DSGN-224 diria que si)
+    if Grafico <> '' then
+      Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_POSICION_SIN_JUEZ_FMT, [ANomObj, ADonde,
+        (if V.Fallo <> '' then MsgCuerpo(V.Fallo) else string.Join(', ', Miembros))]));
     ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_SIN_JUEZ_FMT, [ANomObj,
       (if V.Fallo <> '' then MsgCuerpo(V.Fallo) else string.Join(', ', Miembros))]);
     Exit;
   end;
-  var Donde := (if Grafico = '' then '' else MsgFmt(IfThen(ADetras, SF_DESIGNER_ORDEN_DETRAS_DE_FMT,
-    SF_DESIGNER_ORDEN_DELANTE_DE_FMT), [AAncla]));
   for var I := 0 to High(Esperado) do
-    if not SameText(AOrden[I], Esperado[I]) then
+    if not MismoIdentificador(AOrden[I], Esperado[I]) then
       if Grafico <> '' then
-        Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_POSICION_NO_FMT, [ANomObj, Donde, string.Join(', ', AOrden),
+        Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_POSICION_NO_FMT, [ANomObj, ADonde, string.Join(', ', AOrden),
           string.Join(', ', Esperado)]))
       else
         Exit(MsgFmt(SR_DESIGNER_ORDEN_ALINEADO_NO_FMT, [ANomObj, string.Join(', ', AOrden),
@@ -6559,13 +6631,10 @@ begin
     // (el grafico cambia de vecino cuando el control pasa por encima: decirlo, no dejarlo a
     // la vista de alignedOrder)
     var Cruzados: TArray<string> := [];
-    var Antes := IndexText(ANomObj, Vista0);
-    var Ahora := IndexText(ANomObj, AOrden);
     for var N in Vista0 do
-      if not SameText(N, ANomObj) and
-         ((IndexText(N, Vista0) < Antes) <> (IndexText(N, AOrden) < Ahora)) then
+      if not MismoIdentificador(N, ANomObj) and CambiaDeLado(N, ANomObj, Vista0, AOrden) then
         Cruzados := Cruzados + [N];
-    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT, [ANomObj, Donde, Grafico, Direccion,
+    ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT, [ANomObj, ADonde, Grafico, Direccion,
       (if Length(Cruzados) = 0 then '' else MsgFmt(SF_DESIGNER_ORDEN_PASA_FMT, [string.Join(', ', Cruzados)]))]);
   end
   else
@@ -6642,6 +6711,8 @@ begin
     // memoria el bloque de un heredado
     PosEnFichero := Pos0;
     EnFichero := Length(Hermanos);
+    // ...y el form como esta, para saber al final si no cambia nada (DSGN-141)
+    var LineasDelDisco := Copy(F.Doc.Lines);
     // la posicion nueva, contada entre los DEMAS hermanos
     NomRef := '';
     NotaHeredado := '';
@@ -6692,25 +6763,41 @@ begin
       Nuevo := AIndex - 1;
       Donde := MsgFmt(SF_DESIGNER_ORDEN_EN_LA_POSICION_FMT, [AIndex]);
     end;
-    if Nuevo = Pos0 then
-      Exit(MsgFmt(SN_DESIGNER_ORDEN_YA_ESTA_FMT, [NomObj, PosEnFichero + 1, EnFichero, NomPadre]));
-    // el bloque, delante del que ocupara su sitio o detras del ultimo hermano
-    Ini := Obj.StartLine - 1;
-    Largo := Obj.EndLine - Obj.StartLine + 1;
-    if Nuevo < Length(Resto) then
-      Dest := Resto[Nuevo].StartLine - 1
+    // ya en su sitio en el FICHERO: uno alineado puede no estarlo a la vista (medido el 8-dic-2026:
+    // tres Align=Right que el insert deja de derecha a izquierda, set B2 after=B1 decia DSGN-141 con
+    // B2 a la izquierda de B1; revisor del diff de la 1.32.0), asi que se juzga igual, sin mover
+    // nada, y DSGN-141 si tampoco cambia a la vista
+    var YaEsta := MsgFmt(SN_DESIGNER_ORDEN_YA_ESTA_FMT, [NomObj, PosEnFichero + 1, EnFichero, NomPadre]);
+    var YaEnSuSitio := Nuevo = Pos0;
+    if YaEnSuSitio then
+      Lineas := Copy(F.Doc.Lines)
     else
-      Dest := Resto[High(Resto)].EndLine;
-    Lineas := ConBloqueMovido(F.Doc.Lines, Copy(F.Doc.Lines, Ini, Largo), Ini, Largo, Dest);
+    begin
+      // el bloque, delante del que ocupara su sitio o detras del ultimo hermano
+      Ini := Obj.StartLine - 1;
+      Largo := Obj.EndLine - Obj.StartLine + 1;
+      if Nuevo < Length(Resto) then
+        Dest := Resto[Nuevo].StartLine - 1
+      else
+        Dest := Resto[High(Resto)].EndLine;
+      Lineas := ConBloqueMovido(F.Doc.Lines, Copy(F.Doc.Lines, Ini, Largo), Ini, Largo, Dest);
+    end;
     Texto := F.Doc.TextoDe(Lineas);
     // EL JUEZ: el IDE, cargando la propuesta, la guardaria con el ahi?
     var Escrito: string;
     var NoAplicado: TNoAplicadoPorElJuez;
     Result := JuezDelOrden(F, Texto, NomObj, NomPadre, Nuestro, Suyo, Escrito, NoAplicado);
     if Result <> '' then
-      Exit(Result + MsgText(SF_DESIGNER_ORDEN_NADA_ESCRITO));
-    if not MismaPosicion(NomObj, NomRef, Original, Nuestro, Suyo) then
-      Exit(MsgFmt(SR_DESIGNER_ORDEN_EL_IDE_FMT, [NomObj, Donde, NomPadre, string.Join(', ', Suyo)]));
+      if YaEnSuSitio then
+        Exit(YaEsta) // como antes: sin el juez no se sabe mas
+      else
+        Exit(Result + MsgText(SF_DESIGNER_ORDEN_NADA_ESCRITO));
+    // ...y si el IDE no lo guarda ahi (DSGN-136), uno alineado de un grupo con graficos se coloca
+    // a la vista por su POSICION, con el fichero como esta (medido: set S after=P1 de un TSplitter
+    // decia DSGN-136; revisor del diff de la 1.32.0); cualquier otro, la negativa (abajo)
+    var SoloPorPosicion := not YaEnSuSitio and not MismaPosicion(NomObj, NomRef, Original, Nuestro, Suyo);
+    if SoloPorPosicion then
+      Lineas := Copy(F.Doc.Lines);
     // el bloque del heredado que se puso para juzgar no se escribe: el IDE no
     // escribe uno que no difiere del ancestro (TWriter.WriteData), y sin [n]
     // no cambia nada al cargar (TReader.ReadComponent)
@@ -6728,9 +6815,16 @@ begin
     // ...y uno alineado por su posicion, ahi tambien a la vista (P6 de la 1.32.0)
     var OrdenALaVista: TArray<string>;
     var NotaAlineado: string;
-    Result := ColocaAlineados(F, Lineas, NomObj, NomRef, AAfter.Trim <> '', OrdenALaVista, NotaAlineado);
+    var PorPosicion: Boolean;
+    Result := ColocaAlineados(F, Lineas, NomObj, NomRef, Donde, AAfter.Trim <> '',
+      YaEnSuSitio or SoloPorPosicion, SoloPorPosicion, OrdenALaVista, NotaAlineado, PorPosicion);
     if Result <> '' then
       Exit;
+    if SoloPorPosicion and not PorPosicion then
+      Exit(MsgFmt(SR_DESIGNER_ORDEN_EL_IDE_FMT, [NomObj, Donde, NomPadre, string.Join(', ', Suyo)]));
+    // nada cambia, ni en el fichero ni a la vista
+    if YaEnSuSitio and (F.Doc.TextoDe(Lineas) = F.Doc.TextoDe(LineasDelDisco)) then
+      Exit(YaEsta);
     // con el cerrojo, solo releer y escribir: el fichero tiene que ser el que
     // se juzgo (revisor 5 de la noche, A3)
     Result := EscribeLoJuzgado(F, Antes, AntesPas,

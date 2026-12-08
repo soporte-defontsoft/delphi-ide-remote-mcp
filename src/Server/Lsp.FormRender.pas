@@ -170,9 +170,11 @@ type
 
   { El Align de un control como lo tiene su clase cargada (ALIGNED=<ruta>=<Align>): el que
     el form no escribe por ser el valor por defecto de su clase tambien (B4 del revisor de
-    la 1.32.0) }
+    la 1.32.0). En la VCL, DijoVentana y DeVentana: si su clase cargada es de ventana o grafica
+    (P4 del revisor del diff de la 1.32.0); FMX no lo dice }
   TAlineadoCargado = record
     Componente, Align: string;
+    DijoVentana, DeVentana: Boolean;
   end;
 
   { Un control donde queda de verdad (BOX=), en coordenadas del form }
@@ -1182,6 +1184,11 @@ begin
       var Valores := ListaDelComponente;
       if Length(Valores) > 0 then
         Al.Align := Valores[0];
+      if Length(Valores) > 1 then
+      begin
+        Al.DeVentana := SameText(Valores[1], FR_ALIGNED_VENTANA);
+        Al.DijoVentana := Al.DeVentana or SameText(Valores[1], FR_ALIGNED_GRAFICO);
+      end;
       Result.Alineados := Result.Alineados + [Al];
     end
     else if Es(FR_PHASE) then

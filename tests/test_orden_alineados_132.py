@@ -26,9 +26,27 @@ donde quedan y sus cajas lo comprueban.
      leian el cambio de vecino del splitter como un salto que la nota callaba
   A9 (guarda, regla 7) un TLabel alTop que a la vista ya va el primero: set before= entre dos paneles alTop coloca
      como antes (alignedOrder con el label delante)
+
+Lo que encontro el revisor del diff de la r9 (8-dic-2026, medido en produccion): las puertas del orden del FICHERO
+iban antes que la colocacion a la vista.
+  A10 FMX, tres Align=Right que el insert deja de derecha a izquierda: set after= del que en el fichero YA va detras
+      lo coloca a la vista (ROJO contra la r9: DSGN-141 "already at position", y a la vista seguia delante)
+  A11 (guarda) ...y repetido, ya en su sitio en el fichero Y a la vista: DSGN-141 y el fichero igual
+  A12 VCL, grupo mixto: set after=S del panel que en el fichero ya va detras del TSplitter (ROJO contra la r9:
+      DSGN-141)
+  A13 VCL, el propio TSplitter: set S after= de un panel lo coloca por su posicion y el fichero lo deja delante, como
+      lo escribe el IDE (ROJO contra la r9: DSGN-136); la nota no se cita a si misma como "and S, a graphic control"
+  A13b/A13c ...al borde con before= del primero, y de vuelta entre los paneles con after=: el grafico detras de uno
+      de ventana esta en el orden PEDIDO, no en el de antes (ROJO contra el primer corte del arreglo)
+  A14 VCL, un vecino que no se alinea igual: DSGN-242, que lo nombra, y nada escrito (ROJO contra la r9: DSGN-239)
+  A14b (guarda) ...y ya en su sitio en el fichero respecto a ese vecino: DSGN-141, como antes
+  A15 VCL alBottom, un TSplitter entre paneles: la clave por el borde de abajo (guarda de la rama por posicion)
+  A16 VCL, posiciones viejas en el texto (los Left de los paneles a 0, escritos a mano): coloca igual, porque cada uno
+      toma la posicion que mide su caja (revisor: solo el control la tomaba)
 """
 import glob
 import os
+import re
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -189,6 +207,128 @@ try:
     check('A9 (guarda) el grafico ya va el primero: set before= entre dos paneles alTop coloca como antes (DSGN-222)',
           not mc.fallo(r) and j.get('alignedOrder') == ['L', 'T2', 'T1'] and a_la_vista(M, G, 'y') == ['L', 'T2', 'T1']
           and mc.es(str(j.get('alignedNote', '')), 'SN_DESIGNER_ORDEN_ALINEADO_FMT'), (r[:500], a_la_vista(M, G, 'y')))
+
+    # A10 / A11 (FMX: una barra nueva, la de A1 ya esta en el orden del fichero)
+    r = d(command='insert', path=F, items=[
+        {'classname': 'TLayout', 'component': 'Barra2', 'props': 'Align=Top;Height=50'},
+        {'classname': 'TButton', 'component': 'C1', 'parent': 'Barra2', 'props': 'Align=Right'},
+        {'classname': 'TButton', 'component': 'C2', 'parent': 'Barra2', 'props': 'Align=Right'},
+        {'classname': 'TButton', 'component': 'C3', 'parent': 'Barra2', 'props': 'Align=Right'}])
+    C = ['C1', 'C2', 'C3']
+    check('fixture FMX: en el fichero C1, C2, C3 y a la vista C3, C2, C1',
+          not mc.fallo(r) and en_fichero(F, C) == C and a_la_vista(F, C, 'x') == ['C3', 'C2', 'C1'],
+          (r[:200], en_fichero(F, C), a_la_vista(F, C, 'x')))
+    r = d(command='set', path=F, component='C2', after='C1')
+    j = mc.como_json(r) or {}
+    check('A10 FMX: set after= del que en el fichero ya va detras lo coloca a la vista (ROJO contra la r9: DSGN-141 '
+          'y C2 seguia a la izquierda de C1)',
+          not mc.fallo(r) and j.get('alignedOrder') == C and a_la_vista(F, C, 'x') == C and en_fichero(F, C) == C,
+          (r[:500], a_la_vista(F, C, 'x'), en_fichero(F, C)))
+    antes = open(F, 'rb').read()
+    r = d(command='set', path=F, component='C2', after='C1')
+    check('A11 (guarda) ...y otra vez, ya en su sitio en el fichero y a la vista: DSGN-141 y el fichero igual',
+          mc.es(r, 'SN_DESIGNER_ORDEN_YA_ESTA_FMT') and open(F, 'rb').read() == antes, r[:300])
+
+    # A12 / A13 / A14 (VCL mixto, un proyecto nuevo: tras A8 el splitter de Am va el primero a la vista)
+    VX = os.path.join(JAIL, 'vclx')
+    os.makedirs(VX)
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Ax', 'dir': VX})
+    MX = (glob.glob(os.path.join(VX, '*.dfm')) or [''])[0]
+    r = d(command='insert', path=MX, items=[{'classname': 'TPanel', 'component': n, 'props': 'Align=alLeft;Width=60'}
+                                            for n in ('P1', 'P2', 'P3')])
+    r2 = d(command='insert', path=MX, classname='TSplitter', component='S', props='Left=90')
+    G = ['P1', 'P2', 'P3', 'S']
+    v = a_la_vista(MX, G, 'x')
+    check('fixture: en el fichero S, P1, P2, P3 y a la vista P1, P3, S, P2 (medido en produccion el 8-dic-2026)',
+          not mc.fallo(r) and not mc.fallo(r2) and en_fichero(MX, G) == ['S', 'P1', 'P2', 'P3']
+          and v == ['P1', 'P3', 'S', 'P2'], (r[:200], r2[:300], en_fichero(MX, G), v))
+    esperado = pedido(v, 'P1', 'S', True)
+    r = d(command='set', path=MX, component='P1', after='S')
+    j = mc.como_json(r) or {}
+    check('A12 VCL: set P1 after=S, que en el fichero ya va detras del TSplitter, lo coloca a la vista (ROJO contra '
+          'la r9: DSGN-141)',
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(MX, G, 'x') == esperado
+          and mc.es(str(j.get('alignedNote', '')), 'SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT'),
+          (r[:600], v, a_la_vista(MX, G, 'x'), esperado))
+    v = a_la_vista(MX, G, 'x')
+    esperado = pedido(v, 'S', 'P1', True)
+    r = d(command='set', path=MX, component='S', after='P1')
+    j = mc.como_json(r) or {}
+    nota = str(j.get('alignedNote', ''))
+    check('A13 VCL: set S after=P1 coloca el propio TSplitter por su posicion y el fichero lo deja delante, como lo '
+          'escribe el IDE (ROJO contra la r9: DSGN-136); la nota no dice "and S, a graphic control"',
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(MX, G, 'x') == esperado
+          and en_fichero(MX, G)[0] == 'S' and mc.es(nota, 'SN_DESIGNER_ORDEN_ALINEADO_POSICION_FMT')
+          and 'and S, a graphic' not in nota and '(S, among window controls)' in nota,
+          (r[:700], v, a_la_vista(MX, G, 'x'), esperado, en_fichero(MX, G)))
+    v = a_la_vista(MX, G, 'x')
+    esperado = pedido(v, 'S', v[0], False)
+    r = d(command='set', path=MX, component='S', before=v[0])
+    j = mc.como_json(r) or {}
+    check('A13b VCL: set S before= del primero lo lleva al borde, por su posicion',
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(MX, G, 'x') == esperado,
+          (r[:600], v, a_la_vista(MX, G, 'x'), esperado))
+    v = a_la_vista(MX, G, 'x')
+    esperado = pedido(v, 'S', v[1], True)
+    r = d(command='set', path=MX, component='S', after=v[1])
+    j = mc.como_json(r) or {}
+    check('A13c VCL: y desde el borde, set S after= del primer panel lo devuelve entre los paneles: el grafico detras '
+          'de uno de ventana esta en el orden PEDIDO, no en el de antes (ROJO contra el primer corte del arreglo: '
+          'DSGN-136)',
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(MX, G, 'x') == esperado,
+          (r[:600], v, a_la_vista(MX, G, 'x'), esperado))
+    r = d(command='insert', path=MX, classname='TButton', component='Bx', props='Left=500;Top=200')
+    antes = open(MX, 'rb').read()
+    r = d(command='set', path=MX, component='P1', before='Bx')
+    check('A14 VCL: un vecino que no se alinea igual: DSGN-242, que lo nombra, y nada escrito (ROJO contra la r9: '
+          'DSGN-239, que no lo nombraba y mandaba a before=/after=)',
+          mc.abre(r, 'SR_DESIGNER_ORDEN_ALINEADO_VECINO_FMT') and 'Bx' in r and open(MX, 'rb').read() == antes,
+          (r[:500], a_la_vista(MX, G, 'x')))
+    ultimo = en_fichero(MX, G)[-1]
+    r = d(command='set', path=MX, component=ultimo, before='Bx')
+    check('A14b (guarda) ...y el que ya va justo delante de Bx en el fichero: DSGN-141, como antes, sin realinear su '
+          'grupo por una orden que no era de el', mc.es(r, 'SN_DESIGNER_ORDEN_YA_ESTA_FMT')
+          and open(MX, 'rb').read() == antes, (ultimo, r[:400]))
+
+    # A15 (alBottom: la clave por el borde de abajo, otro proyecto)
+    VB = os.path.join(JAIL, 'vclb')
+    os.makedirs(VB)
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Ab', 'dir': VB})
+    MB = (glob.glob(os.path.join(VB, '*.dfm')) or [''])[0]
+    r = d(command='insert', path=MB, items=[{'classname': 'TPanel', 'component': n, 'props': 'Align=alBottom;Height=40'}
+                                            for n in ('Q1', 'Q2', 'Q3')])
+    r2 = d(command='insert', path=MB, classname='TSplitter', component='S2', props='Align=alBottom;Top=380')
+    G = ['Q1', 'Q2', 'Q3', 'S2']
+    v = a_la_vista(MB, G, 'y')
+    ventanas = [n for n in v if n != 'S2']
+    check('fixture: un TSplitter alBottom que a la vista va detras (debajo) de algun panel',
+          not mc.fallo(r) and not mc.fallo(r2) and v[0] != 'S2', (r[:200], r2[:300], v))
+    esperado = pedido(v, ventanas[-1], ventanas[0], False)
+    r = d(command='set', path=MB, component=ventanas[-1], before=ventanas[0])
+    j = mc.como_json(r) or {}
+    check('A15 VCL alBottom: el de mas abajo delante del de mas arriba, por su posicion (la clave por el borde de abajo)',
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(MB, G, 'y') == esperado,
+          (r[:600], v, a_la_vista(MB, G, 'y'), esperado))
+
+    # A16 (posiciones viejas: los Left de los paneles a 0, escritos a mano, como un form hecho fuera del IDE)
+    G = ['P1', 'P2', 'P3', 'S']
+    t = mc.lee(MX)
+    trozos = t.split('object ')
+    for i, tr in enumerate(trozos):
+        if tr.startswith(('P1:', 'P2:', 'P3:')):
+            trozos[i] = re.sub(r'(?m)^(\s+Left = )\d+', r'\g<1>0', tr, count=1)
+    with open(MX, 'w', encoding='utf-8-sig', newline='') as fh:
+        fh.write('object '.join(trozos))
+    v = a_la_vista(MX, G, 'x')
+    ventanas = [n for n in v if n != 'S']
+    check('fixture: los Left de los paneles a 0 en el texto, y el splitter detras de algun panel a la vista',
+          len(re.findall(r'(?m)^    Left = 0\r?$', mc.lee(MX))) >= 3 and v[0] != 'S', (v,))
+    esperado = pedido(v, ventanas[-1], ventanas[0], False)
+    r = d(command='set', path=MX, component=ventanas[-1], before=ventanas[0])
+    j = mc.como_json(r) or {}
+    check('A16 VCL: con posiciones viejas en el texto coloca igual: cada uno toma la que mide su caja',
+          not mc.fallo(r) and j.get('alignedOrder') == esperado and a_la_vista(MX, G, 'x') == esperado,
+          (r[:600], v, a_la_vista(MX, G, 'x'), esperado))
 finally:
     s.cierra()
 

@@ -201,6 +201,11 @@ type
 
 var
   GPeticion: TPeticion;
+  // la clase de los controles de VENTANA de este marco (la VCL: TWinControl), que pone su
+  // ayudante al prepararse: ALIGNED= dice por ella si cada control alineado es de ventana o
+  // grafico, por su clase CARGADA (P4 del revisor del diff de la 1.32.0: lo decia la tabla,
+  // y una clase sin fuente no contaba). FMX no la pone: no tiene esa distincion
+  GClaseDeVentana: TClass = nil;
 
 { Los argumentos de una peticion -> GPeticion (de nuevo, entera). '' si bien; si no,
   el error de uso. Son los del proceso (ArgumentosDelProceso) o, con --serve, los de
@@ -3014,7 +3019,9 @@ end;
   CARGADA, por la RTTI - tambien el que el form no escribe por ser el valor por defecto de
   su clase (un TSplitter alLeft, un TStatusBar alBottom), que el texto no dice y la tabla
   no guarda -; los de ninguno (alNone, None) no salen. El orden a la vista de los alineados
-  agrupaba por el texto (B4 del revisor de la 1.32.0) }
+  agrupaba por el texto (B4 del revisor de la 1.32.0). En la VCL, tambien si es de ventana o
+  grafico (GClaseDeVentana): el escritor guarda los graficos delante, y el servidor coloca
+  por su posicion a uno de un grupo mixto }
 procedure RespondeAlineados(ARaiz: TComponent);
 
   procedure DeLosSuyos(ADueno: TComponent; const APrefijo: string);
@@ -3029,7 +3036,12 @@ procedure RespondeAlineados(ARaiz: TComponent);
       begin
         var A := GetEnumProp(C, PI);
         if not SameText(A, 'alNone') and not SameText(A, 'None') then
+        begin
+          if GClaseDeVentana <> nil then
+            A := A + FR_LISTA_SEP + (if C.InheritsFrom(GClaseDeVentana) then FR_ALIGNED_VENTANA
+              else FR_ALIGNED_GRAFICO);
           Responde(FR_ALIGNED, ListaDelComponente(APrefijo + C.Name, A));
+        end;
       end;
       DeLosSuyos(C, APrefijo + C.Name + '.');
     end;

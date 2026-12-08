@@ -28,15 +28,20 @@ the MCP `initialize` response (`serverInfo.version`).
   `DSGN-222`; if they would not end up in the file order, nothing is written (`DSGN-223`). A control whose
   `Align` is its class's default, which the form does not write (a `TStatusBar`'s `alBottom`), counts in its
   group too: the IDE's own loader says each control's `Align` as its class has it (the helpers' protocol
-  goes to 20). In the VCL a graphic control aligned among window controls (a `TSplitter` between two
+  goes to 21). In the VCL a graphic control aligned among window controls (a `TSplitter` between two
   `alLeft` panels) cannot be placed by the file order - the IDE writes graphic controls first -: when one
-  stands after a window control on the form, `before=` and `after=` place the control next to the one they
-  name by its position, as dragging it does, and the others keep their order (`DSGN-241`, checked by the
-  load before writing, with the controls it moved past); `index=`, which names no neighbour, is refused
-  and says to name one (`DSGN-239`). Measured through three Haiku clients against production, three times:
-  each placement in one call.
-  `test_orden_alineados_132` A1-A4, A6, A7, A7b and A8 (red against 1.31 or the previous build), A5 and A9
-  as before.
+  stands after a window control on the form, before the move or after it, `before=` and `after=` place the
+  control next to the one they name by its position, as dragging it does, the splitter itself too, and the
+  others keep their order (`DSGN-241`, checked by the load before writing, with the controls it moved
+  past); `index=`, which names no neighbour, is refused and says to name one (`DSGN-239`), and a neighbour
+  that is not aligned the same way is named (`DSGN-242`). Whether a control is a graphic one is said by
+  the IDE's loader from its class, not by the class table, where a class without source counted as
+  neither. A control already at that place in the file but not on the form is placed too: it answered
+  `DSGN-141` ("already at position") with the control still on the other side, and a splitter asked to go
+  after a panel answered `DSGN-136` (both measured on production, in FMX and in the VCL, by the review of
+  the diff before the release). Measured through three Haiku clients against production, three times: each
+  placement in one call. `test_orden_alineados_132` A1-A4, A6-A8, A10, A12-A14 and A16 (red against 1.31 or
+  the previous build), A5, A9, A11 and A15 as before.
 - **`delphi_designer set` writes a list or a collection with its whole value.** A field report set the query
   of a dataset (a `TStrings`) and got `DSGN-091` with the value on several lines and `DSGN-092` with it on
   one, "lists ... with delphi_edit"; collections (columns, panels) the same. `value` now takes a whole list
@@ -515,7 +520,7 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   `dir` takes no drive. `docs/CONFIGURATION.md` says that a form helper stays up to five minutes after the last
   edit (the live judge) and `docs/TOOL-DESCRIPTIONS.md` gives the budget of `tools/list` the battery checks
   (120,000; it still said 115,000). `src/Render/README.md` lists the helpers' arguments and keys up to
-  protocol 20: it had not followed them since `--set` (1.28).
+  protocol 21: it had not followed them since `--set` (1.28).
 
 ## [1.31.0] - 2026-12-04
 
