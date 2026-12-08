@@ -14,6 +14,9 @@ de FMX antes de escribir, como set.
   E4 insert con una propiedad que la clase no publica: la negativa (FMX la ignoraria) y nada escrito
   E5 insert con un nombre que ya tiene otra parte de ese sitio: STYLE-076
   E6 (guarda, regla 7) delete sin child: el estilo entero, como antes
+  E7 insert sin name: STYLE-034 habla de la PARTE nueva, y clone sin name, del ESTILO nuevo (el texto decia
+     "new style" tambien en insert: Hermes con qwen4-35b-a3b-nvfp4, completo de la 1.32.0, 8-dic-2026; ROJO
+     contra la candidata r4)
 """
 import os
 import mcp_cliente as mc
@@ -105,6 +108,15 @@ try:
     check('E6 (guarda) delete sin child: el estilo entero, como antes',
           not mc.fallo(r) and "'otroestilo'" not in t and "'botonaccion'" in t and mc.es(r, 'SN_STYLES_DELETED_FMT'),
           (r[:300], t))
+
+    # E7
+    antes = open(F, 'rb').read()
+    r = st(command='insert', style='botonaccion', classname='TRectangle')
+    r2 = st(command='clone', style='botonaccion')
+    check('E7 insert sin name: STYLE-034 nombra la parte nueva, y clone sin name el estilo nuevo; nada escrito',
+          mc.abre(r, 'SR_STYLES_NEED_NAME_FMT') and 'new part' in r and 'new style' not in r
+          and mc.abre(r2, 'SR_STYLES_NEED_NAME_FMT') and 'new style' in r2 and open(F, 'rb').read() == antes,
+          (r[:300], r2[:300]))
 finally:
     s.cierra()
 

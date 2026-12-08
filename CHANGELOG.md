@@ -171,6 +171,18 @@ they cost calls and time. Four codes were 73 % of them, and the vault was never 
   ancestor no longer reached the child. It is now "nothing changes", as for any other component, and in
   a batch (`items`) an inherited entry that changes nothing leaves no empty block either.
   `test_revisores_132` R3, R3b.
+- **`delphi_db` refuses a field named twice in `values`.** `values` is one row, but an `insert` with the
+  same field twice kept the last value and said nothing - an agent that meant two rows got one, the
+  second (an `update` was already refused, by the database). Now `DB-032` names the field and both
+  entries, and nothing is written. `test_db_escrituras_129` E16 (red against the previous build).
+- **Descriptions and messages name a parameter as the schema does.** Seven texts of `delphi_upload` said
+  `chunkSha256` and the description of `delphi_list` said `includeTrash`, while the schema publishes
+  `chunksha256` and `includetrash`: a client that validates arguments against the schema refused the
+  name the text gave. `test_docs_consistency` now checks every text against `tools/list`.
+- **`STYLE-034` names what is being created.** A `delphi_styles insert` without `name` was told "the
+  StyleName of the new style"; it creates a part. `test_styles_partes_132` E7.
+
+  These three came from the full test of the 1.32.0 candidate by Hermes with Qwen4 35B-A3B NVFP4.
 
 - **`delphi_designer delete` writes what removing a component does to the others, as the IDE does.**
   Deleting the `TAction` of a button removed its `Action = Action1` line and nothing else, so the button

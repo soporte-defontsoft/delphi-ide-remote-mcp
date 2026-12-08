@@ -24,6 +24,10 @@ los filtros; el servidor compone y FireDAC traduce. Las bases y su arnes, en db_
   E14 tras usar las bases, el servidor sale LIMPIO al cerrarle stdin (rc 0, al momento): la tabla de
       parametros del driver de MSSQL lanzaba una busqueda de servidores por la red que seguia viva al salir y
       volvia a odbc32.dll ya descargada (0xC0000005 a los 16 s y los atomos del RTL sin borrar; 7-nov-2026)
+  E16 values con el MISMO campo dos veces (insert y update): DB-032 y nada escrito. values es UNA fila: el
+      insert va por un dataset de FireDAC y la segunda asignacion pisaba a la primera sin aviso (Hermes con
+      qwen4-35b-a3b-nvfp4 mando dos filas en un values y la base guardo una, la ultima: completo de la 1.32.0,
+      8-dic-2026; ROJO contra la candidata r4)
 
 Uso:  python tests/test_db_escrituras_129.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -185,6 +189,16 @@ try:
         fs = filas(fields=['id', 'nombre']).get('rows')
         check('E11 %s un valor con SQL dentro se escribe tal cual y la tabla sigue ahi' % motor,
               afectadas(r) == 1 and fs == [{'id': 1, 'nombre': NOMBRE}, {'id': 3, 'nombre': TRAMPA}], (r[:300], fs))
+        r = db({'command': 'insert', 'db': D, 'table': TABLA, 'values': [
+            {'field': 'id', 'value': 5}, {'field': 'nombre', 'value': 'Ana'}, {'field': 'nombre', 'value': 'Bruno'}]})
+        check('E16 %s insert con un campo dos veces en values: DB-032 y nada escrito' % motor,
+              mc.abre(r, 'SR_DB_CAMPO_REPETIDO_FMT') and '"nombre"' in r and ids() == [1, 3], (r[:300], ids()))
+        r = db({'command': 'update', 'db': D, 'table': TABLA, 'filters': UNO, 'values': [
+            {'field': 'importe', 'value': 1}, {'field': 'importe', 'value': 2}]})
+        fs = filas(fields=['id', 'importe']).get('rows')
+        check('E16 %s update con un campo dos veces en values: DB-032 y la fila intacta' % motor,
+              mc.abre(r, 'SR_DB_CAMPO_REPETIDO_FMT') and fs == [{'id': 1, 'importe': 99.99}, {'id': 3, 'importe': None}],
+              (r[:300], fs))
 
     t0 = time.time()
     r = db({'command': 'insert', 'db': arnes.PROYECTO + '/ro_caida', 'table': 'x',

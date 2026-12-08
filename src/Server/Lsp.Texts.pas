@@ -4841,9 +4841,12 @@ const
     '[STYLE-005 DENIED] value must be ONE line. Multi-line values ' +
     '(collections, binaries) are edited with delphi_textedit on the file.';
 
-  SR_STYLES_NEED_NAME =
+  // %s = lo que crea el comando (SF_STYLES_LO_NUEVO_*): clone un estilo, insert una parte
+  SR_STYLES_NEED_NAME_FMT =
     '[STYLE-034 INVALID_PARAM] "name" is missing: the StyleName of the ' +
-    'new style.';
+    'new %s.';
+  SF_STYLES_LO_NUEVO_ESTILO = 'style';
+  SF_STYLES_LO_NUEVO_PARTE = 'part';
 
   SR_STYLES_NAME_CHARS_FMT =
     '[STYLE-006 INVALID_PARAM] "%s" is not valid as a StyleName: a letter ' +
@@ -5316,6 +5319,11 @@ const
     '[DB-013 INVALID_PARAM] "%s" is not a field of %s: fields, filters, ' +
     'order, group and values take names as command=fields lists them. ' +
     'Nothing was done.';
+  // values: %d = la entrada que repite, %s = el campo, %d = la entrada donde ya estaba
+  SR_DB_CAMPO_REPETIDO_FMT =
+    '[DB-032 INVALID_PARAM] values, entry %d: field "%s" is already in entry ' +
+    '%d. values is ONE row and takes each field once: another row is another ' +
+    'insert. Nothing was done.';
   // Una entrada de filters o de values: %s = la lista, %d = la entrada
   // (desde 1), %s = por que (un SF_DB_FILTRO_*, SF_DB_AGREGADO_*, SF_DB_VALOR_*)
   SR_DB_ENTRADA_FMT =
@@ -9544,7 +9552,7 @@ const
     '[UPLOAD-007 INVALID_PARAM] %s has %d usable characters and base64 comes in ' +
     'groups of 4: characters are missing or extra, almost always from ' +
     'transcribing a long chunk. I wrote nothing. Send shorter chunks, or ' +
-    'pass chunkSha256 with each one so the failure shows in the chunk ' +
+    'pass chunksha256 with each one so the failure shows in the chunk ' +
     'and not at the end.';
 
   SR_B64_INVALID_FMT =
@@ -9552,7 +9560,7 @@ const
 
   SR_UPLOAD_CHUNK_SHA_MISMATCH_FMT =
     '[UPLOAD-009 INVALID_PARAM] The sha256 of THIS chunk does not match ' +
-    '(its bytes hash to %s, your chunkSha256 says %s; %d bytes decoded). ' +
+    '(its bytes hash to %s, your chunksha256 says %s; %d bytes decoded). ' +
     'I wrote nothing: the ' +
     'file is as it was. Resend the same chunk with the same offset.';
 
@@ -9563,7 +9571,7 @@ const
   SR_UPLOAD_SHA_MISMATCH_FMT =
     '[UPLOAD-011 INVALID_PARAM] The sha256 does NOT match the file ' +
     'assembled so far (sha256 is that file, not this chunk: a chunk''s own ' +
-    'bytes go in chunkSha256): the file and your sha256 disagree, so I do NOT leave it published ' +
+    'bytes go in chunksha256): the file and your sha256 disagree, so I do NOT leave it published ' +
     'under its name: it is in the recoverable trash, %s. Resend from ' +
     'offset=0. If a file was there before this upload, its first chunk ' +
     'kept a copy and named it in "backup" (delphi_list includetrash=true ' +
@@ -9580,7 +9588,7 @@ const
     'sha256 is the ' +
     'file as it stands after this call, and with offset=0 that is this ' +
     'chunk alone. I wrote nothing: the file is as it was. If more chunks ' +
-    'follow, send sha256 on the last one (chunkSha256 checks a chunk''s ' +
+    'follow, send sha256 on the last one (chunksha256 checks a chunk''s ' +
     'own bytes); if this is the whole file, resend it.';
   { el motivo de UPLOAD-012 cuando la subida mala es de un temporal: alli no
     hay papelera (A de la 1.19.2) }
@@ -9594,7 +9602,7 @@ const
   SF_UPLOAD_SHA_ES_DEL_TROZO =
     ' The sha256 you sent is the sum of THIS chunk alone: ' +
     'sha256 is the file from offset 0 through this chunk, and a chunk''s own ' +
-    'sum goes in chunkSha256.';
+    'sum goes in chunksha256.';
 
   { ...y cuando no se pudo apartar (la puerta niega su papelera, no se deja
     copiar o quitar, o es de un temporal, que no tiene papelera): decia "lo
@@ -13846,7 +13854,7 @@ const
     '0 through this chunk; on the last chunk, the whole file). A mismatch ' +
     'FAILS the call: at offset=0 nothing is written; later, the assembled ' +
     'file goes to the recoverable trash. A chunk''s own sum goes in ' +
-    'chunkSha256.';
+    'chunksha256.';
 
   SP_WS_CHUNKSHA256 =
     'Optional: the SHA-256 of THIS chunk (of its decoded bytes), verified ' +
@@ -13886,7 +13894,7 @@ const
     'the SUBDIRECTORIES of root ' +
     'instead (one level, explorer-style: folders = [{dir, dirs = [names]}]; with ' +
     'sizes=true each one is {name, files, bytes, modified}) - to browse the machine and ' +
-    'decide where to create or look for projects. includeTrash=true also ' +
+    'decide where to create or look for projects. includetrash=true also ' +
     'shows the recoverable trash (__delphi-patch), to find a file ' +
     'delphi_delete moved and restore it with delphi_move.';
 
@@ -13930,7 +13938,7 @@ const
     '(.res, icons, images), archives, reference ' +
     'material. Chunks in order: offset=0 creates/truncates, later offsets ' +
     'append and must match the current size. sha256 verifies the file ' +
-    'assembled so far (on the last chunk, the whole file); chunkSha256 ' +
+    'assembled so far (on the last chunk, the whole file); chunksha256 ' +
     'checks a chunk BEFORE it is written. Jailed to the workspace roots; ' +
     'parent folders are created; a fresh upload over an existing file ' +
     'backs the old one up to the recoverable trash first. For SOURCE CODE ' +

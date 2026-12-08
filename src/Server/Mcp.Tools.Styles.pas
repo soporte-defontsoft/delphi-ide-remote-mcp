@@ -661,7 +661,7 @@ begin
   // revision de la 1.17.0)
   Nuevo := NombreDeValor(ANew);
   if Nuevo = '' then
-    Exit(MsgText(SR_STYLES_NEED_NAME));
+    Exit(MsgFmt(SR_STYLES_NEED_NAME_FMT, [MsgText(SF_STYLES_LO_NUEVO_ESTILO)]));
   Result := NombreDeEstiloQueNoVale(Nuevo);
   if Result <> '' then
     Exit;
@@ -763,7 +763,7 @@ begin
     Exit(MsgFmt(SR_STYLES_PARTE_CLASE_FMT, [AClase]));
   var Nombre := NombreDeValor(ANombre);
   if Nombre = '' then
-    Exit(MsgText(SR_STYLES_NEED_NAME));
+    Exit(MsgFmt(SR_STYLES_NEED_NAME_FMT, [MsgText(SF_STYLES_LO_NUEVO_PARTE)]));
   Result := NombreDeEstiloQueNoVale(Nombre);
   if Result <> '' then
     Exit;

@@ -53,6 +53,31 @@ fuera = [t for t in TOOLS if not re.search(r'\b%s\b' % re.escape(t), TAREAS)]
 check('delphi_help tasks nombra TODAS las tools de tools/list',
       mc.abre(TAREAS, 'SN_HELP_TASKS') and not fuera, fuera or TAREAS[:200])
 
+# ---- un parametro se nombra como lo publica el esquema (1.32.0) -------------
+# El juez es tools/list: un texto que nombra un parametro con otras mayusculas
+# (chunkSha256 por chunksha256) hace teclear a un cliente que valida contra el
+# esquema un nombre que no existe. Hermes con qwen4-35b-a3b-nvfp4 perdio dos
+# llamadas en delphi_upload en el completo de la 1.32.0 (8-dic-2026): 7 textos
+# decian chunkSha256 y la descripcion de delphi_list includeTrash. Se miran las
+# palabras camelCase de los literales de Lsp.Texts (descripciones y mensajes).
+# Declarado (solo encoge): un campo de una RESPUESTA que se escribe asi y
+# coincide con un parametro.
+CAMPOS_DE_RESPUESTA = {'nonVisual': 'la lista de no visuales de la respuesta de preview (DSGN-069)'}
+PARAMS = {}
+for t in resp['result']['tools']:
+    for p in (t.get('inputSchema') or {}).get('properties', {}):
+        PARAMS.setdefault(p.lower(), set()).add(p)
+TEXTOS = open(os.path.join(REPO, 'src', 'Server', 'Lsp.Texts.pas'), encoding='utf-8-sig', errors='replace').read()
+mal = ['%s:%d' % (w, n) for n, linea in enumerate(TEXTOS.splitlines(), 1)
+       for lit in re.findall(r"'((?:[^']|'')*)'", linea)
+       for w in re.findall(r'\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b', lit)
+       if w.lower() in PARAMS and w not in PARAMS[w.lower()] and w not in CAMPOS_DE_RESPUESTA]
+check('ningun texto de Lsp.Texts nombra un parametro con otras mayusculas que tools/list (%d parametros)'
+      % len(PARAMS), len(PARAMS) > 100 and not mal, mal)
+check('lo declarado sigue en los textos y sigue coincidiendo con un parametro',
+      all(re.search(r'\b%s\b' % k, TEXTOS) and k.lower() in PARAMS for k in CAMPOS_DE_RESPUESTA),
+      sorted(CAMPOS_DE_RESPUESTA))
+
 # ---- "N tools" en todos los .md de hoy -------------------------------------
 # Solo se miraba el README: con delphi_db y delphi_api (1.29) el README decia 44
 # y src/README.md, src/Server/README.md y ROADMAP.md seguian en 42 (David lo vio,

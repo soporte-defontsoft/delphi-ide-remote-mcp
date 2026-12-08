@@ -209,7 +209,7 @@ Search Delphi sources recursively for a text (case-insensitive; literal, or a re
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-List Delphi files under a directory recursively (sources and project files, or a mask), skipping IDE artifacts BELOW the root (naming a build-output folder - Win32/Win64/Debug/Release... - as root lists inside it; the hidden entries that match the mask are counted). Each folder once with its files by name, size and last-write time: folders = [{dir, files = [{name, size, modified}]}], and sha256 with hash=true; 500 entries per page (offset walks the rest; a page that starts inside a folder names it again). dirs=true lists the SUBDIRECTORIES of root instead (one level, explorer-style: folders = [{dir, dirs = [names]}]; with sizes=true each one is {name, files, bytes, modified}) - to browse the machine and decide where to create or look for projects. includeTrash=true also shows the recoverable trash (__delphi-patch), to find a file delphi_delete moved and restore it with delphi_move.
+List Delphi files under a directory recursively (sources and project files, or a mask), skipping IDE artifacts BELOW the root (naming a build-output folder - Win32/Win64/Debug/Release... - as root lists inside it; the hidden entries that match the mask are counted). Each folder once with its files by name, size and last-write time: folders = [{dir, files = [{name, size, modified}]}], and sha256 with hash=true; 500 entries per page (offset walks the rest; a page that starts inside a folder names it again). dirs=true lists the SUBDIRECTORIES of root instead (one level, explorer-style: folders = [{dir, dirs = [names]}]; with sizes=true each one is {name, files, bytes, modified}) - to browse the machine and decide where to create or look for projects. includetrash=true also shows the recoverable trash (__delphi-patch), to find a file delphi_delete moved and restore it with delphi_move.
 
 *Access: read-only OK.*
 
@@ -928,7 +928,7 @@ curl -H "Authorization: Bearer $TOKEN" -o LinuxPAServer37.0.tar.gz \
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Upload a file TO the server in base64 chunks - the mirror of delphi_fetch, for what you cannot recreate by editing: binaries (.res, icons, images), archives, reference material. Chunks in order: offset=0 creates/truncates, later offsets append and must match the current size. sha256 verifies the file assembled so far (on the last chunk, the whole file); chunkSha256 checks a chunk BEFORE it is written. Jailed to the workspace roots; parent folders are created; a fresh upload over an existing file backs the old one up to the recoverable trash first. For SOURCE CODE prefer delphi_edit / delphi_textedit (they audit encoding and keep backups).
+Upload a file TO the server in base64 chunks - the mirror of delphi_fetch, for what you cannot recreate by editing: binaries (.res, icons, images), archives, reference material. Chunks in order: offset=0 creates/truncates, later offsets append and must match the current size. sha256 verifies the file assembled so far (on the last chunk, the whole file); chunksha256 checks a chunk BEFORE it is written. Jailed to the workspace roots; parent folders are created; a fresh upload over an existing file backs the old one up to the recoverable trash first. For SOURCE CODE prefer delphi_edit / delphi_textedit (they audit encoding and keep backups).
 
 *Access: read-write (refused to a read-only credential).*
 
@@ -937,7 +937,7 @@ Upload a file TO the server in base64 chunks - the mirror of delphi_fetch, for w
 | `path` | string | **yes** | Absolute path of the file to write ON the server (inside the workspace roots) |
 | `chunkbase64` | string | **yes** | One chunk of the file, base64-encoded. offset=0 truncates/creates; later offsets append |
 | `offset` | integer | optional | Byte offset this chunk starts at (0 = beginning). Send chunks in order, increasing offset by the bytes written |
-| `sha256` | string | optional | Optional: the SHA-256 of the file as it stands after this call (offset 0 through this chunk; on the last chunk, the whole file). A mismatch FAILS the call: at offset=0 nothing is written; later, the assembled file goes to the recoverable trash. A chunk's own sum goes in chunkSha256. |
+| `sha256` | string | optional | Optional: the SHA-256 of the file as it stands after this call (offset 0 through this chunk; on the last chunk, the whole file). A mismatch FAILS the call: at offset=0 nothing is written; later, the assembled file goes to the recoverable trash. A chunk's own sum goes in chunksha256. |
 | `chunksha256` | string | optional | Optional: the SHA-256 of THIS chunk (of its decoded bytes), verified BEFORE it is written - a slip in transit is caught at the chunk that carried it, with nothing on disk. |
 <!-- /contract -->
 

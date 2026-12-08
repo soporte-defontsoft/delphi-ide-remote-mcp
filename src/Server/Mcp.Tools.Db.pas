@@ -1201,6 +1201,12 @@ begin
       if not EntradaConCampo(Lista, 'values', I, MsgText(SF_DB_VALOR_FORMA), ['field', 'value'],
         ACampos, ATabla, Obj, C, Neg) then
         Exit(Neg);
+      // values es UNA fila: un campo dos veces se negaba solo en update (lo dice la base) y en insert, que va
+      // por un dataset, la segunda asignacion pisaba a la primera sin aviso (Hermes, completo de la 1.32.0,
+      // 8-dic-2026). El nombre es el del catalogo, que da EntradaConCampo: exacto, como lo distingue la base
+      var Ya := IndexStr(C.Nombre, ANombres);
+      if Ya >= 0 then
+        Exit(MsgFmt(SR_DB_CAMPO_REPETIDO_FMT, [I + 1, C.Nombre, Ya + 1]));
       Valor := Obj.GetValue('value');
       if Valor = nil then
         Exit(MsgFmt(SR_DB_ENTRADA_FMT, ['values', I + 1, MsgText(SF_DB_VALOR_FORMA)]));
