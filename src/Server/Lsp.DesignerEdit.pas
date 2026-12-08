@@ -6644,19 +6644,25 @@ begin
   else
   begin
     // ...y con el empate, los DEMAS que cambiaron de sitio a la vista para seguir el orden del
-    // fichero: una pareja suya que se invirtio (tres clientes Haiku de tres no veian en la nota que
-    // dos botones Align=Right cambiaban de extremo; 8-dic-2026)
+    // fichero: los que cambian de puesto Y de orden con otro de ellos - solo de puesto es correrse
+    // para hacer sitio, y solo de orden lo dice el otro (tres clientes Haiku de tres no veian en la
+    // nota que dos botones Align=Right cambiaban de extremo; uno leyo "P3 cambio" de uno que no se
+    // movio; 8-dic-2026)
     var Movidos: TArray<string> := [];
     if Length(Vista0) = Length(AOrden) then
-      for var N in AOrden do
-        if not MismoIdentificador(N, ANomObj) then
-          for var X in AOrden do
-            if not MismoIdentificador(X, ANomObj) and not MismoIdentificador(X, N) and
-               CambiaDeLado(X, N, Vista0, AOrden) then
-            begin
-              Movidos := Movidos + [N];
-              Break;
-            end;
+      for var I := 0 to High(AOrden) do
+      begin
+        var N := AOrden[I];
+        if MismoIdentificador(N, ANomObj) or (IndiceDeIdentificador(N, Vista0) = I) then
+          Continue;
+        for var X in AOrden do
+          if not MismoIdentificador(X, ANomObj) and not MismoIdentificador(X, N) and
+             CambiaDeLado(X, N, Vista0, AOrden) then
+          begin
+            Movidos := Movidos + [N];
+            Break;
+          end;
+      end;
     ANota := MsgFmt(SN_DESIGNER_ORDEN_ALINEADO_FMT, [ANomObj, Direccion,
       (if Length(Movidos) = 0 then '' else MsgFmt(SF_DESIGNER_ORDEN_TAMBIEN_FMT, [string.Join(', ', Movidos)]))]);
   end;

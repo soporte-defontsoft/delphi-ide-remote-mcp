@@ -14994,12 +14994,12 @@ const
     a la vista (SF_DESIGNER_ORDEN_TAMBIEN_FMT, o nada): tres clientes Haiku de tres no veian en la
     nota que dos botones Align=Right cambiaban de extremo (8-dic-2026) }
   SN_DESIGNER_ORDEN_ALINEADO_FMT =
-    '[DSGN-222] %0:s is aligned: among the controls aligned the same way in its ' +
-    'parent, their place on the form comes from where they are, not from the file ' +
-    'order, so they were placed there too, each where the IDE lays it out after ' +
-    'this order%2:s - alignedOrder lists them %1:s, as measured - and their positions ' +
-    'written as the IDE''s writer stores them.';
-  SF_DESIGNER_ORDEN_TAMBIEN_FMT = ' (%s changed places on the form too, to follow the file order)';
+    '[DSGN-222] %0:s is aligned: controls aligned the same way in its parent are ' +
+    'ordered on the form by their positions, not by the file, so their positions were ' +
+    'set to follow the new file order, each where the IDE lays it out%2:s - ' +
+    'alignedOrder lists them %1:s, as measured - and written as the IDE''s writer ' +
+    'stores them.';
+  SF_DESIGNER_ORDEN_TAMBIEN_FMT = ' (%s moved too, to follow it)';
   SF_DESIGNER_DE_ARRIBA_ABAJO = 'from top to bottom';
   SF_DESIGNER_DE_IZQUIERDA_A_DERECHA = 'from left to right';
   { %0:s el componente, %1:s como quedarian (o por que no se juzgo), %2:s el orden del fichero }

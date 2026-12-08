@@ -12,6 +12,7 @@ donde quedan y sus cajas lo comprueban.
   A2 ...y la respuesta lo dice: alignedOrder de izquierda a derecha y DSGN-222
   A3 FMX, tres Align=Top: set before= del ultimo delante del primero, arriba del todo a la vista
   A4 VCL, tres alLeft: set after= y a la vista, de izquierda a derecha, el orden del fichero
+  A4b ...y la nota DSGN-222 nombra a quien se movio (P2), no a quien solo cambio de orden con el (P3)
   A5 (guarda, regla 7) dos sin alinear: el orden del fichero como antes, sin alignedOrder
   A6 VCL, un TStatusBar entre dos alBottom: su Align es el DEFECTO de su clase y el form no lo escribe; el grupo lo
      cuenta igual (el Align de la clase cargada, ALIGNED=) y a la vista queda donde el fichero (B4 del revisor de la
@@ -125,6 +126,10 @@ try:
           'fichero',
           not mc.fallo(r) and en_fichero(V, P) == ['P2', 'P3', 'P1'] and a_la_vista(V, P, 'x') == ['P2', 'P3', 'P1'],
           (r[:400], antes_vista, a_la_vista(V, P, 'x'), en_fichero(V, P)))
+    nota = str((mc.como_json(r) or {}).get('alignedNote', ''))
+    check('A4b ...y la nota nombra a P2, que paso del borde derecho al izquierdo, y no a P3, que no se movio de su sitio '
+          '(a la vista antes P1, P3, P2; un cliente Haiku leyo "P3 changed places" de uno que seguia en x=60)',
+          antes_vista == ['P1', 'P3', 'P2'] and '(P2 moved too' in nota, (antes_vista, nota[:400]))
 
     # A5 (guarda)
     r = d(command='insert', path=V, items=[{'classname': 'TButton', 'component': 'S1', 'props': 'Left=300;Top=10'},
@@ -228,7 +233,7 @@ try:
           (r[:500], a_la_vista(F, C, 'x'), en_fichero(F, C)))
     check('A10b ...y la nota nombra los que cambiaron de sitio para seguir el orden del fichero (C1 y C3 cambian de '
           'extremo: tres clientes Haiku de tres no lo veian en ella)',
-          '(C1, C3 changed places on the form too' in str(j.get('alignedNote', '')), str(j.get('alignedNote', ''))[:400])
+          '(C1, C3 moved too' in str(j.get('alignedNote', '')), str(j.get('alignedNote', ''))[:400])
     antes = open(F, 'rb').read()
     r = d(command='set', path=F, component='C2', after='C1')
     check('A11 ...y otra vez, ya en su sitio en el fichero y a la vista: DSGN-244 (ya esta a la vista) y el fichero '
