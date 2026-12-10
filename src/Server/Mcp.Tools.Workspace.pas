@@ -1388,7 +1388,9 @@ begin
     // el update que declara el operador ([Server] DelphiUpdate=13.2): hoy
     // no decide nada, es la prevision para lo que traiga uno concreto
     if ServerDelphiUpdate <> '' then
-      Return.AddPair('delphiUpdate', ServerDelphiUpdate);
+      // ...con el nombre de su hermano delphiVersionRequested (1.33: era delphiUpdate,
+      // y delphi_installs dice requestedUpdate/installedUpdate)
+      Return.AddPair('delphiUpdateRequested', ServerDelphiUpdate);
     AnadirFichaDelServidor(Return);
     Result := Return.ToJSON;
   finally

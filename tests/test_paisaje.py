@@ -129,8 +129,10 @@ REGLAS = [
     ('una medida del ayudante a mano', r"%d,%d,%d,%d",
      # (MedidasEnTexto ya no la escribe a mano: las une por FR_LISTA_SEP, el separador del protocolo; WHEN
      # SEEN de F1 de la 1.29) lo que se le contesta al agente, no el protocolo del ayudante
-     # (y la region de una captura recortada de desktop y adb: AnotaRecorte, la inversa de ParseRegion; 1.30)
-     [('Mcp.Tools.Designer.pas', 'PreviewDeForm'), ('Lsp.InlineImages.pas', 'AnotaRecorte')],
+     # (y la region de una captura recortada de desktop y adb, la inversa de ParseRegion: la escribia a mano
+     # AnotaRecorte (1.30); desde la 1.33 la escribe RegionComoTexto, su UN nombrador, para la anotacion de un
+     # recorte y para CAPT-018 - la misma deuda declarada, en un sitio; el servidor no compila FormRender.Comun)
+     [('Mcp.Tools.Designer.pas', 'PreviewDeForm'), ('Lsp.InlineImages.pas', 'RegionComoTexto')],
      'MedidasEnTexto (FormRender.Comun), y su inversa LeeCuatroEnteros (Lsp.FormRender)'),
     # V60 de la 1.25: la identidad y la version de una peticion moderna las lee UNO, el de
     # los dos transportes; un segundo lector es una segunda puerta a quien eres
@@ -450,6 +452,12 @@ REGLAS = [
       ('MCPServer.JsonRpcProcessor.pas', 'TMCPJsonRpcProcessor.AnotaModerno')],
      'VisibilidadDePalabra, su inversa PalabraDeVisibilidad y RangoDeSeccion (Lsp.PascalDecl): la palabra de '
      'una seccion, como la escribe el IDE y donde va'),
+    # LA gramatica de una cadena que NOMBRA codigo (RENAME-020, 1.33): que literal es un nombre que el codigo
+    # busca al ejecutar (FindComponent('X'), FindType('Unidad.TX'), una lista 'A;B') y cual es prosa que lo
+    # nombra. No hay juez (ni dcc ni el IDE saben que cadena se busca por nombre): gramatica PROPIA, UNA
+    ('la forma de una cadena que nombra codigo, a mano', r"Split\(\[\s*',',\s*';',\s*'\|'\s*\]\)",
+     [('Lsp.Pascal.pas', 'CadenaQueNombra')],
+     'CadenaQueNombra (Lsp.Pascal, 1.33): una cadena que ES un nombre de codigo frente a la prosa que lo nombra'),
     # ...y lo que ABRE una directiva, llave-dolar o parentesis-asterisco-dolar: lo de ClasesPascal, que la mudanza de
     # un uses volvia a mirar a mano tras un comentario (C12 del cierre de la 1.26)
     # (AbreDirectiva compone la apertura con su marca desde el revisor del paisaje del cierre, que hallo el lector de
@@ -2223,6 +2231,7 @@ PLANTADO = {
     'los nombres de los condicionales de Pascal a mano': "    else if MatchText(D.Nombre, ['ENDIF', 'IFEND']) then",
     'los nombres de las directivas de fichero a mano': "    if MatchText(X.Nombre, ['R', 'RESOURCE']) then",
     'las palabras de visibilidad de una clase a mano': "    if Vis = 'published' then",
+    'la forma de una cadena que nombra codigo, a mano': "    for var T in S.Split([',', ';', '|']) do",
     'lo que abre una directiva de Pascal a mano': "  if Copy(T, P, 2).Equals('{$') then",
     'el trozo unico de la casa fuera de su nombrador': "  Tmp := ServerTempDir('sdk-' + FragmentoUnico);",
     'el agente de la llamada comparado a mano': "  if (Owner <> '') and not SameText(Owner, Me) then",

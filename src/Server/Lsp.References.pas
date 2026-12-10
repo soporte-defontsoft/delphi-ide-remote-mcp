@@ -871,6 +871,11 @@ var
   // ...y de ellas, las que caen dentro de una CADENA (FindComponent('X'), RTTI
   // por nombre): para un rename no son prosa (stringMentionsCount, 1.20)
   MencionesEnCadena: Integer;
+  // ...y de ellas, las que ademas SON un nombre de codigo ('X', 'Unidad.TX',
+  // 'A;B'; Lsp.Pascal.CadenaQueNombra): las que bloquean un rename (RENAME-020).
+  // La prosa ('Rutina: %s ...') ya no (un proyecto FMX real, 10-dic-2026), y van con su
+  // fichero y linea: el bloqueo decia cuantas, no donde
+  NombresEnCadena: TList<TCandidate>;
   VistaLines: TStringList;        // las lineas de su CODIGO (Lsp.Pascal)
   VistaLine: string;
   Rejected, Scanned: Integer;
@@ -1215,6 +1220,7 @@ begin
   Candidates := TList<TCandidate>.Create;
   Menciones := TList<TCandidate>.Create;
   MencionesEnCadena := 0;
+  NombresEnCadena := TList<TCandidate>.Create;
   AllFiles := TList<string>.Create;
   try
     // The project folder is not the whole project: units living in sibling
@@ -1411,7 +1417,12 @@ begin
                   Cadenas.Text := VistaPascal(Text, [cpCadena]);
                 end;
                 if (I < Cadenas.Count) and (P <= Length(Cadenas[I])) and (Cadenas[I][P] <> ' ') then
+                begin
                   Inc(MencionesEnCadena);
+                  // la cadena entera de esa linea, como la lee el compilador
+                  if CadenaQueNombra(CadenaDeLaColumna(LineText, P), Ident) then
+                    NombresEnCadena.Add(Cand);
+                end;
               end;
             end;
             ScanCol := P + Length(Ident);
@@ -1615,6 +1626,18 @@ begin
       Result.AddPair('mentionsCount', TJSONNumber.Create(Menciones.Count));
       if MencionesEnCadena > 0 then
         Result.AddPair('stringMentionsCount', TJSONNumber.Create(MencionesEnCadena));
+      if NombresEnCadena.Count > 0 then
+      begin
+        Result.AddPair('nameStringsCount', TJSONNumber.Create(NombresEnCadena.Count));
+        var NomArr := TJSONArray.Create;
+        Result.AddPair('nameStrings', NomArr);
+        for var Nom in NombresEnCadena do
+        begin
+          if NomArr.Count >= 25 then
+            Break;
+          NomArr.AddElement(CandidateJson(Nom));
+        end;
+      end;
       if Menciones.Count > 0 then
       begin
         var MenArr := TJSONArray.Create;
@@ -1743,6 +1766,7 @@ begin
   finally
     Candidates.Free;
     Menciones.Free;
+    NombresEnCadena.Free;
     AllFiles.Free;
     Cadena.Free;
   end;

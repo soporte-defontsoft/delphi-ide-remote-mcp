@@ -244,6 +244,23 @@ function InicioDelIdentificador(const ATexto: string; AHasta: Integer): Integer;
 // S entero es UN identificador; con APuntos, uno o varios unidos por puntos
 // (el nombre de una unit con su espacio de nombres)
 function EsIdentificador(const S: string; APuntos: Boolean = False): Boolean;
+// La cadena de ALinea (UNA linea) que contiene la columna ACol (1-based) como
+// la lee el compilador: sin sus comillas y con las dobles deshechas ('' -> ');
+// '' si ACol no cae en una cadena que empiece y acabe en esa linea. EL lexico
+// (ClasesPascal / QuoteLen): una de varias lineas da '', que es prosa.
+function CadenaDeLaColumna(const ALinea: string; ACol: Integer): string;
+// Si la cadena ACadena NOMBRA a ANombre como lo nombra el codigo que lo busca
+// AL EJECUTAR - FindComponent('X'), MethodAddress, RTTI, FindClass('TX'),
+// FindType('Unidad.TX'), una lista 'A;B' que alguien trocea, una expresion
+// 'Owner.X()' -: solo nombres de codigo (con puntos), uno o varios separados
+// por , ; o |, con () opcional detras de cada uno, y un tramo es ANombre. Lo
+// demas (espacios entre palabras, %s, :, otra puntuacion) es PROSA: un mensaje,
+// un log. Gramatica PROPIA y declarada: no hay juez (ni el compilador ni el IDE
+// saben que cadena se busca por nombre). La de RENAME-020: bloqueaba con
+// cualquier cadena que llevara la palabra, y en un proyecto FMX real (
+// 10-dic-2026, 103 ficheros) 24 mensajes 'Rutina: ...' impedian renombrar 19
+// rutinas; el agente renombraba a mano, que es peor (delphi_report de 9-dic).
+function CadenaQueNombra(const ACadena, ANombre: string): Boolean;
 // Si ANombre[AIni..AIni+ALargo-1] es una PALABRA del nombre, como se escribe un
 // identificador o el nombre de un fichero: delante el principio, algo que no es
 // letra ni cifra ('_', '.', '-', un blanco), o la palabra empieza en mayuscula o
@@ -438,6 +455,53 @@ begin
     ((AIni = 1) or not DeLaPalabra(ANombre[AIni - 1]) or ANombre[AIni].IsUpper or
      not ANombre[AIni].IsLetter) and
     ((Detras > Length(ANombre)) or not DeLaPalabra(ANombre[Detras]) or ANombre[Detras].IsUpper);
+end;
+
+function CadenaDeLaColumna(const ALinea: string; ACol: Integer): string;
+var
+  Clases: TArray<TClasePascal>;
+  Ini, Fin: Integer;
+begin
+  Result := '';
+  if (ACol < 1) or (ACol > Length(ALinea)) then
+    Exit;
+  Clases := ClasesPascal(ALinea);
+  if Clases[ACol] <> cpCadena then
+    Exit; // la abrio otra linea (una de varias lineas): prosa
+  Ini := ACol;
+  while (Ini > 1) and (Clases[Ini - 1] = cpCadena) do
+    Dec(Ini);
+  Fin := ACol;
+  while (Fin < Length(ALinea)) and (Clases[Fin + 1] = cpCadena) do
+    Inc(Fin);
+  // 'abc' entera: sin la de abrir y la de cerrar (si no cierra, hasta el final)
+  if (ALinea[Ini] <> '''') or (Copy(ALinea, Ini, 3) = '''''''') then
+    Exit; // no empieza por una comilla, o es una de varias lineas
+  if (Fin > Ini) and (ALinea[Fin] = '''') then
+    Result := Copy(ALinea, Ini + 1, Fin - Ini - 1)
+  else
+    Result := Copy(ALinea, Ini + 1, Fin - Ini);
+  Result := StringReplace(Result, '''''', '''', [rfReplaceAll]);
+end;
+
+function CadenaQueNombra(const ACadena, ANombre: string): Boolean;
+begin
+  Result := False;
+  var Trozos := ACadena.Split([',', ';', '|']);
+  for var K := 0 to High(Trozos) do
+  begin
+    var T := Trozos[K].Trim;
+    // un separador al final ('A;B;') no deja un trozo que sea prosa
+    if (T = '') and (K = High(Trozos)) and (K > 0) then
+      Continue;
+    if T.EndsWith('()') then
+      T := T.Substring(0, T.Length - 2).TrimRight;
+    if not EsIdentificador(T, True) then
+      Exit(False); // un trozo que no es un nombre: la cadena es prosa
+    for var Tramo in T.Split(['.']) do
+      if MismoIdentificador(Tramo, ANombre) then
+        Result := True;
+  end;
 end;
 
 function EsIdentificador(const S: string; APuntos: Boolean): Boolean;

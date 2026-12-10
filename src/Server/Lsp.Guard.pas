@@ -707,14 +707,30 @@ function ProgramaFueraDelAgente(const ARuta: string): string;
   delphi_read. Un sitio para las tools que piden un fichero: siete
   contestaban "no existe" o un INTERNAL del sistema ante una carpeta
   (segunda revision, 27-sep-2026). }
-function CarpetaEnVezDeFichero(const APath: string): string;
+function CarpetaEnVezDeFichero(const APath: string): string; overload;
+{ ...la misma, de una tool que pide un fichero de AExts (un PROYECTO: PROJECT_EXTS,
+  '.dproj'): si la carpeta lleva alguno que esta sesion LEE, el LSP-016 los NOMBRA y el
+  agente pasa la ruta entera en vez de listar la carpeta. Banco de descripciones,
+  9-dic-2026: 22 LSP-016 de delphi_config con la carpeta del proyecto, cada uno de 2 a 3
+  pasos buscando su .dproj. Sin AExts (la de arriba), el texto de siempre. }
+function CarpetaEnVezDeFichero(const APath: string; const AExts: array of string): string; overload;
 
 { Un FICHERO que no esta: si en su sitio hay una CARPETA lo dice (el texto de
   CarpetaEnVezDeFichero, INVALID_PARAM); si no, devuelve AMsgNoExiste, el "no
   existe" de quien pregunta. Para el "if not TFile.Exists" de las tools que
   piden un fichero: una carpeta decia "no existe" (NOT_FOUND) en build,
   diagnostics, designer, add-unit y delphi_edit (tercera revision, 27-sep-2026). }
-function NoEsFichero(const APath, AMsgNoExiste: string): string;
+function NoEsFichero(const APath, AMsgNoExiste: string): string; overload;
+{ ...la misma con las extensiones que pide la tool (CarpetaEnVezDeFichero), y
+  tambien el "no existe" de <carpeta>\X.ext cuando <carpeta>\X lleva ficheros de
+  ellas: donde el IDE pone un proyecto (mismo banco: CFG-094 de ...\Facturas.dproj
+  con ...\Facturas\Facturas.dproj en el disco, 11 veces). }
+function NoEsFichero(const APath, AMsgNoExiste: string; const AExts: array of string): string; overload;
+{ Los ficheros de ACarpeta, UN nivel, con una de AExts, por nombre: solo los que
+  esta sesion LEE y sin enlaces, como mucho 10. Una carpeta que no se lee o no se
+  deja listar, y sin AExts: ninguno. Lo que nombran los LSP-016 y los "no existe"
+  de las dos de arriba con extensiones, y el STYLE-002 de una carpeta de estilos. }
+function FicherosDeLaCarpeta(const ACarpeta: string; const AExts: array of string): TArray<string>;
 
 { Un UNC (\\host\...) que no cae BAJO ningun sitio declarado - raices,
   referencias, ReadOnlyPaths, el vault, la zona de librerias -, comparado por
@@ -1342,7 +1358,45 @@ begin
     Result := '';
 end;
 
+// la lista que nombran los mensajes de una carpeta (la nota, en el interface)
+function FicherosDeLaCarpeta(const ACarpeta: string; const AExts: array of string): TArray<string>;
+const
+  MAX_EN_LA_CARPETA = 10;
+begin
+  Result := [];
+  if (Length(AExts) = 0) or not TDirectory.Exists(ACarpeta) then
+    Exit;
+  if ReadPathDenied(ACarpeta) <> '' then
+    Exit;
+  try
+    // por EntradasDeCarpeta, la de la casa: GetFiles devuelve VACIO si Windows no
+    // deja listar, y aquella lanza (GUARD-040): ninguno
+    var Todos := EntradasDeCarpeta(ACarpeta);
+    TArray.Sort<string>(Todos);
+    for var F in Todos do
+    begin
+      if not TFile.Exists(F) then
+        Continue; // una carpeta de dentro
+      // fuera del and: un abierto dentro de un and dio un AV (Lsp.Rutas.TieneExtension)
+      if not TieneExtension(F, AExts) then
+        Continue;
+      if EsEnlace(F) or (ReadPathDenied(F) <> '') then
+        Continue;
+      Result := Result + [F];
+      if Length(Result) = MAX_EN_LA_CARPETA then
+        Break;
+    end;
+  except
+    Result := []; // una carpeta que no se deja listar: el mensaje de siempre
+  end;
+end;
+
 function CarpetaEnVezDeFichero(const APath: string): string;
+begin
+  Result := CarpetaEnVezDeFichero(APath, []);
+end;
+
+function CarpetaEnVezDeFichero(const APath: string; const AExts: array of string): string;
 begin
   Result := '';
   if APath.Trim = '' then
@@ -1353,14 +1407,32 @@ begin
   if APath.Trim.EndsWith('\') or APath.Trim.EndsWith('/') then
     Exit(MsgFmt(SR_GUARD_BARRA_FINAL_FMT, [APath]));
   if TDirectory.Exists(APath) then
+  begin
     Result := MsgFmt(SR_LSP_IS_FOLDER_FMT, [APath]);
+    // ...y lo que lleva de lo que pide la tool, detras (un fragmento: el codigo es el de siempre)
+    var Hay := FicherosDeLaCarpeta(APath, AExts);
+    if Length(Hay) > 0 then
+      Result := Result + MsgFmt(SF_LSP_IS_FOLDER_EN_ELLA_FMT, [string.Join(', ', Hay)]);
+  end;
 end;
 
 function NoEsFichero(const APath, AMsgNoExiste: string): string;
 begin
-  Result := CarpetaEnVezDeFichero(APath);
-  if Result = '' then
-    Result := AMsgNoExiste;
+  Result := NoEsFichero(APath, AMsgNoExiste, []);
+end;
+
+function NoEsFichero(const APath, AMsgNoExiste: string; const AExts: array of string): string;
+begin
+  Result := CarpetaEnVezDeFichero(APath, AExts);
+  if Result <> '' then
+    Exit;
+  Result := AMsgNoExiste;
+  // <carpeta>\X.ext no esta y <carpeta>\X lleva ficheros de AExts: el sitio
+  // donde el IDE pone un proyecto (ChangeFileExt: sin extension, la misma ruta,
+  // que ya no es una carpeta)
+  var Hay := FicherosDeLaCarpeta(ChangeFileExt(APath.Trim, ''), AExts);
+  if Length(Hay) > 0 then
+    Result := Result + MsgFmt(SF_NO_EXISTE_EN_SU_CARPETA_FMT, [string.Join(', ', Hay)]);
 end;
 
 { La respuesta como objeto JSON, si lo es (nil si no): la pregunta de ConNota

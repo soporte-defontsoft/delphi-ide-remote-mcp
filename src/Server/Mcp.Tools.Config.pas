@@ -2538,11 +2538,12 @@ begin
     Result := WriteTargetDenied(Params.Project);
   if Result <> '' then
     Exit;
-  Result := CarpetaEnVezDeFichero(Params.Project);
+  // la carpeta del proyecto en vez de su .dproj: el LSP-016 nombra los de dentro
+  Result := CarpetaEnVezDeFichero(Params.Project, PROJECT_EXTS);
   if Result <> '' then
     Exit;
   if not TFile.Exists(Params.Project) then
-    Exit(NoEsFichero(Params.Project, MsgFmt(SR_CFG_NO_EXISTE_PROYECTO_FMT, [Params.Project])));
+    Exit(NoEsFichero(Params.Project, MsgFmt(SR_CFG_NO_EXISTE_PROYECTO_FMT, [Params.Project]), PROJECT_EXTS));
   // Arriving with the .dpr in hand is the common case - delphi_create's own
   // schema says its "project" takes ".dpr (or .dproj)". `view` used to answer
   // for it anyway, with an empty framework, no platforms, no configurations

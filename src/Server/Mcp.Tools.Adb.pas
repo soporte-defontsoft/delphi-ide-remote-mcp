@@ -769,6 +769,16 @@ begin
     var ConRecorte := Params.Region.Trim <> '';
     if ConRecorte and not ParseRegion(Params.Region.Trim, RX, RY, RW, RH) then
       Exit(MsgText(SR_ADB_REGION_BAD));
+    // con frame, la region es de la imagen que el agente miro, como x,y: FrameRegion
+    // (EL conversor de la familia) la lleva a pixeles de la PANTALLA, y al PNG se pasa
+    // tras medir la escala, abajo (David, 9-dic-2026: obligaba a dividir a mano)
+    var RegionConFrame := ConRecorte and (Params.Frame.Trim <> '');
+    if RegionConFrame then
+    begin
+      Denied := FrameRegion(Params.Frame, RX, RY, RW, RH);
+      if Denied <> '' then
+        Exit(Denied);
+    end;
     // se baja SIEMPRE a un temporal nuestro y sin cerrojo (el pull tarda
     // hasta 60 s); un out= se coloca despues con ColocaProducto, como preview
     // y delphi_desktop: la puerta en el momento de escribir, la copia sellada
@@ -799,6 +809,67 @@ begin
     // (se ponia un 1 a mano para que ResultadoAdb lo viera)
     if not TFile.Exists(Destino) then
       Exit(FalloDeAdb(Output, ExitCode));
+    { La pantalla REAL del dispositivo, de `wm size` y `wm density`: lo
+      que `input tap` entiende son pixeles de la pantalla en vigor (la
+      Override si la hay, la Physical si no). Normalmente el PNG de
+      screencap mide exactamente eso y las coordenadas medidas sobre la
+      imagen valen tal cual; si no coinciden (un dispositivo que captura
+      a otra escala), se da el factor y la nota lo dice, en vez de dejar
+      que el agente pulse donde no es. Girado (WxH frente a HxW) no es
+      escala: screencap e input miran la misma orientacion. Se mide ANTES
+      del recorte (1.33): una region con frame llega en pixeles de la
+      pantalla y el recorte es del PNG. }
+    var SalidaWm := RunAdb(Adb, DevArg + 'shell wm size', 15000, ExitCode);
+    var Fisica := ValorWm(SalidaWm, 'Physical size');
+    var Forzada := ValorWm(SalidaWm, 'Override size');
+    var Densidad := '';
+    if Fisica <> '' then
+    begin
+      var SalidaDen := RunAdb(Adb, DevArg + 'shell wm density', 15000, ExitCode);
+      Densidad := ValorWm(SalidaDen, 'Override density');
+      if Densidad = '' then
+        Densidad := ValorWm(SalidaDen, 'Physical density');
+    end;
+    var ImgW, ImgH, DW, DH: Integer;
+    // el tamano de la captura ENTERA, la bajada antes de recortar (con ella se compara la
+    // escala), de los bytes leidos por la puerta: una que no se deja leer no se mide
+    var HayImagen: Boolean;
+    try
+      HayImagen := TamanoPngBytes(LeeBytes(Destino, LUGARES_DE_UNA_CAPTURA), ImgW, ImgH);
+    except
+      HayImagen := False;
+    end;
+    // del PNG a la pantalla en vigor: lo lleva el frame, el agente no multiplica
+    var TSX: Double := 1.0;
+    var TSY: Double := 1.0;
+    var ConEscala := False;
+    var EnVigor := Forzada;
+    if EnVigor = '' then
+      EnVigor := Fisica;
+    if (Fisica <> '') and HayImagen and PartirTamano(EnVigor, DW, DH) then
+    begin
+      { misma orientacion que la imagen antes de comparar }
+      if (ImgW > ImgH) <> (DW > DH) then
+      begin
+        var T := DW; DW := DH; DH := T;
+      end;
+      if (ImgW <> DW) or (ImgH <> DH) then
+      begin
+        ConEscala := True;
+        TSX := DW / ImgW;
+        TSY := DH / ImgH;
+      end;
+    end;
+    // la region con frame, de la pantalla al PNG: la escala que el agente ya no conoce
+    if RegionConFrame then
+    begin
+      var X1 := Round((RX + RW) / TSX);
+      var Y1 := Round((RY + RH) / TSY);
+      RX := Round(RX / TSX);
+      RY := Round(RY / TSY);
+      RW := Max(1, X1 - RX);
+      RH := Max(1, Y1 - RY);
+    end;
     // el recorte, de la captura BAJADA y en memoria, por EL recortador de la familia
     // (RecortaPngBytes, el de delphi_desktop), que lo ajusta al lienzo y dice el
     // tamano de la entera; lo que se coloca ya es el recorte: en el out= del agente,
@@ -849,48 +920,10 @@ begin
     try
       // ('screenshot' y su tamano los pone DeliverCapture, para toda tool
       // que capture: aqui era 'size' y en las otras 'screenshotBytes'; A20)
-      { La pantalla REAL del dispositivo, de `wm size` y `wm density`: lo
-        que `input tap` entiende son pixeles de la pantalla en vigor (la
-        Override si la hay, la Physical si no). Normalmente el PNG de
-        screencap mide exactamente eso y las coordenadas medidas sobre la
-        imagen valen tal cual; si no coinciden (un dispositivo que captura
-        a otra escala), se da el factor y la nota lo dice, en vez de dejar
-        que el agente pulse donde no es. Girado (WxH frente a HxW) no es
-        escala: screencap e input miran la misma orientacion. }
-      var SalidaWm := RunAdb(Adb, DevArg + 'shell wm size', 15000, ExitCode);
-      var Fisica := ValorWm(SalidaWm, 'Physical size');
-      var Forzada := ValorWm(SalidaWm, 'Override size');
-      var Densidad := '';
-      if Fisica <> '' then
-      begin
-        var SalidaDen := RunAdb(Adb, DevArg + 'shell wm density', 15000, ExitCode);
-        Densidad := ValorWm(SalidaDen, 'Override density');
-        if Densidad = '' then
-          Densidad := ValorWm(SalidaDen, 'Physical density');
-      end;
-      var ImgW, ImgH, DW, DH: Integer;
-      // el tamano, de los bytes leidos por la puerta (el out= del agente o su
-      // casa de entregables): una captura que no se deja leer no se mide
-      var HayImagen: Boolean;
-      // la pantalla ENTERA, tambien con un recorte: con ella se compara la escala
-      if ConRecorte then
-      begin
-        ImgW := AnchoOrig;
-        ImgH := AltoOrig;
-        HayImagen := (ImgW > 0) and (ImgH > 0);
-      end
-      else
-        try
-          HayImagen := TamanoPngBytes(LeeBytes(Destino, LUGARES_DE_UNA_CAPTURA), ImgW, ImgH);
-        except
-          HayImagen := False;
-        end;
+      // la pantalla y su escala, medidas ANTES del recorte (arriba): aqui solo se dicen
       if HayImagen then
         Return.AddPair('image', Format('%dx%d', [ImgW, ImgH]));
       var Nota := MsgText(SN_ADB_SCREENSHOT);
-      // del PNG a la pantalla en vigor: lo lleva el frame, el agente no multiplica
-      var TSX: Double := 1.0;
-      var TSY: Double := 1.0;
       if Fisica <> '' then
       begin
         var Pantalla := TJSONObject.Create;
@@ -900,28 +933,15 @@ begin
           Pantalla.AddPair('override', Forzada);
         if Densidad <> '' then
           Pantalla.AddPair('density', TJSONNumber.Create(StrToIntDef(Densidad, 0)));
-        var EnVigor := Forzada;
-        if EnVigor = '' then
-          EnVigor := Fisica;
-        if HayImagen and PartirTamano(EnVigor, DW, DH) then
+        if ConEscala then
         begin
-          { misma orientacion que la imagen antes de comparar }
-          if (ImgW > ImgH) <> (DW > DH) then
-          begin
-            var T := DW; DW := DH; DH := T;
-          end;
-          if (ImgW <> DW) or (ImgH <> DH) then
-          begin
-            var Escala := TJSONObject.Create;
-            Return.AddPair('tapScale', Escala);
-            Escala.AddPair('x', TJSONNumber.Create(DW / ImgW));
-            Escala.AddPair('y', TJSONNumber.Create(DH / ImgH));
-            TSX := DW / ImgW;
-            TSY := DH / ImgH;
-            Nota := MsgFmt(SN_ADB_TAP_SCALE_FMT, [ImgW, ImgH, DW, DH,
-              FormatFloat('0.###', DW / ImgW, TFormatSettings.Invariant),
-              FormatFloat('0.###', DH / ImgH, TFormatSettings.Invariant)]);
-          end;
+          var Escala := TJSONObject.Create;
+          Return.AddPair('tapScale', Escala);
+          Escala.AddPair('x', TJSONNumber.Create(TSX));
+          Escala.AddPair('y', TJSONNumber.Create(TSY));
+          Nota := MsgFmt(SN_ADB_TAP_SCALE_FMT, [ImgW, ImgH, DW, DH,
+            FormatFloat('0.###', TSX, TFormatSettings.Invariant),
+            FormatFloat('0.###', TSY, TFormatSettings.Invariant)]);
         end;
       end;
       Return.AddPair('note', Nota);

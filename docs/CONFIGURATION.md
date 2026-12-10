@@ -94,7 +94,7 @@ Update declared in settings.ini: [Server] DelphiUpdate=13.1.
 ```
 
 An agent sees the same list with `delphi_installs`, and its server's Delphi in
-`delphi_workspace` (`activeDelphiName`, `activeDelphiBuild`, and `delphiUpdate` when one is
+`delphi_workspace` (`activeDelphiName`, `activeDelphiBuild`, and `delphiUpdateRequested` when one is
 declared).
 
 **Two versions = two servers.** To serve RAD Studio 12 and 13 from the same machine:
@@ -130,7 +130,7 @@ declared).
    [docs/CLIENTS.md](CLIENTS.md)). The name is only a label - the same version can
    also run on several machines (13.1 here, 13.2 on a VM, 13.2 on another VM). What a server
    IS comes from `delphi_workspace` on it: `activeDelphiName`, `activeDelphiBuild`,
-   `delphiUpdate` - the update its operator declares, since 13.1 and 13.2 are both "RAD Studio
+   `delphiUpdateRequested` - the update its operator declares, since 13.1 and 13.2 are both "RAD Studio
    13" and BDS 37.0 - and `server.host`, the machine.
 
 Everything else is already separate per folder: settings, logs, `__delphi-temp`, mailbox,
@@ -166,7 +166,7 @@ Which update it is, the operator may declare in `[Server] DelphiUpdate=13.1` (or
 tomorrow `14.1`). Today the server works the same with 13.1 and 13.2 - both are 37.0 - and
 nothing reads that key to decide anything: it is there so that what a given update may need
 one day has one place to hang from, and the server shows it in its startup log,
-`delphi_installs` (`requestedUpdate`) and `delphi_workspace` (`delphiUpdate`). It is declared,
+`delphi_installs` (`requestedUpdate`) and `delphi_workspace` (`delphiUpdateRequested`). It is declared,
 never deduced: the startup log and `delphi_installs` (`installedUpdate`) show the update each
 installer recorded, the text the IDE's About box lists ("Delphi 13 and C++Builder 13 Update 1"
 is 13.1, "... Update 2" is 13.2), as a hint for the operator, and the code never compares that

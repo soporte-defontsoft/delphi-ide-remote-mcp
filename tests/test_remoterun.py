@@ -308,6 +308,16 @@ check('script en la carpeta de deploy rechazado (solo binario nativo)',
 r = call('delphi_paserver', {'command': 'remote-run', 'name': PROFILE,
                              'project': os.path.join(PRJDIR, 'NoHay.dproj')})
 check('proyecto inexistente rechazado', mc.rechazado(r) and mc.es(r, 'SR_PASERVER_RUN_NOPROJ_FMT'), r[:200])
+# 5c2) la CARPETA del proyecto: el LSP-016 nombra su .dproj (1.33, banco de descripciones: el modelo pasaba la
+# carpeta y gastaba turnos buscando el .dproj); y <carpeta>.dproj, que no existe, lo nombra en su carpeta
+EN_ELLA = mc.trozo_de_formato('SF_LSP_IS_FOLDER_EN_ELLA_FMT', 0).strip()
+EN_SU_CARPETA = mc.trozo_de_formato('SF_NO_EXISTE_EN_SU_CARPETA_FMT', 0).strip()
+r = call('delphi_paserver', {'command': 'remote-run', 'name': PROFILE, 'project': PRJDIR})
+check('5c2 la carpeta del proyecto: LSP-016 que nombra su .dproj',
+      mc.abre(r, 'SR_LSP_IS_FOLDER_FMT') and EN_ELLA in r and PROJNAME + '.dproj' in r, r[:300])
+r = call('delphi_paserver', {'command': 'remote-run', 'name': PROFILE, 'project': PRJDIR + '.dproj'})
+check('5c2 ...y <carpeta>.dproj, que no existe: NOT_FOUND con el .dproj de esa carpeta',
+      mc.abre(r, 'SR_PASERVER_RUN_NOPROJ_FMT') and EN_SU_CARPETA in r and PROJNAME + '.dproj' in r, r[:300])
 # 5d) proyecto fuera de la jaula
 r = call('delphi_paserver', {'command': 'remote-run', 'name': PROFILE,
                              'project': 'C:\\Windows\\x.dproj'})

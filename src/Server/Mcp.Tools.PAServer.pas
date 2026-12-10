@@ -1321,7 +1321,8 @@ begin
   if Result <> '' then
     Exit;
   if not TFile.Exists(AProj) then
-    Exit(NoEsFichero(AProj, MsgFmt(SR_PASERVER_RUN_NOPROJ_FMT, [AProj])));
+    // la carpeta del proyecto, o ...\X.dproj con el proyecto en ...\X\: los nombra
+    Exit(NoEsFichero(AProj, MsgFmt(SR_PASERVER_RUN_NOPROJ_FMT, [AProj]), ['.dproj']));
   Result := RemoteRunProjectDenied(AProj);
   if Result <> '' then
     Exit;

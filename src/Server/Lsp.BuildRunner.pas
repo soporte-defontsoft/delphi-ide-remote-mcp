@@ -3105,7 +3105,8 @@ begin
   if Denied <> '' then
     raise Exception.Create(Denied);
   if not FileExists(ADprojPath) then
-    raise Exception.Create(NoEsFichero(ADprojPath, MsgFmt(SR_BUILD_DPROJ_NO_EXISTE_FMT, [ADprojPath])));
+    // la carpeta del proyecto, o ...\X.dproj con el proyecto en ...\X\: los nombra
+    raise Exception.Create(NoEsFichero(ADprojPath, MsgFmt(SR_BUILD_DPROJ_NO_EXISTE_FMT, [ADprojPath]), ['.dproj']));
   // A TYPE check, before anything reads the file or spawns anything. Without
   // it the hazard scan below was a substring search standing in for one, and
   // it failed in both directions at once (measured 2026-09-20): CHANGELOG.md

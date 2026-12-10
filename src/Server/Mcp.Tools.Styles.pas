@@ -1969,6 +1969,14 @@ begin
     Exit(MsgFmt(SR_STYLES_MISSING_FMT, [Params.Path]));
   if MatchText(Cmd, ['view', 'get', 'set', 'clone', 'delete', 'insert']) then
   begin
+    // una CARPETA con estilos: los nombra y dice que lint y build la toman
+    // (banco de descripciones, 9-dic-2026: view de la carpeta y nunca build)
+    if TDirectory.Exists(Params.Path) then
+    begin
+      var Hay := FicherosDeLaCarpeta(Params.Path, ['.style']);
+      if Length(Hay) > 0 then
+        Exit(MsgText(SR_STYLES_NEED_FILE) + MsgFmt(SF_STYLES_EN_LA_CARPETA_FMT, [string.Join(', ', Hay)]));
+    end;
     if TDirectory.Exists(Params.Path) or
        not EsRutaDeEstilo(Params.Path) then
       Exit(MsgText(SR_STYLES_NEED_FILE)); // un .txt daba un view vacio "correcto"

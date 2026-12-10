@@ -1,7 +1,9 @@
 """E2E battery for v1.13.0 - what an agent pays in tokens (the token reviewer
 of 4-oct-2026: ~27K fixed per session, tools/list 26.9K of it).
 
-  T1  tools/list stays under its budget: 120.000 characters since 1.32.0 (David, 7-dic-2026, when flatten took
+  T1  tools/list stays under its budget: 100.000 characters since 1.33 (David, 10-dic-2026: "bajalo para estar
+      alerta"), when a bench of the descriptions against a small local model took it to 96.514 with no loss.
+      Before: 120.000 since 1.32.0 (David, 7-dic-2026, when flatten took
       it to 116.219 even written short: "subelo a 120"). Before: 116.000 since 1.32.0 (David, 7-dic-2026, on the
       closing list:
       L2, "a non-visual only goes on the form" was left out of insert's description to fit 115.000; the house
@@ -63,7 +65,7 @@ call = srv.call
 
 TOOLS = srv.request('tools/list', {})['result']['tools']
 TAM = len(json.dumps(TOOLS, ensure_ascii=False))
-check('T1 tools/list por debajo de su presupuesto (120.000 caracteres)', TAM < 120000, TAM)
+check('T1 tools/list por debajo de su presupuesto (100.000 caracteres)', TAM < 100000, TAM)
 
 
 def prop(tool, p):

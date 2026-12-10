@@ -35,7 +35,7 @@ nombres y su build los dice el propio servidor (delphi_installs).
       delphi_workspace; se compara con el registro mismo
   U9  [Server] DelphiUpdate=13.2 lo DECLARA el operador (David, 5-oct-2026:
       hoy no decide nada, es prevision): sale en delphi_workspace
-      (delphiUpdate), delphi_installs (requestedUpdate) y el log. Se declara
+      (delphiUpdateRequested, desde la 1.33; era delphiUpdate), delphi_installs (requestedUpdate) y el log. Se declara
       a proposito uno que NO es el de esta maquina: se declara, no se deduce
   U10 DelphiUpdate=13,2 (otra forma que numero.numero): el log lo avisa y se
       ignora, como si no estuviera; sin la clave (U1), ningun update
@@ -244,7 +244,7 @@ try:
           and CAT['SL_GUARD_DELPHIVERSION_EN_WORKSPACE_FMT'] % 'SinToken' not in log, log[-12:])
     check('U10 sin [Server] DelphiUpdate: ningun update (ni en delphi_workspace ni en delphi_installs) '
           'y el log dice que no hay ninguno declarado',
-          'delphiUpdate' not in ws and 'requestedUpdate' not in ins
+          'delphiUpdateRequested' not in ws and 'delphiUpdate' not in ws and 'requestedUpdate' not in ins
           and CAT['SL_DISC_UPDATE_SIN_DECLARAR'] in log, json.dumps(ws)[:300])
     UPDATE = update_del_registro(NUEVA)
     check('U8 el registro de esta maquina dice el update de la %s (si no, U8 no mide nada): %r'
@@ -336,8 +336,9 @@ try:
     check('U4 ...el ini no se toca', ini_de(d4) == INI4, ini_de(d4)[:300])
     log = mensajes(ruta)
     check('U9 [Server] DelphiUpdate=%s, declarado (el instalador de aqui dice %r): sale tal cual en '
-          'delphi_workspace (delphiUpdate) y delphi_installs (requestedUpdate)' % (DECLARADO, UPDATE),
-          ws.get('delphiUpdate') == DECLARADO and ins.get('requestedUpdate') == DECLARADO, json.dumps(ws)[:300])
+          'delphi_workspace (delphiUpdateRequested) y delphi_installs (requestedUpdate)' % (DECLARADO, UPDATE),
+          ws.get('delphiUpdateRequested') == DECLARADO and 'delphiUpdate' not in ws and
+          ins.get('requestedUpdate') == DECLARADO, json.dumps(ws)[:300])
     check('U9 ...y el log lo dice, sin el "ninguno declarado"',
           CAT['SL_DISC_UPDATE_DECLARADO_FMT'] % DECLARADO in log
           and CAT['SL_DISC_UPDATE_SIN_DECLARAR'] not in log, log[-12:])
@@ -583,7 +584,7 @@ try:
           and en_server(ini_de(d6), LINEA), json.dumps(ws)[:300])
     log = mensajes(ruta)
     check('U10 [Server] DelphiUpdate=13,2 (no es numero.numero): el log lo avisa y se ignora, como si no estuviera',
-          CAT['SL_GUARD_DELPHIUPDATE_MAL_FMT'] % '13,2' in log and 'delphiUpdate' not in ws
+          CAT['SL_GUARD_DELPHIUPDATE_MAL_FMT'] % '13,2' in log and 'delphiUpdateRequested' not in ws
           and CAT['SL_DISC_UPDATE_SIN_DECLARAR'] in log, log[-12:])
     para(proc)
 

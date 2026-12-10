@@ -519,7 +519,9 @@ try:
         os.remove(MUDO)
         t = sa.call('delphi_help', {'command': 'tool', 'name': 'delphi_adb'})
         check('A1 el contrato lo dice: los gestos, region y lo que type escribe',
-              'double-tap' in t and '"tox"' in t and '"text"' in t and '"region"' in t and 'plain ASCII' in t, t[:200])
+              # el CONTRATO, no la letra: "Plain ASCII only" (1.33, descripciones medidas) lo dice igual
+              'double-tap' in t and '"tox"' in t and '"text"' in t and '"region"' in t and 'plain ascii' in t.lower(),
+              t[:200])
     finally:
         sa.cierra()
 finally:

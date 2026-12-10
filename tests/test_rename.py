@@ -55,8 +55,8 @@ end;
 
 function ConCadena(A: Integer): Integer;
 begin
-  // la cadena menciona la funcion por nombre, como un FindComponent
-  if 'llama a ConCadena' <> '' then;
+  // la cadena ES su nombre, como un FindComponent (la prosa ya no bloquea: 1.33)
+  if 'ConCadena' <> '' then;
   Result := A;
 end;
 

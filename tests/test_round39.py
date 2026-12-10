@@ -76,9 +76,13 @@ try:
             mienten.append(t)
     check('D1 ninguna tool de posicion promete el digest de una carpeta',
           not mienten, 'lo siguen prometiendo: %s' % mienten)
+    # el CONTRATO, no la letra (como D1): UN fuente, y una carpeta va a delphi_symbols. Desde la 1.33
+    # (descripciones medidas contra un modelo pequeno) lo dice "ONE Delphi source (...); a folder:
+    # delphi_symbols" en vez de "not a folder (its units: delphi_symbols)"
+    def lo_dice(d):
+        return 'ONE Delphi source' in d and 'folder' in d and 'delphi_symbols' in d
     dicen = [t for t in posicion
-             if 'not a folder' in
-             esquema(t)['parameters']['properties']['path']['description']]
+             if lo_dice(esquema(t)['parameters']['properties']['path']['description'])]
     check('D1b ...y las de esta unit lo dicen explicitamente',
           len(dicen) >= 4, 'solo lo dicen: %s' % dicen)
 

@@ -8,6 +8,112 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Added
+
+- **`region` is measured on the image of `frame`, like `x,y`, in `delphi_desktop` and `delphi_adb`.** To crop
+  what it saw on a shrunk capture, an agent had to divide by the scale by hand - the very thing `CAPT-003`
+  forbids for a tap. Now, with `frame`, every coordinate of the call is a pixel of that image: `x,y`, the
+  release point of a drag and `region`; the server converts them with one converter for both tools
+  (`Lsp.InlineImages.FrameRegion`, next to `FramePoint`, sharing its reader of the frame). `delphi_desktop`
+  takes `frame` on `screenshot` and `key` too; `delphi_adb` on `screenshot`, where the screen and its scale
+  are now measured BEFORE the crop, because the region arrives in screen pixels and the crop is of the PNG
+  (the answer is the same as before: the same fields, from the same measurement). A region that does not
+  fit the image of its frame is refused before anything is sent (`CAPT-018`). Changed for whoever relies
+  on it: a gesture of `delphi_desktop` that carried `frame` AND a `region` in desktop pixels now reads that
+  region on the image; one that does not fit the image is refused, one that fits is taken as the image's.
+  `test_region_frame_133` (red against 1.32.0 in its eight new checks; its two controls, region without
+  frame, green against both).
+
+### Changed
+
+- **The tool descriptions are 17% shorter: `tools/list` goes from 116,321 to 96,514 characters**, some 5,000
+  tokens less in every request, measured by what a small local model does with them, not by how they read.
+  A bench of 149 tasks across the 39 tools ran each candidate text against `qwen4-35b-a3b-nvfp4` with no
+  harness - the tool list as functions, the server's instructions as the system prompt, every call
+  executed against a test server on a fresh copy of a fixture, what has no real target (a device, a
+  PAServer, a database, an API) answered by a simulator - and judged each call by the server (was it
+  valid?) and by the task (was it the right one?). A first round of trims by six reviewers kept what held
+  and gave back ten that lost; a second round in telegram style - without ambiguity, every code, number,
+  parameter name and negation kept by a guard - held on every tool once tested tool by tool with five
+  attempts per task, except the description of `delphi_workspace`, whose telegram made the model look
+  before acting in 54 more attempts: it keeps its fuller text. Where tasks still failed, the descriptions
+  of `delphi_config`, `delphi_move`, `delphi_delete`, `delphi_db`, `delphi_package`, `delphi_build`,
+  `delphi_styles` and `delphi_git` now say more (+909 characters): what the server does so the model need
+  not look first (`config` reads and writes the `.dproj` itself and says what changed; `db` answers how
+  many rows changed and writes nothing over `max`), and the step the model missed (a conditional define,
+  renaming a project, moving or deleting a unit with its form, where a build leaves its output); on the
+  23 tasks that failed most, 71 of 115 attempts became 85, with no loss on the 17 that already passed. A
+  shared rule text of the captures (`out`, `inline`, `maxwidth`) is now one text for `delphi_desktop`,
+  `delphi_adb` and `delphi_designer`. Every fact of the old texts is in the new ones or was taken out on
+  purpose by the measurement.
+- **`delphi_workspace` names the declared update `delphiUpdateRequested`** (it was `delphiUpdate`), as its
+  sibling `delphiVersionRequested`; `delphi_installs` says `requestedUpdate` and `installedUpdate`. The
+  value is the same, `[Server] DelphiUpdate` of the server's settings; a client that read `delphiUpdate`
+  reads the new name. `test_un_delphi` U9/U10.
+
+### Fixed
+
+- **`GIT-082` names the repositories below the folder before it suggests `init`.** Measured with a small
+  model in a bench of the tool descriptions (qwen4-35b-a3b-nvfp4, 2 of 3 attempts): asked to commit a file
+  of `<root>\Facturas`, it ran `status` on `<root>`, read "command=init makes one there" and initialised a
+  NEW repository above the one it was looking for. Now, when the folders right below are repositories,
+  `GIT-082` lists them and says to pass one as `repo` (and that `init` would make a new one above them);
+  `init` and `clone` are only suggested when there is none. The folders are judged by the one question the
+  tool already asked (`TieneGit`), only those this session reads are named, and a link is not crossed.
+  `test_git_repos_debajo_133` (G1 red against 1.32.0; G4, the link not crossed, red against a mutant that
+  crosses it).
+- **A tool that takes a project names the projects it finds where the agent pointed.** Same bench: given
+  `<root>\Facturas`, the model passed the FOLDER as `delphi_config`'s `project` 22 times, read `LSP-016`
+  "use delphi_list" and spent two or three of its turns finding `Facturas.dproj`; 11 more times it passed
+  `<root>\Facturas.dproj`, which does not exist, with the project in `<root>\Facturas\`. The one helper
+  every tool asks "a folder where a file goes?" (`Lsp.Guard.CarpetaEnVezDeFichero` / `NoEsFichero`) takes
+  now the extensions the tool wants: the `LSP-016` of a folder names the files of those extensions in it,
+  and the "does not exist" of `<dir>\X.ext` names them in `<dir>\X`. Only files this session reads are
+  named, one level, no links, at most ten. `delphi_config` asks for `.dproj`/`.groupproj`, `delphi_build`
+  and `delphi_paserver` for `.dproj`; every other caller keeps its text, byte for byte. In the same way,
+  `delphi_styles` `view`/`get`/`set`/`clone`/`delete`/`insert` on a folder of styles names its `.style`
+  files and says that `lint` and `build` take the folder (`STYLE-002`; the bench asked for "the version
+  that is embedded", and the model ran `view` on the folder and never `build`), and the plain `STYLE-002`
+  lists `insert` too, which it refused without naming. `delphi_help` `tasks` says how a project is renamed
+  (`save-as`, then delete the old `.dpr`/`.dproj`): asked to rename one, the model read that table and found
+  nothing, 0 of 5. `test_carpeta_proyecto_133` and two checks of `test_remoterun` (red against 1.32.0 in
+  their new checks; the controls - a folder with no project, `delphi_read` of a project's folder, a missing
+  project with no folder of that name - green against both).
+- **`delphi_rename_symbol` blocks on a string that IS a code name, not on prose that names it.** A field
+  report (an agent on a real FMX project, 1.32.0): renaming a routine was refused with `RENAME-020` by the
+  text of its own exception, `'<Routine>: %s has no window of its own...'`, and the agent renamed four
+  files by hand - less safe than the semantic rename it was denied. Measured in that project (103 files): 24
+  such messages blocked the rename of 19 routines, while every lookup by name it has (`FindComponent`,
+  its own helper over it, `MethodName`, `GetStrProp`) passes the bare name. The blocker exists for what code
+  finds BY NAME at run time; it fired on any string holding the word. Now a string blocks when it IS a code
+  name - one or several, dotted, separated by `,` `;` or `|`, with an optional `()`: `'X'`, `'Unit.TX'` for
+  `FindType`, `'A;B'` for a dispatcher, `'Owner.X()'` - and one segment is the symbol; a string where the
+  name is prose (a message, a log) only warns, like a comment (`RENAME-007`). The rule is one grammar of our
+  own, named and declared (`Lsp.Pascal.CadenaQueNombra`: no compiler or IDE knows which string is looked up
+  by name), and `delphi_references` lists those strings in `nameStrings` (`stringMentionsCount` still counts
+  them all). `RENAME-020` names the unit and line of each one (it said how many, not where), and the preview
+  note says that a name built at run time - concatenated or read from data - is seen by no check.
+  `test_rename_prosa_133` (red against 1.32.0 in its four new checks; the three shapes that must keep
+  blocking, a qualified name, a list and an expression, green against both, and pinned by the unit tests of
+  the grammar); `test_rename`'s fixture string, prose until now, is the bare name.
+- **`delphi_designer set` on the ROOT form to its property's default stores nothing, as the IDE.** A field
+  report (an agent on a real FMX project): `set Quality=SystemDefault` on the form - its default - left
+  `Quality = SystemDefault` in the file, while the same on a component inside answers `notStored`
+  (`DSGN-165`) and writes nothing. The judge of the IDE's writer was never asked for the root, since 1.22.1
+  ("the root, as is"). It is now, narrowly: only whether the writer stores what was SET. A property it does
+  not store is taken out and answered `DSGN-165`, as for a component; the rest of the root's block is not
+  touched (its class is the project's, which the helper replaces with its ancestor, and its lines are the
+  most edited); and nothing changes when the writer writes something of the root that is not already there
+  (a property stored under another name would be lost), when its reader skipped the property (one the
+  project's class declares) or when it does not answer. `test_designer_raiz_defecto_133`, FMX and VCL (red
+  against 1.32.0 in its five new checks; a non-default root value and a component inside, green against
+  both).
+- **Three answers said what the server does not do.** `delphi_styles`'s missing `path` (`STYLE-030`) named
+  the file commands `view/get/set/clone`, and `delete` and `insert` take one too; `delphi_config
+  set-profile` (`CFG-014`) said the project "will deploy and run" through that profile, and `remote-run`
+  takes its own `profile`; and the note of a listing that hid the server's temporaries (`LIST-004`) named
+  the internal folder they live in, which an agent has no reason to know.
+
 ## [1.32.0] - 2026-12-08
 
 A minor version: what agents asked for in their field work, what a harness of 92 questions through

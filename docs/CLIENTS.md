@@ -115,8 +115,8 @@ claude mcp add --transport http delphi-vm1-13.2 http://VM1:3131/mcp \
 
 The entry name is only your label. What each server IS comes from
 `delphi_workspace` on it: `activeDelphiName` ("RAD Studio 13"),
-`activeDelphiBuild`, `delphiUpdate` and `server.host` (the machine). RAD
-Studio 13.1 and 13.2 are both "RAD Studio 13" and BDS 37.0; `delphiUpdate`
+`activeDelphiBuild`, `delphiUpdateRequested` and `server.host` (the machine). RAD
+Studio 13.1 and 13.2 are both "RAD Studio 13" and BDS 37.0; `delphiUpdateRequested`
 is the update the server's operator declares (`[Server] DelphiUpdate=13.2`),
 and the build is the exact one (37.0.59082.x here, 37.0.60952.x on the 13.2
 VM).

@@ -2029,7 +2029,8 @@ end;
   (DSGN-166). Sin juez -lo heredado o de un frame en linea (el IDE
   guarda la diferencia con su ancestro), sin respuesta, leido sin un
   ancestro, con su clase sustituida, sin el orden-, ALineas tal cual y ANota
-  (DSGN-164) dice por que; la raiz, tal cual y sin nota, como antes. Lo que
+  (DSGN-164) dice por que; la raiz, tal cual y sin nota, salvo lo PUESTO que su
+  escritor no guarda (QuitaLoQueLaRaizNoGuarda, 1.33). Lo que
   puso el agente (APuestas) es lo ULTIMO que lee el cargador, como el IDE, que
   pone el valor en el componente ya cargado; y una propiedad que su clase
   declara stored False (UNSTORED=: en FMX, Width y Height van en Size) va en
@@ -2197,6 +2198,89 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     Result := F.Doc.TextoDe(Lineas);
   end;
 
+  // LA RAIZ (el form mismo) no pasa por el juicio de un componente - su bloque entero
+  // como lo escribe el IDE -: su clase es la del proyecto, que el ayudante sustituye por
+  // su ancestro, y sus lineas son las mas tocadas (Caption, el tamano). Se le pregunta
+  // solo lo de lo PUESTO (APuestas): si su escritor lo guarda. Lo que no guarda - el
+  // valor que la clase ya da - se quita y va en ANoGuarda (DSGN-165), como en un hijo; el
+  // resto del bloque no se toca. Y solo si lo que el escritor escribe de la raiz ya esta
+  // en el nuestro: una que guarda por otra (Width por Size.Width) traeria una linea
+  // nueva y se perderia. Lo que su lector se salto (de la clase del proyecto, que el
+  // ancestro no publica) o sin respuesta: tal cual, lo de antes. delphi_report de un
+  // proyecto FMX (7-dic-2026): set Quality=SystemDefault la dejaba escrita.
+  function QuitaLoQueLaRaizNoGuarda(ADoc: TStyleDoc; AObj: TStyleObj): TArray<string>;
+  var
+    RR: TRespuestaRender;
+    DocR: TStyleDoc;
+    Quitada: TArray<Boolean>; // por linea de ALineas: la de lo puesto que no se guarda
+    Quitadas: Integer;
+    De, A, DeR, AR: Integer;
+  begin
+    Result := ALineas;
+    if (Length(APuestas) = 0) or not SameText(AObj.Clave, 'object') then
+      Exit;
+    RR := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(ALineas), F.Doc.Encoding, ANomObj,
+      F.JuzgandoDesde, nil, False, '', AUnidad);
+    if (RR.Fallo <> '') or (Length(RR.SinLeer) > 0) then
+      Exit;
+    for var Ig in RR.Ignoradas do
+      if Ig.Componente = '' then
+        Exit; // un salto sin dueno: podria ser de la raiz
+    SetLength(Quitada, Length(ALineas));
+    Quitadas := 0;
+    DocR := TStyleDoc.DeTexto(string.Join(#13#10, RR.Escrito));
+    try
+      if DocR.Root = nil then
+        Exit;
+      var Suyas := DocR.Propiedades(DocR.Root, DeR, AR);
+      var Nuestras := ADoc.Propiedades(AObj, De, A);
+      for var P in APuestas do
+      begin
+        var LaEscribe := False;
+        for var S in Suyas do
+          if SameText(S.Prop, P) then
+            LaEscribe := True;
+        var NoLaConoce := False;
+        for var Ig in RR.Ignoradas do
+          if MismoIdentificador(Ig.Componente, ANomObj) and SameText(Ig.Propiedad, P) then
+            NoLaConoce := True;
+        var I0, I1: Integer;
+        if LaEscribe or NoLaConoce or not ADoc.PropLines(AObj, P, I0, I1) then
+          Continue;
+        for var K := I0 to I1 do
+          if (K >= 0) and (K <= High(Quitada)) then
+          begin
+            Quitada[K] := True;
+            Inc(Quitadas);
+          end;
+      end;
+      if Quitadas = 0 then
+        Exit;
+      // lo que el escritor escribe de la raiz, todo en el nuestro (sin lo que se quita)
+      for var S in Suyas do
+        for var K := S.Ini to S.Fin do
+        begin
+          var Esta := False;
+          for var N in Nuestras do
+            for var J := N.Ini to N.Fin do
+              if not Quitada[J] and (ADoc.Lines[J].Trim = DocR.Lines[K].Trim) then
+                Esta := True;
+          if not Esta then
+            Exit; // trae algo que no tenemos: no se toca
+        end;
+    finally
+      DocR.Free;
+    end;
+    Result := [];
+    for var K := 0 to High(ALineas) do
+      if not Quitada[K] then
+        Result := Result + [ALineas[K]];
+    for var P in APuestas do
+      for var N in ADoc.Propiedades(AObj, De, A) do
+        if SameText(N.Prop, P) and Quitada[N.Ini] then
+          ANoGuarda := ANoGuarda + [P];
+  end;
+
 var
   Doc, DocE: TStyleDoc;
   O, OE: TStyleObj;
@@ -2221,8 +2305,11 @@ begin
   Doc := TStyleDoc.DeTexto(Texto);
   try
     O := ObjetoPorNombre(Doc, ANomObj);
-    if (O = nil) or (O.Parent = nil) then
+    if O = nil then
       Exit;
+    // la raiz: solo lo puesto que su escritor no guarda (ver QuitaLoQueLaRaizNoGuarda)
+    if O.Parent = nil then
+      Exit(QuitaLoQueLaRaizNoGuarda(Doc, O));
     // lo que puso el agente, lo ULTIMO que lee su cargador: el IDE pone el valor
     // en el componente ya cargado y gana a lo que el fichero decia. Leido
     // arriba, lo de detras lo pisaba: un Width en FMX (stored False, va en Size)

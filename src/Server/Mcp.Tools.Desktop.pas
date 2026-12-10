@@ -482,7 +482,9 @@ var
   Bajada, Propia: string;
   Res: TJSONObject;
   Return: TJSONObject;
-  EsWin, HayVentana, ConRecorte, Apunta: Boolean;
+  // RegionConFrame: la region vino medida en la imagen de un frame (1.33); como Apunta,
+  // pide que ese frame sea de ESTE escritorio, pero no es un gesto (sin PX,PY)
+  EsWin, HayVentana, ConRecorte, Apunta, RegionConFrame: Boolean;
   RX, RY, RW, RH, AnchoOrig, AltoOrig, PX, PY, QX, QY, Plazo, LargoDelType: Integer;
   Recorte: TArray<Byte>;
   Ventanas: TJSONArray;
@@ -551,6 +553,7 @@ begin
     habla el idioma del destino- va DESPUES de la puerta. }
   ConRecorte := False;
   Apunta := False;
+  RegionConFrame := False;
   RX := 0; RY := 0; RW := 0; RH := 0;
   Plazo := PLAZO_DEL_NODO_MS; // type lo alarga por su texto, en Linux
   LargoDelType := 0;
@@ -566,6 +569,15 @@ begin
       Exit(MsgText(SR_ADBLINUX_CROP_ONLY_SHOT));
     if not ParseRegion(Params.Region.Trim, RX, RY, RW, RH) then
       Exit(MsgText(SR_ADBLINUX_REGION_BAD));
+    // con frame, la region es de la imagen que el agente miro, como x,y: el servidor la
+    // lleva al escritorio (FrameRegion, EL conversor de la familia; David, 9-dic-2026)
+    if Params.Frame.Trim <> '' then
+    begin
+      var FR := FrameRegion(Params.Frame, RX, RY, RW, RH);
+      if FR <> '' then
+        Exit(FR);
+      RegionConFrame := True;
+    end;
     ConRecorte := True;
   end;
   if Params.Window.Trim <> '' then
@@ -689,7 +701,7 @@ begin
   // este workspace vio (la casa), y lo propio de la llamada se valida sin disco
   // (arriba). Iba antes, y un perfil que el operador niega contestaba DESK-031 en vez
   // de su negativa (revisor del paisaje de la 1.29.3)
-  if Apunta then
+  if Apunta or RegionConFrame then
   begin
     Result := FrameDeOtroEscritorio(Params.Profile.Trim, Params.Frame);
     if Result <> '' then
@@ -1135,7 +1147,8 @@ begin
   var Cmd := ComandoDeEscritorio(Params.Command);
   var Suyos, VaCon: string;
   var Sobra := ParametroQueNoVa(Cmd, [
-      'screenshot', 'out region window inline maxwidth',
+      // frame tambien con region en screenshot y key (1.33): la convierte FrameRegion
+      'screenshot', 'out region frame window inline maxwidth',
       // region tambien en los gestos desde la 1.29.4 (la juzga DESK-004, arriba): aqui
       // solo es lo que dice "va con" a quien se equivoca, y no lo decia
       'tap', 'x y frame region out inline maxwidth',
@@ -1144,7 +1157,7 @@ begin
       'scroll', 'x y clicks frame region out inline maxwidth',
       'hover', 'x y frame region out inline maxwidth',
       'type', 'text x y frame region out inline maxwidth',
-      'key', 'code modifiers region out inline maxwidth',
+      'key', 'code modifiers region frame out inline maxwidth',
       'raise', 'window out inline maxwidth',
       'overview', 'out inline maxwidth',
       'status', ''],

@@ -1023,6 +1023,33 @@ begin
     TFile.Exists(TPath.Combine(ADir, NOMBRE_DE_GIT));
 end;
 
+{ Los repos JUSTO debajo de ACarpeta: sus hijas con su .git (TieneGit), por nombre, sin
+  cruzar un enlace y solo las que esta sesion LEE (las demas no se nombran, como en RepoOf).
+  Para GIT-082, que mandaba a init: el modelo creaba un repo NUEVO encima del que buscaba
+  (banco de descripciones, 9-dic-2026, 2 de 3). Un nivel: lo de mas abajo lo dice
+  delphi_projects. Como mucho MAX_REPOS_DEBAJO; una carpeta que no se deja listar, ninguno. }
+function ReposDebajo(const ACarpeta: string): TArray<string>;
+const
+  MAX_REPOS_DEBAJO = 10;
+begin
+  Result := [];
+  try
+    // por EL lister de la casa (EntradasDeCarpeta): GetDirectories devuelve VACIO
+    // si Windows no deja listar, y una que no se lista lanza (GUARD-040): ninguno
+    var Hijas := EntradasDeCarpeta(ACarpeta);
+    TArray.Sort<string>(Hijas);
+    for var H in Hijas do
+      if TDirectory.Exists(H) and not EsEnlace(H) and TieneGit(H) and (ReadPathDenied(H, True) = '') then
+      begin
+        Result := Result + [H];
+        if Length(Result) >= MAX_REPOS_DEBAJO then
+          Break;
+      end;
+  except
+    Result := [];
+  end;
+end;
+
 { LO QUE FIJA git a lo que juzgo la puerta (DondeViveElRepo): su --git-dir y
   su arbol (--work-tree), por el compositor de la casa (EnComillas). SIN arbol
   de trabajo (un repo bare, o "repo" apuntando a la propia .git): --bare. Con
@@ -1842,7 +1869,14 @@ begin
       // una carpeta sin repo no es una negativa sino que no hay repo: lo
       // dice git (en ingles, LC_ALL=C); lo demas, su respuesta (GIT-036)
       if Output.Contains('not a git repository') then
-        Exit(MsgFmt(SR_GIT_NO_ES_REPO_FMT, [Params.Repo, Output.Trim]));
+      begin
+        // que hacer: los repos de DEBAJO antes que init (ReposDebajo, 1.33)
+        var QueHacer := MsgText(SF_GIT_NO_ES_REPO_INIT);
+        var Debajo := ReposDebajo(Repo);
+        if Length(Debajo) > 0 then
+          QueHacer := MsgFmt(SF_GIT_REPOS_DEBAJO_FMT, [string.Join(', ', Debajo), Debajo[0]]);
+        Exit(MsgFmt(SR_GIT_NO_ES_REPO_FMT, [Params.Repo, Output.Trim, QueHacer]));
+      end;
       Exit(GitFallo(ExitCode, Output));
     end;
     for Sitio in TArray<string>.Create(Raiz, GitDir, Comun) do

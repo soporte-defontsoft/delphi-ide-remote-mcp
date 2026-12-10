@@ -24,7 +24,8 @@ const
     'logcat', 'filter lines out device',
     'connect', 'address', 'disconnect', 'address',
     'install', 'apk device', 'run', 'app device', 'stop', 'app device',
-    'screenshot', 'out inline maxwidth region device',
+    // frame con region (1.33): la region medida en la imagen de ese frame
+    'screenshot', 'out inline maxwidth region frame device',
     'tap', 'x y frame device', 'key', 'key device',
     // los gestos de delphi_desktop, en Android (informes de Fable, 27-nov-2026)
     'double-tap', 'x y frame device', 'drag', 'x y tox toy frame device',

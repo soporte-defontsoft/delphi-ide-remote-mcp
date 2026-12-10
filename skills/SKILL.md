@@ -33,7 +33,7 @@ answers your client did not get go to THAT name's mailbox.
    operator gives you, never a parameter. The name of an MCP entry is only
    the operator's label - the same version may run on several machines.
    What a server IS: `activeDelphiName`, `activeDelphiBuild`,
-   `delphiUpdate` (13.1 and 13.2 are both "RAD Studio 13": the operator
+   `delphiUpdateRequested` (13.1 and 13.2 are both "RAD Studio 13": the operator
    declares which, when it matters) and `server.host`, the machine.
 2. `delphi_components` - what the server's RAD Studio has installed to
    program with (design packages, any install channel). Check BEFORE

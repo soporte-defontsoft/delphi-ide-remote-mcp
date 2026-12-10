@@ -80,6 +80,7 @@ var
   Touched: TList<string>;
   Item, Chg: TJSONObject;
   DesignerHits, StringHits: Integer;
+  StringPlaces: string; // donde estan las cadenas que bloquean: fichero:linea
   EsLocal: Boolean;
   LocalIni, LocalFin: Integer;
 begin
@@ -116,6 +117,7 @@ begin
 
     // 2. the references engine does the semantic work
     StringHits := 0;
+    StringPlaces := '';
     EsLocal := False;
     LocalIni := 0;
     LocalFin := 0;
@@ -265,8 +267,18 @@ begin
       // TODO el alcance: las cuenta references por el lexico. Aqui se
       // miraban solo los ficheros tocados, y una cadena en otra unidad
       // pasaba como prosa con applicable=true (Hermes, 1.20)
-      if Refs.GetValue('stringMentionsCount') <> nil then
-        StringHits := Refs.GetValue('stringMentionsCount').GetValue<Integer>;
+      // Solo las que SON un nombre de codigo (Lsp.Pascal.CadenaQueNombra):
+      // una de prosa ('Rutina: %s ...') ya no bloquea, va en el aviso de las
+      // menciones (un proyecto FMX real, 10-dic-2026). Y con su sitio: el bloqueo decia
+      // cuantas y el agente tenia que buscarlas
+      if Refs.GetValue('nameStringsCount') <> nil then
+        StringHits := Refs.GetValue('nameStringsCount').GetValue<Integer>;
+      if Refs.GetValue('nameStrings') is TJSONArray then
+        for var V in TJSONArray(Refs.GetValue('nameStrings')) do
+          if V is TJSONObject then
+            StringPlaces := StringPlaces + IfThen(StringPlaces <> '', '; ') +
+              TJSONObject(V).GetValue<string>('path', '') + ':' +
+              IntToStr(TJSONObject(V).GetValue<Integer>('line', 0));
 
       // one unverified candidate = not applicable, the adopted rule
       Arr := Refs.GetValue('unverified') as TJSONArray;
@@ -385,7 +397,7 @@ begin
     // (a una local no se llega por su nombre en una cadena: ni RTTI ni
     // FindComponent; se queda en el aviso de las menciones)
     if (StringHits > 0) and not EsLocal then
-      Blockers.Add(MsgFmt(SR_RENAME_STRINGS_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, StringHits)]));
+      Blockers.Add(MsgFmt(SR_RENAME_STRINGS_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, StringHits), StringPlaces]));
 
     // 4. collision: the new name already lives in an affected file - en su
     // CODIGO: nombrado en un comentario no choca con nada, y bloqueaba

@@ -62,6 +62,10 @@ type
     [Test] procedure ElPliegueNoLlevaElIdiomaDelUsuario;
     [Test]
     procedure LaPalabraDelNombre;
+    // RENAME-020 (1.33): una cadena que ES un nombre de codigo bloquea un
+    // rename; la prosa que lo nombra, no (delphi_report de un proyecto FMX, 9-dic-2026)
+    [Test] procedure UnaCadenaQueNombraFrenteALaProsa;
+    [Test] procedure LaCadenaDeUnaColumnaComoLaLeeDcc;
   end;
 
   // LA cabecera y LOS end. de un fuente (Lsp.Pascal): eran cinco lectores de
@@ -281,6 +285,41 @@ begin
   Assert.AreEqual(2, LineaQueCierra(['S := ''''''', 'x', '  '''''';', 'y'], 0), 'una cadena de varias lineas');
   Assert.AreEqual(17, FinDeLinea('interface { x'#13#10'}'#13#10'impl', 1), 'en el texto: el CR de detras del cierre');
   Assert.AreEqual(5, FinDeLinea('uses', 1), 'sin salto: el final');
+end;
+
+procedure TIdentificadorTests.UnaCadenaQueNombraFrenteALaProsa;
+begin
+  // lo que el codigo busca por nombre al ejecutar: bloquea
+  Assert.IsTrue(CadenaQueNombra('ShowPantalla', 'ShowPantalla'), 'el nombre solo (FindComponent)');
+  Assert.IsTrue(CadenaQueNombra('showpantalla', 'ShowPantalla'), 'sin distinguir mayusculas, como Pascal');
+  Assert.IsTrue(CadenaQueNombra(' TFicha ', 'TFicha'), 'con blancos alrededor');
+  Assert.IsTrue(CadenaQueNombra('UPantallas.TFicha', 'TFicha'), 'cualificado (FindType)');
+  Assert.IsTrue(CadenaQueNombra('UPantallas.TFicha', 'UPantallas'), 'el tramo de la unidad');
+  Assert.IsTrue(CadenaQueNombra('ShowPantalla;HidePantalla', 'HidePantalla'), 'lista con ;');
+  Assert.IsTrue(CadenaQueNombra('A, ShowPantalla | B', 'ShowPantalla'), 'lista con , y |');
+  Assert.IsTrue(CadenaQueNombra('Owner.ShowPantalla()', 'ShowPantalla'), 'expresion con ()');
+  Assert.IsTrue(CadenaQueNombra('Acción', 'Acción'), 'con acento, como dcc');
+  Assert.IsTrue(CadenaQueNombra('A;ShowPantalla;', 'ShowPantalla'), 'separador al final');
+  // prosa: no bloquea
+  Assert.IsFalse(CadenaQueNombra('ShowPantalla: %s no tiene ventana', 'ShowPantalla'), 'el mensaje del informe');
+  Assert.IsFalse(CadenaQueNombra('llama a ShowPantalla', 'ShowPantalla'), 'palabras con espacios');
+  Assert.IsFalse(CadenaQueNombra('ShowPantalla(1)', 'ShowPantalla'), 'con argumentos');
+  Assert.IsFalse(CadenaQueNombra('ShowPantalla, luego cierra', 'ShowPantalla'), 'lista con prosa');
+  // nombres, pero no ese
+  Assert.IsFalse(CadenaQueNombra('ShowPantallas', 'ShowPantalla'), 'otro nombre (mas largo)');
+  Assert.IsFalse(CadenaQueNombra('HidePantalla', 'ShowPantalla'), 'otro nombre');
+  Assert.IsFalse(CadenaQueNombra('', 'ShowPantalla'), 'vacia');
+end;
+
+procedure TIdentificadorTests.LaCadenaDeUnaColumnaComoLaLeeDcc;
+begin
+  //                            1234567890123456789012345678
+  Assert.AreEqual('ShowPantalla', CadenaDeLaColumna('  X := FindComponent(''ShowPantalla'');', 25), 'la cadena de esa columna');
+  Assert.AreEqual('it''s Foo', CadenaDeLaColumna('S := ''it''''s Foo'';', 12), 'las dobles deshechas');
+  Assert.AreEqual('b', CadenaDeLaColumna('''a'' + ''b''', 8), 'la segunda de dos');
+  Assert.AreEqual('', CadenaDeLaColumna('X := Foo; // ''Foo''', 7), 'en el codigo: ninguna');
+  Assert.AreEqual('', CadenaDeLaColumna('X := Foo; // ''Foo''', 16), 'en un comentario: ninguna');
+  Assert.AreEqual('', CadenaDeLaColumna('abc', 10), 'fuera de la linea');
 end;
 
 procedure TIdentificadorTests.UnaLetraDeCualquierAlfabeto;

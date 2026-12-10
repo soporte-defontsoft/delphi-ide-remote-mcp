@@ -54,6 +54,10 @@ type
     procedure LasLineasDelNodoTienenUnLector;
     [Test]
     procedure NodoLinuxCgroupEsDelArranque;
+    [Test]
+    procedure FrameRegionConvierteLasDosEsquinas;
+    [Test]
+    procedure FrameRegionRechazaLaQueNoCabe;
   end;
 
 implementation
@@ -987,6 +991,48 @@ begin
     'de un gesto que salio, el cgroup no llega al agente');
   R := SalidaParaElAgente(Tap, False);
   Assert.IsTrue(R.Contains(Cgroup.Trim), 'en un status o un fallo es diagnostico, con su etiqueta: ' + R);
+end;
+
+procedure TImageTests.FrameRegionConvierteLasDosEsquinas;
+var
+  X, Y, W, H: Integer;
+begin
+  // sin frame, la region tal cual (los pixeles de siempre)
+  X := 10; Y := 20; W := 30; H := 40;
+  Assert.AreEqual('', FrameRegion('', X, Y, W, H));
+  Assert.AreEqual(10, X); Assert.AreEqual(20, Y); Assert.AreEqual(30, W); Assert.AreEqual(40, H);
+  // escritorio de 3440 servido a 1280: las dos esquinas, como FramePoint convierte un punto
+  X := 640; Y := 268; W := 128; H := 53;
+  Assert.AreEqual('', FrameRegion('1280x536@3440x1440+0+0', X, Y, W, H));
+  Assert.AreEqual(1720, X); Assert.AreEqual(720, Y); Assert.AreEqual(344, W); Assert.AreEqual(142, H);
+  // recorte de 400x300 en (1000,200) sin escalar: se suma el origen
+  X := 10; Y := 20; W := 50; H := 60;
+  Assert.AreEqual('', FrameRegion('400x300@400x300+1000+200', X, Y, W, H));
+  Assert.AreEqual(1010, X); Assert.AreEqual(220, Y); Assert.AreEqual(50, W); Assert.AreEqual(60, H);
+  // Android: PNG de 1080x2400 y pantalla en vigor 720x1600 -> pixeles de la PANTALLA
+  X := 540; Y := 1200; W := 108; H := 240;
+  Assert.AreEqual('', FrameRegion('1080x2400@720x1600+0+0', X, Y, W, H));
+  Assert.AreEqual(360, X); Assert.AreEqual(800, Y); Assert.AreEqual(72, W); Assert.AreEqual(160, H);
+  // la imagen entera es la region entera del espacio que cubre
+  X := 0; Y := 0; W := 1280; H := 536;
+  Assert.AreEqual('', FrameRegion('1280x536@3440x1440+0+0', X, Y, W, H));
+  Assert.AreEqual(0, X); Assert.AreEqual(0, Y); Assert.AreEqual(3440, W); Assert.AreEqual(1440, H);
+end;
+
+procedure TImageTests.FrameRegionRechazaLaQueNoCabe;
+var
+  X, Y, W, H: Integer;
+begin
+  // se sale de la imagen del frame (1200+100 > 1280): una region en pixeles del escritorio,
+  // como hasta la 1.32, no se recorta como si fuera de la imagen
+  X := 1200; Y := 10; W := 100; H := 10;
+  Assert.IsTrue(EsRechazo(FrameRegion('1280x536@3440x1440+0+0', X, Y, W, H)), 'region fuera de la imagen');
+  Assert.IsTrue(FrameRegion('1280x536@3440x1440+0+0', X, Y, W, H).Contains('CAPT-018'), 'su codigo');
+  X := -1; Y := 0; W := 10; H := 10;
+  Assert.IsTrue(EsRechazo(FrameRegion('1280x536@3440x1440+0+0', X, Y, W, H)), 'origen negativo');
+  // un frame malo, como en FramePoint
+  X := 0; Y := 0; W := 10; H := 10;
+  Assert.IsTrue(FrameRegion('1280x536', X, Y, W, H).Contains('CAPT-004'), 'frame sin su forma');
 end;
 
 initialization
