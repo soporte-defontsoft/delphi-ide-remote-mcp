@@ -36,7 +36,9 @@ nombres y su build los dice el propio servidor (delphi_installs).
   U9  [Server] DelphiUpdate=13.2 lo DECLARA el operador (David, 5-oct-2026:
       hoy no decide nada, es prevision): sale en delphi_workspace
       (delphiUpdateRequested, desde la 1.33; era delphiUpdate), delphi_installs (requestedUpdate) y el log. Se declara
-      a proposito uno que NO es el de esta maquina: se declara, no se deduce
+      a proposito uno que NO es el de esta maquina: se declara, no se deduce.
+      U9b: la descripcion de delphi_installs nombra cada campo de su respuesta
+      (requested y requestedUpdate se habian ido con el recorte de la 1.33)
   U10 DelphiUpdate=13,2 (otra forma que numero.numero): el log lo avisa y se
       ignora, como si no estuviera; sin la clave (U1), ningun update
   U11 un settings.ini con el BOM de UTF-8 justo delante de [Server]: Windows
@@ -342,6 +344,18 @@ try:
     check('U9 ...y el log lo dice, sin el "ninguno declarado"',
           CAT['SL_DISC_UPDATE_DECLARADO_FMT'] % DECLARADO in log
           and CAT['SL_DISC_UPDATE_SIN_DECLARAR'] not in log, log[-12:])
+    # U9b (11-dic-2026, dirigido de la 1.33 con qwen3.8-flash-next por Hermes): el recorte de
+    # las descripciones quito requested y requestedUpdate de la de delphi_installs y el agente
+    # no supo que era "requested" ni encontro requestedUpdate. Cada campo de la respuesta (fuera
+    # de total e installs, que se explican solos) lo nombra la descripcion que sirve tools/list,
+    # como palabra entera: requested no vale por estar dentro de requestedUpdate
+    lista = (((c.request('tools/list') or {}).get('result') or {}).get('tools', [])) if c else []
+    desc = next((t.get('description', '') for t in lista if t.get('name') == 'delphi_installs'), '')
+    campos = sorted(k for k in ins if k not in ('ok', 'total', 'installs'))
+    check('U9b la descripcion de delphi_installs nombra cada campo de su respuesta (%s)' % ', '.join(campos),
+          desc and 'requestedUpdate' in campos
+          and all(re.search(r'\b%s\b' % re.escape(k), desc) for k in campos),
+          ([k for k in campos if not re.search(r'\b%s\b' % re.escape(k), desc)], desc[:400]))
     # el control de U1: tocado el ini con el servidor en marcha, SYS-001 SI sale
     sin_tocar = llama(c, 'delphi_workspace', {}) if c else {}
     with open(os.path.join(d4, 'settings.ini'), 'ab') as f:

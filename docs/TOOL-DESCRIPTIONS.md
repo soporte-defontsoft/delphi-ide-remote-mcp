@@ -236,7 +236,7 @@ a unit is born in.
 ## The fourth pass (December 2026)
 
 `tools/list` from 116,321 characters to 96,514 on the bench (39 tools, no
-vault): 17% less; 97,267 once a review gave back what the trim had lost
+vault): 17% less; 97,349 once a review gave back what the trim had lost
 (below). The bench changed: the first call alone said which tool a model picks,
 not whether it gets the job done. Now each attempt runs: the tool list as
 functions and the server's instructions as the system prompt, sent raw to a
@@ -284,7 +284,12 @@ the rarer calls - so every changed text was read against the code: 13 facts
 an agent needs had gone (the project listed in `RemoteRunProjects` for a
 Deploy, `AdbAllowedDevices`, what `set-property` refuses, who converts with
 `frame`, the shape of `repos`, where a build's binary is...). They are back,
-in as few words as keep them exact.
+in as few words as keep them exact. Reading missed one: the directed test of
+1.33.0 found a model that did not know what `requested` was in the answer of
+`delphi_installs` - the trim had taken it and `requestedUpdate` out. Measured
+afterwards, mechanically: every name and code each description had in 1.32.0
+and lacks now. The rest are codes and numbers the answers carry, fields that
+name themselves, or facts another text of the same tool says.
 
 Tried and given back: saying more about `add-deployfile` (+85 characters),
 for the one task worse with the new list on the first model alone (ship

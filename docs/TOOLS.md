@@ -251,7 +251,7 @@ Find Delphi projects (.dproj/.groupproj) under a directory (empty root: workspac
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Every RAD Studio installation on this machine: version, root directory, whether it ships DelphiLSP.exe and rsvars.bat (msbuild), self-declared name, personality, edition, build, installedUpdate (installer's label). activeForLsp: the one THIS server uses, pinned by [Server] DelphiVersion. Read-only.
+Every RAD Studio installation on this machine: version, root directory, whether it ships DelphiLSP.exe and rsvars.bat (msbuild), self-declared name, personality, edition, build, installedUpdate (installer's label). activeForLsp: the one THIS server uses, pinned by [Server] DelphiVersion (the answer's "requested"); requestedUpdate: [Server] DelphiUpdate, if declared. Read-only.
 
 *Access: read-only OK.*
 

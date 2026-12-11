@@ -46,7 +46,7 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Changed
 
-- **The tool descriptions are 16% shorter: `tools/list` goes from 116,321 to 97,267 characters** (96,514 on
+- **The tool descriptions are 16% shorter: `tools/list` goes from 116,321 to 97,349 characters** (96,514 on
   the bench below), some 4,800 tokens less in every request, measured by what a small local model does with
   them, not by how they read.
   A bench of 149 tasks across the 39 tools ran each candidate text against `qwen4-35b-a3b-nvfp4` with no
@@ -71,7 +71,10 @@ the MCP `initialize` response (`serverInfo.version`).
   gone with them - the project listed in `RemoteRunProjects` for a Deploy, `AdbAllowedDevices` for a
   device, what `set-property` refuses, who converts with `frame`, the shape of `repos`, where a build's
   binary is (`output`, `outputSupplied`), that full answers of definition/hover/signature need the unit's
-  project, among others - and they are back (with `commit`'s `paths`, +753 characters). Then the whole
+  project, among others - and a fourteenth, the fields `requested` and `requestedUpdate` of
+  `delphi_installs`, was found by the directed test of this version (the model did not know what
+  `requested` was), measured afterwards across every description; they are back (with `commit`'s
+  `paths`, +835 characters; `test_un_delphi` U9b, red against the build before). Then the whole
   bench, old list against new, 149 tasks twice each, on two
   models: `qwen4-35b-a3b-nvfp4` 88.9% -> 89.6% of hits, 1,321 -> 1,370 output tokens per hit (the
   difference sits in a handful of long attempts: without the 5 longest, 1% fewer), 2.50 -> 2.57 turns per
@@ -159,7 +162,9 @@ the MCP `initialize` response (`serverInfo.version`).
   the IDE's reader loaded and with the line where the file has it - an event or a reference set on the root
   (`OnCreate=FormCreate`) was taken out as not stored, and `Width` next to `ClientWidth` answered
   `DSGN-165` where the IDE keeps it -, and what the judge read counts when the file changes before the
-  write (R7 and R8 of the same battery, red against the build before).
+  write (R7 and R8 of the same battery, red against the build before). And `DSGN-165` says the file has
+  no line for the property, one that was there taken out: the directed test of this version found the
+  model reading the file again to know.
 - **Three answers said what the server does not do.** `delphi_styles`'s missing `path` (`STYLE-030`) named
   the file commands `view/get/set/clone`, and `delete` and `insert` take one too; `delphi_config
   set-profile` (`CFG-014`) said the project "will deploy and run" through that profile, and `remote-run`

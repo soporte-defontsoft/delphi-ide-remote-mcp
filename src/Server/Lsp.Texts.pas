@@ -7910,7 +7910,8 @@ const
     (su escritor no lo escribe; 1.22.1). }
   SN_DESIGNER_IDE_NO_GUARDA_FMT =
     '[DSGN-165] notStored: the IDE does not write %s of %s, the value its class ' +
-    'already gives; the form loads with it.';
+    'already gives: the file has no line for it (one that was there is taken ' +
+    'out); the form loads with it.';
 
   { Lo que el agente puso y el IDE guarda con OTRO valor: el componente lo
     cambia al cargarse (1.22.1). Lleva [prop, nombre]: los dos valores van en
@@ -13778,7 +13779,8 @@ const
     'directory, whether it ships DelphiLSP.exe and rsvars.bat (msbuild), ' +
     'self-declared name, personality, edition, build, installedUpdate ' +
     '(installer''s label). activeForLsp: the one THIS server uses, pinned ' +
-    'by [Server] DelphiVersion. Read-only.';
+    'by [Server] DelphiVersion (the answer''s "requested"); requestedUpdate: ' +
+    '[Server] DelphiUpdate, if declared. Read-only.';
 
   SD_WS_PROJECTS =
     'Find Delphi projects (.dproj/.groupproj) under a directory (empty ' +

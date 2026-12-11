@@ -69,6 +69,11 @@ def linea(path, prop):
 
 
 try:
+    # set valida contra las tablas del disenador y la cache de las baterias empieza vacia: sin
+    # esperarlas, R1 caia en DSGN-051 cuando ninguna bateria anterior las habia dejado hechas
+    # (medido el 11-dic-2026 con la cache vacia: el primer set espero 30 s y contesto DSGN-051)
+    for fw, r in mc.espera_tablas(call):
+        check('fixture: la tabla %s del disenador, lista' % fw.upper(), mc.tabla_lista(r), r[:200])
     fmx = form_de('project-fmx', 'PFmx', 'fmx')
     rf = raiz_de(fmx)
     antes_fmx = bloque_raiz(fmx)
