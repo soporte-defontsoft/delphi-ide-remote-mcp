@@ -84,6 +84,11 @@ the MCP `initialize` response (`serverInfo.version`).
   sibling `delphiVersionRequested`; `delphi_installs` says `requestedUpdate` and `installedUpdate`. The
   value is the same, `[Server] DelphiUpdate` of the server's settings; a client that read `delphiUpdate`
   reads the new name. `test_un_delphi` U9/U10.
+- **Building from source: a Release build leaves what to deploy in one folder.** `BuildGroup.bat`
+  ends a Release build by assembling `DistribuirEjecutables/` in the shape of the server's folder
+  (the four `.exe` and `node/`), so an installation is updated by copying its content over it with the
+  service stopped; `BuildGroup.bat distribuir` rebuilds the folder alone. Never versioned; no
+  `settings.ini`, tokens or connection files.
 
 ### Fixed
 

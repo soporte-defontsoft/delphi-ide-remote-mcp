@@ -12,6 +12,7 @@ REM  compila TAMBIEN para Win64: un mismo codigo, dos escritorios.
 REM
 REM  USO:  BuildGroup.bat [quiet^|normal^|verbose] [make^|build] [Debug^|Release]
 REM        (sin parametros = quiet make Debug)
+REM        BuildGroup.bat distribuir   (solo rehace DistribuirEjecutables\, sin compilar)
 REM
 REM  NOTAS (medidas, no teoricas):
 REM    - El SDK de Linux NO se pasa a ciegas: si el proyecto declara su
@@ -20,11 +21,51 @@ REM      (Default_Linux64); y en ultimo caso, el primer .sdk de Linux64.
 REM    - Con Release, el binario recien compilado del nodo se copia a
 REM      node\McpDesktopNode (lo que viaja en la release y lo que el server
 REM      autodespliega por sello node.ver): un solo comando deja TODO listo.
+REM    - Y al final de un Release, DistribuirEjecutables\ queda con lo que se
+REM      despliega en la carpeta del servidor (ver "distribuir" abajo).
 REM    - Requiere el SDK Linux64 aprovisionado una vez (delphi_paserver
 REM      command=get-sdk, o el SDK Manager del IDE).
 REM ============================================================================
 
 setlocal enabledelayedexpansion
+REM  "BuildGroup.bat distribuir" SOLO rehace DistribuirEjecutables\, sin compilar;
+REM  un build Release lo llama al terminar. Es lo que se despliega en la carpeta
+REM  del servidor - la de produccion o la de cualquier otra maquina -, con su
+REM  misma forma: los cuatro exe en la raiz y node\. Se rehace entera, para que
+REM  no se quede ahi un binario retirado (rmdir /s borra un junction sin entrar
+REM  en el: medido el 11-dic-2026). No lleva settings.ini, tokens, conexiones ni
+REM  drivers: son de cada maquina. tests\release_check.py empaqueta estos mismos
+REM  binarios (CONTENT): uno nuevo entra en las dos listas el dia que nace.
+set "DIST=%~dp0DistribuirEjecutables"
+if /I "%~1"=="distribuir" (
+  if exist "%DIST%" rmdir /s /q "%DIST%"
+  if exist "%DIST%" (
+    echo [BuildGroup] ERROR: no pude vaciar DistribuirEjecutables; esta abierta en otro programa?
+    exit /b 1
+  )
+  mkdir "%DIST%\node"
+  for %%F in (
+    "src\Server\Compiled\Win64\Release\DelphiLspMcp.exe"
+    "src\StyleConvert\Compiled\Win32\Release\DelphiStyleConvert.exe"
+    "src\Render\Win32\Release\DelphiFormRenderVcl.exe"
+    "src\Render\Win32\Release\DelphiFormRenderFmx.exe"
+  ) do (
+    copy /Y "%~dp0%%~F" "%DIST%\" >nul
+    if errorlevel 1 (
+      echo [BuildGroup] ERROR: falta %%~F - compila antes: BuildGroup.bat quiet build Release
+      exit /b 1
+    )
+  )
+  for %%F in (McpDesktopNode McpDesktopNode.exe McpRunJob McpRunJob.exe README.md) do (
+    copy /Y "%~dp0node\%%F" "%DIST%\node\" >nul
+    if errorlevel 1 (
+      echo [BuildGroup] ERROR: falta node\%%F - compila antes: BuildGroup.bat quiet build Release
+      exit /b 1
+    )
+  )
+  echo [BuildGroup] DistribuirEjecutables listo: su contenido va sobre la carpeta del servidor, con el servicio parado.
+  exit /b 0
+)
 REM  La version con la que compila ESTE grupo. Una maquina puede tener dos o
 REM  tres Delphi instalados: si hace falta otra, se cambia aqui (o con
 REM  set DELPHIVER=38.0 antes de llamar) y todo lo de abajo la sigue.
@@ -165,6 +206,10 @@ if /I "%BCONFIG%"=="Release" (
     exit /b 1
   )
   echo [BuildGroup] node\McpRunJob y node\McpRunJob.exe actualizados desde el build Release.
+
+  REM Y lo que se despliega, junto y con la forma de la carpeta del servidor.
+  call "%~f0" distribuir
+  if errorlevel 1 exit /b 1
 )
 
 echo [BuildGroup] Grupo completo OK.

@@ -28,6 +28,12 @@ upstream: its local changes are listed in `vendor/VENDOR.md`.
   copies the four binaries to `node/`, which is what the release packs. Those
   four are build output and are not versioned; `tests/release_check.py` refuses
   to package one that is missing or older than its sources.
+- What to deploy: a Release build ends by assembling `DistribuirEjecutables/` at
+  the root in the shape of the server's folder (the four `.exe` and `node/`), so
+  updating an installation is copying its content over that folder with the
+  service stopped. `BuildGroup.bat distribuir` rebuilds it alone, without
+  compiling. No `settings.ini`, tokens or connection files: those belong to each
+  machine. Not versioned.
 - One project: `delphi_build` from an agent, or the IDE, or `Server/BuildMcp.bat`
   for the server alone. Binaries land under each folder's
   `Compiled\<Platform>\<Config>` (or `<Platform>\<Config>`: `Win32\Release` for the
