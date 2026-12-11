@@ -247,6 +247,15 @@ check('search content: subfolder acota', 'context.md' in out and 'fuera.md' not 
 out = s.call('vault_search', {"target": "content", "pattern": "no-existe-esto-xyz"})
 check('search: sin resultados lo dice y recuerda el indice',
       mc.es(out, 'SN_VAULT_SIN_RESULTADOS_RECUERDA_INDICE_FMT'), out[:150])
+# un trozo de nombre sin * no encuentra la nota (MatchesMask casa el nombre ENTERO) y VAULT-013 lo
+# dice (11-dic-2026: el test completo de la 1.33.0 busco "test-1330" y no supo por que no salia)
+out = s.call('vault_search', {"target": "files", "pattern": "contex"})
+check('search files: un trozo sin * no encuentra y VAULT-013 dice que el glob casa el nombre ENTERO',
+      mc.es(out, 'SN_VAULT_SIN_RESULTADOS_RECUERDA_INDICE_FMT')
+      and mc.cadena_del_fuente('Server/Lsp.Texts.pas', 'SF_VAULT_SOLO_NOMBRES_NOTAS').strip() in out,
+      out[:300])
+out = s.call('vault_search', {"target": "files", "pattern": "*contex*"})
+check('search files: con *trozo* si la encuentra (control)', 'context.md' in out, out[:200])
 out = s.call('vault_search', {"target": "files", "pattern": "[a-"})
 check('search files: una mascara rota es INVALID_PARAM (salia INTERNAL)',
       mc.abre(out, 'SR_VAULT_PATTERN_MASCARA_INVALIDA_FMT') and mc.resultado(out) == 'INVALID_PARAM', out[:150])

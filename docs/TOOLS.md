@@ -845,7 +845,8 @@ by nothing in the form or its class (`DSGN-095`/`096`); without one, insert take
 first free `Button1`, `Button2`... The Caption/Text follows the name when the
 class's `SetName` does that, read from the source by the table generator.
 `delete` is refused (`DSGN-086`) while a method of the component - a handler it
-is bound to, or one named after it - still has code; an empty one goes with it,
+is bound to, or one named after it - still has something in its body (code,
+locals or a comment, as the IDE keeps it); an empty one goes with it,
 a shared one stays, and `usesInCode` lists the code that still names it.
 `set` checks a value against what its type takes, as the form loader
 (`TReader`) reads it, from facts the table generator takes from the Delphi

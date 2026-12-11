@@ -322,7 +322,16 @@ try:
           is not None, r[:500])
     check('V6 ...y NO escribio nada, ni el form ni la unidad',
           bytes_de(VDFM) == antes_dfm and bytes_de(VPAS) == antes_pas, '')
-    escribe(VPAS, mc.lee(VPAS).replace("  Caption := 'x';\r\n", ''))
+    # un cuerpo con SOLO un comentario no esta vacio (el IDE tampoco quita ese manejador al
+    # guardar) y el aviso lo dice: "with code" no casaba (11-dic-2026, test completo de la 1.33.0)
+    escribe(VPAS, mc.lee(VPAS).replace("  Caption := 'x';\r\n", "  // ya no hace nada\r\n"))
+    antes_dfm, antes_pas = bytes_de(VDFM), bytes_de(VPAS)
+    r = dsg(command='delete', path=VDFM, component='Button1')
+    check('V6 delete con un manejador con SOLO un comentario: DSGN-086 con su texto entero (un comentario cuenta)',
+          mc.abre(r, 'SR_DESIGNER_DELETE_BLOQUEADO_FMT') and
+          re.search(mc.patron_de_formato('SR_DESIGNER_DELETE_BLOQUEADO_FMT'), r, re.S) is not None and
+          bytes_de(VDFM) == antes_dfm and bytes_de(VPAS) == antes_pas, r[:500])
+    escribe(VPAS, mc.lee(VPAS).replace("  // ya no hace nada\r\n", ''))
     r = dsg(command='delete', path=VDFM, component='Button1')
     j = J(r)
     check('V6 con el manejador vacio: borrado, con su campo y su manejador',

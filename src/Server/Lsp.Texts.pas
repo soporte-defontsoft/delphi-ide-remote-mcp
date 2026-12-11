@@ -6286,7 +6286,8 @@ const
     'file in passing; if you need a character that does not fit in its ' +
     'codepage, use the Pascal literal (#$2714) OUTSIDE the quotes, ' +
     'concatenated. accents= in the header of a read or an edit counts the ' +
-    'BYTES above 127, not the characters: an ' + #$00F1 + ' in UTF-8 is two.'#10#10 +
+    'BYTES above 127 of the WHOLE file (not only the lines shown), not the ' +
+    'characters: an ' + #$00F1 + ' in UTF-8 is two.'#10#10 +
     '6. SEVERAL FILES AT ONCE: delphi_changeset. Stack (stage), look ' +
     '(preview), apply (commit). Either everything goes in or nothing ' +
     'does, and if something fails halfway, what was already done is ' +
@@ -7502,10 +7503,14 @@ const
     '[DSGN-085 INVALID_PARAM] %s is the form itself: delete, rename and ' +
     'parent do not apply to it (set changes its properties).';
 
-  { La regla de David (7-oct-2026): nunca codigo huerfano como el IDE. }
+  { La regla de David (7-oct-2026): nunca codigo huerfano como el IDE. Lo que
+    cuenta como contenido es lo de ConCuerpo (Lsp.DesignerEdit): codigo, locales
+    o un comentario; decia "with code" y el test completo de la 1.33.0 vio un
+    cuerpo con solo un comentario negado (11-dic-2026) }
   SR_DESIGNER_DELETE_BLOQUEADO_FMT =
     '[DSGN-086 DENIED] %s was NOT deleted: it would leave %d method(s) of ' +
-    'its own with code behind in %s - code that keeps compiling and never ' +
+    'its own with something in their body (code, locals or a comment, which ' +
+    'the IDE keeps too) behind in %s - code that keeps compiling and never ' +
     'runs again. Clean each one first (move what it does elsewhere, or empty ' +
     'it) and repeat the delete; an empty one goes with the component:%s';
   SF_DESIGNER_METODO_LINEA_FMT =
@@ -14497,9 +14502,13 @@ const
   SF_VAULT_NOMBRES =
     'names';
 
+  { MatchesMask casa el nombre ENTERO: sin un * en el patron solo sale ese nombre
+    exacto (11-dic-2026: el test completo de la 1.33.0 busco "test-1330" y no
+    encontro test-1330-completo.md, y VAULT-013 no le decia por que) }
   SF_VAULT_SOLO_NOMBRES_NOTAS =
-    ' Only the note NAMES were searched: to search inside the text, ' +
-    'repeat with target=content.';
+    ' Only the note NAMES were searched, and a glob matches a WHOLE name ' +
+    '(*part* for a piece of one); to search inside the text, repeat with ' +
+    'target=content.';
 
   SF_VAULT_PAGINA_FMT =
     ' of %d, from offset=%d';
