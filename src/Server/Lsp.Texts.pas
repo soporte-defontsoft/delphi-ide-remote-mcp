@@ -11019,6 +11019,17 @@ const
   SF_EDIT_SECCION_ANTES_DE_FMT = 'before its ''%s'' section';
   SF_EDIT_SECCION_AL_FINAL = 'at the end of the class';
 
+  { visibility=published en una clase sin linea 'published': va a la seccion
+    implicita, detras de la cabecera y de los campos; es published en un form
+    (TPersistent, $M+) y public en una clase que no lo es. La respuesta no decia
+    donde habia ido (11-dic-2026: un cliente Haiku no vio la palabra y dudo) }
+  SN_EDIT_SECCION_IMPLICITA =
+    '[EDIT-144] The class has no ''published'' line: it went to its first ' +
+    'section, the one with no keyword after the header and the component ' +
+    'fields - published in a form or any class with RTTI ({$M+}, ' +
+    'TPersistent), where the IDE puts event handlers; in a plain class that ' +
+    'section is public.';
+
   SR_EDIT_DELETE_TRUE_NECESITA_OLD =
     '[EDIT-056 INVALID_PARAM] delete:true needs "old" with the exact line to ' +
     'delete (copied from delphi_read) - or, for a BLANK line, which has no ' +

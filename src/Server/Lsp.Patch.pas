@@ -3100,6 +3100,8 @@ begin
             begin
               if Length(Secciones) > 0 then
                 IDecl := Secciones[0].Linea;
+              // y la respuesta dice adonde fue y que es esa seccion (EDIT-144)
+              NotaSeccion := MsgText(SN_EDIT_SECCION_IMPLICITA);
             end
             else
             begin

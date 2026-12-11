@@ -220,15 +220,19 @@ the MCP `initialize` response (`serverInfo.version`).
   failure as fields, not text joined and split again; component names compared as Pascal compares them;
   the server's folder cut off a path by the path judge. The Align a VCL class does not store, guessed by
   a list where the loaded class is the judge, is declared as such: it can only shrink.
-- **Three answers the full test of 1.33.0 had to work out on its own** (qwen3.8-flash-next through
-  Hermes; its verdict was to publish, with no wall and no description that lies). `vault_search` by name
+- **Four answers two clients had to work out on their own.** Three from the full test of 1.33.0
+  (qwen3.8-flash-next through Hermes; its verdict was to publish, with no wall and no description that
+  lies). `vault_search` by name
   matches a glob against the WHOLE name, so "test-1330" does not find `test-1330-completo.md`; `VAULT-013`
   said only names were searched, and now says that too (`*part*` for a piece of one). `DSGN-086` refused
   to delete a component whose handler held only a comment, which is right (the body is not empty and the
   IDE keeps it too), but said "with code": it now says code, locals or a comment. And the house rules say
-  that `accents=` counts the bytes of the whole file, not of the lines shown. None of them is in
-  `tools/list`. `test_vault`, `test_designer_edit` V6 and `test_menores_133` M1 (each red against the
-  build before).
+  that `accents=` counts the bytes of the whole file, not of the lines shown. A Haiku client against
+  production then asked `delphi_edit insert=metodo visibility=published` in a form class with no
+  `published` line, did not see the word in the file and could not tell where the method went: `EDIT-144`
+  now says it, the first section, with no keyword - published in a form or any class with RTTI, public in
+  a plain class. None of them is in `tools/list`. `test_vault`, `test_designer_edit` V6 and
+  `test_menores_133` M1 and M2 (each red against the build before).
 
 ## [1.32.0] - 2026-12-08
 
