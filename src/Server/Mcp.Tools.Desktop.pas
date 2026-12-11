@@ -168,20 +168,8 @@ end;
 // delphi_adb screenshot tambien lo lee, informes de Fable)
 
 
-{ El tamano de un escritorio como lo recuerda el servidor (FicheroDeEscritorioVisto):
-  'WxH', y su lector. Solo los usa NotaDeTamanoDelEscritorio. }
-function TamanoEnTexto(AW, AH: Integer): string;
-begin
-  Result := Format('%dx%d', [AW, AH]);
-end;
-
-function LeeTamanoEnTexto(const ATexto: string; out AW, AH: Integer): Boolean;
-var
-  P: TArray<string>;
-begin
-  P := ATexto.Trim.Split(['x']);
-  Result := (Length(P) = 2) and TryStrToInt(P[0], AW) and TryStrToInt(P[1], AH) and (AW > 0) and (AH > 0);
-end;
+// (el tamano de un escritorio como lo recuerda el servidor, 'WxH', y su lector:
+// TamanoEnTexto / LeeTamanoEnTexto, en Lsp.InlineImages desde la 1.33, J6)
 
 { EL escritorio de un perfil cambio de tamano (D17 de la 1.29.3): el de la captura
   ENTERA ACaptura (la bajada, antes de recortarla) contra el de la ultima que ESTE
@@ -559,6 +547,13 @@ begin
   LargoDelType := 0;
   if (Params.Region.Trim <> '') and (Params.Window.Trim <> '') then
     Exit(MsgText(SR_ADBLINUX_REGION_OR_WINDOW));
+  // screenshot y key no llevan x,y: su frame va con region, o no convierte nada (D8)
+  if MatchStr(Cmd, ['screenshot', 'key']) then
+  begin
+    var SinRegion := FrameSinRegion(Params.Frame, Params.Region);
+    if SinRegion <> '' then
+      Exit(SinRegion);
+  end;
   if Params.Region.Trim <> '' then
   begin
     // region tambien en los gestos (1.29.4): recorta la captura que VUELVE, y el gesto
@@ -1087,6 +1082,12 @@ begin
           if Apunta and (EscW > 0) and
              EscritorioDelFrame(Params.Frame, FW, FH) and ((FW <> EscW) or (FH <> EscH)) then
             Return.AddPair('gestureFrameNote', MsgFmt(SN_DESKTOP_GESTO_OTRO_ESCRITORIO_FMT,
+              [EscW, EscH, FW, FH]))
+          // ...y la de una region medida con el frame de otro escritorio, como la
+          // comprobacion de antes (D13 de los revisores de la 1.33)
+          else if RegionConFrame and (EscW > 0) and
+             EscritorioDelFrame(Params.Frame, FW, FH) and ((FW <> EscW) or (FH <> EscH)) then
+            Return.AddPair('gestureFrameNote', MsgFmt(SN_DESKTOP_REGION_OTRO_ESCRITORIO_FMT,
               [EscW, EscH, FW, FH]));
           if ConRecorte then
             Return.AddPair('note', MsgFmt(SN_ADBLINUX_CROP_NOTE_FMT, [RX, RY]))

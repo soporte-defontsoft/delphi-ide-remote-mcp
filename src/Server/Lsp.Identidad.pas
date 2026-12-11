@@ -149,6 +149,18 @@ begin
   Result := AAgente.StartsWith(SESION_SIN_NOMBRE, True);
 end;
 
+{ EL nombre de quien llama por HTTP: el suyo, o sin uno que valga, su identidad
+  propia (IdentidadPropia); nunca la VACIA, la del operador (sin confinar, duena de
+  la papelera de todos: V111 y V159 de la 1.23.1). La regla estaba escrita tres veces
+  (la sesion, la peticion con su sesion y la peticion suelta: J5 de los revisores de
+  la 1.33). La vacia solo la pone SetThreadIdentity: stdio, el operador. }
+function NuncaElOperador(const ANombre: string): string;
+begin
+  Result := ANombre;
+  if Result = '' then
+    Result := IdentidadPropia;
+end;
+
 { Bajo GIdentLock. -1 = no esta. }
 function IndiceDeSesion(const AId: string): Integer;
 var
@@ -219,13 +231,11 @@ begin
     else
     begin
       S.Id := Id;
-      S.Nombre := Clean;
       // sin nombre, o con uno que el saneado deja vacio (cirilico, '...'), era
       // la identidad VACIA - la del operador: sin confinar, y duena de la
       // papelera de todos (V111 de la 1.23.1, medido). La SUYA, unica, como un
       // nombre mas; nunca la de otro (David: "identidad propia")
-      if S.Nombre = '' then
-        S.Nombre := IdentidadPropia;
+      S.Nombre := NuncaElOperador(Clean);
       S.UltimoUso := Now;
       GSesiones.Add(S);
       // lleno: se va la que lleva MAS tiempo sin usarse, no la mas vieja (una
@@ -324,16 +334,12 @@ begin
   // gemela sin sesion. La suya, unica, como una sesion sin nombre; nunca ''
   // (reservada para stdio, el operador). Un 400 aqui rompia server/discover
   // (David: "identidad propia, nunca el operador"; V159 de la 1.23.1).
-  if Nombre = '' then
-    Nombre := IdentidadPropia;
-  TCurrentAgent := Nombre;
+  TCurrentAgent := NuncaElOperador(Nombre);
 end;
 
 procedure SetThreadIdentityByRequest(const AName: string);
 begin
-  TCurrentAgent := NombreDeAgente(AName);
-  if TCurrentAgent = '' then
-    TCurrentAgent := IdentidadPropia;
+  TCurrentAgent := NuncaElOperador(NombreDeAgente(AName));
 end;
 
 procedure SetThreadIdentity(const AName: string);

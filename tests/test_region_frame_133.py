@@ -16,6 +16,13 @@ scale measured BEFORE the crop takes the region from screen pixels to PNG pixels
   A2 adb tap measured on that crop with its frame: input tap on the screen
   A3 adb region that does not fit its frame: CAPT-018, and adb is not even launched
   A4 control adb: region without frame with tapScale 2 - the answer is the same as before the reorder
+  F5 desktop region of ten digits on a frame: CAPT-018 (X + W overflowed an Integer and the check let it through;
+     D7 of the 1.33 reviewers), and the node does NOT run
+  F6 desktop screenshot / key with frame and no region: CAPT-019, nothing runs (it was silently ignored, even a
+     malformed one; D8)
+  A5 adb screenshot with frame and no region: CAPT-019, adb not even launched (D8)
+  F7 desktop screenshot, region + a frame of ANOTHER desktop and no remembered size (the check before cannot
+     know): the capture says DESK-039 - the note after it only looked at gestures (D13 of the 1.33 reviewers)
 
 Usage:  python tests/test_region_frame_133.py [path-to-DelphiLspMcp.exe]
 """
@@ -131,6 +138,24 @@ try:
     check('F3 una region que no cabe en la imagen de su frame: CAPT-018, y el nodo NO corre',
           mc.abre(r, 'SR_CAPTURE_FRAME_REGION_OUT_FMT') and '640x360' in r and not args_del_nodo(r), r[:300])
 
+    # F5: una region de diez cifras: X + W desbordaba y pasaba la comprobacion (D7)
+    r = gesto(srv, 'screenshot', region='2147483000,0,2000,1', frame=FRAME_MITAD)
+    check('F5 una region de diez cifras: CAPT-018 y el nodo NO corre (ROJO contra el build sin D7)',
+          mc.abre(r, 'SR_CAPTURE_FRAME_REGION_OUT_FMT') and not args_del_nodo(r), r[:300])
+
+    # F6: frame sin region en screenshot y en key (no llevan x,y): se ignoraba sin decirlo (D8)
+    for orden, extra in (('screenshot', {}), ('key', {'code': 'enter'})):
+        r = gesto(srv, orden, frame='esto no es un frame', **extra)
+        check('F6 %s con frame y sin region: CAPT-019 y el nodo NO corre (ROJO contra el build sin D8)' % orden,
+              mc.abre(r, 'SR_CAPTURE_FRAME_SIN_REGION') and not args_del_nodo(r), r[:300])
+
+    # F7: sin tamano recordado (la comprobacion de antes no puede saberlo), un frame de otro escritorio
+    if os.path.exists(RECUERDO):
+        os.remove(RECUERDO)
+    j = mc.como_json(gesto(srv, 'screenshot', region='50,25,150,100', frame=FRAME_MITAD + '/2560x1440')) or {}
+    check('F7 region con el frame de otro escritorio y nada recordado: la captura lo dice (DESK-039; ROJO contra el '
+          'build sin D13)', mc.es(j.get('gestureFrameNote', ''), 'SN_DESKTOP_REGION_OTRO_ESCRITORIO_FMT'), str(j)[:400])
+
     # F4: lo que ya funcionaba, sin frame, en pixeles del escritorio
     j = mc.como_json(gesto(srv, 'screenshot', region='100,50,300,200')) or {}
     check('F4 control: region sin frame, en pixeles del escritorio, como siempre',
@@ -226,6 +251,10 @@ try:
     t = adb(command='screenshot', region='30,15,20,10', frame=entera.get('frame', ''))
     check('A3 una region que no cabe en su frame: CAPT-018, y adb ni se lanza',
           mc.abre(t, 'SR_CAPTURE_FRAME_REGION_OUT_FMT') and ordenes() == [], t[:300])
+    # A5: frame sin region en screenshot (D8)
+    t = adb(command='screenshot', frame=entera.get('frame', ''))
+    check('A5 screenshot con frame y sin region: CAPT-019 y adb ni se lanza (ROJO contra el build sin D8)',
+          mc.abre(t, 'SR_CAPTURE_FRAME_SIN_REGION') and ordenes() == [], t[:300])
     # A4: lo que ya funcionaba, sin frame: la region en pixeles del PNG, y el frame en los de la pantalla
     j = mc.como_json(adb(command='screenshot', region='10,5,20,10')) or {}
     check('A4 control: region sin frame con tapScale 2, la misma respuesta que antes del reorden',

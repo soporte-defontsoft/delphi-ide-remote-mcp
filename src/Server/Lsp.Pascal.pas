@@ -247,8 +247,17 @@ function EsIdentificador(const S: string; APuntos: Boolean = False): Boolean;
 // La cadena de ALinea (UNA linea) que contiene la columna ACol (1-based) como
 // la lee el compilador: sin sus comillas y con las dobles deshechas ('' -> ');
 // '' si ACol no cae en una cadena que empiece y acabe en esa linea. EL lexico
-// (ClasesPascal / QuoteLen): una de varias lineas da '', que es prosa.
+// (ClasesPascal / QuoteLen): una de varias lineas da '', que es prosa. La linea
+// de un fichero va con su CONTEXTO: la de VistaPascal(Texto, [cpCadena]) (una
+// cadena no pasa de su linea, y en la vista solo quedan sus literales): lexada
+// sola, una linea que empieza dentro de un comentario { abierto arriba con un
+// apostrofo dentro abria una cadena falsa (D2 de los revisores de la 1.33)
 function CadenaDeLaColumna(const ALinea: string; ACol: Integer): string;
+// Un literal Pascal ENTERO ('abc''d', con sus comillas) como lo lee el
+// compilador: abc'd. Y lo de dentro de uno, ya sin sus comillas, con las dobles
+// deshechas. Estaba a mano en cuatro sitios (D11 de los revisores de la 1.33)
+function ContenidoDeCadena(const ALiteral: string): string;
+function DeshazComillasDobles(const AContenido: string): string;
 // Si la cadena ACadena NOMBRA a ANombre como lo nombra el codigo que lo busca
 // AL EJECUTAR - FindComponent('X'), MethodAddress, RTTI, FindClass('TX'),
 // FindType('Unidad.TX'), una lista 'A;B' que alguien trocea, una expresion
@@ -275,6 +284,12 @@ function EsPalabraDelNombre(const ANombre: string; AIni, ALargo: Integer): Boole
 // puede seguir el identificador. Es el '\b' + Escape + '\b' de antes, que no
 // casaba con un acento al principio o al final del nombre.
 function PatronIdentEntero(const AIdent: string): string;
+// ...y la misma regla sin regex, sobre un trozo ya encontrado: ATexto[AIni..
+// AIni+ALargo-1] (1-based) es un identificador ENTERO, ni delante ni detras sigue
+// uno (EsCaracterDeIdent: un acento o una enye tambien). False si el trozo no cabe
+// en ATexto. Estaba a mano en references, delphi_search y el lector del uses de un
+// .dpr (P6 de los revisores de la 1.33).
+function EsIdentificadorEnteroEn(const ATexto: string; AIni, ALargo: Integer): Boolean;
 // La columna (0-based, la del LSP) del NOMBRE de la rutina en una linea de
 // cabecera de la vista del CODIGO ('procedure TClase.Nombre(...)' -> la de
 // Nombre; tambien 'property Nombre'), -1 si la linea no es una cabecera. La
@@ -478,10 +493,22 @@ begin
   if (ALinea[Ini] <> '''') or (Copy(ALinea, Ini, 3) = '''''''') then
     Exit; // no empieza por una comilla, o es una de varias lineas
   if (Fin > Ini) and (ALinea[Fin] = '''') then
-    Result := Copy(ALinea, Ini + 1, Fin - Ini - 1)
+    Result := ContenidoDeCadena(Copy(ALinea, Ini, Fin - Ini + 1))
   else
-    Result := Copy(ALinea, Ini + 1, Fin - Ini);
-  Result := StringReplace(Result, '''''', '''', [rfReplaceAll]);
+    Result := DeshazComillasDobles(Copy(ALinea, Ini + 1, Fin - Ini));
+end;
+
+function ContenidoDeCadena(const ALiteral: string): string;
+begin
+  Result := ALiteral;
+  if (Length(Result) >= 2) and (Result[1] = '''') and (Result[Length(Result)] = '''') then
+    Result := Copy(Result, 2, Length(Result) - 2);
+  Result := DeshazComillasDobles(Result);
+end;
+
+function DeshazComillasDobles(const AContenido: string): string;
+begin
+  Result := StringReplace(AContenido, '''''', '''', [rfReplaceAll]);
 end;
 
 function CadenaQueNombra(const ACadena, ANombre: string): Boolean;
@@ -516,6 +543,13 @@ end;
 function PatronIdentEntero(const AIdent: string): string;
 begin
   Result := PATRON_NO_IDENT_ANTES + TRegEx.Escape(AIdent) + PATRON_NO_IDENT_DESPUES;
+end;
+
+function EsIdentificadorEnteroEn(const ATexto: string; AIni, ALargo: Integer): Boolean;
+begin
+  Result := (AIni >= 1) and (ALargo >= 0) and (AIni + ALargo - 1 <= Length(ATexto)) and
+    ((AIni = 1) or not EsCaracterDeIdent(ATexto[AIni - 1])) and
+    ((AIni + ALargo > Length(ATexto)) or not EsCaracterDeIdent(ATexto[AIni + ALargo]));
 end;
 
 function ColumnaDelNombreDeRutina(const ALinea: string): Integer;

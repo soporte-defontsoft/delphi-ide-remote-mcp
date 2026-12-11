@@ -414,6 +414,15 @@ const
     'written. Edit those lines with delphi_edit, keeping each comma inside ' +
     'the conditional of its entry.';
 
+  { una unidad que el uses lleva SOLO dentro de un condicional (UnidadSoloEnCondicional,
+    P2 de los revisores de la 1.33): ni esta en todas las configuraciones ni se puede
+    poner fuera sin duplicarla en las otras. %s = las unidades, la seccion, el fichero }
+  SR_USES_EN_CONDICIONAL_FMT =
+    '[USES-027 DENIED] %s is in the %s uses of %s only inside a conditional ' +
+    '({$IFDEF}...{$ENDIF}): it is there in some builds and missing in the ' +
+    'others, and adding it outside would duplicate it in those. Move it out ' +
+    'of the conditional, or add it to the other branches, with delphi_edit. ' +
+    'Nothing was changed.';
   SR_USES_EN_RAMAS_FMT =
     '[USES-001 DENIED] The %s clause of %s is split into {$IFDEF} ' +
     'branches (each branch ends with its own ";") and I do not know ' +
@@ -570,8 +579,18 @@ const
     untracked files present", que invita a anadirla. %s = NUESTRO estado }
   SN_GIT_COMMIT_SIN_NADA_FMT =
     '[GIT-084] Nothing is staged, so nothing was committed: add the files ' +
-    'first (command=add with their paths). The working tree, as ' +
-    'command=status shows it:'#10'%s';
+    'first (command=add with their paths), or give them to commit in ' +
+    'paths. The working tree, as command=status shows it:'#10'%s';
+  { ...y el commit con paths (1.33) cuyas rutas no cambian respecto a HEAD:
+    git sale con 1 e imprime su status, papelera incluida. %s = NUESTRO estado }
+  SN_GIT_COMMIT_RUTAS_SIN_CAMBIOS_FMT =
+    '[GIT-097] Those paths have no changes against HEAD, so nothing was ' +
+    'committed. The working tree, as command=status shows it:'#10'%s';
+  { ...y el commit con paths que fallo DESPUES de prepararlas (sin identidad, un
+    gancho): se quedan preparadas, y se dice (D6). %s = las rutas }
+  SN_GIT_COMMIT_RUTAS_PREPARADAS_FMT =
+    '[GIT-100] This call staged %s before the commit failed: they stay staged. ' +
+    'command=restore with the same paths unstages them.';
   { untrack acaba en silencio (--quiet) y solo toca el indice: se dice que
     hizo y que viene despues (1.21.4). }
   SN_GIT_UNTRACK_SOLO_INDICE =
@@ -587,7 +606,7 @@ const
     '[GIT-078] git ignores %s: add does not stage an ignored path, and this ' +
     'tool has no option to force it. If it belongs in the repository, change ' +
     'that rule; if not, leave it out of "paths". command=status shows what ' +
-    'did get staged.';
+    'is staged now.';
   SF_GIT_IGNORADO_POR_FMT = '%s (rule "%s", %s line %s)';
   SF_GIT_IGNORADO_FUERA_FMT =
     '%s (rule "%s", from an exclude file of git outside this working tree)';
@@ -3122,7 +3141,8 @@ const
     'down, narrower never enlarged';
   SP_ADBLINUX_MAXWIDTH =
     SP_CAPTURE_MAXWIDTH_RULE +
-    '. x,y and region measured on it go with its frame, never divided.';
+    '. x,y and region measured on it go with its frame: the server ' +
+    'converts, never divide yourself.';
 
   { como pulsar lo dice CAPT-003, que va con toda imagen en linea (frameNote): aqui
     se repetia en cada captura (1.29.4, revision de mensajes del 23-nov) }
@@ -3226,6 +3246,12 @@ const
     '[CAPT-018 INVALID_PARAM] region %s does not fit in the image of that frame ' +
     '(%dx%d): with frame, region is measured on THAT image, like x,y. Measure it ' +
     'there, or leave frame out; nothing was sent.';
+  { frame sin nada que convertir en una orden sin x,y (FrameSinRegion, D8 de los
+    revisores de la 1.33): se ignoraba sin decirlo }
+  SR_CAPTURE_FRAME_SIN_REGION =
+    '[CAPT-019 INVALID_PARAM] frame converts what was measured on its image, and ' +
+    'this command takes no x,y: it goes with region. Pass the region you measured ' +
+    'on that image, or leave frame out; nothing was sent.';
 
   SP_ADBLINUX_WINDOW =
     'screenshot OPTIONAL: part of a window title; crops to the first ' +
@@ -3287,6 +3313,12 @@ const
     'measure on it.';
   { ...y lo que (b) no ve: el escritorio cambio despues de la ultima captura y el
     gesto ya se hizo; su propia captura lo dice. Un hecho. Ahora, el del frame }
+  { ...y lo mismo de una region medida con el frame de otro escritorio (D13 de los
+    revisores de la 1.33: la nota de despues solo miraba los gestos) }
+  SN_DESKTOP_REGION_OTRO_ESCRITORIO_FMT =
+    '[DESK-039] This capture is of a %dx%d desktop and the frame its region was ' +
+    'measured with is of a %dx%d one: the crop may show another part. Measure on ' +
+    'this capture.';
   SN_DESKTOP_GESTO_OTRO_ESCRITORIO_FMT =
     '[DESK-032] The capture of this gesture is %dx%d and the frame it was aimed ' +
     'with is of a %dx%d desktop: the gesture may have landed somewhere else. ' +
@@ -3440,7 +3472,7 @@ const
   SP_ADB_DEVICE =
     'Serial, ip:port or name, as command=devices lists it. REQUIRED for ' +
     'every command touching a device, even if only one is attached: ' +
-    'named, never implied.';
+    'named, never implied. Must be in AdbAllowedDevices.';
   SP_ADB_APK =
     'install: .apk path (inside the workspace)';
   SP_ADB_APP =
@@ -6843,7 +6875,8 @@ const
 
   SP_DESIGNER_COMPONENT =
     'get: component Name as in the form (object <Name>: <Class>). tree: ' +
-    'its subtree only. layout: its boxes only. preview: image cropped to ' +
+    'its subtree only. layout: its boxes only, whole-form coordinates. ' +
+    'preview: image cropped to ' +
     'it (inside an inline frame: Frame1.Name). set/delete: target ' +
     'component. insert, optional: new Name, also its text when the class ' +
     'shows one; omitted: IDE''s own (Button1, Button2...)';
@@ -11423,6 +11456,17 @@ const
   SR_GIT_COMMIT_NEEDS_MESSAGE =
     '[GIT-028 INVALID_PARAM] Commit needs the "message" parameter';
 
+  { commit con paths, ANTES de tocar el indice (D6 de los revisores de la 1.33): lo
+    que haria fallar su add o su commit. %s = la nota GIT-078 con cada ignorado y su
+    regla (check-ignore) }
+  SR_GIT_COMMIT_RUTAS_IGNORADAS_FMT =
+    '[GIT-098 DENIED] commit with paths: nothing was staged or committed. %s';
+  SR_GIT_COMMIT_RUTAS_EN_MERGE =
+    '[GIT-099 DENIED] commit with paths: a merge is in progress, and git does ' +
+    'not commit part of one. Nothing was staged: finish the merge with a ' +
+    'commit without paths (it takes what add staged), or undo it with ' +
+    'command=merge action=abort.';
+
   SR_GIT_CLONE_URLS_ACCEPTED =
     '[GIT-029 INVALID_PARAM] Only https/http/git/ssh URLs are accepted ' +
     'for clone';
@@ -12796,7 +12840,8 @@ const
 
   SP_CFG_NAME =
     'set/remove/get-property: property name as the .dproj writes it ' +
-    '(PF_KeyStoreDebug, DCC_Define...). save-as: new project name.';
+    '(PF_KeyStoreDebug, DCC_Define...); refused: the structure (Base, ' +
+    'Cfg_N...), build events, free compiler options. save-as: new project name.';
 
   SP_CFG_VALUE =
     'set-property: new value, one line, as the IDE writes it. Judged ' +
@@ -12819,7 +12864,8 @@ const
     'Deployment Manager (native .so/.dylib/.dll a component loads, data ' +
     'files). add/remove-unit: IDE Add to / Remove from project (.dpr ' +
     'uses, CreateForm for forms, .dproj); add-unit needs EXISTING .pas; ' +
-    'remove-unit keeps file on disk. fix-references (project or group): ' +
+    'remove-unit keeps file on disk; a uses entry under {$IFDEF} is never ' +
+    'rewritten: edit it with delphi_edit. fix-references (project or group): ' +
     're-points what was moved by hand, by name in workspace; one match ' +
     'only, never a guess. save-as name=X: IDE Save Project As. On a ' +
     '.groupproj: view lists its projects; add/remove-project write what ' +
@@ -12870,7 +12916,8 @@ const
     BUILD_TARGET_POR_DEFECTO +
     ' (full, default) | Make (incremental) | Clean | Deploy (build, then ' +
     'deploy: to PAServer of "profile" for Linux/macOS or another ' +
-    'Windows; Android: packages the app). After switching platforms: ' +
+    'Windows, project listed in RemoteRunProjects; Android: packages the ' +
+    'app). After switching platforms: ' +
     'Build.';
 
   { la negativa de un perfil de deploy que el agente no nombro: de donde salio
@@ -12942,7 +12989,8 @@ const
 
   SP_BUILD_DEVICEID =
     'target=Deploy: device id; msbuild installs with it on iOS only. ' +
-    'Android: Deploy builds .apk; delphi_adb install puts it on a device.';
+    'Android: Deploy builds .apk; delphi_adb install puts it on a device. ' +
+    'Must be in AdbAllowedDevices.';
 
   SD_BUILD_DIAGNOSTICS =
     'Compiler-grade errors/warnings/hints of one Delphi source (Error ' +
@@ -12976,7 +13024,8 @@ const
     'copies) skipped (buildEventsSkipped). Package (.dpk): answer adds ' +
     'implicitImports (units of OTHER packages compiled in, W1033) and ' +
     'requiresSuggested (their packages, for delphi_config add-requires). ' +
-    'Unit dcc cannot find (F2613): missingUnits.';
+    'Unit dcc cannot find (F2613): missingUnits. The binary: output; an ' +
+    'output folder it supplied: outputSupplied.';
 
   // Descripciones que estaban en linea en Mcp.Tools.DelphiLsp.pas (paso 3d, 27-sep-2026)
   SP_LSP_LINE =
@@ -13024,7 +13073,8 @@ const
     'BOTH): definition (default) = BODY in implementation; declaration = ' +
     'interface declaration OF THE TARGET SYMBOL (on a call site chains ' +
     'definition->declaration: the callee; definition unresolved: answer ' +
-    '= direct declaration, with a note).';
+    '= direct declaration, with a note). Full answers need the unit''s ' +
+    'project.';
 
   SD_LSP_SIGNATURE =
     'Signature help (parameter completion) for the call at a 0-based ' +
@@ -13033,12 +13083,14 @@ const
     'parentheses (see character). Engine limits: with overloads ' +
     'activeSignature stays 0, not the resolved one; METHOD calls ' +
     '(Obj.Method( ...) often answer null where free routines answer. ' +
-    'Overload the compiler picks: delphi_hover on the routine name.';
+    'Overload the compiler picks: delphi_hover on the routine name. Full ' +
+    'answers need the unit''s project.';
 
   SD_LSP_HOVER =
     'Type/signature of the identifier at a 0-based line:character ' +
     'position (DelphiLSP). IMPORTANT: answers on identifier USAGES (call ' +
-    'sites, type references); on a declaration may return null.';
+    'sites, type references); on a declaration may return null. Full ' +
+    'answers need the unit''s project.';
 
   SD_LSP_COMPLETION =
     'Completion candidates at a 0-based line:character position ' +
@@ -13096,8 +13148,8 @@ const
     'add atline (occurrence inside edits).';
 
   SP_EDIT_ATLINE =
-    'EDIT mode tie-break, anchor on several lines: 1-based number of the ' +
-    'line to change';
+    'EDIT mode tie-break, anchor repeated in the file: 1-based number of ' +
+    'the line to change (the refusal lists them)';
 
   SP_EDIT_DELETE =
     'DELETE mode: true = remove the "old" anchored line ENTIRELY ' +
@@ -13354,8 +13406,8 @@ const
     'Absolute path (any plain text; Delphi files: delphi_edit)';
 
   SP_TEXT_ATLINE =
-    'EDIT mode tie-break, anchor on several lines: 1-based number of the ' +
-    'line to change';
+    'EDIT mode tie-break, anchor repeated in the file: 1-based number of ' +
+    'the line to change (the refusal lists them)';
 
   SP_TEXT_DELETE =
     'DELETE mode: true = remove the "old" anchored line ENTIRELY ' +
@@ -13376,7 +13428,7 @@ const
     'SAFE editing of plain-text NON-Delphi files (.md .txt .html .js ' +
     '.css .sql .py .bat .ini .json .yml .xml - ANY plain text); ' +
     'delphi_edit discipline, no Pascal gates. Modes: EDIT (unique ' +
-    'full-line anchor: old/new, atline tie-break; fragment + atline + ' +
+    'anchor of full line(s): old/new, atline tie-break; fragment + atline + ' +
     'new: piece of a LONG line such as a README paragraph), DELETE ' +
     '(delete=true + old), "edits" (several, all or nothing), CREATE ' +
     '(create=true + content). Encoding and line endings kept, backup, ' +
@@ -13477,7 +13529,8 @@ const
     'paging until hasMore=false reaches every hit.';
 
   SP_WS_CONTEXT =
-    'Lines around each hit, in its before and after (at most 10).';
+    'Lines around each hit, in its before and after (at most 10). Close ' +
+    'hits share lines: those between are in the first hit''s after.';
 
   SP_WS_EXCLUDE =
     'Mask(s) of files to leave out: *_test.pas;Old*.pas';
@@ -13554,7 +13607,8 @@ const
     anade con su caso) }
   SP_GIT_PATHS =
     'Files or folders of this repo, a LIST (relative to it or absolute): ' +
-    'status, diff, log, show, add, restore, untrack, stash push.';
+    'status, diff, log, show, add, commit (adds them and commits ONLY them, ' +
+    'one call), restore, untrack, stash push.';
 
   SP_GIT_TO =
     'diff, log: end of the range starting at ref.';
@@ -13600,7 +13654,7 @@ const
     'switch: true = create the branch and move to it (git switch -c).';
 
   SP_WS_MESSAGE =
-    'commit: the message (it commits what add staged). tag: makes it ' +
+    'commit: the message (without paths, it commits what add staged). tag: makes it ' +
     'annotated. stash push: its label. config: the value (none: read ' +
     'it). clone: repository URL.';
 
@@ -13730,8 +13784,8 @@ const
     'Find Delphi projects (.dproj/.groupproj) under a directory (empty ' +
     'root: workspace roots), optional name filter. Answers "open project ' +
     'X" without knowing disk layout. Answer in PAGES (maxresults, ' +
-    'offset), grouped by folder; repos: git repository and branch per ' +
-    'project.';
+    'offset), grouped by folder; repos: [{dir, branch}], each repository ' +
+    'once; a project''s is the longest dir holding it.';
 
   SD_WS_UPLOAD =
     'Upload a file TO the server in base64 chunks (mirror of ' +

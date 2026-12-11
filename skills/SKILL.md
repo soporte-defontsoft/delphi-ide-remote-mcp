@@ -133,7 +133,8 @@ answers your client did not get go to THAT name's mailbox.
 - `delphi_test command=discover path=<folder>` finds the test projects;
   `command=run project=<the test .dproj>` builds and runs one and answers
   `total`/`passed`/`failed` with the failing lines. That is your red-green
-  loop: edit -> diagnostics -> build -> **test** -> commit. `filter` takes
+  loop: edit -> diagnostics -> build -> **test** -> commit (`delphi_git command=commit
+  paths=<the files>` stages those and commits only them, in one call). `filter` takes
   what DUnitX matches - a fixture by its full name or the start of it
   (`Unit.TFixture`), a test by its full name (`Unit.TFixture.Method`) - and
   no wildcards, several separated by commas (one with a double quote or a control character, a tab included, is refused: `TEST-037`); one that ran nothing says so (`filterNote`).
@@ -160,8 +161,10 @@ answers your client did not get go to THAT name's mailbox.
   re-confirmed, and `applicable` tells you if it is safe. NEVER rename by
   search-and-replace: the preview exists precisely because designers,
   string literals (FindComponent/RTTI/StyleLookup) and homonyms break
-  silently: a name inside a string, in ANY unit of the scope, leaves it
-  not applicable (`RENAME-020`). A namesake in another unit (a second
+  silently: a string that IS the name, in ANY unit of the scope - `'X'`,
+  `'Unit.TX'`, a list like `'A;B'` - leaves it not applicable (`RENAME-020`,
+  with the unit and line of each); a string where the name is prose, a
+  message, only warns, like a comment. A namesake in another unit (a second
   `TFoo`) or an overload is
   never taken for yours: `via: "override"` in `delphi_references` is the
   inheritance family as the engine resolves it, and a namesake leaves the
@@ -424,6 +427,7 @@ land (`hoverNote` marks the pixel; a tap with that frame presses it). Every
 capture lists `windows` (title + rectangle); `raise window="<title>"`
 brings a covered one to the front with the focus (Linux and Windows), and
 `overview` shows them all (Linux: the desktop's overview); `screenshot region="x,y,w,h"`
+(measured on the image of a `frame` if you pass it, like x,y)
 or `window="<title>"` brings a piece at full resolution to read a small
 dialog - go back to the whole desktop whenever something may have opened
 elsewhere. `key` takes a key NAME (`enter`, `escape`, `f4`, `a`) on Linux

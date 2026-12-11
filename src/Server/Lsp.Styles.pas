@@ -269,6 +269,10 @@ function IsBinaryStyle(const APath: string): Boolean;
 
 { The text .style files of a folder (binary ones and *.bin.style excluded). }
 function TextStylesIn(const ADir: string): TArray<string>;
+{ ...y su juez de uno: de TEXTO, ni el .bin.style del conversor ni uno binario
+  por su contenido. Tambien el de la nota de una carpeta (STYLE-002; D3 de los
+  revisores de la 1.33). }
+function EsEstiloDeTexto(const AFichero: string): Boolean;
 { ...y los de sus SUBCARPETAS, que lint y build no miran: la nota STYLE-070 con
   cuantos son y en que carpetas estan, o '' si no hay ninguno. No lo decia nadie
   (Hermes, 10-nov-2026: 6 .style en origen\ y styleFiles 1; A13 de

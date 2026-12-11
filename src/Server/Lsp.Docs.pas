@@ -273,8 +273,7 @@ const
 function CodecDeAyuda(const ABytes: TArray<Byte>): TEncoding;
 var
   Cabeza, Etiqueta: string;
-  Fin, P, Q, R: Integer;
-  ConIgual: Boolean;
+  Fin, Desde: Integer;
 begin
   if BomUtf8En(ABytes, 0) then
     Exit(CodecDeCharset('utf-8'));
@@ -287,36 +286,22 @@ begin
   // charset=<etiqueta> con comillas o sin ellas, y con blancos: el meta de
   // HTML5 es <meta charset="utf-8">, y solo se reconocia sin comillas
   // (revision de la 1.10.0). Con su '=': la palabra charset de un titulo no
-  // es un meta
-  P := Cabeza.IndexOf('charset');
-  while P >= 0 do
+  // es un meta. Por EL lector de la etiqueta (Lsp.Codificacion.SiguienteCharset,
+  // F8 de la 1.33): una que no vale deja buscar la siguiente
+  Desde := 0;
+  Etiqueta := SiguienteCharset(Cabeza, Desde);
+  while Etiqueta <> '' do
   begin
-    Q := P + Length('charset');
-    ConIgual := False;
-    while (Q < Length(Cabeza)) and CharInSet(Cabeza.Chars[Q], [' ', #9, '=', '"', '''']) do
-    begin
-      if Cabeza.Chars[Q] = '=' then
-        ConIgual := True;
-      Inc(Q);
-    end;
-    // la etiqueta, hasta su comilla, un blanco, el ; o el cierre
-    R := Q;
-    while (R < Length(Cabeza)) and not CharInSet(Cabeza.Chars[R], [' ', #9, '"', '''', ';', '>', '/']) do
-      Inc(R);
-    Etiqueta := Cabeza.Substring(Q, R - Q);
-    if ConIgual and (Etiqueta <> '') then
-    begin
-      Result := CodecDeCharset(Etiqueta);
-      // un meta que se ha podido leer en ASCII esta en una pagina de 8 bits: si
-      // dice utf-16 (o unicode), miente, y leida asi la pagina era basura; se
-      // toma como una etiqueta que nadie conoce (R4 del revisor propio del
-      // punto 4 de la 1.18.2)
-      if (Result <> nil) and ((Result.CodePage = 1200) or (Result.CodePage = 1201)) then
-        FreeAndNil(Result);
-      if Result <> nil then
-        Exit;
-    end;
-    P := Cabeza.IndexOf('charset', Q);
+    Result := CodecDeCharset(Etiqueta);
+    // un meta que se ha podido leer en ASCII esta en una pagina de 8 bits: si
+    // dice utf-16 (o unicode), miente, y leida asi la pagina era basura; se
+    // toma como una etiqueta que nadie conoce (R4 del revisor propio del
+    // punto 4 de la 1.18.2)
+    if (Result <> nil) and ((Result.CodePage = 1200) or (Result.CodePage = 1201)) then
+      FreeAndNil(Result);
+    if Result <> nil then
+      Exit;
+    Etiqueta := SiguienteCharset(Cabeza, Desde);
   end;
   Result := CodecDeCharset(CHARSET_AYUDA_NO_UTF8);
 end;

@@ -3761,7 +3761,11 @@ end;
 { La unidad de un designer para EsDesignerFmx (Lsp.DesignerForma: el marco de
   un .dfm de un modulo de datos lo dice su grupo de clases), por LA puerta de
   leer y con los lugares del propio designer (TextoDeDesigner). '' si no se
-  puede: entonces, la extension. }
+  puede: entonces, la extension. Tambien lee el maestro de una vista
+  (ClaseEnSuUnidad, Lsp.DesignerBinding): un .fmx, siempre texto (FireMonkey no
+  tiene formato binario, DSGN-013), y el detector es el mismo; medido el
+  10-dic-2026 al cerrar P8 de los revisores de la 1.33, que suponia un maestro
+  binario. }
 function TextoDeUnidadDeDesigner(const APas: string): string;
 begin
   Result := '';

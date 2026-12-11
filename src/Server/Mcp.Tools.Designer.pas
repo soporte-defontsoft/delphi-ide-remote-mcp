@@ -742,13 +742,18 @@ begin
   Result := False;
 end;
 
-{ El Align que una clase de la VCL no escribe en el .dfm porque es el suyo: el que
-  redeclara con default en su fuente (property Align default alTop; medido el
-  2-nov-2026, y test_capacidades_126 R8 lo compara con el fuente: TCoolBar y
-  TControlBar no lo redeclaran, y sin Align escrito son alNone), y el que pone a
-  sus hijos el contenedor que los coloca (una pagina llena su TPageControl, un
-  TCategoryPanel se apila en su grupo). Sin esto, un trio TStatusBar/TToolBar/
-  TMemo era una pila y no tres bandas. }
+{ LISTA QUE IMITA A UN JUEZ: el Align que una clase de la VCL no escribe en el .dfm
+  porque es el suyo: el que redeclara con default en su fuente (property Align
+  default alTop; medido el 2-nov-2026, y test_capacidades_126 R8 lo compara con el
+  fuente: TCoolBar y TControlBar no lo redeclaran, y sin Align escrito son alNone), y
+  el que pone a sus hijos el contenedor que los coloca (una pagina llena su
+  TPageControl, un TCategoryPanel se apila en su grupo). Sin esto, un trio
+  TStatusBar/TToolBar/TMemo era una pila y no tres bandas. El juez es la clase
+  CARGADA, y solo contesta cargando el form: preview pregunta antes por el Align de
+  cada caja que dio el renderizador (AlignDe) y el juez del orden por ALIGNED=; esta
+  lista queda para lo que se mide sin cargar (boxes del texto, las notas de preview
+  de una caja sin Align). Solo puede encoger (F1 de los revisores de la 1.33;
+  test_paisaje, LISTAS_QUE_IMITAN) }
 function DefaultAlign(M: TMetaTable; const ACls: string): string;
 begin
   if EsDeAlguna(M, ACls, ['Vcl.ComCtrls:TStatusBar']) then Exit('alBottom');
@@ -2502,7 +2507,7 @@ begin
       Return.AddPair('component', Peticion.Componente);
       Return.AddPair('componentRect', Format('%d,%d,%d,%d', [EnUnidadesDelFichero(R, R.RectX),
         EnUnidadesDelFichero(R, R.RectY), EnUnidadesDelFichero(R, R.RectW), EnUnidadesDelFichero(R, R.RectH)]));
-      Return.AddPair('croppedFrom', Format('%dx%d', [AnchoOrig, AltoOrig]));
+      Return.AddPair('croppedFrom', TamanoEnTexto(AnchoOrig, AltoOrig)); // EL de 'WxH' (J6 de la 1.33)
     end;
     if Params.Scale > 0 then
     begin

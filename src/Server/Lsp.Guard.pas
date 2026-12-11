@@ -101,7 +101,8 @@ interface
 
 uses
   System.Classes,
-  System.JSON;
+  System.JSON,
+  System.Generics.Collections; // TEnlacesSeguidos: lo visto, por clave exacta
 
 const
   { Lo mas larga que Windows abre a este proceso, que no declara longPathAware:
@@ -499,6 +500,26 @@ function CarpetaVacia(const ADir: string): Boolean;
   se empaqueta es lo que se podia leer. }
 function EnlaceLegible(const P: string): Boolean;
 
+{ LO QUE un recorredor que LEE ya siguio: un enlace se sigue (Sigue) si lo de
+  detras se lee (EnlaceLegible) y su ruta REAL no se recorrio ya - un ciclo, u
+  otro enlace al mismo sitio -, y entonces se apunta; lo que no se deja juzgar
+  no se sigue. Apunta: una ruta que ya se recorre (la raiz). Por ClaveDeRuta
+  (NTFS separa ss de la eszett, V82). Estaba en WalkFiles y en FicherosBajo
+  (Lsp.Mudanzas), cada uno con su diccionario (J4 de los revisores de la 1.33). }
+type
+  TEnlacesSeguidos = class
+  private
+    // claves ya plegadas (ClaveDeRuta), comparadas EXACTAS: un TStringList compara con
+    // el idioma tambien con CaseSensitive (AnsiCompareStr) y daba por la misma la
+    // carpeta del signo Kelvin y la de la k (test_claves_ruta_1231 R1/R2, 10-dic-2026)
+    FVistos: TDictionary<string, Boolean>;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Apunta(const ADir: string);
+    function Sigue(const P: string): Boolean;
+  end;
+
 { EL enlace del arbol de ADir que esta sesion no puede seguir, o '' si no
   hay ninguno: para LEER, uno cuyo destino no pasa la puerta de lectura
   (EnlaceLegible, la regla de arriba); con AEscribe, uno cuyo destino REAL
@@ -726,10 +747,25 @@ function NoEsFichero(const APath, AMsgNoExiste: string): string; overload;
   ellas: donde el IDE pone un proyecto (mismo banco: CFG-094 de ...\Facturas.dproj
   con ...\Facturas\Facturas.dproj en el disco, 11 veces). }
 function NoEsFichero(const APath, AMsgNoExiste: string; const AExts: array of string): string; overload;
-{ Los ficheros de ACarpeta, UN nivel, con una de AExts, por nombre: solo los que
-  esta sesion LEE y sin enlaces, como mucho 10. Una carpeta que no se lee o no se
-  deja listar, y sin AExts: ninguno. Lo que nombran los LSP-016 y los "no existe"
-  de las dos de arriba con extensiones, y el STYLE-002 de una carpeta de estilos. }
+{ La negativa de "eso no es un proyecto" (CFG-033, con AComoSeNombra): de una
+  CARPETA, el LSP-016 que nombra sus .dproj (CarpetaEnVezDeFichero); '' si APath
+  es un proyecto o su fuente (EsProyectoOSuFuente). La decian a mano cuatro puertas
+  (add-unit, delphi_create project=, delphi_test, remote-run), y una carpeta no
+  nombraba lo de dentro (D12 de los revisores de la 1.33). }
+function NoEsProyecto(const APath, AComoSeNombra: string): string;
+type
+  TAceptaEntrada = reference to function(const AEntrada: string): Boolean;
+{ LAS ENTRADAS de UN nivel de ACarpeta que AAcepta, por nombre: sin enlaces, solo
+  las que esta sesion LEE (APermiteGit, el de ReadPathDenied) y como mucho 10;
+  ninguna si la carpeta no se lee o no se deja listar (EntradasDeCarpeta, la de la
+  casa, lanza GUARD-040). EL listador de los mensajes que nombran lo que hay en una
+  carpeta: los ficheros de un proyecto, los repos de debajo (GIT-082), los estilos
+  (STYLE-002). Estaba escrito dos veces (D9 de los revisores de la 1.33). }
+function EntradasQueCumplen(const ACarpeta: string; const AAcepta: TAceptaEntrada;
+  APermiteGit: Boolean = False): TArray<string>;
+{ Los ficheros de ACarpeta con una de AExts (EntradasQueCumplen). Sin AExts:
+  ninguno. Lo que nombran los LSP-016 y los "no existe" de las dos de arriba con
+  extensiones. }
 function FicherosDeLaCarpeta(const ACarpeta: string; const AExts: array of string): TArray<string>;
 
 { Un UNC (\\host\...) que no cae BAJO ningun sitio declarado - raices,
@@ -1034,7 +1070,6 @@ uses
   System.SysUtils,
   System.StrUtils,
   System.IOUtils,
-  System.Generics.Collections,
   Lsp.Dproj,            // CanonicalPlatform: the platform whitelist already exists
   Lsp.NetDrives,        // las letras de red de los sitios declarados
   Lsp.Sandbox,          // SidDelProceso
@@ -1053,7 +1088,8 @@ uses
   Lsp.Listas,
   Lsp.AliasDeLaLlamada, // ParametroQueNoVa: el parametro como lo tecleo el agente
   System.Character,
-  Lsp.Papelera;
+  Lsp.Papelera,
+  Lsp.Extensiones;
 
 // el tope es el de Windows: si su MAX_PATH no es el de aqui, no compila
 {$IF RUTA_MAX_DE_WINDOWS <> MAX_PATH - 1}
@@ -1245,8 +1281,9 @@ begin
   // servidor. Lo que no se declara no existe.
   // Y lo que autoriza es un PROYECTO: la comparacion de abajo es sin
   // extension, y un hermano X.txt casaba con X.dproj (quinta ronda de Fable)
-  if not EsProyectoOSuFuente(APath) then
-    Exit(MsgFmt(SR_UNIT_PROJECT_EXT_FMT, [TPath.GetFileName(APath)]));
+  Result := NoEsProyecto(APath, TPath.GetFileName(APath));
+  if Result <> '' then
+    Exit;
   Lista := RemoteProjectsNow;
   if Length(Lista) = 0 then
     Exit(MsgText(SR_REMOTERUN_NOPROJLIST));
@@ -1358,42 +1395,60 @@ begin
     Result := '';
 end;
 
-// la lista que nombran los mensajes de una carpeta (la nota, en el interface)
-function FicherosDeLaCarpeta(const ACarpeta: string; const AExts: array of string): TArray<string>;
+// (la nota, en el interface)
+function EntradasQueCumplen(const ACarpeta: string; const AAcepta: TAceptaEntrada;
+  APermiteGit: Boolean): TArray<string>;
 const
   MAX_EN_LA_CARPETA = 10;
 begin
   Result := [];
-  if (Length(AExts) = 0) or not TDirectory.Exists(ACarpeta) then
-    Exit;
-  if ReadPathDenied(ACarpeta) <> '' then
+  if not TDirectory.Exists(ACarpeta) or (ReadPathDenied(ACarpeta, APermiteGit) <> '') then
     Exit;
   try
     // por EntradasDeCarpeta, la de la casa: GetFiles devuelve VACIO si Windows no
-    // deja listar, y aquella lanza (GUARD-040): ninguno
-    var Todos := EntradasDeCarpeta(ACarpeta);
-    TArray.Sort<string>(Todos);
-    for var F in Todos do
-    begin
-      if not TFile.Exists(F) then
-        Continue; // una carpeta de dentro
-      // fuera del and: un abierto dentro de un and dio un AV (Lsp.Rutas.TieneExtension)
-      if not TieneExtension(F, AExts) then
-        Continue;
-      if EsEnlace(F) or (ReadPathDenied(F) <> '') then
-        Continue;
-      Result := Result + [F];
-      if Length(Result) = MAX_EN_LA_CARPETA then
-        Break;
-    end;
+    // deja listar, y aquella lanza (GUARD-040): ninguna
+    var Todas := EntradasDeCarpeta(ACarpeta);
+    TArray.Sort<string>(Todas);
+    for var E in Todas do
+      if not EsEnlace(E) and AAcepta(E) and (ReadPathDenied(E, APermiteGit) = '') then
+      begin
+        Result := Result + [E];
+        if Length(Result) = MAX_EN_LA_CARPETA then
+          Break;
+      end;
   except
     Result := []; // una carpeta que no se deja listar: el mensaje de siempre
   end;
 end;
 
+function FicherosDeLaCarpeta(const ACarpeta: string; const AExts: array of string): TArray<string>;
+begin
+  if Length(AExts) = 0 then
+    Exit(nil);
+  // el abierto, a una lista: un metodo anonimo no captura un parametro abierto
+  var Exts: TArray<string> := [];
+  for var X in AExts do
+    Exts := Exts + [X];
+  Result := EntradasQueCumplen(ACarpeta,
+    function(const AEntrada: string): Boolean
+    begin
+      Result := TFile.Exists(AEntrada) and TieneExtension(AEntrada, Exts);
+    end);
+end;
+
 function CarpetaEnVezDeFichero(const APath: string): string;
 begin
   Result := CarpetaEnVezDeFichero(APath, []);
+end;
+
+function NoEsProyecto(const APath, AComoSeNombra: string): string;
+begin
+  Result := '';
+  if EsProyectoOSuFuente(APath) then
+    Exit;
+  Result := CarpetaEnVezDeFichero(APath, DPROJ_EXTS);
+  if Result = '' then
+    Result := MsgFmt(SR_UNIT_PROJECT_EXT_FMT, [AComoSeNombra]);
 end;
 
 function CarpetaEnVezDeFichero(const APath: string; const AExts: array of string): string;
@@ -1761,25 +1816,14 @@ begin
 end;
 
 function ReadOnlyRootOf(const APath: string): string;
-var
-  Full, Real, R: string;
 begin
-  Result := '';
-  try
-    // Formas LARGAS canonicas en los dos lados: una raiz declarada con
-    // nombres cortos (ABCDEF~1) y una ruta que llega resuelta (RealPath la
-    // alarga) son el mismo sitio. Comparar texto contra texto no casaba.
-    Full := FormaLarga(APath);
-    // ...y por la ruta REAL: un junction dentro de una raiz que apunte a una
-    // referencia (o a una declarada DENTRO de la raiz) llevaba a ella con
-    // un texto que no la nombra, y se escribia (auditoria 25-sep-2026).
-    Real := IncludeTrailingPathDelimiter(RealPath(APath));
-  except
-    Exit;
-  end;
-  for R in WorkspaceReadOnlyRoots do
-    if RutaDentroDe(FormaLarga(R), Full) or EnLugar(Real, RealPath(SinBarraFinal(R)), False) then
-      Exit(SinBarraFinal(R));
+  // Por EL lector de los sitios declarados (Lsp.Lugares.LugarDeclaradoQueCubre): las
+  // formas LARGAS en los dos lados (una raiz declarada con nombres cortos, ABCDEF~1, y
+  // una ruta que llega resuelta son el mismo sitio) y la ruta REAL (un junction dentro
+  // de una raiz que apunte a una referencia llevaba a ella con un texto que no la
+  // nombra: auditoria 25-sep-2026). Las referencias CONCEDEN lectura: una ruta que no
+  // se deja resolver no es de ninguna ('', como siempre; J2 de los revisores de la 1.33)
+  Result := LugarDeclaradoQueCubre(APath, WorkspaceReadOnlyRoots, '');
 end;
 
 { La letra de un sitio no existe para este proceso: nada de lo que hay
@@ -2210,10 +2254,12 @@ begin
   if (APath.Trim = '') or (ALugar.Trim = '') then
     Exit;
   try
-    Lugar := FormaLarga(ALugar.Trim); // con su separador final
-    P := SinBarraFinal(LongCanonical(APath.Trim));
-    if not RutaDentroDe(Lugar, P) then
+    // dentro, por EL comparador (EnLugar: la forma larga en los dos lados, y una ruta
+    // local nunca en un lugar de red); estaba reescrito aqui (J3 de los revisores de la 1.33)
+    if not EnLugar(APath.Trim, ALugar.Trim) then
       Exit;
+    Lugar := FormaLarga(ALugar.Trim); // con su separador final: el tope de la subida
+    P := SinBarraFinal(LongCanonical(APath.Trim));
     // de APath hacia arriba hasta el lugar, sin el
     for var D in Ancestros(P) do
     begin
@@ -2334,6 +2380,43 @@ begin
   Result := (ReadPathDenied(RealPath(P)) = '') or (ReadPathDenied(P) = '');
 end;
 
+constructor TEnlacesSeguidos.Create;
+begin
+  inherited Create;
+  FVistos := TDictionary<string, Boolean>.Create;
+end;
+
+destructor TEnlacesSeguidos.Destroy;
+begin
+  FVistos.Free;
+  inherited;
+end;
+
+procedure TEnlacesSeguidos.Apunta(const ADir: string);
+begin
+  try
+    FVistos.AddOrSetValue(ClaveDeRuta(SinBarraFinal(RealPath(ADir))), True);
+  except
+    // sin ruta real que apuntar: los enlaces de debajo se cortan por los suyos
+  end;
+end;
+
+function TEnlacesSeguidos.Sigue(const P: string): Boolean;
+begin
+  Result := False;
+  try
+    if not EnlaceLegible(P) then
+      Exit;
+    var Clave := ClaveDeRuta(SinBarraFinal(RealPath(P)));
+    if FVistos.ContainsKey(Clave) then
+      Exit; // un ciclo, o un destino que ya se recorrio por otro enlace
+    FVistos.Add(Clave, True);
+    Result := True;
+  except
+    Result := False;
+  end;
+end;
+
 function EnlaceAjenoEn(const ADir: string; AEscribe: Boolean;
   const AOmite: TOmiteAlCopiar): string;
 var
@@ -2417,10 +2500,9 @@ function WalkFiles(const ADir: string; const AMasks: TArray<string>;
   AIncluyeEnlacesFuera: Boolean; const AOmite: TOmiteAlCopiar): TArray<string>;
 var
   Acc: TStringList;
-  // rutas REALES de los enlaces ya seguidos, por ClaveDeRuta: corta ciclos. Era
-  // un TStringList sin mayusculas (AnsiCompareText): tomaba por la misma dos
-  // carpetas que NTFS separa (ss y la eszett) y se saltaba la segunda (V82)
-  Vistos: TDictionary<string, Boolean>;
+  // los enlaces ya seguidos, por su ruta REAL: corta ciclos (TEnlacesSeguidos; V82:
+  // ss y la eszett son dos carpetas para NTFS)
+  Seguidos: TEnlacesSeguidos;
   // Cada fichero UNA vez: dos mascaras que se solapan ("*;*.pas") o la
   // pasada de la papelera (mascara + '-*', que "*" ya cubre) lo contaban dos
   // veces - total 7 para 3 ficheros (quinta revision). Acc guarda el orden
@@ -2480,15 +2562,8 @@ var
     try
       for Sub in TDirectory.GetDirectories(D) do
       begin
-        if EsEnlace(Sub) then
-        begin
-          if not EnlaceLegible(Sub) then
-            Continue;
-          var RealSub := ClaveDeRuta(RealPath(Sub));
-          if Vistos.ContainsKey(RealSub) then
-            Continue; // un ciclo de enlaces
-          Vistos.Add(RealSub, True);
-        end;
+        if EsEnlace(Sub) and not Seguidos.Sigue(Sub) then
+          Continue; // lo de detras no se lee, o un ciclo de enlaces
         // Un vault alcanzado por un camino que no lo nombra (detras de un
         // enlace que se sigue) no se recorre: delphi_list ensenaba sus notas
         // (revisor del paisaje de la 1.27, medido). El que el texto nombra lo
@@ -2513,15 +2588,15 @@ begin
   if ReadPathDenied(ADir) <> '' then
     Exit(nil);
   Acc := TStringList.Create;
-  Vistos := TDictionary<string, Boolean>.Create;
+  Seguidos := TEnlacesSeguidos.Create;
   Unicos := TDictionary<string, Boolean>.Create;
   try
-    Vistos.Add(ClaveDeRuta(RealPath(ADir)), True);
+    Seguidos.Apunta(ADir);
     Recurse(ADir);
     Result := Acc.ToStringArray;
   finally
     Unicos.Free;
-    Vistos.Free;
+    Seguidos.Free;
     Acc.Free;
   end;
 end;

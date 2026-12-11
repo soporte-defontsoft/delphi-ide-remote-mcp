@@ -461,9 +461,7 @@ begin
     end;
     if Start = 0 then
     begin
-      if ((I = 1) or not EsCaracterDeIdent(Dpr[I - 1])) and (I + K - 1 <= Length(Dpr)) and
-         SameText(Copy(Dpr, I, K), Result.Keyword) and
-         ((I + K > Length(Dpr)) or not EsCaracterDeIdent(Dpr[I + K])) then
+      if EsIdentificadorEnteroEn(Dpr, I, K) and SameText(Copy(Dpr, I, K), Result.Keyword) then
       begin
         Start := I;
         Inc(I, K);
@@ -577,8 +575,7 @@ begin
     J := I;
     while (J <= Length(Core)) and Core[J].IsWhiteSpace do
       Inc(J);
-    if SameText(Copy(Core, J, 2), 'in') and
-       ((J + 2 > Length(Core)) or not EsCaracterDeIdent(Core[J + 2])) then
+    if SameText(Copy(Core, J, 2), 'in') and EsIdentificadorEnteroEn(Core, J, 2) then
     begin
       Inc(J, 2);
       while (J <= Length(Core)) and Core[J].IsWhiteSpace do
@@ -586,7 +583,7 @@ begin
       N := QuoteLen(Core, J);
       if (N >= 2) and (Core[J + N - 1] = '''') then
       begin
-        Result.Include := Copy(Core, J + 1, N - 2).Replace('''''', '''');
+        Result.Include := ContenidoDeCadena(Copy(Core, J, N)); // EL lector de un literal (D11 de la 1.33)
         I := J + N;
         M := TRegEx.Match(Copy(Core, I, MaxInt), '^\s*\{\s*(' + PATRON_IDENT + ')\s*(?::\s*(' +
           PATRON_IDENT_PUNTOS + ')\s*)?\}');

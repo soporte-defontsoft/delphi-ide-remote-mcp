@@ -103,6 +103,14 @@ procedure UsaPaginaAnsi(APagina: Cardinal);
   un fuente y dice su propio juego de caracteres (la ayuda: el meta de cada
   pagina, que no es la ANSI de la maquina); un fuente lo decide EL detector. }
 function CodecDeCharset(const ANombre: string): TEncoding;
+{ ...y LA etiqueta que se le da: la SIGUIENTE charset=<etiqueta> de ATexto desde
+  ADesde (0-based), con comillas o sin ellas y con blancos alrededor del '=' (el meta
+  de HTML5, <meta charset="utf-8">, y el parametro de un Content-Type), hasta su
+  comilla, un blanco, ';', '>' o '/'. ADesde queda detras, para buscar la siguiente
+  si esta no vale. '' sin mas; la palabra charset sin '=' detras (la de un titulo) se
+  salta. La leian a mano delphi_api (el Content-Type de una respuesta) y la ayuda (el
+  meta de una pagina), cada uno con su gramatica (F8 de los revisores de la 1.33). }
+function SiguienteCharset(const ATexto: string; var ADesde: Integer): string;
 { La pagina que WINDOWS da a una etiqueta de juego de caracteres de HTML o
   MIME ('iso-8859-1', 'shift_jis', 'latin1'...): su base de datos MIME
   (HKCR\MIME\Database\Charset: InternetEncoding, siguiendo AliasForCharset),
@@ -721,6 +729,40 @@ begin
     on EEncodingError do
       Result := nil;
   end;
+end;
+
+function SiguienteCharset(const ATexto: string; var ADesde: Integer): string;
+const
+  PALABRA = 'charset';
+var
+  Bajo: string;
+  P, Q, R: Integer;
+  ConIgual: Boolean;
+begin
+  Result := '';
+  if ADesde < 0 then
+    ADesde := 0;
+  Bajo := SinMayusculas(ATexto); // las mismas posiciones: se busca en el, se corta en ATexto
+  P := Bajo.IndexOf(PALABRA, ADesde);
+  while P >= 0 do
+  begin
+    Q := P + Length(PALABRA);
+    ConIgual := False;
+    while (Q < Length(ATexto)) and CharInSet(ATexto.Chars[Q], [' ', #9, '=', '"', '''']) do
+    begin
+      if ATexto.Chars[Q] = '=' then
+        ConIgual := True;
+      Inc(Q);
+    end;
+    R := Q;
+    while (R < Length(ATexto)) and not CharInSet(ATexto.Chars[R], [' ', #9, '"', '''', ';', '>', '/']) do
+      Inc(R);
+    ADesde := Q;
+    if ConIgual and (R > Q) then
+      Exit(ATexto.Substring(Q, R - Q));
+    P := Bajo.IndexOf(PALABRA, Q);
+  end;
+  ADesde := Length(ATexto);
 end;
 
 procedure UsaPaginaAnsi(APagina: Cardinal);

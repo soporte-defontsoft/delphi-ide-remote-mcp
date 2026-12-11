@@ -87,7 +87,8 @@ uses
   Lsp.Puertas,
   Lsp.JuicioDeForms,
   Lsp.PackageMap, // DcpDePaquete: el requires del paquete nuevo en su .dproj
-  Lsp.ClausulaUses;
+  Lsp.ClausulaUses,
+  Lsp.Extensiones;
 
 const
   CRLF = #13#10;
@@ -418,26 +419,43 @@ begin
   Result := IfThen(AUnidad <> '', ', ' + AUnidad, '');
 end;
 
-function VclFormPas(const AUnitName, AFormName: string; const AAncestro: string = '';
-  const AUnidadDelAncestro: string = ''): string;
+const
+  // los uses de una unit de form o de frame VCL nueva, como los escribe el IDE
+  USES_DE_DESIGNER_VCL =
+    '  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants,' + CRLF +
+    '  System.Classes, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs';
+
+{ EL texto de la unit de un designer nuevo, como la escribe el IDE: sus uses (AUses,
+  sin el punto y coma), la clase T<ANombre> con su herencia (AHerencia: ' = class(TForm)'),
+  la variable global si AConVariable (un form y un modulo de datos; un frame no la
+  lleva) y en la implementation ADirectivas (el grupo de clases de un modulo de datos;
+  '' nada) y la directiva del recurso, R *<AExtR>. Las cinco plantillas lo escribian enteras a mano
+  (P7 de los revisores de la 1.33). }
+function UnidadDeDesignerNuevo(const AUnitName, ANombre, AUses, AHerencia: string;
+  AConVariable: Boolean; const ADirectivas, AExtR: string): string;
 begin
   Result :=
     'unit ' + AUnitName + ';' + CRLF + CRLF +
     'interface' + CRLF + CRLF +
     'uses' + CRLF +
-    '  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants,' + CRLF +
-    '  System.Classes, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs' +
-    UsesDelAncestro(AUnidadDelAncestro) + ';' + CRLF + CRLF +
+    AUses + ';' + CRLF + CRLF +
     'type' + CRLF +
-    '  T' + AFormName + Herencia(AAncestro, ' = class(TForm)') + CRLF +
+    '  T' + ANombre + AHerencia + CRLF +
     '  private' + CRLF +
     '  public' + CRLF +
     '  end;' + CRLF + CRLF +
-    'var' + CRLF +
-    '  ' + AFormName + ': T' + AFormName + ';' + CRLF + CRLF +
+    IfThen(AConVariable, 'var' + CRLF + '  ' + ANombre + ': T' + ANombre + ';' + CRLF + CRLF) +
     'implementation' + CRLF + CRLF +
-    '{$R *.dfm}' + CRLF + CRLF +
+    IfThen(ADirectivas <> '', ADirectivas + CRLF + CRLF) +
+    '{$R *' + AExtR + '}' + CRLF + CRLF +
     'end.' + CRLF;
+end;
+
+function VclFormPas(const AUnitName, AFormName: string; const AAncestro: string = '';
+  const AUnidadDelAncestro: string = ''): string;
+begin
+  Result := UnidadDeDesignerNuevo(AUnitName, AFormName, USES_DE_DESIGNER_VCL + UsesDelAncestro(AUnidadDelAncestro),
+    Herencia(AAncestro, ' = class(TForm)'), True, '', '.dfm');
 end;
 
 function VclFormDfm(const AFormName: string): string;
@@ -462,23 +480,10 @@ end;
 function FmxFormPas(const AUnitName, AFormName: string; const AAncestro: string = '';
   const AUnidadDelAncestro: string = ''): string;
 begin
-  Result :=
-    'unit ' + AUnitName + ';' + CRLF + CRLF +
-    'interface' + CRLF + CRLF +
-    'uses' + CRLF +
+  Result := UnidadDeDesignerNuevo(AUnitName, AFormName,
     '  System.SysUtils, System.Types, System.UITypes, System.Classes, System.Variants,' + CRLF +
-    '  FMX.Types, FMX.Controls, FMX.Forms, FMX.Graphics, FMX.Dialogs' +
-    UsesDelAncestro(AUnidadDelAncestro) + ';' + CRLF + CRLF +
-    'type' + CRLF +
-    '  T' + AFormName + Herencia(AAncestro, ' = class(TForm)') + CRLF +
-    '  private' + CRLF +
-    '  public' + CRLF +
-    '  end;' + CRLF + CRLF +
-    'var' + CRLF +
-    '  ' + AFormName + ': T' + AFormName + ';' + CRLF + CRLF +
-    'implementation' + CRLF + CRLF +
-    '{$R *.fmx}' + CRLF + CRLF +
-    'end.' + CRLF;
+    '  FMX.Types, FMX.Controls, FMX.Forms, FMX.Graphics, FMX.Dialogs' + UsesDelAncestro(AUnidadDelAncestro),
+    Herencia(AAncestro, ' = class(TForm)'), True, '', '.fmx');
 end;
 
 function FmxFormFmx(const AFormName: string): string;
@@ -500,21 +505,8 @@ end;
 function VclFramePas(const AUnitName, AFrameName: string; const AAncestro: string = '';
   const AUnidadDelAncestro: string = ''): string;
 begin
-  Result :=
-    'unit ' + AUnitName + ';' + CRLF + CRLF +
-    'interface' + CRLF + CRLF +
-    'uses' + CRLF +
-    '  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants,' + CRLF +
-    '  System.Classes, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs' +
-    UsesDelAncestro(AUnidadDelAncestro) + ';' + CRLF + CRLF +
-    'type' + CRLF +
-    '  T' + AFrameName + Herencia(AAncestro, ' = class(TFrame)') + CRLF +
-    '  private' + CRLF +
-    '  public' + CRLF +
-    '  end;' + CRLF + CRLF +
-    'implementation' + CRLF + CRLF +
-    '{$R *.dfm}' + CRLF + CRLF +
-    'end.' + CRLF;
+  Result := UnidadDeDesignerNuevo(AUnitName, AFrameName, USES_DE_DESIGNER_VCL + UsesDelAncestro(AUnidadDelAncestro),
+    Herencia(AAncestro, ' = class(TFrame)'), False, '', '.dfm');
 end;
 
 function VclFrameDfm(const AFrameName: string): string;
@@ -532,21 +524,10 @@ end;
 function FmxFramePas(const AUnitName, AFrameName: string; const AAncestro: string = '';
   const AUnidadDelAncestro: string = ''): string;
 begin
-  Result :=
-    'unit ' + AUnitName + ';' + CRLF + CRLF +
-    'interface' + CRLF + CRLF +
-    'uses' + CRLF +
+  Result := UnidadDeDesignerNuevo(AUnitName, AFrameName,
     '  System.SysUtils, System.Types, System.UITypes, System.Classes, System.Variants,' + CRLF +
     '  FMX.Types, FMX.Graphics, FMX.Controls, FMX.Forms, FMX.Dialogs, FMX.StdCtrls' +
-    UsesDelAncestro(AUnidadDelAncestro) + ';' + CRLF + CRLF +
-    'type' + CRLF +
-    '  T' + AFrameName + Herencia(AAncestro, ' = class(TFrame)') + CRLF +
-    '  private' + CRLF +
-    '  public' + CRLF +
-    '  end;' + CRLF + CRLF +
-    'implementation' + CRLF + CRLF +
-    '{$R *.fmx}' + CRLF + CRLF +
-    'end.' + CRLF;
+    UsesDelAncestro(AUnidadDelAncestro), Herencia(AAncestro, ' = class(TFrame)'), False, '', '.fmx');
 end;
 
 function FmxFrameFmx(const AFrameName: string): string;
@@ -563,22 +544,9 @@ end;
   (it tells the designer which control set the module belongs to). }
 function DataModulePas(const AUnitName, AModuleName: string; AFmx: Boolean): string;
 begin
-  Result :=
-    'unit ' + AUnitName + ';' + CRLF + CRLF +
-    'interface' + CRLF + CRLF +
-    'uses' + CRLF +
-    '  System.SysUtils, System.Classes;' + CRLF + CRLF +
-    'type' + CRLF +
-    '  T' + AModuleName + ' = class(TDataModule)' + CRLF +
-    '  private' + CRLF +
-    '  public' + CRLF +
-    '  end;' + CRLF + CRLF +
-    'var' + CRLF +
-    '  ' + AModuleName + ': T' + AModuleName + ';' + CRLF + CRLF +
-    'implementation' + CRLF + CRLF +
-    PseudoDirectivaGrupoDeClases(IfThen(AFmx, 'FMX.Controls.TControl', 'Vcl.Controls.TControl')) + CRLF + CRLF +
-    '{$R *.dfm}' + CRLF + CRLF +
-    'end.' + CRLF;
+  Result := UnidadDeDesignerNuevo(AUnitName, AModuleName, '  System.SysUtils, System.Classes',
+    ' = class(TDataModule)', True,
+    PseudoDirectivaGrupoDeClases(IfThen(AFmx, 'FMX.Controls.TControl', 'Vcl.Controls.TControl')), '.dfm');
 end;
 
 function DataModuleDfm(const AModuleName: string): string;
@@ -994,7 +962,7 @@ var
   Ini, Largo: Integer;
 begin
   Result := '';
-  Dpr := DprDe(APath);
+  Dpr := FuentePrincipalDe(APath);
   if not TFile.Exists(Dpr) then
     Exit;
   try
@@ -1117,10 +1085,13 @@ begin
   Result := WriteTargetDenied(ADprPath);
   if Result <> '' then
     Exit;
-  if not EsProyectoOSuFuente(ADprPath) then
-    Exit(MsgFmt(SR_UNIT_PROJECT_EXT_FMT, [ADprPath]));
+  // (una carpeta: lo que lleva dentro, NoEsProyecto; D12 de la 1.33)
+  Result := NoEsProyecto(ADprPath, ADprPath);
+  if Result <> '' then
+    Exit;
   if not TFile.Exists(ADprPath) then
-    Exit(NoEsFichero(ADprPath, MsgFmt(SR_CREATE_NO_EXISTE_PROYECTO_FMT, [ADprPath])));
+    // una carpeta, o ...\X.dproj con el proyecto en ...\X\: los nombra (D12 de la 1.33)
+    Exit(NoEsFichero(ADprPath, MsgFmt(SR_CREATE_NO_EXISTE_PROYECTO_FMT, [ADprPath]), DPROJ_EXTS));
 end;
 
 function CreateDelphiForm(const ADprPath, AUnitName, AFormName, AKind: string;
@@ -1164,8 +1135,8 @@ begin
     // un paquete por su cabecera, como lo compila dcc (EsFuenteDePaquete,
     // A30); sin fuente que leer no hay nota: el registro dira lo suyo
     var EncDpr: string;
-    if (Have = '') and TFile.Exists(DprDe(ADprPath)) and
-       not EsFuenteDePaquete(PatchLoadText(DprDe(ADprPath), EncDpr)) then
+    if (Have = '') and TFile.Exists(FuentePrincipalDe(ADprPath)) and
+       not EsFuenteDePaquete(PatchLoadText(FuentePrincipalDe(ADprPath), EncDpr)) then
       FrameworkNote := MsgText(SN_CREATE_CONSOLE_FORM);
   end;
   FormName := AFormName.Trim;
@@ -1205,7 +1176,7 @@ begin
   var Heredado := AAncestro.Trim <> '';
   if Heredado then
   begin
-    var Candidatos := FormsDeLasClases(DprDe(ADprPath), [AAncestro.Trim], DesignerExt);
+    var Candidatos := FormsDeLasClases(FuentePrincipalDe(ADprPath), [AAncestro.Trim], DesignerExt);
     if Length(Candidatos) = 0 then
       Exit(MsgFmt(SR_CREATE_ANCESTRO_NO_ESTA_FMT, [AAncestro.Trim, TPath.GetFileName(ADprPath)]));
     Ancestro := Candidatos[0];

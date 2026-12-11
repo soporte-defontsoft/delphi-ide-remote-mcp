@@ -93,6 +93,17 @@ function EscribibleDeVerdad(const AReal: string): Boolean;
   servicio (C31 de la 1.28, medido: test_git_otro_workspace_128). }
 function EnRaizDeAlgunAgente(const ADir: string): Boolean;
 
+{ EL lector de "que sitio declarado cubre APath": el de ALugares que la
+  contiene por su TEXTO (EnLugar, la forma larga) o por su ruta REAL (un
+  enlace de dentro que lleva a uno de ellos), tal como esta declarado y sin
+  separador final; '' si ninguno. Si APath no se deja resolver, contesta
+  ASiNoSeResuelve, que es de quien pregunta: la lista que CONCEDE (las
+  referencias, que se leen: ReadOnlyRootOf) pasa '' y no concede; la que NIEGA
+  (ReadOnlyPaths, las raices de los agentes) pasa algo y niega. Estaba escrito
+  tres veces, cada uno comparando a su manera (J2 de los revisores de la 1.33). }
+function LugarDeclaradoQueCubre(const APath: string; const ALugares: TArray<string>;
+  const ASiNoSeResuelve: string): string;
+
 { La entrada de ReadOnlyPaths (tal como esta declarada) que cubre APath;
   '' si ninguna. EL lector de ReadOnlyPaths de las escrituras, el de la jaula
   (Lsp.Guard.PathDenied). Por el texto Y por la ruta REAL: un junction de la
@@ -100,8 +111,8 @@ function EnRaizDeAlgunAgente(const ADir: string): Boolean;
   Hasta la 1.18.2 habia otro, el de la casa de las capturas dentro del
   workspace, que las comparaba por su texto crudo: una raiz en 8.3 y su
   entrada en largo, o al reves, se colaban, y la captura caia DENTRO de la
-  raiz de solo lectura (revisor del 2i, medido). Lanza con una ruta que no
-  parsea: quien llama ya la tiene comprobada. }
+  raiz de solo lectura (revisor del 2i, medido). Una ruta que no se deja
+  resolver cuenta como cubierta: de solo lectura (LugarDeclaradoQueCubre). }
 function SoloLecturaDeclaradaEn(const APath: string): string;
 
 { La raiz de ESCRITURA del workspace que contiene APath por su texto, en la
@@ -960,13 +971,26 @@ begin
   end;
 end;
 
+function LugarDeclaradoQueCubre(const APath: string; const ALugares: TArray<string>;
+  const ASiNoSeResuelve: string): string;
+var
+  Real: string;
+begin
+  Result := '';
+  try
+    Real := IncludeTrailingPathDelimiter(RealPath(APath));
+  except
+    Exit(ASiNoSeResuelve);
+  end;
+  for var L in ALugares do
+    if (L.Trim <> '') and (EnLugar(APath, L) or EnLugar(Real, RealPath(SinBarraFinal(L)))) then
+      Exit(SinBarraFinal(L));
+end;
+
 function EnRaizDeAlgunAgente(const ADir: string): Boolean;
 begin
-  var Raices := RaicesDeLosWorkspaces + RaicesDelModoLocal;
-  for var R in Raices do
-    if EnLugar(ADir, R) then
-      Exit(True);
-  Result := EnAlgunLugar(RealPath(ADir), Raices);
+  // una lista que NIEGA (no se lanza lo de ahi): en la duda, cubierta
+  Result := LugarDeclaradoQueCubre(ADir, RaicesDeLosWorkspaces + RaicesDelModoLocal, ADir) <> '';
 end;
 
 function EscribibleDeVerdad(const AReal: string): Boolean;
@@ -983,16 +1007,9 @@ begin
 end;
 
 function SoloLecturaDeclaradaEn(const APath: string): string;
-var
-  Full, Verdad: string;
 begin
-  Result := '';
-  Full := TPath.GetFullPath(APath);
-  Verdad := IncludeTrailingPathDelimiter(RealPath(APath));
-  for var Ro in WorkspaceReadOnlyPaths do
-    if EnLugar(Full, Ro) or
-       EnLugar(Verdad, RealPath(SinBarraFinal(Ro))) then
-      Exit(SinBarraFinal(Ro));
+  // una lista que NIEGA (no se escribe): en la duda, cubierta
+  Result := LugarDeclaradoQueCubre(APath, WorkspaceReadOnlyPaths, APath);
 end;
 
 function RaizQueContiene(const APath: string): string;

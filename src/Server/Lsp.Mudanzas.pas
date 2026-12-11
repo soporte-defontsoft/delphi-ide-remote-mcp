@@ -378,35 +378,15 @@ function FicherosBajo(const ARaiz: string; const AAcepta: TFunc<string, Boolean>
   AEnlaces: TCruceDeEnlaces): TArray<string>;
 var
   Acc, Saltadas: TArray<string>;
-  // con ceSiSeLee: las rutas REALES de la raiz y de los enlaces ya cruzados,
-  // por ClaveDeRuta (la de WalkFiles: NTFS separa ss de la eszett)
-  Vistos: TDictionary<string, Boolean>;
-
-  // la ruta real de P como clave de Vistos
-  function ClaveReal(const P: string): string;
-  begin
-    Result := ClaveDeRuta(SinBarraFinal(RealPath(P)));
-  end;
+  // con ceSiSeLee: la raiz y los enlaces ya cruzados, por su ruta REAL (EL de
+  // WalkFiles, Lsp.Guard.TEnlacesSeguidos; aqui habia una copia, J4 de la 1.33)
+  Seguidos: TEnlacesSeguidos;
 
   // un enlace se cruza solo si quien recorre LEE, lo de detras se lee y no se
-  // cruzo ya. Lo que no se deja juzgar (una ruta que no parsea) no se cruza: la
-  // excepcion cortaria el listado del resto de la carpeta
+  // cruzo ya (Seguidos)
   function CruzaEnlace(const P: string): Boolean;
   begin
-    Result := False;
-    if AEnlaces <> ceSiSeLee then
-      Exit;
-    try
-      if not EnlaceLegible(P) then
-        Exit;
-      var Clave := ClaveReal(P);
-      if Vistos.ContainsKey(Clave) then
-        Exit; // un ciclo, o un destino que ya se recorrio por otro enlace
-      Vistos.Add(Clave, True);
-      Result := True;
-    except
-      Result := False;
-    end;
+    Result := (AEnlaces = ceSiSeLee) and Seguidos.Sigue(P);
   end;
 
   procedure Recorre(const D: string; ANivel: Integer);
@@ -424,6 +404,10 @@ var
       for var Sub in TDirectory.GetDirectories(D) do
         if EsEnlace(Sub) and not CruzaEnlace(Sub) then
           Continue
+        // un vault alcanzado por un camino que no lo nombra (detras de un enlace
+        // cruzado) no se recorre, como en WalkFiles (J4 de la 1.33)
+        else if not InVault(Sub) and EnUnVault(Sub) then
+          Continue
         else if SkipIdeArtifacts('\' + TPath.GetFileName(Sub) + '\') then
         begin
           if (SkipReason('\' + TPath.GetFileName(Sub) + '\', False) = SKIP_ARTIFACTS) and
@@ -440,7 +424,7 @@ var
 begin
   Acc := [];
   Saltadas := [];
-  Vistos := TDictionary<string, Boolean>.Create;
+  Seguidos := TEnlacesSeguidos.Create;
   try
     if not EsEnlace(ARaiz) or CruzaEnlace(ARaiz) then
       if TFile.Exists(ARaiz) then
@@ -453,15 +437,11 @@ begin
         // la raiz, por su ruta real: un enlace de debajo que vuelve a ella es un
         // ciclo (si ARaiz es un enlace, CruzaEnlace ya la apunto)
         if AEnlaces = ceSiSeLee then
-        try
-          Vistos.AddOrSetValue(ClaveReal(ARaiz), True);
-        except
-          // sin ruta real que apuntar: los enlaces de debajo se cortan por los suyos
-        end;
+          Seguidos.Apunta(ARaiz);
         Recorre(ARaiz, 0);
       end;
   finally
-    Vistos.Free;
+    Seguidos.Free;
   end;
   Result := Acc;
   for var S in Saltadas do

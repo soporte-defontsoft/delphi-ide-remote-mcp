@@ -1973,7 +1973,13 @@ begin
     // (banco de descripciones, 9-dic-2026: view de la carpeta y nunca build)
     if TDirectory.Exists(Params.Path) then
     begin
-      var Hay := FicherosDeLaCarpeta(Params.Path, ['.style']);
+      // los que lint y build toman: de texto (EsEstiloDeTexto, su juez), no el .bin.style
+      // que escribe build ni uno binario (D3 de los revisores de la 1.33: se nombraban)
+      var Hay := EntradasQueCumplen(Params.Path,
+        function(const AEntrada: string): Boolean
+        begin
+          Result := TFile.Exists(AEntrada) and EsRutaDeEstilo(AEntrada) and EsEstiloDeTexto(AEntrada);
+        end);
       if Length(Hay) > 0 then
         Exit(MsgText(SR_STYLES_NEED_FILE) + MsgFmt(SF_STYLES_EN_LA_CARPETA_FMT, [string.Join(', ', Hay)]));
     end;

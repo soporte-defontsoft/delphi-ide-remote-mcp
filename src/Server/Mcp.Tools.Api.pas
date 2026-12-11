@@ -200,20 +200,19 @@ var
   Charset: string;
   Enc: TEncoding;
   K: TEncKind;
-  P: Integer;
+  Desde: Integer;
 begin
   ATexto := '';
   if Length(ABytes) = 0 then
     Exit(True);
-  P := Pos('charset=', SinMayusculas(ATipo));
-  if P > 0 then
+  // por EL lector de la etiqueta (Lsp.Codificacion.SiguienteCharset, el de la
+  // ayuda tambien: F8 de los revisores de la 1.33)
+  Desde := 0;
+  Charset := SiguienteCharset(ATipo, Desde);
+  if Charset <> '' then
   begin
-    Charset := Copy(ATipo, P + Length('charset='), MaxInt);
-    P := Pos(';', Charset);
-    if P > 0 then
-      Charset := Copy(Charset, 1, P - 1);
     // un charset que no conocen ni Windows ni la RTL: lo dicen los bytes
-    Enc := CodecDeCharset(Charset.Trim([' ', '"', '''']));
+    Enc := CodecDeCharset(Charset);
     if Enc <> nil then
     begin
       // el codec es nuevo y es de quien lo pide: se perdia uno por respuesta
@@ -269,26 +268,51 @@ end;
 
 { La negativa de una peticion que no llego a tener respuesta (Lsp.ClienteHttp):
   la de la peticion del agente y la del login de su sesion, UNA. }
-function NegativaDelTransporte(const C: TConexionApi; AFallo: TFalloHttp;
-  const ADetalle, APinVisto: string): string;
+function NegativaDelTransporte(const C: TConexionApi; const AFallo: TFalloDePeticion): string;
 var
   Nombre: string;
 begin
   Nombre := NombreDeConexion(C);
-  case AFallo of
+  case AFallo.Fallo of
     fhCertificado:
-      Result := MsgFmt(SR_API_CERTIFICADO_FMT, [Nombre, APinVisto]);
+      Result := MsgFmt(SR_API_CERTIFICADO_FMT, [Nombre, AFallo.PinVisto]);
     fhPin:
-      Result := MsgFmt(SR_API_PIN_FMT, [Nombre, IfThen(APinVisto <> '', APinVisto, MsgText(SF_API_PIN_NO_VISTO))]);
+      Result := MsgFmt(SR_API_PIN_FMT, [Nombre, IfThen(AFallo.PinVisto <> '', AFallo.PinVisto,
+        MsgText(SF_API_PIN_NO_VISTO))]);
     fhPlazo:
       Result := MsgFmt(SR_API_NO_RESPONDE_FMT, [Nombre, MsgFmt(SF_API_PLAZO_FMT, [C.Plazo])]);
     fhInterno:
-      // 'Clase: mensaje' (Lsp.ClienteHttp): el criterio de toda excepcion inesperada
-      Result := MsgExcepcion(Copy(ADetalle, 1, Pos(': ', ADetalle) - 1),
-        EnmascaraApi(Copy(ADetalle, Pos(': ', ADetalle) + 2, MaxInt), C, True));
+      // el criterio de toda excepcion inesperada, con su clase en su campo (se partia
+      // 'Clase: mensaje' a mano por ': '; F2 de los revisores de la 1.33)
+      Result := MsgExcepcion(AFallo.Clase, EnmascaraApi(AFallo.Detalle, C, True));
   else
-    Result := MsgFmt(SR_API_NO_RESPONDE_FMT, [Nombre, EnmascaraApi(ADetalle.Trim.TrimRight(['.']), C, True)]);
+    Result := MsgFmt(SR_API_NO_RESPONDE_FMT, [Nombre, EnmascaraApi(AFallo.Detalle.Trim.TrimRight(['.']), C, True)]);
   end;
+end;
+
+{ El valor de la cabecera ANombre en ACabs (la ULTIMA si se repite); False si no esta.
+  Lo buscaban a mano el login y la peticion: el tipo que ya pone alguien y el de la
+  respuesta (F8 de los revisores de la 1.33). }
+function ValorDeCabecera(const ACabs: TArray<TNombreValor>; const ANombre: string; out AValor: string): Boolean;
+begin
+  Result := False;
+  AValor := '';
+  for var H in ACabs do
+    if SameText(H.Nombre, ANombre) then
+    begin
+      AValor := H.Valor;
+      Result := True;
+    end;
+end;
+
+{ LA URL de una peticion a la API C: su base, ARuta y la query (la de quien pide y la
+  de la conexion, la credencial). La componian a mano el login y la peticion (F8 de
+  los revisores de la 1.33). }
+function UrlDePeticion(const C: TConexionApi; const ARuta: string; const AQuery: TArray<TNombreValor>): string;
+begin
+  Result := C.UrlBase + ARuta;
+  if Length(AQuery) + Length(QueryDeLaConexion(C)) > 0 then
+    Result := Result + '?' + QueryDe(AQuery + QueryDeLaConexion(C));
 end;
 
 { El login de la API C ("login", TLoginApi): su llamada, con lo que la conexion
@@ -299,36 +323,27 @@ end;
   operador puede traerlo en otro sitio, y el token no se le ensena al agente. }
 function IniciaSesion(const C: TConexionApi; out AToken: string): string;
 var
-  Url, Detalle, PinVisto, Tipo, Texto: string;
+  Url, Tipo, Texto: string;
   Cabs: TArray<TNombreValor>;
   Cuerpo: TArray<Byte>;
   Resp: TRespuestaHttp;
-  Fallo: TFalloHttp;
-  HayTipo: Boolean;
+  Fallo: TFalloDePeticion;
   R: TJSONObject;
 begin
   Result := '';
   AToken := '';
-  Url := C.UrlBase + C.Login.Ruta;
-  if Length(QueryDeLaConexion(C)) > 0 then
-    Url := Url + '?' + QueryDe(QueryDeLaConexion(C));
+  Url := UrlDePeticion(C, C.Login.Ruta, []);
   Cabs := CabecerasDeLaConexion(C);
   Cuerpo := [];
   if C.Login.Cuerpo <> '' then
   begin
     Cuerpo := TEncoding.UTF8.GetBytes(C.Login.Cuerpo);
-    HayTipo := False;
-    for var F in Cabs do
-      HayTipo := HayTipo or SameText(F.Nombre, CABECERA_TIPO);
-    if not HayTipo then
+    if not ValorDeCabecera(Cabs, CABECERA_TIPO, Tipo) then
       Cabs := Cabs + [NombreValor(CABECERA_TIPO, TIPO_JSON)];
   end;
-  if not PeticionHttp(C, C.Login.Metodo, Url, Cabs, Cuerpo, Resp, Fallo, Detalle, PinVisto) then
-    Exit(NegativaDelTransporte(C, Fallo, Detalle, PinVisto));
-  Tipo := '';
-  for var H in Resp.Cabeceras do
-    if SameText(H.Nombre, CABECERA_TIPO) then
-      Tipo := H.Valor;
+  if not PeticionHttp(C, C.Login.Metodo, Url, Cabs, Cuerpo, Resp, Fallo) then
+    Exit(NegativaDelTransporte(C, Fallo));
+  ValorDeCabecera(Resp.Cabeceras, CABECERA_TIPO, Tipo);
   if not TextoDelCuerpo(Resp.Cuerpo, Tipo, Texto) then
     Texto := '';
   AToken := TokenDeLaRespuesta(C, Resp.Cabeceras, Texto);
@@ -430,11 +445,11 @@ end;
 function Request(const P: TDelphiApiParams): string;
 var
   C: TConexionApi;
-  Neg, Metodo, Ruta, QA, Url, Tipo, Texto, Tapado, PinVisto, Detalle, Nombre: string;
+  Neg, Metodo, Ruta, QA, Url, Tipo, Texto, Tapado, Nombre: string;
   Query, Cabs, Form: TArray<TNombreValor>;
   Cuerpo: TArray<Byte>;
   Resp: TRespuestaHttp;
-  Fallo: TFalloHttp;
+  Fallo: TFalloDePeticion;
   EsTexto, HayTipo, Recortado, Renovada: Boolean;
   R: TJSONObject;
   V: TJSONValue;
@@ -451,7 +466,7 @@ var
         Todas := Todas + [F];
     if C.Sesion <> '' then
       Todas := Todas + [CabeceraDeSesion(C, C.Sesion)];
-    Result := PeticionHttp(C, Metodo, Url, Todas + Cabs, Cuerpo, Resp, Fallo, Detalle, PinVisto);
+    Result := PeticionHttp(C, Metodo, Url, Todas + Cabs, Cuerpo, Resp, Fallo);
   end;
 
 begin
@@ -479,16 +494,13 @@ begin
   if (P.Body <> '') and (Length(Form) > 0) then
     Exit(MsgText(SR_API_CUERPO_Y_FORM));
   // el tipo del cuerpo, si ya lo pone alguien (el agente o la conexion): uno
-  HayTipo := False;
-  for var F in CabecerasDeLaConexion(C) do
-    HayTipo := HayTipo or SameText(F.Nombre, CABECERA_TIPO);
   for var A in Cabs do
   begin
     Result := CabeceraDelAgente(C, A);
     if Result <> '' then
       Exit;
-    HayTipo := HayTipo or SameText(A.Nombre, CABECERA_TIPO);
   end;
+  HayTipo := ValorDeCabecera(CabecerasDeLaConexion(C) + Cabs, CABECERA_TIPO, Tipo);
   // out= se juzga ANTES de llamar: lo que el escritor negaria al colocar
   if P.Out.Trim <> '' then
   begin
@@ -519,9 +531,7 @@ begin
   // la query del agente es lo que se le ensena; la de la credencial va solo
   // en la URL
   QA := QueryDe(Query);
-  Url := C.UrlBase + Ruta;
-  if Length(Query) + Length(QueryDeLaConexion(C)) > 0 then
-    Url := Url + '?' + QueryDe(Query + QueryDeLaConexion(C));
+  Url := UrlDePeticion(C, Ruta, Query);
   // la sesion de una API con login (1.30): la guardada o un login, antes de enviar
   if C.Login.Hay then
   begin
@@ -531,7 +541,7 @@ begin
   end;
   Renovada := False;
   if not Envia then
-    Exit(NegativaDelTransporte(C, Fallo, Detalle, PinVisto));
+    Exit(NegativaDelTransporte(C, Fallo));
   // la API dice, como declara el operador ("expired"), que la sesion caduco: otro
   // login y la misma peticion, UNA vez. La olvida solo si sigue siendo la suya:
   // otro hilo pudo renovarla ya
@@ -544,12 +554,9 @@ begin
       Exit;
     Renovada := True;
     if not Envia then
-      Exit(NegativaDelTransporte(C, Fallo, Detalle, PinVisto));
+      Exit(NegativaDelTransporte(C, Fallo));
   end;
-  Tipo := '';
-  for var H in Resp.Cabeceras do
-    if SameText(H.Nombre, CABECERA_TIPO) then
-      Tipo := H.Valor;
+  ValorDeCabecera(Resp.Cabeceras, CABECERA_TIPO, Tipo);
   EsTexto := TextoDelCuerpo(Resp.Cuerpo, Tipo, Texto);
   // el texto, tapado con las formas en que puede volver un secreto
   // (FormasDelSecreto, Lsp.Conexiones): es lo que va recortado y lo que

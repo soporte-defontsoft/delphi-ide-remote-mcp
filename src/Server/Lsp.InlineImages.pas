@@ -93,6 +93,12 @@ function FramePoint(const AFrame, AX, AY: string; out AOutX, AOutY: Integer): st
   enteros; w y h > 0. Lo usan delphi_desktop y delphi_adb (estaba en el primero:
   informes de Fable, 1.30). }
 function ParseRegion(const ATexto: string; out X, Y, W, H: Integer): Boolean;
+{ EL tamano 'WxH' de una imagen o de un escritorio, y su lector (w y h > 0): el
+  croppedFrom de un recorte, el image de delphi_adb, el escritorio que recuerda el
+  servidor (FicheroDeEscritorioVisto). La pareja vivia privada en delphi_desktop y
+  los demas lo componian a mano (J6 de los revisores de la 1.33). }
+function TamanoEnTexto(AW, AH: Integer): string;
+function LeeTamanoEnTexto(const ATexto: string; out AW, AH: Integer): Boolean;
 { Una region (ya leida por ParseRegion) medida sobre la imagen de AFrame -> el mismo
   rectangulo en el espacio de FramePoint (el escritorio en delphi_desktop, la pantalla
   en delphi_adb). Sin frame, tal cual. '' = bien; si no, el rechazo: frame mal formado
@@ -101,6 +107,11 @@ function ParseRegion(const ATexto: string; out X, Y, W, H: Integer): Boolean;
   David, 9-dic-2026: recortar lo visto en una imagen reducida obligaba a dividir, lo
   que CAPT-003 prohibe. }
 function FrameRegion(const AFrame: string; var X, Y, W, H: Integer): string;
+{ frame convierte lo que se midio en su imagen: x,y (FramePoint) o region
+  (FrameRegion). En una orden que solo lleva region (screenshot, key), un frame
+  sin ella no convertia nada y se ignoraba sin decirlo, aunque estuviera mal
+  escrito (D8 de los revisores de la 1.33). '' = bien; si no, CAPT-019. }
+function FrameSinRegion(const AFrame, ARegion: string): string;
 // ...y su inversa en una respuesta: los campos de una captura recortada - origin
 // (x, y), region "x,y,w,h" (lo que lee ParseRegion) y croppedFrom, el tamano de la
 // entera -, los de delphi_desktop y delphi_adb (estaban escritos en los dos; 1.30).
@@ -195,17 +206,6 @@ begin
     Result := Result + Format('/%dx%d', [AEscW, AEscH]);
 end;
 
-function EscritorioDelFrame(const AFrame: string; out AW, AH: Integer): Boolean;
-var
-  M: TMatch;
-begin
-  AW := 0;
-  AH := 0;
-  M := TRegEx.Match(AFrame.Trim, FRAME_PATRON);
-  // el grupo que no esta, por EL juez de la casa (GrupoDe: vacio si no esta)
-  Result := M.Success and TryStrToInt(GrupoDe(M, 7), AW) and TryStrToInt(GrupoDe(M, 8), AH) and
-    (AW > 0) and (AH > 0);
-end;
 
 { EL que escribe una region "x,y,w,h", la inversa de ParseRegion: la respuesta de un
   recorte (AnotaRecorte) y el rechazo de una que no cabe en su frame (FrameRegion) }
@@ -214,14 +214,29 @@ begin
   Result := Format('%d,%d,%d,%d', [AX, AY, AW, AH]);
 end;
 
-{ EL lector de los numeros de un frame, para sus dos conversores (FramePoint,
-  FrameRegion). '' = bien; si no, CAPT-004 }
-function LeeFrame(const AFrame: string; out IW, IH, SW, SH, OX, OY: Integer): string;
+function TamanoEnTexto(AW, AH: Integer): string;
+begin
+  Result := Format('%dx%d', [AW, AH]);
+end;
+
+function LeeTamanoEnTexto(const ATexto: string; out AW, AH: Integer): Boolean;
+var
+  P: TArray<string>;
+begin
+  P := ATexto.Trim.Split(['x']);
+  Result := (Length(P) = 2) and TryStrToInt(P[0], AW) and TryStrToInt(P[1], AH) and (AW > 0) and (AH > 0);
+end;
+
+{ EL lector de un frame, para sus dos conversores (FramePoint, FrameRegion) y
+  el escritorio que lleva detras (EscritorioDelFrame: EW, EH; 0 si no lo lleva).
+  Era el unico con EscritorioDelFrame, que leia el patron por su cuenta (D10 de
+  los revisores de la 1.33). '' = bien; si no, CAPT-004 }
+function LeeFrame(const AFrame: string; out IW, IH, SW, SH, OX, OY, EW, EH: Integer): string;
 var
   M: TMatch;
 begin
   Result := '';
-  IW := 0; IH := 0; SW := 0; SH := 0; OX := 0; OY := 0;
+  IW := 0; IH := 0; SW := 0; SH := 0; OX := 0; OY := 0; EW := 0; EH := 0;
   M := TRegEx.Match(AFrame.Trim, FRAME_PATRON);
   if not M.Success then
     Exit(MsgFmt(SR_CAPTURE_FRAME_BAD_FMT, [AFrame.Trim]));
@@ -231,8 +246,34 @@ begin
   SH := StrToInt(M.Groups[4].Value);
   OX := StrToInt(M.Groups[5].Value);
   OY := StrToInt(M.Groups[6].Value);
+  // el grupo que no esta, por EL juez de la casa (GrupoDe: vacio si no esta)
+  EW := StrToIntDef(GrupoDe(M, 7), 0);
+  EH := StrToIntDef(GrupoDe(M, 8), 0);
   if (IW <= 0) or (IH <= 0) or (SW <= 0) or (SH <= 0) then
     Exit(MsgFmt(SR_CAPTURE_FRAME_BAD_FMT, [AFrame.Trim]));
+end;
+
+function EscritorioDelFrame(const AFrame: string; out AW, AH: Integer): Boolean;
+var
+  IW, IH, SW, SH, OX, OY: Integer;
+begin
+  Result := (LeeFrame(AFrame, IW, IH, SW, SH, OX, OY, AW, AH) = '') and (AW > 0) and (AH > 0);
+end;
+
+{ UN punto de la imagen de un frame (AV, de 0 a AImagen) en pixeles de lo
+  capturado: AOrigen + AV * AFuente / AImagen, con el producto en Int64 (seis
+  cifras por seis desbordaban un Integer: D7 de los revisores de la 1.33). EL de
+  FramePoint y FrameRegion, que lo escribian seis veces (D10) }
+function AlCapturado(AV, AImagen, AFuente, AOrigen: Integer): Integer;
+begin
+  Result := AOrigen + Round(Int64(AV) * AFuente / AImagen);
+end;
+
+function FrameSinRegion(const AFrame, ARegion: string): string;
+begin
+  Result := '';
+  if (AFrame.Trim <> '') and (ARegion.Trim = '') then
+    Result := MsgText(SR_CAPTURE_FRAME_SIN_REGION);
 end;
 
 function ParseRegion(const ATexto: string; out X, Y, W, H: Integer): Boolean;
@@ -251,49 +292,51 @@ begin
   Origen.AddPair('y', TJSONNumber.Create(AY));
   AReturn.AddPair('origin', Origen);
   AReturn.AddPair('region', RegionComoTexto(AX, AY, AW, AH));
-  AReturn.AddPair('croppedFrom', Format('%dx%d', [AAnchoOrig, AAltoOrig]));
+  AReturn.AddPair('croppedFrom', TamanoEnTexto(AAnchoOrig, AAltoOrig));
 end;
 
 function FramePoint(const AFrame, AX, AY: string; out AOutX, AOutY: Integer): string;
 var
-  IW, IH, SW, SH, OX, OY, X, Y: Integer;
+  IW, IH, SW, SH, OX, OY, EW, EH, X, Y: Integer;
 begin
   Result := '';
   AOutX := StrToIntDef(AX.Trim, -1);
   AOutY := StrToIntDef(AY.Trim, -1);
   if AFrame.Trim = '' then
     Exit; // sin frame: pixeles de la captura, el contrato de siempre
-  Result := LeeFrame(AFrame, IW, IH, SW, SH, OX, OY);
+  Result := LeeFrame(AFrame, IW, IH, SW, SH, OX, OY, EW, EH);
   if Result <> '' then
     Exit;
   X := AOutX;
   Y := AOutY;
   if (X < 0) or (Y < 0) or (X >= IW) or (Y >= IH) then
     Exit(MsgFmt(SR_CAPTURE_FRAME_OUT_FMT, [AX.Trim, AY.Trim, IW, IH]));
-  AOutX := OX + Round(X * SW / IW);
-  AOutY := OY + Round(Y * SH / IH);
+  AOutX := AlCapturado(X, IW, SW, OX);
+  AOutY := AlCapturado(Y, IH, SH, OY);
 end;
 
 function FrameRegion(const AFrame: string; var X, Y, W, H: Integer): string;
 var
-  IW, IH, SW, SH, OX, OY, X1, Y1: Integer;
+  IW, IH, SW, SH, OX, OY, EW, EH, X1, Y1: Integer;
 begin
   Result := '';
   if AFrame.Trim = '' then
     Exit; // sin frame: la region en los pixeles de siempre
-  Result := LeeFrame(AFrame, IW, IH, SW, SH, OX, OY);
+  Result := LeeFrame(AFrame, IW, IH, SW, SH, OX, OY, EW, EH);
   if Result <> '' then
     Exit;
   // entera dentro de la imagen del frame: una region medida en otro espacio (el del
   // escritorio, como hasta la 1.32) que no cabe se niega en vez de recortar otra cosa; la que
   // cabe no se distingue de una buena, y eso lo dice el CHANGELOG
-  if (X < 0) or (Y < 0) or (W <= 0) or (H <= 0) or (X + W > IW) or (Y + H > IH) then
+  // (X > IW - W y no X + W > IW: con un W de diez cifras la suma desbordaba y la
+  // region pasaba; D7 de los revisores de la 1.33)
+  if (X < 0) or (Y < 0) or (W <= 0) or (H <= 0) or (X > IW - W) or (Y > IH - H) then
     Exit(MsgFmt(SR_CAPTURE_FRAME_REGION_OUT_FMT, [RegionComoTexto(X, Y, W, H), IW, IH]));
   // las dos esquinas, como FramePoint convierte un punto; el ancho, de su diferencia
-  X1 := OX + Round((X + W) * SW / IW);
-  Y1 := OY + Round((Y + H) * SH / IH);
-  X := OX + Round(X * SW / IW);
-  Y := OY + Round(Y * SH / IH);
+  X1 := AlCapturado(X + W, IW, SW, OX);
+  Y1 := AlCapturado(Y + H, IH, SH, OY);
+  X := AlCapturado(X, IW, SW, OX);
+  Y := AlCapturado(Y, IH, SH, OY);
   W := Max(1, X1 - X);
   H := Max(1, Y1 - Y);
 end;

@@ -15,6 +15,9 @@ how many, not where.
   P6 delphi_references: nameStringsCount / nameStrings with its line; stringMentionsCount still counts them all,
      prose included (what it said before)
   P7 apply with prose only: the code is renamed and the message keeps the old name, as a comment does
+  P8 the name alone on the line that CLOSES a { comment of two lines with an apostrophe inside: RENAME-020 too,
+     naming UOtra.pas:5 - lexed alone, that line opened a false string at the apostrophe and the real one came out
+     as code (D2 of the 1.33 reviewers; RED against the build of 10-dec 14:12)
 
 Usage:  python tests/test_rename_prosa_133.py [path-to-DelphiLspMcp.exe]
 """
@@ -87,6 +90,13 @@ try:
         check('%s (%r) bloquea con RENAME-020' % (etiqueta, cadena),
               j.get('applicable') is False and mc.tiene(' '.join(j.get('blockers') or []), 'RENAME-020'),
               str(j)[:500])
+
+    escribe(otra, "unit UOtra;\ninterface\nimplementation\n{ ver Saluda\n  it's below } const NOMBRE = 'Saluda';\nend.\n")
+    j = renombra()
+    blk = ' '.join(j.get('blockers') or [])
+    check('P8 el nombre solo en la linea que cierra un comentario { con apostrofo: RENAME-020 en UOtra.pas:5 '
+          '(ROJO contra el build de las 14:12)',
+          j.get('applicable') is False and mc.es(blk, 'SR_RENAME_STRINGS_FMT') and 'UOtra.pas:5' in blk, str(j)[:600])
 
     otra_con('Saluda: %s no tiene ventana propia')
     j = renombra('apply')

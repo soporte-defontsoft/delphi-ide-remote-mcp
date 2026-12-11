@@ -16,6 +16,11 @@ under another name would bring a new line and be lost).
   R4 control: a component inside (Enabled back to True): notStored as before
   R5 VCL root: AlphaBlend=True is written; AlphaBlend=False takes it out, notStored
   R6 control: the rest of the root block is byte for byte as before the round trip (FMX and VCL)
+  R7 VCL root: set OnCreate=FormCreate (a published method) keeps its line, no notStored - the judge cannot apply
+     an event (no code there) and the root's first version took it out (D1 of the 1.33 reviewers; RED against the
+     build of 10-dec 14:12, which had the root judge without LaConservaDelFichero)
+  R8 VCL root with ClientWidth written: set Width=800 is not a false DSGN-165 - the judge reads what was set LAST
+     (D4; RED against that build)
 
 Usage:  python tests/test_designer_raiz_defecto_133.py [path-to-DelphiLspMcp.exe]
 """
@@ -105,6 +110,22 @@ try:
           j.get('ok') and not linea(vcl, 'AlphaBlend') and 'notStored' in j, str(j)[:400] + ' | ' + str(bloque_raiz(vcl)))
     check('R6 VCL: el resto del bloque de la raiz queda como estaba', bloque_raiz(vcl) == antes_vcl,
           '%s\n%s' % (antes_vcl, bloque_raiz(vcl)))
+
+    vcl2 = form_de('project-vcl', 'PVcl2', 'dfm')
+    t2 = mc.como_json(call('delphi_designer', {'command': 'tree', 'path': vcl2, 'maxdepth': 1}))
+    rv2, clase2 = (t2.get('root') or {}).get('name', ''), (t2.get('root') or {}).get('class', '')
+    r = call('delphi_edit', {'path': vcl2[:-4] + '.pas', 'insert': 'metodo', 'inclass': clase2,
+                             'visibility': 'published',
+                             'code': 'procedure FormCreate(Sender: TObject);\nbegin\nend;'})
+    check('R7 preparacion: FormCreate publicado en %s' % clase2, not mc.fallo(r), r[:200])
+    j = pon(vcl2, rv2, 'OnCreate', 'FormCreate')
+    check('R7 VCL raiz: OnCreate=FormCreate se queda escrito y sin notStored (ROJO contra el build de las 14:12)',
+          j.get('ok') and linea(vcl2, 'OnCreate') and 'notStored' not in j,
+          str(j)[:400] + ' | ' + str(bloque_raiz(vcl2)))
+    check('R8 preparacion: la raiz VCL trae ClientWidth escrito', linea(vcl2, 'ClientWidth'), bloque_raiz(vcl2))
+    j = pon(vcl2, rv2, 'Width', '800')
+    check('R8 VCL raiz: Width=800 con ClientWidth escrito no es un DSGN-165 falso (ROJO contra el build de las 14:12)',
+          j.get('ok') and 'notStored' not in j, str(j)[:400] + ' | ' + str(bloque_raiz(vcl2)))
 finally:
     srv.cierra()
 

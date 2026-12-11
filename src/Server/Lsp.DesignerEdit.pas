@@ -2219,10 +2219,43 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     Result := ALineas;
     if (Length(APuestas) = 0) or not SameText(AObj.Clave, 'object') then
       Exit;
-    RR := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(ALineas), F.Doc.Encoding, ANomObj,
-      F.JuzgandoDesde, nil, False, '', AUnidad);
+    // lo puesto, como en un hijo: lo ULTIMO que lee el cargador (LoPuestoAlFinal) y lo de
+    // UNA linea, sobre el form YA CARGADO (AlObjetoCargado, --set), como lo pone el
+    // Inspector. Leido con el form donde se inserto -tras la cabecera- lo de detras lo
+    // pisaba, y un ClientWidth escrito gana a un Width leido en cualquier orden (VCL lo
+    // aplica en Loaded): set Width=800 salia "no guardado" (D4 de los revisores de la
+    // 1.33, medido con la bateria). Si el ayudante no puede ponerlo asi, leido con el form
+    var AJuzgar := LoPuestoAlFinal(ADoc, AObj);
+    if AJuzgar = nil then
+      AJuzgar := ALineas;
+    var Sueltas: TArray<string> := [];
+    var AlJuez := '';
+    var DocJ := TStyleDoc.DeTexto(F.Doc.TextoDe(AJuzgar));
+    try
+      var OJ := ObjetoPorNombre(DocJ, ANomObj);
+      if OJ <> nil then
+        AlJuez := AlObjetoCargado(DocJ, OJ, Sueltas);
+    finally
+      DocJ.Free;
+    end;
+    RR := Default(TRespuestaRender);
+    if Length(Sueltas) > 0 then
+      RR := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
+        False, '', AUnidad);
+    if (Length(Sueltas) = 0) or (RR.Error <> '') then
+      RR := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(AJuzgar), F.Doc.Encoding, ANomObj,
+        F.JuzgandoDesde, nil, False, '', AUnidad);
+    // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6), como todo juicio
+    // (D5 de los revisores de la 1.33)
+    F.LeidoPorElJuez := F.LeidoPorElJuez + RR.Leidos;
     if (RR.Fallo <> '') or (Length(RR.SinLeer) > 0) then
       Exit;
+    // juzgada con OTRA clase que la suya (una base del proyecto, solo de codigo, puede
+    // redeclarar un default): tal cual. La suya sustituida por su ancestro es lo de
+    // siempre en la raiz (D5)
+    for var S in RR.Sustituidas do
+      if not MismoIdentificador(S, AObj.ClassName_) then
+        Exit;
     for var Ig in RR.Ignoradas do
       if Ig.Componente = '' then
         Exit; // un salto sin dueno: podria ser de la raiz
@@ -2240,12 +2273,17 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
         for var S in Suyas do
           if SameText(S.Prop, P) then
             LaEscribe := True;
-        var NoLaConoce := False;
-        for var Ig in RR.Ignoradas do
-          if MismoIdentificador(Ig.Componente, ANomObj) and SameText(Ig.Propiedad, P) then
-            NoLaConoce := True;
         var I0, I1: Integer;
-        if LaEscribe or NoLaConoce or not ADoc.PropLines(AObj, P, I0, I1) then
+        if LaEscribe or not ADoc.PropLines(AObj, P, I0, I1) then
+          Continue;
+        // lo que su cargador no pudo aplicar o su lector se salto (un evento: alli no hay
+        // codigo; una referencia de otro modulo) lo guarda el IDE y su juez no lo ve: se
+        // conserva, por LA regla de todos los juicios (LaConservaDelFichero). Aqui habia
+        // una copia que solo miraba lo saltado: set OnCreate=FormCreate en la raiz se
+        // quitaba como "no guardado" (D1 de los revisores de la 1.33)
+        var Hay: Boolean;
+        if LaConservaDelFichero(NoAplicadoPor(RR), F.Dfm, ANomObj, P, ADoc.ValorDe(AObj, P, Hay),
+           Copy(ADoc.Lines, I0, I1 - I0 + 1)) then
           Continue;
         for var K := I0 to I1 do
           if (K >= 0) and (K <= High(Quitada)) then
@@ -3071,8 +3109,12 @@ begin
   var Resolutor := ResolutorDeUnidades(F.Pas);
   UPas := LeeFuentePascal(APas);
   try
+    // la que esta en el de la interfaz SOLO dentro de un condicional tampoco esta: el
+    // lector de la unidad junta las ramas, y Release no compilaba (P2 de los revisores
+    // de la 1.33); la casa lo dice (USES-027) y el insert lo anota
     for var U in AUnidades do
-      if (U <> '') and not Resolutor.EnUses(UPas.UsesInterface, U) then
+      if (U <> '') and (not Resolutor.EnUses(UPas.UsesInterface, U) or
+         UnidadSoloEnCondicional(APas, 'interface', U, Resolutor)) then
       begin
         if Resolutor.EnUses(UPas.UsesImplementation, U) then
           AH.UsesNota := (AH.UsesNota + ' ' + MsgFmt(SF_DESIGNER_USES_EN_IMPL_FMT, [U, F.PasNombre])).Trim
@@ -6408,8 +6450,10 @@ var
 
   function CajaDe(const R: TRespuestaRender; const ANombre: string; out ACaja: TCajaDeRender): Boolean;
   begin
+    // el nombre como lo compara Pascal (MismoIdentificador: SameText solo plegaba A-Z;
+    // F6 de los revisores de la 1.33)
     for var C in R.Cajas do
-      if SameText(C.Ruta, ANombre) then
+      if MismoIdentificador(C.Ruta, ANombre) then
       begin
         ACaja := C;
         Exit(True);
@@ -6441,7 +6485,7 @@ var
       Exit(D.ValorDe(O, 'Align', Hay));
     Result := '';
     for var Al in F.AlineadosCargados do
-      if SameText(Al.Componente, NombreDe(O)) then
+      if MismoIdentificador(Al.Componente, NombreDe(O)) then
         Exit(Al.Align);
   end;
 

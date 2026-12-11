@@ -189,13 +189,21 @@ function ElementosDeLista(const ALineas: TArray<string>; AIni, AFin: Integer): T
   reescribe como uno. Se preguntaba a mano en tres sitios del disenador y
   del juez de los forms (2.3 de la 1.18.0). *)
 function EsValorDeBloque(const AValor: string): Boolean;
+type
+  { Una propiedad de un objeto que vale un IDENTIFICADOR: su nombre y lo que vale.
+    Iba como el texto 'Prop=Valor' y Lsp.DesignerMeta lo volvia a partir por el
+    '=' (F3 de los revisores de la 1.33): cada mitad, su campo. }
+  TReferenciaDeObjeto = record
+    Prop, Valor: string;
+  end;
+
 { Las propiedades de un objeto que valen un IDENTIFICADOR (PopupMenu =
-  PopupMenu1), como 'Prop=Valor': las suyas, las de su bloque antes del
-  primer hijo, como las escribe el IDE, y ni las de un item. Que la
-  propiedad sea de clase - una referencia a otro componente - lo dice la
-  tabla (Lsp.DesignerMeta.RutaPorReferencia). AObj: la linea (0-based) de
-  su cabecera. Lo preguntan set y el lint (3.3 de la 1.18.0). }
-function ReferenciasDeObjeto(const AForm: TArray<TLineaForm>; AObj: Integer): TArray<string>;
+  PopupMenu1): las suyas, las de su bloque antes del primer hijo, como las
+  escribe el IDE, y ni las de un item. Que la propiedad sea de clase - una
+  referencia a otro componente - lo dice la tabla
+  (Lsp.DesignerMeta.RutaPorReferencia). AObj: la linea (0-based) de su
+  cabecera. Lo preguntan set y el lint (3.3 de la 1.18.0). }
+function ReferenciasDeObjeto(const AForm: TArray<TLineaForm>; AObj: Integer): TArray<TReferenciaDeObjeto>;
 
 { Un numero como lo escribe el IDE Win32 en una propiedad de coma flotante de
   un form, VCL o FMX: TWriter.WriteFloat y ObjectBinaryToText lo dejan con
@@ -1381,9 +1389,10 @@ begin
   Result := (AValor <> '') and CharInSet(AValor[1], ['(', '<', '{']);
 end;
 
-function ReferenciasDeObjeto(const AForm: TArray<TLineaForm>; AObj: Integer): TArray<string>;
+function ReferenciasDeObjeto(const AForm: TArray<TLineaForm>; AObj: Integer): TArray<TReferenciaDeObjeto>;
 var
   I: Integer;
+  R: TReferenciaDeObjeto;
 begin
   Result := [];
   for I := AObj + 1 to High(AForm) do
@@ -1392,7 +1401,11 @@ begin
       Break;
     if (AForm[I].Clase = clfPropiedad) and (AForm[I].Coleccion = 0) and
        EsIdentificador(AForm[I].Valor, True) then
-      Result := Result + [AForm[I].Prop + '=' + AForm[I].Valor];
+    begin
+      R.Prop := AForm[I].Prop;
+      R.Valor := AForm[I].Valor;
+      Result := Result + [R];
+    end;
   end;
 end;
 

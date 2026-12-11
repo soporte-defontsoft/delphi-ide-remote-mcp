@@ -277,6 +277,14 @@ function UsesConUnidades(var AText: string; const ANames: TArray<string>;
   const ASec, AFichero: string; const AResolutor: TResolutorDeUnidades;
   out AFaltan, AYaEstan, AEnOtra: TArray<string>;
   out ACreada: Boolean): string;
+{ Si AUnitName esta en el uses de ASec de AText SOLO dentro de un condicional
+  abierto de su clausula (un IFDEF DEBUG con Data.DB dentro): en unas
+  configuraciones si y en otras no. Por EL lector de directivas, sobre lo que va
+  delante de su nombre. P2 de los revisores de la 1.33, medido: un insert la daba
+  por puesta (y adduses por "ya esta") y Release no compilaba (E2003). Una
+  clausula partida en ramas es otra pregunta (USES-001). }
+function UnidadSoloEnCondicional(const AText, ASec, AUnitName: string;
+  const AResolutor: TResolutorDeUnidades): Boolean;
 { removeuses de delphi_edit: la inversa; la clausula se va entera si queda vacia. }
 function RemoveUsesFromUnit(const APasPath: string; const ANames: TArray<string>;
   const ASection: string): string;
@@ -364,7 +372,8 @@ uses
   // vivia aqui, y asi sigue
   Lsp.ClausulaUses,
   Lsp.Mudanzas,  // FicherosBajo: EL recorredor de quien referencia
-  Lsp.Lugares;   // HayJaula: sin jaula no hay borde
+  Lsp.Lugares,   // HayJaula: sin jaula no hay borde
+  Lsp.Extensiones;
 
 { TUnitInfo }
 
@@ -414,18 +423,21 @@ begin
   ADproj := '';
   if AProject.Trim = '' then
     Exit(MsgText(SR_UNIT_NEED_PROJECT));
-  if not EsProyectoOSuFuente(AProject) then
-    Exit(MsgFmt(SR_UNIT_PROJECT_EXT_FMT, [TPath.GetFileName(AProject)]));
+  // (una carpeta: lo que lleva dentro, NoEsProyecto; D12 de la 1.33)
+  Result := NoEsProyecto(AProject, TPath.GetFileName(AProject));
+  if Result <> '' then
+    Exit;
   // Un paquete es un proyecto: su fuente principal es el .dpk (con clausula
   // contains en vez de uses) y el .dproj es el mismo. Desde un .dproj se
   // decide por lo que hay en disco: el .dpr si existe, si no el .dpk - la
   // regla de DprDe, que es quien la sabe (P9 de la segunda revision de la
   // 1.17.0). (Hermes, bateria 1.2 caso 1: sin esto un paquete propio no se
   // podia trabajar por tools.)
-  ADpr := DprDe(TPath.GetFullPath(AProject));
+  ADpr := FuentePrincipalDe(TPath.GetFullPath(AProject)); // lo que compila (R1 de la 1.33)
   ADproj := DprojDe(TPath.GetFullPath(AProject)); // el nombrador de la casa (Lsp.Dproj)
   if not TFile.Exists(ADpr) then
-    Exit(NoEsFichero(ADpr, MsgFmt(SR_UNIT_NO_DPR_FMT, [ADpr])));
+    // una carpeta, o ...\X.dproj con el proyecto en ...\X\: los nombra (D12 de la 1.33)
+    Exit(NoEsFichero(ADpr, MsgFmt(SR_UNIT_NO_DPR_FMT, [ADpr]), DPROJ_EXTS));
   // a missing .dproj is tolerated: the .dpr alone still builds with dcc, and
   // the IDE regenerates a .dproj on open. The dproj edits are then skipped.
 end;
@@ -1422,7 +1434,7 @@ begin
     Result.Proyecto := Dproj;
     // las que lista su fuente principal, por EL lector de sus entradas
     var Unidades, Escritas, Rutas: TArray<string>;
-    if LecturasDelIn(DprDe(Dproj), Unidades, Escritas, Rutas) = '' then
+    if LecturasDelIn(FuentePrincipalDe(Dproj), Unidades, Escritas, Rutas) = '' then
       for var N in Unidades do
         Result.Propias := Result.Propias + [ClaveDeIdentificador(N)];
     // y las que dcc encuentra por su NOMBRE sin que nadie las liste: las de la
@@ -1457,6 +1469,34 @@ begin
       Exit(True);
     end;
   Result := False;
+end;
+
+// la de UnidadSoloEnCondicional sobre una clausula ya leida: lo de delante de su nombre
+// (las entradas de antes y su prefijo) deja un condicional abierto
+function SoloEnUnCondicional(const U: TUsesClause; const AUnitName: string;
+  const AResolutor: TResolutorDeUnidades): Boolean;
+var
+  Antes: string;
+begin
+  Result := False;
+  Antes := '';
+  for var E in U.Entries do
+  begin
+    var Nombre := EntryUnitName(E);
+    if AResolutor.MismaUnidad(Nombre, AUnitName) then
+      Exit(PrimerCondicionalAbierto(Antes + ',' + Copy(E, 1, Pos(Nombre, E) - 1)) > 0); // (Copy de -1: '')
+    Antes := Antes + ',' + E;
+  end;
+end;
+
+function UnidadSoloEnCondicional(const AText, ASec, AUnitName: string;
+  const AResolutor: TResolutorDeUnidades): Boolean;
+begin
+  var PosSec := FinDeSeccion(CodigoPascal(AText), ASec);
+  if PosSec = 0 then
+    Exit(False);
+  var U := FindUses(AText, PosSec);
+  Result := U.Found and not U.EnRamas and SoloEnUnCondicional(U, AUnitName, AResolutor);
 end;
 
 function RemoveProjectUnitNucleo(const AProject, APasPath: string;
@@ -1989,6 +2029,28 @@ begin
   // implementation a la vez (E2004 Identifier redeclared; Hermes lo midio
   // el 2026-09-23 con UPkgA en las dos).
   UOtra := UsesDeLaOtraSeccion(AText, Blank, ASec, OtraSec);
+  // la que esta SOLO dentro de un condicional no esta en todas las configuraciones, y
+  // ponerla fuera la duplicaria en las otras: se dice y no se escribe (P2 de la 1.33)
+  var Condicionales: TArray<string> := [];
+  if U.Found then
+    for Nombre in ANames do
+      if SoloEnUnCondicional(U, Nombre, AResolutor) then
+        Condicionales := Condicionales + [Nombre];
+  if Length(Condicionales) > 0 then
+    Exit(MsgFmt(SR_USES_EN_CONDICIONAL_FMT, [string.Join(', ', Condicionales), ASec, AFichero]));
+  // ...y la que la INTERFAZ lleva solo dentro de un condicional, pedida para la
+  // implementacion: la interfaz sirve a la implementacion, y "ya esta en la otra"
+  // (USES-009) callaba que en las demas configuraciones no esta (medido el 11-dic-2026
+  // recorriendo el dirigido de la 1.33: adduses sin section). Al reves no: la
+  // implementacion nunca sirve a la interfaz, y USES-009 ya dice que se mueva
+  if UOtra.Found and not UOtra.EnRamas and SameText(OtraSec, 'interface') then
+  begin
+    for Nombre in ANames do
+      if SoloEnUnCondicional(UOtra, Nombre, AResolutor) then
+        Condicionales := Condicionales + [Nombre];
+    if Length(Condicionales) > 0 then
+      Exit(MsgFmt(SR_USES_EN_CONDICIONAL_FMT, [string.Join(', ', Condicionales), OtraSec, AFichero]));
+  end;
   for Nombre in ANames do
     if (U.Found and LocateEntry(U, Nombre, AResolutor, E)) or AResolutor.EnUses(AFaltan, Nombre) then
       AYaEstan := AYaEstan + [Nombre]
@@ -2477,7 +2539,7 @@ begin
   Result := False;
   F := AProyecto;
   if SameText(TPath.GetExtension(F), '.dproj') then
-    F := DprDe(F);
+    F := FuentePrincipalDe(F);
   if not EsFuentePrincipal(F) or not TFile.Exists(F) then
     Exit;
   if AConSuFuente and (NormPath(F) = NormPath(APasPath)) then

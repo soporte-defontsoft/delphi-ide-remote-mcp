@@ -35,9 +35,20 @@ uses
 
 type
   { fhPlazo: no contesto dentro del plazo de la conexion (el del servidor,
-    Lsp.ConPlazo); fhInterno: una excepcion que no es de red (ADetalle:
-    'Clase: mensaje'). }
+    Lsp.ConPlazo); fhInterno: una excepcion que no es de red (su clase, en
+    TFalloDePeticion.Clase). }
   TFalloHttp = (fhNinguno, fhRed, fhCertificado, fhPin, fhPlazo, fhInterno);
+
+  { Por que una peticion no tuvo respuesta. Detalle: el texto del cliente, SIN
+    enmascarar (lo enmascara quien lo devuelve); Clase: la de la excepcion de un
+    fhInterno - iba delante del Detalle, 'Clase: mensaje', y delphi_api lo partia
+    a mano por ': ' (F2 de los revisores de la 1.33) -; PinVisto: el pin del
+    certificado que presento el servidor si se llego a ver: lo dice la negativa,
+    para que el operador lo ancle. }
+  TFalloDePeticion = record
+    Fallo: TFalloHttp;
+    Detalle, Clase, PinVisto: string;
+  end;
 
   TRespuestaHttp = record
     Estado: Integer;
@@ -60,12 +71,10 @@ const
 
 { AMetodo a AUrl (ya compuesta) con ACabeceras y ACuerpo (vacio = sin cuerpo)
   por la conexion AConexion (su plazo y su pin). True con ARespuesta; si no,
-  AFallo y ADetalle (el texto del cliente, SIN enmascarar: lo enmascara quien
-  lo devuelve). APinVisto, el pin del certificado que presento el servidor si
-  se llego a ver: lo dice la negativa, para que el operador lo ancle. }
+  AFallo dice por que. El pin visto va en AFallo tambien con respuesta. }
 function PeticionHttp(const AConexion: TConexionApi; const AMetodo, AUrl: string;
   const ACabeceras: TArray<TNombreValor>; const ACuerpo: TArray<Byte>; out ARespuesta: TRespuestaHttp;
-  out AFallo: TFalloHttp; out ADetalle, APinVisto: string): Boolean;
+  out AFallo: TFalloDePeticion): Boolean;
 
 implementation
 
@@ -225,7 +234,7 @@ type
     Fuente: TBytesStream;
     Destino: TBytesStream;
     Fallo: TFalloHttp;
-    Detalle: string;
+    Detalle, Clase: string;
     // el plazo vencio: lo que devuelva la RTL despues no vale (una peticion
     // cancelada puede volver como Success, Win: ERROR_WINHTTP_OPERATION_CANCELLED)
     Vencida: Boolean;
@@ -254,7 +263,7 @@ end;
 
 function PeticionHttp(const AConexion: TConexionApi; const AMetodo, AUrl: string;
   const ACabeceras: TArray<TNombreValor>; const ACuerpo: TArray<Byte>; out ARespuesta: TRespuestaHttp;
-  out AFallo: TFalloHttp; out ADetalle, APinVisto: string): Boolean;
+  out AFallo: TFalloDePeticion): Boolean;
 var
   P: TPeticion;
   Reloj: TStopwatch;
@@ -264,9 +273,7 @@ var
 begin
   Result := False;
   ARespuesta := Default(TRespuestaHttp);
-  AFallo := fhNinguno;
-  ADetalle := '';
-  APinVisto := '';
+  AFallo := Default(TFalloDePeticion);
   P := TPeticion.Create;
   try
     P.Juez.Pin := AConexion.Pin;
@@ -285,8 +292,8 @@ begin
     except
       on E: ENetException do
       begin
-        AFallo := fhRed;
-        ADetalle := E.Message;
+        AFallo.Fallo := fhRed;
+        AFallo.Detalle := E.Message;
         P.Free;
         Exit;
       end;
@@ -305,7 +312,7 @@ begin
       if (H = nil) or not WinHttpSetOption(H, WINHTTP_OPTION_SECURITY_FLAGS, @Banderas, SizeOf(Banderas)) then
       begin
         // sin el handle no se puede anclar: no se envia
-        AFallo := fhPin;
+        AFallo.Fallo := fhPin;
         P.Free;
         Exit;
       end;
@@ -334,7 +341,8 @@ begin
         on E: Exception do
         begin
           P.Fallo := fhInterno;
-          P.Detalle := E.ClassName + ': ' + E.Message;
+          P.Clase := E.ClassName;
+          P.Detalle := E.Message;
         end;
       end;
     end, AConexion.Plazo * 1000,
@@ -349,30 +357,31 @@ begin
       P.Free;
     end) then
   begin
-    AFallo := fhPlazo;
+    AFallo.Fallo := fhPlazo;
     Exit;
   end;
   try
     ARespuesta.Milisegundos := Reloj.ElapsedMilliseconds;
-    APinVisto := P.Juez.PinVisto;
+    AFallo.PinVisto := P.Juez.PinVisto;
     if P.Vencida then
     begin
-      AFallo := fhPlazo;
+      AFallo.Fallo := fhPlazo;
       Exit;
     end;
     if P.Fallo <> fhNinguno then
     begin
-      AFallo := P.Fallo;
+      AFallo.Fallo := P.Fallo;
       // con pin, un certificado negado es el pin que no casa
-      if (AFallo = fhCertificado) and (AConexion.Pin <> '') then
-        AFallo := fhPin;
-      ADetalle := P.Detalle;
+      if (AFallo.Fallo = fhCertificado) and (AConexion.Pin <> '') then
+        AFallo.Fallo := fhPin;
+      AFallo.Detalle := P.Detalle;
+      AFallo.Clase := P.Clase;
       Exit;
     end;
     // con pin, sin que el evento saltara: no se sabe con quien se hablo
     if (AConexion.Pin <> '') and (P.Juez.Veces = 0) then
     begin
-      AFallo := fhPin;
+      AFallo.Fallo := fhPin;
       Exit;
     end;
     ARespuesta.Estado := P.Resp.StatusCode;

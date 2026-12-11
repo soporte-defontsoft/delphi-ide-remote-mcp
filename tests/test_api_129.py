@@ -23,7 +23,8 @@ tambien por el otro lado (no llego nada).
   A10 sin pin y un certificado que Windows no acepta: API-013 con su pin, no llega nada
   A11 un cuerpo binario: su nota y sus bytes; out= lo guarda tal cual; un out= fuera de la jaula no llama
   A12 un cuerpo mas largo que una respuesta: truncated y su nota; out= lo guarda entero
-  A13 un charset declarado (iso-8859-1) se lee con el
+  A13 un charset declarado (iso-8859-1) se lee con el; A13b tambien con blancos y comillas (charset = "x":
+      F8 de la 1.33, ROJA contra el build sin SiguienteCharset: los bytes salian binarios)
   A14 una API que tarda mas que su timeout: API-012 dentro del plazo
   A15 un 500 vuelve como respuesta, con su cuerpo
   A16 bearer por http: llega su cabecera y la respuesta la tapa
@@ -130,6 +131,10 @@ class Eco(http.server.BaseHTTPRequestHandler):
             return self._manda(200, GRANDE.encode(), 'application/json')
         if ruta.endswith('/latin1'):
             return self._manda(200, LATIN1.encode('latin-1'), 'text/plain; charset=iso-8859-1')
+        # F8 de los revisores de la 1.33: el mismo charset con blancos alrededor del '=' y entre comillas, como lo
+        # lee la ayuda; delphi_api solo buscaba 'charset=' y daba los bytes por binarios
+        if ruta.endswith('/latin1b'):
+            return self._manda(200, LATIN1.encode('latin-1'), 'text/plain; charset = "iso-8859-1"')
         if ruta.endswith('/lento'):
             time.sleep(6)
             return self._manda(200, b'tarde', 'text/plain')
@@ -391,6 +396,9 @@ try:
 
     r = pide('eco', path='latin1')
     check('A13 un charset declarado se lee con el', mc.como_json(r).get('body') == LATIN1, r[:300])
+    r = pide('eco', path='latin1b')
+    check('A13b ...tambien con blancos alrededor del = y entre comillas (EL lector de la etiqueta, F8 de la 1.33)',
+          mc.como_json(r).get('body') == LATIN1, r[:300])
 
     t0 = time.time()
     r = pide('lenta', path='lento')

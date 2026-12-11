@@ -1854,18 +1854,27 @@ end;
 
 function IncludeDirectivesDenied(const ADprojPath: string): string;
 var
-  Dpr, Base, CarpetaDelBuild: string;
+  Base, CarpetaDelBuild: string;
   Files: TList<string>;
   Unidades, Escritas, Rutas: TArray<string>;
 begin
   Result := '';
-  Dpr := DprDe(ADprojPath);
   // la carpeta en la que corre dcc (msbuild arranca en la del .dproj)
   CarpetaDelBuild := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+  // lo que compila: su <MainSource>, no el fuente de su nombre (FuentesDelProyecto;
+  // R1 de los revisores de la 1.33: con <MainSource>..\Otro\Main.dpr los IN y las
+  // directivas de Main.dpr no los juzgaba nadie). Y sus carpetas, donde dcc busca
+  // las unidades antes que en el search path
+  var Fuentes := FuentesDelProyecto(TPath.GetFullPath(ADprojPath));
+  var Arboles: TArray<string> := [CarpetaDelBuild];
   Files := TList<string>.Create;
   try
+    for var Dpr in Fuentes do
     if TFile.Exists(Dpr) then
     begin
+      var SuCarpeta := TPath.GetDirectoryName(Dpr);
+      if not RutaDentroDe(CarpetaDelBuild, SuCarpeta) and not RutaEnLista(SuCarpeta, Arboles) then
+        Arboles := Arboles + [SuCarpeta];
       // (1.21.2) un fichero con OTRO nombre que esta sesion no puede leer
       // (un enlace duro a uno de fuera) lo leeria el compilador por este
       if EnlaceDuroIlegible(Dpr) <> '' then
@@ -1894,15 +1903,16 @@ begin
           Files.Add(Rutas[I]);
       end;
     end;
-    // Everything the compiler could reach from the project's own folder. Not
+    // Everything the compiler could reach from the project's own folder (and
+    // from its main source's, Arboles). Not
     // the .dproj's unit list: a unit can be pulled in by a search path and
     // still carry a directive, and this check is cheap enough to be broad.
-    Base := CarpetaDelBuild;
     // por EL recorredor (WalkFiles): solo sigue los enlaces que esta sesion
     // puede leer (TDirectory con soAllDirectories cruzaba una union y leia
     // lo de detras: medida M1). TODO el arbol, no solo los fuentes (1.21.2):
     // la pregunta del enlace duro es de cada fichero (.pas, .inc, .res,
     // .ico...), y de los fuentes, ademas, sus directivas
+    for Base in Arboles do
     if TDirectory.Exists(Base) then
       for var SF in WalkFiles(Base, ['*'], False, True, nil, True) do
       begin
@@ -3106,7 +3116,7 @@ begin
     raise Exception.Create(Denied);
   if not FileExists(ADprojPath) then
     // la carpeta del proyecto, o ...\X.dproj con el proyecto en ...\X\: los nombra
-    raise Exception.Create(NoEsFichero(ADprojPath, MsgFmt(SR_BUILD_DPROJ_NO_EXISTE_FMT, [ADprojPath]), ['.dproj']));
+    raise Exception.Create(NoEsFichero(ADprojPath, MsgFmt(SR_BUILD_DPROJ_NO_EXISTE_FMT, [ADprojPath]), DPROJ_EXTS));
   // A TYPE check, before anything reads the file or spawns anything. Without
   // it the hazard scan below was a substring search standing in for one, and
   // it failed in both directions at once (measured 2026-09-20): CHANGELOG.md
@@ -3544,7 +3554,7 @@ begin
   EsPaquete := False;
   try
     var EncDpk: string;
-    EsPaquete := EsFuenteDePaquete(PatchLoadText(DprDe(TPath.GetFullPath(ADprojPath)), EncDpk));
+    EsPaquete := EsFuenteDePaquete(PatchLoadText(FuentePrincipalDe(TPath.GetFullPath(ADprojPath)), EncDpk));
   except
     // sin su fuente no se juzga: la nota de W1033 no sale
   end;
@@ -3911,7 +3921,7 @@ begin
             // instalacion. Se sugiere ese paquete y se dice que hay que
             // compilarlo antes; nada mas. Si dos .dpk la contienen, van los dos.
             var Dpks := WorkspacePackagesWithUnit(
-              DprDe(TPath.GetFullPath(ADprojPath)), Implicita); // el propio .dpk no cuenta
+              FuentePrincipalDe(TPath.GetFullPath(ADprojPath)), Implicita); // el propio .dpk no cuenta
             if Length(Dpks) = 0 then
               SinPaquete.Add(Implicita)
             else

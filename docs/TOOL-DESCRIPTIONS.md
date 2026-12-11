@@ -11,7 +11,7 @@ fills its window early.
 
 ## The budget
 
-`tests/test_docs_tokens.py` (T1) keeps `tools/list` under **120,000
+`tests/test_docs_tokens.py` (T1) keeps `tools/list` under **100,000
 characters** (measured without a vault - the five `vault_*` tools come on top -
 and with every destination declared, so `delphi_adb`, `delphi_desktop` and
 `delphi_db` are in it). It was 105,000 until 1.29, which raised it to 110,000
@@ -19,7 +19,9 @@ for the new database and API tools, and 1.29.3 raised it again for three small
 capabilities agents kept asking for, and 1.32.0 to 120,000 for the commands the
 field asked of the designer and the styles: the details of the descriptions are what a
 small model needs to get a call right the first time, so a capability that does
-not fit raises the budget rather than cutting them.
+not fit raises the budget rather than cutting them. 1.33.0 brought it down to
+100,000 once the fourth pass (below) left the list at 96,514: the budget is a
+watch, set close to what is served, so that growth is seen.
 Going over it is a decision, not an accident: the battery fails and names the
 size. The same battery watches the answers too (one audit line in a clean edit,
 the backup path once a day...), because what accumulates round after round is
@@ -161,7 +163,7 @@ and block anchors" after the rule itself), where an IDE dialog lives, a
 field the answer names by itself, checks the agent cannot act on. No rule,
 limit or default.
 
-Measured with Qwen3.8 Flash Next, the model Hermes uses, on the one slot it
+Measured with Qwen3.8 Flash Next, the model Hermes ran then, on the one slot it
 has: 25 tasks, three times each, with the current text and the trimmed one.
 After correcting the checker, 66 of 75 against 63 of 75: three tasks one
 miss apart, all against the trim, and two where the checker had lost an
@@ -230,3 +232,70 @@ and asked to create a unit, the model chose `delphi_create` 12 times out of
 `createunit` 38 times against 257 `delphi_create kind=unit`. Its one thing
 of its own, `eol`, moved to `delphi_create`, and so did saying the encoding
 a unit is born in.
+
+## The fourth pass (December 2026)
+
+`tools/list` from 116,321 characters to 96,514 on the bench (39 tools, no
+vault): 17% less; 97,267 once a review gave back what the trim had lost
+(below). The bench changed: the first call alone said which tool a model picks,
+not whether it gets the job done. Now each attempt runs: the tool list as
+functions and the server's instructions as the system prompt, sent raw to a
+local model (no agent harness), every call it makes executed by a test server
+on a fresh copy of a fixture, up to four turns. What has no real target here
+(a device, a PAServer, a database, an API) is answered by a simulator in the
+shape the server answers. Each call is judged twice: by the server (was it
+valid?) and by the task (was it the call that does the job?). 149 tasks over
+the 39 tools.
+
+The criterion: right, with the least reasoning. `tools/list` comes from the
+prompt cache (24,054 of 24,113 prompt tokens in a measured request), so what
+a shorter list buys is paid back if the model thinks longer: hits first, then
+output tokens per hit, then turns per hit. And not uniform: short where a
+simple tool holds, more words where a model got lost.
+
+A first round of trims by six reviewers kept what held and gave back ten
+that lost. A second, in telegram style, kept by a guard every parameter name;
+tested tool by tool, five attempts per task, it
+held everywhere but `delphi_workspace`, whose short text made the model look
+before acting in 54 more attempts: it keeps its fuller text. Where tasks
+still failed, eight descriptions say more (+909 characters): what the server
+does so the model need not look first, and the step the model missed. On the
+23 tasks that failed most, 71 of 115 attempts became 85, with no loss on the
+17 that already passed.
+
+The whole bench, old list against new, each task twice, on two models:
+
+| Model | Hits | Output tokens per hit | Turns per hit | Seconds per attempt | Invented in calls |
+| --- | --- | --- | --- | --- | --- |
+| `qwen4-35b-a3b-nvfp4` | 88.9% -> 89.6% | 1,321 -> 1,370 | 2.50 -> 2.57 | 8.8 -> 8.9 | 6 of 870 -> 0 of 901 |
+| `qwen3.8-flash-next-unsloth-ud-q4_k_xl` | 89.9% -> 92.3% | 441 -> 354 | 2.28 -> 2.13 | 7.9 -> 6.7 | 2 of 683 -> 0 of 629 |
+
+The first model's extra tokens sit in six long answers (over 8,000 tokens;
+without the five longest attempts it spends 1% fewer). "Invented" is every
+call checked against the schema it was given: a tool, a parameter or a
+command that does not exist, a null value, a call with dozens of parameters,
+arguments that are not JSON. The old list's were parameters
+`delphi_workspace` does not take and `delphi_designer command=view`.
+
+The guard was meant to keep every message code, number and negation too, and
+it did not: measured afterwards, 24 codes left 12 descriptions (their refusals
+still carry them) and 7 numbers went. The bench could not see it - those are
+the rarer calls - so every changed text was read against the code: 13 facts
+an agent needs had gone (the project listed in `RemoteRunProjects` for a
+Deploy, `AdbAllowedDevices`, what `set-property` refuses, who converts with
+`frame`, the shape of `repos`, where a build's binary is...). They are back,
+in as few words as keep them exact.
+
+Tried and given back: saying more about `add-deployfile` (+85 characters),
+for the one task worse with the new list on the first model alone (ship
+`config.ini` with the executable: 5 of 6 against 2 of 10; even on the second
+model). Over every `delphi_config` task it went from 33 of 44 to 27 of 44.
+
+Seven tasks still fail on both models. Two run out of the four turns while
+the model looks first (with six turns, 0 of 5 became 5 of 5 and 3 of 5 became
+5 of 5); one is the bench's checker (the model reads the file and answers
+right, which is cheaper than the tool the task named); editing a file and
+committing it took four calls with no turn to spare, and since 1.33.0
+`delphi_git commit` takes `paths`. What the bench does not say: the
+requests reached the model with a median context of 51K tokens and never
+above 93K, so it measures nothing about long contexts.

@@ -22,7 +22,8 @@ unit Lsp.DesignerMeta;
 interface
 
 uses
-  System.Generics.Collections;
+  System.Generics.Collections,
+  Lsp.DesignerBin; // TReferenciaDeObjeto: lo que da ReferenciasDeObjeto
 
 type
   // lo que RecorreFamilia hace con cada clase (su identidad); True = parar
@@ -312,7 +313,7 @@ function SitioFmxDeLeftTop(M: TMetaTable; AIsFmx: Boolean; const AClase, AProp: 
   preguntan set y el lint (3.3 de la 1.18.0, medido: set lo escribia y el
   lint decia CLEAN). Sin la tabla, False: no se sabe. }
 function RutaPorReferencia(M: TMetaTable; const AClase, ALhs: string;
-  const ARefs: TArray<string>; out APrefijo, ARef: string): Boolean;
+  const ARefs: TArray<TReferenciaDeObjeto>; out APrefijo, ARef: string): Boolean;
 
 { Lo que toma una propiedad de tipo 'o' por su base (hecho B), como la lee
   TReader.ReadPropValue: un entero, o una de las constantes que registra su
@@ -489,7 +490,6 @@ uses
   Lsp.Texts,
   Lsp.Discovery,       // DiscoverRadStudio: el Delphi activo
   Lsp.DesignerMetaGen, // la tabla de ese Delphi, sacada de su fuente
-  Lsp.DesignerBin,
   Lsp.Guard, // ReadPathDenied: la puerta de leer el .pas del form
   Lsp.PascalDecl, // EL lector de clases: la raiz y sus bases
   Lsp.Pascal,
@@ -1380,7 +1380,7 @@ begin
 end;
 
 function RutaPorReferencia(M: TMetaTable; const AClase, ALhs: string;
-  const ARefs: TArray<string>; out APrefijo, ARef: string): Boolean;
+  const ARefs: TArray<TReferenciaDeObjeto>; out APrefijo, ARef: string): Boolean;
 var
   Segs: TArray<string>;
   Hoja: TPropRec;
@@ -1394,13 +1394,13 @@ begin
   begin
     var Pre := string.Join('.', Segs, 0, N);
     for var Par in ARefs do
-      if SameText(Par.Substring(0, Par.IndexOf('=')), Pre) then
+      if SameText(Par.Prop, Pre) then
       begin
         JuzgaPropiedad(M, AClase, Pre, '', Hoja, Hay);
         if Hay and (Hoja.Kind = 'c') then
         begin
           APrefijo := Pre;
-          ARef := Par.Substring(Par.IndexOf('=') + 1);
+          ARef := Par.Valor;
           Exit(True);
         end;
       end;
@@ -1977,8 +1977,8 @@ var
   Propias: TArray<TPropiedadDelUsuario>;  // las que publica el usuario en la cadena de la raiz
   Stack: TStack<string>;    // owner class per nesting level ('' = unknown)
   Heads: TStack<Integer>;   // ...y la linea de la cabecera de ese objeto
-  RefsDe: TDictionary<Integer, TArray<string>>; // ReferenciasDeObjeto, por cabecera
-  Refs: TArray<string>;
+  RefsDe: TDictionary<Integer, TArray<TReferenciaDeObjeto>>; // ReferenciasDeObjeto, por cabecera
+  Refs: TArray<TReferenciaDeObjeto>;
   Pre, Ref: string;
   Warns, Notas: TStringList;
   I: Integer;
@@ -2008,7 +2008,7 @@ begin
   Propias := [];
   Stack := TStack<string>.Create;
   Heads := TStack<Integer>.Create;
-  RefsDe := TDictionary<Integer, TArray<string>>.Create;
+  RefsDe := TDictionary<Integer, TArray<TReferenciaDeObjeto>>.Create;
   Warns := TStringList.Create;
   Notas := TStringList.Create;
   Unknown := ',';

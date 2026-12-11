@@ -59,7 +59,7 @@ Symbol tree of a Delphi unit (classes, methods, properties, sections), 0-based r
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Resolves the identifier at a 0-based line:character position (DelphiLSP: compiler-grade, cross-unit, RTL/VCL too). Point INSIDE the identifier. kind picks the unit half (Delphi methods exist in BOTH): definition (default) = BODY in implementation; declaration = interface declaration OF THE TARGET SYMBOL (on a call site chains definition->declaration: the callee; definition unresolved: answer = direct declaration, with a note).
+Resolves the identifier at a 0-based line:character position (DelphiLSP: compiler-grade, cross-unit, RTL/VCL too). Point INSIDE the identifier. kind picks the unit half (Delphi methods exist in BOTH): definition (default) = BODY in implementation; declaration = interface declaration OF THE TARGET SYMBOL (on a call site chains definition->declaration: the callee; definition unresolved: answer = direct declaration, with a note). Full answers need the unit's project.
 
 *Access: read-only OK.*
 
@@ -75,7 +75,7 @@ Resolves the identifier at a 0-based line:character position (DelphiLSP: compile
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Signature help (parameter completion) for the call at a 0-based line:character position: routine signatures and parameters (DelphiLSP; the IDE's Ctrl+Shift+Space). Point INSIDE the call's parentheses (see character). Engine limits: with overloads activeSignature stays 0, not the resolved one; METHOD calls (Obj.Method( ...) often answer null where free routines answer. Overload the compiler picks: delphi_hover on the routine name.
+Signature help (parameter completion) for the call at a 0-based line:character position: routine signatures and parameters (DelphiLSP; the IDE's Ctrl+Shift+Space). Point INSIDE the call's parentheses (see character). Engine limits: with overloads activeSignature stays 0, not the resolved one; METHOD calls (Obj.Method( ...) often answer null where free routines answer. Overload the compiler picks: delphi_hover on the routine name. Full answers need the unit's project.
 
 *Access: read-only OK.*
 
@@ -90,7 +90,7 @@ Signature help (parameter completion) for the call at a 0-based line:character p
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Type/signature of the identifier at a 0-based line:character position (DelphiLSP). IMPORTANT: answers on identifier USAGES (call sites, type references); on a declaration may return null.
+Type/signature of the identifier at a 0-based line:character position (DelphiLSP). IMPORTANT: answers on identifier USAGES (call sites, type references); on a declaration may return null. Full answers need the unit's project.
 
 *Access: read-only OK.*
 
@@ -201,7 +201,7 @@ Recursive text search in Delphi sources; skips IDE artifacts BELOW root (__histo
 | `wholeword` | boolean | optional | true = whole identifiers only. |
 | `pattern` | string | optional | Mask(s) replacing the Delphi set: *.style, *.md or *.pas;*.dfm |
 | `regex` | boolean | optional | true = query is a PCRE regular expression, case-insensitive; ^ and $ are line ends; \w and \b match ASCII letters only. |
-| `context` | integer | optional | Lines around each hit, in its before and after (at most 10). |
+| `context` | integer | optional | Lines around each hit, in its before and after (at most 10). Close hits share lines: those between are in the first hit's after. |
 | `exclude` | string | optional | Mask(s) of files to leave out: *_test.pas;Old*.pas |
 <!-- /contract -->
 
@@ -233,7 +233,7 @@ What it does not show is counted BY REASON (1.5.0, one counter shared with `delp
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Find Delphi projects (.dproj/.groupproj) under a directory (empty root: workspace roots), optional name filter. Answers "open project X" without knowing disk layout. Answer in PAGES (maxresults, offset), grouped by folder; repos: git repository and branch per project.
+Find Delphi projects (.dproj/.groupproj) under a directory (empty root: workspace roots), optional name filter. Answers "open project X" without knowing disk layout. Answer in PAGES (maxresults, offset), grouped by folder; repos: [{dir, branch}], each repository once; a project's is the longest dir holding it.
 
 *Access: read-only OK.*
 
@@ -286,7 +286,7 @@ SAFE editing of Delphi sources (.pas .dpr .dpk .inc, text .dfm/.fmx), real encod
 | `path` | string | **yes** | Absolute path of the Delphi file |
 | `old` | string | optional | EDIT mode: line to replace - ONE full line copied from delphi_read (all after the \| bar), or a block of consecutive lines. UNIQUE in the file; indentation does not count: text also on another line = add atline (occurrence inside edits). |
 | `new` | string | optional | EDIT mode: new text, may be several lines. To insert code: anchor on an existing line, return it inside new plus the added lines. Final line break dropped; each extra one adds a blank line. |
-| `atline` | integer | optional | EDIT mode tie-break, anchor on several lines: 1-based number of the line to change |
+| `atline` | integer | optional | EDIT mode tie-break, anchor repeated in the file: 1-based number of the line to change (the refusal lists them) |
 | `toline` | integer | optional | RANGE (1-based, inclusive): "old" = FIRST line, range ends here; delete:true removes it all (whole method, without pasting it), "new" replaces it all. Refused: backwards, past the end, whole file. |
 | `edits` | array | optional | SEVERAL edits, THIS SAME file, one call, ALL OR NOTHING: JSON array [{"old":"...","new":"...","atline":12}, ...] applied IN ORDER. Entry "old": ONE line or a BLOCK of consecutive lines, matched whole. If the anchor appears more than once, break the tie with "occurrence": 1, 2... (better than "atline" inside a batch: line numbers MOVE as earlier entries add or remove lines, and "occurrence" does not: it counts on the file as it was BEFORE the batch, so if one entry changes occurrence 1, the next entry asks for 2, not for 1 again; two entries on the same line are refused). "delete": true removes the line (BLANK line: "atline", no "old"). "toline": \<number> makes the anchor a RANGE to that line, inclusive: removed (delete) or replaced by "new"; numbered like its anchor (with "atline": moved numbers; without: BEFORE the batch, shifted automatically); "old" then ONE line, not a block. Entry fails: file restored byte for byte, the answer names it. At most 50 entries per call. LONG line: "fragment" instead of "old": {"fragment":"68","new":"69","atline":12} changes only that piece of line 12. SEVERAL files: delphi_changeset. "edits" is the whole call: no old/new/fragment/delete beside it; atline/toline INSIDE each entry. MOVE code without retyping: "from": {"path":"\<file>","fromline":N,"toline":M} instead of "new": those lines from disk (any readable file; this same file as it was BEFORE the batch) are its new text; with "new" too, at its {{from}} line (keeps the anchor: "new":"\<anchor>\n{{from}}"). "replace": [["TOld.","TNew."]]: literal changes in them, each pair at least once. The answer says what was taken. |
 | `fragment` | string | optional | FRAGMENT mode, LONG line: "fragment" = exact piece to change (EXACTLY ONCE in the line), "atline" = its 1-based line (MANDATORY), "new" = replacement; a line break in "new" splits the line (line after a long one: fragment = its end, new = end + line break + new line). INSTEAD of "old"; no other mode. |
@@ -332,7 +332,7 @@ MULTI-FILE TRANSACTIONS, all or nothing. Flow: begin (id) -> stage (kind=edit|cr
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-SAFE editing of plain-text NON-Delphi files (.md .txt .html .js .css .sql .py .bat .ini .json .yml .xml - ANY plain text); delphi_edit discipline, no Pascal gates. Modes: EDIT (unique full-line anchor: old/new, atline tie-break; fragment + atline + new: piece of a LONG line such as a README paragraph), DELETE (delete=true + old), "edits" (several, all or nothing), CREATE (create=true + content). Encoding and line endings kept, backup, atomic write. Refused: whole-file rewrites, Delphi sources/designers (delphi_edit), .dproj, binaries. Read first with delphi_read; copy the anchor exactly.
+SAFE editing of plain-text NON-Delphi files (.md .txt .html .js .css .sql .py .bat .ini .json .yml .xml - ANY plain text); delphi_edit discipline, no Pascal gates. Modes: EDIT (unique anchor of full line(s): old/new, atline tie-break; fragment + atline + new: piece of a LONG line such as a README paragraph), DELETE (delete=true + old), "edits" (several, all or nothing), CREATE (create=true + content). Encoding and line endings kept, backup, atomic write. Refused: whole-file rewrites, Delphi sources/designers (delphi_edit), .dproj, binaries. Read first with delphi_read; copy the anchor exactly.
 
 *Access: read-write (refused to a read-only credential).*
 
@@ -341,7 +341,7 @@ SAFE editing of plain-text NON-Delphi files (.md .txt .html .js .css .sql .py .b
 | `path` | string | **yes** | Absolute path (any plain text; Delphi files: delphi_edit) |
 | `old` | string | optional | EDIT mode: line to replace - ONE full line copied from delphi_read (all after the \| bar), or a block of consecutive lines. UNIQUE in the file; indentation does not count: text also on another line = add atline (occurrence inside edits). |
 | `new` | string | optional | EDIT mode: new text, may be several lines. To insert code: anchor on an existing line, return it inside new plus the added lines. Final line break dropped; each extra one adds a blank line. |
-| `atline` | integer | optional | EDIT mode tie-break, anchor on several lines: 1-based number of the line to change |
+| `atline` | integer | optional | EDIT mode tie-break, anchor repeated in the file: 1-based number of the line to change (the refusal lists them) |
 | `toline` | integer | optional | RANGE (1-based, inclusive): "old" = FIRST line, range ends here; delete:true removes it all (whole method, without pasting it), "new" replaces it all. Refused: backwards, past the end, whole file. |
 | `edits` | array | optional | SEVERAL edits, THIS SAME file, ONE all-or-nothing call: JSON array [{"old":"...","new":"...","atline":12}, ...] in order. Entry anchor: ONE line or a BLOCK of consecutive lines; "occurrence": N tie-break (counted BEFORE the batch: atline moves, it does not); "delete": true removes (blank line: atline, no old); "toline": anchor = first line of a range; "fragment" + "atline": piece of a long line; "from": {"path","fromline","toline"}: lines from disk as new text (with "new": at its {{from}} line); "replace": [["a","b"]]: literal changes in them. Entry fails: file restored byte for byte, the answer names it. At most 50 entries per call. Several files: delphi_changeset. |
 | `fragment` | string | optional | FRAGMENT mode, LONG line: "fragment" = exact piece to change (EXACTLY ONCE in the line), "atline" = its 1-based line (MANDATORY), "new" = replacement; a line break in "new" splits the line (line after a long one: fragment = its end, new = end + line break + new line). INSTEAD of "old"; no other mode. |
@@ -425,7 +425,7 @@ a root. Changing the roots is the operator's job, in `settings.ini`.
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Real MSBuild build of a Delphi project, here: closing check after edits (linter does not link). Compile-only. Refused: a project with tasks, unknown elements, free compiler options, foreign \<Import>; or whose build READS anything (icon, manifest, search paths, .rc) outside your roots and IDE library. Pre/post build EVENTS (signing, copies) skipped (buildEventsSkipped). Package (.dpk): answer adds implicitImports (units of OTHER packages compiled in, W1033) and requiresSuggested (their packages, for delphi_config add-requires). Unit dcc cannot find (F2613): missingUnits.
+Real MSBuild build of a Delphi project, here: closing check after edits (linter does not link). Compile-only. Refused: a project with tasks, unknown elements, free compiler options, foreign \<Import>; or whose build READS anything (icon, manifest, search paths, .rc) outside your roots and IDE library. Pre/post build EVENTS (signing, copies) skipped (buildEventsSkipped). Package (.dpk): answer adds implicitImports (units of OTHER packages compiled in, W1033) and requiresSuggested (their packages, for delphi_config add-requires). Unit dcc cannot find (F2613): missingUnits. The binary: output; an output folder it supplied: outputSupplied.
 
 *Access: read-write (refused to a read-only credential).*
 
@@ -434,11 +434,11 @@ Real MSBuild build of a Delphi project, here: closing check after edits (linter 
 | `project` | string | **yes** | Absolute path of the project .dproj (.dpr/.dpk resolve to it) |
 | `platform` | string | optional | Target platform. Omitted: project's selected one (defaultPlatform in delphi_config view; set-active changes it). Only declared, enabled ones (delphi_config add-platform). Win32/Win64: native here. Linux64/OSX64/OSXARM64/Android64/iOSDevice64...: SDK pulled once per target machine, not per project (delphi_paserver get-sdk; delphi_paserver platforms says if pulled). Build is LOCAL against that SDK, does NOT use profile: profile only for target=Deploy. |
 | `config` | string | optional | Declared configuration (not Base), e.g. Debug, Release; others refused (delphi_config view lists them). Omitted: project's selected one (defaultConfig in delphi_config view; set-active changes it). |
-| `target` | string | optional | Build (full, default) \| Make (incremental) \| Clean \| Deploy (build, then deploy: to PAServer of "profile" for Linux/macOS or another Windows; Android: packages the app). After switching platforms: Build. |
+| `target` | string | optional | Build (full, default) \| Make (incremental) \| Clean \| Deploy (build, then deploy: to PAServer of "profile" for Linux/macOS or another Windows, project listed in RemoteRunProjects; Android: packages the app). After switching platforms: Build. |
 | `profile` | string | optional | target=Deploy to a PAServer platform: connection profile (delphi_paserver profiles). Pass it here, in the same call (no delphi_config set-profile needed). Omitted: project's, else IDE's for the platform. |
 | `sdk` | string | optional | Target platform's SDK to link against, by name (delphi_paserver command=profiles lists them, with glibc). Omitted: project's PlatformSDK, else the only one; several, no hint: refused, no guessing. |
 | `verbosity` | string | optional | quiet (DEFAULT: errors + summary; cheapest "does it still compile"; warnings not requested) \| normal (warnings, hints, msbuild milestones) \| verbose (everything, whole linker command line; for unclear quiet errors). |
-| `deviceid` | string | optional | target=Deploy: device id; msbuild installs with it on iOS only. Android: Deploy builds .apk; delphi_adb install puts it on a device. |
+| `deviceid` | string | optional | target=Deploy: device id; msbuild installs with it on iOS only. Android: Deploy builds .apk; delphi_adb install puts it on a device. Must be in AdbAllowedDevices. |
 | `out` | string | optional | .txt/.log FILE on this server for the whole msbuild log, normal verbosity (detailed with verbose), whatever the answer shows. A file already there is replaced. |
 | `files` | string | optional | Only warnings and hints of these files: file-name masks separated by ";" (UMain.pas;*.Maestro*.pas), matched against the file each message names. With it, they come at any verbosity, quiet too; errors always whole. |
 <!-- /contract -->
@@ -524,7 +524,7 @@ Zip a build-output directory ON the server into one deploy artifact (recursive; 
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Build configurations and target PLATFORMS of a project. view (read-only): framework (VCL: Windows only; FMX, console: cross platform), configurations, version, defaultConfig/defaultPlatform (what delphi_build builds by default), each platform: enabled, possible for THIS project, needs PAServer profile. add/remove-platform: enable/disable platform in .dproj. set-version: project VERSION everywhere it must agree. set-active: default configuration and/or platform. set-output: one folder for all binaries, keeping platform/config subfolders. add/remove-searchpath: unit search path, one platform or all; an added platform inherits NO search paths from others (usual reason a unit is "not found" only there). add/remove-deployfile: extra file shipped with the build, ONE platform and configuration, as IDE Deployment Manager (native .so/.dylib/.dll a component loads, data files). add/remove-unit: IDE Add to / Remove from project (.dpr uses, CreateForm for forms, .dproj); add-unit needs EXISTING .pas; remove-unit keeps file on disk. fix-references (project or group): re-points what was moved by hand, by name in workspace; one match only, never a guess. save-as name=X: IDE Save Project As. On a .groupproj: view lists its projects; add/remove-project write what IDE Add existing project writes. set/remove/get-property: one .dproj property by name, in build group of platform= and config=, as IDE writes it; anything no other command covers (e.g. re-point or drop an Android keystore). Each command reads and writes the .dproj itself, as the IDE does, and its answer says what changed: call it directly, no need to read the .dproj or view it first. E.g. a define only in Win64 Release: set-property name=DCC_Define value=LOG;$(DCC_Define) platform=Win64 config=Release. Rename a project: save-as name=\<new> (the old .dpr/.dproj stay: delphi_delete them). To BUILD a combination: delphi_build with platform+config.
+Build configurations and target PLATFORMS of a project. view (read-only): framework (VCL: Windows only; FMX, console: cross platform), configurations, version, defaultConfig/defaultPlatform (what delphi_build builds by default), each platform: enabled, possible for THIS project, needs PAServer profile. add/remove-platform: enable/disable platform in .dproj. set-version: project VERSION everywhere it must agree. set-active: default configuration and/or platform. set-output: one folder for all binaries, keeping platform/config subfolders. add/remove-searchpath: unit search path, one platform or all; an added platform inherits NO search paths from others (usual reason a unit is "not found" only there). add/remove-deployfile: extra file shipped with the build, ONE platform and configuration, as IDE Deployment Manager (native .so/.dylib/.dll a component loads, data files). add/remove-unit: IDE Add to / Remove from project (.dpr uses, CreateForm for forms, .dproj); add-unit needs EXISTING .pas; remove-unit keeps file on disk; a uses entry under {$IFDEF} is never rewritten: edit it with delphi_edit. fix-references (project or group): re-points what was moved by hand, by name in workspace; one match only, never a guess. save-as name=X: IDE Save Project As. On a .groupproj: view lists its projects; add/remove-project write what IDE Add existing project writes. set/remove/get-property: one .dproj property by name, in build group of platform= and config=, as IDE writes it; anything no other command covers (e.g. re-point or drop an Android keystore). Each command reads and writes the .dproj itself, as the IDE does, and its answer says what changed: call it directly, no need to read the .dproj or view it first. E.g. a define only in Win64 Release: set-property name=DCC_Define value=LOG;$(DCC_Define) platform=Win64 config=Release. Rename a project: save-as name=\<new> (the old .dpr/.dproj stay: delphi_delete them). To BUILD a combination: delphi_build with platform+config.
 
 *Access: mixed (`command` view / get-property read-only; every other command read-write, refused to a read-only credential).*
 
@@ -544,7 +544,7 @@ Build configurations and target PLATFORMS of a project. view (read-only): framew
 | `output` | string | optional | set-output: simple relative folder name; omitted: Compiled. .exe to \<folder>\$(Platform)\$(Config), .dcu to \<folder>\Dcu\$(Platform)\$(Config), in every configuration and platform, even one with its own folder. "default": back to delphi_create's layout. No absolute paths, no "..". |
 | `requires` | string | optional | add-requires: package names for the .dpk requires clause, separated by ; (vcl;dbrtl), from delphi_build's requiresSuggested. Names already there stay. Also added to the .dproj. |
 | `config` | string | optional | set-active: default configuration (a declared one: Debug, Release...); with platform= too, both at once. set/remove/get-property: group's configuration (with platform=, that pair's group, as IDE writes a Debug option for Android64; empty: all; get-property reads the default). add-deployfile: its config, omitted = active one. remove-deployfile: empty = all. |
-| `name` | string | optional | set/remove/get-property: property name as the .dproj writes it (PF_KeyStoreDebug, DCC_Define...). save-as: new project name. |
+| `name` | string | optional | set/remove/get-property: property name as the .dproj writes it (PF_KeyStoreDebug, DCC_Define...); refused: the structure (Base, Cfg_N...), build events, free compiler options. save-as: new project name. |
 | `value` | string | optional | set-property: new value, one line, as the IDE writes it. Judged when that build reads it, like the rest of the .dproj. |
 | `autocreate` | string | optional | add-unit of a form or data module: no = project does not create it at startup (no Application.CreateForm in .dpr; "Available forms"); an existing CreateForm is removed. Default: yes. |
 <!-- /contract -->
@@ -617,7 +617,7 @@ Android devices on THIS server (USB or wifi adb), for remote development. Subcom
 |---|---|---|---|
 | `command` | string | optional | discover (devices announcing wireless debugging via mDNS, with ip:port) \| devices (attached ones; default) \| connect (over the network: address) \| disconnect (address) \| install (.apk: apk, device) \| run (start an installed app: app, device; the IDE's Deploy and Run) \| stop (force-stop what run started: app, device) \| logcat (device log, bounded: device; optional filter, lines) \| screenshot (screen, in this answer: device; optional out, region) \| tap (x, y measured on a screenshot; device) \| double-tap (two taps there, one double tap) \| drag (press at x,y, move to tox,toy over 500 ms, release) \| type (write "text"; with x,y it taps there first, same trip) \| key (navigation key: key, device) |
 | `address` | string | optional | connect/disconnect: device ip:port (from command=discover, or its wireless-debugging screen) |
-| `device` | string | optional | Serial, ip:port or name, as command=devices lists it. REQUIRED for every command touching a device, even if only one is attached: named, never implied. |
+| `device` | string | optional | Serial, ip:port or name, as command=devices lists it. REQUIRED for every command touching a device, even if only one is attached: named, never implied. Must be in AdbAllowedDevices. |
 | `apk` | string | optional | install: .apk path (inside the workspace) |
 | `app` | string | optional | run, stop: package name (com.embarcadero.MyApp; build and install results state it) |
 | `out` | string | optional | screenshot, optional: save to a FOLDER (existing, or ending in \ - the server names the file) or a FILE with the capture's real extension; on THIS server, jailed. The image also comes in the answer unless inline=false. logcat, optional: .txt/.log FILE for the log, instead of the inline answer. A file already there is replaced. |
@@ -627,7 +627,7 @@ Android devices on THIS server (USB or wifi adb), for remote development. Subcom
 | `filter` | string | optional | logcat, optional: only lines containing this text (app tag or package) |
 | `lines` | integer | optional | logcat: recent lines (default 300, max 5000; 0 = default). An inline answer: newest 400 at most; for more, out=\<file.txt>, then read it in ranges. |
 | `inline` | boolean | optional | screenshot, default true: the capture comes IN this answer, scaled to maxwidth; no file kept. false = one-use download link (no vision, or to get the bytes); none over stdio: use out=. |
-| `maxwidth` | integer | optional | Inline only: max image width (0 = 1280); wider captures scaled down, narrower never enlarged. x,y and region measured on it go with its frame, never divided. |
+| `maxwidth` | integer | optional | Inline only: max image width (0 = 1280); wider captures scaled down, narrower never enlarged. x,y and region measured on it go with its frame: the server converts, never divide yourself. |
 | `frame` | string | optional | any gesture with x,y, and region: "frame" of the screenshot you measured on, verbatim; x,y and region are then pixels of THAT image; the server converts (scale, crop origin). Omitted: x,y in pixels of the whole desktop or device display (region: as region says). |
 | `tox` | integer | optional | drag: release X, same screenshot (and frame) as x. |
 | `toy` | integer | optional | drag: release Y, as tox. |
@@ -671,7 +671,7 @@ Desktop of the machine behind a PAServer profile (Linux or Windows target, or th
 | `region` | string | optional | screenshot and every gesture OPTIONAL: "x,y,w,h" in desktop pixels (with frame, of that image); that piece only, full resolution (to read small dialogs). On a gesture (hover too, instead of its pointer crop): crops only the returned capture; the gesture acts at x,y. Press on the crop: x,y measured on it + its frame. Not with window: for part of a window, region = its "windows" origin + offset (desktop pixels, no frame). When in doubt (dialogs may open elsewhere), capture the whole desktop. |
 | `window` | string | optional | screenshot OPTIONAL: part of a window title; crops to the first "windows" entry whose title contains it (case-insensitive); the whole list still comes (dialogs outside the crop show there). Native Wayland windows have no rectangle: use region. Not with region. raise REQUIRED: title part of the window to bring to the front, same matching. |
 | `inline` | boolean | optional | Default true: every capture (gestures too) comes IN this answer, scaled to maxwidth; no file kept. false = one-use download link (no vision, or to get the bytes); none over stdio: use out=. |
-| `maxwidth` | integer | optional | Inline only: max image width (0 = 1280); wider captures scaled down, narrower never enlarged. x,y and region measured on it go with its frame, never divided. |
+| `maxwidth` | integer | optional | Inline only: max image width (0 = 1280); wider captures scaled down, narrower never enlarged. x,y and region measured on it go with its frame: the server converts, never divide yourself. |
 | `frame` | string | optional | any gesture with x,y, and region: "frame" of the screenshot you measured on, verbatim; x,y and region are then pixels of THAT image; the server converts (scale, crop origin). Omitted: x,y in pixels of the whole desktop or device display (region: as region says). |
 <!-- /contract -->
 
@@ -755,7 +755,7 @@ FORMS AND COMPONENTS, structured: never guess what a class publishes or a form c
 | `path` | string | optional | All commands but info/prop: .dfm or .fmx file, binary .dfm included; insert, set, delete, flatten require text (command=to-text converts it). insert, delete, flatten, a rename also write its unit (same-name .pas) |
 | `classname` | string | optional | info/prop: component class (TButton, TEdit, TLayout). insert: new component's class |
 | `prop` | string | optional | prop, set: property, dotted for a sub-property (Font.Size, TextSettings.HorzAlign) |
-| `component` | string | optional | get: component Name as in the form (object \<Name>: \<Class>). tree: its subtree only. layout: its boxes only. preview: image cropped to it (inside an inline frame: Frame1.Name). set/delete: target component. insert, optional: new Name, also its text when the class shows one; omitted: IDE's own (Button1, Button2...) |
+| `component` | string | optional | get: component Name as in the form (object \<Name>: \<Class>). tree: its subtree only. layout: its boxes only, whole-form coordinates. preview: image cropped to it (inside an inline frame: Frame1.Name). set/delete: target component. insert, optional: new Name, also its text when the class shows one; omitted: IDE's own (Button1, Button2...) |
 | `unit` | string | optional | check-binding, optional: .pas with the form's class. Default: same-name .pas |
 | `framework` | string | optional | info/prop: vcl \| fmx, default vcl. preview: the file decides; if given, must agree |
 | `filter` | string | optional | info, optional: properties whose name contains this text, also one level into object properties (TextSettings.HorzAlign) |
@@ -966,7 +966,7 @@ Whitelisted git operations on a repository of this machine. Rules per command: s
 |---|---|---|---|
 | `repo` | string | **yes** | Repository or any path in it; the repository ITSELF (root folder and .git) has to be inside your roots. clone: the DESTINATION folder (created if needed, inside your roots). |
 | `command` | string | **yes** | status \| diff \| log \| show \| branch \| switch \| merge \| stash \| add \| restore \| untrack \| commit \| init \| push \| tag \| config \| clone \| pull \| fetch \| ls-remote \| worktree. Each takes ITS fields, no free arguments. merge, pull: always --ff-only (merge commit needed: refused). push: only adds to the remote, never overwrites or deletes. stash: never discards (no drop; pop keeps it on conflict); push with paths parks ONLY those, reset to HEAD (discards a file's changes, keeping them). restore: always --staged (undoes an add). untrack: rm --cached (stops tracking those paths; files stay on disk). branch: only lists (new one: switch, create=true). |
-| `paths` | array | optional | Files or folders of this repo, a LIST (relative to it or absolute): status, diff, log, show, add, restore, untrack, stash push. |
+| `paths` | array | optional | Files or folders of this repo, a LIST (relative to it or absolute): status, diff, log, show, add, commit (adds them and commits ONLY them, one call), restore, untrack, stash push. |
 | `to` | string | optional | diff, log: end of the range starting at ref. |
 | `staged` | boolean | optional | diff: the staged changes (next commit). |
 | `format` | string | optional | diff: stat \| shortstat \| name-only \| words. log: oneline (default) \| dated (hash, date, subject) \| full. |
@@ -980,7 +980,7 @@ Whitelisted git operations on a repository of this machine. Rules per command: s
 | `action` | string | optional | stash: push (default) \| pop \| list. worktree: add \| list \| remove. merge: abort. add: update. commit: amend (not of pushed commits). fetch: prune. tag: delete (local tag in name, not on any remote). |
 | `name` | string | optional | tag: the new tag (none: list tags). config: user.name \| user.email (no message: read the value a commit uses). |
 | `create` | boolean | optional | switch: true = create the branch and move to it (git switch -c). |
-| `message` | string | optional | commit: the message (it commits what add staged). tag: makes it annotated. stash push: its label. config: the value (none: read it). clone: repository URL. |
+| `message` | string | optional | commit: the message (without paths, it commits what add staged). tag: makes it annotated. stash push: its label. config: the value (none: read it). clone: repository URL. |
 | `path` | string | optional | worktree add: a NEW folder inside your roots. worktree remove: one that action=list shows. |
 | `ref` | string | optional | Commit, tag or branch (v1.3.2, main, HEAD~3). diff: the base. log: newest commit. show: that one. push: name to send. tag: what it marks. worktree add: the version. |
 | `offset` | integer | optional | Lines to skip when an answer did not fit one page: the offset its note gives. |

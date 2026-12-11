@@ -19,6 +19,10 @@ one is measured in test_remoterun, where its profile lives).
      for what an app embeds (same bench: "build the embedded version" of a folder, view on it, STYLE-002, never
      build; with "lint and build take the folder" the model chose lint)
   C9 control: view of a folder with no styles keeps its STYLE-002
+  C12 add-unit and delphi_create kind=unit with the FOLDER as project: LSP-016 names its .dproj too - the naming
+      reached only build, config and remote-run (D12 of the 1.33 reviewers; RED against the build of 10-dec 14:12)
+  C11 that note names only what lint and build take: not the .bin.style build writes next to a style, nor a binary
+      .style (D3 of the 1.33 reviewers; RED against the build of 10-dec 14:12)
   C10 delphi_help tasks says how a project is renamed: save-as, then delete the old (same bench: 0 of 5; the
      model read that table and found nothing)
 
@@ -46,6 +50,9 @@ os.makedirs(ESTILOS)
 for nombre in ('Claro.style', 'Oscuro.style', 'leeme.txt'):
     with open(os.path.join(ESTILOS, nombre), 'w', encoding='utf-8') as f:
         f.write('object TStyleBook\nend\n' if nombre.endswith('.style') else 'x')
+# lo que lint y build NO toman: el .bin.style que build deja al lado y uno binario (firma FMX_STYLE)
+open(os.path.join(ESTILOS, 'Claro.bin.style'), 'wb').write(b'FMX_STYLE 2.5\x00\x01\x02')
+open(os.path.join(ESTILOS, 'Binario.style'), 'wb').write(b'FMX_STYLE 2.5\x00\x01\x02')
 
 # lo que distingue el LSP-016 que nombra del de siempre (mismo codigo): su texto del catalogo
 # los dos FRAGMENTOS (sin etiqueta: el mensaje es el LSP-016 o el NOT_FOUND de siempre, test_catalogo C3)
@@ -62,6 +69,15 @@ try:
           r[:400])
     check('C1 ...con las rutas como las ve el agente (srvX:), nunca la letra real',
           'srv' in r and (real + '\\') not in r, r[:400])
+
+    unidad = os.path.join(RAIZ, 'UNueva133.pas')
+    with open(unidad, 'w', encoding='utf-8') as f:
+        f.write('unit UNueva133;\ninterface\nimplementation\nend.\n')
+    for etiqueta, tool, args in (('add-unit', 'delphi_config', {'command': 'add-unit', 'project': FACT, 'path': unidad}),
+                                 ('create unit', 'delphi_create', {'kind': 'unit', 'name': 'UOtra133', 'project': FACT})):
+        r = srv.call(tool, args)
+        check('C12 %s con la CARPETA como proyecto: LSP-016 nombra su .dproj (ROJO contra el build de las 14:12)'
+              % etiqueta, mc.abre(r, 'SR_LSP_IS_FOLDER_FMT') and EN_ELLA in r and 'Facturas.dproj' in r, r[:400])
 
     r = srv.call('delphi_build', {'project': FACT, 'platform': 'Win64'})
     check('C2 build de la CARPETA: LSP-016 nombra el .dproj y no el .groupproj (build no lo toma)',
@@ -97,6 +113,8 @@ try:
           mc.abre(r, 'SR_STYLES_NEED_FILE') and mc.resultado(r) == 'INVALID_PARAM' and
           'Claro.style' in r and 'Oscuro.style' in r and 'leeme' not in r and 'goes to build' in r and
           '.bin.style' in r, r[:400])
+    check('C11 la nota nombra solo lo que toman lint y build: ni Claro.bin.style ni Binario.style (ROJO contra el '
+          'build de las 14:12)', 'Claro.bin.style' not in r and 'Binario.style' not in r, r[:400])
     r = srv.call('delphi_styles', {'command': 'view', 'path': VACIA})
     check('C9 control: styles view de una carpeta SIN estilos: el STYLE-002 de siempre',
           mc.abre(r, 'SR_STYLES_NEED_FILE') and 'goes to build' not in r, r[:400])

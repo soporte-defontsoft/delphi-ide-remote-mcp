@@ -19,6 +19,10 @@ const
   SOURCE_EXTS: array [0 .. 3] of string = ('.pas', '.dpr', '.dpk', '.inc');
   DESIGNER_EXTS: array [0 .. 1] of string = ('.dfm', '.fmx');
   PROJECT_EXTS: array [0 .. 1] of string = ('.dproj', '.groupproj');
+  // ...y lo que nombra el LSP-016 de una tool que toma UN proyecto (build, remote-run,
+  // add-unit, delphi_create project=) cuando le dan su carpeta: su .dproj. Estaba a
+  // mano en dos y faltaba en dos (D12 de los revisores de la 1.33)
+  DPROJ_EXTS: array [0 .. 0] of string = ('.dproj');
   // el manifiesto de despliegue del IDE: al lado del .dproj y con su nombre
   EXT_MANIFIESTO = '.deployproj';
 

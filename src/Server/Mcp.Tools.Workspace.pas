@@ -588,10 +588,7 @@ begin
             // la palabra entera es la de EL identificador (Lsp.Pascal): con
             // A-Z a mano, el trozo de un nombre que sigue con una enye o un
             // acento contaba como palabra entera (censo del 4-oct-2026)
-            if (not Params.WholeWord) or
-               (((P = 1) or not EsCaracterDeIdent(LineText[P - 1])) and
-                ((P + Len > Length(LineText)) or
-                 not EsCaracterDeIdent(LineText[P + Len]))) then
+            if (not Params.WholeWord) or EsIdentificadorEnteroEn(LineText, P, Len) then
             begin
               if Pag.Entra then
               begin

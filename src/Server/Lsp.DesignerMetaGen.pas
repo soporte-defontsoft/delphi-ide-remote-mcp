@@ -547,7 +547,7 @@ begin
       '\s*:\s*array\b[^=;]*?\bof\s+string\s*=\s*[\[(](.*?)[\])]\s*;');
     if Mt.Success then
       for var L in TRegEx.Matches(Mt.Groups[1].Value, '''((?:[^'']|'''')*)''') do
-        Result := Result + [L.Groups[1].Value.Replace('''''', '''')];
+        Result := Result + [DeshazComillasDobles(L.Groups[1].Value)]; // (D11 de la 1.33)
     Exit;
   end;
   // una suma de literales y constantes de cadena (const X = '...' o
@@ -561,7 +561,7 @@ begin
         '\s*(?::\s*string\s*)?=\s*''((?:[^'']|'''')*)''\s*;');
     if not Mt.Success then
       Exit(nil);
-    Nombre := Nombre + Mt.Groups[1].Value.Replace('''''', '''');
+    Nombre := Nombre + DeshazComillasDobles(Mt.Groups[1].Value);
   end;
   if Nombre <> '' then
     Result := [Nombre];

@@ -290,6 +290,19 @@ begin
       Exit(CopiaDiariaEn(Dias[I], APath));
 end;
 
+{ LA pregunta de un destino de la papelera (la copia del dia, la de antes de
+  sustituir): su carpeta y EL MISMO, por la puerta de escribir sobre la ruta REAL
+  (un enlace plantado en su sitio lleva a donde apunte). BackupFile preguntaba solo
+  por la carpeta y TrashPathFor por las dos (J1 de los revisores de la 1.33: medido,
+  CopyFile no sigue un enlace colgante, pero uno a un fichero de fuera daba "ya
+  existia" y la edicion seguia sin copia). }
+function DestinoDePapeleraDenegado(const ADestino: string): string;
+begin
+  Result := EscrituraDenegada(TPath.GetDirectoryName(ADestino));
+  if Result = '' then
+    Result := EscrituraDenegada(ADestino);
+end;
+
 { Makes the pre-edit copy (once per file per day). Returns a note. }
 function BackupFile(const APath: string): string;
 var
@@ -320,7 +333,7 @@ begin
   // negar, que se niegue antes de dejar la copia diaria (decima revision)
   Motivo := SustitucionDenegada(APath);
   if Motivo = '' then
-    Motivo := EscrituraDenegada(DayDir);
+    Motivo := DestinoDePapeleraDenegado(Dest);
   // la copia es LEER el fichero (un enlace duro: GUARD-041). La segunda
   // barrera: quien edita ya lo leyo por la puerta de leer
   if Motivo = '' then
@@ -385,9 +398,7 @@ begin
       TrashStampedName(TPath.GetFileName(SinBarraFinal(APath))));
   end;
   // La papelera es un DESTINO: por la puerta de escribir, sobre la ruta REAL.
-  Veto := EscrituraDenegada(TPath.GetDirectoryName(Result));
-  if Veto = '' then
-    Veto := EscrituraDenegada(Result);
+  Veto := DestinoDePapeleraDenegado(Result);
   // ...y una copia que luego no se podria ni restaurar ni purgar no se hace
   if Veto = '' then
     Veto := CopiaQueNoSeAbriria(APath, Result);

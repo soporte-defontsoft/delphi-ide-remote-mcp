@@ -768,13 +768,15 @@ begin
   // fichero que si existia (segunda revision, 27-sep-2026). Por EL predicado:
   // dejaba fuera el .dpk y su negativa (CFG-033) lo daba por bueno; un paquete
   // sigue hasta TEST-018, que dice que un test es un programa (R1 de Fable)
-  if not EsProyectoOSuFuente(AProject) then
+  // (una carpeta: lo que lleva dentro, NoEsProyecto; D12 de la 1.33)
+  var NoEs := NoEsProyecto(AProject, AProject);
+  if NoEs <> '' then
   begin
-    Result.AddPair('error', MsgFmt(SR_UNIT_PROJECT_EXT_FMT, [AProject]));
+    Result.AddPair('error', NoEs);
     Exit;
   end;
   Dproj := DprojDe(AProject);
-  Dpr := DprDe(Dproj);
+  Dpr := FuentePrincipalDe(Dproj);
   if not TFile.Exists(Dpr) then
   begin
     Result.AddPair('error', MsgFmt(SR_TEST_NOPATH_FMT, [AProject]));

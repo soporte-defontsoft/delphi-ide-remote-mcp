@@ -458,6 +458,71 @@ REGLAS = [
     ('la forma de una cadena que nombra codigo, a mano', r"Split\(\[\s*',',\s*';',\s*'\|'\s*\]\)",
      [('Lsp.Pascal.pas', 'CadenaQueNombra')],
      'CadenaQueNombra (Lsp.Pascal, 1.33): una cadena que ES un nombre de codigo frente a la prosa que lo nombra'),
+    # LO QUE COMPILA un proyecto es su <MainSource>, no el fuente de su nombre: cinco lectores preguntaban a DprDe
+    # (el NOMBRE del .dproj) y un .dproj con <MainSource>Otro.dpk</MainSource> sin AppType dejaba su .bpl y su .dcp
+    # en las carpetas globales del IDE (R1 de los revisores de la 1.33, medido con dcc64). DprDe es el respaldo de
+    # FuentesDelProyecto, y el del motor para un MainSource que resuelve fuera de las raices (V160c de la 1.23.1)
+    # "eso no es un proyecto" (CFG-033): de una CARPETA, lo que lleva dentro. Lo decian a mano cuatro puertas y una
+    # carpeta no nombraba su .dproj (D12 de los revisores de la 1.33)
+    ('la negativa de que no es un proyecto a mano', r"\bSR_UNIT_PROJECT_EXT_FMT\b",
+     [('Lsp.Guard.pas', 'NoEsProyecto')],
+     'NoEsProyecto (Lsp.Guard, 1.33): de una carpeta, el LSP-016 que nombra sus .dproj'),
+    # deshacer las comillas dobles de un literal Pascal: estaba en cuatro sitios (D11 de los revisores de la 1.33)
+    ('las comillas dobles de un literal Pascal a mano', r"''''''\s*,\s*''''",
+     [('Lsp.Pascal.pas', 'DeshazComillasDobles')],
+     'ContenidoDeCadena / DeshazComillasDobles (Lsp.Pascal, 1.33): el literal como lo lee el compilador'),
+    # las lineas del juez del orden y de lo leido, cada una con UN escritor (F9 de los revisores de la 1.33: ORDER=
+    # tenia tres y el recorrido de ORDER= y ALIGNED= estaba dos veces con su prefijo a mano)
+    ('una linea del juez del orden del ayudante a mano',
+     r"\bResponde\(\s*FR_(?:SCALE|ALIGNED|ORDER|UNSTORED|BYCODE|PARENT_OF|REQUIRES|NOT_ASKED|WRITTEN|READ|IGNORED"
+     r"|SUBSTITUTED|PARTIAL|UNAPPLIED|LINE|NOT_LOADED)\b",
+     [('FormRender.Comun.pas', 'RespondeEscala'), ('FormRender.Comun.pas', 'RespondeAlineados'),
+      ('FormRender.Comun.pas', 'RespondeOrden'), ('FormRender.Comun.pas', 'EscribeComoElIde'),
+      ('FormRender.Comun.pas', 'RespondeLoLeido'), ('FormRender.Comun.pas', 'ConvierteComoElIde'),
+      ('FormRender.Comun.pas', 'RespondeFallo')],
+     'RespondeEscala, RespondeAlineados, RespondeOrden, EscribeComoElIde, RespondeLoLeido, ConvierteComoElIde y '
+     'RespondeFallo (FormRender.Comun, F9 de la 1.33)'),
+    # ...y las del conversor de estilos (SC_), las que lee Lsp.Styles
+    ('una linea del conversor de estilos a mano', r"\bSC_(?:SHADOWED|IGNORED)\s*\+",
+     [('DelphiStyleConvert.dpr', 'Pisados'), ('DelphiStyleConvert.dpr', 'Check')],
+     'Pisados y Check (DelphiStyleConvert, F9 de la 1.33)'),
+    # 'Clase: mensaje' de una excepcion compuesto a mano: en el servidor viaja la clase en su campo
+    # (TFalloDePeticion.Clase) y la compone MsgExcepcion; en el ayudante, RespondeExcepcion (F2 de los revisores
+    # de la 1.33: delphi_api lo partia por ': ' y el ayudante lo escribia en tres sitios)
+    ('una excepcion como texto Clase: mensaje a mano', r"ClassName\s*\+\s*': '",
+     [('FormRender.Comun.pas', 'RespondeExcepcion')],
+     'MsgExcepcion (Lsp.Texts) y RespondeExcepcion (FormRender.Comun, 1.33)'),
+    # el texto de un fuente con los lugares del motor, leido a mano: su casa es TLspClient.LoadSourceText (P3 de
+    # los revisores de la 1.33: delphi_definition lo leia en tres sitios). El generador de la tabla del disenador
+    # lee las fuentes de la biblioteca del IDE y no es del motor
+    ('el texto de un fuente del motor leido a mano', r"\bLeeTexto\([^;]*\bLUGARES_DEL_MOTOR\b",
+     [('Lsp.DesignerMetaGen.pas', 'TGenerador.LeeFuente')],
+     'TLspClient.LoadSourceText / LoadSourceCode (Lsp.Client)'),
+    # el borde de un identificador entero escrito a mano (P6 de los revisores de la 1.33: references, delphi_search
+    # y el uses de un .dpr)
+    ('el borde de un identificador entero a mano',
+     r"\(\s*\w+\s*=\s*1\s*\)\s*or\s+not\s+EsCaracterDeIdent\(|or\s+not\s+EsCaracterDeIdent\(\w+\[\w+\s*\+\s*\w+",
+     [('Lsp.Pascal.pas', 'EsIdentificadorEnteroEn')],
+     'EsIdentificadorEnteroEn (Lsp.Pascal, 1.33)'),
+    # el nombre de un componente comparado con el pliegue de A-Z (F6 de los revisores de la 1.33)
+    ('el nombre de un componente comparado con SameText',
+     r"\bSameText\(\s*\w+\.(?:Ruta|Componente)\b(?!\[)|\bSameText\([^;)]*,\s*\w+\.(?:Ruta|Componente)\s*\)", [],
+     'MismoIdentificador (Lsp.Pascal): como compara Pascal sus nombres'),
+    # la etiqueta charset= de un texto leida a mano (F8 de los revisores de la 1.33: delphi_api y la ayuda)
+    ('una etiqueta charset leida a mano', r"'charset=?'",
+     [('Lsp.Codificacion.pas', 'SiguienteCharset')],
+     'SiguienteCharset (Lsp.Codificacion, 1.33)'),
+    # el nombre de quien llama por HTTP, nunca el vacio del operador: estaba tres veces (J5 de los revisores de la 1.33)
+    ('una identidad que podria ser la del operador, a mano', r":=\s*IdentidadPropia\b",
+     [('Lsp.Identidad.pas', 'NuncaElOperador')],
+     'NuncaElOperador (Lsp.Identidad, 1.33): el suyo o su identidad propia, nunca el vacio'),
+    # el tamano 'WxH': su pareja vivia privada en delphi_desktop y tres lo componian a mano (J6 de la 1.33)
+    ('un tamano WxH a mano', r"'%dx%d'",
+     [('Lsp.InlineImages.pas', 'TamanoEnTexto')],
+     'TamanoEnTexto / LeeTamanoEnTexto (Lsp.InlineImages, 1.33)'),
+    ('lo que compila un proyecto, por su nombre a mano', r"(?<!function )\bDprDe\(",
+     [('Lsp.Dproj.pas', 'FuentesDelProyecto'), ('Lsp.ConfigFabricator.pas', 'FabricateSettings')],
+     'FuentesDelProyecto / FuentePrincipalDe (Lsp.Dproj, 1.33): su <MainSource>, como lo compila msbuild'),
     # ...y lo que ABRE una directiva, llave-dolar o parentesis-asterisco-dolar: lo de ClasesPascal, que la mudanza de
     # un uses volvia a mirar a mano tras un comentario (C12 del cierre de la 1.26)
     # (AbreDirectiva compone la apertura con su marca desde el revisor del paisaje del cierre, que hallo el lector de
@@ -1817,10 +1882,12 @@ REGLAS = [
     # el valor <cabeza>|<mensaje en partes> del ayudante de render, IGNORED= y NOTLOADED= (V106 de
     # la 1.23.1): se componia a mano tres veces y tenia dos lectores, y el de NOTLOADED= no leia
     # nada sin cabeza o sin separador
+    # (F4 de los revisores de la 1.33: ReaderError guardaba 'origen|fichero|mensaje' sin LecturaEnPartes y
+    # RespondeLoLeido lo partia con Split; la regla solo veia la forma con LecturaEnPartes)
     ('el valor cabeza-y-partes del ayudante a mano',
-     r"\+\s*FR_PARTES_SEP\s*\+\s*LecturaEnPartes\(|\.IndexOf\(\s*FR_PARTES_SEP\b",
+     r"\+\s*FR_PARTES_SEP\s*\+|\.(?:IndexOf|Split)\(\s*\[?\s*FR_PARTES_SEP\b",
      [('FormRender.Comun.pas', 'EnCabezaYPartes'), ('Lsp.FormRender.pas', 'PartesDeLectura'),
-      ('Lsp.FormRender.pas', 'DeCabezaYPartes')],
+      ('Lsp.FormRender.pas', 'DeCabezaYPartes'), ('FormRender.Partes.pas', 'LecturaEnPartes')],
      'EnCabezaYPartes (FormRender.Comun) lo compone y DeCabezaYPartes (Lsp.FormRender), su inversa, '
      'lo lee: IGNORED= y NOTLOADED= son la misma forma'),
     # un texto cortado por la CABEZA a un tope (V106 de la 1.23.1): once sitios cortaban a mano sin la
@@ -2232,6 +2299,18 @@ PLANTADO = {
     'los nombres de las directivas de fichero a mano': "    if MatchText(X.Nombre, ['R', 'RESOURCE']) then",
     'las palabras de visibilidad de una clase a mano': "    if Vis = 'published' then",
     'la forma de una cadena que nombra codigo, a mano': "    for var T in S.Split([',', ';', '|']) do",
+    'lo que compila un proyecto, por su nombre a mano': "  Fuente := DprDe(ADprojPath);",
+    'una identidad que podria ser la del operador, a mano': "    TCurrentAgent := IdentidadPropia;",
+    'una linea del juez del orden del ayudante a mano': "      Responde(FR_ORDER, ListaDelComponente(P + C.Name, O));",
+    'una linea del conversor de estilos a mano': "  Writeln(SC_IGNORED + L);",
+    'el nombre de un componente comparado con SameText': "    if SameText(C.Ruta, ANombre) then",
+    'una etiqueta charset leida a mano': "  P := Pos('charset=', SinMayusculas(ATipo));",
+    'el texto de un fuente del motor leido a mano': "    L := LeeTexto(APath, LUGARES_DEL_MOTOR);",
+    'una excepcion como texto Clase: mensaje a mano': "          P.Detalle := E.ClassName + ': ' + E.Message;",
+    'el borde de un identificador entero a mano': "      if ((P = 1) or not EsCaracterDeIdent(L[P - 1])) then",
+    'un tamano WxH a mano': "  Return.AddPair('image', Format('%dx%d', [W, H]));",
+    'la negativa de que no es un proyecto a mano': "    Exit(MsgFmt(SR_UNIT_PROJECT_EXT_FMT, [N]));",
+    'las comillas dobles de un literal Pascal a mano': "  S := StringReplace(S, '''''', '''', [rfReplaceAll]);",
     'lo que abre una directiva de Pascal a mano': "  if Copy(T, P, 2).Equals('{$') then",
     'el trozo unico de la casa fuera de su nombrador': "  Tmp := ServerTempDir('sdk-' + FragmentoUnico);",
     'el agente de la llamada comparado a mano': "  if (Owner <> '') and not SameText(Owner, Me) then",
@@ -2505,7 +2584,11 @@ for nombre_regla, forma in (
         ('los nombres de los condicionales de Pascal a mano', "    else if D.Nombre = 'ELSE' then"),
         ('los nombres de los condicionales de Pascal a mano', "    if D.Nombre = 'IF' then"),
         ('una linea del pintado del ayudante a mano', "  Responde(FR_PHASE, 'form');"),
-        ('una linea del pintado del ayudante a mano', "  Responde(FR_BOX, R + '|' + C);")):
+        ('una linea del pintado del ayudante a mano', "  Responde(FR_BOX, R + '|' + C);"),
+        # las dos mitades de F4 de los revisores de la 1.33, que la regla no veia
+        ('el valor cabeza-y-partes del ayudante a mano',
+         "  FIgnoradas.Add(Origen + FR_PARTES_SEP + Fichero + FR_PARTES_SEP + Message);"),
+        ('el valor cabeza-y-partes del ayudante a mano', "    var Partes := S.Split([FR_PARTES_SEP], 3);")):
     regla = next(r for r in REGLAS if r[0] == nombre_regla)
     cazados = fuera_de_casa(regla, [('Plantado.pas', 'unit Plantado;\nimplementation\nprocedure '
                                      'OtraFormaAMano;\nbegin\n' + forma + '\nend;\nend.\n')])
@@ -2827,7 +2910,10 @@ LISTAS_QUE_IMITAN = [('Lsp.Dproj.pas', 'PACLIENT_PLATFORMS'), ('Lsp.Pascal.pas',
                      # P6 y P4 de la 1.32.0 (C4 de su revisor): los miembros de TAlignLayout/TAlign por
                      # grupo, y la forma de una coleccion de una clase que la tabla no tiene
                      ('Lsp.DesignerEdit.pas', 'function AlineadoPorPosicion'),
-                     ('Lsp.DesignerEdit.pas', 'function VaComoBloque')]
+                     ('Lsp.DesignerEdit.pas', 'function VaComoBloque'),
+                     # F1 de los revisores de la 1.33: el Align por defecto de una clase VCL sin cargarla
+                     # (el juez, la clase cargada, contesta en preview y en ALIGNED=)
+                     ('Mcp.Tools.Designer.pas', 'function DefaultAlign')]
 
 
 def imita_declarada(texto, nombre):

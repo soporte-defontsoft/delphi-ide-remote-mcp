@@ -205,15 +205,17 @@ begin
   try
     // el destino que dio el MOTOR, ya juzgado (NegativaDeFuera): con los
     // lugares del motor, como lo abre AbreEn - la RTL con la zona de
-    // biblioteca apagada no es de la jaula, y la columna salia 0 en silencio
-    L := LeeTexto(APath, LUGARES_DEL_MOTOR);
+    // biblioteca apagada no es de la jaula, y la columna salia 0 en silencio.
+    // Su vista de CODIGO por EL lector (LoadSourceCode; se componia aqui en
+    // dos sentencias: P3 de los revisores de la 1.33)
+    L := TLspClient.LoadSourceCode(APath);
   except
     Exit;
   end;
   // las del LSP (CR, LF y CRLF son saltos), en el CODIGO: con '{ x }
   // procedure TFoo.Bar;' la columna caia dentro del comentario (revision de
   // la 1.10.0); la vista guarda las columnas
-  Lines := LineasDelTexto(CodigoPascal(L));
+  Lines := LineasDelTexto(L);
   if (ALine < 0) or (ALine > High(Lines)) then
     Exit;
   L := Lines[ALine];
@@ -296,7 +298,7 @@ var
 begin
   Result := False;
   try
-    U := LeeFuentePascal(LeeTexto(APath, LUGARES_DEL_MOTOR));
+    U := LeeFuentePascal(TLspClient.LoadSourceText(APath)); // EL texto del motor (P3 de la 1.33)
   except
     Exit;
   end;
@@ -1412,7 +1414,7 @@ begin
     var Loc: TLoc;
     if not (V is TJSONObject) or not ParseLoc(V, Loc) then
       Exit;
-    var Lineas := SplitToLines(LeeTexto(TLspClient.UriToPath(Loc.Uri), LUGARES_DEL_MOTOR));
+    var Lineas := SplitToLines(TLspClient.LoadSourceText(TLspClient.UriToPath(Loc.Uri)));
     if (Loc.Line < 0) or (Loc.Line >= Length(Lineas)) then
       Exit;
     var Linea := Lineas[Loc.Line].TrimRight([#13, #10]);

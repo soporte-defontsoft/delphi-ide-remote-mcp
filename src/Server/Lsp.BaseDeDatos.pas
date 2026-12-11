@@ -136,6 +136,7 @@ uses
   FireDAC.Phys.MSSQL, FireDAC.Phys.PG, FireDAC.DApt, FireDAC.DatS,
   FireDAC.ConsoleUI.Wait,
   Lsp.Texts, Lsp.Casa,
+  Lsp.Rutas,    // TrozoBajo: lo de una ruta bajo una carpeta, por el juez de NTFS
   Lsp.Sandbox,  // LineasDelEntorno: EL recorrido del entorno del proceso
   Lsp.ConPlazo, // TrabajoConPlazo: el plazo lo pone el servidor, no el driver
   System.Generics.Collections, // las conexiones abandonadas
@@ -388,9 +389,12 @@ begin
   end;
   if Result = '' then
     Result := IncludeTrailingPathDelimiter(CarpetaDeDriverDeBd(AMotor));
-  var Casa := IncludeTrailingPathDelimiter(ServerDir(''));
-  if StartsText(Casa, Result) then
-    Result := Copy(Result, Length(Casa) + 1, MaxInt);
+  // lo de debajo de la carpeta del servidor, por EL corte de rutas (TrozoBajo: el
+  // juez de NTFS); con StartsText, el pliegue del idioma (F7 de los revisores de
+  // la 1.33)
+  var Trozo: string;
+  if TrozoBajo(ServerDir(''), Result, Trozo) and (Trozo <> '') then
+    Result := Trozo;
 end;
 
 function AbreBase(const AConexion: TConexionDb; out AConn: TFDConnection): string;

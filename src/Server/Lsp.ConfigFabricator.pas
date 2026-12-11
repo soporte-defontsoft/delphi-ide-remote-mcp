@@ -442,7 +442,7 @@ end;
 function FabricateSettings(const ADprojPath: string;
   const AInfo: TRadStudioInfo; const ACarpetaDeLint: string): string;
 var
-  Xml, DprojDir, MainSource, DprPath, Plat, Cfg, Suffix, DllName, Lib: string;
+  Xml, DprojDir, DprPath, Plat, Cfg, Suffix, DllName, Lib: string;
   Defines, Namespaces, Recorte, Marco, Prefijo, Contenido: string;
   UnitPaths, Fuentes, IdePaths, ProjDentro, ProjFuera, Depuracion, Ensenables,
     Navegacion: TArray<string>;
@@ -451,7 +451,6 @@ var
   Root, Settings: TJSONObject;
   Browsing: TJSONArray;
   P, PathsJoined, Opts: string;
-  Values: TArray<string>;
 begin
   if not FileExists(ADprojPath) then
     raise ELspConfigFabricator.Create(MsgFmt(SR_BUILD_DPROJ_NO_EXISTE_FMT, [ADprojPath]));
@@ -494,16 +493,11 @@ begin
   CacheFile := TPath.Combine(CacheDir, Prefijo + Format('%s%s%s-g%d.delphilsp.json',
     [AInfo.Version.Replace('.', '_'), DeLint, Recorte, FABRICATOR_GEN]));
 
-  Values := AllTagValues(Xml, 'MainSource');
-  if Length(Values) > 0 then
-    MainSource := Values[0]
-  else
-    // la de al lado por EL inverso (DprDe: el .dpr, o el .dpk de un paquete);
-    // se componia <nombre>.dpr a mano y un paquete salia con un .dpr que no hay
-    MainSource := TPath.GetFileName(DprDe(ADprojPath));
-  // como la lee msbuild, desde la carpeta del .dproj; una que no se resuelve
-  // ("X:y" de otra unidad) vale lo que no tenerla: la de al lado
-  DprPath := RutaDesde(DprojDir, MainSource);
+  // lo que compila el proyecto, por EL lector (FuentePrincipalDe: su <MainSource> como
+  // lo lee msbuild, desde la carpeta del .dproj; sin ninguno que se resuelva -"X:y" de
+  // otra unidad-, la de al lado por EL inverso, DprDe). Se leia aqui a mano, el primero
+  // sin mirar nada mas (R1/P1 de los revisores de la 1.33)
+  DprPath := FuentePrincipalDe(ADprojPath);
   // settings.project apunta el motor -y su carpeta de trabajo, el Held de
   // Lsp.Session- a ese .dpr: tiene que estar DENTRO de las raices. Un
   // <MainSource> que resuelve fuera (..\..\fuera\x.dpr) lo sacaba de la jaula:

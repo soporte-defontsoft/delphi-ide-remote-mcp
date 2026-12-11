@@ -2434,10 +2434,8 @@ begin
   Dir := TPath.GetDirectoryName(TPath.GetFullPath(ADproj));
   Viejo := TPath.GetFileNameWithoutExtension(ADproj);
   Xml := PatchLoadText(ADproj, EncXml);
-  var MainEscrito := '';
-  for var V in AllTagValues(Xml, 'MainSource') do
-    if (MainEscrito = '') and SameText(TPath.GetFileNameWithoutExtension(V.Trim), Viejo) then
-      MainEscrito := V.Trim;
+  // el <MainSource> del nombre viejo, por EL lector (P4 de los revisores de la 1.33)
+  var MainEscrito := MainSourceConNombre(Xml, Viejo);
   Main := RutaDesde(Dir, MainEscrito);
   if (MainEscrito = '') or not TFile.Exists(Main) then
     Exit(MsgFmt(SR_CFG_SAVE_AS_SIN_FUENTE_FMT, [TPath.GetFileName(ADproj), MainEscrito]));

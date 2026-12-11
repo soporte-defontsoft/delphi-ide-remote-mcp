@@ -22,19 +22,40 @@ the MCP `initialize` response (`serverInfo.version`).
   on it: a gesture of `delphi_desktop` that carried `frame` AND a `region` in desktop pixels now reads that
   region on the image; one that does not fit the image is refused, one that fits is taken as the image's.
   `test_region_frame_133` (red against 1.32.0 in its eight new checks; its two controls, region without
-  frame, green against both).
+  frame, green against both). Closed in the review before the release: `frame` on a command that takes no
+  `x,y` and no `region` is refused (`CAPT-019`) - it was taken and ignored -; a region so large that its
+  edge overflows an integer is refused as one that does not fit, where it wrapped and passed; and a
+  `region` measured on a `frame` of another desktop size gets the same note a gesture already got
+  (`DESK-039`). Four more checks, red against the build before them.
+- **`delphi_git commit` takes `paths`: it stages those files and commits ONLY them, in one call.** Measured
+  in the bench of the tool descriptions on two local models: "change the port in config.ini and commit
+  it" took read, edit, `add` and `commit`, and both ran out of turns looking for the repository and
+  staging. Now the server runs the `add` of `command=add` on those paths (the server's own folders kept
+  out, as there) and git commits only them (`--only`, what git does with paths; a new file needs the
+  `add` first, measured with git 2.53): whatever was staged apart stays staged. `action=amend` takes them
+  too. A path git ignores is refused before anything is staged, with its rule (`GIT-098`; the `add` used
+  to stage the others and stop there, saying nothing of them; its note on the ignored path, `GIT-078`,
+  said that `status` showed what "did get staged", and now what "is staged now"); with a merge in
+  progress, where git does not commit part of one, nothing is staged (`GIT-099`); a commit that fails
+  AFTER staging (no identity, a hook) says which
+  paths it left staged and how to unstage them (`GIT-100`); paths with no change against HEAD answer
+  `GIT-097` with the working tree as `command=status` shows it, not git's own status; a link inside the
+  tree to where the session cannot read stops it before git, as for `add` (`GIT-076`).
+  `test_git_commit_rutas_133` (15 checks; red against 1.32.0 wherever `paths` with `commit` was
+  `GIT-038`; its control and fixture green against both).
 
 ### Changed
 
-- **The tool descriptions are 17% shorter: `tools/list` goes from 116,321 to 96,514 characters**, some 5,000
-  tokens less in every request, measured by what a small local model does with them, not by how they read.
+- **The tool descriptions are 16% shorter: `tools/list` goes from 116,321 to 97,267 characters** (96,514 on
+  the bench below), some 4,800 tokens less in every request, measured by what a small local model does with
+  them, not by how they read.
   A bench of 149 tasks across the 39 tools ran each candidate text against `qwen4-35b-a3b-nvfp4` with no
   harness - the tool list as functions, the server's instructions as the system prompt, every call
   executed against a test server on a fresh copy of a fixture, what has no real target (a device, a
   PAServer, a database, an API) answered by a simulator - and judged each call by the server (was it
   valid?) and by the task (was it the right one?). A first round of trims by six reviewers kept what held
-  and gave back ten that lost; a second round in telegram style - without ambiguity, every code, number,
-  parameter name and negation kept by a guard - held on every tool once tested tool by tool with five
+  and gave back ten that lost; a second round in telegram style - without ambiguity, every parameter name
+  kept by a guard - held on every tool once tested tool by tool with five
   attempts per task, except the description of `delphi_workspace`, whose telegram made the model look
   before acting in 54 more attempts: it keeps its fuller text. Where tasks still failed, the descriptions
   of `delphi_config`, `delphi_move`, `delphi_delete`, `delphi_db`, `delphi_package`, `delphi_build`,
@@ -44,8 +65,21 @@ the MCP `initialize` response (`serverInfo.version`).
   renaming a project, moving or deleting a unit with its form, where a build leaves its output); on the
   23 tasks that failed most, 71 of 115 attempts became 85, with no loss on the 17 that already passed. A
   shared rule text of the captures (`out`, `inline`, `maxwidth`) is now one text for `delphi_desktop`,
-  `delphi_adb` and `delphi_designer`. Every fact of the old texts is in the new ones or was taken out on
-  purpose by the measurement.
+  `delphi_adb` and `delphi_designer`. The guard was meant to keep every message code, number and negation
+  too, and it did not: measured afterwards, 24 codes left 12 descriptions (their refusals still carry them)
+  and 7 numbers went. A review of every changed text against the code found 13 facts an agent needs that had
+  gone with them - the project listed in `RemoteRunProjects` for a Deploy, `AdbAllowedDevices` for a
+  device, what `set-property` refuses, who converts with `frame`, the shape of `repos`, where a build's
+  binary is (`output`, `outputSupplied`), that full answers of definition/hover/signature need the unit's
+  project, among others - and they are back (with `commit`'s `paths`, +753 characters). Then the whole
+  bench, old list against new, 149 tasks twice each, on two
+  models: `qwen4-35b-a3b-nvfp4` 88.9% -> 89.6% of hits, 1,321 -> 1,370 output tokens per hit (the
+  difference sits in a handful of long attempts: without the 5 longest, 1% fewer), 2.50 -> 2.57 turns per
+  hit, 8.8 -> 8.9 s per attempt; `qwen3.8-flash-next-unsloth-ud-q4_k_xl` 89.9% -> 92.3%, 441 -> 354
+  tokens per hit, 2.28 -> 2.13 turns, 7.9 -> 6.7 s per attempt. Every call was also checked against the
+  schema it was given (a tool, a parameter or a command that does not exist, a null value, arguments
+  that are not JSON): 6 -> 0 in 870 and 901 calls with the first model, 2 -> 0 in 683 and 629 with the
+  second.
 - **`delphi_workspace` names the declared update `delphiUpdateRequested`** (it was `delphiUpdate`), as its
   sibling `delphiVersionRequested`; `delphi_installs` says `requestedUpdate` and `installedUpdate`. The
   value is the same, `[Server] DelphiUpdate` of the server's settings; a client that read `delphiUpdate`
@@ -78,7 +112,12 @@ the MCP `initialize` response (`serverInfo.version`).
   (`save-as`, then delete the old `.dpr`/`.dproj`): asked to rename one, the model read that table and found
   nothing, 0 of 5. `test_carpeta_proyecto_133` and two checks of `test_remoterun` (red against 1.32.0 in
   their new checks; the controls - a folder with no project, `delphi_read` of a project's folder, a missing
-  project with no folder of that name - green against both).
+  project with no folder of that name - green against both). Closed in the review before the release: the
+  note of a folder of styles names only the text styles that `lint` and `build` take (it listed
+  `.bin.style` files too); and `delphi_create` of a unit, form, frame or data module with a FOLDER as
+  `project` names the projects in it like every other tool, where it only said it was not one (`CFG-033`):
+  one answer (`Lsp.Guard.NoEsProyecto`) for every tool that takes a project. C11 and C12 of the same
+  battery, red against the build before them.
 - **`delphi_rename_symbol` blocks on a string that IS a code name, not on prose that names it.** A field
   report (an agent on a real FMX project, 1.32.0): renaming a routine was refused with `RENAME-020` by the
   text of its own exception, `'<Routine>: %s has no window of its own...'`, and the agent renamed four
@@ -95,7 +134,11 @@ the MCP `initialize` response (`serverInfo.version`).
   note says that a name built at run time - concatenated or read from data - is seen by no check.
   `test_rename_prosa_133` (red against 1.32.0 in its four new checks; the three shapes that must keep
   blocking, a qualified name, a list and an expression, green against both, and pinned by the unit tests of
-  the grammar); `test_rename`'s fixture string, prose until now, is the bare name.
+  the grammar); `test_rename`'s fixture string, prose until now, is the bare name. Closed in the review
+  before the release: a string is told from code by the whole text, as the compiler reads it, not by its
+  own line - after a `{` comment of several lines that closed on a line with an apostrophe,
+  `FindComponent('Edit1')` was taken for code and the rename went ahead (P8 of the same battery, red
+  against the build before).
 - **`delphi_designer set` on the ROOT form to its property's default stores nothing, as the IDE.** A field
   report (an agent on a real FMX project): `set Quality=SystemDefault` on the form - its default - left
   `Quality = SystemDefault` in the file, while the same on a component inside answers `notStored`
@@ -107,12 +150,66 @@ the MCP `initialize` response (`serverInfo.version`).
   (a property stored under another name would be lost), when its reader skipped the property (one the
   project's class declares) or when it does not answer. `test_designer_raiz_defecto_133`, FMX and VCL (red
   against 1.32.0 in its five new checks; a non-default root value and a component inside, green against
-  both).
+  both). Closed in the review before the release: the root is judged as its components are, on the object
+  the IDE's reader loaded and with the line where the file has it - an event or a reference set on the root
+  (`OnCreate=FormCreate`) was taken out as not stored, and `Width` next to `ClientWidth` answered
+  `DSGN-165` where the IDE keeps it -, and what the judge read counts when the file changes before the
+  write (R7 and R8 of the same battery, red against the build before).
 - **Three answers said what the server does not do.** `delphi_styles`'s missing `path` (`STYLE-030`) named
   the file commands `view/get/set/clone`, and `delete` and `insert` take one too; `delphi_config
   set-profile` (`CFG-014`) said the project "will deploy and run" through that profile, and `remote-run`
   takes its own `profile`; and the note of a listing that hid the server's temporaries (`LIST-004`) named
   the internal folder they live in, which an agent has no reason to know.
+- **The build asks a project what it compiles: its `<MainSource>`.** Every gate of `delphi_build` that
+  needs the project's main source - the output of a package with no folder declared, the `{$I}`/`{$R}`
+  and `in` paths of the sources, the notes of `W1033` - and the reader of a project's units and the
+  stamp of its settings took the `.dpr` or `.dpk` with the NAME of the `.dproj`, while msbuild compiles
+  the `<MainSource>` it names. Measured: a `.dproj` with no `AppType` whose `<MainSource>` is a `.dpk`
+  went to dcc64 with the IDE's shared `Bpl` and `Dcp` folders as its output, outside every root (the
+  package was broken on purpose: nothing was written); and the `in` paths of a `<MainSource>` in another
+  folder were judged by nobody. One reader now answers them all (`Lsp.Dproj.FuentesDelProyecto`); the
+  name of the `.dproj` is only for what the server creates. `test_fuente_principal_133` (K1 and K2 red
+  against 1.32.0; its controls green against both).
+- **A unit that a `uses` has ONLY under `{$IFDEF}` is not taken as there.** Measured on a VCL form with
+  `Vcl.Dialogs {$IFDEF DEBUG}, Data.DB{$ENDIF};`: `delphi_designer insert` of a `TDataSource` added nothing
+  and said nothing - the reader of the unit joins the branches - and the project built in Debug and failed
+  in Release with `E2003`; `delphi_edit adduses` said it was already there. Now both see it, by the reader
+  of directives (`Lsp.ProjectUnits.UnidadSoloEnCondicional`): `adduses` and `insert` refuse with `USES-027`,
+  writing nothing. A unit after the `{$ENDIF}` is not conditional. Found walking the directed test before
+  it went to a model: `adduses` with no `section` (the implementation) of a unit the interface has only
+  under the conditional still answered `USES-009`, "already in the interface uses"; it is `USES-027` too
+  now. The other way round stays `USES-009` (the implementation never serves the interface, and that
+  answer already says to move it). `test_uses_condicional_133` (U1, U2 and U5 red against the build
+  before; U3, U4, U6 and U7, controls, green against both).
+- **The daily copy in the trash asks the write gate about itself, not only about its folder.** A link left
+  where the copy goes, to a file outside the roots, answered "already there" and the edit went on with no
+  copy; a dangling one ended in `SYS-009`. Now the copy and the trash path of a delete ask the same judge
+  (`Lsp.Papelera.DestinoDePapeleraDenegado`): its folder and the copy itself, by the real path, and the
+  edit is refused with nothing touched. Measured first that the hole a reviewer proposed does not exist:
+  `CopyFileW` that does not overwrite does not follow a dangling link (error 80) and creates no victim.
+  `test_papelera_enlace_133` (E1 and E2 red against the build before; C1, the plain edit, green).
+- **`delphi_config` says the framework and application type msbuild sets for the default build.**
+  `frameworkType` and `appType` were the FIRST in the text, also one of a group whose condition does not
+  apply; now they are read by the judge of every other property (`EffectiveProperty`), which the settings
+  of the engine already used. `test_revisores_tanda3_133` P5 (red against the build before: FMX and
+  Console for a VCL application).
+- **`delphi_api` reads a declared charset with blanks around `=` or in quotes**
+  (`Content-Type: text/plain; charset = "iso-8859-1"`), as the help pages already were: it only looked
+  for `charset=` and returned the text as binary. One reader of the label for both
+  (`Lsp.Codificacion.SiguienteCharset`). `test_api_129` A13b (red against the build before).
+- **One rule, one place: what the landscape review before 1.33 found written twice.** No answer changes
+  (the batteries that walk each one stay green; `test_paisaje` keeps one row per rule): the walkers that
+  follow a link while reading (`Lsp.Guard.TEnlacesSeguidos`, for the jail's walker and the mover's, which
+  now also skips a vault reached through a link); a caller over HTTP with no valid name gets its own
+  identity, never the operator's (`NuncaElOperador`, three copies); the `WxH` of a capture (`TamanoEnTexto`); a
+  declared place that a path falls in (`LugarDeclaradoQueCubre`: a list that denies denies a path it cannot
+  resolve, one that grants grants nothing); the text of a source as the engine reads it; a whole
+  identifier in a line; the unit of a new form, frame or data module (one composer, byte for byte as the
+  five templates wrote it: `test_revisores_tanda3_133` P7); the lines of the form helper's protocol, each
+  with one writer, and its error with the exception's class; a property reference and the class of an HTTP
+  failure as fields, not text joined and split again; component names compared as Pascal compares them;
+  the server's folder cut off a path by the path judge. The Align a VCL class does not store, guessed by
+  a list where the loaded class is the judge, is declared as such: it can only shrink.
 
 ## [1.32.0] - 2026-12-08
 

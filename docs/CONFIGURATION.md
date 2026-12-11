@@ -581,8 +581,8 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   (`Roots`, `ReadOnlyPaths`, `ReadOnlyRoots`, `RemoteRunProjects`) only `;`, since a path may
   hold a comma. Blanks and quotes around an entry are ignored in both.
 - **`[Tools]` profiles**: `full` / `coder` / `reader` (or an explicit `Only=` allowlist) trim
-  what `tools/list` advertises — the whole list is ~26k tokens of schemas (measured in 1.27:
-  `coder` ~25k, `reader` ~7k), which a client that loads it at once pays in context. Listing only:
+  what `tools/list` advertises — the whole list is ~24k tokens of schemas (measured in 1.33:
+  `coder` ~22k, `reader` ~6k), which a client that loads it at once pays in context. Listing only:
   hidden tools stay callable, permissions live in the layers above. A workspace can carry its
   own `Profile=`. Apart from the profile, `delphi_adb`, `delphi_desktop`, `delphi_db` and
   `delphi_api` are announced only where the workspace declares somewhere for them to go

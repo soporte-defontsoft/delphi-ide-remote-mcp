@@ -1100,7 +1100,7 @@ begin
   if AParte.StartsWith(PARTE_CARPETA) then
     Exit(FolderStamp(AParte.Substring(Length(PARTE_CARPETA))));
   Ruta := AParte.Substring(Length(PARTE_PROYECTO));
-  Result := DiskStamp(Ruta) + '|' + DiskStamp(DprDe(Ruta));
+  Result := DiskStamp(Ruta) + '|' + DiskStamp(FuentePrincipalDe(Ruta));
 end;
 
 { La huella de lo sellado, sello a sello en su orden: la compone BuscaDproj

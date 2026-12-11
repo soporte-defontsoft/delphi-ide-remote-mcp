@@ -630,6 +630,17 @@ begin
   Result := ACabeza + FR_PARTES_SEP + AFichero + FR_PARTES_SEP + LecturaEnPartes(AMensaje);
 end;
 
+{ EL escritor de ERROR= para una excepcion: 'Clase: mensaje', y la del ayudante
+  (ERender) tal cual, que ya lleva su etiqueta. Se componia a mano en tres sitios
+  (F2 de los revisores de la 1.33). }
+procedure RespondeExcepcion(E: Exception);
+begin
+  if E is ERender then
+    Responde(FR_ERROR, E.Message)
+  else
+    Responde(FR_ERROR, E.ClassName + ': ' + E.Message);
+end;
+
 procedure Traza(const S: string);
 begin
   if GVerbose then
@@ -2671,7 +2682,10 @@ begin
   // (su Lee ya devolvio FLeyendo al de fuera), y si no, el que se lee
   var Fichero := (if FFalloEn <> '' then FFalloEn else FLeyendo);
   FFalloEn := '';
-  FIgnoradas.Add(Origen + FR_PARTES_SEP + Fichero + FR_PARTES_SEP + Message);
+  // la linea de IGNORED= ya compuesta, por SU escritor: se guardaba
+  // 'origen|fichero|mensaje' a mano para partirlo al responder (F4 de los
+  // revisores de la 1.33)
+  FIgnoradas.Add(EnCabezaYPartes(Origen, Fichero, Message));
   Handled := True;
 end;
 
@@ -2747,13 +2761,9 @@ procedure RespondeLoLeido(ACargador: TCargador);
 begin
   if ACargador.Sustituidas.Count > 0 then
     Responde(FR_SUBSTITUTED, string.Join(FR_LISTA_SEP, ACargador.Sustituidas.ToStringArray));
-  // <de quien>|<fichero>|<mensaje en partes>: ReaderError guarda 'origen|fichero|mensaje',
-  // y ni el origen ni una ruta llevan el separador
+  // <de quien>|<fichero>|<mensaje en partes>: ReaderError la guarda ya compuesta
   for var S in ACargador.Ignoradas do
-  begin
-    var Partes := S.Split([FR_PARTES_SEP], 3);
-    Responde(FR_IGNORED, EnCabezaYPartes(Partes[0], Partes[1], Partes[2]));
-  end;
+    Responde(FR_IGNORED, S);
   for var S in ACargador.Avisos do
     Aviso(S);
   for var S in ACargador.SinLeer do
@@ -2776,10 +2786,7 @@ begin
   if ACargando and ((E is EFilerError) or (E is EParserError)) then
     Responde(FR_NOT_LOADED, EnCabezaYPartes(E.ClassName, (if ACargador <> nil then ACargador.ParoEn else ''),
       E.Message));
-  if E is ERender then
-    Responde(FR_ERROR, E.Message) // ya lleva su etiqueta
-  else
-    Responde(FR_ERROR, E.ClassName + ': ' + E.Message);
+  RespondeExcepcion(E);
   Result := FR_RC_ERROR;
 end;
 
@@ -2993,26 +3000,46 @@ begin
     Quitado.Free;
 end;
 
-{ ORDER= de la raiz (por su nombre) y de cada componente que posee, por su ruta: los de
-  dentro de un frame en linea con la del frame delante (Frame11.Edit1), como los nombra
-  ComponenteDeRuta. Uno sin nombre no se puede nombrar: fuera }
-procedure RespondeOrdenes(ARaiz: TComponent);
+{ Cada componente con nombre que posee ARaiz, y los que poseen ellos (los de un frame
+  en linea), con su ruta por EL nombrador (RutaDeComponente: Frame11.Edit1, como los
+  lee ComponenteDeRuta). Uno sin nombre no se puede nombrar: ni el ni los suyos. EL
+  recorrido de ORDER= y de ALIGNED=: estaba dos veces, cada una con su prefijo a mano
+  (F5 de los revisores de la 1.33). }
+procedure CadaComponenteConRuta(ARaiz: TComponent; const AHaz: TProc<TComponent, string>);
 
-  procedure DeLosSuyos(ADueno: TComponent; const APrefijo: string);
+  procedure DeLosSuyos(ADueno: TComponent);
   begin
     for var I := 0 to ADueno.ComponentCount - 1 do
     begin
       var C := ADueno.Components[I];
       if C.Name = '' then
         Continue;
-      Responde(FR_ORDER, ListaDelComponente(APrefijo + C.Name, OrdenDelEscritor(C)));
-      DeLosSuyos(C, APrefijo + C.Name + '.');
+      AHaz(C, RutaDeComponente(ARaiz, C));
+      DeLosSuyos(C);
     end;
   end;
 
 begin
-  Responde(FR_ORDER, ListaDelComponente(ARaiz.Name, OrdenDelEscritor(ARaiz)));
-  DeLosSuyos(ARaiz, '');
+  DeLosSuyos(ARaiz);
+end;
+
+{ EL escritor de ORDER=: el orden del escritor de AObj, con su ruta (F5 de la 1.33:
+  estaba en tres sitios) }
+procedure RespondeOrden(const ARuta: string; AObj: TPersistent);
+begin
+  Responde(FR_ORDER, ListaDelComponente(ARuta, OrdenDelEscritor(AObj)));
+end;
+
+{ ORDER= de la raiz (por su nombre) y de cada componente que posee, por su ruta
+  (CadaComponenteConRuta) }
+procedure RespondeOrdenes(ARaiz: TComponent);
+begin
+  RespondeOrden(ARaiz.Name, ARaiz);
+  CadaComponenteConRuta(ARaiz,
+    procedure(C: TComponent; ARuta: string)
+    begin
+      RespondeOrden(ARuta, C);
+    end);
 end;
 
 { ALIGNED= de cada control con Align, por su ruta (la de RespondeOrdenes): el de su clase
@@ -3023,14 +3050,10 @@ end;
   grafico (GClaseDeVentana): el escritor guarda los graficos delante, y el servidor coloca
   por su posicion a uno de un grupo mixto }
 procedure RespondeAlineados(ARaiz: TComponent);
-
-  procedure DeLosSuyos(ADueno: TComponent; const APrefijo: string);
-  begin
-    for var I := 0 to ADueno.ComponentCount - 1 do
+begin
+  CadaComponenteConRuta(ARaiz,
+    procedure(C: TComponent; ARuta: string)
     begin
-      var C := ADueno.Components[I];
-      if C.Name = '' then
-        Continue;
       var PI := GetPropInfo(C, 'Align');
       if (PI <> nil) and (PI.PropType^.Kind = tkEnumeration) then
       begin
@@ -3040,15 +3063,10 @@ procedure RespondeAlineados(ARaiz: TComponent);
           if GClaseDeVentana <> nil then
             A := A + FR_LISTA_SEP + (if C.InheritsFrom(GClaseDeVentana) then FR_ALIGNED_VENTANA
               else FR_ALIGNED_GRAFICO);
-          Responde(FR_ALIGNED, ListaDelComponente(APrefijo + C.Name, A));
+          Responde(FR_ALIGNED, ListaDelComponente(ARuta, A));
         end;
       end;
-      DeLosSuyos(C, APrefijo + C.Name + '.');
-    end;
-  end;
-
-begin
-  DeLosSuyos(ARaiz, '');
+    end);
 end;
 
 procedure EscribeComoElIde(ARaiz: TComponent);
@@ -3082,7 +3100,7 @@ begin
       var C := ComponenteDeRuta(ARaiz, GPeticion.Componente);
       if C <> nil then
       begin
-        Responde(FR_ORDER, ListaDelComponente(GPeticion.Componente, OrdenDelEscritor(C)));
+        RespondeOrden(GPeticion.Componente, C);
         // ...y las que su clase no guarda nunca por su nombre (UNSTORED=), y lo
         // que define por codigo sin escritor (BYCODE=)
         var PorCodigo: string;
@@ -3132,7 +3150,7 @@ begin
           // y la linea la dice el formato de ESTE proceso (su idioma)
           Responde(FR_LINE, IntToStr(LineaDeErrorDelParser(E.Message)));
           Responde(FR_NOT_LOADED, EnCabezaYPartes(E.ClassName, '', E.Message)); // bytes, sin fichero
-          Responde(FR_ERROR, E.ClassName + ': ' + E.Message);
+          RespondeExcepcion(E);
           Exit(FR_RC_ERROR);
         end;
       end;
@@ -3141,7 +3159,7 @@ begin
       on E: Exception do
       begin
         // leer --path o escribir --out: del ayudante, no del form
-        Responde(FR_ERROR, E.ClassName + ': ' + E.Message);
+        RespondeExcepcion(E);
         Result := FR_RC_ERROR;
       end;
     end;

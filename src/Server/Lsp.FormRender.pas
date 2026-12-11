@@ -1993,11 +1993,11 @@ begin
     Cual := '';
     for var Estado in APeticion.Estados do
     begin
-      var P := Pos('=', Estado);
-      if P = 0 then
-        Continue; // el lector de state dara su diagnostico de forma
-      Prop := Copy(Estado, 1, P - 1).Trim;
-      Valor := Copy(Estado, P + 1, MaxInt).Trim;
+      // 'Ruta=Valor' por SU lector (LeePuestaDeRuta: se partia a mano aqui, F3 de los
+      // revisores de la 1.33); lo que no tiene esa forma, el lector de state dara su
+      // diagnostico
+      if not LeePuestaDeRuta(Estado, Prop, Valor) then
+        Continue;
       Result := Comprueba(Prop, Valor); // state se entrega crudo al ayudante (AplicaEstado)
       if Result = '' then
         if LeeLiteralDeForm(Valor, Texto) then
@@ -3546,8 +3546,9 @@ end;
 
 function OrdenDelEscritorDe(const ARespuesta: TRespuestaRender; const ARuta: string): TArray<string>;
 begin
+  // la ruta como compara Pascal sus nombres (MismoIdentificador; F6 de la 1.33)
   for var Od in ARespuesta.Ordenes do
-    if SameText(Od.Componente, ARuta) then
+    if MismoIdentificador(Od.Componente, ARuta) then
       Exit(Od.Props);
   Result := [];
 end;

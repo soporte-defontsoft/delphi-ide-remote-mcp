@@ -766,6 +766,11 @@ begin
     // la pantalla entera), por EL lector de la familia (ParseRegion), antes de
     // tocar el dispositivo
     var RX, RY, RW, RH, AnchoOrig, AltoOrig: Integer;
+    // screenshot no lleva x,y: su frame va con region, o no convierte nada (D8 de los
+    // revisores de la 1.33: se ignoraba sin decirlo)
+    Denied := FrameSinRegion(Params.Frame, Params.Region);
+    if Denied <> '' then
+      Exit(Denied);
     var ConRecorte := Params.Region.Trim <> '';
     if ConRecorte and not ParseRegion(Params.Region.Trim, RX, RY, RW, RH) then
       Exit(MsgText(SR_ADB_REGION_BAD));
@@ -922,7 +927,7 @@ begin
       // que capture: aqui era 'size' y en las otras 'screenshotBytes'; A20)
       // la pantalla y su escala, medidas ANTES del recorte (arriba): aqui solo se dicen
       if HayImagen then
-        Return.AddPair('image', Format('%dx%d', [ImgW, ImgH]));
+        Return.AddPair('image', TamanoEnTexto(ImgW, ImgH));
       var Nota := MsgText(SN_ADB_SCREENSHOT);
       if Fisica <> '' then
       begin

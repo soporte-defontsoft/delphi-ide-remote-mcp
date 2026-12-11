@@ -1384,10 +1384,9 @@ begin
             // word boundaries; y si el identificador es una palabra reservada
             // (&Begin), sin su & - ni un punto delante - es la PALABRA: cada
             // begin del proyecto salia candidato sin verificar (medido el
-            // 14-oct, punto 6 de la 1.18.2). EL lexico (EsPalabraReservada)
-            if ((P = 1) or not EsCaracterDeIdent(LineText[P - 1])) and
-               ((P + Length(Ident) > Length(LineText)) or
-                not EsCaracterDeIdent(LineText[P + Length(Ident)])) and
+            // 14-oct, punto 6 de la 1.18.2). EL lexico (EsPalabraReservada); la
+            // palabra entera, EL de Lsp.Pascal (P6 de la 1.33)
+            if EsIdentificadorEnteroEn(LineText, P, Length(Ident)) and
                not (EsPalabraReservada(Ident) and
                     ((P = 1) or not CharInSet(LineText[P - 1], ['&', '.']))) then
             begin
@@ -1419,8 +1418,11 @@ begin
                 if (I < Cadenas.Count) and (P <= Length(Cadenas[I])) and (Cadenas[I][P] <> ' ') then
                 begin
                   Inc(MencionesEnCadena);
-                  // la cadena entera de esa linea, como la lee el compilador
-                  if CadenaQueNombra(CadenaDeLaColumna(LineText, P), Ident) then
+                  // la cadena entera de esa linea, como la lee el compilador, lexada
+                  // con su CONTEXTO: la linea de la vista de cadenas, no la cruda (D2 de
+                  // los revisores de la 1.33: tras un comentario { de varias lineas con
+                  // un apostrofo, FindComponent('Edit1') salia como codigo)
+                  if CadenaQueNombra(CadenaDeLaColumna(Cadenas[I], P), Ident) then
                     NombresEnCadena.Add(Cand);
                 end;
               end;

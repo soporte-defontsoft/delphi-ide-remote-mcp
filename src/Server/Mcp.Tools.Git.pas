@@ -450,7 +450,8 @@ end;
   fuera una carpeta- o lo REESCRIBE (AEscribe: switch de rama, merge -abort
   incluido: deshace escribiendo-, pull, stash push y pop: unpack_trees
   escribe y borra a traves del junction). Lo demas no lo toca: log, show,
-  branch, tag, config, fetch, push, ls-remote, init, commit (el indice),
+  branch, tag, config, fetch, push, ls-remote, init, commit sin rutas (el indice; con
+  rutas las prepara antes, un add: lo recorre como add, AConRutas, 1.33),
   restore --staged y untrack (rm --cached: el indice), switch -c (sale de HEAD), clone y worktree
   add (una carpeta nueva; remove tiene su GIT-020). Hermano de
   GitMaterializaArbol (que ordenes bajan objetos LFS) y del juez de
@@ -459,13 +460,14 @@ end;
   contra la 1.18.3+: add paths=["."] metia lo de detras de un junction en
   el indice y switch, merge, pull y stash lo borraban o reescribian
   (revision A del cierre de la 1.19.0; test_git_enlace_arbol_119). }
-function GitTocaArbol(const ACmd, AAccion: string; ACrear: Boolean;
+function GitTocaArbol(const ACmd, AAccion: string; ACrear, AConRutas: Boolean;
   out AEscribe: Boolean): Boolean;
 begin
   AEscribe := (SameText(ACmd, 'switch') and not ACrear) or
     MatchText(ACmd, ['merge', 'pull']) or
     (SameText(ACmd, 'stash') and MatchText(AAccion.Trim, ['', 'push', 'pop']));
-  Result := AEscribe or MatchText(ACmd, ['status', 'diff', 'add']);
+  Result := AEscribe or MatchText(ACmd, ['status', 'diff', 'add']) or
+    (SameText(ACmd, 'commit') and AConRutas);
 end;
 
 { Los metadatos de git no son del arbol: el recorredor los salta (la puerta
@@ -1029,25 +1031,14 @@ end;
   (banco de descripciones, 9-dic-2026, 2 de 3). Un nivel: lo de mas abajo lo dice
   delphi_projects. Como mucho MAX_REPOS_DEBAJO; una carpeta que no se deja listar, ninguno. }
 function ReposDebajo(const ACarpeta: string): TArray<string>;
-const
-  MAX_REPOS_DEBAJO = 10;
 begin
-  Result := [];
-  try
-    // por EL lister de la casa (EntradasDeCarpeta): GetDirectories devuelve VACIO
-    // si Windows no deja listar, y una que no se lista lanza (GUARD-040): ninguno
-    var Hijas := EntradasDeCarpeta(ACarpeta);
-    TArray.Sort<string>(Hijas);
-    for var H in Hijas do
-      if TDirectory.Exists(H) and not EsEnlace(H) and TieneGit(H) and (ReadPathDenied(H, True) = '') then
-      begin
-        Result := Result + [H];
-        if Length(Result) >= MAX_REPOS_DEBAJO then
-          Break;
-      end;
-  except
-    Result := [];
-  end;
+  // por EL listador de un nivel (Lsp.Guard.EntradasQueCumplen: sin enlaces, lo que se
+  // lee, diez como mucho; estaba aqui escrito otra vez, D9 de los revisores de la 1.33)
+  Result := EntradasQueCumplen(ACarpeta,
+    function(const AEntrada: string): Boolean
+    begin
+      Result := TDirectory.Exists(AEntrada) and TieneGit(AEntrada);
+    end, True);
 end;
 
 { LO QUE FIJA git a lo que juzgo la puerta (DondeViveElRepo): su --git-dir y
@@ -1806,7 +1797,7 @@ begin
       'log', 'paths ref to format count search grep offset',
       'show', 'paths ref patch offset',
       'branch', 'offset', 'add', 'paths action', 'restore', 'paths', 'untrack', 'paths',
-      'commit', 'message action',
+      'commit', 'message action paths',
       'pull', 'remote branch', 'fetch', 'remote action', 'push', 'remote ref',
       'ls-remote', 'remote offset', 'init', '', 'clone', 'message branch',
       'config', 'name message', 'merge', 'branch action', 'switch', 'branch create',
@@ -1916,7 +1907,7 @@ begin
     // como una carpeta (medido el 14-oct-2026: una victima de fuera borrada
     // por switch y stash, metida en el indice por add)
     var Escribe := False;
-    if (Raiz <> '') and GitTocaArbol(Cmd, Params.Action, Params.Create, Escribe) then
+    if (Raiz <> '') and GitTocaArbol(Cmd, Params.Action, Params.Create, Length(Lista) > 0, Escribe) then
     begin
       try
         Enlace := EnlaceAjenoEn(Raiz, Escribe, EsCarpetaGit);
@@ -1949,6 +1940,8 @@ begin
   var RestoDelLog := '';
   var TopeDelLog := LOG_POR_DEFECTO;
   var RedDelPull := '';
+  // el add de un commit con paths (1.33): sus rutas, preparadas antes de confirmarlas
+  var AddDelCommit := '';
   // LAS REVISIONES, por su juez (git): ref y to. to sin ref no es un rango
   var Desde := Params.Ref.Trim;
   var Hasta := Params.&To.Trim;
@@ -2047,6 +2040,19 @@ begin
       Exit(MsgText(SR_GIT_COMMIT_NEEDS_MESSAGE));
     if Enmienda and HeadYaEnviado(Repo, Fijado) then
       Exit(MsgText(SR_GIT_AMEND_YA_ENVIADO));
+    // con paths, ANTES de tocar el indice, lo que haria fallar el add o el commit de esas
+    // rutas: un ignorado entre ellas (check-ignore, el juez del add) y un merge a medias
+    // (git no hace un commit de una parte durante un merge). Fallaba DESPUES del add, y lo
+    // que si preparo se quedaba preparado sin decirlo (D6 de los revisores de la 1.33)
+    if Length(Lista) > 0 then
+    begin
+      var Ignoradas := IgnoradosDeGit(Repo, Fijado, Raiz, Relativas);
+      if Ignoradas <> '' then
+        Exit(MsgFmt(SR_GIT_COMMIT_RUTAS_IGNORADAS_FMT, [Ignoradas.Trim]));
+      var DelMerge: TArray<string>;
+      if GitContesta(Repo, Fijado, 'rev-parse -q --verify MERGE_HEAD', DelMerge) and (Length(DelMerge) > 0) then
+        Exit(MsgText(SR_GIT_COMMIT_RUTAS_EN_MERGE));
+    end;
     // -F <file>: the message reaches git byte-exact. Embedding it in the
     // command line mangled double quotes (measured in the field: " -> '').
     // Temporal DEL SERVIDOR, y de los que importan: lleva el mensaje que
@@ -2065,6 +2071,17 @@ begin
       // por la puerta de escribir, con el temporal como lugar: UTF-8 sin BOM
       EscribeTexto(MsgFile, Params.Message, ltTemporal, ekUtf8);
       GitArgs := GitArgs + ' -F ' + EnComillas(MsgFile);
+    end;
+    // con paths, el commit de ESAS rutas en una llamada (1.33; banco de descripciones,
+    // 10-dic-2026: editar y confirmar eran add + commit y el modelo se quedaba sin
+    // turnos): git las prepara con el add de command=add (lo nuestro fuera) y confirma
+    // SOLO ellas (--only, lo que git hace con rutas): lo preparado aparte se queda
+    // preparado. Un fichero nuevo necesita el add: sin el, git dice "did not match any
+    // file(s) known to git" (medido con git 2.53)
+    if Length(Lista) > 0 then
+    begin
+      AddDelCommit := 'add' + Cola + LoNuestroFuera;
+      GitArgs := GitArgs + ' --only' + Cola + LoNuestroFuera;
     end;
   end
   else if Cmd = 'clone' then
@@ -2500,6 +2517,8 @@ begin
   // (el try de fuera no sangra lo de dentro, como el de RunCore: es solo la
   // regla del clone que no ocurrio, abajo)
   var GitCorrio := False;
+  var AddDelCommitFallo := False;
+  var PreparadasSinCommit := False;
   var HayMasEnElLog := False;
   try
   if ConCerrojo then
@@ -2510,9 +2529,20 @@ begin
         SueltaLoNuestroBajo(Sitio);
     try
       try
-        Output := GitCorre(Repo, Fijado, GitArgs,
-          IfThen(EsOrdenDeRed(Cmd), 600000, 60000),
-          ExitCode);
+        // un commit con paths prepara antes sus rutas (AddDelCommit): si git no
+        // puede, el commit no se lanza y contesta lo del add (GIT-078 incluido)
+        if AddDelCommit <> '' then
+        begin
+          Output := GitCorre(Repo, Fijado, AddDelCommit, 60000, ExitCode);
+          AddDelCommitFallo := ExitCode <> 0;
+        end;
+        if not AddDelCommitFallo then
+          Output := GitCorre(Repo, Fijado, GitArgs,
+            IfThen(EsOrdenDeRed(Cmd), 600000, 60000),
+            ExitCode);
+        // su add preparo esas rutas y el commit fallo (sin identidad, un gancho): se
+        // quedan preparadas, y se dice (D6)
+        PreparadasSinCommit := (AddDelCommit <> '') and not AddDelCommitFallo and (ExitCode <> 0);
         GitCorrio := True;
         // V66 de la 1.23.1: el estado que git imprime por su cuenta no pasa
         // por LoNuestroFuera. Tras un stash pop (ya --quiet), el NUESTRO; y un
@@ -2528,13 +2558,24 @@ begin
             Output := Output + #10;
           Output := Output + MsgFmt(SN_GIT_ESTADO_TRAS_POP_FMT, [Estado.TrimRight]);
         end
-        else if (Cmd = 'commit') and (ExitCode = 1) then
+        else if (Cmd = 'commit') and (ExitCode = 1) and not AddDelCommitFallo then
         begin
+          // con paths, lo que mira git es si ESAS rutas cambian respecto a HEAD (ya
+          // preparadas por su add): sin cambio en ellas, el estado de git tambien
+          // nombraba la papelera
           var CodigoPreparado, CodigoEstado: Cardinal;
-          GitCorre(Repo, Fijado, 'diff --cached --quiet', 60000, CodigoPreparado);
+          GitCorre(Repo, Fijado, 'diff --cached --quiet' + IfThen(AddDelCommit <> '', Cola + LoNuestroFuera),
+            60000, CodigoPreparado);
           if CodigoPreparado = 0 then
-            Output := MsgFmt(SN_GIT_COMMIT_SIN_NADA_FMT,
-              [GitCorre(Repo, Fijado, OrdenDeEstado(' --'), 60000, CodigoEstado).TrimRight]);
+          begin
+            var Estado := GitCorre(Repo, Fijado, OrdenDeEstado(' --'), 60000, CodigoEstado).TrimRight;
+            // sin cambios en esas rutas, su add no preparo nada nuevo: no hay nota de D6
+            PreparadasSinCommit := False;
+            if AddDelCommit <> '' then
+              Output := MsgFmt(SN_GIT_COMMIT_RUTAS_SIN_CAMBIOS_FMT, [Estado])
+            else
+              Output := MsgFmt(SN_GIT_COMMIT_SIN_NADA_FMT, [Estado]);
+          end;
         end;
         // log sin count se queda en LOG_POR_DEFECTO commits y no se decia: 20
         // de 30, y offset=20 daba GIT-054 (D7 de los revisores de cierre de la
@@ -2661,7 +2702,9 @@ begin
   if (ExitCode = 0) and (Cmd = 'untrack') then
     Result := Result + #10 + MsgText(SN_GIT_UNTRACK_SOLO_INDICE);
   // add que no pudo por un ignorado: cual y por que regla (GIT-078)
-  if (ExitCode <> 0) and (Cmd = 'add') then
+  if PreparadasSinCommit then
+    Result := Result + #10 + MsgFmt(SN_GIT_COMMIT_RUTAS_PREPARADAS_FMT, [string.Join(', ', Relativas)]);
+  if (ExitCode <> 0) and ((Cmd = 'add') or AddDelCommitFallo) then
     Result := Result + IgnoradosDeGit(Repo, Fijado, Raiz, Relativas);
   // git's own hints recommend exactly what this tool refuses (--no-ff,
   // rebase, "specify the URL from the command-line"): say so, or the reader

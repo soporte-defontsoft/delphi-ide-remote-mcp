@@ -741,6 +741,25 @@ function DprojDe(const AProject: string): string;
   como el de un programa de consola (P9 de la segunda revision de la
   1.17.0). }
 function DprDe(const AProject: string): string;
+{ LO QUE COMPILA un proyecto: cada <MainSource> de su .dproj (con cualquier
+  Condition), resuelto desde su carpeta como lo lee msbuild (RutaDesde), solo
+  si es un .dpr o un .dpk (el <MainSource>MainSource</MainSource> de
+  DelphiCompile es un metadato) y sin repetir; sin ninguno, el de al lado por
+  su nombre (DprDe). Un .dpr o .dpk dado, el mismo. Es la pregunta de las
+  puertas del build, de add-unit, de la huella del motor y de delphi_test, que
+  preguntaban a DprDe (el NOMBRE del .dproj): un .dproj con
+  <MainSource>Otro.dpk</MainSource> y sin AppType dejaba su .bpl y su .dcp en
+  las carpetas globales del IDE, fuera de las raices (R1 de los revisores de
+  la 1.33, medido: dcc64 con -LE/-LN de Public\...\Bpl). DprDe se queda para
+  lo que se CREA y de respaldo de esta. }
+function FuentesDelProyecto(const AProject: string): TArray<string>;
+{ ...y la primera: la que compila en la practica (el IDE escribe una, sin
+  Condition). }
+function FuentePrincipalDe(const AProject: string): string;
+{ El <MainSource> tal como lo escribe el proyecto cuyo nombre (sin extension)
+  es ANombre; '' sin ninguno. save-as lo buscaba a mano en dos sitios (P4 de
+  los revisores de la 1.33). }
+function MainSourceConNombre(const AXml, ANombre: string): string;
 { La FUENTE PRINCIPAL de un proyecto por su extension: su programa (.dpr) o
   su paquete (.dpk). EL predicado de DprojDe y de quien pregunta "es el .dpr
   o el .dpk": estaba escrito a mano en cinco sitios (R1 del censo de Fable,
@@ -2092,6 +2111,40 @@ begin
   end;
 end;
 
+function FuentesDelProyecto(const AProject: string): TArray<string>;
+begin
+  Result := [];
+  if not SameText(TPath.GetExtension(AProject), '.dproj') then
+    Exit(TArray<string>.Create(AProject));
+  try
+    var Dir := TPath.GetDirectoryName(TPath.GetFullPath(AProject));
+    for var V in AllTagValues(LeeTexto(AProject, [ltJaula]), 'MainSource') do
+    begin
+      var Fuente := RutaDesde(Dir, V.Trim);
+      if (Fuente <> '') and EsFuentePrincipal(Fuente) and not RutaEnLista(Fuente, Result) then
+        Result := Result + [Fuente];
+    end;
+  except
+    // sin su .dproj legible, lo que diga su nombre (abajo)
+    Result := [];
+  end;
+  if Length(Result) = 0 then
+    Result := TArray<string>.Create(DprDe(AProject));
+end;
+
+function FuentePrincipalDe(const AProject: string): string;
+begin
+  Result := FuentesDelProyecto(AProject)[0];
+end;
+
+function MainSourceConNombre(const AXml, ANombre: string): string;
+begin
+  Result := '';
+  for var V in AllTagValues(AXml, 'MainSource') do
+    if SameText(TPath.GetFileNameWithoutExtension(V.Trim), ANombre) then
+      Exit(V.Trim);
+end;
+
 function PlataformaNoDeclarada(const AInfo: TDprojInfo; const APlatform: string;
   ADesactivadaVale: Boolean): string;
 var
@@ -2317,12 +2370,6 @@ var
 begin
   Result := Default(TDprojInfo);
   Result.Incompleto := DprojIncompleto(AXml);
-  var Fw := AllTagValues(AXml, 'FrameworkType');
-  if Length(Fw) > 0 then
-    Result.FrameworkType := Fw[0].Trim;
-  var At := AllTagValues(AXml, 'AppType');
-  if Length(At) > 0 then
-    Result.AppType := At[0].Trim;
   // Build configurations: <BuildConfiguration Include="Debug">
   Result.Configs := AllTagAttr(AXml, 'BuildConfiguration', 'Include');
   // las plataformas, por EL lector del bloque
@@ -2339,6 +2386,13 @@ begin
     Result.DefaultPlatform := ValorDeTramo(AXml, T).Trim;
   if SelectorDe(AXml, 'Config', T) then
     Result.DefaultConfig := ValorDeTramo(AXml, T).Trim;
+  // el marco y el tipo de aplicacion, los que fija msbuild para el build por defecto
+  // (EL juez, EffectiveProperty): se tomaba el PRIMERO del texto, el de un grupo que
+  // no se aplica tambien (P5 de los revisores de la 1.33; ConfigFabricator ya lo
+  // preguntaba asi)
+  Result.FrameworkType := EffectiveProperty(AXml, 'FrameworkType', Result.DefaultPlatform,
+    Result.DefaultConfig).Trim;
+  Result.AppType := EffectiveProperty(AXml, 'AppType', Result.DefaultPlatform, Result.DefaultConfig).Trim;
 end;
 
 type
@@ -4565,14 +4619,17 @@ begin
   // ...y por su FUENTE, como lo compila dcc: el juez del build (EsFuenteDePaquete,
   // Lsp.BuildRunner; F1-3 de la 1.29). Un .dproj sin AppType=Package con un .dpk de
   // fuente no pedia su .bpl ni su .dcp, y dcc los dejaba en las carpetas globales
-  // del IDE, fuera de las raices (revisor del paisaje de la 1.30, 30-nov-2026)
+  // del IDE, fuera de las raices (revisor del paisaje de la 1.30, 30-nov-2026). Su
+  // fuente es la que compila msbuild (FuentesDelProyecto, todas: prudencia), no la
+  // de su nombre: con <MainSource>Otro.dpk</MainSource> seguia pasando (R1 de la 1.33)
   if not Paquete then
-    try
-      var Fuente := DprDe(TPath.GetFullPath(ADprojPath));
-      Paquete := TFile.Exists(Fuente) and EsFuenteDePaquete(LeeTexto(Fuente, [ltJaula]));
-    except
-      // sin su fuente legible se queda lo que diga el .dproj
-    end;
+    for var Fuente in FuentesDelProyecto(TPath.GetFullPath(ADprojPath)) do
+      try
+        if TFile.Exists(Fuente) and EsFuenteDePaquete(LeeTexto(Fuente, [ltJaula])) then
+          Paquete := True;
+      except
+        // sin su fuente legible se queda lo que diga el .dproj
+      end;
   // TODAS las que faltan, en este orden: el llamante suple las que puede
   // (SALIDAS_QUE_SUPLE_EL_BUILD) y rechaza por la primera que no
   if not Declara('DCC_DcuOutput') then
@@ -4793,10 +4850,7 @@ begin
   Cambios := [];
   // el fuente principal como lo nombra el proyecto (la <MainSource> de la
   // compilacion vale 'MainSource' y se queda)
-  MainViejo := '';
-  for var V in AllTagValues(AXml, 'MainSource') do
-    if (MainViejo = '') and SameText(TPath.GetFileNameWithoutExtension(V.Trim), AViejo) then
-      MainViejo := V.Trim;
+  MainViejo := MainSourceConNombre(AXml, AViejo);
   MainNuevo := ANuevo + TPath.GetExtension(MainViejo);
   if MainViejo <> '' then
     CambiaLasQueValen('MainSource', MainViejo, MainNuevo);
