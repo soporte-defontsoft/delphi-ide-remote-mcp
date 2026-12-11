@@ -1,6 +1,6 @@
 # Roadmap
 
-Status page as of 2026-12-08 (current release v1.32.0; 44 tools).
+Status page as of 2026-12-11 (current release v1.33.0; 44 tools).
 
 ## Delivered
 
@@ -88,9 +88,11 @@ Status page as of 2026-12-08 (current release v1.32.0; 44 tools).
 
 - In the designer and the styles, what the field asked for: several components in one `set` (`items`), a whole list or collection by `set`, a place among aligned controls that the IDE's load confirms (`alignedOrder`), non-visual components by `insert` with the units their editors add, `flatten` for an inherited form, parts inside a style (`delphi_styles insert` and `delete child`), the visibility section `delphi_edit insert=metodo` lacked; the IDE's judge kept running between edits (a `set` on a 180 KB form from 9 s to about 3.5 s); and from 92 questions run through Hermes, the real name of a guessed RTL path (`WS-025`), a qualified `delphi_docs` search retried without its unit, the vault announced by `delphi_workspace` (1.32.0)
 
+- A commit of the files it names, in one call (`delphi_git commit paths=`); `region` measured on the image of `frame`, as `x,y`; the tool descriptions 16% shorter, judged by what two local models do with them on 149 tasks; and what that bench, the reviews and the clients that tested it found: the repositories and projects a folder holds named where the agent pointed, a rename a message no longer blocks, the root form set to its default as the IDE stores it, a unit only under `{$IFDEF}` not taken as there, the build asking a project what it compiles (1.33.0)
+
 ## Next
 
-For the server, nothing: 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none). 1.30 opened what the field asked for as capabilities, each with its case, and 1.30.1 closed what its first days showed (an Android Deploy that could empty a folder outside the roots, a version key read as "not set", the random failures of Android on a network drive named in the answer). 1.32.0 closed the last list again (the field's asks for the designer and the styles, what a harness of 92 questions through Hermes measured, and what three reviewers and Hermes' full test found in the candidate): nothing is left open.
+For the server, nothing: 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none). 1.30 opened what the field asked for as capabilities, each with its case, and 1.30.1 closed what its first days showed (an Android Deploy that could empty a folder outside the roots, a version key read as "not set", the random failures of Android on a network drive named in the answer). 1.32.0 closed the last list again (the field's asks for the designer and the styles, what a harness of 92 questions through Hermes measured, and what three reviewers and Hermes' full test found in the candidate), and 1.33.0 what a bench of the tool descriptions and the reviews before it found. 1.34 opens with a case from the field: adding ONE item to a collection in a form (an image to a `TImageList`) without sending the whole collection.
 
 ## Declared limits
 

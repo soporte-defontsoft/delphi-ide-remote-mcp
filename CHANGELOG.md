@@ -8,6 +8,18 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-11
+
+A minor version: `delphi_git commit` takes `paths` and commits only those files, in one call; with
+`frame`, `region` is measured on the image like `x,y`; and the tool descriptions are 16% shorter, judged by
+what two local models do with them on a bench of 149 tasks. And what that bench, the reviews of the
+source, Hermes' tests and Claude Haiku clients found before the release: the repositories and projects a
+folder holds, named where an agent pointed; a rename a message no longer blocks; the root form set to its
+default as the IDE stores it; a unit only under `{$IFDEF}` not taken as there; the build asking a project
+what it compiles; and four answers that made a client stop and guess. Validated before the release
+through Hermes on a second machine with qwen3.8-flash-next-unsloth-ud-q4_k_xl (a directed test and its
+full test) and through Claude Haiku clients against production.
+
 ### Added
 
 - **`region` is measured on the image of `frame`, like `x,y`, in `delphi_desktop` and `delphi_adb`.** To crop

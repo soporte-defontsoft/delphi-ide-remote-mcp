@@ -325,7 +325,9 @@ not a reason to go around it: write it down or send it with `delphi_report`.
 - **What is not Delphi work**: the knowledge vault and the server's own
   `settings.ini` (which lives outside the workspace roots). Neither belongs to
   these tools and neither counts as a gap.
-- **Deploying the exe** to `C:\Delphi-mcp-Server\`. Since 2026-09-20 the
+- **Deploying a Release build** to `C:\Delphi-mcp-Server\`: the content of
+  `DistribuirEjecutables/` (the four `.exe` and `node/`, which `BuildGroup.bat`
+  assembles), copied over it with the service stopped. Since 2026-09-20 the
   agent does the whole thing: production is a **Windows Service**, and
   `sc.exe stop` / `sc.exe start DelphiLspMcp` work unelevated because that one
   account was granted start/stop rights on that one service (see docs/CONFIGURATION.md).
