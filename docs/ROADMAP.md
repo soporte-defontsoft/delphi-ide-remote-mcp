@@ -104,7 +104,6 @@ For the server, nothing: 1.29.1 closed the last list, each item done, measured, 
 - Interpreters: running arbitrary interpreters on the server (`delphi_run` itself was retired on 2026-09-23)
 - `[URGENTE]`-style priority messages in the mailbox
 - macOS as a target: not measured; the operator does not use it
-- Non-visual components and collections through `delphi_designer insert` / `set` (events are bound by `set` since 1.29): they are written as text
 - GetIt / package installation from the MCP
 - GUI control of Linux from the MCP outside the PAServer node
 - Several Delphi versions on one machine: one server serves one Delphi (`[Server] DelphiVersion`). To work with several versions, run one server per version - for example one virtual machine per Delphi, each with its own MCP server - and let the agent choose which one it talks to

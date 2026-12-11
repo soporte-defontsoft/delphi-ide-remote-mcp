@@ -56,7 +56,7 @@ The table below says which engine each one uses and why it matters:
 | Engine | Tools | What that means for you |
 |---|---|---|
 | **DelphiLSP** (official, compiler-grade) | `delphi_symbols`, `delphi_definition`, `delphi_hover`, `delphi_completion`, `delphi_signature`, `delphi_diagnostics` | Real semantic answers, not grep: resolves inheritance, `with`, overloads, and follows into RTL/VCL. Runs with settings the server makes from the `.dproj` on every request, for the configuration and platform the project selects (Win32 when that platform is not Windows: Code Insight is a Windows front end; the IDE's `.delphilsp.json` is never read). |
-| **DelphiLSP + disk scan** (hybrid) | `delphi_references` | The LSP has no `references`, so candidates are scanned from disk and then each one is *validated* by asking the LSP where it resolves to. Verified against the live compiler, never an index. A name written in a comment or inside a string literal is **not** a reference: it goes to `mentions`, listed but harmless, instead of counting as `unverified` and blocking a rename. |
+| **DelphiLSP + disk scan** (hybrid) | `delphi_references` | The LSP has no `references`, so candidates are scanned from disk and then each one is *validated* by asking the LSP where it resolves to. Verified against the live compiler, never an index. A name written in a comment, or in a string where it is prose (a message, a log), is **not** a reference: it goes to `mentions`, listed but harmless, instead of counting as `unverified` and blocking a rename; a string that IS the name (`'Edit1'`, `'Unit.TX'`) is listed in `nameStrings` and blocks it (`RENAME-020`). |
 | **Own safe-editing engine** | `delphi_read`, `delphi_edit`, `delphi_textedit`, `delphi_create` | Anchored edits with encoding preserved (ANSI vs UTF-8), atomic writes, automatic backups, designer-file awareness. No LSP involved. |
 | **MSBuild** (`rsvars.bat`, located via the registry) | `delphi_build` | The real compiler and linker. The LSP cannot build — it has no such operation. A failed build with F2613 names each missing unit and where its `.pas` lives in the library zone (`missingUnits`), with the `add-searchpath` to run; one with `E2003` names the `delphi_docs` search that gives the unit of the name it does not know (`undeclaredNote`) |
 | **MSBuild, then a sandboxed runner** | `delphi_test` | **Does it WORK, not just compile**: `discover` finds the test projects (DUnitX, or console runners whose name says test or spec), `run` builds and runs one in a Windows container of its own, on a copy of its output folder (nothing else, no network; memory and CPU capped), and answers structured — total/passed/failed, the failing lines, exitCode, duration. Own opt-in (`AllowTests`) |
@@ -245,7 +245,7 @@ switch and its own allowlist; it will not arrive by accident.
 | [`delphi_edit`](docs/TOOLS.md#delphi_edit) | **Safe editing of Delphi sources**: anchors copied from a read, encoding and line endings kept byte for byte, atomic writes, automatic backups; batches and ranges, `adduses`/`removeuses`, semantic INSERT of a routine or of both halves of a method - and nothing is written that would not read back the same |
 | [`delphi_changeset`](docs/TOOLS.md#delphi_changeset) | **Multi-file transactions**: stage, `preview`, `commit` all or nothing |
 | [`delphi_designer`](docs/TOOLS.md#delphi_designer) | **Forms and components, structured**: what a class REALLY publishes (read from the active Delphi's own source), the form tree, `lint`, `check-binding`, `layout`, a `preview` PNG of what the IDE designer shows, and `insert`/`set`/`delete`, which edit the form and its unit the way the IDE does; `flatten` makes an inherited form stop inheriting |
-| [`delphi_rename_symbol`](docs/TOOLS.md#delphi_rename_symbol) | **Semantic rename**: every occurrence re-confirmed; anything unverified, a designer or string hit, an RTL symbol or a collision makes it not applicable, with the reasons; `mode=apply` writes all files or none |
+| [`delphi_rename_symbol`](docs/TOOLS.md#delphi_rename_symbol) | **Semantic rename**: every occurrence re-confirmed; anything unverified, a designer hit, a string that IS the name, an RTL symbol or a collision makes it not applicable, with the reasons; `mode=apply` writes all files or none |
 | [`delphi_textedit`](docs/TOOLS.md#delphi_textedit) | The same safe editing for **non-Delphi text files**: docs, tests, scripts, web assets, config |
 | [`delphi_create`](docs/TOOLS.md#delphi_create) | Scaffold projects (console/VCL/FMX, DLLs, runtime packages, DUnitX test projects) and forms, frames, data modules and units - registered and buildable at birth |
 | [`delphi_build`](docs/TOOLS.md#delphi_build) | Real MSBuild with structured errors and the artifact it produced; it builds what the IDE would build, and `target=Deploy` ships to a PAServer target or assembles the Android `.apk` (`.aab` for a store build) |
@@ -312,7 +312,9 @@ targets (`node/`), and the engine's DUnitX suite. [`src/README.md`](src/README.m
 projects - what each is for, whether it ships, when it runs - and each folder carries its own
 README. Build everything with one command: **`BuildGroup.bat quiet build Release`** (it also builds
 the node and the launcher for Linux64 and refreshes the four binaries in `node/`, so the release
-payload and the self-updating targets stay in step).
+payload and the self-updating targets stay in step), and leaves what to deploy in one folder,
+`DistribuirEjecutables/`, in the shape of the server's folder: its content goes over an
+installation with the service stopped.
 
 ## Quickstart
 
@@ -416,9 +418,9 @@ Opus 4.8 then reviewed independently.
 **Hermes**, our field agent, uses the server the way any MCP client would - nothing but the
 tools and what their descriptions say - and spends its nights running test rounds against it,
 now also on a second machine with Delphi 13.2. Since 1.20 it runs **Qwen3.8 Flash Next**
-locally; up to 1.19 it ran a dense **Qwen3.8 27B**, which now repeats the targeted rounds
-before each release: knowing less, the smaller model trusts what the tools say, and finds
-where they mislead. Its
+locally (and now **Qwen4 35B** as well); up to 1.19 it ran a dense **Qwen3.8 27B**. Before each
+release it runs a directed test of what changed and a full test of every tool: knowing less,
+a smaller model trusts what the tools say, and finds where they mislead. Its
 `delphi_report` findings are behind dozens of the fixes in the [CHANGELOG](CHANGELOG.md),
 each credited where it landed.
 

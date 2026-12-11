@@ -236,7 +236,7 @@ a unit is born in.
 ## The fourth pass (December 2026)
 
 `tools/list` from 116,321 characters to 96,514 on the bench (39 tools, no
-vault): 17% less; 97,349 once a review gave back what the trim had lost
+vault): 17% less; 97,384 once a review gave back what the trim had lost
 (below). The bench changed: the first call alone said which tool a model picks,
 not whether it gets the job done. Now each attempt runs: the tool list as
 functions and the server's instructions as the system prompt, sent raw to a

@@ -12,7 +12,7 @@ area:
 | `LspTests.GitArgs` | The git argument splitter (`TrocearArgs`, the Windows CRT rules) and its inverse (`EnComillas`): what the gate validates is exactly what git receives; and the judge of what a Delphi program receives by `ParamStr` (`LlegaAParamStr`). |
 | `LspTests.Images` | The captures: the frame token and its inverse, the inline delivery, the reason a screenshot did not happen (`MotivoSinCaptura`). |
 | `LspTests.Mensajes` | The message catalog: every tag, the outcome a message declares, `MsgEnvuelve` (a cause that already declares one passes through) and the readers of the result. |
-| `LspTests.Pascal` | The Pascal lexer: directives that are real (never inside a comment or a string), and a brace comment with another brace inside. |
+| `LspTests.Pascal` | The Pascal lexer: directives that are real (never inside a comment or a string), and a brace comment with another brace inside; and the one grammar of a string that names code against one that is prose (`CadenaQueNombra`, what decides whether a string blocks a rename). |
 | `LspTests.Foto` | The undo of every all-or-nothing write (`TFotoDeFicheros`): it puts back what the operation wrote, never overwrites or deletes what someone else changed afterwards, and deletes a file the operation created. The runner gives itself a jail (its own folder) when nobody gives it one, so the undo is measured wherever it runs. |
 | `LspTests.Log` | The bounded line buffer shared by the log on disk and the tray window (`TBuzonDeLineas`): it stops at `LOG_BUF_CAP`, counts what did not fit and says it once, last, when collected; lines that could not be written go back in front of the newer ones. |
 | `LspTests.Motor` | The DelphiLSP engines: how one stops with another alive, and the settings made from a `.dproj`; the environment a child gets (one value per name); and the containers' slots: one run after another reuses its slot, two alive take two, a stage left behind retires its slot, one another process holds is not taken. |
@@ -28,6 +28,8 @@ area:
 | `LspTests.Vigia` | The watcher of a registry key, the judge of "the IDE's configuration changed", on a test key of its own - also one that does not exist yet (its birth is a change) or is deleted and created again. |
 | `LspTests.ReclamaArbol` | A folder a test left closed in the server's house: reclaimed only there, as one object, and then deleted. |
 | `LspTests.RestauraEnlaceDuro` | The undo of a path too long for a temporary beside it: it refuses a hard link instead of writing in place. |
+| `LspTests.Huella` | The disk fingerprint of a file (size and write time), one reader and one composer: a link gives what is behind it, a broken link is not asked, a folder and a missing file; it plants a symbolic link, so it runs in the direct pass only. |
+| `LspTests.Teclas` | The keys `delphi_desktop` takes by name, written once in the catalog and judged by the Windows node's own function; and the numbers in the node's messages, with a dot in any regional setting. |
 
 It links the engine units from `../Server` (search path) and the vendored MCP
 plumbing from `../../vendor`. It does **not** ship. It runs in every regression:

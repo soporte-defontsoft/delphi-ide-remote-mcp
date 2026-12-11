@@ -104,7 +104,10 @@ answers your client did not get go to THAT name's mailbox.
 - A NEW routine or method goes in with `insert` (`rutina-global`, or
   `metodo` + `inclass`): ONE routine per call - a `code` with two is
   refused (`EDIT-129`) naming them, and nothing is written. A visibility
-  the class lacks is created where the IDE keeps it (`EDIT-143`).
+  the class lacks is created where the IDE keeps it (`EDIT-143`);
+  `published` in a class with no `published` line goes to its first,
+  keyword-less section, where the IDE puts handlers (`EDIT-144` says so:
+  published in a form, public in a plain class).
 - `.fmx`/`.dfm` are DATA, not code. The compiler only checks their text
   grammar - a wrong property name or enum value compiles fine and then
   **crashes the form at load time on the target, silently**. The server
@@ -364,8 +367,9 @@ masked (`<project/alias>`).
 ## Running on the target (not on this server)
 
 - `delphi_build target=Deploy` ships the binary to the host of its PAServer
-  profile (the call's `profile`, else the project's `set-profile`), which
-  has to be in `RemoteHosts`; to RUN it there use
+  profile (the call's `profile`, else the project's `set-profile`, else the
+  IDE's for the platform), which has to be in `RemoteHosts`, and the project
+  in `RemoteRunProjects` (both the operator's); to RUN it there use
   `delphi_paserver command=remote-run profile=<profile> project=<the .dproj>
   args=... timeoutms=...`. It returns `exitCode` and the program's output (a
   long one as its last 400 lines, at most 64K characters, with
@@ -479,6 +483,9 @@ in frame. Do the gesture you came for and nothing else.
   version=1.2.3` keeps the numbers and the keys together, and
   `include=true` makes the binaries carry it (a console is born, as in the
   IDE, without it - the answer says so); `view` reads it back (`version`, `versionIncluded`, and `versionMismatch` / `versionElsewhere` when the file says more than one).
+- **Renaming a project**: `delphi_config command=save-as name=<new>` writes
+  the new `.dpr`/`.dproj` beside the old ones, which stay: `delphi_delete`
+  them (the units are shared, not copied).
 - **The folder layout is yours**: inside a project, `dir=` is a SUBFOLDER
   of the project (relative, as deep as you like, no `..`; an absolute one only
   if it is the project's folder or inside it); the
@@ -634,10 +641,13 @@ app does not close with `key=back`).
   do not guess from pixel heuristics - a nearly-empty FMX form is a
   uniform (238,238,238) gray that looks like a launcher. Prefer logcat
   evidence.
-- `tap` coordinates are PHYSICAL pixels as measured on the screenshot -
-  not your .fmx logical coordinates. Phones scale (a 360-logical-wide
-  form is 720 physical at scale 2.0). If your taps land nowhere, your
-  layout probably overflowed the screen: fix the form with `Align`.
+- `tap` coordinates are measured on the screenshot and travel with its
+  `frame=` (the server converts them to the device's PHYSICAL pixels) -
+  never your .fmx logical coordinates. Phones scale (a 360-logical-wide
+  form is 720 physical at scale 2.0). `screenshot region=` with that
+  `frame` crops a piece measured on the same image. If your taps land
+  nowhere, your layout probably overflowed the screen: fix the form with
+  `Align`.
 - A wifi-adb device can drop its connection by itself. An
   `[ADB-007 DENIED] NO CONNECTION TO THE DEVICE` answer tells you the
   recovery path; reconnecting may need a human hand

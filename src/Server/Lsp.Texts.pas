@@ -13211,7 +13211,8 @@ const
     'ADDUSES mode: units to add to a uses clause of this .pas, separated ' +
     'by ; (System.SysUtils;UCustomer). Writes commas, terminator and a ' +
     'missing clause; skips units already in either section (a unit ' +
-    'cannot be in both). .dpr: LIBRARY units (no path, no section); a ' +
+    'cannot be in both; one only under {$IFDEF}: USES-027). .dpr: ' +
+    'LIBRARY units (no path, no section); a ' +
     'project unit: delphi_config add-unit; .dpk: add-unit / add-requires.';
 
   SP_EDIT_SECTION =

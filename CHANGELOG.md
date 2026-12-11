@@ -46,7 +46,7 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Changed
 
-- **The tool descriptions are 16% shorter: `tools/list` goes from 116,321 to 97,349 characters** (96,514 on
+- **The tool descriptions are 16% shorter: `tools/list` goes from 116,321 to 97,384 characters** (96,514 on
   the bench below), some 4,800 tokens less in every request, measured by what a small local model does with
   them, not by how they read.
   A bench of 149 tasks across the 39 tools ran each candidate text against `qwen4-35b-a3b-nvfp4` with no
@@ -233,6 +233,21 @@ the MCP `initialize` response (`serverInfo.version`).
   now says it, the first section, with no keyword - published in a form or any class with RTTI, public in
   a plain class. None of them is in `tools/list`. `test_vault`, `test_designer_edit` V6 and
   `test_menores_133` M1 and M2 (each red against the build before).
+
+### Documentation
+
+- **The documents, read against this version before the release.** `docs/TOOLS.md`: the field
+  `delphiUpdateRequested`, `region` and a drag's release point measured on the image of `frame`, a crop
+  that carries its `frame` (the old rule of adding its origin by hand was gone from the answers since
+  1.29.4), `commit` with `paths` in the workflow of a repository, and the server's temporaries no longer
+  named. `README.md`: a string that IS a code name blocks a rename and one that is prose does not; what a
+  Release build leaves to deploy; which models test before each release. `skills/SKILL.md`: `frame` for
+  the taps of Android, `RemoteRunProjects` for a Deploy, where `published` goes (`EDIT-144`), how a project
+  is renamed. `docs/VAULT.md`: a name search matches the whole name. `docs/ROADMAP.md`: non-visual
+  components and collections were still listed as declined after 1.32.0 delivered them.
+  `src/UnitTests/README.md`: two fixtures it did not list, and the grammar the Pascal one pins. And the
+  description of `adduses` says that a
+  unit only under `{$IFDEF}` is refused (`USES-027`), where it said it was skipped.
 
 ## [1.32.0] - 2026-12-08
 
