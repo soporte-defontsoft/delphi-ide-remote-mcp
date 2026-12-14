@@ -180,7 +180,8 @@ threadvar
   GJuicioDeFormAplazado: Integer;
 
 { La codificacion en que nace un form NUEVO (APath .dfm/.fmx; otra cosa
-  devuelve AEnc sin mirar): AEnc, la que eligio quien escribe (la del IDE),
+  devuelve AEnc sin mirar): en ASCII, sin BOM, como lo escribe el IDE (1.34);
+  si no, AEnc, la que eligio quien escribe (la del IDE),
   si EL parser del IDE lee ATexto en ella; si no, UTF-8 con BOM si en esa si
   lo lee - con el IDE en ANSI un nombre de form acentuado nacia ilegible y
   desde entonces toda escritura del disenador daba DSGN-125 -; si no lo lee
@@ -378,7 +379,14 @@ begin
   ACita := '';
   if not EsRutaDeDesigner(APath) then
     Exit;
-  AError := ParserDeForm(ATexto, AEnc, ALinea, ACita);
+  // un form en ASCII nace como lo escribe EL escritor del IDE (ObjectBinaryToText,
+  // sus cadenas en #N): SIN BOM. Medido con David (oct-2026 y 14-dic, FMX y VCL): el
+  // IDE guarda los .dfm/.fmx sin BOM aunque nacieran con el, y uno nuestro, nacido con
+  // el de los fuentes, cambiaba su primera linea al primer guardado (O1 de la 1.34).
+  // En ASCII los bytes son los mismos en cualquier codificacion sin BOM
+  if IsAscii(ATexto) then
+    Result := EncName(ekUtf8);
+  AError := ParserDeForm(ATexto, Result, ALinea, ACita);
   if AError = '' then
     Exit;
   var LineaBom: Integer;
