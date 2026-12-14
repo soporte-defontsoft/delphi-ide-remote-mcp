@@ -122,13 +122,14 @@ function InsertaComponente(const APath, AClase, AComponente, AParent: string;
 function InsertaVarios(const APath, AItems: string): string;
 // AItems de set (P2 de la 1.32.0): varios componentes en UNA escritura, todo o nada,
 // cada uno juzgado como un set suelto sobre lo que deja el anterior: una lista de
-// objetos con component y prop/value, o component y props
+// objetos con component y prop/value, o component y props; con append (C1 de la 1.34)
+// los items de value se anaden al final de la coleccion
 function PoneVarios(const APath, AItems: string): string;
 // ABefore / AAfter / AIndex (3.11 de la 1.18.0): el orden del componente entre
 // sus hermanos, si el IDE lo guarda ahi (AIndex 1 = el primero; -1 = no se pide)
 function CambiaPropiedad(const APath, AComponente, AProp, AValor, AParent: string;
   const AProps: string = ''; const ABefore: string = ''; const AAfter: string = '';
-  AIndex: Integer = -1): string;
+  AIndex: Integer = -1; AAnade: Boolean = False): string;
 function BorraComponente(const APath, AComponente: string): string;
 // flatten (P5 de la 1.32.0): la form heredada APath pasa a ser una form sin ancestro,
 // con lo efectivo de su cadena, y su clase a descender de la base de la mas alta
@@ -3736,11 +3737,18 @@ begin
       for var Par in Obj do
       begin
         var Clave := Par.JsonString.Value;
-        if not (Par.JsonValue is TJSONString) then
+        // un booleano JSON llega como lo escribe Delphi (True, False): el append de
+        // set (C1 de la 1.34) y el valor de una propiedad booleana
+        var Texto: string;
+        if Par.JsonValue is TJSONString then
+          Texto := TJSONString(Par.JsonValue).Value
+        else if Par.JsonValue is TJSONBool then
+          Texto := IfThen(TJSONBool(Par.JsonValue).AsBoolean, 'True', 'False')
+        else
           Exit(MsgFmt(SR_DESIGNER_ITEMS_FORMA_FMT, [MsgFmt(SF_DESIGNER_ITEMS_NO_TEXTO_FMT, [I + 1, Clave]), AQueEs]));
         var K := IndexStr(Clave, Campos);
         if K >= 0 then
-          AFilas[I][K] := TJSONString(Par.JsonValue).Value;
+          AFilas[I][K] := Texto;
       end;
     end;
   finally
@@ -4901,7 +4909,59 @@ begin
   end;
 end;
 
-function PoneValor(const APath, AComponente, AProp, AValor: string): string;
+{ El valor ENTERO de la coleccion AProp de AComponente con los items de ANuevos
+  (una lista < item ... end > con uno o varios) AL FINAL: los que ya tiene, tal
+  como estan en el form, y detras los nuevos. Lo demas lo hace set como con la
+  coleccion entera: el convertidor y el escritor del IDE la dejan como la guarda
+  el IDE, y se juzga entera (C1 de la 1.34: un agente mandaba ~4300 lineas de hex
+  de 25 PNG para anadir 2 iconos a un TImageList). '' y AEntero, o la negativa:
+  ANuevos no es una lista de items, o el componente hereda la coleccion de su
+  ancestro sin escribirla aqui (anadir la sustituiria por los nuevos). }
+function ColeccionConLosAnadidos(const F: TFormEnEdicion; const AComponente, AProp, ANuevos: string;
+  out AEntero: string): string;
+var
+  Ini, Fin: Integer;
+begin
+  Result := '';
+  AEntero := '';
+  var Nuevos := ANuevos.Trim;
+  if not (Nuevos.StartsWith('<') and Nuevos.EndsWith('>')) or
+     not TRegEx.IsMatch(Nuevos, '(?i)^<\s*item\b') then
+    Exit(MsgFmt(SR_DESIGNER_APPEND_NO_ITEMS_FMT, [AProp]));
+  var DentroNuevos := Copy(Nuevos, 2, Length(Nuevos) - 2).Trim;
+  var Obj := ObjetoPorNombre(F.Doc, AComponente.Trim);
+  // solo a una COLECCION, por el juez de set (VaComoBloque: la tabla): a una
+  // propiedad de texto (Hint) la lista se escribia como su valor, entre comillas
+  if Obj <> nil then
+  begin
+    var Id := '';
+    if (F.Tabla = nil) or not F.Tabla.ClaseDeNombre(Obj.ClassName_, Id) then
+      Id := '';
+    if not VaComoBloque(F, Id, AProp, Nuevos) then
+      Exit(MsgFmt(SR_DESIGNER_APPEND_NO_COLECCION_FMT, [AProp, AComponente]));
+  end;
+  if (Obj = nil) or not F.Doc.PropLines(Obj, AProp.Trim, Ini, Fin) then
+  begin
+    // sin su linea: en un componente heredado la coleccion es la del ancestro, y
+    // escribirla aqui con solo los nuevos la sustituiria
+    if (Obj <> nil) and SameText(Obj.Clave, 'inherited') then
+      Exit(MsgFmt(SR_DESIGNER_APPEND_HEREDADA_FMT, [AProp, AComponente]));
+    AEntero := Nuevos;
+    Exit;
+  end;
+  // 'Prop = <' ... 'end>' (o 'Prop = <>'): el valor, detras del primer '='
+  var Texto := string.Join(sLineBreak, Copy(F.Doc.Lines, Ini, Fin - Ini + 1));
+  var Existente := Copy(Texto, Pos('=', Texto) + 1, MaxInt).Trim;
+  var DentroExistente := '';
+  if (Length(Existente) >= 2) and Existente.StartsWith('<') and Existente.EndsWith('>') then
+    DentroExistente := Copy(Existente, 2, Length(Existente) - 2).Trim;
+  if DentroExistente = '' then
+    AEntero := '<' + DentroNuevos + '>'
+  else
+    AEntero := '<' + DentroExistente + sLineBreak + DentroNuevos + '>';
+end;
+
+function PoneValor(const APath, AComponente, AProp, AValor: string; AAnade: Boolean = False): string;
 var
   F: TFormEnEdicion;
   Obj: TStyleObj;
@@ -4921,10 +4981,25 @@ begin
   if Result <> '' then
     Exit;
   try
-    Result := PoneEnMemoria(F, AComponente, [AProp], [AValor], P, Fallida);
+    // append: la coleccion entera, con los nuevos al final (C1 de la 1.34)
+    var Valor := AValor;
+    if AAnade then
+    begin
+      Result := ColeccionConLosAnadidos(F, AComponente, AProp, AValor, Valor);
+      if Result <> '' then
+        Exit;
+    end;
+    Result := PoneEnMemoria(F, AComponente, [AProp], [Valor], P, Fallida);
     if Result <> '' then
       Exit;
     var Info := P.Infos[0];
+    // la respuesta dice lo anadido: la coleccion entera no viaja (eran miles de
+    // lineas de hex)
+    if AAnade then
+    begin
+      Info.Valor := AValor.Trim;
+      Info.HabiaAntes := False;
+    end;
     if P.NadaQueQuitar then
       Exit(MsgFmt(SN_DESIGNER_NADA_QUE_QUITAR_FMT, [P.Nombre, Info.Prop]));
     if not P.NadaCambia then
@@ -4953,6 +5028,8 @@ begin
     try
       Ret.AddPair('set', P.Nombre + '.' + Info.Prop);
       PonValorPuesto(Ret, P.Nombre, Info);
+      if AAnade then
+        Ret.AddPair('appendNote', MsgFmt(SN_DESIGNER_APPEND_FMT, [P.Nombre, Info.Prop]));
       Ret.AddPair('file', F.DfmNombre);
       Ret.AddPair('line', TJSONNumber.Create(LineaN));
       if P.NotaHeredado <> '' then
@@ -5064,7 +5141,7 @@ end;
   dos veces vale: el segundo ve lo que dejo el primero, y su respuesta lo de despues }
 function PoneVarios(const APath, AItems: string): string;
 const
-  CAMPOS: array [0 .. 3] of string = ('component', 'prop', 'value', 'props');
+  CAMPOS: array [0 .. 4] of string = ('component', 'prop', 'value', 'props', 'append');
 var
   F: TFormEnEdicion;
   Filas: TArray<TArray<string>>;
@@ -5085,6 +5162,11 @@ begin
     var Unas := Filas[I][3];
     // component y una de las dos formas: prop con value, o props
     if (Comp = '') or ((Prop.Trim = '') = (Unas.Trim = '')) or ((Unas.Trim <> '') and (Filas[I][2] <> '')) then
+      Exit(MsgFmt(SR_DESIGNER_SET_ITEMS_ENTRADA_FMT, [I + 1, Length(Filas)]));
+    // append (C1 de la 1.34): true o false, y solo con prop y value
+    var Ap := Filas[I][4].Trim;
+    if ((Ap <> '') and not SameText(Ap, 'True') and not SameText(Ap, 'False')) or
+       (SameText(Ap, 'True') and (Unas.Trim <> '')) then
       Exit(MsgFmt(SR_DESIGNER_SET_ITEMS_ENTRADA_FMT, [I + 1, Length(Filas)]));
     if Unas.Trim <> '' then
     begin
@@ -5115,6 +5197,15 @@ begin
     for var I := 0 to High(Filas) do
     begin
       var Fallida: Integer;
+      // append: la coleccion entera, con los nuevos al final, sobre lo que deja la anterior
+      if SameText(Filas[I][4].Trim, 'True') then
+      begin
+        var Entero: string;
+        Result := ColeccionConLosAnadidos(F, Filas[I][0], Props[I][0], Filas[I][2], Entero);
+        if Result <> '' then
+          Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Filas), Filas[I][0].Trim, Result]));
+        Valores[I] := [Entero];
+      end;
       Result := PoneEnMemoria(F, Filas[I][0].Trim, Props[I], Valores[I], Puestos[I], Fallida);
       if (Result <> '') and (Fallida >= 0) and (Length(Props[I]) > 1) then
         Result := MsgFmt(SR_DESIGNER_PROPS_ENTRADA_FMT, [Fallida + 1, Props[I][Fallida], Result]);
@@ -5139,6 +5230,13 @@ begin
       if Result <> '' then
         Exit;
     end;
+    // las de append dicen lo anadido: la coleccion entera no viaja
+    for var I := 0 to High(Filas) do
+      if SameText(Filas[I][4].Trim, 'True') and (Length(Puestos[I].Infos) > 0) then
+      begin
+        Puestos[I].Infos[0].Valor := Filas[I][2].Trim;
+        Puestos[I].Infos[0].HabiaAntes := False;
+      end;
     var Ret := TJSONObject.Create;
     try
       var Nombres := TJSONArray.Create;
@@ -7040,10 +7138,18 @@ end;
 
 function CambiaPropiedad(const APath, AComponente, AProp, AValor, AParent: string;
   const AProps: string; const ABefore: string; const AAfter: string;
-  AIndex: Integer): string;
+  AIndex: Integer; AAnade: Boolean): string;
 begin
   if AComponente.Trim = '' then
     Exit(MsgText(SR_DESIGNER_NEED_COMPONENT));
+  // append (C1 de la 1.34): solo con prop y value, una coleccion
+  if AAnade then
+  begin
+    if (ABefore.Trim <> '') or (AAfter.Trim <> '') or (AIndex >= 0) or (AProps.Trim <> '') or
+       (AParent.Trim <> '') or (AProp.Trim = '') or SameText(AProp.Trim, 'Name') or (AValor.Trim = '') then
+      Exit(MsgText(SR_DESIGNER_APPEND_SOLO));
+    Exit(PoneValor(APath, AComponente, AProp, AValor, True));
+  end;
   // el orden entre hermanos (3.11 de la 1.18.0): UNO de los tres, solo
   if (ABefore.Trim <> '') or (AAfter.Trim <> '') or (AIndex >= 0) then
   begin

@@ -63,6 +63,7 @@ type
     FBefore: string;
     FAfter: string;
     FIndex: Integer;
+    FAppend: Boolean;
   public
     // inline es Boolean en el esquema y vale true si no llega (6.5 de la
     // 1.18.0): el serializador crea los params con T.Create, que llama a este
@@ -130,6 +131,9 @@ type
     property After: string read FAfter write FAfter;
     [SchemaDescription(SP_DESIGNER_INDEX)]
     property Index: Integer read FIndex write FIndex;
+    // set: los items de value se anaden al final de la coleccion (C1 de la 1.34)
+    [SchemaDescription(SP_DESIGNER_APPEND)]
+    property Append: Boolean read FAppend write FAppend;
   end;
 
   TDelphiDesignerTool = class(TMCPToolBase<TDelphiDesignerParams>)
@@ -2632,7 +2636,7 @@ begin
       'check-binding', 'path unit',
       'preview', 'path component framework state style nonvisual inline maxwidth scale out',
       'insert', 'path classname component parent props items',
-      'set', 'path component prop value parent props before after index items',
+      'set', 'path component prop value parent props before after index items append',
       'delete', 'path component', 'flatten', 'path',
       'to-text', 'path', 'to-binary', 'path'],
     ['path', Params.Path, '', 'classname', Params.ClassName_, '', 'prop', Params.Prop, '',
@@ -2645,7 +2649,8 @@ begin
      'scale', IfThen(Params.Scale <> 0, IntToStr(Params.Scale)), '',
      'out', Params.Out_, '', 'parent', Params.Parent, '', 'value', Params.Value, '',
      'props', Params.Props, '', 'items', Params.Items, '', 'before', Params.Before, '', 'after', Params.After, '',
-     'index', IfThen(Params.Index >= 0, IntToStr(Params.Index)), ''], Suyos, VaCon);
+     'index', IfThen(Params.Index >= 0, IntToStr(Params.Index)), '',
+     'append', IfThen(Params.Append, 'true'), ''], Suyos, VaCon);
   if Sobra <> '' then
     Exit(MsgFmt(SR_DESIGNER_NO_VA_CON_COMANDO_FMT, [Sobra, Modo, Modo, Suyos]) + VaCon);
   if MatchText(Cmd, ['info', 'prop']) then
@@ -2742,14 +2747,14 @@ begin
       // items o el set suelto, no los dos: lo de fuera de items se perderia (P2 de la 1.32.0)
       if (Params.Component.Trim <> '') or (Params.Prop.Trim <> '') or (Params.Value <> '') or
          (Params.Props.Trim <> '') or (Params.Parent.Trim <> '') or (Params.Before.Trim <> '') or
-         (Params.After.Trim <> '') or (Params.Index >= 0) then
+         (Params.After.Trim <> '') or (Params.Index >= 0) or Params.Append then
         Exit(MsgText(SR_DESIGNER_SET_ITEMS_Y_SUELTO));
       Result := PoneVarios(Params.Path, Params.Items);
     end
     else if Cmd = 'set' then
       Result := ConFueraDelPadre(CambiaPropiedad(Params.Path, Params.Component,
         Params.Prop, Params.Value, Params.Parent, Params.Props, Params.Before,
-        Params.After, Params.Index), Params.Path)
+        Params.After, Params.Index, Params.Append), Params.Path)
     // una form heredada pasa a no heredar (P5 de la 1.32.0)
     else if Cmd = 'flatten' then
       Result := AplanaForm(Params.Path)

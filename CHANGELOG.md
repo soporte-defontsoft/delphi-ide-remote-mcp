@@ -21,6 +21,14 @@ the MCP `initialize` response (`serverInfo.version`).
   the frame from it. A Caption equal to the old Name stays and is listed (`designerKept`). The rules of a
   rename apply: an unverified use, a string that names the class or the form in code, or a binary form
   blocks it and nothing is written (`RENAME-025` to `RENAME-031`).
+- `delphi_designer set` with `append=true` adds items at the end of a collection without sending it whole:
+  `value` carries only the new items (`< item ... end >`, one or several), the server puts them after the ones
+  already in the form, and the IDE's converter and writer store the whole collection as the IDE does; the
+  answer shows what was added, not the collection. Also per entry of `items` (`"append": true` - a field of
+  an entry may now be a JSON boolean), so an FMX `TImageList` gets its `Source` and `Destination` items in one
+  write. Found by a field report: adding 2 icons to a `TImageList` of 25 meant sending ~4300 lines of hex.
+  Refused on a property that is not a collection (`DSGN-249`) and on a collection that a descendant form
+  inherits without writing it (`DSGN-246`), where adding would replace the inherited items.
 
 ### Changed
 

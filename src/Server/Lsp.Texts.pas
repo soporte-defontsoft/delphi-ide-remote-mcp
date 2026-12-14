@@ -6967,7 +6967,7 @@ const
     'insert: list of {classname, component, parent, props}, each as a ' +
     'single insert takes them; parent may be an earlier entry. set: list ' +
     'of {component, prop, value} or {component, props}, each judged on ' +
-    'what the previous one left.';
+    'what the previous one left; "append": true as in append.';
 
   SP_DESIGNER_NONVISUAL =
     'preview, optional: true = draw non-visual components (TTimer, ' +
@@ -7000,7 +7000,12 @@ const
     'either. String quoted (''OK'', ''Acci''#243''n'') or not (OK), written as ' +
     'the IDE does (accents as #N). List (TStrings: Lines, SQL) or ' +
     'collection (Columns): whole, on several lines if needed: ( ''a'' ''b'' ' +
-    ') or < item ... end >.';
+    ') or < item ... end > (with append, only the new items).';
+
+  SP_DESIGNER_APPEND =
+    'set, optional: true = the items of value (< item ... end >, one or ' +
+    'several) are ADDED at the end of collection prop; those already there ' +
+    'stay as they are and are not sent.';
 
   SP_DESIGNER_PROPS =
     'insert / set, optional: SEVERAL properties, Prop=value pairs ' +
@@ -7660,6 +7665,28 @@ const
   SF_DESIGNER_UNA_LISTA = 'a list ( ... ) goes in a TStrings';
   SF_DESIGNER_UNA_COLECCION = 'a collection < ... > goes in a TCollection';
   { %0:s el componente, %1:s la propiedad, %2:s lo que dijo el conversor del IDE }
+  { append de set (C1 de la 1.34): anadir items al final de una coleccion }
+  SR_DESIGNER_APPEND_NO_ITEMS_FMT =
+    '[DSGN-245 INVALID_PARAM] append adds items at the end of the collection ' +
+    '%s: value is a list of the NEW ones, < item ... end > (one or several), ' +
+    'as the form writes them.';
+  SR_DESIGNER_APPEND_HEREDADA_FMT =
+    '[DSGN-246 DENIED] %s of %s comes from the ancestor form and is not ' +
+    'written in this one: adding to it here would replace the inherited ' +
+    'items with the new ones. Set the whole collection (set without ' +
+    'append), or add them in the ancestor.';
+  SR_DESIGNER_APPEND_NO_COLECCION_FMT =
+    '[DSGN-249 INVALID_PARAM] append adds items to a collection, and %s of ' +
+    '%s is not one (its class says so): set without append gives it its ' +
+    'value.';
+  SR_DESIGNER_APPEND_SOLO =
+    '[DSGN-247 INVALID_PARAM] append goes with prop (a collection) and value ' +
+    '(the new items) only: not with props, parent, before, after or index, ' +
+    'and not on Name.';
+  SN_DESIGNER_APPEND_FMT =
+    '[DSGN-248] Added at the end of %s.%s: the items it already had stay as ' +
+    'they were and are not repeated here ("value" is what was added); the ' +
+    'IDE''s writer stored the whole collection as it does.';
   SR_DESIGNER_SET_BLOQUE_NO_FMT =
     '[DSGN-227 INVALID_PARAM] %0:s.%1:s: the IDE''s form parser does not read that ' +
     'value: %2:s. A list is ( ''line'' ''line'' ), a collection < item Prop = value ' +
