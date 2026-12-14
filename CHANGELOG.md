@@ -22,6 +22,15 @@ the MCP `initialize` response (`serverInfo.version`).
   rename apply: an unverified use, a string that names the class or the form in code, or a binary form
   blocks it and nothing is written (`RENAME-025` to `RENAME-031`).
 
+### Changed
+
+- `delphi_edit insert=metodo visibility=published` in a class with no `published` line puts the method in the
+  first section, the one with no keyword after the header, only when the class is the root of a form, a
+  frame or a data module of its unit - there that section is published and it is where the IDE puts event
+  handlers. In any other class it now creates a `published` section, as it does for any other section the
+  class lacks (`EDIT-143`): in a class without RTTI that first section is public, so "published" ended up
+  public and `EDIT-144` only said so afterwards.
+
 ### Fixed
 
 - `delphi_edit removeuses` no longer rewrites the whole clause one unit per line when the LAST unit goes

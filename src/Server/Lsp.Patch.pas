@@ -3096,7 +3096,24 @@ begin
             // that section (after the component fields), never right after the
             // header: a method before a field is E2169 (round 3, C1-bis). The
             // first explicit visibility specifier ends the implicit section.
-            if Vis = PalabraDeVisibilidad(vpPublicada, False) then
+            // ...y solo en la clase RAIZ de un designer de su unidad (un form,
+            // un frame, un modulo: lo dice la cabecera de su designer,
+            // DesignerHeaderName): en otra clase esa seccion es PUBLIC si no
+            // tiene RTTI, y "published" acababa en public. Ahi la seccion
+            // published se CREA, como cualquier otra que falta (C2 de la 1.34;
+            // EDIT-144 lo decia despues, medido con clientes Haiku)
+            var EsRaiz := False;
+            for var Dsg in DesignersDeUnidad(A.Path) do
+            begin
+              var DNombre, DClase: string;
+              if TFile.Exists(Dsg) and DesignerHeaderName(Dsg, DNombre, DClase) and
+                 MismoIdentificador(DClase, A.ClassName_) then
+              begin
+                EsRaiz := True;
+                Break;
+              end;
+            end;
+            if (Vis = PalabraDeVisibilidad(vpPublicada, False)) and EsRaiz then
             begin
               if Length(Secciones) > 0 then
                 IDecl := Secciones[0].Linea;

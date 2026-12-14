@@ -11065,11 +11065,10 @@ const
     (TPersistent, $M+) y public en una clase que no lo es. La respuesta no decia
     donde habia ido (11-dic-2026: un cliente Haiku no vio la palabra y dudo) }
   SN_EDIT_SECCION_IMPLICITA =
-    '[EDIT-144] The class has no ''published'' line: it went to its first ' +
-    'section, the one with no keyword after the header and the component ' +
-    'fields - published in a form or any class with RTTI ({$M+}, ' +
-    'TPersistent), where the IDE puts event handlers; in a plain class that ' +
-    'section is public.';
+    '[EDIT-144] The form''s class has no ''published'' line: it went to its ' +
+    'first section, the one with no keyword after the header and the ' +
+    'component fields, which in the class of a form is published - where ' +
+    'the IDE puts event handlers.';
 
   SR_EDIT_DELETE_TRUE_NECESITA_OLD =
     '[EDIT-056 INVALID_PARAM] delete:true needs "old" with the exact line to ' +

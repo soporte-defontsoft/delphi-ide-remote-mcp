@@ -46,6 +46,10 @@ FORM = ('unit UF;\r\n\r\ninterface\r\n\r\nuses\r\n  System.Classes;\r\n\r\n'
         '  private\r\n    FDato: Integer;\r\n'
         '  end;\r\n\r\nimplementation\r\n\r\nend.\r\n')
 open(os.path.join(INSIDE, 'UF.pas'), 'wb').write(FORM.encode('cp1252'))
+# ...y su .dfm: C1 mide la seccion published IMPLICITA de una FORM, y desde la 1.34 (C2) esa seccion es la
+# published solo en la clase raiz de un designer de su unidad (sin el, se crea la seccion: test_published_134)
+DFM = 'object FormPrueba: TFormPrueba\r\n  Left = 0\r\n  Top = 0\r\nend\r\n'
+open(os.path.join(INSIDE, 'UF.dfm'), 'wb').write(DFM.encode('cp1252'))
 
 
 def start(envroots, extra_env=None):
@@ -256,6 +260,7 @@ check('LSP: la URI no filtra la unidad real (%3A)',
 # ---- C1-bis: published declaration AFTER the fields, never before ----------
 FORM2 = os.path.join(INSIDE, 'UF2.pas')
 open(FORM2, 'wb').write(FORM.replace('TFormPrueba', 'TFormDos').encode('cp1252'))
+open(FORM2[:-4] + '.dfm', 'wb').write(DFM.replace('FormPrueba', 'FormDos').encode('cp1252'))
 out = call('delphi_edit', {"path": FORM2, "insert": "metodo", "inclass": "TFormDos",
                            "visibility": "published",
                            "code": "procedure BotonClick(Sender: TObject);\nbegin\nend;"})

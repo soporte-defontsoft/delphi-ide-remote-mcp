@@ -705,6 +705,9 @@ end;
 
 end.
 """)
+# ...y su designer: C17 mide la published IMPLICITA (la de una form), y desde la 1.34 (C2) solo la clase raiz
+# de un designer de su unidad la tiene; sin el, se crea la seccion (test_published_134)
+open(UTP[:-4] + '.dfm', 'w', encoding='ascii', newline='\r\n').write('object ConTipo: TConTipo\nend\n')
 r = call('delphi_edit', {'path': UTP, 'insert': 'metodo', 'inclass': 'TConTipo', 'visibility': 'published',
                          'code': 'procedure Nuevo;\nbegin\nend;'})
 u = rd(UTP)

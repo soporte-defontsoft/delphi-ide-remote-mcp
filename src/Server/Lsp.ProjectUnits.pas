@@ -144,6 +144,12 @@ function FindDccRef(const Xml, ADproj, ADpr, AInclude: string; out AStart, ALen:
   regex dentro de la primera, sobre el texto entero. }
 function VariableDeLaClase(const ASrc, AClase: string; out ANombre: string;
   out ALinea, AColumna: Integer): Boolean;
+{ EL lector de la RAIZ de un designer (texto o binario, por la puerta de
+  leer): su Name y su clase; False sin cabecera que leer (danado, un frame
+  inline). La leen InspectUnit y, desde la 1.34, insert=metodo con
+  visibility=published (Lsp.Patch: la seccion implicita es la published del
+  IDE solo en la clase raiz de un form). }
+function DesignerHeaderName(const ADesigner: string; out AName, AClass: string): Boolean;
 
 { Adds the unit to the .dpr uses (+ CreateForm) and the .dproj. Idempotent:
   an entry already present is left alone and reported. ARaizDelCreador: what

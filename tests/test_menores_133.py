@@ -31,6 +31,11 @@ open(FRM, 'w', encoding='utf-8', newline='\r\n').write(
     'unit UForm133;\n\ninterface\n\nuses\n  System.Classes, Vcl.Forms, Vcl.StdCtrls;\n\ntype\n'
     '  TF133 = class(TForm)\n    Button1: TButton;\n  private\n  public\n  end;\n\n'
     '  TG133 = class(TForm)\n  published\n    Button2: TButton;\n  end;\n\nimplementation\n\nend.\n')
+# TF133 es un form: su .dfm. Desde la 1.34 (C2) la seccion implicita es la published solo en la clase raiz de
+# un designer de la unidad; sin el, una clase sin su linea 'published' la recibe creada (test_published_134)
+open(os.path.join(JAIL, 'UForm133.dfm'), 'w', encoding='utf-8', newline='\r\n').write(
+    "object F133: TF133\n  Left = 0\n  Top = 0\n  Caption = 'F133'\n  object Button1: TButton\n    Left = 8\n"
+    "    Top = 8\n    Width = 75\n    Height = 25\n    Caption = 'Button1'\n    TabOrder = 0\n  end\nend\n")
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=sys.argv[1] if len(sys.argv) > 1 else None)
 
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='menores-133', t=120)
