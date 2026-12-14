@@ -119,7 +119,9 @@ begin
   Result := GUIDToString(G);
 end;
 
-procedure WriteNewFile(const APath, AText: string);
+// devuelve la codificacion en que nacio: CREATE-024 dice la del form cuando no
+// es la de los fuentes (O1 de la 1.34)
+function WriteNewFile(const APath, AText: string): string;
 var
   Enc: string;
 begin
@@ -139,6 +141,7 @@ begin
     raise Exception.Create(MsgFmt(SR_DSGN_PARSER_NO_ESCRIBE_FMT,
       [TPath.GetFileName(APath), Error, Linea, Cita]));
   PatchSaveText(APath, AText, Enc);
+  Result := Enc;
 end;
 
 function DprojTemplate(const AName, AGuid, AAppType, AFramework,
@@ -719,6 +722,7 @@ begin
       Exit(MsgFmt(SR_CREATE_CLASH_FMT, [Clash, Dir, AName]));
   end;
   CrearCarpeta(Dir);
+  var EncForm := ''; // la del form del proyecto, si lo lleva: la que eligio su juez
 
   Files := TStringList.Create;
   try
@@ -880,7 +884,7 @@ begin
           '  Application.Run;' + CRLF +
           'end.' + CRLF);
         WriteNewFile(TPath.Combine(Dir, MainUnit + '.pas'), VclFormPas(MainUnit, MainForm));
-        WriteNewFile(TPath.Combine(Dir, MainUnit + '.dfm'), VclFormDfm(MainForm));
+        EncForm := WriteNewFile(TPath.Combine(Dir, MainUnit + '.dfm'), VclFormDfm(MainForm));
         WriteNewFile(Dproj,
           DprojTemplate(AName, NewGuidStr, 'Application', FRAMEWORK_TYPE_VCL, MainUnit, MainForm, 'dfm'));
       end
@@ -899,7 +903,7 @@ begin
           '  Application.Run;' + CRLF +
           'end.' + CRLF);
         WriteNewFile(TPath.Combine(Dir, MainUnit + '.pas'), FmxFormPas(MainUnit, MainForm));
-        WriteNewFile(TPath.Combine(Dir, MainUnit + '.fmx'), FmxFormFmx(MainForm));
+        EncForm := WriteNewFile(TPath.Combine(Dir, MainUnit + '.fmx'), FmxFormFmx(MainForm));
         WriteNewFile(Dproj,
           DprojTemplate(AName, NewGuidStr, 'Application', FRAMEWORK_TYPE_FMX, MainUnit, MainForm, 'fmx'));
       end;
@@ -942,6 +946,7 @@ begin
 
     Result := MsgFmt(SK_CREATE_CREADO_PROYECTO_FMT,
       [AName, Kind, Dir, string.Join(', ', Files.ToStringArray), NewFileEncName,
+       IfThen((EncForm <> '') and not SameText(EncForm, NewFileEncName), MsgFmt(SF_CREATE_FORM_ENC_FMT, [EncForm]), ''),
        IfThen(Kind = 'package', #10 + MsgText(SN_CREATE_PACKAGE_NOTE),
          IfThen(Kind = 'test', #10 + MsgFmt(SN_CREATE_TEST_NOTE_FMT, [AName, MainUnit]), ''))]) + NotaDeNombreTapado(AName, Dproj);
   finally

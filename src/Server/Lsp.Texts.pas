@@ -12616,9 +12616,15 @@ const
   SK_CREATE_CREADO_PROYECTO_FMT =
     '[CREATE-024] CREATED project %s (%s) in %s'#10 +
     '  files: %s'#10 +
-    'Sources in %s (the encoding configured in the IDE) + CRLF. It ' +
+    'Sources in %s (the encoding configured in the IDE) + CRLF%s. It ' +
     'builds now with delphi_build (the IDE will enrich the .dproj when ' +
     'it opens it).%s';
+
+  // (O1 de la 1.34) la del form del proyecto cuando no es la de los fuentes:
+  // la que eligio su juez (EncDeFormNuevo), como lo guarda el IDE. Sin esto
+  // CREATE-024 decia "Sources in utf8-bom" con el form ya sin BOM
+  SF_CREATE_FORM_ENC_FMT =
+    '; the form in %s, as the IDE stores it';
 
   SR_CREATE_IDENTIFICADOR_FORM_FMT =
     '[CREATE-026 INVALID_PARAM] ''%s'' is not a valid form name: it has to ' +

@@ -9,6 +9,8 @@ del IDE cambiaba su primera linea. Ahora un form en ASCII nace sin BOM, los byte
   F3 un frame FMX y un modulo de datos: igual
   F4 el create de un changeset de un .dfm en ASCII: igual (el gemelo de delphi_create)
   F5 control: un form con el nombre acentuado (no es ASCII) sigue naciendo como antes, y el parser del IDE lo lee
+  F1/F2 tambien: CREATE-024 nombra la codificacion del form (decia "Sources in utf8-bom" con el form sin BOM)
+  F6 control: un proyecto sin form no lleva esa nota
 
 Uso:  python tests/test_form_sin_bom_134.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -39,11 +41,19 @@ try:
     assert mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r
     check('F1 el .dfm de un proyecto VCL nace sin BOM y en ASCII, como lo guarda el IDE (ROJO contra la 1.33.0)',
           como_el_ide(os.path.join(VCL, 'UMain.dfm')), open(os.path.join(VCL, 'UMain.dfm'), 'rb').read()[:8])
+    # (en vivo tras desplegar O1, 14-dic) CREATE-024 decia "Sources in utf8-bom" con el form ya sin BOM: ahora
+    # nombra la del form, la que eligio su juez (EncDeFormNuevo)
+    NOTA_FORM = mc.trozo_de_formato('SF_CREATE_FORM_ENC_FMT', 0, 'utf8')
+    check('F1 ...y CREATE-024 lo dice: el form en utf8, como lo guarda el IDE', NOTA_FORM in r, r[:400])
     FMX = os.path.join(JAIL, 'Fmx')
     r = srv.call('delphi_create', {'kind': 'project-fmx', 'name': 'AppFmx', 'dir': FMX})
     assert mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r
-    check('F2 el .fmx de un proyecto FMX igual', como_el_ide(os.path.join(FMX, 'UMain.fmx')),
-          open(os.path.join(FMX, 'UMain.fmx'), 'rb').read()[:8])
+    check('F2 el .fmx de un proyecto FMX igual, y CREATE-024 lo dice', como_el_ide(os.path.join(FMX, 'UMain.fmx'))
+          and NOTA_FORM in r, (open(os.path.join(FMX, 'UMain.fmx'), 'rb').read()[:8], r[:400]))
+    r = srv.call('delphi_create', {'kind': 'project-console', 'name': 'AppCon', 'dir': os.path.join(JAIL, 'Consola')})
+    check('F6 control: un proyecto sin form (consola) no lleva la nota del form',
+          mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT') and mc.trozos_de_formato('SF_CREATE_FORM_ENC_FMT')[0] not in r,
+          r[:400])
     DPROJ = os.path.join(FMX, 'AppFmx.dproj')
     r = srv.call('delphi_create', {'kind': 'frame-fmx', 'name': 'UMarco', 'project': DPROJ})
     assert not mc.fallo(r), r

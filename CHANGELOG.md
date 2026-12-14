@@ -44,7 +44,9 @@ the MCP `initialize` response (`serverInfo.version`).
 - A form, frame or data module created by `delphi_create` (or by the `create` of a changeset) is born without a
   BOM, in plain ASCII, as the IDE's writer stores it. It was born with the BOM of the sources (the encoding
   configured in the IDE), and the first save in the IDE changed its first line. Measured in the IDE, VCL and
-  FMX. A form whose text is not ASCII (an accented name) is born as before.
+  FMX. A form whose text is not ASCII (an accented name) is born as before. The answer of a new VCL or FMX
+  project says so (`; the form in utf8, as the IDE stores it`) instead of putting every source in the IDE's
+  encoding.
 - `delphi_edit removeuses` no longer rewrites the whole clause one unit per line when the LAST unit goes
   from a clause with `//` comments in it, or from a compact clause with a `//` after its `;`. The `;` moves
   to the new last unit, in the place of its comma and before its own `//`; the `//` after the old `;`
