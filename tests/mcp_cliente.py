@@ -1844,12 +1844,25 @@ def espera_info(call, args, cond=lambda r: False, tope=240):
     que valida contra las tablas las pide con esto antes: test_delphi_patch
     solo pasaba si otra le habia dejado la cache caliente (4-oct-2026, al subir
     GENERACION_TABLAS). Vivia en test_designer_tablas."""
-    t0, r = time.time(), ''
-    while time.time() - t0 < tope:
-        r = call('delphi_designer', args, t=120)
-        if cond(r) or not es(r, 'SR_DESIGNER_GENERANDOSE_FMT'):
-            return r
+    return mientras_se_genera(lambda: call('delphi_designer', args, t=120), es, cond, tope)
+
+
+def mientras_se_genera(llama, en=None, cond=lambda r: False, tope=240):
+    """llama() -el texto de una tool- otra vez mientras diga que la tabla del
+    disenador se esta generando (DSGN-051, "prueba dentro de un minuto"), como
+    haria un agente; para tambien en cuanto cond(respuesta). en: como se
+    reconoce. Por defecto abre: DSGN-051 ABRE la respuesta = la tool la nego
+    entera y no hizo nada, lo unico seguro de repetir en una escritura (repetida
+    tras escribir, escribiria dos veces); es (en cualquier sitio), solo para una
+    lectura (espera_info). Lo usan las dos call del arnes: 64 baterias pedian al
+    disenador sin esperar a la tabla y caian en DSGN-051 con la cache vacia
+    (run_all la barre; la tabla tarda ~32 s y el servidor espera 30: medido el
+    8-dic-2026), y cinco se habian arreglado una a una (A2 de la 1.34)."""
+    en = en or abre
+    t0, r = time.time(), llama()
+    while not cond(r) and en(r, 'SR_DESIGNER_GENERANDOSE_FMT') and time.time() - t0 < tope:
         time.sleep(2)
+        r = llama()
     return r
 
 
@@ -2523,8 +2536,9 @@ class Stdio:
         return self.request('tools/call', {"name": name, "arguments": args}, t)
 
     def call(self, name, args, t=None):
-        """El texto de la tool (ver texto())."""
-        return texto(self.call_msg(name, args, t), self.respaldo_json)
+        """El texto de la tool (ver texto()); si la nego porque la tabla del
+        disenador se esta generando, otra vez (mientras_se_genera)."""
+        return mientras_se_genera(lambda: texto(self.call_msg(name, args, t), self.respaldo_json))
 
     def cierra(self, t=20):
         """Fin de stdin = el cliente se fue: salida LIMPIA; si no sale, se mata
@@ -2702,7 +2716,7 @@ class Http:
         return self.request('tools/call', {"name": name, "arguments": args}, t, sid)
 
     def call(self, name, args, t=None, sid=PROPIA):
-        return texto(self.call_msg(name, args, t, sid), self.respaldo_json)
+        return mientras_se_genera(lambda: texto(self.call_msg(name, args, t, sid), self.respaldo_json))
 
     def toolnames(self, sid=PROPIA):
         m = self.request('tools/list', sid=sid)
