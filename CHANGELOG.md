@@ -8,6 +8,15 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Fixed
+
+- `delphi_edit removeuses` no longer rewrites the whole clause one unit per line when the LAST unit goes
+  from a clause with `//` comments in it, or from a compact clause with a `//` after its `;`. The `;` moves
+  to the new last unit, in the place of its comma and before its own `//`; the `//` after the old `;`
+  goes with the unit it belonged to, and a note on a line of its own stays on its line. Found by a field
+  report: removing two units from a clause of twenty with two comments left a 26-line diff; now it is the
+  two lines that held them. A clause with `{ }` comments or compiler directives is still written whole.
+
 ## [1.33.0] - 2026-12-11
 
 A minor version: `delphi_git commit` takes `paths` and commits only those files, in one call; with

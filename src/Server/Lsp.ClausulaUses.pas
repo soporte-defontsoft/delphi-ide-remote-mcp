@@ -936,25 +936,31 @@ begin
     Result := Copy(Dpr, 1, U.EndPos - 1) + ',' + Nuevas + ';' + Copy(Dpr, U.EndPos + 1, MaxInt);
 end;
 
-{ QUITAR units de una clausula con comentarios // (sin directivas ni otros
-  comentarios) EN SU SITIO: cada linea pierde el nombre y la coma de las que se
-  van; la que se queda sin nombres se va entera, y el // del final de una linea,
-  que es de su ULTIMA entrada (11.3), se va con ella si es la que se quita. Solo
-  quitar, en el orden de la clausula, y nunca la ultima: su ';' y lo que lleva
-  detras los sabe ReplaceUses. ReplaceUses la rehacia una unit por linea: una
-  compacta con el // que le dejo un adduses pasaba a una unit por linea por
-  quitar una (test dirigido de Hermes de la 1.30.0, 29-nov-2026). '' si no es
-  eso: el camino de siempre. }
+{ QUITAR units de una clausula sin directivas ni comentarios de llave EN SU
+  SITIO: cada linea pierde el nombre y la coma de las que se van; la que se
+  queda sin nombres se va entera, y el // del final de una linea, que es de su
+  ULTIMA entrada (11.3), se va con ella si es la que se quita. Solo quitar, en
+  el orden de la clausula. Si se van las ULTIMAS, el ';' pasa a la nueva
+  ultima, en el sitio de su coma y delante de su //; el // que iba detras del
+  ';' es de la ultima original y se va con ella (11.3), y una nota de linea
+  propia de detras se queda en su linea. ReplaceUses la rehacia una unit por
+  linea: una compacta con el // que le dejo un adduses pasaba a una unit por
+  linea por quitar una (test dirigido de Hermes de la 1.30.0, 29-nov-2026), y
+  quitar la ultima de un uses de veinte units con dos // eran 26 lineas de
+  diff (informe de campo de la 1.34, 12-dic-2026). Tambien sin comentarios
+  dentro, cuando UsesCompacta no la toma (una unit por linea, o un // detras
+  del ';' de la ultima que se va). '' si no es eso: el camino de siempre. }
 function UsesQuitadasEnSuSitio(const Dpr: string; const U: TUsesClause;
   const AEntries: TArray<string>): string;
 var
-  Ini, I, J, K, C, Com, Fin: Integer;
-  Cuerpo, Codigo, Txt, Cod, Res, Nueva: string;
+  Ini, I, J, K, C, Com, Fin, Ultima, Resto, PC, LC: Integer;
+  Cuerpo, Codigo, Txt, Cod, Res, Nueva, Cola, Hueco: string;
   Quedan: TArray<Boolean>;
   Lineas, Saltos: TArray<string>;
   Coms: TArray<Integer>;
   Pos_, Largos: TArray<Integer>;
   Quitadas: Integer;
+  MudaCierre, TrasLaUltima: Boolean;
 begin
   Result := '';
   if (Length(U.Entries) = 0) or (Length(AEntries) = 0) or (Length(AEntries) >= Length(U.Entries)) then
@@ -971,7 +977,7 @@ begin
       Exit;
     Nombres := Nombres + [LE.Nombre];
   end;
-  // las que se quedan, en su orden; la ultima, siempre
+  // las que se quedan, en su orden
   SetLength(Quedan, Length(Nombres));
   K := 0;
   for I := 0 to High(Nombres) do
@@ -980,13 +986,36 @@ begin
     if Quedan[I] then
       Inc(K);
   end;
-  if (K <> Length(AEntries)) or not Quedan[High(Nombres)] then
+  if K <> Length(AEntries) then
     Exit;
+  // la nueva ULTIMA: si se van las de detras, el ';' se muda a ella
+  Ultima := High(Nombres);
+  while not Quedan[Ultima] do
+    Dec(Ultima);
+  MudaCierre := Ultima < High(Nombres);
+  // y lo que sigue al ';' en su linea: el comentario de una linea es de la
+  // ultima original y se va con ella (11.3), como en ReplaceUses; uno de
+  // varias lineas, una directiva o codigo: el camino de siempre
+  Resto := U.EndPos;
+  if MudaCierre then
+  begin
+    if (U.EndPos > Length(Dpr)) or (Dpr[U.EndPos] <> ';') then
+      Exit;
+    Resto := U.EndPos + 1;
+    if ComentarioTrasElCierre(Dpr, U.EndPos, True, PC, LC) then
+      Resto := PC + LC
+    else if ComentarioTrasElCierre(Dpr, U.EndPos, False, PC, LC) then
+      Exit;
+    while (Resto <= Length(Dpr)) and CharInSet(Dpr[Resto], [' ', #9]) do
+      Inc(Resto);
+    if (Resto <= Length(Dpr)) and not CharInSet(Dpr[Resto], [#10, #13]) then
+      Exit;
+  end;
   Ini := U.StartPos + Length(U.Keyword);
   Cuerpo := Copy(Dpr, Ini, U.EndPos - Ini);
   Codigo := CodigoPascal(Cuerpo);
-  // sin comentarios la edita UsesCompacta; con directivas, el camino de siempre
-  if (Codigo = Cuerpo) or (Length(Codigo) <> Length(Cuerpo)) or (Length(DirectivasPascal(Cuerpo)) > 0) then
+  // sin directivas ni comentarios de llave: el bucle de abajo solo deja el //
+  if (Length(Codigo) <> Length(Cuerpo)) or (Length(DirectivasPascal(Cuerpo)) > 0) then
     Exit;
   // sus lineas, con su salto aparte (el que traian, tal cual)
   Lineas := [];
@@ -1009,6 +1038,8 @@ begin
   // donde empieza el // de cada una, por EL lexico (Lsp.Pascal)
   Coms := ComentariosDeLinea(Lineas);
   Res := '';
+  Cola := '';
+  TrasLaUltima := False;
   J := 0;
   I := 1; // la posicion en Cuerpo/Codigo del principio de la linea
   for var L := 0 to High(Lineas) do
@@ -1045,11 +1076,23 @@ begin
       Largos := Largos + [C - Desde];
       Inc(J);
     end;
+    // detras de la nueva ultima solo hay quitadas: su linea se va entera, con
+    // su //; una nota de linea propia se queda en SU linea (11.3) y una en
+    // blanco se va
+    if TrasLaUltima then
+    begin
+      if (Length(Pos_) = 0) and (Trim(Copy(Txt, 1, Fin)) <> '') then
+        Exit; // una coma suelta: el camino de siempre
+      if (Length(Pos_) = 0) and (Com > 0) then
+        Cola := Cola + Saltos[L - 1] + Txt;
+      Continue;
+    end;
+    var LaUltima := MudaCierre and (Length(Pos_) > 0) and (J - Length(Pos_) <= Ultima) and (Ultima < J);
     Quitadas := 0;
     for K := 0 to High(Pos_) do
       if not Quedan[J - Length(Pos_) + K] then
         Inc(Quitadas);
-    if Quitadas = 0 then
+    if (Quitadas = 0) and not LaUltima then
     begin
       Res := Res + Txt + Saltos[L];
       Continue;
@@ -1077,6 +1120,21 @@ begin
           Inc(C);
         Delete(Nueva, Pos_[K], C - Pos_[K]);
       end;
+    // la nueva ultima: el ';' en el sitio de su coma, con el hueco que la
+    // separaba de su //; su salto es el de detras del ';' (Resto)
+    if LaUltima then
+    begin
+      Hueco := Copy(Nueva, Length(TrimRight(Nueva)) + 1, MaxInt);
+      Nueva := TrimRight(Nueva);
+      if (Nueva = '') or (Nueva[Length(Nueva)] <> ',') then
+        Exit;
+      Nueva[Length(Nueva)] := ';';
+      if (Com > 0) and not UltimaQuitada then
+        Nueva := Nueva + Hueco + Copy(Txt, Fin + 1, MaxInt);
+      Res := Res + Nueva;
+      TrasLaUltima := True;
+      Continue;
+    end;
     // el // de la linea es de su ultima: con ella se va; si no, se queda tal cual
     if (Com > 0) and not UltimaQuitada then
       Nueva := Nueva + Copy(Txt, Fin + 1, MaxInt)
@@ -1084,9 +1142,9 @@ begin
       Nueva := TrimRight(Nueva);
     Res := Res + Nueva + Saltos[L];
   end;
-  if J <> Length(Nombres) then
+  if (J <> Length(Nombres)) or (MudaCierre <> TrasLaUltima) then
     Exit;
-  Result := Copy(Dpr, 1, Ini - 1) + Res + Copy(Dpr, U.EndPos, MaxInt);
+  Result := Copy(Dpr, 1, Ini - 1) + Res + Cola + Copy(Dpr, Resto, MaxInt);
 end;
 
 function ReplaceUses(const Dpr: string; const U: TUsesClause; const AEntries: TArray<string>): string;
