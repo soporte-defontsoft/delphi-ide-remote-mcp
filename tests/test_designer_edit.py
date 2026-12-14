@@ -1005,12 +1005,14 @@ try:
     BOM = b'\xef\xbb\xbf'
     call('delphi_create', {'kind': 'form-vcl', 'name': 'UAcento', 'formname': 'FormAcento', 'project': RDPR})
     ACDFM, ACPAS = os.path.join(RDIR, 'UAcento.dfm'), os.path.join(RDIR, 'UAcento.pas')
-    # (de partida) lo que pide el IDE de esta maquina para un fuente nuevo (su DefaultFileFilter, el juez del
-    # servidor: mc.ide_prefiere_utf8): con BOM en UTF-8, sin el en ANSI. Era el BOM dado por hecho
+    # (de partida) la unidad, lo que pide el IDE de esta maquina para un fuente nuevo (su DefaultFileFilter, el
+    # juez del servidor: mc.ide_prefiere_utf8): con BOM en UTF-8, sin el en ANSI. Era el BOM dado por hecho. Y el
+    # form, todo ASCII, SIN BOM: como lo guarda el escritor del IDE (O1 de la 1.34; test_form_sin_bom_134)
     _utf8 = mc.ide_prefiere_utf8()
-    check('R17 (de partida) el form y la unidad recien creados %s (lo que pide el IDE de esta maquina)'
-          % ('llevan BOM' if _utf8 else 'no llevan BOM'),
-          bytes_de(ACDFM).startswith(BOM) == _utf8 and bytes_de(ACPAS).startswith(BOM) == _utf8, bytes_de(ACDFM)[:3])
+    check('R17 (de partida) la unidad recien creada %s (lo que pide el IDE de esta maquina) y el form, en ASCII, '
+          'sin BOM (como lo guarda el IDE)' % ('lleva BOM' if _utf8 else 'no lleva BOM'),
+          not bytes_de(ACDFM).startswith(BOM) and bytes_de(ACPAS).startswith(BOM) == _utf8,
+          (bytes_de(ACDFM)[:3], bytes_de(ACPAS)[:3]))
     # (revisor de baterias de la 1.27) el BOM se quita SI esta: con un IDE en ANSI el creador no lo pone y [3:]
     # cortaba el principio del form (y de la unidad, abajo)
     sin_bom = bytes_de(ACDFM)  # leido ANTES: open('wb') lo vacia

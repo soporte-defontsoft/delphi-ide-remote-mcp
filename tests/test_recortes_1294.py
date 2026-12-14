@@ -78,16 +78,18 @@ try:
           and h28.get('before') == ['l25', 'l26', 'l27'] and h28.get('after') == ['l29', 'l30', 'l31'], [h20, h28])
 
     # ---- fila 16: la nota de lo oculto con un solo motivo ----
+    # (el dia de HOY, mc.dia_de_papelera: el recorredor purga al pasar las carpetas de dia de mas de 15 dias
+    # -RETENTION_DAYS- y la fija '20261126' desaparecio antes de contarse; run_all del 14-dic-2026, R5 y R6 rojas)
     O1 = os.path.join(JAIL, 'oculto1')
     escribe(os.path.join(O1, 'b.pas'), 'zzz\n')
-    escribe(os.path.join(O1, mc.PAPELERA, '20261126', 'a.pas'), 'zzz\n')
+    escribe(os.path.join(O1, mc.PAPELERA, mc.dia_de_papelera(), 'a.pas'), 'zzz\n')
     j = mc.como_json(s.call('delphi_search', {'root': O1, 'query': 'zzz'})) or {}
     check('R5 un solo motivo (la papelera): la nota es su parte sola, LIST-006, sin LIST-012 (ROJO contra la 1.29.3)',
           j.get('hidden') == 1 and mc.abre(j.get('note', ''), 'SN_HIDDEN_TRASH_FMT')
           and not mc.es(j.get('note', ''), 'SN_HIDDEN_HEAD_FMT'), j)
     O2 = os.path.join(JAIL, 'oculto2')
     escribe(os.path.join(O2, 'b.pas'), 'zzz\n')
-    escribe(os.path.join(O2, mc.PAPELERA, '20261126', 'a.pas'), 'zzz\n')
+    escribe(os.path.join(O2, mc.PAPELERA, mc.dia_de_papelera(), 'a.pas'), 'zzz\n')
     escribe(os.path.join(O2, 'Win32', 'c.pas'), 'zzz\n')
     j = mc.como_json(s.call('delphi_search', {'root': O2, 'query': 'zzz'})) or {}
     check('R6 control: con dos motivos va la cabecera LIST-012 y las dos partes',

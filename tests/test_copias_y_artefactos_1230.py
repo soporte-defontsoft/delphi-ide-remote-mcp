@@ -91,7 +91,7 @@ try:
         # ------------------------------------------------------------------ C4-C6
         HIST = os.path.join(os.path.dirname(DPR), '__history', 'UHist.pas')
         escribe(HIST, unidad('UHist'))
-        PAPEL = os.path.join(os.path.dirname(DPR), mc.PAPELERA, '20261023', 'UPapel.pas')
+        PAPEL = os.path.join(os.path.dirname(DPR), mc.PAPELERA, mc.dia_de_papelera(), 'UPapel.pas')
         escribe(PAPEL, unidad('UPapel'))
         tanda = json.dumps([{'old': 'function Dame: Integer;', 'new': 'function Dame: Integer; // x', 'occurrence': 1}])
         for p, msg, que in ((HIST, 'SR_GUARD_DEAD_IDE', 'C4 (guarda) una TANDA sobre un fuente de __history: '

@@ -179,7 +179,9 @@ VEND = os.path.join(BASE, 'vendor')
 os.makedirs(VEND, exist_ok=True)
 UNIDAD = 'unit UVendorX;\n\ninterface\n\nfunction Dame: Integer;\n\nimplementation\n\nfunction Dame: Integer;\nbegin\n  Result := 1;\nend;\n\nend.\n'
 open(os.path.join(VEND, 'UVendorX.pas'), 'w', encoding='utf-8').write(UNIDAD)
-PAPELERA = os.path.join(BASE, mc.PAPELERA, '20261004')
+# (el dia de HOY, mc.dia_de_papelera: la fija '20261004' la purgaba al pasar el recorredor a los 15 dias -
+# RETENTION_DAYS - y la ausencia de abajo pasaba en verde por la purga, no por saltarse la papelera; 14-dic-2026)
+PAPELERA = os.path.join(BASE, mc.PAPELERA, mc.dia_de_papelera())
 os.makedirs(PAPELERA, exist_ok=True)
 open(os.path.join(PAPELERA, 'UVendorX.pas'), 'w', encoding='utf-8').write(UNIDAD)
 s = open(dpr, encoding='utf-8-sig').read()
@@ -191,6 +193,8 @@ uv = next((m for m in (j.get('missingUnits') or []) if m.get('unit') == 'UVendor
 check('BUILD-042: la unit de una carpeta del workspace tiene su carpeta como candidata',
       any(d.rstrip('\\').lower().endswith('vendor') for d in uv.get('sourceFolders', [])) and
       not any(mc.PAPELERA in d for d in uv.get('sourceFolders', [])), json.dumps(uv)[:300])
+check('BUILD-042 ...y la copia de la papelera sigue en disco: su ausencia mide que se salta, no que se purgo',
+      os.path.isfile(os.path.join(PAPELERA, 'UVendorX.pas')), PAPELERA)
 
 # ...y el paseo por las raices no cruza a lo que no se puede leer: un junction
 # del workspace a una carpeta de FUERA de la jaula no da candidatas (la

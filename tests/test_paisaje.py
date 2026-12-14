@@ -3096,7 +3096,12 @@ REGLAS_PY = [
      # (la casa de test_round44, que leia el fuente, salio con su T6f: 1.27)
      [],
      'mc.PAPELERA, leido de BACKUP_SUB (Lsp.Casa)'),
-    ('el dia de la papelera a mano', r"""strftime\(\s*['"]%Y%m%d['"]""",
+    # (run_all del 14-dic-2026: tres baterias lo escribian LITERAL junto a mc.PAPELERA - '20261126', '20261023',
+    # '20261004' -; a los 15 dias, RETENTION_DAYS, el recorredor lo purga al pasar: una cuenta salio roja y una
+    # AUSENCIA pasaba en verde por la purga. Los dos dias a proposito no son una bomba: '20200101' ya caducado,
+    # para medir la purga, y '20990101', que no caduca)
+    ('el dia de la papelera a mano',
+     r"""strftime\(\s*['"]%Y%m%d['"]|mc\.PAPELERA\s*,\s*['"](?!20200101['"]|20990101['"])\d{8}['"]""",
      [('mcp_cliente.py', 'def dia_de_papelera')],
      'mc.dia_de_papelera, como NombreDeDia del servidor'),
     ('el cajon de lo borrado a mano', r"""os\.path\.join\([^)]*['"]deleted['"]""", [],
@@ -3249,6 +3254,16 @@ PLANTADO_PY = {
     'una escritura en el registro': "    winreg.SetValueEx(k, 'x', 0, winreg.REG_SZ, 'y')",
     'un formato del catalogo cortado a mano': "    f = mc.catalogo()['SR_X_FMT'].split('%s')[1]",
 }
+# (14-dic-2026) la otra forma del dia a mano, el literal, con su mutante; y los dos dias a proposito no se cazan
+_DIA = next(r for r in REGLAS_PY if r[0] == 'el dia de la papelera a mano')
+_lit = "    d = os.path.join(pro, mc.PAPELERA, '20261126', 'a.pas')"
+_cazado = fuera_de_casa_py(_DIA, [('plantado.py', 'def copia_a_mano():\n    # ' + _lit + '\n' + _lit + '\n')])
+check('mutante py "el dia de la papelera a mano" (el literal): se caza (y el comentario no)',
+      len(_cazado) == 1 and ':3 ' in _cazado[0], _cazado)
+_aposta = ("    v = os.path.join(pro, mc.PAPELERA, '20200101', mc.CAJON_BORRADOS)\n"
+           "    f = os.path.join(pro, mc.PAPELERA, '20990101', 'x')\n")
+check('"el dia de la papelera a mano": los dos dias a proposito (caducado y futuro) no se cazan',
+      not fuera_de_casa_py(_DIA, [('plantado.py', 'def a_proposito():\n' + _aposta)]))
 for regla in REGLAS_PY:
     nombre = regla[0]
     planta = ('def copia_a_mano():\n    # ' + PLANTADO_PY[nombre] + '\n' + PLANTADO_PY[nombre] + '\n')
