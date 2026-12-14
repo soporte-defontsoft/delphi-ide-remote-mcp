@@ -180,8 +180,11 @@ answers your client did not get go to THAT name's mailbox.
   `delphi_references` lists the lines of the form files that name it as
   well (`designer`) - the ones a rename blocks on (`RENAME-019`); a
   component of the form is renamed with `delphi_designer command=set
-  prop=Name`; the form itself (its Name, class and global variable) is
-  renamed in the IDE.
+  prop=Name`, and so is the form itself, or with this tool on its class or
+  its global variable: the whole form - its Name, its class (T + Name, as
+  the IDE), the variable that carries the Name, every use, the forms that
+  embed it and its projects. A Caption equal to the old Name stays
+  (`designerKept`).
 - If `applicable=true`, repeat the same call with `mode=apply`: the tool
   writes it through the changeset engine (all files or none, a backup of
   each) and answers with the commit. Then `delphi_build`. If false, the

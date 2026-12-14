@@ -129,6 +129,21 @@ function RegistroDelIde(const APasPath, ADproj: string): string;
   rename y delphi_create (que la componia a mano, dos veces; revisor del
   21-oct-2026). Compone en CRLF. }
 function DccRefXml(const AInfo: TUnitInfo; const AInclude: string): string;
+{ EL lector de la <DCCReference> de AInclude (relativa al .dpr ADpr) en el
+  .dproj ADproj, cuyo texto es Xml: la que nombra el MISMO fichero
+  (ClaveDeIncludeDe). Su [AStart, ALen) en Xml, con el salto de detras. Lo
+  usan los escritores de ese elemento y el renombrado de la raiz de un form
+  (1.34: su <Form>). }
+function FindDccRef(const Xml, ADproj, ADpr, AInclude: string; out AStart, ALen: Integer): Boolean;
+{ La variable global de la clase de un designer, 'Nombre: AClase;' como la
+  escribe el IDE para un form o un modulo (un frame no la lleva): en el
+  interface de ASrc, DETRAS de la clase - un campo de la propia clase o un
+  parametro en su linea con ese tipo no son ella. Su nombre y su posicion,
+  linea y columna 0-based; False si no hay. La leen InspectUnit (un designer
+  cuya cabecera no se deja leer) y el renombrado de la raiz (1.34); era una
+  regex dentro de la primera, sobre el texto entero. }
+function VariableDeLaClase(const ASrc, AClase: string; out ANombre: string;
+  out ALinea, AColumna: Integer): Boolean;
 
 { Adds the unit to the .dpr uses (+ CreateForm) and the .dproj. Idempotent:
   an entry already present is left alone and reported. ARaizDelCreador: what
@@ -767,6 +782,47 @@ begin
     Result := MsgFmt(SN_UNIT_RAIZ_SIN_JUEZ_FMT, [AInfo.ClassName, AInfo.RaizSinJuez]);
 end;
 
+function VariableDeLaClase(const ASrc, AClase: string; out ANombre: string;
+  out ALinea, AColumna: Integer): Boolean;
+var
+  U: TUnidadPas;
+  Codigo: string;
+  Lineas: TArray<string>;
+  LImpl, C1, C2, Desde: Integer;
+begin
+  Result := False;
+  ANombre := '';
+  ALinea := -1;
+  AColumna := -1;
+  Codigo := CodigoPascal(ASrc);
+  // la clase, por EL lector: la variable va detras de su end
+  U := LeeFuentePascal(ASrc);
+  try
+    var T := U.Clase(AClase);
+    if (T = nil) or T.EnImplementation or (T.LineaFin < 0) then
+      Exit;
+    Desde := T.LineaFin + 1;
+  finally
+    U.Free;
+  end;
+  // ...y antes del implementation (su linea, por SeccionEnLineas)
+  Lineas := SplitToLines(Codigo);
+  if not SeccionEnLineas(Codigo, 'implementation', LImpl, C1, C2) or (LImpl > Length(Lineas)) then
+    LImpl := Length(Lineas);
+  for var L := Desde to LImpl - 1 do
+  begin
+    var V := TRegEx.Match(Lineas[L], '^\s*(?:var\s+)?(' + PATRON_IDENT + ')\s*:\s*' +
+      TRegEx.Escape(AClase) + '\s*;', [roIgnoreCase]);
+    if V.Success then
+    begin
+      ANombre := V.Groups[1].Value;
+      ALinea := L;
+      AColumna := V.Groups[1].Index - 1;
+      Exit(True);
+    end;
+  end;
+end;
+
 function InspectUnit(const APasPath: string; out AInfo: TUnitInfo): string;
 var
   Enc, Src, Stem, DName, DClass, Cab, DC, Corte: string;
@@ -843,10 +899,8 @@ begin
           end;
       if AInfo.ClassName <> '' then
       begin
-        var V := TRegEx.Match(CodigoPascal(Src), '^\s*(' + PATRON_IDENT + ')\s*:\s*' +
-          TRegEx.Escape(AInfo.ClassName) + '\s*;', [roIgnoreCase, roMultiline]);
-        if V.Success then
-          AInfo.FormName := V.Groups[1].Value;
+        var VLinea, VCol: Integer;
+        VariableDeLaClase(Src, AInfo.ClassName, AInfo.FormName, VLinea, VCol);
       end;
     end;
   finally

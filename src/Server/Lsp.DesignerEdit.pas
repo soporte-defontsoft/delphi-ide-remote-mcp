@@ -192,7 +192,8 @@ uses
   Lsp.Lineas,          // los troceadores
   Lsp.Puertas,         // PatchLoadText/PatchSaveText
   Lsp.JuicioDeForms,
-  Lsp.Json;
+  Lsp.Json,
+  Lsp.Rename; // RenombraRaiz: la raiz se renombra entera, por EL motor del rename
 
 const
   // (las identidades de la tabla, ID_VCL_CONTROL y las demas: Lsp.DesignerMeta)
@@ -5365,6 +5366,12 @@ begin
     Result := BuscaElQueSeToca(F, AComponente, Obj);
     if Result <> '' then
       Exit;
+    // la raiz se renombra ENTERA - su clase, su variable y sus usos, en el
+    // codigo, en otros forms y en los proyectos - por EL motor del rename
+    // (Lsp.Rename.RenombraRaiz, 1.34; era DSGN-085). Escribe por su
+    // changeset; el form de aqui solo se ha leido
+    if Obj = F.Doc.Root then
+      Exit(RespuestaDeRename(RenombraRaiz(UnidadDeDesigner(APath), ANuevo, True)));
     Result := QueNoSeToca(F, Obj);
     if Result <> '' then
       Exit;

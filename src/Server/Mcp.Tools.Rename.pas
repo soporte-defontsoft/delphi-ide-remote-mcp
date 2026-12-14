@@ -53,9 +53,7 @@ uses
   MCPServer.Registration,
   Lsp.Guard,
   Lsp.Patch,      // PositionOutOfRange
-  Lsp.Rename,
-  Lsp.References, // CONTENIDO_DE_UN_USO: los campos que son la linea tal cual
-  Lsp.Listas,     // AgrupaPorFichero: los cambios por carpeta y fichero
+  Lsp.Rename,     // y RespuestaDeRename: la forma de su respuesta, la de las dos puertas
   Lsp.Pascal,     // SinMayusculas: EL pliegue de lo que no es una ruta
   Lsp.Mascara;
 
@@ -102,16 +100,11 @@ begin
     else
       Ret := RenamePreview(Params.Path, Params.Line, Params.Character,
         Params.NewName.Trim);
-    try
-      // cada lista por carpeta y fichero (el organizador), al contestar: por
-      // dentro sigue plana (apply la recorta y la apila asi)
-      for var Campo in TArray<string>.Create('changes', 'unverified', 'lookalikes') do
-        AgrupaPorFichero(Ret, Campo);
-      // la linea de cada cambio, tal cual (un ancla); lo demas, enmascarado
-      Result := EnmascaraJsonSalvo(Ret.ToJSON, CONTENIDO_DE_UN_USO);
-    finally
-      Ret.Free;
-    end;
+    // cada lista por carpeta y fichero (el organizador; por dentro sigue
+    // plana: apply la recorta y la apila asi) y lo demas enmascarado, menos la
+    // linea de cada cambio: la misma forma que la de delphi_designer set
+    // prop=Name sobre la raiz de un form (Lsp.Rename). Libera Ret
+    Result := RespuestaDeRename(Ret);
   except
     on E: Exception do
       Result := MaskDriveText('', MsgExcepcion(E.ClassName, E.Message));

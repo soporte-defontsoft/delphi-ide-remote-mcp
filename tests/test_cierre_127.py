@@ -9,7 +9,8 @@ contra lo que el texto afirma:
   K3 STYLE-008 dice que un .style de texto se puede escribir (delphi_textedit create=true, object
      TStyleContainer): solo decia "exportalo del Bitmap Style Designer". ROJA contra c582da0.
   K4 RENAME-019 al renombrar la VARIABLE global del form: el texto no dice "published member" (no lo
-     es) y dice que el form se ata por su Name. ROJA contra c582da0.
+     es) y dice que el form se ata por su Name. ROJA contra c582da0. Desde la 1.34 (C4) no se niega:
+     la variable que lleva el Name del form renombra el form entero (RENAME-030, el preview).
   K5 la cache del estilo por defecto lleva la huella del conversor que la produjo (R15 del revisor del
      paisaje): una cache vieja sin clave (win10-default.style) con un StyleName falso NO se cree - el
      lint dice que ese lookup no tiene estilo - y se borra; la nueva vive en estilos\defecto-*.style.
@@ -204,9 +205,10 @@ try:
     if unidad:
         r = srv.call('delphi_rename_symbol', {'path': unidad, 'line': linea0, 'character': col0,
                                               'newname': 'Principal'}, 300)
-        check('K4 RENAME-019 de la variable del form: el form se ata por su Name, no "published member"',
-              mc.es(r, 'SR_RENAME_DESIGNER_FMT') and 'its own Name' in r and 'published member' not in r,
-              r[:600])
+        forma = mc.como_json(r).get('form') or {}
+        check('K4 la variable del form es el form (1.34: se renombra entero, RENAME-030), no un "published member"',
+              mc.es(r, 'SN_RENAME_RAIZ_NOTE') and forma.get('newName') == 'Principal'
+              and forma.get('newVariable') == 'Principal' and 'published member' not in r, r[:600])
 finally:
     srv.cierra()
     mc.borra(BASE)

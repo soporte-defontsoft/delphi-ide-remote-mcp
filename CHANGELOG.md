@@ -8,6 +8,20 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Added
+
+- Renaming the root of a form, a frame or a data module. `delphi_designer command=set prop=Name` on the
+  form itself (it was refused, `DSGN-085`) and `delphi_rename_symbol` on its class or its global variable
+  (`RENAME-019`) now rename the whole form: its Name, its class (T + Name, as the IDE writes it), the
+  global variable when it carries the Name, every use of both in code, the `inline`, `object` and
+  `inherited` lines of the forms that embed it, and its Name in each project that lists it (`.dpr` and
+  `.dproj`), all or nothing. Measured in the IDE first: its Object Inspector changes those lines by text
+  and leaves the rest - return types and calls in the form's own unit, the other units and the form that
+  embeds a frame - so the project stops compiling, and answering "Ignore" when that form is opened deletes
+  the frame from it. A Caption equal to the old Name stays and is listed (`designerKept`). The rules of a
+  rename apply: an unverified use, a string that names the class or the form in code, or a binary form
+  blocks it and nothing is written (`RENAME-025` to `RENAME-031`).
+
 ### Fixed
 
 - `delphi_edit removeuses` no longer rewrites the whole clause one unit per line when the LAST unit goes

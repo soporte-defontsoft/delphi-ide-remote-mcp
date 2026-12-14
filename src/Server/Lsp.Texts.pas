@@ -5738,7 +5738,8 @@ const
     'the changeset engine (all files or none, fingerprints, backup of ' +
     'each in __delphi-patch); the answer carries the commit. Strict, ' +
     'both modes: unverifiable or silently breaking (unverified ' +
-    'reference, unreadable file, hit in .dfm/.fmx or in a string that IS ' +
+    'reference, unreadable file, hit in .dfm/.fmx (a form''s own class or ' +
+    'variable renames the whole form instead) or in a string that IS ' +
     'a code name (''X'', ''Unit.TX''), ' +
     'symbol outside the workspace, new name already in the code of files ' +
     'it writes, a call elsewhere changing target) = applicable=false ' +
@@ -5853,8 +5854,45 @@ const
     'delphi_designer command=set prop=Name renames it as the IDE does - the ' +
     'component, its field, the handlers named after it and the form lines ' +
     'that name it - and lists the uses left in the code (usesInCode). The ' +
-    'form itself (its Name, its class and its global variable) is renamed ' +
-    'in the IDE.';
+    'form itself is renamed whole, with its class and its global variable: ' +
+    'this tool on its class or its variable, or delphi_designer command=set ' +
+    'prop=Name on the form.';
+
+  { El renombrado de la raiz de un form (1.34, Lsp.Rename.RenombraRaiz) }
+  SR_RENAME_RAIZ_SIN_T_FMT =
+    '[RENAME-025 DENIED] %s: %s is the class of a form, and the class of a ' +
+    'form is T + its Name, as the IDE writes it. Give a new class that starts ' +
+    'with T (the form takes the rest as its Name), or rename the form with ' +
+    'delphi_designer command=set prop=Name.';
+  SR_RENAME_RAIZ_BINARIO_FMT =
+    '[RENAME-026 DENIED] %s is a binary form and the rename has to change ' +
+    'lines of it: convert it first with delphi_designer command=to-text.';
+  SR_RENAME_RAIZ_NOMBRE_OCUPADO_FMT =
+    '[RENAME-027 DENIED] %s already names a component of %s: a form and its ' +
+    'components need different names.';
+  SR_RENAME_RAIZ_NO_ESCRIBE_FMT =
+    '[RENAME-028 DENIED] %s has to change and cannot be written: %s';
+  SN_RENAME_RAIZ_GUARDADAS_FMT =
+    '[RENAME-029] %d line(s) of forms still name %s and stay as they are ' +
+    '(designerKept): text, such as a Caption equal to the old Name, not a ' +
+    'name a form binds. delphi_designer command=set changes one that should ' +
+    'follow.';
+  SN_RENAME_RAIZ_NOTE =
+    '[RENAME-030] Preview: NOTHING was written. The form is renamed whole: its ' +
+    'Name and its class (T + Name, as the IDE), its global variable when it ' +
+    'carries the Name, every use of both in code, the forms that embed it ' +
+    '(inline, object, inherited) and its Name in each project that lists it ' +
+    '(.dpr and .dproj); "new" is each line as it will be. mode=apply writes ' +
+    'it all or nothing. Rebuild afterwards.';
+  SN_RENAME_RAIZ_APLICADA =
+    '[RENAME-032] APPLIED, all or nothing: the lines of "changes" by the ' +
+    'changeset engine ("commit" has the detail) and the <Form> of each ' +
+    '.dproj by the writer of delphi_config; a backup of each file in ' +
+    '__delphi-patch. Recompile (delphi_build) to close the cycle, and review ' +
+    'the "warnings": a mention in a comment keeps the old name.';
+  SR_RENAME_RAIZ_SIN_FORM_FMT =
+    '[RENAME-031 INVALID_PARAM] %s: no form of its own to rename (its .dfm ' +
+    'or .fmx, its class and its Name).';
 
   SR_RENAME_STRINGS_FMT =
     '[RENAME-020 DENIED] %s inside string literals that ARE a code name, ' +
@@ -6852,7 +6890,9 @@ const
     'reader); also writes what the IDE changes in others ' +
     '(othersWritten). parent=, before=, after= or index= alone: move or ' +
     'reorder it. prop=Name: renames component, its field, its ' +
-    'default-named handlers, form lines naming it) | delete (component, ' +
+    'default-named handlers, form lines naming it; on the form itself, ' +
+    'the whole form: class, variable, uses, embedding forms, projects) | ' +
+    'delete (component, ' +
     'its content, references to it in the form, its field, its EMPTY ' +
     'handlers; refused while one of its own methods has code - the ' +
     'answer lists them with their line, to clean first) | flatten ' +
@@ -7500,8 +7540,9 @@ const
     'the frame %s placed in this form (%s)';
 
   SR_DESIGNER_RAIZ_FMT =
-    '[DSGN-085 INVALID_PARAM] %s is the form itself: delete, rename and ' +
-    'parent do not apply to it (set changes its properties).';
+    '[DSGN-085 INVALID_PARAM] %s is the form itself: delete and parent do ' +
+    'not apply to it (set changes its properties; prop=Name renames the ' +
+    'whole form).';
 
   { La regla de David (7-oct-2026): nunca codigo huerfano como el IDE. Lo que
     cuenta como contenido es lo de ConCuerpo (Lsp.DesignerEdit): codigo, locales

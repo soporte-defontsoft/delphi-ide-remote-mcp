@@ -45,6 +45,27 @@ function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
 function RenameApply(const AFilePath: string; ALine, ACharacter: Integer;
   const ANewName: string): TJSONObject;
 
+{ Renombra la RAIZ de un form, un frame o un modulo de datos (1.34): su Name
+  (ANuevo) y su clase (T + Name, como el IDE), su variable global si lleva el
+  Name, cada uso de las dos en el codigo (por el motor, con las reglas del
+  rename), las cabeceras de los forms que lo incrustan (inline, object,
+  inherited) y los valores 'Name.X' de otros forms, y en cada proyecto que
+  lista AUnidad el Name que su entrada del .dpr lleva entre llaves y su
+  <Form> del .dproj. AAplicar = False:
+  preview, no escribe; True: si es aplicable, todo o nada por el changeset.
+  El IDE (medido con David el 14-dic-2026) cambia esos sitios POR TEXTO, deja
+  el resto y el proyecto sin compilar, y "Ignore" al abrir el form que lo
+  incrusta borra el frame. La llaman delphi_designer set prop=Name sobre la
+  raiz y delphi_rename_symbol sobre su clase o su variable. }
+function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean): TJSONObject;
+
+{ La respuesta de un rename tal como sale al agente: cada lista por carpeta y
+  fichero (el organizador, AgrupaPorFichero) y lo demas enmascarado, menos el
+  contenido de cada linea - la de ahora (text, el ancla) y la que queda (new).
+  La de delphi_rename_symbol y la de delphi_designer set prop=Name sobre la
+  raiz de un form: una forma para las dos puertas. Libera ARet. }
+function RespuestaDeRename(ARet: TJSONObject): string;
+
 implementation
 
 uses
@@ -65,10 +86,291 @@ uses
   Lsp.Rutas, // ClaveDeRuta: la clave de una ruta
   Lsp.Json,
   Lsp.Listas,
-  Lsp.Lineas;
+  Lsp.Lineas,
+  Lsp.PascalDecl,
+  Lsp.DesignerForma,
+  Lsp.DesignerBin,
+  Lsp.JuicioDeForms,
+  Lsp.Mascara,
+  Lsp.Dproj, // EL lector del .dproj (su <Form>) y DprojDe, su nombrador
+  Lsp.TodoONada; // FicherosTodoONada: el changeset y los .dproj, en un todo o nada
 
-function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodas: Boolean): TJSONObject;
+type
+  { un cambio de UNA linea de un fichero, de los que junta un rename: su texto
+    nuevo dicho (Explicita; '' = el que tiene) y los identificadores que
+    cambian como PALABRA de su codigo (Renombres: viejo -> nuevo). Dos
+    renombres en una linea (CreateForm(TForm2, Form2)) son UNA edicion }
+  TCambioDeLinea = record
+    Path: string;
+    L0: Integer;
+    Explicita: string;
+    Renombres: TArray<TPair<string, string>>;
+  end;
+  // ...y lo que se apila de cada uno: la linea como esta y como queda
+  TFilaCambio = record
+    Path: string;
+    L0: Integer;
+    Vieja, Nueva: string;
+  end;
+  // el <Form> de un .dproj que cambia: lo escribe SU escritor (FormEnDproj),
+  // no el changeset, que no escribe un fichero de proyecto (EDIT-128)
+  TFormDproj = record
+    Dproj, Proyecto, Include: string;
+    L0: Integer;
+    Vieja, Nueva: string;
+  end;
+
+{ Suma a ACambios el de APath:AL0, juntandolo con el que ya hubiera de esa
+  linea (la misma clave de ruta): una linea, una edicion. Un renombre que ya
+  estaba no se repite (dos filas de un rename en la misma linea: se cambiaria
+  dos veces). }
+procedure SumaCambio(var ACambios: TArray<TCambioDeLinea>; const APath: string; AL0: Integer;
+  const AExplicita, AViejo, ANuevo: string);
+var
+  P: string;
+
+  procedure SumaRenombre(var AR: TArray<TPair<string, string>>);
+  begin
+    if AViejo = '' then
+      Exit;
+    for var Par in AR do
+      if MismoIdentificador(Par.Key, AViejo) then
+        Exit;
+    AR := AR + [TPair<string, string>.Create(AViejo, ANuevo)];
+  end;
+
+begin
+  P := TPath.GetFullPath(APath);
+  for var I := 0 to High(ACambios) do
+    if (ACambios[I].L0 = AL0) and (ClaveDeRuta(ACambios[I].Path) = ClaveDeRuta(P)) then
+    begin
+      if AExplicita <> '' then
+        ACambios[I].Explicita := AExplicita;
+      SumaRenombre(ACambios[I].Renombres);
+      Exit;
+    end;
+  var C := Default(TCambioDeLinea);
+  C.Path := P;
+  C.L0 := AL0;
+  C.Explicita := AExplicita;
+  SumaRenombre(C.Renombres);
+  ACambios := ACambios + [C];
+end;
+
+{ El texto nuevo de cada cambio, leyendo cada fichero UNA vez: el explicito,
+  y encima cada renombre como PALABRA de su codigo - la vista CodigoPascal del
+  fichero entero, que un comentario no se toca; la de la propia linea si su
+  texto es explicito. Los que no cambian nada no salen. '' si se pudo; si no,
+  el motivo (una linea que ya no esta). La de RenameApply y la de
+  RenombraRaiz: una. }
+function TextosDeLosCambios(const ACambios: TArray<TCambioDeLinea>;
+  out AFilas: TArray<TFilaCambio>): string;
+var
+  Textos, Vistas: TDictionary<string, TArray<string>>;
+  Lineas, Vista: TArray<string>;
+  EncName: string;
+begin
+  Result := '';
+  AFilas := [];
+  Textos := TDictionary<string, TArray<string>>.Create;
+  Vistas := TDictionary<string, TArray<string>>.Create;
+  try
+    for var C in ACambios do
+    begin
+      var K := ClaveDeRuta(C.Path);
+      if not Textos.TryGetValue(K, Lineas) then
+      begin
+        var Fuente := PatchLoadText(C.Path, EncName);
+        Lineas := SplitToLines(Fuente);
+        Textos.Add(K, Lineas);
+        Vistas.Add(K, SplitToLines(CodigoPascal(Fuente)));
+      end;
+      Vista := Vistas[K];
+      if (C.L0 < 0) or (C.L0 >= Length(Lineas)) then
+        Exit(MsgFmt(SR_RENAME_LINE_GONE_FMT, [C.L0 + 1, C.Path]));
+      var Fila: TFilaCambio;
+      Fila.Path := C.Path;
+      Fila.L0 := C.L0;
+      Fila.Vieja := Lineas[C.L0];
+      Fila.Nueva := IfThen(C.Explicita <> '', C.Explicita, Fila.Vieja);
+      if Length(C.Renombres) > 0 then
+      begin
+        var VistaL := IfThen(C.Explicita <> '', CodigoPascal(Fila.Nueva), Vista[C.L0]);
+        // todas las apariciones de todos, de la ultima a la primera
+        var Inis: TArray<Integer> := [];
+        var Lons: TArray<Integer> := [];
+        var Noms: TArray<string> := [];
+        for var R in C.Renombres do
+          for var M in TRegEx.Matches(VistaL, '(?i)' + PatronIdentEntero(R.Key)) do
+          begin
+            var Q := 0;
+            while (Q < Length(Inis)) and (Inis[Q] > M.Index) do
+              Inc(Q);
+            Insert(M.Index, Inis, Q);
+            Insert(M.Length, Lons, Q);
+            Insert(R.Value, Noms, Q);
+          end;
+        for var Q := 0 to High(Inis) do
+          Fila.Nueva := Copy(Fila.Nueva, 1, Inis[Q] - 1) + Noms[Q] +
+            Copy(Fila.Nueva, Inis[Q] + Lons[Q], MaxInt);
+      end;
+      if Fila.Nueva <> Fila.Vieja then
+        AFilas := AFilas + [Fila];
+    end;
+  finally
+    Vistas.Free;
+    Textos.Free;
+  end;
+end;
+
+{ UN changeset con una edicion por fila (su linea entera, anclada por su
+  numero), su preview y su commit: todo o nada, con las huellas y las copias
+  del motor. '' si se aplico (AApiladas, ACommit); si no, el motivo, con el
+  changeset ya deshecho. Estaba dentro de RenameApply; ahora lo usa tambien
+  RenombraRaiz. }
+function ApilaFilas(const AFilas: TArray<TFilaCambio>; out AApiladas: Integer;
+  out ACommit: string): string;
+var
+  Id, R: string;
+begin
+  AApiladas := 0;
+  ACommit := '';
+  if Length(AFilas) = 0 then
+    Exit(MsgText(SR_RENAME_NOTHING_TO_STAGE));
+  Id := ChangesetBegin;
+  if Id = '' then
+    Exit(MsgChangesetsLlenos);
+  for var F in AFilas do
+  begin
+    R := ChangesetExecute('stage', Id, 'edit', F.Path, '', F.Vieja, F.Nueva, '', F.L0 + 1);
+    if not EsMsg(R, SN_CHANGESET_STAGED_FMT) then
+    begin
+      ChangesetExecute('rollback', Id, '', '', '', '', '', '', 0);
+      Exit(R);
+    end;
+    Inc(AApiladas);
+  end;
+  R := ChangesetExecute('preview', Id, '', '', '', '', '', '', 0);
+  // EL lector (Lsp.Json): un "unresolved" que no fuera un numero lanzaba
+  var Prev := ObjetoJson(R);
+  try
+    var Pendientes: Integer;
+    if (Prev = nil) or not Prev.TryGetValue<Integer>('unresolved', Pendientes) or
+       (Pendientes <> 0) then
+    begin
+      ChangesetExecute('rollback', Id, '', '', '', '', '', '', 0);
+      Exit(R);
+    end;
+  finally
+    Prev.Free;
+  end;
+  // commit consume el changeset, haya ido bien o mal
+  R := ChangesetExecute('commit', Id, '', '', '', '', '', '', 0);
+  if not EsMsg(R, SN_CHANGESET_COMMITTED_FMT) then
+    Exit(R);
+  ACommit := R;
+  Result := '';
+end;
+
+{ Si ADefPath:ADefLine es la declaracion de la clase RAIZ del designer de su
+  unidad, o la de su variable global (la que lleva su Name): la unidad, el
+  Name y la clase de esa raiz. El juez de "es la raiz": la cabecera de su
+  designer (InspectUnit); el de donde esta la clase, EL lector; el de la
+  variable, VariableDeLaClase. }
+function RaizDeLaDefinicion(const ADefPath: string; ADefLine: Integer; const AIdent: string;
+  out AUnidad, ANombre, AClase: string; out AEsClase: Boolean): Boolean;
+var
+  Info: TUnitInfo;
+  Enc, Src, VN: string;
+  VL, VC: Integer;
+begin
+  Result := False;
+  AUnidad := '';
+  ANombre := '';
+  AClase := '';
+  AEsClase := False;
+  if not SameText(TPath.GetExtension(ADefPath), '.pas') or not TFile.Exists(ADefPath) then
+    Exit;
+  if (InspectUnit(ADefPath, Info) <> '') or (Info.Designer = '') or (Info.ClassName = '') then
+    Exit;
+  Src := PatchLoadText(Info.PasPath, Enc);
+  if MismoIdentificador(AIdent, Info.ClassName) then
+  begin
+    var U := LeeFuentePascal(Src);
+    try
+      var T := U.Clase(Info.ClassName);
+      AEsClase := (T <> nil) and (T.Linea = ADefLine);
+    finally
+      U.Free;
+    end;
+    Result := AEsClase;
+  end
+  else if (Info.FormName <> '') and MismoIdentificador(AIdent, Info.FormName) then
+    Result := VariableDeLaClase(Src, Info.ClassName, VN, VL, VC) and (VL = ADefLine) and
+      MismoIdentificador(VN, AIdent);
+  if Result then
+  begin
+    AUnidad := Info.PasPath;
+    ANombre := Info.FormName;
+    AClase := Info.ClassName;
+  end;
+end;
+
+{ El <Form> AViejo de la <DCCReference> de AInclude (relativa al proyecto
+  AProyecto) en ADproj: su linea (AL0, como esta y como queda) y, con
+  AEscribe, ANuevo en su sitio, por el escritor de los de delphi_config
+  (PatchSaveConSuSalto): un .dproj no lo escribe el changeset (EDIT-128). La
+  <DCCReference> la encuentra FindDccRef y su <Form> EL lector del .dproj
+  (Lsp.Dproj: TramosDentro, ValorDeTramo); su valor es Xml[Ini .. Fin - 1] y
+  se cambia en su sitio, escapado (XmlEscape). Lee el .dproj en el momento:
+  False si ya no hay ese <Form>. }
+function FormEnDproj(const ADproj, AProyecto, AInclude, AViejo, ANuevo: string;
+  AEscribe: Boolean; out AL0: Integer; out AVieja, ANueva: string): Boolean;
+var
+  Enc, Xml, Nuevo: string;
+  S, Len: Integer;
+begin
+  Result := False;
+  AL0 := -1;
+  AVieja := '';
+  ANueva := '';
+  if not TFile.Exists(ADproj) then
+    Exit;
+  Xml := PatchLoadText(ADproj, Enc);
+  if not FindDccRef(Xml, ADproj, AProyecto, AInclude, S, Len) then
+    Exit;
+  for var Ref in TramosDeEtiqueta(Xml, 'DCCReference', True) do
+  begin
+    if (Ref.Abre < S) or (Ref.Abre >= S + Len) then
+      Continue;
+    for var F in TramosDentro(Xml, 'Form', Ref) do
+    begin
+      if not MismoIdentificador(ValorDeTramo(Xml, F).Trim, AViejo) then
+        Continue;
+      Nuevo := Copy(Xml, 1, F.Ini - 1) + XmlEscape(ANuevo) + Copy(Xml, F.Fin, MaxInt);
+      var Lineas := SplitToLines(Xml);
+      var LineasN := SplitToLines(Nuevo);
+      AL0 := LineaDePosicion(Xml, F.Ini) - 1;
+      if (AL0 < 0) or (AL0 >= Length(Lineas)) or (AL0 >= Length(LineasN)) then
+        Exit;
+      AVieja := Lineas[AL0];
+      ANueva := LineasN[AL0];
+      if AEscribe then
+        PatchSaveConSuSalto(ADproj, Nuevo, Enc);
+      Exit(True);
+    end;
+  end;
+end;
+
+{ EL rename: el preview de RenamePreview y la parte de lo que escribe
+  RenameApply y RenombraRaiz. ADelLlamador: lo llama RenombraRaiz, que rehace
+  los designers el mismo - sus apariciones no bloquean (RENAME-019) y van en
+  designerHits - y no se redirige a la raiz. ARaizUnidad <> '': el simbolo es
+  la clase o la variable de la raiz de un form, y el que llama renombra el
+  form entero con ARaizNombre (lo devuelto es un preview a medias: se tira). }
+function RenameNucleo(const AFilePath: string; ALine, ACharacter: Integer;
+  const ANewName: string; ATodas, ADelLlamador: Boolean;
+  out ARaizUnidad, ARaizNombre: string): TJSONObject;
 var
   Refs, DefObj: TJSONObject;
   Blockers, Warnings, Changes, UnvArr, RejArr: TJSONArray;
@@ -84,6 +386,8 @@ var
   EsLocal: Boolean;
   LocalIni, LocalFin: Integer;
 begin
+  ARaizUnidad := '';
+  ARaizNombre := '';
   Result := TJSONObject.Create;
   try
   Blockers := TJSONArray.Create;
@@ -148,6 +452,30 @@ begin
         Blockers.Add(MsgText(SR_RENAME_LIBRARY))
       else if not RutaEnLista(DefPath, Touched.ToArray) then // EL juez de rutas (V211)
         Touched.Add(DefPath);
+      // la clase o la variable global de la RAIZ de un form: se renombra el
+      // form entero con su Name (RenombraRaiz, 1.34; era RENAME-019 por su
+      // cabecera en el designer). La clase es T + Name, como la escribe el IDE
+      if not ADelLlamador and (PathDenied(DefPath) = '') then
+      begin
+        var RU, RNom, RCla: string;
+        var EsClase: Boolean;
+        if RaizDeLaDefinicion(DefPath, DefLine, Ident, RU, RNom, RCla, EsClase) then
+        begin
+          if not EsClase then
+          begin
+            ARaizUnidad := RU;
+            ARaizNombre := ANewName;
+            Exit;
+          end;
+          if (Length(ANewName) > 1) and (ANewName[1] = 'T') then
+          begin
+            ARaizUnidad := RU;
+            ARaizNombre := Copy(ANewName, 2, MaxInt);
+            Exit;
+          end;
+          Blockers.Add(MsgFmt(SR_RENAME_RAIZ_SIN_T_FMT, [ANewName, Ident]));
+        end;
+      end;
 
       // confirmed occurrences become the change list
       Arr := Refs.GetValue('confirmed') as TJSONArray;
@@ -361,27 +689,43 @@ begin
 
     // 3. what a text rename would silently break: EL paseo de los designers
     // (Lsp.References.UsosEnDisenadores), el mismo con que references los
-    // lista; aqui se cuentan por fichero y bloquean
+    // lista; aqui se cuentan por fichero y bloquean. Si los rehace quien
+    // llama (el renombrado de la raiz de un form, 1.34), van en designerHits
     var DsgIlegibles: TArray<string>;
     // (un form enlaza por nombre lo de la clase, nunca una local)
     var EnForms: TArray<TCandidate> := nil;
     if not EsLocal then
       EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles);
     DesignerHits := Length(EnForms);
-    I := 0;
-    while I < Length(EnForms) do
+    if ADelLlamador then
     begin
-      P := EnForms[I].Path;
-      N := 0;
-      while (I < Length(EnForms)) and SameFileName(EnForms[I].Path, P) do
+      var Hits := TJSONArray.Create;
+      Result.AddPair('designerHits', Hits);
+      for var C in EnForms do
       begin
-        Inc(N);
-        Inc(I);
+        var H := TJSONObject.Create;
+        Hits.AddElement(H);
+        H.AddPair('path', C.Path);
+        PonPosicion(H, C.Line);
       end;
-      Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, N), P]));
+    end
+    else
+    begin
+      I := 0;
+      while I < Length(EnForms) do
+      begin
+        P := EnForms[I].Path;
+        N := 0;
+        while (I < Length(EnForms)) and SameFileName(EnForms[I].Path, P) do
+        begin
+          Inc(N);
+          Inc(I);
+        end;
+        Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, N), P]));
+      end;
+      if DesignerHits > 0 then
+        Blockers.Add(MsgFmt(SR_RENAME_DESIGNER_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, DesignerHits)]));
     end;
-    if DesignerHits > 0 then
-      Blockers.Add(MsgFmt(SR_RENAME_DESIGNER_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, DesignerHits)]));
     if Length(DsgIlegibles) > 0 then
     begin
       Blockers.Add(MsgFmt(SR_RENAME_ILEGIBLES_FMT, [Length(DsgIlegibles)]));
@@ -467,18 +811,28 @@ begin
   end;
 end;
 
+function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
+  const ANewName: string; ATodas: Boolean): TJSONObject;
+var
+  RU, RN: string;
+begin
+  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, ATodas, False, RU, RN);
+  // la clase o la variable de la raiz de un form: el form entero (1.34)
+  if RU <> '' then
+  begin
+    Result.Free;
+    Result := RenombraRaiz(RU, RN, False);
+  end;
+end;
+
 function RenameApply(const AFilePath: string; ALine, ACharacter: Integer;
   const ANewName: string): TJSONObject;
 var
   Changes: TJSONArray;
-  Chg: TJSONObject;
-  Ident, Id, R, P, EncName, Vieja, Nueva: string;
-  Hechas: TStringList;          // path|line0 ya apiladas: dos apariciones en una linea = UNA edicion
-  Textos: TDictionary<string, TArray<string>>; // lineas de cada fichero, leidas una vez
-  Vistas: TDictionary<string, TArray<string>>; // y las de su codigo, alineadas
-  I, L0, Apiladas: Integer;
-  Lineas, Vista: TArray<string>;
-  Ms: TMatchCollection;
+  Ident, R, RU, RN, Commit: string;
+  Cambios: TArray<TCambioDeLinea>;
+  Filas: TArray<TFilaCambio>;
+  Apiladas: Integer;
 
   procedure PonResultado(const AClave: string; AValor: TJSONValue);
   begin
@@ -487,11 +841,9 @@ var
     Result.AddPair(AClave, AValor);
   end;
 
+  // (el changeset ya lo deshizo ApilaFilas)
   procedure Fallo(const AMotivo: string);
   begin
-    if Id <> '' then
-      ChangesetExecute('rollback', Id, '', '', '', '', '', '', 0);
-    Id := '';
     PonResultado('applied', TJSONBool.Create(False));
     PonResultado('error', TJSONString.Create(MsgConCausa(SR_RENAME_APPLY_FAILED_FMT, AMotivo, [AMotivo])));
     // la nota del preview ("repite con mode=apply") contradice el fallo
@@ -500,8 +852,13 @@ var
   end;
 
 begin
-  Id := '';
-  Result := RenamePreview(AFilePath, ALine, ACharacter, ANewName, True);
+  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, True, False, RU, RN);
+  // la clase o la variable de la raiz de un form: el form entero (1.34)
+  if RU <> '' then
+  begin
+    Result.Free;
+    Exit(RenombraRaiz(RU, RN, True));
+  end;
   if not ((Result.GetValue('applicable') is TJSONBool) and
           TJSONBool(Result.GetValue('applicable')).AsBoolean) then
   begin
@@ -515,109 +872,466 @@ begin
   end;
   Changes := Result.GetValue('changes') as TJSONArray;
   Ident := Result.GetValue('symbol').Value;
-  Hechas := TStringList.Create;
-  Textos := TDictionary<string, TArray<string>>.Create;
-  Vistas := TDictionary<string, TArray<string>>.Create;
-  try
-    // exacta, sobre la clave del disco (ClaveDeRuta): sin mayusculas compara
-    // con el locale y juntaba dos ficheros que NTFS separa (V105)
-    Hechas.CaseSensitive := True;
-    Id := ChangesetBegin;
-    if Id = '' then
-    begin
-      Fallo(MsgChangesetsLlenos);
+  { Cada fila, su linea con el identificador cambiado como PALABRA de su
+    CODIGO (TextosDeLosCambios): la cabecera cualificada (TClase.Metodo)
+    conserva la clase, dos apariciones en una linea son UNA edicion y un
+    comentario no se toca (revision de la 1.10.0, medido; la regla del rename
+    de una unit, David 2-oct-2026). Todo lo que hay en el codigo de esa linea
+    con ese nombre es el simbolo: una sola referencia sin confirmar ya ha hecho
+    el rename no aplicable. }
+  Cambios := [];
+  for var V in Changes do
+    SumaCambio(Cambios, TJSONObject(V).GetValue('path').Value,
+      TJSONObject(V).GetValue<Integer>('line0'), '', Ident, ANewName);
+  R := TextosDeLosCambios(Cambios, Filas);
+  if R = '' then
+    R := ApilaFilas(Filas, Apiladas, Commit);
+  if R <> '' then
+  begin
+    Fallo(R);
+    Exit;
+  end;
+  PonResultado('applied', TJSONBool.Create(True));
+  PonResultado('editsApplied', TJSONNumber.Create(Apiladas));
+  PonResultado('commit', TJSONString.Create(Commit));
+  PonResultado('note', TJSONString.Create(MsgText(SN_RENAME_APPLIED_NOTE)));
+  { El tope de 100 filas vuelve a la RESPUESTA: lo aplicado esta en el
+    disco, y un simbolo con cientos de usos no tiene que inundar el
+    contexto de un cliente pequeno. }
+  if Changes.Count > 100 then
+  begin
+    while Changes.Count > 100 do
+      Changes.Remove(Changes.Count - 1).Free;
+    PonResultado('changesTruncated', TJSONBool.Create(True));
+  end;
+end;
+
+function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean): TJSONObject;
+var
+  Info: TUnitInfo;
+  Enc, Src, ClaseNueva, VarNombre, RU, RN, Commit, Motivo: string;
+  Blockers, Warnings, Guardadas, Filas_: TJSONArray;
+  Cambios: TArray<TCambioDeLinea>;
+  Filas: TArray<TFilaCambio>;
+  PClase, PVar: TJSONObject;
+  ClaseL, ClaseC, VarL, VarC, Apiladas: Integer;
+  RenombraVar: Boolean;
+  Sitios: TArray<TCandidate>; // las lineas de los designers que hay que mirar
+  Dprojs: TArray<TFormDproj>;
+
+  // un rechazo de la llamada misma: un nombre ilegal, una unidad sin form
+  procedure Error(const AMsg: string);
+  begin
+    Result.AddPair('error', AMsg);
+    Result.AddPair('applicable', TJSONBool.Create(False));
+    Blockers.Add(AMsg);
+  end;
+
+  // lo que dice el motor de un nombre (un rename suyo, sin escribir): sus
+  // bloqueos y sus avisos, sus filas con el identificador que cambia, lo que
+  // hace falta para actuar (sin verificar, parecidos, cambios de destino,
+  // ilegibles) y sus apariciones en los designers
+  procedure TomaDe(P: TJSONObject; const AViejo, ANuevoId: string);
+  begin
+    if P = nil then
       Exit;
-    end;
-    Apiladas := 0;
-    for I := 0 to Changes.Count - 1 do
+    if P.GetValue('error') <> nil then
+      Blockers.Add(P.GetValue('error').Value);
+    if P.GetValue('blockers') is TJSONArray then
+      for var B in TJSONArray(P.GetValue('blockers')) do
+        Blockers.Add(B.Value);
+    if P.GetValue('warnings') is TJSONArray then
+      for var W in TJSONArray(P.GetValue('warnings')) do
+        Warnings.Add(W.Value);
+    if P.GetValue('changes') is TJSONArray then
+      for var V in TJSONArray(P.GetValue('changes')) do
+        SumaCambio(Cambios, TJSONObject(V).GetValue('path').Value,
+          TJSONObject(V).GetValue<Integer>('line0'), '', AViejo, ANuevoId);
+    for var Clave in TArray<string>.Create('unverified', 'lookalikes', 'retargeted', 'unreadable') do
+      if P.GetValue(Clave) is TJSONArray then
+      begin
+        var Destino := Result.GetValue(Clave) as TJSONArray;
+        if Destino = nil then
+        begin
+          Destino := TJSONArray.Create;
+          Result.AddPair(Clave, Destino);
+        end;
+        for var V in TJSONArray(P.GetValue(Clave)) do
+          Destino.AddElement(TJSONValue(V.Clone));
+      end;
+    if P.GetValue('designerHits') is TJSONArray then
+      for var V in TJSONArray(P.GetValue('designerHits')) do
+      begin
+        var C: TCandidate;
+        C.Path := TJSONObject(V).GetValue('path').Value;
+        C.Line := TJSONObject(V).GetValue<Integer>('line0');
+        C.Col := 0;
+        Sitios := Sitios + [C];
+      end;
+  end;
+
+  // los designers: la RAIZ de los suyos (su Name y su clase); en todos, las
+  // cabeceras con la clase vieja (inline, object, inherited: los forms que lo
+  // incrustan) y los valores 'NameViejo.X' de otros forms. Lo demas que nombre
+  // al viejo (un Caption igual al Name: el IDE de FMX no lo cambia) se queda
+  // y se dice (designerKept)
+  procedure Disenadores;
+  var
+    Propios, Ficheros: TArray<string>;
+  begin
+    Propios := [];
+    for var D in DesignersDeUnidad(Info.PasPath) do
+      if TFile.Exists(D) then
+      begin
+        Propios := Propios + [TPath.GetFullPath(D)];
+        var C: TCandidate;
+        C.Path := D;
+        C.Line := -1; // su raiz
+        C.Col := 0;
+        Sitios := Sitios + [C];
+      end;
+    Ficheros := [];
+    for var S in Sitios do
+      if not RutaEnLista(S.Path, Ficheros) then
+        Ficheros := Ficheros + [TPath.GetFullPath(S.Path)];
+    for var F in Ficheros do
     begin
-      Chg := Changes.Items[I] as TJSONObject;
-      P := TPath.GetFullPath(Chg.GetValue('path').Value);
-      L0 := Chg.GetValue('line0').GetValue<Integer>;
-      if Hechas.IndexOf(ClaveDeLinea(P, L0)) >= 0 then
+      if IsBinaryDesignerFile(F) then
+      begin
+        Blockers.Add(MsgFmt(SR_RENAME_RAIZ_BINARIO_FMT, [F]));
         Continue;
-      Hechas.Add(ClaveDeLinea(P, L0));
-      if not Textos.TryGetValue(ClaveDeRuta(P), Lineas) then
-      begin
-        var Fuente := PatchLoadText(P, EncName);
-        Lineas := SplitToLines(Fuente);
-        Textos.Add(ClaveDeRuta(P), Lineas);
-        Vistas.Add(ClaveDeRuta(P), SplitToLines(CodigoPascal(Fuente)));
       end;
-      Vista := Vistas[ClaveDeRuta(P)];
-      if (L0 < 0) or (L0 >= Length(Lineas)) then
+      var Lineas := SplitToLines(PatchLoadText(F, Enc));
+      var Raiz := 0;
+      while (Raiz < Length(Lineas)) and (Trim(Lineas[Raiz]) = '') do
+        Inc(Raiz);
+      var EsPropio := RutaEnLista(F, Propios);
+      var Clave, Nom, Cla, Resto: string;
+      // en el suyo, ningun componente puede llamarse como el form
+      if EsPropio then
+        for var L := Raiz + 1 to High(Lineas) do
+          if LineaDeObjeto(TrimLeft(Lineas[L]), Clave, Nom, Cla, Resto) and
+             MismoIdentificador(Nom, ANuevo) then
+          begin
+            Blockers.Add(MsgFmt(SR_RENAME_RAIZ_NOMBRE_OCUPADO_FMT, [ANuevo, F]));
+            Break;
+          end;
+      var Hechas: TArray<Integer> := [];
+      for var S in Sitios do
       begin
-        Fallo(MsgFmt(SR_RENAME_LINE_GONE_FMT, [L0 + 1, P]));
-        Exit;
+        if not SameFileName(TPath.GetFullPath(S.Path), F) then
+          Continue;
+        var L := S.Line;
+        if L < 0 then
+          L := Raiz;
+        if L >= Length(Lineas) then
+          Continue;
+        var Ya := False;
+        for var H in Hechas do
+          if H = L then
+            Ya := True;
+        if Ya then
+          Continue;
+        Hechas := Hechas + [L];
+        var Linea := Lineas[L];
+        if LineaDeObjeto(TrimLeft(Linea), Clave, Nom, Cla, Resto) then
+        begin
+          var NomN := Nom;
+          var ClaN := Cla;
+          if EsPropio and (L = Raiz) and MismoIdentificador(Nom, Info.FormName) then
+            NomN := ANuevo;
+          if MismoIdentificador(Cla, Info.ClassName) then
+            ClaN := ClaseNueva;
+          if (NomN <> Nom) or (ClaN <> Cla) then
+            SumaCambio(Cambios, F, L, LeadingWhite(Linea) + ComponeLineaDeObjeto(Clave, NomN, ClaN) + Resto, '', '');
+          // una cabecera que no es suya (un componente que se llama igual): nada
+          Continue;
+        end;
+        // un valor que nombra un componente de este form desde otro (Form2.Edit1)
+        var M := TRegEx.Match(Linea, '^(\s*[\w.]+\s*=\s*)' + TRegEx.Escape(Info.FormName) + '\.', [roIgnoreCase]);
+        if not EsPropio and M.Success then
+        begin
+          SumaCambio(Cambios, F, L, M.Groups[1].Value + ANuevo + '.' +
+            Copy(Linea, M.Index + M.Length, MaxInt), '', '');
+          Continue;
+        end;
+        var G := TJSONObject.Create;
+        Guardadas.AddElement(G);
+        G.AddPair('path', F);
+        PonPosicion(G, L);
+        G.AddPair('text', Linea);
       end;
-      { La linea entera, con el identificador cambiado como PALABRA de su
-        CODIGO: la cabecera cualificada (TClase.Metodo) conserva la clase,
-        y una aparicion doble en la misma linea se cambia de una vez. Todo
-        lo que hay en el codigo de esa linea con ese nombre es el simbolo,
-        porque una sola referencia sin confirmar ya ha hecho el rename no
-        aplicable. Un comentario no se toca: el '// see Foo' de detras de una
-        llamada cambiaba y el de la linea de al lado no (revision de la
-        1.10.0, medido; la regla del rename de una unit, David 2-oct-2026). }
-      Vieja := Lineas[L0];
-      Nueva := Vieja;
-      Ms := TRegEx.Matches(Vista[L0], '(?i)' + PatronIdentEntero(Ident));
-      for var Q := Ms.Count - 1 downto 0 do
-        Nueva := Copy(Nueva, 1, Ms[Q].Index - 1) + ANewName +
-          Copy(Nueva, Ms[Q].Index + Ms[Q].Length, MaxInt);
-      if Nueva = Vieja then
-        Continue; // una fila que no lleva el nombre (no deberia pasar): nada que apilar
-      R := ChangesetExecute('stage', Id, 'edit', P, '', Vieja, Nueva, '', L0 + 1);
-      if not EsMsg(R, SN_CHANGESET_STAGED_FMT) then
-      begin
-        Fallo(R);
-        Exit;
-      end;
-      Inc(Apiladas);
     end;
-    if Apiladas = 0 then
+  end;
+
+  // los proyectos que la listan (.dpr, .dpk): el Name entre llaves de su
+  // entrada, como lo escribe el IDE (UForm2 in 'UForm2.pas' seguido del Name
+  // entre llaves), y el <Form> de su <DCCReference> en el .dproj (FindDccRef)
+  procedure Proyectos;
+  begin
+    for var Prj in ProjectsUsingUnit(Info.PasPath) do
     begin
-      Fallo(MsgText(SR_RENAME_NOTHING_TO_STAGE));
-      Exit;
-    end;
-    R := ChangesetExecute('preview', Id, '', '', '', '', '', '', 0);
-    // EL lector (Lsp.Json): estaba su cuerpo aqui. Un "unresolved" que no
-    // fuera un numero lanzaba en GetValue<Integer>
-    var Prev := ObjetoJson(R);
-    try
-      var Pendientes: Integer;
-      if (Prev = nil) or not Prev.TryGetValue<Integer>('unresolved', Pendientes) or
-         (Pendientes <> 0) then
+      var Lineas := SplitToLines(PatchLoadText(Prj, Enc));
+      var Include := '';
+      for var L := 0 to High(Lineas) do
       begin
-        Fallo(R);
+        var M := TRegEx.Match(Lineas[L], '(?i)\b' + TRegEx.Escape(Info.UnitName) + '\s+in\s+''([^'']*)''');
+        if not M.Success then
+          Continue;
+        Include := M.Groups[1].Value;
+        var MF := TRegEx.Match(Copy(Lineas[L], M.Index + M.Length, MaxInt),
+          '^\s*\{\s*(' + TRegEx.Escape(Info.FormName) + ')\s*[:}]', [roIgnoreCase]);
+        if MF.Success then
+        begin
+          var Ini := M.Index + M.Length - 1 + MF.Groups[1].Index;
+          SumaCambio(Cambios, Prj, L, Copy(Lineas[L], 1, Ini - 1) + ANuevo +
+            Copy(Lineas[L], Ini + MF.Groups[1].Length, MaxInt), '', '');
+        end;
+        Break;
+      end;
+      var Dproj := DprojDe(Prj);
+      var DL0: Integer;
+      var DVieja, DNueva: string;
+      if (Include <> '') and FormEnDproj(Dproj, Prj, Include, Info.FormName, ANuevo, False, DL0, DVieja, DNueva) then
+      begin
+        var D: TFormDproj;
+        D.Dproj := Dproj;
+        D.Proyecto := Prj;
+        D.Include := Include;
+        D.L0 := DL0;
+        D.Vieja := DVieja;
+        D.Nueva := DNueva;
+        Dprojs := Dprojs + [D];
+      end;
+    end;
+  end;
+
+begin
+  Result := TJSONObject.Create;
+  Blockers := TJSONArray.Create;
+  Warnings := TJSONArray.Create;
+  Guardadas := TJSONArray.Create;
+  PClase := nil;
+  PVar := nil;
+  Cambios := [];
+  Sitios := [];
+  try
+    try
+      // 1. el nombre nuevo, legal antes de nada (como en el rename)
+      if not EsIdentificador(ANuevo) then
+      begin
+        Error(MsgFmt(SR_RENAME_BAD_IDENT_FMT, [ANuevo]));
         Exit;
+      end;
+      if EsPalabraReservada(ANuevo) then
+      begin
+        Error(MsgFmt(SR_RENAME_RESERVED_FMT, [ANuevo]));
+        Exit;
+      end;
+      // 2. la raiz: su Name y su clase, los de la cabecera de su designer
+      if (InspectUnit(AUnidad, Info) <> '') or (Info.Designer = '') or
+         (Info.FormName = '') or (Info.ClassName = '') then
+      begin
+        Error(MsgFmt(SR_RENAME_RAIZ_SIN_FORM_FMT, [AUnidad]));
+        Exit;
+      end;
+      // la clase es T + Name, como la escribe el IDE (medido: aun cuando la
+      // vieja no lo era, TPrincipal de FormMain paso a TVentana)
+      ClaseNueva := 'T' + ANuevo;
+      var Form := TJSONObject.Create;
+      Result.AddPair('form', Form);
+      Form.AddPair('name', Info.FormName);
+      Form.AddPair('newName', ANuevo);
+      Form.AddPair('class', Info.ClassName);
+      Form.AddPair('newClass', ClaseNueva);
+      Result.AddPair('unit', Info.PasPath);
+      if SameStr(Info.FormName, ANuevo) and SameStr(Info.ClassName, ClaseNueva) then
+      begin
+        Error(MsgText(SR_RENAME_SAME_NAME));
+        Exit;
+      end;
+      Src := PatchLoadText(Info.PasPath, Enc);
+      // 3. la clase por EL lector, y la columna de su nombre en su linea
+      ClaseL := -1;
+      ClaseC := -1;
+      var U := LeeFuentePascal(Src);
+      try
+        var T := U.Clase(Info.ClassName);
+        if T <> nil then
+          ClaseL := T.Linea;
+      finally
+        U.Free;
+      end;
+      if ClaseL >= 0 then
+      begin
+        var Vista := SplitToLines(CodigoPascal(Src));
+        if ClaseL < Length(Vista) then
+        begin
+          var M := TRegEx.Match(Vista[ClaseL], '(?i)' + PatronIdentEntero(Info.ClassName));
+          if M.Success then
+            ClaseC := M.Index - 1;
+        end;
+      end;
+      if ClaseC < 0 then
+      begin
+        Error(MsgFmt(SR_RENAME_RAIZ_SIN_FORM_FMT, [AUnidad]));
+        Exit;
+      end;
+      // ...y su variable global, si lleva su Name; si no, solo cambia su tipo
+      // (la clase). El IDE la dejaba y ponia el Name en el CreateForm: medido,
+      // no compilaba
+      RenombraVar := VariableDeLaClase(Src, Info.ClassName, VarNombre, VarL, VarC) and
+        MismoIdentificador(VarNombre, Info.FormName) and not SameStr(VarNombre, ANuevo);
+      if VarNombre <> '' then
+      begin
+        Form.AddPair('variable', VarNombre);
+        Form.AddPair('newVariable', IfThen(RenombraVar, ANuevo, VarNombre));
+      end;
+      // 4. lo que dice el motor de cada nombre: las reglas de un rename
+      if not SameStr(Info.ClassName, ClaseNueva) then
+      begin
+        PClase := RenameNucleo(Info.PasPath, ClaseL, ClaseC, ClaseNueva, True, True, RU, RN);
+        TomaDe(PClase, Info.ClassName, ClaseNueva);
+      end;
+      if RenombraVar then
+      begin
+        PVar := RenameNucleo(Info.PasPath, VarL, VarC, ANuevo, True, True, RU, RN);
+        TomaDe(PVar, VarNombre, ANuevo);
+      end;
+      // 5. los forms y los proyectos
+      Disenadores;
+      Proyectos;
+      // 6. lo que se escribe, cada fichero por la puerta de escritura
+      var Vistos: TArray<string> := [];
+      for var C in Cambios do
+        if not RutaEnLista(C.Path, Vistos) then
+          Vistos := Vistos + [C.Path];
+      for var D in Dprojs do
+        if not RutaEnLista(D.Dproj, Vistos) then
+          Vistos := Vistos + [D.Dproj];
+      for var V in Vistos do
+      begin
+        var Neg := EscrituraDenegada(V);
+        if Neg <> '' then
+          Blockers.Add(MsgFmt(SR_RENAME_RAIZ_NO_ESCRIBE_FMT, [V, Neg]));
+      end;
+      Motivo := TextosDeLosCambios(Cambios, Filas);
+      if Motivo <> '' then
+        Blockers.Add(Motivo);
+      // la respuesta: cada linea como esta (text, el ancla) y como queda (new),
+      // las de los .dproj tambien
+      var Todas := Filas;
+      for var D in Dprojs do
+      begin
+        var FD: TFilaCambio;
+        FD.Path := D.Dproj;
+        FD.L0 := D.L0;
+        FD.Vieja := D.Vieja;
+        FD.Nueva := D.Nueva;
+        Todas := Todas + [FD];
+      end;
+      Filas_ := TJSONArray.Create;
+      Result.AddPair('changes', Filas_);
+      for var F in Todas do
+      begin
+        if Filas_.Count >= 100 then
+        begin
+          Result.AddPair('changesTruncated', TJSONBool.Create(True));
+          Break;
+        end;
+        var Fila := TJSONObject.Create;
+        Filas_.AddElement(Fila);
+        Fila.AddPair('path', F.Path);
+        PonPosicion(Fila, F.L0);
+        Fila.AddPair('text', F.Vieja);
+        Fila.AddPair('new', F.Nueva);
+      end;
+      Result.AddPair('changesCount', TJSONNumber.Create(Length(Todas)));
+      Result.AddPair('filesTouched', TJSONNumber.Create(Length(Vistos)));
+      if Guardadas.Count > 0 then
+      begin
+        Warnings.Add(MsgFmt(SN_RENAME_RAIZ_GUARDADAS_FMT, [Guardadas.Count, Info.FormName]));
+        Result.AddPair('designerKept', Guardadas);
+        Guardadas := nil;
+      end;
+      Result.AddPair('applicable', TJSONBool.Create(Blockers.Count = 0));
+      // 7. apply: todo o nada, por el changeset
+      if not AAplicar then
+        Result.AddPair('note', MsgText(SN_RENAME_RAIZ_NOTE))
+      else if Blockers.Count > 0 then
+      begin
+        Result.AddPair('applied', TJSONBool.Create(False));
+        Result.AddPair('error', MsgText(SR_RENAME_NOT_APPLICABLE));
+      end
+      else
+      begin
+        // el changeset (las lineas de codigo y de los forms) y los .dproj por
+        // su escritor, en UN todo o nada (FicherosTodoONada, la foto de todos
+        // los ficheros): si algo falla a mitad, todo vuelve como estaba
+        var FilasA := Filas;
+        var DprojsA := Dprojs;
+        var Viejo := Info.FormName;
+        var Nuevo := ANuevo;
+        var ApiladasA := 0;
+        var CommitA := '';
+        EnterFileEdit;
+        try
+          Motivo := FicherosTodoONada(Vistos,
+            function: string
+            var
+              L0: Integer;
+              V, N: string;
+            begin
+              Result := ApilaFilas(FilasA, ApiladasA, CommitA);
+              if Result <> '' then
+                Exit;
+              for var D in DprojsA do
+                if not FormEnDproj(D.Dproj, D.Proyecto, D.Include, Viejo, Nuevo, True, L0, V, N) then
+                  Exit(MsgFmt(SR_RENAME_LINE_GONE_FMT, [D.L0 + 1, D.Dproj]));
+            end);
+        finally
+          LeaveFileEdit;
+        end;
+        Apiladas := ApiladasA;
+        Commit := CommitA;
+        if Motivo <> '' then
+        begin
+          Result.AddPair('applied', TJSONBool.Create(False));
+          Result.AddPair('error', MsgConCausa(SR_RENAME_APPLY_FAILED_FMT, Motivo, [Motivo]));
+        end
+        else
+        begin
+          Result.AddPair('applied', TJSONBool.Create(True));
+          Result.AddPair('editsApplied', TJSONNumber.Create(Apiladas));
+          Result.AddPair('commit', Commit);
+          // el .dproj no lo escribe el changeset: la nota lo dice (RENAME-004
+          // decia "todas las lineas, por el changeset")
+          Result.AddPair('note', MsgText(SN_RENAME_RAIZ_APLICADA));
+        end;
       end;
     finally
-      Prev.Free;
+      Result.AddPair('blockers', Blockers);
+      Result.AddPair('warnings', Warnings);
+      Guardadas.Free;
+      PClase.Free;
+      PVar.Free;
     end;
-    R := ChangesetExecute('commit', Id, '', '', '', '', '', '', 0);
-    Id := ''; // commit consume el changeset, haya ido bien o mal
-    if not EsMsg(R, SN_CHANGESET_COMMITTED_FMT) then
-    begin
-      Fallo(R);
-      Exit;
-    end;
-    PonResultado('applied', TJSONBool.Create(True));
-    PonResultado('editsApplied', TJSONNumber.Create(Apiladas));
-    PonResultado('commit', TJSONString.Create(R));
-    PonResultado('note', TJSONString.Create(MsgText(SN_RENAME_APPLIED_NOTE)));
-    { El tope de 100 filas vuelve a la RESPUESTA: lo aplicado esta en el
-      disco, y un simbolo con cientos de usos no tiene que inundar el
-      contexto de un cliente pequeno. }
-    if Changes.Count > 100 then
-    begin
-      while Changes.Count > 100 do
-        Changes.Remove(Changes.Count - 1).Free;
-      PonResultado('changesTruncated', TJSONBool.Create(True));
-    end;
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+function RespuestaDeRename(ARet: TJSONObject): string;
+const
+  CONTENIDO: array [0 .. 1] of string = ('text', 'new');
+begin
+  try
+    for var Campo in TArray<string>.Create('changes', 'unverified', 'lookalikes', 'designerKept') do
+      AgrupaPorFichero(ARet, Campo);
+    Result := EnmascaraJsonSalvo(ARet.ToJSON, CONTENIDO);
   finally
-    Vistas.Free;
-    Textos.Free;
-    Hechas.Free;
+    ARet.Free;
   end;
 end;
 
