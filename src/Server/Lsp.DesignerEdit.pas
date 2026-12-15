@@ -2138,11 +2138,13 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
   var
     De, A: Integer;
     Fuera: TArray<Integer>;
-    Lineas: TArray<string>;
+    Lineas, Sueltas, DeProp: TArray<string>;
   begin
     Result := '';
     ASueltas := [];
     Fuera := [];
+    Sueltas := [];
+    DeProp := [];
     var IdC := '';
     if (F.Tabla = nil) or not F.Tabla.ClaseDeNombre(AObj.ClassName_, IdC) then
       IdC := '';
@@ -2168,9 +2170,23 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
       var Puesta := PuestaDeRuta(ANomObj + '.' + Rg.Prop, Valor); // EL compositor (DH7)
       if not ValorDeLaCasaLlega(Puesta) then
         Continue;
-      ASueltas := ASueltas + [Puesta];
+      Sueltas := Sueltas + [Puesta];
+      DeProp := DeProp + [Rg.Prop];
       Fuera := Fuera + [Rg.Ini];
     end;
+    // ...en el orden en que las pidio el agente (APuestas), no en el de las lineas: el
+    // Inspector las pone una tras otra, y la clase hace lo suyo con cada una. Una nueva va
+    // detras de la cabecera, delante de las que habia, y Align=None;Position.X=296 llegaba
+    // al juez al reves: la X con el control aun alineado a la izquierda, que la devolvia a
+    // 0, y "notStored" (informe de campo del 15-dic-2026; medido en el ayudante, la X se
+    // escribe en el orden pedido y no en el otro)
+    for var P in APuestas do
+      for var K := 0 to High(DeProp) do
+        if SameText(DeProp[K], P) then
+        begin
+          ASueltas := ASueltas + [Sueltas[K]];
+          DeProp[K] := ''; // una vez: la misma propiedad pedida dos veces es una linea
+        end;
     if Length(ASueltas) = 0 then
       Exit;
     // ...y en su linea, la que el form TENIA (1.31): el Inspector cambia el valor

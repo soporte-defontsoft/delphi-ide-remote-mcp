@@ -114,7 +114,9 @@ def deploy_hasta(dproj, codigo, etiqueta, vueltas=4):
             continue
         break
     check('preparacion %s: el Deploy falla con %s' % (etiqueta, codigo),
-          j.get('success') is False and any(codigo in e for e in j.get('errors', [])), str(j.get('errors'))[:400])
+          j.get('success') is False and any(codigo in e for e in j.get('errors', [])),
+          # sin errores, la respuesta entera: "[]" no decia que habia vuelto (puerta de la 1.34.0)
+          str(j.get('errors') or j)[:600])
     return j
 
 

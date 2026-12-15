@@ -82,6 +82,13 @@ Haiku clients against production (three rounds of a directed test of what change
   the IDE's `SetName` does, without saying it: the answer now names that line (`textFollowed`). And a `set`
   that leaves no line - a property removed with `nil`, or nothing written - no longer answers `line: 0`.
   Found by the Claude Haiku clients that tested this release against production.
+- `delphi_designer set props=Align=None;Position.X=296` on an FMX control aligned to the left answered
+  `notStored` for the X and did not write it. What an agent sets goes to the IDE's judge on the form already
+  loaded, one property after another as the Inspector sets them, and it went in the order of the lines of
+  the file, where a new property goes first: the X arrived while the control was still aligned, and the
+  alignment took it back to 0. It now goes in the order the agent gave, measured in the judge: in that order
+  the X is written, and in the other one (`Position.X=296;Align=None`) it is not, as in the Inspector.
+  Found by a field report.
 - A batch of `set` or `insert` `items` that ran out of time after judging every entry, in the judgment of
   the whole form before writing it, answered `DSGN-185` "repeat the same call", and repeated it took as long.
   A batch out of time now answers `DSGN-254`: nothing written, how many entries were judged, and how many

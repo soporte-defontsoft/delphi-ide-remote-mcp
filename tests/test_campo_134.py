@@ -33,6 +33,12 @@
      N1 renombrar un componente cuyo Caption era su nombre: le sigue, como el SetName del IDE, y la
         respuesta lo dice con su linea (textFollowed; lo cambiaba sin decirlo)
      N2 con un Caption que no es su nombre: ni lo toca ni lo dice (el control)
+  O  informe de campo del 15-dic: set props=Align=None;Position.X=296 de un TLayout alineado a la izquierda daba
+     la X notStored. Lo puesto iba al juez en el orden de las LINEAS (una nueva va detras de la cabecera, delante
+     del Align) y la X llegaba con el control aun alineado; medido en el ayudante: en el orden pedido se escribe
+     O1 Align=None;Position.X=296: la X escrita. ROJO contra la 1.34 sin el arreglo
+     O2 Position.X=296;Align=None (el orden del Inspector al reves): notStored, como lo deja la clase
+     O3 el form pasa el parser del IDE; O4 VCL, Align=alNone;Left=96: Left = 96 (el control: verde tambien antes)
 
 Uso:  python tests/test_campo_134.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -285,6 +291,54 @@ try:
     check('N2 ...y con un Caption que no es su nombre, ni lo toca ni lo dice (el control)',
           not mc.fallo(r) and 'textFollowed' not in mc.como_json(r) and "Caption = 'Otro texto'" in mc.lee(BARRA),
           r[:600])
+
+    # ---- O (informe de campo del 15-dic): lo puesto, al juez en el orden pedido ----
+    def bloque(texto, nombre):
+        """Las lineas del bloque de un componente, sin las de sus hijos (no tienen)."""
+        lineas = texto.split('\r\n')
+        ini = next(i for i, l in enumerate(lineas) if l.strip().startswith('object %s:' % nombre))
+        fin = next(i for i in range(ini + 1, len(lineas)) if lineas[i].strip() == 'end')
+        return [l.strip() for l in lineas[ini + 1:fin]]
+
+    def puesta(r, prop):
+        return next((p for p in mc.como_json(r).get('props', []) if p.get('prop') == prop), {})
+
+    escribe('UFicha.pas', 'unit UFicha;\n\ninterface\n\nuses\n  System.Classes, FMX.Types, FMX.Controls, FMX.Forms, '
+            'FMX.Layouts;\n\ntype\n  TFormFicha = class(TForm)\n    Cuerpo: TLayout;\n    CmpTel: TLayout;\n'
+            '    CmpFax: TLayout;\n  end;\n\nvar\n  FormFicha: TFormFicha;\n\nimplementation\n\n{$R *.fmx}\n\nend.\n')
+    LADO = ('      Align = Left\n      Size.Width = 280.000000000000000000\n      Size.Height = 480.000000000000000000\n'
+            '      Size.PlatformDefault = False\n')
+    FICHA = escribe('UFicha.fmx',
+                    "object FormFicha: TFormFicha\n  Left = 0\n  Top = 0\n  Caption = 'FormFicha'\n  ClientHeight = 480\n"
+                    "  ClientWidth = 640\n  FormFactor.Width = 320\n  FormFactor.Height = 480\n"
+                    "  FormFactor.Devices = [Desktop]\n  DesignerMasterStyle = 0\n  object Cuerpo: TLayout\n"
+                    "    Align = Client\n    Size.Width = 640.000000000000000000\n"
+                    "    Size.Height = 480.000000000000000000\n    Size.PlatformDefault = False\n    TabOrder = 0\n"
+                    "    object CmpTel: TLayout\n" + LADO + "      TabOrder = 0\n    end\n"
+                    "    object CmpFax: TLayout\n" + LADO + "      TabOrder = 1\n    end\n  end\nend\n")
+    r = dsg({'command': 'set', 'path': FICHA, 'component': 'CmpTel', 'props': 'Align=None;Position.X=296'})
+    check('O1 Align=None;Position.X=296 en una llamada: la X se escribe (el juez la recibia ANTES que el Align, con '
+          'el control aun alineado, y salia notStored; informe de campo del 15-dic)',
+          not mc.fallo(r) and 'notStored' not in puesta(r, 'Position.X')
+          and 'Position.X = 296.000000000000000000' in bloque(mc.lee(FICHA), 'CmpTel')
+          and not any(l.startswith('Align =') for l in bloque(mc.lee(FICHA), 'CmpTel')), r[:700])
+    r = dsg({'command': 'set', 'path': FICHA, 'component': 'CmpFax', 'props': 'Position.X=296;Align=None'})
+    check('O2 ...y en el otro orden, el del Inspector: la X con el control alineado vuelve a su sitio, y la '
+          'respuesta lo dice (notStored); el orden es el pedido, no el de las lineas del fichero',
+          not mc.fallo(r) and 'notStored' in puesta(r, 'Position.X')
+          and not any(l.startswith('Position.X =') for l in bloque(mc.lee(FICHA), 'CmpFax')), r[:700])
+    r = dsg({'command': 'lint', 'path': FICHA})
+    check('O3 ...y el form pasa el parser del IDE (lint sin DSGN-123)',
+          not mc.fallo(r) and not mc.es(r, 'SN_DSGN_PARSER_FMT'), r[:400])
+    # VCL, por el mismo camino (Left va en el fichero DELANTE de Align): el control. Verde tambien contra el build
+    # de antes, medido: en VCL el orden no cambiaba lo escrito
+    r = dsg({'command': 'insert', 'path': BARRA, 'classname': 'TPanel', 'component': 'PanelIzq',
+             'props': 'Align=alLeft'})
+    assert not mc.fallo(r), r[:400]
+    r = dsg({'command': 'set', 'path': BARRA, 'component': 'PanelIzq', 'props': 'Align=alNone;Left=96'})
+    check('O4 VCL: Align=alNone;Left=96 en una llamada deja Left = 96 (el control: el mismo camino en VCL)',
+          not mc.fallo(r) and 'Left = 96' in bloque(mc.lee(BARRA), 'PanelIzq'),
+          (r[:700], bloque(mc.lee(BARRA), 'PanelIzq')))
 
     # ---- M: FILE-051 ----
     sub = os.path.join(JAIL, 'copia1')
