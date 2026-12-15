@@ -129,10 +129,12 @@ and `delphi_designer to-text` / `to-binary` convert it on disk, backup first. A 
 publishes, not a guessed list): properties that do not exist, properties that exist but are not
 published, values their type does not take (bad enum values and set members, a `Color = 'hola'`: the checks of `set`), each with its line, *before* MSBuild ever sees
 the file. And `delphi_designer check-binding` answers the question the compiler never asks — does
-the `.dfm` agree with the class? A component with no published field, an `OnClick` naming a method
-that is not there **or one declared outside `published`** (the form loader only sees published
-methods), a duplicate component name, an event left without a value: every one of those **builds
-perfectly and throws when the form is created**, on a machine where nobody is watching. It follows
+the `.dfm` agree with the class? A component with no published field whose class nothing registers,
+an `OnClick` naming a method that is not there **or one declared outside `published`** (the form
+loader only sees published methods), a duplicate component name, an event left without a value:
+every one of those **builds perfectly and throws when the form is created**, on a machine where
+nobody is watching. A component that loads without its field (another field has its class) is
+listed apart: the code cannot name it. It follows
 inheritance as far as the unit goes and says so when the ancestor lives elsewhere, rather than
 reporting inherited members as missing. And the commonest edits do not go through hand-written text
 at all: `delphi_designer insert`, `set` and `delete` compose the lines the IDE would write, check

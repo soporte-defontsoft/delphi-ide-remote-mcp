@@ -838,20 +838,21 @@ end;
   se lee AHORA el texto de cada uno (su copia al copiar, adonde llego al mover,
   la papelera al borrar): de el salen las vistas FMX que declara una unit, y
   una que se iba sin la suya no avisaba (V122 de la 1.23.1). }
-{ El otro del par ya esta en el destino con los mismos bytes (EL juez de bytes de la
-  casa, MismosBytes, cada uno por su puerta de leer): el par llega junto. Copiado el
-  .fmx y luego el .pas, FILE-051 decia que el .fmx se quedaba (visto el 15-dic-2026,
-  C de la 1.34). Lo que no se puede leer no es igual. }
+{ El otro del par ya esta en el destino con los mismos bytes (EL juez de "el destino
+  ya dice esto", FrenteAlDestino: a trozos, cada uno por su puerta de leer): el par
+  llega junto. Copiado el .fmx y luego el .pas, FILE-051 decia que el .fmx se quedaba
+  (visto el 15-dic-2026, C de la 1.34). Lo que no se puede leer no es igual. }
 function YaEstaIgual(const AOrigen, ADestino: string): Boolean;
 begin
   try
-    Result := TFile.Exists(ADestino) and MismosBytes(ADestino, LeeBytes(AOrigen, [ltJaula]), ltJaula);
+    Result := FrenteAlDestino(ADestino, AOrigen, 0, -1, nil, ltJaula) = fdIgual;
   except
     Result := False;
   end;
 end;
 
-function AvisosDelPar(const AHechos, ADestinos, AFuentes: TArray<string>; const AVerbo: string): string;
+function AvisosDelPar(const AHechos, ADestinos, AFuentes: TArray<string>; const AVerbo: string;
+  AMudanza: TMudanza): string;
 begin
   Result := '';
   for var I := 0 to High(AHechos) do
@@ -878,7 +879,10 @@ begin
     end;
     for var K := 0 to High(Otros) do
       if TFile.Exists(Otros[K]) and not RutaEnLista(Otros[K], AHechos) and
-         not ((K < Length(Alli)) and (MismaEntrada(Otros[K], Alli[K]) or YaEstaIgual(Otros[K], Alli[K]))) then
+         // (el que ya esta igual en el destino, solo al COPIAR: al mover, el del origen
+         // se queda huerfano y eso es lo que se avisa; revisores del cierre de la 1.34)
+         not ((K < Length(Alli)) and (MismaEntrada(Otros[K], Alli[K]) or
+           ((AMudanza = mzCopia) and YaEstaIgual(Otros[K], Alli[K])))) then
         Result := Result + #10 + MsgFmt(SN_FILE_PAR_PARTIDO_FMT, [TPath.GetFileName(F), AVerbo,
           TPath.GetFileName(ComoEnDisco(Otros[K])), TPath.GetDirectoryName(Otros[K]),
           TPath.Combine(TPath.GetDirectoryName(F), TPath.GetFileNameWithoutExtension(F) + '.*')]);
@@ -898,9 +902,9 @@ begin
     Verbo := MsgText(SF_PAR_BORRADO);
   end;
   if AMudanza = mzBorra then
-    Result := AvisosDelPar(AViejos, [], ANuevos, Verbo)
+    Result := AvisosDelPar(AViejos, [], ANuevos, Verbo, AMudanza)
   else
-    Result := AvisosDelPar(AViejos, ANuevos, ANuevos, Verbo);
+    Result := AvisosDelPar(AViejos, ANuevos, ANuevos, Verbo, AMudanza);
   // lo que sale de la papelera era una copia: no hay proyecto que la liste
   Viejos := [];
   Nuevos := [];

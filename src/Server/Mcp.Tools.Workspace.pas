@@ -2131,11 +2131,8 @@ begin
 end;
 
 function TDelphiPackageTool.ExecuteWithParams(const Params: TDelphiPackageParams): string;
-const
-  // la subcarpeta de la temporal del servidor donde se arma un paquete (J4 de la 1.34)
-  PAQUETES_SUB = 'packages';
 var
-  Dir, OutZip, EnProceso, Casa, F, Rel: string;
+  Dir, OutZip, EnProceso, F, Rel: string;
   Zip: TZipFile;
   Return: TJSONObject;
   Count: Integer;
@@ -2201,12 +2198,7 @@ begin
   // vez sobre la misma carpeta se estorbasen - una borraba el zip que la otra
   // estaba escribiendo y saltaba "el proceso no tiene acceso al archivo"
   // (medido 2026-09-20). Ahora cada una arma el suyo y la ultima gana, entero.
-  // Y se arma en la CASA, en una carpeta de esta llamada, como los demas productores
-  // (la captura, el preview, los estilos): nacia junto al destino, en la carpeta del
-  // agente y fuera del cerrojo lo que tardase el empaquetado (J4 del cierre de la 1.34)
-  Casa := NuevaCarpetaDescarga(ServerTempDir(PAQUETES_SUB));
-  CrearCarpeta(Casa);
-  EnProceso := TPath.Combine(Casa, TPath.GetFileName(OutZip));
+  EnProceso := TemporalDeSustitucion(OutZip); // EL nombrador del intermedio (Lsp.Puertas)
 
   Count := 0;
   TotalBytes := 0;
@@ -2287,7 +2279,8 @@ begin
   end;
   except
     try
-      BorraArbol(Casa); // el zip a medias, con su carpeta de la casa (sin cruzar enlaces)
+      if TFile.Exists(EnProceso) then
+        TFile.Delete(EnProceso);
     except
     end;
     raise;
@@ -2303,18 +2296,10 @@ begin
   // colocacion: el empaquetado, que tarda, no bloquea a nadie. Si no se
   // puede, el zip en proceso no se queda y la causa se dice.
   try
-    try
-      ColocaProducto(EnProceso, OutZip);
-    except
-      on E: Exception do
-        Exit(MsgExcepcion(E.ClassName, E.Message)); // con su etiqueta: sin ella cuenta como exito
-    end;
-  finally
-    // la carpeta de esta llamada en la casa, siempre (sin cruzar enlaces)
-    try
-      BorraArbol(Casa);
-    except
-    end;
+    ColocaProducto(EnProceso, OutZip);
+  except
+    on E: Exception do
+      Exit(MsgExcepcion(E.ClassName, E.Message)); // con su etiqueta: sin ella cuenta como exito
   end;
 
   Return := TJSONObject.Create;

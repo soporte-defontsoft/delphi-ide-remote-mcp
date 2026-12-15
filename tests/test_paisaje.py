@@ -1690,8 +1690,9 @@ REGLAS = [
       # NUL como salida de error de un hijo: no es un fichero (NulParaUnHijo: lo abrian a mano
       # el motor y el juez vivo, 1.32.0)
       ('Lsp.ProcessLaunch.pas', 'NulParaUnHijo'),
-      # el zip de delphi_package se arma en la casa del servidor (una carpeta de esta
-      # llamada) y lo pone ColocaProducto de un golpe (J4 de la 1.34: se armaba junto al destino)
+      # el zip de delphi_package se arma en su temporal de sustitucion junto al
+      # destino, ya comprobado por la jaula, y se pone de un golpe (J4 de la 1.34, a la
+      # 1.35: armarlo en la casa lo copiaba entre volumenes con el cerrojo global cogido)
       ('Mcp.Tools.Workspace.pas', 'TDelphiPackageTool.ExecuteWithParams'),
       ('Lsp.Papelera.pas', 'BackupFile'), ('Lsp.Papelera.pas', 'GuardaContenidoActual'),
       # los recorredores y movimientos de la jaula (no cruzan enlaces; la puerta antes)
@@ -1761,9 +1762,10 @@ REGLAS = [
       # FileOps y Lsp.Patch la escribia a mano: H7 de la revision del paisaje de Fable)
       ('Lsp.Guard.pas', 'QuitaMarcaDeDueno'), ('Lsp.Guard.pas', 'QuitaCopiaDeSeguridad'),
       ('Mcp.Tools.FileOps.pas', 'BorraDeVerdad'), ('Mcp.Tools.FileOps.pas', 'MoverNucleo'),
-      # la cuarentena de una subida: de la jaula, lo que esa misma operacion dejo (el zip a
-      # medias de delphi_package ya no: se arma en la casa y lo borra BorraArbol, J4 de la 1.34)
+      # la cuarentena de una subida y el zip a medias de delphi_package: de la jaula,
+      # lo que esa misma operacion dejo
       ('Mcp.Tools.Workspace.pas', 'SubirNucleo'),
+      ('Mcp.Tools.Workspace.pas', 'TDelphiPackageTool.ExecuteWithParams'),
       # el log poda sus bloques viejos (C5)
       ('Lsp.LogSink.pas', 'Poda'),
       # programas que NO son el servidor: lo suyo, en el destino o en el temporal
@@ -1806,14 +1808,24 @@ REGLAS = [
     ('atributos o fechas sin la puerta',
      r"\bSetFileAttributes\w*\s*\(|TFile\.SetAttributes\s*\(|\bSetFileTime\s*\(|"
      r"TFile\.Set(?:CreationTime|LastWriteTime|LastAccessTime)\w*\s*\(",
-     [('Lsp.Guard.pas', 'QuitaSoloLectura'), ('Lsp.Guard.pas', 'BorraArbolDentro'),
-      # (el +R que vuelve al restaurar una foto, por la inversa de QuitaSoloLectura y con sus
-      # reglas: J6 de la 1.34, lo ponia Restaura a mano)
-      ('Lsp.Guard.pas', 'PonSoloLectura'),
+     # (quitar y poner el +R, con LA guarda una vez: CambiaSoloLectura; el que vuelve al
+     # restaurar una foto lo ponia Restaura a mano: J6 y D4 de la 1.34)
+     [('Lsp.Guard.pas', 'CambiaSoloLectura'), ('Lsp.Guard.pas', 'BorraArbolDentro'),
       ('Lsp.Puertas.pas', 'PonFechaDeCreacion')],
      'Cambiar un atributo o una fecha ESCRIBE: los de hoy van detras de la puerta de su operacion (el +R '
      'de lo propio, restaurar una foto, la fecha de creacion de lo que el escritor acaba de sustituir); '
      'uno nuevo se revisa aqui'),
+    # C5 de la 1.34: la clave de un item de coleccion (Columns[5].Header.Text) es un formato
+    # NUESTRO (no hay otro juez): UN compositor (PrefijoDeItem, con su punto) y sus
+    # lectores al lado (PropDeSuLinea, EsDeLaColeccion; ClaveNormal compara). Componer el
+    # indice o leer el '[' / '].' de una clave en otro sitio es otro formato
+    ('la clave de un item de coleccion a mano',
+     r"'\['\s*\+\s*IntToStr|LastIndexOf\('\]\.'\)|\.Contains\('\['\)|StartsWith\([^)\n]*\+\s*'\['",
+     # (EsDeLaColeccion lee por ClaveNormal: no casa con el patron y no es casa)
+     [('Lsp.Styles.pas', 'PrefijoDeItem'), ('Lsp.Styles.pas', 'PropDeSuLinea')],
+     'Lsp.Styles: la clave de un item la compone PrefijoDeItem y la leen PropDeSuLinea, '
+     'EsDeLaColeccion y ClaveNormal (MismaClaveDePropiedad compara); habia un Contains(\'[\') '
+     'en delphi_styles y un StartsWith(P + \'[\') en el set (revisores del cierre de la 1.34)'),
     # la firma (en literal o byte a byte, entera o sus letras) y el ancho y alto del IHDR
     # leidos de sus bytes 16..23
     ('la cabecera de un PNG',
@@ -2481,6 +2493,7 @@ PLANTADO = {
     'preguntar si existe lo que se va a leer, a mano':
         "  Esta := (Ruta <> '') and (ReadPathDenied(Ruta) = '') and TFile.Exists(Ruta);",
     'atributos o fechas sin la puerta': "  SetFileAttributes(PChar(Ruta), FILE_ATTRIBUTE_NORMAL);",
+    'la clave de un item de coleccion a mano': "  Clave := Coleccion + '[' + IntToStr(I) + '].' + Prop;",
     'la cabecera de un PNG': "  W := (B[16] shl 24) or (B[17] shl 16) or (B[18] shl 8) or B[19];",
     # la linea del build de hasta la 1.18.1
     'lanzar un shell': "  Orden := Format('cmd.exe /c \"\"%s\" && msbuild \"%s\"', [Rs, P]);",

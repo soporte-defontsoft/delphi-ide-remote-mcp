@@ -41,6 +41,9 @@ type
   TPropiedadConClave = record
     Clave, Valor: string;
     Linea: Integer;
+    // la de una COLECCION (su linea '<'): solo para el lector de una clave de item
+    // (ClavesConItems); PropiedadesConItems no las da (C5 de la 1.34)
+    EsColeccion: Boolean;
   end;
 
   TStyleObj = class
@@ -263,18 +266,26 @@ type
   lived in delphi_styles; delphi_designer set is its second caller. }
 function ValidStyleValue(const AValue: string): Boolean;
 
-{ LA clave de un ITEM de una coleccion en el nombre de una propiedad: Columns[5]
-  (Columns[5].Header.Text, Panels[0].Width). La compone UN sitio, el recorrido de
-  las propiedades con sus items (ClavesConItems: loadWritten, othersWritten), y
-  EsClaveDeItem es su lector, para set (C5 de la 1.34, informe de campo). Gramatica
-  propia porque el formato es NUESTRO: no hay otro juez. }
-function ClaveDeItem(const AColeccion: string; AIndice: Integer): string;
+{ EL prefijo de un ITEM de una coleccion en la clave de una propiedad: 'Columns[5].'
+  (Columns[5].Header.Text, Panels[0].Width). Lo compone UN sitio, el recorrido de
+  las propiedades con sus items (ClavesConItems: loadWritten, othersWritten), y lo
+  leen PropDeSuLinea (su inversa: el nombre de la linea) y ClaveNormal (para
+  comparar). Gramatica propia porque el formato es NUESTRO: no hay otro juez; la
+  vigila test_paisaje (C5 de la 1.34, informe de campo). }
+function PrefijoDeItem(const AColeccion: string; AIndice: Integer): string;
 // ...si AProp es una propiedad DENTRO de un item, por su clave: algun trozo es
 // Coleccion[N] (N en cifras) y el ultimo es la propiedad
 function EsClaveDeItem(const AProp: string): Boolean;
 // ...y el nombre que lleva en SU linea, dentro del item: Header.Text de
 // Columns[5].Header.Text (otra propiedad, tal cual)
 function PropDeSuLinea(const AProp: string): string;
+// ...y EL comparador de dos claves de propiedad (con item o sin el): como compara
+// Pascal sus nombres (ClaveDeIdentificador) y el indice por su valor (Panels[01] es
+// Panels[1]). Eran SameText en cuatro sitios y ClaveDeIdentificador en otro
+function MismaClaveDePropiedad(const A, B: string): Boolean;
+// ...y si AClave es de un item de la coleccion AColeccion (Columns[0].Width de Columns):
+// lo puesto con un set de la coleccion entera (EsPuesta de Lsp.DesignerEdit lo leia a mano)
+function EsDeLaColeccion(const AClave, AColeccion: string): Boolean;
 
 { True for the binary forms (FMX_STYLE signature or the $FF wrapper). }
 const
@@ -973,7 +984,7 @@ begin
   if EsClaveDeItem(AProp) then
   begin
     for var P in ClavesConItems(AObj, AForm) do
-      if ClaveDeIdentificador(P.Clave) = ClaveDeIdentificador(AProp.Trim) then
+      if MismaClaveDePropiedad(P.Clave, AProp) then
       begin
         R.Prop := AForm[P.Linea].Prop;
         R.Ini := P.Linea;
@@ -1232,9 +1243,38 @@ begin
   Result := RangosDePropiedad(AObj, Clasificadas, '');
 end;
 
-function ClaveDeItem(const AColeccion: string; AIndice: Integer): string;
+function PrefijoDeItem(const AColeccion: string; AIndice: Integer): string;
 begin
-  Result := AColeccion + '[' + IntToStr(AIndice) + ']';
+  Result := AColeccion + '[' + IntToStr(AIndice) + '].';
+end;
+
+{ Una clave de propiedad como se compara: cada Coleccion[N] recompuesta por SU
+  compositor (PrefijoDeItem: el indice por su valor) y todo plegado como un nombre de
+  Pascal (ClaveDeIdentificador). }
+function ClaveNormal(const AProp: string): string;
+begin
+  Result := '';
+  var Trozos := AProp.Trim.Split(['.']);
+  for var I := 0 to High(Trozos) do
+  begin
+    var T := Trozos[I];
+    var A := T.IndexOf('[');
+    if (A > 0) and T.EndsWith(']') then
+      Result := Result + PrefijoDeItem(T.Substring(0, A), StrToIntDef(T.Substring(A + 1, T.Length - A - 2), -1))
+    else
+      Result := Result + T + (if I < High(Trozos) then '.' else '');
+  end;
+  Result := ClaveDeIdentificador(Result);
+end;
+
+function MismaClaveDePropiedad(const A, B: string): Boolean;
+begin
+  Result := ClaveNormal(A) = ClaveNormal(B);
+end;
+
+function EsDeLaColeccion(const AClave, AColeccion: string): Boolean;
+begin
+  Result := EsClaveDeItem(AClave) and ClaveNormal(AClave).StartsWith(ClaveNormal(AColeccion) + '[');
 end;
 
 function EsClaveDeItem(const AProp: string): Boolean;
@@ -1278,10 +1318,13 @@ begin
 end;
 
 { EL recorrido de las propiedades de AObj con las de los items de sus colecciones,
-  cada una con su CLAVE (ClaveDeItem: Columns[2].Title.Caption) y su linea; Valor
-  vacio. Lo pregunta PropiedadesConItems (que le pone el valor) y el lector de una
-  clave de item (RangosDePropiedad: set de Columns[5].Header.Text, C5 de la 1.34):
-  la clave que se lee es la que se compone aqui, por construccion. }
+  cada una con su CLAVE (PrefijoDeItem: Columns[2].Title.Caption) y su linea; Valor
+  vacio. Las COLECCIONES tambien, marcadas (EsColeccion): las de dentro de un item
+  tienen su linea, y su set la niega por lo que es (DSGN-252; sin ella decia "no hay
+  linea", revisores del cierre de la 1.34). Lo pregunta PropiedadesConItems (que le
+  pone el valor y deja fuera las colecciones) y el lector de una clave de item
+  (RangosDePropiedad: set de Columns[5].Header.Text, C5 de la 1.34): la clave que se
+  lee es la que se compone aqui, por construccion. }
 function ClavesConItems(AObj: TStyleObj; const AForm: TArray<TLineaForm>): TArray<TPropiedadConClave>;
 var
   Abiertas: TArray<string>;   // las colecciones abiertas, de fuera a dentro (su propiedad)
@@ -1309,9 +1352,14 @@ begin
         begin
           var Prefijo := '';
           for var K := 0 to High(Abiertas) do
-            Prefijo := Prefijo + ClaveDeItem(Abiertas[K], Items[K]) + '.';
+            Prefijo := Prefijo + PrefijoDeItem(Abiertas[K], Items[K]);
           if AForm[I].Valor.StartsWith('<') then
           begin
+            P.Clave := Prefijo + AForm[I].Prop;
+            P.Valor := '';
+            P.Linea := I;
+            P.EsColeccion := True;
+            Result := Result + [P];
             // una coleccion: sus items, por dentro ('<>', vacia, no abre nada)
             if AForm[I].Fin > I then
             begin
@@ -1325,6 +1373,7 @@ begin
             P.Clave := Prefijo + AForm[I].Prop;
             P.Valor := '';
             P.Linea := I;
+            P.EsColeccion := False;
             Result := Result + [P];
           end;
         end;
@@ -1337,7 +1386,11 @@ var
   Form: TArray<TLineaForm>;
 begin
   Form := Clasificadas;
-  Result := ClavesConItems(AObj, Form);
+  // las colecciones no: sus items van por su clave (lo de siempre, loadWritten)
+  Result := [];
+  for var P in ClavesConItems(AObj, Form) do
+    if not P.EsColeccion then
+      Result := Result + [P];
   for var N := 0 to High(Result) do
   begin
     var I := Result[N].Linea;
@@ -1887,7 +1940,7 @@ begin
     var Esta := False;
     var ComoLoCarga := '';
     for var Pr in AEscrito.PropiedadesConItems(ObjsE[C.Obj]) do
-      if SameText(Pr.Clave, C.Prop) then
+      if MismaClaveDePropiedad(Pr.Clave, C.Prop) then
       begin
         Esta := True;
         ComoLoCarga := Pr.Valor.Trim;

@@ -3797,8 +3797,12 @@ begin
     Exit;
   var Pasado: Int64 := GetTickCount64 - F.JuzgandoDesde;
   var Cada: Int64 := Max(Int64(1), Pasado div (AJuzgadas + 1));
-  var Caben: Int64 := Max(Int64(1), (ESPERA_DEL_CLIENTE_MS - 2 * Cada) div Cada);
+  // menos que el lote (que no cupo), y al menos una; si ni una cabe, la salida de
+  // DSGN-185: algo en el form espera al cargar (revisores del cierre de la 1.34)
+  var Caben: Int64 := Max(Int64(1), Min(Int64(ATotal - 1), (ESPERA_DEL_CLIENTE_MS - 2 * Cada) div Cada));
   Result := MsgFmt(SR_DESIGNER_LOTE_SIN_TIEMPO_FMT, [ATotal, F.DfmNombre, AJuzgadas, Pasado div 1000, Caben]);
+  if Caben <= 1 then
+    Result := Result + MsgText(SF_DESIGNER_LOTE_UNA_YA_TARDA);
 end;
 
 function InsertaVarios(const APath, AItems: string): string;
@@ -3827,7 +3831,8 @@ begin
       if Result <> '' then
       begin
         // sin tiempo: cuantos cupieron, para partir la lista
-        if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) then
+        // (un lote de una: su DSGN-196 de siempre, abajo)
+        if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) and (Length(Entradas) > 1) then
           Exit(LoteSinTiempo(F, Result, Length(Entradas), I));
         Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Entradas), Entradas[I].Clase,
           Result]));
@@ -4306,24 +4311,39 @@ begin
   if not F.Doc.PropLines(AObj, AInfo.Prop, Ini, Fin) then
     Exit(MsgFmt(SR_DESIGNER_SET_ITEM_NO_ESCRITA_FMT, [NombreDe(AObj), AInfo.Prop]));
   var V := AValor.Trim;
-  // de una linea: una lista o una coleccion de dentro de un item van con la coleccion entera
-  if V.Contains(#10) or V.Contains(#13) then
-    Exit(MsgText(SR_DESIGNER_SET_VALOR_LINEA));
-  Antes := ValorEnteroDe(F.Doc.Lines, LineasDeForm(F.Doc.Lines), Ini);
+  // lo que tiene (EL lector del valor entero, ValorDe) y lo que se da: un bloque - una
+  // lista, una coleccion o un binario de dentro de un item, o uno como valor - va con la
+  // coleccion entera (DSGN-252), y se dice antes que lo de las varias lineas
+  var Hay: Boolean;
+  Antes := F.Doc.ValorDe(AObj, AInfo.Prop, Hay);
   if EsValorDeBloque(Antes) or EsValorDeBloque(V) then
     Exit(MsgFmt(SR_DESIGNER_SET_ITEM_BLOQUE_FMT, [NombreDe(AObj), AInfo.Prop]));
+  if V.Contains(#10) or V.Contains(#13) then
+    Exit(MsgText(SR_DESIGNER_SET_VALOR_LINEA));
   Comillas := False;
   // una cadena sigue siendo una cadena: un literal del form se lee y se vuelve a
   // escribir como el IDE (TrozosDeLiteral), y lo que no es un literal es el texto (las
-  // comillas las pone set), como en PonEnMemoria con una cadena
+  // comillas las pone set), como en PonEnMemoria con una cadena. Que la propiedad es una
+  // cadena lo dice aqui el valor que ya tiene: su tipo lo sabria la clase cargada en el
+  // ayudante, que no lo cuenta (declarado; lo que no lea lo niega LoQueSaltaEnUnItem)
   if EsLiteralDeForm(Antes) then
   begin
     if not LeeLiteralDeForm(V, Texto) then
     begin
-      Texto := V;
+      Texto := AValor;
       Comillas := True;
     end;
     Result := CadenaComoLaEscribeElIde(Texto, F.Doc.LiteralDe(AObj, AInfo.Prop), Trozos);
+    if Result <> '' then
+      Exit;
+    V := string.Join(' ', Trozos);
+  end
+  // un literal en una que no lo tenia (un Variant con un numero): escrito como el IDE
+  // tambien, como PonEnMemoria (se escribia crudo: ni #N ni la ruta real; revisor de
+  // correccion del cierre de la 1.34)
+  else if LeeLiteralDeForm(V, Texto) then
+  begin
+    Result := CadenaComoLaEscribeElIde(Texto, '', Trozos);
     if Result <> '' then
       Exit;
     V := string.Join(' ', Trozos);
@@ -4333,6 +4353,34 @@ begin
     // lo demas, un valor de una linea que el parser del IDE lee (EL juez de la forma)
     if not ValidStyleValue(V) then
       Exit(MsgFmt(SR_DESIGNER_SET_GRAMATICA_FMT, [V]));
+    // un EVENTO de un item (el OnClick de un TButtonItem) por EL juez del set de un
+    // evento (JuicioDeManejador; la firma, si la tabla la sabe: de un item no) y la linea
+    // por EL de check-binding (EventoDeObjeto: sin clase, por su nombre). Su cargador no
+    // lo aplica y se escribia un metodo que no existe (B3 de los revisores del cierre de
+    // la 1.34, MEDIDO con un TButtonGroup)
+    var Ev, Metodo, Esperada: string;
+    if EventoDeObjeto(F.Tabla, '', PropDeSuLinea(AInfo.Prop) + ' = ' + V, Ev, Metodo) then
+    begin
+      // nil quita el enlace, como en un componente (su linea, por DeleteProp con la clave
+      // del item): DSGN-088 lo promete, y en un item se negaba "nil is not declared"
+      // (visto en vivo en el cierre de la 1.34)
+      if SameText(V, 'nil') then
+      begin
+        WasThere := F.Doc.DeleteProp(AObj, AInfo.Prop);
+        AInfo.Valor := V;
+        AInfo.Antes := Antes;
+        AInfo.HabiaAntes := WasThere;
+        AInfo.Quitada := WasThere;
+        AInfo.NadaQueQuitar := not WasThere;
+        F.Doc.Reparsea;
+        Exit;
+      end;
+      var Motivo := JuicioDeManejador(F.Tabla, '', Metodo,
+        MiembrosDeLaCadena(F.PasTexto, ClaseEnSuUnidad(F.Dfm, F.Doc.Root.ClassName_)), Esperada);
+      if Motivo <> '' then
+        Exit(MsgFmt(SR_DESIGNER_SET_EVENTO_FMT, [NombreDe(AObj), AInfo.Prop, V, Motivo,
+          IfThen(Esperada <> '', MsgFmt(SF_MANEJADOR_CON_FIRMA_FMT, [Esperada]))]));
+    end;
     Trozos := [V];
   end;
   F.Doc.SetPropTrozos(AObj, AInfo.Prop, Trozos, WasThere);
@@ -4610,7 +4658,7 @@ function ValorDeClave(const AEn: TArray<TPropiedadConClave>; const AClave: strin
   out AValor: string): Boolean;
 begin
   for var P in AEn do
-    if SameText(P.Clave, AClave) then
+    if MismaClaveDePropiedad(P.Clave, AClave) then
     begin
       AValor := P.Valor;
       Exit(True);
@@ -4823,9 +4871,10 @@ var
   // como lo que escribio el IDE ademas (B6 del revisor de la 1.32.0)
   function EsPuesta(const AClave: string): Boolean;
   begin
-    Result := MatchText(AClave, APuestas);
+    // (por EL comparador de claves, Lsp.Styles.MismaClaveDePropiedad)
+    Result := False;
     for var P in APuestas do
-      if AClave.StartsWith(P + '[', True) then
+      if MismaClaveDePropiedad(AClave, P) or EsDeLaColeccion(AClave, P) then
         Exit(True);
   end;
 
@@ -5321,7 +5370,8 @@ begin
       if Result <> '' then
       begin
         // sin tiempo: cuantos cupieron, para partir la lista
-          if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) then
+          // (un lote de una: su DSGN-196 de siempre, abajo)
+          if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) and (Length(Filas) > 1) then
             Exit(LoteSinTiempo(F, Result, Length(Filas), I));
         Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Filas), Filas[I][0].Trim, Result]));
       end;
@@ -7415,6 +7465,66 @@ begin
   end;
 end;
 
+{ Las propiedades de un ITEM (C5 de la 1.34): el lector del IDE SALTA la que no lee, como
+  el Ignore del IDE, y el form carga - CargaLoPuesto no lo ve, y Width = abc en un
+  TStatusPanel se escribia (medido por test_campo_134, E8) -. AAhora: lo que salto EL
+  juicio de la carga del form propuesto (el de CargaLoPuesto, una sola carga). De ello,
+  lo de ESTE form y de lo puesto (su propiedad, la de su linea o su primer tramo); si hay
+  algo, el form como se leyo: lo que salta ahora y antes no (EL de "lo que trae la
+  edicion", Filtra; un segundo item con el MISMO valor malo se niega igual, medido: E12 -
+  contarlos, teoria de los revisores, no cambiaba nada y se quito) lo trae este cambio y
+  se niega (DSGN-253, con lo que dijo el lector). '' si no hay
+  item, si nada nuevo salta, o si el form como se leyo tampoco cargaba. Solo en las de
+  un item: las demas las juzga la tabla antes (DSGN-093) y su camino no cambia. }
+function LoQueSaltaEnUnItem(var F: TFormEnEdicion; const ANombre: string;
+  const AInfos: array of TValorPuesto; const AAhora: TArray<TIgnorada>): string;
+var
+  Valores: string;
+  Nombres: TArray<string>; // el nombre en su linea de cada una (PropDeSuLinea)
+  Saltadas, DeAntes: TArray<TIgnorada>;
+begin
+  Result := '';
+  Valores := '';
+  Nombres := [];
+  for var I := 0 to High(AInfos) do
+    if AInfos[I].SinJuez and EsClaveDeItem(AInfos[I].Prop) then
+    begin
+      Valores := Valores + (if Valores <> '' then ', ' else '') +
+        MsgFmt(SF_DESIGNER_VALOR_PUESTO_FMT, [ANombre, AInfos[I].Prop, AInfos[I].Valor]);
+      Nombres := Nombres + [PropDeSuLinea(AInfos[I].Prop)];
+    end;
+  if Valores = '' then
+    Exit;
+  Saltadas := [];
+  for var Ig in AAhora do
+    if LeidoEnElForm(Ig.Fichero, F.Dfm) then
+      for var N in Nombres do
+        if MismaClaveDePropiedad(Ig.Propiedad, N) or MismaClaveDePropiedad(Ig.Propiedad, PrimerTrozo(N, ['.'])) then
+        begin
+          Saltadas := Saltadas + [Ig];
+          Break;
+        end;
+  if Length(Saltadas) = 0 then
+    Exit;
+  var Antes := JuicioDeLaCarga(F.Dfm, F.Doc.TextoDe(F.Doc.Leidas), F.Doc.Encoding, '', '', F.JuzgandoDesde);
+  F.LeidoPorElJuez := F.LeidoPorElJuez + Antes.Leidos;
+  if Antes.Fallo <> '' then
+    Exit;
+  DeAntes := [];
+  for var Ia in Antes.Ignoradas do
+    if LeidoEnElForm(Ia.Fichero, F.Dfm) then
+      DeAntes := DeAntes + [Ia];
+  // (EL de "lo que trae la edicion": TLoQueTraeLaEdicion.Filtra)
+  var Nuevas := TLoQueTraeLaEdicion.Filtra<TIgnorada>(Saltadas, DeAntes,
+    function(AI: TIgnorada): string
+    begin
+      Result := ClaveDeIdentificador(AI.Componente) + #0 + ClaveDeIdentificador(AI.Propiedad) + #0 + AI.Motivo;
+    end);
+  if Length(Nuevas) > 0 then
+    Result := MsgFmt(SR_DESIGNER_SET_ITEM_NO_CARGA_FMT, [Valores, Nuevas[0].Componente, Nuevas[0].Propiedad,
+      Nuevas[0].Motivo]);
+end;
+
 { EL CARGADOR de verdad (norma 6) para lo que la tabla no juzga: una propiedad
   que la clase guarda POR CODIGO (DefineProperties) se acepta sin hoja de tipo,
   y set la escribia sin saber si se leia (H2 de Hermes, 1.18.2, medido en
@@ -7427,52 +7537,6 @@ end;
   carga (DSGN-158). Si tampoco cargaba antes, o no se pudo preguntar, el
   valor queda sin juzgar: '' y ANota lo dice (DSGN-159; un form que ya no
   cargaba por otra cosa no niega este set). }
-{ Las propiedades de un ITEM (C5 de la 1.34): el lector del IDE SALTA la que no lee, como
-  el Ignore del IDE, y el form carga - ComoLoEscribeElIde no lo ve, y Width = abc en un
-  TStatusPanel se escribia (medido por test_campo_134, E8) -. EL juez de la carga, entero
-  (JuicioDeLaCarga: lo que salto), sobre el form propuesto; si salta algo en ESTE form,
-  sobre el form como se leyo: lo que salta ahora y antes no, lo trae este cambio y se
-  niega (DSGN-253, con lo que dijo el lector). '' si no hay item, si nada nuevo salta o
-  si no se pudo preguntar (lo que falle, lo dice CargaLoPuesto). Solo en las de un item:
-  las demas las juzga la tabla antes (DSGN-093) y su camino no cambia. }
-function LoQueSaltaEnUnItem(var F: TFormEnEdicion; const ANombre: string;
-  const AInfos: array of TValorPuesto): string;
-var
-  Valores: string;
-begin
-  Result := '';
-  Valores := '';
-  for var I := 0 to High(AInfos) do
-    if AInfos[I].SinJuez and EsClaveDeItem(AInfos[I].Prop) then
-      Valores := Valores + (if Valores <> '' then ', ' else '') +
-        MsgFmt(SF_DESIGNER_VALOR_PUESTO_FMT, [ANombre, AInfos[I].Prop, AInfos[I].Valor]);
-  if Valores = '' then
-    Exit;
-  var Ahora := JuicioDeLaCarga(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', '', F.JuzgandoDesde);
-  F.LeidoPorElJuez := F.LeidoPorElJuez + Ahora.Leidos;
-  var Saltadas: TArray<TIgnorada> := [];
-  if Ahora.Fallo = '' then
-    for var Ig in Ahora.Ignoradas do
-      if LeidoEnElForm(Ig.Fichero, F.Dfm) then
-        Saltadas := Saltadas + [Ig];
-  if Length(Saltadas) = 0 then
-    Exit;
-  var Antes := JuicioDeLaCarga(F.Dfm, F.Doc.TextoDe(F.Doc.Leidas), F.Doc.Encoding, '', '', F.JuzgandoDesde);
-  F.LeidoPorElJuez := F.LeidoPorElJuez + Antes.Leidos;
-  if Antes.Fallo <> '' then
-    Exit;
-  for var Ig in Saltadas do
-  begin
-    var Nueva := True;
-    for var Ia in Antes.Ignoradas do
-      if LeidoEnElForm(Ia.Fichero, F.Dfm) and MismoIdentificador(Ia.Componente, Ig.Componente) and
-         SameText(Ia.Propiedad, Ig.Propiedad) and SameText(Ia.Motivo, Ig.Motivo) then
-        Nueva := False;
-    if Nueva then
-      Exit(MsgFmt(SR_DESIGNER_SET_ITEM_NO_CARGA_FMT, [Valores, Ig.Componente, Ig.Propiedad, Ig.Motivo]));
-  end;
-end;
-
 function CargaLoPuesto(var F: TFormEnEdicion; const ANombre: string;
   const AInfos: array of TValorPuesto; out ANota: string): string;
 var
@@ -7490,13 +7554,19 @@ begin
         MsgFmt(SF_DESIGNER_VALOR_PUESTO_FMT, [ANombre, AInfos[I].Prop, AInfos[I].Valor]);
   if Valores = '' then
     Exit;
-  var Juicio := ComoLoEscribeElIde(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, Escrito, Sustituidas,
-    Avisos, SinLeer, Leidos, ErrorAyudante, Lectura, '', '', F.JuzgandoDesde);
+  // EL juicio de la carga, UNA vez (JuicioDeLaCarga): ComoLoEscribeElIde es su proyeccion
+  // sin lo que el lector salto, que las de un item necesitan (se cargaba dos veces el
+  // mismo form: D1 de los revisores del cierre de la 1.34)
+  var R := JuicioDeLaCarga(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', '', F.JuzgandoDesde);
+  var Juicio := R.Fallo;
+  ErrorAyudante := R.Error;
+  Lectura := R.Parada;
+  Leidos := (if Juicio = '' then R.Leidos else nil);
   // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
   F.LeidoPorElJuez := F.LeidoPorElJuez + Leidos;
   // carga: en un item, ademas, que el lector no salte lo puesto (C5)
   if Juicio = '' then
-    Exit(LoQueSaltaEnUnItem(F, ANombre, AInfos));
+    Exit(LoQueSaltaEnUnItem(F, ANombre, AInfos, R.Ignoradas));
   // el lector NOMBRA uno de estos valores (las partes de su error, que da el
   // ayudante en su idioma): es el
   // ...por su Name a secas, tambien uno de un frame en linea (ANombre es su ruta),

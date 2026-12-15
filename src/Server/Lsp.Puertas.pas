@@ -109,11 +109,18 @@ function NoEsTextoParaEditar(const APath: string; ALugares: TLugaresDeTexto;
   del fichero entero. La misma pregunta y la misma negativa. }
 function LeeTrozoDeBytes(const APath: string; ALugares: TLugaresDeTexto;
   ADesde: Int64; AMax: Integer; out ATamano: Int64): TArray<Byte>;
-{ ...y si un fichero esta y dice EXACTAMENTE esos bytes (por el lector de su
-  lugar; lo que no se puede leer no es igual). EL juez de "es el mismo
-  contenido": el par que ya esta en el destino (Lsp.Mudanzas.AvisosDelPar). }
-function MismosBytes(const APath: string; const ABytes: TArray<Byte>;
-  ALugar: TLugarDeTexto): Boolean;
+type
+  { Lo que el destino ya dice frente a lo que se va a colocar en el }
+  TFrenteAlDestino = (fdDistinto, fdIgual, fdCrece);
+
+{ EL juez de "el destino ya dice esto" (a trozos de 1 MB, sin subir ninguno entero):
+  ADestino frente al fichero ALocal (ACuantos < 0: entero; si no, su tramo desde
+  ADesde) o a los bytes ABytes. fdIgual: EXACTAMENTE eso; fdCrece: es su principio. Lo
+  que no se puede leer es distinto. Lo pregunta el escritor de un producto (Coloca) y
+  el aviso del par que ya esta en el destino (Lsp.Mudanzas.AvisosDelPar; revisores del
+  cierre de la 1.34: leia los dos enteros con MismosBytes, un segundo juez). }
+function FrenteAlDestino(const ADestino, ALocal: string; ADesde, ACuantos: Int64;
+  const ABytes: TArray<Byte>; ALugar: TLugarDeTexto): TFrenteAlDestino;
 { ...y el fichero ABIERTO para leerlo a trozos, para quien lo sirve sin tenerlo
   entero en memoria (/files, P8 de la 1.29: abria su TFileStream a pelo tras su
   ReadPathDenied) y para LeeTrozoDeBytes: la misma pregunta y la misma negativa,
@@ -883,10 +890,6 @@ end;
 
 function EnLugarDeTexto(const APath: string; ALugar: TLugarDeTexto;
   AParaEscribir: Boolean): Boolean; forward;
-type
-  { Lo que el destino ya dice frente a lo que se va a colocar en el }
-  TFrenteAlDestino = (fdDistinto, fdIgual, fdCrece);
-
 { El destino frente a lo que se va a colocar: el producto ALocal (ACuantos < 0:
   entero; si no, su tramo de ACuantos bytes desde ADesde) o los bytes ABytes.
   fdIgual: ya dice EXACTAMENTE eso, y ni se reescribe ni se copia (A4 de la

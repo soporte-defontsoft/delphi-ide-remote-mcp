@@ -6895,8 +6895,8 @@ const
     'editors'' units into the uses (FMX: also its styled presentation ' +
     'unit, FMX.Grid.Style for a grid). Answer: its numbered block) | set ' +
     '(ONE property: prop + value, checked BEFORE writing against ' +
-    'property type and class (one stored by code: by IDE''s own form ' +
-    'reader); also writes what the IDE changes in others ' +
+    'property type and class (one stored by code, or inside an item: by ' +
+    'IDE''s own form reader); also writes what the IDE changes in others ' +
     '(othersWritten). parent=, before=, after= or index= alone: move or ' +
     'reorder it. prop=Name: renames component, its field, its ' +
     'default-named handlers, form lines naming it; on the form itself, ' +
@@ -8126,14 +8126,14 @@ const
     'written in an item of a collection, where its line is (command=get shows ' +
     'the block; items count from 0). One the file does not write yet goes ' +
     'with the whole collection (value < item ... end >) or delphi_edit.';
-  { ...y un bloque (una lista, una coleccion, un binario) dentro de un item: %0:s el
-    componente, %1:s la clave }
   { ...y un valor de un item que el lector del IDE SALTA (su Ignore): %0:s lo puesto
     (SF_DESIGNER_VALOR_PUESTO_FMT), %1:s la clase que leia, %2:s la propiedad, %3:s su motivo }
   SR_DESIGNER_SET_ITEM_NO_CARGA_FMT =
     '[DSGN-253 DENIED] %0:s: the IDE''s form reader skips it (%1:s.%2:s: %3:s), ' +
     'as its Ignore would, and the form would not open until it is fixed. ' +
     'Nothing was written: give a value of the type that property takes.';
+  { ...y un bloque (una lista, una coleccion, un binario) dentro de un item: %0:s el
+    componente, %1:s la clave }
   SR_DESIGNER_SET_ITEM_BLOQUE_FMT =
     '[DSGN-252 DENIED] %0:s.%1:s holds a list, a collection or a binary ' +
     'block, or the value is one: inside an item, set takes one-line values. ' +
@@ -8936,6 +8936,11 @@ const
     'client waits for an answer (%2:d judged in %3:d s), so nothing was written: an ' +
     'edit that lands after the client gave up gets repeated, and lands twice. ' +
     'Repeated whole, it takes as long: send the entries in calls of at most %4:d.';
+  { ...y si ni una cabe: la salida de DSGN-185 (revisores del cierre de la 1.34) }
+  SF_DESIGNER_LOTE_UNA_YA_TARDA =
+    ' One entry alone takes most of that time: something in the form waits when ' +
+    'it loads (a connection with nothing to open, usually): change that with ' +
+    'delphi_edit.';
   { la nota de un insert items= escrito. %0:d cuantos, %1:s el form, %2:s su unidad }
   SN_DESIGNER_ITEMS_FMT =
     '[DSGN-197] Inserted %0:d components in ONE write of %1:s and %2:s, each as a single ' +

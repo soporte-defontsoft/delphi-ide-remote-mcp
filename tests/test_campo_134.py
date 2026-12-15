@@ -19,10 +19,15 @@
         componentsWithoutField y clean=false
      K2 sin Memo1: clean=true, la nota DSGN-250 (no DSGN-034) y Label2 en su lista
      K3 con el campo de Label2: DSGN-034 y la lista vacia
+     E11/E12 (revisores) un item ya roto: un valor bueno en otro entra; un segundo malo igual se niega
+     I1-I7 (revisores) una propiedad con punto (Columns[0].Title.Caption), un item de un item, una coleccion
+        dentro de un item (DSGN-252), un evento (su juez: un metodo que no hay se niega), un literal en un
+        Variant, la clave de un item en la RAIZ (su linea no se quitaba como "no guardada")
   M  FILE-051 decia "copiado sin su .fmx" con el .fmx ya en el destino
      M1 copiado el .dfm y luego el .pas: sin FILE-051
      M2 el .pas solo a otra carpeta: FILE-051 (el control)
      M3 en el destino un .dfm DISTINTO: FILE-051
+     M4 al MOVER, con el mismo .dfm en el destino: FILE-051 (el del origen se queda huerfano)
 
 Uso:  python tests/test_campo_134.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -62,6 +67,46 @@ VISTA_TXT = ("object FormVista: TFormVista\n  Left = 0\n  Top = 0\n  Caption = '
              "    Caption = 'Uno'\n  end\n  object Label2: TLabel\n    Left = 8\n    Top = 30\n    Width = 40\n"
              "    Height = 15\n    Caption = 'Dos'\n  end\n%send\n")
 VISTA = escribe('UVista.dfm', VISTA_TXT % MEMO)
+
+
+def par(unidad, clase, usos, campos, dfm, metodos=''):
+    """Un form (o un data/web module) con su unidad: la clase, sus campos y sus metodos publicados."""
+    decl = ''.join('    procedure %s(Sender: TObject);\n' % m for m in metodos.split()) if metodos else ''
+    cuerpo = ''.join('procedure %s.%s(Sender: TObject);\nbegin\nend;\n\n' % (clase, m) for m in metodos.split())
+    escribe(unidad + '.pas', 'unit %s;\n\ninterface\n\nuses\n  %s;\n\ntype\n  %s\n%s%s  end;\n\nimplementation\n\n'
+            '{$R *.dfm}\n\n%send.\n' % (unidad, usos, clase + ' = class(' + dfm[1] + ')', campos, decl, cuerpo))
+    return escribe(unidad + '.dfm', dfm[0])
+
+
+GRID = par('UGrid', 'TFormGrid', 'System.Classes, Vcl.Controls, Vcl.Forms, Vcl.Grids, Vcl.DBGrids',
+           '    Grid: TDBGrid;\n',
+           ("object FormGrid: TFormGrid\n  Left = 0\n  Top = 0\n  Caption = 'FormGrid'\n  ClientHeight = 200\n"
+            "  ClientWidth = 300\n  object Grid: TDBGrid\n    Left = 0\n    Top = 0\n    Width = 300\n    Height = 200\n"
+            "    TabOrder = 0\n    Columns = <\n      item\n        Expanded = False\n        FieldName = 'A'\n"
+            "        Title.Caption = 'Uno'\n        Visible = True\n      end>\n  end\nend\n", 'TForm'))
+CATS = par('UCats', 'TFormCats', 'System.Classes, Vcl.Controls, Vcl.Forms, Vcl.CategoryButtons',
+           '    Cats: TCategoryButtons;\n',
+           ("object FormCats: TFormCats\n  Left = 0\n  Top = 0\n  Caption = 'FormCats'\n  ClientHeight = 200\n"
+            "  ClientWidth = 300\n  object Cats: TCategoryButtons\n    Left = 0\n    Top = 0\n    Width = 200\n"
+            "    Height = 150\n    Categories = <\n      item\n        Caption = 'Cat'\n        Color = 16771818\n"
+            "        Collapsed = False\n        Items = <\n          item\n            Caption = 'A'\n          end>\n"
+            "      end>\n    TabOrder = 0\n  end\nend\n", 'TForm'))
+GRUPO = par('UGrupo', 'TFormGrupo', 'System.Classes, Vcl.Controls, Vcl.Forms, Vcl.ButtonGroup',
+            '    Grupo: TButtonGroup;\n',
+            ("object FormGrupo: TFormGrupo\n  Left = 0\n  Top = 0\n  Caption = 'FormGrupo'\n  ClientHeight = 200\n"
+             "  ClientWidth = 300\n  object Grupo: TButtonGroup\n    Left = 0\n    Top = 0\n    Width = 200\n"
+             "    Height = 150\n    Items = <\n      item\n        Caption = 'A'\n        OnClick = UnoClick\n      end>\n"
+             "    TabOrder = 0\n  end\nend\n", 'TForm'), 'UnoClick DosClick')
+DATOS = par('UDatos', 'TFormDatos', 'System.Classes, Vcl.Controls, Vcl.Forms, Data.DB, Datasnap.DBClient',
+            '    CDS: TClientDataSet;\n',
+            ("object FormDatos: TFormDatos\n  Left = 0\n  Top = 0\n  Caption = 'FormDatos'\n  ClientHeight = 200\n"
+             "  ClientWidth = 300\n  object CDS: TClientDataSet\n    Aggregates = <>\n    Params = <\n      item\n"
+             "        DataType = ftInteger\n        Name = 'P'\n        ParamType = ptInput\n        Value = 5\n"
+             "      end>\n    Left = 40\n    Top = 40\n  end\nend\n", 'TForm'))
+WEB = par('UWeb', 'TWebModule1', 'System.SysUtils, System.Classes, Web.HTTPApp', '',
+          ("object WebModule1: TWebModule1\n  Actions = <\n    item\n      Name = 'A0'\n      PathInfo = '/b'\n"
+           "    end\n    item\n      Name = 'A1'\n      PathInfo = '/a'\n    end>\n  Height = 230\n  Width = 415\nend\n",
+           'TWebModule'))
 
 
 def items_de_panels(texto):
@@ -129,8 +174,10 @@ try:
     r = dsg({'command': 'set', 'path': BARRA, 'component': 'StatusBar1', 'prop': 'Panels[1].Width', 'value': 'abc'})
     # (el lector del IDE SALTA lo que no lee, como su Ignore, y el form carga: lo nuevo que
     # salta lo niega DSGN-253; se escribia, medido en la primera pasada de esta bateria)
+    # ('TStatusPanel.Width', lo que dijo el lector: 'Width' sale tambien en el eco de la clave)
     check('E8 un valor que su clase no lee: lo niega el cargador del IDE (DSGN-253), nada escrito',
-          mc.abre(r, 'SR_DESIGNER_SET_ITEM_NO_CARGA_FMT') and 'Width' in r and mc.lee(BARRA) == foto, r[:400])
+          mc.abre(r, 'SR_DESIGNER_SET_ITEM_NO_CARGA_FMT') and 'TStatusPanel.Width' in r and mc.lee(BARRA) == foto,
+          r[:400])
     r = dsg({'command': 'set', 'path': BARRA, 'component': 'StatusBar1',
              'props': 'Panels[0].Width=90;Panels[1].Width=95'})
     despues = items_de_panels(mc.lee(BARRA))
@@ -139,6 +186,59 @@ try:
     r = dsg({'command': 'lint', 'path': BARRA})
     check('E10 el form pasa el parser del IDE (lint sin DSGN-123)', not mc.fallo(r) and not mc.es(r, 'SN_DSGN_PARSER_FMT'),
           r[:400])
+    # E11/E12 (B1 de los revisores): un item ya roto a mano (Width = abc en el primero): un set
+    # bueno en el otro entra, y un segundo valor malo de la misma clase es NUEVO (se cuentan)
+    # (leido ANTES de abrir para escribir: open(...,'wb') vacia el fichero antes de evaluar su argumento)
+    roto = mc.lee(BARRA).replace('Width = 90', 'Width = abc')
+    open(BARRA, 'wb').write(roto.encode('ascii'))
+    r = dsg({'command': 'set', 'path': BARRA, 'component': 'StatusBar1', 'prop': 'Panels[1].Width', 'value': '130'})
+    check('E11 con un item ya roto, un valor bueno en otro entra',
+          not mc.fallo(r) and 'Width = 130' in items_de_panels(mc.lee(BARRA))[1], r[:400])
+    foto = mc.lee(BARRA)
+    # (el MISMO valor malo que el del otro item: un salto identico, que como conjunto ya estaba)
+    r = dsg({'command': 'set', 'path': BARRA, 'component': 'StatusBar1', 'prop': 'Panels[1].Width', 'value': 'abc'})
+    check('E12 ...y un segundo valor malo de la misma clase se niega (DSGN-253): se cuentan, no basta con que ya saltara',
+          mc.abre(r, 'SR_DESIGNER_SET_ITEM_NO_CARGA_FMT') and mc.lee(BARRA) == foto, r[:400])
+    sano = mc.lee(BARRA).replace('Width = abc', 'Width = 90')
+    open(BARRA, 'wb').write(sano.encode('ascii'))
+
+    # ---- C5: una propiedad con punto, colecciones anidadas, un evento, un Variant, la raiz ----
+    r = dsg({'command': 'set', 'path': GRID, 'component': 'Grid', 'prop': 'Columns[0].Title.Caption', 'value': 'Dos'})
+    check('I1 una propiedad con punto dentro de un item (Columns[0].Title.Caption)',
+          not mc.fallo(r) and "Title.Caption = 'Dos'" in mc.lee(GRID) and "'Uno'" not in mc.lee(GRID), r[:400])
+    r = dsg({'command': 'set', 'path': CATS, 'component': 'Cats', 'prop': 'Categories[0].Items[0].Caption',
+             'value': 'B'})
+    check('I2 un item de una coleccion de un item (Categories[0].Items[0].Caption)',
+          not mc.fallo(r) and "Caption = 'B'" in mc.lee(CATS) and "Caption = 'A'" not in mc.lee(CATS), r[:400])
+    foto = mc.lee(CATS)
+    r = dsg({'command': 'set', 'path': CATS, 'component': 'Cats', 'prop': 'Categories[0].Items', 'value': 'x'})
+    check('I3 una coleccion dentro de un item: DSGN-252 (decia DSGN-251, "no tiene linea")',
+          mc.abre(r, 'SR_DESIGNER_SET_ITEM_BLOQUE_FMT') and mc.lee(CATS) == foto, r[:400])
+    foto = mc.lee(GRUPO)
+    r = dsg({'command': 'set', 'path': GRUPO, 'component': 'Grupo', 'prop': 'Items[0].OnClick', 'value': 'NoExiste'})
+    check('I4 un evento de un item con un metodo que no hay: lo niega el juez del set de un evento, nada escrito',
+          mc.abre(r, 'SR_DESIGNER_SET_EVENTO_FMT') and mc.lee(GRUPO) == foto, r[:400])
+    r = dsg({'command': 'set', 'path': GRUPO, 'component': 'Grupo', 'prop': 'Items[0].OnClick', 'value': 'DosClick'})
+    check('I5 ...y con uno publicado de la clase, entra', not mc.fallo(r) and 'OnClick = DosClick' in mc.lee(GRUPO),
+          r[:400])
+    r = dsg({'command': 'set', 'path': GRUPO, 'component': 'Grupo', 'prop': 'Items[0].OnClick', 'value': 'nil'})
+    check('I5b ...y nil quita el enlace, como en un componente (DSGN-088 lo promete; se negaba: nil is not declared)',
+          not mc.fallo(r) and 'OnClick' not in mc.lee(GRUPO) and "Caption = 'A'" in mc.lee(GRUPO), r[:400])
+    # un literal con una ruta que el agente ve virtual (srvc:\...): la excepcion declarada de
+    # [Contenido] la pasa a la ruta real, y el escritor del IDE no puede (con un acento a secas el
+    # escritor del IDE tapaba el crudo: esta pasaba contra la 1.34 sin el arreglo)
+    ruta = os.path.join(JAIL, 'datos.db')
+    r = dsg({'command': 'set', 'path': DATOS, 'component': 'CDS', 'prop': 'Params[0].Value',
+             'value': "'%s'" % mc.virtual(ruta)})
+    check('I6 un literal en un item cuyo valor no era una cadena (un Variant): escrito como el IDE, con la ruta real',
+          # (una cadena de mas de 64 va en trozos como la escribe el IDE: se mira su principio)
+          not mc.fallo(r) and ("'" + ruta[:20]) in mc.lee(DATOS) and mc.virtual(ruta)[:10] not in mc.lee(DATOS),
+          (r[:400], mc.lee(DATOS)[-300:]))
+    r = dsg({'command': 'set', 'path': WEB, 'component': 'WebModule1', 'prop': 'Actions[1].PathInfo', 'value': "'/b'"})
+    # (no se reproduce aqui contra la 1.34 sin el arreglo: el juez de la raiz no llega a
+    # comparar; queda de guardian del camino, y el arreglo es de lectura del codigo)
+    check('I7 la clave de un item en la RAIZ, con el mismo valor que otro item: su linea se queda',
+          not mc.fallo(r) and mc.lee(WEB).count("PathInfo = '/b'") == 2, r[:400])
 
     # ---- C6 ----
     r = dsg({'command': 'check-binding', 'path': VISTA})
@@ -173,6 +273,12 @@ try:
     r = srv.call('delphi_move', {'path': BARRA_PAS, 'dest': os.path.join(JAIL, 'copia3', 'UBarra.pas'), 'copy': True})
     check('M3 en el destino un .dfm DISTINTO: FILE-051', not mc.fallo(r) and mc.es(r, 'SN_FILE_PAR_PARTIDO_FMT'),
           r[:500])
+    # M4: al MOVER, el .dfm del origen se queda huerfano aunque en el destino haya uno igual: se avisa
+    sub4 = os.path.join(JAIL, 'copia4')
+    srv.call('delphi_move', {'path': BARRA, 'dest': os.path.join(sub4, 'UBarra.dfm'), 'copy': True})
+    r = srv.call('delphi_move', {'path': BARRA_PAS, 'dest': os.path.join(sub4, 'UBarra.pas')})
+    check('M4 al mover, con el mismo .dfm en el destino, el del origen se queda: FILE-051',
+          not mc.fallo(r) and mc.es(r, 'SN_FILE_PAR_PARTIDO_FMT'), r[:500])
 finally:
     srv.cierra()
     mc.borra(BASE)

@@ -1639,34 +1639,36 @@ begin
   end;
 end;
 
-procedure QuitaSoloLectura(const APath: string);
+{ EL cambio del +R de un FICHERO (APoner: ponerlo; si no, quitarlo), con LA guarda de
+  seguridad UNA vez: ni una carpeta ni un enlace (lo de detras no es de la operacion), ni
+  un enlace duro - su +R es el del otro nombre, y quitarlo aqui lo quitaba FUERA de las
+  raices (medido el 11-oct-2026: una carpeta con un enlace duro, purgada, dejo sin +R ni
+  oculto el fichero de fuera) -. Lo que ya esta como se pide no se toca. Eran dos copias
+  de la guarda, la de quitar y la de poner (D4 de los revisores del cierre de la 1.34). }
+procedure CambiaSoloLectura(const APath: string; APoner: Boolean);
 var
   A: Cardinal;
 begin
   A := GetFileAttributes(PChar(APath));
   if (A = INVALID_FILE_ATTRIBUTES) or ((A and FILE_ATTRIBUTE_DIRECTORY) <> 0) or
-     ((A and FILE_ATTRIBUTE_READONLY) = 0) or EsEnlace(APath) then
+     (((A and FILE_ATTRIBUTE_READONLY) <> 0) = APoner) or EsEnlace(APath) then
     Exit;
-  // un enlace duro tampoco: su +R es el del otro nombre, y quitarlo aqui lo
-  // quitaba FUERA de las raices (medido el 11-oct-2026: una carpeta con un
-  // enlace duro, purgada, dejo sin +R ni oculto el fichero de fuera)
   if NombresDelFichero(APath) <> 1 then
     Exit;
-  SetFileAttributes(PChar(APath), A and not FILE_ATTRIBUTE_READONLY);
+  if APoner then
+    SetFileAttributes(PChar(APath), A or FILE_ATTRIBUTE_READONLY)
+  else
+    SetFileAttributes(PChar(APath), A and not FILE_ATTRIBUTE_READONLY);
+end;
+
+procedure QuitaSoloLectura(const APath: string);
+begin
+  CambiaSoloLectura(APath, False);
 end;
 
 procedure PonSoloLectura(const APath: string);
-var
-  A: Cardinal;
 begin
-  A := GetFileAttributes(PChar(APath));
-  if (A = INVALID_FILE_ATTRIBUTES) or ((A and FILE_ATTRIBUTE_DIRECTORY) <> 0) or
-     ((A and FILE_ATTRIBUTE_READONLY) <> 0) or EsEnlace(APath) then
-    Exit;
-  // ni un enlace duro: su +R es el del otro nombre (como QuitaSoloLectura)
-  if NombresDelFichero(APath) <> 1 then
-    Exit;
-  SetFileAttributes(PChar(APath), A or FILE_ATTRIBUTE_READONLY);
+  CambiaSoloLectura(APath, True);
 end;
 
 const

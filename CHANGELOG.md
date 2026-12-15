@@ -39,8 +39,9 @@ the MCP `initialize` response (`serverInfo.version`).
   - the key `loadWritten` and `othersWritten` already show -, on the line where that item writes it, as the
   IDE writes it (a string stays a string, accents as `#N`). The table of the designer does not know the class
   of an item, so the IDE's own reader judges the value: one it skips, as its Ignore would, is refused
-  (`DSGN-253`). A property the item does not write yet (`DSGN-251`) and a list or a collection inside an item
-  (`DSGN-252`) still go with the whole collection. Found by a field report: seven column titles of four grids
+  (`DSGN-253`), and an event names a published method of the form, judged as `check-binding` judges it. A
+  property the item does not write yet (`DSGN-251`) and a list or a collection inside an item (`DSGN-252`)
+  still go with the whole collection. Found by a field report: seven column titles of four grids
   changed with `delphi_edit`, or with all eleven columns sent again for one accent.
 - `delphi_designer check-binding` lists apart the components that load without a published field
   (`componentsLoadedWithoutField`): another published field has their class, or their unit registers it, so
@@ -66,8 +67,6 @@ the MCP `initialize` response (`serverInfo.version`).
   the whole form before writing it, answered `DSGN-185` "repeat the same call", and repeated it took as long.
   A batch out of time now answers `DSGN-254`: nothing written, how many entries were judged, and how many
   fit in one call. Found by a field report: 8 entries on a form of 5,300 lines.
-- `delphi_package` built its zip next to the destination, in the agent's folder, for as long as packaging
-  took; now in the server's own temp, and placed at the end by the writer every product goes through.
 - `delphi_move copy=true` of a unit warned that its form stayed behind (`FILE-051`) when the same form, byte
   for byte, was already at the destination.
 - Undoing a write put back the read-only attribute of a file without the rules of removing it: never on a

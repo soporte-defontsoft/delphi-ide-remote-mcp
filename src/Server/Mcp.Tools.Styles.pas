@@ -348,11 +348,12 @@ var
         Exit;
       var Antes := DocB.PropiedadesConItems(OB);
       for var Pr in DocE.PropiedadesConItems(OE) do
-        if not Pr.Clave.Contains('[') then
+        // (las de un item, por EL lector de su clave: Lsp.Styles.EsClaveDeItem)
+        if not EsClaveDeItem(Pr.Clave) then
         begin
           var Igual := False;
           for var Pa in Antes do
-            if SameText(Pa.Clave, Pr.Clave) and (Pa.Valor.Trim = Pr.Valor.Trim) then
+            if MismaClaveDePropiedad(Pa.Clave, Pr.Clave) and (Pa.Valor.Trim = Pr.Valor.Trim) then
               Igual := True;
           if not Igual then
             Result := Result + [Pr];

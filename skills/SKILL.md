@@ -250,7 +250,9 @@ answers your client did not get go to THAT name's mailbox.
   `append=true` (or `"append": true` in an entry of `items`) `value` carries
   only the NEW items and they go after the ones already there, which are not
   sent: an FMX `TImageList` gets its `Source` and `Destination` items in one
-  write. `before=`,
+  write. ONE property of an item already written goes by its key, the one
+  `loadWritten` shows: `prop=Columns[5].Title.Caption value=Total` (items count
+  from 0), without sending the collection. `before=`,
   `after=` or `index=` on a control aligned like its siblings (Top, Bottom,
   Left, Right) places it on the form too: `alignedOrder` lists the group as
   the IDE lays it out. In the VCL, among aligned controls that include a
