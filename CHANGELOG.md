@@ -35,6 +35,18 @@ the MCP `initialize` response (`serverInfo.version`).
   Refused on a property that is not a collection (`DSGN-249`, judged with the class `set` uses, the form's
   own included) and on a collection the form does not write because it comes from the ancestor form or
   from the frame it is an instance of (`DSGN-246`), where adding would replace those items.
+- `delphi_designer set` changes a property inside an item of a collection by its key, `Columns[5].Header.Text`
+  - the key `loadWritten` and `othersWritten` already show -, on the line where that item writes it, as the
+  IDE writes it (a string stays a string, accents as `#N`). The table of the designer does not know the class
+  of an item, so the IDE's own reader judges the value: one it skips, as its Ignore would, is refused
+  (`DSGN-253`). A property the item does not write yet (`DSGN-251`) and a list or a collection inside an item
+  (`DSGN-252`) still go with the whole collection. Found by a field report: seven column titles of four grids
+  changed with `delphi_edit`, or with all eleven columns sent again for one accent.
+- `delphi_designer check-binding` lists apart the components that load without a published field
+  (`componentsLoadedWithoutField`): another published field has their class, or their unit registers it, so
+  the reader creates them, but the code cannot name them (`E2003 Undeclared identifier`). They do not change
+  `clean`, which still means "loads"; the note no longer says "a published field per object" then
+  (`DSGN-250`). Found by a field report: a `TDFSDBEdit` with no field among others with one came out clean.
 
 ### Changed
 
@@ -47,6 +59,19 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
+- Searching the uses of a symbol walks every root of the workspace looking for the projects that compile
+  against the unit's folder, and renaming a form's root did it once per pass, three times. With a network
+  drive as a root, behind a VPN, a rename took up to five minutes. Now once per call.
+- A batch of `set` or `insert` `items` that ran out of time after judging every entry, in the judgment of
+  the whole form before writing it, answered `DSGN-185` "repeat the same call", and repeated it took as long.
+  A batch out of time now answers `DSGN-254`: nothing written, how many entries were judged, and how many
+  fit in one call. Found by a field report: 8 entries on a form of 5,300 lines.
+- `delphi_package` built its zip next to the destination, in the agent's folder, for as long as packaging
+  took; now in the server's own temp, and placed at the end by the writer every product goes through.
+- `delphi_move copy=true` of a unit warned that its form stayed behind (`FILE-051`) when the same form, byte
+  for byte, was already at the destination.
+- Undoing a write put back the read-only attribute of a file without the rules of removing it: never on a
+  link, never on a file with another name (a hard link, maybe outside the roots).
 - A form, frame or data module created by `delphi_create` (or by the `create` of a changeset) is born without a
   BOM, in plain ASCII, as the IDE's writer stores it. It was born with the BOM of the sources (the encoding
   configured in the IDE), and the first save in the IDE changed its first line. Measured in the IDE, VCL and

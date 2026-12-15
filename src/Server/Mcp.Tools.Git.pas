@@ -370,7 +370,7 @@ begin
   var SoloLectura := '';
   if AFijado = '' then
     SoloLectura := InterruptoresDeReferencia([ARepo]);
-  Result := EnComillas(RutaDeGit) + SoloLectura + ' -c submodule.recurse=false -c core.fsmonitor=false ' +
+  Result := ComillasSinEscape(RutaDeGit) + SoloLectura + ' -c submodule.recurse=false -c core.fsmonitor=false ' +
     '-c core.quotePath=false ' +
     '-c commit.gpgsign=false -c tag.gpgsign=false -c core.hooksPath=' +
     EnComillas(ServerTempDir('git-hooks-off')) + ' -C ' +

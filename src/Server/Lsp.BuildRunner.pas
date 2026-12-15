@@ -3598,7 +3598,7 @@ begin
   // valor es solo un caracter, y los jueces de cada valor siguen como segunda
   // barrera (David, 11-oct)
   var Orden := Format('%s %s /t:%s /p:Config=%s /p:Platform=%s%s%s%s%s%s %s%s',
-    [EnComillas(MsBuildExe), EnComillas(TPath.GetFullPath(ADprojPath)), TargetsMsBuild, ComillasSinEscape(Cfg),
+    [ComillasSinEscape(MsBuildExe), EnComillas(TPath.GetFullPath(ADprojPath)), TargetsMsBuild, ComillasSinEscape(Cfg),
      Plat, SdkArg, ProfileArg, DeviceArg, EventArg, SalidaArg, Verb, LogsArg]);
   // la carpeta del proyecto como cwd: sin ella, msbuild hereda la del proceso
   // (el servicio: la casa del servidor) y lo que una tarea escribe RELATIVO -el

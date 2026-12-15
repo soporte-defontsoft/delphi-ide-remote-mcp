@@ -6878,7 +6878,8 @@ const
     'an unpublished method or one of another signature, published field ' +
     'without component, duplicate name, FMX control whose styled ' +
     'presentation unit the .pas does not use - all COMPILE, then fail ' +
-    'when the form is created) | layout (WHERE things end up: Align ' +
+    'when the form is created; one that loads without its field, apart: ' +
+    'code cannot name it) | layout (WHERE things end up: Align ' +
     'resolved; returns each control''s rectangle, plus those of size ' +
     'zero, outside their container, overlapping, or clipped by ' +
     'surrounding bands) | to-text (BINARY .dfm, or UTF-16/32 text form ' +
@@ -6921,7 +6922,8 @@ const
 
   SP_DESIGNER_PROP =
     'prop, set: property, dotted for a sub-property (Font.Size, ' +
-    'TextSettings.HorzAlign)';
+    'TextSettings.HorzAlign); set, inside a collection item already written: ' +
+    'Columns[2].Title.Caption';
 
   SP_DESIGNER_COMPONENT =
     'get: component Name as in the form (object <Name>: <Class>). tree: ' +
@@ -8115,7 +8117,27 @@ const
 
   SR_DESIGNER_SET_PROP_FMT =
     '[DSGN-105 INVALID_PARAM] "%s" is not a valid property name: an ' +
-    'identifier, dotted for a sub-property (Font.Size, Position.X).';
+    'identifier, dotted for a sub-property (Font.Size, Position.X), or one ' +
+    'inside an item of a collection by its key (Columns[2].Title.Caption).';
+  { C5 de la 1.34: set de una propiedad de un ITEM por su clave (la de loadWritten).
+    %0:s el componente, %1:s la clave }
+  SR_DESIGNER_SET_ITEM_NO_ESCRITA_FMT =
+    '[DSGN-251 DENIED] %0:s has no line %1:s: set changes a property already ' +
+    'written in an item of a collection, where its line is (command=get shows ' +
+    'the block; items count from 0). One the file does not write yet goes ' +
+    'with the whole collection (value < item ... end >) or delphi_edit.';
+  { ...y un bloque (una lista, una coleccion, un binario) dentro de un item: %0:s el
+    componente, %1:s la clave }
+  { ...y un valor de un item que el lector del IDE SALTA (su Ignore): %0:s lo puesto
+    (SF_DESIGNER_VALOR_PUESTO_FMT), %1:s la clase que leia, %2:s la propiedad, %3:s su motivo }
+  SR_DESIGNER_SET_ITEM_NO_CARGA_FMT =
+    '[DSGN-253 DENIED] %0:s: the IDE''s form reader skips it (%1:s.%2:s: %3:s), ' +
+    'as its Ignore would, and the form would not open until it is fixed. ' +
+    'Nothing was written: give a value of the type that property takes.';
+  SR_DESIGNER_SET_ITEM_BLOQUE_FMT =
+    '[DSGN-252 DENIED] %0:s.%1:s holds a list, a collection or a binary ' +
+    'block, or the value is one: inside an item, set takes one-line values. ' +
+    'Set the whole collection (value < item ... end >) or use delphi_edit.';
 
   SN_DESIGNER_YA_SE_LLAMA_FMT =
     '[DSGN-106] The component is already called %s: nothing to rename.';
@@ -8905,10 +8927,15 @@ const
   SR_DESIGNER_ITEMS_ENTRADA_FMT =
     '[DSGN-196 DENIED] items: entry %0:d of %1:d (%2:s) was refused, so nothing was ' +
     'written, not even the entries before it: %3:s';
-  { ...y si fue el plazo del cliente (DSGN-185): cuantas cupieron }
-  SF_DESIGNER_ITEMS_SIN_TIEMPO_FMT =
-    ' %0:d of the %1:d entries were judged in that time: send them in calls of about ' +
-    'that many.';
+  { ...y si fue el plazo del cliente (DSGN-185 en una entrada o en el juicio del form entero
+    antes de escribirlas): no se escribe nada y repetido tarda igual - DSGN-185 decia
+    "repite" -. %0:d entradas, %1:s el form, %2:d juzgadas a tiempo, %3:d segundos, %4:d
+    cuantas caben por llamada (C7 de la 1.34, informe de campo: 8 entradas, 52-55 s cada vez) }
+  SR_DESIGNER_LOTE_SIN_TIEMPO_FMT =
+    '[DSGN-254 DENIED] This batch of %0:d entries on %1:s ran out of the time a ' +
+    'client waits for an answer (%2:d judged in %3:d s), so nothing was written: an ' +
+    'edit that lands after the client gave up gets repeated, and lands twice. ' +
+    'Repeated whole, it takes as long: send the entries in calls of at most %4:d.';
   { la nota de un insert items= escrito. %0:d cuantos, %1:s el form, %2:s su unidad }
   SN_DESIGNER_ITEMS_FMT =
     '[DSGN-197] Inserted %0:d components in ONE write of %1:s and %2:s, each as a single ' +
@@ -9154,6 +9181,14 @@ const
   SN_DESIGNER_BINDING_OK =
     '[DSGN-034] Form and class MATCH: a published field per object, every ' +
     'event''s method exists, no extra field (the compiler does not check this).';
+
+  // ...el form carga, pero alguno sin campo: lo crea TReader por su clase y el codigo no
+  // lo nombra (C6 de la 1.34: la de arriba decia "un campo por objeto" y no lo era)
+  SN_DESIGNER_BINDING_OK_CARGA_SIN_CAMPO_FMT =
+    '[DSGN-250] Form and class match as the form loads: every event''s ' +
+    'method exists, no extra field. %d object(s) have no published field ' +
+    '(componentsLoadedWithoutField): they load, but the code cannot name ' +
+    'them.';
 
   SN_DESIGNER_BINDING_BAD =
     '[DSGN-035] NOTE: the form file and the class do NOT match. This compiles ' +
@@ -15094,6 +15129,12 @@ const
     medido el 18-oct-2026; cuatro Samples de Embarcadero salian como que no
     cargaban). Lo que registre el PROGRAMA por su cuenta no se ve.
     %s nombre, %s clase, %d linea, %s clase otra vez }
+  SF_DSGN_CARGA_SIN_CAMPO_FMT =
+    '%s: %s (line %d of the form file) has no published field. It loads - ' +
+    'another published field of the class is of its class, or its unit ' +
+    'registers it -, but the code cannot name it (E2003 Undeclared ' +
+    'identifier): declare "%s: %s;" in the class if the code uses it';
+
   SF_DSGN_NO_TIENE_CAMPO_PUBLICADO_FMT =
     '%s: %s (line %d of the form file) has no published field, no published ' +
     'field of the class is a %s, and no unit of the installation registers ' +

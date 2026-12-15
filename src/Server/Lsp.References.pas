@@ -55,6 +55,10 @@ function UsosEnDisenadores(const AFilePath, AIdent: string;
 function UsosQueCambiariaDeDestino(const AFilePath, ADefPath, AIdent, ANuevo: string;
   const AEscritos, ACarpetas: TArray<string>): TJSONArray;
 
+{ Al acabar la llamada (Lsp.Host, CallEnded): los proyectos que compilan contra
+  cada carpeta, que ProjectsSearching recordo en ella, se olvidan. }
+procedure OlvidaProyectosQueBuscan;
+
 const
   // los campos de un uso (references, rename_symbol) que son la LINEA del
   // fichero tal cual: contenido, no van enmascarados (Lsp.Mascara.
@@ -249,6 +253,26 @@ end;
 { Folders of projects whose SEARCH PATH points at ADir - i.e. projects that
   compile against the units living there, even though they do not list them.
   A test project beside the code it exercises is the everyday case. }
+type
+  { Los proyectos que compilan contra una carpeta (ClaveDeRuta de la carpeta), en la
+    llamada en curso }
+  TProyectosQueBuscan = record
+    Carpeta: string;
+    Proyectos: TArray<string>;
+  end;
+
+threadvar
+  // por hilo, como los lejanos de un form (Lsp.FormRender): el servidor atiende
+  // varias llamadas a la vez. Nunca entre llamadas: un proyecto nuevo con esa
+  // carpeta en su search path se veria tarde. Lo vacia el final de cada llamada
+  // (OlvidaProyectosQueBuscan, Lsp.Host)
+  TProyectosRecordados: TArray<TProyectosQueBuscan>;
+
+procedure OlvidaProyectosQueBuscan;
+begin
+  TProyectosRecordados := nil;
+end;
+
 function ProjectsSearching(const ADir: string): TArray<string>;
 var
   L: TStringList;
@@ -257,6 +281,14 @@ begin
   Result := nil;
   if ADir = '' then
     Exit;
+  // UNA vez por llamada: recorre TODAS las raices leyendo cada .dproj, y el
+  // renombrado de una raiz pregunta por la misma carpeta en cada pasada (la clase,
+  // la variable). Medido el 15-dic-2026 con N:\ de raiz (el NAS al otro lado de la
+  // VPN, 26 ms por carpeta): 75 s por pasada, la raiz de un form 227-326 s
+  var Clave := ClaveDeRuta(TPath.GetFullPath(ADir));
+  for var R in TProyectosRecordados do
+    if R.Carpeta = Clave then
+      Exit(Copy(R.Proyectos));
   L := TListaDeRutas.Create; // como las compara NTFS: el locale juntaba dos (Lsp.Rutas)
   try
     L.Duplicates := dupIgnore;
@@ -282,6 +314,11 @@ begin
   finally
     L.Free;
   end;
+  var Recordados := TProyectosRecordados;
+  SetLength(Recordados, Length(Recordados) + 1);
+  Recordados[High(Recordados)].Carpeta := Clave;
+  Recordados[High(Recordados)].Proyectos := Copy(Result);
+  TProyectosRecordados := Recordados;
 end;
 
 { LAS CARPETAS QUE NO SON CODIGO, en UN solo sitio.

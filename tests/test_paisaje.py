@@ -675,7 +675,7 @@ REGLAS = [
     ('la expansion de ida de una unidad virtual', r'\bExpandDriveValue\s*\(',
      [('Lsp.Mascara.pas', 'ExpandVirtualDrives'),  # la puerta: todo menos [Contenido]
       ('Lsp.Files.pas', 'ServeFile'),              # la ruta de /files, que no es un tools/call
-      ('Lsp.DesignerEdit.pas', 'PonEnMemoria'),    # LA EXCEPCION: value y props, valor a valor
+      ('Lsp.DesignerEdit.pas', 'CadenaComoLaEscribeElIde'),  # LA EXCEPCION: value y props, valor a valor
       ('Mcp.Tools.Designer.pas', 'PreviewDeForm'),   # ...y el state de preview
       ('Mcp.Tools.Db.pas', 'ValorParaCampo'),        # delphi_db: el texto de cada valor de un campo (CH7 de la 1.29)
       ('Mcp.Tools.Db.pas', 'ClausulaDeFiltros'),     # ...y el de un filtro de texto (contains, starts_with, words)
@@ -1690,8 +1690,8 @@ REGLAS = [
       # NUL como salida de error de un hijo: no es un fichero (NulParaUnHijo: lo abrian a mano
       # el motor y el juez vivo, 1.32.0)
       ('Lsp.ProcessLaunch.pas', 'NulParaUnHijo'),
-      # el zip de delphi_package se arma en su temporal de sustitucion junto al
-      # destino, ya comprobado por la jaula, y se pone de un golpe
+      # el zip de delphi_package se arma en la casa del servidor (una carpeta de esta
+      # llamada) y lo pone ColocaProducto de un golpe (J4 de la 1.34: se armaba junto al destino)
       ('Mcp.Tools.Workspace.pas', 'TDelphiPackageTool.ExecuteWithParams'),
       ('Lsp.Papelera.pas', 'BackupFile'), ('Lsp.Papelera.pas', 'GuardaContenidoActual'),
       # los recorredores y movimientos de la jaula (no cruzan enlaces; la puerta antes)
@@ -1761,10 +1761,9 @@ REGLAS = [
       # FileOps y Lsp.Patch la escribia a mano: H7 de la revision del paisaje de Fable)
       ('Lsp.Guard.pas', 'QuitaMarcaDeDueno'), ('Lsp.Guard.pas', 'QuitaCopiaDeSeguridad'),
       ('Mcp.Tools.FileOps.pas', 'BorraDeVerdad'), ('Mcp.Tools.FileOps.pas', 'MoverNucleo'),
-      # la cuarentena de una subida y el zip a medias de delphi_package: de la jaula,
-      # lo que esa misma operacion dejo
+      # la cuarentena de una subida: de la jaula, lo que esa misma operacion dejo (el zip a
+      # medias de delphi_package ya no: se arma en la casa y lo borra BorraArbol, J4 de la 1.34)
       ('Mcp.Tools.Workspace.pas', 'SubirNucleo'),
-      ('Mcp.Tools.Workspace.pas', 'TDelphiPackageTool.ExecuteWithParams'),
       # el log poda sus bloques viejos (C5)
       ('Lsp.LogSink.pas', 'Poda'),
       # programas que NO son el servidor: lo suyo, en el destino o en el temporal
@@ -1808,7 +1807,9 @@ REGLAS = [
      r"\bSetFileAttributes\w*\s*\(|TFile\.SetAttributes\s*\(|\bSetFileTime\s*\(|"
      r"TFile\.Set(?:CreationTime|LastWriteTime|LastAccessTime)\w*\s*\(",
      [('Lsp.Guard.pas', 'QuitaSoloLectura'), ('Lsp.Guard.pas', 'BorraArbolDentro'),
-      ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Restaura'),
+      # (el +R que vuelve al restaurar una foto, por la inversa de QuitaSoloLectura y con sus
+      # reglas: J6 de la 1.34, lo ponia Restaura a mano)
+      ('Lsp.Guard.pas', 'PonSoloLectura'),
       ('Lsp.Puertas.pas', 'PonFechaDeCreacion')],
      'Cambiar un atributo o una fecha ESCRIBE: los de hoy van detras de la puerta de su operacion (el +R '
      'de lo propio, restaurar una foto, la fecha de creacion de lo que el escritor acaba de sustituir); '

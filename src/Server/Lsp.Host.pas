@@ -111,6 +111,7 @@ uses
   Lsp.EnCurso, // R3 de A22 (1.29.1): las operaciones largas en curso
   Lsp.AliasDeLaLlamada, // OlvidaAlias: al acabar cada llamada
   Lsp.FormRender,       // OlvidaLejanosDeLaLlamada: al acabar cada llamada
+  Lsp.References,       // OlvidaProyectosQueBuscan: al acabar cada llamada
   Lsp.PurgaDelArranque,
   Lsp.NetDrives;
 
@@ -295,12 +296,14 @@ begin
   // en el registro de las operaciones en curso se borra (Lsp.EnCurso)
   // ...y lo que la tabla de alias apunto para ella (Lsp.AliasDeLaLlamada)
   // ...y los forms de otra carpeta que recordo el renderizador (Lsp.FormRender)
+  // ...y los proyectos que compilan contra una carpeta (Lsp.References)
   TMCPToolsManager.CallEnded :=
     procedure
     begin
       TerminaLlamada;
       OlvidaAlias;
       OlvidaLejanosDeLaLlamada;
+      OlvidaProyectosQueBuscan;
     end;
 end;
 

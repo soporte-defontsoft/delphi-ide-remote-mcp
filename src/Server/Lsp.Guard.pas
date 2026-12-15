@@ -868,6 +868,10 @@ function PuertaDelBorrado(const APath: string): string;
   Nunca lanza. Estaba a mano en BorraDeVerdad y hacia falta en cada deshacer
   (decima revision). }
 procedure QuitaSoloLectura(const APath: string);
+{ ...y su inversa, con las MISMAS reglas: le vuelve a poner el +R a un fichero (el de
+  una foto que se restaura). Lsp.TodoONada.Restaura lo ponia a mano, sin mirar enlaces
+  ni enlaces duros (J6 del cierre de la 1.34). Nunca lanza. }
+procedure PonSoloLectura(const APath: string);
 
 { Borra un fichero que ESTA operacion acaba de dejar: la copia de algo que
   al final no se hizo, lo que un deshacer quita. Una copia hereda el +R del
@@ -1649,6 +1653,20 @@ begin
   if NombresDelFichero(APath) <> 1 then
     Exit;
   SetFileAttributes(PChar(APath), A and not FILE_ATTRIBUTE_READONLY);
+end;
+
+procedure PonSoloLectura(const APath: string);
+var
+  A: Cardinal;
+begin
+  A := GetFileAttributes(PChar(APath));
+  if (A = INVALID_FILE_ATTRIBUTES) or ((A and FILE_ATTRIBUTE_DIRECTORY) <> 0) or
+     ((A and FILE_ATTRIBUTE_READONLY) <> 0) or EsEnlace(APath) then
+    Exit;
+  // ni un enlace duro: su +R es el del otro nombre (como QuitaSoloLectura)
+  if NombresDelFichero(APath) <> 1 then
+    Exit;
+  SetFileAttributes(PChar(APath), A or FILE_ATTRIBUTE_READONLY);
 end;
 
 const

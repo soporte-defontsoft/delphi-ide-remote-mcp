@@ -325,11 +325,10 @@ var
       else
         EscribeBytes(FRutas[AIx], FBytes[AIx], ltJaula);
     finally
-      // el +R de la foto vuelve tambien si la escritura fallo (B-10)
-      var A := GetFileAttributes(PChar(FRutas[AIx]));
-      if (A <> INVALID_FILE_ATTRIBUTES) and (FAtrib[AIx] <> INVALID_FILE_ATTRIBUTES) and
-         ((FAtrib[AIx] and FILE_ATTRIBUTE_READONLY) <> 0) then
-        SetFileAttributes(PChar(FRutas[AIx]), A or FILE_ATTRIBUTE_READONLY);
+      // el +R de la foto vuelve tambien si la escritura fallo (B-10), por la inversa de
+      // QuitaSoloLectura y con sus reglas: ni un enlace ni un enlace duro (J6 de la 1.34)
+      if (FAtrib[AIx] <> INVALID_FILE_ATTRIBUTES) and ((FAtrib[AIx] and FILE_ATTRIBUTE_READONLY) <> 0) then
+        PonSoloLectura(FRutas[AIx]);
     end;
   end;
 

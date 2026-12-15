@@ -263,6 +263,19 @@ type
   lived in delphi_styles; delphi_designer set is its second caller. }
 function ValidStyleValue(const AValue: string): Boolean;
 
+{ LA clave de un ITEM de una coleccion en el nombre de una propiedad: Columns[5]
+  (Columns[5].Header.Text, Panels[0].Width). La compone UN sitio, el recorrido de
+  las propiedades con sus items (ClavesConItems: loadWritten, othersWritten), y
+  EsClaveDeItem es su lector, para set (C5 de la 1.34, informe de campo). Gramatica
+  propia porque el formato es NUESTRO: no hay otro juez. }
+function ClaveDeItem(const AColeccion: string; AIndice: Integer): string;
+// ...si AProp es una propiedad DENTRO de un item, por su clave: algun trozo es
+// Coleccion[N] (N en cifras) y el ultimo es la propiedad
+function EsClaveDeItem(const AProp: string): Boolean;
+// ...y el nombre que lleva en SU linea, dentro del item: Header.Text de
+// Columns[5].Header.Text (otra propiedad, tal cual)
+function PropDeSuLinea(const AProp: string): string;
+
 { True for the binary forms (FMX_STYLE signature or the $FF wrapper). }
 const
   { La cola del binario de un .style de texto: <nombre>.bin.style. La escriben
@@ -946,6 +959,8 @@ end;
   Top de un form FMX: 14 forms de los Samples, medido el 18-oct-2026 - o
   cuando se escribio a mano. El lector del IDE las lee todas en orden y se
   queda con la ULTIMA: set cambiaba la primera y contestaba ok sin efecto. }
+function ClavesConItems(AObj: TStyleObj; const AForm: TArray<TLineaForm>): TArray<TPropiedadConClave>; forward;
+
 function RangosDePropiedad(AObj: TStyleObj; const AForm: TArray<TLineaForm>;
   const AProp: string): TArray<TRangoDeLineas>;
 var
@@ -953,6 +968,20 @@ var
   R: TRangoDeLineas;
 begin
   Result := [];
+  // una propiedad de un ITEM, por su clave (Columns[5].Header.Text): la linea que
+  // compone EL recorrido de los items con esa clave (C5 de la 1.34)
+  if EsClaveDeItem(AProp) then
+  begin
+    for var P in ClavesConItems(AObj, AForm) do
+      if ClaveDeIdentificador(P.Clave) = ClaveDeIdentificador(AProp.Trim) then
+      begin
+        R.Prop := AForm[P.Linea].Prop;
+        R.Ini := P.Linea;
+        R.Fin := AForm[P.Linea].Fin;
+        Result := Result + [R];
+      end;
+    Exit;
+  end;
   Stop := FinDePropiedades(AObj);
   // AProp '' = todas (TStyleDoc.Propiedades)
   for I := AObj.StartLine to Min(Stop, Length(AForm)) - 1 do
@@ -994,7 +1023,8 @@ begin
   Result := PonLineasDePropiedad(AObj, AProp,
     function(ASangria: string): TArray<string>
     begin
-      Result := LineasDePropiedad(ASangria, AProp, ATrozos);
+      // (la de un item, con el nombre de SU linea: Header.Text de Columns[5].Header.Text)
+      Result := LineasDePropiedad(ASangria, PropDeSuLinea(AProp), ATrozos);
     end, AWasThere);
 end;
 
@@ -1021,6 +1051,10 @@ var
 begin
   Rangos := RangosDePropiedad(AObj, Clasificadas, AProp);
   AWasThere := Length(Rangos) > 0;
+  // la de un item solo se cambia donde esta: insertada iria al nivel del objeto, fuera
+  // de su item (quien llama mira antes que esta; segunda barrera, C5 de la 1.34)
+  if not AWasThere and EsClaveDeItem(AProp) then
+    raise Exception.Create(MsgFmt(SR_DESIGNER_SET_ITEM_NO_ESCRITA_FMT, [AObj.Nombrado, AProp]));
   // la sangria de la casa de esa linea (Lsp.Lineas); la del nivel si es nueva
   if AWasThere then
     Sangria := LeadingWhite(FLines[Rangos[High(Rangos)].Ini])
@@ -1198,19 +1232,67 @@ begin
   Result := RangosDePropiedad(AObj, Clasificadas, '');
 end;
 
-function TStyleDoc.PropiedadesConItems(AObj: TStyleObj): TArray<TPropiedadConClave>;
+function ClaveDeItem(const AColeccion: string; AIndice: Integer): string;
+begin
+  Result := AColeccion + '[' + IntToStr(AIndice) + ']';
+end;
+
+function EsClaveDeItem(const AProp: string): Boolean;
 var
-  Form: TArray<TLineaForm>;
+  Trozos: TArray<string>;
+begin
+  Result := False;
+  Trozos := AProp.Trim.Split(['.']);
+  if Length(Trozos) < 2 then
+    Exit;
+  for var I := 0 to High(Trozos) do
+  begin
+    var T := Trozos[I];
+    var A := T.IndexOf('[');
+    if A < 0 then
+    begin
+      if not EsIdentificador(T, False) then
+        Exit(False);
+      Continue;
+    end;
+    // Coleccion[N]: nunca el ultimo trozo (la propiedad es la de dentro del item)
+    if (I = High(Trozos)) or not T.EndsWith(']') or not EsIdentificador(T.Substring(0, A), False) then
+      Exit(False);
+    var N := T.Substring(A + 1, T.Length - A - 2);
+    if N = '' then
+      Exit(False);
+    for var C in N do
+      if not CharInSet(C, ['0'..'9']) then
+        Exit(False);
+    Result := True;
+  end;
+end;
+
+function PropDeSuLinea(const AProp: string): string;
+begin
+  var P := AProp.LastIndexOf('].');
+  if P < 0 then
+    Result := AProp
+  else
+    Result := AProp.Substring(P + 2);
+end;
+
+{ EL recorrido de las propiedades de AObj con las de los items de sus colecciones,
+  cada una con su CLAVE (ClaveDeItem: Columns[2].Title.Caption) y su linea; Valor
+  vacio. Lo pregunta PropiedadesConItems (que le pone el valor) y el lector de una
+  clave de item (RangosDePropiedad: set de Columns[5].Header.Text, C5 de la 1.34):
+  la clave que se lee es la que se compone aqui, por construccion. }
+function ClavesConItems(AObj: TStyleObj; const AForm: TArray<TLineaForm>): TArray<TPropiedadConClave>;
+var
   Abiertas: TArray<string>;   // las colecciones abiertas, de fuera a dentro (su propiedad)
   Fines, Items: TArray<Integer>; // la linea de su '>' y el item en que se va (-1: ninguno)
   P: TPropiedadConClave;
 begin
   Result := [];
-  Form := Clasificadas;
   Abiertas := [];
   Fines := [];
   Items := [];
-  for var I := AObj.StartLine to Min(FinDePropiedades(AObj), Length(Form)) - 1 do
+  for var I := AObj.StartLine to Min(FinDePropiedades(AObj), Length(AForm)) - 1 do
   begin
     // las que ya se cerraron: su '>' quedo atras (su Fin, por EL lector)
     while (Length(Fines) > 0) and (I > Fines[High(Fines)]) do
@@ -1219,7 +1301,7 @@ begin
       SetLength(Fines, Length(Fines) - 1);
       SetLength(Items, Length(Items) - 1);
     end;
-    case Form[I].Clase of
+    case AForm[I].Clase of
       clfItem:
         if Length(Items) > 0 then
           Items[High(Items)] := Items[High(Items)] + 1;
@@ -1227,35 +1309,48 @@ begin
         begin
           var Prefijo := '';
           for var K := 0 to High(Abiertas) do
-            Prefijo := Prefijo + Abiertas[K] + '[' + IntToStr(Items[K]) + '].';
-          if Form[I].Valor.StartsWith('<') then
+            Prefijo := Prefijo + ClaveDeItem(Abiertas[K], Items[K]) + '.';
+          if AForm[I].Valor.StartsWith('<') then
           begin
             // una coleccion: sus items, por dentro ('<>', vacia, no abre nada)
-            if Form[I].Fin > I then
+            if AForm[I].Fin > I then
             begin
-              Abiertas := Abiertas + [Form[I].Prop];
-              Fines := Fines + [Form[I].Fin];
+              Abiertas := Abiertas + [AForm[I].Prop];
+              Fines := Fines + [AForm[I].Fin];
               Items := Items + [-1];
             end;
           end
           else
           begin
-            P.Clave := Prefijo + Form[I].Prop;
-            P.Valor := ValorEnteroDe(FLines, Form, I);
-            // una lista o un bloque binario: su valor ENTERO, no su primera linea, que
-            // es '(' en todas - lo que comparan quienes preguntan si cambio algo (set
-            // de una lista que ya habia: 'nada cambia', P4 y C8 de la 1.32.0)
-            // (EL juez de un valor de bloque, Lsp.DesignerBin.EsValorDeBloque: aqui se
-            // preguntaba a mano y la fila de paisaje no lo veia; F6 del cierre de la
-            // 1.34. Una coleccion ya va por su rama, arriba)
-            if EsValorDeBloque(P.Valor) then
-              for var K := I + 1 to Form[I].Fin do
-                P.Valor := P.Valor + ' ' + FLines[K].Trim;
+            P.Clave := Prefijo + AForm[I].Prop;
+            P.Valor := '';
             P.Linea := I;
             Result := Result + [P];
           end;
         end;
     end;
+  end;
+end;
+
+function TStyleDoc.PropiedadesConItems(AObj: TStyleObj): TArray<TPropiedadConClave>;
+var
+  Form: TArray<TLineaForm>;
+begin
+  Form := Clasificadas;
+  Result := ClavesConItems(AObj, Form);
+  for var N := 0 to High(Result) do
+  begin
+    var I := Result[N].Linea;
+    Result[N].Valor := ValorEnteroDe(FLines, Form, I);
+    // una lista o un bloque binario: su valor ENTERO, no su primera linea, que
+    // es '(' en todas - lo que comparan quienes preguntan si cambio algo (set
+    // de una lista que ya habia: 'nada cambia', P4 y C8 de la 1.32.0)
+    // (EL juez de un valor de bloque, Lsp.DesignerBin.EsValorDeBloque: aqui se
+    // preguntaba a mano y la fila de paisaje no lo veia; F6 del cierre de la
+    // 1.34. Una coleccion ya va por su rama, en ClavesConItems)
+    if EsValorDeBloque(Result[N].Valor) then
+      for var K := I + 1 to Form[I].Fin do
+        Result[N].Valor := Result[N].Valor + ' ' + FLines[K].Trim;
   end;
 end;
 

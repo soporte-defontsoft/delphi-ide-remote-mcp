@@ -334,6 +334,10 @@ const
   BINDING_EVENTO_VACIO = 'eventsWithNoHandler';
   BINDING_SIN_PRESENTACION = 'presentationUnitsMissing';
   BINDING_OTRA_FIRMA = 'eventsWithOtherSignature';
+  // ...y la que no es un fallo de carga: los que TReader crea sin campo (su clase la
+  // tiene otro campo o la registra su unidad) y el codigo no puede nombrar (C6 de la
+  // 1.34). No cuenta para clean ni va en los avisos de tras escribir
+  BINDING_CARGA_SIN_CAMPO = 'componentsLoadedWithoutField';
   // la nota de que juzgo la tabla de ANTES de un cambio en el fuente (DSGN-205)
   BINDING_NOTA_TABLA = 'tableNote';
 
@@ -342,7 +346,7 @@ function BindingReport(const DfmLines: TArray<string>; const APasTexto, Pas: str
 var
   L, Nm, Cl2, Ev, Handler, RootClass, Chain, OClave: string;
   Ret: TJSONObject;
-  Miss, MissEv, NotPub, OtraFirma, Extra, Dups, Empty, SinPresentacion: TJSONArray;
+  Miss, MissEv, NotPub, OtraFirma, Extra, Dups, Empty, SinPresentacion, CargaSinCampo: TJSONArray;
   Fields, Seen, Objetos: TStringList;
   I, Depth, SkipBelow: Integer;
   AncestorOutside, ClassFound, Complete: Boolean;
@@ -501,6 +505,8 @@ begin
 
     Miss := TJSONArray.Create;
     Ret.AddPair(BINDING_SIN_CAMPO, Miss);
+    CargaSinCampo := TJSONArray.Create;
+    Ret.AddPair(BINDING_CARGA_SIN_CAMPO, CargaSinCampo);
     MissEv := TJSONArray.Create;
     Ret.AddPair(BINDING_EVENTO_SIN_METODO, MissEv);
     NotPub := TJSONArray.Create;
@@ -566,9 +572,14 @@ begin
           // TMainMenu, FMX.ListBox TListBoxGroupHeader: cuatro Samples salian
           // como que no cargaban): solo se avisa cuando ninguna de las dos
           // (un Sample con cuatro TLabel sin campo y otros con el; 18-oct-2026)
-          if Complete and (Fields.IndexOfName(Nm) < 0) and not ClaseConCampo(Cl2) and
-             not ClaseRegistrada(Cl2) then
-            Miss.Add(MsgFmt(SF_DSGN_NO_TIENE_CAMPO_PUBLICADO_FMT, [Nm, Cl2, I + 1, Cl2]));
+          // ...y si carga, se dice aparte: el codigo no lo puede nombrar (E2003), y DSGN-034
+          // decia "a published field per object" (C6 de la 1.34, informe de campo: un
+          // TDFSDBEdit sin campo junto a otros con el, clean=true)
+          if Complete and (Fields.IndexOfName(Nm) < 0) then
+            if not ClaseConCampo(Cl2) and not ClaseRegistrada(Cl2) then
+              Miss.Add(MsgFmt(SF_DSGN_NO_TIENE_CAMPO_PUBLICADO_FMT, [Nm, Cl2, I + 1, Cl2]))
+            else
+              CargaSinCampo.Add(MsgFmt(SF_DSGN_CARGA_SIN_CAMPO_FMT, [Nm, Cl2, I + 1, Nm, Cl2]));
         end;
         // la presentacion estilada de su clase, de una unidad que esta no usa
         // (hecho U): compila, carga, y FMX pinta su aviso en su lugar (V69)
@@ -646,7 +657,14 @@ begin
       if not Complete then
         Ret.AddPair('partialNote', MsgFmt(SN_DESIGNER_BINDING_PARTIAL_FMT,
           [Chain]));
-      Ret.AddPair('note', IfThen(Cuadra, MsgText(SN_DESIGNER_BINDING_OK), MsgText(SN_DESIGNER_BINDING_BAD)));
+      // (cuadrar es cargar: los que cargan sin campo no lo impiden, pero la nota no dice
+      // entonces "un campo por objeto")
+      if not Cuadra then
+        Ret.AddPair('note', MsgText(SN_DESIGNER_BINDING_BAD))
+      else if CargaSinCampo.Count > 0 then
+        Ret.AddPair('note', MsgFmt(SN_DESIGNER_BINDING_OK_CARGA_SIN_CAMPO_FMT, [CargaSinCampo.Count]))
+      else
+        Ret.AddPair('note', MsgText(SN_DESIGNER_BINDING_OK));
     end;
     // lo que la tabla dice que no hay (un registro, una clase) puede estar en
     // el cambio que aun no tiene: se dice de cuando es (VM, 28-nov-2026)

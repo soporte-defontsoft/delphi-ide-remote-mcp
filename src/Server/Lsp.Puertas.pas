@@ -109,6 +109,11 @@ function NoEsTextoParaEditar(const APath: string; ALugares: TLugaresDeTexto;
   del fichero entero. La misma pregunta y la misma negativa. }
 function LeeTrozoDeBytes(const APath: string; ALugares: TLugaresDeTexto;
   ADesde: Int64; AMax: Integer; out ATamano: Int64): TArray<Byte>;
+{ ...y si un fichero esta y dice EXACTAMENTE esos bytes (por el lector de su
+  lugar; lo que no se puede leer no es igual). EL juez de "es el mismo
+  contenido": el par que ya esta en el destino (Lsp.Mudanzas.AvisosDelPar). }
+function MismosBytes(const APath: string; const ABytes: TArray<Byte>;
+  ALugar: TLugarDeTexto): Boolean;
 { ...y el fichero ABIERTO para leerlo a trozos, para quien lo sirve sin tenerlo
   entero en memoria (/files, P8 de la 1.29: abria su TFileStream a pelo tras su
   ReadPathDenied) y para LeeTrozoDeBytes: la misma pregunta y la misma negativa,
