@@ -151,6 +151,30 @@ try:
     r = mc.texto(next((m for m in mc.Http.mensajes(raw) if m.get('id') == 888), None))
     check('C10 ON: una peticion sin Mcp-Session-Id tampoco escribe en la carpeta de bob (identidad propia, no el operador)',
           mc.es(r, 'SR_AGENT_CONFINED_FMT') and 'session-' in r and not os.path.exists(os.path.join(base, 'bob', 'nohdr.txt')), r[:300])
+    # C11 (J1 del cierre de la 1.34, teoria de un revisor): alice\j es una union a bob\k, y bob\k\f.txt un
+    # symlink de vuelta a alice\t.txt; si la ruta real siguiera los dos, seria de alice y el renombre caeria
+    # en bob\k. MEDIDO el 15-dic: NO se reproduce - la real que juzga PathDenied no cruza el symlink del
+    # final y el confinamiento ya lo niega -, asi que no se toco el codigo. Se queda de guardian
+    BK = os.path.join(base, 'bob', 'k')
+    os.makedirs(BK, exist_ok=True)
+    AT = os.path.join(base, 'alice', 't.txt')
+    open(AT, 'w').write('uno\n')
+    BF = os.path.join(BK, 'f.txt')
+    J1 = os.path.join(base, 'alice', 'j')
+    try:
+        os.symlink(AT, BF)
+        hay = True
+    except OSError as e:
+        hay = False
+        print('NOTA: C11 sin medir: no se pudo crear el symlink (%s): el modo de desarrollador de Windows' % e)
+    if hay and mc.junction(J1, BK):
+        try:
+            r = a.call('delphi_textedit', {'path': os.path.join(J1, 'f.txt'), 'old': 'uno', 'new': 'dos'})
+            check('C11 ON: por una union a la carpeta de bob con un symlink de vuelta a la suya, alice no sustituye '
+                  'nada en la carpeta de bob (guardian: el symlink de bob seguiria siendo un symlink)',
+                  mc.es(r, 'SR_AGENT_CONFINED_FMT') and os.path.islink(BF) and open(AT).read() == 'uno\n', r[:300])
+        finally:
+            os.rmdir(J1)  # quita la UNION, no lo de detras
 finally:
     proc.kill()
 

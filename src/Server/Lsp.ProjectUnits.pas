@@ -141,9 +141,12 @@ function FindDccRef(const Xml, ADproj, ADpr, AInclude: string; out AStart, ALen:
   parametro en su linea con ese tipo no son ella. Su nombre y su posicion,
   linea y columna 0-based; False si no hay. La leen InspectUnit (un designer
   cuya cabecera no se deja leer) y el renombrado de la raiz (1.34); era una
-  regex dentro de la primera, sobre el texto entero. }
+  regex dentro de la primera, sobre el texto entero. Ni un campo de OTRO tipo
+  declarado detras ('FOwner: TForm1;' de un TWorker: D4 del cierre de la
+  1.34, la tomaba y la variable no se renombraba); de una lista ('Form1,
+  Form2: TForm1;'), APreferido si esta en ella, si no la primera. }
 function VariableDeLaClase(const ASrc, AClase: string; out ANombre: string;
-  out ALinea, AColumna: Integer): Boolean;
+  out ALinea, AColumna: Integer; const APreferido: string = ''): Boolean;
 { EL lector de la RAIZ de un designer (texto o binario, por la puerta de
   leer): su Name y su clase; False sin cabecera que leer (danado, un frame
   inline). La leen InspectUnit y, desde la 1.34, insert=metodo con
@@ -789,7 +792,7 @@ begin
 end;
 
 function VariableDeLaClase(const ASrc, AClase: string; out ANombre: string;
-  out ALinea, AColumna: Integer): Boolean;
+  out ALinea, AColumna: Integer; const APreferido: string): Boolean;
 var
   U: TUnidadPas;
   Codigo: string;
@@ -808,24 +811,36 @@ begin
     if (T = nil) or T.EnImplementation or (T.LineaFin < 0) then
       Exit;
     Desde := T.LineaFin + 1;
-  finally
-    U.Free;
-  end;
-  // ...y antes del implementation (su linea, por SeccionEnLineas)
-  Lineas := SplitToLines(Codigo);
-  if not SeccionEnLineas(Codigo, 'implementation', LImpl, C1, C2) or (LImpl > Length(Lineas)) then
-    LImpl := Length(Lineas);
-  for var L := Desde to LImpl - 1 do
-  begin
-    var V := TRegEx.Match(Lineas[L], '^\s*(?:var\s+)?(' + PATRON_IDENT + ')\s*:\s*' +
-      TRegEx.Escape(AClase) + '\s*;', [roIgnoreCase]);
-    if V.Success then
+    // ...y antes del implementation (su linea, por SeccionEnLineas)
+    Lineas := SplitToLines(Codigo);
+    if not SeccionEnLineas(Codigo, 'implementation', LImpl, C1, C2) or (LImpl > Length(Lineas)) then
+      LImpl := Length(Lineas);
+    for var L := Desde to LImpl - 1 do
     begin
-      ANombre := V.Groups[1].Value;
+      // una linea de un tipo (el campo de otra clase) no es una variable global
+      var DeUnTipo := False;
+      for var Tipo in U.Tipos do
+        if Tipo.Contiene(L) then
+          DeUnTipo := True;
+      if DeUnTipo then
+        Continue;
+      var V := TRegEx.Match(Lineas[L], '^\s*(?:var\s+)?((?:' + PATRON_IDENT + '\s*,\s*)*' + PATRON_IDENT +
+        ')\s*:\s*' + TRegEx.Escape(AClase) + '\s*;', [roIgnoreCase]);
+      if not V.Success then
+        Continue;
+      // de una lista, la preferida si esta; si no, la primera
+      var Elegido := TRegEx.Match(V.Groups[1].Value, PATRON_IDENT);
+      if APreferido <> '' then
+        for var M in TRegEx.Matches(V.Groups[1].Value, PATRON_IDENT) do
+          if MismoIdentificador(M.Value, APreferido) then
+            Elegido := M;
+      ANombre := Elegido.Value;
       ALinea := L;
-      AColumna := V.Groups[1].Index - 1;
+      AColumna := V.Groups[1].Index - 1 + Elegido.Index - 1;
       Exit(True);
     end;
+  finally
+    U.Free;
   end;
 end;
 
@@ -2650,7 +2665,12 @@ var
   // la raiz del designer de U, por su lector: si es de AClases, va
   procedure Mira(const U: TProjectUnit);
   begin
-    var Ruta := ChangeFileExt(RutaDesde(TPath.GetDirectoryName(AProyecto), U.Include), AExt);
+    // EL resolutor de un Include (RutaDeInclude: '' si no se resuelve, sin lanzar;
+    // un X:y tumbaba create y preview con RutaDesde a mano, P11 del cierre de la 1.34)
+    var Ruta := RutaDeInclude(AProyecto, U.Include);
+    if Ruta = '' then
+      Exit;
+    Ruta := ChangeFileExt(Ruta, AExt);
     if not TFile.Exists(Ruta) or EsEnlace(Ruta) or (ReadPathDenied(Ruta) <> '') then
       Exit;
     var Texto, Enc: string;
@@ -2659,7 +2679,7 @@ var
     for var L in LineasDeForm(SplitToLines(Texto)) do
       if L.Clase = clfObjeto then
       begin
-        if MatchText(L.ClaseObj, AClases) then
+        if IdentificadorEnLista(L.ClaseObj, AClases) then // EL juez de identificadores (P11)
         begin
           var F: TFormDelProyecto;
           F.Clase := L.ClaseObj;
@@ -2677,7 +2697,7 @@ begin
   // primero los que el IDE llamaria asi (T + su {Form}): quien pregunta por
   // una clase de un paquete que no esta no abre el proyecto entero...
   for var U in Unidades do
-    if (U.FormName <> '') and MatchText('T' + U.FormName, AClases) then
+    if (U.FormName <> '') and IdentificadorEnLista(ClaseDeRaiz(U.FormName), AClases) then
       Mira(U);
   // ...pero el nombre no es el juez: la raiz del designer si. Un form llamado
   // FormMain de clase TBaseForm no existia para create ancestor= (CREATE-038),
@@ -2685,7 +2705,7 @@ begin
   // de la 1.28, J4). Sin nada por el nombre, se lee la raiz de los demas
   if Length(Result) = 0 then
     for var U in Unidades do
-      if (U.FormName <> '') and not MatchText('T' + U.FormName, AClases) then
+      if (U.FormName <> '') and not IdentificadorEnLista(ClaseDeRaiz(U.FormName), AClases) then
         Mira(U);
 end;
 

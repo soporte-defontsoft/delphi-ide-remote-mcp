@@ -20,15 +20,21 @@ the MCP `initialize` response (`serverInfo.version`).
   embeds a frame - so the project stops compiling, and answering "Ignore" when that form is opened deletes
   the frame from it. A Caption equal to the old Name stays and is listed (`designerKept`). The rules of a
   rename apply: an unverified use, a string that names the class or the form in code, or a binary form
-  blocks it and nothing is written (`RENAME-025` to `RENAME-031`).
+  blocks it and nothing is written (`RENAME-025` to `RENAME-031`). Only the forms of a program that compiles
+  the unit follow (a project in a subfolder with its own form of the same class is another symbol); a value
+  in another form that names the form by its Name alone (`PopupParent = FormMain`) blocks it (`RENAME-033`):
+  it may be a reference or an enumeration member spelled the same. Its `.dpr` entry is read and rewritten
+  by the uses clause's own reader and writer, and `Form.Component` values follow even with no global
+  variable.
 - `delphi_designer set` with `append=true` adds items at the end of a collection without sending it whole:
   `value` carries only the new items (`< item ... end >`, one or several), the server puts them after the ones
   already in the form, and the IDE's converter and writer store the whole collection as the IDE does; the
   answer shows what was added, not the collection. Also per entry of `items` (`"append": true` - a field of
   an entry may now be a JSON boolean), so an FMX `TImageList` gets its `Source` and `Destination` items in one
   write. Found by a field report: adding 2 icons to a `TImageList` of 25 meant sending ~4300 lines of hex.
-  Refused on a property that is not a collection (`DSGN-249`) and on a collection that a descendant form
-  inherits without writing it (`DSGN-246`), where adding would replace the inherited items.
+  Refused on a property that is not a collection (`DSGN-249`, judged with the class `set` uses, the form's
+  own included) and on a collection the form does not write because it comes from the ancestor form or
+  from the frame it is an instance of (`DSGN-246`), where adding would replace those items.
 
 ### Changed
 
@@ -44,15 +50,27 @@ the MCP `initialize` response (`serverInfo.version`).
 - A form, frame or data module created by `delphi_create` (or by the `create` of a changeset) is born without a
   BOM, in plain ASCII, as the IDE's writer stores it. It was born with the BOM of the sources (the encoding
   configured in the IDE), and the first save in the IDE changed its first line. Measured in the IDE, VCL and
-  FMX. A form whose text is not ASCII (an accented name) is born as before. The answer of a new VCL or FMX
-  project says so (`; the form in utf8, as the IDE stores it`) instead of putting every source in the IDE's
-  encoding.
+  FMX. A form whose text is not ASCII (an accented name) is born as before. The answer of a new project says
+  the encodings it measured on disk, the label `delphi_read` shows (`; the form in ascii (utf8/ansi
+  compatible), as the IDE stores it`), instead of the IDE's preference for every file. A component with an
+  accented name in such a form turns it into UTF-8 with a BOM, the one encoding the IDE's parser reads a
+  name in (`DSGN-111` refused it, with no way out for an agent without the IDE); a string with an accent
+  still keeps an ASCII form in its own encoding (`EDIT-080`).
 - `delphi_edit removeuses` no longer rewrites the whole clause one unit per line when the LAST unit goes
   from a clause with `//` comments in it, or from a compact clause with a `//` after its `;`. The `;` moves
   to the new last unit, in the place of its comma and before its own `//`; the `//` after the old `;`
   goes with the unit it belonged to, and a note on a line of its own stays on its line. Found by a field
   report: removing two units from a clause of twenty with two comments left a 26-line diff; now it is the
   two lines that held them. A clause with `{ }` comments or compiler directives is still written whole.
+- Found by the reviews of the whole source before this release: `delphi_rename_symbol` missed the uses in a
+  `.dpr` that declares an interface type; `insert=metodo` with the qualified header of a generic class wrote
+  `TGen<T>.TGen<T>.Bar`; `delphi_symbols filter` cut an indexed property split over two lines at its first
+  `;`; an Include that is not a path (`X:y`) in a `.dpr` stopped `delphi_create ancestor=`; `delphi_designer
+  tree` named a component inside an inline frame `Edit1` where `get` and `set` take `Frame1.Edit1`;
+  `to-text` chose the encoding of the form by its own rule; and a malformed one-line value (`[a,,b]`) passed
+  the value grammar to fail later, now judged by the IDE's parser. In `delphi_styles set` that refusal
+  (STYLE-019) names the parser and shows the closed forms as a form writes them (a list without commas,
+  `('a' 'b')`): it said a style file held no lists.
 
 ## [1.33.0] - 2026-12-11
 

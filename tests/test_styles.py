@@ -217,8 +217,11 @@ check('set: una lista, un bloque o una cadena sin cerrar se rechaza por la grama
 # 1.18.0 manda el (DSGN-124, sin escribir)
 _antes_coma = rd(S)
 out = call('delphi_styles', {"path": S, "command": "set", "style": "formheader", "prop": "Tags", "value": "('a', 'b')"})
-check('...una lista con comas la niega el parser del IDE (DSGN-124) y no se escribe',
-      mc.abre(out, 'SR_DSGN_PARSER_NO_ESCRIBE_FMT') and rd(S) == _antes_coma, out[:200])
+# (desde F11 del cierre de la 1.34 la niega en la puerta EL parser, STYLE-019, y el
+# texto ensena la lista como la escribe un form: antes decia que un .style no
+# llevaba listas)
+check('...una lista con comas la niega el parser del IDE (STYLE-019, con la lista sin comas) y no se escribe',
+      mc.abre(out, 'SR_STYLES_VALUE_GRAMMAR_FMT') and "without commas" in out and rd(S) == _antes_coma, out[:200])
 # ...y cerrada como la escribe un form pasa la gramatica y el parser del IDE;
 # entraba, y un TLayout no publica Tags: FMX la ignoraria (desde la 1.20.1,
 # STYLE-050 sin escribir)

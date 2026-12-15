@@ -256,7 +256,9 @@ function LecturaCambiada(const APath: string; const AB: TArray<Byte>; AK: TEncKi
   proyecto del IDE con BOM): la preferencia del IDE con que se leyo su ASCII
   es de los fuentes, y con la ANSI un .md salia en 1252 (M4, V37 de la 1.23).
   Un form o un estilo, tal cual: los lee TParser, que sin BOM lee la ANSI
-  (su regla). La preguntan los dos escritores (DoEdit,
+  (su regla); salvo un form SIN codificacion (ASCII, como lo guarda el IDE)
+  cuyo texto nuevo su parser no lee en ella y si en UTF-8 con BOM: un nombre
+  con acento (T6 de la 1.34). La preguntan los dos escritores (DoEdit,
   PatchSaveText), la creacion de una unit y el nombre de un componente
   (DSGN-111: en que codificacion quedara su unidad).
   Lo que cuenta es lo que el fichero tenia ANTES DE LA LLAMADA, no antes de
@@ -583,6 +585,23 @@ begin
     if not EsRutaDeDesigner(APath) and not EsRutaDeEstilo(APath) and not HayByteAlto(AAntes) and
        not IsAscii(ATexto) then
       Result := EncKindOf(EncDeFicheroNuevo(APath));
+    // un form sin codificacion (ni BOM ni byte alto: ASCII, como lo guarda el IDE)
+    // con su primer caracter no ASCII: la suya si EL parser del IDE lo lee en ella
+    // (una cadena con acento en la ANSI: EDIT-080), y si no UTF-8 con BOM, si en esa
+    // lo lee - un NOMBRE con acento: sin BOM TParser lo lee en la ANSI, donde no hay
+    // letra alta en un nombre (DSGN-111) -. T6 del cierre de la 1.34, MEDIDO: desde
+    // O1 un form nace ASCII sin BOM y un nombre con acento se negaba sin salida (en
+    // la 1.33 nacia con BOM y entraba). La regla de EncDeFormNuevo para uno que nace
+    if EsRutaDeDesigner(APath) and not HayByteAlto(AAntes) and not IsAscii(ATexto) then
+    begin
+      var Lin: Integer;
+      var Cita: string;
+      // (lo que no cabe en la ANSI - una Omega - el parser no lo juzga en ella: tampoco
+      // se queda)
+      if (((AK = ekAnsi) and not CabeEnAnsi(ATexto)) or (ParserDeForm(ATexto, EncName(AK), Lin, Cita) <> '')) and
+         (ParserDeForm(ATexto, EncName(ekUtf8Bom), Lin, Cita) = '') then
+        Result := ekUtf8Bom;
+    end;
     Exit;
   end;
   // lo de antes de la LLAMADA, apuntado tambien cuando este texto es ASCII:

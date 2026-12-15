@@ -133,7 +133,7 @@ try:
 
     sub = os.path.join(en_sub, 'Sub')
     check('C5 nada nuestro en la carpeta de la unidad, ni __delphi-lint en las respuestas',
-          sorted(os.listdir(sub)) == ['UProvSub.pas', 'UTrabajoSub.pas'] and '__delphi-lint' not in r + r1 + r2,
+          sorted(os.listdir(sub)) == ['UProvSub.pas', 'UTrabajoSub.pas'] and mc.PROYECTO_DE_LINT not in r + r1 + r2,
           os.listdir(sub))
     t = srv.call('delphi_delete', {'path': sub}, t=120)
     check('C5 ...y la carpeta se borra despues de los dos lints (ningun motor se queda con ella)',

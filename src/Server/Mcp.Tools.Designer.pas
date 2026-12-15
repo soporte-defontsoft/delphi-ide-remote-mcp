@@ -176,6 +176,7 @@ uses
   Lsp.Papelera,
   Lsp.Puertas,
   Lsp.JuicioDeForms,
+  Lsp.Deteccion, // EncDeFicheroNuevo: la de un form que nace entero (to-text, F9 de la 1.34)
   Lsp.Capturas,
   Lsp.PascalDecl;
 
@@ -592,8 +593,11 @@ var
     K: TStyleObj;
   begin
     Result := TJSONObject.Create;
+    // como se le nombra (Nombrado): el Edit1 de un frame en linea es Frame11.Edit1,
+    // como lo piden get y set; tree daba Edit1 y un set con el tocaba el del form
+    // (F7 del cierre de la 1.34)
     if O.ObjName <> '' then
-      Result.AddPair('name', O.ObjName);
+      Result.AddPair('name', O.Nombrado);
     Result.AddPair('class', O.ClassName_);
     Result.AddPair('line', TJSONNumber.Create(O.StartLine));
     if O.Children.Count > 0 then
@@ -1152,6 +1156,17 @@ begin
   Result := (AZero = 0) and (AFuera = 0) and (AFmx or ((ASolapados = 0) and (ACortados = 0)));
 end;
 
+const
+  // LAS claves del JSON de layout: sus dos escritores (FMX y VCL) y quien las lee
+  // (layout component=, ConFueraDelPadre). Un literal en cada sitio dejaba de
+  // filtrar en silencio si uno cambiaba (F13 del cierre de la 1.34)
+  LAYOUT_CERO = 'zeroSize';
+  LAYOUT_FUERA = 'outsideParent';
+  LAYOUT_SOLAPES = 'overlapping';
+  LAYOUT_RECORTADOS = 'clipped';
+  LAYOUT_SIN_TAMANO = 'sizeNotWritten';
+  LAYOUT_CAJAS = 'boxes';
+
 { layout de un form FMX: lo que FMX resuelve, medido; no hay un modelo que imitar
   (Size, Position, Align, Margins, Padding, los estilos). Un control oculto no se
   juzga. Lo que se solapa se dice, y no quita clean: en FMX un control sobre otro es
@@ -1188,13 +1203,13 @@ begin
       Ret.AddPair('clientWidth', TJSONNumber.Create(R.Ancho));
       Ret.AddPair('clientHeight', TJSONNumber.Create(R.Alto));
       var Zero := TJSONArray.Create;
-      Ret.AddPair('zeroSize', Zero);
+      Ret.AddPair(LAYOUT_CERO, Zero);
       var Outside := TJSONArray.Create;
-      Ret.AddPair('outsideParent', Outside);
+      Ret.AddPair(LAYOUT_FUERA, Outside);
       var Overlap := TJSONArray.Create;
-      Ret.AddPair('overlapping', Overlap);
+      Ret.AddPair(LAYOUT_SOLAPES, Overlap);
       var Boxes := TJSONArray.Create;
-      Ret.AddPair('boxes', Boxes);
+      Ret.AddPair(LAYOUT_CAJAS, Boxes);
       // cada caja con el nombre de su padre (PadreMedido, el del juez; sin padre medido, el form)
       var CajaDe := CajasPorClave(R.Cajas);
       try
@@ -1322,7 +1337,7 @@ var
     X, Y, W, H: Integer;
     F: Boolean;
   begin
-    Nm := AObj.Ruta; if AObj.ObjName = '' then Nm := AObj.ClassName_;
+    Nm := AObj.Nombrado; // EL de TStyleObj (F7 del cierre de la 1.34)
     Al := PropRaw(Doc, AObj, 'Align', F);
     if not F then Al := DefaultAlign(TablaVcl, AObj.ClassName_);
     X := PropInt(Doc, AObj, 'Left', 0, F);
@@ -1371,7 +1386,7 @@ var
       // renderizador y con la que se cruzan las cajas: por el nombre a secas,
       // lo sobrescrito en un frame tomaba el rectangulo de un homonimo del
       // form (revisor del paisaje de la 1.27, medido)
-      Nm := Kid.Ruta; if Kid.ObjName = '' then Nm := Kid.ClassName_;
+      Nm := Kid.Nombrado;
       Cls := Kid.ClassName_;
       Align := PropRaw(Doc, Kid, 'Align', Found);
       if not Found then Align := DefaultAlign(TablaVcl, Cls);
@@ -1624,12 +1639,12 @@ begin
       if Estimated then
         Ret.AddPair('clientEstimated', TJSONBool.Create(True));
 
-      Zero := TJSONArray.Create; Ret.AddPair('zeroSize', Zero);
-      Outside := TJSONArray.Create; Ret.AddPair('outsideParent', Outside);
-      Overlap := TJSONArray.Create; Ret.AddPair('overlapping', Overlap);
-      NoRoom := TJSONArray.Create; Ret.AddPair('clipped', NoRoom);
-      Unknown := TJSONArray.Create; Ret.AddPair('sizeNotWritten', Unknown);
-      Boxes := TJSONArray.Create; Ret.AddPair('boxes', Boxes);
+      Zero := TJSONArray.Create; Ret.AddPair(LAYOUT_CERO, Zero);
+      Outside := TJSONArray.Create; Ret.AddPair(LAYOUT_FUERA, Outside);
+      Overlap := TJSONArray.Create; Ret.AddPair(LAYOUT_SOLAPES, Overlap);
+      NoRoom := TJSONArray.Create; Ret.AddPair(LAYOUT_RECORTADOS, NoRoom);
+      Unknown := TJSONArray.Create; Ret.AddPair(LAYOUT_SIN_TAMANO, Unknown);
+      Boxes := TJSONArray.Create; Ret.AddPair(LAYOUT_CAJAS, Boxes);
 
       if Opens > Closes then
         Ret.AddPair('truncatedNote', MsgText(SN_DESIGNER_LAYOUT_TRUNC));
@@ -1754,8 +1769,8 @@ end;
 function LayoutDeUnComponente(const APath, AComponente, ALayout: string;
   ANombres: TNombresDeHallazgos): string;
 const
-  JUZGADOS: array [0 .. 4] of string = ('zeroSize', 'outsideParent', 'overlapping', 'clipped',
-    'sizeNotWritten');
+  JUZGADOS: array [0 .. 4] of string = (LAYOUT_CERO, LAYOUT_FUERA, LAYOUT_SOLAPES, LAYOUT_RECORTADOS,
+    LAYOUT_SIN_TAMANO);
 var
   Doc: TStyleDoc;
   O: TStyleObj;
@@ -1774,12 +1789,10 @@ begin
     if Ret = nil then
       Exit(ALayout);
     try
-      var Cajas := Ret.GetValue('boxes') as TJSONArray;
+      var Cajas := Ret.GetValue(LAYOUT_CAJAS) as TJSONArray;
       // las claves del subarbol: X y, hasta que no entra ninguna mas, cada caja
       // cuyo padre ya esta (las cajas no vienen en orden de arbol)
-      var Raiz := O.Ruta;
-      if O.ObjName = '' then
-        Raiz := O.ClassName_;
+      var Raiz := O.Nombrado;
       var Suyas := TStringList.Create;
       var Nombres: TArray<string> := [];
       try
@@ -2041,10 +2054,15 @@ begin
     // lo leia como un texto ANSI y en una maquina de doble byte (932/936/949/
     // 950) o con 65001 no volvia igual y se negaba (codificacion M3 del revisor
     // de version de la 1.18.0)
-    if IsAscii(Texto) then
-      PatchSaveText(Ruta, Texto, EncName(ekUtf8), False, True)
-    else
-      PatchSaveText(Ruta, Texto, EncName(ekUtf8Bom), False, True);
+    // La codificacion, la de EL juez de un form que nace entero (EncDeFormNuevo:
+    // ASCII sin BOM, como lo guarda el IDE; un nombre no ASCII, en la que su parser
+    // lo lee), el de delphi_create y del changeset: aqui habia otra regla a mano
+    // (F9/P6 del cierre de la 1.34). Si el parser no lo leyera, se escribe igual,
+    // como antes: el texto es el del conversor del IDE
+    var ErrF, CitaF: string;
+    var LinF: Integer;
+    PatchSaveText(Ruta, Texto, EncDeFormNuevo(Ruta, Texto, EncDeFicheroNuevo(Ruta), ErrF, LinF, CitaF),
+      False, True);
     if Ancho then
     begin
       var Como := MsgText(SF_DSGN_TOTEXT_UTF8BOM);
@@ -2587,14 +2605,14 @@ begin
       Exit;
     try
       Suyas := nil;
-      if Lay.TryGetValue<TJSONArray>('outsideParent', Fuera) then
+      if Lay.TryGetValue<TJSONArray>(LAYOUT_FUERA, Fuera) then
         for var I := 0 to Min(Fuera.Count, Length(Nombres)) - 1 do
           if IdentificadorEnLista(Nombres[I], Propios) then // como se comparan dos nombres (A2 de la 1.27)
           begin
             if Suyas = nil then
             begin
               Suyas := TJSONArray.Create;
-              Ret.AddPair('outsideParent', Suyas);
+              Ret.AddPair(LAYOUT_FUERA, Suyas);
             end;
             Suyas.Add(Fuera.Items[I].Value);
           end;

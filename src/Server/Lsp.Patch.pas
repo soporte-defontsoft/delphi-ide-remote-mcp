@@ -2590,7 +2590,11 @@ begin
           Exit(MsgFmt(SR_EDIT_BLOQUE_NO_EMPIEZA_FIRMA_FMT, [PrincipioDeTexto(Firma, 80)]));
         if (MF.Groups[1].Value <> '') and (A.Insert = 'rutina-global') then
           Exit(MsgFmt(SR_EDIT_RUTINA_GLOBAL_DE_CLASE_FMT, [SinMayusculas(MF.Groups[2].Value)]));
-        if GrupoDe(MF, 4) = '.' then // un grupo opcional (Lsp.Regex)
+        // ...cualificada tambien con una clase GENERICA delante (TGen<T>.Bar): el grupo 4
+        // no ve el '.' detras de los <..> y EL lector del bloque si (su nombre lleva la
+        // clase); se escribia TGen<T>.TGen<T>.Bar (P3 del cierre de la 1.34)
+        if (GrupoDe(MF, 4) = '.') or // un grupo opcional (Lsp.Regex)
+           ((Length(RutinasDelCode) = 1) and RutinasDelCode[0].Contains('.')) then
           Exit(MsgText(SR_EDIT_FIRMA_VIENE_CUALIFICADA_CLASE));
         var IFirmaFin := IFirmaIni;
         var PosCierre := 0;
@@ -3103,16 +3107,25 @@ begin
             // published se CREA, como cualquier otra que falta (C2 de la 1.34;
             // EDIT-144 lo decia despues, medido con clientes Haiku)
             var EsRaiz := False;
-            for var Dsg in DesignersDeUnidad(A.Path) do
-            begin
-              var DNombre, DClase: string;
-              if TFile.Exists(Dsg) and DesignerHeaderName(Dsg, DNombre, DClase) and
-                 MismoIdentificador(DClase, A.ClassName_) then
+            // solo para published; y un designer que no se deja leer (cogido por
+            // otro proceso) no tumba el insert: sin saberlo, se crea la seccion,
+            // que compila igual (D5 del cierre de la 1.34: se preguntaba en toda
+            // seccion que faltaba, y su lectura lanza)
+            if Vis = PalabraDeVisibilidad(vpPublicada, False) then
+              for var Dsg in DesignersDeUnidad(A.Path) do
               begin
-                EsRaiz := True;
-                Break;
+                var DNombre, DClase: string;
+                try
+                  if TFile.Exists(Dsg) and DesignerHeaderName(Dsg, DNombre, DClase) and
+                     MismoIdentificador(DClase, A.ClassName_) then
+                  begin
+                    EsRaiz := True;
+                    Break;
+                  end;
+                except
+                  // ilegible: no se sabe si es su raiz
+                end;
               end;
-            end;
             if (Vis = PalabraDeVisibilidad(vpPublicada, False)) and EsRaiz then
             begin
               if Length(Secciones) > 0 then

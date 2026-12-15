@@ -354,11 +354,23 @@ REGLAS = [
      [('Mcp.Tools.Config.pas', 'EsPalabraQueQuita')],
      'EsPalabraQueQuita (Mcp.Tools.Config, A37 de la 1.23)'),
     # la codificacion de un fichero nuevo elegida a mano: tres reglas (delphi_create, el create de un
-    # changeset - que escribia un .dproj SIN BOM - y los de las dos tools de edicion); A21 de la 1.23. La
-    # respuesta de delphi_create la nombra, no la elige
+    # changeset - que escribia un .dproj SIN BOM - y los de las dos tools de edicion); A21 de la 1.23. (La
+    # respuesta de delphi_create la nombraba; desde el cierre de la 1.34 la MIDE del disco, EtiquetaEnDisco,
+    # y su casa salio de la fila: la deuda encoge)
     ('la codificacion de un fichero nuevo elegida a mano', r"\bNewFileEncName\b",
-     [('Lsp.Deteccion.pas', 'EncDeFicheroNuevo'), ('Lsp.Scaffold.pas', 'CreateDelphiProject')],
+     [('Lsp.Deteccion.pas', 'EncDeFicheroNuevo')],
      'EncDeFicheroNuevo (Lsp.Deteccion, A21 de la 1.23)'),
+    # (P8 del cierre de la 1.34: once sitios componian a mano la clase de la raiz de un designer)
+    ('la clase de la raiz de un designer a mano', r"(['\"])T\1\s*\+\s*A?\w",
+     [('Lsp.Pascal.pas', 'ClaseDeRaiz')],
+     'ClaseDeRaiz y su inversa NameDeClaseDeRaiz (Lsp.Pascal, P8 del cierre de la 1.34)'),
+    # (B6 del revisor de baterias de la 1.34) el arnes (mc.mientras_se_genera) repite una llamada mientras
+    # DSGN-051 la ABRA, lo que solo es seguro si la tool no escribio: la negativa de la tabla se LEE solo donde
+    # se decide ANTES de escribir. Una tool que la devolviera tras escribir escribiria dos veces en cada bateria
+    ('la negativa de la tabla del disenador leida', r"\bA?Falta\.Negativa\b(?!\s*:=)",
+     [('Lsp.DesignerEdit.pas', 'PonTabla'), ('Mcp.Tools.Designer.pas', 'MetaClassInfo'),
+      ('Mcp.Tools.Designer.pas', 'PropInfo'), ('Mcp.Tools.Designer.pas', 'LintForm')],
+     'PonTabla, MetaClassInfo, PropInfo y LintForm: antes de escribir (el arnes repite lo que abre DSGN-051)'),
     # el nombre de una codificacion escrito a mano: V208 de la 1.23, que nunca paso a una lista; el repaso del vault
     # del 6-nov lo hallo en siete sitios ('utf8' o 'utf8-bom' compuestos a mano, y uno pasado al lector para sacar
     # la clase que ya era ekUtf8Bom)
@@ -1157,7 +1169,8 @@ REGLAS = [
      'LineasDePropiedad (Lsp.DesignerBin): Prop = valor, y sus trozos en las lineas de debajo como el IDE '
      '(revision de la 1.17.0; la plantilla del frame FMX, 2.3 de la 1.18.0)'),
     # (con el juego en cualquier orden: uno que empezaba por la comilla se le escapaba, C1-3 de la 1.28)
-    ('un valor de bloque preguntado a mano', r"CharInSet\(\s*\w+\[1\]\s*,\s*\[[^\]]*'[(<{]'",
+    # (F6 del cierre de la 1.34: P.Valor[1] se le escapaba - \w no ve el punto - en Lsp.Styles)
+    ('un valor de bloque preguntado a mano', r"CharInSet\(\s*[\w.]+\[1\]\s*,\s*\[[^\]]*'[(<{]'",
      [('Lsp.DesignerBin.pas', 'EsValorDeBloque')],
      'EsValorDeBloque: una lista, un bloque binario o una coleccion (2.3 de la 1.18.0: tres a mano)'),
     ('la regex de una linea de propiedad', r"PATRON_IDENT_PUNTOS\s*\+\s*'\)\\s\*=",
@@ -1653,13 +1666,17 @@ REGLAS = [
      r"FILE_WRITE_ATTRIBUTES|CREATE_ALWAYS|CREATE_NEW|TRUNCATE_EXISTING|OPEN_ALWAYS)|"
      r"\bzm(?:Write|ReadWrite)\b|\.ExtractAll\s*\(|\bFileCreate\s*\(|\bRenameFile\s*\(|"
     r"TIniFile\.Create\s*\(|TIniQueApunta\.Create\s*\(|TMemIniFile\.Create\s*\((?!\s*'')|\.UpdateFile\b|\bCopiaNuestra\s*\(|"
-    r"TFile\.Open\s*\([^;]*\b(?:faWrite|faReadWrite|fmCreateNew|fmOpenOrCreate|fmTruncate|fmAppend)\b",
+    r"TFile\.Open\s*\([^;]*\b(?:faWrite|faReadWrite|fmCreateNew|fmOpenOrCreate|fmTruncate|fmAppend)\b|"
+    # (J7 del cierre de la 1.34: el recurso de un exe se escribe EN SITIO por BeginUpdateResource)
+    r"\bBeginUpdateResource\w*\s*\(",
      [# LA puerta (EscribeBytes) y los escritores de la jaula que ya preguntan la suya:
       # el atomico, el de productos, la copia diaria y la sellada de la papelera
       ('Lsp.Puertas.pas', 'CopiaAntesDePisar'),
       # el nucleo de EscribeBytes y AtomicWrite: temporal, escritura y renombre, que cada
       # uno escribia a su modo (J8 de la 1.28: el de AtomicWrite dejaba el temporal)
       ('Lsp.Puertas.pas', 'SustituyePorBytes'),
+      # el manifiesto del ejecutable de una prueba, en su copia del contenedor (J7 de la 1.34)
+      ('Lsp.FormRender.pas', 'DaSusClasesAlContenedor'),
       # el renombre que insiste ante un lector de un instante (antes en linea en
       # SustituyePorRenombre; la caja de paquetes del render lo llama tambien)
       ('Lsp.Guard.pas', 'RenombraConReintentos'), ('Lsp.Puertas.pas', 'Coloca'),
@@ -1718,7 +1735,9 @@ REGLAS = [
      'get-sdk pisaba un .sdk del IDE sin copia y las libX.so se copiaban al sysroot sin preguntar'),
     ('borrar sin la puerta',
      r"TFile\.Delete\s*\(|\bDeleteFile\w*\s*\(|\bRemoveDir\w*\s*\(|TDirectory\.Delete\s*\(|"
-     r"\bRemoveDirectory\w*\s*\(|\bBorraLoNuestro\s*\(|\bBorraNombre\s*\(",
+     r"\bRemoveDirectory\w*\s*\(|\bBorraLoNuestro\s*\(|\bBorraNombre\s*\(|"
+     # (J7 del cierre de la 1.34: borrar por un handle - su disposicion, o un DELETE_ON_CLOSE)
+     r"\bSetFileInformationByHandle\w*\s*\(|\bFILE_FLAG_DELETE_ON_CLOSE\b",
      [# LA puerta de borrar fuera de la jaula (BorraFichero) y los temporales que los
       # escritores acaban de dejar (el suyo, la copia que no se llego a usar)
       ('Lsp.Puertas.pas', 'BorraFichero'), ('Lsp.Puertas.pas', 'SustituyePorBytes'),
@@ -1728,8 +1747,10 @@ REGLAS = [
       # BorraNombre: borra un NOMBRE sin tocar los atributos del fichero (un enlace
       # duro de fuera los compartia: 11-oct y 20-oct-2026); su TFile.Delete es el
       # respaldo donde el sistema de ficheros no conoce la disposicion Ex
-      ('Lsp.Guard.pas', 'BorraNombre'),
+      ('Lsp.Guard.pas', 'BorraNombre'),  # (tambien su SetFileInformationByHandle: J7 de la 1.34)
       ('Lsp.Guard.pas', 'BorraLoNuestro'), ('Lsp.Capturas.pas', 'ConsumeAgentCapture'),
+      # la captura propia que se reclama (se lee y se va con el handle: J7 de la 1.34)
+      ('Lsp.Capturas.pas', 'ReclamaCaptura'),
       ('Lsp.Guard.pas', 'BorraArbolDentro'), ('Lsp.Guard.pas', 'VaciaDesechable'),
       ('Lsp.Changeset.pas', 'ApplyOneConAvisos'),
       # LA de quitar una carpeta VACIA, con los reintentos (C30 de la 1.28: estaba a pelo en seis;
@@ -2336,6 +2357,8 @@ PLANTADO = {
         "  if SameText(EffectiveProperty(Xml, 'UsePackages', P, C), 'true') then",
     'la palabra que quita un valor a mano': "  Quitar := SameText(Sdk, 'none') or SameText(Sdk, 'default');",
     'la codificacion de un fichero nuevo elegida a mano': "  Enc := NewFileEncName;",
+    'la clase de la raiz de un designer a mano': "  C := 'T' + AName;",
+    'la negativa de la tabla del disenador leida': "  Result := Falta.Negativa;",
     'el nombre de una codificacion escrito a mano': "  Result.FEnc := 'utf8-bom';",
     'el salto que pide el agente traducido a mano': "  if SameText(A.Eol, 'lf') then",
     'la carpeta que es un fichero dicha a mano': "      Exit(MsgFmt(SR_LIST_IS_FILE_FMT, [Dir]))",
@@ -2390,7 +2413,7 @@ PLANTADO = {
     'la gramatica de un numero de un form': r"  if TRegEx.IsMatch(V, '^-?\d+(?:\.\d+)?$') then",
     'una linea de propiedad de un form compuesta a mano': "  T := '  Size.Width = ' + FlotanteFmx(320);",
     # la de Lsp.DesignerEdit.AlObjetoCargado hasta el 7-nov-2026, que la regla no veia (C1-3 de la 1.28)
-    'un valor de bloque preguntado a mano': "  if CharInSet(V[1], ['''', '#', '(', '<', '{']) then",
+    'un valor de bloque preguntado a mano': "  if CharInSet(P.Valor[1], ['''', '#', '(', '<', '{']) then",
     'la regex de una linea de propiedad': r"  M := TRegEx.Match(L, '^(' + PATRON_IDENT_PUNTOS + ')\s*=\s*(.*)$');",
     'binario por el primer byte': "  if (B[0] = $FF) or EsFirmaFmx(B) then",
     'la distancia de edicion': "  D[J] := Min(Min(D[J] + 1, D[J - 1] + 1), P + C);",
@@ -2802,7 +2825,8 @@ for forma in ("  H := CreateFile(PChar(R), GENERIC_WRITE, 0, nil, CREATE_ALWAYS,
               "  Ini := TIniFile.Create(Ruta); Ini.WriteString('a', 'b', 'c');",
               "  Ini.UpdateFile;", "  Zip.Open(Ruta, zmWrite);", "  Zip.ExtractAll(Dir);",
               "  H := FileCreate(Ruta);", "  RenameFile(A, B);", "  CopiaNuestra(A, B);",
-              "  S := TFile.Open(Ruta, TFileMode.fmOpenOrCreate, TFileAccess.faWrite);"):
+              "  S := TFile.Open(Ruta, TFileMode.fmOpenOrCreate, TFileAccess.faWrite);",
+              "  H := BeginUpdateResource(PChar(Exe), False);"):
     cazados = escribir_plantado(forma)
     check('mutante "%s": tambien %s' % (REGLA_ESCRIBIR[0], ' '.join(forma.split())), len(cazados) == 1, cazados)
 NO_CAZADO = escribir_plantado("  H := CreateFile(PChar(R), GENERIC_READ, FILE_SHARE_READ, nil, OPEN_EXISTING, 0, 0);")
@@ -2812,7 +2836,8 @@ check('...y un CreateFile para LEER no es una escritura', not NO_CAZADO, NO_CAZA
 REGLA_BORRAR = next(r for r in REGLAS if r[0] == 'borrar sin la puerta')
 for forma in ("  System.SysUtils.DeleteFile(Ruta);", "  DeleteFileW(PChar(Ruta));", "  RemoveDir(Dir);",
               "  TDirectory.Delete(Dir, False);", "  RemoveDirectory(PChar(Dir));", "  BorraLoNuestro(Ruta);",
-              "  BorraNombre(Ruta);"):
+              "  BorraNombre(Ruta);", "  SetFileInformationByHandle(H, 21, @B, 4);",
+              "  H := CreateFile(PChar(R), GENERIC_READ, 0, nil, OPEN_EXISTING, FILE_FLAG_DELETE_ON_CLOSE, 0);"):
     cazados = fuera_de_casa(REGLA_BORRAR, [('Plantado.pas', 'unit Plantado;\nimplementation\nprocedure '
                                             'BorraAMano;\nbegin\n' + forma + '\nend;\nend.\n')])
     check('mutante "%s": tambien %s' % (REGLA_BORRAR[0], forma.strip()), len(cazados) == 1, cazados)
@@ -2951,7 +2976,9 @@ def heredados_sin_apuntar(texto):
         if 'HeredadoSegunElIde(F.' not in l:
             continue
         r = funcion_de(lineas, n)
-        if r in vistas or r == 'BuscaElQueSeToca':
+        # (ColeccionConLosAnadidos, F1 del cierre de la 1.34: como BuscaElQueSeToca, solo NIEGA - si no
+        # niega, el set sigue por BuscaOPonHeredado, que si lo apunta)
+        if r in vistas or r in ('BuscaElQueSeToca', 'ColeccionConLosAnadidos'):
             continue
         vistas.add(r)
         ini = next(k for k in range(n, -1, -1) if CABECERA.match(lineas[k]))
@@ -3092,7 +3119,8 @@ FUERA_PY = ('test_paisaje.py',)
 # mira solo esas; una marca de un fixture ('ROTA-000', 'DENTRO-1211') no es un id
 AREAS_PY = '|'.join(sorted({i.split('-')[0] for tx in mc.catalogo().values() for i in mc.ids(tx)[:1]}))
 REGLAS_PY = [
-    ('el nombre de la papelera a mano', r"""(['"])__delphi-patch\1""",
+    # (B8 del revisor de baterias de la 1.34: tambien al principio de una ruta y en mayusculas, '__DELPHI-PATCH')
+    ('el nombre de la papelera a mano', r"""(?i)(['"])__delphi-patch(?:\1|\\)""",
      # (la casa de test_round44, que leia el fuente, salio con su T6f: 1.27)
      [],
      'mc.PAPELERA, leido de BACKUP_SUB (Lsp.Casa)'),
@@ -3100,8 +3128,9 @@ REGLAS_PY = [
     # '20261004' -; a los 15 dias, RETENTION_DAYS, el recorredor lo purga al pasar: una cuenta salio roja y una
     # AUSENCIA pasaba en verde por la purga. Los dos dias a proposito no son una bomba: '20200101' ya caducado,
     # para medir la purga, y '20990101', que no caduca)
+    # (B7 del revisor de baterias de la 1.34: tambien el dia por una variable, os.path.join(pap, '2026...'))
     ('el dia de la papelera a mano',
-     r"""strftime\(\s*['"]%Y%m%d['"]|mc\.PAPELERA\s*,\s*['"](?!20200101['"]|20990101['"])\d{8}['"]""",
+     r"""strftime\(\s*['"]%Y%m%d['"]|(?:mc\.PAPELERA|os\.path\.join\([^)]*)\s*,\s*['"](?!20200101['"]|20990101['"])20\d{6}['"]""",
      [('mcp_cliente.py', 'def dia_de_papelera')],
      'mc.dia_de_papelera, como NombreDeDia del servidor'),
     ('el cajon de lo borrado a mano', r"""os\.path\.join\([^)]*['"]deleted['"]""", [],
@@ -3120,12 +3149,16 @@ REGLAS_PY = [
     ('lo recordado del escritorio a mano', r"""(['"])desktops\1""", [],
      'mc.escritorio_visto, leido de FicheroDeEscritorioVisto (Lsp.Casa) y con el nombre sin choques del perfil'),
     # (revisor de baterias, 18-oct-2026: 40 lineas en 17 baterias, y 4 de reports)
-    ('la carpeta de los temporales a mano', r"""(['"])__delphi-temp\1""",
+    # (B8 de la 1.34: tambien al principio de una ruta, '__delphi-temp\\desktop\\cap.png')
+    ('la carpeta de los temporales a mano', r"""(?i)(['"])__delphi-temp(?:\1|\\)""",
      # (la casa de test_round44, que leia el fuente, salio con su T6c: 1.27)
      [],
      'mc.TEMPORALES, leido de TempFolderName'),
     ('la carpeta de los informes a mano', r"""(['"])reports\1""", [],
      'mc.INFORMES, leido de CarpetaDeInformes'),
+    # (B8 del revisor de baterias de la 1.34: dos comprobaciones de AUSENCIA lo escribian a mano)
+    ('el proyecto del lint a mano', r"""(['"])__delphi-lint""", [],
+     'mc.PROYECTO_DE_LINT, leido de PROYECTO_DE_LINT (Lsp.ConfigFabricator)'),
     # (V22, 25-oct-2026: cinco comprobaciones de que no queda, en tres baterias)
     ('el prefijo de la carpeta de descarga a mano', r"""(['"])__tmp-""", [],
      'mc.DESCARGA_PREFIJO, leido de DESCARGA_PREFIJO (Lsp.Casa)'),
@@ -3244,6 +3277,7 @@ PLANTADO_PY = {
     'lo recordado del escritorio a mano': "    r = mc.cache_servidor(os.path.join('desktops', '_local', 'p.txt'))",
     'la carpeta de los temporales a mano': "    t = os.path.join(raiz, '__delphi-temp', 'agente')",
     'la carpeta de los informes a mano': "    r = mc.buzon(os.path.join(srv, 'reports'))",
+    'el proyecto del lint a mano': "    ok = '__delphi-lint' not in r",
     'el prefijo de la carpeta de descarga a mano': "    q = glob.glob(os.path.join(tmp, '**', '__tmp-*'))",
     'la fuga de una letra real leida a mano': "    low = re.sub('srv[a-z]:', '', raw.lower())",
     'la pagina ANSI de la maquina leida a mano': "    acp = ctypes.windll.kernel32.GetACP()",
@@ -3264,6 +3298,14 @@ _aposta = ("    v = os.path.join(pro, mc.PAPELERA, '20200101', mc.CAJON_BORRADOS
            "    f = os.path.join(pro, mc.PAPELERA, '20990101', 'x')\n")
 check('"el dia de la papelera a mano": los dos dias a proposito (caducado y futuro) no se cazan',
       not fuera_de_casa_py(_DIA, [('plantado.py', 'def a_proposito():\n' + _aposta)]))
+# (B8 de la 1.34) las formas nuevas de la papelera y de los temporales: en mayusculas y al principio de una ruta
+for _nombre, _linea in (('el nombre de la papelera a mano', "    p = os.path.join(R1, '__DELPHI-PATCH', 'x')"),
+                        ('la carpeta de los temporales a mano', "    p = VQ + '__delphi-temp\\\\desktop\\\\cap.png'")):
+    _regla = next(r for r in REGLAS_PY if r[0] == _nombre)
+    _cazado = fuera_de_casa_py(_regla, [('plantado.py', 'def copia_a_mano():\n    # ' + _linea.strip() + '\n' +
+                                                        _linea + '\n')])
+    check('mutante py "%s" (B8 de la 1.34): %s se caza' % (_nombre, _linea.strip()),
+          len(_cazado) == 1 and ':3 ' in _cazado[0], _cazado)
 for regla in REGLAS_PY:
     nombre = regla[0]
     planta = ('def copia_a_mano():\n    # ' + PLANTADO_PY[nombre] + '\n' + PLANTADO_PY[nombre] + '\n')

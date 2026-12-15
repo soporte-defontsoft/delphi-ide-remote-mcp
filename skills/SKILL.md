@@ -105,9 +105,10 @@ answers your client did not get go to THAT name's mailbox.
   `metodo` + `inclass`): ONE routine per call - a `code` with two is
   refused (`EDIT-129`) naming them, and nothing is written. A visibility
   the class lacks is created where the IDE keeps it (`EDIT-143`);
-  `published` in a class with no `published` line goes to its first,
-  keyword-less section, where the IDE puts handlers (`EDIT-144` says so:
-  published in a form, public in a plain class).
+  `published` in a FORM's class (the root of a form, frame or data module
+  of its unit) with no `published` line goes to its first, keyword-less
+  section, where the IDE puts handlers (`EDIT-144`); any other class gets
+  a `published` section (`EDIT-143`).
 - `.fmx`/`.dfm` are DATA, not code. The compiler only checks their text
   grammar - a wrong property name or enum value compiles fine and then
   **crashes the form at load time on the target, silently**. The server

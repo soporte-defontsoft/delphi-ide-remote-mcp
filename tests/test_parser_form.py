@@ -75,8 +75,11 @@ try:
           mc.abre(r, 'SR_DSGN_PARSER_YA_ROTO_FMT') and open(FMX, 'rb').read() == ROTO, r[:400])
     r = srv.call('delphi_styles', {'command': 'set', 'path': STYLE, 'style': 'mibtn', 'prop': 'Opacity',
                                    'value': '{zz}'}, t=120)
-    check('P4 delphi_styles set de un bloque {zz} que el parser no lee: DSGN-124 y el .style no cambia',
-          mc.abre(r, 'SR_DSGN_PARSER_NO_ESCRIBE_FMT') and open(STYLE, 'rb').read() == ESTILO, r[:400])
+    # (desde F11 del cierre de la 1.34 la forma de un valor la juzga EL parser en la
+    # puerta, EsValorDeUnaLinea: ya no hay gramatica propia que lo de por bueno, y
+    # niega STYLE-019 nombrando al parser; DSGN-124 queda de segunda barrera)
+    check('P4 delphi_styles set de un bloque {zz} que el parser no lee: negado (STYLE-019, por el parser) y el .style no cambia',
+          mc.abre(r, 'SR_STYLES_VALUE_GRAMMAR_FMT') and 'form parser' in r and open(STYLE, 'rb').read() == ESTILO, r[:400])
 
     # P5: los controles
     open(FMX, 'wb').write(ROTO.replace(b'  // un comentario que el parser del IDE no lee\r\n', b''))

@@ -1694,6 +1694,12 @@ function UsesEnOrden(const AText: string; ASoloInterface: Boolean): TArray<strin
 
 begin
   var Blank := CodigoPascal(AText);
+  // un programa o un paquete por EL lector de la cabecera (como FindUses), no por
+  // la palabra interface: un .dpr con 'IFoo = interface' la tenia, y desde ahi no
+  // habia clausula - el rename no veia los usos del .dpr (P2 del cierre de la 1.34)
+  var Cab: TCabeceraFuente;
+  if CabeceraDeFuente(Blank, Cab) and (Cab.Palabra <> 'unit') then
+    Exit(DeLaClausula(FindUses(AText)));
   var PosInt := FinDeSeccion(Blank, 'interface');
   if PosInt = 0 then
     Exit(DeLaClausula(FindUses(AText)));

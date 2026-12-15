@@ -319,6 +319,13 @@ function IdentificadorEnLista(const ANombre: string; const ALista: array of stri
 // ...y donde: el indice del primero, -1 si ninguno (el orden de los hermanos de
 // un form lo comparaba con SameText: B-C4 de la 1.29)
 function IndiceDeIdentificador(const ANombre: string; const ALista: array of string): Integer;
+// LA clase de la raiz de un designer, como la escribe el IDE: T + su Name (el
+// Object Inspector la compone asi aun cuando la vieja no lo era, medido el
+// 14-dic-2026). Once sitios la componian a mano (P8 del cierre de la 1.34)
+function ClaseDeRaiz(const AName: string): string;
+// ...y su inversa: el Name de una clase de raiz que se pide ('' si no empieza
+// por T, la del IDE: RENAME-025)
+function NameDeClaseDeRaiz(const AClase: string): string;
 // (si una unidad ya esta en un uses lo dice EL juez de dcc, con los ambitos
 // del proyecto: Lsp.ProjectUnits.TResolutorDeUnidades, V79 de la 1.23.1)
 // La CLAVE de un identificador para un diccionario o un conjunto: dos tienen
@@ -672,6 +679,19 @@ end;
 function IdentificadorEnLista(const ANombre: string; const ALista: array of string): Boolean;
 begin
   Result := IndiceDeIdentificador(ANombre, ALista) >= 0;
+end;
+
+function ClaseDeRaiz(const AName: string): string;
+begin
+  Result := 'T' + AName;
+end;
+
+function NameDeClaseDeRaiz(const AClase: string): string;
+begin
+  if (Length(AClase) > 1) and (AClase[1] = 'T') then
+    Result := Copy(AClase, 2, MaxInt)
+  else
+    Result := '';
 end;
 
 function IndiceDeIdentificador(const ANombre: string; const ALista: array of string): Integer;

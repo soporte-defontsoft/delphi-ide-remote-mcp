@@ -12,6 +12,8 @@ se crea, como cualquier otra que falta (EDIT-143).
      contra la 1.33.0: iba a la implicita, que ahi es public
   P4 una de componente (class(TComponent)) sin form: tambien se crea
   P5 el proyecto compila (dcc: un published en una clase sin RTTI se la pone)
+  P6 OTRA clase (no la raiz) en la unidad de un form: se crea su seccion. El juez es la clase de la raiz, no
+     "la unidad tiene form" (B2 del revisor de baterias de la 1.34: ninguna clase lo media)
 
 Uso:  python tests/test_published_134.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -34,7 +36,8 @@ def escribe(nombre, texto):
 
 FORMA = escribe('UForma.pas',
                 'unit UForma;\n\ninterface\n\nuses\n  System.Classes, Vcl.Forms, Vcl.StdCtrls;\n\ntype\n'
-                '  TForma = class(TForm)\n    Button1: TButton;\n  private\n  public\n  end;\n\nvar\n  Forma: TForma;\n\n'
+                '  TForma = class(TForm)\n    Button1: TButton;\n  private\n  public\n  end;\n\n'
+                '  TAyuda = class(TObject)\n  private\n  public\n  end;\n\nvar\n  Forma: TForma;\n\n'
                 'implementation\n\n{$R *.dfm}\n\nend.\n')
 escribe('UForma.dfm', "object Forma: TForma\n  Left = 0\n  Top = 0\n  Caption = 'Forma'\n  ClientHeight = 200\n"
                       "  ClientWidth = 300\n  object Button1: TButton\n    Left = 8\n    Top = 8\n    Width = 75\n"
@@ -59,6 +62,13 @@ try:
     check('P1 la raiz de un form (.dfm): la seccion implicita, detras de los campos, y EDIT-144',
           mc.abre(r, 'SK_EDIT_INSERT_METODO_DOS_MITADES_FMT') and mc.es(r, 'SN_EDIT_SECCION_IMPLICITA')
           and 'Button1: TButton;\r\n    procedure Button1Click(Sender: TObject);\r\n  private' in src, (r[:400], src[:400]))
+    r = srv.call('delphi_edit', {'path': FORMA, 'insert': 'metodo', 'inclass': 'TAyuda', 'visibility': 'published',
+                                 'code': 'procedure Ayuda;\nbegin\nend;'})
+    src = mc.lee(FORMA)
+    check('P6 otra clase (no la raiz) en la unidad de un form: se crea su seccion (EDIT-143), sin la implicita',
+          mc.es(r, 'SN_EDIT_SECCION_CREADA_FMT') and not mc.es(r, 'SN_EDIT_SECCION_IMPLICITA')
+          and '  TAyuda = class(TObject)\r\n  private\r\n  public\r\n  published\r\n    procedure Ayuda;\r\n  end;' in src,
+          (r[:500], src[:700]))
     r = srv.call('delphi_edit', {'path': MARCO, 'insert': 'metodo', 'inclass': 'TMarco', 'visibility': 'published',
                                  'code': 'procedure BotonClick(Sender: TObject);\nbegin\nend;'})
     src = mc.lee(MARCO)

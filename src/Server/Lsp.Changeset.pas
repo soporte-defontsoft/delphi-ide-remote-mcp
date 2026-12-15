@@ -50,7 +50,10 @@ type
   los cerrojos (Lsp.JuicioDeForms.AvisosDelLector: un proceso de segundos que dentro
   paraba las escrituras de todos; DSGN-061 de la 1.20), con su texto de antes
   (los colores sin alfa que el lote trae, V154 de la 1.23.1). La tool lo usa;
-  el rename, que no escribe valores de un form, va por ChangesetExecute. }
+  el rename va por ChangesetExecute: en un form solo escribe NOMBRES (la
+  cabecera de la raiz y de los que lo incrustan, y los Form.X; 1.34), nada de
+  lo que ese juicio mira, y el lint del commit los juzga igual (check-binding:
+  DSGN-021/032, medido en vivo en D8 del cierre de la 1.34). }
 function ChangesetExecuteYForms(const ACommand, AId, AKind, APath, ADest,
   AOldLine, ANewText, AContent: string; AAtLine: Integer;
   out AFormsEscritos: TArray<TFormEscrito>; AN: Integer = 0;

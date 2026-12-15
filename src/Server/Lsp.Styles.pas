@@ -66,6 +66,10 @@ type
       (1.22.2: set de Frame11.Edit1 la perdia por el camino y cambiaba el
       Edit1 del form, medido) }
     function Ruta: string;
+    { ...y como se le NOMBRA al agente: su Ruta, o su clase si no tiene nombre
+      (un objeto sin Name). Eran NombreDe de Lsp.DesignerEdit y tres copias en
+      Mcp.Tools.Designer, y tree daba otra cosa (F7 del cierre de la 1.34) }
+    function Nombrado: string;
     { EL predicado de "frame puesto en linea": su bloque inline o, en un form
       heredado, el inherited que TWriter escribe por el (medido el 7-nov-2026:
       inherited Frame11: TFrame1 con inherited Edit1 dentro). Lo de dentro es
@@ -627,6 +631,14 @@ begin
        ((C.ObjName <> '') and MismoIdentificador(C.ObjName, AName)) then
       Exit(C);
   Result := nil;
+end;
+
+function TStyleObj.Nombrado: string;
+begin
+  if ObjName <> '' then
+    Result := Ruta
+  else
+    Result := ClassName_;
 end;
 
 function TStyleObj.Ruta: string;
@@ -1233,7 +1245,10 @@ begin
             // una lista o un bloque binario: su valor ENTERO, no su primera linea, que
             // es '(' en todas - lo que comparan quienes preguntan si cambio algo (set
             // de una lista que ya habia: 'nada cambia', P4 y C8 de la 1.32.0)
-            if (P.Valor <> '') and CharInSet(P.Valor[1], ['(', '{']) then
+            // (EL juez de un valor de bloque, Lsp.DesignerBin.EsValorDeBloque: aqui se
+            // preguntaba a mano y la fila de paisaje no lo veia; F6 del cierre de la
+            // 1.34. Una coleccion ya va por su rama, arriba)
+            if EsValorDeBloque(P.Valor) then
               for var K := I + 1 to Form[I].Fin do
                 P.Valor := P.Valor + ' ' + FLines[K].Trim;
             P.Linea := I;
@@ -1299,27 +1314,33 @@ begin
     Exit;
   // EL juez de antes de escribir (Lsp.DesignerBin.NegativaDelParser); si ya
   // no se leia, se dice asi (el arreglo es otro: delphi_edit)
-  Result := NegativaDelParser(TPath.GetFileName(FPath), TextoDe(FLeidas), ATexto, FEnc, True);
+  // ...en la codificacion en que lo ESCRIBIRA su escritor (EncAlEscribir: un form
+  // ASCII que recibe un nombre con acento pasa a UTF-8 con BOM, T6 de la 1.34), no
+  // en la leida: con ella el parser negaba lo que el escritor iba a dejar bien
+  var Enc := FEnc;
+  if TFile.Exists(FPath) then
+    try
+      Enc := EncName(EncAlEscribir(FPath, EncKindOf(FEnc), LeeBytes(FPath, [ltJaula]), True, ATexto));
+    except
+      // fuera de la jaula no se escribe (lo niega el escritor): se juzga en la leida
+    end;
+  Result := NegativaDelParser(TPath.GetFileName(FPath), TextoDe(FLeidas), ATexto, Enc, True);
 end;
 
 { ---- files ---- }
 
 function ValidStyleValue(const AValue: string): Boolean;
-var
-  V: string;
 begin
-  V := AValue.Trim;
-  Result := (V <> '') and (
-    // LA gramatica del numero y LA de la cadena (Lsp.DesignerBin): aqui un
-    // 1e3 no era numero y un 'abc sin cerrar era cadena (revision de la 1.17.0)
-    EsNumeroDeForm(V) or                                       // 12  -3.5  1e3  $FF00FF00
-    EsIdentificador(V, True) or                                // claRed  True  TAlignLayout.Top
-    TRegEx.IsMatch(V, '^\[.*\]$') or                           // [a, b]
-    TRegEx.IsMatch(V, '^<.*>$') or                             // inline collection
-    EsLiteralDeForm(V) or                                      // 'text'  #13#10  'a' + 'b'
-    // un bloque binario o una lista, CERRADOS: '(a, b' o '{ 0102' dejaban el
-    // .style sin abrir (E10, 2.2 de la 1.18.0)
-    ((V[1] = '{') and V.EndsWith('}')) or ((V[1] = '(') and V.EndsWith(')')));
+  // LO que lee EL parser del IDE como valor de una linea (Lsp.DesignerBin.
+  // EsValorDeUnaLinea): numero, cadena, identificador, conjunto, y una lista, un
+  // binario o una coleccion cerrados. Eran regex propias junto a sus jueces, y
+  // '[a,,b]' pasaba para que el parser lo negara despues con otro mensaje (F11 del
+  // cierre de la 1.34); antes, un 1e3 no era numero y un 'abc sin cerrar era
+  // cadena (1.17.0), y '(a, b' o '{ 0102' dejaban el .style sin abrir (E10, 1.18.0).
+  // Una CADENA, por EL lector de literales (LeeLiteralDeForm): el parser tiene un tope
+  // de 4095 por linea y el escritor la parte en trozos de 64 (un Hint de 5000, R1 de
+  // test_designer_edit: lo nego el parser en la primera version de F11, medido)
+  Result := EsLiteralDeForm(AValue.Trim) or EsValorDeUnaLinea(AValue.Trim);
 end;
 
 function IsBinaryStyle(const APath: string): Boolean;

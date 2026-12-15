@@ -48,10 +48,10 @@ try:
     check('R1 __DELPH<I con punto>-PATCH no es la papelera para NTFS: se escribe (era GUARD-004)',
           not mc.fallo(r) and os.path.isfile(os.path.join(R1, '__DELPH' + I_CON_PUNTO + '-PATCH', 'nota.txt')),
           r[:300])
-    r = call('delphi_textedit', {'path': os.path.join(R1, '__DELPHI-PATCH', 'nota.txt'), 'create': True,
+    r = call('delphi_textedit', {'path': os.path.join(R1, mc.PAPELERA.upper(), 'nota.txt'), 'create': True,
                                  'content': 'x'})
     check('R2 __DELPHI-PATCH (mayusculas ASCII) SI es la papelera: se niega',
-          mc.abre(r, 'SR_GUARD_DEAD_TRASH') and not os.path.exists(os.path.join(R1, '__DELPHI-PATCH')), r[:300])
+          mc.abre(r, 'SR_GUARD_DEAD_TRASH') and not os.path.exists(os.path.join(R1, mc.PAPELERA.upper())), r[:300])
 
     # search: las carpetas de artefactos por su nombre, como el disco
     R3 = os.path.join(JAIL, 'R3')

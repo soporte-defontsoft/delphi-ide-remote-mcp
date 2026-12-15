@@ -42,9 +42,9 @@ try:
     check('F1 el .dfm de un proyecto VCL nace sin BOM y en ASCII, como lo guarda el IDE (ROJO contra la 1.33.0)',
           como_el_ide(os.path.join(VCL, 'UMain.dfm')), open(os.path.join(VCL, 'UMain.dfm'), 'rb').read()[:8])
     # (en vivo tras desplegar O1, 14-dic) CREATE-024 decia "Sources in utf8-bom" con el form ya sin BOM: ahora
-    # nombra la del form, la que eligio su juez (EncDeFormNuevo)
-    NOTA_FORM = mc.trozo_de_formato('SF_CREATE_FORM_ENC_FMT', 0, 'utf8')
-    check('F1 ...y CREATE-024 lo dice: el form en utf8, como lo guarda el IDE', NOTA_FORM in r, r[:400])
+    # nombra la del form MEDIDA del disco, la etiqueta de delphi_read (D9 del cierre de la 1.34: decia "utf8")
+    NOTA_FORM = mc.trozo_de_formato('SF_CREATE_FORM_ENC_FMT', 0, mc.catalogo()['SF_TEXT_ASCII_COMPATIBLES'])
+    check('F1 ...y CREATE-024 lo dice: el form en ascii, como lo guarda el IDE', NOTA_FORM in r, r[:400])
     FMX = os.path.join(JAIL, 'Fmx')
     r = srv.call('delphi_create', {'kind': 'project-fmx', 'name': 'AppFmx', 'dir': FMX})
     assert mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r
@@ -83,9 +83,12 @@ try:
     b = open(dfm, 'rb').read() if os.path.exists(dfm) else b''
     # (delphi_create pregunta al parser del IDE antes de escribir un form y lo niega si no lo lee:
     # SR_DSGN_PARSER_NO_ESCRIBE_FMT; creado sin fallo = el IDE lo lee)
-    check('F5 control: un form con el nombre acentuado nace como antes (no es ASCII) y el IDE lo lee',
-          not mc.fallo(r) and not mc.es(r, 'SR_DSGN_PARSER_NO_ESCRIBE_FMT') and b
-          and not all(c < 128 for c in b), (r[:300], b[:40]))
+    # (B3 del revisor de baterias de la 1.34: miraba solo que no fuera ASCII, y lo salvaba la letra) un NOMBRE
+    # con acento solo lo lee el parser del IDE en UTF-8 con BOM - en la ANSI no hay letra alta en un nombre -,
+    # sea cual sea la preferencia del IDE: EncDeFormNuevo pregunta al parser y cae ahi
+    check('F5 control: un form con el nombre acentuado nace en UTF-8 con BOM (no es ASCII) y el IDE lo lee',
+          not mc.fallo(r) and not mc.es(r, 'SR_DSGN_PARSER_NO_ESCRIBE_FMT') and b.startswith(BOM)
+          and not all(c < 128 for c in b) and 'Configuración' in b[3:].decode('utf-8', 'replace'), (r[:300], b[:40]))
 finally:
     srv.cierra()
     mc.borra(BASE)

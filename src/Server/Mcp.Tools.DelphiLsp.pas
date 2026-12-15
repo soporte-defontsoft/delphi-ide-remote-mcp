@@ -623,9 +623,12 @@ const
         Inc(I, N);
         Continue;
       end;
-      if AText[I] = '(' then
+      // ...y '[': los parametros de una property indexada (Items[AIndex: Integer;
+      // ASub: Integer]) tambien llevan ';' dentro, como el lector (LeeFirma) los cuenta
+      // (P10 del cierre de la 1.34: el digest la cortaba en su primer ';')
+      if CharInSet(AText[I], ['(', '[']) then
         Inc(Result)
-      else if AText[I] = ')' then
+      else if CharInSet(AText[I], [')', ']']) then
         Dec(Result);
       Inc(I);
     end;

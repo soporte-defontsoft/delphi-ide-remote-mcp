@@ -1026,7 +1026,8 @@ const
     'by NAME (OnClick = Button1Click), which the compiler does not see and ' +
     'the form loader does at run time. Found by text, whole word: look at ' +
     'each one. A rename has to change them too - delphi_rename_symbol ' +
-    'refuses while they are there (RENAME-019).';
+    'refuses while they are there (RENAME-019); on a form''s own class or ' +
+    'variable it renames the whole form.';
 
   SN_REFS_MENTIONS_FMT =
     '[LSP-015] The name also appears %d time(s) in COMMENTS or inside ' +
@@ -5870,6 +5871,13 @@ const
   SR_RENAME_RAIZ_NOMBRE_OCUPADO_FMT =
     '[RENAME-027 DENIED] %s already names a component of %s: a form and its ' +
     'components need different names.';
+  // (D2 del cierre de la 1.34) un valor que es el Name a secas: la referencia
+  // al form o un enumerado que se escribe igual; se aplicaba y quedaba roto
+  SR_RENAME_RAIZ_VALOR_DESNUDO_FMT =
+    '[RENAME-033 DENIED] %s line %d names the form by its Name alone (%s): a ' +
+    'reference to the form, or a value of another kind spelled the same (an ' +
+    'enumeration member). Nothing tells which here, so nothing is renamed: ' +
+    'change that line first (delphi_designer command=set), then rename.';
   SR_RENAME_RAIZ_NO_ESCRIBE_FMT =
     '[RENAME-028 DENIED] %s has to change and cannot be written: %s';
   SN_RENAME_RAIZ_GUARDADAS_FMT =
@@ -6891,7 +6899,7 @@ const
     '(othersWritten). parent=, before=, after= or index= alone: move or ' +
     'reorder it. prop=Name: renames component, its field, its ' +
     'default-named handlers, form lines naming it; on the form itself, ' +
-    'the whole form: class, variable, uses, embedding forms, projects) | ' +
+    'the whole form: class, variable, their uses in code, embedding forms, projects) | ' +
     'delete (component, ' +
     'its content, references to it in the form, its field, its EMPTY ' +
     'handlers; refused while one of its own methods has code - the ' +
@@ -6904,7 +6912,8 @@ const
     'All commands but info/prop: .dfm or .fmx file, binary .dfm ' +
     'included; insert, set, delete, flatten require text ' +
     '(command=to-text converts it). insert, delete, flatten, a rename ' +
-    'also write its unit (same-name .pas)';
+    'also write its unit (same-name .pas); renaming the form itself, ' +
+    'every file naming it';
 
   SP_DESIGNER_CLASS =
     'info/prop: component class (TButton, TEdit, TLayout). insert: new ' +
@@ -7545,9 +7554,9 @@ const
     'the frame %s placed in this form (%s)';
 
   SR_DESIGNER_RAIZ_FMT =
-    '[DSGN-085 INVALID_PARAM] %s is the form itself: delete and parent do ' +
-    'not apply to it (set changes its properties; prop=Name renames the ' +
-    'whole form).';
+    '[DSGN-085 INVALID_PARAM] %s is the form itself: delete, parent, before, ' +
+    'after and index do not apply to it (set changes its properties; ' +
+    'prop=Name renames the whole form).';
 
   { La regla de David (7-oct-2026): nunca codigo huerfano como el IDE. Lo que
     cuenta como contenido es lo de ConCuerpo (Lsp.DesignerEdit): codigo, locales
@@ -7671,10 +7680,11 @@ const
     '%s: value is a list of the NEW ones, < item ... end > (one or several), ' +
     'as the form writes them.';
   SR_DESIGNER_APPEND_HEREDADA_FMT =
-    '[DSGN-246 DENIED] %s of %s comes from the ancestor form and is not ' +
-    'written in this one: adding to it here would replace the inherited ' +
-    'items with the new ones. Set the whole collection (set without ' +
-    'append), or add them in the ancestor.';
+    '[DSGN-246 DENIED] %s of %s comes from the ancestor form (or from the ' +
+    'frame it is an instance of) and is not written in this one: adding to ' +
+    'it here would replace those items with the new ones. Set the whole ' +
+    'collection (set without append), or add them in the ancestor or the ' +
+    'frame.';
   SR_DESIGNER_APPEND_NO_COLECCION_FMT =
     '[DSGN-249 INVALID_PARAM] append adds items to a collection, and %s of ' +
     '%s is not one (its class says so): set without append gives it its ' +
@@ -8867,17 +8877,20 @@ const
     'component and either prop with value or props, as a single set takes them.';
   SR_DESIGNER_SET_ITEMS_Y_SUELTO =
     '[DSGN-219 INVALID_PARAM] set takes items OR component/prop/value/props/parent/' +
-    'before/after/index, not both: put that set in the list too. Nothing was written.';
+    'before/after/index/append, not both: put that set in the list too ("append" goes ' +
+    'in each entry). Nothing was written.';
   { una entrada de set items= sin su forma. %0:d cual, %1:d de cuantas }
   SR_DESIGNER_SET_ITEMS_ENTRADA_FMT =
     '[DSGN-220 INVALID_PARAM] items: entry %0:d of %1:d needs component and either ' +
-    'prop with value or props. A rename (prop Name) and a move (parent, before, after, ' +
-    'index) go alone, as a set of their own. Nothing was written.';
+    'prop with value or props ("append", true or false, only with prop and value). A ' +
+    'rename (prop Name) and a move (parent, before, after, index) go alone, as a set of ' +
+    'their own. Nothing was written.';
   { la nota de un set items= escrito. %0:d cuantos, %1:s el form }
   SN_DESIGNER_SET_ITEMS_FMT =
     '[DSGN-221] Set %0:d components in ONE write of %1:s, each judged as a single set ' +
     'judges it, on what the entry before it left - its properties as the IDE''s writer ' +
-    'stores them and what it does to others (othersWritten) -; items lists them in order.';
+    'stores them and what it does to others (othersWritten) -; items lists them in order ' +
+    '(an "append" entry shows only what it added: the collection keeps the items it had).';
   SF_DESIGNER_ITEMS_NO_LISTA = 'it is not a JSON list';
   { items junto a classname/component/parent/props: lo de fuera de la lista se perderia }
   SR_DESIGNER_ITEMS_Y_SUELTO =
@@ -9178,12 +9191,14 @@ const
     'sets the inline chunk size (max and default 8388608).';
 
   SR_STYLES_VALUE_GRAMMAR_FMT =
-    '[STYLE-019 INVALID_PARAM] "%s" is not a value a .style can hold. A style ' +
-    'file is a text DFM: a number (12, -3.5), a color as the file writes ' +
-    'it (xFF2A2A2A), an identifier (claRed, True, TAlignLayout.Top), text ' +
-    'in single quotes (''OK'') or a set ([a, b]). If I write it as is, the ' +
-    'file can no longer be read and you would only find out at ' +
-    'command=build.';
+    '[STYLE-019 INVALID_PARAM] "%s" is not a value a .style can hold: the ' +
+    'IDE''s form parser does not read it as one value. A style file is a ' +
+    'text DFM: a number (12, -3.5), a color as the file writes it ' +
+    '(xFF2A2A2A), an identifier (claRed, True, TAlignLayout.Top), text in ' +
+    'single quotes (''OK''), a set ([a, b]), or a list, a binary block or a ' +
+    'collection closed on the line as a form writes them (a list without ' +
+    'commas: (''a'' ''b'')). If I write it as is, the file can no longer be ' +
+    'read and you would only find out at command=build.';
 
   SR_STYLES_RENAME_EMPTY =
     '[STYLE-020 INVALID_PARAM] Empty StyleName. A style with no name cannot be ' +
@@ -12616,15 +12631,20 @@ const
   SK_CREATE_CREADO_PROYECTO_FMT =
     '[CREATE-024] CREATED project %s (%s) in %s'#10 +
     '  files: %s'#10 +
-    'Sources in %s (the encoding configured in the IDE) + CRLF%s. It ' +
+    'Sources in %s + CRLF%s. It ' +
     'builds now with delphi_build (the IDE will enrich the .dproj when ' +
     'it opens it).%s';
 
-  // (O1 de la 1.34) la del form del proyecto cuando no es la de los fuentes:
-  // la que eligio su juez (EncDeFormNuevo), como lo guarda el IDE. Sin esto
-  // CREATE-024 decia "Sources in utf8-bom" con el form ya sin BOM
+  // (O1 de la 1.34) la del form del proyecto cuando no es la de su fuente, MEDIDA
+  // del disco como la ensena delphi_read (D9/T10 del cierre: decia "utf8" de un
+  // form ASCII). Sin esto CREATE-024 decia "Sources in utf8-bom" con el form ya
+  // sin BOM
   SF_CREATE_FORM_ENC_FMT =
     '; the form in %s, as the IDE stores it';
+  // ...y la de un fuente que no salio en la del principal (P4 del cierre: un
+  // nombre de proyecto que no cabe en la ANSI pone el .dpr en UTF-8 con BOM)
+  SF_CREATE_ENC_FICHERO_FMT =
+    '; %s in %s';
 
   SR_CREATE_IDENTIFICADOR_FORM_FMT =
     '[CREATE-026 INVALID_PARAM] ''%s'' is not a valid form name: it has to ' +
@@ -13443,7 +13463,8 @@ const
     'registered in the project (.dpr uses, Application.CreateForm for ' +
     'forms and data modules, .dproj). IDE-equivalent skeletons, IDE ' +
     'configured source encoding (UTF-8 with BOM if that is ANSI and ' +
-    'content does not fit). Never overwrites. EXISTING .pas joins a ' +
+    'content does not fit; an ASCII form, without BOM, as the IDE saves it).' +
+    ' Never overwrites. EXISTING .pas joins a ' +
     'project via delphi_config add-unit.';
 
   // Descripciones que estaban en linea en Mcp.Tools.Styles.pas (paso 3d, 27-sep-2026)

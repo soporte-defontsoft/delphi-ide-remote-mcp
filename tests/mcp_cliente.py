@@ -1858,12 +1858,28 @@ def mientras_se_genera(llama, en=None, cond=lambda r: False, tope=240):
     disenador sin esperar a la tabla y caian en DSGN-051 con la cache vacia
     (run_all la barre; la tabla tarda ~32 s y el servidor espera 30: medido el
     8-dic-2026), y cinco se habian arreglado una a una (A2 de la 1.34)."""
+    global _TOPE_DE_TABLA_AGOTADO
     en = en or abre
     t0, r = time.time(), llama()
-    while not cond(r) and en(r, 'SR_DESIGNER_GENERANDOSE_FMT') and time.time() - t0 < tope:
+    n = 0
+    while not _TOPE_DE_TABLA_AGOTADO and not cond(r) and en(r, 'SR_DESIGNER_GENERANDOSE_FMT') and \
+            time.time() - t0 < tope:
         time.sleep(2)
+        n += 1
         r = llama()
+    # (B5 del revisor de baterias de la 1.34) la espera se DICE: la repeticion muda escondia que la tabla
+    # pasara de ~32 s a ~200 s, lo que sufriria un agente; y agotado el tope una vez, la bateria no lo paga
+    # en cada llamada (65 baterias acababan en "FAIL plazo" sin sus lineas)
+    if n:
+        if not cond(r) and en(r, 'SR_DESIGNER_GENERANDOSE_FMT'):
+            _TOPE_DE_TABLA_AGOTADO = True
+        print('NOTA: la tabla del disenador se estaba generando: %d reintentos, %.0f s%s'
+              % (n, time.time() - t0, ' (tope agotado: no se repite mas en esta bateria)'
+                 if _TOPE_DE_TABLA_AGOTADO else ''))
     return r
+
+
+_TOPE_DE_TABLA_AGOTADO = False
 
 
 def outcome(t):
@@ -1989,6 +2005,11 @@ def cadena_del_fuente(rel, nombre):
     if v is None:
         raise RuntimeError('la constante %s no esta en %s' % (nombre, rel))
     return v
+
+
+# el proyecto con el que el lint pregunta al motor (PROYECTO_DE_LINT, Lsp.ConfigFabricator), sin su
+# extension: dos comprobaciones de AUSENCIA lo escribian a mano (B8 del revisor de baterias de la 1.34)
+PROYECTO_DE_LINT = os.path.splitext(cadena_del_fuente('Server/Lsp.ConfigFabricator.pas', 'PROYECTO_DE_LINT'))[0]
 
 
 # EL patron del sello de una operacion (SelloUnico: el id de un trabajo de remote-run, el nombre de

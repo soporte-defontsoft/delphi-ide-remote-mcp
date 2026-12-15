@@ -332,8 +332,8 @@ begin
   if O = nil then
     Exit('?');
   // su ruta si es de un frame en linea (Frame11.Edit1): con ella se le vuelve
-  // a buscar, y el Edit1 del form no se toma por el (1.22.2)
-  Result := IfThen(O.ObjName <> '', O.Ruta, O.ClassName_);
+  // a buscar, y el Edit1 del form no se toma por el (1.22.2). EL de TStyleObj
+  Result := O.Nombrado;
 end;
 
 // el objeto mas de dentro que contiene la linea ALinea (1-based)
@@ -1744,7 +1744,7 @@ end;
   con ella, y no pasaba por aqui). Revisor propio de la 4.1, 9-oct-2026. }
 function NombreQueLaCodificacionNoLleva(const F: TFormEnEdicion; const ANombre: string): string;
 var
-  PasEnc: string;
+  PasEnc, DfmEnc: string;
 begin
   // el nombre basta como texto: en una unidad ASCII lo demas cabe en
   // cualquiera, y una con codificacion la conserva sea cual sea
@@ -1752,7 +1752,13 @@ begin
   if F.HayPas then
     PasEnc := EncName(EncAlEscribir(F.Pas, EncKindOf(F.PasEnc), TFile.ReadAllBytes(F.Pas),
       True, ANombre));
-  Result := NombreQueElFicheroNoLee(ANombre, F.Dfm, F.Doc.Encoding, F.Pas, PasEnc);
+  // ...y el form igual, en la que lo ESCRIBIRA su escritor: uno ASCII sin BOM pasa a
+  // UTF-8 con BOM si su parser no lee el nombre en la suya (T6 del cierre de la 1.34).
+  // Se le pregunta con el nombre como valor de una linea de un form de sonda
+  // (FormDeSonda, LineasDePropiedad): lo que leera alli el parser
+  DfmEnc := EncName(EncAlEscribir(F.Dfm, EncKindOf(F.Doc.Encoding), TFile.ReadAllBytes(F.Dfm),
+    True, FormDeSonda(LineasDePropiedad(SangriaDeNivel(1), 'P', [ANombre]))));
+  Result := NombreQueElFicheroNoLee(ANombre, F.Dfm, DfmEnc, F.Pas, PasEnc);
 end;
 
 { Si un componente puede llamarse ANombre en este form: un identificador,
@@ -4205,8 +4211,7 @@ begin
       Prop := Base + '.Strings';
   end;
   // su forma, por el conversor del IDE: un form de una linea de propiedad, normalizado
-  var Mini := 'object X: TX' + sLineBreak + string.Join(sLineBreak, LineasDePropiedad(SangriaDeNivel(1), Prop, [V])) +
-    sLineBreak + 'end' + sLineBreak;
+  var Mini := FormDeSonda(LineasDePropiedad(SangriaDeNivel(1), Prop, [V]));
   Result := ConversionDelIde(TEncoding.UTF8.GetPreamble + TEncoding.UTF8.GetBytes(Mini), True, Salida, Clase,
     Mensaje, Linea);
   if Result <> '' then
@@ -4216,8 +4221,8 @@ begin
   // lo de dentro del objeto, sin la sangria de su raiz: la propiedad y su valor
   var Cuerpo: TArray<string> := [];
   for var L in SplitToLines(TEncoding.UTF8.GetString(Salida)) do
-    if L.StartsWith('  ') then
-      Cuerpo := Cuerpo + [Copy(L, 3, MaxInt)];
+    if L.StartsWith(SangriaDeNivel(1)) then
+      Cuerpo := Cuerpo + [Copy(L, Length(SangriaDeNivel(1)) + 1, MaxInt)];
   if (Length(Cuerpo) = 0) or not Cuerpo[0].StartsWith(Prop + ' = ', True) then
     Exit(MsgFmt(SR_DESIGNER_SET_BLOQUE_NO_FMT, [NombreDe(AObj), Prop, string.Join(' ', Cuerpo)]));
   // lo que habia, entero
@@ -4925,26 +4930,36 @@ begin
   Result := '';
   AEntero := '';
   var Nuevos := ANuevos.Trim;
-  if not (Nuevos.StartsWith('<') and Nuevos.EndsWith('>')) or
-     not TRegEx.IsMatch(Nuevos, '(?i)^<\s*item\b') then
-    Exit(MsgFmt(SR_DESIGNER_APPEND_NO_ITEMS_FMT, [AProp]));
   var DentroNuevos := Copy(Nuevos, 2, Length(Nuevos) - 2).Trim;
+  // la forma de una lista de items: la de VaComoBloque sin clase (su gramatica, la
+  // UNA declarada; aqui habia otra copia, F2 del cierre de la 1.34) y al menos uno
+  if not (Nuevos.StartsWith('<') and Nuevos.EndsWith('>')) or (DentroNuevos = '') or
+     not VaComoBloque(F, '', AProp, Nuevos) then
+    Exit(MsgFmt(SR_DESIGNER_APPEND_NO_ITEMS_FMT, [AProp]));
   var Obj := ObjetoPorNombre(F.Doc, AComponente.Trim);
   // solo a una COLECCION, por el juez de set (VaComoBloque: la tabla): a una
-  // propiedad de texto (Hint) la lista se escribia como su valor, entre comillas
+  // propiedad de texto (Hint) la lista se escribia como su valor, entre comillas.
+  // Su clase, la del juez de set (ClaseDeJuez: la raiz por su cadena, un frame
+  // como TFrame); por su nombre en la tabla, la de la raiz no estaba y el Hint de
+  // un form la tomaba (F2 del cierre de la 1.34)
   if Obj <> nil then
   begin
     var Id := '';
-    if (F.Tabla = nil) or not F.Tabla.ClaseDeNombre(Obj.ClassName_, Id) then
+    if ClaseDeJuez(F, Obj, Id) <> '' then
       Id := '';
     if not VaComoBloque(F, Id, AProp, Nuevos) then
       Exit(MsgFmt(SR_DESIGNER_APPEND_NO_COLECCION_FMT, [AProp, AComponente]));
   end;
   if (Obj = nil) or not F.Doc.PropLines(Obj, AProp.Trim, Ini, Fin) then
   begin
-    // sin su linea: en un componente heredado la coleccion es la del ancestro, y
-    // escribirla aqui con solo los nuevos la sustituiria
-    if (Obj <> nil) and SameText(Obj.Clave, 'inherited') then
+    // sin su linea: en un componente heredado, o en la instancia de un frame (su
+    // inline), la coleccion es la del ancestro o la del frame, y escribirla aqui con
+    // solo los nuevos la sustituiria. Y SIN bloque aqui, el lector del IDE dice si
+    // llega de alli (F1 del cierre de la 1.34, MEDIDO: el hijo de un form con dos
+    // paneles se quedaba con el nuevo solo, y la respuesta decia que seguian)
+    var H: TLoHeredado;
+    if ((Obj <> nil) and (SameText(Obj.Clave, 'inherited') or SameText(Obj.Clave, 'inline'))) or
+       ((Obj = nil) and HeredadoSegunElIde(F.Doc, F.Dfm, AComponente.Trim, H)) then
       Exit(MsgFmt(SR_DESIGNER_APPEND_HEREDADA_FMT, [AProp, AComponente]));
     AEntero := Nuevos;
     Exit;
@@ -5468,8 +5483,17 @@ begin
     // codigo, en otros forms y en los proyectos - por EL motor del rename
     // (Lsp.Rename.RenombraRaiz, 1.34; era DSGN-085). Escribe por su
     // changeset; el form de aqui solo se ha leido
+    // El nombre, como el de un componente (T7 del cierre de la 1.34): EL lector de
+    // un nombre dado como valor ('Ajeno2' entre comillas era RENAME-013) y EL juez
+    // de su codificacion en este form (DSGN-111)
     if Obj = F.Doc.Root then
-      Exit(RespuestaDeRename(RenombraRaiz(UnidadDeDesigner(APath), ANuevo, True)));
+    begin
+      var Limpio := NombreDeValor(ANuevo);
+      Result := NombreQueLaCodificacionNoLleva(F, Limpio);
+      if Result <> '' then
+        Exit;
+      Exit(RespuestaDeRename(RenombraRaiz(UnidadDeDesigner(APath), Limpio, True)));
+    end;
     Result := QueNoSeToca(F, Obj);
     if Result <> '' then
       Exit;

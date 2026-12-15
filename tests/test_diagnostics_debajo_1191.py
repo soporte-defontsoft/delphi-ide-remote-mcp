@@ -79,7 +79,7 @@ try:
     r = diagnostics(srv, os.path.join(MODELOS, 'UAbajo.pas'))
     check('S1 unidad del proyecto en Domain\\Models: W1036 y H2077, y el proyecto de verdad',
           todo(r) and '"project"' in r and 'P.dproj' in r, r[:400])
-    check('S5 nada de nuestro en la respuesta: ni el nombre del proyecto de lint', '__delphi-lint' not in r, r[:400])
+    check('S5 nada de nuestro en la respuesta: ni el nombre del proyecto de lint', mc.PROYECTO_DE_LINT not in r, r[:400])
     check('S5 ...ni en la carpeta de la unidad, ni la unidad cambia',
           sorted(os.listdir(MODELOS)) == ['UAbajo.pas'] and 'unit UAbajo' in open(os.path.join(MODELOS, 'UAbajo.pas'), encoding='utf-8-sig', newline='').read(40),
           os.listdir(MODELOS))

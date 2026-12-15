@@ -319,7 +319,7 @@ try:
     CAP = os.path.join(RQ, mc.TEMPORALES, 'desktop', 'cap.png')
     os.makedirs(os.path.dirname(CAP), exist_ok=True)
     open(CAP, 'wb').write(b'\x89PNG\r\n\x1a\n' + b'0' * 64)
-    res, sc, t = llama('delphi_fetch', {'path': VQ + '__delphi-temp\\desktop\\cap.png', 'offset': 0})
+    res, sc, t = llama('delphi_fetch', {'path': VQ + mc.TEMPORALES + '\\desktop\\cap.png', 'offset': 0})
     check('D11 ...y un png con forma de captura en la raiz-unidad se lee, pero no es nuestro y no se borra',
           mc.como_json(t).get('bytes', 0) > 0 and mc.como_json(t).get('consumedOnServer') is not True and
           os.path.exists(CAP), t[:300])

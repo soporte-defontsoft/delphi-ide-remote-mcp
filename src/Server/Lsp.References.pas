@@ -60,7 +60,9 @@ const
   // fichero tal cual: contenido, no van enmascarados (Lsp.Mascara.
   // EnmascaraJsonSalvo); un ancla copiada de ahi casaba con 'srvd:' y no con
   // el disco (revision del 4-oct-2026)
-  CONTENIDO_DE_UN_USO: array [0 .. 0] of string = ('text');
+  // (y 'new', la linea como queda en un rename: RespuestaDeRename tenia su copia,
+  // D11 del cierre de la 1.34)
+  CONTENIDO_DE_UN_USO: array [0 .. 1] of string = ('text', 'new');
 
 { True for IDE artifacts that must never be scanned/edited/reasoned about. }
 function SkipIdeArtifacts(const APath: string): Boolean; overload;

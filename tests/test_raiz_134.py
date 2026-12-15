@@ -39,8 +39,11 @@ BOM = b'\xef\xbb\xbf'
 
 
 def escribe(p, texto):
-    """Como los deja delphi_create: UTF-8 con BOM y CRLF."""
-    open(p, 'wb').write(BOM + texto.replace('\n', '\r\n').encode('utf-8'))
+    """Como los deja delphi_create: un fuente en UTF-8 con BOM, un form ASCII SIN BOM (O1 de la 1.34: como
+    lo guarda el IDE), y CRLF. (B4 del revisor de baterias de la 1.34: los forms iban con BOM y nadie media que
+    el renombrado deje sin BOM uno que no lo tenia)"""
+    datos = texto.replace('\n', '\r\n').encode('utf-8')
+    open(p, 'wb').write(datos if p.endswith(('.fmx', '.dfm')) else BOM + datos)
 
 
 def huellas():
@@ -64,7 +67,11 @@ def posicion(p, linea):
 
 def bytes_intactos(p):
     b = open(p, 'rb').read()
-    return b.startswith(BOM) and b'\n' not in b.replace(b'\r\n', b'')
+    if p.endswith(('.fmx', '.dfm')):
+        como_nacio = not b.startswith(BOM) and all(c < 128 for c in b)
+    else:
+        como_nacio = b.startswith(BOM)
+    return como_nacio and b'\n' not in b.replace(b'\r\n', b'')
 
 
 FRAME_PAS = """unit UFrameVenta;
@@ -265,7 +272,7 @@ try:
     P = {n: os.path.join(FMX, n) for n in ('UFrameVenta.pas', 'UFrameVenta.fmx', 'UForm2.pas', 'UForm2.fmx',
                                          'UMain.pas', 'UMain.fmx', 'UUsa.pas')}
     for n, t in (('UFrameVenta.pas', FRAME_PAS), ('UFrameVenta.fmx', FRAME_FMX), ('UForm2.pas', FORM2_PAS),
-                 ('UForm2.fmx', FORM2_FMX), ('UMain.pas', MAIN_PAS), ('UMain.fmx', MAIN_FMX)):
+                 ('UForm2.fmx', FORM2_FMX), ('UMain.pas', MAIN_PAS), ('UMain.fmx', MAIN_FMX), ('UUsa.pas', USA_PAS)):
         escribe(P[n], t)
     r = call('delphi_build', {'project': DPROJ, 'platform': 'Win64'})
     assert mc.como_json(r).get('success') is True, r[:600]
@@ -305,7 +312,8 @@ try:
     dproj = mc.lee(DPROJ)
     check('R1 el .dproj: su <Form>', '<Form>DocumentoVenta</Form>' in dproj and 'DocumentoVentaFrame' not in dproj,
           [l for l in dproj.split('\r\n') if '<Form>' in l])
-    check('R1 los fuentes con su BOM y su CRLF', all(bytes_intactos(P[n]) for n in P), '')
+    check('R1 los fuentes con su BOM, los forms ASCII sin el (como los guarda el IDE), y su CRLF',
+          all(bytes_intactos(P[n]) for n in P), [n for n in P if not bytes_intactos(P[n])])
 
     # ---- R2: el juez: compila, y el form que lo incrusta se sigue leyendo ----
     r = call('delphi_build', {'project': DPROJ, 'platform': 'Win64'})
@@ -315,17 +323,11 @@ try:
           mc.es(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:400])
 
     # ---- R3: una cadena que nombra la clase en codigo bloquea, como en un rename ----
-    escribe(P['UUsa.pas'], USA_PAS.replace('TDocumentoVentaFrame', 'TDocumentoVenta').replace(
-        '  Form2.Show;', "  if FindClass('TForm2') = nil then;\n  Form2.Show;"))
-    antes = huellas()
+    # (revisor de baterias de la 1.34: R3a iba PRIMERO, con el 'Form2' del manejador aun en UForm2.pas, y esa
+    # cadena sola ya bloquea - medido: sin el FindClass en el fixture, R3a seguia verde. Ahora el manejador
+    # primero; luego, sin el, la cadena de la CLASE sola, y la negativa nombra su sitio y no el del manejador)
     l0, c0 = posicion(P['UForm2.pas'], 'Form2: TForm2;')
-    r = call('delphi_rename_symbol', {'path': P['UForm2.pas'], 'line': l0, 'character': c0, 'newname': 'Otro',
-                                      'mode': 'apply'})
-    j = mc.como_json(r)
-    check('R3 FindClass(\'TForm2\'): no aplicable (RENAME-020, por la clase) y nada escrito',
-          j.get('applied') is False and mc.es(r, 'SR_RENAME_STRINGS_FMT') and huellas() == antes, r[:600])
-    escribe(P['UUsa.pas'], USA_PAS.replace('TDocumentoVentaFrame', 'TDocumentoVenta'))
-    # ...y la cadena del manejador, que es el Name: FindComponent('Form2') no se distingue de ella
+    # ...la cadena del manejador, que es el Name: FindComponent('Form2') no se distingue de ella
     antes = huellas()
     r = call('delphi_rename_symbol', {'path': P['UForm2.pas'], 'line': l0, 'character': c0, 'newname': 'Otro',
                                       'mode': 'apply'})
@@ -334,6 +336,17 @@ try:
           and 'UForm2.pas:26' in r and huellas() == antes, r[:600])
     FORM2_PAS = FORM2_PAS.replace("'Form2';", "'Segundo';")
     escribe(P['UForm2.pas'], FORM2_PAS)
+    escribe(P['UUsa.pas'], USA_PAS.replace('TDocumentoVentaFrame', 'TDocumentoVenta').replace(
+        '  Form2.Show;', "  if FindClass('TForm2') = nil then;\n  Form2.Show;"))
+    antes = huellas()
+    r = call('delphi_rename_symbol', {'path': P['UForm2.pas'], 'line': l0, 'character': c0, 'newname': 'Otro',
+                                      'mode': 'apply'})
+    j = mc.como_json(r)
+    check('R3 FindClass(\'TForm2\') sola (el manejador ya no la nombra): no aplicable (RENAME-020, por la clase), '
+          'nombra UUsa.pas y no el manejador, y nada escrito',
+          j.get('applied') is False and mc.es(r, 'SR_RENAME_STRINGS_FMT') and 'UUsa.pas:' in r
+          and 'UForm2.pas:26' not in r and huellas() == antes, r[:600])
+    escribe(P['UUsa.pas'], USA_PAS.replace('TDocumentoVentaFrame', 'TDocumentoVenta'))
 
     # ---- R4: el form autocreado, por su variable: preview ----
     antes = huellas()

@@ -137,6 +137,21 @@ function EsEnteroDeForm(const AValor: string): Boolean;
   codigo (AccessTokenExpiryDate = 41488.4481893519d, WriteDate; medido en el
   RTL el 18-oct-2026). }
 function EsNumeroDeFloat(const AValor: string): Boolean;
+{ Un IDENTIFICADOR como valor (alClient, Button1, DM.Popup1: una referencia o
+  un enumerado), PREGUNTADO al mismo parser: lo que no es una cadena ni un
+  numero. Lo pregunta el renombrado de la raiz (D2 de la 1.34). }
+function EsIdentificadorDeForm(const AValor: string): Boolean;
+{ EL form de sonda de unas lineas de propiedad (ALineas, ya con su sangria,
+  SangriaDeNivel(1)): una raiz minima 'object A: TA' ... 'end' para preguntar al
+  conversor o al parser del IDE por una propiedad suelta. Estaba a mano dos veces
+  (F8 del cierre de la 1.34). }
+function FormDeSonda(const ALineas: array of string): string;
+{ Cualquier valor de UNA linea que el parser del IDE lee como valor de una
+  propiedad (TipoDeValorDeForm): numero, cadena, identificador, conjunto, y una
+  lista, un binario o una coleccion cerrados en la linea. LA gramatica de un valor
+  de form (Lsp.Styles.ValidStyleValue: eran regex propias junto a sus jueces, F11
+  del cierre de la 1.34). }
+function EsValorDeUnaLinea(const AValor: string): Boolean;
 
 (* LA gramatica de las lineas de un designer de texto, la que escribe
   ObjectBinaryToText: cada linea, que es. Un objeto (LineaDeObjeto) y su end;
@@ -1130,9 +1145,9 @@ begin
   try
     try
       // las dos lineas por SU escritor (LineasDePropiedad), como el IDE
-      Entrada := TBytesStream.Create(TextoParaElParser('object A: TA'#13#10 +
-        LineasDePropiedad(SangriaDeNivel(1), 'P', [V])[0] + #13#10 +
-        LineasDePropiedad(SangriaDeNivel(1), CENTINELA, ['0'])[0] + #13#10'end'#13#10, ekUtf8Bom));
+      Entrada := TBytesStream.Create(TextoParaElParser(FormDeSonda([
+        LineasDePropiedad(SangriaDeNivel(1), 'P', [V])[0],
+        LineasDePropiedad(SangriaDeNivel(1), CENTINELA, ['0'])[0]]), ekUtf8Bom));
       DesignerAFlujo(Entrada, Binario);
       Binario.Position := 0;
       R := TReader.Create(Binario, 4096);
@@ -1180,6 +1195,28 @@ var
   T: TValueType;
 begin
   Result := TipoDeValorDeForm(AValor, T) and (T in [vaInt8, vaInt16, vaInt32, vaInt64]);
+end;
+
+function EsIdentificadorDeForm(const AValor: string): Boolean;
+var
+  T: TValueType;
+begin
+  Result := TipoDeValorDeForm(AValor, T) and (T = vaIdent);
+end;
+
+function EsValorDeUnaLinea(const AValor: string): Boolean;
+var
+  T: TValueType;
+begin
+  Result := TipoDeValorDeForm(AValor, T);
+end;
+
+function FormDeSonda(const ALineas: array of string): string;
+begin
+  Result := 'object A: TA' + sLineBreak;
+  for var L in ALineas do
+    Result := Result + L + sLineBreak;
+  Result := Result + 'end' + sLineBreak;
 end;
 
 function EsNumeroDeFloat(const AValor: string): Boolean;

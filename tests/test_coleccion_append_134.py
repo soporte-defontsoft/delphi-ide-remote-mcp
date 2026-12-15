@@ -146,7 +146,10 @@ try:
           (r[:400], fu[-12:], de[-8:]))
     # (los dos PNG empiezan igual: la firma y el IHDR de un 1x1; se busca un trozo que solo tiene el de antes)
     solo_rojo = next(ROJO[i:i + 24] for i in range(len(ROJO) - 24) if ROJO[i:i + 24] not in VERDE)
-    check('B1 la respuesta no repite el hex de los de antes', solo_rojo not in r, r[:300])
+    # (con su ancla positiva: un fallo o un timeout tampoco lo repetian; B9 del revisor de baterias de la 1.34)
+    solo_verde = next(VERDE[i:i + 24] for i in range(len(VERDE) - 24) if VERDE[i:i + 24] not in ROJO)
+    check('B1 la respuesta trae lo anadido y no repite el hex de los de antes',
+          not mc.fallo(r) and solo_verde in r and solo_rojo not in r, r[:300])
 
     # ---- C: lo que no es, sin escribir nada ----
     foto = (open(BARRA, 'rb').read(), open(ICONOS, 'rb').read())

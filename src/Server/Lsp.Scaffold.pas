@@ -119,9 +119,7 @@ begin
   Result := GUIDToString(G);
 end;
 
-// devuelve la codificacion en que nacio: CREATE-024 dice la del form cuando no
-// es la de los fuentes (O1 de la 1.34)
-function WriteNewFile(const APath, AText: string): string;
+procedure WriteNewFile(const APath, AText: string);
 var
   Enc: string;
 begin
@@ -141,7 +139,17 @@ begin
     raise Exception.Create(MsgFmt(SR_DSGN_PARSER_NO_ESCRIBE_FMT,
       [TPath.GetFileName(APath), Error, Linea, Cita]));
   PatchSaveText(APath, AText, Enc);
-  Result := Enc;
+end;
+
+{ LA etiqueta de la codificacion de un fichero que se acaba de escribir, MEDIDA
+  del disco como la ensena delphi_read (Lsp.Deteccion.EtiquetaDeLosBytes; un
+  form, como form): la decide el escritor, no la plantilla. La dicen la creacion
+  de una unit (ComoNacio) y la de un proyecto (D9/T10/P4 del cierre de la 1.34:
+  CREATE-024 decia la preferencia del IDE, y "utf8" de un form ASCII). }
+function EtiquetaEnDisco(const ARuta: string): string;
+begin
+  // por LA puerta de leer: lo acaba de escribir en la jaula
+  Result := EtiquetaDeLosBytes(LeeBytes(ARuta, [ltJaula]), EsRutaDeDesigner(ARuta));
 end;
 
 function DprojTemplate(const AName, AGuid, AAppType, AFramework,
@@ -443,11 +451,11 @@ begin
     'uses' + CRLF +
     AUses + ';' + CRLF + CRLF +
     'type' + CRLF +
-    '  T' + ANombre + AHerencia + CRLF +
+    '  ' + ClaseDeRaiz(ANombre) + AHerencia + CRLF +
     '  private' + CRLF +
     '  public' + CRLF +
     '  end;' + CRLF + CRLF +
-    IfThen(AConVariable, 'var' + CRLF + '  ' + ANombre + ': T' + ANombre + ';' + CRLF + CRLF) +
+    IfThen(AConVariable, 'var' + CRLF + '  ' + ANombre + ': ' + ClaseDeRaiz(ANombre) + ';' + CRLF + CRLF) +
     'implementation' + CRLF + CRLF +
     IfThen(ADirectivas <> '', ADirectivas + CRLF + CRLF) +
     '{$R *' + AExtR + '}' + CRLF + CRLF +
@@ -464,7 +472,7 @@ end;
 function VclFormDfm(const AFormName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AFormName, 'T' + AFormName) + CRLF +
+    ComponeLineaDeObjeto('object', AFormName, ClaseDeRaiz(AFormName)) + CRLF +
     '  Left = 0' + CRLF +
     '  Top = 0' + CRLF +
     string.Join(CRLF, LineasDePropiedad('  ', 'Caption', TrozosDeLiteral(AFormName))) + CRLF +
@@ -492,7 +500,7 @@ end;
 function FmxFormFmx(const AFormName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AFormName, 'T' + AFormName) + CRLF +
+    ComponeLineaDeObjeto('object', AFormName, ClaseDeRaiz(AFormName)) + CRLF +
     '  Left = 0' + CRLF +
     '  Top = 0' + CRLF +
     string.Join(CRLF, LineasDePropiedad('  ', 'Caption', TrozosDeLiteral(AFormName))) + CRLF +
@@ -515,7 +523,7 @@ end;
 function VclFrameDfm(const AFrameName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AFrameName, 'T' + AFrameName) + CRLF +
+    ComponeLineaDeObjeto('object', AFrameName, ClaseDeRaiz(AFrameName)) + CRLF +
     '  Left = 0' + CRLF +
     '  Top = 0' + CRLF +
     '  Width = 320' + CRLF +
@@ -536,7 +544,7 @@ end;
 function FmxFrameFmx(const AFrameName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AFrameName, 'T' + AFrameName) + CRLF +
+    ComponeLineaDeObjeto('object', AFrameName, ClaseDeRaiz(AFrameName)) + CRLF +
     string.Join(CRLF, LineasDePropiedad('  ', 'Size.Width', [FlotanteFmx(320)])) + CRLF +
     string.Join(CRLF, LineasDePropiedad('  ', 'Size.Height', [FlotanteFmx(240)])) + CRLF +
     '  Size.PlatformDefault = False' + CRLF +
@@ -555,7 +563,7 @@ end;
 function DataModuleDfm(const AModuleName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AModuleName, 'T' + AModuleName) + CRLF +
+    ComponeLineaDeObjeto('object', AModuleName, ClaseDeRaiz(AModuleName)) + CRLF +
     '  Height = 480' + CRLF +
     '  Width = 640' + CRLF +
     'end' + CRLF;
@@ -722,7 +730,6 @@ begin
       Exit(MsgFmt(SR_CREATE_CLASH_FMT, [Clash, Dir, AName]));
   end;
   CrearCarpeta(Dir);
-  var EncForm := ''; // la del form del proyecto, si lo lleva: la que eligio su juez
 
   Files := TStringList.Create;
   try
@@ -880,11 +887,11 @@ begin
           'begin' + CRLF +
           '  Application.Initialize;' + CRLF +
           '  Application.MainFormOnTaskbar := True;' + CRLF +
-          '  ' + LineaCreateForm('T' + MainForm, MainForm) + CRLF +
+          '  ' + LineaCreateForm(ClaseDeRaiz(MainForm), MainForm) + CRLF +
           '  Application.Run;' + CRLF +
           'end.' + CRLF);
         WriteNewFile(TPath.Combine(Dir, MainUnit + '.pas'), VclFormPas(MainUnit, MainForm));
-        EncForm := WriteNewFile(TPath.Combine(Dir, MainUnit + '.dfm'), VclFormDfm(MainForm));
+        WriteNewFile(TPath.Combine(Dir, MainUnit + '.dfm'), VclFormDfm(MainForm));
         WriteNewFile(Dproj,
           DprojTemplate(AName, NewGuidStr, 'Application', FRAMEWORK_TYPE_VCL, MainUnit, MainForm, 'dfm'));
       end
@@ -899,11 +906,11 @@ begin
           '{$R *.res}' + CRLF + CRLF +
           'begin' + CRLF +
           '  Application.Initialize;' + CRLF +
-          '  ' + LineaCreateForm('T' + MainForm, MainForm) + CRLF +
+          '  ' + LineaCreateForm(ClaseDeRaiz(MainForm), MainForm) + CRLF +
           '  Application.Run;' + CRLF +
           'end.' + CRLF);
         WriteNewFile(TPath.Combine(Dir, MainUnit + '.pas'), FmxFormPas(MainUnit, MainForm));
-        EncForm := WriteNewFile(TPath.Combine(Dir, MainUnit + '.fmx'), FmxFormFmx(MainForm));
+        WriteNewFile(TPath.Combine(Dir, MainUnit + '.fmx'), FmxFormFmx(MainForm));
         WriteNewFile(Dproj,
           DprojTemplate(AName, NewGuidStr, 'Application', FRAMEWORK_TYPE_FMX, MainUnit, MainForm, 'fmx'));
       end;
@@ -944,9 +951,25 @@ begin
       Files.Add('.gitignore');
     end;
 
+    // la codificacion de lo escrito, MEDIDA (EtiquetaEnDisco): la de su fuente
+    // principal, y la de la unidad y el form cuando es otra
+    var EncPrincipal := EtiquetaEnDisco(Dpr);
+    var NotaEnc := '';
+    var Unidad := TPath.Combine(Dir, MainUnit + '.pas');
+    if (Kind <> 'console') and (Kind <> 'library') and (Kind <> 'package') and
+       (EtiquetaEnDisco(Unidad) <> EncPrincipal) then
+      NotaEnc := MsgFmt(SF_CREATE_ENC_FICHERO_FMT, [TPath.GetFileName(Unidad), EtiquetaEnDisco(Unidad)]);
+    // el form de su unidad, el que exista (DesignersDeUnidad: LAS extensiones de un designer)
+    if (Kind = 'vcl') or (Kind = 'fmx') then
+      for var Form in DesignersDeUnidad(Unidad) do
+        if TFile.Exists(Form) then
+        begin
+          if EtiquetaEnDisco(Form) <> EncPrincipal then
+            NotaEnc := NotaEnc + MsgFmt(SF_CREATE_FORM_ENC_FMT, [EtiquetaEnDisco(Form)]);
+          Break;
+        end;
     Result := MsgFmt(SK_CREATE_CREADO_PROYECTO_FMT,
-      [AName, Kind, Dir, string.Join(', ', Files.ToStringArray), NewFileEncName,
-       IfThen((EncForm <> '') and not SameText(EncForm, NewFileEncName), MsgFmt(SF_CREATE_FORM_ENC_FMT, [EncForm]), ''),
+      [AName, Kind, Dir, string.Join(', ', Files.ToStringArray), EncPrincipal, NotaEnc,
        IfThen(Kind = 'package', #10 + MsgText(SN_CREATE_PACKAGE_NOTE),
          IfThen(Kind = 'test', #10 + MsgFmt(SN_CREATE_TEST_NOTE_FMT, [AName, MainUnit]), ''))]) + NotaDeNombreTapado(AName, Dproj);
   finally
@@ -1074,7 +1097,7 @@ end;
   unidad del ancestro, por parametro). }
 function FormHeredado(const AFormName: string; AEsFrame: Boolean): string;
 begin
-  Result := ComponeLineaDeObjeto('inherited', AFormName, 'T' + AFormName) + CRLF;
+  Result := ComponeLineaDeObjeto('inherited', AFormName, ClaseDeRaiz(AFormName)) + CRLF;
   if not AEsFrame then
     Result := Result + string.Join(CRLF, LineasDePropiedad('  ', 'Caption', TrozosDeLiteral(AFormName))) + CRLF;
   Result := Result + 'end' + CRLF;
@@ -1312,8 +1335,7 @@ end;
   retirada en la 1.28 (B10): delphi_create no lo decia. }
 procedure ComoNacio(const ARuta, ABody: string; out AEnc, ASalto: string);
 begin
-  // por LA puerta de leer: lo acaba de escribir en la jaula
-  AEnc := EtiquetaDeLosBytes(LeeBytes(ARuta, [ltJaula]));
+  AEnc := EtiquetaEnDisco(ARuta);
   ASalto := NombreDelSalto(SaltoDominante(ABody));
 end;
 

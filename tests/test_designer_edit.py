@@ -1011,19 +1011,26 @@ try:
     _utf8 = mc.ide_prefiere_utf8()
     check('R17 (de partida) la unidad recien creada %s (lo que pide el IDE de esta maquina) y el form, en ASCII, '
           'sin BOM (como lo guarda el IDE)' % ('lleva BOM' if _utf8 else 'no lleva BOM'),
+          # (existe y es ASCII: la ausencia del BOM sola pasaba con b'' de un form que no se creo; B10 del
+          # revisor de baterias de la 1.34)
+          bytes_de(ACDFM) != b'' and all(c < 128 for c in bytes_de(ACDFM)) and
           not bytes_de(ACDFM).startswith(BOM) and bytes_de(ACPAS).startswith(BOM) == _utf8,
           (bytes_de(ACDFM)[:3], bytes_de(ACPAS)[:3]))
     # (revisor de baterias de la 1.27) el BOM se quita SI esta: con un IDE en ANSI el creador no lo pone y [3:]
     # cortaba el principio del form (y de la unidad, abajo)
     sin_bom = bytes_de(ACDFM)  # leido ANTES: open('wb') lo vacia
     sin_bom = sin_bom[3:] if sin_bom.startswith(BOM) else sin_bom
-    open(ACDFM, 'wb').write(sin_bom)  # como lo guarda el IDE con todo ASCII
+    # (T6 del cierre de la 1.34) un form SOLO ASCII sin BOM ya no tiene codificacion que respetar: un nombre
+    # con acento lo pasa a UTF-8 con BOM, lo que pide DSGN-111 (test_cierre_134). Uno que YA la tiene - un
+    # byte ANSI de un form antiguo, aqui un Hint escrito en la ANSI - no se cambia de paso: DSGN-111 sigue
+    open(ACDFM, 'wb').write(sin_bom.replace(b'\r\n', b"\r\n  Hint = 'Direcci\xf3n'\r\n", 1))
     antes_dfm, antes_pas = bytes_de(ACDFM), bytes_de(ACPAS)
     r = dsg(command='insert', path=ACDFM, classname='TLabel', component='LblDirección')
-    check('R17 un nombre con acento en un form sin BOM: DSGN-111 nombrando el form, y nada escrito',
+    check('R17 un nombre con acento en un form sin BOM y en ANSI (un byte alto): DSGN-111 nombrando el form, y '
+          'nada escrito',
           mc.abre(r, 'SR_DESIGNER_NOMBRE_SIN_BOM_FMT') and 'UAcento.dfm' in r and
           bytes_de(ACDFM) == antes_dfm and bytes_de(ACPAS) == antes_pas, r[:300])
-    open(ACDFM, 'wb').write(BOM + antes_dfm)
+    open(ACDFM, 'wb').write(BOM + sin_bom)
     open(ACPAS, 'wb').write(antes_pas[3:] if antes_pas.startswith(BOM) else antes_pas)
     r = dsg(command='insert', path=ACDFM, classname='TButton')
     check('R17 ...un nombre ASCII entra igual con la unidad sin BOM', J(r).get('inserted') == 'Button1', r[:300])

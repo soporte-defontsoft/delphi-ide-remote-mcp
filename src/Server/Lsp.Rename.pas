@@ -93,6 +93,7 @@ uses
   Lsp.JuicioDeForms,
   Lsp.Mascara,
   Lsp.Dproj, // EL lector del .dproj (su <Form>) y DprojDe, su nombrador
+  Lsp.ClausulaUses, // la entrada de un .dpr por EL lector y EL escritor de su clausula (D3 de la 1.34)
   Lsp.TodoONada; // FicherosTodoONada: el changeset y los .dproj, en un todo o nada
 
 type
@@ -291,8 +292,15 @@ begin
   AEsClase := False;
   if not SameText(TPath.GetExtension(ADefPath), '.pas') or not TFile.Exists(ADefPath) then
     Exit;
-  if (InspectUnit(ADefPath, Info) <> '') or (Info.Designer = '') or (Info.ClassName = '') then
+  // un designer que no se deja leer (cogido por otro) no tumba el rename de
+  // cualquier simbolo de su unidad: no es la raiz que se sabe (D5 del cierre de
+  // la 1.34: InspectUnit lee la cabecera del designer, y su lectura lanza)
+  try
+    if (InspectUnit(ADefPath, Info) <> '') or (Info.Designer = '') or (Info.ClassName = '') then
+      Exit;
+  except
     Exit;
+  end;
   Src := PatchLoadText(Info.PasPath, Enc);
   if MismoIdentificador(AIdent, Info.ClassName) then
   begin
@@ -306,7 +314,7 @@ begin
     Result := AEsClase;
   end
   else if (Info.FormName <> '') and MismoIdentificador(AIdent, Info.FormName) then
-    Result := VariableDeLaClase(Src, Info.ClassName, VN, VL, VC) and (VL = ADefLine) and
+    Result := VariableDeLaClase(Src, Info.ClassName, VN, VL, VC, AIdent) and (VL = ADefLine) and
       MismoIdentificador(VN, AIdent);
   if Result then
   begin
@@ -385,6 +393,7 @@ var
   StringPlaces: string; // donde estan las cadenas que bloquean: fichero:linea
   EsLocal: Boolean;
   LocalIni, LocalFin: Integer;
+  RaizSinT: Boolean; // ya se dijo RENAME-025: la clase de una raiz sin T
 begin
   ARaizUnidad := '';
   ARaizNombre := '';
@@ -425,6 +434,7 @@ begin
     EsLocal := False;
     LocalIni := 0;
     LocalFin := 0;
+    RaizSinT := False;
     Refs := FindDelphiReferences(AFilePath, ALine, ACharacter);
     try
       Ident := Refs.GetValue('identifier').Value;
@@ -467,13 +477,14 @@ begin
             ARaizNombre := ANewName;
             Exit;
           end;
-          if (Length(ANewName) > 1) and (ANewName[1] = 'T') then
+          if NameDeClaseDeRaiz(ANewName) <> '' then
           begin
             ARaizUnidad := RU;
-            ARaizNombre := Copy(ANewName, 2, MaxInt);
+            ARaizNombre := NameDeClaseDeRaiz(ANewName);
             Exit;
           end;
           Blockers.Add(MsgFmt(SR_RENAME_RAIZ_SIN_T_FMT, [ANewName, Ident]));
+          RaizSinT := True;
         end;
       end;
 
@@ -564,8 +575,10 @@ begin
             // a qualified implementation header (TClass.Method) must keep the
             // class part: say it instead of letting the agent replace the lot
             // (en su codigo: un 'X.Nombre' de un comentario no la cualifica)
+            // (un nivel por EL patron de las cabeceras, con sus genericos: TGen<T>.Bar
+            // no avisaba; P3 del cierre de la 1.34)
             if TRegEx.IsMatch(CodigoPascal(Lines[DefLine]),
-              '(?i)' + PATRON_IDENT + '\.' + PatronIdentEntero(Ident)) then
+              '(?i)' + PATRON_NIVEL_DE_CABECERA + '\s*\.\s*' + PatronIdentEntero(Ident)) then
               Warnings.Add(MsgFmt(SN_RENAME_QUALIFIED_FMT, [ExtractoDeLinea(Lines, DefLine + 1)]));
           end;
         end;
@@ -723,7 +736,9 @@ begin
         end;
         Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, N), P]));
       end;
-      if DesignerHits > 0 then
+      // (T14 del cierre de la 1.34) tras RENAME-025 no va RENAME-019: mandaba usar esta
+      // tool sobre la clase, que es lo que se acaba de hacer
+      if (DesignerHits > 0) and not RaizSinT then
         Blockers.Add(MsgFmt(SR_RENAME_DESIGNER_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, DesignerHits)]));
     end;
     if Length(DsgIlegibles) > 0 then
@@ -918,13 +933,55 @@ var
   RenombraVar: Boolean;
   Sitios: TArray<TCandidate>; // las lineas de los designers que hay que mirar
   Dprojs: TArray<TFormDproj>;
+  PrjsDeLaUnidad: TArray<string>; // los .dpr/.dpk que listan la unidad del form
 
   // un rechazo de la llamada misma: un nombre ilegal, una unidad sin form
   procedure Error(const AMsg: string);
   begin
     Result.AddPair('error', AMsg);
     Result.AddPair('applicable', TJSONBool.Create(False));
+    // (D6 del cierre de la 1.34) un apply lleva su applied=false, como el de RenameApply
+    if AAplicar then
+      Result.AddPair('applied', TJSONBool.Create(False));
     Blockers.Add(AMsg);
+  end;
+
+  // los designers ilegibles de un paseo: no se sabe si lo nombran (como en el rename)
+  procedure Ilegibles(const AIle: TArray<string>);
+  begin
+    if Length(AIle) = 0 then
+      Exit;
+    Blockers.Add(MsgFmt(SR_RENAME_ILEGIBLES_FMT, [Length(AIle)]));
+    var Arr := Result.GetValue('unreadable') as TJSONArray;
+    if Arr = nil then
+    begin
+      Arr := TJSONArray.Create;
+      Result.AddPair('unreadable', Arr);
+    end;
+    for var D in AIle do
+      Arr.Add(D);
+  end;
+
+  // (T1 del cierre de la 1.34, MEDIDO en vivo: un Demo\ con su .dproj y su
+  // UMain/TFormMain dentro de la carpeta del proyecto perdia su cabecera) un
+  // designer AJENO entra solo si es del mismo programa: el motor confirmo
+  // cambios en su unidad (un frame incrustado lleva su campo) o un proyecto que
+  // lista la nuestra lista tambien la suya (un DM.X no tiene codigo), EL juez de
+  // References (ProyectoListaUnidad). En otro proyecto la misma clase es OTRO
+  // simbolo (RENAME-024)
+  function DelMismoPrograma(const ADesigner: string; const AConMotor: TArray<string>): Boolean;
+  begin
+    var Pas := UnidadDeDesigner(ADesigner);
+    if RutaEnLista(Pas, AConMotor) then
+      Exit(True);
+    for var Prj in PrjsDeLaUnidad do
+      try
+        if ProyectoListaUnidad(Prj, Pas, True) then
+          Exit(True);
+      except
+        // uno que no se deja leer no la lista (como References)
+      end;
+    Result := False;
   end;
 
   // lo que dice el motor de un nombre (un rename suyo, sin escribir): sus
@@ -977,8 +1034,13 @@ var
   // y se dice (designerKept)
   procedure Disenadores;
   var
-    Propios, Ficheros: TArray<string>;
+    Propios, Ficheros, ConMotor: TArray<string>;
   begin
+    // las unidades con cambios del motor, antes de anadir los de los forms
+    ConMotor := [];
+    for var C in Cambios do
+      if not RutaEnLista(C.Path, ConMotor) then
+        ConMotor := ConMotor + [C.Path];
     Propios := [];
     for var D in DesignersDeUnidad(Info.PasPath) do
       if TFile.Exists(D) then
@@ -996,6 +1058,9 @@ var
         Ficheros := Ficheros + [TPath.GetFullPath(S.Path)];
     for var F in Ficheros do
     begin
+      var EsPropio := RutaEnLista(F, Propios);
+      if not EsPropio and not DelMismoPrograma(F, ConMotor) then
+        Continue;
       if IsBinaryDesignerFile(F) then
       begin
         Blockers.Add(MsgFmt(SR_RENAME_RAIZ_BINARIO_FMT, [F]));
@@ -1005,7 +1070,6 @@ var
       var Raiz := 0;
       while (Raiz < Length(Lineas)) and (Trim(Lineas[Raiz]) = '') do
         Inc(Raiz);
-      var EsPropio := RutaEnLista(F, Propios);
       var Clave, Nom, Cla, Resto: string;
       // en el suyo, ningun componente puede llamarse como el form
       if EsPropio then
@@ -1019,7 +1083,9 @@ var
       var Hechas: TArray<Integer> := [];
       for var S in Sitios do
       begin
-        if not SameFileName(TPath.GetFullPath(S.Path), F) then
+        // EL juez de rutas, el mismo que junto Ficheros (D12 de la 1.34: con
+        // SameFileName una grafia 8.3 del mismo fichero se perdia en silencio)
+        if not RutaEnLista(S.Path, [F]) then
           Continue;
         var L := S.Line;
         if L < 0 then
@@ -1036,6 +1102,9 @@ var
         var Linea := Lineas[L];
         if LineaDeObjeto(TrimLeft(Linea), Clave, Nom, Cla, Resto) then
         begin
+          // la raiz de un designer AJENO nunca: una incrustacion no es la raiz de nadie
+          if not EsPropio and (L = Raiz) then
+            Continue;
           var NomN := Nom;
           var ClaN := Cla;
           if EsPropio and (L = Raiz) and MismoIdentificador(Nom, Info.FormName) then
@@ -1047,13 +1116,28 @@ var
           // una cabecera que no es suya (un componente que se llama igual): nada
           Continue;
         end;
-        // un valor que nombra un componente de este form desde otro (Form2.Edit1)
-        var M := TRegEx.Match(Linea, '^(\s*[\w.]+\s*=\s*)' + TRegEx.Escape(Info.FormName) + '\.', [roIgnoreCase]);
-        if not EsPropio and M.Success then
+        // un valor que nombra el form (Form2.Edit1, o Form2 a secas): EL lector de la
+        // linea (LineaDePropiedad; la regex con \w no veia una propiedad con acento, P7)
+        // y EL parser del IDE dicen que es un identificador, no una cadena (D2 de la
+        // 1.34). Con punto, un componente suyo: se renombra. A secas, la referencia al
+        // form o un enumerado que se escribe igual (el Client de FMX): no se sabe,
+        // y se niega (lo aplicaba como aviso y quedaba roto)
+        var Prop, Valor: string;
+        if LineaDePropiedad(Linea, Prop, Valor) and EsIdentificadorDeForm(Valor) then
         begin
-          SumaCambio(Cambios, F, L, M.Groups[1].Value + ANuevo + '.' +
-            Copy(Linea, M.Index + M.Length, MaxInt), '', '');
-          Continue;
+          var Punto := Pos('.', Valor);
+          if MismoIdentificador(IfThen(Punto > 0, Copy(Valor, 1, Punto - 1), Valor), Info.FormName) then
+          begin
+            if Punto > 0 then
+            begin
+              var Base := TrimRight(Linea);
+              SumaCambio(Cambios, F, L, Copy(Base, 1, Length(Base) - Length(Valor)) + ANuevo +
+                Copy(Valor, Punto, MaxInt), '', '');
+            end
+            else
+              Blockers.Add(MsgFmt(SR_RENAME_RAIZ_VALOR_DESNUDO_FMT, [F, L + 1, Trim(Linea)]));
+            Continue;
+          end;
         end;
         var G := TJSONObject.Create;
         Guardadas.AddElement(G);
@@ -1067,28 +1151,45 @@ var
   // los proyectos que la listan (.dpr, .dpk): el Name entre llaves de su
   // entrada, como lo escribe el IDE (UForm2 in 'UForm2.pas' seguido del Name
   // entre llaves), y el <Form> de su <DCCReference> en el .dproj (FindDccRef)
+  // (D3 del cierre de la 1.34) SU entrada por EL lector de la clausula (FindUses,
+  // LeeEntradaDeUses) y su ruta por EL resolutor (MismoInclude), y reescrita por SU
+  // escritor (EntradaDelUses, EntradaReescrita): una regex sobre las lineas tomaba
+  // una entrada comentada antes de la real, 'Vista.Main' por 'Main', y cortaba la
+  // ruta 'David''s' en su primera comilla; el {Name} y el <Form> se quedaban viejos
   procedure Proyectos;
   begin
-    for var Prj in ProjectsUsingUnit(Info.PasPath) do
+    for var Prj in PrjsDeLaUnidad do
     begin
-      var Lineas := SplitToLines(PatchLoadText(Prj, Enc));
+      var Texto := PatchLoadText(Prj, Enc);
+      var U := FindUses(Texto);
       var Include := '';
-      for var L := 0 to High(Lineas) do
-      begin
-        var M := TRegEx.Match(Lineas[L], '(?i)\b' + TRegEx.Escape(Info.UnitName) + '\s+in\s+''([^'']*)''');
-        if not M.Success then
-          Continue;
-        Include := M.Groups[1].Value;
-        var MF := TRegEx.Match(Copy(Lineas[L], M.Index + M.Length, MaxInt),
-          '^\s*\{\s*(' + TRegEx.Escape(Info.FormName) + ')\s*[:}]', [roIgnoreCase]);
-        if MF.Success then
+      // cada entrada en su sitio, en el orden del lector: el texto de una igual a
+      // otra anterior (en un comentario) no la confunde
+      var Cursor := U.StartPos;
+      if U.Found then
+        for var E in U.Entries do
         begin
-          var Ini := M.Index + M.Length - 1 + MF.Groups[1].Index;
-          SumaCambio(Cambios, Prj, L, Copy(Lineas[L], 1, Ini - 1) + ANuevo +
-            Copy(Lineas[L], Ini + MF.Groups[1].Length, MaxInt), '', '');
+          var P := PosEx(E, Texto, Cursor);
+          if P > 0 then
+            Cursor := P + Length(E);
+          var LE := LeeEntradaDeUses(E);
+          if (LE.Include = '') or not MismoInclude(Prj, LE.Include, Info.PasPath) then
+            Continue;
+          Include := LE.Include;
+          if MismoIdentificador(LE.Form, Info.FormName) and (P > 0) then
+          begin
+            // las lineas que cambian, comparando el texto con la entrada reescrita
+            var Antes := SplitToLines(Texto);
+            var Despues := SplitToLines(Copy(Texto, 1, P - 1) +
+              EntradaReescrita(E, EntradaDelUses(LE.Nombre, LE.Include, ANuevo, LE.DesignClass)) +
+              Copy(Texto, P + Length(E), MaxInt));
+            if Length(Antes) = Length(Despues) then
+              for var L := 0 to High(Antes) do
+                if Antes[L] <> Despues[L] then
+                  SumaCambio(Cambios, Prj, L, Despues[L], '', '');
+          end;
+          Break;
         end;
-        Break;
-      end;
       var Dproj := DprojDe(Prj);
       var DL0: Integer;
       var DVieja, DNueva: string;
@@ -1137,7 +1238,7 @@ begin
       end;
       // la clase es T + Name, como la escribe el IDE (medido: aun cuando la
       // vieja no lo era, TPrincipal de FormMain paso a TVentana)
-      ClaseNueva := 'T' + ANuevo;
+      ClaseNueva := ClaseDeRaiz(ANuevo);
       var Form := TJSONObject.Create;
       Result.AddPair('form', Form);
       Form.AddPair('name', Info.FormName);
@@ -1145,7 +1246,9 @@ begin
       Form.AddPair('class', Info.ClassName);
       Form.AddPair('newClass', ClaseNueva);
       Result.AddPair('unit', Info.PasPath);
-      if SameStr(Info.FormName, ANuevo) and SameStr(Info.ClassName, ClaseNueva) then
+      // (D7 del cierre de la 1.34) solo las mayusculas no es otro nombre en Pascal:
+      // RENAME-015 sola (el motor daba ademas COLLISION)
+      if MismoIdentificador(Info.FormName, ANuevo) and MismoIdentificador(Info.ClassName, ClaseNueva) then
       begin
         Error(MsgText(SR_RENAME_SAME_NAME));
         Exit;
@@ -1180,7 +1283,7 @@ begin
       // ...y su variable global, si lleva su Name; si no, solo cambia su tipo
       // (la clase). El IDE la dejaba y ponia el Name en el CreateForm: medido,
       // no compilaba
-      RenombraVar := VariableDeLaClase(Src, Info.ClassName, VarNombre, VarL, VarC) and
+      RenombraVar := VariableDeLaClase(Src, Info.ClassName, VarNombre, VarL, VarC, Info.FormName) and
         MismoIdentificador(VarNombre, Info.FormName) and not SameStr(VarNombre, ANuevo);
       if VarNombre <> '' then
       begin
@@ -1198,7 +1301,18 @@ begin
         PVar := RenameNucleo(Info.PasPath, VarL, VarC, ANuevo, True, True, RU, RN);
         TomaDe(PVar, VarNombre, ANuevo);
       end;
-      // 5. los forms y los proyectos
+      // (D1 del cierre de la 1.34) sin variable que lleve su Name, los forms que lo
+      // nombran (DM.Popup1) se buscan por el Name: un form enlaza por NOMBRE
+      // (FindGlobalComponent), no por la variable, y solo se miraban por su rename
+      if not RenombraVar then
+      begin
+        var IleN: TArray<string>;
+        for var C in UsosEnDisenadores(Info.PasPath, Info.FormName, [Info.PasPath], IleN) do
+          Sitios := Sitios + [C];
+        Ilegibles(IleN);
+      end;
+      // 5. los forms y los proyectos (los que listan la unidad: el alcance de los dos)
+      PrjsDeLaUnidad := ProjectsUsingUnit(Info.PasPath);
       Disenadores;
       Proyectos;
       // 6. lo que se escribe, cada fichero por la puerta de escritura
@@ -1323,13 +1437,11 @@ begin
 end;
 
 function RespuestaDeRename(ARet: TJSONObject): string;
-const
-  CONTENIDO: array [0 .. 1] of string = ('text', 'new');
 begin
   try
     for var Campo in TArray<string>.Create('changes', 'unverified', 'lookalikes', 'designerKept') do
       AgrupaPorFichero(ARet, Campo);
-    Result := EnmascaraJsonSalvo(ARet.ToJSON, CONTENIDO);
+    Result := EnmascaraJsonSalvo(ARet.ToJSON, CONTENIDO_DE_UN_USO);
   finally
     ARet.Free;
   end;
