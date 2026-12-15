@@ -5845,8 +5845,8 @@ const
 
   { lo que un form ata por NOMBRE: no solo un miembro publicado - la variable
     global del form es su Name en el .dfm (luna y Qwen, 4-nov-2026: renombraban
-    FormMain y el texto decia "a published member"); la raiz no se renombra con
-    set (DSGN-085) }
+    FormMain y el texto decia "a published member"); la raiz, desde la 1.34, por
+    RenombraRaiz (set prop=Name en ella, o el rename de su clase o su variable) }
   SR_RENAME_DESIGNER_FMT =
     '[RENAME-019 DENIED] %s in designers (.dfm/.fmx): a form ' +
     'binds by NAME what the compiler does not see - a component to its ' +
@@ -8105,7 +8105,9 @@ const
     '[DSGN-103] Renamed as the IDE renames it: in the form - every line of ' +
     'it that names the component included -, in its field, and the handlers ' +
     'the IDE named after it (Button1Click -> BtnOkClick: their declaration, ' +
-    'their header and the form lines that bind them; methodsRenamed). The ' +
+    'their header and the form lines that bind them; methodsRenamed), and ' +
+    'its Caption or Text when it was its name, as its class''s SetName does ' +
+    'in the IDE (textFollowed). The ' +
     'code is not touched, as in the IDE: usesInCode are lines of the unit ' +
     'that still use an old name - the component, or a renamed handler called ' +
     'from code - and will not compile until changed (delphi_edit). ' +

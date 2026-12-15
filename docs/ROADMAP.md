@@ -1,6 +1,6 @@
 # Roadmap
 
-Status page as of 2026-12-11 (current release v1.33.0; 44 tools).
+Status page as of 2026-12-15 (current release v1.34.0; 44 tools).
 
 ## Delivered
 
@@ -90,9 +90,11 @@ Status page as of 2026-12-11 (current release v1.33.0; 44 tools).
 
 - A commit of the files it names, in one call (`delphi_git commit paths=`); `region` measured on the image of `frame`, as `x,y`; the tool descriptions 16% shorter, judged by what two local models do with them on 149 tasks; and what that bench, the reviews and the clients that tested it found: the repositories and projects a folder holds named where the agent pointed, a rename a message no longer blocks, the root form set to its default as the IDE stores it, a unit only under `{$IFDEF}` not taken as there, the build asking a project what it compiles (1.33.0)
 
+- From the field, for the designer: items added at the end of a collection without sending it (`set append=true`), one property inside an item by its key (`Columns[5].Title.Caption`), the root of a form, frame or data module renamed whole (`set prop=Name` on the form, or `delphi_rename_symbol` on its class or variable), the components that load without their field listed apart by `check-binding`, a batch out of time saying how many entries fit (`DSGN-254`); a new form born in ASCII without a BOM, as the IDE stores it; `removeuses` keeping a clause's `//` comments (1.34.0)
+
 ## Next
 
-For the server, nothing: 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none). 1.30 opened what the field asked for as capabilities, each with its case, and 1.30.1 closed what its first days showed (an Android Deploy that could empty a folder outside the roots, a version key read as "not set", the random failures of Android on a network drive named in the answer). 1.32.0 closed the last list again (the field's asks for the designer and the styles, what a harness of 92 questions through Hermes measured, and what three reviewers and Hermes' full test found in the candidate), and 1.33.0 what a bench of the tool descriptions and the reviews before it found. 1.34 opens with a case from the field: adding ONE item to a collection in a form (an image to a `TImageList`) without sending the whole collection.
+For the server, nothing: 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none). 1.30 opened what the field asked for as capabilities, each with its case, and 1.30.1 closed what its first days showed (an Android Deploy that could empty a folder outside the roots, a version key read as "not set", the random failures of Android on a network drive named in the answer). 1.32.0 closed the last list again (the field's asks for the designer and the styles, what a harness of 92 questions through Hermes measured, and what three reviewers and Hermes' full test found in the candidate), and 1.33.0 what a bench of the tool descriptions and the reviews before it found. 1.34.0 closed what the field asked next of the designer: items added to a collection without sending it whole (an image to a `TImageList`), one property inside an item, and the rename of a form's root.
 
 ## Declared limits
 

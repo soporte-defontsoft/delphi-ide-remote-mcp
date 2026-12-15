@@ -745,6 +745,8 @@ SEMANTIC RENAME of a Delphi symbol: point at the identifier (path + 0-based line
 
 **`mode=apply` (1.0.17) writes it - through the changeset engine, not on its own.** The same analysis runs first; when applicable, every touched line is staged as one edit (the identifier replaced as a WORD, so a qualified header `TClass.Method` keeps its class and two occurrences on one line change at once), the batch is previewed and committed: all files or none, fingerprints re-checked, a byte snapshot of each file taken first and a copy in `__delphi-patch` as with any edit. The answer is the preview's plus `applied`, `editsApplied` and the `commit` audit; not applicable = `applied:false`, nothing written, blockers given. It renames code only (1.10.0): a mention in a comment keeps the old name, also on the line of an occurrence, and comes back in `warnings`. Rebuild afterwards - the tool does not.
 
+On the class or the global variable of a form, a frame or a data module (1.34) it renames the whole form, the same engine as `delphi_designer set prop=Name` on its root: its Name and class, the variable when it carries the Name, their uses in code, the forms that embed it and each project that lists it. Every file but the `.dproj` goes through the changeset; each project's `<Form>` is written by the writer of `delphi_config` (`RENAME-032` says which wrote what), all inside the same all-or-nothing.
+
 ### `delphi_designer`
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
@@ -822,7 +824,9 @@ converter in the IDE's bitness, so a float keeps the IDE's digits, byte for byte
 what the IDE's `convert.exe` writes.
 
 `insert`, `delete` and a rename (`set prop=Name`) (1.17.0) write the form and
-its unit together, all or nothing; any other `set` writes the form only
+its unit together, all or nothing (the rename of the form itself, 1.34: every
+file that names it - the units that use it, the forms that embed it, its `.dpr`
+and `.dproj`); any other `set` writes the form only
 (`Lsp.DesignerEdit`). Since 1.32.0 `insert` also places a non-visual component
 (a dataset, a timer, a menu) on the form itself, at a free spot unless `props`
 gives its `Left`/`Top`, and every insert adds the units its class's selection
@@ -833,7 +837,9 @@ that lives inside another one (a field inside its dataset, a menu item), an FMX
 by hand, and its refusal says how. Also since 1.32.0, `set` writes several
 components in one call (`items`, all or nothing, `DSGN-196`) and a whole list or
 collection as the form writes it (the IDE's converter reads it first,
-`DSGN-227`); `before`/`after`/`index` among controls aligned the same way is
+`DSGN-227`) or, since 1.34, only the items to add at the end of one (`append`;
+refused on what is not a collection, `DSGN-249`, or on one the form inherits
+and does not write, `DSGN-246`); `before`/`after`/`index` among controls aligned the same way is
 measured by the IDE's load before writing (`alignedOrder`, `DSGN-223` when they
 would not end up in the file order; in the VCL, a group that includes a graphic
 control places `before`/`after` by position, `DSGN-241`, and refuses `index`,
@@ -852,7 +858,10 @@ finish loading. A name, given by `insert component=` or by
 `set prop=Name`, is judged by one rule: an identifier, not a reserved word, taken
 by nothing in the form or its class (`DSGN-095`/`096`); without one, insert takes the IDE's
 first free `Button1`, `Button2`... The Caption/Text follows the name when the
-class's `SetName` does that, read from the source by the table generator.
+class's `SetName` does that, read from the source by the table generator, and
+the answer says which line (`textFollowed`, 1.34) - except on the form itself,
+whose Caption equal to the old Name stays and is listed (`designerKept`,
+`RENAME-029`).
 `delete` is refused (`DSGN-086`) while a method of the component - a handler it
 is bound to, or one named after it - still has something in its body (code,
 locals or a comment, as the IDE keeps it); an empty one goes with it,
@@ -876,7 +885,8 @@ pieces of 64 on the lines below); `nil` clears a reference; a reference to a
 component inside an inline frame is written `Frame1.Name`, as the form loader
 resolves it (the frame's names are not the form's), and like one to another
 form (`Form2.ImageList1`) it goes as given: set does not read the other file.
-The frame's own components are edited in its own file (`DSGN-083`).
+The frame's own components are inserted, deleted, renamed or moved in its own
+file (`DSGN-083`); their properties are set here by their path (`Frame1.Edit1`).
 
 Since 1.2.3 `check-binding` is not only on request: `lint` includes it when the
 `.pas` sits next to the form, every write to a designer through `delphi_edit`

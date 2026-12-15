@@ -54,7 +54,10 @@ answers your client did not get go to THAT name's mailbox.
   fit the file's encoding; a UTF-8 source - or a text form - without a BOM,
   which the compiler and the IDE read as ANSI: the note shows both readings)
   says what to do: follow it, and never write U+FFFD back. Converting a
-  file's encoding is the operator's decision, never a side effect of an edit.
+  file's encoding is the operator's decision, never a side effect of an edit -
+  except what the IDE itself would write: in a form in plain ASCII, a
+  component with an accented name makes it UTF-8 with a BOM, the one encoding
+  the IDE's parser reads a name in (an accented string keeps it as it is).
 - A folder name the engine cannot carry in a URI - a character beyond
   U+FFFF (an emoji) or half a character, anywhere in a project's tree -
   makes DelphiLSP lose folders or lint nothing: the answer says so
@@ -270,7 +273,9 @@ answers your client did not get go to THAT name's mailbox.
   `preview` refuses (`DSGN-183`, a note): the form stays valid, but neither
   it nor the other forms of its folder preview until that value changes.
 - `RENDER-027` (the IDE's design packages still loading) or `DSGN-185` (an
-  edit judged too slowly, nothing written): repeat the same call. A write
+  edit judged too slowly, nothing written): repeat the same call. A batch of
+  `items` out of that time answers `DSGN-254` instead: repeated whole it
+  takes as long - send the entries in calls of at most the number it gives. A write
   that ends with `EDIT-131` (or a `lint` with `DSGN-154`) is on disk, but
   the IDE's reader did not confirm the form loads - `DSGN-188` when the
   call had used up the client's time: run `delphi_designer lint` on it. An
@@ -726,4 +731,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.33.0 -->
+<!-- contract reviewed: v1.34.0 -->

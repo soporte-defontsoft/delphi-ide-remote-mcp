@@ -28,6 +28,11 @@
      M2 el .pas solo a otra carpeta: FILE-051 (el control)
      M3 en el destino un .dfm DISTINTO: FILE-051
      M4 al MOVER, con el mismo .dfm en el destino: FILE-051 (el del origen se queda huerfano)
+  Rondas de Haiku del 15-dic: lo que el servidor hace por su cuenta, dicho
+     I5c el nil de un evento de un item: removed, y sin una linea que no hay (decia line 0)
+     N1 renombrar un componente cuyo Caption era su nombre: le sigue, como el SetName del IDE, y la
+        respuesta lo dice con su linea (textFollowed; lo cambiaba sin decirlo)
+     N2 con un Caption que no es su nombre: ni lo toca ni lo dice (el control)
 
 Uso:  python tests/test_campo_134.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -224,6 +229,8 @@ try:
     r = dsg({'command': 'set', 'path': GRUPO, 'component': 'Grupo', 'prop': 'Items[0].OnClick', 'value': 'nil'})
     check('I5b ...y nil quita el enlace, como en un componente (DSGN-088 lo promete; se negaba: nil is not declared)',
           not mc.fallo(r) and 'OnClick' not in mc.lee(GRUPO) and "Caption = 'A'" in mc.lee(GRUPO), r[:400])
+    check('I5c ...y su respuesta no da una linea que no hay (decia line 0: Haiku, 15-dic)',
+          mc.como_json(r).get('removed') is True and 'line' not in mc.como_json(r), r[:400])
     # un literal con una ruta que el agente ve virtual (srvc:\...): la excepcion declarada de
     # [Contenido] la pasa a la ruta real, y el escritor del IDE no puede (con un acento a secas el
     # escritor del IDE tapaba el crudo: esta pasaba contra la 1.34 sin el arreglo)
@@ -260,6 +267,24 @@ try:
     check('K3 con su campo: DSGN-034 y la lista vacia',
           j.get('clean') is True and j.get('note', '').startswith('[DSGN-034]')
           and j.get('componentsLoadedWithoutField') == [], r[:700])
+
+    # ---- N (Haiku, 15-dic): el texto que sigue al nombre, dicho ----
+    r = dsg({'command': 'insert', 'path': BARRA, 'classname': 'TButton', 'component': 'Boton1'})
+    assert not mc.fallo(r), r[:400]
+    r = dsg({'command': 'set', 'path': BARRA, 'component': 'Boton1', 'prop': 'Name', 'value': 'Botón1'})
+    seguido = mc.como_json(r).get('textFollowed') or ''
+    num = seguido.rsplit(':', 1)[-1].rstrip(')')
+    lineas = mc.lee(BARRA).split('\r\n')
+    check('N1 renombrar un componente cuyo Caption era su nombre: le sigue (el SetName del IDE) y la respuesta '
+          'lo dice con su linea (textFollowed; lo cambiaba sin decirlo)',
+          not mc.fallo(r) and seguido.startswith('Caption (UBarra.dfm:') and num.isdigit()
+          and lineas[int(num) - 1].strip() == "Caption = 'Bot'#243'n1'", (r[:600], seguido))
+    r = dsg({'command': 'set', 'path': BARRA, 'component': 'Botón1', 'prop': 'Caption', 'value': "'Otro texto'"})
+    assert not mc.fallo(r), r[:400]
+    r = dsg({'command': 'set', 'path': BARRA, 'component': 'Botón1', 'prop': 'Name', 'value': 'Boton2'})
+    check('N2 ...y con un Caption que no es su nombre, ni lo toca ni lo dice (el control)',
+          not mc.fallo(r) and 'textFollowed' not in mc.como_json(r) and "Caption = 'Otro texto'" in mc.lee(BARRA),
+          r[:600])
 
     # ---- M: FILE-051 ----
     sub = os.path.join(JAIL, 'copia1')

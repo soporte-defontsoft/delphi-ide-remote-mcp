@@ -74,6 +74,10 @@ type
     Metodos: TArray<TMetodoPropio>;
     Usos: TArray<string>;          // 'Unit1.pas:42: Button1.Caption := ...'
     Nota: string;                  // por que no se miro la unidad (la clase no esta en ella)
+    // el renombrado: la propiedad de texto que siguio al nombre (Caption, Text) y su
+    // linea del form, 1-based; '' = ninguna (lo cambiaba sin decirlo: Haiku, 15-dic)
+    TextoQueSigue: string;
+    LineaTexto: Integer;
   end;
 
 { EL analizador de impacto: lo que el componente AObj (con su subarbol, o
@@ -1054,7 +1058,10 @@ begin
   // su texto, si era su nombre, sigue al nombre: lo que hace en el IDE el
   // SetName de las clases que lo hacen (ATextos; el Caption que dejo el
   // insert, el Text de un edit). Leido entero, el de varias lineas tambien,
-  // y escrito como el IDE (TrozosDeLiteral); lo ultimo, que cambia el largo
+  // y escrito como el IDE (TrozosDeLiteral); lo ultimo, que cambia el largo. Cual y
+  // donde, para la respuesta: las lineas de arriba no cambian de largo
+  AImp.TextoQueSigue := '';
+  AImp.LineaTexto := 0;
   for var Prop in ATextos do
   begin
     var PIni, PFin: Integer;
@@ -1069,6 +1076,8 @@ begin
       for var R := 0 to High(AImp.Referencias) do
         if AImp.Referencias[R] > PFin then
           Inc(AImp.Referencias[R], Delta);
+      AImp.TextoQueSigue := Prop;
+      AImp.LineaTexto := PIni + 1;
       Break; // una clase publica su texto como Caption o como Text
     end;
   end;
@@ -5189,7 +5198,9 @@ begin
       if AAnade then
         Ret.AddPair('appendNote', MsgFmt(SN_DESIGNER_APPEND_FMT, [P.Nombre, Info.Prop]));
       Ret.AddPair('file', F.DfmNombre);
-      Ret.AddPair('line', TJSONNumber.Create(LineaN));
+      // sin linea (quitada, o nada escrito), ninguna: decia line 0 (Haiku, 15-dic)
+      if LineaN > 0 then
+        Ret.AddPair('line', TJSONNumber.Create(LineaN));
       if P.NotaHeredado <> '' then
         Ret.AddPair('inheritedNote', P.NotaHeredado);
       if P.NotaLector <> '' then
@@ -5688,6 +5699,8 @@ begin
       for var I in Imp.Referencias do
         Lista := Lista + [Donde(F.DfmNombre, I + 1)];
       PonLista(Ret, 'referencesRenamed', Lista);
+      if Imp.TextoQueSigue <> '' then
+        Ret.AddPair('textFollowed', Imp.TextoQueSigue + ' (' + Donde(F.DfmNombre, Imp.LineaTexto) + ')');
       // los manejadores que el IDE nombro por el, con el nombre nuevo; los que
       // llevan el viejo y no eran suyos se quedan
       Lista := [];

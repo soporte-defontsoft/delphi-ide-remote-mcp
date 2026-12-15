@@ -1,6 +1,6 @@
 # Delphi IDE Remote MCP Server
 
-[![Latest release](https://img.shields.io/badge/download-v1.33.0-blue)](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/releases/latest)
+[![Latest release](https://img.shields.io/badge/download-v1.34.0-blue)](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ![Delphi IDE Remote MCP — RAD Studio as a remote backend for AI programming agents: any MCP client on one side, Windows/Linux/Android test targets on the other, one workspace-jailed server in the middle](docs/media/hero.webp)
@@ -129,16 +129,19 @@ and `delphi_designer to-text` / `to-binary` convert it on disk, backup first. A 
 publishes, not a guessed list): properties that do not exist, properties that exist but are not
 published, values their type does not take (bad enum values and set members, a `Color = 'hola'`: the checks of `set`), each with its line, *before* MSBuild ever sees
 the file. And `delphi_designer check-binding` answers the question the compiler never asks — does
-the `.dfm` agree with the class? A component with no published field whose class nothing registers,
+the `.dfm` agree with the class? A component with no published field whose class neither another
+published field declares nor its unit registers,
 an `OnClick` naming a method that is not there **or one declared outside `published`** (the form
 loader only sees published methods), a duplicate component name, an event left without a value:
 every one of those **builds perfectly and throws when the form is created**, on a machine where
-nobody is watching. A component that loads without its field (another field has its class) is
-listed apart: the code cannot name it. It follows
+nobody is watching. A component that loads without its field (another published field has its
+class, or its unit registers it) is listed apart (`componentsLoadedWithoutField`; `clean` stays
+true, because the form loads): the code cannot name it. It follows
 inheritance as far as the unit goes and says so when the ancestor lives elsewhere, rather than
 reporting inherited members as missing. And the commonest edits do not go through hand-written text
 at all: `delphi_designer insert`, `set` and `delete` compose the lines the IDE would write, check
-them against the same tables first, and write the form (and its unit, when the edit touches it) all
+them against the same tables first, and write the form (and its unit, when the edit touches it;
+every file that names it, when the form itself is renamed) all
 or nothing. `insert` places controls and non-visual components alike - a dataset, a menu, a timer, on
 the form itself - and does what dropping one does in the IDE: the component is created by its own
 class on the loaded form (a FireDAC query takes the form's connection, a main menu becomes the form's

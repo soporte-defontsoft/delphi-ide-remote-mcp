@@ -6,7 +6,18 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
-## [Unreleased]
+## [1.34.0] - 2026-12-15
+
+A minor version, from the field and for the designer: `delphi_designer set` adds items at the end of a
+collection without sending it whole (`append=true`) and changes one property inside an item by its key
+(`Columns[5].Title.Caption`); the root of a form, a frame or a data module is renamed whole, by `set
+prop=Name` on the form or by `delphi_rename_symbol` on its class or its global variable; and
+`check-binding` lists apart the components that load without their field. And what the field, the reviews
+of the source and the clients that tested it found before the release: a new form born in ASCII without a
+BOM, as the IDE stores it; `removeuses` keeping a clause's comments in place; a batch out of time saying
+how many entries fit in one call; the projects that compile a unit looked for once per call, not once per
+pass; and the text that follows a component's name, now said. Validated before the release through Claude
+Haiku clients against production (three rounds of a directed test of what changed).
 
 ### Added
 
@@ -20,7 +31,9 @@ the MCP `initialize` response (`serverInfo.version`).
   embeds a frame - so the project stops compiling, and answering "Ignore" when that form is opened deletes
   the frame from it. A Caption equal to the old Name stays and is listed (`designerKept`). The rules of a
   rename apply: an unverified use, a string that names the class or the form in code, or a binary form
-  blocks it and nothing is written (`RENAME-025` to `RENAME-031`). Only the forms of a program that compiles
+  blocks it and nothing is written (`RENAME-025` to `RENAME-028`, `RENAME-031`); the preview says what it
+  would change (`RENAME-030`) and the result what was written and by which writer (`RENAME-032`). Only the
+  forms of a program that compiles
   the unit follow (a project in a subfolder with its own form of the same class is another symbol); a value
   in another form that names the form by its Name alone (`PopupParent = FormMain`) blocks it (`RENAME-033`):
   it may be a reference or an enumeration member spelled the same. Its `.dpr` entry is read and rewritten
@@ -47,7 +60,8 @@ the MCP `initialize` response (`serverInfo.version`).
   (`componentsLoadedWithoutField`): another published field has their class, or their unit registers it, so
   the reader creates them, but the code cannot name them (`E2003 Undeclared identifier`). They do not change
   `clean`, which still means "loads"; the note no longer says "a published field per object" then
-  (`DSGN-250`). Found by a field report: a `TDFSDBEdit` with no field among others with one came out clean.
+  (`DSGN-250`). Found by a field report: an edit control with no field, among others of its class with one,
+  came out clean.
 
 ### Changed
 
@@ -61,8 +75,13 @@ the MCP `initialize` response (`serverInfo.version`).
 ### Fixed
 
 - Searching the uses of a symbol walks every root of the workspace looking for the projects that compile
-  against the unit's folder, and renaming a form's root did it once per pass, three times. With a network
-  drive as a root, behind a VPN, a rename took up to five minutes. Now once per call.
+  against the unit's folder, and a rename did it once per pass. With a network drive as a root, behind a
+  VPN, renaming a field took 73 s and the new rename of a form's root, three passes, up to five minutes.
+  Now once per call: 0.2 s and 5 s.
+- `delphi_designer set prop=Name` changed the Caption or Text of a component whose text was its name, as
+  the IDE's `SetName` does, without saying it: the answer now names that line (`textFollowed`). And a `set`
+  that leaves no line - a property removed with `nil`, or nothing written - no longer answers `line: 0`.
+  Found by the Claude Haiku clients that tested this release against production.
 - A batch of `set` or `insert` `items` that ran out of time after judging every entry, in the judgment of
   the whole form before writing it, answered `DSGN-185` "repeat the same call", and repeated it took as long.
   A batch out of time now answers `DSGN-254`: nothing written, how many entries were judged, and how many
