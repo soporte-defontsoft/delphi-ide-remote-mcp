@@ -9,9 +9,13 @@ red (EsRutaDeRed).
 Solo con DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada, como test_letras_red y test_git_jaula);
 sin ella, una nota y nada que medir.
 
-  B1 un fallo DE VERDAD de la misma cadena en la red (E0004 File does not exist: un fichero de despliegue que ya no
-     esta) no lleva la nota: es el proyecto, no el azar (medido: con la primera forma del reconocedor, que solo
-     miraba de donde venian los errores, salia "it is not your project")
+  B1 un fallo DE VERDAD de la misma cadena en la red (un fichero de despliegue REQUERIDO que ya no esta: "Required
+     local file ... not found. Deployment failed.", de CodeGear.Deployment.targets de la instalacion, sin codigo)
+     no lleva la nota: es el proyecto, no el azar (medido: con la primera forma del reconocedor, que solo miraba de
+     donde venian los errores, salia "it is not your project"). Hasta la 1.34.0 era un fichero NO requerido y daba
+     E0004; hoy la cadena lo da por aviso y lo salta ("Local file ... not found. Skipping deployment.": medido el
+     17-dic-2026 en disco local y en el NAS, con los binarios de la 1.30.1, la 1.33.0 y la 1.34.0), y solo falla
+     por uno que falta si su entrada lo pide (Required, lo que lleva el binario del propio proyecto)
   B2 un error del codigo (E2003) en un Deploy en la red tampoco
   B3 6 Deploys de un FMX nuevo en la red: el que falla con los codigos del azar lleva BUILD-083, y el que sale
      no. ROJO contra produccion de antes (sin la nota) si alguno falla
@@ -128,9 +132,23 @@ try:
         f.write('x')
     r = S.call('delphi_config', {'command': 'add-deployfile', 'project': P1, 'platform': 'Android64', 'path': DATO})
     check('preparacion B1: el fichero de despliegue', not mc.fallo(r), r[:200])
+    # REQUERIDO: la cadena solo falla por un fichero que falta si su entrada lo pide (CodeGear.Deployment.targets:
+    # sin Required, un aviso y lo salta). add-deployfile escribe lo que el Deployment Manager del IDE, que no lo
+    # pide: se le pone en el .deployproj, lo que msbuild despliega
+    DEPLOYPROJ = os.path.splitext(P1)[0] + '.deployproj'
+    with open(DEPLOYPROJ, 'rb') as f:
+        dp = f.read()
+    entrada = re.search(rb'<DeployFile Include="dato\.txt"[^>]*>', dp)
+    check('preparacion B1: la entrada del fichero en el .deployproj', entrada is not None, dp[-600:])
+    if entrada is not None:  # sin ella, el Deploy de abajo no falla por el fichero y su check lo dice
+        salto = b'\r\n' if b'\r\n' in dp else b'\n'
+        with open(DEPLOYPROJ, 'wb') as f:
+            f.write(dp[:entrada.end()] + salto + b'            <Required>True</Required>' + dp[entrada.end():])
     os.remove(DATO)
-    j = deploy_hasta(P1, 'E0004', 'B1')
-    check('B1 el fallo de verdad de la cadena en la red (E0004, el fichero que falta) NO lleva BUILD-083: es el '
+    j = deploy_hasta(P1, 'Required local file', 'B1')
+    check('B1 ...el fallo lo da la cadena: un fichero de la instalacion (CodeGear.Deployment.targets), no el proyecto',
+          any('CodeGear.Deployment.targets' in e for e in j.get('errors', [])), j.get('errors'))
+    check('B1 el fallo de verdad de la cadena en la red (el fichero requerido que falta) NO lleva BUILD-083: es el '
           'proyecto, no el azar', not nota(j), j.get('networkDriveNote'))
 
     # ------------------------------------------------------------------ B2
