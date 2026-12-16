@@ -173,7 +173,8 @@ uses
   Lsp.ConPlazo in 'Lsp.ConPlazo.pas',
   Lsp.Progreso in 'Lsp.Progreso.pas',
   Lsp.EnCurso in 'Lsp.EnCurso.pas',
-  Lsp.AliasDeLaLlamada in 'Lsp.AliasDeLaLlamada.pas';
+  Lsp.AliasDeLaLlamada in 'Lsp.AliasDeLaLlamada.pas',
+  Lsp.MemoriaDeLaLlamada in 'Lsp.MemoriaDeLaLlamada.pas';
 
 {$R *.res}
 

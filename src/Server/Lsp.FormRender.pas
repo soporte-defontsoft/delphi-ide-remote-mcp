@@ -526,9 +526,6 @@ function EsEstiloNinguno(const AEstilo: string): Boolean;
   COPIADOS a la carpeta de esta llamada, lo que dice se traduce de vuelta a las
   rutas de verdad, y sin contenedor no se dibuja (DSGN-177). }
 function CorreRender(const APeticion: TPeticionRender): TRespuestaRender;
-{ Al acabar la llamada (Lsp.Host, CallEnded): lo que CorreRender recordo de ella - los
-  forms de otra carpeta que necesito cada form - se olvida }
-procedure OlvidaLejanosDeLaLlamada;
 
 { LA caja de los ayudantes que corren en un contenedor (los paquetes del IDE, los
   dos renderizadores y el conversor de estilos, CajaDePaquetes) y el PATH con el
@@ -756,7 +753,8 @@ uses
   Lsp.PascalDecl,
   Lsp.Lineas,
   Lsp.Capturas,
-  Lsp.Args;
+  Lsp.Args,
+  Lsp.MemoriaDeLaLlamada;
 
 const
   {$I ..\Render\FormRenderProtocolo.inc}
@@ -3063,48 +3061,21 @@ begin
   end;
 end;
 
-type
-  { Los lejanos que necesito un form (ClaveDeRuta del de verdad) en la llamada en curso }
-  TLejanosDeUnForm = record
-    Form: string;
-    Lejanos: TArray<string>;
-  end;
-
-threadvar
-  // por hilo, como los alias de la llamada (Lsp.AliasDeLaLlamada): el servidor atiende
-  // varias a la vez. Nunca entre llamadas: lo que una sesion lee no lo lee otra. Lo
-  // vacia el final de cada llamada (OlvidaLejanosDeLaLlamada, Lsp.Host)
-  TLejanosRecordados: TArray<TLejanosDeUnForm>;
-
-procedure OlvidaLejanosDeLaLlamada;
-begin
-  TLejanosRecordados := nil;
-end;
+const
+  // el cajon de la memoria de la llamada (Lsp.MemoriaDeLaLlamada): los lejanos que
+  // necesito un form (ClaveDeRuta del de verdad) en la llamada en curso. Nunca entre
+  // llamadas: lo que una sesion lee no lo lee otra
+  CAJON_LEJANOS = 'FormRender.lejanos';
 
 function LejanosRecordados(const AForm: string): TArray<string>;
 begin
-  for var R in TLejanosRecordados do
-    if R.Form = AForm then
-      Exit(R.Lejanos);
-  Result := nil;
+  if not RecordadoEnLaLlamada(CAJON_LEJANOS, AForm, Result) then
+    Result := nil;
 end;
 
 procedure RecuerdaLejanos(const AForm: string; const ALejanos: TArray<string>);
-var
-  Lista: TArray<TLejanosDeUnForm>;
 begin
-  Lista := TLejanosRecordados;
-  for var I := 0 to High(Lista) do
-    if Lista[I].Form = AForm then
-    begin
-      Lista[I].Lejanos := ALejanos;
-      TLejanosRecordados := Lista;
-      Exit;
-    end;
-  SetLength(Lista, Length(Lista) + 1);
-  Lista[High(Lista)].Form := AForm;
-  Lista[High(Lista)].Lejanos := ALejanos;
-  TLejanosRecordados := Lista;
+  RecuerdaEnLaLlamada(CAJON_LEJANOS, AForm, ALejanos);
 end;
 
 function CorreRender(const APeticion: TPeticionRender): TRespuestaRender;
