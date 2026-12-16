@@ -1908,6 +1908,9 @@ const
   // el cajon de la memoria de la llamada (Lsp.MemoriaDeLaLlamada): el veredicto de los
   // literales de un form del disco y lo que paso sus comprobaciones de disco
   CAJON_LITERALES = 'FormRender.literales';
+  // ...y lo que el disco dijo de un fichero que nombra un literal (por la ClaveDeRuta de la
+  // carpeta del form y la suya): ['tam|trozo'] si paso las comprobaciones, [] si no
+  CAJON_DISCO_DE_LITERALES = 'FormRender.literales.disco';
 
 function LiteralesDeRenderDenegados(const APeticion: TPeticionRender; const AEtapa: string;
   out AJunto: TArray<string>): string;
@@ -1976,24 +1979,46 @@ var
       Exit;
     Ruta := RutaDesde(Hermanos, AValor);
     var Trozo: string;
-    // si existe, por LA pregunta de quien no lo va a escribir (ExisteYSeLee): la puerta de
-    // leer primero; aqui iba al reves, partido en dos lineas que la regla del paisaje no veia
-    if (Ruta <> '') and TrozoBajo(Hermanos, Ruta, Trozo) and not YaAnotado(Trozo) and
-       ExisteYSeLee(Ruta) and not EsEnlace(Ruta) then
+    if (Ruta <> '') and TrozoBajo(Hermanos, Ruta, Trozo) and not YaAnotado(Trozo) then
     begin
-      var Tam: Int64;
-      var Fecha: UInt64;
-      // un programa no es lo que un form lee: el ayudante no carga nada que no sea del IDE.
-      // Su cabecera son 2 bytes: se leia el fichero entero, hasta el tope (revisor del
-      // paisaje de la 1.27, menores)
-      var Entero: Int64;
-      if HuellaDeFichero(Ruta, Tam, Fecha) and
-         not EsEjecutable(LeeTrozoDeBytes(Ruta, LUGARES_DEL_MOTOR, 0, 2, Entero)) then
+      // lo que el disco dijo de ESTE fichero, una vez por llamada: cada pasada vuelve a
+      // juzgar la propuesta (cambia en cada una) y sus literales con forma de fichero
+      // volvian a preguntar, tambien los repetidos ("Dto. 1"). Sobre un NAS, 400-450 ms
+      // por pasada en el frame de campo y 3-6 s en un insert con props; en local, 16
+      // (medido, punto 10 de la 1.35). Lo que se copia lo vuelve a mirar Copia
+      // (CopiaLoQueLee) por la puerta de leer: esto solo decide que se intenta copiar.
+      // La carpeta del form en la clave: el trozo es relativo a ella, y en una llamada
+      // pueden juzgarse forms de dos carpetas que nombren el mismo fichero
+      var Visto: TArray<string>;
+      var ClaveDisco := ClaveDeRuta(Hermanos) + '|' + ClaveDeRuta(Ruta);
+      if not RecordadoEnLaLlamada(CAJON_DISCO_DE_LITERALES, ClaveDisco, Visto) then
       begin
-        // lo que paso las comprobaciones de disco, para que la memoria de la llamada lo
-        // vuelva a admitir sin repetirlas (CompruebaForm)
-        Anotados := Anotados + [Anotado(Tam, Trozo)];
-        Admite(Trozo, Tam);
+        Visto := [];
+        // si existe, por LA pregunta de quien no lo va a escribir (ExisteYSeLee): la puerta de
+        // leer primero; aqui iba al reves, partido en dos lineas que la regla del paisaje no veia
+        if ExisteYSeLee(Ruta) and not EsEnlace(Ruta) then
+        begin
+          var Tam: Int64;
+          var Fecha: UInt64;
+          // un programa no es lo que un form lee: el ayudante no carga nada que no sea del IDE.
+          // Su cabecera son 2 bytes: se leia el fichero entero, hasta el tope (revisor del
+          // paisaje de la 1.27, menores)
+          var Entero: Int64;
+          if HuellaDeFichero(Ruta, Tam, Fecha) and
+             not EsEjecutable(LeeTrozoDeBytes(Ruta, LUGARES_DEL_MOTOR, 0, 2, Entero)) then
+            Visto := [Anotado(Tam, Trozo)];
+        end;
+        RecuerdaEnLaLlamada(CAJON_DISCO_DE_LITERALES, ClaveDisco, Visto);
+      end;
+      // lo que paso las comprobaciones de disco, para que la memoria de la llamada lo
+      // vuelva a admitir sin repetirlas (CompruebaForm)
+      for var A in Visto do
+      begin
+        var Tam: Int64;
+        var DeLaLista: string;
+        LeeAnotado(A, Tam, DeLaLista);
+        Anotados := Anotados + [A];
+        Admite(DeLaLista, Tam);
       end;
     end;
   end;

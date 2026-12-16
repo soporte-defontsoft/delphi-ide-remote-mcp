@@ -47,6 +47,12 @@ the MCP `initialize` response (`serverInfo.version`).
   components: `delphi_designer insert` with properties 12.3 s -> 2.7 s on a local disk and 15.7 s ->
   8.5 s on a NAS; `set` 7.8 s -> 1.7 s and 10.5 s -> 5.8 s. Every tool that reads a form gains from it
   (lint, tree, get, layout, preview, `delphi_edit` of a form).
+- On a network share, a designer write asks the share less. A string literal of the form being written that
+  looks like a file name (`'Dto. 1'` has an extension, for Windows) was looked up next to the form on every
+  pass of the IDE's helper, the repeated ones too: 400-450 ms per pass on a frame from the field, on a NAS over
+  a VPN (16 ms on a local disk). Within one call each one is now looked up once; a file that is then copied
+  for the helper is still read through the read gate when it is copied. Measured on that frame: the lookups
+  of a pass 450 ms -> 300 ms the first time in a call and 0-16 ms after it.
 - `delphi_references` and `delphi_rename_symbol` look for the name in the form files several times faster.
   Every line of every form of the root went through a regular expression compiled again for that line (the
   same trap as the designer's, above): measured on a root with 20 forms and 42,121 lines, reading them took
