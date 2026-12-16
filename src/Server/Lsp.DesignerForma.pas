@@ -19,7 +19,8 @@
 interface
 
 uses
-  System.Classes;
+  System.Classes,
+  System.RegularExpressions; // TRegEx: la de LineaDeObjeto, compilada una vez (RegexDeLineaDeObjeto)
 
 type
   TDesignerShape = (dsText, dsTpf0, dsResource);
@@ -118,6 +119,14 @@ function LineaRaizDeDesigner(const ALineas: TArray<string>;
 function LineaDeObjeto(const ALinea: string; out AClave, ANombre, AClase: string): Boolean; overload;
 // y AResto, lo que va detras de la clase (' [2]', el orden de un hijo)
 function LineaDeObjeto(const ALinea: string; out AClave, ANombre, AClase, AResto: string): Boolean; overload;
+{ ...y para quien lee MUCHAS lineas seguidas (LineasDeForm): la misma regla con su regex
+  ya compilada (RegexDeLineaDeObjeto, una vez por recorrido). TRegEx.Match con el patron
+  como texto la compila en CADA llamada: clasificar un form de 8.700 lineas eran ~170 ms
+  y con la regex compilada una vez, ~10 (F1 de la 1.35, medido). Una TRegEx no se
+  comparte entre hilos: quien la pide la usa en su recorrido y la suelta. }
+function RegexDeLineaDeObjeto: TRegEx;
+function LineaDeObjeto(const ARegex: TRegEx; const ALinea: string; out AClave, ANombre, AClase,
+  AResto: string): Boolean; overload;
 { Su inversa: 'object Nombre: TClase' (AClave object, inherited o inline;
   sin nombre, 'object TClase'). Sin sangria: la pone quien la coloca. }
 function ComponeLineaDeObjeto(const AClave, ANombre, AClase: string): string;
@@ -194,7 +203,6 @@ implementation
 uses
   System.SysUtils,
   System.RTLConsts,   // SParseError: el formato del mensaje del parser
-  System.RegularExpressions,
   Lsp.Pascal;         // GrupoDeClasesDe: el {%CLASSGROUP} de un modulo de datos
 
 function PrimerosBytes(const APath: string; ACuantos: Integer): TArray<Byte>;
@@ -447,7 +455,15 @@ begin
   Result := False;
 end;
 
-function LineaDeObjeto(const ALinea: string; out AClave, ANombre, AClase, AResto: string): Boolean;
+function RegexDeLineaDeObjeto: TRegEx;
+begin
+  // LA regla de la linea que abre un objeto (LineaDeObjeto), en UN sitio: esta es su
+  // casa (test_paisaje)
+  Result := TRegEx.Create('(?i)^(object|inherited|inline)\s+(?:([^\s:=]+)\s*:\s*)?([^\s\[=:]+)');
+end;
+
+function LineaDeObjeto(const ARegex: TRegEx; const ALinea: string; out AClave, ANombre, AClase,
+  AResto: string): Boolean;
 var
   M: TMatch;
   T: string;
@@ -457,8 +473,7 @@ begin
   AClase := '';
   AResto := '';
   T := ALinea.Trim;
-  M := TRegEx.Match(T,
-    '(?i)^(object|inherited|inline)\s+(?:([^\s:=]+)\s*:\s*)?([^\s\[=:]+)');
+  M := ARegex.Match(T);
   Result := M.Success;
   if Result then
   begin
@@ -467,6 +482,11 @@ begin
     AClase := M.Groups[3].Value;
     AResto := Copy(T, M.Index + M.Length, MaxInt);
   end;
+end;
+
+function LineaDeObjeto(const ALinea: string; out AClave, ANombre, AClase, AResto: string): Boolean;
+begin
+  Result := LineaDeObjeto(RegexDeLineaDeObjeto, ALinea, AClave, ANombre, AClase, AResto);
 end;
 
 function LineaDeObjeto(const ALinea: string; out AClave, ANombre, AClase: string): Boolean;

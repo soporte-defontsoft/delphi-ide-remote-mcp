@@ -26,6 +26,15 @@ the MCP `initialize` response (`serverInfo.version`).
   identical entries, about 12 KB, in every `delphi_designer set` answer on a form from the field. It is
   now one entry that says how many lines and which (`6 lines (38, 39, 40, 41, 42, 43)  ->  <warning>`); a
   warning on a single line keeps its line and its text, as before.
+- Writing to a big form through the designer is several times faster. Classifying the lines of a form
+  compiled a regular expression for every line (`TRegEx.Match` with the pattern as text compiles it on
+  each call): ~170 ms for a frame of 8,700 lines, and one designer write classifies the form ~27 times.
+  Each pattern is now compiled once per pass. Within one call, too, the string literals of a sibling form
+  are judged once (they were judged again on every pass of the IDE's helper), and the files the helper
+  read are read and hashed once before writing (once per pass before). Measured on a frame of 747
+  components: `delphi_designer insert` with properties 12.3 s -> 2.7 s on a local disk and 15.7 s ->
+  8.5 s on a NAS; `set` 7.8 s -> 1.7 s and 10.5 s -> 5.8 s. Every tool that reads a form gains from it
+  (lint, tree, get, layout, preview, `delphi_edit` of a form).
 
 ### Fixed
 

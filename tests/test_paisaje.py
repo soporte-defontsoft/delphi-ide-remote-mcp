@@ -1174,9 +1174,10 @@ REGLAS = [
      [('Lsp.DesignerBin.pas', 'EsValorDeBloque')],
      'EsValorDeBloque: una lista, un bloque binario o una coleccion (2.3 de la 1.18.0: tres a mano)'),
     ('la regex de una linea de propiedad', r"PATRON_IDENT_PUNTOS\s*\+\s*'\)\\s\*=",
-     [('Lsp.DesignerBin.pas', 'LineaDePropiedad')],
-     'LineaDePropiedad: PropRaw de layout tenia su copia literal y tomaba un item de una coleccion por '
-     'una propiedad del objeto (P2 de la segunda revision de la 1.17.0)'),
+     [('Lsp.DesignerBin.pas', 'RegexDeLineaDePropiedad')],
+     'RegexDeLineaDePropiedad (de LineaDePropiedad): PropRaw de layout tenia su copia literal y tomaba un '
+     'item de una coleccion por una propiedad del objeto (P2 de la segunda revision de la 1.17.0); desde la '
+     '1.35 el literal vive en la fabrica que la compila (LineasDeForm la compila una vez por recorrido)'),
     ('binario por el primer byte', r"\[\s*0\s*\]\s*=\s*\$FF\b",
      [('Lsp.DesignerForma.pas', 'DesignerShapeOf'),
       # el BOM de UTF-16 LE (FF FE): la otra pregunta, la de la codificacion
@@ -1246,7 +1247,7 @@ REGLAS = [
     ('leer la linea de objeto de un form',
      r"object\|inherited\|inline|'[^']*\^(?:\\s\*)?\(?(?:\?i\))?(?:object|inherited|inline)\b"
      r"|StartsWith\(\s*'(?:object|inherited|inline)\b",
-     [('Lsp.DesignerForma.pas', 'LineaDeObjeto')],
+     [('Lsp.DesignerForma.pas', 'RegexDeLineaDeObjeto')],
      'LineaDeObjeto (1.12.0: seis regex; la septima, la del renderizador, en la revision de la 1.17.0; '
      'la octava, una sola palabra, en layout: 2.3 de la 1.18.0)'),
     ('el literal de cadena de un form a mano', r"\w = '''\s*\+|SetProp\([^;]*'''", [],

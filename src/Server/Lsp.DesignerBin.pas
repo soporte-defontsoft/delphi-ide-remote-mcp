@@ -1301,13 +1301,25 @@ begin
   end;
 end;
 
-function LineaDePropiedad(const ALinea: string; out AProp, AValor: string): Boolean;
+const
+  // LA regla de la linea que abre un item de una coleccion (LineasDeForm)
+  PATRON_LINEA_DE_ITEM = '^item(?:\s*\[[^\]]*\])?$';
+
+// LA regla de una linea de propiedad, compilada (LineaDePropiedad, LineasDeForm): esta es
+// su casa (test_paisaje)
+function RegexDeLineaDePropiedad: TRegEx;
+begin
+  Result := TRegEx.Create('^(' + PATRON_IDENT_PUNTOS + ')\s*=\s*(.*)$');
+end;
+
+// LineaDePropiedad con su regex ya compilada (LineasDeForm la compila una vez por recorrido)
+function LineaDePropiedadCon(const ARegex: TRegEx; const ALinea: string; out AProp, AValor: string): Boolean;
 var
   M: TMatch;
 begin
   AProp := '';
   AValor := '';
-  M := TRegEx.Match(ALinea.Trim, '^(' + PATRON_IDENT_PUNTOS + ')\s*=\s*(.*)$');
+  M := ARegex.Match(ALinea.Trim);
   Result := M.Success;
   if Result then
   begin
@@ -1316,13 +1328,27 @@ begin
   end;
 end;
 
+function LineaDePropiedad(const ALinea: string; out AProp, AValor: string): Boolean;
+begin
+  Result := LineaDePropiedadCon(RegexDeLineaDePropiedad, ALinea, AProp, AValor);
+end;
+
 function LineasDeForm(const ALineas: TArray<string>): TArray<TLineaForm>;
 var
   I, K, Fin: Integer;
   T: string;
   Pila: TStack<Integer>; // la linea de la propiedad de cada coleccion abierta
   R: TLineaForm;
+  RObjeto, RPropiedad, RItem: TRegEx;
+  Resto: string;
 begin
+  // las tres regex de las lineas, compiladas UNA vez por recorrido: con el patron como
+  // texto se compilaban en cada linea, y era casi todo su tiempo (~170 ms de un form de
+  // 8.700 lineas, ~10 asi; y se clasifica unas 27 veces por escritura del disenador:
+  // F1 de la 1.35, medido). Locales: una TRegEx no se comparte entre hilos
+  RObjeto := RegexDeLineaDeObjeto;
+  RPropiedad := RegexDeLineaDePropiedad;
+  RItem := TRegEx.Create(PATRON_LINEA_DE_ITEM, [roIgnoreCase]);
   SetLength(Result, Length(ALineas));
   Pila := TStack<Integer>.Create;
   try
@@ -1339,7 +1365,7 @@ begin
       begin
         // dentro de una coleccion: 'item' (o 'item [2]'), sus propiedades,
         // 'end' y, el ultimo, 'end>', que la cierra
-        if TRegEx.IsMatch(T, '^item(?:\s*\[[^\]]*\])?$', [roIgnoreCase]) then
+        if RItem.IsMatch(T) then
           R.Clase := clfItem
         else if SameText(T, 'end') then
           R.Clase := clfFinItem
@@ -1348,14 +1374,14 @@ begin
           R.Clase := clfFinItem;
           Result[Pila.Pop].Fin := I;
         end
-        else if LineaDePropiedad(T, R.Prop, R.Valor) then
+        else if LineaDePropiedadCon(RPropiedad, T, R.Prop, R.Valor) then
           R.Clase := clfPropiedad;
       end
-      else if LineaDeObjeto(T, R.Clave, R.Nombre, R.ClaseObj) then
+      else if LineaDeObjeto(RObjeto, T, R.Clave, R.Nombre, R.ClaseObj, Resto) then
         R.Clase := clfObjeto
       else if SameText(T, 'end') then
         R.Clase := clfFin
-      else if LineaDePropiedad(T, R.Prop, R.Valor) then
+      else if LineaDePropiedadCon(RPropiedad, T, R.Prop, R.Valor) then
         R.Clase := clfPropiedad;
       Result[I] := R;
       if R.Clase = clfPropiedad then

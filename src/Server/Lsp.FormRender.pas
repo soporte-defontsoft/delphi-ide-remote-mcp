@@ -1873,6 +1873,11 @@ begin
     Result := TStyleDoc.Create(ARuta);
 end;
 
+const
+  // el cajon de la memoria de la llamada (Lsp.MemoriaDeLaLlamada): el veredicto de los
+  // literales de un form del disco y lo que paso sus comprobaciones de disco
+  CAJON_LITERALES = 'FormRender.literales';
+
 function LiteralesDeRenderDenegados(const APeticion: TPeticionRender; const AEtapa: string;
   out AJunto: TArray<string>): string;
 const
@@ -1883,6 +1888,48 @@ var
   BytesLeidos, BytesJunto: Int64;
   Doc: TStyleDoc;
   Texto, Valor, Prop, Cual: string;
+  // 'tam|trozo' de lo que paso las comprobaciones de disco en el form que se juzga
+  Anotados: TArray<string>;
+
+  // EL formato de lo anotado ('tam|trozo') y su lector, la inversa
+  function Anotado(ATam: Int64; const ATrozo: string): string;
+  begin
+    Result := IntToStr(ATam) + '|' + ATrozo;
+  end;
+
+  procedure LeeAnotado(const AAnotado: string; out ATam: Int64; out ATrozo: string);
+  begin
+    var Corte := AAnotado.IndexOf('|');
+    ATam := StrToInt64(AAnotado.Substring(0, Corte));
+    ATrozo := AAnotado.Substring(Corte + 1);
+  end;
+
+  // un fichero que este form ya nombro y paso las comprobaciones de disco: no se vuelven a
+  // hacer (cada una es un viaje al disco, y sobre un NAS cuenta; revisor de la memoria de
+  // los literales, 1.35)
+  function YaAnotado(const ATrozo: string): Boolean;
+  var
+    Tam: Int64;
+    Trozo: string;
+  begin
+    for var A in Anotados do
+    begin
+      LeeAnotado(A, Tam, Trozo);
+      if RutaEnLista(ATrozo, [Trozo]) then
+        Exit(True);
+    end;
+    Result := False;
+  end;
+
+  // lo que pasa a la copia de lo que el ayudante lee: sin repetir y hasta el tope
+  procedure Admite(const ATrozo: string; ATam: Int64);
+  begin
+    if not RutaEnLista(ATrozo, AJunto) and (BytesJunto + ATam <= TOPE_JUNTO_BYTES) then
+    begin
+      Inc(BytesJunto, ATam);
+      AJunto := AJunto + [ATrozo];
+    end;
+  end;
 
   function Comprueba(const AProp, AValor: string): string;
   var
@@ -1898,8 +1945,10 @@ var
       Exit;
     Ruta := RutaDesde(Hermanos, AValor);
     var Trozo: string;
-    if (Ruta <> '') and TrozoBajo(Hermanos, Ruta, Trozo) and TFile.Exists(Ruta) and
-       (ReadPathDenied(Ruta) = '') and not EsEnlace(Ruta) then
+    // si existe, por LA pregunta de quien no lo va a escribir (ExisteYSeLee): la puerta de
+    // leer primero; aqui iba al reves, partido en dos lineas que la regla del paisaje no veia
+    if (Ruta <> '') and TrozoBajo(Hermanos, Ruta, Trozo) and not YaAnotado(Trozo) and
+       ExisteYSeLee(Ruta) and not EsEnlace(Ruta) then
     begin
       var Tam: Int64;
       var Fecha: UInt64;
@@ -1907,17 +1956,21 @@ var
       // Su cabecera son 2 bytes: se leia el fichero entero, hasta el tope (revisor del
       // paisaje de la 1.27, menores)
       var Entero: Int64;
-      if not RutaEnLista(Trozo, AJunto) and HuellaDeFichero(Ruta, Tam, Fecha) and
-         (BytesJunto + Tam <= TOPE_JUNTO_BYTES) and
+      if HuellaDeFichero(Ruta, Tam, Fecha) and
          not EsEjecutable(LeeTrozoDeBytes(Ruta, LUGARES_DEL_MOTOR, 0, 2, Entero)) then
       begin
-        Inc(BytesJunto, Tam);
-        AJunto := AJunto + [Trozo];
+        // lo que paso las comprobaciones de disco, para que la memoria de la llamada lo
+        // vuelva a admitir sin repetirlas (CompruebaForm)
+        Anotados := Anotados + [Anotado(Tam, Trozo)];
+        Admite(Trozo, Tam);
       end;
     end;
   end;
 
   function CompruebaForm(const ARuta: string; AEnTemporal: Boolean = False): string;
+  var
+    Clave, Sello: string;
+    Recordado: TArray<string>;
   begin
     Result := '';
     // 65 MiB de texto costaron 416 MiB en el servidor; la pasada previa
@@ -1926,6 +1979,38 @@ var
     Inc(BytesLeidos, TFile.GetSize(ARuta));
     if BytesLeidos > TOPE_LITERAL_BYTES then
       Exit(MsgFmt(SR_DESIGNER_LITERAL_TOPE_FMT, [TOPE_LITERAL_BYTES div (1024 * 1024)]));
+    // Un form del disco que no cambio da lo mismo en cada pasada de la llamada: un insert
+    // hace tres, y juzgar los hermanos de un frame de 747 componentes eran ~650 ms cada
+    // vez (F1 de la 1.35, medido; en una VM y sobre un NAS, x4). Su veredicto y lo que
+    // paso las comprobaciones de disco, por la memoria de la llamada; lo que se admite a
+    // la copia se vuelve a decidir (sin repetir, hasta el tope) igual que la primera vez.
+    // La propuesta del temporal, por su CONTENIDO (la misma en dos pasadas da lo mismo;
+    // su nombre va en la clave porque una negativa lo dice); y un sello que no se pudo
+    // preguntar no vigila nada: entonces no se recuerda
+    Clave := '';
+    if AEnTemporal then
+      Clave := 'T|' + ClaveDeRuta(Hermanos) + '|' + TPath.GetFileName(ARuta) + '|' +
+        Sha256DeBytes(LeeBytes(ARuta, [ltTemporal])) + '|' + ClaveDeRuta(TPath.GetDirectoryName(AEtapa))
+    else
+    begin
+      Sello := DiskStamp(ARuta);
+      if HasStamp(Sello) then
+        Clave := ClaveDeRuta(Hermanos) + '|' + ClaveDeRuta(ARuta) + '|' + Sello + '|' +
+          ClaveDeRuta(TPath.GetDirectoryName(AEtapa));
+    end;
+    if (Clave <> '') and RecordadoEnLaLlamada(CAJON_LITERALES, Clave, Recordado) and
+       (Length(Recordado) > 0) then
+    begin
+      for var K := 1 to High(Recordado) do
+      begin
+        var Tam: Int64;
+        var Trozo: string;
+        LeeAnotado(Recordado[K], Tam, Trozo);
+        Admite(Trozo, Tam);
+      end;
+      Exit(Recordado[0]);
+    end;
+    Anotados := [];
     Doc := DocDelFormDeLaPeticion(ARuta, AEnTemporal);
     try
       // los literales se juzgan por las lineas de LineasDeForm, y el ayudante
@@ -1933,17 +2018,18 @@ var
       // lineas como LineasDeForm no se juzga, y no se dibuja (DSGN-160, 3b
       // del censo de jueces)
       Result := FormaDistintaDeLineas(Doc.Lines, TPath.GetFileName(ARuta));
-      if Result <> '' then
-        Exit;
-      for var L in LiteralesDeLineas(Doc.Lines) do
-      begin
-        Result := Comprueba(L.Prop, L.Texto);
-        if Result <> '' then
-          Exit;
-      end;
+      if Result = '' then
+        for var L in LiteralesDeLineas(Doc.Lines) do
+        begin
+          Result := Comprueba(L.Prop, L.Texto);
+          if Result <> '' then
+            Break;
+        end;
     finally
       Doc.Free;
     end;
+    if Clave <> '' then
+      RecuerdaEnLaLlamada(CAJON_LITERALES, Clave, [Result] + Anotados);
   end;
 
 begin
@@ -3600,18 +3686,35 @@ begin
 end;
 
 function CambioEnLoLeido(const ALeidos: TArray<TLeidoPorElJuez>): string;
+var
+  HuellaHoy: TDictionary<string, string>; // ClaveDeRuta -> su huella AHORA ('' si no se pudo leer)
 begin
   Result := '';
-  for var L in ALeidos do
-  begin
-    var Igual := False;
-    try
-      Igual := SameText(Sha256DeBytes(LeeBytes(L.Ruta, [ltJaula])), L.Huella);
-    except
-      // borrado, renombrado o negado mientras se juzgaba: cambio
+  // cada fichero se lee y se hashea UNA vez: la lista lleva una entrada por pasada del
+  // juez, y el mismo fichero se releia en cada una (2 en un set, 3-4 en un insert: el
+  // mapa del revisor de la 1.35; sobre un NAS, cada una un viaje). Cada entrada se
+  // compara con la huella de ahora, como antes
+  HuellaHoy := TDictionary<string, string>.Create;
+  try
+    for var L in ALeidos do
+    begin
+      var Clave := ClaveDeRuta(L.Ruta);
+      var Hoy: string;
+      if not HuellaHoy.TryGetValue(Clave, Hoy) then
+      begin
+        Hoy := '';
+        try
+          Hoy := Sha256DeBytes(LeeBytes(L.Ruta, [ltJaula]));
+        except
+          // borrado, renombrado o negado mientras se juzgaba: cambio
+        end;
+        HuellaHoy.Add(Clave, Hoy);
+      end;
+      if (Hoy = '') or not SameText(Hoy, L.Huella) then
+        Exit(TPath.GetFileName(L.Ruta));
     end;
-    if not Igual then
-      Exit(TPath.GetFileName(L.Ruta));
+  finally
+    HuellaHoy.Free;
   end;
 end;
 
