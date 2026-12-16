@@ -105,9 +105,10 @@ function SkipBajoLaRaiz(const APath, ARaiz: string; AAllowTrash: Boolean = False
   escribia el paseo y luego el filtro, nueve veces, y dos lo olvidaron: el
   proyecto de una unidad era la copia del dia de la papelera tras un
   remove-unit, y discover no veia nada bajo un antepasado llamado Release
-  (V114 de la 1.23.1, medido). AAlEntrar, el de WalkFiles. }
+  (V114 de la 1.23.1, medido). AAlEntrar, el de WalkFiles. AOmiteAdemas, si va:
+  otra carpeta de debajo que no se recorre (la que quien llama ya recorrio). }
 function WalkBajoLaRaiz(const ARaiz: string; const AMasks: TArray<string>;
-  const AAlEntrar: TVisitaRuta = nil): TArray<string>;
+  const AAlEntrar: TVisitaRuta = nil; const AOmiteAdemas: TOmiteAlCopiar = nil): TArray<string>;
 
 const
   SKIP_ARTIFACTS = 'artifacts';
@@ -391,7 +392,7 @@ begin
 end;
 
 function WalkBajoLaRaiz(const ARaiz: string; const AMasks: TArray<string>;
-  const AAlEntrar: TVisitaRuta): TArray<string>;
+  const AAlEntrar: TVisitaRuta; const AOmiteAdemas: TOmiteAlCopiar): TArray<string>;
 var
   Raiz: string;
 begin
@@ -401,7 +402,8 @@ begin
   Result := WalkFiles(ARaiz, AMasks, False, True, AAlEntrar, False,
     function(const ACarpeta: string): Boolean
     begin
-      Result := SkipBajoLaRaiz(IncludeTrailingPathDelimiter(ACarpeta), Raiz);
+      Result := SkipBajoLaRaiz(IncludeTrailingPathDelimiter(ACarpeta), Raiz) or
+        (Assigned(AOmiteAdemas) and AOmiteAdemas(ACarpeta));
     end);
 end;
 

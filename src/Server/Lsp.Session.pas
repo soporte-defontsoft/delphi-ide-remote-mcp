@@ -286,6 +286,7 @@ uses
   Lsp.Dproj,         // BuscaEnCarpeta: que proyecto sirve a una unidad
   Lsp.ProjectUnits,  // ProyectoListaUnidad, la otra mitad
   Lsp.Rutas,
+  Lsp.NetDrives,     // PrefijoSinBarra: la clave de una carpeta (YaRecorrida)
   Lsp.Pascal,        // ClaveDeIdentificador: el nombre de una unidad en el mapa
   Lsp.References,    // WalkBajoLaRaiz: el paseo de un arbol de codigo
   Lsp.DesignerMetaGen; // NoExisteConFuenteParecida: LSP-011 con lo que el IDE tiene (WS-025)
@@ -1117,6 +1118,10 @@ function TLspSession.BuscaDproj(const AFilePath: string; out ADecidido: Boolean;
   out APartes: TArray<string>; out AHuella: string): string;
 var
   Dir, Carpeta, C: string;
+  // la carpeta del nivel anterior, ya recorrida entera: la del siguiente nivel la
+  // contiene y no vuelve a entrar en ella (R1 de la 1.35: cada nivel recorria otra vez
+  // los de debajo, con sus .dproj ya juzgados)
+  YaRecorrida: string;
   Matches, Subida: TArray<string>;
   Depth: Integer;
   Abajo: TList<string>;
@@ -1214,6 +1219,7 @@ begin
   APartes := nil;
   AHuella := '';
   NoLeido := False;
+  YaRecorrida := '';
   Carpeta := TPath.GetDirectoryName(TPath.GetFullPath(AFilePath));
   Subida := Ancestros(Carpeta, NIVELES_DE_SUBIDA);
   Abajo := TList<string>.Create;
@@ -1250,6 +1256,7 @@ begin
       // belongs to the .dproj of the levels below that LISTS it; the ones
       // that only reach its folder wait until nobody lists it (below).
       if Depth <= 3 then
+      begin
         // por EL recorredor (WalkFiles): solo sigue los enlaces que esta sesion
         // puede leer (GetFiles con soAllDirectories cruzaba cualquier union y
         // cada candidato tenia que negarse uno a uno; 2h de la 1.18.4)
@@ -1267,6 +1274,11 @@ begin
               Sellos.Add(K, SelloDeParte(K));
               Orden.Add(K);
             end;
+          end,
+          function(const ACarpeta: string): Boolean
+          begin
+            Result := (YaRecorrida <> '') and (ClaveDeRuta(PrefijoSinBarra(ACarpeta)) =
+              ClaveDeRuta(PrefijoSinBarra(YaRecorrida)));
           end) do
           if not Juzgados.ContainsKey(ClaveDeRuta(C)) then
           begin
@@ -1274,6 +1286,8 @@ begin
               Exit(Elige(C, True));
             Abajo.Add(C);
           end;
+        YaRecorrida := Dir;
+      end;
     end;
     // nadie la lista, ni hay un .dproj en su carpeta o encima: el primero de
     // debajo, del nivel mas cercano, que la alcanza por search path. No se

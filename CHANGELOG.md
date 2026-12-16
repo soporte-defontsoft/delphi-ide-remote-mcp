@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
+## [Unreleased]
+
+### Changed
+
+- A walk of a folder tree lists each folder once. `delphi_list`, `delphi_search` and every walk that
+  looks for files (the project of a unit, the units of a project, `delphi_package`...) asked Windows for a
+  folder's contents once per mask and once more for its subfolders, then once per entry to know whether it
+  was a link, and once per subfolder for its real path when a vault is declared: on a network share each
+  question is a round trip (26.7 requests per folder, measured on a NAS over a VPN). One enumeration per
+  folder now gives the files, the subfolders and which entries are links; a mask is matched by the same
+  matcher as before and the rule for links does not change. Measured with `delphi_list pattern=*.dproj`
+  over the same tree: on a local disk 0.86 s -> 0.18 s warm and 14.2 s -> 6.8 s cold; on a NAS share
+  124 s -> 75 s and 81 s -> 37 s. A trash folder that a walk passes is purged once a day per server, not
+  at every pass (purging it again the same day deletes nothing), and looking for the project of a unit no
+  longer walks again, at each level it climbs, the folder it walked at the level below.
+
 ## [1.34.0] - 2026-12-15
 
 A minor version, from the field and for the designer: `delphi_designer set` adds items at the end of a

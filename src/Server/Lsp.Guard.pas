@@ -493,6 +493,26 @@ function PatronDeListar(const ADir: string): string;
   se sabe vacio no se trata como vacio. }
 function CarpetaVacia(const ADir: string): Boolean;
 
+{ Una entrada de una carpeta con lo que Windows dijo de ella al LISTARLA: su
+  ruta (la carpeta y su nombre, como los junta la RTL), su nombre, si es una
+  carpeta y si es un enlace. }
+type
+  TEntradaListada = record
+    Ruta: string;
+    Nombre: string;
+    EsCarpeta: Boolean;
+    EsEnlace: Boolean;
+  end;
+
+{ LAS entradas de una carpeta (un nivel) en UNA enumeracion, con sus datos: si
+  es carpeta, de sus atributos; si es un enlace, sin punto de reparse no lo es y
+  con el lo decide su etiqueta (EsEnlace, el de siempre). Lo de cada entrada sale
+  de la misma lista y no de una pregunta por entrada: sobre un NAS cada pregunta
+  es un viaje de ida y vuelta (R1 de la 1.35: delphi_list sobre el NAS por la VPN
+  hacia 26,7 peticiones por carpeta). Vacia si la carpeta no tiene nada; lanza
+  (GUARD-040) si Windows no deja listarla, como EntradasDeCarpeta. }
+function EntradasConDatos(const ADir: string): TArray<TEntradaListada>;
+
 { LA regla de enlaces de quien RECORRE un arbol: se sigue solo si lo de
   detras se puede LEER en esta sesion. La usan el copiador, la decision de
   la copia y el recorredor de ficheros (delphi_search, delphi_list,
@@ -1074,6 +1094,7 @@ uses
   System.SysUtils,
   System.StrUtils,
   System.IOUtils,
+  System.Masks,         // MatchesMask: el juez de GetFiles para una mascara (WalkFiles)
   Lsp.Dproj,            // CanonicalPlatform: the platform whitelist already exists
   Lsp.NetDrives,        // las letras de red de los sitios declarados
   Lsp.Sandbox,          // SidDelProceso
@@ -1104,6 +1125,8 @@ var
   // los dias de la papelera que ya dijeron en el log que se quedan: UNA vez
   // por dia mientras viva el servidor (la purga corre en cada copia)
   GDiasQueSeQuedan: TDictionary<string, Boolean>;
+  // las papeleras ya purgadas por este proceso y el dia en que se purgaron (PurgaAlPasar)
+  GPapelerasPurgadas: TDictionary<string, string>;
 
 function RutaQueWindowsNoAbre(const APath: string): string;
 begin
@@ -2323,6 +2346,54 @@ begin
   Result := IncludeTrailingPathDelimiter(ADir) + '*';
 end;
 
+function EntradasConDatos(const ADir: string): TArray<TEntradaListada>;
+const
+  // winbase.h: pide al sistema de ficheros listas mas grandes por viaje
+  FIND_FIRST_EX_LARGE_FETCH = 2;
+var
+  FD: TWin32FindData;
+  H: THandle;
+  Err: Cardinal;
+  E: TEntradaListada;
+  Lista: TList<TEntradaListada>;
+begin
+  // el MISMO patron que EntradasDeCarpeta y que FindFirst de la RTL; FindExInfoBasic:
+  // sin el nombre corto 8.3, que nadie de aqui usa y que un NAS tiene que fabricar
+  H := FindFirstFileEx(PChar(PatronDeListar(ADir)), FindExInfoBasic, @FD,
+    FindExSearchNameMatch, nil, FIND_FIRST_EX_LARGE_FETCH);
+  if H = INVALID_HANDLE_VALUE then
+  begin
+    Err := GetLastError;
+    if (Err = ERROR_FILE_NOT_FOUND) or (Err = ERROR_NO_MORE_FILES) then
+      Exit(nil);
+    raise EInOutError.Create(MsgFmt(SR_GUARD_CARPETA_ILEGIBLE_FMT,
+      [ADir, SysErrorMessage(Err).Trim]));
+  end;
+  Lista := TList<TEntradaListada>.Create;
+  try
+    try
+      repeat
+        E.Nombre := FD.cFileName;
+        if (E.Nombre = '.') or (E.Nombre = '..') then
+          Continue;
+        // la ruta como la compone GetFiles (TPath.DoCombine): la misma cadena de antes
+        E.Ruta := TPath.Combine(ADir, E.Nombre, False);
+        E.EsCarpeta := (FD.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY) <> 0;
+        // sin punto de reparse no es un enlace (lo primero que mira EsEnlace, aqui
+        // sin preguntar otra vez); con el, su etiqueta, por EL juez de siempre
+        E.EsEnlace := ((FD.dwFileAttributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0) and
+          EsEnlace(E.Ruta);
+        Lista.Add(E);
+      until not FindNextFile(H, FD);
+    finally
+      Winapi.Windows.FindClose(H);
+    end;
+    Result := Lista.ToArray;
+  finally
+    Lista.Free;
+  end;
+end;
+
 function CarpetaVacia(const ADir: string): Boolean;
 begin
   try
@@ -2539,26 +2610,58 @@ var
     end;
   end;
 
-  procedure Recurse(const D: string);
+  // si Nombre casa con Mascara como lo decide GetFiles: TPath.DoMatchesPattern (privado
+  // de la RTL) es '*.*' para todo y MatchesMask sin mayusculas para lo demas
+  function CasaConMascara(const ANombre, AMascara: string): Boolean;
+  begin
+    Result := (AMascara = '*.*') or MatchesMask(ANombre, AMascara, False);
+  end;
+
+  // la mascara que GetFiles aceptaba (CheckGetFilesParameters): con otra lanzaba, y se
+  // saltaban los ficheros de esa carpeta
+  procedure CompruebaMascara(const AMascara: string);
+  begin
+    if (Trim(AMascara) = '') or not TPath.HasValidFileNameChars(AMascara, True) then
+      raise EInOutError.Create(AMascara);
+  end;
+
+  // D se LISTA UNA vez (EntradasConDatos): sus ficheros, por cada mascara en el orden
+  // de antes, y sus carpetas salen de esa lista, con lo que es cada entrada. Antes,
+  // un GetFiles por mascara y otro GetDirectories (una comprobacion de la carpeta y
+  // un listado entero cada uno) y una pregunta por entrada (EsEnlace; y por carpeta,
+  // la ruta real para el vault): sobre un NAS, 26,7 peticiones por carpeta (R1 de la
+  // 1.35). DReal: la ruta REAL de D, solo si hay vaults (la de debajo, sin preguntar)
+  procedure Recurse(const D, DReal: string);
   var
-    F, Sub: string;
+    Entradas: TArray<TEntradaListada>;
+    E: TEntradaListada;
+    SubReal: string;
   begin
     if Assigned(AAlEntrar) then
       AAlEntrar(D);
+    try
+      Entradas := EntradasConDatos(D);
+    except
+      Exit; // carpeta ilegible: ni sus ficheros ni sus hijas, como cuando se listaba dos veces
+    end;
     try
       // Un enlace (de fichero o de carpeta) se sigue solo si lo de detras se
       // puede LEER: EnlaceLegible, la regla del copiador. Un junction a
       // cualquier sitio ensenaba, buscaba y empaquetaba lo que la puerta de
       // lectura no deja leer (auditoria 25-sep-2026).
       for var Mascara in AMasks do
-        for F in TDirectory.GetFiles(D, Mascara, TSearchOption.soTopDirectoryOnly) do
+      begin
+        CompruebaMascara(Mascara);
+        for E in Entradas do
           // AIncluyeEnlacesFuera: la puerta del build quiere VER un fichero que
           // es un enlace cuyo destino sale (dcc lo seguiria), no saltarlo como
           // el copiador; lo juzga quien llama (ReadPathDenied). V3 de la 1.23
-          if not EsEnlace(F) or EnlaceLegible(F) or AIncluyeEnlacesFuera then
-            Anade(F);
+          if not E.EsCarpeta and CasaConMascara(E.Nombre, Mascara) and
+            (not E.EsEnlace or EnlaceLegible(E.Ruta) or AIncluyeEnlacesFuera) then
+            Anade(E.Ruta);
+      end;
     except
-      // unreadable folder: skip its files, still try its children
+      // una mascara que no vale: sin los ficheros de aqui; las hijas, si
     end;
     // Dentro de la papelera cada copia lleva el sello de hora DETRAS de la
     // extension ("UFicha.pas-215825250"), asi que la mascara "*.pas" no casa
@@ -2569,10 +2672,13 @@ var
     if AConPapelera and EnPapelera(D) then
     try
       for var Mascara in AMasks do
-        for F in TDirectory.GetFiles(D, MascaraDeCopias(Mascara),
-          TSearchOption.soTopDirectoryOnly) do
-          if not EsMarcaDeDueno(F) and (not EsEnlace(F) or EnlaceLegible(F)) then
-            Anade(F);
+      begin
+        CompruebaMascara(MascaraDeCopias(Mascara));
+        for E in Entradas do
+          if not E.EsCarpeta and CasaConMascara(E.Nombre, MascaraDeCopias(Mascara)) and
+            not EsMarcaDeDueno(E.Ruta) and (not E.EsEnlace or EnlaceLegible(E.Ruta)) then
+            Anade(E.Ruta);
+      end;
     except
       // idem
     end;
@@ -2580,24 +2686,37 @@ var
     if not ARecursivo then
       Exit;
     try
-      for Sub in TDirectory.GetDirectories(D) do
+      for E in Entradas do
       begin
-        if EsEnlace(Sub) and not Seguidos.Sigue(Sub) then
+        if not E.EsCarpeta then
+          Continue;
+        if E.EsEnlace and not Seguidos.Sigue(E.Ruta) then
           Continue; // lo de detras no se lee, o un ciclo de enlaces
         // Un vault alcanzado por un camino que no lo nombra (detras de un
         // enlace que se sigue) no se recorre: delphi_list ensenaba sus notas
         // (revisor del paisaje de la 1.27, medido). El que el texto nombra lo
-        // cuenta como oculto quien llama, por InVault
-        if not InVault(Sub) and EnUnVault(Sub) then
-          Continue;
+        // cuenta como oculto quien llama, por InVault. La ruta real de una
+        // carpeta que no es un enlace es la de su madre y su nombre; la de un
+        // enlace, la que dice Windows (lo que comparaba EnUnVault, sin preguntar
+        // por cada carpeta)
+        SubReal := '';
+        if DReal <> '' then
+        begin
+          if E.EsEnlace then
+            SubReal := RealPath(E.Ruta)
+          else
+            SubReal := TPath.Combine(DReal, E.Nombre, False);
+          if not InVault(E.Ruta) and InVault(IncludeTrailingPathDelimiter(SubReal)) then
+            Continue;
+        end;
         // La papelera se purga solo despues de admitir la lectura del enlace.
-        if EsNombreDePapelera(TPath.GetFileName(Sub)) then
-          PurgaAlPasar(Sub);
+        if EsNombreDePapelera(E.Nombre) then
+          PurgaAlPasar(E.Ruta);
         // ...y lo que quien llama omite no se recorre (despues de la purga:
         // la papelera se purga al pasar aunque no se entre en ella)
-        if Assigned(AOmite) and AOmite(Sub) then
+        if Assigned(AOmite) and AOmite(E.Ruta) then
           Continue;
-        Recurse(Sub);
+        Recurse(E.Ruta, SubReal);
       end;
     except
       // cannot enumerate children: nothing else to do here
@@ -2612,7 +2731,11 @@ begin
   Unicos := TDictionary<string, Boolean>.Create;
   try
     Seguidos.Apunta(ADir);
-    Recurse(ADir);
+    // la ruta real de la raiz del paseo, una vez y solo si hay vaults que comparar
+    if HayVaults then
+      Recurse(ADir, RealPath(ADir))
+    else
+      Recurse(ADir, '');
     Result := Acc.ToStringArray;
   finally
     Unicos.Free;
@@ -2858,13 +2981,34 @@ begin
 end;
 
 procedure PurgaAlPasar(const ATrashDir: string);
+var
+  Clave, Hoy, Dia: string;
 begin
+  // una carpeta de dia solo caduca al cambiar el dia: purgar OTRA vez la misma
+  // papelera el mismo dia no borra nada, y costaba su puerta y su listado en cada
+  // recorrido que pasaba por ella (R1 de la 1.35). Se apunta la que se purgo, no la
+  // que se nego: la negativa es de la sesion que pasaba (solo lectura, su jaula)
+  Clave := ClaveDeRuta(PrefijoSinBarra(ATrashDir));
+  Hoy := NombreDeDia(Now);
+  TMonitor.Enter(GPapelerasPurgadas);
+  try
+    if GPapelerasPurgadas.TryGetValue(Clave, Dia) and (Dia = Hoy) then
+      Exit;
+  finally
+    TMonitor.Exit(GPapelerasPurgadas);
+  end;
   try
     // LA pregunta de escritura (solo lectura + PathDenied), no rehecha a mano
     // (revisor de 9a9c4cc: era su cuerpo, a una llamada)
     if EscrituraDenegada(ATrashDir) <> '' then
       Exit;
     PurgeOldBackups(ATrashDir);
+    TMonitor.Enter(GPapelerasPurgadas);
+    try
+      GPapelerasPurgadas.AddOrSetValue(Clave, Hoy);
+    finally
+      TMonitor.Exit(GPapelerasPurgadas);
+    end;
   except
     // purgar al pasar nunca rompe el listado que pasaba
   end;
@@ -4008,8 +4152,10 @@ end;
 
 initialization
   GDiasQueSeQuedan := TDictionary<string, Boolean>.Create;
+  GPapelerasPurgadas := TDictionary<string, string>.Create;
 
 finalization
   GDiasQueSeQuedan.Free;
+  GPapelerasPurgadas.Free;
 
 end.
