@@ -21,6 +21,11 @@ the MCP `initialize` response (`serverInfo.version`).
   124 s -> 75 s and 81 s -> 37 s. A trash folder that a walk passes is purged once a day per server, not
   at every pass (purging it again the same day deletes nothing), and looking for the project of a unit no
   longer walks again, at each level it climbs, the folder it walked at the level below.
+- A form's lint, and the warnings every write of a designer file returns, say the same warning once. A
+  property that a class does not publish, in every component of that class, was one entry per line: 28
+  identical entries, about 12 KB, in every `delphi_designer set` answer on a form from the field. It is
+  now one entry that says how many lines and which (`6 lines (38, 39, 40, 41, 42, 43)  ->  <warning>`); a
+  warning on a single line keeps its line and its text, as before.
 
 ## [1.34.0] - 2026-12-15
 

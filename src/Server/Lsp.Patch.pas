@@ -528,17 +528,6 @@ begin
       Result := Result + [I];
 end;
 
-{ Unas lineas (0-based) como las lee el agente: 1-based, "4, 6". Lo dicen las
-  negativas de un ancla repetida. }
-function ListaDeLineas(const AIdx: TArray<Integer>): string;
-var
-  I: Integer;
-begin
-  Result := '';
-  for I in AIdx do
-    Result := Result + IfThen(Result <> '', ', ') + IntToStr(I + 1);
-end;
-
 function LineaElegida(const AHits: TArray<Integer>; AAtLine: Integer;
   out AIdx: Integer): string;
 var

@@ -1961,6 +1961,67 @@ begin
   Result := R.Tabla.ClaseDeNombre(ASustituto, Sustituto) and LaTiene(R.Juez) and not LaTiene(Sustituto);
 end;
 
+type
+  { Los avisos (o las notas) del lint por su TEXTO, en el orden en que salen: el
+    mismo en varias lineas - una propiedad de una clase, en cada componente de esa
+    clase - es UNA entrada con sus lineas (SF_DSGN_LINEAS_AVISO_FMT); uno solo, su
+    linea citada como siempre (SF_DSGN_LINEA_AVISO_FMT). Plan de la 1.35: 28 avisos
+    iguales, ~12 KB, en la respuesta de cada set de un form }
+  TAvisosDeLint = class
+  private
+    FOrden: TList<string>;
+    FLineas: TDictionary<string, TArray<Integer>>; // 0-based
+    FCita: TDictionary<string, string>;            // la de la primera
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Anade(const ALines: TArray<string>; AIdx: Integer; const AMsg: string);
+    function Lineas: TArray<string>;
+  end;
+
+constructor TAvisosDeLint.Create;
+begin
+  inherited Create;
+  FOrden := TList<string>.Create;
+  FLineas := TDictionary<string, TArray<Integer>>.Create;
+  FCita := TDictionary<string, string>.Create;
+end;
+
+destructor TAvisosDeLint.Destroy;
+begin
+  FCita.Free;
+  FLineas.Free;
+  FOrden.Free;
+  inherited;
+end;
+
+procedure TAvisosDeLint.Anade(const ALines: TArray<string>; AIdx: Integer; const AMsg: string);
+var
+  Ls: TArray<Integer>;
+begin
+  if FLineas.TryGetValue(AMsg, Ls) then
+    FLineas[AMsg] := Ls + [AIdx]
+  else
+  begin
+    FOrden.Add(AMsg);
+    FLineas.Add(AMsg, [AIdx]);
+    FCita.Add(AMsg, ExtractoDeLinea(ALines, AIdx + 1));
+  end;
+end;
+
+function TAvisosDeLint.Lineas: TArray<string>;
+begin
+  Result := [];
+  for var Msg in FOrden do
+  begin
+    var Ls := FLineas[Msg];
+    if Length(Ls) = 1 then
+      Result := Result + [MsgFmt(SF_DSGN_LINEA_AVISO_FMT, [Ls[0] + 1, FCita[Msg], Msg])]
+    else
+      Result := Result + [MsgFmt(SF_DSGN_LINEAS_AVISO_FMT, [Length(Ls), ListaDeLineas(Ls), Msg])];
+  end;
+end;
+
 function LintConTabla(M: TMetaTable; const AIsFmx: Boolean;
   const ALines: TArray<string>; out ANotas: TArray<string>;
   const APas: string): TArray<string>;
@@ -1980,7 +2041,7 @@ var
   RefsDe: TDictionary<Integer, TArray<TReferenciaDeObjeto>>; // ReferenciasDeObjeto, por cabecera
   Refs: TArray<TReferenciaDeObjeto>;
   Pre, Ref: string;
-  Warns, Notas: TStringList;
+  Warns, Notas: TAvisosDeLint;
   I: Integer;
   Lhs, Rhs, Cur, Have: string;
   OClave, OClase: string;
@@ -1991,15 +2052,13 @@ var
 
   procedure Warn(const AMsg: string);
   begin
-    Warns.Add(MsgFmt(SF_DSGN_LINEA_AVISO_FMT,
-      [I + 1, ExtractoDeLinea(ALines, I + 1), AMsg]));
+    Warns.Anade(ALines, I, AMsg);
   end;
 
   // lo que no se ha podido comprobar, con la misma forma de linea
   procedure Nota(const AMsg: string);
   begin
-    Notas.Add(MsgFmt(SF_DSGN_LINEA_AVISO_FMT,
-      [I + 1, ExtractoDeLinea(ALines, I + 1), AMsg]));
+    Notas.Anade(ALines, I, AMsg);
   end;
 
 begin
@@ -2009,8 +2068,8 @@ begin
   Stack := TStack<string>.Create;
   Heads := TStack<Integer>.Create;
   RefsDe := TDictionary<Integer, TArray<TReferenciaDeObjeto>>.Create;
-  Warns := TStringList.Create;
-  Notas := TStringList.Create;
+  Warns := TAvisosDeLint.Create;
+  Notas := TAvisosDeLint.Create;
   Unknown := ',';
   // EL lector de las lineas (Lsp.DesignerBin.LineasDeForm), el mismo del
   // arbol: lo de dentro de una coleccion (las clases de sus items no salen en
@@ -2151,8 +2210,8 @@ begin
               Inc(ASinJuez);
           end;
       end;
-    Result := Warns.ToStringArray;
-    ANotas := Notas.ToStringArray;
+    Result := Warns.Lineas;
+    ANotas := Notas.Lineas;
   finally
     Notas.Free;
     Warns.Free;

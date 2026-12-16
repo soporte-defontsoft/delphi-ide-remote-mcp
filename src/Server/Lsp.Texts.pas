@@ -15370,6 +15370,12 @@ const
 
   SF_DSGN_LINEA_AVISO_FMT =
     '  line %d: %s  ->  %s';
+  // el MISMO aviso en varias lineas (una propiedad de una clase, en cada componente
+  // de esa clase): UNA entrada, cuantas y cuales (ListaDeLineas), sin repetir el
+  // texto ni la linea citada (plan de la 1.35: 28 avisos iguales, ~12 KB, tras cada
+  // set de un form). %d = cuantas; %s = las lineas; %s = el aviso
+  SF_DSGN_LINEAS_AVISO_FMT =
+    '  %d lines (%s)  ->  %s';
   // lo que dijo el lector del IDE sin una linea de ESTE fichero (de un
   // ancestro, de un frame, o sin componente: "Stream read error")
   SF_DSGN_LECTOR_SIN_LINEA_FMT =
@@ -15737,6 +15743,10 @@ function ConTope(const AItems: array of string; const ASeparador: string; ATope:
   cuenta. }
 function ConTopeEnLineas(const AItems: array of string; ATope: Integer;
   const AFmtMas: string): TArray<string>;
+{ Unas lineas (0-based) como las lee el agente: 1-based, "4, 6". Lo dicen las
+  negativas de un ancla repetida (Lsp.Patch) y un aviso del lint que se repite en
+  varias lineas (Lsp.DesignerMeta). Estaba en Lsp.Patch, solo para ella. }
+function ListaDeLineas(const AIdx: TArray<Integer>): string;
 { Una fecha o una hora para quien la lee (una respuesta, un mensaje, un fichero que
   vuelve a leerse), con los separadores FIJOS: en FormatDateTime ":" es el separador
   de hora de Windows y "/" el de fecha, y en otro idioma salian otros; DateTimeToStr
@@ -15907,6 +15917,15 @@ begin
   var Mas := MasDelTope(Length(AItems), ATope, AFmtMas);
   if Mas <> '' then
     Result := Result + [Mas];
+end;
+
+function ListaDeLineas(const AIdx: TArray<Integer>): string;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I in AIdx do
+    Result := Result + IfThen(Result <> '', ', ') + IntToStr(I + 1);
 end;
 
 function FechaParaAgente(AFecha: TDateTime; const AFormato: string): string;

@@ -131,6 +131,9 @@ check('corpus: las tablas VCL y FMX del Delphi activo estan', listo, (a + ' | ' 
 # preguntar (DSGN-154) se cuenta por su motivo, nunca por falta de
 # renderizador (este arnes los pone)
 LINEA_N = re.compile(r'\s*line (\d+): (.*?)\s+->\s+(.*)$')
+# ...y el MISMO aviso en varias lineas, una entrada con cuantas y cuales (SF_DSGN_LINEAS_AVISO_FMT, 1.35):
+# se cuenta por cada linea, como cuando salia una entrada por linea
+LINEAS_N = re.compile('^' + mc.patron_de_formato('SF_DSGN_LINEAS_AVISO_FMT') + '$')
 # la propiedad que no esta en la familia de la clase (la politica pendiente), por su formato:
 # ' nor in any class that descends from it, ...'
 FAMILIA = mc.trozo_de_formato('SF_DSGN_NO_EXISTE_EN_LA_FAMILIA_FMT', 2)
@@ -203,7 +206,7 @@ for dst, r in zip(copiados, respuestas):
     for l in r.splitlines():
         if not l.startswith(' '):
             bloque = 'bad' if mc.abre(l, 'SN_DESIGNER_LINT_BAD_FMT') else 'otro'
-        elif bloque == 'bad' and l.strip() and not LINEA_N.match(l):
+        elif bloque == 'bad' and l.strip() and not LINEA_N.match(l) and not LINEAS_N.match(l):
             if rel in VERDADEROS and VERDADEROS[rel] in l:
                 vistos_verdaderos.add(rel)
                 continue
@@ -214,16 +217,20 @@ for dst, r in zip(copiados, respuestas):
         ejemplos.append('%s parser del IDE: %s' % (os.path.relpath(dst, FORMS), r[:160]))
     for l in r.splitlines():
         m = re.match(r'\s*line (\d+): (.*?)\s+->\s+(.*)$', l)
-        if not m:
-            continue
-        msg = m.group(3)
-        if mc.es(msg, 'SN_LINT_UNKNOWN_CLASS_FMT') or mc.es(msg, 'SN_LINT_CLASE_AMBIGUA_FMT'):
-            notas += 1          # una clase sin fuente, o ambigua: no juzga, lo dice
-        elif FAMILIA in msg:
-            familia += 1        # politica pendiente (ver la cabecera)
+        g = LINEAS_N.match(l)
+        if m:
+            msg, cuantas, donde = m.group(3), 1, '%s %s' % (m.group(1), m.group(2)[:60])
+        elif g:
+            msg, cuantas, donde = g.group(3), int(g.group(1)), 'lines %s' % g.group(2)[:60]
         else:
-            falsos += 1
-            ejemplos.append('%s:%s %s -> %s' % (os.path.relpath(dst, FORMS), m.group(1), m.group(2)[:60], msg[:120]))
+            continue
+        if mc.es(msg, 'SN_LINT_UNKNOWN_CLASS_FMT') or mc.es(msg, 'SN_LINT_CLASE_AMBIGUA_FMT'):
+            notas += cuantas    # una clase sin fuente, o ambigua: no juzga, lo dice
+        elif FAMILIA in msg:
+            familia += cuantas  # politica pendiente (ver la cabecera)
+        else:
+            falsos += cuantas
+            ejemplos.append('%s:%s -> %s' % (os.path.relpath(dst, FORMS), donde, msg[:120]))
 check('corpus: el lint CONTESTA de cada form (limpio, avisos, notas o sin confirmar)',
       not sin_lint, ' || '.join(sin_lint[:5]))
 check('corpus: al lector se le pregunta (el arnes pone los renderizadores)',

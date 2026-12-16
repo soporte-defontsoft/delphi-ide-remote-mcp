@@ -69,6 +69,8 @@ type
     procedure LoPublicadoAntesQueLoGuardado;
     [Test]
     procedure LoGuardadoPorCodigoEnUnInclude;
+    [Test]
+    procedure LosAvisosIgualesVanJuntos;
   end;
 
   { EL lector de clases de los que trabajan por lineas (LeeFuentePascal):
@@ -1760,6 +1762,43 @@ begin
   finally
     U.Free;
   end;
+end;
+
+procedure TDesignerMetaGenTests.LosAvisosIgualesVanJuntos;
+var
+  M: TMetaTable;
+  W, N: TArray<string>;
+begin
+  // el mismo aviso en tres componentes de la misma clase: UNA entrada con sus tres
+  // lineas; otro distinto, su linea citada como siempre (plan de la 1.35: 28 avisos
+  // iguales en cada respuesta de un set)
+  M := TMetaTable.Create([
+    'C System.Classes:TComponent',
+    'C Vcl.Controls:TControl', 'H Vcl.Controls:TControl System.Classes:TComponent',
+    'C Vcl.Buttons:TBoton', 'H Vcl.Buttons:TBoton Vcl.Controls:TControl',
+    'P Vcl.Buttons:TBoton Caption o TCaption']);
+  try
+    W := LintConTabla(M, False, [
+      'object Form1: TForm1',     // 1
+      '  object B1: TBoton',      // 2
+      '    ExecuteKey = 13',      // 3
+      '  end',                    // 4
+      '  object B2: TBoton',      // 5
+      '    ExecuteKey = 14',      // 6
+      '  end',                    // 7
+      '  object B3: TBoton',      // 8
+      '    ExecuteKey = 15',      // 9
+      '    Captoin = ''x''',      // 10
+      '  end',                    // 11
+      'end'], N);
+  finally
+    M.Free;
+  end;
+  Assert.AreEqual<Integer>(2, Length(W), string.Join(#10, W));
+  Assert.Contains(W[0], '3 lines (3, 6, 9)', 'los tres, en una entrada con sus lineas');
+  Assert.Contains(W[0], 'ExecuteKey', 'y el aviso, una vez');
+  Assert.Contains(W[1], 'line 10:', 'uno solo, su linea como siempre');
+  Assert.Contains(W[1], 'Captoin');
 end;
 
 initialization
