@@ -2210,7 +2210,24 @@ begin
   try
   Zip := TZipFile.Create;
   try
-    Zip.Open(EnProceso, zmWrite);
+    // La pregunta de colocar y el intermedio, de un golpe y bajo el cerrojo de
+    // escritura, como todo escritor: entre la pregunta de arriba y abrirlo, otra
+    // llamada podia cambiar la carpeta del destino por una union afuera (J4, la
+    // carrera estrecha de los revisores de la 1.34). Ya abierto, el intermedio
+    // SUJETA su carpeta mientras se empaqueta fuera del cerrojo: ni ella ni las de
+    // encima se renombran, se borran ni se cambian (medido el 16-dic-2026 en NTFS y
+    // en el NAS: 5, 5, 145 y 5; un handle de la carpeta sola, en el NAS, no sujeta a
+    // las de encima). Si se pierde, ColocaProducto vuelve a preguntar al colocar
+    EnterFileEdit;
+    try
+      Result := ColocacionDenegada(OutZip);
+      if Result = '' then
+        Zip.Open(EnProceso, zmWrite);
+    finally
+      LeaveFileEdit;
+    end;
+    if Result <> '' then
+      Exit;
     for F in WalkFiles(Dir, '*') do
     begin
       // Los temporales del servidor no son parte de ningun entregable:

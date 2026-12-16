@@ -27,6 +27,15 @@ the MCP `initialize` response (`serverInfo.version`).
   now one entry that says how many lines and which (`6 lines (38, 39, 40, 41, 42, 43)  ->  <warning>`); a
   warning on a single line keeps its line and its text, as before.
 
+### Fixed
+
+- `delphi_package` asked the write gate about its destination and then opened the zip it builds beside
+  it in two steps, outside the write lock: in between, another call could swap the destination folder
+  for a junction to a place outside the roots. Both now happen in one step under the write lock, as for
+  every writer, and packaging still runs outside it. Measured on a local disk and on the NAS: once the
+  zip is open, its folder, and every folder above it, can be neither renamed, deleted nor swapped
+  until it is closed.
+
 ## [1.34.0] - 2026-12-15
 
 A minor version, from the field and for the designer: `delphi_designer set` adds items at the end of a
