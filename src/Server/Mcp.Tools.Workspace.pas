@@ -322,8 +322,8 @@ end;
   nombre de fichero, o varias separadas por ';' (*.pas;*.dfm). Search pedia
   UNA y list partia por ';' sin mirar los trozos (Opus sobre la 1.22.2, v):
   dos hermanas, una gramatica. Cada trozo lo juzga el juez de quien lo usa,
-  TDirectory.GetFiles, con su misma pregunta (TPath.HasValidFileNameChars
-  con comodines: sin carpeta ni unidad, ni < > | "); WalkFiles se traga su
+  el recorredor, con su misma pregunta (EsMascaraValida, Lsp.Guard: la de
+  GetFiles, sin carpeta ni unidad, ni < > | "); WalkFiles se traga su
   excepcion carpeta a carpeta, y por eso se pregunta antes. La gramatica de
   la casa (letras, digitos, espacios y * ? . - _) negaba nombres que Windows
   da por buenos: Unit1 (copia).pas, O'Brien.pas (V17 de la 1.23). Las llaves
@@ -343,7 +343,7 @@ begin
     var M := Trozo.Trim;
     if M = '' then
       Continue;
-    if not TPath.HasValidFileNameChars(M, True) then
+    if not EsMascaraValida(M) then
       Exit(MsgFmt(SR_WS_PATTERN_DEBE_SER_MASCARA_FMT, [AParametro]));
     AMascaras := AMascaras + [M];
   end;

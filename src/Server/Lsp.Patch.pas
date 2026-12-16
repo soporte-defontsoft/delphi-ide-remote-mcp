@@ -1175,7 +1175,7 @@ begin
   // lista, con sus K, que si no no se pueden elegir (revisor propio)
   N := 0;
   Lista := '';
-  Resto := '';
+  var Restantes: TArray<Integer> := [];
   for K := 0 to High(Inicios) do
     if (Inicios[K] + J <= High(ALines)) and (LeadingWhite(ALines[Inicios[K] + J]) = Sangria) then
     begin
@@ -1184,8 +1184,11 @@ begin
         Lista := Lista + '  ' + MsgFmt(SF_PATCH_SANGRIA_CANDIDATA_FMT,
           [Inicios[K] + J + 1, K + 1, CitaDeLinea(Inicios[K] + J + 1, ALines[Inicios[K] + J])]) + #10
       else
-        Resto := Resto + IfThen(Resto <> '', ', ') + IntToStr(K + 1);
+        Restantes := Restantes + [K];
     end;
+  // las demas, por EL compositor de una lista de numeros para el agente (ListaDeLineas: de
+  // 0-based a 1-based, "4, 6"; aqui estaba su gemelo, P5 de los revisores de la 1.35)
+  Resto := ListaDeLineas(Restantes);
   if N > 5 then
     Lista := Lista + MsgFmt(SF_PATCH_SANGRIA_MAS_FMT, [N - 5, Resto]) + #10;
   if N = 0 then

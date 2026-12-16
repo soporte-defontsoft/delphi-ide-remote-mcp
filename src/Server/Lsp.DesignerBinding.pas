@@ -350,6 +350,8 @@ var
   Fields, Seen, Objetos: TStringList;
   I, Depth, SkipBelow: Integer;
   AncestorOutside, ClassFound, Complete: Boolean;
+  // por que no se sabe si la cadena acaba en la instalacion (la tabla aun no esta); '' = se sabe
+  TablaQueFalta: string;
   Form: TArray<TLineaForm>;
   Clases: TArray<string>; // la clase de cada linea: la que juzga sus eventos
   Tabla: TMetaTable;
@@ -405,14 +407,23 @@ var
     la raiz (Lsp.DesignerMeta.ClaseDeJuezDeRaiz). Era una lista de seis
     nombres (TForm, TFrame, TDataModule...): un TForm3D, un TWebModule o un
     TQuickRep eran una base del usuario y el informe salia a medias. Sin
-    tabla no se sabe, y se dice (a medias). }
-  function DeLaInstalacion(const AClase: string): Boolean;
+    tabla no se sabe, y se dice ASI, con su motivo en ASinTabla: decia que la
+    herencia salia de la unidad (TFichaArticulo -> TFrame) mientras la tabla se
+    generaba, medido el 16-dic-2026 (sonda_cadena, F1 de la 1.35). }
+  function DeLaInstalacion(const AClase: string; out ASinTabla: string): Boolean;
   var
     Falta: TFaltaTabla;
     Id: string;
   begin
+    ASinTabla := '';
     var M := MetaTable(AIsFmx, Falta, 0);
-    Result := (M <> nil) and M.ClaseDeNombre(UltimoTrozo(AClase), Id);
+    if M = nil then
+    begin
+      // la razon, la forma para una nota (TFaltaTabla: la pone MetaTable siempre que no hay)
+      ASinTabla := Falta.Razon;
+      Exit(False);
+    end;
+    Result := M.ClaseDeNombre(UltimoTrozo(AClase), Id);
   end;
 
   { La clase y sus ancestros HASTA DONDE LLEGA ESTA UNIDAD, con sus miembros
@@ -429,11 +440,13 @@ var
         // por donde sale de la unidad: o la clase no esta declarada aqui, o
         // su cadena sigue en otra unidad (una de la instalacion no:
         // Vcl.Forms.TForm tambien lo es)
+        var SinTabla: string;
         if K = 0 then
           ClassFound := False
-        else if not DeLaInstalacion(MC.Cadena[K]) then
+        else if not DeLaInstalacion(MC.Cadena[K], SinTabla) then
         begin
           AncestorOutside := True;
+          TablaQueFalta := SinTabla;
           Chain := Chain + ' -> ' + MC.Cadena[K];
         end;
         Break;
@@ -495,6 +508,7 @@ begin
 
     ClassFound := True;
     AncestorOutside := False;
+    TablaQueFalta := '';
     Chain := '';
     CollectClass(RootClass);
     // que propiedad es un evento lo dice la tabla, sin esperarla (esto corre
@@ -654,7 +668,11 @@ begin
         [RootClass, TPath.GetFileName(Pas)]))
     else
     begin
-      if not Complete then
+      // (sin tabla, que no se sabe y por que, no que la herencia salga de la unidad)
+      if not Complete and (TablaQueFalta <> '') then
+        Ret.AddPair('partialNote', MsgFmt(SN_DESIGNER_BINDING_SIN_TABLA_FMT,
+          [Chain, TablaQueFalta]))
+      else if not Complete then
         Ret.AddPair('partialNote', MsgFmt(SN_DESIGNER_BINDING_PARTIAL_FMT,
           [Chain]));
       // (cuadrar es cargar: los que cargan sin campo no lo impiden, pero la nota no dice

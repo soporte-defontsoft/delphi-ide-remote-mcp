@@ -1499,7 +1499,7 @@ begin
     SetLength(Lineas, Length(Lineas) - 1); // el salto del final no es una linea
   if ADesde >= Length(Lineas) then
     Exit(MsgFmt(SN_GIT_OFFSET_FUERA_FMT, [ADesde, MsgCuenta(SF_CUENTA_LINEAS, Length(Lineas))]));
-  Cortadas := '';
+  var CortadasIdx: TArray<Integer> := [];
   Sb := TStringBuilder.Create;
   try
     K := ADesde;
@@ -1508,13 +1508,16 @@ begin
     begin
       Sb.Append(PrincipioDeTexto(Lineas[K], TOPE_SALIDA_GIT)).Append(#10);
       if Length(Lineas[K]) > TOPE_SALIDA_GIT then
-        Cortadas := Cortadas + IfThen(Cortadas <> '', ', ') + IntToStr(K + 1);
+        CortadasIdx := CortadasIdx + [K];
       Inc(K);
     end;
     Result := Sb.ToString;
   finally
     Sb.Free;
   end;
+  // por EL compositor de una lista de lineas para el agente (ListaDeLineas; aqui estaba su
+  // gemelo, P5 de los revisores de la 1.35)
+  Cortadas := ListaDeLineas(CortadasIdx);
   if Cortadas <> '' then
     Result := Result + MsgFmt(SN_GIT_LINEA_CORTADA_FMT, [Cortadas, TOPE_SALIDA_GIT]) + #10;
   if K < Length(Lineas) then

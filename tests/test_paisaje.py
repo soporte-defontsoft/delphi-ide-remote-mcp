@@ -206,9 +206,9 @@ REGLAS = [
      'READ-009) para lint, los escritores del disenador, preview y el lint de delphi_edit/tanda/changeset '
      '(W9 del revisor de cierre de la 1.18.2: tres emisores, dos sin READ-009)'),
     ('listar una carpeta sin saber si se dejo', r"TDirectory\.GetFileSystemEntries\s*\(",
-     [('Lsp.Guard.pas', 'EntradasDeCarpeta'),
-      ('Mld.Sesion.pas', 'PrimerSocketPropio')],
-     'EntradasDeCarpeta: la RTL da por VACIA una carpeta que Windows no deja listar (FindFirst falla y '
+     [('Mld.Sesion.pas', 'PrimerSocketPropio')],
+     'EntradasDeCarpeta (desde la 1.35, la proyeccion de EntradasConDatos, que pregunta a Windows sin la RTL: '
+     'P2 de los revisores): la RTL da por VACIA una carpeta que Windows no deja listar (FindFirst falla y '
      'WalkThroughDirectory no dice nada): la puerta de los metadatos la pasaba, la copia la copiaba vacia '
      'contestando COPIED y la purga borraba a medias (2g de la 1.18.x). El nodo de Linux, aparte: alli no '
      'hay FindFirstFile y su uso tolera el vacio (el otro, el diagnostico de los ojos, se fue el 5-nov-2026: la '
@@ -605,6 +605,15 @@ REGLAS = [
      [('Mcp.Tools.Styles.pas', 'LintStyles')],
      'LineaDePropiedad + LeeLiteralDeForm (2.2 de la 1.18.0: con una regex propia un '
      '\'card\'#115\'tyle\' se leia \'card\', el lint lo daba por estilo que falta)'),
+    # gramaticas de la casa DECLARADAS (CLAUDE.md, punto 6: donde no hay juez, UNA, con nombre y vigilada)
+    ('una mascara de fichero juzgada a mano', r'\bHasValidFileNameChars\s*\(',
+     [('Lsp.Guard.pas', 'EsMascaraValida')],
+     'EsMascaraValida (Lsp.Guard): imita CheckGetFilesParameters, privado de la RTL; estaba en el recorredor y '
+     'en el lector del pattern de list y search (P1 de los revisores de la 1.35)'),
+    ('la linea de un item de una coleccion leida a mano', r"'\^item",
+     [('Lsp.DesignerBin.pas', '*')],
+     'PATRON_LINEA_DE_ITEM (Lsp.DesignerBin): LA regla de la linea que abre un item, la de LineasDeForm '
+     '(revisores de la 1.35)'),
     # (FormatDateTime no distingue mayusculas: 'YYYYMMDD' es el mismo formato)
     ('el nombre de la carpeta de un dia', r"(?i)'yyyymmdd'",
      [('Lsp.Casa.pas', 'NombreDeDia')],
@@ -2378,6 +2387,8 @@ PLANTADO = {
     'la carpeta que es un fichero dicha a mano': "      Exit(MsgFmt(SR_LIST_IS_FILE_FMT, [Dir]))",
     'un paquete juzgado por su extension': "  EsPaquete := SameText(TPath.GetExtension(Dpr), '.dpk');",
     'StyleName o StyleLookup leidos con una regex': r"  M := TRegEx.Match(L, 'StyleName\s*=\s*''([^'']+)''');",
+    'una mascara de fichero juzgada a mano': "  if not TPath.HasValidFileNameChars(Mascara, True) then",
+    'la linea de un item de una coleccion leida a mano': r"  if TRegEx.IsMatch(T, '^item(\s*\[\d+\])?$') then",
     'el nombre de la carpeta de un dia': "  D := FormatDateTime('yyyymmdd', Now);",
     'reconocer la carpeta de un dia': "  if TRegEx.IsMatch(N, '^\\d{8}$') then",
     'la carpeta del servidor': "  D := ExtractFileDir(ParamStr(0));",

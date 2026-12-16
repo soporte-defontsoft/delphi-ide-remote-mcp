@@ -35,6 +35,8 @@ type
     [Test] procedure LosDentroDePorTextoSonElDisco;
     [Test] procedure LaClaveEsLaDelDisco;
     [Test] procedure ElTrozoEsElDelMismoTexto;
+    [Test]
+    procedure LasEntradasSonLasDeLaRtl;
   end;
 
 implementation
@@ -47,7 +49,8 @@ uses
   Lsp.Rutas,           // RutaDentroDe (el juez nuevo); SameFileName es de la RTL
   Lsp.ProjectUnits,    // IncludeFor: la ruta que se escribe en el .dpr (V81)
   Lsp.References,      // RelToRoot: lo que cuelga de una raiz (V81)
-  Lsp.Casa;            // FragmentoUnico
+  Lsp.Casa,            // FragmentoUnico
+  Lsp.Guard;
 
 type
   TPar = record
@@ -263,6 +266,27 @@ begin
   Assert.AreEqual('D:\nuevo\sub\u.pas', RutaTrasladada('C:\raiz\sub\u.pas', 'C:\raiz', 'D:\nuevo'), 'trasladada');
   Assert.AreEqual('D:\nuevo', RutaTrasladada('C:\raiz', 'C:\raiz\', 'D:\nuevo'), 'la carpeta misma, a la nueva');
   Assert.AreEqual('', RutaTrasladada('C:\otra\u.pas', 'C:\raiz', 'D:\nuevo'), 'lo de fuera no se traslada');
+end;
+
+procedure TRutasDelDiscoTests.LasEntradasSonLasDeLaRtl;
+begin
+  // P2 de los revisores de la 1.35: EntradasDeCarpeta es la proyeccion de EL enumerador de
+  // un nivel (EntradasConDatos). El juez, la RTL que usaba antes (GetFileSystemEntries): las
+  // mismas rutas y en el mismo orden, en una carpeta con ficheros y subcarpetas
+  TFile.WriteAllText(TPath.Combine(FBase, 'b.pas'), 'x');
+  TFile.WriteAllText(TPath.Combine(FBase, 'A.txt'), 'x');
+  ForceDirectories(TPath.Combine(FBase, 'sub'));
+  ForceDirectories(TPath.Combine(FBase, 'vacia'));
+  TFile.WriteAllText(TPath.Combine(TPath.Combine(FBase, 'sub'), 'dentro.dfm'), 'x');
+  Assert.AreEqual(string.Join('|', TDirectory.GetFileSystemEntries(FBase)), string.Join('|', EntradasDeCarpeta(FBase)));
+  // ...una vacia, nada y sin negativa
+  Assert.AreEqual<Integer>(0, Length(EntradasDeCarpeta(TPath.Combine(FBase, 'vacia'))));
+  // ...y una que no esta, la negativa de la casa (GUARD-040), no la de la RTL
+  Assert.WillRaise(
+    procedure
+    begin
+      EntradasDeCarpeta(TPath.Combine(FBase, 'no-esta'));
+    end, EInOutError);
 end;
 
 initialization

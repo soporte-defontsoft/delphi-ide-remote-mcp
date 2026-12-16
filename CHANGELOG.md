@@ -64,6 +64,10 @@ the MCP `initialize` response (`serverInfo.version`).
   the write lock, as for every writer, and packaging still runs outside it. Measured on a local disk and
   on the NAS: once the zip is open, its folder, and every folder above it, can be neither renamed,
   deleted nor swapped until it is closed.
+- `delphi_designer check-binding` said that a form's inheritance leaves its unit (`TFormMain -> TForm`) while
+  the designer table was still being generated, and listed nothing as extra or missing: without the table it
+  cannot tell whether the last class of the chain is the installation's. It now says that, with the reason
+  (DSGN-267), and to run it again in a moment.
 - The IDE's helper reads a form from a stage the server fills with copies of what the form reads, and a
   program is never one of them. That was judged on an earlier look at the file; it is now judged on the
   very bytes that are copied, so a file swapped in between is not copied either.

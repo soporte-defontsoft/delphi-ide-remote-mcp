@@ -510,8 +510,20 @@ type
   de la misma lista y no de una pregunta por entrada: sobre un NAS cada pregunta
   es un viaje de ida y vuelta (R1 de la 1.35: delphi_list sobre el NAS por la VPN
   hacia 26,7 peticiones por carpeta). Vacia si la carpeta no tiene nada; lanza
-  (GUARD-040) si Windows no deja listarla, como EntradasDeCarpeta. }
-function EntradasConDatos(const ADir: string): TArray<TEntradaListada>;
+  (GUARD-040) si Windows no deja listarla. EL enumerador de un nivel:
+  EntradasDeCarpeta es su proyeccion (P2 de los revisores de la 1.35: eran dos,
+  cada uno con su GUARD-040). AConEnlaces False: quien no lo necesita no paga la
+  pregunta de cada punto de reparse (un fichero en la nube lo es), y EsEnlace va
+  False. }
+function EntradasConDatos(const ADir: string; AConEnlaces: Boolean = True): TArray<TEntradaListada>;
+
+{ Si AMascara es una mascara de nombre de fichero que GetFiles aceptaba: no vacia y con
+  los caracteres de un nombre, comodines incluidos (sin carpeta ni unidad, ni < > | ").
+  Gramatica de la casa DECLARADA (test_paisaje): imita CheckGetFilesParameters, que es
+  privado de la RTL y no se puede preguntar. EL juez de una mascara: lo escribian el
+  recorredor (WalkFiles) y el lector del pattern de list y search (MascarasDelPatron),
+  cada uno el suyo (P1 de los revisores de la 1.35) }
+function EsMascaraValida(const AMascara: string): Boolean;
 
 { LA regla de enlaces de quien RECORRE un arbol: se sigue solo si lo de
   detras se puede LEER en esta sesion. La usan el copiador, la decision de
@@ -2315,27 +2327,15 @@ begin
 end;
 
 function EntradasDeCarpeta(const ADir: string): TArray<string>;
-var
-  FD: TWin32FindData;
-  H: THandle;
-  Err: Cardinal;
 begin
-  Result := TDirectory.GetFileSystemEntries(ADir);
-  if Length(Result) > 0 then
-    Exit;
-  // vacio de la RTL = vacia DE VERDAD o FindFirst fallo: lo dice Windows
-  // (una carpeta vacia que no es raiz da '.' y '..')
-  // (el MISMO patron que FindFirst en WalkThroughDirectory)
-  H := FindFirstFile(PChar(PatronDeListar(ADir)), FD);
-  if H <> INVALID_HANDLE_VALUE then
-  begin
-    Winapi.Windows.FindClose(H);
-    Exit;
-  end;
-  Err := GetLastError;
-  if (Err <> ERROR_FILE_NOT_FOUND) and (Err <> ERROR_NO_MORE_FILES) then
-    raise EInOutError.Create(MsgFmt(SR_GUARD_CARPETA_ILEGIBLE_FMT,
-      [ADir, SysErrorMessage(Err).Trim]));
+  // la proyeccion de EL enumerador de un nivel: sus rutas, sin preguntar por los
+  // enlaces (la RTL tampoco lo hacia). Era TDirectory.GetFileSystemEntries y, si
+  // salia vacio, otra pregunta a Windows para saber si era vacia de verdad: dos
+  // viajes en una carpeta vacia de un NAS, y un GUARD-040 escrito dos veces
+  var Es := EntradasConDatos(ADir, False);
+  SetLength(Result, Length(Es));
+  for var I := 0 to High(Es) do
+    Result[I] := Es[I].Ruta;
 end;
 
 function PatronDeListar(const ADir: string): string;
@@ -2343,7 +2343,7 @@ begin
   Result := IncludeTrailingPathDelimiter(ADir) + '*';
 end;
 
-function EntradasConDatos(const ADir: string): TArray<TEntradaListada>;
+function EntradasConDatos(const ADir: string; AConEnlaces: Boolean): TArray<TEntradaListada>;
 const
   // winbase.h: pide al sistema de ficheros listas mas grandes por viaje
   FIND_FIRST_EX_LARGE_FETCH = 2;
@@ -2382,7 +2382,7 @@ begin
         E.EsCarpeta := (FD.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY) <> 0;
         // sin punto de reparse no es un enlace (lo primero que mira EsEnlace, aqui
         // sin preguntar otra vez); con el, su etiqueta, por EL juez de siempre
-        E.EsEnlace := ((FD.dwFileAttributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0) and
+        E.EsEnlace := AConEnlaces and ((FD.dwFileAttributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0) and
           EsEnlace(E.Ruta);
         Lista.Add(E);
       until not FindNextFile(H, FD);
@@ -2393,6 +2393,11 @@ begin
   finally
     Lista.Free;
   end;
+end;
+
+function EsMascaraValida(const AMascara: string): Boolean;
+begin
+  Result := (Trim(AMascara) <> '') and TPath.HasValidFileNameChars(AMascara, True);
 end;
 
 function CarpetaVacia(const ADir: string): Boolean;
@@ -2623,7 +2628,7 @@ var
   // saltaban los ficheros de esa carpeta
   procedure CompruebaMascara(const AMascara: string);
   begin
-    if (Trim(AMascara) = '') or not TPath.HasValidFileNameChars(AMascara, True) then
+    if not EsMascaraValida(AMascara) then
       raise EInOutError.Create(AMascara);
   end;
 

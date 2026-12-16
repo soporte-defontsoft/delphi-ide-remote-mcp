@@ -9258,6 +9258,14 @@ const
     'it; if you get clean:true, read it as "I found nothing wrong in what I ' +
     'CAN see". To check the inherited part, run check-binding on the ' +
     'parent form too.';
+  { ...y cuando no se sabe si la cadena acaba en la instalacion porque la tabla del
+    disenador aun no esta (decia DSGN-033 de un TFrame mientras se generaba: F1 de la 1.35).
+    %0:s la cadena, %1:s por que no esta la tabla }
+  SN_DESIGNER_BINDING_SIN_TABLA_FMT =
+    '[DSGN-267] PARTIAL for now: where this unit''s inheritance stops (%0:s) is not ' +
+    'known yet, because the designer table is not ready (%1:s): its last class may be ' +
+    'the installation''s or a base of yours in another unit. Until then nothing is listed ' +
+    'as EXTRA or MISSING; run check-binding again in a moment.';
 
   SN_DESIGNER_BINDING_OK =
     '[DSGN-034] Form and class MATCH: a published field per object, every ' +
