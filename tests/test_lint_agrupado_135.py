@@ -8,6 +8,8 @@ en CADA respuesta de un set, ~12 KB). El mismo aviso en varias lineas es UNA ent
   G2 lint: el Captoin, distinto, con su linea como siempre
   G3 un set en ese form: el lint de su respuesta, agrupado igual
   G4 el control: un form con UN ExecuteKey, su linea como siempre (sin "lines")
+  G5 el titular (DSGN-038) cuenta ENTRADAS: la agrupada y la suelta son 2
+  G6 el MISMO form, lint 8 veces a la vez por HTTP: las 8 respuestas iguales a la de en serie
 
 Uso:  python tests/test_lint_agrupado_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -86,6 +88,26 @@ try:
     r = srv.call('delphi_designer', {'command': 'lint', 'path': UNO})
     check('G4 el control: UN ExecuteKey, su linea citada como siempre (sin "lines")',
           len(uno) == 1 and ('line %d:' % uno[0]) in r and ' lines (' not in r, r[:600])
+    # G6 el MISMO form, lint 8 veces A LA VEZ por HTTP: lo de cada pasada (las regex compiladas, la agrupacion,
+    # la memoria de la llamada) es suyo, y las 8 respuestas son la de en serie (revisor de baterias de la 1.35)
+    srv.cierra()
+    TOKEN = 'lint-agrupado'
+    with open(os.path.join(BASE, 'srv', 'settings.ini'), 'w') as f:
+        f.write('[Workspace.Lint]\nToken=%s\nRoots=%s\n' % (TOKEN, JAIL))
+    PORT = mc.puerto_libre()
+    proc = mc.lanza_http(EXE, PORT, mc.entorno({'DELPHI_MCP_BIND_IP': '127.0.0.1'}))
+    try:
+        cli = mc.Http(PORT, TOKEN, t=300)
+        cli.session('la-serie')
+        serie = cli.call('delphi_designer', {'command': 'lint', 'path': MUCHOS}, 300)
+        paralelas = mc.en_paralelo(PORT, TOKEN, 'delphi_designer', [{'command': 'lint', 'path': MUCHOS}] * 8,
+                                   hilos=8, t=300, nombre='lint-agrupado')
+        distintas = [p[:300] for p in paralelas if p != serie]
+        check('G6 el mismo form, lint 8 veces a la vez: las 8 respuestas iguales a la de en serie, agrupada',
+              serie.count(grupo) == 1 and len(paralelas) == 8 and not distintas, (serie[:300], distintas[:2]))
+    finally:
+        proc.kill()
+        proc.wait()
 finally:
     srv.cierra()
     mc.borra(BASE)
