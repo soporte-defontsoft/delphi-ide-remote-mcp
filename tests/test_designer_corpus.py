@@ -130,7 +130,9 @@ check('corpus: las tablas VCL y FMX del Delphi activo estan', listo, (a + ' | ' 
 # con linea o sin ella (SF_DSGN_LECTOR_SIN_LINEA_FMT); y si no se le pudo
 # preguntar (DSGN-154) se cuenta por su motivo, nunca por falta de
 # renderizador (este arnes los pone)
-LINEA_N = re.compile(r'\s*line (\d+): (.*?)\s+->\s+(.*)$')
+# (las dos, por su formato del catalogo: la de la linea suelta se escribia a mano dos veces; revisor de
+# baterias de la 1.35)
+LINEA_N = re.compile('^' + mc.patron_de_formato('SF_DSGN_LINEA_AVISO_FMT') + '$')
 # ...y el MISMO aviso en varias lineas, una entrada con cuantas y cuales (SF_DSGN_LINEAS_AVISO_FMT, 1.35):
 # se cuenta por cada linea, como cuando salia una entrada por linea
 LINEAS_N = re.compile('^' + mc.patron_de_formato('SF_DSGN_LINEAS_AVISO_FMT') + '$')
@@ -216,7 +218,7 @@ for dst, r in zip(copiados, respuestas):
         falsos += 1
         ejemplos.append('%s parser del IDE: %s' % (os.path.relpath(dst, FORMS), r[:160]))
     for l in r.splitlines():
-        m = re.match(r'\s*line (\d+): (.*?)\s+->\s+(.*)$', l)
+        m = LINEA_N.match(l)
         g = LINEAS_N.match(l)
         if m:
             msg, cuantas, donde = m.group(3), 1, '%s %s' % (m.group(1), m.group(2)[:60])

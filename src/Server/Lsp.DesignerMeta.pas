@@ -2000,7 +2000,12 @@ var
   Ls: TArray<Integer>;
 begin
   if FLineas.TryGetValue(AMsg, Ls) then
-    FLineas[AMsg] := Ls + [AIdx]
+  begin
+    // el mismo aviso dos veces en la misma linea (dos jueces con el mismo texto) es una
+    // linea, no dos: salia "2 lines (5, 5)" (revisor de correccion de la 1.35)
+    if Ls[High(Ls)] <> AIdx then
+      FLineas[AMsg] := Ls + [AIdx];
+  end
   else
   begin
     FOrden.Add(AMsg);
@@ -2018,7 +2023,18 @@ begin
     if Length(Ls) = 1 then
       Result := Result + [MsgFmt(SF_DSGN_LINEA_AVISO_FMT, [Ls[0] + 1, FCita[Msg], Msg])]
     else
-      Result := Result + [MsgFmt(SF_DSGN_LINEAS_AVISO_FMT, [Length(Ls), ListaDeLineas(Ls), Msg])];
+    begin
+      // cuantas y CUALES, con tope: 700 componentes de una clase eran 700 numeros
+      // (revisor del paisaje de la 1.35); el "y N mas", por EL compositor de las listas
+      // con tope (ConTope, Lsp.Texts)
+      const TOPE_LINEAS_DE_UN_AVISO = 30;
+      var Numeros: TArray<string>;
+      SetLength(Numeros, Length(Ls));
+      for var K := 0 to High(Ls) do
+        Numeros[K] := IntToStr(Ls[K] + 1);
+      Result := Result + [MsgFmt(SF_DSGN_LINEAS_AVISO_FMT,
+        [Length(Ls), ConTope(Numeros, ', ', TOPE_LINEAS_DE_UN_AVISO), Msg])];
+    end;
   end;
 end;
 

@@ -2609,6 +2609,11 @@ var
       Exit;
     try
       var Bytes := LeeBytes(AOrigen, LUGARES_DEL_MOTOR);
+      // un programa no es lo que un form lee: lo que se acaba de LEER, no lo que dijo
+      // una pasada anterior (la memoria de los literales repite sin volver a mirarlo; y
+      // entre comprobar y copiar ya habia una ventana: revisor de la jaula de la 1.35)
+      if EsEjecutable(Bytes) then
+        Exit;
       CrearCarpeta(TPath.GetDirectoryName(ADestino));
       EscribeBytes(ADestino, Bytes, ltTemporal);
     except

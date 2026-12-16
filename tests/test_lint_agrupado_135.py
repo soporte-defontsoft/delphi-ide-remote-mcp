@@ -12,6 +12,7 @@ en CADA respuesta de un set, ~12 KB). El mismo aviso en varias lineas es UNA ent
 Uso:  python tests/test_lint_agrupado_135.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
+import re
 import sys
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -64,11 +65,18 @@ try:
     teclas = lineas_con(MUCHOS, 'ExecuteKey')
     grupo = '3 lines (%s)' % ', '.join(str(n) for n in teclas)
     r = srv.call('delphi_designer', {'command': 'lint', 'path': MUCHOS})
-    check('G1 lint: los tres ExecuteKey en UNA entrada con sus lineas, ninguna suelta',
-          len(teclas) == 3 and r.count(grupo) == 1 and not sueltas_con(r, 'ExecuteKey'), (teclas, r[:900]))
+    entrada = next((l for l in r.replace('\r\n', '\n').split('\n') if grupo in l), '')
+    check('G1 lint: los tres ExecuteKey en UNA entrada con sus lineas (la de ExecuteKey), ninguna suelta',
+          len(teclas) == 3 and r.count(grupo) == 1 and 'ExecuteKey' in entrada and not sueltas_con(r, 'ExecuteKey'),
+          (teclas, r[:900]))
     captoin = lineas_con(MUCHOS, 'Captoin')
     check('G2 lint: el aviso distinto (Captoin), con su linea como siempre',
           len(captoin) == 1 and len(sueltas_con(r, 'Captoin')) == 1 and ('line %d:' % captoin[0]) in r, r[:900])
+    # el titular (DSGN-038) cuenta ENTRADAS: la agrupada y la suelta son 2, no 4 (revisores de la 1.35: cambio
+    # de lo que cuenta, dicho y medido aqui)
+    cab = re.search(mc.patron_de_formato('SN_DESIGNER_LINT_BAD_FMT', r'(.+?)'), r)
+    check('G5 el titular del lint cuenta las ENTRADAS (2: la agrupada y la suelta)',
+          cab is not None and cab.group(1).strip() == '2', (cab.group(0)[:120] if cab else None, r[:300]))
     r = srv.call('delphi_designer', {'command': 'set', 'path': MUCHOS, 'component': 'Button4', 'prop': 'Tag',
                                      'value': '7'})
     check('G3 un set en ese form: el lint de su respuesta, agrupado igual',

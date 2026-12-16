@@ -18,14 +18,13 @@ the MCP `initialize` response (`serverInfo.version`).
   folder now gives the files, the subfolders and which entries are links; a mask is matched by the same
   matcher as before and the rule for links does not change. Measured with `delphi_list pattern=*.dproj`
   over the same tree: on a local disk 0.86 s -> 0.18 s warm and 14.2 s -> 6.8 s cold; on a NAS share
-  124 s -> 75 s and 81 s -> 37 s. A trash folder that a walk passes is purged once a day per server, not
-  at every pass (purging it again the same day deletes nothing), and looking for the project of a unit no
-  longer walks again, at each level it climbs, the folder it walked at the level below.
+  124 s -> 75 s and 81 s -> 37 s. Looking for the project of a unit no longer walks again, at each level
+  it climbs, the folder it walked at the level below.
 - A form's lint, and the warnings every write of a designer file returns, say the same warning once. A
   property that a class does not publish, in every component of that class, was one entry per line: 28
   identical entries, about 12 KB, in every `delphi_designer set` answer on a form from the field. It is
-  now one entry that says how many lines and which (`6 lines (38, 39, 40, 41, 42, 43)  ->  <warning>`); a
-  warning on a single line keeps its line and its text, as before.
+  now one entry that says how many lines and which (`6 lines (38, 39, 40, 41, 42, 43)  ->  <warning>`; the
+  first 30, then how many more); a warning on a single line keeps its line and its text, as before.
 - Writing to a big form through the designer is several times faster. Classifying the lines of a form
   compiled a regular expression for every line (`TRegEx.Match` with the pattern as text compiles it on
   each call): ~170 ms for a frame of 8,700 lines, and one designer write classifies the form ~27 times.
@@ -38,12 +37,15 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
-- `delphi_package` asked the write gate about its destination and then opened the zip it builds beside
-  it in two steps, outside the write lock: in between, another call could swap the destination folder
-  for a junction to a place outside the roots. Both now happen in one step under the write lock, as for
-  every writer, and packaging still runs outside it. Measured on a local disk and on the NAS: once the
-  zip is open, its folder, and every folder above it, can be neither renamed, deleted nor swapped
-  until it is closed.
+- `delphi_package` asked the write gate about its destination, created its folder and opened the zip it
+  builds beside it in separate steps, outside the write lock: in between, another call could swap the
+  destination folder for a junction to a place outside the roots. All three now happen in one step under
+  the write lock, as for every writer, and packaging still runs outside it. Measured on a local disk and
+  on the NAS: once the zip is open, its folder, and every folder above it, can be neither renamed,
+  deleted nor swapped until it is closed.
+- The IDE's helper reads a form from a stage the server fills with copies of what the form reads, and a
+  program is never one of them. That was judged on an earlier look at the file; it is now judged on the
+  very bytes that are copied, so a file swapped in between is not copied either.
 
 ## [1.34.0] - 2026-12-15
 

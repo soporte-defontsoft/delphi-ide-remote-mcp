@@ -1094,7 +1094,6 @@ uses
   System.SysUtils,
   System.StrUtils,
   System.IOUtils,
-  System.Masks,         // MatchesMask: el juez de GetFiles para una mascara (WalkFiles)
   Lsp.Dproj,            // CanonicalPlatform: the platform whitelist already exists
   Lsp.NetDrives,        // las letras de red de los sitios declarados
   Lsp.Sandbox,          // SidDelProceso
@@ -1125,8 +1124,6 @@ var
   // los dias de la papelera que ya dijeron en el log que se quedan: UNA vez
   // por dia mientras viva el servidor (la purga corre en cada copia)
   GDiasQueSeQuedan: TDictionary<string, Boolean>;
-  // las papeleras ya purgadas por este proceso y el dia en que se purgaron (PurgaAlPasar)
-  GPapelerasPurgadas: TDictionary<string, string>;
 
 function RutaQueWindowsNoAbre(const APath: string): string;
 begin
@@ -2357,6 +2354,10 @@ var
   E: TEntradaListada;
   Lista: TList<TEntradaListada>;
 begin
+  // sin carpeta no hay nada que listar: PatronDeListar('') es '\*', la raiz de la unidad
+  // del proceso (GetFiles('') lanzaba; revisor de correccion de la 1.35)
+  if ADir = '' then
+    Exit(nil);
   // el MISMO patron que EntradasDeCarpeta y que FindFirst de la RTL; FindExInfoBasic:
   // sin el nombre corto 8.3, que nadie de aqui usa y que un NAS tiene que fabricar
   H := FindFirstFileEx(PChar(PatronDeListar(ADir)), FindExInfoBasic, @FD,
@@ -2610,11 +2611,12 @@ var
     end;
   end;
 
-  // si Nombre casa con Mascara como lo decide GetFiles: TPath.DoMatchesPattern (privado
-  // de la RTL) es '*.*' para todo y MatchesMask sin mayusculas para lo demas
+  // si Nombre casa con Mascara como lo decide GetFiles: EL juez de la RTL, publico
+  // (TPath.MatchesPattern, el que GetFiles usa por dentro y ya preguntan FileOps,
+  // FormRender y BuildRunner); se reescribia a mano (revisor del paisaje de la 1.35)
   function CasaConMascara(const ANombre, AMascara: string): Boolean;
   begin
-    Result := (AMascara = '*.*') or MatchesMask(ANombre, AMascara, False);
+    Result := TPath.MatchesPattern(ANombre, AMascara, False);
   end;
 
   // la mascara que GetFiles aceptaba (CheckGetFilesParameters): con otra lanzaba, y se
@@ -2690,7 +2692,13 @@ var
       begin
         if not E.EsCarpeta then
           Continue;
-        if E.EsEnlace and not Seguidos.Sigue(E.Ruta) then
+        // si es un enlace, JUSTO antes de entrar: lo que dijo el listado de la madre
+        // puede tener lo que tardan las hermanas de antes, y una carpeta cambiada por
+        // una union entre medias se recorreria sin la regla de enlaces (revisor de la
+        // jaula de la 1.35; antes del listado unico se preguntaba aqui). Una pregunta
+        // por CARPETA, no por entrada
+        var Enlace := EsEnlace(E.Ruta);
+        if Enlace and not Seguidos.Sigue(E.Ruta) then
           Continue; // lo de detras no se lee, o un ciclo de enlaces
         // Un vault alcanzado por un camino que no lo nombra (detras de un
         // enlace que se sigue) no se recorre: delphi_list ensenaba sus notas
@@ -2702,7 +2710,7 @@ var
         SubReal := '';
         if DReal <> '' then
         begin
-          if E.EsEnlace then
+          if Enlace then
             SubReal := RealPath(E.Ruta)
           else
             SubReal := TPath.Combine(DReal, E.Nombre, False);
@@ -2731,9 +2739,19 @@ begin
   Unicos := TDictionary<string, Boolean>.Create;
   try
     Seguidos.Apunta(ADir);
-    // la ruta real de la raiz del paseo, una vez y solo si hay vaults que comparar
+    // la ruta real de la raiz del paseo, una vez y solo si hay vaults que comparar; si
+    // no se puede saber, no se recorre (sin ella no se distingue un vault alcanzado por
+    // un enlace; WalkFiles nunca lanzaba: revisor de correccion de la 1.35)
     if HayVaults then
-      Recurse(ADir, RealPath(ADir))
+    begin
+      var RaizReal := '';
+      try
+        RaizReal := RealPath(ADir);
+      except
+        Exit(nil);
+      end;
+      Recurse(ADir, RaizReal);
+    end
     else
       Recurse(ADir, '');
     Result := Acc.ToStringArray;
@@ -2981,34 +2999,13 @@ begin
 end;
 
 procedure PurgaAlPasar(const ATrashDir: string);
-var
-  Clave, Hoy, Dia: string;
 begin
-  // una carpeta de dia solo caduca al cambiar el dia: purgar OTRA vez la misma
-  // papelera el mismo dia no borra nada, y costaba su puerta y su listado en cada
-  // recorrido que pasaba por ella (R1 de la 1.35). Se apunta la que se purgo, no la
-  // que se nego: la negativa es de la sesion que pasaba (solo lectura, su jaula)
-  Clave := ClaveDeRuta(PrefijoSinBarra(ATrashDir));
-  Hoy := NombreDeDia(Now);
-  TMonitor.Enter(GPapelerasPurgadas);
-  try
-    if GPapelerasPurgadas.TryGetValue(Clave, Dia) and (Dia = Hoy) then
-      Exit;
-  finally
-    TMonitor.Exit(GPapelerasPurgadas);
-  end;
   try
     // LA pregunta de escritura (solo lectura + PathDenied), no rehecha a mano
     // (revisor de 9a9c4cc: era su cuerpo, a una llamada)
     if EscrituraDenegada(ATrashDir) <> '' then
       Exit;
     PurgeOldBackups(ATrashDir);
-    TMonitor.Enter(GPapelerasPurgadas);
-    try
-      GPapelerasPurgadas.AddOrSetValue(Clave, Hoy);
-    finally
-      TMonitor.Exit(GPapelerasPurgadas);
-    end;
   except
     // purgar al pasar nunca rompe el listado que pasaba
   end;
@@ -4152,10 +4149,8 @@ end;
 
 initialization
   GDiasQueSeQuedan := TDictionary<string, Boolean>.Create;
-  GPapelerasPurgadas := TDictionary<string, string>.Create;
 
 finalization
   GDiasQueSeQuedan.Free;
-  GPapelerasPurgadas.Free;
 
 end.

@@ -2188,11 +2188,10 @@ begin
   Result := ColocacionDenegada(OutZip);
   if Result <> '' then
     Exit;
-  // La carpeta del zip se crea, como en toda tool que escribe: una que no
-  // existia o un FICHERO en el camino salian INTERNAL (GUARD-019 ahora, desde
-  // CrearCarpeta). Y un .zip que ya estaba se copia antes de pisarlo: perder
-  // es peor que una copia de mas (verificacion de la tercera ronda, David)
-  CrearCarpeta(TPath.GetDirectoryName(OutZip));
+  // La carpeta del zip se crea (abajo, bajo el cerrojo), como en toda tool que
+  // escribe: una que no existia o un FICHERO en el camino salian INTERNAL (GUARD-019
+  // ahora, desde CrearCarpeta). Y un .zip que ya estaba se copia antes de pisarlo:
+  // perder es peor que una copia de mas (verificacion de la tercera ronda, David)
   // El zip se arma con nombre propio y se pone en su sitio de un golpe al
   // final. Empaquetar sobre el nombre definitivo hacia que dos llamadas a la
   // vez sobre la misma carpeta se estorbasen - una borraba el zip que la otra
@@ -2222,7 +2221,12 @@ begin
     try
       Result := ColocacionDenegada(OutZip);
       if Result = '' then
+      begin
+        // la carpeta, tambien aqui: entre la pregunta de arriba y el cerrojo, un camino
+        // cambiado por una union creaba sus carpetas FUERA (revisor de la jaula de la 1.35)
+        CrearCarpeta(TPath.GetDirectoryName(OutZip));
         Zip.Open(EnProceso, zmWrite);
+      end;
     finally
       LeaveFileEdit;
     end;

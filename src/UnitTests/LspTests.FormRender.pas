@@ -64,6 +64,10 @@ type
     procedure CajaDeNoVisualConSuNombreMedido;
     [Test]
     procedure LectorDeAlineadosDiceSiEsDeVentana;
+    [Test]
+    procedure LoLeidoRepetidoSeLeeUnaVez;
+    [Test]
+    procedure LaMemoriaDeLaLlamada;
   end;
 
 { Una UNION de carpeta (punto de montaje) AUnion -> ADestino, para las pruebas
@@ -86,7 +90,8 @@ uses
   Lsp.Casa,
   Lsp.DesignerMeta, // RaizDeDiseno: lo que es la raiz para el IDE, con una tabla dada
   Lsp.Capturas,
-  System.Types;
+  System.Types,
+  Lsp.MemoriaDeLaLlamada;
 
 type
   // el "control" del framework para NoVisualesDe, sin VCL ni FMX
@@ -991,6 +996,55 @@ begin
   Assert.IsFalse(R.Alineados[2].DijoVentana, 'FMX no lo dice');
   Assert.AreEqual('alTop', R.Alineados[3].Align);
   Assert.IsFalse(R.Alineados[3].DijoVentana or R.Alineados[3].DeVentana, 'un valor ajeno no cuenta');
+end;
+
+procedure TFormRenderTests.LoLeidoRepetidoSeLeeUnaVez;
+var
+  A, AViejo, B: TLeidoPorElJuez;
+begin
+  // la lista lleva una entrada por pasada del juez: el mismo fichero se lee una vez y
+  // CADA entrada se compara con su huella de ahora (revisor de baterias de la 1.35)
+  A.Ruta := Escribe('URep.dfm', 'object FormRep: TFormRep'#13#10'end'#13#10);
+  A.Huella := Sha256DeBytes(TFile.ReadAllBytes(A.Ruta));
+  B.Ruta := Escribe('UOtro.dfm', 'object FormOtro: TFormOtro'#13#10'end'#13#10);
+  B.Huella := Sha256DeBytes(TFile.ReadAllBytes(B.Ruta));
+  AViejo.Ruta := A.Ruta;
+  AViejo.Huella := Sha256DeBytes(TEncoding.UTF8.GetBytes('lo de antes'));
+  Assert.AreEqual('', CambioEnLoLeido([A, A]), 'repetido y sin cambio: nada');
+  Assert.AreEqual('URep.dfm', CambioEnLoLeido([AViejo, A]), 'una entrada vieja del mismo fichero: su nombre');
+  Assert.AreEqual('URep.dfm', CambioEnLoLeido([A, B, AViejo]), 'la vieja detras de otro fichero: su nombre');
+  // la misma ruta con otras mayusculas es el mismo fichero (lo que compara NTFS)
+  var AMay := A;
+  AMay.Ruta := A.Ruta.ToUpper;
+  Assert.AreEqual('', CambioEnLoLeido([A, AMay]), 'otras mayusculas, el mismo fichero sin cambio');
+  TFile.Delete(A.Ruta);
+  Assert.AreEqual('URep.dfm', CambioEnLoLeido([A, A]), 'borrado y repetido: su nombre, sin lanzar');
+end;
+
+procedure TFormRenderTests.LaMemoriaDeLaLlamada;
+var
+  V: TArray<string>;
+begin
+  // Lsp.MemoriaDeLaLlamada (D6 de la 1.35): recordar, una copia que no se comparte,
+  // sustituir, cajones separados y UN olvido (revisor de baterias de la 1.35)
+  OlvidaLaLlamada;
+  Assert.IsFalse(RecordadoEnLaLlamada('A', 'k', V), 'nada recordado al empezar');
+  RecuerdaEnLaLlamada('A', 'k', ['uno', 'dos']);
+  Assert.IsTrue(RecordadoEnLaLlamada('A', 'k', V), 'recordado');
+  Assert.AreEqual<Integer>(2, Length(V));
+  V[0] := 'cambiado';
+  Assert.IsTrue(RecordadoEnLaLlamada('A', 'k', V));
+  Assert.AreEqual('uno', V[0], 'lo devuelto es una copia: cambiarla no cambia lo recordado');
+  Assert.IsFalse(RecordadoEnLaLlamada('B', 'k', V), 'otro cajon, otra cosa');
+  RecuerdaEnLaLlamada('A', 'k', ['tres']);
+  Assert.IsTrue(RecordadoEnLaLlamada('A', 'k', V));
+  Assert.AreEqual<Integer>(1, Length(V), 'la misma clave se sustituye');
+  RecuerdaEnLaLlamada('A', 'vacio', []);
+  Assert.IsTrue(RecordadoEnLaLlamada('A', 'vacio', V), 'lo vacio recordado sigue recordado');
+  Assert.AreEqual<Integer>(0, Length(V));
+  OlvidaLaLlamada;
+  Assert.IsFalse(RecordadoEnLaLlamada('A', 'k', V), 'olvidado al acabar la llamada');
+  Assert.IsFalse(RecordadoEnLaLlamada('A', 'vacio', V), 'todos los cajones');
 end;
 
 initialization

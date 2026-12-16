@@ -61,6 +61,8 @@ type
     procedure LasVistasLasDiceLaDirectiva;
     [Test]
     procedure LosLookupsDeUnFormYSuStyleBook;
+    [Test]
+    procedure LasLineasClasificanComoSusJueces;
   end;
 
 implementation
@@ -1836,6 +1838,48 @@ begin
   LookupsDeForm(SplitToLines('object F: TF' + CRLF + '  object X: TMiControl' + CRLF +
     '    StyleBook = Otro' + CRLF + '  end' + CRLF + 'end'), SB);
   Assert.IsFalse(SB, 'el StyleBook de un hijo');
+end;
+
+procedure TDesignerEditTests.LasLineasClasificanComoSusJueces;
+var
+  L: TArray<string>;
+  C: TArray<TLineaForm>;
+  Clave, Nombre, Clase, Prop, Valor: string;
+begin
+  // LineasDeForm compila sus regex UNA vez por recorrido (F1 de la 1.35): cada linea
+  // clasificada dice lo mismo que LineaDeObjeto y LineaDePropiedad sueltas, las de
+  // siempre (revisor de baterias de la 1.35)
+  L := ['object Form1: TForm1', '  Caption = ''Hola''', '  inherited Panel1: TPanel', '    Left = 8',
+    '  end', '  inline Frame1: TFrame2', '    Grid.Columns = <', '      item', '        Width = 10',
+    '      end', '      item [2]', '        Width = 20', '      end>', '  end', 'end'];
+  C := LineasDeForm(L);
+  Assert.AreEqual(Length(L), Length(C));
+  for var I := 0 to High(L) do
+    case C[I].Clase of
+      clfObjeto:
+        begin
+          Assert.IsTrue(LineaDeObjeto(L[I], Clave, Nombre, Clase), L[I]);
+          Assert.AreEqual(Clave, C[I].Clave, L[I]);
+          Assert.AreEqual(Nombre, C[I].Nombre, L[I]);
+          Assert.AreEqual(Clase, C[I].ClaseObj, L[I]);
+        end;
+      clfPropiedad:
+        begin
+          Assert.IsTrue(LineaDePropiedad(L[I], Prop, Valor), L[I]);
+          Assert.AreEqual(Prop, C[I].Prop, L[I]);
+          Assert.AreEqual(Valor, C[I].Valor, L[I]);
+        end;
+    end;
+  Assert.IsTrue(C[0].Clase = clfObjeto, 'object');
+  Assert.IsTrue(C[2].Clase = clfObjeto, 'inherited');
+  Assert.AreEqual('inherited', C[2].Clave);
+  Assert.IsTrue(C[5].Clase = clfObjeto, 'inline');
+  Assert.IsTrue(C[1].Clase = clfPropiedad, 'una propiedad');
+  Assert.IsTrue(C[7].Clase = clfItem, 'item');
+  Assert.IsTrue(C[10].Clase = clfItem, 'item [2]');
+  Assert.IsTrue(C[12].Clase = clfFinItem, 'end> cierra la coleccion');
+  Assert.AreEqual(12, C[6].Fin, 'la coleccion acaba en su end>');
+  Assert.IsTrue(C[13].Clase = clfFin, 'el end del inline, ya fuera de la coleccion');
 end;
 
 initialization
