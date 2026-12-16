@@ -1804,6 +1804,11 @@ begin
   Result := [];
   AIlegibles := [];
   Patron := '(?i)' + PatronIdentEntero(AIdent);
+  // compilada UNA vez por llamada: TRegEx.Matches con el patron como texto la compilaba
+  // en CADA linea de cada form de la raiz - medido el 16-dic-2026, 20 forms y 42.121
+  // lineas: leerlos 16-32 ms y la regex 9,3 s, casi todo un delphi_references (la
+  // trampa de F1 de la 1.35, en otro sitio). Local: una TRegEx no se comparte entre hilos
+  var RUso := TRegEx.Create(Patron);
   // sin repetir COMO NTFS: un TStringList compara con el locale y juntaba dos
   // designers que el disco separa, y el rename se saltaba el segundo (C5 del
   // cierre de la 1.26)
@@ -1844,7 +1849,7 @@ begin
       end;
       Lineas.Text := Texto;
       for var I := 0 to Lineas.Count - 1 do
-        for var M in TRegEx.Matches(Lineas[I], Patron) do
+        for var M in RUso.Matches(Lineas[I]) do
         begin
           Uso.Path := P;
           Uso.Line := I;
@@ -1964,6 +1969,8 @@ begin
       Exit;
     Unidad := TPath.GetFileNameWithoutExtension(ADefPath);
     Patron := '(?i)' + PatronIdentEntero(ANuevo);
+    // compilada UNA vez por llamada, no en cada linea de cada fuente (como UsosEnDisenadores)
+    var RNuevo := TRegEx.Create(Patron);
     Vistos := nil;
     for var D in ACarpetas do
       for var F in WalkBajoLaRaiz(D, MascarasDe(SOURCE_EXTS)) do
@@ -1979,7 +1986,7 @@ begin
           Continue; // references ya lo cuenta como sin leer (RENAME-022)
         end;
         var Codigo := CodigoPascal(Texto);
-        if not TRegEx.IsMatch(Codigo, Patron) then
+        if not RNuevo.IsMatch(Codigo) then
           Continue;
         Session.AbreEn(Client, F);
         var Lineas := SplitToLines(Codigo);
@@ -1993,7 +2000,7 @@ begin
           // el \b ASCII que un acento engana (EH2 del revisor de la 1.29)
           if EnInterface and (FinDeSeccion(Lineas[I], 'implementation') > 0) then
             EnInterface := False;
-          for var M in TRegEx.Matches(Lineas[I], Patron) do
+          for var M in RNuevo.Matches(Lineas[I]) do
           begin
             // calificado (UCalc.Sumar, X.Sumar): no va por los uses
             if Copy(Lineas[I], 1, M.Index - 1).TrimRight.EndsWith('.') then

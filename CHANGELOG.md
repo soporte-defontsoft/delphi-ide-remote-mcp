@@ -47,6 +47,12 @@ the MCP `initialize` response (`serverInfo.version`).
   components: `delphi_designer insert` with properties 12.3 s -> 2.7 s on a local disk and 15.7 s ->
   8.5 s on a NAS; `set` 7.8 s -> 1.7 s and 10.5 s -> 5.8 s. Every tool that reads a form gains from it
   (lint, tree, get, layout, preview, `delphi_edit` of a form).
+- `delphi_references` and `delphi_rename_symbol` look for the name in the form files several times faster.
+  Every line of every form of the root went through a regular expression compiled again for that line (the
+  same trap as the designer's, above): measured on a root with 20 forms and 42,121 lines, reading them took
+  16-32 ms and the regular expression 9.3 s, nearly the whole call. It is now compiled once per call.
+  `delphi_references` of a handler with two uses 9.9 s -> 0.3 s; of a class with 206 uses 20.5 s -> 11.5 s
+  (what is left is the engine, one question per use); the answers are the same, byte for byte.
 - `delphi_designer set` with `items` judges the whole batch in one load of the form when that gives the same
   result as one entry after another. Each entry cost two passes of the IDE's helper (its writer with the value
   and without it), most of the call: 13 s per entry on a virtual machine, in a report from the field. Now a
