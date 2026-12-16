@@ -8,6 +8,19 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Added
+
+- `delphi_designer set prop=ClassName` gives a component another class and keeps its name, its place among
+  its siblings and its properties: its line in the form, its published field in the unit (in place, or out of a
+  shared declaration to one of its own) and the new class's unit in the uses, as `insert` does, and its block as
+  the IDE's writer stores it for the new class. What would be lost is judged by the IDE's own form reader: what
+  it skips with the new class and did not skip with the old one, in any component of the form; then nothing is
+  written and the answer lists it. A control changes only to another control and a non-visual component to
+  another non-visual one; the form itself, an inherited component and one inside a frame are refused. In
+  `items`, a batch of class changes only (each component once) is judged in one load of the form, as the IDE
+  loads it when its text changes: six labels of a form from the field, from `TLabel` to a class of their own,
+  in 2.4 s. A batch that mixes class changes with other entries is refused.
+
 ### Changed
 
 - A walk of a folder tree lists each folder once. `delphi_list`, `delphi_search` and every walk that
@@ -34,6 +47,14 @@ the MCP `initialize` response (`serverInfo.version`).
   components: `delphi_designer insert` with properties 12.3 s -> 2.7 s on a local disk and 15.7 s ->
   8.5 s on a NAS; `set` 7.8 s -> 1.7 s and 10.5 s -> 5.8 s. Every tool that reads a form gains from it
   (lint, tree, get, layout, preview, `delphi_edit` of a form).
+- `delphi_designer set` with `items` judges the whole batch in one load of the form when that gives the same
+  result as one entry after another. Each entry cost two passes of the IDE's helper (its writer with the value
+  and without it), most of the call: 13 s per entry on a virtual machine, in a report from the field. Now a
+  batch costs two passes, and it is accepted only if no entry changes anything but its own properties - nothing
+  in other components, nothing else in its block -; otherwise the batch falls back by itself to one entry after
+  another, as before (one try more, about 1-1.5 s here). Measured on a frame of 747 components: 8 entries
+  10.1 s -> 3.2 s; on seven batches of that form the file came out byte for byte the same as with the previous
+  build.
 
 ### Fixed
 

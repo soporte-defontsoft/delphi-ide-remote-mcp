@@ -68,6 +68,8 @@ type
     procedure LoLeidoRepetidoSeLeeUnaVez;
     [Test]
     procedure LaMemoriaDeLaLlamada;
+    [Test]
+    procedure TandaPideLoDeCadaComponente;
   end;
 
 { Una UNION de carpeta (punto de montaje) AUnion -> ADestino, para las pruebas
@@ -1045,6 +1047,46 @@ begin
   OlvidaLaLlamada;
   Assert.IsFalse(RecordadoEnLaLlamada('A', 'k', V), 'olvidado al acabar la llamada');
   Assert.IsFalse(RecordadoEnLaLlamada('A', 'vacio', V), 'todos los cajones');
+end;
+
+procedure TFormRenderTests.TandaPideLoDeCadaComponente;
+var
+  P: TPeticionRender;
+  O: string;
+  R: TRespuestaRender;
+begin
+  // el compositor: un --component por cada uno, el suyo el primero, y solo al escribir (una
+  // tanda de set juzgada en UNA carga, F2 de la 1.35); un preview pide el RECT= de uno
+  P := Default(TPeticionRender);
+  P.Path := 'C:\w\F.fmx';
+  P.Escribe := True;
+  P.Componente := 'Edit1';
+  P.OtrosComponentes := ['Edit2', 'Label1'];
+  Assert.AreEqual('', ComponeOrdenDeRender('C:\s\r.exe', P, O));
+  Assert.IsTrue(O.Contains(' --component "Edit1" --component "Edit2" --component "Label1"'), O);
+  P.Escribe := False;
+  P.Salida := 'C:\w\o.png';
+  Assert.AreEqual('', ComponeOrdenDeRender('C:\s\r.exe', P, O));
+  Assert.IsTrue(O.Contains(' --component "Edit1"'), O);
+  Assert.IsFalse(O.Contains('Edit2'), 'sin escribir, solo el suyo: ' + O);
+  // el lector: lo de cada uno con su nombre (DelComponente, el buscador de las tres); los de
+  // siempre se quedan con el ultimo, como antes
+  R := LeeRespuestaDeRender(
+    FR_ORDER + 'Edit1' + FR_NOMBRE_SEP + 'Text' + FR_LISTA_SEP + 'Hint'#10 +
+    FR_UNSTORED + 'Edit1' + FR_NOMBRE_SEP + 'Width'#10 +
+    FR_BYCODE + 'Edit1' + FR_NOMBRE_SEP + 'FontColor'#10 +
+    FR_ORDER + 'Edit2' + FR_NOMBRE_SEP + 'Hint'#10 +
+    FR_UNSTORED + 'Edit2' + FR_NOMBRE_SEP + 'Height'#10 +
+    FR_BYCODE + 'Edit2' + FR_NOMBRE_SEP + #10);
+  Assert.AreEqual('Text,Hint', string.Join(',', OrdenDelEscritorDe(R, 'Edit1')));
+  Assert.AreEqual('Hint', string.Join(',', OrdenDelEscritorDe(R, 'edit2')), 'por su nombre de Pascal');
+  Assert.AreEqual('Width', string.Join(',', DelComponente(R.NuncaGuardadasDe, 'Edit1')));
+  Assert.AreEqual('Height', string.Join(',', DelComponente(R.NuncaGuardadasDe, 'Edit2')));
+  Assert.AreEqual('FontColor', string.Join(',', DelComponente(R.PorCodigoDe, 'Edit1')));
+  Assert.AreEqual<Integer>(0, Length(DelComponente(R.PorCodigoDe, 'Edit2')));
+  Assert.AreEqual<Integer>(0, Length(DelComponente(R.PorCodigoDe, 'Label1')), 'uno que no dijo: nada');
+  Assert.AreEqual('Height', string.Join(',', R.NuncaGuardadas), 'el de siempre: el del ultimo');
+  Assert.AreEqual('Hint', string.Join(',', R.Orden), 'el de siempre: el del ultimo');
 end;
 
 initialization

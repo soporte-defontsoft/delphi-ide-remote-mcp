@@ -6900,7 +6900,9 @@ const
     '(othersWritten). parent=, before=, after= or index= alone: move or ' +
     'reorder it. prop=Name: renames component, its field, its ' +
     'default-named handlers, form lines naming it; on the form itself, ' +
-    'the whole form: class, variable, their uses in code, embedding forms, projects) | ' +
+    'the whole form: class, variable, their uses in code, embedding forms, projects. ' +
+    'prop=ClassName: another class, its field and uses too; what it would lose: refused; ' +
+    'children it cannot hold: to its parent, where they were) | ' +
     'delete (component, ' +
     'its content, references to it in the form, its field, its EMPTY ' +
     'handlers; refused while one of its own methods has code - the ' +
@@ -7516,13 +7518,13 @@ const
   SR_DESIGNER_DENTRO_DE_INLINE_FMT =
     '[DSGN-083 INVALID_PARAM] %s is part of the frame %s placed in this form ' +
     '(inline): its components belong to the frame''s own file. Insert, ' +
-    'delete, rename or move them there; their properties can be set here, ' +
-    'by their path (Frame11.Edit1).';
+    'delete, rename, move or change the class of them there; their properties ' +
+    'can be set here, by their path (Frame11.Edit1).';
 
   SR_DESIGNER_HEREDADO_FMT =
     '[DSGN-084 INVALID_PARAM] %s is inherited from the ancestor form: it is ' +
-    'deleted, renamed or moved in the ancestor''s file. Its properties can ' +
-    'be set here.';
+    'deleted, renamed, moved or given another class in the ancestor''s file. ' +
+    'Its properties can be set here.';
 
   { A16-G1 de la 1.23: el IDE solo escribe en una form heredada -y en un frame
     puesto en ella- lo que difiere del ancestro (medido el 24-oct-2026; el
@@ -7557,8 +7559,8 @@ const
 
   SR_DESIGNER_RAIZ_FMT =
     '[DSGN-085 INVALID_PARAM] %s is the form itself: delete, parent, before, ' +
-    'after and index do not apply to it (set changes its properties; ' +
-    'prop=Name renames the whole form).';
+    'after, index and ClassName do not apply to it (set changes its properties; ' +
+    'prop=Name renames the whole form, its class included).';
 
   { La regla de David (7-oct-2026): nunca codigo huerfano como el IDE. Lo que
     cuenta como contenido es lo de ConCuerpo (Lsp.DesignerEdit): codigo, locales
@@ -8915,6 +8917,78 @@ const
     'judges it, on what the entry before it left - its properties as the IDE''s writer ' +
     'stores them and what it does to others (othersWritten) -; items lists them in order ' +
     '(an "append" entry shows only what it added: the collection keeps the items it had).';
+  { ...y la de una tanda juzgada en UNA carga (F2 de la 1.35, PoneJuntos): da lo mismo que una
+    detras de otra, porque ninguna toco mas que lo suyo. %0:d cuantos, %1:s el form }
+  SN_DESIGNER_SET_ITEMS_JUNTAS_FMT =
+    '[DSGN-255] Set %0:d components in ONE write of %1:s, judged together in one load of the ' +
+    'form: none of them changes anything but its own properties (nothing in others, nothing else ' +
+    'in its block), so the result is the one of judging each on what the entry before it left; ' +
+    'items lists them in order.';
+  { set prop=ClassName (C1 de la 1.35): el componente con otra clase. %0:s el componente,
+    %1:s la clase nueva, %2:s la vieja, %3:s la unidad }
+  SN_DESIGNER_CLASE_CAMBIADA_FMT =
+    '[DSGN-257] %0:s is now a %1:s (it was a %2:s): its line in the form, its published ' +
+    'field and the uses of %3:s, and its properties as the IDE''s writer stores them for ' +
+    'the new class (alsoWritten, loadWritten).';
+  { ...ya lo era. %0:s el componente, %1:s su clase }
+  SN_DESIGNER_YA_ES_DE_CLASE_FMT =
+    '[DSGN-259] %0:s is already a %1:s: nothing to change.';
+  { ...lo que el lector del IDE no le carga con la clase nueva y si con la vieja. %0:s el
+    componente, %1:s la clase nueva, %2:s lo que se perderia (SF_DESIGNER_CLASE_PIERDE_PROP_FMT) }
+  SR_DESIGNER_CLASE_PIERDE_FMT =
+    '[DSGN-256 INVALID_PARAM] %0:s cannot become a %1:s: loaded as one by the IDE''s own ' +
+    'form reader, it would lose %2:s. Nothing was written: change those first, or choose a ' +
+    'class that takes them.';
+  { una propiedad perdida: %0:s la propiedad, %1:s lo que dijo el lector }
+  SF_DESIGNER_CLASE_PIERDE_PROP_FMT = '%0:s (%1:s)';
+  { ...control por control, no visual por no visual: su sitio en el form no es el mismo. %0:s el
+    componente, %1:s su clase, %2:s la nueva, %3:s y %4:s lo que es cada una }
+  SR_DESIGNER_CLASE_OTRO_TIPO_FMT =
+    '[DSGN-260 INVALID_PARAM] %0:s is a %1:s, %3:s, and a %2:s is %4:s: a class change keeps ' +
+    'its place in the form, so a control becomes another control and a non-visual component ' +
+    'another non-visual one. Nothing was written.';
+  SF_DESIGNER_ES_UN_CONTROL = 'a control';
+  SF_DESIGNER_ES_NO_VISUAL = 'a non-visual component';
+  SF_DESIGNER_NO_ES_DE_UN_FORM =
+    'not a component a form holds that way (a form, a data module, a frame, a 3D object)';
+  { ...el lector del IDE no carga el form con la clase nueva. %0:s el componente, %1:s la
+    clase nueva, %2:s lo que dijo }
+  SR_DESIGNER_CLASE_NO_CARGA_FMT =
+    '[DSGN-262 INVALID_PARAM] The IDE''s own form reader could not load the form with %0:s ' +
+    'as a %1:s: %2:s. Nothing was written.';
+  { ...sus hijos, que la clase nueva no puede tener, cuelgan ahora de su padre, donde se veian
+    (David, 16-dic-2026: "que conserven su sitio en pantalla y no se niega pero se tiene que
+    avisar"). %0:s la clase nueva, %1:s el componente, %2:s los hijos, %3:s su padre nuevo }
+  SN_DESIGNER_HIJOS_SUELTOS_FMT =
+    '[DSGN-258] A %0:s cannot hold what %1:s had inside, so %2:s now hang from %3:s, each ' +
+    'where it was on screen: its position adds where %1:s was, and an aligned one stops ' +
+    'aligning and keeps its size (childrenMoved). Check them with layout or preview.';
+  { ...un hijo que tiene que salir y el juez no dijo donde se ve. %0:s el hijo, %1:s el
+    componente, %2:s su clase nueva, %3:s lo que falto }
+  SR_DESIGNER_HIJO_SIN_SITIO_FMT =
+    '[DSGN-263 INVALID_PARAM] %0:s has to leave %1:s (a %2:s cannot hold it), but where it ' +
+    'is on screen is not known (%3:s), so it could not keep its place. Nothing was written.';
+  { ...un campo declarado de una forma que este cambio no reescribe sin riesgo. %0:s el campo,
+    %1:s donde, %2:s la declaracion que tendria }
+  SR_DESIGNER_CLASE_CAMPO_FMT =
+    '[DSGN-264 INVALID_PARAM] The field %0:s (%1:s) is declared in a way this change cannot ' +
+    'rewrite safely: give it a declaration of its own (%2:s) with delphi_edit and repeat. ' +
+    'Nothing was written.';
+  { items con ClassName y otras: las de ClassName van juntas, en una tanda suya }
+  SR_DESIGNER_SET_ITEMS_CLASES =
+    '[DSGN-265 INVALID_PARAM] items: entries with prop ClassName go in a batch of their own ' +
+    '(every entry a ClassName, each component once), judged together as the IDE loads the ' +
+    'form; set the other properties in another call. Nothing was written.';
+  { la nota de una tanda de ClassName escrita. %0:d cuantos, %1:s el form }
+  SN_DESIGNER_CLASES_TANDA_FMT =
+    '[DSGN-266] Changed the class of %0:d components in ONE write of %1:s, judged together ' +
+    'in one load of the form, as the IDE loads it when its text changes; items lists them in ' +
+    'order.';
+  { ClassName en props: va sola, como Name }
+  SR_DESIGNER_PROPS_CLASE_FMT =
+    '[DSGN-261 INVALID_PARAM] props, entry %d is ClassName: a class change changes the unit ' +
+    'too, so it goes alone (set prop=ClassName, or an entry of its own in items). Nothing ' +
+    'was written.';
   SF_DESIGNER_ITEMS_NO_LISTA = 'it is not a JSON list';
   { items junto a classname/component/parent/props: lo de fuera de la lista se perderia }
   SR_DESIGNER_ITEMS_Y_SUELTO =

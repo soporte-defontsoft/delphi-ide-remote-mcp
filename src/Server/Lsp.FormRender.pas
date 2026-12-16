@@ -64,6 +64,9 @@ type
     Salida: string;            // el .png que deja CorreRender, en la casa del servidor
     Estados: TArray<string>;   // Componente.Propiedad=Valor, uno por entrada
     Componente: string;        // '' = la form entera
+    // ...y con Escribe, otros cuyo ORDER=, UNSTORED= y BYCODE= se piden con el suyo (otro
+    // --component cada uno): una tanda de set juzgada en UNA carga (F2 de la 1.35)
+    OtrosComponentes: TArray<string>;
     Estilo: string;            // fichero (ya por la puerta), plataforma, none o ''
     NoVisuales: Boolean;       // dibujar los no visuales
     Bds: string;               // la version del Delphi del servidor (37.0)
@@ -237,6 +240,12 @@ type
     Orden: TArray<string>;
     // ...y con --orders, el de cada componente (OrdenDelEscritorDe)
     Ordenes: TArray<TOrdenDelEscritor>;
+    // ...y el UNSTORED= y el BYCODE= de CADA componente pedido, por su nombre (con varios
+    // --component: F2 de la 1.35); los de arriba son los del ultimo (DelComponente los busca)
+    NuncaGuardadasDe, PorCodigoDe: TArray<TOrdenDelEscritor>;
+    // ...y el PARENTOF= de cada uno: en que padre quedo cargado (Props, uno o vacio: ninguno);
+    // el que no lo dice no vive dentro de otro (el cambio de clase, C1 de la 1.35)
+    PadresDe: TArray<TOrdenDelEscritor>;
     // ALIGNED=: el Align cargado de cada control con uno (con --writeback); DijoAlineados, si
     // el escritor contesto (sin ninguno alineado, la lista va vacia y dicha)
     Alineados: TArray<TAlineadoCargado>;
@@ -620,6 +629,9 @@ function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: stri
 { Del juicio ARespuesta (con AOrdenes), el orden del escritor del componente ARuta (la
   raiz por su nombre, lo de un frame en linea por su ruta); [] si no lo dijo }
 function OrdenDelEscritorDe(const ARespuesta: TRespuestaRender; const ARuta: string): TArray<string>;
+{ La lista de ARuta en ALista (Ordenes, NuncaGuardadasDe, PorCodigoDe de un juicio): la
+  ruta como compara Pascal sus nombres; [] si no la dijo. EL buscador de las tres }
+function DelComponente(const ALista: TArray<TOrdenDelEscritor>; const ARuta: string): TArray<string>;
 { Lo que el juez de ARespuesta no aplico (UNAPPLIED=, IGNORED=) }
 function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez;
 { Donde queda cada control de ATexto, un form PROPUESTO para APath, cargado como lo
@@ -641,11 +653,14 @@ function CajasDeLaPropuesta(const APath, ATexto, AEnc: string; ADesde: UInt64): 
   ademas, lo que piden los editores de seleccion de su clase (--askeditors: solo
   insert, codigo de diseno de terceros que un set no necesita; 1.32.0). APropsDelTexto:
   con ASoltado de uno no visual, lo que el agente puso y va en el texto, que el
-  rehecho copia del leido (--textprops). }
+  rehecho copia del leido (--textprops). AOtros: otros componentes del mismo juicio, con su
+  orden, sus stored False y lo suyo por codigo como el de AComponente (Ordenes,
+  NuncaGuardadasDe, PorCodigoDe; DelComponente los busca): una tanda de set juzgada en
+  UNA carga (F2 de la 1.35). }
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
   ADesde: UInt64 = 0; const APuestas: TArray<string> = nil; ANuevo: Boolean = False;
   const ASoltado: string = ''; const AUnidad: string = ''; APreguntaEditores: Boolean = False;
-  const APropsDelTexto: TArray<string> = nil): TRespuestaRender;
+  const APropsDelTexto: TArray<string> = nil; const AOtros: TArray<string> = nil): TRespuestaRender;
 
 { Los colores sin alfa del form FMX APath con el texto ATexto (en AEnc): los
   candidatos de la gramatica (Lsp.Styles.CandidatosSinAlfa) que no estaban
@@ -968,7 +983,12 @@ begin
     if E <> '' then
       Arg(FR_ARG_STATE, E);
   if APeticion.Componente <> '' then
+  begin
     Arg(FR_ARG_COMPONENT, APeticion.Componente);
+    if APeticion.Escribe then
+      for var Otro in APeticion.OtrosComponentes do
+        Arg(FR_ARG_COMPONENT, Otro);
+  end;
   if APeticion.Escribe and (APeticion.Soltado <> '') then
   begin
     Arg(FR_ARG_DROPPED, APeticion.Soltado);
@@ -1122,6 +1142,13 @@ var
     P := V.IndexOf(FR_NOMBRE_SEP);
     if P > 0 then
       Result := V.Substring(0, P);
+  end;
+
+  // ...las dos: la lista con su componente (ORDER=, UNSTORED=, BYCODE= de cada uno)
+  function DeUnComponente: TOrdenDelEscritor;
+  begin
+    Result.Componente := NombreDelComponente;
+    Result.Props := ListaDelComponente;
   end;
 
 begin
@@ -1282,15 +1309,18 @@ begin
     begin
       Result.Orden := ListaDelComponente;
       // ...y con --orders, el de cada uno, por su ruta (P5 de la 1.32.0)
-      var Od := Default(TOrdenDelEscritor);
-      Od.Componente := NombreDelComponente;
-      Od.Props := Result.Orden;
-      Result.Ordenes := Result.Ordenes + [Od];
+      Result.Ordenes := Result.Ordenes + [DeUnComponente];
     end
     else if Es(FR_BYCODE) then
-      Result.PorCodigo := ListaDelComponente
+    begin
+      Result.PorCodigo := ListaDelComponente;
+      Result.PorCodigoDe := Result.PorCodigoDe + [DeUnComponente];
+    end
     else if Es(FR_UNSTORED) then
-      Result.NuncaGuardadas := ListaDelComponente
+    begin
+      Result.NuncaGuardadas := ListaDelComponente;
+      Result.NuncaGuardadasDe := Result.NuncaGuardadasDe + [DeUnComponente];
+    end
     else if Es(FR_REQUIRES) then
       Result.UnidadesQuePide := ListaDelComponente
     else if Es(FR_NOT_ASKED) then
@@ -1306,6 +1336,7 @@ begin
       var Padre := ListaDelComponente;
       Result.ViveDentro := True;
       Result.SuPadre := (if Length(Padre) > 0 then Padre[0] else '');
+      Result.PadresDe := Result.PadresDe + [DeUnComponente];
     end
     else if Es(FR_UNAPPLIED) then
       Result.NoAplicados := Result.NoAplicados + [V]
@@ -3463,7 +3494,7 @@ function JuezDelIde(const APath, ATexto, AEnc: string; const AComponente: string
   AYaEscrito: Boolean = False; const APuestas: TArray<string> = nil;
   const ANuevo: string = ''; APreguntaEditores: Boolean = False;
   const APropsDelTexto: TArray<string> = nil; const AQuitado: string = '';
-  ACajas: Boolean = False; AOrdenes: Boolean = False): TRespuestaRender;
+  ACajas: Boolean = False; AOrdenes: Boolean = False; const AOtros: TArray<string> = nil): TRespuestaRender;
 var
   Pet: TPeticionRender;
   Dir, Cand: string;
@@ -3526,6 +3557,7 @@ begin
     // ...y el orden del escritor de cada componente (el aplanado, P5 de la 1.32.0)
     Pet.Ordenes := AOrdenes;
     Pet.Componente := AComponente; // con el, tambien su orden (ORDER=)
+    Pet.OtrosComponentes := AOtros; // ...y el de estos (una tanda de set: F2 de la 1.35)
     Pet.Soltado := ASoltado;
     Pet.Nuevo := ANuevo;
     Pet.PreguntaEditores := APreguntaEditores;
@@ -3606,13 +3638,18 @@ begin
   Result := JuezDelIde(APath, ATexto, AEnc, '', '', '', ADesde, False, nil, '', False, nil, '', True);
 end;
 
-function OrdenDelEscritorDe(const ARespuesta: TRespuestaRender; const ARuta: string): TArray<string>;
+function DelComponente(const ALista: TArray<TOrdenDelEscritor>; const ARuta: string): TArray<string>;
 begin
   // la ruta como compara Pascal sus nombres (MismoIdentificador; F6 de la 1.33)
-  for var Od in ARespuesta.Ordenes do
+  for var Od in ALista do
     if MismoIdentificador(Od.Componente, ARuta) then
       Exit(Od.Props);
   Result := [];
+end;
+
+function OrdenDelEscritorDe(const ARespuesta: TRespuestaRender; const ARuta: string): TArray<string>;
+begin
+  Result := DelComponente(ARespuesta.Ordenes, ARuta);
 end;
 
 function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez;
@@ -3623,10 +3660,11 @@ end;
 
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
   ADesde: UInt64; const APuestas: TArray<string>; ANuevo: Boolean; const ASoltado: string;
-  const AUnidad: string; APreguntaEditores: Boolean; const APropsDelTexto: TArray<string>): TRespuestaRender;
+  const AUnidad: string; APreguntaEditores: Boolean; const APropsDelTexto: TArray<string>;
+  const AOtros: TArray<string>): TRespuestaRender;
 begin
   Result := JuezDelIde(APath, ATexto, AEnc, AComponente, ASoltado, AUnidad, ADesde, False, APuestas,
-    (if ANuevo then AComponente else ''), APreguntaEditores, APropsDelTexto);
+    (if ANuevo then AComponente else ''), APreguntaEditores, APropsDelTexto, '', False, False, AOtros);
 end;
 
 function ColoresSinAlfaDeForm(const APath, ATexto, AEnc, AAntes: string;

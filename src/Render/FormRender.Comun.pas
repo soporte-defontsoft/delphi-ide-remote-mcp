@@ -30,7 +30,10 @@ type
     Path: string;        // --path <dfm|fmx>
     Salida: string;      // --out <png>
     Estilo: string;      // --style <fichero> | <plataforma> | none | '' (lo que traiga el fichero)
-    Componente: string;  // --component <Nombre>: RECT= de ese componente
+    Componente: string;  // --component <Nombre>: RECT= de ese componente (el primero, si se repite)
+    // ...y TODOS los --component, en su orden: con --writeback, el ORDER=, UNSTORED=, BYCODE= y
+    // PARENTOF= de cada uno (una tanda de set juzgada en UNA carga, F2 de la 1.35)
+    Componentes: TArray<string>;
     Bds: string;         // --bds 37.0
     RaizBds: string;     // --bdsroot: la carpeta del IDE; la dice el servidor, el contenedor no lee el registro
     SufijoBpl: string;   // --bplsuffix 370: el de sus paquetes, medido por el servidor (F1-2 de la 1.29)
@@ -717,7 +720,14 @@ begin
       if P = FR_ARG_PATH then GPeticion.Path := Valor
       else if P = FR_ARG_OUT then GPeticion.Salida := Valor
       else if P = FR_ARG_STYLE then GPeticion.Estilo := Valor
-      else if P = FR_ARG_COMPONENT then GPeticion.Componente := Valor
+      else if P = FR_ARG_COMPONENT then
+      begin
+        // Valor avanza al siguiente argumento: se lee UNA vez
+        var Comp := Valor;
+        GPeticion.Componentes := GPeticion.Componentes + [Comp];
+        if Length(GPeticion.Componentes) = 1 then
+          GPeticion.Componente := Comp;
+      end
       else if P = FR_ARG_BDS then GPeticion.Bds := Valor
       else if P = FR_ARG_BDSROOT then GPeticion.RaizBds := Valor
       else if P = FR_ARG_BPLSUFFIX then GPeticion.SufijoBpl := Valor
@@ -3093,33 +3103,34 @@ begin
       RespondeOrdenes(ARaiz);
     // ...y el Align cargado de cada control (B4 del revisor de la 1.32.0)
     RespondeAlineados(ARaiz);
-    // ...y del componente pedido, el orden de su escritor (ORDER=): ahi coloca
-    // el servidor lo que este escritor no puede dar (1.22.1)
-    if GPeticion.Componente <> '' then
+    // ...y de cada componente pedido, el orden de su escritor (ORDER=): ahi coloca
+    // el servidor lo que este escritor no puede dar (1.22.1). Cada uno con su nombre
+    // delante: una tanda de set se juzga en UNA carga (F2 de la 1.35)
+    for var Comp in GPeticion.Componentes do
     begin
-      var C := ComponenteDeRuta(ARaiz, GPeticion.Componente);
+      var C := ComponenteDeRuta(ARaiz, Comp);
       if C <> nil then
       begin
-        RespondeOrden(GPeticion.Componente, C);
+        RespondeOrden(Comp, C);
         // ...y las que su clase no guarda nunca por su nombre (UNSTORED=), y lo
         // que define por codigo sin escritor (BYCODE=)
         var PorCodigo: string;
-        Responde(FR_UNSTORED, ListaDelComponente(GPeticion.Componente, NuncaGuardadas(C, PorCodigo)));
-        Responde(FR_BYCODE, ListaDelComponente(GPeticion.Componente, PorCodigo));
+        Responde(FR_UNSTORED, ListaDelComponente(Comp, NuncaGuardadas(C, PorCodigo)));
+        Responde(FR_BYCODE, ListaDelComponente(Comp, PorCodigo));
         // ...si vive dentro de otro (PARENTOF=): lo dice SU clase (HasParent), y en cual
         // quedo, la suya (GetParentComponent), leido donde lo pone el fichero
         if C.HasParent then
         begin
           var Padre := C.GetParentComponent;
-          Responde(FR_PARENT_OF, ListaDelComponente(GPeticion.Componente, (if Padre <> nil then Padre.Name else '')));
+          Responde(FR_PARENT_OF, ListaDelComponente(Comp, (if Padre <> nil then Padre.Name else '')));
         end;
         // ...y las unidades que su clase pide al soltarla (REQUIRES=, sus editores de
         // seleccion), si se pregunta (--askeditors: insert)
         if GPeticion.PreguntaEditores then
         begin
           var SinPreguntar: string;
-          Responde(FR_REQUIRES, ListaDelComponente(GPeticion.Componente, UnidadesQuePide(C, ARaiz, SinPreguntar)));
-          Responde(FR_NOT_ASKED, ListaDelComponente(GPeticion.Componente, SinPreguntar));
+          Responde(FR_REQUIRES, ListaDelComponente(Comp, UnidadesQuePide(C, ARaiz, SinPreguntar)));
+          Responde(FR_NOT_ASKED, ListaDelComponente(Comp, SinPreguntar));
         end;
       end;
     end;

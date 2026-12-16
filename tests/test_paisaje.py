@@ -3415,7 +3415,7 @@ check('mutante de los eventos: un /p:PreBuildEvent= escrito a mano se caza',
 # 1.27-, y uno que ParseaArgumentos leyera a mano). Si cambia uno sin
 # subirlo, un ayudante viejo y un servidor nuevo se creen iguales. Cambia: sube FR_PROTOCOLO_VERSION y
 # pon aqui el numero y la firma que dice el fallo
-FIRMA_DEL_PROTOCOLO = (21, '4cac1c4e1bf63ab9')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+FIRMA_DEL_PROTOCOLO = (22, '4cac1c4e1bf63ab9')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
 # la 9: los valores de los argumentos y las claves como constantes del .inc (C2-3 de la 1.28); la 10: --scale y SCALE= (C2
 # de la 1.29); la 11: el estilo none/windows y la fidelidad canvas como constantes (DH4 de la 1.29); la 12: los
 # separadores de NONVISUALS= como constantes (B-I18 de la 1.29); la 13: --bplsuffix, el sufijo medido (F1-2 de la 1.29);
@@ -3426,7 +3426,9 @@ FIRMA_DEL_PROTOCOLO = (21, '4cac1c4e1bf63ab9')  # la 6: --set (B2 de la 1.28); l
 # seleccion, con --classgroup) y PARENTOF= (si la clase vive dentro de otro): el insert de no visuales de la 1.32.0;
 # la 18: --serve, END= y RECYCLE= (el juez vivo, P3 de la 1.32.0); la 19: --orders, ORDER= de cada componente (el
 # aplanado, P5 de la 1.32.0); la 20: ALIGNED=, el Align cargado de cada control (B4 del revisor de la 1.32.0); la
-# 21: ALIGNED= dice en la VCL si es de ventana o grafico, y sus dos valores como constantes (P4 del revisor del diff)
+# 21: ALIGNED= dice en la VCL si es de ventana o grafico, y sus dos valores como constantes (P4 del revisor del diff);
+# la 22: --component repetido, ORDER=, UNSTORED=, BYCODE= y PARENTOF= de CADA uno (una tanda de set en UNA carga, F2
+# de la 1.35): mismas claves y argumentos, como la 16; uno de la 21 se quedaba con el ultimo
 # (un campo nuevo en el VALOR de una clave no cambia la firma, que mira claves y argumentos: ese
 # numero se sube a mano, y el lector exige los campos de su version: BOX= de ocho no se lee)
 
