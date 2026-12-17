@@ -7230,6 +7230,13 @@ const
     linea la pone el lint. }
   SF_DSGN_LINT_TIPO_FMT =
     '%s is %s and takes %s, not %s.%s The form will not load.';
+  // ...y el de una referencia (Lsp.DesignerMeta.ReferenciaQueNoCabe), que el lint no
+  // preguntaba (Z3a#5 de la revision de la 1.35). %s = la propiedad, su tipo, el
+  // componente al que apunta y su clase. Fragmento: la linea la pone el lint
+  SF_DSGN_REFERENCIA_TIPO_FMT =
+    '%s takes a %s or a descendant of it, and %s is a %s. The form loader ' +
+    'assigns a reference without checking its class, so the IDE says nothing ' +
+    'and the component holds the wrong kind of object.';
   SF_DSGN_FMX_LEFT_TOP_FMT =
     '%s does not place an FMX control (it is where the designer ' +
     'draws a non-visual component''s icon); its place is %s.';

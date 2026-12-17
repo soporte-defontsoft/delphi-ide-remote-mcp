@@ -20,10 +20,13 @@ saltaba con la vieja; entonces nada escrito y la lista. En tanda (items solo de 
      paginas), nada escrito (ROJO contra el build anterior: se escribia y el escritor del IDE ya no la escribia)
   K10 un TPopupMenu al que apunta el PopupMenu de un boton, hecho TMainMenu: DSGN-107 nombrando Boton.PopupMenu,
      nada escrito (ROJO: se escribia y lint decia CLEAN); sin la referencia (nil), el mismo cambio se hace
+  K11 lint juzga el TIPO de una referencia, por el mismo juez que set: el PopupMenu escrito a mano apuntando al
+     TMainMenu sale en sus avisos (ROJO: CLEAN); el PopupMenu que apunta a un TPopupMenu, limpio (guarda)
 """
 import atexit
 import glob
 import os
+import re
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -154,8 +157,11 @@ try:
     # K10
     r = d(command='insert', path=F, items=[{'classname': 'TPopupMenu', 'component': 'Menu'}])
     r2 = d(command='set', path=F, component='Boton', prop='PopupMenu', value='Menu')
-    check('fixture K10: un TPopupMenu y el PopupMenu del boton apuntandole', not mc.fallo(r) and not mc.fallo(r2)
-          and 'PopupMenu = Menu' in mc.lee(F), (r[:300], r2[:300]))
+    lint_bueno = d(command='lint', path=F)
+    check('fixture K10: un TPopupMenu y el PopupMenu del boton apuntandole; lint no dice nada de la referencia '
+          '(guarda de K11)', not mc.fallo(r) and not mc.fallo(r2) and 'PopupMenu = Menu' in mc.lee(F)
+          and not re.search(mc.patron_de_formato('SF_DSGN_REFERENCIA_TIPO_FMT'), lint_bueno),
+          (r[:300], r2[:300], lint_bueno[:300]))
     antes = ambos(F)
     r = d(command='set', path=F, component='Menu', prop='ClassName', value='TMainMenu')
     check('K10 un TPopupMenu al que apunta Boton.PopupMenu, hecho TMainMenu: DSGN-107 nombrando Boton.PopupMenu y '
@@ -185,6 +191,15 @@ try:
     check('K8 (guarda) set de una propiedad y el renombrado, como antes',
           not mc.fallo(r1) and "Caption = 'Vale'" in mc.lee(F) and not mc.fallo(r2)
           and 'object Aceptar: TBitBtn' in mc.lee(F) and 'Aceptar: TBitBtn' in mc.lee(P), (r1[:300], r2[:300]))
+
+    # K11 (al final: deja el form con una referencia mala, escrita a mano)
+    r = s.call('delphi_edit', {'path': F, 'old': 'object Boton: TBitBtn',
+                               'new': 'object Boton: TBitBtn\n    PopupMenu = Menu'})
+    lint = d(command='lint', path=F)
+    check('K11 lint juzga el tipo de una referencia: PopupMenu = Menu con Menu un TMainMenu sale en sus avisos '
+          '(ROJO: CLEAN)', not mc.fallo(r) and 'PopupMenu = Menu' in mc.lee(F)
+          and re.search(mc.patron_de_formato('SF_DSGN_REFERENCIA_TIPO_FMT'), lint) and 'TMainMenu' in lint,
+          (r[:300], lint[:600]))
 finally:
     s.cierra()
 

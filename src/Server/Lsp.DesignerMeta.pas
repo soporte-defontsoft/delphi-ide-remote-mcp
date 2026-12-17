@@ -273,6 +273,14 @@ function DesignerMetaLint(const AIsFmx: Boolean; const ALines: TArray<string>;
   ANTES de escribir (1.17.0). }
 function JuzgaPropiedad(M: TMetaTable; const AClase, ALhs, ARhs: string;
   out AHoja: TPropRec; out AHayHoja: Boolean): string;
+{ Una referencia a un componente de la clase ARefId (su identidad en M) NO cabe en una
+  propiedad de tipo AHoja (una referencia, 'c'): su clase no es la del tipo ni una que
+  descienda de ella. Lo que la tabla no conoce (el tipo) no se juzga. EL juez de una
+  referencia: lo preguntan set y el cambio de clase (Lsp.DesignerEdit.TipoQueNoCasa) y el
+  lint, que no lo preguntaba y decia CLEAN de un PopupMenu que apuntaba a un TMainMenu -
+  el lector del IDE asigna la referencia sin mirar su clase (TPropFixup.ResolveReference)
+  - (Z3a#5 de la revision de la 1.35). }
+function ReferenciaQueNoCabe(M: TMetaTable; const ARefId: string; const AHoja: TPropRec): Boolean;
 { Si se llega a la hoja de ARuta (Font.Color) en un objeto de AClase (su
   identidad en M): una ruta publicada entera. Lo que la clase guarda por
   codigo, o un tipo que el fuente no deja leer, no llega. }
@@ -1337,6 +1345,12 @@ begin
   Result := JuzgaRuta(M, AClase, ALhs, ARhs, AHoja, AHayHoja, True);
 end;
 
+function ReferenciaQueNoCabe(M: TMetaTable; const ARefId: string; const AHoja: TPropRec): Boolean;
+begin
+  Result := (ARefId <> '') and M.Classes.ContainsKey(ClaveDeIdentificador(AHoja.TypeId)) and
+    not M.Desciende(ARefId, AHoja.TypeId);
+end;
+
 function LlegaALaHoja(M: TMetaTable; const AClase, ARuta: string): Boolean;
 var
   Hoja: TPropRec;
@@ -2065,6 +2079,10 @@ var
   Hoja: Boolean;
   Unknown: string;
   Form: TArray<TLineaForm>;
+  // la clase de cada componente del form por su nombre (ClaveDeIdentificador), como la escribe su
+  // cabecera: los del form, no la raiz ni lo de dentro de un frame en linea (un nombre a secas es
+  // del form, como lo busca su FindComponent). Para el juez de una referencia
+  ClaseDe: TDictionary<string, string>;
 
   procedure Warn(const AMsg: string);
   begin
@@ -2086,6 +2104,7 @@ begin
   RefsDe := TDictionary<Integer, TArray<TReferenciaDeObjeto>>.Create;
   Warns := TAvisosDeLint.Create;
   Notas := TAvisosDeLint.Create;
+  ClaseDe := TDictionary<string, string>.Create;
   Unknown := ',';
   // EL lector de las lineas (Lsp.DesignerBin.LineasDeForm), el mismo del
   // arbol: lo de dentro de una coleccion (las clases de sus items no salen en
@@ -2093,6 +2112,22 @@ begin
   // partida se juzga entera. Aqui habia un salto propio, uno de los cuatro
   try
     Form := LineasDeForm(ALines);
+    // (las cabeceras, por EL lector de las lineas: Nombre y ClaseObj)
+    var EnInline := TStack<Boolean>.Create;
+    try
+      for I := 0 to High(Form) do
+        if Form[I].Clase = clfObjeto then
+        begin
+          var Dentro := ((EnInline.Count > 0) and EnInline.Peek) or (Form[I].Clave = 'inline');
+          if (EnInline.Count > 0) and not Dentro and (Form[I].Nombre <> '') then
+            ClaseDe.AddOrSetValue(ClaveDeIdentificador(Form[I].Nombre), Form[I].ClaseObj);
+          EnInline.Push(Dentro);
+        end
+        else if (Form[I].Clase = clfFin) and (EnInline.Count > 0) then
+          EnInline.Pop;
+    finally
+      EnInline.Free;
+    end;
     for I := 0 to High(ALines) do
       case Form[I].Clase of
         clfObjeto:
@@ -2213,6 +2248,16 @@ begin
             // sin sus formas) va a las notas
             else if Hoja then
             begin
+              // una referencia a un componente de ESTE form, de su clase o de una hija: por EL juez
+              // de una referencia (ReferenciaQueNoCabe, el de set). Una de otro modulo o de un
+              // ancestro no esta en el texto: no se juzga
+              var RefClase, RefId: string;
+              if (R.Kind = 'c') and ClaseDe.TryGetValue(ClaveDeIdentificador(Rhs), RefClase) and
+                 M.ClaseDeNombre(RefClase, RefId) and ReferenciaQueNoCabe(M, RefId, R) then
+              begin
+                Warn(MsgFmt(SF_DSGN_REFERENCIA_TIPO_FMT, [Lhs, R.TypeName, Rhs, RefClase]));
+                Continue;
+              end;
               var Aviso, Parecida: string;
               var Toma := BaseQueNoCasa(M, R, Rhs, Aviso, Parecida);
               if Toma <> '' then
@@ -2229,6 +2274,7 @@ begin
     Result := Warns.Lineas;
     ANotas := Notas.Lineas;
   finally
+    ClaseDe.Free;
     Notas.Free;
     Warns.Free;
     RefsDe.Free;

@@ -152,6 +152,10 @@ the MCP `initialize` response (`serverInfo.version`).
   were: a button anchored to the right kept its `Left` and an aligned panel its `Width`. In the IDE they move
   and widen with the form, and its writer stores them so; it now does here too, as for the children of a
   resized panel, and the answer lists them in `othersWritten`.
+- `delphi_designer lint` did not judge the class of a reference: a `PopupMenu` pointing at a `TMainMenu` of
+  the same form was CLEAN, and the IDE loads it without a word (its form loader assigns a reference without
+  checking its class). It is now judged as `set` judges one, by the same rule; a reference to a component of
+  another module or of an ancestor, not in the text, is not judged.
 
 ## [1.34.0] - 2026-12-15
 

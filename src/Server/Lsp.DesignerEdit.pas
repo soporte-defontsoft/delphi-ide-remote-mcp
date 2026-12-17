@@ -4211,9 +4211,9 @@ begin
         ClaseRef := H.Cadena[High(H.Cadena)].Clase;
         Conocida := F.Tabla.ClaseDeNombre(ClaseRef, RefId);
       end;
-      // de su clase o de una hija; lo que la tabla no conoce no se juzga
-      if F.Tabla.Classes.ContainsKey(ClaveDeIdentificador(AHoja.TypeId)) and
-         Conocida and not F.Tabla.Desciende(RefId, AHoja.TypeId) then
+      // de su clase o de una hija, por EL juez de una referencia (el del lint tambien); lo que
+      // la tabla no conoce no se juzga
+      if Conocida and ReferenciaQueNoCabe(F.Tabla, RefId, AHoja) then
         Exit(MsgFmt(SR_DESIGNER_REFERENCIA_TIPO_FMT, [AValor, ClaseRef, NombreDe(AObj),
           AProp, AHoja.TypeName, LosQueCaben(F, AHoja.TypeId)]));
       Exit;
