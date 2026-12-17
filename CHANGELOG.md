@@ -35,8 +35,10 @@ the MCP `initialize` response (`serverInfo.version`).
   FMX.Objects.TCalloutRectangle but is declared as TRectangle"); the compiler does not look at the form, and
   the form loader puts the component in its field without checking its type, so with a class of another
   line the code reads another class's memory. That is the path left for a class the class change refuses:
-  changing it by hand. A class the designer table does not know (a project's own, a frame) is not judged;
-  the 428 text forms of the Samples with their unit list none.
+  changing it by hand. When the unit does not use the component's unit, the warning names it and how to add
+  it (`adduses=... section=interface`): the IDE does not clean up a uses clause, and a class of another
+  component can live in another unit. A class the designer table does not know (a project's own, a frame)
+  is not judged; the 428 text forms of the Samples with their unit list none.
 
 ### Changed
 

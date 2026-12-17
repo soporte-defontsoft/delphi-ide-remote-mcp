@@ -632,9 +632,18 @@ begin
           if (TipoCampo <> '') and (Tabla <> nil) and not MismoIdentificador(TipoCampo, UltimoTrozo(Cl2)) and
              Tabla.ClaseDeNombre(UltimoTrozo(Cl2), IdObj) and Tabla.ClaseDeNombre(TipoCampo, IdCampo) and
              (IdObj <> IdCampo) then
+          begin
+            // ...con la unidad de su clase si el uses no la tiene: la nueva puede ser de otra, y el
+            // IDE no limpia los uses (David, 17-dic-2026); sin ella el campo corregido no compila.
+            // Por EL juez de un uses (el resolutor, con los ambitos del proyecto)
+            var SuUnidad := Tabla.UnidadDe(IdObj);
+            var ConUnidad := '';
+            if (SuUnidad <> '') and not Resolutor.EnUses(UsosDeLaUnidad, SuUnidad) then
+              ConUnidad := MsgFmt(SF_DSGN_CAMPO_SU_UNIDAD_FMT, [SuUnidad]);
             // (la expresion condicional, no IfThen: IfThen evalua las dos ramas)
             OtraClase.Add(MsgFmt((if Tabla.Desciende(IdObj, IdCampo) then SF_DSGN_CAMPO_DE_ANTEPASADA_FMT
-              else SF_DSGN_CAMPO_DE_OTRA_CLASE_FMT), [Nm, Cl2, I + 1, TipoCampo]));
+              else SF_DSGN_CAMPO_DE_OTRA_CLASE_FMT), [Nm, Cl2, I + 1, TipoCampo, ConUnidad]));
+          end;
         end;
         // la presentacion estilada de su clase, de una unidad que esta no usa
         // (hecho U): compila, carga, y FMX pinta su aviso en su lugar (V69)

@@ -167,6 +167,11 @@ type
       (FMX.Grid.Style de un TStringGrid). De ELLA, no de su cadena: el registro
       va por su clase. Lo que anade insert y lo que pregunta check-binding. }
     function UnidadesDePresentacion(const AClase: string): TArray<string>;
+    { La unidad que declara la clase AId (su identidad, la de ClaseDeNombre) como se
+      escribe ('Vcl.Buttons'); '' si AId no es una identidad Unidad:Clase. La que anaden
+      al uses insert y el cambio de clase, la que dice info y la que pide check-binding
+      para el campo de otra clase (se escribia a mano en tres sitios) }
+    function UnidadDe(const AId: string): string;
     { El valor ABandera (0 csAcceptsControls, 1 csSetCaption) del ControlStyle
       de AClase: lo dice el constructor mas cercano de su cadena que lo toca
       (hecho K); '.' si ninguno, '?' si no se sabe. }
@@ -999,6 +1004,16 @@ begin
     Result := L.Split([','])
   else
     Result := [];
+end;
+
+function TMetaTable.UnidadDe(const AId: string): string;
+var
+  Escrito: string;
+begin
+  if EsIdDeTipo(AId) and IdEscrito.TryGetValue(AId, Escrito) then
+    Result := UnidadDeIdDeTipo(Escrito)
+  else
+    Result := '';
 end;
 
 function TMetaTable.EstiloDe(const AClase: string; ABandera: Integer): Char;

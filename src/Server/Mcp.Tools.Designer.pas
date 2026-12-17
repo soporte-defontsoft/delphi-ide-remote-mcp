@@ -335,7 +335,7 @@ begin
   try
     Ret.AddPair('class', Cls);
     if EsIdDeTipo(ClsId) then
-      Ret.AddPair('unit', UnidadDeIdDeTipo(M.IdEscrito[ClsId]));
+      Ret.AddPair('unit', M.UnidadDe(ClsId));
     Ret.AddPair('framework', UpperCase(AFramework));
     PArr := TJSONArray.Create;
     EArr := TJSONArray.Create;

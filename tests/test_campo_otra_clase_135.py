@@ -11,12 +11,17 @@ linea: set prop=ClassName la niega con DSGN-268) no lo veia.
 
   F0 (guarda) el form recien hecho: clean, ninguna en fieldsOfAnotherClass
   F1 delphi_edit de un TButton a TBitBtn (otra linea) en el .dfm: su aviso tras escribir, check-binding
-     la lista con el texto de otra clase y clean false, lint tambien (ROJO contra 9f869f66: clean)
-  F2 delphi_edit de un TEdit a TSearchBox (desciende): el texto de la antepasada, clean false (ROJO)
-  F3 (guarda) declarados como lo pide el IDE, uno con su unidad delante (Vcl.WinXCtrls.TSearchBox):
-     clean otra vez
-  F4 FMX, el caso medido en el IDE: TRectangle -> TCalloutRectangle a mano, el de la antepasada; y a
-     TPanel, el de otra clase (ROJO)
+     la lista con el texto de otra clase, la unidad que el uses no tiene (Vcl.Buttons, adduses) y clean
+     false, lint tambien (ROJO contra 9f869f66: clean)
+  F2 delphi_edit de un TEdit a TSearchBox (desciende): el texto de la antepasada con Vcl.WinXCtrls,
+     clean false (ROJO)
+  F3 (guarda) lo que dicen, al pie de la letra: declarados como lo pide el IDE (uno con su unidad
+     delante, Vcl.WinXCtrls.TSearchBox) y adduses de sus unidades en el interface: clean otra vez y el
+     proyecto COMPILA (el consejo esta entero: el IDE no limpia los uses y la clase nueva puede ser de
+     otra unidad; David, 17-dic-2026)
+  F4 FMX, el caso medido en el IDE: TRectangle -> TCalloutRectangle a mano, el de la antepasada y sin
+     adduses (FMX.Objects ya esta: solo la pide si falta); y a TPanel, el de otra clase, con FMX.StdCtrls
+     si el uses no la tiene (ROJO)
 """
 import atexit
 import glob
@@ -75,7 +80,8 @@ try:
     check('F1 delphi_edit de TButton a TBitBtn (otra linea): su aviso tras escribir, check-binding la lista con el '
           'texto de otra clase y clean false, lint tambien (ROJO contra 9f869f66: clean)',
           not mc.fallo(r) and re.search(OTRA, r) and 'Boton' in r and j.get('clean') is False and len(l) == 1
-          and re.search(OTRA, l[0]) and l[0].startswith('Boton: TBitBtn') and re.search(OTRA, lint),
+          and re.search(OTRA, l[0]) and l[0].startswith('Boton: TBitBtn') and 'adduses=Vcl.Buttons' in l[0]
+          and re.search(OTRA, lint),
           (r[:600], l, lint[:400]))
 
     # F2
@@ -84,15 +90,19 @@ try:
     de = [x for x in l if x.startswith('Entrada')]
     check('F2 delphi_edit de TEdit a TSearchBox (desciende): el texto de la antepasada, clean false (ROJO)',
           not mc.fallo(r) and j.get('clean') is False and len(de) == 1 and re.search(ANTEPASADA, de[0])
-          and not re.search(OTRA, de[0]), (r[:400], l))
+          and not re.search(OTRA, de[0]) and 'adduses=Vcl.WinXCtrls' in de[0], (r[:400], l))
 
     # F3 (guarda)
     r = s.call('delphi_edit', {'path': P, 'edits': [
         {'old': 'Boton: TButton;', 'new': 'Boton: TBitBtn;'},
         {'old': 'Entrada: TEdit;', 'new': 'Entrada: Vcl.WinXCtrls.TSearchBox;'}]}, t=300)
+    ru = s.call('delphi_edit', {'path': P, 'adduses': 'Vcl.Buttons;Vcl.WinXCtrls', 'section': 'interface'}, t=300)
     j, l = binding(F)
-    check('F3 (guarda) declarados con su clase, uno con su unidad delante: clean otra vez',
-          not mc.fallo(r) and j.get('clean') is True and not l, (r[:300], str(j)[:400]))
+    rb = mc.como_json(s.call('delphi_build', {'project': os.path.join(VCL, 'Cv.dproj'), 'platform': 'Win64',
+                                             'config': 'Debug'}, t=600)) or {}
+    check('F3 (guarda) lo que dicen, al pie de la letra (campos y adduses en el interface): clean otra vez y el '
+          'proyecto compila', not mc.fallo(r) and not mc.fallo(ru) and j.get('clean') is True and not l
+          and rb.get('success') is True, (r[:300], ru[:300], str(j)[:300], str(rb)[:400]))
 
     # F4 (FMX)
     s.call('delphi_create', {'kind': 'project-fmx', 'name': 'Cf', 'dir': FMX})
@@ -102,12 +112,14 @@ try:
     r = cambia_clase(G, 'Rectangle3', 'TRectangle', 'TCalloutRectangle')
     j, l = binding(G)
     check('F4 FMX, el caso medido en el IDE (TRectangle -> TCalloutRectangle a mano): el texto de la antepasada '
-          '(ROJO)', not mc.fallo(r) and j.get('clean') is False and len(l) == 1 and re.search(ANTEPASADA, l[0]),
-          (r[:300], l))
+          'y sin adduses: FMX.Objects ya esta (ROJO)', not mc.fallo(r) and j.get('clean') is False and len(l) == 1
+          and re.search(ANTEPASADA, l[0]) and 'adduses' not in l[0], (r[:300], l))
     r = cambia_clase(G, 'Rectangle3', 'TCalloutRectangle', 'TPanel')
     j, l = binding(G)
-    check('F4 ...y a TPanel: el de otra clase (ROJO)', not mc.fallo(r) and j.get('clean') is False and len(l) == 1
-          and re.search(OTRA, l[0]) and 'TRectangle' in l[0], (r[:300], l))
+    falta = re.search(r'\bFMX\.StdCtrls\b', mc.lee(G[:-4] + '.pas')) is None
+    check('F4 ...y a TPanel: el de otra clase, con FMX.StdCtrls si el uses no la tiene (ROJO)', not mc.fallo(r)
+          and j.get('clean') is False and len(l) == 1 and re.search(OTRA, l[0]) and 'TRectangle' in l[0]
+          and ('adduses=FMX.StdCtrls' in l[0]) == falta, (r[:300], l, falta))
 finally:
     s.cierra()
 

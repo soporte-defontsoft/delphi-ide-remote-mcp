@@ -3355,7 +3355,7 @@ begin
   if F.Tabla.ClaseDeNombre(AClase, Id) then
   begin
     if EsIdDeTipo(Id) then
-      AUnidades := [UnidadDeIdDeTipo(F.Tabla.IdEscrito[Id])] + F.Tabla.UnidadesDePresentacion(Id);
+      AUnidades := [F.Tabla.UnidadDe(Id)] + F.Tabla.UnidadesDePresentacion(Id);
     Exit(True);
   end;
   Result := FrameDelProyecto(F, AClase, Frame);
@@ -7080,7 +7080,7 @@ begin
     var IdAnc: string;
     Unidades := [];
     if F.Tabla.ClaseDeNombre(UltimoTrozo(NuevoAncestro), IdAnc) and EsIdDeTipo(IdAnc) then
-      Unidades := [UnidadDeIdDeTipo(F.Tabla.IdEscrito[IdAnc])]
+      Unidades := [F.Tabla.UnidadDe(IdAnc)]
     else if Cadena.Siguiente(Fichero, Linea, Salto) then
       Unidades := [TPath.GetFileNameWithoutExtension(Fichero)];
     // EL juez: el form cargado con su cadena y escrito por el escritor del IDE (plano),
