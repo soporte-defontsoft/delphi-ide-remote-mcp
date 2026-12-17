@@ -3081,6 +3081,12 @@ check('mutante del entorno de un hijo: una rutina que lanza sin EntornoDelHijo s
 SIN_ENTORNO = lanzan_sin_entorno(TEXTOS)
 check('el entorno de un hijo: toda rutina que lanza con CreateProcess* le da el bloque de EntornoDelHijo '
       '(nada de la configuracion del servidor; colaterales de A1 de la 1.27)', not SIN_ENTORNO, SIN_ENTORNO)
+# ...y msbuild, que expande los $(VAR) del .dproj del agente, sin las variables de la CUENTA (S6 de la revision 3 de
+# la 1.35, medido: una volvia al agente en un F2613): EntornoSinLaCuenta, no EntornoSinConfiguracion
+_BUILD_RUNNER = next((t for f, t in TEXTOS if os.path.basename(f) == 'Lsp.BuildRunner.pas'), '')
+check('msbuild sin las variables de la cuenta: su entorno es EntornoSinLaCuenta(EntornoDelBuild(...))',
+      'EntornoSinLaCuenta(EntornoDelBuild(' in _BUILD_RUNNER
+      and 'EntornoSinConfiguracion(EntornoDelBuild(' not in _BUILD_RUNNER)
 
 # ---- LO QUE EL BUILD LEE (A9 de la 1.27; revisor del paisaje P4): se juzga con LUGARES_DEL_BUILD (la jaula y la
 # biblioteca del IDE). Cuatro puertas del build juzgaban con el del MOTOR (que tiene los lugares del IDE: su AppData,

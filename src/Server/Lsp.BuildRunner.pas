@@ -1876,12 +1876,15 @@ var
   function DondeLoBuscaDcc(const ARuta: string): string;
   begin
     Result := '';
-    if (ARuta = '') or TPath.IsPathRooted(ARuta) or CharInSet(ARuta[1], ['\', '/']) then
+    // (una entera da la misma ruta desde cualquier carpeta, la que ya no estaba; una a medias,
+    // "\x" o "X:y", la abre dcc desde la suya y no la busca)
+    if (ARuta = '') or EsRutaAMedias(ARuta) then
       Exit;
+    // por EL resolutor de una ruta leida (Lsp.Rutas.RutaDesde): como la lee dcc desde esa carpeta
     for var C in [ACarpetaDelBuild] + ABusqueda do
     begin
-      var Cand := TPath.GetFullPath(TPath.Combine(C, ARuta));
-      if TFile.Exists(Cand) then
+      var Cand := RutaDesde(C, ARuta);
+      if (Cand <> '') and TFile.Exists(Cand) then
         Exit(Cand);
     end;
   end;

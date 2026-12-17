@@ -196,12 +196,6 @@ function EntornoDelContenedor(const AFijas: TArray<string> = nil): string;
   motor (el contenedor, EntornoDelContenedor). }
 function EntornoDelHijo(const AEntorno: string = ''): string;
 
-{ Lo que msbuild ve de una variable del entorno del servidor: su valor, y las
-  de la configuracion (DELPHI_MCP_*), que no le llegan, vacias. Lo preguntaban
-  dos, y uno no las quitaba: EL prefijo, aqui (P5 del revisor). Y las de la
-  cuenta (EntornoSinLaCuenta), como msbuild: vacias, y Path la del sistema. }
-function VariableQueVeElBuild(const ANombre: string): string;
-
 { Los NOMBRES de las variables que la cuenta de este proceso define para si: las
   de usuario de Windows (HKCU\Environment), EL juez de "lo de la cuenta". }
 function VariablesDeLaCuenta: TArray<string>;
@@ -228,6 +222,12 @@ function LineasSinLasDeLaCuenta(const ALineas, ADeLaCuenta: TArray<string>;
   agente en un F2613 por DCC_UnitAlias Sonda=$(VAR); en el servicio son las de usuario de la
   cuenta, el token incluido. Como el del contenedor (Z4#2), pero fuera de el. }
 function EntornoSinLaCuenta(const AFijas: TArray<string> = nil): string;
+
+{ Lo que msbuild ve de una variable del entorno del servidor: su valor, y las
+  de la configuracion (DELPHI_MCP_*), que no le llegan, vacias. Lo preguntaban
+  dos, y uno no las quitaba: EL prefijo, aqui (P5 del revisor). Y las de la
+  cuenta (EntornoSinLaCuenta), como msbuild: vacias, y Path la del sistema. }
+function VariableQueVeElBuild(const ANombre: string): string;
 
 implementation
 
