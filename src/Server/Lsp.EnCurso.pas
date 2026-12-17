@@ -63,7 +63,9 @@ uses
   Lsp.PuertaDeLaLlamada, // RutasDeLaLlamada y LlamadaLee: lo que la puerta ya sabe
   Lsp.Rutas,             // RutaDentroDe: EL juez de "esta dentro de"
   Lsp.Identidad,         // AgenteDeLaLlamada
-  Lsp.Texts;
+  Lsp.Mascara,           // MaskDriveText: la nota sale con la ruta como la ve el agente
+  Lsp.Texts,
+  System.IOUtils;
 
 const
   // las tools cuyas llamadas que ESCRIBEN se apuntan: las que recorren o
@@ -99,10 +101,22 @@ threadvar
 { Una ruta de la llamada y una de la operacion se tocan si una esta dentro de
   la otra (o son la misma): ARuta, la de la operacion. }
 function SeTocan(const ALlamada, AOperacion: TArray<string>; out ARuta: string): Boolean;
+
+  // como la normaliza Windows, sin tocar el disco: llegan tal cual las escribio el
+  // agente, y un D:\R\x\..\w no tocaba a D:\R\w (revisor de la jaula de la 1.35)
+  function Normal(const ARutaEscrita: string): string;
+  begin
+    try
+      Result := TPath.GetFullPath(ARutaEscrita);
+    except
+      Result := ARutaEscrita; // una que no se normaliza se compara como llega
+    end;
+  end;
+
 begin
   for var X in ALlamada do
     for var Y in AOperacion do
-      if RutaDentroDe(X, Y) or RutaDentroDe(Y, X) then
+      if RutaDentroDe(Normal(X), Normal(Y)) or RutaDentroDe(Normal(Y), Normal(X)) then
       begin
         ARuta := Y;
         Exit(True);
@@ -210,7 +224,11 @@ begin
   try
     for var Op in GOps do
       if (Op.Hilo <> TThread.CurrentThread.ThreadID) and SeTocan(TRutas, Op.Rutas, Ruta) then
-        Exit(MsgFmt(SN_SYS_OPERACION_EN_CURSO_FMT, [Ruta, Op.Tool, Desde(Op), Segundos(Op)]));
+        // la ruta enmascarada aqui, como la nota de las copias (Lsp.Papelera): la
+        // respuesta se enmascara antes de llevar sus notas, y la de una tool de eco
+        // (delphi_read) no se enmascaraba nunca: salia la letra de verdad (revisores
+        // de la jaula y del motor de la 1.35)
+        Exit(MsgFmt(SN_SYS_OPERACION_EN_CURSO_FMT, [MaskDriveText('', Ruta), Op.Tool, Desde(Op), Segundos(Op)]));
   finally
     GLock.Leave;
   end;

@@ -69,6 +69,17 @@ function ChangesetBegin: string;
   dos sitios (begin y el rename) y los numeros viven aqui. }
 function MsgChangesetsLlenos: string;
 
+type
+  TBajoElCerrojo = reference to function: string;
+
+{ AFunc bajo EL cerrojo de los changesets, para quien toma DESPUES el de
+  escritura (EnterFileEdit) y apila filas en un changeset dentro: el orden de
+  los dos es este, el del commit (ChangesetExecuteYForms). El renombrado de la
+  raiz de un form los tomaba al reves, y con un changeset de otro agente a la
+  vez se esperaban el uno al otro para siempre, y detras todas las escrituras
+  del servidor (revisor de edicion de la 1.35, leido en los dos sitios). }
+function ConElCerrojoDelChangeset(const AFunc: TBajoElCerrojo): string;
+
 implementation
 
 uses
@@ -645,6 +656,16 @@ begin
     end;
   finally
     Sub.Free;
+  end;
+end;
+
+function ConElCerrojoDelChangeset(const AFunc: TBajoElCerrojo): string;
+begin
+  GLock.Enter;
+  try
+    Result := AFunc();
+  finally
+    GLock.Leave;
   end;
 end;
 

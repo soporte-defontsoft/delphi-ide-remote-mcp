@@ -290,6 +290,30 @@ begin
     raise Exception.Create(MsgFmt(SR_GIT_NO_HAY_GIT_FMT, [MsgText(SF_GIT_SIN_GIT_EN_PATH)]));
 end;
 
+{ La carpeta vacia que hace de core.hooksPath: git no encuentra ningun hook.
+  UNA, para el git de la llamada (GitLinea) y para el receive-pack de un remoto
+  carpeta (ReceivePackSinHooks). }
+function CarpetaSinHooks: string;
+begin
+  Result := ServerTempDir('git-hooks-off');
+end;
+
+{ Lo que corre en un remoto CARPETA al recibir un push: el receive-pack de ESE
+  repo, que lee SU configuracion y corre SUS hooks (pre-receive, update,
+  post-receive...): git quita nuestros -c del entorno del transporte local. Un
+  repo montado a mano en las raices con su hook corria con la cuenta del
+  servicio (medido el 17-dic-2026 con git: el pre-receive del destino corre con
+  -c core.hooksPath= en el que envia, y no con esta orden; revisor del motor de
+  la 1.35). La compone el servidor: git por su ruta, sin hooks, sin fsmonitor y
+  sin escribir el arbol del destino. Es la orden que git da a su sh: comillas
+  de sh y barras normales. }
+function ReceivePackSinHooks: string;
+begin
+  Result := EnComillasDeSh(ConBarrasNormales(RutaDeGit)) + ' -c core.hooksPath=' +
+    EnComillasDeSh(ConBarrasNormales(CarpetaSinHooks)) +
+    ' -c core.fsmonitor=false -c receive.denyCurrentBranch=refuse receive-pack';
+end;
+
 { LA LINEA de git, por UN compositor: git por su ruta (RutaDeGit), -C con la
   carpeta de la llamada - por el compositor de la casa (EnComillas), como
   todo argumento -, lo que lo fija (AFijado: --git-dir...) y el comando. Se
@@ -337,7 +361,12 @@ begin
   Result := '';
 end;
 
-function GitLinea(const ARepo, AFijado, AResto: string): string;
+{ AOpciones: las opciones globales de ESTA orden que compone el servidor (el
+  receive-pack de un remoto carpeta, ReceivePackSinHooks). Van delante de -C y
+  nunca en AResto: AResto empieza por la orden, y de esa primera palabra cuelga
+  el --no-recurse-submodules de abajo (medido en la 1.35: con el -c en AResto,
+  el push perdio el --no-recurse-submodules, test_git_jaula_113). }
+function GitLinea(const ARepo, AFijado, AResto: string; const AOpciones: string = ''): string;
 begin
   // La orden de red no hereda una recursion a remotos de submodulos sin juzgar.
   // (Las que la heredan por configuracion y aceptan --no-recurse-submodules:
@@ -373,7 +402,7 @@ begin
   Result := ComillasSinEscape(RutaDeGit) + SoloLectura + ' -c submodule.recurse=false -c core.fsmonitor=false ' +
     '-c core.quotePath=false ' +
     '-c commit.gpgsign=false -c tag.gpgsign=false -c core.hooksPath=' +
-    EnComillas(ServerTempDir('git-hooks-off')) + ' -C ' +
+    EnComillas(CarpetaSinHooks) + AOpciones + ' -C ' +
     EnComillas(ARepo) + AFijado + ' ' + Resto;
 end;
 
@@ -386,7 +415,7 @@ end;
   status). Sigue siendo una excepcion - quien pregunta para juzgar no toma un
   fallo por un "no hay" -, con el mensaje ya etiquetado. }
 function GitCorre(const ARepo, AFijado, AResto: string; ATimeoutMs: Integer;
-  out ACodigo: Cardinal): string;
+  out ACodigo: Cardinal; const AOpciones: string = ''): string;
 begin
   try
     // GIT_ADVICE=0: sin los consejos de git ("hint:", "(use git ...)"). Son
@@ -404,7 +433,7 @@ begin
     // phPorLinea: su texto es UTF-8 y lo de los ficheros (diff, show) va tal
     // cual - un fuente ANSI, en la ANSI de la maquina (completo de Opus de la
     // 1.22.1: salia leido en la de la consola, 1252 leido en 850)
-    Result := RunCapturedIn(GitLinea(ARepo, AFijado, AResto), '', ATimeoutMs,
+    Result := RunCapturedIn(GitLinea(ARepo, AFijado, AResto, AOpciones), '', ATimeoutMs,
       ACodigo, EntornoSinConfiguracion(['GIT_TERMINAL_PROMPT=0', 'GCM_INTERACTIVE=never',
       'GIT_ADVICE=0', 'LC_ALL=C', 'LANGUAGE=C']), phPorLinea);
   except
@@ -1383,13 +1412,15 @@ end;
   por su ruta o por su nombre, fetch traia su historia y push escribia ramas
   alli. La lista de hosts solo entiende direcciones de red, y una carpeta no
   la miraba nadie. }
-function RemotoDenegado(const ACmd, ARepo, AFijado, ABase, ARemoto: string): string;
+function RemotoDenegado(const ACmd, ARepo, AFijado, ABase, ARemoto: string;
+  out ACarpetas: TArray<string>): string;
 var
   Nombres, Mirar, Lineas: TArray<string>;
   Nombre, Direccion, Carpeta, Pregunta: string;
   NoEsta: Boolean;
 begin
   Result := '';
+  ACarpetas := [];
   Pregunta := 'remote get-url --all ';
   if ACmd = 'push' then
     Pregunta := 'remote get-url --push --all ';
@@ -1420,6 +1451,9 @@ begin
       Result := DireccionDeRemotoDenegada(ACmd, Direccion, ABase, True, Carpeta, NoEsta);
       if Result <> '' then
         Exit;
+      // los remotos con una direccion que es una CARPETA (ReceivePackSinHooks)
+      if (Carpeta <> '') and (IndexStr(Nombre, ACarpetas) < 0) then
+        ACarpetas := ACarpetas + [Nombre];
     end;
   end;
 end;
@@ -1492,7 +1526,12 @@ var
   K: Integer;
   Cortadas: string;
 begin
-  if (ADesde <= 0) and (Length(AOutput) <= TOPE_SALIDA_GIT) then
+  // un offset negativo es el principio, como en PaginaDe. Segunda barrera: el lector de
+  // parametros ya lo niega (SYS-016, medido el 17-dic-2026); sin ella, con una salida de
+  // mas de una pagina, esto indexaba Lineas[-1] (revisor del motor de la 1.35)
+  if ADesde < 0 then
+    ADesde := 0;
+  if (ADesde = 0) and (Length(AOutput) <= TOPE_SALIDA_GIT) then
     Exit(AOutput);
   Lineas := AOutput.Split([#10]);
   if (Length(Lineas) > 0) and (Lineas[High(Lineas)] = '') then
@@ -1677,7 +1716,8 @@ begin
     Exit(MsgFmt(SR_GIT_TAG_NO_ESTA_FMT, [ANombre]));
   // la puerta de LEER un remoto (solo push es la de escribir), y sus negativas dicen lo que
   // pidio el agente (con 'ls-remote' decian "the remote of this ls-remote")
-  Result := RemotoDenegado('tag action=delete', ARepo, AFijado, ABase, '');
+  var Carpetas: TArray<string>; // (ls-remote no escribe en el remoto: no corre su receive-pack)
+  Result := RemotoDenegado('tag action=delete', ARepo, AFijado, ABase, '', Carpetas);
   if Result <> '' then
     Exit;
   if not RemotosDelRepo(ARepo, AFijado, Remotos) then
@@ -1709,8 +1749,12 @@ var
   Fijado: string; // --git-dir y --work-tree: git trabaja donde la puerta miro
   SeQuitan: TArray<string>; // las carpetas que git puede quitar: lo nuestro, fuera
   Sitio: string;
+  RemotosCarpeta: TArray<string>; // push: los remotos que son una carpeta (ReceivePackSinHooks)
+  OpcionesDeLaOrden: string; // opciones globales de git para GitArgs (GitLinea, AOpciones)
 begin
   MsgFile := '';
+  RemotosCarpeta := [];
+  OpcionesDeLaOrden := '';
   SeQuitan := nil;
   GitDir := '';
   Comun := '';
@@ -1892,7 +1936,7 @@ begin
     if EsOrdenDeRed(Cmd) then
     begin
       Result := RemotoDenegado(Cmd, Repo, Fijado, IfThen(Raiz <> '', Raiz, Repo),
-        Params.Remote);
+        Params.Remote, RemotosCarpeta);
       if (Result = '') and (Cmd = 'push') then
         Result := EnvioConfiguradoDenegado(Repo, Fijado, Params.Remote, Params.Ref);
       if Result <> '' then
@@ -2294,6 +2338,11 @@ begin
       Exit(MsgFmt(SR_GIT_PUSH_NOMBRE_FMT, [Params.Ref.Trim]));
     GitArgs := 'push' + IfThen(Params.Remote.Trim <> '', ' ' + EnComillas(Params.Remote.Trim)) +
       IfThen(Params.Ref.Trim <> '', ' ' + EnComillas(Params.Ref.Trim));
+    // a un remoto CARPETA, su receive-pack lo compone el servidor: sin hooks
+    // (ReceivePackSinHooks). Uno de red no se toca: alli corre lo de su servidor
+    for var N in RemotosCarpeta do
+      OpcionesDeLaOrden := OpcionesDeLaOrden + ' -c ' +
+        EnComillas('remote.' + N + '.receivepack=' + ReceivePackSinHooks);
   end
   else if Cmd = 'tag' then
   begin
@@ -2542,7 +2591,7 @@ begin
         if not AddDelCommitFallo then
           Output := GitCorre(Repo, Fijado, GitArgs,
             IfThen(EsOrdenDeRed(Cmd), 600000, 60000),
-            ExitCode);
+            ExitCode, OpcionesDeLaOrden);
         // su add preparo esas rutas y el commit fallo (sin identidad, un gancho): se
         // quedan preparadas, y se dice (D6)
         PreparadasSinCommit := (AddDelCommit <> '') and not AddDelCommitFallo and (ExitCode <> 0);

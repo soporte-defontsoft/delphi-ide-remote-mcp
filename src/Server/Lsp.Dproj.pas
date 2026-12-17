@@ -956,10 +956,14 @@ const
     re-apunta (estaba repetida en Lsp.ProjectUnits, revision 26-sep). Y
     BRCC_OutputDir, donde los targets dejan el .res de version y el de cada
     .rc: no estaba, y un .dproj que la apuntaba fuera de las raices escribia
-    alli su P.res (medido el 14-oct-2026, 1.18.3). }
-  BUILD_OUTPUT_TAGS: array [0 .. 7] of string = (
+    alli su P.res (medido el 14-oct-2026, 1.18.3). Y -NX, DCC_XMLOutput, la de la
+    documentacion XML: tampoco estaba, y dcc escribe alli un <unidad>.xml por unidad
+    (medido el 17-dic-2026: F2039 al crear xmlsale\ULib.xml; revisor de build de la
+    1.35). LISTA QUE IMITA A UN JUEZ, declarada: el juez son las opciones de tipo
+    carpeta del dcctask.xml de la instalacion (dentro de Borland.Build.Tasks.Delphi.dll). }
+  BUILD_OUTPUT_TAGS: array [0 .. 8] of string = (
     'DCC_ExeOutput', 'DCC_DcuOutput', 'DCC_BplOutput', 'DCC_DcpOutput',
-    'DCC_HppOutput', 'DCC_ObjOutput', 'DCC_BpiOutput', 'BRCC_OutputDir');
+    'DCC_HppOutput', 'DCC_ObjOutput', 'DCC_BpiOutput', 'BRCC_OutputDir', 'DCC_XMLOutput');
 
   { La carpeta de salida que el IDE escribe en un proyecto nuevo (Output
     directory; la de unidades cuelga de ella): UN literal para quien la

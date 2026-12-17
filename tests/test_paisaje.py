@@ -3052,7 +3052,8 @@ check('lo que matamos, lo limpiamos: toda unidad con TerminateProcess/TerminateJ
 # ---- EL ENTORNO DE UN HIJO (1.27, revisor del paisaje P3): CreateProcessConHandles acepta un entorno nil, que
 # hereda el del servidor ENTERO (el token de la consola incluido). La regla vive en EntornoDelHijo (Lsp.Sandbox) y
 # la preguntan los cuatro que lanzan; test_entorno_hijos_127 mide uno (paclient). Aqui: toda rutina que lanza con
-# CreateProcess* da el bloque de EntornoDelHijo o EntornoSinConfiguracion. Fuera: la primitiva (Lsp.ProcessLaunch)
+# CreateProcess* da el bloque de EntornoDelHijo o EntornoSinConfiguracion, o en el contenedor EntornoDelContenedor (el
+# del sistema, sin el de la cuenta del servicio: Z4#2 de la 1.35). Fuera: la primitiva (Lsp.ProcessLaunch)
 # y el lanzador del destino (McpRunJob: hereda el de PAServer, alli).
 LANZA_HIJO = re.compile(r'\bCreateProcess(?:ConHandles|EnContenedor|W)?\s*\(')
 SIN_ENTORNO_CASAS = ('Lsp.ProcessLaunch.pas', 'McpRunJob.dpr')
@@ -3070,7 +3071,7 @@ def lanzan_sin_entorno(ficheros_texto):
                 fin = n + 1
                 while fin < len(lineas) and not CABECERA.match(lineas[fin]):
                     fin += 1
-                if not re.search(r'\bEntorno(?:DelHijo|SinConfiguracion)\b', '\n'.join(lineas[ini:fin])):
+                if not re.search(r'\bEntorno(?:DelHijo|SinConfiguracion|DelContenedor)\b', '\n'.join(lineas[ini:fin])):
                     malos.append('%s:%d (%s)' % (os.path.basename(f), n + 1, funcion_de(lineas, n)))
     return malos
 check('mutante del entorno de un hijo: una rutina que lanza sin EntornoDelHijo se caza',

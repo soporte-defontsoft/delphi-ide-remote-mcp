@@ -1056,6 +1056,10 @@ var
     for var S in Sitios do
       if not RutaEnLista(S.Path, Ficheros) then
         Ficheros := Ficheros + [TPath.GetFullPath(S.Path)];
+    // los lectores de una linea de form, con su regex compilada una vez para todos los
+    // ficheros: la de una linea la compila en cada llamada (Z3b#2 de la 1.35)
+    var RObj := RegexDeLineaDeObjeto;
+    var RProp := RegexDeLineaDePropiedad;
     for var F in Ficheros do
     begin
       var EsPropio := RutaEnLista(F, Propios);
@@ -1074,7 +1078,7 @@ var
       // en el suyo, ningun componente puede llamarse como el form
       if EsPropio then
         for var L := Raiz + 1 to High(Lineas) do
-          if LineaDeObjeto(TrimLeft(Lineas[L]), Clave, Nom, Cla, Resto) and
+          if LineaDeObjeto(RObj, TrimLeft(Lineas[L]), Clave, Nom, Cla, Resto) and
              MismoIdentificador(Nom, ANuevo) then
           begin
             Blockers.Add(MsgFmt(SR_RENAME_RAIZ_NOMBRE_OCUPADO_FMT, [ANuevo, F]));
@@ -1100,7 +1104,7 @@ var
           Continue;
         Hechas := Hechas + [L];
         var Linea := Lineas[L];
-        if LineaDeObjeto(TrimLeft(Linea), Clave, Nom, Cla, Resto) then
+        if LineaDeObjeto(RObj, TrimLeft(Linea), Clave, Nom, Cla, Resto) then
         begin
           // la raiz de un designer AJENO nunca: una incrustacion no es la raiz de nadie
           if not EsPropio and (L = Raiz) then
@@ -1123,7 +1127,7 @@ var
         // form o un enumerado que se escribe igual (el Client de FMX): no se sabe,
         // y se niega (lo aplicaba como aviso y quedaba roto)
         var Prop, Valor: string;
-        if LineaDePropiedad(Linea, Prop, Valor) and EsIdentificadorDeForm(Valor) then
+        if LineaDePropiedadCon(RProp, Linea, Prop, Valor) and EsIdentificadorDeForm(Valor) then
         begin
           var Punto := Pos('.', Valor);
           if MismoIdentificador(IfThen(Punto > 0, Copy(Valor, 1, Punto - 1), Valor), Info.FormName) then
@@ -1388,24 +1392,32 @@ begin
         var Nuevo := ANuevo;
         var ApiladasA := 0;
         var CommitA := '';
-        EnterFileEdit;
-        try
-          Motivo := FicherosTodoONada(Vistos,
-            function: string
-            var
-              L0: Integer;
-              V, N: string;
-            begin
-              Result := ApilaFilas(FilasA, ApiladasA, CommitA);
-              if Result <> '' then
-                Exit;
-              for var D in DprojsA do
-                if not FormEnDproj(D.Dproj, D.Proyecto, D.Include, Viejo, Nuevo, True, L0, V, N) then
-                  Exit(MsgFmt(SR_RENAME_LINE_GONE_FMT, [D.L0 + 1, D.Dproj]));
-            end);
-        finally
-          LeaveFileEdit;
-        end;
+        var VistosA := Vistos;
+        // los dos cerrojos en EL orden del commit de un changeset: el suyo y luego
+        // el de escritura (ConElCerrojoDelChangeset). Al reves, este renombrado y un
+        // changeset de otro agente se esperaban para siempre (revisor de la 1.35)
+        Motivo := ConElCerrojoDelChangeset(
+          function: string
+          begin
+            EnterFileEdit;
+            try
+              Result := FicherosTodoONada(VistosA,
+                function: string
+                var
+                  L0: Integer;
+                  V, N: string;
+                begin
+                  Result := ApilaFilas(FilasA, ApiladasA, CommitA);
+                  if Result <> '' then
+                    Exit;
+                  for var D in DprojsA do
+                    if not FormEnDproj(D.Dproj, D.Proyecto, D.Include, Viejo, Nuevo, True, L0, V, N) then
+                      Exit(MsgFmt(SR_RENAME_LINE_GONE_FMT, [D.L0 + 1, D.Dproj]));
+                end);
+            finally
+              LeaveFileEdit;
+            end;
+          end);
         Apiladas := ApiladasA;
         Commit := CommitA;
         if Motivo <> '' then

@@ -2641,8 +2641,10 @@ function CorreAyudante(const AOrden, AEtapa: string; const AC: TContenedor;
   const APathHijo: string; ATimeoutMs: Integer; out ACodigo: Cardinal;
   out AVencido: Boolean): string;
 begin
+  // el entorno del contenedor, no el de la cuenta del servicio: el ayudante corre el codigo de
+  // los paquetes que carga (EntornoDelContenedor, Z4#2 de la 1.35)
   Result := RunCapturedEnContenedor(AOrden, AEtapa, AC, ATimeoutMs, ACodigo, AVencido,
-    phConsola, EntornoSinConfiguracion(['PATH=' + APathHijo]));
+    phConsola, EntornoDelContenedor(['PATH=' + APathHijo]));
 end;
 
 { Lo que el ayudante lee de las raices, COPIADO a AEtapa: el form (APeticion.Path,
@@ -2911,7 +2913,7 @@ begin
     UsaCaja(ACaja);
     Result.CajaUsada := True;
     Result.Proceso := TProcesoVivo.Create(ComillasSinEscape(AExe) + ' ' + FR_ARG_SERVE, Result.Casa, Result.AC,
-      EntornoSinConfiguracion(['PATH=' + APathHijo]));
+      EntornoDelContenedor(['PATH=' + APathHijo])); // como CorreAyudante (Z4#2)
   except
     on E: Exception do
     begin
@@ -3053,7 +3055,13 @@ begin
       // un estilo por fichero, ya por su puerta: lo que no se ve tampoco se lee
       if EsRutaAbsoluta(APeticion.Estilo) then
       begin
-        Pet.Estilo := TPath.Combine(Etapa, TPath.GetFileName(APeticion.Estilo));
+        // en una carpeta SUYA de la etapa: en la raiz, con el nombre que elige el
+        // agente y escrito el ultimo, pisaba lo que el servidor ya habia puesto -la
+        // lista de paquetes que carga el ayudante ("packages 0/6104" con un estilo
+        // llamado paquetes.lst, medido el 17-dic-2026) o la copia ya juzgada del
+        // form- (revisor de render de la 1.35)
+        Pet.Estilo := TPath.Combine(TPath.Combine(Etapa, 'estilo'), TPath.GetFileName(APeticion.Estilo));
+        CrearCarpeta(TPath.GetDirectoryName(Pet.Estilo));
         EscribeBytes(Pet.Estilo, LeeBytes(APeticion.Estilo, LUGARES_DEL_MOTOR), ltTemporal);
       end;
       if Juez <> nil then

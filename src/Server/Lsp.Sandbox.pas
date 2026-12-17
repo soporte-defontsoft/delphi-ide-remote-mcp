@@ -116,7 +116,9 @@ function CierraEtapaEn(const AEtapa: string): string;
   propio servidor pasaban porque heredaban sus raices. False con GetLastError
   si Windows no lo lanza; no lanza excepciones: quien llama decide, y no
   poder lanzar dentro NO es lanzar fuera. AEntorno, si va, el bloque entero
-  (EntornoSinConfiguracion con lo que el hijo necesite fijo). }
+  (EntornoDelContenedor con lo que el hijo necesite fijo); sin el, ese. Nunca el
+  de este proceso: lleva las variables de usuario de la cuenta del servicio
+  (Z4#2 de la 1.35, EntornoDelContenedor). }
 function CreateProcessEnContenedor(const AC: TContenedor; const ACmdLine: string;
   AWorkDir: PChar; ACreateFlags: DWORD; const ASI: TStartupInfo;
   out API: TProcessInformation; const AEntorno: string = ''): Boolean;
@@ -174,12 +176,24 @@ function EntornoSinConfiguracion(const AFijas: TArray<string> = nil): string;
   EntornoSinConfiguracion y el de Lsp.BaseDeDatos.QuitaEntornoDeLibpq. }
 function LineasDelEntorno: TArray<string>;
 
+{ El entorno de un proceso DEL CONTENEDOR (un test, el ayudante con los paquetes
+  que carga, brcc32): el que Windows da a un proceso sin usuario - las variables
+  del sistema: CreateEnvironmentBlock sin token, el juez -, sin la configuracion
+  (DELPHI_MCP_*) y con AFijas encima, como EntornoSinConfiguracion. No el de este
+  proceso: el de la cuenta del servicio lleva SUS variables de usuario, y medido el
+  17-dic-2026 contra produccion un test del agente veia DELPHI_MCP131_TOKEN, que el
+  prefijo de la configuracion no quitaba (Z4#2 de la revision de la 1.35). Una
+  lista negra de nombres no lo cierra: lo de la cuenta no es del codigo ajeno.
+  Sin el bloque del sistema, solo AFijas: el hijo puede no arrancar, nunca ver de
+  mas. TEMP y TMP los vuelve a poner el contenedor (los suyos). }
+function EntornoDelContenedor(const AFijas: TArray<string> = nil): string;
+
 { EL entorno de un hijo del servidor: el que se le da o, sin darlo, el de este
   proceso sin la configuracion (EntornoSinConfiguracion). Sin darlo, paclient,
   adb y su demonio, reg.exe y el motor heredaban el entorno ENTERO, el token
   incluido (colaterales de A1 de la 1.27, medido con test_entorno_hijos_127). Lo
-  preguntan todos los que lanzan: RunCore, RunDetached, el motor y el
-  contenedor, que lo tenia escrito aparte. }
+  preguntan todos los que lanzan FUERA del contenedor: RunCore, RunDetached y el
+  motor (el contenedor, EntornoDelContenedor). }
 function EntornoDelHijo(const AEntorno: string = ''): string;
 
 { Lo que msbuild ve de una variable del entorno del servidor: su valor, y las
@@ -197,7 +211,9 @@ uses
   Lsp.Texts,
   Lsp.ProcessLaunch,
   Lsp.Casa, // ServerDir y ClaveDeCarpeta: la marca de esta casa
-  Lsp.Guard;
+  Lsp.Guard,
+  Winapi.UserEnv,
+  Lsp.Rutas;
 
 const
   PREFIJO_DE_CONFIGURACION = 'DELPHI_MCP_';
@@ -543,7 +559,33 @@ begin
   end;
 end;
 
-function EntornoSinConfiguracion(const AFijas: TArray<string>): string;
+{ Las lineas NOMBRE=valor del entorno que Windows da a un proceso SIN usuario
+  (CreateEnvironmentBlock sin token: las variables del sistema); [] si no lo da }
+function LineasDelSistema: TArray<string>;
+var
+  Bloque: Pointer;
+  Q: PChar;
+  Linea: string;
+begin
+  Result := [];
+  if not CreateEnvironmentBlock(Bloque, 0, False) then
+    Exit;
+  try
+    Q := Bloque;
+    while Q^ <> #0 do
+    begin
+      Linea := Q;
+      Result := Result + [Linea];
+      Inc(Q, Length(Linea) + 1);
+    end;
+  finally
+    DestroyEnvironmentBlock(Bloque);
+  end;
+end;
+
+{ El bloque de ALineas sin la configuracion y con AFijas encima: lo de
+  EntornoSinConfiguracion (este proceso) y EntornoDelContenedor (el sistema) }
+function BloqueSinConfiguracion(const ALineas, AFijas: TArray<string>): string;
 var
   Lineas: TStringList;
   Sustituida: Boolean;
@@ -553,7 +595,7 @@ begin
   try
     Lineas.Sorted := True;
     Lineas.CaseSensitive := False;
-    for var Linea in LineasDelEntorno do
+    for var Linea in ALineas do
     begin
       Sustituida := StartsText(PREFIJO_DE_CONFIGURACION, Linea);
       for var Fija in AFijas do
@@ -589,6 +631,20 @@ begin
   finally
     Lineas.Free;
   end;
+end;
+
+function EntornoSinConfiguracion(const AFijas: TArray<string>): string;
+begin
+  Result := BloqueSinConfiguracion(LineasDelEntorno, AFijas);
+end;
+
+function EntornoDelContenedor(const AFijas: TArray<string>): string;
+begin
+  // ...y la LOCALAPPDATA de la cuenta: Windows compone las carpetas del contenedor desde ella
+  // (la suya, y TEMP y TMP dentro) y sin ella no lo lanza (error 203, medido el 17-dic-2026);
+  // el hijo ve la del contenedor, no esta
+  Result := BloqueSinConfiguracion(LineasDelSistema,
+    ['LOCALAPPDATA=' + DatosDelUsuario('LOCALAPPDATA')] + AFijas); // su casa, Lsp.Rutas (test_paisaje)
 end;
 
 { Un descriptor de seguridad en SDDL puesto sobre ADir con AQue. 0 o el error. }
@@ -936,7 +992,10 @@ begin
     SetLastError(Err);
     Exit;
   end;
-  Entorno := EntornoDelHijo(AEntorno);
+  // el del contenedor, nunca el de este proceso (EntornoDelContenedor, Z4#2 de la 1.35)
+  Entorno := AEntorno;
+  if Entorno = '' then
+    Entorno := EntornoDelContenedor;
   Result := CreateProcessConHandles(ACmdLine, AWorkDir,
     ACreateFlags or CREATE_UNICODE_ENVIRONMENT, PChar(Entorno), ASI, API, AC.Sid);
 end;

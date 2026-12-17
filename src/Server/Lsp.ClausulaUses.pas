@@ -63,6 +63,12 @@ type
     // donde acaba la clausula ENTERA: EndPos, o en ramas, el condicional que
     // las cierra (lo que mira el renombrado de una unit: sus entradas)
     FinRamas: Integer;
+    // la clausula ENTERA dentro de un condicional ({$IFDEF X} uses a, b; {$ENDIF}): su
+    // palabra la abre un condicional de delante. Lo que lleva solo esta con X; una unit
+    // que se le ANADA, tambien (Z2#2 de la revision de la 1.35, medido: adduses la
+    // escribia dentro y contestaba ADDED). Renombrar o quitar una entrada no cambia en
+    // que configuraciones esta: eso sigue
+    EnCondicional: Boolean;
   end;
 
 type
@@ -445,6 +451,8 @@ begin
         Result.Keyword := 'contains';
     end;
   end;
+  // desde donde se busca: lo de delante de la clausula dice si un condicional la abre (EnCondicional)
+  var Desde := I;
   if APalabra <> '' then
     Result.Keyword := APalabra;
   K := Length(Result.Keyword);
@@ -508,6 +516,7 @@ begin
       Result.Found := True;
       Result.Entries := SplitEntries(Copy(Dpr, Start + K, I - (Start + K)));
       Result.FinRamas := I;
+      Result.EnCondicional := CondicionalesAbiertos(Copy(Dpr, Desde, Start - Desde)) > 0;
       // Un ';' DENTRO de un condicional abierto cierra una rama, no la
       // clausula: las otras ramas van detras (el uses del nodo de escritorio,
       // Windows y Linux). Se leia solo la primera.

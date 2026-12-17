@@ -201,6 +201,12 @@ type
     destructor Destroy; override;
   end;
 
+{ Si un Deploy fallido es el fallo de la cadena de Android de RAD Studio en red
+  (BUILD-083): todos sus errores, de un fichero de <ARootDir>\bin y con uno de los
+  codigos del azar. En el interface por su prueba unitaria: B1 de test_android_red_1301
+  ya no mide un error de la cadena con OTRO codigo (revisor de baterias de la 1.35) }
+function FalloAlAzarDeAndroid(AErrors: TJSONArray; const ARootDir: string): Boolean;
+
 implementation
 
 uses
@@ -636,6 +642,12 @@ const
   ESPERA_SALIDA_MS = 10000;
   ESPERA_CIERRE_MS = 5000;
 
+const
+  // lo que se guarda de la salida de un hijo CONFINADO (RunCore): su principio y su final
+  // (la cabeza, holgada: el ayudante de una vez devuelve el form escrito entero)
+  CABEZA_DEL_CONFINADO = 16 * 1024 * 1024;
+  COLA_DEL_CONFINADO = 16 * 1024 * 1024;
+
 function RunCore(const ACmdLine, AWorkDir: string; ATimeoutMs: Integer;
   AContenedor: PContenedor; out AExitCode: Cardinal;
   out ATimedOut: Boolean; const AEntorno: string = '';
@@ -654,10 +666,28 @@ var
   Job: THandle; // declared here: it outlives the launch block below
   Puerto: THandle; // el aviso del tope de memoria del codigo ajeno (PuertoDelJob)
   Matado: Boolean; // por plazo: sus atomos se limpian al cerrar sus handles
+  // lo que pasa de CABEZA_DEL_CONFINADO, de un hijo confinado: su final
+  Cola: TBytes;
+  Recortado: Boolean;
 
-  // lo leido del tubo, al final de lo que lleva
+  // lo leido del tubo, al final de lo que lleva. De un hijo CONFINADO (codigo del
+  // agente: delphi_test, el ayudante) su principio y su final, como la salida de
+  // remote-run (V80 de la 1.23.1): sin tope, un test que escribe sin parar llevaba
+  // GB al proceso del servicio, que no limita el job del hijo (revisor de build de
+  // la 1.35). La de msbuild no se toca: de ella se leen sus errores
   procedure Guarda(ALeidos: DWORD);
   begin
+    if (AContenedor <> nil) and (Length(Bytes) + Integer(ALeidos) > CABEZA_DEL_CONFINADO) then
+    begin
+      Recortado := True;
+      var PrevC := Length(Cola);
+      SetLength(Cola, PrevC + Integer(ALeidos));
+      Move(Buffer[0], Cola[PrevC], ALeidos);
+      // la cola, como mucho el doble de lo que se guarda: se tira su principio
+      if Length(Cola) > 2 * COLA_DEL_CONFINADO then
+        Cola := Copy(Cola, Length(Cola) - COLA_DEL_CONFINADO, COLA_DEL_CONFINADO);
+      Exit;
+    end;
     var Prev := Length(Bytes);
     SetLength(Bytes, Prev + Integer(ALeidos));
     Move(Buffer[0], Bytes[Prev], ALeidos);
@@ -666,6 +696,8 @@ var
 begin
   Matado := False;
   Puerto := 0;
+  Cola := nil;
+  Recortado := False;
   if ATopeAlcanzado <> nil then
     ATopeAlcanzado^ := 0;
   // From the pipe to the closing of the child's end, nobody else launches:
@@ -915,7 +947,13 @@ begin
       end;
     end;
   end;
-  // lo que escribio, como texto (DecodificaHijo)
+  // lo que escribio, como texto (DecodificaHijo); recortado, '...' donde falta
+  if Recortado then
+  begin
+    if Length(Cola) > COLA_DEL_CONFINADO then
+      Cola := Copy(Cola, Length(Cola) - COLA_DEL_CONFINADO, COLA_DEL_CONFINADO);
+    Bytes := Bytes + TEncoding.ASCII.GetBytes(#10'...'#10) + Cola;
+  end;
   Result := DecodificaHijo(Bytes, APagina);
 end;
 
@@ -999,9 +1037,13 @@ begin
     var Cmd := ACmdLine;
     UniqueString(Cmd);
     FillChar(PI, SizeOf(PI), 0);
-    // el entorno de un hijo, como RunCore: nada de la configuracion del servidor
+    // el entorno del contenedor (sin darlo, EntornoDelContenedor: el del sistema, nunca el de
+    // la cuenta del servicio; Z4#2 de la 1.35). Aqui tambien, segunda barrera del lanzador
+    var Entorno := AEntorno;
+    if Entorno = '' then
+      Entorno := EntornoDelContenedor;
     if not CreateProcessEnContenedor(AC, Cmd, PChar(AWorkDir), CREATE_NO_WINDOW or CREATE_SUSPENDED,
-      SI, PI, EntornoDelHijo(AEntorno)) then
+      SI, PI, Entorno) then
     begin
       var Error := GetLastError;
       var NoLanzado := EOSError.Create(MsgFmt(SE_BUILD_CREATEPROCESS_FAILED_FMT, [Error]));
@@ -1817,39 +1859,72 @@ end;
 // lee: los de la carpeta del proyecto, los que alcanza su in y los de las
 // carpetas de la jaula de sus search paths (V14 de la 1.23).
 function DirectivasDenegadas(const AFichero, ACarpetaDelBuild: string): string;
+const
+  // los {$I} dentro de {$I} que se siguen; mas hondo, no se aprueba
+  MAX_NIVEL_DE_INCLUDES = 32;
 var
-  Txt, Enc, Cand, Base: string;
-begin
-  Result := '';
-  try
-    Txt := PatchLoadText(AFichero, Enc);
-  except
-    Exit;
-  end;
-  Base := TPath.GetDirectoryName(AFichero);
-  // EL lector de estas directivas es Lsp.ProjectUnits.DirectivasDeFichero:
-  // lo comparte con la mudanza de delphi_move, que las re-apunta.
-  for var D in DirectivasDeFichero(Txt) do
+  Vistos: TArray<string>;
+  Base: string;
+
+  // AFich, un fichero que dcc lee como fuente. Sus relativos los abre desde Base,
+  // la carpeta del fuente que se compila, TAMBIEN los de un $I dentro de otro
+  // (medido el 17-dic-2026: un {$I B.inc} de lib\sub\A.inc, traido por lib\U.pas,
+  // abre lib\B.inc; sin el, F1026, no cae a lib\sub\B.inc)
+  function Juzga(const AFich: string; ANivel: Integer): string;
+  var
+    Txt, Enc, Cand: string;
   begin
-    // como la abre dcc (EL resolutor): lo relativo desde la carpeta del
-    // fuente, "\x" y "X:y" desde la suya. Se juzgaban en la unidad del
-    // PROCESO del servidor (A9b de la 1.23, medido). Una "X:y" de otra
-    // unidad dcc la abre desde una carpeta que no nombra nadie: se niega
-    Cand := RutaDesde(Base, D.Ruta, ACarpetaDelBuild);
-    if Cand = '' then
-    begin
-      if EsRutaAMedias(D.Ruta) then
-        Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
-          [LineaCitada(D.Texto), TPath.GetFileName(AFichero)]));
-      Continue; // no es una ruta: dcc tampoco la abre
+    Result := '';
+    if RutaEnLista(AFich, Vistos) then
+      Exit;
+    Vistos := Vistos + [AFich];
+    try
+      Txt := PatchLoadText(AFich, Enc);
+    except
+      Exit;
     end;
-    // por EL juez de lo que el build lee (Lsp.Puertas.LUGARES_DEL_BUILD): el
-    // de la jaula del agente negaba aqui la biblioteca que el search path
-    // dejaba leer con un $I suelto (A9 de la 1.27)
-    if LugarDeLecturaDenegado(Cand, LUGARES_DEL_BUILD) <> '' then
-      Exit(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
-        [LineaCitada(D.Texto), TPath.GetFileName(AFichero)]));
+    // EL lector de estas directivas es Lsp.ProjectUnits.DirectivasDeFichero:
+    // lo comparte con la mudanza de delphi_move, que las re-apunta.
+    for var D in DirectivasDeFichero(Txt) do
+    begin
+      // como la abre dcc (EL resolutor): lo relativo desde la carpeta del
+      // fuente, "\x" y "X:y" desde la suya. Se juzgaban en la unidad del
+      // PROCESO del servidor (A9b de la 1.23, medido). Una "X:y" de otra
+      // unidad dcc la abre desde una carpeta que no nombra nadie: se niega
+      Cand := RutaDesde(Base, D.Ruta, ACarpetaDelBuild);
+      if Cand = '' then
+      begin
+        if EsRutaAMedias(D.Ruta) then
+          Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
+            [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+        Continue; // no es una ruta: dcc tampoco la abre
+      end;
+      // por EL juez de lo que el build lee (Lsp.Puertas.LUGARES_DEL_BUILD): el
+      // de la jaula del agente negaba aqui la biblioteca que el search path
+      // dejaba leer con un $I suelto (A9 de la 1.27)
+      if LugarDeLecturaDenegado(Cand, LUGARES_DEL_BUILD) <> '' then
+        Exit(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
+          [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+      // ...y lo que ESE trae: dcc lee un $I como fuente, con sus propias
+      // directivas. Se juzgaba un nivel: un .inc de la jaula con un $I de
+      // C:\Windows\win.ini compilaba y dcc citaba lo de fuera en su error
+      // (medido el 17-dic-2026 en produccion; revisor de build de la 1.35)
+      if D.DeInclude and TFile.Exists(Cand) then
+      begin
+        if ANivel >= MAX_NIVEL_DE_INCLUDES then
+          Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
+            [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+        Result := Juzga(Cand, ANivel + 1);
+        if Result <> '' then
+          Exit;
+      end;
+    end;
   end;
+
+begin
+  Vistos := [];
+  Base := TPath.GetDirectoryName(AFichero);
+  Result := Juzga(AFichero, 0);
 end;
 
 function IncludeDirectivesDenied(const ADprojPath: string): string;
@@ -2754,10 +2829,11 @@ end;
   que lee; ATemporal, su TEMP: EntornoDelBuild).
   Devuelve si hay que vaciar los eventos de build (y en AAvisaEventos, si
   alguno de los vaciados lo habria ejecutado el IDE); lanza con su motivo si
-  el proyecto no pasa. }
+  el proyecto no pasa. ADespliega: lo que el build lee, tambien lo que despliega
+  (LecturasDelBuildDenegadas: la segunda pasada de un Deploy). }
 function EscaneoCompileOnly(const ADprojPath, APlat, ACfg: string;
   const AInfo: TRadStudioInfo; const ATemporal: string; AAllowScripts: Boolean;
-  out AAvisaEventos: Boolean): Boolean;
+  out AAvisaEventos: Boolean; ADespliega: Boolean = False): Boolean;
 const
   PROGRAMA_QUE_CGRC_BUSCA_EN_SU_CARPETA = 'resinator.exe';
 begin
@@ -2844,7 +2920,7 @@ begin
   // Parte 3 del mismo gate (1.21.2): lo que el build LEE por lo que el
   // proyecto escribe (el icono, el manifiesto, los search paths, los .rc, los
   // DeployFile...), siempre: la jaula de leer no es un opt-in del operador.
-  var LecturaMala := LecturasDelBuildDenegadas(ADprojPath, APlat, ACfg, AInfo, ATemporal);
+  var LecturaMala := LecturasDelBuildDenegadas(ADprojPath, APlat, ACfg, AInfo, ATemporal, ADespliega);
   if LecturaMala <> '' then
   begin
     TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
@@ -3061,8 +3137,10 @@ const
     son los que mas salen desde la 1.30.1 (salen de CodeGear.Deployment.targets,
     medido). No hay juez de "fallo de SMB": es una lista NUESTRA, esta, y solo
     crece con una medida (un MSB3061 visto una vez, sin su fichero: fuera). Un
-    fallo de verdad de la misma cadena (E0004 File does not exist: un fichero de
-    despliegue que falta, medido) no esta y no lleva la nota. }
+    fallo de verdad de la misma cadena no esta y no lleva la nota: el E0004 File
+    does not exist de un fichero de despliegue que falta (medido hasta la 1.30.1;
+    hoy la cadena lo salta con un aviso si no es Required) y el "Required local
+    file ... not found" sin codigo (medido el 17-dic-2026). }
   CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED: array [0 .. 3] of string = ('E2312', 'MSB4018', 'E0009', 'E0018');
 
 { Si un Deploy fallido es el fallo de la cadena de Android de RAD Studio en red (la concurrencia de K2)
@@ -3417,6 +3495,15 @@ begin
   var TemporalDenegado := EscrituraDenegada(TemporalDelBuild);
   if TemporalDenegado <> '' then
     raise Exception.Create(MsgFmt(SR_BUILD_OUTPUT_DENIED_FMT, ['DCC_DcuOutput', TemporalDelBuild, TemporalDenegado]));
+  // ...y las SALIDAS, otra vez y bajo el cerrojo, sobre los bytes que compilara
+  // msbuild: la puerta de arriba (SalidaDenegada) corrio antes de esperar el turno, y
+  // un set-property de otra llamada en ese rato llevaba una DCC_*Output a una carpeta
+  // de solo lectura o de la biblioteca, que aqui solo se miraba como LECTURA
+  // (revisor de build de la 1.35)
+  var SuplidasBajoElCerrojo: TArray<TBuildOutputDir>;
+  var SalidaBajoElCerrojo := SalidaDenegada(ADprojPath, Plat, Cfg, SuplidasBajoElCerrojo);
+  if SalidaBajoElCerrojo <> '' then
+    raise Exception.Create(SalidaBajoElCerrojo);
   CrearCarpeta(TemporalDelBuild);
   EventosSaltados := EscaneoCompileOnly(ADprojPath, Plat, Cfg, Info, TemporalDelBuild, Confiado, EventosAvisados);
   // Un Windows REMOTO (perfil PAServer de Windows) despliega como un Linux:
@@ -3430,12 +3517,17 @@ begin
       ManifestNew, Cfg); // la config del build (A35)
     ManifestFilled := ManifestFilled and ManifestNew;
     // otra pasada, con el manifiesto ya importado y completado: uno escrito a
-    // mano antes del primer Deploy no estaba en la cadena del escaneo (V217)
+    // mano antes del primer Deploy no estaba en la cadena del escaneo (V217).
+    // El escaneo ENTERO, no solo lo que el build lee: EnsureDeployManifest acaba
+    // de poner su Import, y un .deployproj con un <Target> propio (InitialTargets)
+    // corria con la cuenta del servicio, sin contenedor (medido el 17-dic-2026 en
+    // produccion con una sonda inerte; revisor de build de la 1.35)
     if not Confiado then
     begin
-      var LecturaDelManifiesto := LecturasDelBuildDenegadas(ADprojPath, Plat, Cfg, Info, TemporalDelBuild, True);
-      if LecturaDelManifiesto <> '' then
-        raise Exception.Create(LecturaDelManifiesto);
+      var EventosDelManifiesto: Boolean;
+      if EscaneoCompileOnly(ADprojPath, Plat, Cfg, Info, TemporalDelBuild, Confiado, EventosDelManifiesto, True) then
+        EventosSaltados := True;
+      EventosAvisados := EventosAvisados or EventosDelManifiesto;
     end;
   end;
   // /p:DeviceId= reaches the deployment targets, but measured they only
@@ -3456,6 +3548,17 @@ begin
   // dice (CFG-108) y aqui se ignoraba en silencio (sexta revision)
   if IsLocalPlatform(Plat) and (ASdk.Trim <> '') then
     raise Exception.Create(MsgFmt(SR_CONFIG_SDK_LOCAL_FMT, [Plat]));
+  // El PlatformSDK que declara el PROYECTO, tambien en una plataforma de aqui: va a un
+  // <Import> de CodeGear.Profiles.Targets ($(APPDATA)\...\$(PlatformSDK)), en TODO
+  // build, y llegaba sin elegir: un ..\..\ salia de alli a un fichero del agente, que
+  // msbuild importaba (revisor de build de la 1.35). Uno de la lista del IDE para esa
+  // plataforma, por EL elector, como el sdk= de la llamada (con sdk=, ese manda: va
+  // como /p:PlatformSDK y lo declarado no llega)
+  var SdkDeclarado := '';
+  if (ASdk.Trim = '') and ProyectoDeclaraSdk(TPath.GetFullPath(ADprojPath), Plat, Cfg, SdkDeclarado) and
+     (SdkDelIde(Info.Version, Plat, SdkDeclarado) = '') then
+    raise Exception.Create(MsgFmt(SR_BUILD_SDK_NOEXISTE_FMT,
+      [NombreDeSdk(SdkDeclarado), string.Join(', ', SdksDePlataforma(Info.Version, Plat))]));
   var SdkArg := '';
   if not IsLocalPlatform(Plat) then
   begin

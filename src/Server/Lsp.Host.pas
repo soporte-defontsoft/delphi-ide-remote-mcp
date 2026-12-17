@@ -276,9 +276,14 @@ begin
       OlvidaOrigenes(False);
       // ...y si lo que nombra lo esta cambiando otra llamada larga, lo dice
       // (SYS-044, Lsp.EnCurso): lo que ve puede estar a medias. Por ConNota,
-      // como el buzon: pegada detras de un JSON lo dejaba sin parsear
-      Result := MaskDriveText(ToolName, ConNota(ConNota(AText, 'backups', Copias), 'inProgressNote',
-        NotaDeLaLlamada));
+      // como el buzon: pegada detras de un JSON lo dejaba sin parsear. La
+      // respuesta se enmascara ANTES de llevar sus notas, que salen ya
+      // enmascaradas de sus emisores: con ellas dentro, la salida que pasa tal
+      // cual (un git diff, las anclas de references) dejaba de reconocerse y se
+      // enmascaraba entera, y en una tool de eco la nota salia con la letra de
+      // verdad (revisores de la jaula y del motor de la 1.35)
+      Result := ConNota(ConNota(MaskDriveText(ToolName, AText), 'backups', Copias), 'inProgressNote',
+        NotaDeLaLlamada);
       // the operator's mailbox: there is no push in MCP clients, so every
       // tool answer carries the notice while a message waits.
       if ToolName <> 'delphi_messages' then

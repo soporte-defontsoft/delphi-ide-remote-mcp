@@ -423,6 +423,14 @@ const
     'others, and adding it outside would duplicate it in those. Move it out ' +
     'of the conditional, or add it to the other branches, with delphi_edit. ' +
     'Nothing was changed.';
+  // la clausula ENTERA dentro de un condicional (un IFDEF delante de su uses y su ENDIF
+  // detras) y unidades que anadirle (Z2#2 de la revision de la 1.35). %s = la seccion, el
+  // fichero, las unidades
+  SR_USES_CLAUSULA_EN_CONDICIONAL_FMT =
+    '[USES-028 DENIED] The %s uses of %s is entirely inside a conditional ' +
+    '({$IFDEF}...{$ENDIF}): %s added there would be in some builds and ' +
+    'missing in the others. Add it with delphi_edit, inside the conditional ' +
+    'or in its other branch. Nothing was changed.';
   SR_USES_EN_RAMAS_FMT =
     '[USES-001 DENIED] The %s clause of %s is split into {$IFDEF} ' +
     'branches (each branch ends with its own ";") and I do not know ' +
@@ -6914,8 +6922,8 @@ const
   SP_DESIGNER_PATH =
     'All commands but info/prop: .dfm or .fmx file, binary .dfm ' +
     'included; insert, set, delete, flatten require text ' +
-    '(command=to-text converts it). insert, delete, flatten, a rename ' +
-    'also write its unit (same-name .pas); renaming the form itself, ' +
+    '(command=to-text converts it). insert, delete, flatten, a rename, ' +
+    'a class change also write its unit (same-name .pas); renaming the form itself, ' +
     'every file naming it';
 
   SP_DESIGNER_CLASS =
@@ -6980,7 +6988,8 @@ const
     'insert: list of {classname, component, parent, props}, each as a ' +
     'single insert takes them; parent may be an earlier entry. set: list ' +
     'of {component, prop, value} or {component, props}, each judged on ' +
-    'what the previous one left; "append": true as in append.';
+    'what the previous one left (prop=ClassName: a batch of class changes only); ' +
+    '"append": true as in append.';
 
   SP_DESIGNER_NONVISUAL =
     'preview, optional: true = draw non-visual components (TTimer, ' +
@@ -7027,7 +7036,7 @@ const
     'quote not starting the value is a plain letter (Caption=Don''t). ' +
     'insert: initial properties of the new component; set: instead of ' +
     'prop/value. All or none: one fails, nothing written. Name only ' +
-    'alone (a rename takes no other property).';
+    'alone (a rename takes no other property); ClassName by prop=, never here.';
 
   SP_DESIGNER_BEFORE =
     'set, optional: component just BEFORE this sibling (its Name, same ' +
@@ -8486,7 +8495,8 @@ const
     '.style or folder> judges them against it.';
 
   SN_DESIGNER_LINT_BAD_FMT =
-    '[DSGN-038] %d designer warnings in %s (unpublished ' +
+    '[DSGN-038] %d designer warnings in %s (the same one on several lines counts ' +
+    'once, with its lines; unpublished ' +
     'property or nonexistent enum value, a value the IDE''s own form reader ' +
     'does not load, or the form file does not match its ' +
     'class: event to a nonexistent or NOT published method, object ' +

@@ -1194,32 +1194,56 @@ begin
         not MismaEntrada(P.Origen, P.Destino);
       if Params.Copy then
       begin
+        // la COLOCACION de una copia - el fichero, o la carpeta ya bajada a una suya - bajo el
+        // cerrojo de escribir y con su puerta preguntada otra vez ahi: copy=true corre sin el (puede
+        // ser grande) y entre la puerta de arriba y la escritura otra llamada podia cambiar una
+        // carpeta del destino por un enlace (Z1#1 de la revision de la 1.35: el segundo emisor del
+        // arreglo de delphi_package). Lo pesado, bajar la carpeta a una nueva, sigue fuera
         if not TDirectory.Exists(P.Origen) then
         begin
-          CopiaNuestra(P.Origen, P.Destino); // la copia es del agente: sin el +R del original
+          EnterFileEdit;
+          try
+            Denied := PuertaDelMovimiento(P.Origen, P.Destino, True);
+            if Denied <> '' then
+              raise Exception.Create(Denied);
+            CopiaNuestra(P.Origen, P.Destino); // la copia es del agente: sin el +R del original
+          finally
+            LeaveFileEdit;
+          end;
           Anota(P.Origen, P.Destino, FM_COPIA_FICHERO, nil, '');
         end
         else
         begin
           var Bajada := CopiaABajada(P.Origen, Carpeta);
-          if Mezcla then
-          begin
-            var Pasados: TArray<TPasoDeMezcla> := [];
-            try
-              MezclaArbol(Bajada, P.Destino, Pasados);
-            finally
-              Anota(P.Origen, P.Destino, FM_COPIA_MEZCLA, Pasados, Bajada);
-            end;
-          end
-          else
-          begin
-            try
-              MueveArbol(Bajada, P.Destino); // renombrar o nada
-            except
+          EnterFileEdit;
+          try
+            Denied := PuertaDelMovimiento(P.Origen, P.Destino, True);
+            if Denied <> '' then
+            begin
               BorraArbol(Bajada);
-              raise;
+              raise Exception.Create(Denied);
             end;
-            Anota(P.Origen, P.Destino, FM_COPIA_CARPETA, nil, '');
+            if Mezcla then
+            begin
+              var Pasados: TArray<TPasoDeMezcla> := [];
+              try
+                MezclaArbol(Bajada, P.Destino, Pasados);
+              finally
+                Anota(P.Origen, P.Destino, FM_COPIA_MEZCLA, Pasados, Bajada);
+              end;
+            end
+            else
+            begin
+              try
+                MueveArbol(Bajada, P.Destino); // renombrar o nada
+              except
+                BorraArbol(Bajada);
+                raise;
+              end;
+              Anota(P.Origen, P.Destino, FM_COPIA_CARPETA, nil, '');
+            end;
+          finally
+            LeaveFileEdit;
           end;
         end;
         Continue;

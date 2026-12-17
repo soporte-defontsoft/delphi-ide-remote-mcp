@@ -357,6 +357,8 @@ type
     Ruta: string;           // la ruta, sin comillas
     Comilla: Char;          // con la que va escrita, o #0 si va sin
     Inicio, Largo: Integer; // donde esta la ruta en el texto
+    DeInclude: Boolean;     // un $I/$INCLUDE (DirectivaDeFicheroDe = dfInclude): dcc lo
+                            // lee como fuente, y sus propias directivas tambien cuentan
   end;
 
 { Las directivas $I/$INCLUDE, $R/$RESOURCE y $L/$LINK de un fuente, sin
@@ -1547,7 +1549,8 @@ begin
 end;
 
 // la de UnidadSoloEnCondicional sobre una clausula ya leida: lo de delante de su nombre
-// (las entradas de antes y su prefijo) deja un condicional abierto
+// (las entradas de antes y su prefijo) deja un condicional abierto, o la clausula entera
+// esta dentro de uno (EnCondicional, Z2#2 de la 1.35)
 function SoloEnUnCondicional(const U: TUsesClause; const AUnitName: string;
   const AResolutor: TResolutorDeUnidades): Boolean;
 var
@@ -1559,7 +1562,7 @@ begin
   begin
     var Nombre := EntryUnitName(E);
     if AResolutor.MismaUnidad(Nombre, AUnitName) then
-      Exit(PrimerCondicionalAbierto(Antes + ',' + Copy(E, 1, Pos(Nombre, E) - 1)) > 0); // (Copy de -1: '')
+      Exit(U.EnCondicional or (PrimerCondicionalAbierto(Antes + ',' + Copy(E, 1, Pos(Nombre, E) - 1)) > 0)); // (Copy de -1: '')
     Antes := Antes + ',' + E;
   end;
 end;
@@ -2138,6 +2141,11 @@ begin
     end;
   if Length(AFaltan) = 0 then
     Exit;
+  // una clausula ENTERA dentro de un condicional: lo que se le anade solo estaria con el, y
+  // una seccion no lleva otra clausula fuera (Z2#2 de la 1.35, medido: se escribia dentro y
+  // contestaba ADDED). Renombrar o quitar una entrada de ella si sigue (otros escritores)
+  if U.Found and U.EnCondicional then
+    Exit(MsgFmt(SR_USES_CLAUSULA_EN_CONDICIONAL_FMT, [ASec, AFichero, string.Join(', ', AFaltan)]));
   ACreada := not U.Found;
   if U.Found then
     AText := ReplaceUses(AText, U, Entries)
@@ -2741,6 +2749,7 @@ begin
         D.Comilla := T.Comilla;
         D.Inicio := X.InicioArg + T.Inicio - 1;
         D.Largo := Length(T.Texto);
+        D.DeInclude := DirectivaDeFicheroDe(X.Nombre) = dfInclude;
         Result := Result + [D];
       end;
   end;
