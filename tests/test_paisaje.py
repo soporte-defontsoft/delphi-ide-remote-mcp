@@ -610,6 +610,10 @@ REGLAS = [
      [('Lsp.Guard.pas', 'EsMascaraValida')],
      'EsMascaraValida (Lsp.Guard): imita CheckGetFilesParameters, privado de la RTL; estaba en el recorredor y '
      'en el lector del pattern de list y search (P1 de los revisores de la 1.35)'),
+    ('las extensiones que se leen en ANSI sin BOM', r"'\.rc'\s*,\s*'\.ini'|'\.ini'\s*,\s*'\.rc'",
+     [('Lsp.Extensiones.pas', 'EsDeLectorAnsi')],
+     'EsDeLectorAnsi (Lsp.Extensiones): brcc32 y GetPrivateProfileString, medidos (Z2#8 de la 1.35); '
+     'una segunda lista se olvidaria la extension que la primera aprenda'),
     ('la linea de un item de una coleccion leida a mano', r"'\^item",
      [('Lsp.DesignerBin.pas', '*')],
      'PATRON_LINEA_DE_ITEM (Lsp.DesignerBin): LA regla de la linea que abre un item, la de LineasDeForm '
@@ -2392,6 +2396,7 @@ PLANTADO = {
     'un paquete juzgado por su extension': "  EsPaquete := SameText(TPath.GetExtension(Dpr), '.dpk');",
     'StyleName o StyleLookup leidos con una regex': r"  M := TRegEx.Match(L, 'StyleName\s*=\s*''([^'']+)''');",
     'una mascara de fichero juzgada a mano': "  if not TPath.HasValidFileNameChars(Mascara, True) then",
+    'las extensiones que se leen en ANSI sin BOM': "  if TieneExtension(Ruta, ['.ini', '.rc']) then",
     'la linea de un item de una coleccion leida a mano': r"  if TRegEx.IsMatch(T, '^item(\s*\[\d+\])?$') then",
     'el nombre de la carpeta de un dia': "  D := FormatDateTime('yyyymmdd', Now);",
     'reconocer la carpeta de un dia': "  if TRegEx.IsMatch(N, '^\\d{8}$') then",

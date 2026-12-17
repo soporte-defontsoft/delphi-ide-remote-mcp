@@ -532,7 +532,14 @@ begin
         try
           // el tope, ANTES de leerlo: uno nombrado a solas se dice; en una
           // carpeta, se salta y se cuenta
-          var Tam := TFile.GetSize(F);
+          // el de lo que se LEE: de un enlace de fichero, el de lo de detras (EL lector del
+          // tamano, HuellaDeFichero). TFile.GetSize daba el del enlace (0) y uno a un .pas de
+          // 15 MB se leia entero (Z6#7 de la 1.35, medido). Lo que no se deja preguntar, 0:
+          // su lectura lo dice (SEARCH-003)
+          var Tam: Int64;
+          var Fecha: UInt64;
+          if not HuellaDeFichero(F, Tam, Fecha, ehDetras) then
+            Tam := 0;
           if Tam > Int64(TOPE_BUSQUEDA_MB) * 1024 * 1024 then
           begin
             if SingleFile then

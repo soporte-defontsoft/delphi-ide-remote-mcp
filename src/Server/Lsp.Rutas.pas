@@ -94,8 +94,23 @@ function EnLugar(const APath, ALugar: string;
   las tres grafias de la "dz"- y por ahi se leia y se escribia fuera de la jaula
   (H1, medido contra r1222ci). La IGUALDAD de dos rutas es SameFileName; "esta
   dentro de AContenedor o es el", RutaDentroDe; contra una LISTA, RutaEnLista.
-  Solo yerran hacia "fuera" / "distintas": niegan de mas, nunca de menos. }
+  Solo yerran hacia "fuera" / "distintas": niegan de mas, nunca de menos.
+  RutaDentroDe: un tramo del contenedor que en ARuta solo difiere en
+  MAYUSCULAS es OTRA carpeta si la que lo contiene las distingue
+  (CarpetaDistingueMayusculas): fuera (W3a de la 1.35). }
 function RutaDentroDe(const AContenedor, ARuta: string): Boolean;
+
+{ La carpeta ADir distingue mayusculas (NTFS por carpeta: `fsutil file
+  setCaseSensitiveInfo`, sin administrador en una carpeta propia, o las que
+  crea WSL): lo contesta Windows (FileCaseSensitiveInfo). Medido el
+  17-dic-2026 (sonda_csinfo.py): una carpeta normal da 0, una que distingue 1
+  (y sus hijas nacen igual); por SMB no se puede preguntar (error 50) y un
+  servidor Windows ni ABRE por SMB una carpeta que distingue (error 442): una
+  ruta que no es local no distingue. La que no existe contesta por la
+  existente mas honda de su camino (una carpeta nueva nace como su madre); una
+  que no se deja abrir por otro motivo, distingue: fallo cerrado, hacia
+  "fuera" como RutaDentroDe. }
+function CarpetaDistingueMayusculas(const ADir: string): Boolean;
 function RutaEnLista(const ARuta: string; const ALista: TArray<string>): Boolean;
 { ...y DONDE esta: el indice en ALista de la primera igual a ARuta, -1 si
   ninguna. El elector de un perfil o un SDK del IDE: la lista sale de
@@ -718,6 +733,59 @@ begin
   end;
 end;
 
+// la de kernel32 con la clase como entero: FileCaseSensitiveInfo (23) no esta en el
+// enumerado de Winapi.Windows (como SetFileInformationByHandleCrudo de Lsp.Guard)
+function GetFileInformationByHandleExCrudo(hFile: THandle; AClase: Integer; AInfo: Pointer;
+  ATam: DWORD): BOOL; stdcall; external kernel32 name 'GetFileInformationByHandleEx';
+
+function CarpetaDistingueMayusculas(const ADir: string): Boolean;
+const
+  FILE_CASE_SENSITIVE_INFO = 23;
+  FILE_CS_FLAG_CASE_SENSITIVE_DIR = 1;
+var
+  Flags: DWORD;
+begin
+  Result := False;
+  if not EsRutaLocal(ADir) then
+    Exit;
+  for var Dir in Ancestros(SinBarraFinal(ADir.Trim)) do
+  begin
+    // acceso 0 basta (medido); FILE_FLAG_BACKUP_SEMANTICS para abrir una carpeta
+    var H := CreateFile(PChar(Dir), 0, FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE,
+      nil, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, 0);
+    if H = INVALID_HANDLE_VALUE then
+    begin
+      var Err := GetLastError;
+      if (Err = ERROR_FILE_NOT_FOUND) or (Err = ERROR_PATH_NOT_FOUND) then
+        Continue; // aun no existe: nacera como la de encima
+      Exit(True);
+    end;
+    try
+      Flags := 0;
+      // un volumen que no sabe de esto (FAT, exFAT) no contesta: no distingue
+      Exit(GetFileInformationByHandleExCrudo(H, FILE_CASE_SENSITIVE_INFO, @Flags, SizeOf(Flags)) and
+        ((Flags and FILE_CS_FLAG_CASE_SENSITIVE_DIR) <> 0));
+    finally
+      CloseHandle(H);
+    end;
+  end;
+end;
+
+{ Algun tramo de AContenedor que en AComoLlega (su prefijo del mismo largo, igual
+  sin mayusculas) solo difiere en ellas esta en una carpeta que las distingue: los
+  dos nombres son dos carpetas. Los cortes caen en el mismo sitio (una barra solo
+  es igual a otra barra); la unidad no cuenta (C: y c: son la misma). }
+function TramoQueDistingue(const AContenedor, AComoLlega: string): Boolean;
+begin
+  var TC := AContenedor.Split(['\']);
+  var TL := AComoLlega.Split(['\']);
+  for var I := 1 to (if High(TC) < High(TL) then High(TC) else High(TL)) do
+    if not SameStr(TC[I], TL[I]) and
+       CarpetaDistingueMayusculas(IncludeTrailingPathDelimiter(string.Join('\', Copy(TC, 0, I)))) then
+      Exit(True);
+  Result := False;
+end;
+
 function RutaDentroDe(const AContenedor, ARuta: string): Boolean;
 var
   C, R: string;
@@ -733,6 +801,13 @@ begin
   // prefijo de "casa2\".
   Result := (Length(R) >= Length(C)) and
     (AnsiCompareFileName(Copy(R, 1, Length(C)), C) = 0);
+  // ...y donde solo difieren en MAYUSCULAS, el juez es Windows: en una carpeta que
+  // las distingue, "Root" y "root" son dos (W3a de la 1.35, medido: con la madre
+  // de una raiz Root marcada por fsutil, sin administrador, un agente creo
+  // root\fuga.txt, leyo root\secreto.txt y listo root; venia de antes de la
+  // 1.34.0). Solo se pregunta cuando difieren: dos rutas reales no difieren
+  if Result and not SameStr(Copy(R, 1, Length(C)), C) then
+    Result := not TramoQueDistingue(C, Copy(R, 1, Length(C)));
 end;
 
 procedure RecogeEnLasDeArriba(const ARutas: TArray<string>; out ACimas: TArray<string>;

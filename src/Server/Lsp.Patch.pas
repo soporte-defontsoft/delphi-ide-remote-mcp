@@ -1437,7 +1437,7 @@ begin
       except
         LineasAntes := nil;
       end;
-      // lo que tomo cada "from", para la respuesta
+      // lo que tomo cada "from", para la respuesta (y EDIT-145: atline y occurrence a la vez)
       var NotasFrom: TArray<string> := [];
       for N := 0 to Arr.Count - 1 do
       begin
@@ -1503,6 +1503,10 @@ begin
             O2.AddPair('old', Old1);
           end;
           var Nth := EnteroDeEntrada(O2, 'occurrence');
+          // los dos desempates a la vez: manda atline (es explicito: test_round34 B7d/B7f),
+          // y se dice; occurrence se callaba (Z2#6 de la 1.35)
+          if (Nth > 0) and (EnteroDeEntrada(O2, 'atline') > 0) then
+            NotasFrom := NotasFrom + [MsgFmt(SN_PATCH_DOS_DESEMPATES_FMT, [N + 1, EnteroDeEntrada(O2, 'atline')])];
           var Anc2 := O2.GetValue<string>('old', '');
           // occurrence cuenta el TEXTO de un ancla: una linea en blanco no lo
           // tiene, y "aparece 0 veces" enganaba (revisor de la noche, B-3)

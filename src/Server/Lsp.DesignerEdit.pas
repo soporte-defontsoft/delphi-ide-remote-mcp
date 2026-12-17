@@ -3331,37 +3331,6 @@ begin
   Result := ANombre + ': ' + AClase + ';';
 end;
 
-type
-  { LAS propiedades con las que un control guarda su sitio y su tamano, y el Align que no
-    alinea: VCL Left, Top, Width, Height y alNone; FMX Position.X, Position.Y, Size.Width,
-    Size.Height y None (el IDE escribe el tamano de FMX en Size: Width y Height son stored
-    False). Gramatica nuestra, UNA, de lo que publica TControl en cada marco: lo dice su
-    fuente, y ningun juez dice cual de sus propiedades es "su sitio". La nombraban a mano
-    insert (el 10,10) y el orden de los alineados; la usa el cambio de clase (C1 de la 1.35) }
-  TPropsDeSitio = record
-    X, Y, W, H, SinAlinear: string;
-  end;
-
-function PropsDeSitio(AFmx: Boolean): TPropsDeSitio;
-begin
-  if AFmx then
-  begin
-    Result.X := 'Position.X';
-    Result.Y := 'Position.Y';
-    Result.W := 'Size.Width';
-    Result.H := 'Size.Height';
-    Result.SinAlinear := 'None';
-  end
-  else
-  begin
-    Result.X := 'Left';
-    Result.Y := 'Top';
-    Result.W := 'Width';
-    Result.H := 'Height';
-    Result.SinAlinear := 'alNone';
-  end;
-end;
-
 { Si la clase AId de la tabla NO puede ser un componente de un form: lo que no es un
   componente (EsObjetoPropio, LA casa de esa pregunta), la raiz de un disenador (un form
   FMX, un data module) o un objeto 3D de FMX. Lo preguntan insert y el cambio de clase: eran

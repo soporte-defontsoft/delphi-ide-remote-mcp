@@ -323,6 +323,19 @@ function PistaDelOtroMarco(M: TMetaTable; const AClase, ARuta: string): string;
   con estilo o sin datos). La dicen JuzgaPropiedad (set, insert, el lint) y
   la mira la parecida de set, para no ofrecer StyleName. }
 function PistaDeEstilo(M: TMetaTable; const AClase, ARuta: string): string;
+type
+  { LAS propiedades con las que un control guarda su sitio y su tamano, y el Align que no
+    alinea: VCL Left, Top, Width, Height y alNone; FMX Position.X, Position.Y, Size.Width,
+    Size.Height y None (el IDE escribe el tamano de FMX en Size: Width y Height son stored
+    False). Gramatica nuestra, UNA, de lo que publica TControl en cada marco: lo dice su
+    fuente, y ningun juez dice cual de sus propiedades es "su sitio". La nombraban a mano
+    insert (el 10,10) y el orden de los alineados; la usa el cambio de clase (C1 de la 1.35) }
+  TPropsDeSitio = record
+    X, Y, W, H, SinAlinear: string;
+  end;
+{ (estaba en Lsp.DesignerEdit; aqui la pregunta tambien SitioFmxDeLeftTop, que la escribia
+  a mano: R1b#8 de la 1.35) }
+function PropsDeSitio(AFmx: Boolean): TPropsDeSitio;
 { EL sitio de un control FMX que AProp pide por Left o Top: Position.X o
   Position.Y; '' si no es eso (la VCL, otra propiedad, o una clase que no es
   un TControl FMX: en un no visual Left/Top son el sitio de su icono, que
@@ -1402,11 +1415,34 @@ begin
   JuzgaRuta(M, AClase, ARuta, '', Hoja, Result, False);
 end;
 
+function PropsDeSitio(AFmx: Boolean): TPropsDeSitio;
+begin
+  if AFmx then
+  begin
+    Result.X := 'Position.X';
+    Result.Y := 'Position.Y';
+    Result.W := 'Size.Width';
+    Result.H := 'Size.Height';
+    Result.SinAlinear := 'None';
+  end
+  else
+  begin
+    Result.X := 'Left';
+    Result.Y := 'Top';
+    Result.W := 'Width';
+    Result.H := 'Height';
+    Result.SinAlinear := 'alNone';
+  end;
+end;
+
 function SitioFmxDeLeftTop(M: TMetaTable; AIsFmx: Boolean; const AClase, AProp: string): string;
 begin
   Result := '';
-  if AIsFmx and MatchText(AProp, ['Left', 'Top']) and M.Desciende(AClase, ID_FMX_CONTROL) then
-    Result := IfThen(SameText(AProp, 'Left'), 'Position.X', 'Position.Y');
+  // los nombres, por LA gramatica de su sitio (PropsDeSitio): los escribia a mano
+  var Vcl := PropsDeSitio(False);
+  var Fmx := PropsDeSitio(True);
+  if AIsFmx and MatchText(AProp, [Vcl.X, Vcl.Y]) and M.Desciende(AClase, ID_FMX_CONTROL) then
+    Result := (if SameText(AProp, Vcl.X) then Fmx.X else Fmx.Y);
 end;
 
 function PistaDelOtroMarco(M: TMetaTable; const AClase, ARuta: string): string;
@@ -1627,11 +1663,11 @@ begin
       Result := MsgText(SF_DESIGNER_TOMA_CADENA);
   end
   // un Variant: lo que ReadVariant lee - un numero, una cadena, True, False,
-  // Null o nil; un identificador cualquiera, no (Valor = Hola pasaba)
+  // Null o nil; un identificador cualquiera, no (Valor = Hola pasaba). Lo dice
+  // ReadVariant mismo (EsVarianteDeForm): aqui iba su lista de nombres (Z3b#10 de la 1.35)
   else if Base = BASE_VARIANT then
   begin
-    if not (EsNumeroDeForm(AValor) or EsLiteralDeForm(AValor) or
-            MatchText(AValor, ['True', 'False', 'Null', 'nil'])) then
+    if not EsVarianteDeForm(AValor) then
       Result := MsgText(SF_DESIGNER_TOMA_VARIANTE);
   end;
 end;

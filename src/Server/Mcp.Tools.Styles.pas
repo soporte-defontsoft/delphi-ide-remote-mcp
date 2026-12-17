@@ -1038,9 +1038,24 @@ begin
   NFormas := 0;
   try
     // 1) style names per file + duplicates
+    // (uno que no se deja leer se dice y no tumba a los demas: las pasadas de abajo
+    // miran solo los legibles; Z3b#8 de la 1.35, medido: SYS-027 y se perdia todo)
+    var Legibles: TArray<string> := nil;
+    var Ilegibles: TArray<string> := nil;
+    var Motivos: TArray<string> := nil; // lo que dijo su lector (TextoDeDesigner), enmascarado
     for F in Files do
     begin
-      Doc := TStyleDoc.Create(F);
+      try
+        Doc := TStyleDoc.Create(F);
+      except
+        on E: Exception do
+        begin
+          Ilegibles := Ilegibles + [TPath.GetFileName(F)];
+          Motivos := Motivos + [MaskDriveText('', E.Message)];
+          Continue;
+        end;
+      end;
+      Legibles := Legibles + [F];
       try
         // uno que el parser del IDE no lee por lineas como este lector: sus
         // nombres saldrian de otras lineas (DSGN-160). Se dice y no se cuenta
@@ -1383,7 +1398,7 @@ begin
     // el control sale vacio sin error. Lo dice FMX (FindStyleResource en el
     // conversor), no una lista nuestra: tres casos el 17-nov con el lint en
     // clean (opencode, D9 de la 1.29.3)
-    for F in Files do
+    for F in Legibles do
     begin
       var PisadosF: TArray<TPisadoPorFmx>;
       if IgnoradoPorFmx(F, Ignorado, NoCarga, PisadosF) and (NoCarga <> '') then
@@ -1417,7 +1432,7 @@ begin
     // un color de menos de 8 cifras: FMX lo carga sin error, casi
     // transparente, y ni su lector ni lo de arriba lo veian; como lo carga, su
     // escritor (Lsp.Styles.ColoresSinAlfa, V152 de la 1.23.1)
-    for F in Files do
+    for F in Legibles do
       if ColoresSinAlfa(F, Colores) then
         for var C in Colores do
         begin
@@ -1486,6 +1501,20 @@ begin
       Ret.AddPair('notInTheIdeShape', Formas)
     else
       Formas.Free;
+    // los que no se dejaron leer: salen solo si los hay, y clean no puede ser true
+    if Length(Ilegibles) > 0 then
+    begin
+      var IleArr := TJSONArray.Create;
+      Ret.AddPair('unreadable', IleArr);
+      for var K := 0 to High(Ilegibles) do
+      begin
+        Issue := TJSONObject.Create;
+        Issue.AddPair('file', Ilegibles[K]);
+        Issue.AddPair('error', Motivos[K]);
+        IleArr.AddElement(Issue);
+      end;
+      Ret.AddPair('unreadableNote', MsgFmt(SN_STYLES_ILEGIBLES_FMT, [Length(Ilegibles)]));
+    end;
     // una pista, no un error seguro: sale solo si hay, y no cambia clean
     if ComoEstilo.Count > 0 then
     begin
@@ -1506,7 +1535,7 @@ begin
     // clean = sin hallazgos; ok es "la llamada fue bien" (novena revision)
     Ret.AddPair('clean', TJSONBool.Create((Dups.Count = 0) and (Missing.Count = 0) and
       (Tokens.Count = 0) and (Rc.Count = 0) and (SinNombre.Count = 0) and (PorFmx.Count = 0) and
-      CarganTodos and ConAlfaTodos and SinPisados and (NFormas = 0)));
+      CarganTodos and ConAlfaTodos and SinPisados and (NFormas = 0) and (Length(Ilegibles) = 0)));
     if Defaults.Count = 0 then
       Ret.AddPair('note', MsgFmt(SN_STYLES_NO_DEFAULTS_FMT, [MotivoDefecto]))
     else

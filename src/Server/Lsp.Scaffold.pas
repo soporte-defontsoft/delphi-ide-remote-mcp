@@ -743,6 +743,22 @@ begin
     if Clash <> '' then
       Exit(MsgFmt(SR_CREATE_CLASH_FMT, [Clash, Dir, AName]));
   end;
+  // ...y la PUERTA de cada fichero, tambien antes: uno que ya no cabe (GUARD-028)
+  // dejaba escritos los de antes, medio proyecto (Z2#5 de la 1.35, medido: en una
+  // carpeta de 222-226 caracteres quedaban P.dpr y P.dproj)
+  var Destinos: TArray<string> := [Dpr, Dproj];
+  if not TFile.Exists(TPath.Combine(Dir, '.gitignore')) then
+    Destinos := Destinos + [TPath.Combine(Dir, '.gitignore')];
+  if (Kind = 'test') or (Kind = 'vcl') or (Kind = 'fmx') then
+    Destinos := Destinos + [TPath.Combine(Dir, MainUnit + '.pas')];
+  if (Kind = 'vcl') or (Kind = 'fmx') then
+    Destinos := Destinos + [DesignerDeUnidad(TPath.Combine(Dir, MainUnit + '.pas'), Kind = 'fmx')];
+  for var Destino in Destinos do
+  begin
+    Result := WriteTargetDenied(Destino);
+    if Result <> '' then
+      Exit;
+  end;
   CrearCarpeta(Dir);
 
   Files := TStringList.Create;

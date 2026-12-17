@@ -1356,6 +1356,13 @@ const
     '[EDIT-011 INVALID_PARAM] Entry %d asks for occurrence %d of "%s", ' +
     'and there are only %d. Nothing was written. Re-read with ' +
     'delphi_read and count, or lengthen the anchor until it is unique.';
+  { Z2#6 de la 1.35 (medido): una entrada con atline Y occurrence escribia en
+    atline (a proposito: es explicito, test_round34 B7d/B7f) y occurrence se
+    ignoraba SIN DECIRLO; si no apuntaban a la misma linea, el agente creia
+    haber editado otra }
+  SN_PATCH_DOS_DESEMPATES_FMT =
+    '[EDIT-145] Entry %d gave both atline and occurrence: atline (line %d) was ' +
+    'used, as it is explicit, and occurrence was not looked at.';
   { La guarda de occurrence (David, 9-oct-2026): un ancla que TRAE sangria y
     la linea que elige occurrence lleva otra. Nunca se escribe en la
     "probable": se dicen las candidatas, citadas (CitaDeLinea) con su numero
@@ -5174,6 +5181,12 @@ const
     'with the error its reader raised): the app does not get them and build ' +
     'refuses to convert them. Fix the value the error points to in the text ' +
     '.style (colors go as xAARRGGBB).';
+  { Z3b#8 de la 1.35 (medido): un .style que otro proceso tenia cogido tumbaba el
+    lint ENTERO con SYS-027, y se perdia lo de todos los demas }
+  SN_STYLES_ILEGIBLES_FMT =
+    '[STYLE-081] %d .style file(s) could not be read: listed in "unreadable" ' +
+    'with the error their reader raised (another process holding one is the ' +
+    'usual cause) and NOT linted, so clean is false; the others were.';
 
   // ---- delphi_messages ----
 

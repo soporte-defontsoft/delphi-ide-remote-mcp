@@ -262,6 +262,9 @@ try:
             {'old': '      X := 1;', 'new': '  X := 40;', 'occurrence': 1, 'atline': 2}])})
         check('B7f %s: occurrence con atline no dispara la guarda: escribe la linea de atline' % tool,
               open(f, 'rb').read() == b'a\r\n  X := 40;\r\n    X := 1;\r\n      X := 1;\r\nb\r\n', (r[:300], open(f, 'rb').read()))
+        # ...y lo DICE: occurrence se ignoraba en silencio (Z2#6 de la 1.35, EDIT-145)
+        check('B7f %s: ...y la respuesta dice que mando atline y que occurrence no se miro (EDIT-145)' % tool,
+              mc.es(r, 'SN_PATCH_DOS_DESEMPATES_FMT') and 'line 2' in r, r[-400:])
         # B7g: el mensaje no miente - ninguna candidata, y mas de cinco
         open(f, 'wb').write(b'a\r\n  X := 1;\r\n  X := 1;\r\nb\r\n')
         r = call(tool, {'path': f, 'edits': json.dumps([{'old': '      X := 1;', 'new': 'x', 'occurrence': 1}])})

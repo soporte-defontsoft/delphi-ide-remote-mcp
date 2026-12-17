@@ -602,7 +602,13 @@ begin
     // TParser (sin BOM, en ANSI), se quedan en la suya
     if not EsRutaDeDesigner(APath) and not EsRutaDeEstilo(APath) and not HayByteAlto(AAntes) and
        not IsAscii(ATexto) then
+    begin
       Result := EncKindOf(EncDeFicheroNuevo(APath));
+      // uno que se lee en ANSI (un .rc, un .ini: EsDeLectorAnsi) y no cabe en ella o se
+      // releeria como UTF-8: el UTF-8 de antes (Z2#8 de la 1.35)
+      if (Result = ekAnsi) and not AnsiSinAmbiguedad then
+        Result := ekUtf8;
+    end;
     // un form sin codificacion (ni BOM ni byte alto: ASCII, como lo guarda el IDE)
     // con su primer caracter no ASCII: la suya si EL parser del IDE lo lee en ella
     // (una cadena con acento en la ANSI: EDIT-080), y si no UTF-8 con BOM, si en esa

@@ -256,7 +256,10 @@ begin
   // diecinueve cortes a mano por el largo de la carpeta
   Assert.IsTrue(TrozoBajo('C:\raiz', 'C:\raiz\sub\u.pas', T), 'dentro');
   Assert.AreEqual('sub\u.pas', T, 'el trozo, sin la barra de delante');
-  Assert.IsTrue(TrozoBajo('C:\raiz\', 'C:\RAIZ', T), 'la carpeta misma, con otras mayusculas y sin barra');
+  // (por un UNC: en una ruta LOCAL que solo difiere en mayusculas el juez es Windows, que dice si
+  // esa carpeta las distingue - W3a de la 1.35, test_jaula_mayusculas_135 -, y en el contenedor
+  // C:\ no se deja preguntar: fallo cerrado. Aqui se mide el corte del texto)
+  Assert.IsTrue(TrozoBajo('\\h\s\raiz\', '\\h\s\RAIZ', T), 'la carpeta misma, con otras mayusculas y sin barra');
   Assert.AreEqual('', T, 'la carpeta misma no tiene trozo');
   Assert.IsFalse(TrozoBajo('C:\raiz', 'C:\raiz2\u.pas', T), 'raiz2 no esta en raiz');
   Assert.AreEqual('', T, 'fuera, sin trozo');

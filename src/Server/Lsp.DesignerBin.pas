@@ -137,6 +137,10 @@ function EsCaracterDeForm(const AValor: string): Boolean;
 function EsNumeroDeForm(const AValor: string): Boolean;
 // y uno ENTERO (lo que el parser deja como vaInt8..vaInt64)
 function EsEnteroDeForm(const AValor: string): Boolean;
+{ ...y uno que toma un Variant: lo que lee TReader.ReadVariant de lo que deja el parser (un
+  numero, una cadena, True, False, Null o nil; un identificador no). El juez es el lector:
+  BaseQueNoCasa lo imitaba con su lista de nombres (Z3b#10 de la 1.35). }
+function EsVarianteDeForm(const AValor: string): Boolean;
 { Y uno que lee una propiedad de coma flotante (TReader.ReadFloat): entero o
   con decimales, SIN el sufijo s/c/d - ReadFloat no los lee y el form no
   carga; asi guardan un TDate un Variant o una propiedad que se escribe por
@@ -1141,7 +1145,7 @@ end;
   IDE escribe y lee no lo dice una gramatica nuestra: un TDate como lo escribe
   el IDE, 45123.5d, era "not a one-line form value" (DSGN-092; 3 en los .dfm
   de los Samples; lote 3 del censo de jueces, 18-oct-2026). }
-function TipoDeValorDeForm(const AValor: string; out ATipo: TValueType): Boolean;
+function LeeValorDeForm(const AValor: string; AComoVariante: Boolean; out ATipo: TValueType): Boolean;
 const
   CENTINELA = 'Z';
 var
@@ -1178,7 +1182,11 @@ begin
         if R.ReadStr <> 'P' then
           Exit;
         ATipo := R.NextValue;
-        R.SkipValue;
+        // como Variant, lo lee SU lector: lanza con lo que no toma (un identificador)
+        if AComoVariante then
+          R.ReadVariant
+        else
+          R.SkipValue;
         Result := not R.EndOfList and (R.ReadStr = CENTINELA);
       finally
         R.Free;
@@ -1197,6 +1205,18 @@ begin
     Binario.Free;
     Entrada.Free;
   end;
+end;
+
+function TipoDeValorDeForm(const AValor: string; out ATipo: TValueType): Boolean;
+begin
+  Result := LeeValorDeForm(AValor, False, ATipo);
+end;
+
+function EsVarianteDeForm(const AValor: string): Boolean;
+var
+  T: TValueType;
+begin
+  Result := LeeValorDeForm(AValor, True, T);
 end;
 
 function EsNumeroDeForm(const AValor: string): Boolean;

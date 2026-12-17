@@ -2064,7 +2064,11 @@ var
     // 65 MiB de texto costaron 416 MiB en el servidor; la pasada previa
     // sucede antes del job. El presupuesto total se mira ANTES de cargar.
     const TOPE_LITERAL_BYTES = 16 * 1024 * 1024;
-    Inc(BytesLeidos, TFile.GetSize(ARuta));
+    // (el de lo que se LEE: de un enlace, lo de detras, por EL lector del tamano; Z6#7 de la 1.35)
+    var TamLeido: Int64;
+    var FechaLeida: UInt64;
+    if HuellaDeFichero(ARuta, TamLeido, FechaLeida, ehDetras) then
+      Inc(BytesLeidos, TamLeido);
     if BytesLeidos > TOPE_LITERAL_BYTES then
       Exit(MsgFmt(SR_DESIGNER_LITERAL_TOPE_FMT, [TOPE_LITERAL_BYTES div (1024 * 1024)]));
     // Un form del disco que no cambio da lo mismo en cada pasada de la llamada: un insert
@@ -3356,6 +3360,7 @@ begin
     // vueltas por lo lejano costaban hasta el doble (forma 7 de la 1.26)
     if Vuelta > 0 then
       Pet.PlazoMs := Max(1, PlazoDeRender(APeticion) - Integer(Reloj.ElapsedMilliseconds));
+    var InicioVuelta := Reloj.ElapsedMilliseconds;
     Fallo := CorreEnSuContenedor(Pet, Exe, Salida, Codigo, Vencido);
     if Fallo <> '' then
     begin
@@ -3416,8 +3421,13 @@ begin
       HermanosDeLaBuena := Pet.ConHermanos;
     end;
     // lo que le falto y el proyecto tiene en otra carpeta: otra vuelta con ello, si
-    // queda tiempo: el plazo es de la llamada y no de cada vuelta
-    if (APeticion.Convierte <> '') or (Reloj.ElapsedMilliseconds >= PlazoDeRender(APeticion)) then
+    // queda tiempo: el plazo es de la llamada y no de cada vuelta. Y si lo que queda no
+    // llega a lo que tardo ESTA vuelta (la siguiente lleva mas), tampoco: arrancaba con
+    // milisegundos, su vigia la paraba al momento y ese fallo era la respuesta entera,
+    // sin el dibujo de esta (Z4#6 de la 1.35; con D4 y c00ab268 un juicio de escritura
+    // se quedaba con el)
+    if (APeticion.Convierte <> '') or
+       (Reloj.ElapsedMilliseconds + (Reloj.ElapsedMilliseconds - InicioVuelta) >= PlazoDeRender(APeticion)) then
       Break;
     // ...y, si le falto una clase o no salio, y aun no los tenia, los forms de su carpeta: la
     // primera vuelta va sin ellos (D4 de la 1.35); con ellos, es la vuelta de siempre. "No salio"

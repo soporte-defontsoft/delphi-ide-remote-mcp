@@ -70,6 +70,14 @@ function ProyectoDenegado(const APath: string): string;
   (EsRutaDeProyecto) o su manifiesto de despliegue (.deployproj). Lo que de
   ellos escribe el servidor lo juzga antes el parser del IDE (PatchSaveText). }
 function EsXmlDelIde(const APath: string): Boolean;
+{ Si APath lo lee, SIN BOM y en la ANSI de la maquina, un lector que no toma UTF-8: un
+  .rc (brcc32, el que pone msbuild a un RcCompile, sin pagina de codigos) o un .ini
+  (GetPrivateProfileString, el de TIniFile). MEDIDO el 17-dic-2026 (sonda_rc, Z2#8 de
+  la 1.35): en UTF-8 sin BOM el acento sale roto en el .res compilado por msbuild y en
+  lo que lee el .ini; con BOM brcc32 no compila y el .ini pierde su primera seccion; en
+  ANSI, bien. Gramatica nuestra, UNA (test_paisaje): al escribir no hay a quien
+  preguntar que lector tendra cada extension. }
+function EsDeLectorAnsi(const APath: string): Boolean;
 { Si APath es un manifiesto de despliegue del IDE (EXT_MANIFIESTO), por como
   acaba: tambien el Project de un <Import> ($(MSBuildProjectName).deployproj),
   que no es una ruta. EL predicado: estaba a mano en el build, en la mudanza y
@@ -143,6 +151,11 @@ end;
 function EsXmlDelIde(const APath: string): Boolean;
 begin
   Result := EsRutaDeProyecto(APath) or EsManifiesto(APath);
+end;
+
+function EsDeLectorAnsi(const APath: string): Boolean;
+begin
+  Result := TieneExtension(APath.Trim, ['.rc', '.ini']);
 end;
 
 function EsManifiesto(const APath: string): Boolean;

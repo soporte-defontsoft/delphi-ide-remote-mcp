@@ -595,6 +595,12 @@ begin
   Assert.IsTrue(ValidStyleValue('45123.5d'), 'un valor de una linea');
   // ...y lo que se lleva algo detras no es UN valor (el centinela no llega)
   Assert.IsFalse(EsNumeroDeForm('1 end') or EsNumeroDeForm('1'#13#10'end') or EsNumeroDeForm('1 2'));
+  // un Variant, por SU lector (ReadVariant): lo que tomaba la lista de BaseQueNoCasa, y un
+  // identificador, un conjunto o una lista no (Z3b#10 de la 1.35)
+  for var V in ['1', '-2E3', '45123.5d', '''x''', 'True', 'false', 'Null', 'nil'] do
+    Assert.IsTrue(EsVarianteDeForm(V), V);
+  for var V in ['Hola', 'clRed', '[a]', '(1)', '', '1 2'] do
+    Assert.IsFalse(EsVarianteDeForm(V), V);
   // bajo el decimal 18, redondeado en el; con mas de 16 cifras enteras, la
   // forma general (lo que hace FloatToStrF en el IDE de 32 bits)
   Assert.AreEqual('0.000000000000000001', FlotanteDeForm(6E-19, False));

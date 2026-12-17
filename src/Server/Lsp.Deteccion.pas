@@ -83,7 +83,9 @@ function NewFileEncName: string;
   fuente o un form, la del IDE (NewFileEncName; un form la ajusta
   EncDeFormNuevo, y una ANSI que no cabe, EncAlEscribir al escribir); el XML
   del IDE (EsXmlDelIde: proyecto, grupo, manifiesto), UTF-8 con BOM, como lo
-  escriben el IDE y nuestro generador del manifiesto; lo demas, UTF-8 sin BOM
+  escriben el IDE y nuestro generador del manifiesto; lo que lee un lector ANSI sin
+  BOM (EsDeLectorAnsi: .rc, .ini; Z2#8 de la 1.35, medido), ANSI - EncAlEscribir
+  vuelve a UTF-8 si no cabe -; lo demas, UTF-8 sin BOM
   (git no quita un BOM: un .gitignore con el romperia su primera regla). Eran
   tres reglas: delphi_create, el create de un changeset - que escribia un
   .dproj SIN BOM - y los de delphi_edit y delphi_textedit (A21 de la 1.23). }
@@ -142,6 +144,8 @@ begin
     Result := NewFileEncName
   else if EsXmlDelIde(APath) then
     Result := EncName(ekUtf8Bom)
+  else if EsDeLectorAnsi(APath) then
+    Result := EncName(ekAnsi)
   else
     Result := EncName(ekUtf8);
 end;

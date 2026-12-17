@@ -131,6 +131,33 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
+- The jail and a folder that tells upper case from lower case (NTFS lets a folder be marked so with
+  `fsutil file setCaseSensitiveInfo`, without admin rights on one's own folder; WSL creates its folders that
+  way): inside it `Root` and `root` are two folders, and the jail compared paths ignoring case, so with a
+  root `...\Root` an agent could create, read and list `...\root`, a folder outside its roots (measured, also
+  in the production build of before 1.34.0). Where a root and a path differ only in case, the server now asks
+  Windows whether that folder tells them apart, and if it does the path is outside. A network path is
+  compared as before: measured, a Windows server does not even open such a folder over SMB.
+- `delphi_search` read a symbolic link to a file of 15 MB whole: its 8 MB cap measured the size of the link
+  itself (0). The cap, and the 16 MiB budget of the forms that go to the IDE's helper, now measure what is
+  read, following the link.
+- `delphi_styles lint` of a folder failed whole with `SYS-027` when one `.style` was held open by another
+  process, and the findings of all the others were lost. That file now comes in `unreadable` with the error
+  its reader raised (`STYLE-081`, and `clean` is false); the rest is linted.
+- `delphi_create` of a project in a folder so deep that only some of its files fit in the length the server
+  writes refused with `GUARD-028` and left the ones before written: half a project. Every file is now judged
+  before the first is written, and the folder is not created when the answer is no.
+- An entry of `edits` with both `atline` and `occurrence` wrote at `atline` (it is explicit) and said nothing
+  of `occurrence`; the answer now says so (`EDIT-145`), with the line it used.
+- A `.rc` or an `.ini` in ASCII that gets its first accent, or that is born with one, was written in UTF-8
+  without BOM, which their readers do not read: measured, msbuild compiles a project's `.rc` with brcc32 and
+  the accent came out broken in the `.res`, and `GetPrivateProfileString` (TIniFile) read it broken too (with
+  a BOM, brcc32 does not compile and the `.ini` loses its first section). They are now written in the
+  machine's ANSI code page; what does not fit there stays in UTF-8, as before.
+- With little of its time left, the IDE's helper could start one more pass with a few milliseconds, be
+  stopped at once and make that failure the whole answer, losing the form already drawn (and, since a write
+  is judged with what its form needs, the write's verdict). It no longer starts a pass when what is left is
+  less than the pass that just ended took.
 - `delphi_move` of a path ending in a separator judged a link by where it points, not by where it is: with a
   folder of a root that is a junction to a place outside the roots, and inside that place a junction back
   into the root, `path=<root>\j\back\` passed the gate and the move took the junction `back` out of the
