@@ -1858,13 +1858,33 @@ end;
 // fuente que el build
 // lee: los de la carpeta del proyecto, los que alcanza su in y los de las
 // carpetas de la jaula de sus search paths (V14 de la 1.23).
-function DirectivasDenegadas(const AFichero, ACarpetaDelBuild: string): string;
+// ABusqueda: las carpetas de la jaula de su search path, donde dcc busca un {$I} relativo que
+// no esta junto al fuente (IncludePath = $(UnitSearchPath), CodeGear.Delphi.Targets:149).
+function DirectivasDenegadas(const AFichero, ACarpetaDelBuild: string; const ABusqueda: TArray<string>): string;
 const
   // los {$I} dentro de {$I} que se siguen; mas hondo, no se aprueba
   MAX_NIVEL_DE_INCLUDES = 32;
 var
   Vistos: TArray<string>;
   Base: string;
+
+  // EL fichero que abre dcc por un {$I} cuya ruta, desde la carpeta del fuente, no existe: el de
+  // su carpeta de trabajo o el primero de su search path que lo tenga; '' si ninguno. Solo lo
+  // relativo: una ruta entera no se busca. Medido (S5 de la revision 3 de la 1.35): un {$I a.txt}
+  // de la carpeta de un search path de la jaula con un {$I C:\Windows\win.ini} dentro compilaba y
+  // dcc citaba win.ini; se seguia solo el que estaba junto a la unidad
+  function DondeLoBuscaDcc(const ARuta: string): string;
+  begin
+    Result := '';
+    if (ARuta = '') or TPath.IsPathRooted(ARuta) or CharInSet(ARuta[1], ['\', '/']) then
+      Exit;
+    for var C in [ACarpetaDelBuild] + ABusqueda do
+    begin
+      var Cand := TPath.GetFullPath(TPath.Combine(C, ARuta));
+      if TFile.Exists(Cand) then
+        Exit(Cand);
+    end;
+  end;
 
   // AFich, un fichero que dcc lee como fuente. Sus relativos los abre desde Base,
   // la carpeta del fuente que se compila, TAMBIEN los de un $I dentro de otro
@@ -1909,6 +1929,18 @@ var
       // directivas. Se juzgaba un nivel: un .inc de la jaula con un $I de
       // C:\Windows\win.ini compilaba y dcc citaba lo de fuera en su error
       // (medido el 17-dic-2026 en produccion; revisor de build de la 1.35)
+      // ...y si junto al fuente no esta, el que encontrara dcc por su search path, por el mismo juez
+      if D.DeInclude and not TFile.Exists(Cand) then
+      begin
+        var Buscado := DondeLoBuscaDcc(D.Ruta);
+        if Buscado <> '' then
+        begin
+          if LugarDeLecturaDenegado(Buscado, LUGARES_DEL_BUILD) <> '' then
+            Exit(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
+              [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+          Cand := Buscado;
+        end;
+      end;
       if D.DeInclude and TFile.Exists(Cand) then
       begin
         if ANivel >= MAX_NIVEL_DE_INCLUDES then
@@ -1927,7 +1959,8 @@ begin
   Result := Juzga(AFichero, 0);
 end;
 
-function IncludeDirectivesDenied(const ADprojPath: string): string;
+// ABusqueda: las carpetas de la jaula del search path (LecturasDelBuildDenegadas las reune)
+function IncludeDirectivesDenied(const ADprojPath: string; const ABusqueda: TArray<string>): string;
 var
   Base, CarpetaDelBuild: string;
   Files: TList<string>;
@@ -2010,7 +2043,7 @@ begin
       end;
     for var F in Files do
     begin
-      Result := DirectivasDenegadas(F, CarpetaDelBuild);
+      Result := DirectivasDenegadas(F, CarpetaDelBuild, ABusqueda);
       if Result <> '' then
         Exit;
     end;
@@ -2456,8 +2489,13 @@ end;
   solo compila no manda nada, y negaba un proyecto renombrado a mano cuyo
   manifiesto aun decia la carpeta vieja (revisor de regresiones de la 1.29). }
 function LecturasDelBuildDenegadas(const ADprojPath, APlat, ACfg: string;
-  const AInfo: TRadStudioInfo; const ATemporal: string; ADespliega: Boolean = False): string;
+  const AInfo: TRadStudioInfo; const ATemporal: string; out ABusqueda: TArray<string>;
+  ADespliega: Boolean = False): string;
 var
+  // las carpetas de la jaula de su search path (DCC_UnitSearchPath, DCC_IncludePath), reunidas
+  // para juzgar las directivas de sus fuentes con TODAS ya sabidas (DirectivasDenegadas busca ahi
+  // un {$I} relativo, como dcc: S5 de la revision 3 de la 1.35)
+  Busqueda: TArray<string>;
   Vars: TStringList;
   Xmls, Ficheros: TArray<string>;
   Docs: TArray<TArray<TElementoXml>>; // los elementos de cada documento de Xmls
@@ -2602,13 +2640,9 @@ var
     // traia un $I de fuera (V14 de la 1.23, medido): aqui el trozo ya va
     // expandido como lo lee msbuild, y un $(X) que lleva a ella tambien
     if MatchText(AValor.Elemento, ['DCC_UnitSearchPath', 'DCC_IncludePath']) and
-       (LugarDeLecturaDenegado(Cand, [ltJaula]) = '') and TDirectory.Exists(Cand) then
-      for var F in WalkFiles(Cand, MascarasDe(SOURCE_EXTS), False, False) do
-      begin
-        Result := DirectivasDenegadas(F, Dir);
-        if Result <> '' then
-          Exit;
-      end;
+       (LugarDeLecturaDenegado(Cand, [ltJaula]) = '') and TDirectory.Exists(Cand) and
+       not RutaEnLista(Cand, Busqueda) then
+      Busqueda := Busqueda + [Cand]; // sus fuentes, al final: con todo el search path sabido
     // el .rc que compila brcc32: cada fichero que nombra, por EL lector. Solo
     // el guion de un RcCompile: un RcItem es un FICHERO de recurso (el .gif o
     // .png que el IDE mete como RCDATA por el .rc que genera el mismo) y ya
@@ -2729,6 +2763,8 @@ var
 
 begin
   Result := '';
+  Busqueda := [];
+  ABusqueda := [];
   Xmls := ProjectXmlChain(ADprojPath, Ficheros);
   if Xmls = nil then
     Exit;
@@ -2817,6 +2853,16 @@ begin
           Exit;
       end;
     end;
+    // las carpetas del search path de la jaula: dcc lee sus fuentes, y sus directivas se juzgan
+    // como las de la carpeta del proyecto, con el search path entero (V14 de la 1.23; S5)
+    for var C in Busqueda do
+      for var F in WalkFiles(C, MascarasDe(SOURCE_EXTS), False, False) do
+      begin
+        Result := DirectivasDenegadas(F, Dir, Busqueda);
+        if Result <> '' then
+          Exit;
+      end;
+    ABusqueda := Busqueda;
   finally
     Vars.Free;
   end;
@@ -2910,22 +2956,25 @@ begin
   end;
   // Before a single line is compiled: what does this project pull in from
   // outside, and is it allowed to? Same shape as the hazard check above.
-  var IncBad := IncludeDirectivesDenied(ADprojPath);
-  if IncBad <> '' then
-  begin
-    TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
-      [TPath.GetFullPath(ADprojPath), IncBad]));
-    raise Exception.Create(IncBad);
-  end;
   // Parte 3 del mismo gate (1.21.2): lo que el build LEE por lo que el
   // proyecto escribe (el icono, el manifiesto, los search paths, los .rc, los
   // DeployFile...), siempre: la jaula de leer no es un opt-in del operador.
-  var LecturaMala := LecturasDelBuildDenegadas(ADprojPath, APlat, ACfg, AInfo, ATemporal, ADespliega);
+  // Va ANTES que las directivas de la carpeta del proyecto: reune su search path, donde
+  // dcc busca un {$I} que no esta junto a la unidad (S5 de la revision 3 de la 1.35)
+  var Busqueda: TArray<string>;
+  var LecturaMala := LecturasDelBuildDenegadas(ADprojPath, APlat, ACfg, AInfo, ATemporal, Busqueda, ADespliega);
   if LecturaMala <> '' then
   begin
     TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
       [TPath.GetFullPath(ADprojPath), LecturaMala]));
     raise Exception.Create(LecturaMala);
+  end;
+  var IncBad := IncludeDirectivesDenied(ADprojPath, Busqueda);
+  if IncBad <> '' then
+  begin
+    TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
+      [TPath.GetFullPath(ADprojPath), IncBad]));
+    raise Exception.Create(IncBad);
   end;
 end;
 
@@ -3310,7 +3359,9 @@ begin
   // y el entorno de msbuild con el (EntornoDelBuild): lo que el enlazador graba
   // en un ELF es una ruta del proyecto, no el perfil del usuario del servicio
   var TemporalDelBuild := NuevaCarpetaDescarga(CarpetaDelTemporalDelBuild(ADprojPath, Plat, Cfg, Suplidas));
-  var EntornoMsBuild := EntornoSinConfiguracion(EntornoDelBuild(Info, TemporalDelBuild));
+  // ...sin las variables de la cuenta del servicio: msbuild expande los $(VAR) del .dproj del
+  // agente, y una de ellas volvia en un error (EntornoSinLaCuenta; S6 de la revision 3 de la 1.35)
+  var EntornoMsBuild := EntornoSinLaCuenta(EntornoDelBuild(Info, TemporalDelBuild));
   // Deploy ALWAYS builds first: a bare /t:Deploy repackages and ships the
   // PREVIOUS binary with today's date and zero warnings - the measured
   // half-a-session trap (vault: delphi-android-deploy-sin-build). The IDE
@@ -3504,6 +3555,10 @@ begin
   var SalidaBajoElCerrojo := SalidaDenegada(ADprojPath, Plat, Cfg, SuplidasBajoElCerrojo);
   if SalidaBajoElCerrojo <> '' then
     raise Exception.Create(SalidaBajoElCerrojo);
+  // ...y lo que el build suple es lo de AHORA: msbuild salia con las de antes de esperar, y una
+  // salida que en ese rato dejo de estar declarada no le llegaba (los .dcu junto a cada fuente;
+  // S2 de la revision 3 de la 1.35)
+  Suplidas := SuplidasBajoElCerrojo;
   CrearCarpeta(TemporalDelBuild);
   EventosSaltados := EscaneoCompileOnly(ADprojPath, Plat, Cfg, Info, TemporalDelBuild, Confiado, EventosAvisados);
   // Un Windows REMOTO (perfil PAServer de Windows) despliega como un Linux:
@@ -3622,6 +3677,30 @@ begin
       if Mezcla <> '' then
         SdkAviso := MsgFmt(SN_BUILD_SDK_MEZCLA_FMT, [SdkUsado, Mezcla]);
     end;
+  end;
+  // PlatformSDK, SIEMPRE como propiedad global (/p:): una global no la pisa ninguna definicion
+  // del proyecto, y el <Import> de CodeGear.Profiles.Targets ($(APPDATA)\...\$(PlatformSDK), en
+  // TODO build) solo ve la nuestra. Medido (S1 de la revision 3 de la 1.35): un PlatformSDK en un
+  // grupo con Condition="Exists(...)" - que el lector del servidor no sabe evaluar y daba por no
+  // declarado - o un DefaultPlatformSDK con ImportEnvOptions=false (CodeGear.Profiles.Targets lo
+  // copia a PlatformSDK) hacian que msbuild importara un fichero del agente y corriera sus targets
+  // con la cuenta del servicio. En una plataforma de aqui: el que declara el proyecto (juzgado
+  // arriba) o el que el IDE tiene por defecto para ella, o ninguno ("": el import no se hace); en
+  // una remota, el elegido arriba
+  if SdkArg = '' then
+  begin
+    var SdkGlobal := SdkUsado;
+    if IsLocalPlatform(Plat) then
+    begin
+      SdkGlobal := SdkDeclarado;
+      if SdkGlobal = '' then
+      begin
+        var PorDefectoAqui := SdkPorDefectoDelIde(Info.Version, Plat);
+        if (PorDefectoAqui <> '') and TFile.Exists(RutaDeSdk(Info.Version, PorDefectoAqui)) then
+          SdkGlobal := PorDefectoAqui;
+      end;
+    end;
+    SdkArg := ' /p:PlatformSDK=' + ComillasSinEscape(SdkGlobal);
   end;
 
   // Las salidas que el proyecto no declara, suplidas por el build como

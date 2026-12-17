@@ -4703,9 +4703,16 @@ const
   // set-sdk) y vive en proyectos reales; rechazarla romperia builds legitimos.
   // Y BDS: la raiz de los propios imports del IDE ($(BDS)\Bin\CodeGear.*.Targets),
   // que IsStockImport reconoce por el texto (medido el 25-sep-2026).
-  RESERVED_IDE_IMPORT_PROPS: array [0 .. 7] of string = (
+  // Y las dos con las que un proyecto llegaba a ese import del .sdk sin escribir
+  // PlatformSDK (S1 de la revision 3 de la 1.35, medido): DefaultPlatformSDK, que
+  // CodeGear.Profiles.Targets copia a PlatformSDK, con ImportEnvOptions=false, que
+  // salta el EnvOptions.proj que la pone. El build ya fija PlatformSDK como global;
+  // esta es la segunda barrera (ninguno de 3.177 .dproj/.optset/.props de esta
+  // maquina define ninguna de las dos)
+  RESERVED_IDE_IMPORT_PROPS: array [0 .. 9] of string = (
     'EnvironmentSettings', 'EnvOptions', 'Profiles', 'GlobalOptionFile',
-    'APPDATA', 'BDSAPPDATABASEDIR', 'ProductVersion', 'BDS');
+    'APPDATA', 'BDSAPPDATABASEDIR', 'ProductVersion', 'BDS',
+    'DefaultPlatformSDK', 'ImportEnvOptions');
 
 function EsPropiedadReservadaDelIde(const ANombre: string): Boolean;
 begin
