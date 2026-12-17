@@ -19,9 +19,9 @@ fichero, deja el fichero IDENTICO byte a byte.
   J5 una negada por la tabla: la negativa de siempre (entrada 2 de 2) y el fichero byte a byte
   J6 (guarda, regla 7) set de una y una tanda de UNA entrada, como antes (DSGN-221 en la de una)
 """
+import atexit
 import glob
 import os
-import re
 import time
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -31,6 +31,7 @@ JAIL = os.path.join(BASE, 'jail')
 VCL = os.path.join(JAIL, 'vcl')
 SRV = os.path.join(BASE, 'srv')
 os.makedirs(VCL)
+atexit.register(mc.borra, BASE)  # tambien si algo lanza a mitad (revisor de la 1.35)
 EXE = mc.copia_exe(SRV, con_render=True)
 s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='set-juntas-135', t=300)
 
@@ -39,31 +40,8 @@ def d(**kw):
     return s.call('delphi_designer', kw, t=300)
 
 
-def cuenta_pasadas():
-    n = 0
-    patron = re.compile(mc.patron_de_formato('SL_RENDER_TIEMPOS_FMT'))
-    for raiz, _, ficheros in os.walk(SRV):
-        for f in ficheros:
-            if f.lower().endswith('.log'):
-                for linea in open(os.path.join(raiz, f), encoding='utf-8', errors='replace'):
-                    if patron.search(linea):
-                        n += 1
-    return n
-
-
 def pasadas():
-    """Las pasadas del ayudante que lleva el log de ESTE servidor (SL_RENDER_TIEMPOS_FMT, una por pasada), cuando
-    el log ya no crece: el registrador escribe un poco despues de la respuesta, y contado al volver la llamada daba
-    0 pasadas a una tanda que hizo 2 (medido el 16-dic-2026: J1 verde o roja segun ese retraso)."""
-    n, quietas = cuenta_pasadas(), 0
-    for _ in range(40):
-        time.sleep(0.25)
-        m = cuenta_pasadas()
-        quietas = quietas + 1 if m == n else 0
-        n = m
-        if quietas >= 4:
-            break
-    return n
+    return mc.pasadas_del_ayudante(SRV)
 
 
 def tanda_y_sueltos(f, items):
@@ -145,7 +123,9 @@ try:
     r = d(command='set', path=F, items=[{'component': 'Uno', 'prop': 'Text', 'value': "'x'"},
                                         {'component': 'Dos', 'prop': 'NoExisteEsta', 'value': '1'}])
     check('J5 una negada por la tabla: la negativa de siempre (entrada 2 de 2) y el fichero byte a byte',
-          mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_ITEMS_ENTRADA_FMT') and 'entry 2 of 2' in r
+          mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_ITEMS_ENTRADA_FMT')
+          # (desde el primer numero: la etiqueta del trozo 0 dice DENIED y la del servidor, la de su clase)
+          and '2' + mc.trozo_de_formato('SR_DESIGNER_ITEMS_ENTRADA_FMT', 1, 2) in r
           and open(F, 'rb').read() == antes, r[:400])
 
     # J6 (guarda, regla 7)
@@ -158,5 +138,4 @@ try:
 finally:
     s.cierra()
 
-mc.borra(BASE)
 mc.fin('1.35: una tanda de set juzgada en UNA carga, si da lo mismo')

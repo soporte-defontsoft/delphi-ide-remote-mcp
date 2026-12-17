@@ -10,11 +10,13 @@ siguiente, un proyecto NUEVO no se veria y el renombrado lo dejaria sin cambiar 
   M2 nace un proyecto de pruebas con ..\\lib en su search path que llama a Hola; renombrado Hola -> Adios: TAMBIEN
      su unidad cambia (lo recordado en M1, sin ese proyecto, no llego a M2)
 """
+import atexit
 import os
 import mcp_cliente as mc
 from mcp_cliente import check
 
 BASE = mc.carpeta('memoria_llamada_stdio_135')
+atexit.register(mc.borra, BASE)  # tambien si algo lanza a mitad (revisor de la 1.35)
 os.makedirs(os.path.join(BASE, 'jail'))
 # la raiz en su forma LARGA, como en produccion: las baterias cuelgan de la ruta 8.3 del TEMP, y una raiz corta
 # no casaba con la ruta larga de la unidad (medido aqui el 16-dic-2026: '..\\lib' no se veia, la absoluta si)
@@ -74,5 +76,4 @@ try:
 finally:
     s.cierra()
 
-mc.borra(BASE)
 mc.fin('1.35: lo que recuerda una llamada se olvida al acabarla, por stdio')

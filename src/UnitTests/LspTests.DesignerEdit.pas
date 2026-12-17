@@ -1880,6 +1880,22 @@ begin
   Assert.IsTrue(C[12].Clase = clfFinItem, 'end> cierra la coleccion');
   Assert.AreEqual(12, C[6].Fin, 'la coleccion acaba en su end>');
   Assert.IsTrue(C[13].Clase = clfFin, 'el end del inline, ya fuera de la coleccion');
+  // ...y lo que dicen, escrito aqui: LineaDeObjeto y LineaDePropiedad usan ahora las MISMAS
+  // fabricas de regex que LineasDeForm, y arriba se comparaba el codigo consigo mismo
+  // (revisor de baterias de la 1.35)
+  Assert.AreEqual('object', C[0].Clave);
+  Assert.AreEqual('Form1', C[0].Nombre);
+  Assert.AreEqual('TForm1', C[0].ClaseObj);
+  Assert.AreEqual('Panel1', C[2].Nombre);
+  Assert.AreEqual('TPanel', C[2].ClaseObj);
+  Assert.AreEqual('inline', C[5].Clave);
+  Assert.AreEqual('Frame1', C[5].Nombre);
+  Assert.AreEqual('TFrame2', C[5].ClaseObj);
+  Assert.AreEqual('Caption', C[1].Prop);
+  Assert.AreEqual('''Hola''', C[1].Valor);
+  Assert.AreEqual('Left', C[3].Prop);
+  Assert.AreEqual('8', C[3].Valor);
+  Assert.AreEqual('Grid.Columns', C[6].Prop);
 end;
 
 initialization

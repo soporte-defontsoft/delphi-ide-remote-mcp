@@ -12,10 +12,12 @@ saltaba con la vieja; entonces nada escrito y la lista. En tanda (items solo de 
   K3 del otro tipo (TButton -> TTimer): DSGN-260, nada escrito
   K4 la que ya es: DSGN-259, nada escrito; una clase que la tabla no tiene: su negativa, nada escrito
   K5 la raiz: DSGN-085; ClassName en props: DSGN-261
-  K6 tanda solo de ClassName: DSGN-266, las dos cambiadas en UNA escritura; tanda mezclada: DSGN-265, nada escrito
+  K6 tanda solo de ClassName: DSGN-266, las dos cambiadas en UNA carga (las pasadas del ayudante, contadas en su log:
+     no mas que las de UN cambio suelto, el de K1); tanda mezclada: DSGN-265, nada escrito
   K7 un campo que comparte su declaracion ('A, B: TButton;'): sale a una suya, el form compila (check-binding)
   K8 (guarda, regla 7) set de una propiedad y el renombrado, como antes
 """
+import atexit
 import glob
 import os
 import mcp_cliente as mc
@@ -25,7 +27,9 @@ BASE = mc.carpeta('set_clase_135')
 JAIL = os.path.join(BASE, 'jail')
 VCL = os.path.join(JAIL, 'vcl')
 os.makedirs(VCL)
-EXE = mc.copia_exe(os.path.join(BASE, 'srv'), con_render=True)
+atexit.register(mc.borra, BASE)  # tambien si algo lanza a mitad (revisor de la 1.35)
+SRV = os.path.join(BASE, 'srv')
+EXE = mc.copia_exe(SRV, con_render=True)
 s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='set-clase-135', t=300)
 
 
@@ -62,7 +66,9 @@ try:
           not mc.fallo(r) and 'object Dentro: TEdit' in mc.lee(F), r[:300])
 
     # K1
+    p0 = mc.pasadas_del_ayudante(SRV)
     r = d(command='set', path=F, component='Boton', prop='ClassName', value='TBitBtn')
+    pk1 = mc.pasadas_del_ayudante(SRV) - p0
     j = mc.como_json(r) or {}
     ok_l, info = limpio(F)
     check('K1 una que desciende (TButton -> TBitBtn): la linea, el campo y Vcl.Buttons en el uses, check-binding y lint '
@@ -99,15 +105,18 @@ try:
           (r1[:300], r2[:300]))
 
     # K6
+    p0 = mc.pasadas_del_ayudante(SRV)
     r = d(command='set', path=F, items=[{'component': 'Otro', 'prop': 'ClassName', 'value': 'TBitBtn'},
                                         {'component': 'Tercero', 'prop': 'ClassName', 'value': 'TBitBtn'}])
+    pk6 = mc.pasadas_del_ayudante(SRV) - p0
     j = mc.como_json(r) or {}
     r2 = d(command='set', path=F, items=[{'component': 'Entrada', 'prop': 'ClassName', 'value': 'TEdit'},
                                          {'component': 'Entrada', 'prop': 'Hint', 'value': "'h'"}])
-    check('K6 tanda solo de ClassName: las dos en UNA escritura (DSGN-266); mezclada con otra propiedad: DSGN-265',
+    check('K6 tanda solo de ClassName: las dos en UNA carga (DSGN-266; sus pasadas del ayudante, no mas que las de '
+          'un cambio suelto); mezclada con otra propiedad: DSGN-265',
           not mc.fallo(r) and mc.es(r, 'SN_DESIGNER_CLASES_TANDA_FMT') and j.get('set') == ['Otro', 'Tercero']
           and 'object Otro: TBitBtn' in mc.lee(F) and 'object Tercero: TBitBtn' in mc.lee(F)
-          and mc.abre(r2, 'SR_DESIGNER_SET_ITEMS_CLASES'), (r[:500], r2[:300]))
+          and 1 <= pk6 <= pk1 and mc.abre(r2, 'SR_DESIGNER_SET_ITEMS_CLASES'), (r[:500], pk6, pk1, r2[:300]))
 
     # K7
     pas = mc.lee(P)
@@ -115,11 +124,16 @@ try:
     r = s.call('delphi_edit', {'path': P, 'edits': [
         {'old': lineas[0].strip(), 'new': lineas[0][:len(lineas[0]) - len(lineas[0].lstrip())] + 'Otro, Tercero: TBitBtn;'},
         {'old': lineas[1].strip(), 'delete': True}]}) if len(lineas) == 2 else 'sin las dos lineas'
+    # sin la declaracion compartida, K7 pasaria por el camino de una propia y la rama de CambiaElCampo con dos
+    # nombres quedaria sin recorrer sin que nadie lo viera (revisor de la 1.35)
+    check('fixture K7: Otro y Tercero comparten su declaracion', not mc.fallo(r)
+          and 'Otro, Tercero: TBitBtn;' in mc.lee(P), r[:300])
     r = d(command='set', path=F, component='Tercero', prop='ClassName', value='TButton')
     ok_l, info = limpio(F)
     check('K7 un campo que comparte su declaracion: sale a una suya (Tercero: TButton;), el otro se queda, y el form '
           'casa con su unidad',
-          not mc.fallo(r) and 'Otro: TBitBtn;' in mc.lee(P) and 'Tercero: TButton;' in mc.lee(P) and ok_l,
+          not mc.fallo(r) and 'Otro: TBitBtn;' in mc.lee(P) and 'Tercero: TButton;' in mc.lee(P)
+          and 'Otro, Tercero' not in mc.lee(P) and ok_l,
           (r[:400], info))
 
     # medida (sin juicio de exito): un contenedor con un hijo a una clase que no puede tenerlo
@@ -144,5 +158,4 @@ try:
 finally:
     s.cierra()
 
-mc.borra(BASE)
 mc.fin('1.35: set prop=ClassName, un componente con otra clase')

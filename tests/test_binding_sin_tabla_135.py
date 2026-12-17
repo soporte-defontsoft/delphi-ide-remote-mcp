@@ -10,12 +10,14 @@ nada.
      dice DSGN-267, no DSGN-033 (ROJO contra la 1.34: DSGN-033 con "-> TForm")
   B2 con la tabla ya lista, el mismo form: sin nota de "a medias" (TForm es de la instalacion)
 """
+import atexit
 import glob
 import os
 import mcp_cliente as mc
 from mcp_cliente import check
 
 BASE = mc.carpeta('binding_sin_tabla_135')
+atexit.register(mc.borra, BASE)  # tambien si algo lanza a mitad (revisor de la 1.35)
 JAIL = os.path.join(BASE, 'jail')
 VCL = os.path.join(JAIL, 'vcl')
 CACHE = os.path.join(BASE, 'cache')
@@ -33,7 +35,11 @@ try:
     r = s.call('delphi_designer', {'command': 'check-binding', 'path': F})
     j = mc.como_json(r) or {}
     nota = str(j.get('partialNote', ''))
-    if mc.es(nota, 'SN_DESIGNER_BINDING_SIN_TABLA_FMT') or mc.es(nota, 'SN_DESIGNER_BINDING_PARTIAL_FMT'):
+    # que la tabla NO estaba, medido aparte y sin reintento (s.call repite DSGN-051): la tabla solo pasa de no
+    # estar a estar, asi que si DESPUES aun no esta, tampoco estaba para check-binding. Sin esto, un arreglo que
+    # no dijera nada sin tabla dejaba B1 sin medir y la bateria verde (revisor de la 1.35)
+    ri = mc.texto(s.call_msg('delphi_designer', {'command': 'info', 'classname': 'TButton'}))
+    if mc.abre(ri, 'SR_DESIGNER_GENERANDOSE_FMT'):
         check('B1 sin tabla todavia, la herencia que para en TForm: DSGN-267 (no se sabe, y por que), no DSGN-033 '
               '(ROJO contra la 1.34)', mc.es(nota, 'SN_DESIGNER_BINDING_SIN_TABLA_FMT'), r[:500])
     else:
@@ -49,5 +55,4 @@ try:
 finally:
     s.cierra()
 
-mc.borra(BASE)
 mc.fin('1.35: check-binding sin la tabla del disenador')

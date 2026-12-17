@@ -28,7 +28,8 @@ the MCP `initialize` response (`serverInfo.version`).
   folder's contents once per mask and once more for its subfolders, then once per entry to know whether it
   was a link, and once per subfolder for its real path when a vault is declared: on a network share each
   question is a round trip (26.7 requests per folder, measured on a NAS over a VPN). One enumeration per
-  folder now gives the files, the subfolders and which entries are links; a mask is matched by the same
+  folder now gives the files, the subfolders and which entries are links (by the reparse tag the listing
+  itself returns, so a OneDrive folder is not asked once per file); a mask is matched by the same
   matcher as before and the rule for links does not change. Measured with `delphi_list pattern=*.dproj`
   over the same tree: on a local disk 0.86 s -> 0.18 s warm and 14.2 s -> 6.8 s cold; on a NAS share
   124 s -> 75 s and 81 s -> 37 s. Looking for the project of a unit no longer walks again, at each level
@@ -37,7 +38,8 @@ the MCP `initialize` response (`serverInfo.version`).
   property that a class does not publish, in every component of that class, was one entry per line: 28
   identical entries, about 12 KB, in every `delphi_designer set` answer on a form from the field. It is
   now one entry that says how many lines and which (`6 lines (38, 39, 40, 41, 42, 43)  ->  <warning>`; the
-  first 30, then how many more); a warning on a single line keeps its line and its text, as before.
+  first 30, then how many more); a warning on a single line keeps its line and its text, as before. The
+  count in the lint's headline (DSGN-038) is of these entries, and says so.
 - Writing to a big form through the designer is several times faster. Classifying the lines of a form
   compiled a regular expression for every line (`TRegEx.Match` with the pattern as text compiles it on
   each call): ~170 ms for a frame of 8,700 lines, and one designer write classifies the form ~27 times.
@@ -67,6 +69,11 @@ the MCP `initialize` response (`serverInfo.version`).
   another, as before (one try more, about 1-1.5 s here). Measured on a frame of 747 components: 8 entries
   10.1 s -> 3.2 s; on seven batches of that form the file came out byte for byte the same as with the previous
   build.
+- A batch of class changes (`set` with `items` of `ClassName`) reads the unit once per new class for its `uses`,
+  not once per component, and the readers of a form's object, property and event lines compile their pattern
+  once per pass where they still did it per line (the lint, `check-binding`, the style lookups, the rename of a
+  form's root). Measured against the previous build: 60 changes on a unit of 13,500 lines 2.26 s -> 1.27 s; on
+  an FMX form of 8,011 lines, `lint` 1.24 s -> 0.83 s, `check-binding` 0.29 s -> 0.17 s, `set` 1.82 s -> 1.43 s.
 
 ### Fixed
 
@@ -76,6 +83,11 @@ the MCP `initialize` response (`serverInfo.version`).
   the write lock, as for every writer, and packaging still runs outside it. Measured on a local disk and
   on the NAS: once the zip is open, its folder, and every folder above it, can be neither renamed,
   deleted nor swapped until it is closed.
+- `delphi_move copy=true` put its copy in place outside the write lock, on a judgment of the destination made
+  before copying: a copy can be big, and in between another call could swap a folder of the destination. The
+  copying itself still runs outside the lock, into a new folder of its own; putting it in place - the file,
+  or that folder renamed or merged into the destination - now happens under the write lock, with the
+  destination judged again there.
 - `delphi_designer check-binding` said that a form's inheritance leaves its unit (`TFormMain -> TForm`) while
   the designer table was still being generated, and listed nothing as extra or missing: without the table it
   cannot tell whether the last class of the chain is the installation's. It now says that, with the reason
@@ -83,6 +95,49 @@ the MCP `initialize` response (`serverInfo.version`).
 - The IDE's helper reads a form from a stage the server fills with copies of what the form reads, and a
   program is never one of them. That was judged on an earlier look at the file; it is now judged on the
   very bytes that are copied, so a file swapped in between is not copied either.
+- `delphi_build target=Deploy` ran a target an agent wrote into the project's `.deployproj` when the `.dproj`
+  did not import it yet (a project made by `delphi_create`): the build scanned the `.dproj`, then added the
+  import, and only checked what the build reads a second time. Measured with an inert probe: msbuild ran
+  the agent's `InitialTargets` with the service's account. The whole scan now runs again after the import
+  (BUILD-hazard).
+- A `{$I}` inside an included file was not judged: a `.inc` of the workspace that includes
+  `C:\Windows\win.ini` compiled, and the compiler quoted that file in its error. Every `{$I}` is now followed
+  through the files it brings, judged from the folder the compiler opens it from (the compiled unit's,
+  measured: a nested relative include is never looked up next to the `.inc`).
+- `delphi_designer preview` with `style=` copied the style into the helper's stage under the name the agent
+  chose, after the server's own files: a style with the name of the list of packages the helper loads
+  replaced it (measured: `packages 0/6104` instead of `110/150`). It now goes into a folder of its own.
+- `delphi_git push` to a remote that is a folder let that repository's own hooks run: git starts the
+  receiving side of a local push in the target repository, with its configuration and its hooks, and drops
+  the options the server passes (measured: a `pre-receive` of the target ran). The server now names the
+  receiving program for every folder remote, hooks off; a network remote is untouched.
+- The note that says another call is changing a path (SYS-044) named that path with its real drive letter
+  in the answers of `delphi_read`, `delphi_search` and the other tools that echo content, and with any note
+  attached, the output that passes through untouched (a `git diff`, the anchors of references) was masked
+  whole. Notes are now masked where they are written, and the answer is masked before they are attached.
+- A rename of a form's root class and a changeset of another call could wait for each other for ever,
+  taking every write of the server with them: they took the changeset lock and the write lock in opposite
+  orders. Both take them in the same order now.
+- `delphi_build` did not judge `DCC_XMLOutput`, where the compiler writes the XML documentation of each
+  unit, as an output (measured: it writes there), nor the project's `PlatformSDK`, which the IDE's targets
+  import from the IDE's settings folder: it must now be one of the IDE's SDKs for the platform, as `sdk=` is.
+  The output folders are also judged again under the build lock, as the project's other contents are.
+- `delphi_test` kept everything a test wrote to its console in the server's memory: it now keeps the first
+  16 MB and the last 16 MB, with `...` between them, as remote-run does.
+- A test in its container, and the IDE's helper with the packages it loads, saw the service's environment
+  without the server's own `DELPHI_MCP_*` settings: every other variable of the service's account came
+  with it (measured on this machine: a user variable holding a token, readable by a test an agent wrote).
+  A process in the container now gets what Windows gives a process with no user - the system's variables -
+  plus what the server sets for it.
+- `delphi_edit adduses` wrote into a `uses` that is entirely inside a conditional (`{$IFDEF MSWINDOWS} uses
+  ...; {$ENDIF}`) and said ADDED: the unit was then there on that platform only. It now refuses (USES-028),
+  and a unit already in such a clause is one that is only under a conditional (USES-027), as one inside the
+  clause's own conditional is. Renaming or removing an entry of such a clause works as before.
+- A file whose name has characters Windows' file API accepts but the RTL's pattern matcher refuses made
+  `delphi_list`, `delphi_search` and every walk drop every file of its folder (1.35); only that file is
+  left out now.
+- When generating the designer table failed, the previous table was not served for ten minutes; it is now
+  served, as while a new one is being generated.
 
 ## [1.34.0] - 2026-12-15
 

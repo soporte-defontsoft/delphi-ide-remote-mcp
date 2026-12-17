@@ -124,12 +124,17 @@ if '--skip-regression' in sys.argv:
     # tras un release_check completo del mismo build
     log = os.path.join(OUT, 'regression.log')
     previa = ''
+    salida = ''
     if os.path.exists(log):
-        previa = next((l for l in open(log, encoding='utf-8', errors='replace').read().splitlines()
-                       if l.startswith('== ') and 'baterias' in l), '')
+        salida = open(log, encoding='utf-8', errors='replace').read()
+        previa = next((l for l in salida.splitlines() if l.startswith('== ') and 'baterias' in l), '')
     fresca = os.path.exists(log) and os.path.exists(exe) and os.path.getmtime(log) >= os.path.getmtime(exe)
+    # ...y su CODIGO de salida, el veredicto de run_all: una roja de Traceback (sin
+    # FAIL) o el FAIL atomos, que va DETRAS del resumen, dejan '| 0 fallos |' y salen
+    # con 1 (revisor del arnes de la 1.35)
+    rc_previa = re.search(r'^--- returncode: (-?\d+) ---$', salida, re.M)
     check('regression skipped: the last full run is green and newer than the exe (%s)' % (previa or 'none'),
-          fresca and bool(LIMPIA.search(previa)),
+          fresca and bool(LIMPIA.search(previa)) and bool(rc_previa) and rc_previa.group(1) == '0',
           'run the full release_check first (no regression.log of this build, or not green)')
     reg_line = 'SKIPPED (last full run: %s)' % (previa or 'none')
 else:
@@ -145,7 +150,8 @@ else:
                     _lineas[-1] if _lineas else '')
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, 'regression.log'), 'w', encoding='utf-8') as _f:
-        _f.write((r.stdout or '') + ('\n--- stderr ---\n' + r.stderr if r.stderr else ''))
+        _f.write((r.stdout or '') + ('\n--- stderr ---\n' + r.stderr if r.stderr else '') +
+                 '\n--- returncode: %d ---\n' % r.returncode)
     for _l in _lineas:
         if _l.lstrip().startswith('FAIL') or _l.startswith('FALLA') or _l.startswith('--- '):
             print('   ', _l[:240])

@@ -313,6 +313,8 @@ type
     [Test] procedure LaCitaVaTrasElCodigoDeLaLinea;
     [Test]
     procedure LoQueMsBuildNoClasifico;
+    [Test]
+    procedure ElAzarDeAndroidPorSuCodigoYSuSitio;
   end;
 
   { Las carpetas que anuncia delphi_workspace en readableExtra, recogidas en
@@ -2148,6 +2150,41 @@ begin
   // su base es la del proyecto o del build: sin ella no se resuelven
   Assert.IsFalse(MismaRutaEscrita('..\\Lib', '..\Lib'), 'una relativa, como texto');
   Assert.IsFalse(MismaRutaEscrita('$(BDS)\\source', '$(BDS)\source'), 'con macros, como texto');
+end;
+
+procedure TEnlazadorTests.ElAzarDeAndroidPorSuCodigoYSuSitio;
+var
+  Errores: TJSONArray;
+  Raiz: string;
+
+  function Juzga(const ALineas: array of string): Boolean;
+  begin
+    Errores := TJSONArray.Create;
+    try
+      for var L in ALineas do
+        Errores.Add(L);
+      Result := FalloAlAzarDeAndroid(Errores, Raiz);
+    finally
+      Errores.Free;
+    end;
+  end;
+
+begin
+  // el reconocedor de BUILD-083 con lineas escritas aqui: B1 de test_android_red_1301 ya
+  // no mide un error de la cadena con OTRO codigo (la cadena salta con un aviso el fichero
+  // que falta, y el de un Required no lleva codigo; revisor de baterias de la 1.35)
+  Raiz := 'C:\RAD\37.0';
+  Assert.IsTrue(Juzga(['C:\RAD\37.0\bin\CodeGear.Deployment.targets(2475,5): error E0009: Cannot create file']),
+    'un codigo del azar en un fichero de la instalacion');
+  Assert.IsFalse(Juzga(['C:\RAD\37.0\bin\CodeGear.Deployment.targets(2475,5): error E0004: File does not exist']),
+    'otro codigo de la misma cadena: es el proyecto');
+  Assert.IsFalse(Juzga(['C:\RAD\37.0\bin\CodeGear.Deployment.targets(685,5): error : Required local file "a.txt" not found']),
+    'sin codigo: es el proyecto');
+  Assert.IsFalse(Juzga(['D:\Proyecto\Rb.dproj(12,5): error E0009: Cannot create file']),
+    'el codigo del azar, pero no de la instalacion');
+  Assert.IsFalse(Juzga(['C:\RAD\37.0\bin\CodeGear.Deployment.targets(2475,5): error E0009: x',
+    'D:\Proyecto\U.pas(3): error E2003: Undeclared identifier']), 'uno del azar y uno del codigo: no todos');
+  Assert.IsFalse(Juzga([]), 'sin errores');
 end;
 
 initialization

@@ -50,7 +50,9 @@ DPROJ = os.path.join(PROY, 'Lento.dproj')
 
 
 def texto_de(m):
-    return mc.texto(m) if m else ''
+    # sin respuesta, la marca de mc.texto y no '': una comprobacion solo negativa daba por buena una que no
+    # contesto (revisor del arnes de la 1.35)
+    return mc.texto(m)
 
 
 try:
@@ -96,6 +98,11 @@ try:
         r3 = llama('agente-b', 'delphi_read', {'path': DPROJ, 'toline': 2})
         check('E3 una lectura de su ruta contesta y lleva SYS-044',
               mc.es(r3, 'SN_SYS_OPERACION_EN_CURSO_FMT') and '<Project' in r3, r3[-400:])
+        # la nota nombra la ruta de la OTRA operacion: enmascarada, como todo lo que sale. delphi_read es una
+        # tool de eco y su respuesta no se enmascaraba: salia la letra de verdad (revisores de la jaula y del
+        # motor de la 1.35; ROJO contra la 1.34)
+        check('E3c ...y su nota no ensena la letra de verdad', not mc.fuga_de_letra(r3),
+              (mc.fuga_de_letra(r3), r3[-300:]))
         r3b = llama('agente-b', 'delphi_list', {'root': PROY})
         try:
             j3b = json.loads(r3b)
@@ -128,10 +135,13 @@ try:
         r7 = largo.get('r', '')
         check('E7 la llamada larga contesta lo de siempre (el test pasa)', '"result":"pass"' in r7.replace(' ', ''),
               r7[:400])
-        r6a = llama('agente-b', 'delphi_config', {'command': 'set-version', 'project': DPROJ, 'version': '1.2.3.4'})
+        DESPUES = os.path.join(PROY, 'despues.txt')
+        r6a = llama('agente-b', 'delphi_textedit', {'path': DESPUES, 'create': True, 'content': 'suelto'})
         r6b = llama('agente-b', 'delphi_read', {'path': DPROJ, 'toline': 2})
-        check('E6 al acabar se suelta: la escritura pasa y la lectura no lleva nota',
-              not mc.es(r6a, 'SR_SYS_OPERACION_EN_CURSO_FMT') and not mc.es(r6b, 'SN_SYS_OPERACION_EN_CURSO_FMT'),
+        check('E6 al acabar se suelta: la escritura en su carpeta PASA (el fichero esta) y la lectura trae el '
+              '.dproj sin nota',
+              not mc.fallo(r6a) and os.path.isfile(DESPUES) and not mc.es(r6a, 'SR_SYS_OPERACION_EN_CURSO_FMT')
+              and '<Project' in r6b and not mc.es(r6b, 'SN_SYS_OPERACION_EN_CURSO_FMT'),
               (r6a[:200], r6b[-200:]))
         RUN_NB = dict(RUN, nobuild=True)
         sin = {}

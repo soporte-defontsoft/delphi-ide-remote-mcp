@@ -1039,7 +1039,9 @@ def fuente_mas_nueva(*partes):
     for root, dirs, files in os.walk(ruta):
         dirs[:] = [d for d in dirs if d not in ('Win64', 'Win32', 'Linux64', 'Compiled', PAPELERA, '__history', 'Pruebas')]
         for f in files:
-            if f.lower().endswith(('.pas', '.dpr', '.inc', '.dproj')):
+            # ...y lo que el compilador mete en el binario: un form (UTrayMain.dfm) y un .rc (revisor del arnes
+            # de la 1.35: un cambio solo en el .dfm dejaba "binario rancio" en verde con el exe viejo)
+            if f.lower().endswith(('.pas', '.dpr', '.inc', '.dproj', '.dfm', '.fmx', '.rc')):
                 t = max(t, os.path.getmtime(os.path.join(root, f)))
     return t
 
@@ -2081,6 +2083,34 @@ def patron_de_formato(nombre, hueco=r'(.*?)', formato=None):
     (o de su formato=, trozos_de_formato): sus trozos fijos escapados y HUECO en cada
     especificador. Las baterias la componian a mano con re.escape y un replace('%s', ...)."""
     return hueco.join(re.escape(t) for t in trozos_de_formato(nombre, formato))
+
+
+def pasadas_del_ayudante(srv):
+    """Las pasadas del ayudante del IDE que lleva el log del servidor cuya copia vive en SRV (las lineas de
+    SL_RENDER_TIEMPOS_FMT, una por pasada), cuando el log ya no crece: el registrador escribe un poco despues de
+    la respuesta, y contado al volver la llamada daba 0 pasadas a una tanda que hizo 2 (medido el 16-dic-2026:
+    J1 de test_set_juntas_135 verde o roja segun ese retraso). Era de esa bateria; la de set_clase la necesita
+    tambien (revisor de la 1.35)."""
+    patron = re.compile(patron_de_formato('SL_RENDER_TIEMPOS_FMT'))
+
+    def cuenta():
+        n = 0
+        for raiz, _, ficheros in os.walk(srv):
+            for f in ficheros:
+                if f.lower().endswith('.log'):
+                    with open(os.path.join(raiz, f), encoding='utf-8', errors='replace') as h:
+                        n += sum(1 for linea in h if patron.search(linea))
+        return n
+
+    n, quietas = cuenta(), 0
+    for _ in range(40):
+        time.sleep(0.25)
+        m = cuenta()
+        quietas = quietas + 1 if m == n else 0
+        n = m
+        if quietas >= 4:
+            break
+    return n
 
 
 # los dos formatos con que el servidor dice con que va lo enviado que sobra (el AVaCon de

@@ -10,11 +10,13 @@ anterior. Lo que eso no puede romper, medido por el proyecto con el que se linte
      salta comun\\; sigue eligiendose z_otra
   R3 la huella vigila lo recorrido: z_otra deja de listarla y a_proj la lista -> se elige a_proj, no lo guardado
 """
+import atexit
 import os
 import mcp_cliente as mc
 from mcp_cliente import check
 
 BASE = mc.carpeta('proyecto_ramas_135')
+atexit.register(mc.borra, BASE)  # tambien si algo lanza a mitad (revisor de la 1.35)
 JAIL = os.path.join(BASE, 'jail')
 os.makedirs(JAIL)
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
@@ -70,5 +72,4 @@ try:
 finally:
     srv.cierra()
 
-mc.borra(BASE)
 mc.fin('1.35: el proyecto de una unidad con candidatos en ramas hermanas')

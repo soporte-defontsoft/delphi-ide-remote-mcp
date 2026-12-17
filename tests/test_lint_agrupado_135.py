@@ -65,7 +65,10 @@ try:
     for fw, rt in mc.espera_tablas(srv.call):
         assert mc.tabla_lista(rt), (fw, rt[:300])
     teclas = lineas_con(MUCHOS, 'ExecuteKey')
-    grupo = '3 lines (%s)' % ', '.join(str(n) for n in teclas)
+    # la entrada agrupada, por su formato del catalogo (SF_DSGN_LINEAS_AVISO_FMT): a mano, una redaccion nueva
+    # dejaba vacia la negativa de G4 (revisor de la 1.35)
+    # (desde la cuenta: la sangria del principio no la lleva el JSON de la respuesta de un set)
+    grupo = '3' + mc.trozo_de_formato('SF_DSGN_LINEAS_AVISO_FMT', 1, ', '.join(str(n) for n in teclas))
     r = srv.call('delphi_designer', {'command': 'lint', 'path': MUCHOS})
     entrada = next((l for l in r.replace('\r\n', '\n').split('\n') if grupo in l), '')
     check('G1 lint: los tres ExecuteKey en UNA entrada con sus lineas (la de ExecuteKey), ninguna suelta',
@@ -87,7 +90,8 @@ try:
     uno = lineas_con(UNO, 'ExecuteKey')
     r = srv.call('delphi_designer', {'command': 'lint', 'path': UNO})
     check('G4 el control: UN ExecuteKey, su linea citada como siempre (sin "lines")',
-          len(uno) == 1 and ('line %d:' % uno[0]) in r and ' lines (' not in r, r[:600])
+          len(uno) == 1 and ('line %d:' % uno[0]) in r and mc.trozo_de_formato('SF_DSGN_LINEAS_AVISO_FMT', 1) not in r,
+          r[:600])
     # G6 el MISMO form, lint 8 veces A LA VEZ por HTTP: lo de cada pasada (las regex compiladas, la agrupacion,
     # la memoria de la llamada) es suyo, y las 8 respuestas son la de en serie (revisor de baterias de la 1.35)
     srv.cierra()
