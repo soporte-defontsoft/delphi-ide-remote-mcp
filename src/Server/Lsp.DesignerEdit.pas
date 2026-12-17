@@ -2276,8 +2276,25 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     De, A, DeR, AR: Integer;
   begin
     Result := ALineas;
-    if (Length(APuestas) = 0) or not SameText(AObj.Clave, 'object') then
+    if not SameText(AObj.Clave, 'object') then
       Exit;
+    // SIN nada puesto es el juicio de ComoLoCargaSinLoPuesto, el SIN de LoQueHizoEnOtros: el
+    // form como lo escribe el escritor del IDE, tal cual, y nada que quitar. Salia sin juzgar, el
+    // SIN llegaba vacio y lo que el tamano de la raiz hizo en sus anclados no se aplicaba nunca
+    // (Z3a#1 de la revision de la 1.35, medido con un diagnostico en el log). Lo pide
+    // LoQueHizoEnOtros solo si el CON escribe distinto algun otro
+    if Length(APuestas) = 0 then
+    begin
+      RR := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(ALineas), F.Doc.Encoding, ANomObj,
+        F.JuzgandoDesde, nil, False, '', AUnidad);
+      F.LeidoPorElJuez := F.LeidoPorElJuez + RR.Leidos;
+      if (RR.Fallo = '') and (Length(RR.SinLeer) = 0) then
+      begin
+        F.EscritoConLoPuesto.Lineas := RR.Escrito;
+        F.EscritoConLoPuesto.NoAplicado := NoAplicadoPor(RR);
+      end;
+      Exit;
+    end;
     // lo puesto, como en un hijo: lo ULTIMO que lee el cargador (LoPuestoAlFinal) y lo de
     // UNA linea, sobre el form YA CARGADO (AlObjetoCargado, --set), como lo pone el
     // Inspector. Leido con el form donde se inserto -tras la cabecera- lo de detras lo
@@ -2318,6 +2335,13 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     for var Ig in RR.Ignoradas do
       if Ig.Componente = '' then
         Exit; // un salto sin dueno: podria ser de la raiz
+    // el form entero, para lo que el cambio hizo en OTROS (LoQueHizoEnOtros), como el de un hijo:
+    // el tamano de la raiz puesto en el form cargado mueve a sus anclados y ensancha a sus
+    // alineados, y el escritor del IDE los guarda asi (medido con el ayudante: ClientWidth 900 ->
+    // 1000, un akRight de Left 500 a 600 y un alTop de Width 900 a 1000); aqui se quedaban como
+    // estaban, porque la raiz no lo apuntaba (Z3a#1 de la revision de la 1.35)
+    F.EscritoConLoPuesto.Lineas := RR.Escrito;
+    F.EscritoConLoPuesto.NoAplicado := NoAplicadoPor(RR);
     SetLength(Quitada, Length(ALineas));
     Quitadas := 0;
     DocR := TStyleDoc.DeTexto(string.Join(#13#10, RR.Escrito));

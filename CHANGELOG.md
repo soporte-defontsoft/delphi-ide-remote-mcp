@@ -148,6 +148,10 @@ the MCP `initialize` response (`serverInfo.version`).
   `PopupMenu` pointed at turned into a `TMainMenu`, which the IDE loads without a word and lint called CLEAN.
   The new class's place is now judged as `insert` and `set parent=` judge it (DSGN-080, DSGN-168), and every
   reference to the component as `set` judges one (DSGN-107); nothing is written.
+- `delphi_designer set` of the form's own size (`ClientWidth`, `ClientHeight`) left its children where they
+  were: a button anchored to the right kept its `Left` and an aligned panel its `Width`. In the IDE they move
+  and widen with the form, and its writer stores them so; it now does here too, as for the children of a
+  resized panel, and the answer lists them in `othersWritten`.
 
 ## [1.34.0] - 2026-12-15
 
