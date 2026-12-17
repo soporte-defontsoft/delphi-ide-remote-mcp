@@ -6885,7 +6885,7 @@ const
     'StyleLookups: apart, as notes) | check-binding (.dfm against its ' +
     'class in the .pas: component without published field, event naming ' +
     'an unpublished method or one of another signature, published field ' +
-    'without component, duplicate name, FMX control whose styled ' +
+    'without component or of another class, duplicate name, FMX control whose styled ' +
     'presentation unit the .pas does not use - all COMPILE, then fail ' +
     'when the form is created; one that loads without its field, apart: ' +
     'code cannot name it) | layout (WHERE things end up: Align ' +
@@ -9296,7 +9296,7 @@ const
     'as EXTRA or MISSING; run check-binding again in a moment.';
 
   SN_DESIGNER_BINDING_OK =
-    '[DSGN-034] Form and class MATCH: a published field per object, every ' +
+    '[DSGN-034] Form and class MATCH: a published field of its class per object, every ' +
     'event''s method exists, no extra field (the compiler does not check this).';
 
   // ...el form carga, pero alguno sin campo: lo crea TReader por su clase y el codigo no
@@ -9313,7 +9313,8 @@ const
     'message that does not point here: an event whose method does not exist ' +
     'or is not published makes the form fail to load, a component whose ' +
     'class no published field names loads only if that class is registered, ' +
-    'a published field with no object ends up nil, and an FMX control whose ' +
+    'a published field with no object ends up nil, one of another class holds an object ' +
+    'it is not, and an FMX control whose ' +
     'styled presentation unit is missing shows a warning instead of itself. ' +
     'Fix what the lists say before calling anything done.';
 
@@ -15310,6 +15311,23 @@ const
     'that class when it runs (RegisterClass, RegisterClasses, ' +
     'RegisterFmxClasses): loading the form raises EClassNotFound unless the ' +
     'program registers it itself';
+
+  { Su campo publicado es de otra clase que el objeto. El juez es el IDE: al escribir el form
+    pide corregirlo, tambien si el campo es de una antepasada ("Field FormMain.Rectangle3 should
+    be of type FMX.Objects.TCalloutRectangle but is declared as TRectangle. Correct the
+    declaration?", medido con David el 17-dic-2026). Al cargar, TComponent.SetReference lo pone en
+    el campo sin mirar su tipo (Field^ := Self, System.Classes): con una antepasada funciona; con
+    una clase de otra linea el codigo lee la memoria de otra clase. %0:s nombre, %1:s su clase,
+    %2:d linea, %3:s el tipo de su campo }
+  SF_DSGN_CAMPO_DE_ANTEPASADA_FMT =
+    '%0:s: %1:s (line %2:d of the form file) has its published field declared as %3:s, an ' +
+    'ancestor of %1:s: it compiles and runs, and the IDE asks to correct it the next time it ' +
+    'writes the form. Declare it as "%0:s: %1:s;"';
+  SF_DSGN_CAMPO_DE_OTRA_CLASE_FMT =
+    '%0:s: %1:s (line %2:d of the form file) has its published field declared as %3:s, and a ' +
+    '%1:s is not a %3:s: the form loader puts it in that field without checking its type, so it ' +
+    'compiles and loads, and code that uses %0:s as a %3:s reads another class''s memory. ' +
+    'Declare it as "%0:s: %1:s;"';
 
   { Un componente FMX cuya presentacion ESTILADA registra una unidad que la
     del form no usa (hecho U de la tabla: la initialization que hace

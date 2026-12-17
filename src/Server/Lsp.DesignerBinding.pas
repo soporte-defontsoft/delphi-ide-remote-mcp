@@ -355,6 +355,8 @@ const
   BINDING_EVENTO_VACIO = 'eventsWithNoHandler';
   BINDING_SIN_PRESENTACION = 'presentationUnitsMissing';
   BINDING_OTRA_FIRMA = 'eventsWithOtherSignature';
+  // un campo publicado de otra clase que su objeto: el IDE pide corregirlo al escribir el form
+  BINDING_CAMPO_OTRA_CLASE = 'fieldsOfAnotherClass';
   // ...y la que no es un fallo de carga: los que TReader crea sin campo (su clase la
   // tiene otro campo o la registra su unidad) y el codigo no puede nombrar (C6 de la
   // 1.34). No cuenta para clean ni va en los avisos de tras escribir
@@ -367,7 +369,7 @@ function BindingReport(const DfmLines: TArray<string>; const APasTexto, Pas: str
 var
   L, Nm, Cl2, Ev, Handler, RootClass, Chain, OClave: string;
   Ret: TJSONObject;
-  Miss, MissEv, NotPub, OtraFirma, Extra, Dups, Empty, SinPresentacion, CargaSinCampo: TJSONArray;
+  Miss, MissEv, NotPub, OtraFirma, Extra, Dups, Empty, SinPresentacion, CargaSinCampo, OtraClase: TJSONArray;
   Fields, Seen, Objetos: TStringList;
   I, Depth, SkipBelow: Integer;
   AncestorOutside, ClassFound, Complete: Boolean;
@@ -558,6 +560,8 @@ begin
     // dispararse el evento recibe otros parametros (C7 de la 1.29)
     OtraFirma := TJSONArray.Create;
     Ret.AddPair(BINDING_OTRA_FIRMA, OtraFirma);
+    OtraClase := TJSONArray.Create;
+    Ret.AddPair(BINDING_CAMPO_OTRA_CLASE, OtraClase);
     // sus dos uses: la unidad que registra la presentacion estilada de un
     // componente tiene que estar en el programa (V69)
     var UL := LeeFuentePascal(APasTexto);
@@ -618,6 +622,19 @@ begin
               Miss.Add(MsgFmt(SF_DSGN_NO_TIENE_CAMPO_PUBLICADO_FMT, [Nm, Cl2, I + 1, Cl2]))
             else
               CargaSinCampo.Add(MsgFmt(SF_DSGN_CARGA_SIN_CAMPO_FMT, [Nm, Cl2, I + 1, Nm, Cl2]));
+          // ...y el que lo tiene, de SU clase: el IDE lo pide al escribir el form, tambien de una
+          // antepasada (medido con David el 17-dic-2026), y al cargar TComponent.SetReference lo
+          // pone en el campo sin mirar su tipo. Por la tabla, la identidad de las dos (un nombre
+          // con su unidad o sin ella es la misma clase); una que la tabla no conoce (del proyecto,
+          // un frame) no se juzga
+          var TipoCampo := Fields.Values[Nm];
+          var IdObj, IdCampo: string;
+          if (TipoCampo <> '') and (Tabla <> nil) and not MismoIdentificador(TipoCampo, UltimoTrozo(Cl2)) and
+             Tabla.ClaseDeNombre(UltimoTrozo(Cl2), IdObj) and Tabla.ClaseDeNombre(TipoCampo, IdCampo) and
+             (IdObj <> IdCampo) then
+            // (la expresion condicional, no IfThen: IfThen evalua las dos ramas)
+            OtraClase.Add(MsgFmt((if Tabla.Desciende(IdObj, IdCampo) then SF_DSGN_CAMPO_DE_ANTEPASADA_FMT
+              else SF_DSGN_CAMPO_DE_OTRA_CLASE_FMT), [Nm, Cl2, I + 1, TipoCampo]));
         end;
         // la presentacion estilada de su clase, de una unidad que esta no usa
         // (hecho U): compila, carga, y FMX pinta su aviso en su lugar (V69)
@@ -685,7 +702,7 @@ begin
     // Que las listas esten vacias, UNA vez (lo decian aqui y la nota: C1-5)
     var Cuadra := (Miss.Count = 0) and (MissEv.Count = 0) and (NotPub.Count = 0) and
       (OtraFirma.Count = 0) and (Extra.Count = 0) and (Dups.Count = 0) and (Empty.Count = 0) and
-      (SinPresentacion.Count = 0);
+      (SinPresentacion.Count = 0) and (OtraClase.Count = 0);
     Ret.AddPair('clean', TJSONBool.Create(ClassFound and Cuadra));
     if not ClassFound then
       Ret.AddPair('note', MsgFmt(SN_DESIGNER_BINDING_NOCLASS_FMT,
@@ -780,7 +797,7 @@ begin
   try
     for Nombre in [BINDING_METODO_NO_PUBLICADO, BINDING_OTRA_FIRMA, BINDING_EVENTO_SIN_METODO,
                    BINDING_EVENTO_VACIO, BINDING_SIN_CAMPO, BINDING_NOMBRES_DUPLICADOS,
-                   BINDING_SIN_PRESENTACION] do
+                   BINDING_SIN_PRESENTACION, BINDING_CAMPO_OTRA_CLASE] do
       if O.TryGetValue<TJSONArray>(Nombre, Arr) then
         for I := 0 to Arr.Count - 1 do
           Res.Add('  ' + Arr.Items[I].Value);

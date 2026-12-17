@@ -179,10 +179,9 @@ paths, for every workspace whatever its `LibraryZone` - names, not source.
 *Not solved:* `preview` draws the form as the designer shows it and `layout` resolves the geometry
 and catches overlaps, zero-size controls and anything falling outside its container, but neither
 can tell you the result is *pretty*. Members inside an inactive `{$IFDEF}` are counted as if they
-compiled. Neither `lint`
-nor `check-binding` checks that a component's class matches its field's type, or that
-`Action = X` points at something real; a handler whose signature does not fit its event is
-listed (`eventsWithOtherSignature`, 1.29).
+compiled. Neither `lint` nor `check-binding` checks that `Action = X` points at something real; a
+component whose published field is of another class (1.35) and a handler whose signature does not fit
+its event (`eventsWithOtherSignature`, 1.29) are listed.
 
 **"MSBuild output will flood the context."** `delphi_build` never returns raw log. It returns one
 already-extracted line per problem in `errors[]`, `warnings[]` and `hints[]` (the last two with `verbosity=normal` or `verbose`), as MSBuild classifies them — file, line, code and message (a line dcc cut short, which MSBuild cannot classify, comes as dcc printed it, and `cutMessagesNote` says so),

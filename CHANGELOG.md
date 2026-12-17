@@ -27,6 +27,16 @@ the MCP `initialize` response (`serverInfo.version`).
   batch of class changes only (each component once) is judged in one load of the form, as the IDE loads it
   when its text changes: six labels of a form from the field, from `TLabel` to a class of their own, in
   2.4 s. A batch that mixes class changes with other entries is refused.
+- `delphi_designer check-binding` judges the class of each component's published field, which the README
+  listed as not solved: a field declared as another class than its component's is listed in
+  `fieldsOfAnotherClass` and the form is no longer `clean`; `lint` and the warnings after every write of a
+  form - `delphi_edit` included - say it too. The IDE asks to correct such a declaration when it writes the
+  form, also when the field is of an ancestor ("Field FormMain.Rectangle3 should be of type
+  FMX.Objects.TCalloutRectangle but is declared as TRectangle"); the compiler does not look at the form, and
+  the form loader puts the component in its field without checking its type, so with a class of another
+  line the code reads another class's memory. That is the path left for a class the class change refuses:
+  changing it by hand. A class the designer table does not know (a project's own, a frame) is not judged;
+  the 428 text forms of the Samples with their unit list none.
 
 ### Changed
 
