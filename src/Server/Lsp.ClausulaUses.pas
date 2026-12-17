@@ -93,7 +93,8 @@ type
   mudo aqui (B6 de la 1.28). }
 function FindUses(const Dpr: string; AFrom: Integer = 0; const APalabra: string = ''): TUsesClause;
 function ClausulaQueNoSeReescribe(const U: TUsesClause; const AFichero: string): string;
-{ Lo que impide ANADIR ANuevas a la clausula U (la ASec de AFichero): que este ENTERA dentro de
+{ Lo que impide ANADIR ANuevas a la clausula U de AFichero (ASec: su seccion, la de una unidad;
+  '' en un programa o un paquete): que este ENTERA dentro de
   un condicional (U.EnCondicional) - lo nuevo solo estaria con el, y una seccion no lleva otra
   clausula fuera (Z2#2 de la 1.35, medido) -. '' o USES-028. Renombrar o quitar una entrada suya
   si vale: no la cambia de rama. La preguntan TODOS los que anaden (adduses, add-unit, requires y
@@ -687,7 +688,10 @@ function ClausulaQueNoAdmiteNuevas(const U: TUsesClause; const ASec, AFichero: s
 begin
   Result := '';
   if U.Found and U.EnCondicional and (Length(ANuevas) > 0) then
-    Result := MsgFmt(SR_USES_CLAUSULA_EN_CONDICIONAL_FMT, [ASec, AFichero, string.Join(', ', ANuevas)]);
+    // su nombre por su palabra (uses, contains, requires), como USES-001: "the uses uses" salia de
+    // pasar la palabra como seccion (revisor del disenador, ronda 4 de la 1.35)
+    Result := MsgFmt(SR_USES_CLAUSULA_EN_CONDICIONAL_FMT, [Trim(ASec + ' ' + U.Keyword), AFichero,
+      string.Join(', ', ANuevas)]);
 end;
 
 // La entrada AEntrada reescrita con ANueva (renombrada; completada con su

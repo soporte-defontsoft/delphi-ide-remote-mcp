@@ -18,7 +18,10 @@ solo en ese condicional, USES-027. Renombrar o quitar una entrada no cambia en q
      nombrando la interfaz, sin tocar (ROJO: USES-009 "ya esta en la interfaz")
   C7-C9 (L12 de la revision 3 de la 1.35: USES-028 solo lo preguntaba adduses de una unidad) adduses a un .dpr,
      add-unit a un proyecto y add-requires a un paquete, con su clausula entera bajo {$IFDEF}: USES-028 y nada
-     tocado (ROJO contra el build anterior: escribian dentro del condicional)
+     tocado (ROJO contra el build anterior: escribian dentro del condicional); su texto nombra la clausula por su
+     palabra ("the uses clause", "the requires clause": decia "the uses uses", 4D4 de la ronda 4)
+  C10-C12 (4L de la ronda 4) una unidad que esa clausula ya lleva, pedida otra vez por adduses al .dpr, add-unit y
+     add-requires: USES-027 (solo esta en un condicional) y nada tocado (ROJO: "ya estaba")
 
 Uso:  python tests/test_uses_clausula_condicional_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -106,12 +109,25 @@ try:
     antes, antes_dproj = open(dpr, 'rb').read(), open(dproj, 'rb').read()
     r = call('delphi_edit', {'path': dpr, 'adduses': 'System.Classes'})
     check('C7 adduses a un .dpr con su uses entero bajo condicional: USES-028 y sin tocar (ROJO: dentro)',
-          mc.rechazado(r) and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and open(dpr, 'rb').read() == antes,
-          r[:400])
+          mc.rechazado(r) and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and open(dpr, 'rb').read() == antes
+          and 'The uses clause of RCond.dpr' in r and 'uses uses' not in r, r[:400])
+    r = call('delphi_edit', {'path': dpr, 'adduses': 'System.SysUtils'})
+    check('C10 adduses al .dpr de una unidad que ya lleva su uses bajo condicional: USES-027 y sin tocar (ROJO: '
+          '"ya estaba")', mc.rechazado(r) and mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT') and 'System.SysUtils' in r
+          and open(dpr, 'rb').read() == antes, r[:400])
     r = call('delphi_config', {'command': 'add-unit', 'project': dproj, 'path': os.path.join(PD, 'UNueva.pas')})
     check('C8 add-unit a ese proyecto: USES-028, ni el .dpr ni el .dproj tocados (ROJO: dentro)',
           mc.rechazado(r) and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and open(dpr, 'rb').read() == antes
-          and open(dproj, 'rb').read() == antes_dproj, r[:400])
+          and open(dproj, 'rb').read() == antes_dproj and 'The uses clause of' in r, r[:400])
+    # C11: la unidad ya en esa clausula (dentro del condicional), pedida otra vez por add-unit
+    t = open(dpr, 'rb').read()
+    n = t.replace(b'System.SysUtils;', b"System.SysUtils,\r\n  UNueva in 'UNueva.pas';", 1)
+    open(dpr, 'wb').write(n)
+    antes, antes_dproj = open(dpr, 'rb').read(), open(dproj, 'rb').read()
+    r = call('delphi_config', {'command': 'add-unit', 'project': dproj, 'path': os.path.join(PD, 'UNueva.pas')})
+    check('C11 add-unit de una unidad que el uses lleva solo bajo condicional: USES-027, nada tocado (ROJO: "ya '
+          'estaba")', n != t and mc.rechazado(r) and mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT') and 'UNueva' in r
+          and open(dpr, 'rb').read() == antes and open(dproj, 'rb').read() == antes_dproj, r[:400])
 
     # C9: un paquete con su requires entero bajo condicional
     KD = os.path.join(RAIZ, 'paq')
@@ -126,8 +142,12 @@ try:
     antes = open(dpk, 'rb').read()
     r = call('delphi_config', {'command': 'add-requires', 'project': dpk, 'requires': 'vcl'})
     check('C9 add-requires a ese paquete: USES-028 y sin tocar (ROJO: dentro)',
-          mc.rechazado(r) and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and open(dpk, 'rb').read() == antes,
-          r[:400])
+          mc.rechazado(r) and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and open(dpk, 'rb').read() == antes
+          and 'The requires clause of RPaq.dpk' in r and 'requires uses' not in r, r[:400])
+    r = call('delphi_config', {'command': 'add-requires', 'project': dpk, 'requires': 'rtl'})
+    check('C12 add-requires de uno que el requires lleva solo bajo condicional: USES-027 y sin tocar (ROJO: "ya '
+          'estaba")', b'rtl' in antes and mc.rechazado(r) and mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT')
+          and open(dpk, 'rb').read() == antes, r[:400])
 finally:
     srv.cierra()
 

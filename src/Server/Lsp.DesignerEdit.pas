@@ -5998,9 +5998,28 @@ begin
         F.Tabla.Desciende(IdV, ID_VCL_TABSHEET);
       var EnPaginas := F.Tabla.ClaseDeNombre(O.Parent.ClassName_, IdP) and
         F.Tabla.Desciende(IdP, ID_VCL_PAGECONTROL);
-      if F.Tabla.Desciende(IdN, ID_VCL_TABSHEET) or EraPagina or EnPaginas then
+      // (cuando CAMBIA el ser pagina, no cuando lo era y lo sigue siendo: una TTabSheet hecha otra
+      // pagina dentro de un control de paginas que la tabla no conoce pasaba antes y no se niega
+      // ahora; 4D2 de la ronda 4 de la 1.35)
+      if (F.Tabla.Desciende(IdN, ID_VCL_TABSHEET) <> EraPagina) or EnPaginas then
       begin
         Result := PadreQueNoVale(F, O.Parent, False, IdN);
+        if Result <> '' then
+          Exit;
+      end;
+      // ...y sus HIJOS con la clase nueva de su padre, por el mismo juez: un TPageControl hecho TPanel
+      // se escribia con sus TTabSheet dentro (el IDE las carga sin control de paginas: no se ven) y un
+      // TPanel hecho TPageControl con su boton dentro (el IDE no lo guarda: un control de paginas
+      // solo escribe sus paginas), y set parent= niega los dos (medido: 4D1 de la ronda 4 de la 1.35).
+      // Solo los controles: lo de dentro de un no visual (los campos de un dataset, las acciones)
+      // no son hijos de la ventana. Sacarlos fuera en vez de negar es la regla 3 de C1 (David)
+      for var H in O.Children do
+      begin
+        var IdH: string;
+        if (H.ObjName = '') or not F.Tabla.ClaseDeNombre(H.ClassName_, IdH) or
+           not F.Tabla.Desciende(IdH, ID_VCL_CONTROL) then
+          Continue;
+        Result := PadreQueNoVale(F, O, False, IdH);
         if Result <> '' then
           Exit;
       end;

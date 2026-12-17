@@ -1247,6 +1247,11 @@ end;
 
 { ---- public operations ---- }
 
+// (definidas mas abajo, con SoloEnUnCondicional: las preguntan tambien add-unit y requires)
+function EntradaSoloEnCondicional(const U: TUsesClause; AIndice: Integer): Boolean; forward;
+function NegativaEnCondicional(const U: TUsesClause; const ANombres: TArray<string>;
+  const ASec, AFichero: string): string; forward;
+
 function AddProjectUnitNucleo(const AProject, APasPath: string;
   ARaizDelCreador: TRaizDeDiseno; APrevia: PPreviaDeRaiz; AAutoCreate: Boolean): string;
 var
@@ -1316,6 +1321,10 @@ begin
   for var I := 0 to High(Entries) do
     if MismoIdentificador(EntryUnitName(Entries[I]), Info.UnitName) then
     begin
+      // la que la clausula lleva SOLO dentro de un condicional no esta en todas las
+      // configuraciones: USES-027, como adduses (NegativaEnCondicional; 4L de la ronda 4)
+      if EntradaSoloEnCondicional(U, I) then
+        Exit(NegativaEnCondicional(U, [Info.UnitName], '', TPath.GetFileName(Dpr)));
       Present := True;
       if EntryInclude(Entries[I]) <> '' then
         Include := EntryInclude(Entries[I]) // the .dproj element follows the .dpr entry
@@ -1335,7 +1344,7 @@ begin
   if not Present then
   begin
     // (lo nuevo no va a una clausula entera dentro de un condicional: L12)
-    Result := ClausulaQueNoAdmiteNuevas(U, U.Keyword, TPath.GetFileName(Dpr), [Info.UnitName]);
+    Result := ClausulaQueNoAdmiteNuevas(U, '', TPath.GetFileName(Dpr), [Info.UnitName]);
     if Result <> '' then
       Exit;
     Entries := Entries + [BuildEntry(Info, Include)];
@@ -1552,23 +1561,43 @@ begin
   Result := False;
 end;
 
-// la de UnidadSoloEnCondicional sobre una clausula ya leida: lo de delante de su nombre
-// (las entradas de antes y su prefijo) deja un condicional abierto, o la clausula entera
-// esta dentro de uno (EnCondicional, Z2#2 de la 1.35)
+// EL juicio de una entrada de una clausula ya leida, la AIndice de U: esta SOLO dentro de un
+// condicional si lo de delante de su nombre (las entradas de antes y su prefijo) deja uno
+// abierto, o si la clausula entera esta dentro de uno (EnCondicional, Z2#2 de la 1.35). Quien
+// busca la entrada (su identidad: el resolutor de dcc, un nombre exacto) es de cada escritor
+function EntradaSoloEnCondicional(const U: TUsesClause; AIndice: Integer): Boolean;
+begin
+  var Antes := '';
+  for var I := 0 to AIndice - 1 do
+    Antes := Antes + ',' + U.Entries[I];
+  var E := U.Entries[AIndice];
+  var Nombre := EntryUnitName(E);
+  Result := U.EnCondicional or (PrimerCondicionalAbierto(Antes + ',' + Copy(E, 1, Pos(Nombre, E) - 1)) > 0); // (Copy de -1: '')
+end;
+
+// la de UnidadSoloEnCondicional sobre una clausula ya leida, la unidad por EL resolutor de dcc
 function SoloEnUnCondicional(const U: TUsesClause; const AUnitName: string;
   const AResolutor: TResolutorDeUnidades): Boolean;
-var
-  Antes: string;
 begin
   Result := False;
-  Antes := '';
-  for var E in U.Entries do
-  begin
-    var Nombre := EntryUnitName(E);
-    if AResolutor.MismaUnidad(Nombre, AUnitName) then
-      Exit(U.EnCondicional or (PrimerCondicionalAbierto(Antes + ',' + Copy(E, 1, Pos(Nombre, E) - 1)) > 0)); // (Copy de -1: '')
-    Antes := Antes + ',' + E;
-  end;
+  for var I := 0 to High(U.Entries) do
+    if AResolutor.MismaUnidad(EntryUnitName(U.Entries[I]), AUnitName) then
+      Exit(EntradaSoloEnCondicional(U, I));
+end;
+
+// LA negativa USES-027 de ANombres, que la clausula U de AFichero lleva SOLO dentro de un
+// condicional: ni "ya esta" (en las otras configuraciones no) ni se pone fuera sin duplicarla.
+// ASec: su seccion, la de una unidad ('' en un programa o un paquete); la clausula se nombra por
+// su palabra, como USES-001 y USES-028. '' si no hay ninguna. La de TODOS los que anaden: solo la
+// preguntaba adduses de una unidad, y add-unit, requires y adduses de un .dpr decian "ya esta"
+// (4L de la ronda 4 de la 1.35)
+function NegativaEnCondicional(const U: TUsesClause; const ANombres: TArray<string>;
+  const ASec, AFichero: string): string;
+begin
+  Result := '';
+  if Length(ANombres) > 0 then
+    Result := MsgFmt(SR_USES_EN_CONDICIONAL_FMT, [string.Join(', ', ANombres), Trim(ASec + ' ' + U.Keyword),
+      AFichero]);
 end;
 
 function UnidadSoloEnCondicional(const AText, ASec, AUnitName: string;
@@ -1828,6 +1857,16 @@ begin
     Exit(NoSe);
   Entradas := U.Entries;
   Nuevos := [];
+  // la que el requires lleva SOLO dentro de un condicional no esta en todas las configuraciones:
+  // USES-027, como adduses (NegativaEnCondicional; 4L de la ronda 4 de la 1.35)
+  var Condicionales: TArray<string> := [];
+  for N in APedidos do
+    for var I := 0 to High(U.Entries) do
+      if MismoIdentificador(EntryUnitName(U.Entries[I]), N) and EntradaSoloEnCondicional(U, I) then
+        Condicionales := Condicionales + [N];
+  Result := NegativaEnCondicional(U, Condicionales, '', TPath.GetFileName(ADpr));
+  if Result <> '' then
+    Exit;
   for N in APedidos do
   begin
     Ya := False;
@@ -1844,7 +1883,7 @@ begin
   for E in Entradas do
     Existentes := Existentes + [EntryUnitName(E)];
   // (lo nuevo no va a una clausula entera dentro de un condicional: L12)
-  Result := ClausulaQueNoAdmiteNuevas(U, 'requires', TPath.GetFileName(ADpr), Nuevos);
+  Result := ClausulaQueNoAdmiteNuevas(U, '', TPath.GetFileName(ADpr), Nuevos);
   if Result <> '' then
     Exit;
   if Length(Nuevos) > 0 then
@@ -2122,8 +2161,9 @@ begin
     for Nombre in ANames do
       if SoloEnUnCondicional(U, Nombre, AResolutor) then
         Condicionales := Condicionales + [Nombre];
-  if Length(Condicionales) > 0 then
-    Exit(MsgFmt(SR_USES_EN_CONDICIONAL_FMT, [string.Join(', ', Condicionales), ASec, AFichero]));
+  Result := NegativaEnCondicional(U, Condicionales, ASec, AFichero);
+  if Result <> '' then
+    Exit;
   // ...y la que la INTERFAZ lleva solo dentro de un condicional, pedida para la
   // implementacion: la interfaz sirve a la implementacion, y "ya esta en la otra"
   // (USES-009) callaba que en las demas configuraciones no esta (medido el 11-dic-2026
@@ -2134,8 +2174,9 @@ begin
     for Nombre in ANames do
       if SoloEnUnCondicional(UOtra, Nombre, AResolutor) then
         Condicionales := Condicionales + [Nombre];
-    if Length(Condicionales) > 0 then
-      Exit(MsgFmt(SR_USES_EN_CONDICIONAL_FMT, [string.Join(', ', Condicionales), OtraSec, AFichero]));
+    Result := NegativaEnCondicional(UOtra, Condicionales, OtraSec, AFichero);
+    if Result <> '' then
+      Exit;
   end;
   for Nombre in ANames do
     if (U.Found and LocateEntry(U, Nombre, AResolutor, E)) or AResolutor.EnUses(AFaltan, Nombre) then
@@ -2252,6 +2293,16 @@ begin
     YaEstan := [];
     // "ya esta" por EL juez de dcc (V79): tenia su propio bucle, el nombre exacto
     var R := ResolutorDeUnidades(ADpr);
+    // la que el uses lleva SOLO dentro de un condicional no "ya esta": USES-027, como adduses de
+    // una unidad (NegativaEnCondicional; 4L de la ronda 4 de la 1.35)
+    var Condicionales: TArray<string> := [];
+    if U.Found then
+      for var N in ANames do
+        if SoloEnUnCondicional(U, N, R) then
+          Condicionales := Condicionales + [N];
+    Result := NegativaEnCondicional(U, Condicionales, '', TPath.GetFileName(ADpr));
+    if Result <> '' then
+      Exit;
     for var N in ANames do
     begin
       var E: string;
@@ -2260,11 +2311,11 @@ begin
       else
         Faltan := Faltan + [N];
     end;
-  if Length(Faltan) = 0 then
+    if Length(Faltan) = 0 then
       Exit(MsgFmt(SN_ADDUSES_PRESENT_FMT, [string.Join(', ', ANames), 'program',
         TPath.GetFileName(ADpr)]));
     // (lo nuevo no va a una clausula entera dentro de un condicional: L12)
-    Result := ClausulaQueNoAdmiteNuevas(U, 'program', TPath.GetFileName(ADpr), Faltan);
+    Result := ClausulaQueNoAdmiteNuevas(U, '', TPath.GetFileName(ADpr), Faltan);
     if Result <> '' then
       Exit;
     var Creada := not U.Found;

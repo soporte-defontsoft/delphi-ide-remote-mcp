@@ -10,6 +10,8 @@ hizo en OTROS se aplica como en el set de un hijo (LoQueHizoEnOtros, el de los a
      othersWritten (ROJO contra el build anterior: Left 500 y Width 620)
   R2 ClientHeight 420 -> 500: el alBottom de Top 320 a 400
   R3 (guarda, regla 7) set del Caption de la raiz: solo esa linea cambia, los hijos byte a byte
+  R4 (D3 de la revision 3) el MISMO Caption otra vez: nada escrito y menos pasadas del ayudante que el cambio de R3
+     (un set de la raiz que no cambia nada no paga el juicio SIN)
 """
 import atexit
 import glob
@@ -82,10 +84,22 @@ try:
 
     # R3 (guarda, regla 7)
     antes = mc.lee(F)
+    p0 = mc.pasadas_del_ayudante(SRV)
     r = d(command='set', path=F, component=raiz, prop='Caption', value="'Otro titulo'")
+    p_cambio = mc.pasadas_del_ayudante(SRV) - p0
     t = mc.lee(F)
     check('R3 (guarda) el Caption de la raiz: solo esa linea, los hijos byte a byte',
           not mc.fallo(r) and "Caption = 'Otro titulo'" in t and hijos(t) == hijos(antes), r[:400])
+
+    # R4 (D3)
+    antes = open(F, 'rb').read()
+    p0 = mc.pasadas_del_ayudante(SRV)
+    r = d(command='set', path=F, component=raiz, prop='Caption', value="'Otro titulo'")
+    p_nada = mc.pasadas_del_ayudante(SRV) - p0
+    print('NOTA: medido, pasadas del ayudante: el cambio de R3 %d, el mismo valor otra vez %d' % (p_cambio, p_nada))
+    check('R4 el mismo Caption otra vez: nada escrito y menos pasadas que el cambio (sin el juicio SIN; D3)',
+          not mc.fallo(r) and open(F, 'rb').read() == antes and 0 < p_cambio and p_nada < p_cambio,
+          (r[:300], p_cambio, p_nada))
 finally:
     s.cierra()
 

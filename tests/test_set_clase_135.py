@@ -20,6 +20,13 @@ saltaba con la vieja; entonces nada escrito y la lista. En tanda (items solo de 
      paginas), nada escrito (ROJO contra el build anterior: se escribia y el escritor del IDE ya no la escribia)
   K10 un TPopupMenu al que apunta el PopupMenu de un boton, hecho TMainMenu: DSGN-107 nombrando Boton.PopupMenu,
      nada escrito (ROJO: se escribia y lint decia CLEAN); sin la referencia (nil), el mismo cambio se hace
+  K12 (4D1 de la ronda 4) un TPageControl hecho TPanel con su TTabSheet dentro, suelto y en tanda: DSGN-168 (la
+     pagina no tendria control de paginas; set parent= lo niega igual), nada escrito (ROJO contra el build anterior:
+     se escribia)
+  K13 un TPanel con un boton hecho TPageControl: DSGN-080 (un control de paginas solo guarda sus paginas: el IDE
+     perderia el boton al guardar), nada escrito (ROJO: se escribia)
+  K14 (guarda, D1 de la revision 3) en UNA tanda, Marco TPanel -> TPageControl y su hijo -> TTabSheet: el padre se
+     juzga con su clase NUEVA, y no lo niega la regla de la pagina ni la del padre
   K11 lint juzga el TIPO de una referencia, por el mismo juez que set: el PopupMenu escrito a mano apuntando al
      TMainMenu sale en sus avisos (ROJO: CLEAN); el PopupMenu que apunta a un TPopupMenu, limpio (guarda)
 """
@@ -191,6 +198,40 @@ try:
     check('K8 (guarda) set de una propiedad y el renombrado, como antes',
           not mc.fallo(r1) and "Caption = 'Vale'" in mc.lee(F) and not mc.fallo(r2)
           and 'object Aceptar: TBitBtn' in mc.lee(F) and 'Aceptar: TBitBtn' in mc.lee(P), (r1[:300], r2[:300]))
+
+    # K12-K14: un control de paginas con su pagina, un panel con un boton y un marco con una forma; sin ActivePage ni
+    # los Caption de los paneles (si no, DSGN-256 lo pararia antes: se perderian)
+    r = d(command='insert', path=F, items=[
+        {'classname': 'TPageControl', 'component': 'PCx', 'props': 'Left=8;Top=240;Width=200;Height=120'},
+        {'classname': 'TTabSheet', 'component': 'Pgx', 'parent': 'PCx'},
+        {'classname': 'TButton', 'component': 'Bx', 'parent': 'Pgx'},
+        {'classname': 'TPanel', 'component': 'Px', 'props': 'Left=220;Top=240;Width=150;Height=100'},
+        {'classname': 'TButton', 'component': 'By', 'parent': 'Px'},
+        {'classname': 'TPanel', 'component': 'Marco', 'props': 'Left=380;Top=240;Width=150;Height=100'},
+        {'classname': 'TShape', 'component': 'Forma', 'parent': 'Marco'}])
+    t = open(F, 'rb').read()
+    t = (t.replace(b'    ActivePage = Pgx\r\n', b'').replace(b"    Caption = 'Px'\r\n", b'')
+         .replace(b"    Caption = 'Marco'\r\n", b''))
+    open(F, 'wb').write(t)
+    check('fixture K12-K14: PCx > Pgx > Bx, Px > By y Marco > Forma, sin ActivePage ni los Caption de los paneles',
+          not mc.fallo(r) and b'ActivePage = Pgx' not in t and b"'Px'" not in t and b"'Marco'" not in t
+          and b'object Pgx: TTabSheet' in t, r[:300])
+    for k, kw in (('K12 suelto', dict(component='PCx', prop='ClassName', value='TPanel')),
+                  ('K12 en tanda', dict(items=[{'component': 'PCx', 'prop': 'ClassName', 'value': 'TPanel'}]))):
+        antes = ambos(F)
+        r = d(command='set', path=F, **kw)
+        check('%s: un TPageControl hecho TPanel con su TTabSheet dentro: DSGN-168 y nada escrito (ROJO contra el build '
+              'anterior)' % k, mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_PAGINA_FMT') and ambos(F) == antes, r[:400])
+    antes = ambos(F)
+    r = d(command='set', path=F, component='Px', prop='ClassName', value='TPageControl')
+    check('K13 un TPanel con un boton hecho TPageControl: DSGN-080 y nada escrito (ROJO contra el build anterior)',
+          mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_PADRE_VCL_FMT') and ambos(F) == antes, r[:400])
+    r = d(command='set', path=F, items=[{'component': 'Marco', 'prop': 'ClassName', 'value': 'TPageControl'},
+                                        {'component': 'Forma', 'prop': 'ClassName', 'value': 'TTabSheet'}])
+    print('NOTA: medido, la tanda Marco -> TPageControl + Forma -> TTabSheet dice: %s' % r[:300].replace('\n', ' '))
+    check('K14 (guarda) Marco -> TPageControl y su hijo -> TTabSheet en UNA tanda: ni la regla de la pagina ni la del '
+          'padre lo niegan (el padre, con su clase nueva)',
+          not mc.abre(r, 'SR_DESIGNER_PAGINA_FMT') and not mc.abre(r, 'SR_DESIGNER_PADRE_VCL_FMT'), r[:400])
 
     # K11 (al final: deja el form con una referencia mala, escrita a mano)
     r = s.call('delphi_edit', {'path': F, 'old': 'object Boton: TBitBtn',
