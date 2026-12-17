@@ -56,17 +56,24 @@ os.environ[mc.SUITE] = '1'
 # pasada puede apoyarse en ella y salir verde por el motivo equivocado (paso
 # dos veces en dos dias). Medido el 2026-09-21: 3,5 GB de restos de ~90
 # baterias. Una suite completa empieza y acaba con la raiz vacia.
-if not only:
-    mc.borra(RAIZ)
-mc.borra(CLEAN)
-# Si la carpeta sigue ahi despues del rmtree es que OTRA regresion la tiene
-# cogida (su exe esta en uso). Dos suites a la vez comparten la raiz temporal
+# Con -k se conservan las carpetas de las baterias (la evidencia de una roja anterior),
+# pero NO la cache de los servidores de prueba (su LOCALAPPDATA: la tabla del disenador,
+# las del motor): una -k empieza como una suite entera, sin la que dejo otra pasada, o una
+# bateria que mide "sin tabla" sale verde apoyada en la de ayer (Z7#3 de la revision de la 1.35)
+BARRIDAS = [RAIZ] if not only else [mc.CACHE_BATERIAS, CLEAN]
+for _b in BARRIDAS:
+    mc.borra(_b)
+# Si algo sigue ahi despues del rmtree es que OTRA regresion (o una bateria suelta)
+# lo tiene cogido (su exe esta en uso). Dos suites a la vez comparten la raiz temporal
 # y se pisan, asi que se dice y se para - no se revienta con un traceback de
 # makedirs (medido el 2026-09-20: lance dos sin darme cuenta y la segunda
-# murio con FileExistsError en esta misma linea, sin explicar nada).
-if os.path.isdir(CLEAN):
-    sys.exit('Parece que hay OTRA regresion en marcha: no puedo limpiar\n  '
-             + CLEAN + '\nporque su exe esta en uso. Dos suites a la vez '
+# murio con FileExistsError en esta misma linea, sin explicar nada). Se miraba solo
+# _cleanexe: lo demas de la raiz que no se iba seguia ahi en silencio, y la suite
+# corria sobre los restos que el barrido existe para quitar (Z7#3)
+_quedan = [b for b in BARRIDAS if os.path.exists(b)]
+if _quedan:
+    sys.exit('Parece que hay OTRA regresion (o una bateria suelta) en marcha: no puedo vaciar\n  '
+             + '\n  '.join(_quedan) + '\nporque algo de dentro esta en uso. Dos a la vez '
              'comparten la carpeta temporal y se pisan.\nEspera a que termine '
              '(o matala) y vuelve a lanzar.')
 os.makedirs(CLEAN)
@@ -152,6 +159,37 @@ for b in batteries:
 
 print('\n== %d baterias | %d checks OK | %d fallos | %d baterias rojas | %d notas ==' % (
     len(rows), total_ok, total_bad, len(failed), len(notas)))
+# Lo que midio la suite entera anterior (TIEMPOS): segundos y checks de cada bateria. El
+# formato viejo guardaba solo los segundos
+TIEMPOS = os.path.join(HERE, '.tiempos_run_all.json')
+try:
+    with open(TIEMPOS, encoding='utf-8') as _f:
+        antes = json.load(_f)
+except (OSError, ValueError):
+    antes = {}
+
+
+def de_antes(nombre):
+    """(segundos, checks) de la bateria en la suite entera anterior; None lo que no se guardo."""
+    v = antes.get(nombre)
+    if isinstance(v, (int, float)):
+        return v, None
+    if isinstance(v, dict):
+        return v.get('s'), v.get('ok')
+    return None, None
+
+
+# Una verde que mide MUCHO MENOS que en la suite entera anterior: un salto nuevo (fin con
+# sin_checks, o un NOTA que se come su nucleo) se perdia entre las cuarenta notas de siempre
+# (Z7#2 de la revision de la 1.35). Va aqui, ANTES de las notas: un cuarto o mas de sus checks
+# menos, o ninguno
+menos = [(n, de_antes(n)[1], ok) for v, n, ok, _b, _s in rows
+         if v.strip() == 'OK' and isinstance(de_antes(n)[1], int) and de_antes(n)[1] > 0
+         and (ok == 0 or ok <= de_antes(n)[1] * 0.75)]
+if menos:
+    print('\n--- VERDES QUE MIDIERON MUCHO MENOS que en la suite entera anterior (miralas) ---')
+    for n, a, o in menos:
+        print('    %s: %d checks -> %d' % (n, a, o))
 if notas:
     print('\n--- lo que las baterias dicen que NO midieron (NOTA/SKIP) ---')
     for n in notas:
@@ -161,22 +199,16 @@ if notas:
 # compara 233 lineas a mano (auditoria de las baterias, 18-oct). Se guarda lo
 # de una suite entera (un -k compara contra ella y no la pisa); una marca de
 # menos de 10 s no cuenta, asi que una roja que murio al segundo no avisa luego
-TIEMPOS = os.path.join(HERE, '.tiempos_run_all.json')
-try:
-    with open(TIEMPOS, encoding='utf-8') as _f:
-        antes = json.load(_f)
-except (OSError, ValueError):
-    antes = {}
-saltos = [(n, antes[n], s) for _v, n, _o, _b, s in rows
-          if isinstance(antes.get(n), (int, float)) and antes[n] >= 10
-          and s > antes[n] * 1.5 and s - antes[n] > 30]
+saltos = [(n, de_antes(n)[0], s) for _v, n, _o, _b, s in rows
+          if isinstance(de_antes(n)[0], (int, float)) and de_antes(n)[0] >= 10
+          and s > de_antes(n)[0] * 1.5 and s - de_antes(n)[0] > 30]
 if saltos:
     print('\n--- lo que tardo mucho mas que en la suite entera anterior ---')
     for n, a, s in saltos:
         print('    %s: %.0f s -> %.0f s (+%d %%)' % (n, a, s, round((s / a - 1) * 100)))
 if not only:
     with open(TIEMPOS, 'w', encoding='utf-8') as _f:
-        json.dump({n: round(s, 1) for _v, n, _o, _b, s in rows}, _f, indent=0, sort_keys=True)
+        json.dump({n: {'s': round(s, 1), 'ok': o} for _v, n, o, _b, s in rows}, _f, indent=0, sort_keys=True)
 for name, out, rc in failed:
     print('\n--- %s (rc=%d) ---' % (name, rc))
     motivo = [line for line in out.splitlines()
@@ -210,6 +242,9 @@ if not mc.ADB_ANTES and mc.adb_vivo():
 # que dejo la bateria que fallo es la evidencia.
 if not failed:
     mc.borra(RAIZ if not only else CLEAN)
+    # ...y si algo no se fue, se dice (el barrido era silencioso: Z7#3)
+    if os.path.exists(RAIZ if not only else CLEAN):
+        print('NOTA: no se pudo vaciar %s: algo de dentro sigue en uso' % (RAIZ if not only else CLEAN))
     # ...ni caches del LSP de proyectos de baterias en el %LOCALAPPDATA% REAL: las
     # baterias tienen la suya (mc.entorno), asi que una ahi es de una bateria
     # que no paso por entorno (con una roja se conservan: son la evidencia)
