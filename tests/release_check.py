@@ -127,7 +127,9 @@ if '--skip-regression' in sys.argv:
     salida = ''
     if os.path.exists(log):
         salida = open(log, encoding='utf-8', errors='replace').read()
-        previa = next((l for l in salida.splitlines() if l.startswith('== ') and 'baterias' in l), '')
+        # la ULTIMA linea de resumen, como el returncode de abajo (leia la primera: con dos salidas pegadas, cada
+        # mitad del veredicto era de una; revisor del paisaje, ronda 4)
+        previa = ([l for l in salida.splitlines() if l.startswith('== ') and 'baterias' in l] or [''])[-1]
     fresca = os.path.exists(log) and os.path.exists(exe) and os.path.getmtime(log) >= os.path.getmtime(exe)
     # ...y su CODIGO de salida, el veredicto de run_all: una roja de Traceback (sin
     # FAIL) o el FAIL atomos, que va DETRAS del resumen, dejan '| 0 fallos |' y salen

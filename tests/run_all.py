@@ -62,7 +62,9 @@ os.environ[mc.SUITE] = '1'
 # bateria que mide "sin tabla" sale verde apoyada en la de ayer (Z7#3 de la revision de la 1.35)
 # _cleanexe PRIMERO, y si no se va se para ahi: es el que dice que hay otra suite en marcha, y barrer
 # antes la cache se llevaba la de esa suite (L6 de la revision 3 de la 1.35)
-BARRIDAS = [RAIZ] if not only else [CLEAN, mc.CACHE_BATERIAS]
+# ...tambien en la suite entera: barrer la raiz primero borraba las baterias y la cache de la otra suite antes de
+# ver su _cleanexe (mc.borra insiste veinte pasadas; revisor del paisaje, ronda 4)
+BARRIDAS = [CLEAN, RAIZ] if not only else [CLEAN, mc.CACHE_BATERIAS]
 for _b in BARRIDAS:
     mc.borra(_b)
     if os.path.exists(_b):
@@ -214,7 +216,11 @@ if not only:
     with open(TIEMPOS, 'w', encoding='utf-8') as _f:
         # los checks de una ROJA no son la base de nada: se queda la de antes (una roja que murio a medias
         # bajaba la base y la siguiente verde no avisaba; L7 de la revision 3 de la 1.35)
-        json.dump({n: {'s': round(s, 1), 'ok': (o if v.strip() == 'OK' else de_antes(n)[1])}
+        # ...ni los de una verde que midio mucho menos (la de arriba): con ellos de base, la siguiente pasada no
+        # avisaba y nadie la habia mirado (revisor del paisaje, ronda 4). Una bajada legitima se acepta quitando su
+        # linea de .tiempos_run_all.json
+        _menos = {n for n, _a, _o in menos}
+        json.dump({n: {'s': round(s, 1), 'ok': (o if v.strip() == 'OK' and n not in _menos else de_antes(n)[1])}
                    for v, n, o, _b, s in rows}, _f, indent=0, sort_keys=True)
 for name, out, rc in failed:
     print('\n--- %s (rc=%d) ---' % (name, rc))

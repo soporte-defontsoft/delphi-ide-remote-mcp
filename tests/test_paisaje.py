@@ -3087,9 +3087,14 @@ check('el entorno de un hijo: toda rutina que lanza con CreateProcess* le da el 
 # ...y msbuild, que expande los $(VAR) del .dproj del agente, sin las variables de la CUENTA (S6 de la revision 3 de
 # la 1.35, medido: una volvia al agente en un F2613): EntornoSinLaCuenta, no EntornoSinConfiguracion
 _BUILD_RUNNER = next((t for f, t in TEXTOS if os.path.basename(f) == 'Lsp.BuildRunner.pas'), '')
+# (en una linea de CODIGO, la asignacion: una subcadena la cumplia un comentario; revisor del paisaje, ronda 4)
+ENTORNO_DE_MSBUILD = re.compile(r'^\s*var EntornoMsBuild := (\w+)\(EntornoDelBuild\(', re.M)
+check('mutante del entorno de msbuild: un comentario que lo nombra no cuenta, la asignacion si',
+      not ENTORNO_DE_MSBUILD.search('  // var EntornoMsBuild := EntornoSinLaCuenta(EntornoDelBuild(I, T));\n')
+      and ENTORNO_DE_MSBUILD.search('  var EntornoMsBuild := EntornoSinLaCuenta(EntornoDelBuild(I, T));\n'))
+_ASIGNADO = ENTORNO_DE_MSBUILD.findall(_BUILD_RUNNER)
 check('msbuild sin las variables de la cuenta: su entorno es EntornoSinLaCuenta(EntornoDelBuild(...))',
-      'EntornoSinLaCuenta(EntornoDelBuild(' in _BUILD_RUNNER
-      and 'EntornoSinConfiguracion(EntornoDelBuild(' not in _BUILD_RUNNER)
+      _ASIGNADO == ['EntornoSinLaCuenta'], _ASIGNADO)
 # ...y lo que corre en el CONTENEDOR (el codigo del agente), con EL entorno del contenedor: un lanzamiento dentro
 # (RunCapturedEnContenedor, TProcesoVivo.Create, CreateProcessEnContenedor) o no da entorno (el lanzador pone
 # EntornoDelContenedor) o lo compone con EntornoDelContenedor(...); ninguno de los que componen el del SERVIDOR en
@@ -3119,9 +3124,23 @@ check('mutante del entorno del contenedor: un lanzamiento dentro con el del serv
                                       '    EntornoSinConfiguracion([\'X=1\']));\nend;\nend.\n')])
       == ['Plantado.pas:5 (EntornoSinConfiguracion)'])
 CONTENEDOR_AJENO = contenedor_con_el_del_servidor(TEXTOS)
+
+
+def llamadas_al_contenedor(ficheros_texto):
+    """Las LLAMADAS (no las declaraciones: su linea empieza por function/constructor/procedure) que lanzan dentro."""
+    n = 0
+    for _f, t in ficheros_texto:
+        for m in LANZA_EN_CONTENEDOR.finditer(t):
+            linea = t[t.rfind('\n', 0, m.start()) + 1:m.start()].strip().lower()
+            if not linea.startswith(('function', 'constructor', 'procedure')):
+                n += 1
+    return n
+
+
+# (la cuenta, de LLAMADAS: con las declaraciones, las cinco de ellas solas ya pasaban; revisor del paisaje, ronda 4)
+_LLAMADAS = llamadas_al_contenedor(TEXTOS)
 check('el entorno del contenedor: ningun lanzamiento dentro lleva el del servidor (L4 de la revision 3 de la 1.35)',
-      not CONTENEDOR_AJENO and len(list(LANZA_EN_CONTENEDOR.finditer('\n'.join(t for _f, t in TEXTOS)))) >= 4,
-      CONTENEDOR_AJENO)
+      not CONTENEDOR_AJENO and _LLAMADAS >= 5, (CONTENEDOR_AJENO, _LLAMADAS))
 
 # ---- LO QUE EL BUILD LEE (A9 de la 1.27; revisor del paisaje P4): se juzga con LUGARES_DEL_BUILD (la jaula y la
 # biblioteca del IDE). Cuatro puertas del build juzgaban con el del MOTOR (que tiene los lugares del IDE: su AppData,

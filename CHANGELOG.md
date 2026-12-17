@@ -72,8 +72,9 @@ the MCP `initialize` response (`serverInfo.version`).
 - A batch of class changes (`set` with `items` of `ClassName`) reads the unit once per new class for its `uses`,
   not once per component, and changes the published fields of all of them in one read of the unit when each
   has a declaration of its own (one shared, `A, B: TLabel;`, still goes on its own). Measured in two steps on a
-  unit of 13,500 lines, each against the build before it: 60 changes 2.26 s -> 1.27 s (the `uses` once, and the
-  line readers below), then 1.16 s -> 0.85 s (the fields in one read).
+  unit of 13,500 lines, each against the build before it in a run of its own (so the two do not chain): 60
+  changes 2.26 s -> 1.27 s (the `uses` once, and the line readers below), then 1.16 s -> 0.85 s (the fields in
+  one read).
 - The readers of a form's object, property and event lines compile their pattern once per pass where they still
   did it per line (the lint, `check-binding`, the style lookups, the rename of a form's root, the impact of a
   delete or a rename). Measured against the previous build on an FMX form of 8,011 lines: `lint` 1.24 s ->
@@ -114,7 +115,10 @@ the MCP `initialize` response (`serverInfo.version`).
   through the files it brings, judged from the folder the compiler opens it from (the compiled unit's,
   measured: a nested relative include is never looked up next to the `.inc`), and one the compiler finds
   through the project's search path when it is not next to the unit, whatever its extension (measured: an
-  `{$I a.txt}` found there, with `C:\Windows\win.ini` inside, compiled).
+  `{$I a.txt}` found there, with `C:\Windows\win.ini` inside, compiled) - in every folder of the search path
+  that has it, not the first in the project's order: the IDE puts a configuration's folders first, and the
+  compiler opened a copy the server had not judged (measured). One without an extension is looked for with
+  `.pas` too, as the compiler does (measured: with `foo` and `foo.pas` it reads `foo.pas`).
 - `delphi_designer preview` with `style=` copied the style into the helper's stage under the name the agent
   chose, after the server's own files: a style with the name of the list of packages the helper loads
   replaced it (measured: `packages 0/6104` instead of `110/150`). It now goes into a folder of its own.
@@ -125,7 +129,10 @@ the MCP `initialize` response (`serverInfo.version`).
   name has an `=` is refused (GIT-102: git split the server's option at it, measured), the folder's own
   configuration goes through the same whitelist as the repository's (GIT-103: its `core.alternateRefsCommand`
   ran on a push, measured), and `branch.<b>.remote` and `.pushRemote` must name a remote of the repository,
-  or `.` (GIT-101: a path there took a push without a remote past every check, measured).
+  with its letter case, or `.` (GIT-101: a path there, or `origin` for a remote called `Origin`, took a push
+  without a remote past every check, measured). A folder remote must be the repository itself: for a plain
+  folder inside another repository git opens a `<folder>.git` beside it, which the server had not judged
+  (GIT-104: the push landed there and ran its configuration, measured).
 - The note that says another call is changing a path (SYS-044) named that path with its real drive letter
   in the answers of `delphi_read`, `delphi_search` and the other tools that echo content, and with any note
   attached, the output that passes through untouched (a `git diff`, the anchors of references) was masked
@@ -139,9 +146,17 @@ the MCP `initialize` response (`serverInfo.version`).
   And the server now always passes `PlatformSDK` itself, as a global property that no definition in the project
   can change (empty on a local platform without an IDE default): one under a condition the server cannot
   evaluate, or a `DefaultPlatformSDK` with `ImportEnvOptions=false`, made msbuild import an agent's file and
-  run its targets with the service's account (measured). `DefaultPlatformSDK` and `ImportEnvOptions` are now
-  reserved IDE properties (BUILD-019). The output folders are also judged again under the build lock, as the
-  project's other contents are, and msbuild gets the ones judged there.
+  run its targets with the service's account (measured). What goes on the line is the IDE's own name for that
+  SDK, never the project's text. `DefaultPlatformSDK` and `ImportEnvOptions` are now reserved IDE properties
+  (BUILD-019). The output folders are also judged again under the build lock, as the project's other contents
+  are, and msbuild gets the ones judged there.
+- `delphi_build` ran a project's build event with the service's account when the project's `<Project>` element
+  carried `TreatAsLocalProperty="PreBuildEvent"`, and answered that the events had been skipped (measured;
+  1.34.0 as well): that attribute lets a project override the properties the server puts on msbuild's command
+  line - the emptied build events, `PlatformSDK`, the supplied output folders. `<Project>` now takes only the
+  attribute the IDE writes there (`xmlns`; measured on 5,272 project files) and two harmless ones of older
+  projects (`DefaultTargets`, `ToolsVersion`); any other is refused (BUILD-017), in the project and in every
+  file it imports.
 - `delphi_test` kept everything a test wrote to its console in the server's memory: it now keeps the first
   16 MB and the last 16 MB, with `...` between them when something was dropped. The IDE's helper kept alive
   between previews stops at the same size.
@@ -150,24 +165,28 @@ the MCP `initialize` response (`serverInfo.version`).
   with it (measured on this machine: a user variable holding a token, readable by a test an agent wrote).
   A process in the container now gets what Windows gives a process with no user - the system's variables -
   plus what the server sets for it. And msbuild, which expands the variables an agent's `.dproj` names, no
-  longer gets the variables the account defines for itself (its user variables, except `TEMP` and `TMP`; its
-  `Path` is the system's): measured, one came back to the agent in a compiler error.
+  longer gets the variables the account defines for itself (its user variables, except `TEMP`, `TMP` and
+  `Path`, which the IDE's `rsvars.bat` puts after its own folders, as in the IDE): measured, one came back to
+  the agent in a compiler error.
 - `delphi_edit adduses` wrote into a `uses` that is entirely inside a conditional (`{$IFDEF MSWINDOWS} uses
   ...; {$ENDIF}`) and said ADDED: the unit was then there on that platform only. It now refuses (USES-028),
   and a unit already in such a clause is one that is only under a conditional (USES-027), as one inside the
   clause's own conditional is. Renaming or removing an entry of such a clause works as before. `add-unit`,
-  `add-requires` and `adduses` of a `.dpr` wrote into such a clause too, and refuse it now as well.
+  `add-requires` and `adduses` of a `.dpr` wrote into such a clause too, and refuse it now as well; and for a
+  unit such a clause already has they answered that it was already there, where they now say USES-027 too.
 - A file whose name has characters Windows' file API accepts but the RTL's pattern matcher refuses made
-  `delphi_list`, `delphi_search` and every walk drop every file of its folder (1.35); only that file is
-  left out now.
+  `delphi_list`, `delphi_search` and the walks that filter by a mask drop every file of its folder (1.35);
+  only that file is left out now.
 - When generating the designer table failed, the previous table was not served for ten minutes; it is now
   served, as while a new one is being generated.
 - `delphi_designer set prop=ClassName` wrote a `TTabSheet` inside its `TPageControl` turned into a `TPanel`,
   which the IDE does not keep (a page control keeps only pages), and a `TPopupMenu` that a button's
   `PopupMenu` pointed at turned into a `TMainMenu`, which the IDE loads without a word and lint called CLEAN.
-  The new class's place is now judged as `insert` and `set parent=` judge it whenever a page or a page control
-  is involved, with the new classes of the whole batch (DSGN-080, DSGN-168), and every reference to the
-  component as `set` judges one (DSGN-107); nothing is written.
+  The new class's place is now judged as `insert` and `set parent=` judge it whenever being a page changes or
+  its parent is a page control, with the new classes of the whole batch (DSGN-080, DSGN-168), and so are its
+  own children with its new class: a `TPageControl` turned into a `TPanel` kept its pages (DSGN-168) and a
+  `TPanel` turned into a `TPageControl` kept its button, which the IDE does not save (DSGN-080). Every
+  reference to the component is judged as `set` judges one (DSGN-107); nothing is written.
 - `delphi_designer set` of the form's own size (`ClientWidth`, `ClientHeight`) left its children where they
   were: a button anchored to the right kept its `Left` and an aligned panel its `Width`. In the IDE they move
   and widen with the form, and its writer stores them so; it now does here too, as for the children of a

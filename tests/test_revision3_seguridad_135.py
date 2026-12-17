@@ -73,10 +73,15 @@ try:
     d, p, r = consola('t1')
     rel, marca = sdk_del_agente(d, 't1')
     con_grupo(p, '<PropertyGroup Condition="Exists(\'Rt1.dproj\')"><PlatformSDK>%s</PlatformSDK></PropertyGroup>' % rel)
-    r = s.call('delphi_build', {'project': p, 'platform': 'Win64'}, 600)
-    check('T1 un PlatformSDK del agente bajo Condition=Exists(): el build va y su target NO corre (ROJO contra el build '
-          'anterior: la marca se escribia)', (mc.como_json(r) or {}).get('success') is True and not os.path.exists(marca),
-          r[:400])
+    # los '..' suben desde $(APPDATA): solo llegan al fichero del agente si estan en la MISMA unidad; si no, T1 pasaria
+    # sin medir nada (revisor del paisaje, ronda 4)
+    if os.path.splitdrive(os.environ.get('APPDATA', ''))[0].lower() != os.path.splitdrive(BASE)[0].lower():
+        print('NOTA: T1 no se mide: APPDATA y la carpeta de la bateria estan en unidades distintas')
+    else:
+        r = s.call('delphi_build', {'project': p, 'platform': 'Win64'}, 600)
+        check('T1 un PlatformSDK del agente bajo Condition=Exists(): el build va y su target NO corre (ROJO contra el '
+              'build anterior: la marca se escribia)',
+              (mc.como_json(r) or {}).get('success') is True and not os.path.exists(marca), r[:400])
     d, p, r = consola('t2')
     rel, marca = sdk_del_agente(d, 't2')
     con_grupo(p, '<PropertyGroup><ImportEnvOptions>false</ImportEnvOptions><DefaultPlatformSDK>%s</DefaultPlatformSDK>'
@@ -111,8 +116,9 @@ try:
     open(dpr, 'w', encoding='utf-8').write(t.replace('uses\r\n', 'uses\r\n  Sonda,\r\n', 1)
                                            .replace('uses\n', 'uses\n  Sonda,\n', 1))
     r = s.call('delphi_build', {'project': p, 'platform': 'Win64'}, 600)
+    # (por el F2613 de dcc: la unidad con su valor; una negativa de la puerta que lo citara no lo mide)
     check('T4 (guarda) una variable del servidor que la cuenta no define sigue llegando a msbuild, como antes',
-          VOTRA in r, r[:300])
+          'F2613' in r and VOTRA in r, r[:300])
 
     # ------------------------------------------------------------------ T5, T6, T7
     W = os.path.join(JAIL, 'w')
@@ -147,6 +153,13 @@ try:
     escribe(os.path.join(Y6, 'objects', 'info', 'alternates'), os.path.join(ALT, 'objects').replace('\\', '/') + '\n',
             nl='\n')
     git('config', 'core.alternateRefsCommand', 'echo corrio > "%s"' % M6.replace('\\', '/'), cwd=Y6)
+    # control: git a pelo, a OTRO destino igual, SI corre el comando (si no, T6 no mediria nada)
+    Y6C, M6C = destino('y6c', hook=False)
+    escribe(os.path.join(Y6C, 'objects', 'info', 'alternates'), os.path.join(ALT, 'objects').replace('\\', '/') + '\n',
+            nl='\n')
+    git('config', 'core.alternateRefsCommand', 'echo corrio > "%s"' % M6C.replace('\\', '/'), cwd=Y6C)
+    git('push', Y6C, 'main', cwd=R)
+    check('control T6: git a pelo corre el core.alternateRefsCommand del destino', os.path.exists(M6C))
     git('remote', 'add', 'd6', Y6, cwd=R)
     r = s.call('delphi_git', {'repo': R, 'command': 'push', 'remote': 'd6', 'ref': 'main'}, 120)
     check('T6 core.alternateRefsCommand en la config del DESTINO: GIT-103 y NO corre (ROJO: corria)',
