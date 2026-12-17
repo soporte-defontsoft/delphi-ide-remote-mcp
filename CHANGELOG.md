@@ -10,16 +10,23 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Added
 
-- `delphi_designer set prop=ClassName` gives a component another class and keeps its name, its place among
-  its siblings and its properties: its line in the form, its published field in the unit (in place, or out of a
-  shared declaration to one of its own) and the new class's unit in the uses, as `insert` does, and its block as
-  the IDE's writer stores it for the new class. What would be lost is judged by the IDE's own form reader: what
-  it skips with the new class and did not skip with the old one, in any component of the form; then nothing is
-  written and the answer lists it. A control changes only to another control and a non-visual component to
-  another non-visual one; the form itself, an inherited component and one inside a frame are refused. In
-  `items`, a batch of class changes only (each component once) is judged in one load of the form, as the IDE
-  loads it when its text changes: six labels of a form from the field, from `TLabel` to a class of their own,
-  in 2.4 s. A batch that mixes class changes with other entries is refused.
+- `delphi_designer set prop=ClassName` gives a component another class of its own class line - one that
+  descends from its class, or one of its ancestors, as the source declares them - and keeps its name, its place
+  among its siblings, its children and its properties: its line in the form, its published field in the unit
+  (in place, or out of a shared declaration to one of its own) and the new class's unit in the uses, as
+  `insert` does, and its block as the IDE's writer stores it for the new class. What would be lost is judged
+  by the IDE's own form reader: what it skips with the new class and did not skip with the old one, in any
+  component of the form; then nothing is written and the answer lists it (DSGN-256), as it does when the
+  reader loads its children outside it (DSGN-258). A class of another line is refused (DSGN-268) with the way
+  to get there - insert the new component, move the children into it with `set parent=`, delete the old one:
+  `TEdit` -> `TSearchBox` (which descends from it) and back work, `TButton` -> `TBitBtn` (siblings under
+  `TCustomButton`) does not; the cases that kept turning up in review - pages, children the new class cannot
+  hold, references of another class, a `TabOrder` written for a class that has none - were all classes of
+  different lines. A control changes only to another control and a non-visual component to another
+  non-visual one; the form itself, an inherited component and one inside a frame are refused. In `items`, a
+  batch of class changes only (each component once) is judged in one load of the form, as the IDE loads it
+  when its text changes: six labels of a form from the field, from `TLabel` to a class of their own, in
+  2.4 s. A batch that mixes class changes with other entries is refused.
 
 ### Changed
 
@@ -185,16 +192,6 @@ the MCP `initialize` response (`serverInfo.version`).
   only that file is left out now.
 - When generating the designer table failed, the previous table was not served for ten minutes; it is now
   served, as while a new one is being generated.
-- `delphi_designer set prop=ClassName` wrote a `TTabSheet` inside its `TPageControl` turned into a `TPanel`,
-  which the IDE does not keep (a page control keeps only pages), and a `TPopupMenu` that a button's
-  `PopupMenu` pointed at turned into a `TMainMenu`, which the IDE loads without a word and lint called CLEAN.
-  The new class's place is now judged as `insert` and `set parent=` judge it whenever being a page changes or
-  its parent is a page control, with the new classes of the whole batch (DSGN-080, DSGN-168), and so are its
-  own children with its new class when a page is involved: a `TPageControl` turned into a `TPanel` kept its
-  pages (DSGN-168) and a `TPanel` turned into a `TPageControl` kept its button, which the IDE does not save
-  (DSGN-080); the answer names the child. A `TGroupBox` turned into a `TRadioGroup` keeps its children, as in
-  the IDE. Every
-  reference to the component is judged as `set` judges one (DSGN-107); nothing is written.
 - `delphi_designer set` of the form's own size (`ClientWidth`, `ClientHeight`) left its children where they
   were: a button anchored to the right kept its `Left` and an aligned panel its `Width`. In the IDE they move
   and widen with the form, and its writer stores them so; it now does here too, as for the children of a

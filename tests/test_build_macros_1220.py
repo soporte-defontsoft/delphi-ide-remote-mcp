@@ -35,7 +35,8 @@ de expandir, exista o no la ruta (censo: 0 de 3.651 .dproj con algo asi):
      el proyecto pone manda sobre el entorno, y vale lib\ donde se lee; ROJA igual)
   X9 A=.. una vez bajo Exists('marker.txt') con el marker plantado: BUILD-056 nombrando $(A)
      (ROJA: compilaba con la unidad de fuera)
-  X10 LANGDIR=.. (un nombre de la tabla de rsvars) redefinido por el proyecto: BUILD-050 (ROJA:
+  X10 FrameworkVersion=.. (un nombre de la tabla de rsvars) redefinido por el proyecto: BUILD-050 (ROJA:
+     ...; era LANGDIR, que desde la ronda 6 de la 1.35 es reservada del IDE: BUILD-019 antes de mirar nada)
      compilaba con la unidad de fuera)
   X11 el search path usa $(A) ANTES de la unica definicion de A: vale vacio ahi y \..\..\fuera
      es de fuera: BUILD-050 (ROJA: pasaba la puerta)
@@ -177,9 +178,9 @@ try:
           macro_negado(r, 'A'), r[:300])
     os.remove(marker)
 
-    con(prop('LANGDIR', '..') + grupo(al_fuera_por % 'LANGDIR'))
+    con(prop('FrameworkVersion', '..') + grupo(al_fuera_por % 'FrameworkVersion'))
     r = build(proyecto)
-    check('X10 un nombre de la tabla (LANGDIR, de rsvars) que el proyecto redefine: lo del proyecto, BUILD-050',
+    check('X10 un nombre de la tabla (FrameworkVersion, de rsvars) que el proyecto redefine: lo del proyecto, BUILD-050',
           lectura_fuera(r), r[:300])
 
     con(grupo('$(A)\\..\\..\\' + os.path.basename(FUERA)) + prop('A', 'x\\y'))

@@ -6910,8 +6910,8 @@ const
     'reorder it. prop=Name: renames component, its field, its ' +
     'default-named handlers, form lines naming it; on the form itself, ' +
     'the whole form: class, variable, their uses in code, embedding forms, projects. ' +
-    'prop=ClassName: another class, its field and uses too; what it would lose: refused; ' +
-    'children it cannot hold: to its parent, where they were) | ' +
+    'prop=ClassName: a class of its own line (descendant or ancestor), its field and uses ' +
+    'too, children stay; what it would lose: refused; another kind: insert, parent=, delete) | ' +
     'delete (component, ' +
     'its content, references to it in the form, its field, its EMPTY ' +
     'handlers; refused while one of its own methods has code - the ' +
@@ -8974,23 +8974,28 @@ const
   SF_DESIGNER_ES_NO_VISUAL = 'a non-visual component';
   SF_DESIGNER_NO_ES_DE_UN_FORM =
     'not a component a form holds that way (a form, a data module, a frame, a 3D object)';
+  { ...y solo a lo largo de su LINEA de clases: una que desciende de la suya o una de sus
+    antepasadas (David, 17-dic-2026: "mas seguro, mas claro y menos conflictivo"). Entre clases sin
+    parentesco, el camino: insertar la nueva, pasarle los hijos con set parent= y borrar la vieja.
+    %0:s el componente, %1:s su clase, %2:s la nueva }
+  SR_DESIGNER_CLASE_OTRA_LINEA_FMT =
+    '[DSGN-268 INVALID_PARAM] %0:s is a %1:s and cannot become a %2:s: a class change goes along ' +
+    'its class line - to a class that descends from %1:s, or to one of its ancestors - and ' +
+    'neither of these descends from the other. For another kind of component: insert the new ' +
+    'one, move the children of %0:s into it with set parent=, and delete %0:s. Nothing was written.';
   { ...el lector del IDE no carga el form con la clase nueva. %0:s el componente, %1:s la
     clase nueva, %2:s lo que dijo }
   SR_DESIGNER_CLASE_NO_CARGA_FMT =
     '[DSGN-262 INVALID_PARAM] The IDE''s own form reader could not load the form with %0:s ' +
     'as a %1:s: %2:s. Nothing was written.';
-  { ...sus hijos, que la clase nueva no puede tener, cuelgan ahora de su padre, donde se veian
-    (David, 16-dic-2026: "que conserven su sitio en pantalla y no se niega pero se tiene que
-    avisar"). %0:s la clase nueva, %1:s el componente, %2:s los hijos, %3:s su padre nuevo }
-  SN_DESIGNER_HIJOS_SUELTOS_FMT =
-    '[DSGN-258] A %0:s cannot hold what %1:s had inside, so %2:s now hang from %3:s, each ' +
-    'where it was on screen: its position adds where %1:s was, and an aligned one stops ' +
-    'aligning and keeps its size (childrenMoved). Check them with layout or preview.';
-  { ...un hijo que tiene que salir y el juez no dijo donde se ve. %0:s el hijo, %1:s el
-    componente, %2:s su clase nueva, %3:s lo que falto }
-  SR_DESIGNER_HIJO_SIN_SITIO_FMT =
-    '[DSGN-263 INVALID_PARAM] %0:s has to leave %1:s (a %2:s cannot hold it), but where it ' +
-    'is on screen is not known (%3:s), so it could not keep its place. Nothing was written.';
+  { ...sus hijos, que la clase nueva no puede tener (su lector los carga fuera de el): se niega y
+    se nombran. Con la linea de clases (DSGN-268) es la segunda barrera; se sacaban fuera, a su
+    padre (16-dic-2026), y con la linea ya no hace falta (David, 17-dic-2026: "los hijos ni siquiera
+    hay que moverlos"). %0:s el componente, %1:s la clase nueva, %2:s los hijos }
+  SR_DESIGNER_CLASE_HIJOS_FUERA_FMT =
+    '[DSGN-258 INVALID_PARAM] %0:s as a %1:s could not hold %2:s: the IDE''s own form reader ' +
+    'loads them outside it. Move them out first with set parent=, or insert a new component, ' +
+    'move them into it and delete %0:s. Nothing was written.';
   { ...un campo declarado de una forma que este cambio no reescribe sin riesgo. %0:s el campo,
     %1:s donde, %2:s la declaracion que tendria }
   SR_DESIGNER_CLASE_CAMPO_FMT =

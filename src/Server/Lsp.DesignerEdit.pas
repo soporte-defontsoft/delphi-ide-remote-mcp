@@ -5617,8 +5617,6 @@ type
     CampoEn: Integer;                        // 1-based, su campo en la unidad; 0 = no lo declara
     PropsAntes: TArray<TPropiedadConClave>;  // lo que decia su bloque
     SinLoPuesto: TComoCargaSinLoPuesto;      // su bloque en el form de antes, por su juez
-    HijosFuera, Movidos: TArray<string>;     // los que saco, y 'Hijo: x, y' de cada uno (DSGN-258)
-    PadreDeLosHijos: string;
   end;
 
 // EL campo de instancia ANombre de ACls (el ultimo que lo declara, como lo lee el lector) y
@@ -5769,81 +5767,6 @@ begin
     end;
 end;
 
-{ Los hijos AHijos de ANombre, que su clase nueva ANueva no puede tener, colgados de SU padre,
-  detras de el y donde se veian (David, 16-dic-2026: "que conserven su sitio en pantalla y no
-  se niega pero se tiene que avisar"): su sitio, el de su caja en ACajas (el form de ANTES,
-  como lo deja el IDE) menos el origen de su padre nuevo - la regla del orden de los
-  alineados: caja menos caja, la raiz en 0,0 -; uno alineado (AAlineados, su Align cargado)
-  deja de alinearse, con su tamano. Su bloque entero, al nivel de su padre nuevo, como lo
-  lleva set parent=. AMovidos: 'Hijo: x, y'; APadre, el padre nuevo. '' o por que no }
-function SacaLosHijos(var F: TFormEnEdicion; const ANombre, ANueva: string; const AHijos: TArray<string>;
-  const ACajas: TRespuestaRender; const AAlineados: TArray<TAlineadoCargado>; out AMovidos: TArray<string>;
-  out APadre: string): string;
-var
-  Was: Boolean;
-begin
-  Result := '';
-  AMovidos := [];
-  APadre := '';
-  var S := PropsDeSitio(F.EsFmx);
-  // del ultimo al primero: cada uno va justo detras de ANombre, y quedan en su orden
-  for var K := High(AHijos) downto 0 do
-  begin
-    var H := AHijos[K];
-    F.Doc.Reparsea;
-    var X := ObjetoPorNombre(F.Doc, ANombre);
-    var Ho := ObjetoPorNombre(F.Doc, H);
-    if (X = nil) or (Ho = nil) or (X.Parent = nil) then
-      Exit(MsgFmt(SR_DESIGNER_HIJO_SIN_SITIO_FMT, [H, ANombre, ANueva, H]));
-    var P := X.Parent;
-    APadre := NombreDe(P);
-    var CH, CP: TCajaDeRender;
-    if not CajaDeRender(ACajas, H, CH) then
-      Exit(MsgFmt(SR_DESIGNER_HIJO_SIN_SITIO_FMT, [H, ANombre, ANueva, H]));
-    var OX := 0;
-    var OY := 0;
-    if P <> F.Doc.Root then
-    begin
-      if not CajaDeRender(ACajas, NombreDe(P), CP) then
-        Exit(MsgFmt(SR_DESIGNER_HIJO_SIN_SITIO_FMT, [H, ANombre, ANueva, NombreDe(P)]));
-      OX := (if CP.EnContenido then CP.CX else CP.X);
-      OY := (if CP.EnContenido then CP.CY else CP.Y);
-    end;
-    var Alineado := False;
-    for var Al in AAlineados do
-      if MismoIdentificador(Al.Componente, H) then
-        Alineado := True;
-    // su bloque con sus hijos, de la sangria de su cabecera a la de su nivel nuevo (LA
-    // re-sangria de un bloque: Resangradas)
-    var Ini := Ho.StartLine - 1;
-    var Largo := Ho.EndLine - Ho.StartLine + 1;
-    var Bloque := Resangradas(F.Doc.Lines, Ini, Ini + Largo - 1, F.Doc.Lines[Ini], SangriaDeNivel(P.Depth + 1));
-    // ...y su sitio de antes en su padre nuevo, por EL escritor de propiedades del form
-    var DocB := TStyleDoc.DeTexto(F.Doc.TextoDe(Bloque));
-    try
-      if Alineado then
-      begin
-        DocB.SetProp(DocB.Root, 'Align', S.SinAlinear, Was);
-        DocB.Reparsea;
-        DocB.SetProp(DocB.Root, S.W, IntToStr(CH.W), Was);
-        DocB.Reparsea;
-        DocB.SetProp(DocB.Root, S.H, IntToStr(CH.H), Was);
-        DocB.Reparsea;
-      end;
-      DocB.SetProp(DocB.Root, S.X, IntToStr(CH.X - OX), Was);
-      DocB.Reparsea;
-      DocB.SetProp(DocB.Root, S.Y, IntToStr(CH.Y - OY), Was);
-      Bloque := Copy(DocB.Lines);
-    finally
-      DocB.Free;
-    end;
-    var Dest := X.EndLine;
-    F.Doc.SetLines(ConBloqueMovido(F.Doc.Lines, Bloque, Ini, Largo, Dest));
-    AMovidos := [H + ': ' + IntToStr(CH.X - OX) + ', ' + IntToStr(CH.Y - OY)] + AMovidos;
-  end;
-  F.Doc.Reparsea;
-end;
-
 { La primera referencia de un objeto del form a uno de ANombres (ya con su clase nueva en F.Doc)
   que la propiedad que la guarda no admite, por EL juez de una referencia de set (TipoQueNoCasa:
   DSGN-107); '' si todas caben. Las que lee EL lector de las referencias de un objeto
@@ -5901,8 +5824,9 @@ end;
   de la tabla (como insert), un control por otro y un no visual por otro. Lo que su lector
   SALTA con las clases nuevas y no saltaba con las viejas se perderia: entonces nada escrito y
   la lista (DSGN-256; no una regla de herencia: lo dice el lector, y de una que desciende no
-  salta nada). Los hijos que la clase nueva no puede tener (cargado, ya no estan en el:
-  PARENTOF=) salen a su padre donde se veian (SacaLosHijos), y el juicio se repite. Despues,
+  salta nada). Solo a lo largo de su linea de clases (DSGN-268, David, 17-dic-2026). Los hijos
+  que la clase nueva no puede tener (cargado, ya no estan en el: PARENTOF=) niegan el cambio
+  (DSGN-258; con la linea de clases es la segunda barrera: se sacaban fuera). Despues,
   el bloque de cada uno como lo escribe el IDE para su clase nueva, lo que hizo en otros
   (LoQueHizoEnOtros), su campo con su tipo nuevo y su unidad en el uses (CambiaElCampo,
   PonEnElUses). '' y ACambios (uno por entrada, YaLoEra si ya lo era), AEnOtros y
@@ -5965,6 +5889,15 @@ begin
         MsgText(IfThen(EraCtl, SF_DESIGNER_ES_UN_CONTROL, SF_DESIGNER_ES_NO_VISUAL)),
         MsgText(IfThen(not DeUnForm, SF_DESIGNER_NO_ES_DE_UN_FORM,
           IfThen(EsCtl, SF_DESIGNER_ES_UN_CONTROL, SF_DESIGNER_ES_NO_VISUAL)))]));
+    // ...y solo a lo largo de su LINEA de clases, por la cadena de la tabla (el fuente): la nueva
+    // desciende de la vieja, o la vieja de la nueva (David, 17-dic-2026: "mas seguro, mas claro y
+    // menos conflictivo"). Asi la nueva tiene todo lo de la vieja, o es su antepasada y el lector dice
+    // que falta (DSGN-256); los casos que dieron hallazgo en cada ronda de la 1.35 (paginas, hijos que
+    // no caben, referencias de otro tipo, el TabOrder de una clase que no lo tiene) son todos de
+    // clases sin parentesco. Una vieja que la tabla no conoce no deja juzgarlo: tampoco se hace. El
+    // camino para otra clase lo dice la negativa: insertar, set parent= de los hijos, borrar
+    if (IdVieja = '') or not (F.Tabla.Desciende(IdNueva, IdVieja) or F.Tabla.Desciende(IdVieja, IdNueva)) then
+      Exit(MsgFmt(SR_DESIGNER_CLASE_OTRA_LINEA_FMT, [Ca.Nombre, Ca.Vieja, Ca.Nueva]));
     // su linea en el form, con la clase nueva: por EL compositor de la cabecera
     var Clave, Nom, Cls, Resto: string;
     var Ini := Obj.StartLine - 1;
@@ -6089,10 +6022,9 @@ begin
   end;
   // 3. el juez UNA vez para todos: el form con las clases nuevas, cargado y escrito como lo hace
   // el IDE; de cada uno, lo suyo (su orden, sus stored False), y de sus hijos, en que padre
-  // quedaron. Si alguno tiene que salir, se saca y otra vuelta
+  // quedaron
   var Tanda := Default(TJuicioDeLaTanda);
   var Sin: ISinDeLaTanda := TSinDeLaTanda.Create(@F, LineasDelPrincipio, Nombres);
-  for var Vuelta := 1 to 2 do
   begin
     var Hijos: TArray<string> := [];
     var DeHijo: TArray<Integer> := [];
@@ -6152,35 +6084,21 @@ begin
         ConTope(Lista, '; ', 20)]));
     end;
     // 5. los hijos que la clase nueva no puede tener: cargados, ya no estan en el (PARENTOF=
-    // dice otro padre, o ninguno)
-    var Fuera: TArray<TArray<string>>;
-    SetLength(Fuera, Length(Nombres));
-    var HayFuera := False;
-    for var J := 0 to High(Hijos) do
-      for var Pd in Tanda.Juicio.PadresDe do
-        if MismoIdentificador(Pd.Componente, Hijos[J]) and
-           ((Length(Pd.Props) = 0) or not MismoIdentificador(Pd.Props[0], Nombres[DeHijo[J]])) then
-        begin
-          Fuera[DeHijo[J]] := Fuera[DeHijo[J]] + [Hijos[J]];
-          HayFuera := True;
-        end;
-    if not HayFuera or (Vuelta = 2) then
-      Break;
-    // 6. ...salen a su padre donde se veian: las cajas del form de ANTES, como lo deja el IDE
-    var Cajas := CajasDeLaPropuesta(F.Dfm, F.Doc.TextoDe(LineasDelPrincipio), F.Doc.Encoding, F.JuzgandoDesde);
+    // dice otro padre, o ninguno). Niegan el cambio y se nombran (se sacaban fuera, SacaLosHijos:
+    // con la linea de clases ya no hace falta, y esto queda de segunda barrera)
     for var K := 0 to High(Nombres) do
-      if Length(Fuera[K]) > 0 then
-      begin
-        var I := DeQuien[K];
-        if Cajas.Fallo <> '' then
-          Exit(MsgFmt(SR_DESIGNER_HIJO_SIN_SITIO_FMT, [Fuera[K][0], Nombres[K], ACambios[I].Nueva,
-            MsgCuerpo(Cajas.Fallo)]));
-        Result := SacaLosHijos(F, Nombres[K], ACambios[I].Nueva, Fuera[K], Cajas, Tanda.Juicio.Alineados,
-          ACambios[I].Movidos, ACambios[I].PadreDeLosHijos);
-        if Result <> '' then
-          Exit;
-        ACambios[I].HijosFuera := Fuera[K];
-      end;
+    begin
+      var Fuera: TArray<string> := [];
+      for var J := 0 to High(Hijos) do
+        if DeHijo[J] = K then
+          for var Pd in Tanda.Juicio.PadresDe do
+            if MismoIdentificador(Pd.Componente, Hijos[J]) and
+               ((Length(Pd.Props) = 0) or not MismoIdentificador(Pd.Props[0], Nombres[K])) then
+              Fuera := Fuera + [Hijos[J]];
+      if Length(Fuera) > 0 then
+        Exit(MsgFmt(SR_DESIGNER_CLASE_HIJOS_FUERA_FMT, [Nombres[K], ACambios[DeQuien[K]].Nueva,
+          string.Join(', ', Fuera)]));
+    end;
   end;
   // 7. el bloque de cada uno como lo escribe el IDE para su clase nueva, de ese juicio
   // (ConLasPropiedadesDelIde, sin nada puesto: lo que la clase ya da no se escribe)
@@ -6239,12 +6157,6 @@ begin
     Result.AddPair('ideNote', ACa.NotaIde);
   if Obj <> nil then
     PonLoQueTambienEscribio(Result, ACa.Nombre, ACa.PropsAntes, F.Doc.PropiedadesConItems(Obj), [], ACa.SinLoPuesto);
-  if Length(ACa.Movidos) > 0 then
-  begin
-    PonLista(Result, 'childrenMoved', ACa.Movidos);
-    Result.AddPair('childrenNote', MsgFmt(SN_DESIGNER_HIJOS_SUELTOS_FMT, [ACa.Nueva, ACa.Nombre,
-      string.Join(', ', ACa.HijosFuera), ACa.PadreDeLosHijos]));
-  end;
   Result.AddPair('note', MsgFmt(SN_DESIGNER_CLASE_CAMBIADA_FMT, [ACa.Nombre, ACa.Nueva, ACa.Vieja, F.PasNombre]));
 end;
 
