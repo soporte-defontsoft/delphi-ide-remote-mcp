@@ -60,9 +60,13 @@ os.environ[mc.SUITE] = '1'
 # pero NO la cache de los servidores de prueba (su LOCALAPPDATA: la tabla del disenador,
 # las del motor): una -k empieza como una suite entera, sin la que dejo otra pasada, o una
 # bateria que mide "sin tabla" sale verde apoyada en la de ayer (Z7#3 de la revision de la 1.35)
-BARRIDAS = [RAIZ] if not only else [mc.CACHE_BATERIAS, CLEAN]
+# _cleanexe PRIMERO, y si no se va se para ahi: es el que dice que hay otra suite en marcha, y barrer
+# antes la cache se llevaba la de esa suite (L6 de la revision 3 de la 1.35)
+BARRIDAS = [RAIZ] if not only else [CLEAN, mc.CACHE_BATERIAS]
 for _b in BARRIDAS:
     mc.borra(_b)
+    if os.path.exists(_b):
+        break
 # Si algo sigue ahi despues del rmtree es que OTRA regresion (o una bateria suelta)
 # lo tiene cogido (su exe esta en uso). Dos suites a la vez comparten la raiz temporal
 # y se pisan, asi que se dice y se para - no se revienta con un traceback de
@@ -187,7 +191,7 @@ menos = [(n, de_antes(n)[1], ok) for v, n, ok, _b, _s in rows
          if v.strip() == 'OK' and isinstance(de_antes(n)[1], int) and de_antes(n)[1] > 0
          and (ok == 0 or ok <= de_antes(n)[1] * 0.75)]
 if menos:
-    print('\n--- VERDES QUE MIDIERON MUCHO MENOS que en la suite entera anterior (miralas) ---')
+    print('\n%s que en la suite entera anterior (miralas) ---' % mc.MIDIERON_MENOS)
     for n, a, o in menos:
         print('    %s: %d checks -> %d' % (n, a, o))
 if notas:
@@ -208,7 +212,10 @@ if saltos:
         print('    %s: %.0f s -> %.0f s (+%d %%)' % (n, a, s, round((s / a - 1) * 100)))
 if not only:
     with open(TIEMPOS, 'w', encoding='utf-8') as _f:
-        json.dump({n: {'s': round(s, 1), 'ok': o} for _v, n, o, _b, s in rows}, _f, indent=0, sort_keys=True)
+        # los checks de una ROJA no son la base de nada: se queda la de antes (una roja que murio a medias
+        # bajaba la base y la siguiente verde no avisaba; L7 de la revision 3 de la 1.35)
+        json.dump({n: {'s': round(s, 1), 'ok': (o if v.strip() == 'OK' else de_antes(n)[1])}
+                   for v, n, o, _b, s in rows}, _f, indent=0, sort_keys=True)
 for name, out, rc in failed:
     print('\n--- %s (rc=%d) ---' % (name, rc))
     motivo = [line for line in out.splitlines()

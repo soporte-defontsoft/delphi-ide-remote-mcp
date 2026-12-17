@@ -950,7 +950,10 @@ const
   PACLIENT_PLATFORMS: array[0..4] of string =
     ('Win32', 'Win64', 'WinARM64EC', 'OSX64', 'Linux64');
 
-  { Las propiedades con las que dcc decide DONDE deja lo que produce:
+  { LISTA QUE IMITA A UN JUEZ, declarada (test_paisaje, LISTAS_QUE_IMITAN; L8 de la
+    revision 3 de la 1.35): el juez son las opciones de tipo carpeta del dcctask.xml de
+    la instalacion, dentro de Borland.Build.Tasks.Delphi.dll, que no se lee desde aqui.
+    Las propiedades con las que dcc decide DONDE deja lo que produce:
     -E exe/dll, -NU dcu, -LE bpl, -LN dcp, -NH hpp, -NO obj, -NB bpi. UNA
     lista: la puerta del build (BuildOutputDirs) y la mudanza, que las
     re-apunta (estaba repetida en Lsp.ProjectUnits, revision 26-sep). Y
@@ -959,8 +962,7 @@ const
     alli su P.res (medido el 14-oct-2026, 1.18.3). Y -NX, DCC_XMLOutput, la de la
     documentacion XML: tampoco estaba, y dcc escribe alli un <unidad>.xml por unidad
     (medido el 17-dic-2026: F2039 al crear xmlsale\ULib.xml; revisor de build de la
-    1.35). LISTA QUE IMITA A UN JUEZ, declarada: el juez son las opciones de tipo
-    carpeta del dcctask.xml de la instalacion (dentro de Borland.Build.Tasks.Delphi.dll). }
+    1.35). }
   BUILD_OUTPUT_TAGS: array [0 .. 8] of string = (
     'DCC_ExeOutput', 'DCC_DcuOutput', 'DCC_BplOutput', 'DCC_DcpOutput',
     'DCC_HppOutput', 'DCC_ObjOutput', 'DCC_BpiOutput', 'BRCC_OutputDir', 'DCC_XMLOutput');

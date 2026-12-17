@@ -132,10 +132,14 @@ if '--skip-regression' in sys.argv:
     # ...y su CODIGO de salida, el veredicto de run_all: una roja de Traceback (sin
     # FAIL) o el FAIL atomos, que va DETRAS del resumen, dejan '| 0 fallos |' y salen
     # con 1 (revisor del arnes de la 1.35)
-    rc_previa = re.search(r'^--- returncode: (-?\d+) ---$', salida, re.M)
+    # (el ULTIMO: un regression.log con dos salidas pegadas tomaba el primero; L7 de la revision 3 de la 1.35)
+    rc_previa = re.findall(r'^--- returncode: (-?\d+) ---$', salida, re.M)
+    # ...y sin verdes que midieron mucho menos que la suite anterior: una con su nucleo saltado no es verde
     check('regression skipped: the last full run is green and newer than the exe (%s)' % (previa or 'none'),
-          fresca and bool(LIMPIA.search(previa)) and bool(rc_previa) and rc_previa.group(1) == '0',
-          'run the full release_check first (no regression.log of this build, or not green)')
+          fresca and bool(LIMPIA.search(previa)) and bool(rc_previa) and rc_previa[-1] == '0'
+          and mc.MIDIERON_MENOS not in salida,
+          'run the full release_check first (no regression.log of this build, or not green, or a green that '
+          'measured much less than the previous full run)')
     reg_line = 'SKIPPED (last full run: %s)' % (previa or 'none')
 else:
     r = subprocess.run([sys.executable, os.path.join(HERE, 'run_all.py')],
@@ -155,8 +159,11 @@ else:
     for _l in _lineas:
         if _l.lstrip().startswith('FAIL') or _l.startswith('FALLA') or _l.startswith('--- '):
             print('   ', _l[:240])
-    check('regression green (%s)' % reg_line, r.returncode == 0 and bool(LIMPIA.search(reg_line)),
-          reg_line or r.stderr[-200:] if r.stderr else '')
+    check('regression green (%s)' % reg_line, r.returncode == 0 and bool(LIMPIA.search(reg_line))
+          and mc.MIDIERON_MENOS not in (r.stdout or ''),
+          (reg_line or r.stderr[-200:] if r.stderr else '') +
+          (' - and greens that measured much less than the previous full run: look at them'
+           if mc.MIDIERON_MENOS in (r.stdout or '') else ''))
 
 # 6) package + sha256
 commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO, capture_output=True,

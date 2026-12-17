@@ -2964,7 +2964,10 @@ LISTAS_QUE_IMITAN = [('Lsp.Dproj.pas', 'PACLIENT_PLATFORMS'), ('Lsp.Pascal.pas',
                      ('Lsp.DesignerEdit.pas', 'function VaComoBloque'),
                      # F1 de los revisores de la 1.33: el Align por defecto de una clase VCL sin cargarla
                      # (el juez, la clase cargada, contesta en preview y en ALIGNED=)
-                     ('Mcp.Tools.Designer.pas', 'function DefaultAlign')]
+                     ('Mcp.Tools.Designer.pas', 'function DefaultAlign'),
+                     # L8 de la revision 3 de la 1.35: las salidas de dcc (el juez, el dcctask.xml de la
+                     # instalacion, dentro de una DLL de .NET)
+                     ('Lsp.Dproj.pas', 'BUILD_OUTPUT_TAGS')]
 
 
 def imita_declarada(texto, nombre):

@@ -1363,6 +1363,9 @@ atexit.register(_para_adb_propio)
 # y run_all la lee. Sin ella, 0 checks es ROJO (26-sep-2026: una bateria
 # que no media nada salia verde, con rc 0).
 SIN_CHECKS = 'SIN CHECKS:'
+# El encabezado con que run_all lista las verdes que midieron mucho menos que en la suite entera anterior, y que
+# release_check busca en su salida para no dar por buena una regresion asi (L7 de la revision 3 de la 1.35): UNO
+MIDIERON_MENOS = '--- VERDES QUE MIDIERON MUCHO MENOS'
 
 
 def sin_checks_de(salida):
