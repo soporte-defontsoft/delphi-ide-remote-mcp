@@ -13,6 +13,14 @@ medido antes con una sonda inerte contra el build anterior (ROJO alli: la marca 
   R4 (4S4) el remoto es una carpeta LLANA dentro de un repo limpio y al lado hay '<carpeta>.git' con
      core.alternateRefsCommand: el servidor juzgaba el de arriba y el push aterrizaba en el de al lado y corria su
      comando. Ahora GIT-104 y no corre (control: git a pelo lo corre y aterriza alli)
+
+Y la quinta revision (sobre los arreglos de la cuarta), medido igual:
+  R5 (5S2) un <IncludePath>..\\j2;$(IncludePath)</IncludePath> DETRAS de los Import redefine la ruta de includes
+     de dcc: abria el a.txt de j2, con win.ini. Ahora BUILD-028
+  R6 (5S3) un .targets importado que declara encoding="utf-7" ('<' escrito +ADw-): el escaneo no le veia elementos
+     y msbuild corria su InitialTargets. Ahora BUILD-017 nombrando el encoding, y no corre
+  R7 (5S4) un remoto a la antigua ($GIT_DIR/remotes/origin), que ni la config ni 'git remote' listan: un push sin
+     remoto iba alli y corria su hook. Ahora GIT-105 y no corre (control: git a pelo lo corre)
 """
 import atexit
 import os
@@ -108,6 +116,32 @@ try:
     r, ok = build(p)
     check('R2 (guarda) un {$I foo} sin extension con foo.pas junto a la unidad: compila (dcc le pone .pas)', ok, r[:400])
 
+    # ------------------------------------------------------------------ R5
+    d, p, r = consola('r5')
+    con_unidad(d, p, '{$I a.txt}\n')
+    escribe(os.path.join(d, 'j2', 'a.txt'), '{$I C:\\Windows\\win.ini}\n')
+    t = open(p, encoding='utf-8-sig').read()
+    open(p, 'w', encoding='utf-8').write(t.replace(
+        '</Project>', '    <PropertyGroup><IncludePath>..\\j2;$(IncludePath)</IncludePath></PropertyGroup>\n</Project>'))
+    r, ok = build(p)
+    check('R5 un IncludePath detras de los Import con un a.txt que trae win.ini: BUILD-028 y dcc no lo abre (ROJO '
+          'contra a50256e5: dcc citaba win.ini)',
+          mc.es(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT') and not ok and 'win.ini(' not in r.lower(), r[:400])
+
+    # ------------------------------------------------------------------ R6
+    d, p, r = consola('r6')
+    marca = os.path.join(BASE, 'MARCA_r6.txt')
+    cuerpo = ('<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" InitialTargets="Sonda"><Target '
+              'Name="Sonda"><WriteLinesToFile File="%s" Lines="inerte" Overwrite="true"/></Target></Project>' % marca)
+    escribe(os.path.join(d, 'app', 'evil.targets'), '<?xml version="1.0" encoding="utf-7"?>\n'
+            + cuerpo.replace('<', '+ADw-').replace('>', '+AD4-') + '\n')
+    retoca(p, grupo='<Import Project="evil.targets"/>')
+    r, ok = build(p)
+    check('R6 un .targets importado en utf-7: BUILD-017 nombrando el encoding y su target NO corre (ROJO contra '
+          'a50256e5: la marca se escribia)',
+          re.search(mc.patron_de_formato('SF_CFG_HAZARD_ENCODING_FMT'), r) is not None and 'utf-7' in r and not ok
+          and not os.path.exists(marca), r[:400])
+
     # ------------------------------------------------------------------ R3, R4
     W = os.path.join(JAIL, 'w')
     git('init', '-b', 'main', W)
@@ -170,6 +204,29 @@ try:
     check('R4 un remoto que es una carpeta llana con <carpeta>.git al lado: GIT-104, nada aterriza y el comando NO '
           'corre (ROJO contra el build anterior)',
           mc.es(r, 'SR_GIT_REMOTO_NO_ES_REPO_FMT') and not os.path.exists(marca) and not aterrizo(falso), r[:300])
+
+    # ------------------------------------------------------------------ R7
+    def repo_r7(nombre):
+        base = os.path.join(JAIL, nombre)
+        R = os.path.join(base, 'r')
+        git('init', '--bare', '-b', 'main', R)
+        git('push', R, 'main', cwd=W)
+        Y = os.path.join(base, 'y')
+        git('init', '--bare', '-b', 'main', Y)
+        marca = os.path.join(BASE, 'MARCA_%s.txt' % nombre)
+        escribe(os.path.join(Y, 'hooks', 'pre-receive'), '#!/bin/sh\necho corrio > "%s"\n' % marca.replace('\\', '/'),
+                nl='\n')
+        escribe(os.path.join(R, 'remotes', 'origin'),
+                'URL: %s\nPush: refs/heads/main:refs/heads/main\n' % Y.replace('\\', '/'), nl='\n')
+        return R, marca
+
+    R, marca = repo_r7('r7c')
+    git('push', cwd=R)
+    check('control R7: git a pelo usa remotes/origin para un push sin remoto y corre el hook', os.path.exists(marca))
+    R, marca = repo_r7('r7')
+    r = s.call('delphi_git', {'repo': R, 'command': 'push'}, 120)
+    check('R7 un remoto a la antigua (remotes/origin): GIT-105 y el hook NO corre (ROJO contra a50256e5)',
+          mc.es(r, 'SR_GIT_REMOTOS_A_LA_ANTIGUA_FMT') and not os.path.exists(marca), r[:300])
 finally:
     s.cierra()
 

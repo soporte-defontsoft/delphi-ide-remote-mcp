@@ -40,6 +40,10 @@ function LongCanonical(const APath: string): string;
   clave de visitados que corta un ciclo de enlaces, un "esta dentro de" -,
   nunca para decidir un permiso por tu cuenta: eso es de las puertas. }
 function RealPath(const APath: string): string;
+{ LA clave de "es la misma entrada": la de su ruta REAL (RealPath, sin barra final, ClaveDeRuta).
+  La de los visitados de los recorredores de enlaces y la de un remoto carpeta de git que ha de
+  ser su repo; lanza si RealPath no la resuelve. Estaba escrita seis veces (ronda 5 de la 1.35) }
+function ClaveDeRutaReal(const APath: string): string;
 { La ruta real de un LUGAR declarado con el que compara una lista NEGRA (un
   lugar protegido, un sitio que avisa): RealPath, o su texto si RealPath no
   puede seguir un enlace de su camino (el prefijo \\?\ del fallo cerrado).
@@ -604,6 +608,11 @@ end;
 function RealPath(const APath: string): string;
 begin
   Result := RealPathHasta(APath, ENLACES_QUE_SIGUE_WINDOWS);
+end;
+
+function ClaveDeRutaReal(const APath: string): string;
+begin
+  Result := ClaveDeRuta(SinBarraFinal(RealPath(APath)));
 end;
 
 function RealDeLugar(const ALugar: string): string;

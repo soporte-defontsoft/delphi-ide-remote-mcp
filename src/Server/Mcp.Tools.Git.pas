@@ -600,6 +600,13 @@ var
           'core.sharedrepository', 'receive.denycurrentbranch', 'receive.denynonfastforwards',
           'receive.denydeletes', 'receive.fsckobjects', 'transfer.fsckobjects']);
         var Partes := Clave.Split(['.']);
+        // la SUBSECCION (el nombre del remoto de remote.<n>.url) como la guarda git, con sus
+        // MAYUSCULAS: de la clave cruda (--list la da tal cual), no de Clave, que va en minusculas. git
+        // distingue 'Origin' de 'origin' (4S3 de la ronda 4 de la 1.35). UNA vez, para quien la use
+        var SubSeccion := '';
+        if Length(Partes) >= 3 then
+          SubSeccion := Copy(Registro, Length(Partes[0]) + 2,
+            Length(Clave) - Length(Partes[0]) - Length(Partes[High(Partes)]) - 2);
         if Length(Partes) >= 3 then
         begin
           var Familia := Partes[0];
@@ -608,11 +615,8 @@ var
           begin
             Permitida := MatchText(Campo, ['url', 'pushurl', 'fetch', 'push',
               'mirror', 'tagopt', 'prune', 'prunetags']);
-            // su nombre como lo guarda git, con sus MAYUSCULAS (la subseccion de la clave cruda: --list
-            // la da tal cual): git distingue 'Origin' de 'origin', y un destino 'origin' sin remoto con
-            // ese nombre lo toma por la RUTA ./origin (medido: 4S3 de la ronda 4 de la 1.35)
-            Remotos := Remotos + [Copy(Registro, Length('remote.') + 1, Length(Clave) - Length('remote.') -
-              Length(Campo) - 1)];
+            // (un destino 'origin' sin remoto con ese nombre, git lo toma por la RUTA ./origin: medido)
+            Remotos := Remotos + [SubSeccion];
           end
           else if Familia = 'branch' then
           begin
@@ -646,7 +650,7 @@ var
           begin
             var Remoto := NombreDelEndpoint('');
             if Partes[0] = 'remote' then
-              Remoto := Copy(Clave, 8, Length(Clave) - 8 - Length(Partes[High(Partes)]));
+              Remoto := SubSeccion;
             Result := EndpointLfsDenegado(Valor, Remoto);
             if Result <> '' then Exit;
           end;
@@ -1395,9 +1399,8 @@ begin
   // Comparadas por su ruta REAL (git contesta la suya)
   var EsElla := False;
   try
-    var Real := ClaveDeRuta(SinBarraFinal(RealPath(ACarpeta)));
-    EsElla := ((Raiz <> '') and (ClaveDeRuta(SinBarraFinal(RealPath(Raiz))) = Real)) or
-      (ClaveDeRuta(SinBarraFinal(RealPath(GitDir))) = Real);
+    var Real := ClaveDeRutaReal(ACarpeta);
+    EsElla := ((Raiz <> '') and (ClaveDeRutaReal(Raiz) = Real)) or (ClaveDeRutaReal(GitDir) = Real);
   except
     // lo que no se deja resolver no se da por el mismo
   end;
@@ -1470,6 +1473,20 @@ var
 begin
   Result := '';
   ACarpetas := [];
+  // los remotos A LA ANTIGUA ($GIT_DIR/remotes/<n>, $GIT_DIR/branches/<n>): git los usa - un push sin
+  // remoto va al "origin" de remotes/origin - y no salen ni en la configuracion ni en 'git remote', asi
+  // que esta puerta no los veia y no se les ponia el receive-pack sin hooks (medido: 5S4 de la ronda 5
+  // de la 1.35, corrio el hook del destino). Una carpeta suya con algo dentro, se niega; vacia (la deja
+  // asi algun git init), no cuenta
+  var GitDir, Comun: string;
+  if GitDirDeCarpeta(ARepo, GitDir, Comun) then
+    for var Dir in [GitDir, Comun] do
+      for var Vieja in ['remotes', 'branches'] do
+      begin
+        var Antigua := TPath.Combine(Dir, Vieja);
+        if TDirectory.Exists(Antigua) and not CarpetaVacia(Antigua) then
+          Exit(MsgFmt(SR_GIT_REMOTOS_A_LA_ANTIGUA_FMT, [ACmd, Vieja]));
+      end;
   Pregunta := 'remote get-url --all ';
   if ACmd = 'push' then
     Pregunta := 'remote get-url --push --all ';

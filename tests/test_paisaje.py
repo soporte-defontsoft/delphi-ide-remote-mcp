@@ -3105,6 +3105,7 @@ ENTORNO_DEL_SERVIDOR = re.compile(r'\b(EntornoSinConfiguracion|EntornoSinLaCuent
 def contenedor_con_el_del_servidor(ficheros_texto):
     malos = []
     for f, t in ficheros_texto:
+        t = '\n'.join(codigo(t))  # sin comentarios, con la numeracion intacta (revisor del paisaje, ronda 5)
         for m in LANZA_EN_CONTENEDOR.finditer(t):
             # la llamada hasta SU parentesis de cierre (no hasta el ';': un 'if ... then Lanza(...) else' llevaba la
             # otra rama)
@@ -3130,6 +3131,7 @@ def llamadas_al_contenedor(ficheros_texto):
     """Las LLAMADAS (no las declaraciones: su linea empieza por function/constructor/procedure) que lanzan dentro."""
     n = 0
     for _f, t in ficheros_texto:
+        t = '\n'.join(codigo(t))
         for m in LANZA_EN_CONTENEDOR.finditer(t):
             linea = t[t.rfind('\n', 0, m.start()) + 1:m.start()].strip().lower()
             if not linea.startswith(('function', 'constructor', 'procedure')):

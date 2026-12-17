@@ -101,6 +101,10 @@ function ClausulaQueNoSeReescribe(const U: TUsesClause; const AFichero: string):
   la de un programa); solo la preguntaba adduses (L12 de la revision 3 de la 1.35). }
 function ClausulaQueNoAdmiteNuevas(const U: TUsesClause; const ASec, AFichero: string;
   const ANuevas: TArray<string>): string;
+{ EL nombre de la clausula U en una respuesta: su seccion (ASec, la de una unidad; '' en un
+  programa o un paquete) y su palabra (uses, contains, requires), como lo dicen USES-027 y
+  USES-028: "implementation uses", "requires". Estaba escrito dos veces (ronda 5 de la 1.35) }
+function NombreDeClausula(const U: TUsesClause; const ASec: string): string;
 function ComentarioTrasElCierre(const ATexto: string; AFin: Integer; AUnaLinea: Boolean;
   out AIni, ALargo: Integer): Boolean;
 function EntradaReescrita(const AEntrada, ANueva: string): string;
@@ -690,8 +694,13 @@ begin
   if U.Found and U.EnCondicional and (Length(ANuevas) > 0) then
     // su nombre por su palabra (uses, contains, requires), como USES-001: "the uses uses" salia de
     // pasar la palabra como seccion (revisor del disenador, ronda 4 de la 1.35)
-    Result := MsgFmt(SR_USES_CLAUSULA_EN_CONDICIONAL_FMT, [Trim(ASec + ' ' + U.Keyword), AFichero,
+    Result := MsgFmt(SR_USES_CLAUSULA_EN_CONDICIONAL_FMT, [NombreDeClausula(U, ASec), AFichero,
       string.Join(', ', ANuevas)]);
+end;
+
+function NombreDeClausula(const U: TUsesClause; const ASec: string): string;
+begin
+  Result := Trim(ASec + ' ' + U.Keyword);
 end;
 
 // La entrada AEntrada reescrita con ANueva (renombrada; completada con su

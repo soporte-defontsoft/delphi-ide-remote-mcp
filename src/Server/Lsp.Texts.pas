@@ -7484,6 +7484,11 @@ const
     'designer (csAcceptsControls: TPanel, TGroupBox, TScrollBox, a TTabSheet ' +
     'rather than its TPageControl; not a TButton). Nothing was written.';
 
+  { ...detras de DSGN-080 o DSGN-168 cuando el que no cabe es un HIJO del componente que cambia
+    de clase (ronda 5 de la 1.35: la negativa nombraba solo al padre). %s = el hijo, su clase }
+  SF_DESIGNER_HIJO_QUE_NO_CABE_FMT =
+    ' The child that would not fit there: %s (%s).';
+
   { Una pagina fuera de un control de paginas (1.22.2) }
   SR_DESIGNER_PAGINA_FMT =
     '[DSGN-168 INVALID_PARAM] A page (TTabSheet) goes in a page control ' +
@@ -11843,6 +11848,13 @@ const
     '[GIT-104 DENIED] A remote of this %s points at the folder %s, which is not a ' +
     'repository itself: git would open another one for it (the "<folder>.git" beside it), ' +
     'not the one checked. Point the remote at the repository''s own folder. Nothing was done.';
+  // ...y los remotos a la antigua, ficheros de $GIT_DIR/remotes o $GIT_DIR/branches: git los usa y no
+  // salen en su configuracion ni en 'git remote' (5S4 de la ronda 5 de la 1.35). %s = la orden, la carpeta
+  SR_GIT_REMOTOS_A_LA_ANTIGUA_FMT =
+    '[GIT-105 DENIED] This repository defines remotes the old way, in files of its "%1:s" ' +
+    'folder: git uses them for %0:s without them showing in its configuration or in "git ' +
+    'remote", so this server cannot check them. Move them to the configuration (git remote ' +
+    'add) and remove those files. Nothing was done.';
 
   SR_GUARD_GIT_METADATA_FMT =
     '[GUARD-033 DENIED] "%s" is Git metadata (.git), or contains it. ' +
@@ -14687,6 +14699,12 @@ const
   SF_CFG_HAZARD_ATRIBUTO_RAIZ_FMT =
     'a %s attribute on <Project>: it changes what msbuild runs or which values it ' +
     'takes (the IDE writes only xmlns there)';
+
+  { Un fichero del proyecto que declara un encoding que no es el del IDE (utf-8): msbuild lo leeria
+    en el y el escaneo en otro (5S3 de la ronda 5 de la 1.35). %s = el encoding declarado }
+  SF_CFG_HAZARD_ENCODING_FMT =
+    'an XML declaration with encoding="%s": msbuild would read the file in that encoding and ' +
+    'this check in another (the IDE writes only utf-8)';
 
   { XML que el recorrido (Lsp.Dproj.ElementosDe) no puede seguir: lo que no
     se deja comprobar no se aprueba (msbuild tampoco lo compila). %s = el

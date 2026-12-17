@@ -1596,7 +1596,7 @@ function NegativaEnCondicional(const U: TUsesClause; const ANombres: TArray<stri
 begin
   Result := '';
   if Length(ANombres) > 0 then
-    Result := MsgFmt(SR_USES_EN_CONDICIONAL_FMT, [string.Join(', ', ANombres), Trim(ASec + ' ' + U.Keyword),
+    Result := MsgFmt(SR_USES_EN_CONDICIONAL_FMT, [string.Join(', ', ANombres), NombreDeClausula(U, ASec),
       AFichero]);
 end;
 

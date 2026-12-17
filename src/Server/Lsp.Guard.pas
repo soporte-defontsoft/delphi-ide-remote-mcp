@@ -2528,7 +2528,7 @@ end;
 procedure TEnlacesSeguidos.Apunta(const ADir: string);
 begin
   try
-    FVistos.AddOrSetValue(ClaveDeRuta(SinBarraFinal(RealPath(ADir))), True);
+    FVistos.AddOrSetValue(ClaveDeRutaReal(ADir), True);
   except
     // sin ruta real que apuntar: los enlaces de debajo se cortan por los suyos
   end;
@@ -2540,7 +2540,7 @@ begin
   try
     if not EnlaceLegible(P) then
       Exit;
-    var Clave := ClaveDeRuta(SinBarraFinal(RealPath(P)));
+    var Clave := ClaveDeRutaReal(P);
     if FVistos.ContainsKey(Clave) then
       Exit; // un ciclo, o un destino que ya se recorrio por otro enlace
     FVistos.Add(Clave, True);
@@ -2564,7 +2564,7 @@ begin
   Fallo := '';
   Vistos := TDictionary<string, Boolean>.Create;
   try
-    Vistos.Add(ClaveDeRuta(SinBarraFinal(RealPath(ADir))), True);
+    Vistos.Add(ClaveDeRutaReal(ADir), True);
     Recorre :=
       procedure(D: string)
       begin

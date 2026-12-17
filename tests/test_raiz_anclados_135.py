@@ -98,7 +98,8 @@ try:
     p_nada = mc.pasadas_del_ayudante(SRV) - p0
     print('NOTA: medido, pasadas del ayudante: el cambio de R3 %d, el mismo valor otra vez %d' % (p_cambio, p_nada))
     check('R4 el mismo Caption otra vez: nada escrito y menos pasadas que el cambio (sin el juicio SIN; D3)',
-          not mc.fallo(r) and open(F, 'rb').read() == antes and 0 < p_cambio and p_nada < p_cambio,
+          not mc.fallo(r) and open(F, 'rb').read() == antes and 0 < p_cambio and p_nada < p_cambio
+          and p_nada <= 1,  # (absoluto: un cambio que costara mas no la dejaria verde sin D3; ronda 5)
           (r[:300], p_cambio, p_nada))
 finally:
     s.cierra()

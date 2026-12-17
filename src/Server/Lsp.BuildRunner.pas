@@ -1948,7 +1948,9 @@ var
     Result := [];
     AJunto := False;
     var Nombres: TArray<string> := [ARuta];
-    if ExtractFileExt(ARuta) = '' then
+    // (con sus barras de Windows: ExtractFileExt no parte por '/', y {$I sub.d/foo} no tenia extension
+    // para el; revisor del paisaje, ronda 5)
+    if ExtractFileExt(ConBarrasDeWindows(ARuta)) = '' then
       Nombres := [ARuta + '.pas', ARuta];
     for var N in Nombres do
     begin
@@ -2749,7 +2751,10 @@ var
     // de la carpeta del proyecto. Una unidad de un search path de la jaula
     // traia un $I de fuera (V14 de la 1.23, medido): aqui el trozo ya va
     // expandido como lo lee msbuild, y un $(X) que lleva a ella tambien
-    if MatchText(AValor.Elemento, ['DCC_UnitSearchPath', 'DCC_IncludePath']) and
+    // (y IncludePath y UnitSearchPath, las de los targets del IDE de las que dcc saca su ruta de
+    // includes y de unidades: un <IncludePath> detras de los Import las redefine y llega a dcc;
+    // medido, 5S2 de la ronda 5 de la 1.35: abrio el a.txt de esa carpeta y su win.ini)
+    if MatchText(AValor.Elemento, ['DCC_UnitSearchPath', 'DCC_IncludePath', 'IncludePath', 'UnitSearchPath']) and
        (LugarDeLecturaDenegado(Cand, [ltJaula]) = '') and TDirectory.Exists(Cand) and
        not RutaEnLista(Cand, Busqueda) then
       Busqueda := Busqueda + [Cand]; // sus fuentes, al final: con todo el search path sabido

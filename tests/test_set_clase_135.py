@@ -26,7 +26,9 @@ saltaba con la vieja; entonces nada escrito y la lista. En tanda (items solo de 
   K13 un TPanel con un boton hecho TPageControl: DSGN-080 (un control de paginas solo guarda sus paginas: el IDE
      perderia el boton al guardar), nada escrito (ROJO: se escribia)
   K14 (guarda, D1 de la revision 3) en UNA tanda, Marco TPanel -> TPageControl y su hijo -> TTabSheet: el padre se
-     juzga con su clase NUEVA, y no lo niega la regla de la pagina ni la del padre
+     juzga con su clase NUEVA, y la tanda se HACE (las dos clases nuevas escritas)
+  K15 (guarda, ronda 5) un TGroupBox con un boton hecho TRadioGroup: se escribe con el boton dentro, como antes (el
+     IDE lo guarda asi); el juicio hacia abajo es solo de paginas (ROJO contra a50256e5: DSGN-080)
   K11 lint juzga el TIPO de una referencia, por el mismo juez que set: el PopupMenu escrito a mano apuntando al
      TMainMenu sale en sus avisos (ROJO: CLEAN); el PopupMenu que apunta a un TPopupMenu, limpio (guarda)
 """
@@ -224,14 +226,25 @@ try:
               'anterior)' % k, mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_PAGINA_FMT') and ambos(F) == antes, r[:400])
     antes = ambos(F)
     r = d(command='set', path=F, component='Px', prop='ClassName', value='TPageControl')
-    check('K13 un TPanel con un boton hecho TPageControl: DSGN-080 y nada escrito (ROJO contra el build anterior)',
-          mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_PADRE_VCL_FMT') and ambos(F) == antes, r[:400])
+    check('K13 un TPanel con un boton hecho TPageControl: DSGN-080 nombrando al hijo que no cabe (By) y nada escrito '
+          '(ROJO contra el build anterior)',
+          mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_PADRE_VCL_FMT') and 'By (TButton)' in r and ambos(F) == antes,
+          r[:400])
     r = d(command='set', path=F, items=[{'component': 'Marco', 'prop': 'ClassName', 'value': 'TPageControl'},
                                         {'component': 'Forma', 'prop': 'ClassName', 'value': 'TTabSheet'}])
     print('NOTA: medido, la tanda Marco -> TPageControl + Forma -> TTabSheet dice: %s' % r[:300].replace('\n', ' '))
-    check('K14 (guarda) Marco -> TPageControl y su hijo -> TTabSheet en UNA tanda: ni la regla de la pagina ni la del '
-          'padre lo niegan (el padre, con su clase nueva)',
-          not mc.abre(r, 'SR_DESIGNER_PAGINA_FMT') and not mc.abre(r, 'SR_DESIGNER_PADRE_VCL_FMT'), r[:400])
+    t = mc.lee(F)
+    check('K14 (guarda) Marco -> TPageControl y su hijo -> TTabSheet en UNA tanda: se hace (el padre, con su clase '
+          'nueva)', not mc.fallo(r) and 'object Marco: TPageControl' in t and 'object Forma: TTabSheet' in t, r[:400])
+    # K15
+    r = d(command='insert', path=F, items=[
+        {'classname': 'TGroupBox', 'component': 'Grupo', 'props': 'Left=8;Top=380;Width=150;Height=80'},
+        {'classname': 'TButton', 'component': 'EnGrupo', 'parent': 'Grupo', 'props': 'Left=10;Top=20'}])
+    r = d(command='set', path=F, component='Grupo', prop='ClassName', value='TRadioGroup')
+    t = mc.lee(F)
+    check('K15 (guarda) un TGroupBox con un boton hecho TRadioGroup: se escribe con el boton dentro (ROJO contra '
+          'a50256e5: DSGN-080)', not mc.fallo(r) and 'object Grupo: TRadioGroup' in t
+          and re.search(r'object Grupo: TRadioGroup.*?object EnGrupo: TButton', t, re.S) is not None, r[:400])
 
     # K11 (al final: deja el form con una referencia mala, escrita a mano)
     r = s.call('delphi_edit', {'path': F, 'old': 'object Boton: TBitBtn',

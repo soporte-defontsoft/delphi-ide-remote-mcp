@@ -118,7 +118,9 @@ the MCP `initialize` response (`serverInfo.version`).
   `{$I a.txt}` found there, with `C:\Windows\win.ini` inside, compiled) - in every folder of the search path
   that has it, not the first in the project's order: the IDE puts a configuration's folders first, and the
   compiler opened a copy the server had not judged (measured). One without an extension is looked for with
-  `.pas` too, as the compiler does (measured: with `foo` and `foo.pas` it reads `foo.pas`).
+  `.pas` too, as the compiler does (measured: with `foo` and `foo.pas` it reads `foo.pas`). The search path
+  includes an `<IncludePath>` or `<UnitSearchPath>` the project redefines after its imports, which reaches the
+  compiler (measured: it opened `win.ini` through one).
 - `delphi_designer preview` with `style=` copied the style into the helper's stage under the name the agent
   chose, after the server's own files: a style with the name of the list of packages the helper loads
   replaced it (measured: `packages 0/6104` instead of `110/150`). It now goes into a folder of its own.
@@ -132,7 +134,10 @@ the MCP `initialize` response (`serverInfo.version`).
   with its letter case, or `.` (GIT-101: a path there, or `origin` for a remote called `Origin`, took a push
   without a remote past every check, measured). A folder remote must be the repository itself: for a plain
   folder inside another repository git opens a `<folder>.git` beside it, which the server had not judged
-  (GIT-104: the push landed there and ran its configuration, measured).
+  (GIT-104: the push landed there and ran its configuration, measured). And a repository that defines remotes
+  the old way, in files of its `remotes` or `branches` folder, is refused for network commands (GIT-105): git
+  uses them without them showing in its configuration or in `git remote`, and a push without a remote went to
+  one and ran its hooks (measured).
 - The note that says another call is changing a path (SYS-044) named that path with its real drive letter
   in the answers of `delphi_read`, `delphi_search` and the other tools that echo content, and with any note
   attached, the output that passes through untouched (a `git diff`, the anchors of references) was masked
@@ -154,9 +159,10 @@ the MCP `initialize` response (`serverInfo.version`).
   carried `TreatAsLocalProperty="PreBuildEvent"`, and answered that the events had been skipped (measured;
   1.34.0 as well): that attribute lets a project override the properties the server puts on msbuild's command
   line - the emptied build events, `PlatformSDK`, the supplied output folders. `<Project>` now takes only the
-  attribute the IDE writes there (`xmlns`; measured on 5,272 project files) and two harmless ones of older
-  projects (`DefaultTargets`, `ToolsVersion`); any other is refused (BUILD-017), in the project and in every
-  file it imports.
+  attribute the IDE writes there (`xmlns`; measured on 5,272 project files); any other is refused (BUILD-017),
+  in the project and in every file it imports. So is a file that declares an XML encoding other than `utf-8`:
+  msbuild reads it in that encoding and the check read it in another, and an imported `.targets` in `utf-7`
+  ran its targets (measured; the IDE declares only `utf-8`).
 - `delphi_test` kept everything a test wrote to its console in the server's memory: it now keeps the first
   16 MB and the last 16 MB, with `...` between them when something was dropped. The IDE's helper kept alive
   between previews stops at the same size.
@@ -184,8 +190,10 @@ the MCP `initialize` response (`serverInfo.version`).
   `PopupMenu` pointed at turned into a `TMainMenu`, which the IDE loads without a word and lint called CLEAN.
   The new class's place is now judged as `insert` and `set parent=` judge it whenever being a page changes or
   its parent is a page control, with the new classes of the whole batch (DSGN-080, DSGN-168), and so are its
-  own children with its new class: a `TPageControl` turned into a `TPanel` kept its pages (DSGN-168) and a
-  `TPanel` turned into a `TPageControl` kept its button, which the IDE does not save (DSGN-080). Every
+  own children with its new class when a page is involved: a `TPageControl` turned into a `TPanel` kept its
+  pages (DSGN-168) and a `TPanel` turned into a `TPageControl` kept its button, which the IDE does not save
+  (DSGN-080); the answer names the child. A `TGroupBox` turned into a `TRadioGroup` keeps its children, as in
+  the IDE. Every
   reference to the component is judged as `set` judges one (DSGN-107); nothing is written.
 - `delphi_designer set` of the form's own size (`ClientWidth`, `ClientHeight`) left its children where they
   were: a button anchored to the right kept its `Left` and an aligned panel its `Width`. In the IDE they move

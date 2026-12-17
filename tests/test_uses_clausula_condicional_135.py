@@ -22,6 +22,8 @@ solo en ese condicional, USES-027. Renombrar o quitar una entrada no cambia en q
      palabra ("the uses clause", "the requires clause": decia "the uses uses", 4D4 de la ronda 4)
   C10-C12 (4L de la ronda 4) una unidad que esa clausula ya lleva, pedida otra vez por adduses al .dpr, add-unit y
      add-requires: USES-027 (solo esta en un condicional) y nada tocado (ROJO: "ya estaba")
+  C13 (ronda 5) un requires NORMAL con una entrada dentro de su {$IFDEF}: add-requires de ella, USES-027 y nada
+     tocado (ROJO: "ya estaba")
 
 Uso:  python tests/test_uses_clausula_condicional_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -148,6 +150,19 @@ try:
     check('C12 add-requires de uno que el requires lleva solo bajo condicional: USES-027 y sin tocar (ROJO: "ya '
           'estaba")', b'rtl' in antes and mc.rechazado(r) and mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT')
           and open(dpk, 'rb').read() == antes, r[:400])
+
+    # C13: un requires normal con UNA entrada dentro de su condicional
+    KD2 = os.path.join(RAIZ, 'paq2')
+    r = call('delphi_create', {'kind': 'project-package', 'name': 'RPaq2', 'dir': KD2})
+    dpk2 = os.path.join(KD2, 'RPaq2.dpk')
+    t = open(dpk2, 'rb').read()
+    n = re.sub(rb'requires\r\n\s*rtl;', rb'requires\r\n  rtl{$IFDEF MSWINDOWS},\r\n  vcl{$ENDIF};', t, count=1)
+    open(dpk2, 'wb').write(n)
+    antes = open(dpk2, 'rb').read()
+    r = call('delphi_config', {'command': 'add-requires', 'project': dpk2, 'requires': 'vcl'})
+    check('C13 add-requires de uno que un requires normal lleva solo dentro de su {$IFDEF}: USES-027 y sin tocar '
+          '(ROJO: "ya estaba")', n != t and b'vcl{$ENDIF}' in n and mc.rechazado(r)
+          and mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT') and open(dpk2, 'rb').read() == antes, (r[:400], t[:300]))
 finally:
     srv.cierra()
 

@@ -1358,6 +1358,7 @@ uses
   Lsp.Discovery,
   Lsp.DesignerBin,
   Lsp.JuecesDeArgumentos,
+  Lsp.Codificacion, // PaginaDeCharset: el encoding que declara un fichero del proyecto (5S3)
   Lsp.Guard; // ReadPathDenied / ExisteYSeLee: la salida del build, juzgada antes de mirarla (K2)
 
 { El '>' que cierra la etiqueta abierta antes de AFrom, saltando lo que va
@@ -2616,12 +2617,13 @@ const
     ('propertygroup', 'itemgroup', 'projectextensions');
   { ...y los ATRIBUTOS de la raiz <Project>, por la misma lista blanca: el que escribe el IDE
     (xmlns, y sus xmlns:prefijo; medido el 17-dic-2026 en 5.272 ficheros de proyecto reales: ni
-    un .dproj, .optset, .deployproj o .groupproj con otro) y los dos inocuos de un proyecto
-    viejo (DefaultTargets y ToolsVersion: el servidor pasa /t: y su msbuild). Lo demas cambia
+    un .dproj, .optset, .deployproj o .groupproj con otro), y NADA mas: DefaultTargets y
+    ToolsVersion no los escribe el IDE, y "inocuos" era una teoria sin medir (ToolsVersion elige
+    de que carpeta de herramientas cargan los imports; ronda 5 de la 1.35). Lo demas cambia
     lo que corre: TreatAsLocalProperty deja que el proyecto pise las globales de la orden (un
     PreBuildEvent corria con la cuenta del servicio pese a /p:PreBuildEvent=, medido: 4S1 de
     la ronda 4 de la 1.35), InitialTargets corre targets antes que los pedidos, Sdk importa. }
-  ATRIBUTOS_DE_PROJECT: array [0 .. 2] of string = ('xmlns', 'defaulttargets', 'toolsversion');
+  ATRIBUTOS_DE_PROJECT: array [0 .. 0] of string = ('xmlns');
   { Los eventos de build de RAD Studio: un texto de shell, que el runner
     vacia (BUILD-018) y HazardScan juzga; no son rutas (ValoresQueLeeElBuild
     los salta). Como los escribe el IDE, que es como van a la orden de
@@ -5411,6 +5413,34 @@ begin
   Result := (Buscado <> '') and Esta;
 end;
 
+{ El encoding que declara la cabecera <?xml ... ?> con que empieza AXml ('' si no la hay o no lo
+  dice): con el lee el resto el lector XML de .NET, el de msbuild (5S3 de la ronda 5 de la 1.35) }
+function EncodingDeclarado(const AXml: string): string;
+begin
+  Result := '';
+  var I := 1;
+  // (el BOM y los blancos de delante)
+  while (I <= Length(AXml)) and ((AXml[I] = #$FEFF) or AXml[I].IsWhiteSpace) do
+    Inc(I);
+  if not SameText(Copy(AXml, I, 5), '<?xml') then
+    Exit;
+  var Fin := Pos('?>', AXml, I);
+  if Fin = 0 then
+    Exit;
+  var Cab := Copy(AXml, I, Fin - I);
+  var P := Pos('encoding', LowerCase(Cab));
+  if P = 0 then
+    Exit;
+  P := P + Length('encoding');
+  while (P <= Length(Cab)) and (Cab[P].IsWhiteSpace or (Cab[P] = '=')) do
+    Inc(P);
+  if (P > Length(Cab)) or not CharInSet(Cab[P], ['"', '''']) then
+    Exit;
+  var Cierra := Pos(Cab[P], Cab, P + 1);
+  if Cierra > 0 then
+    Result := Copy(Cab, P + 1, Cierra - P - 1).Trim;
+end;
+
 { LISTA BLANCA (1.21.2): lo que un build compile-only entiende, y nada mas
   (ElementoNoAdmitido); las funciones de propiedad, los eventos, las
   opciones libres y los Import se juzgan aparte. DANGER_TASKS queda de
@@ -5423,6 +5453,16 @@ var
   Low, V, Resolved, Imported: string;
 begin
   Result := '';
+  // EL encoding que declara: msbuild (el lector XML de .NET) lee el fichero en el que diga su
+  // <?xml ... encoding=?>, y este escaneo en el que lo leyo LeeTexto (BOM, UTF-8 o ANSI). Medido
+  // (5S3 de la ronda 5 de la 1.35): un .targets importado en UTF-7 ('<' escrito +ADw-) no tenia
+  // elementos para el escaneo y msbuild corrio su InitialTargets con la cuenta del servicio. El
+  // IDE no declara otro que utf-8 (medido en 5.255 ficheros de proyecto reales: utf-8 o ninguno)
+  // (la etiqueta, por EL juez de una etiqueta: la base MIME de Windows, PaginaDeCharset; UTF-8 es la
+  // pagina 65001)
+  var Declarado := EncodingDeclarado(AXml);
+  if (Declarado <> '') and (PaginaDeCharset(Declarado) <> CP_UTF8) then
+    Exit(MsgFmt(SF_CFG_HAZARD_ENCODING_FMT, [Declarado]));
   // The whole scan is CASE-INSENSITIVE on purpose. MSBuild itself is picky
   // about element casing, but a guard must not depend on that subtlety: the
   // cost of being insensitive is nil (no real project has a <PreBuildEvent>

@@ -6012,16 +6012,23 @@ begin
       // TPanel hecho TPageControl con su boton dentro (el IDE no lo guarda: un control de paginas
       // solo escribe sus paginas), y set parent= niega los dos (medido: 4D1 de la ronda 4 de la 1.35).
       // Solo los controles: lo de dentro de un no visual (los campos de un dataset, las acciones)
-      // no son hijos de la ventana. Sacarlos fuera en vez de negar es la regla 3 de C1 (David)
+      // no son hijos de la ventana. Y solo con una PAGINA de por medio (el hijo lo es, o el padre
+      // es ahora un control de paginas que la tabla conoce), como arriba: el juez entero negaba
+      // tambien por csAcceptsControls un TGroupBox con hijos hecho TRadioGroup, que el IDE guarda
+      // con ellos (su GetChildren los escribe) y que se escribia (medido: ronda 5 de la 1.35), y un
+      // control de paginas de terceros hecho su subclase. Sacarlos fuera en vez de negar es la
+      // regla 3 de C1 (David). La negativa nombra al hijo que no cabe
+      var EsPaginas := F.Tabla.Desciende(IdN, ID_VCL_PAGECONTROL);
       for var H in O.Children do
       begin
         var IdH: string;
         if (H.ObjName = '') or not F.Tabla.ClaseDeNombre(H.ClassName_, IdH) or
-           not F.Tabla.Desciende(IdH, ID_VCL_CONTROL) then
+           not F.Tabla.Desciende(IdH, ID_VCL_CONTROL) or
+           not (EsPaginas or F.Tabla.Desciende(IdH, ID_VCL_TABSHEET)) then
           Continue;
         Result := PadreQueNoVale(F, O, False, IdH);
         if Result <> '' then
-          Exit;
+          Exit(Result + MsgFmt(SF_DESIGNER_HIJO_QUE_NO_CABE_FMT, [NombreDe(H), H.ClassName_]));
       end;
     end;
   // 1b. lo que APUNTA a uno de ellos (Panel.PopupMenu = Menu) tiene que poder seguir apuntandole, por
