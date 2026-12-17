@@ -209,6 +209,11 @@ function CarpetaUnica(const ADentroDe, APrefijo: string): string;
   crear el servidor. }
 function NuevaCarpetaDescarga(const ADentroDe: string): string;
 function EsCarpetaDescarga(const ANombre: string): Boolean;
+{ ...y una de ellas en la casa del servidor, bajo su temporal ASub (los logs de
+  un build, la etapa de un juez o de una captura, la de un estilo): la componian
+  a mano siete sitios (A15 del revisor del paisaje de la 1.35). La compone;
+  crearla es de quien la usa. }
+function NuevaCarpetaEnCasa(const ASub: string): string;
 
 { EL normalizador de lo que un CLIENTE nombra y acaba en el disco (el
   agente de un buzon o de un informe, el titulo de un informe): letras y
@@ -491,6 +496,11 @@ const
 function NuevaCarpetaDescarga(const ADentroDe: string): string;
 begin
   Result := CarpetaUnica(ADentroDe, DESCARGA_PREFIJO);
+end;
+
+function NuevaCarpetaEnCasa(const ASub: string): string;
+begin
+  Result := NuevaCarpetaDescarga(ServerTempDir(ASub));
 end;
 
 function EsCarpetaDescarga(const ANombre: string): Boolean;

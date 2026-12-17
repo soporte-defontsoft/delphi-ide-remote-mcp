@@ -156,7 +156,7 @@ begin
     Exit;
   Barra := V.EndsWith('\') or V.EndsWith('/');
   try
-    Viejo := SinBarraFinal(TPath.GetFullPath(TPath.Combine(ABaseVieja, V)));
+    Viejo := RutaPlena(TPath.Combine(ABaseVieja, V));
   except
     Exit;
   end;
@@ -875,7 +875,7 @@ begin
     // nombrador del par: DesignersDeUnidad / UnidadDeDesigner, en su orden)
     var Otros: TArray<string> := [];
     var Alli: TArray<string> := [];
-    if SameText(TPath.GetExtension(F), '.pas') then
+    if TieneExtension(F, ['.pas']) then
     begin
       var Fuente := '';
       if I < Length(AFuentes) then
@@ -1267,7 +1267,7 @@ begin
   Sin := [];
   Varios := [];
   RutasFaltan := [];
-  if SameText(TPath.GetExtension(AProject), '.groupproj') then
+  if EsGrupoDeProyectos(AProject) then
   begin
     Base := TPath.GetDirectoryName(TPath.GetFullPath(AProject));
     Borde := BordeDesde(Base);
@@ -1364,7 +1364,7 @@ begin
   // con la raiz de su designer juzgada antes de cogerlo; con uno alrededor de
   // todo, el motor se juzgaba con todas las escrituras del servidor paradas
   // (V177 de la 1.23.1, medido)
-  if not SameText(TPath.GetExtension(AProject), '.groupproj') then
+  if not EsGrupoDeProyectos(AProject) then
     Exit(ArreglaReferenciasNucleo(AProject));
   // un grupo, con el cerrojo de las ediciones, como toda reescritura de
   // proyectos (corria sin el)

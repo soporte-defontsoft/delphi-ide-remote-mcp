@@ -83,6 +83,16 @@ function LetraDeRuta(const ARuta: string): Char;
 function SinBarraFinal(const ASitio: string): string;
 function PrefijoSinBarra(const ARuta: string): string;
 function RaizSiUnidad(const ARuta: string): string;
+{ LA ruta completa de ARuta para usarla: GetFullPath de su forma con la unidad a
+  secas como su raiz (RaizSiUnidad: "N:" es para Windows la carpeta ACTUAL de N:)
+  y sin la barra final (SinBarraFinal). Estaba escrita a mano unas veinte veces y
+  solo tres llevaban RaizSiUnidad (A7 del revisor del paisaje de la 1.35). Lanza
+  si ARuta no parsea, como GetFullPath. }
+function RutaPlena(const ARuta: string): string;
+{ A y B son la misma ruta sin contar la barra final (N:\X\ es N:\X), por la
+  igualdad de la casa (SameFileName). Estaba a mano en tres sitios (A14 del
+  revisor del paisaje de la 1.35). }
+function MismaSinBarraFinal(const A, B: string): Boolean;
 { LAS DOS formas de las barras de una ruta, y nadie mas las cambia a mano (lo
   vigila test_paisaje). Windows abre igual 'C:/x' que 'C:\x', pero el TEXTO
   no es el mismo: ExtractFileDir, StartsWith('\\'), un prefijo o una clave
@@ -101,6 +111,10 @@ function ClaseDeLetra(ALetra: Char): TClaseDeLetra;
   proceso es de red (ClaseDeLetra). La nota de un Deploy de Android que falla
   al azar en una unidad de red (K2 de la 1.30.1, BUILD-083). }
 function EsRutaDeRed(const ARuta: string): Boolean;
+{ ...y su hermana: ARuta lleva una letra que para este proceso es LOCAL
+  (ClaseDeLetra). Se escribia a mano en seis sitios, uno sin la guarda de la
+  letra vacia (A6 del revisor del paisaje de la 1.35). }
+function EsRutaLocal(const ARuta: string): Boolean;
 function ManosDeWindows: TManosDeUnidades;
 { La nota, al log del servidor: un aviso si empieza por SL_MARCA_AVISO (la
   misma lectura que Lsp.Host hace de las notas de arranque). El TDiceNota de
@@ -155,6 +169,7 @@ uses
   System.Classes,
   System.SyncObjs,
   System.Win.Registry,
+  System.IOUtils,
   MCPServer.Logger,
   Lsp.Texts,
   Lsp.Rutas;            // EsUnc: un recurso persistente de red es un UNC de verdad
@@ -184,6 +199,16 @@ begin
   Result := RaizSiUnidad(ExcludeTrailingPathDelimiter(ASitio));
 end;
 
+function RutaPlena(const ARuta: string): string;
+begin
+  Result := SinBarraFinal(TPath.GetFullPath(RaizSiUnidad(ARuta)));
+end;
+
+function MismaSinBarraFinal(const A, B: string): Boolean;
+begin
+  Result := SameFileName(SinBarraFinal(A), SinBarraFinal(B));
+end;
+
 function ConBarrasDeWindows(const ARuta: string): string;
 begin
   Result := ARuta.Replace('/', '\');
@@ -198,6 +223,11 @@ function EsRutaDeRed(const ARuta: string): Boolean;
 begin
   Result := EsUnc(ARuta) or
     ((LetraDeRuta(ARuta) <> #0) and (ClaseDeLetra(LetraDeRuta(ARuta)) = clDeRed));
+end;
+
+function EsRutaLocal(const ARuta: string): Boolean;
+begin
+  Result := (LetraDeRuta(ARuta) <> #0) and (ClaseDeLetra(LetraDeRuta(ARuta)) = clLocal);
 end;
 
 function ClaseDeLetra(ALetra: Char): TClaseDeLetra;
@@ -318,7 +348,7 @@ begin
     Repetido := False;
     for Visto in Result do
       // la igualdad de dos rutas, la de la casa (Lsp.Rutas): SameFileName
-      if SameFileName(SinBarraFinal(Visto), SinBarraFinal(T)) then
+      if MismaSinBarraFinal(Visto, T) then
       begin
         Repetido := True;
         Break;

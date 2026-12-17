@@ -31,6 +31,10 @@ type
   BOM se ejecuta como 'AcciÃ³n'); el servidor lo leia como UTF-8 (4.1 de la
   1.18.0, David: un parametro del detector, no un segundo detector). }
 function DetectEnc(const B: TArray<Byte>; AEsDesigner: Boolean = False): TEncKind;
+{ ...con la regla de los forms por la ruta de esos bytes (EsRutaDeDesigner de
+  APath): la pregunta de quien tiene los bytes de un fichero. Estaba a mano en
+  seis sitios (A16 / B11 del revisor del paisaje de la 1.35). }
+function DetectEncDe(const B: TArray<Byte>; const APath: string): TEncKind;
 { LA etiqueta que se ENSENA de la codificacion de un fichero (encoding= de
   delphi_read, delphi_edit y delphi_textedit): su EncName, salvo la de uno sin
   BOM y sin ningun byte alto (AEsAscii), que leen igual el UTF-8 y la ANSI:
@@ -153,6 +157,11 @@ end;
 function EtiquetaDeLosBytes(const B: TArray<Byte>; AEsDesigner: Boolean): string;
 begin
   Result := EtiquetaDeCodificacion(DetectEnc(B, AEsDesigner), not HayByteAlto(B));
+end;
+
+function DetectEncDe(const B: TArray<Byte>; const APath: string): TEncKind;
+begin
+  Result := DetectEnc(B, EsRutaDeDesigner(APath));
 end;
 
 function DetectEnc(const B: TBytes; AEsDesigner: Boolean): TEncKind;

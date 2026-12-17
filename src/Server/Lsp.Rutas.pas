@@ -464,7 +464,7 @@ begin
     // REPARSE_DATA_BUFFER: etiqueta (4), largo (2), reservado (2), y luego
     // SubstituteName offset/largo y PrintName offset/largo (2 cada uno); el
     // de un symlink lleva ademas sus Flags (4) antes del texto
-    Tag := PCardinal(@Buf[0])^;
+    Tag := EtiquetaDelBuffer(Buf);
     if Tag = IO_REPARSE_TAG_MOUNT_POINT then
       Base := 16
     else if Tag = IO_REPARSE_TAG_SYMLINK then
@@ -486,12 +486,11 @@ begin
       // la regla de Windows, la de EL resolutor
       Exit(RutaDesde(Carpeta, S));
     end;
-    // la forma NT: \??\C:\... o \??\UNC\host\...
-    if S.StartsWith('\??\UNC\') then
-      S := '\\' + S.Substring(8)
-    else if S.StartsWith('\??\') then
-      S := S.Substring(4);
-    if EsRutaAbsoluta(S) then
+    // la forma NT (\??\C:\... o \??\UNC\host\...) por EL quitador del prefijo, que no
+    // distingue mayusculas (aqui StartsWith si: A13 de la 1.35); un volumen por su GUID
+    // se queda con el suyo, fuera de toda raiz
+    S := SinPrefijoDeDispositivo(S);
+    if EsRutaAbsoluta(S) or EsPrefijoDeDispositivo(S) then
       Result := S
     else
       Result := ConPrefijoDeDispositivo(S.TrimLeft(['\']));
@@ -520,7 +519,7 @@ begin
     // (la raiz de una unidad, con su barra: una unidad a secas es para
     // Windows su carpeta ACTUAL, y de ahi salia la ruta real de la carpeta
     // desde la que corre el servidor en vez de la de la raiz. Lsp.NetDrives)
-    Base := SinBarraFinal(TPath.GetFullPath(RaizSiUnidad(APath)));
+    Base := RutaPlena(APath);
   except
     Exit;
   end;
@@ -652,7 +651,7 @@ var
   LR, LL: Char;
 begin
   LR := LetraDeRuta(ARuta.Trim);
-  if (LR = #0) or (ClaseDeLetra(LR) <> clLocal) then
+  if not EsRutaLocal(ARuta.Trim) then
     Exit(False);
   if EsUnc(ALugar.Trim) then
     Exit(True);
@@ -830,8 +829,7 @@ begin
     // y la barra del final no cuenta: N:\X\ es la carpeta N:\X. Por LA forma de la
     // casa (Lsp.NetDrives.SinBarraFinal: la raiz de una unidad conserva su barra; la
     // de la RTL solo se llama alli - test_raiz_unidad)
-    Result := SameFileName(SinBarraFinal(TPath.GetFullPath(A.Trim)),
-      SinBarraFinal(TPath.GetFullPath(B.Trim)));
+    Result := SameFileName(RutaPlena(A.Trim), RutaPlena(B.Trim));
   except
     Result := False; // una que Windows no normaliza no es la otra
   end;

@@ -309,7 +309,7 @@ begin
   if APath.Trim = '' then
     Exit;
   try
-    Root := SinBarraFinal(TPath.GetFullPath(APath.Trim));
+    Root := RutaPlena(APath.Trim);
     if TDirectory.Exists(Root) then
     begin
       if HasNotes(Root) then

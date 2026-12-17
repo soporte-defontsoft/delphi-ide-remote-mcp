@@ -1391,9 +1391,10 @@ begin
   if LeidoEnElForm(AFichero, FForm) then
     Exit(FDoc);
   AOtro := AFichero;
-  for var I := 0 to High(FRutas) do
-    if SameFileName(FRutas[I], AFichero) then
-      Exit(FDocs[I]);
+  // por EL elector de una ruta en una lista (Lsp.Rutas; A10 de la 1.35)
+  var Ya := IndiceDeRuta(AFichero, FRutas);
+  if Ya >= 0 then
+    Exit(FDocs[Ya]);
   // uno por fichero, tambien el que no se lee (fuera de lo que se lee, o
   // ilegible: sin linea): no se vuelve a intentar
   Result := TStyleDoc.LeeONil(AFichero);
@@ -2906,7 +2907,7 @@ begin
     Exit;
   // su proceso, fuera del cerrojo (arrancar cuesta)
   try
-    Result.Casa := NuevaCarpetaDescarga(ServerTempDir(CASAS_DE_JUECES_SUB));
+    Result.Casa := NuevaCarpetaEnCasa(CASAS_DE_JUECES_SUB);
     var Err := AbreEtapa(Result.Casa, True, Result.AC);
     if Err <> 0 then
       raise Exception.Create(IntToHex(Err, 8) + ' ' + SysErrorMessage(Err));
@@ -3026,7 +3027,7 @@ begin
       end
       else
       begin
-        Etapa := NuevaCarpetaDescarga(ServerTempDir(CAPTURE_SUB_DESIGNER));
+        Etapa := NuevaCarpetaEnCasa(CAPTURE_SUB_DESIGNER);
         Err := AbreEtapa(Etapa, True, AC);
       end;
       if Err <> 0 then
@@ -3457,7 +3458,7 @@ begin
   // una carpeta de descarga de ESTA llamada en el temporal del servidor (EL
   // nombrador, como la propuesta del juez): los bytes los da quien llama, ya
   // leidos por su puerta, y el ayudante solo ve esta copia
-  Dir := NuevaCarpetaDescarga(ServerTempDir(CAPTURE_SUB_DESIGNER));
+  Dir := NuevaCarpetaEnCasa(CAPTURE_SUB_DESIGNER);
   try
     try
       CrearCarpeta(Dir);
@@ -3556,7 +3557,7 @@ begin
   // la carpeta de APath (--folder). Es del servidor, no un entregable del
   // agente: en el __delphi-temp de la raiz la escritura pasaba por la puerta
   // del agente y el confinamiento la negaba (revisor 5 de la noche, M1)
-  Dir := NuevaCarpetaDescarga(ServerTempDir(CAPTURE_SUB_DESIGNER));
+  Dir := NuevaCarpetaEnCasa(CAPTURE_SUB_DESIGNER);
   try
     try
       CrearCarpeta(Dir);

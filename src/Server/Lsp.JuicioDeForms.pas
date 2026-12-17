@@ -212,6 +212,7 @@ uses
   Lsp.Herencia, // VedaElMotor: con el cerrojo, el lint no arranca motores (LintDeForm)
   Lsp.Lineas,
   Lsp.Extensiones,
+  Lsp.Rutas,     // TieneExtension: LA comparacion de una extension
   Lsp.Deteccion, // DetectEnc: EL detector de codificacion
   Lsp.Puertas;   // LeeBytes, TextoDeDesigner, EnCerrojoDeEscritura: las puertas
 
@@ -246,7 +247,7 @@ function JuicioDeLoEscrito(const APath, ATexto, AEnc: string;
   const AOmite: TArray<string>; const AAntes: string): TArray<string>;
 begin
   Result := JuicioDeForm(APath, ATexto, AEnc, AAntes);
-  if not SameText(ExtractFileExt(APath), '.pas') then
+  if not TieneExtension(APath, ['.pas']) then
     Exit;
   for var Df in DesignersDeUnidad(APath) do
   begin
@@ -324,7 +325,7 @@ function NotaDeUtf8SinBomDe(const APath: string): string;
 begin
   try
     var B := LeeBytes(APath, [ltJaula]);
-    Result := NotaDeUtf8SinBom(APath, DetectEnc(B, EsRutaDeDesigner(APath)), B);
+    Result := NotaDeUtf8SinBom(APath, DetectEncDe(B, APath), B);
   except
     Result := ''; // una nota no tumba nada
   end;

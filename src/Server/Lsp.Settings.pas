@@ -674,7 +674,8 @@ begin
   try
     // (la unidad a secas es su raiz: con el servidor en esa unidad,
     // GetFullPath de "N:" era la carpeta del servidor, y la jaula, ella)
-    Full := TPath.GetFullPath(RaizSiUnidad(V));
+    // (por LA forma completa de una ruta, Lsp.NetDrives.RutaPlena: A7 de la 1.35)
+    Full := RutaPlena(V);
     if EntradaDeSitio(V, ARelativaVale) and EsSitioConLetra(Full) then
       AList.Add(IncludeTrailingPathDelimiter(Full))
     else
@@ -1174,7 +1175,7 @@ procedure AvisaDeSoloLecturaFuera(const ADonde, AClaveDeFuera: string;
   function Comparable(const ASitio: string): string;
   begin
     Result := IncludeTrailingPathDelimiter(ASitio);
-    if ClaseDeLetra(LetraDeRuta(ASitio)) = clLocal then
+    if EsRutaLocal(ASitio) then
     try
       Result := IncludeTrailingPathDelimiter(RealDeLugar(SinBarraFinal(ASitio)));
     except
@@ -1200,8 +1201,7 @@ begin
     for R in ARoots do
     begin
       RC := Comparable(R);
-      AliasLocal := (ClaseDeLetra(LetraDeRuta(P)) = clLocal) and
-        (ClaseDeLetra(LetraDeRuta(R)) = clLocal);
+      AliasLocal := EsRutaLocal(P) and EsRutaLocal(R);
       if EnLugar(R, P, AliasLocal) or
          EnLugar(PC, RC, False) or EnLugar(RC, PC, False) then
       begin
@@ -2158,7 +2158,7 @@ begin
   Result := ACrudo.Trim.Trim(['"']).Trim;
   if Result <> '' then
     try
-      Result := SinBarraFinal(TPath.GetFullPath(RaizSiUnidad(Result)));
+      Result := RutaPlena(Result);
     except
       Result := '';
     end;

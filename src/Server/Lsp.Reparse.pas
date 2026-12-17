@@ -24,6 +24,9 @@ function EtiquetaDeEnlace(ATag: Cardinal): Boolean;
   y cuantos bytes trae, con su etiqueta al principio. False si no es un punto de
   reparse o no se deja leer. Se abre con acceso 0: no molesta a otro escritor. }
 function DatosDeReparse(const ARuta: string; out ABuf: TBytes; out ADevuelto: Cardinal): Boolean;
+{ ...y su etiqueta, lo primero del REPARSE_DATA_BUFFER que da DatosDeReparse. La
+  leian a mano EsEnlace y DestinoDeEnlace (A13 de la 1.35). }
+function EtiquetaDelBuffer(const ABuf: TBytes): Cardinal;
 
 { ARuta es un enlace. Uno cuya etiqueta no se deja leer cuenta como enlace (una
   ACE que se la quita a la cuenta del servicio): Windows lo atraviesa igual y
@@ -34,6 +37,11 @@ implementation
 
 uses
   Winapi.Windows;
+
+function EtiquetaDelBuffer(const ABuf: TBytes): Cardinal;
+begin
+  Result := PCardinal(@ABuf[0])^;
+end;
 
 function EtiquetaDeEnlace(ATag: Cardinal): Boolean;
 const
@@ -73,7 +81,7 @@ begin
   A := GetFileAttributes(PChar(ARuta));
   if (A = INVALID_FILE_ATTRIBUTES) or ((A and FILE_ATTRIBUTE_REPARSE_POINT) = 0) then
     Exit(False);
-  Result := not DatosDeReparse(ARuta, Buf, Devuelto) or EtiquetaDeEnlace(PCardinal(@Buf[0])^);
+  Result := not DatosDeReparse(ARuta, Buf, Devuelto) or EtiquetaDeEnlace(EtiquetaDelBuffer(Buf));
 end;
 
 end.

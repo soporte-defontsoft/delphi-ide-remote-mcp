@@ -1365,6 +1365,7 @@ uses
   Lsp.Texts,
   Lsp.Puertas, // LeeTexto: la puerta de leer (el .dproj y sus Import, en la jaula)
   Lsp.Rutas, // RutaDesde: EL resolutor de una ruta leida de un fichero
+  Lsp.Extensiones, // EsDproj: que es un fichero por su extension
   System.Character,
   Lsp.NetDrives,
   Lsp.Sandbox,
@@ -2118,13 +2119,13 @@ end;
 
 function EsProyectoOSuFuente(const APath: string): Boolean;
 begin
-  Result := SameText(TPath.GetExtension(APath), '.dproj') or EsFuentePrincipal(APath);
+  Result := EsDproj(APath) or EsFuentePrincipal(APath);
 end;
 
 function DprDe(const AProject: string): string;
 begin
   Result := AProject;
-  if SameText(TPath.GetExtension(Result), '.dproj') then
+  if EsDproj(Result) then
   begin
     Result := TPath.ChangeExtension(AProject, '.dpr');
     var Dpk := TPath.ChangeExtension(AProject, '.dpk');
@@ -2136,7 +2137,7 @@ end;
 function FuentesDelProyecto(const AProject: string): TArray<string>;
 begin
   Result := [];
-  if not SameText(TPath.GetExtension(AProject), '.dproj') then
+  if not EsDproj(AProject) then
     Exit(TArray<string>.Create(AProject));
   try
     var Dir := TPath.GetDirectoryName(TPath.GetFullPath(AProject));

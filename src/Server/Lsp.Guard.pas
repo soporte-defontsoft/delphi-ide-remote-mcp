@@ -1354,7 +1354,7 @@ begin
     if EsRutaAbsoluta(E.Trim) then
     begin
       Ruta := DprojDe(E.Trim);
-      if SameText(TPath.GetExtension(Ruta), '.dproj') then
+      if EsDproj(Ruta) then
         Ruta := ChangeFileExt(Ruta, '');
       if SameFileName(FormaLarga(Ruta), FormaLarga(ChangeFileExt(Full, ''))) then
         Exit;
@@ -1650,7 +1650,7 @@ begin
   // la carpeta muerta del IDE, por el texto y por donde esta la entrada: una
   // union a un __history no hace pasar su contenido por otra cosa
   try
-    Real := RutaDelEnlace(SinBarraFinal(TPath.GetFullPath(APath)));
+    Real := RutaDelEnlace(RutaPlena(APath));
   except
     Real := ''; // lo que no se resuelve lo dice EntradaDenegada
   end;
@@ -1901,9 +1901,7 @@ begin
   Result := '';
   if LetraNoConectada(ARaiz) then
     Result := MsgFmt(SF_WS_LETRA_NO_CONECTADA_FMT, [LetraDeRuta(ARaiz)])
-  else if (LetraDeRuta(ARaiz) <> #0) and
-          (ClaseDeLetra(LetraDeRuta(ARaiz)) = clLocal) and
-          not TDirectory.Exists(SinBarraFinal(ARaiz)) then
+  else if EsRutaLocal(ARaiz) and not TDirectory.Exists(SinBarraFinal(ARaiz)) then
     Result := MsgText(SF_WS_CARPETA_RAIZ_NO_EXISTE);
 end;
 
@@ -2149,7 +2147,7 @@ begin
   // move de 'R\J\L\', con J una union afuera y L una de vuelta dentro, sacaba L de la
   // carpeta de fuera). Siete llamadores la quitaban a mano y tres jueces no; aqui,
   // para todos, por EL normalizador (la raiz de una unidad conserva su barra)
-  var Entrada := SinBarraFinal(TPath.GetFullPath(AFull));
+  var Entrada := RutaPlena(AFull);
   // el ultimo tramo en su nombre LARGO: tal como lo escribia el agente,
   // OTHERW~1 no era la raiz de otro workspace y se borraba (sexta
   // revision). GetLongPathName no atraviesa el enlace.
@@ -2259,7 +2257,7 @@ begin
   if (ADir.Trim = '') or not EsRutaAbsoluta(ADir.Trim) then
     Exit(MsgFmt(SR_BORRADO_DENEGADO_FMT, [ADir, MsgText(SF_GUARD_RUTA_VACIA_O_RELATIVA)]));
   try
-    Full := SinBarraFinal(TPath.GetFullPath(ADir.Trim));
+    Full := RutaPlena(ADir.Trim);
   except
     Exit(MsgFmt(SR_BORRADO_DENEGADO_FMT, [ADir, MsgText(SF_GUARD_RUTA_INVALIDA)]));
   end;
@@ -2833,7 +2831,7 @@ end;
 function RutaParaComparar(const ARuta: string; AEsElEnlace: Boolean = False): string;
 begin
   if AEsElEnlace then
-    Result := RutaDelEnlace(SinBarraFinal(TPath.GetFullPath(ARuta)))
+    Result := RutaDelEnlace(RutaPlena(ARuta))
   else
     Result := RealPath(SinBarraFinal(ARuta));
   Result := IncludeTrailingPathDelimiter(Result);
@@ -2999,7 +2997,7 @@ begin
   Result := '';
   if not TDirectory.Exists(AOrigen) then
     Exit;
-  Origen := SinBarraFinal(TPath.GetFullPath(AOrigen));
+  Origen := RutaPlena(AOrigen);
   OrigenReal := SinBarraFinal(RealPath(Origen));
   Motivo := '';
   Repos := [];
@@ -3226,7 +3224,7 @@ var
 begin
   Result := '';
   try
-    Full := SinBarraFinal(TPath.GetFullPath(ADir.Trim));
+    Full := RutaPlena(ADir.Trim);
   except
     Exit; // una ruta que no parsea es cosa de PathDenied
   end;
@@ -3249,7 +3247,7 @@ var
 begin
   Result := '';
   try
-    Full := SinBarraFinal(TPath.GetFullPath(ADir.Trim));
+    Full := RutaPlena(ADir.Trim);
   except
     Exit; // una ruta que no parsea es cosa de PathDenied
   end;

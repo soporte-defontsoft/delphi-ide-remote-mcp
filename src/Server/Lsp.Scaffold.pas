@@ -1473,7 +1473,7 @@ var
 begin
   // un .inc no se registra en ningun sitio: se usa con {$I} desde una unit
   Nombre := AName.Trim;
-  if SameText(TPath.GetExtension(Nombre), '.inc') then
+  if TieneExtension(Nombre, ['.inc']) then
     Nombre := TPath.ChangeExtension(Nombre, '').TrimRight(['.']);
   if AContent.Trim = '' then
     Exit(MsgText(SR_CREATE_INCLUDE_CONTENT));

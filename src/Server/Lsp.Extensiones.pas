@@ -23,6 +23,9 @@ const
   // add-unit, delphi_create project=) cuando le dan su carpeta: su .dproj. Estaba a
   // mano en dos y faltaba en dos (D12 de los revisores de la 1.33)
   DPROJ_EXTS: array [0 .. 0] of string = ('.dproj');
+  // ...el de un grupo de proyectos, y el de un estilo de FMX
+  GROUPPROJ_EXTS: array [0 .. 0] of string = ('.groupproj');
+  STYLE_EXTS: array [0 .. 0] of string = ('.style');
   // el manifiesto de despliegue del IDE: al lado del .dproj y con su nombre
   EXT_MANIFIESTO = '.deployproj';
 
@@ -45,6 +48,11 @@ function EsRutaDeFuente(const APath: string): Boolean;
   escriben. EL predicado: los dos rechazos se mandaban el uno al otro y
   ninguno a delphi_config (Hermes, dirigido de la 1.20.1). }
 function EsRutaDeProyecto(const APath: string): Boolean;
+{ ...y cada uno de los dos: un .dproj (DPROJ_EXTS) o un grupo (GROUPPROJ_EXTS),
+  por EL comparador de extensiones (TieneExtension). Se comparaban a mano con
+  SameText en diez sitios (A12 del revisor del paisaje de la 1.35). }
+function EsDproj(const APath: string): Boolean;
+function EsGrupoDeProyectos(const APath: string): Boolean;
 { LA negativa de escribir un fichero de PROYECTO por una tool de texto
   (EDIT-128, que manda a delphi_config y delphi_create); '' si APath no lo es.
   La piden las tres puertas que escriben texto, delphi_edit, delphi_textedit y
@@ -89,9 +97,19 @@ begin
   Result := TieneExtension(APath, DESIGNER_EXTS);
 end;
 
+function EsDproj(const APath: string): Boolean;
+begin
+  Result := TieneExtension(APath, DPROJ_EXTS);
+end;
+
+function EsGrupoDeProyectos(const APath: string): Boolean;
+begin
+  Result := TieneExtension(APath, GROUPPROJ_EXTS);
+end;
+
 function EsRutaDeEstilo(const APath: string): Boolean;
 begin
-  Result := SameText(TPath.GetExtension(APath), '.style');
+  Result := TieneExtension(APath, STYLE_EXTS);
 end;
 
 function EsRutaDeFuente(const APath: string): Boolean;

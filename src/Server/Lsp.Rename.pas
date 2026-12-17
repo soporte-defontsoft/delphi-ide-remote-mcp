@@ -290,7 +290,7 @@ begin
   ANombre := '';
   AClase := '';
   AEsClase := False;
-  if not SameText(TPath.GetExtension(ADefPath), '.pas') or not TFile.Exists(ADefPath) then
+  if not TieneExtension(ADefPath, ['.pas']) or not TFile.Exists(ADefPath) then
     Exit;
   // un designer que no se deja leer (cogido por otro) no tumba el rename de
   // cualquier simbolo de su unidad: no es la raiz que se sabe (D5 del cierre de

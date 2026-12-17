@@ -526,7 +526,7 @@ var
 begin
   AExistia := AExisteAhora;
   ATeniaCodificacion := HayByteAlto(AAhora);
-  ACodificacion := DetectEnc(AAhora, EsRutaDeDesigner(APath));
+  ACodificacion := DetectEncDe(AAhora, APath);
   if not GEnLlamada then
     Exit;
   Ahora := HuellaDeOrigen(AExisteAhora, AAhora);
@@ -1117,7 +1117,7 @@ end;
 function ReescrituraDenegada(const APath: string; const B: TArray<Byte>;
   out K: TEncKind): string;
 begin
-  K := DetectEnc(B, EsRutaDeDesigner(APath));
+  K := DetectEncDe(B, APath);
   // "esto no es texto" (LooksBinaryBytes, la regla de delphi_read y de
   // delphi_edit) tambien aqui, donde reescriben TODOS: adduses edito un .pas
   // con bytes NUL que old/new negaba con TEXT-008 (EH4 del revisor del paisaje
@@ -1138,7 +1138,7 @@ begin
   Result := '';
   if not HayByteAlto(AB) then
     Exit;
-  KLeida := DetectEnc(AB, EsRutaDeDesigner(APath));
+  KLeida := DetectEncDe(AB, APath);
   if KLeida <> AK then
     Result := MsgFmt(SR_EDIT_SE_LEERIA_DISTINTO_FMT,
       [TPath.GetFileName(APath), EncName(AK), EncName(KLeida), EncName(AK)]);
@@ -1655,9 +1655,9 @@ begin
   // fiaba de que la tool hubiese comprobado la ruta a la entrada, y algunas
   // no la daba la tool sino el motor o el .dpr (medida M1: la cadena de
   // declaration, la mudanza de delphi_move) o un recorrido que cruzaba una
-  // union. Lo de fuera de la jaula se lee por LeeTexto con su lugar
-  ExigeLugarDeLectura(APath, [ltJaula]);
-  Result := TextoDeFichero(APath, AEncName);
+  // union. Lo de fuera de la jaula se lee por LeeTexto con su lugar. Es EL lector
+  // con la jaula de lugar: su cuerpo era el de LeeTexto copiado (A8 de la 1.35)
+  Result := LeeTexto(APath, [ltJaula], AEncName);
 end;
 
 function TextoDeDesigner(const APath: string; out ATexto, AEncName: string): string;

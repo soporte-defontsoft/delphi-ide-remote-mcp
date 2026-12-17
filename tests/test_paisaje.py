@@ -865,12 +865,12 @@ REGLAS = [
     # barra final, o rechazada) la tenian ParseRootsList y ParseReadOnlyList cada una (D5 de la
     # auditoria de duplicados, 1.21.4): configuracion + jaula = UN lector. Lsp.Rutas canonicaliza
     # rutas con la misma forma (otra pregunta: no una entrada declarada), y VaultNormalizado es la
-    # del VaultPath, que no es un sitio de la jaula
+    # del VaultPath, que no es un sitio de la jaula. Desde A7 de la 1.35 los tres y otros ~20 que la
+    # escribian sin la unidad a secas piden LA forma completa de una ruta (Lsp.NetDrives.RutaPlena)
     ('la rama absoluta de una entrada de sitio', r'GetFullPath\(\s*RaizSiUnidad\(',
-     [('Lsp.Settings.pas', 'EntradaAbsolutaDeSitio'), ('Lsp.Settings.pas', 'VaultNormalizado'),
-      ('Lsp.Rutas.pas', '*')],
-     'EntradaAbsolutaDeSitio (Lsp.Settings): la forma con la que la jaula compara se mantiene en UN '
-     'sitio, no a mano en cada lista'),
+     [('Lsp.NetDrives.pas', 'RutaPlena'), ('Lsp.Rutas.pas', '*')],
+     'RutaPlena (Lsp.NetDrives), la que piden EntradaAbsolutaDeSitio (Lsp.Settings), VaultNormalizado y '
+     'RealPathHasta: la forma con la que la jaula compara se mantiene en UN sitio, no a mano en cada lista'),
     # el significado de old/new (old dado = ancla; con new vacio = linea en blanco) estaba en los dos
     # gemelos y en sus dos tandas, donde ya vivio el bug de occurrence (D7 de la auditoria, 1.21.4)
     ('el significado de old/new', r'HasNew\s*:=\s*\(',
@@ -1490,7 +1490,8 @@ REGLAS = [
     ('la extension de un estilo a mano',
      # la pregunta "es un .style?" sobre la extension de una ruta; una mascara
      # ('*.style') o el nombre de un producto ('.bin.style') son otras
-     r"GetExtension\s*\([^;]*'\.style'",
+     # (su casa lo pregunta por EL comparador de extensiones, TieneExtension con STYLE_EXTS: A12 de la 1.35)
+     r"GetExtension\s*\([^;]*'\.style'|TieneExtension\s*\([^;]*\bSTYLE_EXTS\s*\)",
      [('Lsp.Extensiones.pas', 'EsRutaDeEstilo')],
      'EsRutaDeEstilo (Lsp.Extensiones): estaba comparada a mano en Lsp.TextEdit y Mcp.Tools.Styles, y el '
      'escritor necesita saber si un texto lo lee TParser (M4 de la 1.23)'),

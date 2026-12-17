@@ -109,6 +109,7 @@ uses
   Lsp.Codificacion,     // BytesIguales, el comparador
   Lsp.Puertas,          // EscribeBytes: el escritor atomico de la jaula, para devolver
   Lsp.Guard,            // las puertas de escritura y los escritores que deshacen
+  Lsp.Rutas,            // IndiceDeRuta: donde esta una ruta en la foto
   Lsp.ShaCache;         // DiskStamp: la huella de la foto, la de todos
 
 procedure TFotoDeFicheros.Toma(const ARutas: array of string);
@@ -386,10 +387,8 @@ end;
 
 function TFotoDeFicheros.IndiceDe(const ARuta: string): Integer;
 begin
-  for var I := 0 to High(FRutas) do
-    if SameFileName(FRutas[I], ARuta) then
-      Exit(I);
-  Result := -1;
+  // por EL elector de una ruta en una lista (Lsp.Rutas; A10 de la 1.35)
+  Result := IndiceDeRuta(ARuta, FRutas);
 end;
 
 function TFotoDeFicheros.Cambio(const ARuta: string): Boolean;

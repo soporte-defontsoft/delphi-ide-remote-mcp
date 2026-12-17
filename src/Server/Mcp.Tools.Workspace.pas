@@ -1589,7 +1589,7 @@ begin
             // nobody can explain how a test project with two units in its
             // uses builds against three from next door - it cost an agent a
             // call to delphi_config to find out (field round 11).
-            if SameText(TPath.GetExtension(F), '.dproj') then
+            if EsDproj(F) then
             begin
               var SP := ProjectSearchDirs(F);
               if Length(SP) > 0 then

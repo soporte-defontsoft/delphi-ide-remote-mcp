@@ -324,7 +324,7 @@ begin
   Result := PathAnomaly(Rel);
   if Result <> '' then
     Exit;
-  if not SameText(TPath.GetExtension(Rel), '.md') then
+  if not TieneExtension(Rel, ['.md']) then
     Exit(MsgFmt(SR_VAULT_NOTA_MD_VAULT_SOLO_FMT, [ARel]));
   if VaultExcluded(Rel) then
     Exit(MsgExcluida(ARel));
@@ -337,7 +337,7 @@ begin
   // Belt and braces: whatever the input did, the result must live in the vault.
   // por EL juez de rutas (el del sistema de ficheros, H1 de la 1.23), DENTRO y no
   // la raiz misma: el juez dice "dentro o es", y una nota no es la carpeta del vault
-  if not RutaDentroDe(Root, Full) or SameFileName(SinBarraFinal(Full), SinBarraFinal(Root)) then
+  if not RutaDentroDe(Root, Full) or MismaSinBarraFinal(Full, Root) then
     Exit(MsgText(SR_VAULT_JAIL));
   // ...y por la ruta REAL: un enlace dentro del vault no saca la nota fuera.
   // Nada fuera de su sitio se escribe, por ningun camino (norma de David,
@@ -361,13 +361,13 @@ begin
       var RaizLarga := IncludeTrailingPathDelimiter(
         LongCanonical(SinBarraFinal(Root)));
       var Largo := LongCanonical(Full);
-      if not TrozoBajo(RaizLarga, Largo, Rel) or SameFileName(SinBarraFinal(Largo), SinBarraFinal(RaizLarga)) then
+      if not TrozoBajo(RaizLarga, Largo, Rel) or MismaSinBarraFinal(Largo, RaizLarga) then
         Exit(MsgText(SR_VAULT_JAIL));
       Full := IncludeTrailingPathDelimiter(Root) + Rel;
     except
       Exit(MsgText(SR_VAULT_JAIL));
     end;
-    if not SameText(TPath.GetExtension(Rel), '.md') then
+    if not TieneExtension(Rel, ['.md']) then
       Exit(MsgFmt(SR_VAULT_NOTA_MD_VAULT_SOLO_FMT, [ARel]));
     if VaultExcluded(Rel) then
       Exit(MsgExcluida(ARel));

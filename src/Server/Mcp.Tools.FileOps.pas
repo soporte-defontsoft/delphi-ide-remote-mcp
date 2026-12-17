@@ -205,8 +205,8 @@ begin
     end;
   for var P in APasos do
   begin
-    var Origen := SinBarraFinal(TPath.GetFullPath(P.Origen));
-    var Destino := SinBarraFinal(TPath.GetFullPath(P.Destino));
+    var Origen := RutaPlena(P.Origen);
+    var Destino := RutaPlena(P.Destino);
     // dos al MISMO destino (dos copias de la papelera del mismo original, con
     // un comodin) chocan entre si: el mismo para el DISCO (RutaEnLista), no para
     // el locale - MatchText daba por iguales ss y la eszett (V82 de la 1.23.1)
@@ -292,9 +292,9 @@ begin
   if Length(APasos) = 0 then
     Exit;
   if ACopia then
-    Result := EspacioDenegado(TPath.GetDirectoryName(SinBarraFinal(TPath.GetFullPath(APasos[0].Destino))), Bytes)
+    Result := EspacioDenegado(TPath.GetDirectoryName(RutaPlena(APasos[0].Destino)), Bytes)
   else if not ADesdePapelera then
-    Result := EspacioDenegado(TPath.GetDirectoryName(SinBarraFinal(TPath.GetFullPath(APasos[0].Origen))), Bytes);
+    Result := EspacioDenegado(TPath.GetDirectoryName(RutaPlena(APasos[0].Origen)), Bytes);
 end;
 
 { LA PUERTA de un movimiento: la que pasa la unit y la que pasa cada designer
@@ -481,7 +481,7 @@ begin
   Result := TFile.Exists(APath) or TDirectory.Exists(APath);
   if not Result then
     try
-      Result := EsEnlace(SinBarraFinal(TPath.GetFullPath(APath)));
+      Result := EsEnlace(RutaPlena(APath));
     except
       Result := False; // un texto que no es ruta no nombra nada
     end;
@@ -706,7 +706,7 @@ begin
     // sin copia, con un "it was a copy in the trash" (medido en la revision
     // de la 1.9.0). El enlace mismo si esta alli: se juzga por donde esta.
     try
-      if not IsBackupPath(RutaDelEnlace(SinBarraFinal(TPath.GetFullPath(Params.Path)))) then
+      if not IsBackupPath(RutaDelEnlace(RutaPlena(Params.Path))) then
         Exit(MsgText(SR_FILE_PURGE_ONLY_TRASH));
     except
       Exit(MsgText(SR_FILE_PURGE_ONLY_TRASH)); // lo que no se puede resolver no se purga
@@ -775,7 +775,7 @@ begin
     // BorraLoNuestro no: romperia el rollback de TodoONada.)
     var RealDelBorrado := Params.Path;
     try
-      RealDelBorrado := RealPath(SinBarraFinal(TPath.GetFullPath(Params.Path)));
+      RealDelBorrado := RealPath(RutaPlena(Params.Path));
     except
       // una real que no se resuelve: se queda con el texto (StillThere decide)
     end;

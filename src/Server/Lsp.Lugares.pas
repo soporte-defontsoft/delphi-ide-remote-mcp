@@ -670,9 +670,7 @@ begin
   // Solo las raices que contienen el argumento ya admitido: no abrir las demas.
   if AReferencia <> '' then
     for var R in WorkspaceRoots + WorkspaceReadOnlyRoots do
-      if EnLugar(AReferencia, R,
-        (ClaseDeLetra(LetraDeRuta(R)) = clLocal) and
-        (ClaseDeLetra(LetraDeRuta(AReferencia)) = clLocal)) then
+      if EnLugar(AReferencia, R, EsRutaLocal(R) and EsRutaLocal(AReferencia)) then
       begin
         Declaradas := Declaradas + [R];
         Reales := Reales + [RealPath(R)];

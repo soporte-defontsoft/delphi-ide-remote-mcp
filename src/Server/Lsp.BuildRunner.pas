@@ -3362,7 +3362,7 @@ begin
   // (AllowBuildScripts) for a condition that was not happening, which is how
   // an agent ends up asking the operator to enable build scripts in order to
   // compile a markdown file.
-  if not SameText(TPath.GetExtension(ADprojPath), '.dproj') then
+  if not EsDproj(ADprojPath) then
     raise Exception.Create(MsgFmt(SR_BUILD_NOT_A_PROJECT_FMT,
       [TPath.GetFileName(ADprojPath)]));
   // Una configuracion que el proyecto no tiene, o una verbosidad inventada,
@@ -3626,7 +3626,7 @@ begin
   var ResVersion := '';       // el .res de version (ResDeVersion)...
   var ResVacioAntes := False; // ...y si ya estaba sin recursos
   // donde deja msbuild lo que clasifica, abajo
-  var LogsDelBuild := NuevaCarpetaDescarga(ServerTempDir(BUILD_LOGS_SUB));
+  var LogsDelBuild := NuevaCarpetaEnCasa(BUILD_LOGS_SUB);
   var LogDeErrores := TPath.Combine(LogsDelBuild, 'errors.log');
   var LogDeAvisos := TPath.Combine(LogsDelBuild, 'warnings.log');
   // y lo que dcc dijo y msbuild no supo clasificar (MensajesSinClasificar)

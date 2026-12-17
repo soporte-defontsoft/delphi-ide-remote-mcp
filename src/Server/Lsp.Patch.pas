@@ -2150,6 +2150,8 @@ begin
   K := DetectEnc(B, EsRutaDeDesigner(APath) and (NotaBin = ''));
   Text := DecodeBytes(B, K);
   M := Measure(B);
+  // LA etiqueta de esos bytes, una vez para las tres salidas (P6 de la 1.35)
+  var Etiqueta := EtiquetaDeCodificacion(K, not HayByteAlto(B));
   // el salto por la regla de todos (SaltoDominante): esta decia LF de un
   // fichero de solo CR, y en empate LF donde la otra decia CRLF (octava)
   // ...y uno sin NINGUN salto no tiene eol: decia CRLF, el que pondria quien
@@ -2180,12 +2182,12 @@ begin
   // INVALID_PARAM ("from=1 is past the end") (quinta revision)
   if (Length(Lines) = 0) and (AFrom <= 1) then
     Exit(NotaBin + NotaVuelta + MsgFmt(SK_EDIT_LECTURA_VACIO_FMT,
-      [TPath.GetFileName(APath), EtiquetaDeCodificacion(K, not HayByteAlto(B)), Eol, Auditoria(M)]));
+      [TPath.GetFileName(APath), Etiqueta, Eol, Auditoria(M)]));
   IniL := AFrom;
   if IniL < 1 then IniL := 1;
   if IniL > Length(Lines) then
     Exit(MsgFmt(SR_EDIT_DESDE_MAS_ALLA_FINAL_FMT,
-      [TPath.GetFileName(APath), EtiquetaDeCodificacion(K, not HayByteAlto(B)), Eol, Auditoria(M),
+      [TPath.GetFileName(APath), Etiqueta, Eol, Auditoria(M),
        MsgCuenta(SF_CUENTA_LINEAS, Length(Lines)), IniL]) + NotaDeAlias(['fromline']));
   FinL := ATo;
   if (FinL <= 0) or (FinL > Length(Lines)) then FinL := Length(Lines);
@@ -2210,7 +2212,7 @@ begin
     Sb.Free;
   end;
   Result := NotaBin + NotaVuelta + MsgFmt(SK_EDIT_LECTURA_NUMERADA_FMT,
-    [TPath.GetFileName(APath), EtiquetaDeCodificacion(K, not HayByteAlto(B)), Eol, Auditoria(M), IniL, FinL,
+    [TPath.GetFileName(APath), Etiqueta, Eol, Auditoria(M), IniL, FinL,
      Length(Lines), Body, Cut + NotaCola]);
 end;
 
@@ -2380,7 +2382,7 @@ begin
         var BkSet := TDictionary<string, Boolean>.Create;
         var Losses := TStringList.Create;
         try
-          for var L in SplitToLines(DecodeBytes(BkBytes, DetectEnc(BkBytes, EsRutaDeDesigner(A.Path)))) do
+          for var L in SplitToLines(DecodeSourceBytes(BkBytes, EsRutaDeDesigner(A.Path))) do
             BkSet.AddOrSetValue(L, True);
           for I := 0 to High(NowLines) do
             if (NowLines[I].Trim <> '') and not BkSet.ContainsKey(NowLines[I]) then

@@ -2715,7 +2715,7 @@ var
 begin
   Result := False;
   F := AProyecto;
-  if SameText(TPath.GetExtension(F), '.dproj') then
+  if EsDproj(F) then
     F := FuentePrincipalDe(F);
   if not EsFuentePrincipal(F) or not TFile.Exists(F) then
     Exit;

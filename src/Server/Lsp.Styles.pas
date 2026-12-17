@@ -1641,7 +1641,7 @@ begin
     Exit(MsgText(SR_STYLES_NO_CONVERTER));
   Result := '';
   Caja := '';
-  Etapa := NuevaCarpetaDescarga(ServerTempDir(ESTILOS_CHECK_SUB));
+  Etapa := NuevaCarpetaEnCasa(ESTILOS_CHECK_SUB);
   try
     try
       Err := AbreEtapa(Etapa, True, AC); // con ventanas: FMX, ver arriba

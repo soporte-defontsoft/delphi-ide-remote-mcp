@@ -2551,7 +2551,7 @@ begin
   // Un GRUPO no es un proyecto: view contestaba como si fuera uno vacio (el
   // mismo "conocimiento inventado" que el .dpr suelto de arriba), y una
   // orden de escritura lo habria tocado como un .dproj (26-sep-2026).
-  if SameText(TPath.GetExtension(Proj), '.groupproj') then
+  if EsGrupoDeProyectos(Proj) then
   begin
     if (Cmd = '') or (Cmd = CFG_COMANDO_POR_DEFECTO) then
     begin

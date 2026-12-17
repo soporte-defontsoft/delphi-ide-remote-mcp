@@ -101,12 +101,13 @@ begin
     Result := 500;
 end;
 
-procedure Answer(ResponseInfo: TIdHTTPResponseInfo; ACode: Integer;
-  const AMessage: string);
+{ La negativa AMessage, con el codigo que dice su etiqueta (CodigoHttp): los ocho
+  que contestan pasaban el codigo de su propio mensaje (A11 de la 1.35) }
+procedure Answer(ResponseInfo: TIdHTTPResponseInfo; const AMessage: string);
 var
   O: TJSONObject;
 begin
-  ResponseInfo.ResponseNo := ACode;
+  ResponseInfo.ResponseNo := CodigoHttp(AMessage);
   ResponseInfo.ContentType := 'application/json; charset=utf-8';
   O := TJSONObject.Create;
   try
@@ -186,7 +187,7 @@ begin
         Denied := MsgText(SR_FILES_CAPTURA_NO_ESTA);
       if Denied <> '' then
       begin
-        Answer(ResponseInfo, CodigoHttp(Denied), Denied);
+        Answer(ResponseInfo, Denied);
         Exit;
       end;
       Sirve(Full, Sha256DeBytes(Bytes), TBytesStream.Create(Bytes));
@@ -197,7 +198,7 @@ begin
     P := RequestInfo.Params.Values[PARAM_RUTA];
     if P.Trim = '' then
     begin
-      Answer(ResponseInfo, CodigoHttp(MsgText(SR_FILES_NEED_PATH)), MsgText(SR_FILES_NEED_PATH));
+      Answer(ResponseInfo, MsgText(SR_FILES_NEED_PATH));
       Exit;
     end;
     // Same door as a tools/call argument: srvX: expands only for served
@@ -208,7 +209,7 @@ begin
     if VirtualUnitLetter(P) <> #0 then
     begin
       var MUnidad := MsgFmt(SR_FILES_UNIDAD_VIRTUAL_NO_SERVIDA_FMT, [Copy(P, 1, 5)]);
-      Answer(ResponseInfo, CodigoHttp(MUnidad), MUnidad);
+      Answer(ResponseInfo, MUnidad);
       Exit;
     end;
     // Una ruta RELATIVA la niega la puerta de lectura como a toda tool
@@ -220,7 +221,7 @@ begin
     Denied := ReadPathDenied(P);
     if Denied <> '' then
     begin
-      Answer(ResponseInfo, CodigoHttp(Denied), Denied);
+      Answer(ResponseInfo, Denied);
       Exit;
     end;
     try
@@ -231,18 +232,18 @@ begin
         // el codigo por el resultado de la etiqueta, como en las demas
         // negativas de esta ruta (se elegia de dos formas; novena, M4)
         var M := MsgFmt(SR_FILES_RUTA_INVALIDA_FMT, [E.Message]);
-        Answer(ResponseInfo, CodigoHttp(M), M);
+        Answer(ResponseInfo, M);
         Exit;
       end;
     end;
     if TDirectory.Exists(Full) then
     begin
-      Answer(ResponseInfo, CodigoHttp(MsgText(SR_FILES_DIR)), MsgText(SR_FILES_DIR));
+      Answer(ResponseInfo, MsgText(SR_FILES_DIR));
       Exit;
     end;
     if not TFile.Exists(Full) then
     begin
-      Answer(ResponseInfo, CodigoHttp(MsgText(SR_FILES_MISSING)), MsgText(SR_FILES_MISSING));
+      Answer(ResponseInfo, MsgText(SR_FILES_MISSING));
       Exit;
     end;
 
@@ -258,7 +259,7 @@ begin
       // el codigo por el resultado, tambien aqui: un fichero que otro tiene
       // abierto (SYS-027 DENIED) salia 500 "el servidor se rompio" (octava)
       var M := MsgExcepcion(E.ClassName, E.Message);
-      Answer(ResponseInfo, CodigoHttp(M), M);
+      Answer(ResponseInfo, M);
     end;
   end;
 end;

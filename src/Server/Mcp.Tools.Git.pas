@@ -212,8 +212,7 @@ begin
     try
       if (ALista[I].Trim <> '') and
          not (ALista[I].Contains('*') or ALista[I].Contains('?')) then
-        Ruta := SinBarraFinal(TPath.GetFullPath(
-          TPath.Combine(Base, ConBarrasDeWindows(ALista[I]))));
+        Ruta := RutaPlena(TPath.Combine(Base, ConBarrasDeWindows(ALista[I])));
     except
       Ruta := '';
     end;
@@ -1431,8 +1430,7 @@ begin
     drCarpeta:
       begin
         try
-          ACarpeta := SinBarraFinal(TPath.GetFullPath(
-            TPath.Combine(ABase, ConBarrasDeWindows(ACarpeta))));
+          ACarpeta := RutaPlena(TPath.Combine(ABase, ConBarrasDeWindows(ACarpeta)));
         except
           Exit(MsgFmt(SR_GIT_REMOTO_ILEGIBLE_FMT, [ACmd, ADireccion]));
         end;
@@ -2490,7 +2488,7 @@ begin
     begin
       if Params.Path.Trim = '' then
         Exit(MsgText(SR_GIT_WORKTREE_PATH));
-      Destino := SinBarraFinal(TPath.GetFullPath(Params.Path.Trim));
+      Destino := RutaPlena(Params.Path.Trim);
       // Crear o quitar una copia de trabajo es ESCRIBIR alli: la pregunta de
       // todo escritor, por la ruta real, y nunca en una carpeta muerta.
       Result := WriteTargetDenied(Destino);

@@ -1309,7 +1309,7 @@ begin
       if FFicheros.ContainsKey(N) then
         Continue; // la misma unidad (o include) en otra carpeta: gana la primera
       FFicheros.Add(N, F);
-      if SameText(ExtractFileExt(F), '.pas') then
+      if TieneExtension(F, ['.pas']) then
       begin
         C.Ruta := F;
         C.Orden := I;
