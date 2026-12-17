@@ -380,6 +380,7 @@ var
   Tabla: TMetaTable;
   FaltaTabla: TFaltaTabla;
   UsosDeLaUnidad: TArray<string>; // los dos uses de la unidad del form
+  UsosDeLaInterfaz, UsosDeLaImplementacion: TArray<string>; // ...cada uno por su lado
   MC: TMiembrosDeCadena; // la cadena de la raiz: sus campos y los manejadores
 
   { Los campos publicados de la cadena, del lector de clases (Lsp.PascalDecl,
@@ -566,7 +567,9 @@ begin
     // componente tiene que estar en el programa (V69)
     var UL := LeeFuentePascal(APasTexto);
     try
-      UsosDeLaUnidad := UL.UsesInterface + UL.UsesImplementation;
+      UsosDeLaInterfaz := UL.UsesInterface;
+      UsosDeLaImplementacion := UL.UsesImplementation;
+      UsosDeLaUnidad := UsosDeLaInterfaz + UsosDeLaImplementacion;
     finally
       UL.Free;
     end;
@@ -633,13 +636,19 @@ begin
              Tabla.ClaseDeNombre(UltimoTrozo(Cl2), IdObj) and Tabla.ClaseDeNombre(TipoCampo, IdCampo) and
              (IdObj <> IdCampo) then
           begin
-            // ...con la unidad de su clase si el uses no la tiene: la nueva puede ser de otra, y el
-            // IDE no limpia los uses (David, 17-dic-2026); sin ella el campo corregido no compila.
-            // Por EL juez de un uses (el resolutor, con los ambitos del proyecto)
+            // ...con la unidad de su clase si el uses de la INTERFAZ no la tiene (el campo vive en la
+            // clase del form): la nueva puede ser de otra, y el IDE no limpia los uses (David,
+            // 17-dic-2026); sin ella el campo corregido no compila. Por la pregunta de insert
+            // (FaltaEnElUsesDeLaInterfaz: su resolutor, y solo bajo un condicional tampoco esta);
+            // si esta en la implementacion, moverla, que adduses no la pondria (B14 de la 1.35)
             var SuUnidad := Tabla.UnidadDe(IdObj);
             var ConUnidad := '';
-            if (SuUnidad <> '') and not Resolutor.EnUses(UsosDeLaUnidad, SuUnidad) then
-              ConUnidad := MsgFmt(SF_DSGN_CAMPO_SU_UNIDAD_FMT, [SuUnidad]);
+            if (SuUnidad <> '') and FaltaEnElUsesDeLaInterfaz(APasTexto, UsosDeLaInterfaz, SuUnidad, Resolutor) then
+              if Resolutor.EnUses(UsosDeLaImplementacion, SuUnidad) then
+                ConUnidad := MsgFmt(SF_DSGN_CAMPO_SU_UNIDAD_EN_IMPL_FMT,
+                  [MsgFmt(SF_DESIGNER_USES_EN_IMPL_FMT, [SuUnidad, TPath.GetFileName(Pas)])])
+              else
+                ConUnidad := MsgFmt(SF_DSGN_CAMPO_SU_UNIDAD_FMT, [SuUnidad]);
             // (la expresion condicional, no IfThen: IfThen evalua las dos ramas)
             OtraClase.Add(MsgFmt((if Tabla.Desciende(IdObj, IdCampo) then SF_DSGN_CAMPO_DE_ANTEPASADA_FMT
               else SF_DSGN_CAMPO_DE_OTRA_CLASE_FMT), [Nm, Cl2, I + 1, TipoCampo, ConUnidad]));

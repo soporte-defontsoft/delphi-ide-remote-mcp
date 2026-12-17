@@ -33,7 +33,10 @@ const
 
 { Si AId tiene la forma de un id de trabajo, el que compone el servidor
   (Lsp.Casa.SelloUnico: fecha-hora-fragmento): solo [0-9a-f-] y 64 como
-  mucho. Otra cosa no es un id y nadie la usa para nombrar un fichero. }
+  mucho. Otra cosa no es un id y nadie la usa para nombrar un fichero. En
+  MINUSCULAS, como lo compone: aceptaba A-F, y en un destino Linux <ID>.out no
+  es <id>.out (kill/output pasaban la puerta sin encontrar nada; E2 del
+  revisor del paisaje de la 1.35). }
 function EsIdDeTrabajo(const AId: string): Boolean;
 { El lanzador del trabajo AJob en el destino: run-<job>.exe en Windows,
   run-<job> en Linux (PAServer arranca un PE con flag 5 y un ELF con flag 3). }
@@ -86,7 +89,7 @@ begin
   Result := (AId <> '') and (Length(AId) <= 64);
   if Result then
     for C in AId do
-      if not CharInSet(C, ['0'..'9', 'a'..'f', 'A'..'F', '-']) then
+      if not CharInSet(C, ['0'..'9', 'a'..'f', '-']) then
         Exit(False);
 end;
 

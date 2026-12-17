@@ -571,6 +571,17 @@ open(DPKX, 'wb').write(b'package Paq;\r\nrequires\r\n  rtl;\r\nend.\r\n')
 out = call('delphi_edit', {"path": DPKX, "adduses": "System.SysUtils"})
 check('adduses en un .dpk: remite a add-unit / add-requires', mc.rechazado(out) and mc.es(out, 'SR_ADDUSES_NOT_PAS_FMT')
       and 'add-requires' in out, out[:200])
+# P2 del revisor del paisaje de la 1.35 (medido en la 1.34.0): un .dpr que empieza por package es un PAQUETE - lo dice
+# la cabecera, no la extension -: adduses metia la unidad en su contains y el insert de una rutina la dejaba detras
+DPRP = os.path.join(DIR, 'PaqDpr.dpr')
+_paq = b"package PaqDpr;\r\n\r\nrequires\r\n  rtl;\r\n\r\ncontains\r\n  UPaq in 'UPaq.pas';\r\n\r\nend.\r\n"
+open(DPRP, 'wb').write(_paq)
+out = call('delphi_edit', {"path": DPRP, "adduses": "System.SysUtils"})
+out2 = call('delphi_edit', {"path": DPRP, "insert": "rutina-global", "code": "procedure Hola;\nbegin\nend;"})
+check('P2 adduses y el insert de una rutina en un .dpr que empieza por package: lo de un .dpk, sin escribir (ROJA '
+      'contra 78a0b9d2: la unidad en su contains y la rutina detras)',
+      mc.rechazado(out) and mc.es(out, 'SR_ADDUSES_NOT_PAS_FMT') and mc.rechazado(out2)
+      and open(DPRP, 'rb').read() == _paq, (out[:200], out2[:200]))
 # (revisor de baterias, 18-oct-2026) ConUses.pas lleva un acento en CP1252: era
 # ASCII, y CP1252 y UTF-8 sin BOM son entonces los mismos bytes - la pagina no
 # se media, solo el BOM y los saltos

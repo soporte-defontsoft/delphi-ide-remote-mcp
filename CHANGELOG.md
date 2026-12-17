@@ -35,13 +35,19 @@ the MCP `initialize` response (`serverInfo.version`).
   FMX.Objects.TCalloutRectangle but is declared as TRectangle"); the compiler does not look at the form, and
   the form loader puts the component in its field without checking its type, so with a class of another
   line the code reads another class's memory. That is the path left for a class the class change refuses:
-  changing it by hand. When the unit does not use the component's unit, the warning names it and how to add
-  it (`adduses=... section=interface`): the IDE does not clean up a uses clause, and a class of another
-  component can live in another unit. A class the designer table does not know (a project's own, a frame)
+  changing it by hand. When the interface uses of the unit lacks the component's unit, the warning names it
+  and how to add it (`adduses=... section=interface`), or to move it when it is in the implementation uses,
+  as `insert` says: the IDE does not clean up a uses clause, and a class of another component can live in
+  another unit. A class the designer table does not know (a project's own, a frame)
   is not judged; the 428 text forms of the Samples with their unit list none.
 
 ### Changed
 
+- A read or a write in a local root no longer asks the network for the roots on other drives: the gate that
+  checks the path really is inside a root resolved every root on the way, so a session whose network root
+  (a NAS behind a VPN) comes before its local one paid a round trip on every call - measured, 13-15 ms ->
+  1.3 ms a read; seconds with the NAS down. A network root is resolved only for a path on the network, as
+  the other gates already did.
 - A walk of a folder tree lists each folder once. `delphi_list`, `delphi_search` and every walk that
   looks for files (the project of a unit, the units of a project, `delphi_package`...) asked Windows for a
   folder's contents once per mask and once more for its subfolders, then once per entry to know whether it
@@ -106,6 +112,38 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
+- `delphi_move` of a path ending in a separator judged a link by where it points, not by where it is: with a
+  folder of a root that is a junction to a place outside the roots, and inside that place a junction back
+  into the root, `path=<root>\j\back\` passed the gate and the move took the junction `back` out of the
+  outside folder (measured, also in 1.34.0; without the separator it was refused, GUARD-038). The judge of
+  an entry - the real path of its folder plus its name - now takes the entry the same with or without the
+  separator, for every caller: three gates did not drop it and seven callers did it by hand.
+- `delphi_paserver remote-run exe=` judged the project's own binary by the name of the server's binaries (the
+  project name plus `.exe` or nothing): with an `OutputExt` (`bin` on Linux64) `exe=App` passed although the
+  project deploys no such file, and `exe=App.bin`, its binary, was refused. It now names it as the default
+  `exe` does (the project's `OutputExt`, `lib` prefix and package suffix).
+- `remote-run`'s `kill` and `output` took a job id in capital letters, which the server never writes: on a
+  Linux target `<ID>.out` is not `<id>.out`, so `output` found nothing and `kill` killed nothing. A job id is
+  now the lowercase id the server gave, and the running jobs are looked up exactly.
+- `delphi_workspace` counted as waiting mail the files in any folder of the mailboxes, also one that is no
+  agent's mailbox (`mi agente`, whose box would be `mi-agente`) and that nobody reads.
+- The line ending of a text with no line break at all is "none (CRLF when one is written)" everywhere, as
+  `delphi_read` says: the preview of a `delphi_changeset` create and the answer of `delphi_edit` said CRLF.
+- A `.dpr` that starts with `package` is a package (dcc builds it into a `.bpl`): `delphi_edit adduses` wrote
+  the unit into its `contains` and said it was in the program's uses, and `insert` put a routine after its
+  `contains`. Both now answer as for a `.dpk`.
+- `delphi_config remove-unit`, `remove-searchpath` and `remove-project` with a network path as the project
+  writes it (`\\host\share\U.pas`) were refused at the door as a foreign network path, although that entry
+  is what the project says and is never opened; the floor of the gates already let it through.
+- `DELPHI_MCP_TOOLS_PROFILE=full` lost to `[Tools] Profile=` in settings.ini: `full` was also how the
+  server marked "the environment says nothing". The environment now wins whatever it says, as for the
+  other keys.
+- `delphi_designer set prop=Name` (renaming a component) was the only writer of the designer whose answer
+  did not carry `lint`, what the form says once written.
+- `delphi_config add-searchpath` and the engine's settings did not expand `$(MSBuildProjectFullPath)` and
+  `$(MSBuildProjectFile)` in a search path, which the build expands and compiles with.
+- Whether an SDK is seated in the SDK Manager was decided by comparing names in ASCII only; it is now asked
+  of the registry, as for the profiles.
 - `delphi_package` asked the write gate about its destination, created its folder and opened the zip it
   builds beside it in separate steps, outside the write lock: in between, another call could swap the
   destination folder for a junction to a place outside the roots. All three now happen in one step under

@@ -87,6 +87,31 @@ try:
     check('P4 control (A10): una variable del entorno del servidor sigue negada con CFG-148',
           mc.rechazado(r) and mc.es(r, 'SR_CONFIG_PATH_MACRO_DESCONOCIDA_FMT'), r[:300])
 
+    # C3 del revisor del paisaje de la 1.35: la tabla de add-searchpath (MacrosDelProyecto) no llevaba las dos
+    # reservadas que son la ruta del propio .dproj (MSBuildProjectFile/FullPath), y la de la puerta del build si:
+    # un search path con $(MSBuildProjectFullPath), que el build expande y compila, se negaba con CFG-148
+    r = config(proyecto, 'add-searchpath', path=r'$(MSBuildProjectFullPath)\..\libs\comun', platform='Win32')
+    check('C3 add-searchpath $(MSBuildProjectFullPath)\\..\\libs\\comun: aceptado, no CFG-148 (ROJA contra 78a0b9d2)',
+          not mc.rechazado(r) and not mc.es(r, 'SR_CONFIG_PATH_MACRO_DESCONOCIDA_FMT'), r[:300])
+    # C2 del revisor del paisaje de la 1.35: el lector de las carpetas del search path de delphi_projects, de
+    # fix-references y de "que proyectos compilan contra esta carpeta" saltaba toda entrada con $( sin
+    # expandirla con la tabla del proyecto: $(MSBuildProjectDirectory)\libs\comun, que el build compila, no
+    # salia en compilesAgainst. Su propio proyecto, con la entrada escrita en el .dproj (como la deja el IDE)
+    c2 = os.path.join(BASE, 'c2')
+    srv.call('delphi_create', {'kind': 'project-console', 'name': 'C2', 'dir': c2})
+    os.makedirs(os.path.join(c2, 'libs', 'comun'))
+    c2proj = os.path.join(c2, 'C2.dproj')
+    xml = lee(c2proj)
+    grupo = "<PropertyGroup Condition=\"'$(Base)'!=''\">"
+    with open(c2proj, 'w', encoding='utf-8-sig', newline='') as f:
+        f.write(xml.replace(grupo, grupo + '\r\n        <DCC_UnitSearchPath>$(MSBuildProjectDirectory)\\libs\\comun;'
+                            '$(DCC_UnitSearchPath)</DCC_UnitSearchPath>', 1))
+    j = mc.como_json(srv.call('delphi_projects', {'root': c2})) or {}
+    contra = [c for g in (j.get('projects') or []) for f in (g.get('files') or []) for c in (f.get('compilesAgainst') or [])]
+    check('C2 delphi_projects: compilesAgainst nombra libs\\comun de $(MSBuildProjectDirectory)\\libs\\comun (ROJA '
+          'contra 78a0b9d2)', grupo in xml and any(c.rstrip('\\').lower().endswith('libs\\comun') for c in contra),
+          str(j)[:500])
+
     # --- P9 punto 1 (revision de la principal): el valor se lee EN EL PUNTO donde add-searchpath
     # escribe (el final del grupo de la plataforma, AnadeAlGrupo), NO el valor final del build. Si
     # una propiedad se define en un grupo POSTERIOR (una config), msbuild lee "" en ese punto.

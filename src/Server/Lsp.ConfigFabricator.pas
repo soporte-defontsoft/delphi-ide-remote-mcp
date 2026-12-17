@@ -97,11 +97,11 @@ function FabricateSettings(const ADprojPath: string;
   lo que las tools del motor niegan (LSP-038, LSP-039). }
 function MotorPuedeEnsenar(const APath: string): Boolean;
 { Las carpetas del search path (DCC_UnitSearchPath) de un proyecto (AXml, su
-  .dproj en ADprojDir) para el build APlat/ACfg, por EL evaluador, partidas en
+  .dproj ADprojPath) para el build APlat/ACfg, por EL evaluador, partidas en
   las que el motor puede ensenar (ADentro) y las que no (AFuera). Las leen los
   ajustes del motor y el juez de que unidad es un nombre en un uses
   (Lsp.ProjectUnits.ResolutorDeUnidades, V107 de la 1.23.1). }
-procedure CarpetasDelProyecto(const AXml, ADprojDir, ANombreRaiz, APlat, ACfg: string;
+procedure CarpetasDelProyecto(const AXml, ADprojPath, APlat, ACfg: string;
   const AInfo: TRadStudioInfo; out ADentro, AFuera: TArray<string>);
 { Las units que el .dpr del proyecto nombra con ruta (in '...') FUERA de lo
   que esta sesion puede leer, por su nombre. No se pueden recortar (son el
@@ -214,13 +214,14 @@ end;
   motor veia por ellas lo que ninguna tool deja leer (medido el 9-oct-2026: el
   VALOR de una constante de fuera en completion, su firma y su ruta en
   hover). David: "recortar y negar", coherente con LSP-014. }
-procedure CarpetasDelProyecto(const AXml, ADprojDir, ANombreRaiz, APlat, ACfg: string;
+procedure CarpetasDelProyecto(const AXml, ADprojPath, APlat, ACfg: string;
   const AInfo: TRadStudioInfo; out ADentro, AFuera: TArray<string>);
 var
   Vars: TStringList;
 begin
   ADentro := nil;
   AFuera := nil;
+  var ADprojDir := TPath.GetDirectoryName(ADprojPath);
   Vars := TStringList.Create;
   try
     // EL lector de la tabla (Lsp.Discovery.MacrosDelProyecto), con las
@@ -229,7 +230,7 @@ begin
     // compila- y el motor no veia esas unidades (hover LSP-029 de una unidad
     // que SI compila; V160d de la 1.23.1, medido). El juez de la jaula
     // (MotorPuedeEnsenar) sigue recortando lo que caiga fuera.
-    MacrosDelProyecto(AInfo, ADprojDir, ANombreRaiz, APlat, ACfg, Vars);
+    MacrosDelProyecto(AInfo, ADprojPath, APlat, ACfg, Vars);
     for var P in CarpetasDeUnaLista(EffectiveProperty(AXml, 'DCC_UnitSearchPath', APlat, ACfg),
       ADprojDir, Vars) do
       if MotorPuedeEnsenar(P) then
@@ -470,7 +471,7 @@ begin
   Plat := PlataformaDelMotor(Proyecto);
   Cfg := Proyecto.ConfigPorDefecto;
   IdePaths := CarpetasDelIde(AInfo, Plat, Cfg);
-  CarpetasDelProyecto(Xml, DprojDir, TPath.GetFileNameWithoutExtension(ADprojPath), Plat, Cfg, AInfo, ProjDentro, ProjFuera);
+  CarpetasDelProyecto(Xml, ADprojPath, Plat, Cfg, AInfo, ProjDentro, ProjFuera);
   // lo que se recorta de su search path entra en el nombre (dos sesiones que
   // no ven lo mismo, dos ajustes y dos motores)
   Recorte := '';

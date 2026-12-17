@@ -2143,11 +2143,18 @@ end;
   detras, y un junction en el camino no hace pasar una ruta por otra. }
 function RutaDelEnlace(const AFull: string): string;
 begin
+  // la ENTRADA que nombra, con o sin barra final: 'R\J\L\' es la entrada L, como
+  // 'R\J\L'. Sin quitarla, ExtractFileDir daba R\J\L y se juzgaba el DESTINO del
+  // enlace (A1 del revisor del paisaje de la 1.35, MEDIDO, tambien en la 1.34.0: un
+  // move de 'R\J\L\', con J una union afuera y L una de vuelta dentro, sacaba L de la
+  // carpeta de fuera). Siete llamadores la quitaban a mano y tres jueces no; aqui,
+  // para todos, por EL normalizador (la raiz de una unidad conserva su barra)
+  var Entrada := SinBarraFinal(TPath.GetFullPath(AFull));
   // el ultimo tramo en su nombre LARGO: tal como lo escribia el agente,
   // OTHERW~1 no era la raiz de otro workspace y se borraba (sexta
   // revision). GetLongPathName no atraviesa el enlace.
-  Result := IncludeTrailingPathDelimiter(RealPath(ExtractFileDir(AFull))) +
-    ExtractFileName(LongCanonical(AFull));
+  Result := IncludeTrailingPathDelimiter(RealPath(ExtractFileDir(Entrada))) +
+    ExtractFileName(LongCanonical(Entrada));
 end;
 
 { El lugar protegido (tal como esta declarado) que AReal ES o CONTIENE; ''
@@ -3639,9 +3646,12 @@ begin
       var Verdad := VerdadDelVault;
       if Verdad = '' then
         Verdad := IncludeTrailingPathDelimiter(RealPath(APath));
+      // ...y una raiz de RED no se resuelve para una ruta LOCAL (la regla B-10, la de
+      // EnAlgunLugar): cada lectura en la raiz de C: pedia RealPath('N:\') por SMB y la VPN,
+      // 21 s con el NAS caido (A2 del revisor del paisaje de la 1.35)
       var DentroDeVerdad := False;
       for var RR in Roots do
-        if EnLugar(Verdad, RealPath(SinBarraFinal(RR)), False) then
+        if not LugarDeRedParaRutaLocal(Verdad, RR) and EnLugar(Verdad, RealPath(SinBarraFinal(RR)), False) then
         begin
           DentroDeVerdad := True;
           Break;

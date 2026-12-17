@@ -711,6 +711,26 @@ r = call('delphi_paserver', {'command': 'remote-run', 'name': PROFILE, 'project'
 check('A4 control: en Windows exe=%s es el mismo fichero que %s.exe (como lo compara NTFS): pasa y corre'
       % (PROJNAME.lower() + '.exe', PROJNAME), 'hola desde el target' in r, r[:300])
 
+# ---- C1/E1 del revisor del paisaje de la 1.35: el juez de exe= nombraba el binario del proyecto con el nombrador de
+# NUESTROS binarios (BinarioDelDestino: el nombre + .exe o nada), mientras el exe por defecto usa EL del proyecto
+# (NombreDelBinario, con su OutputExt; J18 de la 1.28 arreglo solo ese lado). Con OutputExt=bin en Linux64 el binario
+# es Saluda.bin: exe=Saluda pasaba (no se despliega) y exe=Saluda.bin se negaba (es el suyo) ----
+open(DPROJ, 'w', encoding='utf-8').write(
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n'
+    '    <PropertyGroup><OutputExt>bin</OutputExt></PropertyGroup>\n</Project>\n')
+try:
+    r1 = call('delphi_paserver', {'command': 'remote-run', 'name': PERFIL_LINUX, 'project': DPROJ, 'exe': PROJNAME,
+                                  'args': '"%s"' % SCRIPT.replace(chr(92), '/'), 'timeoutms': 20000}, t=180)
+    r2 = call('delphi_paserver', {'command': 'remote-run', 'name': PERFIL_LINUX, 'project': DPROJ,
+                                  'exe': PROJNAME + '.bin', 'args': '"%s"' % SCRIPT.replace(chr(92), '/'),
+                                  'timeoutms': 20000}, t=180)
+    check('C1 con OutputExt=bin en Linux64, exe=%s (no es su binario ni se despliega): PAS-063; exe=%s.bin (su binario): '
+          'pasa el juez (ROJA contra 78a0b9d2: al reves)' % (PROJNAME, PROJNAME),
+          mc.es(r1, 'SR_PASERVER_RUN_EXE_NO_DESPLEGADO_FMT') and not mc.es(r2, 'SR_PASERVER_RUN_EXE_NO_DESPLEGADO_FMT'),
+          (r1[:300], r2[:300]))
+finally:
+    open(DPROJ, 'w', encoding='utf-8').write('<Project/>')
+
 # ---- D14 de la 1.29.3 (A6): en un destino Linux o macOS, un codigo de 129 a 192 es como el lanzador da un programa
 # muerto por una senal (128 + su numero, McpRunJob: Codigo := JOB_RC_SENAL_BASE + (Estado and $7F), NodeProtocolo.inc); el 139 solo no lo decia (Hermes,
 # 17-nov, con la salida cortada). Aqui el destino "Linux" es el gemelo Win64 del lanzador con un programa que SALE con

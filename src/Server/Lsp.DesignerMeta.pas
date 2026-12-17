@@ -1700,15 +1700,13 @@ begin
         // para eso no hace falta el motor (sin proyecto no lo hay, y la
         // cadena se cortaba aqui; la lista de nombres de Lsp.ProjectUnits que
         // esto sustituye si la seguia)
-        if not T.Ancestro.Contains('.') then
+        // (por EL paso de la cadena, Lsp.PascalDecl.BaseDeLaMismaUnidad: B4 de la 1.35)
+        Local := BaseDeLaMismaUnidad(UActual, T);
+        if Local <> nil then
         begin
-          Local := UActual.Clase(Nombre);
-          if (Local <> nil) and (Local <> T) and (Local.Linea < T.Linea) then
-          begin
-            T := Local;
-            ACorte := '';
-            Continue;
-          end;
+          T := Local;
+          ACorte := '';
+          Continue;
         end;
         // una base del USUARIO: donde esta la dice el MOTOR, no la carpeta
         // del form (dos TBaseForm en la carpeta: elegia el orden de

@@ -168,9 +168,10 @@ begin
   if not TDirectory.Exists(Root) then
     Exit;
   for D in TDirectory.GetDirectories(Root) do
-  begin
-    Inc(Result, Length(PendingIn(D)));
-  end;
+    // el buzon de un agente es su SlugDeAgente (EL lector: EsCarpetaDeAgente, como InformesDelBuzon);
+    // otra carpeta no la lee nadie, y contaba como mensajes pendientes (E3 de la 1.35)
+    if EsCarpetaDeAgente(TPath.GetFileName(D)) then
+      Inc(Result, Length(PendingIn(D)));
 end;
 
 function FirstLine(const APath: string): string;

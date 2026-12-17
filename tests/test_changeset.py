@@ -304,6 +304,10 @@ r1 = cs({'command': 'stage', 'id': cid, 'kind': 'create', 'path': _lf, 'content'
 r2 = cs({'command': 'stage', 'id': cid, 'kind': 'create', 'path': _crlf, 'content': 'uno\ndos\n'})
 r3 = cs({'command': 'stage', 'id': cid, 'kind': 'create', 'path': _plf, 'eol': 'lf',
          'content': 'unit UEolLf;\n\ninterface\n\nimplementation\n\nend.'})
+# P1 del revisor del paisaje de la 1.35: un create SIN ningun salto (un .txt no gana el final): el preview
+# decia CRLF y delphi_read de lo escrito dice none
+_sin = os.path.join(BASE, 'eol-sin.txt')
+r6 = cs({'command': 'stage', 'id': cid, 'kind': 'create', 'path': _sin, 'content': 'hola', 'eol': 'lf'})
 rp = cs({'command': 'preview', 'id': cid})
 # P14 de la 1.29.1: el preview de un create dice el eol con el que escribira, con EL nombre de la casa, el del
 # eol= de delphi_read (en minusculas eran dos nombres para lo mismo: A5 de cierre-final-1-29-1)
@@ -311,13 +315,25 @@ try:
     ops_p = json.loads(rp).get('operations') or []
 except ValueError:
     ops_p = []
-check('E1 el preview de cada create dice su eol: LF, CRLF (sin eol) y LF, como delphi_read',
-      [o.get('eol') for o in ops_p] == ['LF', 'CRLF', 'LF'], rp[:400])
+NINGUNO = mc.catalogo()['SF_READ_SIN_SALTOS']
+check('E1 el preview de cada create dice su eol: LF, CRLF (sin eol), LF y, sin ningun salto, el de delphi_read '
+      '(ROJA contra 78a0b9d2 en el cuarto: CRLF)',
+      [o.get('eol') for o in ops_p] == ['LF', 'CRLF', 'LF', NINGUNO], rp[:500])
 r = cs({'command': 'commit', 'id': cid})
 check('E1 create con eol=lf escribe LF, sin eol CRLF (un .txt y un .pas)',
       mc.abre(r1, 'SN_CHANGESET_STAGED_FMT') and mc.abre(r3, 'SN_CHANGESET_STAGED_FMT')
       and open(_lf, 'rb').read() == b'uno\ndos\n' and open(_crlf, 'rb').read() == b'uno\r\ndos\r\n'
       and os.path.exists(_plf) and b'\r' not in open(_plf, 'rb').read(), (r1[:150], r3[:150], r[:300]))
+# ...lo escrito sin saltos lo dice igual delphi_read, y el eco de delphi_edit sobre un fichero sin saltos tambien
+# (decia eol=CRLF; P1 de la 1.35)
+_rs = call('delphi_read', {'path': _sin})
+_inc = os.path.join(BASE, 'SinSaltos.inc')
+open(_inc, 'wb').write(b'{ hola }')
+_re = call('delphi_edit', {'path': _inc, 'old': '{ hola }', 'new': '{ adios }'})
+check('E1 sin ningun salto: delphi_read de lo escrito y el eco de delphi_edit dicen lo mismo que el preview '
+      '(ROJA contra 78a0b9d2 en el eco: CRLF)',
+      open(_sin, 'rb').read() == b'hola' and ('eol=' + NINGUNO) in _rs and ('eol=' + NINGUNO) in _re
+      and open(_inc, 'rb').read() == b'{ adios }', (_rs[:200], _re[:300]))
 # ...un eol que no es crlf ni lf se niega, y no va con otro kind
 cid = begin()
 r4 = cs({'command': 'stage', 'id': cid, 'kind': 'create', 'path': os.path.join(BASE, 'eol-mac.txt'),

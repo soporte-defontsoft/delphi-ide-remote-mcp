@@ -18,6 +18,9 @@ del .dpr y del .dproj; add-unit sigue pidiendo un .pas legible.
       .dpr y del .dproj, el fichero de fuera intacto y su contenido sin citar
   R2  ...y el build compila
   R3  remove-unit con una ruta de fuera que NO existe: quitada por su nombre
+  R3b ...y con la entrada UNC tal como la escribe el proyecto (\\192.0.2.1, que no existe): quitada; la
+      pasada de UNC ajenos de la entrada la negaba (GUARD-002) aunque el suelo no la juzga (P3/A3 del
+      revisor del paisaje de la 1.35, ROJA contra 78a0b9d2)
   R4  un search path de fuera: BUILD-050; remove-searchpath lo quita y el
       build compila
   R5  control: add-unit con una ruta de fuera sigue negado (el suelo juzga lo
@@ -119,6 +122,16 @@ try:
     check('R3 remove-unit con una ruta de fuera que no existe: quitada por su nombre (CFG-125)',
           not mc.rechazado(r) and mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT') and 'UOtra' not in lee(dpr) and
           'UOtra' not in lee(dproj), r[:300])
+
+    # --- R3b: la entrada UNC, tal como la escribe el proyecto (P3/A3 del revisor del paisaje de la 1.35) ---
+    carpeta, dpr, dproj = fixture('r3b')
+    unc = r'\\192.0.2.1\s\UOtraUnc.pas'
+    lista_unidad(dpr, dproj, 'UOtraUnc', unc)
+    r = srv.call('delphi_config', {'project': dproj, 'command': 'remove-unit', 'path': unc})
+    check('R3b remove-unit con la entrada UNC tal como la escribe el proyecto: quitada (CFG-125), no la negativa de '
+          'UNC ajeno de la entrada (ROJA contra 78a0b9d2: GUARD-002, y el suelo no la juzga)',
+          not mc.rechazado(r) and mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT') and 'UOtraUnc' not in lee(dpr)
+          and 'UOtraUnc' not in lee(dproj), r[:300])
 
     # --- R4: un search path de fuera ---
     carpeta, dpr, dproj = fixture('r4')

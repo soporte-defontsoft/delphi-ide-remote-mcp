@@ -25,6 +25,10 @@ open(os.path.join(MSG, 'messages-battery', '20260823-0102-propio.md'), 'w', enco
 # un .md suelto en la raiz: antes era "para todos"; ya no es correo de nadie
 open(os.path.join(MSG, '20260823-0059-aviso.md'), 'w', encoding='utf-8').write(
     '# Aviso general\n\nVentana de mantenimiento a las 02:00.\n')
+# E3 de la 1.35: una carpeta que no es el SlugDeAgente de nadie ('mi agente', con espacio: el suyo seria
+# mi-agente) no es un buzon - nadie la lee - y contaba en la ficha del servidor (ROJA contra 78a0b9d2: 3)
+os.makedirs(os.path.join(MSG, 'mi agente'))
+open(os.path.join(MSG, 'mi agente', '20260823-0103-nadie.md'), 'w', encoding='utf-8').write('# De nadie\n')
 
 env = mc.entorno({'DELPHI_MCP_ROOTS': BASE})
 srv = mc.Stdio(EXE, env, nombre='messages-battery')
@@ -45,7 +49,8 @@ check('el aviso NO nombra el buzon de otro agente', 'dsh' not in t, t[-200:])
 check('un .md suelto en la raiz ya no es correo de nadie',
       mc.ids(t).count(mc.id_de('SN_MESSAGES_PENDING_FMT')) == 1 and 'Aviso general' not in t, t[-200:])
 w = json.loads(call('delphi_workspace', {}))
-check('la ficha del servidor cuenta el correo de los buzones, sin decir de quien',
+check('la ficha del servidor cuenta el correo de los buzones (no el de una carpeta que no es de un agente: E3 de '
+      'la 1.35), sin decir de quien',
       w.get('server', {}).get('mailboxes') == 2 and 'dsh' not in json.dumps(w),
       json.dumps(w.get('server', {}))[:200])
 t = call('delphi_messages', {"command": "check", "agent": "dsh"})

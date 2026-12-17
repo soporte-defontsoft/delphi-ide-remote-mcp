@@ -234,6 +234,13 @@ procedure AnotaAncestros(const AUnidad: TUnidadPas; AMapa: TDictionary<string, s
   preguntan el renderizador (el ancestro de una raiz) y el servidor
   (AncestroDelForm): eran dos caminos para lo mismo (C30 de la 1.28). }
 function AncestroSimple(const AUnidad: TUnidadPas; const AClase: string): string;
+{ La base de ATipo declarada ANTES en la misma AUnidad, sin cualificar: el
+  compilador mira primero lo que declara la propia unidad, y para eso no hace
+  falta el motor. nil si no la hay (cualificada, de otra unidad, o despues).
+  EL paso de la cadena de una raiz sin proyecto: lo daban el juez de la raiz
+  (Lsp.DesignerMeta) y no los nombres heredados de insert, que proponian el
+  Button1 de la base (B4 del revisor del paisaje de la 1.35). }
+function BaseDeLaMismaUnidad(const AUnidad: TUnidadPas; ATipo: TTipoPas): TTipoPas;
 
 { LA cadena de ancestros: AClase, su ancestro, el de este... por AMapa. Para en
   una clase sin ancestro escrito (desciende de TObject), en un ciclo o a los
@@ -2452,6 +2459,17 @@ begin
   var T := AUnidad.Clase(AClase);
   if T <> nil then
     Result := UltimoTrozo(T.Ancestro);
+end;
+
+function BaseDeLaMismaUnidad(const AUnidad: TUnidadPas; ATipo: TTipoPas): TTipoPas;
+begin
+  Result := nil;
+  if (AUnidad = nil) or (ATipo = nil) or (UltimoTrozo(ATipo.Ancestro) = '') or ATipo.Ancestro.Contains('.') then
+    Exit;
+  var Local := AUnidad.Clase(UltimoTrozo(ATipo.Ancestro));
+  // (antes en el fichero: un ciclo de un fuente a medio escribir no da vueltas)
+  if (Local <> nil) and (Local <> ATipo) and (Local.Linea < ATipo.Linea) then
+    Result := Local;
 end;
 
 procedure AnotaAncestros(const AUnidad: TUnidadPas; AMapa: TDictionary<string, string>);

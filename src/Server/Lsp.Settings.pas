@@ -1507,7 +1507,11 @@ begin
   GVaultPath := GetEnvironmentVariable('DELPHI_MCP_VAULT_PATH');
   GAllowBuildScripts := EnvSiNo('DELPHI_MCP_ALLOW_BUILD_SCRIPTS', False, False);
   GAgentConfinement := EnvSiNo('DELPHI_MCP_AGENT_CONFINEMENT', False, True);
-  GToolsProfile := LowerCase(GetEnvironmentVariable('DELPHI_MCP_TOOLS_PROFILE').Trim);
+  // el del entorno, aparte: 'full' es a la vez el defecto y un valor que se puede pedir, y el ini
+  // solo manda si el entorno NO dijo nada (como NumeroDeClave y BindIP; C6 de la 1.35: con
+  // DELPHI_MCP_TOOLS_PROFILE=full y [Tools] Profile=reader salia reader)
+  var PerfilDelEntorno := LowerCase(GetEnvironmentVariable('DELPHI_MCP_TOOLS_PROFILE').Trim);
+  GToolsProfile := PerfilDelEntorno;
   if GToolsProfile = '' then
     GToolsProfile := 'full';
   GToolsOnly := EntradasDeLista(LowerCase(GetEnvironmentVariable('DELPHI_MCP_TOOLS_ONLY')), True);
@@ -1587,7 +1591,7 @@ begin
       // veces saldria como que no se lee - AvisaDeLoQueNoSeLee)
       var IniProfile := LowerCase(Ini.ReadString('Tools', 'Profile', 'full').Trim);
       var IniOnly := EntradasDeLista(LowerCase(Ini.ReadString('Tools', 'Only', '')), True);
-      if GToolsProfile = 'full' then
+      if PerfilDelEntorno = '' then
         GToolsProfile := IniProfile;
       if Length(GToolsOnly) = 0 then
         GToolsOnly := IniOnly;

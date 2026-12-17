@@ -1035,7 +1035,11 @@ type
   end;
 
 { Las entradas del search path (DCC_UnitSearchPath) de un .dproj, en orden
-  de documento, sin las vacias ni las que llevan una macro sin resolver.
+  de documento, sin las vacias ni las que llevan una macro sin resolver: una
+  macro se resuelve con LA tabla del proyecto (MacrosDelProyecto, la del motor
+  y de add-searchpath: $(MSBuildProjectDirectory)\..\Comun la compila dcc y
+  se saltaba aqui; C2 del revisor del paisaje de la 1.35), y la plataforma y la
+  configuracion, que aqui no se saben, la dejan sin resolver.
   Si existen o si se pueden leer lo decide quien llama. Era el mismo bucle
   escrito tres veces: el informe de fix-references, delphi_projects y los
   proyectos que compilan contra una carpeta (26-sep-2026). }
@@ -3810,13 +3814,42 @@ begin
   end;
   // por EL troceador de las listas del proyecto (TrozosDeLista): era un
   // Split a pelo, gemelo suyo (revisor del 21-oct-2026)
+  var Tabla: TArray<string> := nil;
+  var TablaPedida := False;
   for var V in AllTagValues(AXml, 'DCC_UnitSearchPath') do
     for var Seg in TrozosDeLista(V) do
     begin
       R.Escrita := Seg;
-      if R.Escrita.Contains('$(') then
-        Continue;
-      R.Carpeta := RutaDesde(Carpeta, R.Escrita); // '' si no se resuelve
+      var Ruta := Seg;
+      if Ruta.Contains('$(') then
+      begin
+        // lo que ya tenia la lista ($(DCC_UnitSearchPath), la que el IDE pone en casi
+        // todos) no nombra una carpeta: sin pedir la tabla, que lee rsvars.bat y el
+        // registro (delphi_projects pregunta por cada proyecto)
+        if SameText(Ruta.Trim, '$(DCC_UnitSearchPath)') then
+          Continue;
+        if not TablaPedida then
+        begin
+          TablaPedida := True;
+          var Vars := TStringList.Create;
+          try
+            try
+              MacrosDelProyecto(DiscoverRadStudio, ADprojPath, '', '', Vars);
+            except
+              // una tabla que no se lee: lo que lleve una macro se salta, como antes
+              on E: Exception do
+                Vars.Clear;
+            end;
+            Tabla := Vars.ToStringArray;
+          finally
+            Vars.Free;
+          end;
+        end;
+        Ruta := ExpandeMacros(Ruta, Tabla);
+        if Ruta.Contains('$(') then
+          Continue;
+      end;
+      R.Carpeta := RutaDesde(Carpeta, Ruta); // '' si no se resuelve
       Result := Result + [R];
     end;
 end;

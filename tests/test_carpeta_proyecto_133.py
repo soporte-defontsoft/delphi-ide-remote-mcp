@@ -103,6 +103,13 @@ try:
     check('C6 control: delphi_read de la carpeta del proyecto: el LSP-016 de siempre (no pide un proyecto)',
           mc.abre(r, 'SR_LSP_IS_FOLDER_FMT') and 'delphi_list' in r and EN_ELLA not in r and
           'Facturas.dproj' not in r, r[:400])
+    # A5 del revisor del paisaje de la 1.35: delphi_read componia a mano "es carpeta o no existe" fuera de
+    # NoEsFichero (unificado). MEDIDO: la teoria de que un fichero con BARRA FINAL decia "no existe" no se
+    # alcanza por la tool - la puerta de la entrada ya lo niega con la barra final (verde tambien contra
+    # 78a0b9d2): esto es una GUARDA de que lo siga diciendo, no una roja
+    r = srv.call('delphi_read', {'path': os.path.join(FACT, 'Facturas.dproj') + '\\'})
+    check('C6b (guarda) delphi_read de un fichero con barra final: la negativa de la barra final, no "no existe"',
+          mc.es(r, 'SR_GUARD_BARRA_FINAL_FMT') and not mc.es(r, 'SR_LSP_NO_FILE_FMT'), r[:400])
 
     r = srv.call('delphi_config', {'command': 'view', 'project': os.path.join(RAIZ, 'NoHay.dproj')})
     check('C7 control: un .dproj que no esta y sin carpeta de ese nombre: NOT_FOUND a secas, como antes',

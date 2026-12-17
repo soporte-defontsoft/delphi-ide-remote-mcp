@@ -33,6 +33,10 @@ perderia es el lector del IDE (DSGN-256).
      sigue dentro (no hay que moverlo); un TPanel -> TCalloutPanel, tambien; de vuelta a TRectangle, DSGN-256
      nombrando Caja.CalloutWidth (lo que el escritor del IDE guarda de un TCalloutRectangle, medido)
   K13 FMX, otra linea: TRectangle -> TPanel (primas bajo TControl): DSGN-268 (ROJO contra 9f869f66: se hacia)
+  K14 un TCustomFrame a su hija TFrame: se hace, como insert pone un TFrame (B2 de la pasada del paisaje; ROJO
+      contra 78a0b9d2: DSGN-260)
+  K15 insert en un form sin proyecto que hereda de una base de la misma unidad: el nombre de la base no se
+      propone (B4; ROJO contra 78a0b9d2)
   K11 lint juzga el TIPO de una referencia: un PopupMenu escrito a mano apuntando a un TMainMenu sale en sus avisos
      (ROJO: CLEAN); el PopupMenu que apunta a un TPopupMenu, limpio (guarda, en el fixture de K9)
 """
@@ -211,6 +215,32 @@ try:
                                         {'component': 'Boton', 'prop': 'ClassName', 'value': 'TBitBtn'}])
     check('K10 una tanda con una de otra linea: DSGN-268 nombrandola y nada escrito, tampoco la de su linea',
           otra_linea(r) and 'Boton is a TButton' in r and ambos(F) == antes, r[:400])
+
+    # K14 (B2 del revisor del paisaje de la 1.35): "que clase puede ser un componente de un form" estaba dos
+    # veces y no decian lo mismo: insert pone un TFrame de la tabla (el lector del IDE lo carga: medido con
+    # lint y preview en la 1.34.0) y el cambio de clase lo negaba con DSGN-260 ("no es de un form"). Una regla
+    r0 = d(command='insert', path=F, items=[{'classname': 'TCustomFrame', 'component': 'Marco',
+                                             'props': 'Left=400;Top=300'}])
+    r = d(command='set', path=F, component='Marco', prop='ClassName', value='TFrame')
+    check('K14 un TCustomFrame a su hija TFrame (la que insert pone): se hace, como insert (ROJA contra 78a0b9d2: '
+          'DSGN-260)', not mc.fallo(r0) and not mc.fallo(r) and 'object Marco: TFrame' in mc.lee(F), (r0[:300], r[:400]))
+
+    # K15 (B4 del revisor del paisaje de la 1.35): los nombres heredados de un form sin proyecto (sin motor)
+    # no seguian una base declarada ANTES en la misma unidad - el juez de la raiz si -: insert proponia el
+    # Button1 de la base
+    B4 = os.path.join(JAIL, 'b4')
+    os.makedirs(B4)
+    with open(os.path.join(B4, 'UB4.pas'), 'wb') as h:
+        h.write(b'unit UB4;\r\n\r\ninterface\r\n\r\nuses\r\n  System.Classes, Vcl.Controls, Vcl.Forms, Vcl.StdCtrls;\r\n\r\n'
+                b'type\r\n  TBase = class(TForm)\r\n    Button1: TButton;\r\n  end;\r\n\r\n  TForm2 = class(TBase)\r\n'
+                b'  end;\r\n\r\nvar\r\n  Form2: TForm2;\r\n\r\nimplementation\r\n\r\n{$R *.dfm}\r\n\r\nend.\r\n')
+    with open(os.path.join(B4, 'UB4.dfm'), 'wb') as h:
+        h.write(b"object Form2: TForm2\r\n  Left = 0\r\n  Top = 0\r\n  Caption = 'Form2'\r\n  ClientHeight = 200\r\n"
+                b"  ClientWidth = 300\r\n  TextHeight = 15\r\nend\r\n")
+    r = d(command='insert', path=os.path.join(B4, 'UB4.dfm'), classname='TButton')
+    check('K15 insert en un form sin proyecto cuya clase hereda de una base de la MISMA unidad con un Button1: '
+          'propone Button2 (ROJA contra 78a0b9d2: Button1, el de la base)',
+          (mc.como_json(r) or {}).get('inserted') == 'Button2', r[:400])
 
     # K12, K13 (FMX)
     FMX = os.path.join(JAIL, 'fmx')

@@ -19,6 +19,9 @@ linea: set prop=ClassName la niega con DSGN-268) no lo veia.
      delante, Vcl.WinXCtrls.TSearchBox) y adduses de sus unidades en el interface: clean otra vez y el
      proyecto COMPILA (el consejo esta entero: el IDE no limpia los uses y la clase nueva puede ser de
      otra unidad; David, 17-dic-2026)
+  F5 la unidad de su clase solo en el uses de la IMPLEMENTACION: el aviso dice moverla (el texto de insert,
+     SF_DESIGNER_USES_EN_IMPL_FMT), no adduses al interface, que no la pondria (ROJO contra 78a0b9d2: miraba
+     los dos uses y no la nombraba; B14 de la 1.35)
   F4 FMX, el caso medido en el IDE: TRectangle -> TCalloutRectangle a mano, el de la antepasada y sin
      adduses (FMX.Objects ya esta: solo la pide si falta); y a TPanel, el de otra clase, con FMX.StdCtrls
      si el uses no la tiene (ROJO)
@@ -103,6 +106,18 @@ try:
     check('F3 (guarda) lo que dicen, al pie de la letra (campos y adduses en el interface): clean otra vez y el '
           'proyecto compila', not mc.fallo(r) and not mc.fallo(ru) and j.get('clean') is True and not l
           and rb.get('success') is True, (r[:300], ru[:300], str(j)[:300], str(rb)[:400]))
+
+    # F5
+    rq = s.call('delphi_edit', {'path': P, 'removeuses': 'Vcl.Buttons', 'section': 'interface'}, t=300)
+    ra = s.call('delphi_edit', {'path': P, 'adduses': 'Vcl.Buttons', 'section': 'implementation'}, t=300)
+    rc = s.call('delphi_edit', {'path': P, 'old': 'Boton: TBitBtn;', 'new': 'Boton: TButton;'}, t=300)
+    j, l = binding(F)
+    de = [x for x in l if x.startswith('Boton')]
+    check('F5 la unidad solo en el uses de la implementacion: el aviso dice moverla (el texto de insert), no '
+          'adduses al interface (ROJO contra 78a0b9d2: no la nombraba)',
+          not mc.fallo(rq) and not mc.fallo(ra) and not mc.fallo(rc) and len(de) == 1
+          and re.search(mc.patron_de_formato('SF_DESIGNER_USES_EN_IMPL_FMT'), de[0]) and 'Vcl.Buttons' in de[0]
+          and 'adduses=Vcl.Buttons' not in de[0], (rq[:200], ra[:200], rc[:200], l))
 
     # F4 (FMX)
     s.call('delphi_create', {'kind': 'project-fmx', 'name': 'Cf', 'dir': FMX})

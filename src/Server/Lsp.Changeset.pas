@@ -1033,7 +1033,7 @@ begin
           // eol= de delphi_read): en minusculas eran dos nombres para lo mismo
           // (Hermes, 9-nov-2026), y el parametro eol los toma en cualquier caja
           if Op.Kind = opCreate then
-            Obj.AddPair('eol', NombreDelSalto(SaltoDominante(Op.Content)));
+            Obj.AddPair('eol', NombreDelSaltoDe(Op.Content)); // sin saltos, none (P1 de la 1.35)
           if Op.Kind in [opEdit, opDeleteLine] then
           begin
             // un fichero que un move ANTERIOR del lote trae de otro sitio se

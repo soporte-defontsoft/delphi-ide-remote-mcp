@@ -464,13 +464,11 @@ begin
 end;
 
 function AsientoDeSdkExiste(const AVersion, ANombre: string): Boolean;
-var
-  S: string;
 begin
-  for S in AsientosDeSdk(AVersion) do
-    if SameText(S, NombreDeSdk(ANombre)) then
-      Exit(True);
-  Result := False;
+  // lo contesta EL REGISTRO (IdeExisteSubclave, el juez de V101 que ya usan los perfiles): buscar
+  // el nombre en la lista con SameText solo plegaba ASCII, y 'nu.sdk' con enye no era 'Nu.sdk' para
+  // el y si para el registro (C5 del revisor del paisaje de la 1.35)
+  Result := IdeExisteSubclave(AVersion, ClaveDeSdk(NombreDeSdk(ANombre)));
 end;
 
 { El NOMBRE de un SDK que YA existe, tal como lo tiene el IDE: elegido, sin
@@ -493,8 +491,9 @@ begin
   for var F in SdksDelIde(AVersion) do
     if SameFileName(NombreSinSdk(TPath.GetFileName(F)), Pedido) then
       Exit(NombreSinSdk(TPath.GetFileName(F)));
+  // (con el comparador del sistema, como los ficheros de arriba: SameText solo pliega ASCII; C5)
   for var A in AsientosDeSdk(AVersion) do
-    if SameText(NombreSinSdk(A), Pedido) then
+    if SameFileName(NombreSinSdk(A), Pedido) then
       Exit(NombreSinSdk(A));
 end;
 
@@ -1368,8 +1367,9 @@ var
 begin
   Result := '';
   var Plat := PlataformaDelPerfil(AProf);
-  // el binario del proyecto, con el nombre que tiene en el destino
-  if MismoNombreEnElDestino(Plat, AExe, BinarioDelDestino(TPath.GetFileNameWithoutExtension(AProj), Plat)) then
+  // el binario del proyecto, con el nombre que tiene en el destino: EL del exe por defecto
+  // (era BinarioDelDestino, el de nuestros binarios: sin su OutputExt; C1/E1 de la 1.35)
+  if MismoNombreEnElDestino(Plat, AExe, BinarioDelProyectoEnElDestino(AProj, Plat)) then
     Exit;
   var Manifiesto := ManifiestoDe(AProj);
   Nombres := [];

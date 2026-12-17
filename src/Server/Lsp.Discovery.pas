@@ -567,9 +567,13 @@ function CatalogosDelIde(const AInfo: TRadStudioInfo): TArray<string>;
   las reservadas de msbuild del .dproj (MacrosReservadasDeMsbuild). Los ajustes
   del motor y la puerta de add-searchpath la componian cada uno, y esa solo
   con la del IDE: $(Platform) o $(MSBuildProjectDirectory) eran CFG-017
-  "unknown macro" con un search path que el build expande (V205 de la 1.23.1). }
-procedure MacrosDelProyecto(const AInfo: TRadStudioInfo; const ADprojDir, ANombre,
-  APlat, ACfg: string; ADest: TStrings);
+  "unknown macro" con un search path que el build expande (V205 de la 1.23.1).
+  Con la ruta del .dproj, y con las dos reservadas que son el path de su propio
+  fichero (MacrosDelFicheroDelProyecto), como la tabla de la puerta del build:
+  $(MSBuildProjectFullPath) compilaba y el motor y add-searchpath no lo
+  expandian (C3 del revisor del paisaje de la 1.35). }
+procedure MacrosDelProyecto(const AInfo: TRadStudioInfo; const ADprojPath, APlat, ACfg: string;
+  ADest: TStrings);
 
 { The IDE's Library Search Path of ONE platform, every entry expanded to a
   real folder (macros resolved, no trailing delimiter), in registry order.
@@ -1905,9 +1909,11 @@ begin
   end;
 end;
 
-procedure MacrosDelProyecto(const AInfo: TRadStudioInfo; const ADprojDir, ANombre,
-  APlat, ACfg: string; ADest: TStrings);
+procedure MacrosDelProyecto(const AInfo: TRadStudioInfo; const ADprojPath, APlat, ACfg: string;
+  ADest: TStrings);
 begin
+  var ADprojDir := TPath.GetDirectoryName(ADprojPath);
+  var ANombre := TPath.GetFileNameWithoutExtension(ADprojPath);
   // LA tabla del build (VariablesDelBuild), la que recibe msbuild: con solo
   // la del IDE, add-searchpath aceptaba lo que el build leia de otra forma
   for var V in VariablesDelBuild(AInfo) do
@@ -1918,6 +1924,9 @@ begin
   ADest.Values['Config'] := ACfg;
   for var M in MacrosReservadasDeMsbuild(ADprojDir, ANombre, ADprojDir) do
     ADest.Add(M); // 'Nombre=valor', como lo lee ExpandeMacros
+  // ...y las que son el path del propio .dproj, por EL lector de la puerta (C3 de la 1.35)
+  for var M in MacrosDelFicheroDelProyecto(ADprojPath) do
+    ADest.Add(M);
 end;
 
 procedure IdeMacroVars(const AInfo: TRadStudioInfo; ADest: TStrings);

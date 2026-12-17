@@ -989,8 +989,7 @@ begin
       if APlat <> '' then
         Plats := [APlat];
       // EL lector de la tabla del IDE/msbuild, la del build (V205; A2 de la 1.27)
-      MacrosDelProyecto(DiscoverRadStudio, TPath.GetDirectoryName(ADproj),
-        TPath.GetFileNameWithoutExtension(ADproj), '', '', Vars);
+      MacrosDelProyecto(DiscoverRadStudio, ADproj, '', '', Vars);
       // y lo que el .dproj define, por EL MISMO juez que la puerta y EN EL PUNTO
       // donde el build lo lee: se compone en memoria el .dproj tal como
       // add-searchpath lo va a escribir -una sonda con el valor crudo al FINAL del

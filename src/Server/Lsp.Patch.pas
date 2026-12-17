@@ -2122,9 +2122,10 @@ begin
     // prefijo era "RECHAZADO:", que por la regla 11 de las convenciones
     // significa "no insistas, cambia de camino"; un nombre mal escrito es
     // "corrige y repite", o sea "error:".
-    if TDirectory.Exists(APath) then
-      Exit(MsgFmt(SR_LSP_IS_FOLDER_FMT, [APath]));
-    Exit(NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, APath));
+    // Por EL juez de "pide un fichero y no lo es" (NoEsFichero, como NoEsFuenteDelphi): estaba
+    // a mano, y un fichero con BARRA FINAL decia "no existe" en vez de que una barra final
+    // nombra una carpeta (A5 del revisor del paisaje de la 1.35)
+    Exit(NoEsFichero(APath, NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, APath)));
   end;
   B := TFile.ReadAllBytes(APath);
   // Un .dfm BINARIO se lee al vuelo como texto ("Ver como texto" del IDE,
@@ -2152,11 +2153,9 @@ begin
   // el salto por la regla de todos (SaltoDominante): esta decia LF de un
   // fichero de solo CR, y en empate LF donde la otra decia CRLF (octava)
   // ...y uno sin NINGUN salto no tiene eol: decia CRLF, el que pondria quien
-  // escriba (menor del test completo de Hermes con qwen4-35b, 1.32)
-  if TieneSalto(Text) then
-    Eol := NombreDelSalto(SaltoDominante(Text))
-  else
-    Eol := MsgText(SF_READ_SIN_SALTOS);
+  // escriba (menor del test completo de Hermes con qwen4-35b, 1.32). Por EL
+  // nombrador de todos (NombreDelSaltoDe; P1 de la 1.35)
+  Eol := NombreDelSaltoDe(Text);
   // El salto final CIERRA la ultima linea, no abre otra: "a\nb\n" son 2
   // lineas, y se ensenaba una tercera vacia que no existe (quinta revision)
   Lines := LineasDelTexto(Text);
@@ -2713,7 +2712,10 @@ begin
         // Measured in the field (round 2, B3): inserting before 'end.' left
         // the .dpr uncompilable (E2070 + 2xE2029) - the post-write audit sees
         // structure, not grammar, so the placement must be right by design.
-        if Ext = '.dpr' then
+        // ...un PROGRAMA: un .dpr que empieza por package es un paquete (dcc lo compila en un .bpl;
+        // lo decide la cabecera, EsFuenteDePaquete) y la rutina caia detras de su contains: se
+        // trata como un .dpk (P2 del revisor del paisaje de la 1.35, medido en la 1.34.0)
+        if (Ext = '.dpr') and not EsFuenteDePaquete(Text) then
         begin
           if A.Insert = 'metodo' then
             Exit(MsgText(SR_EDIT_INSERT_METODO_APLICA_DPR));
@@ -3433,7 +3435,7 @@ begin
     Exit(NoVuelve);
   Text := DecodeBytes(B, K);
   M := Measure(B);
-  Eol := NombreDelSalto(SaltoDominante(Text)); // la regla de todos
+  Eol := NombreDelSalto(SaltoDominante(Text)); // la regla de todos (el de los avisos de abajo)
 
   if TieneSalto(AOld) then
     Exit(MsgText(SR_PATCH_ANCHOR_MULTILINE));
@@ -3770,9 +3772,11 @@ begin
     else if Replacement = '' then
       Accion := MsgFmt(SK_EDIT_BLANQUEADA_LINEA_FMT,
         [HitIdx + 1, TPath.GetFileName(APath)]);
-    // la etiqueta, la de lo que quedo en el disco (After, lo releido)
+    // la etiqueta y el salto, los de lo que quedo en el disco (After, lo releido), por EL
+    // nombrador de delphi_read: uno sin saltos decia CRLF y read none (P1 de la 1.35)
     Result := MsgFmt(SF_EDIT_ECO_ESCRITURA_FMT,
-      [Accion, EtiquetaDeCodificacion(K, not HayByteAlto(After)), Eol, CopyNote, AuditoriaAntesYDespues(M, D), Ctx]);
+      [Accion, EtiquetaDeCodificacion(K, not HayByteAlto(After)), NombreDelSaltoDe(AfterText), CopyNote,
+       AuditoriaAntesYDespues(M, D), Ctx]);
     if Warnings.Count > 0 then
       Result := Result + #10 + Warnings.Text.TrimRight;
     if NotaRelectura <> '' then

@@ -147,6 +147,12 @@ function LineaTrasCambio(ALinea, ADesde, ADelta: Integer): Integer;
 function TieneSaltoFinal(const AText: string): Boolean;
 { El NOMBRE de un salto, el que dicen las respuestas: 'CRLF', 'LF' o 'CR'. }
 function NombreDelSalto(const ASalto: string): string;
+{ ...y el de un TEXTO, el "eol" que dicen las respuestas de lo que hay: el de
+  su salto dominante; uno sin NINGUN salto no tiene eol (SF_READ_SIN_SALTOS:
+  'none', el que pondria quien escriba). delphi_read tenia la guarda y el eco de
+  delphi_edit y la vista de un create del changeset no: un create de 'hola' con
+  eol=lf se ensenaba CRLF y se leia none (P1 del revisor del paisaje de la 1.35) }
+function NombreDelSaltoDe(const ATexto: string): string;
 
 
 { El "eol" de quien crea un fichero: '' si vale (crlf, lf, o vacio = crlf); si
@@ -725,6 +731,14 @@ begin
     Result := 'CR'
   else
     Result := 'LF';
+end;
+
+function NombreDelSaltoDe(const ATexto: string): string;
+begin
+  if TieneSalto(ATexto) then
+    Result := NombreDelSalto(SaltoDominante(ATexto))
+  else
+    Result := MsgText(SF_READ_SIN_SALTOS);
 end;
 
 end.

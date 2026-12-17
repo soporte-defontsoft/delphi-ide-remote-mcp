@@ -8973,7 +8973,7 @@ const
   SF_DESIGNER_ES_UN_CONTROL = 'a control';
   SF_DESIGNER_ES_NO_VISUAL = 'a non-visual component';
   SF_DESIGNER_NO_ES_DE_UN_FORM =
-    'not a component a form holds that way (a form, a data module, a frame, a 3D object)';
+    'not a component a form holds that way (a form, a data module, a 3D object)';
   { ...y solo a lo largo de su LINEA de clases: una que desciende de la suya o una de sus
     antepasadas (David, 17-dic-2026: "mas seguro, mas claro y menos conflictivo"). Entre clases sin
     parentesco, el camino: insertar la nueva, pasarle los hijos con set parent= y borrar la vieja.
@@ -15333,6 +15333,10 @@ const
   SF_DSGN_CAMPO_SU_UNIDAD_FMT =
     ' and add %0:s to the interface uses (delphi_edit adduses=%0:s section=interface), or the ' +
     'unit does not compile';
+  // ...y si esta en el de la implementacion, el texto de insert (SF_DESIGNER_USES_EN_IMPL_FMT):
+  // adduses no la pondria (una unidad no esta en las dos secciones). %s ese texto
+  SF_DSGN_CAMPO_SU_UNIDAD_EN_IMPL_FMT =
+    '; %s';
 
   { Un componente FMX cuya presentacion ESTILADA registra una unidad que la
     del form no usa (hecho U de la tabla: la initialization que hace

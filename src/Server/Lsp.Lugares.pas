@@ -982,8 +982,10 @@ begin
   except
     Exit(ASiNoSeResuelve);
   end;
+  // (un lugar de RED no se resuelve para una ruta LOCAL: la regla B-10, como EnAlgunLugar; A2 de la 1.35)
   for var L in ALugares do
-    if (L.Trim <> '') and (EnLugar(APath, L) or EnLugar(Real, RealPath(SinBarraFinal(L)))) then
+    if (L.Trim <> '') and (EnLugar(APath, L) or
+       (not LugarDeRedParaRutaLocal(Real, L) and EnLugar(Real, RealPath(SinBarraFinal(L))))) then
       Exit(SinBarraFinal(L));
 end;
 

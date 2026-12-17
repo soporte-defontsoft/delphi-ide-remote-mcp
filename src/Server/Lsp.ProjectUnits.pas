@@ -309,6 +309,13 @@ function UsesConUnidades(var AText: string; const ANames: TArray<string>;
   clausula partida en ramas es otra pregunta (USES-001). }
 function UnidadSoloEnCondicional(const AText, ASec, AUnitName: string;
   const AResolutor: TResolutorDeUnidades): Boolean;
+{ Si AUnitName FALTA para un tipo de la interfaz de AText (el campo publicado de un
+  componente): no esta en AUsesInterfaz (el uses de la interfaz, por EL lector) o solo
+  dentro de un condicional. Lo que preguntan PonEnElUses (insert, el cambio de clase) y
+  check-binding para el campo de otra clase: este miraba los dos uses, y una unidad solo
+  en la implementacion no se nombraba (B14 de la 1.35) }
+function FaltaEnElUsesDeLaInterfaz(const AText: string; const AUsesInterfaz: TArray<string>;
+  const AUnitName: string; const AResolutor: TResolutorDeUnidades): Boolean;
 { removeuses de delphi_edit: la inversa; la clausula se va entera si queda vacia. }
 function RemoveUsesFromUnit(const APasPath: string; const ANames: TArray<string>;
   const ASection: string): string;
@@ -1536,8 +1543,7 @@ begin
     // encuentra, ni un .dcu viejo en la carpeta de salida). Lo que el motor no
     // puede ensenar no se mira: el build lo niega (BUILD-050)
     var Dentro, Fuera: TArray<string>;
-    CarpetasDelProyecto(Xml, TPath.GetDirectoryName(Dproj), TPath.GetFileNameWithoutExtension(Dproj),
-      Info.PlataformaPorDefecto, Info.ConfigPorDefecto, DiscoverRadStudio, Dentro, Fuera);
+    CarpetasDelProyecto(Xml, Dproj, Info.PlataformaPorDefecto, Info.ConfigPorDefecto, DiscoverRadStudio, Dentro, Fuera);
     Result.Propias := Result.Propias + UnidadesEnCarpetas([TPath.GetDirectoryName(Dproj)] + Dentro);
   except
     // lo que no se lee no cuenta: se queda lo que ya se sabe
@@ -1608,6 +1614,13 @@ begin
     Exit(False);
   var U := FindUses(AText, PosSec);
   Result := U.Found and not U.EnRamas and SoloEnUnCondicional(U, AUnitName, AResolutor);
+end;
+
+function FaltaEnElUsesDeLaInterfaz(const AText: string; const AUsesInterfaz: TArray<string>;
+  const AUnitName: string; const AResolutor: TResolutorDeUnidades): Boolean;
+begin
+  Result := not AResolutor.EnUses(AUsesInterfaz, AUnitName) or
+    UnidadSoloEnCondicional(AText, 'interface', AUnitName, AResolutor);
 end;
 
 function RemoveProjectUnitNucleo(const AProject, APasPath: string;
@@ -2367,6 +2380,23 @@ begin
       Exit(MsgFmt(SR_ADDUSES_BAD_NAME_FMT, [Nombre]));
   Result := '';
   AEsPrograma := SameText(TPath.GetExtension(APasPath), '.dpr');
+  // ...pero un .dpr que empieza por package es un PAQUETE (dcc lo compila en un .bpl): no tiene uses,
+  // y su unidad entraba en el contains. Lo decide la cabecera (EsFuenteDePaquete, EL juez; medido en
+  // la 1.34.0, P2 del revisor del paisaje de la 1.35): la negativa de un .dpk. Uno que no se lee
+  // aqui sigue su camino: lo que no existe o no se deja leer lo dice quien lo abre
+  if AEsPrograma and TFile.Exists(APasPath) then
+  begin
+    var EsPaquete := False;
+    try
+      var Enc: string;
+      EsPaquete := EsFuenteDePaquete(PatchLoadText(APasPath, Enc));
+    except
+      on E: Exception do
+        EsPaquete := False;
+    end;
+    if EsPaquete then
+      Exit(ANoEsPas);
+  end;
   if AEsPrograma then
     Exit;
   ASec := LowerCase(ASection.Trim);

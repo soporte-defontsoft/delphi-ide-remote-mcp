@@ -751,16 +751,22 @@ procedure AlargaRutas(const AToolName: string; const AArguments: TJSONObject);
 var
   Mapa, Comodines: TDictionary<string, Boolean>;
   Tool: string;
+  Args: TJSONObject;
 begin
   Mapa := RutasNuestras;
   Comodines := MarcasDeParams.ConComodin;
   Tool := AToolName; // la clave la compone ClaveDeParam
+  Args := AArguments;
   ReescribeCadenas(AArguments,
     function(const ANombre, AValor: string): string
     begin
       Result := AValor;
+      // ...ni la que con este comando es lo que el proyecto DICE ([NombreSiComando]): se
+      // compara con su texto, y alargarla abriria SMB hacia un UNC que nadie abre (la misma
+      // exclusion que RutasNombradas y UncAjenoEnArgumentos; P3/A3 de la 1.35)
       if ((AValor.IndexOf('~') < 0) and (AValor.IndexOf('/') < 0)) or not EsRutaAbsoluta(AValor) or
-         not Mapa.ContainsKey(ClaveDeParam(Tool, ANombre)) then
+         not Mapa.ContainsKey(ClaveDeParam(Tool, ANombre)) or
+         EsNombreConEsteComando(Tool, Args, ClaveDeParam(Tool, ANombre)) then
         Exit;
       // con un comodin en el NOMBRE de un parametro [ComodinEnNombre] (V19) se
       // alarga su CARPETA y el nombre vuelve detras tal cual: entera, la
@@ -784,25 +790,15 @@ end;
 function UncAjenoEnArgumentos(const AToolName: string;
   const AArguments: TJSONObject): string;
 var
-  Mapa: TDictionary<string, Boolean>;
-  I: Integer;
-  P: TJSONPair;
   EsFormaDeRed: Boolean;
-  Valor: string;
 begin
   Result := '';
-  if not Assigned(AArguments) then
-    Exit;
-  Mapa := RutasNuestras;
-  for I := 0 to AArguments.Count - 1 do
-  begin
-    P := AArguments.Pairs[I];
-    if not Mapa.ContainsKey(ClaveDeParam(AToolName, P.JsonString.Value)) then
-      Continue;
-    for Valor in CadenasDeValor(P.JsonValue) do
-      if UncFueraDeLugares(Valor) then
-        Exit(NegativaDeUnc(Valor, EsFormaDeRed));
-  end;
+  // por EL recorrido de las rutas que nombra el agente (RutasNombradas): recorria a mano y no se
+  // saltaba las de [NombreSiComando] - remove-unit con la entrada UNC tal como la escribe el .dproj
+  // se negaba aqui, y el suelo no la juzga (P3/A3 del revisor del paisaje de la 1.35, medido)
+  for var N in RutasNombradas(AToolName, AArguments) do
+    if UncFueraDeLugares(N.Valor) then
+      Exit(NegativaDeUnc(N.Valor, EsFormaDeRed));
 end;
 
 var

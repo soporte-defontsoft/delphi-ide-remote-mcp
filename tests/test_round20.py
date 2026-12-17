@@ -26,7 +26,7 @@ from mcp_cliente import check
 TOKEN = 'bateria-workspace'
 
 
-def start(etiqueta, extra_env):
+def start(etiqueta, extra_env, extra_ini=''):
     # Carpeta FIJA por prueba. Antes era hash(entorno) % 1000, y el hash de
     # Python cambia en cada ejecucion: la carpeta tambien.
     base = mc.carpeta(os.path.join('round20', etiqueta))
@@ -40,7 +40,7 @@ def start(etiqueta, extra_env):
     # fontaneria global y entran por el entorno igual que antes)
     with open(os.path.join(base, 'settings.ini'), 'w') as _f:
         # el censo ENTERO: delphi_adb y delphi_desktop se anuncian con un destino declarado (B10 de la 1.28)
-        _f.write('[Workspace.Bateria]\nToken=%s\nRoots=%s\n' % (TOKEN, base) + mc.DESTINOS_DECLARADOS_INI)
+        _f.write('[Workspace.Bateria]\nToken=%s\nRoots=%s\n' % (TOKEN, base) + mc.DESTINOS_DECLARADOS_INI + extra_ini)
     # espera a que ESCUCHE (antes un sleep fijo de 2,3 s: con la maquina
     # cargada la puerta de release salio roja por eso, 26-sep-2026)
     proc = mc.lanza_http(exe, port, env)
@@ -117,6 +117,27 @@ try:
     names = cli.toolnames()
     check('T6 perfil desconocido no oculta nada (no es seguridad)',
           names == ALL, sorted(names ^ ALL))
+finally:
+    proc.kill()
+
+# T7 (C6 del revisor del paisaje de la 1.35): el entorno gana al ini TAMBIEN cuando dice full. Con [Tools]
+# Profile=reader en el ini y DELPHI_MCP_TOOLS_PROFILE=full salia reader: 'full' era a la vez el defecto y la
+# marca de "el entorno no dijo nada"
+base, cli, proc = start('t7', {'DELPHI_MCP_TOOLS_PROFILE': 'full'}, '[Tools]\nProfile=reader\n')
+try:
+    cli.session('round20')
+    names = cli.toolnames()
+    check('T7 DELPHI_MCP_TOOLS_PROFILE=full gana a [Tools] Profile=reader: el censo completo (ROJA contra '
+          '78a0b9d2: reader)', names == ALL, sorted(names ^ ALL))
+finally:
+    proc.kill()
+# ...y el control: sin la variable, el ini manda
+base, cli, proc = start('t7b', {}, '[Tools]\nProfile=reader\n')
+try:
+    cli.session('round20')
+    names = cli.toolnames()
+    check('T7b control: sin DELPHI_MCP_TOOLS_PROFILE, [Tools] Profile=reader del ini',
+          names == (READER & ALL), sorted(names ^ (READER & ALL)))
 finally:
     proc.kill()
 

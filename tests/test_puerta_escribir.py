@@ -27,6 +27,9 @@ W4 (S9b del cierre de la 1.32.0) delphi_package con outfile por esa union: la ne
 W3b lo mismo con offset>0: sin copia de por medio, upload escribia a traves de la
    union (el enlace de vuelta llevaba los bytes al fichero de la raiz). ROJA contra
    la 1.31.0
+W2c (A1 del revisor del paisaje de la 1.35) la forma de W2 con una UNION de vuelta y la ruta con BARRA
+   FINAL: move y delete negados y la victima sigue con su union (ROJA contra 78a0b9d2 y la 1.34.0: el
+   move sacaba la union de la victima); sin la barra, GUARD-038 (control)
 
 Uso:  python tests/test_puerta_escribir.py [ruta-de-DelphiLspMcp.exe]
 """
@@ -188,6 +191,32 @@ try:
         check('W2 la union de la prueba se planta', False, _j)
     if os.path.lexists(_ve):
         os.remove(_ve)  # el enlace, no lo de detras
+
+    # W2c (A1 del revisor del paisaje de la 1.35, MEDIDO tambien en la 1.34.0): la forma de W2 con un enlace
+    # de CARPETA de vuelta (una union: sin privilegio) y la ruta con BARRA FINAL. RutaDelEnlace tomaba la
+    # carpeta de 'j\L\' como 'j\L' y juzgaba el DESTINO de L (dentro): delphi_move sacaba L de la victima
+    _w = os.path.join(RAIZ_SRV, 'W')
+    os.makedirs(_w, exist_ok=True)
+    open(os.path.join(_w, 'w.txt'), 'w').write('dentro')
+    _vl = os.path.join(_v, 'L')
+    _movido = os.path.join(RAIZ_SRV, 'movido-l')
+    if mc.junction(_vl, _w) and mc.junction(_j, _v):
+        r1 = srv.call('delphi_move', {'path': os.path.join(_j, 'L') + '\\', 'dest': _movido})
+        r2 = srv.call('delphi_delete', {'path': os.path.join(_j, 'L') + '\\'})
+        r3 = srv.call('delphi_move', {'path': os.path.join(_j, 'L'), 'dest': _movido})
+        check('W2c move y delete de una union de vuelta por una union afuera, con BARRA FINAL: negados y la '
+              'victima sigue con su union (ROJA contra 78a0b9d2 y la 1.34.0: el move la sacaba); sin la barra, '
+              'GUARD-038 (control)',
+              mc.es(r1, 'SR_ENTRADA_CARPETA_REAL_FMT') and mc.rechazado(r2)
+              and mc.es(r3, 'SR_ENTRADA_CARPETA_REAL_FMT') and os.path.lexists(_vl)
+              and not os.path.lexists(_movido) and os.path.exists(os.path.join(_w, 'w.txt')),
+              (r1[:200], r2[:200], r3[:200]))
+        mc.borra(_j)
+    else:
+        check('W2c las uniones de la prueba se plantan', False, (_vl, _j))
+    for _p in (_movido, _vl):
+        if os.path.lexists(_p):
+            os.rmdir(_p)  # la union, no lo de detras
 
     # el control: la misma escritura sin la union
     mc.borra(union_r)

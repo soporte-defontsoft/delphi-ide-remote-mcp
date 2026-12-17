@@ -1273,6 +1273,10 @@ begin
   // el id: lo que compone SelloUnico, y nada mas (eran dos gemelos, uno sin tope)
   Assert.IsTrue(EsIdDeTrabajo(JOB) and EsIdDeTrabajo(SelloUnico));
   Assert.IsFalse(EsIdDeTrabajo('') or EsIdDeTrabajo('..\x') or EsIdDeTrabajo(StringOfChar('a', 65)));
+  // ...en minusculas, como lo compone: en un destino Linux <ID>.out no es <id>.out, y kill/output con el id
+  // en mayusculas pasaban la puerta sin encontrar nada (E2 del revisor del paisaje de la 1.35)
+  Assert.IsTrue(EsIdDeTrabajo('20261025-000000000-abcdef12'));
+  Assert.IsFalse(EsIdDeTrabajo('20261025-000000000-ABCDEF12'), 'en mayusculas no lo compone SelloUnico');
 end;
 
 { V106 de la 1.23.1: el comodin de las copias, junto a su nombrador; lo

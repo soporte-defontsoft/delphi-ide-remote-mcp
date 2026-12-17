@@ -376,6 +376,21 @@ try:
     check('V7 un nombre ocupado: DSGN-096', mc.abre(r, 'SR_DESIGNER_NOMBRE_OCUPADO_FMT'), r[:300])
     r = dsg(command='set', path=VDFM, component='BtnOk', prop='Name', value='1abc')
     check('V7 un nombre que no vale: DSGN-095', mc.abre(r, 'SR_DESIGNER_NOMBRE_INVALIDO_FMT'), r[:300])
+    # B1 del revisor del paisaje de la 1.35: el renombrado era el unico escritor del disenador sin el lint de
+    # despues (los otros ocho lo dan, y la linea estaba escrita nueve veces): con un evento de Label1 que apunta
+    # a un metodo que no existe, renombrar el boton lo dice tambien
+    r0 = call('delphi_edit', {'path': VDFM, 'old': 'object Label1: TLabel',
+                              'new': 'object Label1: TLabel\n    OnClick = NoExisteB1Click'})
+    r = dsg(command='set', path=VDFM, component='BtnOk', prop='Name', value='BtnB1')
+    j = J(r)
+    check('B1 renombrar con un evento que apunta a un metodo que no existe: su lint lo dice, como los otros '
+          'escritores (ROJA contra 78a0b9d2: sin lint)',
+          not mc.fallo(r0) and j.get('to') == 'BtnB1' and any('NoExisteB1Click' in x for x in j.get('lint') or []),
+          (r0[:200], r[:600]))
+    r1 = dsg(command='set', path=VDFM, component='BtnB1', prop='Name', value='BtnOk')
+    r2 = call('delphi_edit', {'path': VDFM, 'old': 'OnClick = NoExisteB1Click', 'delete': True})
+    check('B1 (fixture) vuelve como estaba: BtnOk y sin el evento',
+          J(r1).get('to') == 'BtnOk' and not mc.fallo(r2) and 'NoExisteB1Click' not in mc.lee(VDFM), (r1[:200], r2[:200]))
     # el Name como literal del form (como lo escribe el IDE): su texto, igual
     # que en delphi_styles; quitaba las comillas a mano y 'Btn'#83'i' quedaba
     # en Btn'#83'i, negado (P5 de la segunda revision de la 1.17.0)

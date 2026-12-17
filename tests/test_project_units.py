@@ -598,7 +598,11 @@ open(RDPR, 'wb').write(("{\r\n  header comment\r\n  uses nothing, really; honest
 for u in ('UDebug', 'UMain', 'UNueva'):
     open(os.path.join(RDIR, u + '.pas'), 'wb').write(('unit %s;\r\n\r\ninterface\r\n\r\nimplementation\r\n\r\nend.\r\n' % u).encode('utf-8-sig'))
 out = call('delphi_config', {"project": RDPR, "command": "add-unit", "path": os.path.join(RDIR, 'UDebug.pas')})
-check('parser: unit dentro de {$IFDEF} reconocida como presente', mc.es(out, 'SN_UNIT_PRESENT_FMT'), out[:200])
+# (desde la ronda 4 de la 1.35, USES-027 en todos los escritores de un uses: una unidad que solo esta dentro de un
+# {$IFDEF} esta en unos builds y falta en otros, y add-unit la daba por "ya esta" - Release no compilaba. Esta
+# comprobacion se quedo con el contrato de antes y salio roja desde a50256e5, en una tanda de la pasada del paisaje)
+check('parser: unit dentro de {$IFDEF} reconocida (USES-027: solo en un condicional, no "ya esta")',
+      mc.rechazado(out) and mc.abre(out, 'SR_USES_EN_CONDICIONAL_FMT'), out[:200])
 out = call('delphi_config', {"project": RDPR, "command": "add-unit", "path": os.path.join(RDIR, 'UNueva.pas')})
 check('parser: add-unit con comentarios // y directivas', mc.abre(out, 'SN_UNIT_ADDED_FMT'), out[:200])
 dpr = rd(RDPR)

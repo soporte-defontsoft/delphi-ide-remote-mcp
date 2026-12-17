@@ -87,8 +87,16 @@ function EnsureNodeCurrent(const AProfile: string; out AAccion: string): string;
 function PlataformaDelPerfil(const AProfile: string): string;
 
 { El nombre del binario ABase para el sistema del destino (EL nombrador; la
-  nota larga, en la implementacion). Publico para el exe= de remote-run. }
+  nota larga, en la implementacion). El de NUESTROS binarios (lanzador, nodo). }
 function BinarioDelDestino(const ABase, APlataforma: string): string;
+{ ...y el del binario del PROYECTO ADprojPath en el destino, por EL suyo
+  (Lsp.Dproj.NombreDelBinario: su OutputExt de la plataforma y de la
+  configuracion que el proyecto tiene seleccionada, la que despliega un Deploy
+  sin config); un .dproj que no se lee, el nombre del proyecto. El exe por
+  defecto de remote-run y el juez de exe= (ExeNoDesplegado): ese usaba el de
+  arriba, y con OutputExt=bin en Linux64 exe=App pasaba y exe=App.bin no (C1/E1
+  del revisor del paisaje de la 1.35; J18 de la 1.28 arreglo solo un lado) }
+function BinarioDelProyectoEnElDestino(const ADprojPath, APlataforma: string): string;
 
 { EL paclient.exe de ESTE servidor: DELPHI_MCP_PACLIENT si apunta a un
   fichero (la bateria lo apunta a un stub), si no el bin\paclient.exe del
@@ -577,6 +585,20 @@ const
 function BinarioDelDestino(const ABase, APlataforma: string): string;
 begin
   Result := ABase + ExtensionDeEjecutable(APlataforma);
+end;
+
+function BinarioDelProyectoEnElDestino(const ADprojPath, APlataforma: string): string;
+begin
+  var Proyecto := TPath.GetFileNameWithoutExtension(ADprojPath);
+  try
+    var Xml := LeeTexto(ADprojPath, [ltJaula]);
+    Result := NombreDelBinario(Xml, ExtractFileDir(ADprojPath), Proyecto, APlataforma,
+      InfoDeDproj(Xml).ConfigPorDefecto);
+  except
+    // un .dproj que no se lee aqui: el nombre del proyecto, como antes
+    on E: Exception do
+      Result := Proyecto;
+  end;
 end;
 
 { Si la distribucion trae binarios (lanzador y nodo) para el sistema de
@@ -1215,21 +1237,10 @@ begin
   Plataforma := PlataformaDelPerfil(AProfile);
   if AExeName = '' then
   begin
-    // el binario de ESTE proyecto por EL nombrador (NombreDelBinario: su
-    // OutputExt de la plataforma del destino y de la configuracion que el
-    // proyecto tiene seleccionada, la que despliega un Deploy sin config).
+    // el binario de ESTE proyecto por EL nombrador (BinarioDelProyectoEnElDestino).
     // Era el nombre del proyecto a secas: con OutputExt en Linux64 no se
     // encontraba, y en Windows el lanzador adivinaba el .exe (J18 de la 1.28)
-    ExeLeaf := ProjName;
-    try
-      var Xml := LeeTexto(ADprojPath, [ltJaula]);
-      ExeLeaf := NombreDelBinario(Xml, ExtractFileDir(ADprojPath), ProjName, Plataforma,
-        InfoDeDproj(Xml).ConfigPorDefecto);
-    except
-      // un .dproj que no se lee aqui: el nombre del proyecto, como antes
-      on E: Exception do
-        ExeLeaf := ProjName;
-    end;
+    ExeLeaf := BinarioDelProyectoEnElDestino(ADprojPath, Plataforma);
   end
   else
     ExeLeaf := AExeName;
@@ -1725,6 +1736,9 @@ initialization
   GNodoAlDia.CaseSensitive := True; // las claves ya van plegadas (SinMayusculas): exactas
   GTrabajosLock := TCriticalSection.Create;
   GTrabajos := TStringList.Create;
+  // las claves son ids de trabajo (EsIdDeTrabajo: minusculas, como SelloUnico): exactas, como
+  // GNodoAlDia; sin esto IndexOfName/Values comparaban sin mayusculas y con el locale (E2 de la 1.35)
+  GTrabajos.CaseSensitive := True;
   GLecturasLock := TCriticalSection.Create;
   GLecturas := TDictionary<string, TLecturaDeTrabajo>.Create;
 

@@ -1946,6 +1946,15 @@ end;
 
 // lo que el lint y el binding dicen del form YA escrito: los avisos que da
 // delphi_edit tras escribir un designer
+function AvisosDespues(const F: TFormEnEdicion; const ATexto: string): TArray<string>; forward;
+
+{ ...y puestos en la respuesta de un escritor del disenador (la clave 'lint'): la misma linea
+  estaba en nueve sitios y el renombrado la olvido (B1 del revisor del paisaje de la 1.35) }
+procedure PonAvisosDespues(ARet: TJSONObject; const F: TFormEnEdicion; const ATexto: string);
+begin
+  PonLista(ARet, 'lint', AvisosDespues(F, ATexto));
+end;
+
 function AvisosDespues(const F: TFormEnEdicion; const ATexto: string): TArray<string>;
 begin
   // EL lint de un form (Lsp.JuicioDeForms.LintDeForm), sin esperar a una tabla; el
@@ -3236,8 +3245,7 @@ begin
     // lector de la unidad junta las ramas, y Release no compilaba (P2 de los revisores
     // de la 1.33); la casa lo dice (USES-027) y el insert lo anota
     for var U in AUnidades do
-      if (U <> '') and (not Resolutor.EnUses(UPas.UsesInterface, U) or
-         UnidadSoloEnCondicional(APas, 'interface', U, Resolutor)) then
+      if (U <> '') and FaltaEnElUsesDeLaInterfaz(APas, UPas.UsesInterface, U, Resolutor) then
       begin
         if Resolutor.EnUses(UPas.UsesImplementation, U) then
           AH.UsesNota := (AH.UsesNota + ' ' + MsgFmt(SF_DESIGNER_USES_EN_IMPL_FMT, [U, F.PasNombre])).Trim
@@ -3346,6 +3354,28 @@ begin
   end;
 end;
 
+{ Si la clase AId de la tabla NO puede ser un componente de un form: lo que no es un
+  componente (EsObjetoPropio, LA casa de esa pregunta), la raiz de un disenador (un form
+  FMX, un data module) o un objeto 3D de FMX. Lo preguntan insert y el cambio de clase: eran
+  dos copias, y el cambio de clase negaba ademas los frames de la tabla, que insert pone y el
+  lector del IDE carga (B2 del revisor del paisaje de la 1.35; medido con lint y preview: un
+  TFrame y un TForm VCL como hijos cargan) }
+function NoEsDeUnForm(const F: TFormEnEdicion; const AId: string): Boolean;
+begin
+  Result := F.Tabla.EsObjetoPropio(AId) or F.Tabla.Desciende(AId, ID_FMX_FORMA) or
+    F.Tabla.Desciende(AId, ID_MODULO_DE_DATOS) or F.Tabla.Desciende(AId, ID_FMX_CONTROL3D);
+end;
+
+{ Las unidades de la clase AId de la tabla (su identidad): la suya y las de su
+  presentacion estilada. Por la identidad, no por su nombre: con una clase que
+  declaran dos unidades el nombre suelto no la encuentra (B15 de la 1.35) }
+function UnidadesDeLaClaseDeId(const F: TFormEnEdicion; const AId: string): TArray<string>;
+begin
+  Result := [];
+  if EsIdDeTipo(AId) then
+    Result := [F.Tabla.UnidadDe(AId)] + F.Tabla.UnidadesDePresentacion(AId);
+end;
+
 function UnidadesDeLaClase(const F: TFormEnEdicion; const AClase: string; out AUnidades: TArray<string>): Boolean;
 var
   Id: string;
@@ -3354,8 +3384,7 @@ begin
   AUnidades := [];
   if F.Tabla.ClaseDeNombre(AClase, Id) then
   begin
-    if EsIdDeTipo(Id) then
-      AUnidades := [F.Tabla.UnidadDe(Id)] + F.Tabla.UnidadesDePresentacion(Id);
+    AUnidades := UnidadesDeLaClaseDeId(F, Id);
     Exit(True);
   end;
   Result := FrameDelProyecto(F, AClase, Frame);
@@ -3417,13 +3446,13 @@ begin
   // antes de la 1.32.0 ya se negaban (revisor). El que vive DENTRO de otro (un
   // TField, un enlace de LiveBindings) lo dice su clase, abajo (PARENTOF=)
   var NoVisual := not EsFrame and not F.Tabla.Desciende(ClsId, IfThen(F.EsFmx, ID_FMX_CONTROL, ID_VCL_CONTROL));
-  // (lo que no es un componente: EsObjetoPropio, LA casa de esa pregunta)
-  if NoVisual and (F.Tabla.EsObjetoPropio(ClsId) or F.Tabla.Desciende(ClsId, ID_FMX_FORMA) or
-     F.Tabla.Desciende(ClsId, ID_MODULO_DE_DATOS)) then
-    Exit(MsgFmt(SR_DESIGNER_INSERT_NO_VISUAL_FMT, [Clase]));
-  // ...y uno 3D de FMX va dentro de un TViewport3D o en un form 3D: a mano, como antes
-  if NoVisual and F.Tabla.Desciende(ClsId, ID_FMX_CONTROL3D) then
-    Exit(MsgFmt(SR_DESIGNER_INSERT_3D_FMT, [Clase, MsgText(SF_DESIGNER_A_MANO)]));
+  // (por LA regla de que clase va en un form: NoEsDeUnForm) uno 3D de FMX va dentro de un
+  // TViewport3D o en un form 3D: a mano, como antes; lo demas, su negativa
+  if NoVisual and NoEsDeUnForm(F, ClsId) then
+    if F.Tabla.Desciende(ClsId, ID_FMX_CONTROL3D) then
+      Exit(MsgFmt(SR_DESIGNER_INSERT_3D_FMT, [Clase, MsgText(SF_DESIGNER_A_MANO)]))
+    else
+      Exit(MsgFmt(SR_DESIGNER_INSERT_NO_VISUAL_FMT, [Clase]));
   // un padre heredado sin bloque recibe el suyo, como en el IDE (A16-G1)
   var NotaHeredado := '';
   if AParent.Trim = '' then
@@ -4006,7 +4035,7 @@ begin
         Lista.AddElement(RespuestaDeInsertado(F, H, nil, False));
       end;
       Ret.AddPair('file', F.DfmNombre);
-      PonLista(Ret, 'lint', AvisosDespues(F, Texto));
+      PonAvisosDespues(Ret, F, Texto);
       Ret.AddPair('note', MsgFmt(SN_DESIGNER_ITEMS_FMT, [Length(Hechos), F.DfmNombre, F.PasNombre]));
       Result := Ret.ToJSON;
     finally
@@ -4030,7 +4059,10 @@ begin
   if (AClase = nil) or not F.HayPas then
     Exit;
   Cadena := nil;
+  // la unidad de la que se lee cada eslabon: la del form, y la que diga el motor despues
+  var ULocal := LeeFuentePascal(F.PasTexto);
   try
+    var UActual := ULocal;
     T := AClase;
     Fichero := F.Pas;
     Salto := 0;
@@ -4040,22 +4072,32 @@ begin
       // cadena: sus campos no son componentes del form
       if (UltimoTrozo(T.Ancestro) = '') or F.Tabla.ClaseDeNombre(UltimoTrozo(T.Ancestro), Id) then
         Break;
-      // una base del USUARIO: donde esta la dice el MOTOR, no la carpeta del
-      // form (dos TBaseForm en la carpeta: elegia el orden de ficheros, y
-      // insert daba el Button1 de la base real a un boton nuevo; 15-oct-2026)
-      if Cadena = nil then
+      // una base declarada ANTES en la misma unidad, sin motor, por EL paso de la cadena del
+      // juez de la raiz (BaseDeLaMismaUnidad): sin proyecto se cortaba aqui y NombreLibre
+      // proponia el Button1 de la base (B4 del revisor del paisaje de la 1.35)
+      var Local := BaseDeLaMismaUnidad(UActual, T);
+      if Local <> nil then
+        T := Local
+      else
       begin
-        Cadena := CadenaPara(F.Pas);
+        // una base del USUARIO: donde esta la dice el MOTOR, no la carpeta del
+        // form (dos TBaseForm en la carpeta: elegia el orden de ficheros, y
+        // insert daba el Button1 de la base real a un boton nuevo; 15-oct-2026)
         if Cadena = nil then
-          Break; // sin ajustes de proyecto no hay motor
+        begin
+          Cadena := CadenaPara(F.Pas);
+          if Cadena = nil then
+            Break; // sin ajustes de proyecto no hay motor
+        end;
+        // por EL recorredor (Lsp.Herencia.Siguiente): el tope de saltos es suyo
+        Linea := T.Linea;
+        if not Cadena.Siguiente(Fichero, Linea, Salto) then
+          Break;
+        UActual := Cadena.UnidadDe(Fichero);
+        T := Cadena.TipoEn(Fichero, Linea);
+        if T = nil then
+          Break;
       end;
-      // por EL recorredor (Lsp.Herencia.Siguiente): el tope de saltos es suyo
-      Linea := T.Linea;
-      if not Cadena.Siguiente(Fichero, Linea, Salto) then
-        Break;
-      T := Cadena.TipoEn(Fichero, Linea);
-      if T = nil then
-        Break;
       // sus campos publicados: los componentes de su form
       for var Campo in T.Campos do
         if not Campo.DeClase and (Campo.Visibilidad in [vpDefecto, vpPublicada]) then
@@ -4063,6 +4105,7 @@ begin
     end;
   finally
     Cadena.Free;
+    ULocal.Free;
   end;
 end;
 
@@ -5493,7 +5536,7 @@ begin
           PonLoQueTambienEscribio(Ret, P.Nombre, P.PropsAntes, F.Doc.PropiedadesConItems(Obj),
             PropsPuestas(P.Infos), P.SinLoPuesto);
         PonEnOtros(Ret, P.EnOtros, P.QuitadasEnOtros);
-        PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
+        PonAvisosDespues(Ret, F, F.Doc.TextoDe(F.Doc.Lines));
       end;
       Result := Ret.ToJSON;
     finally
@@ -5574,7 +5617,7 @@ begin
     try
       Ret.AddPair('file', F.DfmNombre);
       if not P.NadaCambia then
-        PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
+        PonAvisosDespues(Ret, F, F.Doc.TextoDe(F.Doc.Lines));
       Result := Ret.ToJSON;
     finally
       Ret.Free;
@@ -5612,6 +5655,8 @@ type
     respuesta (CambioEnJson) }
   TCambioDeClase = record
     Nombre, Vieja, Nueva: string;
+    IdNueva: string;                         // su identidad en la tabla (ClaseDeNombre de lo que escribio
+                                             // el agente): la que se juzga y cuyas unidades van al uses
     YaLoEra: Boolean;                        // ya era de esa clase (DSGN-259): nada que hacer
     NotaIde, UsesAnadida, UsesNota: string;
     CampoEn: Integer;                        // 1-based, su campo en la unidad; 0 = no lo declara
@@ -5868,6 +5913,10 @@ begin
     if not F.Tabla.ClaseDeNombre(AClases[I].Trim, IdNueva) then
       Exit(ClaseQueNoEsta(F.Tabla, AClases[I].Trim, F.Marco, F.TablaAnterior));
     Ca.Nueva := F.Tabla.Classes[IdNueva];
+    // ...y su identidad: buscarla otra vez por el nombre suelto (Nueva) perdia la unidad que
+    // escribio el agente - con una clase que declaran dos unidades (hecho X), ni el juez de
+    // paginas ni el uses la encontraban (B15 del revisor del paisaje de la 1.35)
+    Ca.IdNueva := IdNueva;
     ACambios[I] := Ca;
     if MismoIdentificador(Ca.Nueva, Ca.Vieja) then
     begin
@@ -5881,9 +5930,8 @@ begin
     var EraCtl := EsCtl;
     if F.Tabla.ClaseDeNombre(Ca.Vieja, IdVieja) then
       EraCtl := F.Tabla.Desciende(IdVieja, Ctl);
-    var DeUnForm := not (F.Tabla.EsObjetoPropio(IdNueva) or F.Tabla.Desciende(IdNueva, ID_FMX_FORMA) or
-      F.Tabla.Desciende(IdNueva, ID_MODULO_DE_DATOS) or F.Tabla.Desciende(IdNueva, ID_FMX_CONTROL3D) or
-      F.Tabla.Desciende(IdNueva, IfThen(F.EsFmx, ID_FMX_FRAME, ID_VCL_FRAME)));
+    // (por LA regla de insert: NoEsDeUnForm; B2 de la 1.35)
+    var DeUnForm := not NoEsDeUnForm(F, IdNueva);
     if not DeUnForm or (EsCtl <> EraCtl) then
       Exit(MsgFmt(SR_DESIGNER_CLASE_OTRO_TIPO_FMT, [Ca.Nombre, Ca.Vieja, Ca.Nueva,
         MsgText(IfThen(EraCtl, SF_DESIGNER_ES_UN_CONTROL, SF_DESIGNER_ES_NO_VISUAL)),
@@ -5923,9 +5971,9 @@ begin
     for var K := 0 to High(Nombres) do
     begin
       var O := ObjetoPorNombre(F.Doc, Nombres[K]);
-      var IdN, IdV, IdP: string;
-      if (O = nil) or (O.Parent = nil) or not F.Tabla.ClaseDeNombre(ACambios[DeQuien[K]].Nueva, IdN) or
-         not F.Tabla.Desciende(IdN, ID_VCL_CONTROL) then
+      var IdN := ACambios[DeQuien[K]].IdNueva;
+      var IdV, IdP: string;
+      if (O = nil) or (O.Parent = nil) or (IdN = '') or not F.Tabla.Desciende(IdN, ID_VCL_CONTROL) then
         Continue;
       var EraPagina := F.Tabla.ClaseDeNombre(ACambios[DeQuien[K]].Vieja, IdV) and
         F.Tabla.Desciende(IdV, ID_VCL_TABSHEET);
@@ -5999,7 +6047,7 @@ begin
       var I := DeQuien[K];
       var Hecha := -1;
       for var J := 0 to High(ClasesHechas) do
-        if MismoIdentificador(ClasesHechas[J], ACambios[I].Nueva) then
+        if ClasesHechas[J] = ACambios[I].IdNueva then
           Hecha := J;
       if Hecha >= 0 then
       begin
@@ -6007,7 +6055,7 @@ begin
         Continue;
       end;
       var Unidades: TArray<string>;
-      UnidadesDeLaClase(F, ACambios[I].Nueva, Unidades);
+      Unidades := UnidadesDeLaClaseDeId(F, ACambios[I].IdNueva);
       var AH := Default(TInsertado);
       var Pendientes: TArray<string>;
       Result := PonEnElUses(F, Pas, Unidades, AH, Pendientes);
@@ -6015,7 +6063,7 @@ begin
         Exit(Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pendientes)]));
       ACambios[I].UsesAnadida := AH.UsesAnadida;
       ACambios[I].UsesNota := AH.UsesNota;
-      ClasesHechas := ClasesHechas + [ACambios[I].Nueva];
+      ClasesHechas := ClasesHechas + [ACambios[I].IdNueva];
       NotasHechas := NotasHechas + [AH.UsesNota];
     end;
     F.PasTexto := Pas;
@@ -6216,7 +6264,7 @@ begin
       Ret.AddPair('file', F.DfmNombre);
       PonEnOtros(Ret, EnOtros, Quitadas);
       if Cambia then
-        PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
+        PonAvisosDespues(Ret, F, F.Doc.TextoDe(F.Doc.Lines));
       if ATanda then
         Ret.AddPair('note', MsgFmt(SN_DESIGNER_CLASES_TANDA_FMT, [Length(Cambios), F.DfmNombre]));
       Result := Ret.ToJSON;
@@ -6567,7 +6615,7 @@ begin
       end;
       Ret.AddPair('file', F.DfmNombre);
       if Cambia then
-        PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
+        PonAvisosDespues(Ret, F, F.Doc.TextoDe(F.Doc.Lines));
       // (juntas: lo dice su nota, que el resultado es el mismo y por que)
       if Juntas then
         Ret.AddPair('note', MsgFmt(SN_DESIGNER_SET_ITEMS_JUNTAS_FMT, [Length(Puestos), F.DfmNombre]))
@@ -6745,7 +6793,7 @@ begin
       if NotaHeredado <> '' then
         Ret.AddPair('inheritedNote', NotaHeredado);
       PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
-      PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
+      PonAvisosDespues(Ret, F, F.Doc.TextoDe(F.Doc.Lines));
       Result := Ret.ToJSON;
     finally
       Ret.Free;
@@ -6857,6 +6905,8 @@ begin
           Lista := Lista + [Mt.Nombre + ' (' + Donde(F.PasNombre, Mt.Linea) + ')'];
       PonLista(Ret, 'methodsWithOldName', Lista);
       PonLista(Ret, 'usesInCode', Imp.Usos);
+      // lo que el lint dice del form escrito, como todo escritor (B1 de la 1.35: era el unico sin el)
+      PonAvisosDespues(Ret, F, Dfm);
       Ret.AddPair('note', MsgText(SN_DESIGNER_RENAME_NOTE));
       Result := Ret.ToJSON;
     finally
@@ -7282,7 +7332,7 @@ begin
       if AH.UsesNota <> '' then
         Ret.AddPair('usesNote', AH.UsesNota);
       PonLista(Ret, 'notCarried', NoLlevados);
-      PonLista(Ret, 'lint', AvisosDespues(F, Texto));
+      PonAvisosDespues(Ret, F, Texto);
       Ret.AddPair('note', MsgFmt(SN_DESIGNER_APLANADO_FMT, [F.Doc.Root.ObjName, Cls.Ancestro, NuevoAncestro,
         F.PasNombre, LlevadasDelEscritor]) + IfThen(Length(NoLlevados) > 0, MsgText(SF_DESIGNER_APLANA_NO_LLEVADOS)));
       Result := Ret.ToJSON;
@@ -8443,7 +8493,7 @@ begin
         PonLista(Ret, 'alignedOrder', OrdenALaVista);
       if NotaAlineado <> '' then
         Ret.AddPair('alignedNote', NotaAlineado);
-      PonLista(Ret, 'lint', AvisosDespues(F, F.Doc.TextoDe(F.Doc.Lines)));
+      PonAvisosDespues(Ret, F, F.Doc.TextoDe(F.Doc.Lines));
       Result := Ret.ToJSON;
     finally
       Ret.Free;
@@ -8608,7 +8658,7 @@ begin
         end;
       PonLista(Ret, 'usesInCode', Imp.Usos);
       PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
-      PonLista(Ret, 'lint', AvisosDespues(F, Dfm));
+      PonAvisosDespues(Ret, F, Dfm);
       Ret.AddPair('note', MsgText(SN_DESIGNER_DELETE_NOTE));
       if SinJuez <> '' then
         Ret.AddPair('ideNote', MsgFmt(SN_DESIGNER_BORRADO_SIN_JUEZ_FMT, [MsgCuerpo(SinJuez)]));
