@@ -104,6 +104,14 @@ function CampoRemotoFueraDelProyectoDenegado(const AElemento, AValor, AProyecto,
   uno explicado en su cuerpo. Publicos desde que se mudaron aqui (B6 de la
   1.28). }
 function ArgStr(const AArguments: TJSONObject; const AName: string): string;
+{ Dos nombres de parametro son el MISMO para el binder (NormalizeKey: sin
+  mayusculas ni '_'). EL igualador: estaba a mano cinco veces (P11 del revisor
+  del paisaje de la 1.35). }
+function MismoParametro(const A, B: string): Boolean;
+{ El par de AArguments que nombra AName (el primero, por MismoParametro), nil si
+  ninguno: el que lee ArgStr, y el que busca la puerta de los alias, que lo
+  escribia a mano (P11 de la 1.35). }
+function ParDelArgumento(const AArguments: TJSONObject; const AName: string): TJSONPair;
 function DuplicateArgDenied(const AArguments: TJSONObject): string;
 function PerfilDeLaLlamadaDenegado(const V: string): string;
 function AdbArgDenied(const AArguments: TJSONObject): string;
@@ -130,24 +138,30 @@ uses
   sent as "Args" or "com_mand" while the handler received its real value - a
   bypass of EVERY decision made here. The gate never calls TryGetValue on an
   argument again. Objects, arrays and null yield '' (TJSONAncestor.Value). }
-function ArgStr(const AArguments: TJSONObject; const AName: string): string;
-var
-  P: TJSONPair;
-  Want: string;
+function MismoParametro(const A, B: string): Boolean;
 begin
-  Result := '';
+  Result := TMCPSerializer.NormalizeKey(A) = TMCPSerializer.NormalizeKey(B);
+end;
+
+function ParDelArgumento(const AArguments: TJSONObject; const AName: string): TJSONPair;
+begin
+  Result := nil;
   if not Assigned(AArguments) then
     Exit;
-  Want := TMCPSerializer.NormalizeKey(AName);
-  for P in AArguments do
+  var Want := TMCPSerializer.NormalizeKey(AName);
+  for var P in AArguments do
     if TMCPSerializer.NormalizeKey(P.JsonString.Value) = Want then
-    begin
-      // null es "falta", como para el binder: su .Value es el texto 'null' y
-      // la puerta miraba un valor que la tool no recibe (septima revision)
-      if P.JsonValue is TJSONNull then
-        Exit('');
-      Exit(P.JsonValue.Value);
-    end;
+      Exit(P);
+end;
+
+function ArgStr(const AArguments: TJSONObject; const AName: string): string;
+begin
+  Result := '';
+  var P := ParDelArgumento(AArguments, AName);
+  // null es "falta", como para el binder: su .Value es el texto 'null' y
+  // la puerta miraba un valor que la tool no recibe (septima revision)
+  if (P <> nil) and not (P.JsonValue is TJSONNull) then
+    Result := P.JsonValue.Value;
 end;
 
 { Two keys that normalize to the SAME parameter make the gate and the binder
@@ -166,8 +180,7 @@ begin
     Exit;
   for I := 0 to AArguments.Count - 2 do
     for J := I + 1 to AArguments.Count - 1 do
-      if TMCPSerializer.NormalizeKey(AArguments.Pairs[I].JsonString.Value) =
-         TMCPSerializer.NormalizeKey(AArguments.Pairs[J].JsonString.Value) then
+      if MismoParametro(AArguments.Pairs[I].JsonString.Value, AArguments.Pairs[J].JsonString.Value) then
         Exit(MsgFmt(SR_ARG_DUPLICATE_FMT,
           [AArguments.Pairs[I].JsonString.Value]));
 end;

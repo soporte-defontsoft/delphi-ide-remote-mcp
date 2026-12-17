@@ -34,6 +34,9 @@ const
   SHUTDOWN_WAIT_MS = 1000;
   // el SymbolKind de LSP de un campo (Field), en el arbol de documentSymbol
   SYMBOL_KIND_FIELD = 8;
+  // el plazo de una peticion de un documento al motor (PideAlMotor); la de sus simbolos, el
+  // doble. Estaba escrito cinco veces (P10 del revisor del paisaje de la 1.35)
+  PLAZO_PETICION_DEL_MOTOR_MS = 30000;
 
 type
   ELspClient = class(Exception);
@@ -100,6 +103,12 @@ type
       targetUri) del objeto que la contiene o, si no hay, AUri (el documento
       preguntado). En su sitio; AValor nil no hace nada. }
     procedure PosicionesDelMotor(AValor: TJSONValue; const AUri: string);
+    { LA peticion de un documento al motor: con reintentos (RequestWithRetry) y lo
+      que contesta en la columna del agente (PosicionesDelMotor), siempre. Las seis
+      lo escribian a mano, con el plazo repetido (P10 del revisor del paisaje de la
+      1.35: una que olvidase convertir daria columnas UTF-8 con acentos). }
+    function PideAlMotor(const AMetodo, AUri, AParams: string;
+      APlazoMs: Integer = PLAZO_PETICION_DEL_MOTOR_MS): TJSONObject;
   public
     constructor Create(ATransport: TLspProcessTransport; AOwnsTransport: Boolean = True);
     destructor Destroy; override;
@@ -224,6 +233,10 @@ type
       (W5 del revisor de cierre: solo el borde la decia). }
     class function RutaSinUri(const APath: string): string;
     class function PathToUri(const APath: string): string;
+    { ...el mismo nombrador sobre el TEXTO de APath, sin preguntar al disco por su
+      grafia: el de UriCanonica, que corre bajo el cerrojo de las notificaciones.
+      PathToUri es el que se le da al motor (P12 de la 1.35). }
+    class function UriDelTexto(const APath: string): string;
     class function UriToPath(const AUri: string): string;
     { Los bytes de la ruta de una uri file:// (sin el esquema): los %XX, el
       byte; lo demas, en UTF-8. Los decodifica UriToPath (laxa) y los juzga
@@ -236,6 +249,17 @@ type
       llegaban nunca y su declaracion salia homonima de si misma (revisor de
       version de la 1.18.1, medido). }
     class function UriCanonica(const AUri: string): string;
+    { Una uri que se lee sin perdida: sin medio caracter suelto y con ida y vuelta en UTF-8.
+      Una que no, tal cual: no es ninguna otra. La pregunta de UriCanonica y de MismaUri. }
+    class function UriLegible(const AUri: string): Boolean;
+    { Dos uris del MISMO fichero: iguales en su forma canonica (UriCanonica,
+      sin mirar mayusculas ASCII) o, las dos legibles, la misma ENTRADA de NTFS
+      (ClaveDeRuta de su ruta, el juez medido contra el disco): SameText solo
+      pliega ASCII. EL igualador de uris (eran cinco SameText). El fallo medido
+      de P12 de la 1.35 - delphi_diagnostics con 0 errores de un fichero con un
+      E2003, nombrado con una letra no ASCII en otra caja - no era este: con solo
+      este cambio seguia; lo quita PathToUri con la grafia del disco. }
+    class function MismaUri(const A, B: string): Boolean;
     { True si la ruta lleva un caracter mas alla de U+FFFF (un par de
       sustitutos: un emoji). DelphiLSP la PIERDE: contesta la definicion SIN
       carpeta (LSP-043) y publica un lint VACIO (LSP-045) - medido en crudo
@@ -295,6 +319,7 @@ uses
   Lsp.NetDrives,
   Lsp.Lineas,
   Lsp.Extensiones,
+  Lsp.Rutas, // ClaveDeRuta: la misma entrada para NTFS (MismaUri)
   Lsp.Deteccion;
 
 function SymChildren(const ANode: TJSONObject): TJSONArray;
@@ -959,33 +984,28 @@ end;
 
 function TLspClient.Hover(const AUri: string; ALine, ACharacter: Integer): TJSONObject;
 begin
-  Result := RequestWithRetry('textDocument/hover', ParamsDePosicion(AUri, ALine, ACharacter), 30000);
-  PosicionesDelMotor(Result, AUri);
+  Result := PideAlMotor('textDocument/hover', AUri, ParamsDePosicion(AUri, ALine, ACharacter));
 end;
 
 function TLspClient.Definition(const AUri: string; ALine, ACharacter: Integer): TJSONObject;
 begin
-  Result := RequestWithRetry('textDocument/definition', ParamsDePosicion(AUri, ALine, ACharacter), 30000);
-  PosicionesDelMotor(Result, AUri);
+  Result := PideAlMotor('textDocument/definition', AUri, ParamsDePosicion(AUri, ALine, ACharacter));
 end;
 
 function TLspClient.Declaration(const AUri: string; ALine, ACharacter: Integer): TJSONObject;
 begin
-  Result := RequestWithRetry('textDocument/declaration', ParamsDePosicion(AUri, ALine, ACharacter), 30000);
-  PosicionesDelMotor(Result, AUri);
+  Result := PideAlMotor('textDocument/declaration', AUri, ParamsDePosicion(AUri, ALine, ACharacter));
 end;
 
 function TLspClient.SignatureHelp(const AUri: string; ALine, ACharacter: Integer): TJSONObject;
 begin
-  Result := RequestWithRetry('textDocument/signatureHelp', ParamsDePosicion(AUri, ALine, ACharacter), 30000);
-  PosicionesDelMotor(Result, AUri);
+  Result := PideAlMotor('textDocument/signatureHelp', AUri, ParamsDePosicion(AUri, ALine, ACharacter));
 end;
 
 function TLspClient.DocumentSymbols(const AUri: string): TJSONObject;
 begin
-  Result := RequestWithRetry('textDocument/documentSymbol',
-    '{"textDocument":' + DocumentoDelMotor(AUri) + '}', 60000);
-  PosicionesDelMotor(Result, AUri);
+  Result := PideAlMotor('textDocument/documentSymbol', AUri, '{"textDocument":' + DocumentoDelMotor(AUri) + '}',
+    2 * PLAZO_PETICION_DEL_MOTOR_MS);
 end;
 
 function TLspClient.Completion(const AUri: string; ALine, ACharacter: Integer;
@@ -1004,8 +1024,7 @@ begin
   end
   else
     Ctx := ',"context":{"triggerKind":1}';
-  Result := RequestWithRetry('textDocument/completion', ParamsDePosicion(AUri, ALine, ACharacter, Ctx), 30000);
-  PosicionesDelMotor(Result, AUri);
+  Result := PideAlMotor('textDocument/completion', AUri, ParamsDePosicion(AUri, ALine, ACharacter, Ctx));
 end;
 
 { Whoever waits for a notification is USING the engine (Busy): a lint waits
@@ -1071,8 +1090,7 @@ begin
           UriVal := nil;
           if ParamsVal is TJSONObject then
             UriVal := TJSONObject(ParamsVal).GetValue('uri');
-          if (UriVal = nil) or
-             not SameText(UriCanonica(UriVal.Value), Filtro) then
+          if (UriVal = nil) or not MismaUri(UriVal.Value, Filtro) then
             Continue;
         end;
         if ParamsVal <> nil then
@@ -1100,6 +1118,14 @@ begin
 end;
 
 class function TLspClient.PathToUri(const APath: string): string;
+begin
+  // con la grafia del DISCO en sus tramos no ASCII (Lsp.Rutas.GrafiaDelDisco): el motor solo
+  // pliega ASCII, y el mismo fichero nombrado en otra caja era otro documento, fuera de su
+  // proyecto: lint vacio (P12 de la 1.35, medido en la 1.34.0). Una ruta ASCII no pregunta nada
+  Result := UriDelTexto(GrafiaDelDisco(APath));
+end;
+
+class function TLspClient.UriDelTexto(const APath: string): string;
 const
   Unreserved = ['A' .. 'Z', 'a' .. 'z', '0' .. '9', '-', '.', '_', '~', '/'];
 var
@@ -1141,17 +1167,34 @@ begin
   // ...y medio caracter suelto en la uri tampoco: UriABytes lo volvia U+FFFD
   // ANTES del juez, y dos uris rotas distintas (o la de un fichero real con
   // U+FFFD) eran la misma (M6 de los revisores de cierre); tal cual, no casa
-  var I := 1;
-  if SiguienteSuelto(AUri, I) <> #0 then
-    Exit(AUri);
-  if not BytesVuelvenIgual(UriABytes(AUri), ekUtf8) then
+  if not UriLegible(AUri) then
     Exit(AUri);
   try
-    Result := PathToUri(UriToPath(AUri));
+    // la forma TEXTUAL (UriDelTexto): corre bajo el cerrojo de las notificaciones y no pregunta
+    // al disco; la grafia de otra caja la iguala MismaUri
+    Result := UriDelTexto(UriToPath(AUri));
   except
     on EEncodingError do
       Result := AUri;
   end;
+end;
+
+class function TLspClient.UriLegible(const AUri: string): Boolean;
+begin
+  var I := 1;
+  Result := (SiguienteSuelto(AUri, I) = #0) and BytesVuelvenIgual(UriABytes(AUri), ekUtf8);
+end;
+
+class function TLspClient.MismaUri(const A, B: string): Boolean;
+begin
+  Result := SameText(UriCanonica(A), UriCanonica(B));
+  // una rota no es ninguna otra (UriToPath es laxa: dos rotas distintas serian la misma)
+  if not Result and UriLegible(A) and UriLegible(B) then
+    try
+      Result := ClaveDeRuta(UriToPath(A)) = ClaveDeRuta(UriToPath(B));
+    except
+      Result := False;
+    end;
 end;
 
 class function TLspClient.RutaSinUri(const APath: string): string;
@@ -1357,6 +1400,12 @@ begin
   end;
   Result := Format('{"textDocument":%s,"position":{"line":%d,"character":%d}%s}',
     [DocumentoDelMotor(AUri), ALine, Col, AMas]);
+end;
+
+function TLspClient.PideAlMotor(const AMetodo, AUri, AParams: string; APlazoMs: Integer): TJSONObject;
+begin
+  Result := RequestWithRetry(AMetodo, AParams, APlazoMs);
+  PosicionesDelMotor(Result, AUri);
 end;
 
 procedure TLspClient.PosicionesDelMotor(AValor: TJSONValue; const AUri: string);

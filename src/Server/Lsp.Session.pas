@@ -1726,7 +1726,9 @@ function TLspSession.RutaParaAbrir(const AFilePath: string; ADelMotor: Boolean):
 var
   Denied: string;
 begin
-  Result := TPath.GetFullPath(AFilePath);
+  // con la grafia del disco en sus tramos no ASCII (GrafiaDelDisco): el motor solo pliega ASCII y
+  // el mismo fichero en otra caja era otro documento (P12 de la 1.35)
+  Result := GrafiaDelDisco(TPath.GetFullPath(AFilePath));
   if ADelMotor then
     Denied := LugarDeLecturaDenegado(Result, LUGARES_DEL_MOTOR)
   else
@@ -1923,7 +1925,8 @@ function TLspSession.LintFile(const AFilePath: string; ATimeoutMs: Integer;
 var
   FullPath: string;
 begin
-  FullPath := TPath.GetFullPath(AFilePath);
+  // (con la grafia del disco, como RutaParaAbrir: P12 de la 1.35)
+  FullPath := GrafiaDelDisco(TPath.GetFullPath(AFilePath));
   var Denied := ReadPathDenied(FullPath); // linting never writes the file
   if Denied <> '' then
     raise ELspSession.Create(Denied);

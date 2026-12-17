@@ -1498,7 +1498,7 @@ begin
         var DeclResp := Client.Declaration(DefLoc.Uri, DefLoc.Line, Col);
         var DeclLoc: TLoc;
         if ParseLoc(DeclResp.GetValue('result'), DeclLoc) and
-           not ((DeclLoc.Line = DefLoc.Line) and SameText(DeclLoc.Uri, DefLoc.Uri)) then
+           not ((DeclLoc.Line = DefLoc.Line) and TLspClient.MismaUri(DeclLoc.Uri, DefLoc.Uri)) then
         begin
           // declaration moved elsewhere = the interface declaration we want
           DefResp.Free;

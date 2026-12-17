@@ -50,7 +50,7 @@ function AliasesDe(const AReal: string): TArray<string>;
 implementation
 
 uses
-  MCPServer.Serializer, // NormalizeKey: LA regla con que el binder casa un nombre
+  Lsp.JuecesDeArgumentos, // MismoParametro: LA regla con que el binder casa un nombre (NormalizeKey)
   Lsp.Texts;
 
 type
@@ -63,7 +63,7 @@ threadvar
 
 function Mismo(const A, B: string): Boolean;
 begin
-  Result := TMCPSerializer.NormalizeKey(A) = TMCPSerializer.NormalizeKey(B);
+  Result := MismoParametro(A, B); // EL igualador de la puerta (Lsp.JuecesDeArgumentos: P11 de la 1.35)
 end;
 
 procedure EmpiezaAlias;

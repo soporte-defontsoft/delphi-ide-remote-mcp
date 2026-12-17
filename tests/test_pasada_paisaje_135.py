@@ -15,6 +15,12 @@ F5...); estos no tenian ninguna.
      escriben): delphi_test juzgaba el PRIMERO del fichero y msbuild compilaba el de la config. Base Cn.dpr
      (no es un test), Release Tc.dpr (DUnitX): en Debug dice que no es un test (guarda); en Release corre
      el test (ROJO contra 3a30e53c: decia que Cn.dpr no era un test)
+  T3 (P12) un fichero bajo una carpeta con enye, nombrado primero con la enye en mayuscula y despues en
+     minuscula: delphi_diagnostics daba 0 errores la segunda vez. MEDIDO en la 1.34.0 publicada: E2003 con
+     la primera, 0 errores con la otra y con la del disco. LA CAUSA, medida: arreglar solo la comparacion
+     de uris (SameText solo pliega ASCII) la dejaba en rojo; dandole al motor la grafia del disco
+     (GrafiaDelDisco en PathToUri y en la sesion), verde: DelphiLSP toma el mismo fichero en otra caja no
+     ASCII por OTRO documento, fuera de su proyecto, y su lint sale vacio (ROJO contra 3a30e53c)
 """
 import atexit
 import glob
@@ -99,6 +105,29 @@ try:
     check('T2 (C4) en Release la fuente es la que msbuild compila en Release, Tc.dpr: corre su test (ROJO '
           'contra 3a30e53c: juzgaba el primer MainSource del .dproj, Cn.dpr, y decia que no era un test)',
           not mc.fallo(r) and j.get('framework') == 'DUnitX' and j.get('config') == 'Release', r[:500])
+
+    # T3 (P12): la carpeta con una letra no ASCII, nombrada en dos cajas
+    def diag(ruta):
+        for _ in range(8):
+            r = s.call('delphi_diagnostics', {'path': ruta}, t=300)
+            j = mc.como_json(r) or {}
+            if j.get('status') != 'in-progress':
+                break
+        return j, r
+
+    P12 = os.path.join(JAIL, 'Ñandú')
+    r = s.call('delphi_create', {'kind': 'project-console', 'name': 'Pn', 'dir': P12})
+    dpr = os.path.join(P12, 'Pn.dpr')
+    r2 = s.call('delphi_edit', {'path': dpr, 'old': "    Writeln('Pn running');",
+                                'new': "    Writeln('Pn running');\r\n    NoExisteEsto := 1;"}, t=300)
+    check('fixture T3: un programa con un E2003 bajo una carpeta con enye', not mc.fallo(r) and not mc.fallo(r2),
+          (r[:200], r2[:200]))
+    j1, r1 = diag(os.path.join(JAIL, 'ÑANDÚ', 'Pn.dpr'))
+    check('fixture T3: nombrado con la enye en MAYUSCULA, el motor da su E2003', j1.get('errors') == 1, r1[:300])
+    j2, r2 = diag(os.path.join(JAIL, 'ñandú', 'Pn.dpr'))
+    check('T3 (P12) el MISMO fichero nombrado con la enye en minuscula: su E2003 tambien (ROJO contra 3a30e53c y '
+          'la 1.34.0: 0 errores, el motor lo tomaba por otro documento fuera de su proyecto)',
+          j2.get('errors') == 1, r2[:300])
 finally:
     s.cierra()
 

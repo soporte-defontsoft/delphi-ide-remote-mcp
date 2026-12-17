@@ -17,6 +17,11 @@ function LeadingWhite(const S: string): string;
   delante del ancla en su linea, y con dos etiquetas en una linea (un .dproj
   editado a mano) duplicaban la de delante (revisor de la 1.15.0). }
 function SangriaDeLaLineaEn(const ATexto: string; APos: Integer): string;
+{ Donde empieza (1-based) la linea de ATexto en la que esta APos: un salto es
+  CRLF, LF o un CR suelto, como en LineaDePosicion. Vivia en Lsp.ClausulaUses y
+  estaba copiado a mano aqui, en su escritor y en Lsp.Dproj (P5 del revisor del
+  paisaje de la 1.35). }
+function InicioDeLaLinea(const ATexto: string; APos: Integer): Integer;
 { LA regla de la sangria que el agente deja fuera del ancla, para delphi_edit
   y delphi_textedit (6-oct-2026: estaba escrita dos veces, de dos formas, y
   delphi_edit la duplicaba). Si el ancla (AAncla, tal como llego) trae menos
@@ -187,10 +192,15 @@ function SangriaDeLaLineaEn(const ATexto: string; APos: Integer): string;
 var
   Ini: Integer;
 begin
-  Ini := APos;
-  while (Ini > 1) and not CharInSet(ATexto[Ini - 1], [#10, #13]) do
-    Dec(Ini);
+  Ini := InicioDeLaLinea(ATexto, APos);
   Result := LeadingWhite(Copy(ATexto, Ini, APos - Ini));
+end;
+
+function InicioDeLaLinea(const ATexto: string; APos: Integer): Integer;
+begin
+  Result := APos;
+  while (Result > 1) and not CharInSet(ATexto[Result - 1], [#10, #13]) do
+    Dec(Result);
 end;
 
 function SangraComoLaLinea(const ALinea, AAncla: string;

@@ -431,6 +431,10 @@ type
     Ini, Fin: Integer;
   end;
 function EndsConPunto(const ACodigo: string): TArray<TEndPunto>;
+{ ATexto (un fuente o un bloque, tal cual) tiene un end. en su CODIGO
+  (CodigoPascal: no en un comentario ni en una cadena), por EL lector. Estaba a
+  mano cuatro veces en Lsp.Patch (P7 del revisor del paisaje de la 1.35). }
+function TieneEndFinal(const ATexto: string): Boolean;
 
 implementation
 
@@ -1189,6 +1193,11 @@ begin
   Result := CabeceraDeFuente(CodigoPascal(ATexto), Cab) and (Cab.NombreLen > 0);
   if Result then
     AResultado := Copy(ATexto, 1, Cab.NombreIni - 1) + ANuevo + Copy(ATexto, Cab.NombreIni + Cab.NombreLen, MaxInt);
+end;
+
+function TieneEndFinal(const ATexto: string): Boolean;
+begin
+  Result := Length(EndsConPunto(CodigoPascal(ATexto))) > 0;
 end;
 
 function EndsConPunto(const ACodigo: string): TArray<TEndPunto>;

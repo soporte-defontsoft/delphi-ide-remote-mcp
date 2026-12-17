@@ -253,14 +253,8 @@ begin
   begin
     if not SameText(Aliases[I, 0], AToolName) then
       Continue;
-    P := nil;
-    for var Q in AArguments do
-      if TMCPSerializer.NormalizeKey(Q.JsonString.Value) =
-         TMCPSerializer.NormalizeKey(Aliases[I, 1]) then
-      begin
-        P := Q;
-        Break;
-      end;
+    // por EL buscador del par de un parametro, el de ArgStr (P11 de la 1.35)
+    P := ParDelArgumento(AArguments, Aliases[I, 1]);
     // cada fila de ESTA tool, y si la llamada la trajo, como la tecleo: lo
     // leen las negativas que nombran un parametro (el binder, SYS-046 y
     // SYS-016; ParametroQueNoVa): pasada la puerta el alias ya es el nombre
@@ -292,8 +286,7 @@ begin
     // no habia expandido ni alargado (revisor de B-9, 10-oct-2026: GUARD-023
     // enganoso con srvd:\, una ruta 8.3 que llegaba corta a la tool)
     for var K := AArguments.Count - 1 downto 0 do
-      if TMCPSerializer.NormalizeKey(AArguments.Pairs[K].JsonString.Value) =
-         TMCPSerializer.NormalizeKey(Aliases[I, 2]) then
+      if MismoParametro(AArguments.Pairs[K].JsonString.Value, Aliases[I, 2]) then
         AArguments.RemovePair(AArguments.Pairs[K].JsonString.Value).Free;
     AArguments.AddPair(Aliases[I, 2], V);
   end;

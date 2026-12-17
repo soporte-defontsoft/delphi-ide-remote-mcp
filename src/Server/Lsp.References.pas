@@ -619,25 +619,17 @@ begin
   Result := UbicacionDeLsp(AResp.GetValue('result'), AUri, ALine, Col);
 end;
 
-{ Si la linea ALinea del fichero de AUri nombra AIdent en su codigo. Lo que
-  no se deja leer cuenta como que si: no se corrige lo que dijo el motor. }
-function LineaNombra(const AUri: string; ALinea: Integer; const AIdent: string): Boolean;
-var
-  Vista: TStringList;
+{ Si la linea ALinea de AVista (la vista del CODIGO de un fichero, ALeida si se
+  dejo leer) nombra AIdent. Lo que no se deja leer cuenta como que si: no se
+  corrige lo que dijo el motor. La vista la lee una vez quien pregunta
+  (DefinicionCorregida): este y CabeceraQueContiene leian el fichero cada uno, hasta
+  tres veces por candidato (P9 del revisor del paisaje de la 1.35). }
+function LineaNombra(const AVista: TArray<string>; ALeida: Boolean; ALinea: Integer;
+  const AIdent: string): Boolean;
 begin
   Result := True;
-  Vista := TStringList.Create;
-  try
-    try
-      Vista.Text := TLspClient.LoadSourceCode(TLspClient.UriToPath(AUri));
-    except
-      Exit;
-    end;
-    if (ALinea >= 0) and (ALinea < Vista.Count) then
-      Result := TRegEx.IsMatch(Vista[ALinea], PatronIdentEntero(AIdent), [roIgnoreCase]);
-  finally
-    Vista.Free;
-  end;
+  if ALeida and (ALinea >= 0) and (ALinea < Length(AVista)) then
+    Result := TRegEx.IsMatch(AVista[ALinea], PatronIdentEntero(AIdent), [roIgnoreCase]);
 end;
 
 { La cabecera de la rutina AIdent si la linea ALinea cae DENTRO de sus parentesis:
@@ -645,44 +637,32 @@ end;
   rutina con la cabecera en varias lineas, el motor contesta una linea interior
   (medido el 31-oct-2026: la de A en 'procedure Larga(X: Integer;' + 'A: Integer);',
   columna 2; en este repo y en test_capacidades_125), que no la nombra (V224 de la 1.25). }
-function CabeceraQueContiene(const AUri: string; ALinea: Integer; const AIdent: string;
-  out ACol: Integer): Integer;
+function CabeceraQueContiene(const AVista: TArray<string>; ALeida: Boolean; ALinea: Integer;
+  const AIdent: string; out ACol: Integer): Integer;
 const
   TOPE_DE_CABECERA = 60; // las lineas que se miran hacia arriba
-var
-  Vista: TStringList;
 begin
   Result := -1;
   ACol := 0;
-  Vista := TStringList.Create;
-  try
-    try
-      Vista.Text := TLspClient.LoadSourceCode(TLspClient.UriToPath(AUri));
-    except
-      Exit;
-    end;
-    if (ALinea < 1) or (ALinea >= Vista.Count) then
-      Exit;
-    var Abiertos := 0;
-    var K := ALinea - 1;
-    while (K >= 0) and (K >= ALinea - TOPE_DE_CABECERA) do
+  if not ALeida or (ALinea < 1) or (ALinea >= Length(AVista)) then
+    Exit;
+  var Abiertos := 0;
+  var K := ALinea - 1;
+  while (K >= 0) and (K >= ALinea - TOPE_DE_CABECERA) do
+  begin
+    var L := AVista[K];
+    Abiertos := Abiertos + L.CountChar('(') - L.CountChar(')');
+    if ColumnaDelNombreDeRutina(L) >= 0 then
     begin
-      var L := Vista[K];
-      Abiertos := Abiertos + L.CountChar('(') - L.CountChar(')');
-      if ColumnaDelNombreDeRutina(L) >= 0 then
+      var M := TRegEx.Match(L, PatronIdentEntero(AIdent), [roIgnoreCase]);
+      if M.Success and (Abiertos > 0) then
       begin
-        var M := TRegEx.Match(L, PatronIdentEntero(AIdent), [roIgnoreCase]);
-        if M.Success and (Abiertos > 0) then
-        begin
-          ACol := M.Index - 1;
-          Result := K;
-        end;
-        Exit; // la primera cabecera hacia arriba: la suya, u otra y no cae en ella
+        ACol := M.Index - 1;
+        Result := K;
       end;
-      Dec(K);
+      Exit; // la primera cabecera hacia arriba: la suya, u otra y no cae en ella
     end;
-  finally
-    Vista.Free;
+    Dec(K);
   end;
 end;
 
@@ -720,6 +700,23 @@ var
   Col, ColRutina, Linea: Integer;
   Vista: TStringList;
   Cabecera, Campo: Boolean;
+  VistaDestino: TArray<string>;
+  DestinoPedido, DestinoLeido: Boolean;
+
+  { La vista del CODIGO del fichero que contesto el motor (Uri), leida UNA vez para
+    LineaNombra y CabeceraQueContiene (P9 de la 1.35) }
+  procedure LeeElDestino;
+  begin
+    if DestinoPedido then
+      Exit;
+    DestinoPedido := True;
+    try
+      VistaDestino := LineasDelTexto(TLspClient.LoadSourceCode(TLspClient.UriToPath(Uri)));
+      DestinoLeido := True;
+    except
+      DestinoLeido := False;
+    end;
+  end;
 
   { La respuesta del motor, con otro sitio }
   function Respuesta(const AUriDe: string; ALineaDe, ACaracter: Integer): TJSONObject;
@@ -760,6 +757,8 @@ begin
   Result := AResp;
   if AResp = nil then
     Exit;
+  DestinoPedido := False;
+  DestinoLeido := False;
   Texto := ALineText;
   if Texto = '' then
   begin
@@ -785,11 +784,12 @@ begin
   if Ident = '' then
     Exit;
   // una linea de dentro de una cabecera en varias lineas: la cabecera (V224)
-  if DefinitionLocation(AResp, Uri, Linea) and MotorPuedeEnsenar(TLspClient.UriToPath(Uri)) and
-     not LineaNombra(Uri, Linea, Ident) then
+  if DefinitionLocation(AResp, Uri, Linea) and MotorPuedeEnsenar(TLspClient.UriToPath(Uri)) then
+    LeeElDestino;
+  if DestinoPedido and not LineaNombra(VistaDestino, DestinoLeido, Linea, Ident) then
   begin
     var ColDeCabecera: Integer;
-    var DeCabecera := CabeceraQueContiene(Uri, Linea, Ident, ColDeCabecera);
+    var DeCabecera := CabeceraQueContiene(VistaDestino, DestinoLeido, Linea, Ident, ColDeCabecera);
     if DeCabecera >= 0 then
     begin
       Result := Respuesta(Uri, DeCabecera, ColDeCabecera);
@@ -827,7 +827,10 @@ begin
     // puede ensenar no se lee para saberlo (EL juez de LSP-038): se queda como
     // vino y la negativa de quien llama lo dice
     if not DefinitionLocation(AResp, Uri, Linea) or
-       not MotorPuedeEnsenar(TLspClient.UriToPath(Uri)) or LineaNombra(Uri, Linea, Ident) then
+       not MotorPuedeEnsenar(TLspClient.UriToPath(Uri)) then
+      Exit;
+    LeeElDestino;
+    if LineaNombra(VistaDestino, DestinoLeido, Linea, Ident) then
       Exit;
     Col := ColRutina;
   end
@@ -981,7 +984,7 @@ var
     R := DefinicionCorregida(R, C.Path, C.Line, C.Col, C.Text, AMotor);
     try
       var Resuelto := DefinitionLocation(R, AUri, ALinea);
-      if Resuelto and SameText(AUri, TargetUri) and
+      if Resuelto and TLspClient.MismaUri(AUri, TargetUri) and
          ((ALinea = TargetLine) or (ALinea = TargetTwin)) then
         Exit(vMismo);
       // ...o a un MIEMBRO de la propia clase objetivo: en la cabecera
@@ -989,7 +992,7 @@ var
       // Pinta (medido el 15-oct-2026), y ese TFoo es la clase misma, no
       // un pariente (salia "via override", y sin parentesco se quedaba
       // fuera del rename de la clase)
-      if Resuelto and SameText(AUri, TargetUri) then
+      if Resuelto and TLspClient.MismaUri(AUri, TargetUri) then
       begin
         var Propia := Cadena.TipoEn(TargetPath, TargetLine);
         if (Propia <> nil) and Propia.Contiene(ALinea) then
@@ -1213,7 +1216,7 @@ begin
             var TwinUri: string;
             var TwinLine: Integer;
             if DefinitionLocation(Resp, TwinUri, TwinLine) and
-               SameText(TwinUri, TargetUri) and (TwinLine <> TargetLine) then
+               TLspClient.MismaUri(TwinUri, TargetUri) and (TwinLine <> TargetLine) then
             begin
               TargetTwin := TwinLine;
               // La mitad declarada dentro de la clase no siempre dice de

@@ -1459,7 +1459,7 @@ REGLAS = [
       ('Lsp.Patch.pas', 'NotaDeIdaYVuelta'),
       # una URI del motor: si sus bytes se leen SIN perdida; la lectura laxa daria
       # la misma forma a dos uris rotas distintas al compararlas (1.18.2). No escribe
-      ('Lsp.Client.pas', 'TLspClient.UriCanonica')],
+      ('Lsp.Client.pas', 'TLspClient.UriLegible')],
      'si unos bytes se pueden reescribir lo dice ReescrituraDenegada, con EL detector, y la '
      'preguntan los escritores (DoEdit, PatchSaveText, el del vault): esta regla evita una SEGUNDA '
      'copia de la pregunta; que un escritor se OLVIDE de hacerla (el del vault, revisor propio de la '

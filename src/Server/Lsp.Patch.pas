@@ -120,16 +120,6 @@ function SinEndFinalDenegado(const APath, AAntes, ADespues: string): string;
 function FragmentoALinea(const APath, AFrag, ANew: string; AAtLine: Integer;
   const AOtros: string; out AOld, ANewLine: string): string;
 
-{ La linea (1-based) donde empieza la N-esima aparicion de un ancla de BLOQUE,
-  0 si no hay tantas. El gemelo de NthOccurrenceLine para bloques, y por el
-  mismo motivo: pre-resolver una tanda contra el fichero original. }
-function NthBlockLine(const APath, AOld: string; AN: Integer): Integer;
-
-{ La linea (1-based) de la N-esima aparicion de un ancla de UNA linea, 0 si no
-  hay tantas. Desempata dentro de una tanda mejor que atline, porque los
-  numeros de linea SE MUEVEN segun las entradas anteriores. }
-function NthOccurrenceLine(const APath, AAnchor: string; AN: Integer): Integer;
-
 { Encoding-correct numbered read (also serves the remote file toolset).
   ATail > 0: las ATail ultimas lineas (delphi_read tail, B de la 1.29.3), en
   vez de AFrom..ATo; como mucho las de una llamada, y lo dice READ-014. }
@@ -464,7 +454,7 @@ begin
     Exit(MsgText(SR_CREATE_CONTENT_NOUNIT));
   if not MismoIdentificador(Nombre, AUnitName) then // (Lsp.Pascal: tambien la caja de un acento)
     Exit(MsgFmt(SR_CREATE_CONTENT_NAME_FMT, [Nombre, AUnitName]));
-  if Length(EndsConPunto(CodigoPascal(AContent))) = 0 then
+  if not TieneEndFinal(AContent) then
     Exit(MsgText(SR_CREATE_CONTENT_NOEND));
 end;
 
@@ -611,31 +601,6 @@ begin
     Result := MsgCuenta(SF_EDIT_EDAD_DIAS_FMT, Mins div (24 * 60));
 end;
 
-function NthOccurrenceLine(const APath, AAnchor: string; AN: Integer): Integer;
-var
-  Lines: TArray<string>;
-  Enc: string;
-  I, Seen: Integer;
-begin
-  Result := 0;
-  if (AN <= 0) or (AAnchor.Trim = '') then
-    Exit;
-  try
-    Lines := LineasDelTexto(PatchLoadText(APath, Enc)); // los saltos como el motor (CR tambien)
-  except
-    Exit;
-  end;
-  // con la regla del motor que va a aplicar la edicion (LineaEsLaDelAncla):
-  // contaba con otra y "  foo;  " era una ocurrencia que el motor no veia
-  // (EDIT-062; novena revision)
-  Seen := 0;
-  for I in LineasDondeCasaElAncla(Lines, AAnchor) do
-  begin
-    Inc(Seen);
-    if Seen = AN then
-      Exit(I + 1);
-  end;
-end;
 
 { La pista de por que AOld no es una linea del fichero. ADentro = esta
   contenido en alguna linea (entonces no es que no aparezca: es un trozo). }
@@ -721,7 +686,7 @@ end;
 
 { EL escaneo del bloque, escrito una vez. Devuelve el indice 0-based donde
   empieza la ocurrencia pedida (-1 si no esta) y cuantas hay en total. Lo usan
-  ApplyBlockEdit y NthBlockLine: escribirlo dos veces era precisamente como
+  ApplyBlockEdit e IniciosDelAncla: escribirlo dos veces era precisamente como
   nacio el bug de "occurrence" que este release arregla. }
 function BuscaBloque(const ALines, AOldLines: TArray<string>;
   AOccurrence: Integer; out ACuantas: Integer): Integer;
@@ -766,24 +731,6 @@ begin
     SetLength(Result, Length(Result) - 1);
 end;
 
-function NthBlockLine(const APath, AOld: string; AN: Integer): Integer;
-var
-  Enc: string;
-  Cuantas: Integer;
-begin
-  Result := 0;
-  if AN <= 0 then
-    Exit;
-  try
-    var Idx := BuscaBloque(
-      SplitToLines(PatchLoadText(APath, Enc)),
-      LineasDelAncla(AOld), AN, Cuantas);
-    if Idx >= 0 then
-      Result := Idx + 1; // 1-based, como atline
-  except
-    Result := 0;
-  end;
-end;
 
 function LineasDeNew(const ANew: string): TArray<string>;
 begin
@@ -1110,8 +1057,7 @@ begin
   // la misma pregunta que la primera de AvisoDeEstructura, que sigue avisando
   // despues donde nadie niega antes (los insert de delphi_edit, con el juicio
   // aplazado entre sus dos pasos)
-  if (Length(EndsConPunto(CodigoPascal(AAntes))) > 0) and
-     (Length(EndsConPunto(CodigoPascal(ADespues))) = 0) then
+  if TieneEndFinal(AAntes) and not TieneEndFinal(ADespues) then
     Result := MsgFmt(SR_EDIT_SIN_END_FINAL_FMT, [TPath.GetFileName(APath)]);
 end;
 
@@ -1568,35 +1514,29 @@ begin
             // se quedo abierta cuando se cerraron las de una linea.
             // bloque = cualquier salto, un CR suelto tambien (TieneSalto: la
             // misma pregunta que DoEdit; con solo el LF, J12 de la 1.28)
-            if TieneSalto(Anc2) then
-              Ocurr[N] := NthBlockLine(APath, Anc2, Nth)
+            // por EL lector de las apariciones de un ancla (IniciosDelAncla: de una linea y de
+            // bloque), sobre el fichero de ANTES leido una vez (LineasAntes): NthBlockLine y
+            // NthOccurrenceLine lo releian en cada entrada y hasta 500 veces en el bucle que
+            // cuenta (P4 del revisor del paisaje de la 1.35)
+            var Inicios := IniciosDelAncla(LineasAntes, Anc2);
+            if Nth <= Length(Inicios) then
+              Ocurr[N] := Inicios[Nth - 1] + 1 // 1-based, como atline
             else
-              Ocurr[N] := NthOccurrenceLine(APath, Anc2, Nth);
+              Ocurr[N] := 0;
             // Pedir la ocurrencia 5 de algo que aparece 3 veces devolvia 0,
             // el motor lo leia como "sin desempate" y la edicion caia en la
             // PRIMERA. El parametro que existe para no equivocarse de sitio
             // te llevaba al sitio equivocado, contestando OK.
             if Ocurr[N] = 0 then
             begin
-              var Hay := 0;
-              while Hay < 500 do
-              begin
-                var Sig: Integer;
-                if TieneSalto(Anc2) then
-                  Sig := NthBlockLine(APath, Anc2, Hay + 1)
-                else
-                  Sig := NthOccurrenceLine(APath, Anc2, Hay + 1);
-                if Sig = 0 then
-                  Break;
-                Inc(Hay);
-              end;
+              var Hay := Length(Inicios);
               var Cabeza := PrimerTrozo(Anc2, [#10]).Trim;
               Exit(MsgFmt(SR_PATCH_OCCURRENCE_FMT, [N + 1, Nth,
                 PrincipioDeTexto(Cabeza, 60), Hay]));
             end;
             // ...y si el ancla trae sangria, la linea elegida lleva ESA: si no,
             // se dicen las candidatas y no se escribe (la guarda de sangria,
-            // David 9-oct-2026; las mismas lineas que cuenta NthOccurrenceLine)
+            // David 9-oct-2026; las mismas lineas que cuenta IniciosDelAncla)
             var Guarda := GuardaDeSangria(LineasAntes, Anc2, N + 1, Nth, Ocurr[N]);
             if Guarda <> '' then
               Exit(Guarda);
@@ -2453,7 +2393,7 @@ begin
           Exit(MsgText(SR_EDIT_INSERT_DEBE_SER_RUTINA));
         if A.Code.Trim = '' then
           Exit(MsgText(SR_EDIT_MODO_INSERT_NECESITA_CODE));
-        if Length(EndsConPunto(CodigoPascal(A.Code))) > 0 then
+        if TieneEndFinal(A.Code) then
           Exit(MsgText(SR_EDIT_BLOQUE_TRAE_END_SOLO));
 
         CodeLines := SplitToLines(A.Code.TrimRight);

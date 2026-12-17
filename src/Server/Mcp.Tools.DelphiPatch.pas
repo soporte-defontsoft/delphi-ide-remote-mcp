@@ -187,7 +187,7 @@ end;
 // Format: a JSON array, [{"old": "...", "new": "...", "atline": 12}, ...],
 // applied IN ORDER, each one with exactly the semantics of a single edit.
 // Un ancla de VARIAS lineas se sustituye entera con ApplyBlockEdit, y
-// "occurrence" se resuelve con NthOccurrenceLine UNA vez, contra el fichero
+// "occurrence" se resuelve con IniciosDelAncla UNA vez, contra el fichero
 // de ANTES de la tanda (AplicaTanda), y se arrastra segun las entradas
 // anteriores anaden o quitan lineas (decia "en el momento en que corre la
 // entrada": era el bug de occurrence, arreglado el 2026-09-20). Las dos

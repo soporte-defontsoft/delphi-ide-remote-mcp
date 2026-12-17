@@ -34,6 +34,17 @@ uses
   server's own scratch and home paths legitimately contain one (ABCDEF~1).
   Siempre con barras de Windows: quien la usa no las vuelve a cambiar. }
 function LongCanonical(const APath: string): string;
+{ APath (completa) con la grafia que el DISCO da a cada tramo que no es ASCII: el
+  nombre que devuelve FindFirstFile de ese tramo (el juez del nombre es el sistema
+  de ficheros). DelphiLSP compara las rutas plegando solo ASCII y se queda con la
+  grafia de la PRIMERA vez que se le nombra un proyecto: el mismo fichero nombrado
+  despues con una letra no ASCII en otra caja (una enye y su mayuscula) era otro
+  documento, fuera de su proyecto, y delphi_diagnostics contestaba 0 errores de un
+  fichero con un E2003 (P12 del revisor del paisaje de la 1.35, medido en la
+  1.34.0). Un tramo ASCII se queda como viene (el motor lo pliega) y no se
+  pregunta al disco: una ruta ASCII no cuesta nada. Desde el primer tramo que no
+  existe, todo como viene. }
+function GrafiaDelDisco(const APath: string): string;
 
 { LA ruta REAL: junctions y symlinks resueltos, nombres largos (la nota
   larga, en la implementacion). Publica para COMPARAR y reconocer - una
@@ -317,6 +328,7 @@ uses
   System.IOUtils,
   Lsp.Reparse,          // DatosDeReparse: lo que guarda un enlace
   Lsp.NetDrives,        // RaizSiUnidad, SinBarraFinal, PrefijoSinBarra, ConBarrasDeWindows
+  Lsp.Codificacion,     // IsAscii: GrafiaDelDisco solo pregunta por los tramos no ASCII
   Winapi.ShlObj,
   Winapi.KnownFolders,
   Winapi.ActiveX;
@@ -619,6 +631,34 @@ begin
   Result := RealPath(ALugar);
   if EsPrefijoDeDispositivo(Result) and not EsPrefijoDeDispositivo(ALugar) then
     Result := ALugar;
+end;
+
+function GrafiaDelDisco(const APath: string): string;
+var
+  FD: TWin32FindData;
+begin
+  Result := APath;
+  if IsAscii(APath) then
+    Exit;
+  // (con las barras de Windows: un tramo con '/' dentro daria el nombre de su ultimo trozo)
+  var P := ConBarrasDeWindows(APath);
+  var Raiz := ExtractFileDrive(P);
+  if Raiz = '' then
+    Exit; // una relativa: no hay de donde preguntar
+  // la ruta entera en tramos; los de la unidad ('C:', o '', '', 'srv', 'share' de una UNC: el
+  // texto de Raiz es el principio del de P) no se preguntan. '' el de una barra final
+  var Trozos := P.Split(['\']);
+  for var I := Length(Raiz.Split(['\'])) to High(Trozos) do
+  begin
+    if IsAscii(Trozos[I]) or (Trozos[I].IndexOfAny(['*', '?']) >= 0) then
+      Continue;
+    var H := FindFirstFile(PChar(string.Join('\', Copy(Trozos, 0, I + 1))), FD);
+    if H = INVALID_HANDLE_VALUE then
+      Break; // lo que no existe, como viene desde aqui
+    Winapi.Windows.FindClose(H);
+    Trozos[I] := FD.cFileName;
+  end;
+  Result := string.Join('\', Trozos);
 end;
 
 function LongCanonical(const APath: string): string;

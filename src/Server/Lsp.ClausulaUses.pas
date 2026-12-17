@@ -120,7 +120,6 @@ procedure EstrenaClausula(var AText: string; APos: Integer; const AEntradas: str
   escritores de un .dpk (D9 del revisor del paisaje de la 1.28). }
 procedure EstrenaClausulaDelante(var AText: string; APos: Integer; const APalabra, AEntradas: string);
 function EstrenaUsesTrasCabecera(var AText: string; const AEntradas: string): Boolean;
-function InicioDeLaLinea(const ATexto: string; APos: Integer): Integer;
 function LeeEntradaDeUses(const AEntrada: string): TEntradaDeUses;
 function NegativaDeEntradaIlegible(const AKeyword, AFichero, AEntrada: string): string;
 function ReplaceUses(const Dpr: string; const U: TUsesClause; const AEntries: TArray<string>): string;
@@ -899,16 +898,15 @@ begin
   begin
     // la columna en la que acaba la ultima linea (con lo que hay delante de
     // la palabra uses, si sigue en su linea)
-    var UltSalto := Nuevo.LastIndexOf(#10);
+    // (el ultimo salto de cualquier forma: con un CR suelto se tomaba la clausula entera por una
+    // linea y se partia antes de tiempo; P5 de la 1.35)
+    var UltSalto := Nuevo.LastIndexOfAny([#10, #13]);
     var Col: Integer;
     if UltSalto >= 0 then
       Col := Length(Nuevo) - UltSalto - 1
     else
     begin
-      var IniLinea := U.StartPos;
-      while (IniLinea > 1) and not CharInSet(Dpr[IniLinea - 1], [#10, #13]) do
-        Dec(IniLinea);
-      Col := U.StartPos - IniLinea + Length(U.Keyword) + Length(Nuevo);
+      Col := U.StartPos - InicioDeLaLinea(Dpr, U.StartPos) + Length(U.Keyword) + Length(Nuevo);
     end;
     if Col + 2 + Length(AEntries[I]) + 1 <= Ancho then
       Nuevo := Nuevo + ', ' + AEntries[I]
@@ -1515,14 +1513,7 @@ begin
   Result := Copy(Dpr, 1, U.StartPos - 1) + Body + Copy(Dpr, Resto, MaxInt);
 end;
 
-// Donde empieza (1-based) la linea de ATexto en la que esta APos: un salto
-// es CRLF, LF o un CR suelto, como en LineaDePosicion
-function InicioDeLaLinea(const ATexto: string; APos: Integer): Integer;
-begin
-  Result := APos;
-  while (Result > 1) and not CharInSet(ATexto[Result - 1], [#10, #13]) do
-    Dec(Result);
-end;
+// (InicioDeLaLinea, donde empieza la linea de una posicion, vive en Lsp.Lineas: P5 de la 1.35)
 
 { Estrena la clausula uses de AEntradas (ya escritas, sin el ';') en APos de
   AText, donde empieza el salto que sigue a la palabra de seccion o a la

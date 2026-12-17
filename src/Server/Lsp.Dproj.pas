@@ -1864,9 +1864,7 @@ procedure QuitaConSuLinea(var AXml: string; AIni, AFin: Integer);
 var
   Linea: Integer;
 begin
-  Linea := AIni;
-  while (Linea > 1) and not CharInSet(AXml[Linea - 1], [#10, #13]) do
-    Dec(Linea);
+  Linea := InicioDeLaLinea(AXml, AIni); // (Lsp.Lineas: P5 de la 1.35)
   // sola en su linea: se va la linea, con el salto que la precede; con algo
   // delante, solo lo que se quita
   if Copy(AXml, Linea, AIni - Linea).Trim = '' then
