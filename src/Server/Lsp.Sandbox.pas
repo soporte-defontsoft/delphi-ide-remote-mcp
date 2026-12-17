@@ -201,20 +201,20 @@ function EntornoDelHijo(const AEntorno: string = ''): string;
 function VariablesDeLaCuenta: TArray<string>;
 
 type
-  { Que se hace en el entorno de msbuild con una variable de la cuenta: se queda, se quita, o
-    (Path) se queda con la del sistema }
-  TQueHaceLaCuenta = (qcQueda, qcFuera, qcPathDelSistema);
+  { Que se hace en el entorno de msbuild con una variable de la cuenta: se queda o se quita }
+  TQueHaceLaCuenta = (qcQueda, qcFuera);
 
-{ LA regla, por nombre: lo que la cuenta no define se queda; TEMP y TMP (las del perfil, que
-  Windows pone en HKCU\Environment al crearlo; el build pone las suyas) tambien; Path, la del
-  sistema (la de la cuenta va pegada detras); lo demas de la cuenta, fuera. Lo preguntan el
-  bloque de msbuild (EntornoSinLaCuenta) y la puerta (VariableQueVeElBuild). }
+{ LA regla, por nombre: lo que la cuenta no define se queda; TEMP, TMP y Path (las del perfil y
+  la de sus programas, que Windows pone en HKCU\Environment; el build pone su TEMP y TMP, y
+  rsvars.bat le pega al PATH del IDE el del proceso, como en el IDE) tambien; lo demas de la
+  cuenta, fuera: ahi vive lo que es suyo, un token. Path era "la del sistema" y no llegaba asi a
+  msbuild: el PATH de la tabla del build la pisaba (medido, 4L de la ronda 4 de la 1.35), y no es
+  un secreto. Lo preguntan el bloque de msbuild (EntornoSinLaCuenta) y la puerta
+  (VariableQueVeElBuild). }
 function QueHaceLaCuenta(const ANombre: string; const ADeLaCuenta: TArray<string>): TQueHaceLaCuenta;
 
-{ ALineas (NOMBRE=valor) por esa regla, con APathDelSistema ('Path=...') en lugar del Path de la
-  cuenta (si es '', el que hay). Sin registro ni entorno: lo prueba DUnitX. }
-function LineasSinLasDeLaCuenta(const ALineas, ADeLaCuenta: TArray<string>;
-  const APathDelSistema: string): TArray<string>;
+{ ALineas (NOMBRE=valor) por esa regla. Sin registro ni entorno: lo prueba DUnitX. }
+function LineasSinLasDeLaCuenta(const ALineas, ADeLaCuenta: TArray<string>): TArray<string>;
 
 { El entorno de msbuild: el de este proceso sin la configuracion NI las variables de la cuenta
   (LineasSinLasDeLaCuenta), con AFijas encima. msbuild lee el .dproj del agente y expande sus
@@ -226,7 +226,7 @@ function EntornoSinLaCuenta(const AFijas: TArray<string> = nil): string;
 { Lo que msbuild ve de una variable del entorno del servidor: su valor, y las
   de la configuracion (DELPHI_MCP_*), que no le llegan, vacias. Lo preguntaban
   dos, y uno no las quitaba: EL prefijo, aqui (P5 del revisor). Y las de la
-  cuenta (EntornoSinLaCuenta), como msbuild: vacias, y Path la del sistema. }
+  cuenta (EntornoSinLaCuenta), como msbuild: vacias. }
 function VariableQueVeElBuild(const ANombre: string): string;
 
 implementation
@@ -577,38 +577,18 @@ end;
 
 function QueHaceLaCuenta(const ANombre: string; const ADeLaCuenta: TArray<string>): TQueHaceLaCuenta;
 begin
-  if (ANombre = '') or MatchText(ANombre, ['TEMP', 'TMP']) or not MatchText(ANombre, ADeLaCuenta) then
+  if (ANombre = '') or MatchText(ANombre, ['TEMP', 'TMP', 'Path']) or not MatchText(ANombre, ADeLaCuenta) then
     Exit(qcQueda);
-  if SameText(ANombre, 'Path') then
-    Exit(qcPathDelSistema);
   Result := qcFuera;
 end;
 
-function LineasSinLasDeLaCuenta(const ALineas, ADeLaCuenta: TArray<string>;
-  const APathDelSistema: string): TArray<string>;
+function LineasSinLasDeLaCuenta(const ALineas, ADeLaCuenta: TArray<string>): TArray<string>;
 begin
   Result := [];
   for var Linea in ALineas do
     // (las de '=' al principio, '=C:=C:\x', son de cmd: ningun nombre, se quedan)
-    case QueHaceLaCuenta(Copy(Linea, 1, Pos('=', Linea) - 1), ADeLaCuenta) of
-      qcQueda:
-        Result := Result + [Linea];
-      qcPathDelSistema:
-        Result := Result + [IfThen(APathDelSistema <> '', APathDelSistema, Linea)];
-      qcFuera:
-        ; // la de la cuenta no llega
-    end;
-end;
-
-function LineasDelSistema: TArray<string>; forward;
-
-{ El Path=... del bloque del sistema (LineasDelSistema); '' si no lo da }
-function PathDelSistema: string;
-begin
-  Result := '';
-  for var Linea in LineasDelSistema do
-    if StartsText('Path=', Linea) then
-      Exit(Linea);
+    if QueHaceLaCuenta(Copy(Linea, 1, Pos('=', Linea) - 1), ADeLaCuenta) = qcQueda then
+      Result := Result + [Linea];
 end;
 
 function VariableQueVeElBuild(const ANombre: string): string;
@@ -616,20 +596,9 @@ begin
   Result := '';
   if (ANombre = '') or StartsText(PREFIJO_DE_CONFIGURACION, ANombre) then
     Exit;
-  case QueHaceLaCuenta(ANombre, VariablesDeLaCuenta) of
-    qcQueda:
-      Result := GetEnvironmentVariable(ANombre);
-    qcPathDelSistema:
-      begin
-        var P := PathDelSistema;
-        if P <> '' then
-          Result := Copy(P, Length('Path=') + 1, MaxInt)
-        else
-          Result := GetEnvironmentVariable(ANombre);
-      end;
-    qcFuera:
-      ; // como en msbuild: no le llega
-  end;
+  // (una de la cuenta, como en msbuild: no le llega)
+  if QueHaceLaCuenta(ANombre, VariablesDeLaCuenta) = qcQueda then
+    Result := GetEnvironmentVariable(ANombre);
 end;
 
 { El bloque de entorno de este proceso sin las DELPHI_MCP_* (Unicode, cada
@@ -741,11 +710,7 @@ end;
 
 function EntornoSinLaCuenta(const AFijas: TArray<string>): string;
 begin
-  var DeLaCuenta := VariablesDeLaCuenta;
-  var ElPath := '';
-  if QueHaceLaCuenta('Path', DeLaCuenta) = qcPathDelSistema then
-    ElPath := PathDelSistema;
-  Result := BloqueSinConfiguracion(LineasSinLasDeLaCuenta(LineasDelEntorno, DeLaCuenta, ElPath), AFijas);
+  Result := BloqueSinConfiguracion(LineasSinLasDeLaCuenta(LineasDelEntorno, VariablesDeLaCuenta), AFijas);
 end;
 
 function EntornoDelContenedor(const AFijas: TArray<string>): string;

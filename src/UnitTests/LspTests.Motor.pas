@@ -1620,21 +1620,19 @@ begin
 end;
 
 { Lo que msbuild recibe del entorno del servicio, por LA regla (QueHaceLaCuenta): lo que la
-  cuenta define (HKCU\Environment) no llega, salvo TEMP y TMP; su Path es el del sistema; lo
-  que la cuenta no define, si. Medido el 17-dic-2026: una variable de la cuenta volvia al agente
-  en un F2613 por DCC_UnitAlias (S6 de la revision 3 de la 1.35). }
+  cuenta define (HKCU\Environment) no llega, salvo TEMP, TMP y Path (el PATH del build lo compone
+  rsvars.bat con el del proceso, como en el IDE: 4L de la ronda 4 de la 1.35); lo que la cuenta no
+  define, si. Medido el 17-dic-2026: una variable de la cuenta volvia al agente en un F2613 por
+  DCC_UnitAlias (S6 de la revision 3 de la 1.35). }
 procedure TEntornoDelHijoTests.LasDeLaCuentaNoLleganAMsbuild;
 var
   L: TArray<string>;
 begin
   L := LineasSinLasDeLaCuenta(['SECRETO=uno', 'Temp=t', 'TMP=t2', 'Path=C:\sistema;C:\cuenta', 'SystemRoot=C:\W',
-    '=C:=C:\x'], ['secreto', 'TEMP', 'TMP', 'Path'], 'Path=C:\sistema');
-  Assert.AreEqual('Temp=t|TMP=t2|Path=C:\sistema|SystemRoot=C:\W|=C:=C:\x', string.Join('|', L));
-  // sin un Path del sistema que dar, el que hay
-  L := LineasSinLasDeLaCuenta(['Path=C:\a'], ['Path'], '');
-  Assert.AreEqual('Path=C:\a', string.Join('|', L));
+    '=C:=C:\x'], ['secreto', 'TEMP', 'TMP', 'Path']);
+  Assert.AreEqual('Temp=t|TMP=t2|Path=C:\sistema;C:\cuenta|SystemRoot=C:\W|=C:=C:\x', string.Join('|', L));
   // la cuenta sin variables propias: todo igual
-  L := LineasSinLasDeLaCuenta(['A=1', 'Path=C:\a'], [], 'Path=C:\s');
+  L := LineasSinLasDeLaCuenta(['A=1', 'Path=C:\a'], []);
   Assert.AreEqual('A=1|Path=C:\a', string.Join('|', L));
   Assert.IsTrue(QueHaceLaCuenta('Secreto', ['SECRETO']) = qcFuera, 'sin distinguir mayusculas');
   Assert.IsTrue(QueHaceLaCuenta('Otra', ['SECRETO']) = qcQueda, 'la que la cuenta no define');

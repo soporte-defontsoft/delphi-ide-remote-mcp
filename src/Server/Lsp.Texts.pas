@@ -416,18 +416,19 @@ const
 
   { una unidad que el uses lleva SOLO dentro de un condicional (UnidadSoloEnCondicional,
     P2 de los revisores de la 1.33): ni esta en todas las configuraciones ni se puede
-    poner fuera sin duplicarla en las otras. %s = las unidades, la seccion, el fichero }
+    poner fuera sin duplicarla en las otras. %s = las unidades, la clausula (su seccion, si la
+    hay, y su palabra: Lsp.ProjectUnits.NegativaEnCondicional), el fichero }
   SR_USES_EN_CONDICIONAL_FMT =
-    '[USES-027 DENIED] %s is in the %s uses of %s only inside a conditional ' +
+    '[USES-027 DENIED] %s is in the %s clause of %s only inside a conditional ' +
     '({$IFDEF}...{$ENDIF}): it is there in some builds and missing in the ' +
     'others, and adding it outside would duplicate it in those. Move it out ' +
     'of the conditional, or add it to the other branches, with delphi_edit. ' +
     'Nothing was changed.';
   // la clausula ENTERA dentro de un condicional (un IFDEF delante de su uses y su ENDIF
-  // detras) y unidades que anadirle (Z2#2 de la revision de la 1.35). %s = la seccion, el
-  // fichero, las unidades
+  // detras) y unidades que anadirle (Z2#2 de la revision de la 1.35). %s = la clausula (su
+  // seccion, si la hay, y su palabra: ClausulaQueNoAdmiteNuevas), el fichero, las unidades
   SR_USES_CLAUSULA_EN_CONDICIONAL_FMT =
-    '[USES-028 DENIED] The %s uses of %s is entirely inside a conditional ' +
+    '[USES-028 DENIED] The %s clause of %s is entirely inside a conditional ' +
     '({$IFDEF}...{$ENDIF}): %s added there would be in some builds and ' +
     'missing in the others. Add it with delphi_edit, inside the conditional ' +
     'or in its other branch. Nothing was changed.';
@@ -11835,6 +11836,13 @@ const
     '[GIT-103 DENIED] The remote "%s" is a folder, and git runs the receiving side of ' +
     'that repository with its own configuration, which this server does not admit: ' +
     '%s Nothing was done.';
+  // ...y una CARPETA de remoto que no es un repo ella misma: git -C sube al de arriba y su
+  // receive-pack no, abre la carpeta o "<carpeta>.git" (4S4 de la ronda 4 de la 1.35). %s = la
+  // orden, la carpeta
+  SR_GIT_REMOTO_NO_ES_REPO_FMT =
+    '[GIT-104 DENIED] A remote of this %s points at the folder %s, which is not a ' +
+    'repository itself: git would open another one for it (the "<folder>.git" beside it), ' +
+    'not the one checked. Point the remote at the repository''s own folder. Nothing was done.';
 
   SR_GUARD_GIT_METADATA_FMT =
     '[GUARD-033 DENIED] "%s" is Git metadata (.git), or contains it. ' +
@@ -14673,6 +14681,12 @@ const
 
   SF_CFG_HAZARD_RAIZ_FMT =
     'a <%s> root element where <Project> should be';
+
+  { Un atributo de la raiz <Project> que no es de la lista blanca (Lsp.Dproj.ATRIBUTOS_DE_PROJECT:
+    lo que escribe el IDE). %s = el atributo (4S1 de la ronda 4 de la 1.35) }
+  SF_CFG_HAZARD_ATRIBUTO_RAIZ_FMT =
+    'a %s attribute on <Project>: it changes what msbuild runs or which values it ' +
+    'takes (the IDE writes only xmlns there)';
 
   { XML que el recorrido (Lsp.Dproj.ElementosDe) no puede seguir: lo que no
     se deja comprobar no se aprueba (msbuild tampoco lo compila). %s = el

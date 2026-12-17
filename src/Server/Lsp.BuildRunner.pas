@@ -1934,25 +1934,38 @@ var
     APendientes.Add(Nuevo);
   end;
 
-  // EL fichero que abre dcc por un {$I} cuya ruta, desde la carpeta del fuente, no existe: el de
-  // su carpeta de trabajo o el primero de su search path que lo tenga; '' si ninguno. Solo lo
-  // relativo: una ruta entera no se busca. Medido (S5 de la revision 3 de la 1.35): un {$I a.txt}
-  // de la carpeta de un search path de la jaula con un {$I C:\Windows\win.ini} dentro compilaba y
-  // dcc citaba win.ini; se seguia solo el que estaba junto a la unidad
-  function DondeLoBuscaDcc(const ARuta: string): string;
+  // LOS ficheros que dcc puede abrir por un {$I ARuta} de un fuente de Base, por EL resolutor de una
+  // ruta leida (Lsp.Rutas.RutaDesde). Junto al fuente, si esta ahi: lo busca ahi primero (medido) y
+  // AJunto. Si no, TODOS los de su carpeta de trabajo y de su search path que lo tengan: el orden en
+  // que dcc los recorre no se ha medido, y el del documento no es el suyo (4S2 de la ronda 4 de la
+  // 1.35, medido: con '..\j2;$(DCC_UnitSearchPath)' en la config, como lo escribe el IDE, dcc abrio el
+  // a.txt de j2 y el servidor juzgaba el de j1; S5 de la revision 3: uno del search path con un
+  // {$I C:\Windows\win.ini} dentro compilaba). Sin extension, tambien con .pas (medido: con foo y
+  // foo.pas lee foo.pas; con solo foo.pas compila). Una ruta a medias ("\x", "X:y") la abre dcc
+  // desde la suya y no la busca
+  function LosQueAbreDcc(const ARuta: string; out AJunto: Boolean): TArray<string>;
   begin
-    Result := '';
-    // (una entera da la misma ruta desde cualquier carpeta, la que ya no estaba; una a medias,
-    // "\x" o "X:y", la abre dcc desde la suya y no la busca)
-    if (ARuta = '') or EsRutaAMedias(ARuta) then
-      Exit;
-    // por EL resolutor de una ruta leida (Lsp.Rutas.RutaDesde): como la lee dcc desde esa carpeta
-    for var C in [ACarpetaDelBuild] + ABusqueda do
+    Result := [];
+    AJunto := False;
+    var Nombres: TArray<string> := [ARuta];
+    if ExtractFileExt(ARuta) = '' then
+      Nombres := [ARuta + '.pas', ARuta];
+    for var N in Nombres do
     begin
-      var Cand := RutaDesde(C, ARuta);
-      if (Cand <> '') and TFile.Exists(Cand) then
-        Exit(Cand);
+      var Junto := RutaDesde(Base, N, ACarpetaDelBuild);
+      if (Junto <> '') and TFile.Exists(Junto) and not RutaEnLista(Junto, Result) then
+        Result := Result + [Junto];
     end;
+    AJunto := Length(Result) > 0;
+    if AJunto or EsRutaAMedias(ARuta) then
+      Exit;
+    for var N in Nombres do
+      for var C in [ACarpetaDelBuild] + ABusqueda do
+      begin
+        var Cand := RutaDesde(C, N);
+        if (Cand <> '') and TFile.Exists(Cand) and not RutaEnLista(Cand, Result) then
+          Result := Result + [Cand];
+      end;
   end;
 
   // AFich, un fichero que dcc lee como fuente. Sus relativos los abre desde Base,
@@ -2004,26 +2017,26 @@ var
       // directivas. Se juzgaba un nivel: un .inc de la jaula con un $I de
       // C:\Windows\win.ini compilaba y dcc citaba lo de fuera en su error
       // (medido el 17-dic-2026 en produccion; revisor de build de la 1.35)
-      // ...y si junto al fuente no esta, el que encontrara dcc por su search path, por el mismo juez
-      if D.DeInclude and not TFile.Exists(Cand) then
-      begin
-        var Buscado := DondeLoBuscaDcc(D.Ruta);
-        if Buscado <> '' then
-        begin
-          if LugarDeLecturaDenegado(Buscado, LUGARES_DEL_BUILD) <> '' then
-            Exit(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
-              [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
-          Cand := Buscado;
-        end
-        else if (APendientes <> nil) and not EsRutaAMedias(D.Ruta) then
-          Aplaza(Cand, AFich, ANivel);
-      end;
-      if D.DeInclude and TFile.Exists(Cand) then
-      begin
-        if ANivel >= MAX_NIVEL_DE_INCLUDES then
-          Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
+      // ...y si junto al fuente no esta, TODOS los que pudiera abrir dcc por su search path, por el
+      // mismo juez (LosQueAbreDcc)
+      if not D.DeInclude then
+        Continue;
+      var Junto: Boolean;
+      var Abiertos := LosQueAbreDcc(D.Ruta, Junto);
+      // no estaba junto al fuente y el search path aun no se sabe (la primera pasada): se juzga otra
+      // vez cuando se sepa (IncludesAplazadosDenegados), lo de ahora tambien
+      if not Junto and (APendientes <> nil) and not EsRutaAMedias(D.Ruta) then
+        Aplaza(Cand, AFich, ANivel);
+      for var A in Abiertos do
+        if LugarDeLecturaDenegado(A, LUGARES_DEL_BUILD) <> '' then
+          Exit(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
             [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
-        Result := Juzga(Cand, ANivel + 1);
+      if (Length(Abiertos) > 0) and (ANivel >= MAX_NIVEL_DE_INCLUDES) then
+        Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
+          [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+      for var A in Abiertos do
+      begin
+        Result := Juzga(A, ANivel + 1);
         if Result <> '' then
           Exit;
       end;
@@ -3716,11 +3729,17 @@ begin
   // msbuild importaba (revisor de build de la 1.35). Uno de la lista del IDE para esa
   // plataforma, por EL elector, como el sdk= de la llamada (con sdk=, ese manda: va
   // como /p:PlatformSDK y lo declarado no llega)
+  // ...y desde aqui SU NOMBRE en esa lista, el que eligio el elector: es el que va a la linea de
+  // msbuild, nunca el texto del proyecto (el agente solo elige; 4S6 de la ronda 4 de la 1.35)
   var SdkDeclarado := '';
-  if (ASdk.Trim = '') and ProyectoDeclaraSdk(TPath.GetFullPath(ADprojPath), Plat, Cfg, SdkDeclarado) and
-     (SdkDelIde(Info.Version, Plat, SdkDeclarado) = '') then
-    raise Exception.Create(MsgFmt(SR_BUILD_SDK_NOEXISTE_FMT,
-      [NombreDeSdk(SdkDeclarado), string.Join(', ', SdksDePlataforma(Info.Version, Plat))]));
+  if (ASdk.Trim = '') and ProyectoDeclaraSdk(TPath.GetFullPath(ADprojPath), Plat, Cfg, SdkDeclarado) then
+  begin
+    var DelIde := SdkDelIde(Info.Version, Plat, SdkDeclarado);
+    if DelIde = '' then
+      raise Exception.Create(MsgFmt(SR_BUILD_SDK_NOEXISTE_FMT,
+        [NombreDeSdk(SdkDeclarado), string.Join(', ', SdksDePlataforma(Info.Version, Plat))]));
+    SdkDeclarado := DelIde;
+  end;
   var SdkArg := '';
   if not IsLocalPlatform(Plat) then
   begin
@@ -3737,9 +3756,12 @@ begin
       SdkArg := ' /p:PlatformSDK=' + ComillasSinEscape(Pedido);
       SdkUsado := Pedido;
     end
-    else if ProyectoDeclaraSdk(TPath.GetFullPath(ADprojPath), Plat, Cfg, SdkUsado) then
-      // el proyecto lo dice: no se le pisa, y se cuenta cual es
-      SdkNota := MsgFmt(SN_BUILD_SDK_PROYECTO_FMT, [SdkUsado])
+    else if SdkDeclarado <> '' then
+    begin
+      // el proyecto lo dice: no se le pisa, y se cuenta cual es (el de la lista, ya elegido arriba)
+      SdkUsado := SdkDeclarado;
+      SdkNota := MsgFmt(SN_BUILD_SDK_PROYECTO_FMT, [SdkUsado]);
+    end
     else
     begin
       var Cand := SdksDePlataforma(Info.Version, Plat);

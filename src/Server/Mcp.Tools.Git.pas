@@ -608,7 +608,10 @@ var
           begin
             Permitida := MatchText(Campo, ['url', 'pushurl', 'fetch', 'push',
               'mirror', 'tagopt', 'prune', 'prunetags']);
-            Remotos := Remotos + [Copy(Clave, Length('remote.') + 1, Length(Clave) - Length('remote.') -
+            // su nombre como lo guarda git, con sus MAYUSCULAS (la subseccion de la clave cruda: --list
+            // la da tal cual): git distingue 'Origin' de 'origin', y un destino 'origin' sin remoto con
+            // ese nombre lo toma por la RUTA ./origin (medido: 4S3 de la ronda 4 de la 1.35)
+            Remotos := Remotos + [Copy(Registro, Length('remote.') + 1, Length(Clave) - Length('remote.') -
               Length(Campo) - 1)];
           end
           else if Familia = 'branch' then
@@ -659,8 +662,9 @@ var
     // remotos ni por el receive-pack sin hooks (medido, L2 de la revision 3 de la 1.35: el hook del
     // destino corrio). Ha de ser un remoto del repo, o '.'
     // (la negativa nombra la clave, no el valor: podria llevar credenciales)
+    // (comparado como git: distinguiendo mayusculas, IndexStr)
     for var K := 0 to High(Destinos) do
-      if (Destinos[K] <> '.') and not MatchText(Destinos[K], Remotos) then
+      if (Destinos[K] <> '.') and (IndexStr(Destinos[K], Remotos) < 0) then
         Exit(MsgFmt(SR_GIT_CONFIG_DESTINO_FMT, [ClavesDeDestino[K]]));
   end;
 
@@ -1383,6 +1387,22 @@ begin
   end;
   if not DondeViveElRepo(ACarpeta, GitDir, Comun, Raiz, Salida, Codigo) then
     Exit(GitFallo(Codigo, Salida));
+  // ...y ese repo ha de SER la carpeta: su raiz (uno con arbol, o un worktree enlazado) o su
+  // gitdir (uno desnudo). git -C (DondeViveElRepo) sube a uno de mas arriba si la carpeta no lo es,
+  // y el receive-pack del push no: abre la carpeta o "<carpeta>.git". Medido (4S4 de la ronda 4 de
+  // la 1.35): con una carpeta llana dentro de un repo limpio y un <carpeta>.git al lado, la puerta
+  // juzgo el de arriba y el push aterrizo en el de al lado y corrio su core.alternateRefsCommand.
+  // Comparadas por su ruta REAL (git contesta la suya)
+  var EsElla := False;
+  try
+    var Real := ClaveDeRuta(SinBarraFinal(RealPath(ACarpeta)));
+    EsElla := ((Raiz <> '') and (ClaveDeRuta(SinBarraFinal(RealPath(Raiz))) = Real)) or
+      (ClaveDeRuta(SinBarraFinal(RealPath(GitDir))) = Real);
+  except
+    // lo que no se deja resolver no se da por el mismo
+  end;
+  if not EsElla then
+    Exit(MsgFmt(SR_GIT_REMOTO_NO_ES_REPO_FMT, [ACmd, ACarpeta]));
   for Sitio in TArray<string>.Create(GitDir, Comun, Raiz) do
     if Sitio <> '' then
     begin

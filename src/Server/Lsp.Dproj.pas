@@ -2614,6 +2614,14 @@ const
     ('message', 'warning', 'error', 'calltarget', 'onerror', 'propertygroup', 'itemgroup');
   ELEMENTOS_OPACOS: array [0 .. 2] of string =
     ('propertygroup', 'itemgroup', 'projectextensions');
+  { ...y los ATRIBUTOS de la raiz <Project>, por la misma lista blanca: el que escribe el IDE
+    (xmlns, y sus xmlns:prefijo; medido el 17-dic-2026 en 5.272 ficheros de proyecto reales: ni
+    un .dproj, .optset, .deployproj o .groupproj con otro) y los dos inocuos de un proyecto
+    viejo (DefaultTargets y ToolsVersion: el servidor pasa /t: y su msbuild). Lo demas cambia
+    lo que corre: TreatAsLocalProperty deja que el proyecto pise las globales de la orden (un
+    PreBuildEvent corria con la cuenta del servicio pese a /p:PreBuildEvent=, medido: 4S1 de
+    la ronda 4 de la 1.35), InitialTargets corre targets antes que los pedidos, Sdk importa. }
+  ATRIBUTOS_DE_PROJECT: array [0 .. 2] of string = ('xmlns', 'defaulttargets', 'toolsversion');
   { Los eventos de build de RAD Studio: un texto de shell, que el runner
     vacia (BUILD-018) y HazardScan juzga; no son rutas (ValoresQueLeeElBuild
     los salta). Como los escribe el IDE, que es como van a la orden de
@@ -5177,6 +5185,10 @@ begin
     begin
       if E.Nombre <> 'project' then
         Exit(MsgFmt(SF_CFG_HAZARD_RAIZ_FMT, [E.Nombre]));
+      // sus atributos, por su lista blanca (ATRIBUTOS_DE_PROJECT; un xmlns:prefijo es un xmlns)
+      for var A in AtributosDeTramo(AXml, E.Tramo) do
+        if not MatchText(A.Nombre, ATRIBUTOS_DE_PROJECT) and not StartsText('xmlns:', A.Nombre) then
+          Exit(MsgFmt(SF_CFG_HAZARD_ATRIBUTO_RAIZ_FMT, [A.Nombre]));
       Continue;
     end;
     Padre := E.Ruta[High(E.Ruta)];
