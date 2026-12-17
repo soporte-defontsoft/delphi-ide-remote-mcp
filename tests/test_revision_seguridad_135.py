@@ -131,13 +131,28 @@ try:
     MARCA = os.path.join(D5, 'MARCA_DEL_HOOK.txt')
     os.makedirs(D5)
     g1 = git('init', '-q', '--bare', Y)
-    escribe(os.path.join(Y, 'hooks', 'pre-receive'), '#!/bin/sh\necho corrio > "$GIT_DIR/../MARCA_DEL_HOOK.txt"\n')
+
+    # el hook con LF: con CRLF, sh leeria la ruta con un \r y la marca saldria con otro nombre, y S5 pasaria verde
+    # corriera o no (L3 de la revision 3 de la 1.35)
+    def hook(y):
+        with open(os.path.join(y, 'hooks', 'pre-receive'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write('#!/bin/sh\necho corrio > "$GIT_DIR/../MARCA_DEL_HOOK.txt"\n')
+
+    hook(Y)
     g2 = git('init', '-q', R)
     g3 = git('-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-q', '--allow-empty', '-m', 'a', cwd=R)
     g4 = git('remote', 'add', 'y', Y, cwd=R)
     rama = git('branch', '--show-current', cwd=R).stdout.strip()
     check('fixture S5: un repo con un remoto carpeta (bare) que tiene un hook pre-receive',
           all(g.returncode == 0 for g in (g1, g2, g3, g4)) and rama != '', [g.stderr for g in (g1, g2, g3, g4)])
+    # control positivo: el MISMO hook en otro destino, empujado con git a pelo, SI escribe su marca (si no, S5 no
+    # mediria nada)
+    YC = os.path.join(D5, 'control', 'Yc.git')
+    git('init', '-q', '--bare', YC)
+    hook(YC)
+    git('push', '-q', YC, rama, cwd=R)
+    check('control S5: git a pelo corre ese hook (escribe su marca)',
+          os.path.exists(os.path.join(D5, 'control', 'MARCA_DEL_HOOK.txt')))
     r = s.call('delphi_git', {'repo': R, 'command': 'push', 'remote': 'y', 'ref': rama}, 120)
     llego = git('--git-dir', Y, 'rev-parse', '--verify', '-q', 'refs/heads/' + rama).returncode == 0
     check('S5 push a un remoto carpeta: llega, y el hook del destino NO corre (ROJO contra la 1.34: corria con la '

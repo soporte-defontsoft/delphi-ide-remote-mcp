@@ -71,16 +71,18 @@ the MCP `initialize` response (`serverInfo.version`).
   build.
 - A batch of class changes (`set` with `items` of `ClassName`) reads the unit once per new class for its `uses`,
   not once per component, and changes the published fields of all of them in one read of the unit when each
-  has a declaration of its own (one shared, `A, B: TLabel;`, still goes on its own); measured on a unit of
-  13,500 lines, 60 changes 1.16 s -> 0.85 s. The readers of a form's object, property and event lines compile their pattern
-  once per pass where they still did it per line (the lint, `check-binding`, the style lookups, the rename of a
-  form's root). Measured against the previous build: 60 changes on a unit of 13,500 lines 2.26 s -> 1.27 s; on
-  an FMX form of 8,011 lines, `lint` 1.24 s -> 0.83 s, `check-binding` 0.29 s -> 0.17 s, `set` 1.82 s -> 1.43 s.
-- Copying, merging and the other walks that touch each entry of a tree (`delphi_move`, `copy=true`, the
-  trash, the test runner's snapshot) no longer ask the disk whether a plain file is a folder: the listing
-  already says it is neither a folder nor a reparse point, and on a network share each question is a round
-  trip. Whether an entry is a link is still asked when it is used, as before. Telling whether a name is an
-  identifier (the lint and some fifty other places) no longer compiles a regular expression on every call.
+  has a declaration of its own (one shared, `A, B: TLabel;`, still goes on its own). Measured in two steps on a
+  unit of 13,500 lines, each against the build before it: 60 changes 2.26 s -> 1.27 s (the `uses` once, and the
+  line readers below), then 1.16 s -> 0.85 s (the fields in one read).
+- The readers of a form's object, property and event lines compile their pattern once per pass where they still
+  did it per line (the lint, `check-binding`, the style lookups, the rename of a form's root, the impact of a
+  delete or a rename). Measured against the previous build on an FMX form of 8,011 lines: `lint` 1.24 s ->
+  0.83 s, `check-binding` 0.29 s -> 0.17 s, `set` 1.82 s -> 1.43 s.
+- Copying, merging and the other walks that touch each entry of a tree (`copy=true`, the trash, the test
+  runner's snapshot) no longer ask the disk whether a plain file is a folder: the listing already says it is
+  neither a folder nor a reparse point, and on a network share each question is a round trip. Whether an entry
+  is a link is still asked when it is used, as before. Telling whether a name is an identifier (the lint and
+  some fifty other places) no longer compiles a regular expression on every call.
 
 ### Fixed
 
@@ -110,14 +112,20 @@ the MCP `initialize` response (`serverInfo.version`).
 - A `{$I}` inside an included file was not judged: a `.inc` of the workspace that includes
   `C:\Windows\win.ini` compiled, and the compiler quoted that file in its error. Every `{$I}` is now followed
   through the files it brings, judged from the folder the compiler opens it from (the compiled unit's,
-  measured: a nested relative include is never looked up next to the `.inc`).
+  measured: a nested relative include is never looked up next to the `.inc`), and one the compiler finds
+  through the project's search path when it is not next to the unit, whatever its extension (measured: an
+  `{$I a.txt}` found there, with `C:\Windows\win.ini` inside, compiled).
 - `delphi_designer preview` with `style=` copied the style into the helper's stage under the name the agent
   chose, after the server's own files: a style with the name of the list of packages the helper loads
   replaced it (measured: `packages 0/6104` instead of `110/150`). It now goes into a folder of its own.
 - `delphi_git push` to a remote that is a folder let that repository's own hooks run: git starts the
   receiving side of a local push in the target repository, with its configuration and its hooks, and drops
   the options the server passes (measured: a `pre-receive` of the target ran). The server now names the
-  receiving program for every folder remote, hooks off; a network remote is untouched.
+  receiving program for every folder remote, hooks off; a network remote is untouched. A folder remote whose
+  name has an `=` is refused (GIT-102: git split the server's option at it, measured), the folder's own
+  configuration goes through the same whitelist as the repository's (GIT-103: its `core.alternateRefsCommand`
+  ran on a push, measured), and `branch.<b>.remote` and `.pushRemote` must name a remote of the repository,
+  or `.` (GIT-101: a path there took a push without a remote past every check, measured).
 - The note that says another call is changing a path (SYS-044) named that path with its real drive letter
   in the answers of `delphi_read`, `delphi_search` and the other tools that echo content, and with any note
   attached, the output that passes through untouched (a `git diff`, the anchors of references) was masked
@@ -128,18 +136,27 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_build` did not judge `DCC_XMLOutput`, where the compiler writes the XML documentation of each
   unit, as an output (measured: it writes there), nor the project's `PlatformSDK`, which the IDE's targets
   import from the IDE's settings folder: it must now be one of the IDE's SDKs for the platform, as `sdk=` is.
-  The output folders are also judged again under the build lock, as the project's other contents are.
+  And the server now always passes `PlatformSDK` itself, as a global property that no definition in the project
+  can change (empty on a local platform without an IDE default): one under a condition the server cannot
+  evaluate, or a `DefaultPlatformSDK` with `ImportEnvOptions=false`, made msbuild import an agent's file and
+  run its targets with the service's account (measured). `DefaultPlatformSDK` and `ImportEnvOptions` are now
+  reserved IDE properties (BUILD-019). The output folders are also judged again under the build lock, as the
+  project's other contents are, and msbuild gets the ones judged there.
 - `delphi_test` kept everything a test wrote to its console in the server's memory: it now keeps the first
-  16 MB and the last 16 MB, with `...` between them, as remote-run does.
+  16 MB and the last 16 MB, with `...` between them when something was dropped. The IDE's helper kept alive
+  between previews stops at the same size.
 - A test in its container, and the IDE's helper with the packages it loads, saw the service's environment
   without the server's own `DELPHI_MCP_*` settings: every other variable of the service's account came
   with it (measured on this machine: a user variable holding a token, readable by a test an agent wrote).
   A process in the container now gets what Windows gives a process with no user - the system's variables -
-  plus what the server sets for it.
+  plus what the server sets for it. And msbuild, which expands the variables an agent's `.dproj` names, no
+  longer gets the variables the account defines for itself (its user variables, except `TEMP` and `TMP`; its
+  `Path` is the system's): measured, one came back to the agent in a compiler error.
 - `delphi_edit adduses` wrote into a `uses` that is entirely inside a conditional (`{$IFDEF MSWINDOWS} uses
   ...; {$ENDIF}`) and said ADDED: the unit was then there on that platform only. It now refuses (USES-028),
   and a unit already in such a clause is one that is only under a conditional (USES-027), as one inside the
-  clause's own conditional is. Renaming or removing an entry of such a clause works as before.
+  clause's own conditional is. Renaming or removing an entry of such a clause works as before. `add-unit`,
+  `add-requires` and `adduses` of a `.dpr` wrote into such a clause too, and refuse it now as well.
 - A file whose name has characters Windows' file API accepts but the RTL's pattern matcher refuses made
   `delphi_list`, `delphi_search` and every walk drop every file of its folder (1.35); only that file is
   left out now.
@@ -148,8 +165,9 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_designer set prop=ClassName` wrote a `TTabSheet` inside its `TPageControl` turned into a `TPanel`,
   which the IDE does not keep (a page control keeps only pages), and a `TPopupMenu` that a button's
   `PopupMenu` pointed at turned into a `TMainMenu`, which the IDE loads without a word and lint called CLEAN.
-  The new class's place is now judged as `insert` and `set parent=` judge it (DSGN-080, DSGN-168), and every
-  reference to the component as `set` judges one (DSGN-107); nothing is written.
+  The new class's place is now judged as `insert` and `set parent=` judge it whenever a page or a page control
+  is involved, with the new classes of the whole batch (DSGN-080, DSGN-168), and every reference to the
+  component as `set` judges one (DSGN-107); nothing is written.
 - `delphi_designer set` of the form's own size (`ClientWidth`, `ClientHeight`) left its children where they
   were: a button anchored to the right kept its `Left` and an aligned panel its `Width`. In the IDE they move
   and widen with the form, and its writer stores them so; it now does here too, as for the children of a
@@ -158,6 +176,8 @@ the MCP `initialize` response (`serverInfo.version`).
   the same form was CLEAN, and the IDE loads it without a word (its form loader assigns a reference without
   checking its class). It is now judged as `set` judges one, by the same rule; a reference to a component of
   another module or of an ancestor, not in the text, is not judged.
+- A walk of a folder took an error halfway through its listing (a network share that drops) for its end, and
+  went on with half of it; that folder is now one that cannot be listed (GUARD-040).
 
 ## [1.34.0] - 2026-12-15
 
