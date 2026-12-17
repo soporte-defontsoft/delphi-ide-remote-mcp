@@ -37,6 +37,9 @@ perderia es el lector del IDE (DSGN-256).
       contra 78a0b9d2: DSGN-260)
   K15 insert en un form sin proyecto que hereda de una base de la misma unidad: el nombre de la base no se
       propone (B4; ROJO contra 78a0b9d2)
+  K16 (D8) un TFDCustomQuery con su .pas sin las unidades de sus editores -> TFDQuery (su hija): las que piden los
+      editores de seleccion de la clase nueva entran en el uses, como las pone el IDE al guardar el form (David lo vio
+      en el IDE el 17-dic); insert ya las ponia (ROJO contra 3a30e53c: solo la unidad de la clase)
   K11 lint juzga el TIPO de una referencia: un PopupMenu escrito a mano apuntando a un TMainMenu sale en sus avisos
      (ROJO: CLEAN); el PopupMenu que apunta a un TPopupMenu, limpio (guarda, en el fixture de K9)
 """
@@ -273,6 +276,30 @@ try:
     r = d(command='set', path=G, component='Rect2', prop='ClassName', value='TPanel')
     check('K13 FMX, otra linea: TRectangle -> TPanel (primas bajo TControl): DSGN-268 y nada escrito (ROJO contra '
           '9f869f66: se hacia)', otra_linea(r) and ambos(G) == antes, r[:400])
+
+    # K16 (D8): las unidades que piden los EDITORES de la clase nueva, como las pone el IDE al guardar
+    s.call('delphi_create', {'kind': 'form-vcl', 'name': 'UDatos', 'project': os.path.join(VCL, 'Cl.dpr'),
+                             'autocreate': 'no'})
+    H = os.path.join(VCL, 'UDatos.dfm')
+    HP = H[:-4] + '.pas'
+    r0 = d(command='insert', path=H, classname='TFDCustomQuery', component='Consulta')
+    # el .pas como uno escrito a mano (o por otra herramienta): de FireDAC, solo la unidad de la clase
+    b = open(HP, 'rb').read()
+    open(HP, 'wb').write(re.sub(rb',\s*FireDAC\.(?!Comp\.Client\b)[\w.]+', b'', b))
+    pas = mc.lee(HP)
+    check('fixture K16: un TFDCustomQuery con su .pas sin las unidades de sus editores (solo FireDAC.Comp.Client)',
+          not mc.fallo(r0) and 'FireDAC.Comp.Client' in pas and 'FireDAC.DApt' not in pas
+          and 'FireDAC.Stan.Async' not in pas, (r0[:300], pas[:600]))
+    r = d(command='set', path=H, component='Consulta', prop='ClassName', value='TFDQuery')
+    j = mc.como_json(r) or {}
+    pas = mc.lee(HP)
+    ok_l, info = limpio(H)
+    check('K16 a su hija TFDQuery: con la clase, las unidades que piden los editores de seleccion de TFDQuery '
+          '(FireDAC.DApt, FireDAC.Stan.Async...: las que el IDE pone al guardar el form) en el uses y en usesAdded; '
+          'check-binding y lint limpios (ROJO contra 3a30e53c: solo la clase, que ya estaba)',
+          not mc.fallo(r) and 'object Consulta: TFDQuery' in mc.lee(H) and 'FireDAC.DApt' in pas
+          and 'FireDAC.Stan.Async' in pas and 'FireDAC.DApt' in (j.get('usesAdded') or '') and ok_l,
+          (r[:700], info))
 
     # K11 (al final: deja el form con una referencia mala, escrita a mano)
     r0 = d(command='insert', path=F, items=[{'classname': 'TMainMenu', 'component': 'Principal'}])

@@ -246,17 +246,15 @@ end;
 function ClaveDeBloque(const ANombre: string): string;
 var
   S, Suf: string;
-  N, I: Integer;
+  N: Integer;
 begin
   Result := '';
   if not TieneExtension(ANombre, ['.log']) then
     Exit;
   S := ANombre.Substring(0, ANombre.Length - 4);
-  if (S.Length < 15) or (S.Chars[8] <> '-') then
+  // el sello por SU lector (Lsp.Casa.EsSelloDeFecha: E12 de la 1.35)
+  if (S.Length < 15) or not EsSelloDeFecha(S.Substring(0, 15)) then
     Exit;
-  for I := 0 to 14 do
-    if (I <> 8) and not CharInSet(S.Chars[I], ['0'..'9']) then
-      Exit;
   N := 1;
   if S.Length > 15 then
   begin
@@ -383,7 +381,7 @@ begin
   if EsEnlace(Dir) then
     Exit;
   Vivo := TPath.Combine(Dir, LIVE_LOG_NAME);
-  Stamp := FormatDateTime('yyyymmdd"-"hhnnss', Now);
+  Stamp := SelloDeFecha(Now); // EL sello de la casa (Lsp.Casa: E12 de la 1.35)
   N := 1;
   repeat
     Bloque := TPath.Combine(Dir, NombreDeBloque(Stamp, N));

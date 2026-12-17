@@ -56,8 +56,9 @@
   // escala al soltarlo (A16 de cierre-final-1-29-1)
   FR_ARG_NEW = '--new';
   // --askeditors on, con --writeback y --component: pregunta a los editores de seleccion de su
-  // clase lo que piden (REQUIRES=, NOTASKED=). Solo lo compone insert: es codigo de diseno de
-  // terceros, y un set no lo necesita (revisor de la 1.32.0)
+  // clase lo que piden (REQUIRES=, NOTASKED=), y de la de cada otro --component, con su nombre.
+  // Lo componen insert y el cambio de clase (D8 de la 1.35), que ponen una clase nueva en el form:
+  // es codigo de diseno de terceros, y un set de una propiedad no lo necesita (revisor de la 1.32.0)
   FR_ARG_ASK_EDITORS = '--askeditors';
   // --classgroup <grupo>, con --askeditors: el %CLASSGROUP de la unidad del form, lo que el IDE da
   // por ActiveClassGroup a sus editores. Solo viaja el neutro, la constante (el servidor lo elige: lo

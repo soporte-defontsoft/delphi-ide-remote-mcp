@@ -215,6 +215,18 @@ function EsCarpetaDescarga(const ANombre: string): Boolean;
   crearla es de quien la usa. }
 function NuevaCarpetaEnCasa(const ASub: string): string;
 
+const
+  { El lector del sello de fecha (SelloDeFecha): ocho cifras, un guion y seis }
+  SELLO_DE_FECHA_PATRON = '[0-9]{8}-[0-9]{6}';
+{ EL sello de fecha con que EMPIEZA el nombre de un fichero de la casa
+  (yyyymmdd-hhnnss: ordenados por nombre, salen por fecha): el de un documento
+  (delphi_report, la respuesta que no llego al buzon) y el de un bloque del log.
+  Lo componian dos escritores a mano y lo leian dos lectores, cada uno a su manera
+  (E12 del revisor del paisaje de la 1.35); su lector, SELLO_DE_FECHA_PATRON y
+  EsSelloDeFecha. }
+function SelloDeFecha(AMomento: TDateTime): string;
+function EsSelloDeFecha(const S: string): Boolean;
+
 { EL normalizador de lo que un CLIENTE nombra y acaba en el disco (el
   agente de un buzon o de un informe, el titulo de un informe): letras y
   cifras ASCII, el resto se junta en un guion, 40 como mucho, minusculas.
@@ -496,6 +508,16 @@ const
 function NuevaCarpetaDescarga(const ADentroDe: string): string;
 begin
   Result := CarpetaUnica(ADentroDe, DESCARGA_PREFIJO);
+end;
+
+function SelloDeFecha(AMomento: TDateTime): string;
+begin
+  Result := FormatDateTime('yyyymmdd"-"hhnnss', AMomento);
+end;
+
+function EsSelloDeFecha(const S: string): Boolean;
+begin
+  Result := TRegEx.IsMatch(S, '^' + SELLO_DE_FECHA_PATRON + '$');
 end;
 
 function NuevaCarpetaEnCasa(const ASub: string): string;

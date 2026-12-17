@@ -697,25 +697,39 @@ begin
   end;
 end;
 
+{ La fila ACTUAL de Q como un objeto JSON: cada campo con su valor (ValorDeCampo), con
+  la etiqueta de AEtiquetas si la hay para su columna y si no con el nombre del campo.
+  La componian a mano las filas de una consulta y la fila insertada (E16 del revisor
+  del paisaje de la 1.35). Quien la recibe la libera. }
+function FilaEnJson(Q: TFDQuery; const AEtiquetas: TArray<string>): TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  try
+    for var K := 0 to Q.FieldCount - 1 do
+      if K < Length(AEtiquetas) then
+        Result.AddPair(AEtiquetas[K], ValorDeCampo(Q.Fields[K]))
+      else
+        Result.AddPair(Q.Fields[K].FieldName, ValorDeCampo(Q.Fields[K]));
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
 { Las filas abiertas en Q como el array "rows" de la respuesta, con el
   presupuesto: al menos una, y ATruncado si quedaron fuera. AEtiquetas, los
   nombres de las columnas en el JSON (los del campo si esta vacia). }
 function FilasEnJson(Q: TFDQuery; const AEtiquetas: TArray<string>; out ATruncado: Boolean): TJSONArray;
 var
   Fila: TJSONObject;
-  Usado, Tam, K: Integer;
+  Usado, Tam: Integer;
 begin
   Result := TJSONArray.Create;
   ATruncado := False;
   Usado := 0;
   while not Q.Eof do
   begin
-    Fila := TJSONObject.Create;
-    for K := 0 to Q.FieldCount - 1 do
-      if K < Length(AEtiquetas) then
-        Fila.AddPair(AEtiquetas[K], ValorDeCampo(Q.Fields[K]))
-      else
-        Fila.AddPair(Q.Fields[K].FieldName, ValorDeCampo(Q.Fields[K]));
+    Fila := FilaEnJson(Q, AEtiquetas);
     Tam := Length(Fila.ToJSON);
     if (Result.Count > 0) and (Usado + Tam > PRESUPUESTO_FILAS_DB) then
     begin
@@ -1282,14 +1296,7 @@ begin
     Q.Post;
     if not ConClave then
       Exit;
-    Result := TJSONObject.Create;
-    try
-      for var K := 0 to Q.FieldCount - 1 do
-        Result.AddPair(Q.Fields[K].FieldName, ValorDeCampo(Q.Fields[K]));
-    except
-      Result.Free;
-      raise;
-    end;
+    Result := FilaEnJson(Q, []);
   finally
     Q.Free;
   end;

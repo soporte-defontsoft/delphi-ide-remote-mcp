@@ -1159,6 +1159,17 @@ begin
   end;
 end;
 
+{ El mensaje de un commit o de un tag, en el fichero que git lee por -F (llega a git
+  byte a byte: en la orden se perdian las comillas dobles), en la casa del servidor
+  por su nombrador y por la puerta de escribir, UTF-8 sin BOM. Su ruta; la borra quien
+  llama. Estaba a mano en el commit y en el tag (E8 del revisor del paisaje de la 1.35). }
+function MensajeEnFichero(const AMensaje: string): string;
+begin
+  Result := NombreDeMensajeGit;
+  CrearCarpeta(ExtractFileDir(Result));
+  EscribeTexto(Result, AMensaje, ltTemporal, ekUtf8);
+end;
+
 { EL LECTOR de una ruta que git escribe entrecomillada (quote_c_style de git):
   entre comillas van \\ \" \t \n... y los bytes que no son ASCII en octal
   (\303\261 es una n con tilde, en UTF-8); sin comillas, va tal cual. Git
@@ -1269,7 +1280,8 @@ begin
       Ignorados := Ignorados + ', ';
     Fuente := ConBarrasDeWindows(LeeRutaDeGit(Regla.Groups[1].Value));
     // con raiz (C:\..., \\servidor, \...) es de dentro solo si cuelga del arbol
-    if ((Length(Fuente) >= 2) and (Fuente[2] = ':')) or Fuente.StartsWith('\') then
+    // (por LAS reglas de la casa, la completa y la a medias: E10 de la 1.35)
+    if EsRutaAbsoluta(Fuente) or EsRutaAMedias(Fuente) then
     begin
       var Trozo: string;
       if TrozoBajo(ARaiz, Fuente, Trozo) then
@@ -2194,10 +2206,7 @@ begin
       GitArgs := GitArgs + ' --no-edit'
     else
     begin
-      MsgFile := NombreDeMensajeGit;
-      CrearCarpeta(ExtractFileDir(MsgFile));
-      // por la puerta de escribir, con el temporal como lugar: UTF-8 sin BOM
-      EscribeTexto(MsgFile, Params.Message, ltTemporal, ekUtf8);
+      MsgFile := MensajeEnFichero(Params.Message);
       GitArgs := GitArgs + ' -F ' + EnComillas(MsgFile);
     end;
     // con paths, el commit de ESAS rutas en una llamada (1.33; banco de descripciones,
@@ -2463,9 +2472,7 @@ begin
       if Params.Message.Trim <> '' then
       begin
         // -F makes it annotated (like -m) and keeps quotes byte-exact
-        MsgFile := NombreDeMensajeGit;
-        CrearCarpeta(ExtractFileDir(MsgFile));
-        EscribeTexto(MsgFile, Params.Message, ltTemporal, ekUtf8);
+        MsgFile := MensajeEnFichero(Params.Message);
         GitArgs := 'tag -F ' + EnComillas(MsgFile);
       end;
       GitArgs := GitArgs + ' ' + EnComillas(Params.Name.Trim);
@@ -2526,14 +2533,25 @@ begin
         // principal (el primero): remove no sirve para borrar otra cosa.
         var Copias := GitCorre(Repo, Fijado, 'worktree list --porcelain', 60000, ExitCode);
         var Listado := False;
-        var DestinoReal := SinBarraFinal(RealPath(Destino));
+        // por la clave de "es la misma entrada" (ClaveDeRutaReal, como compara NTFS: la de arriba)
+        // y la ruta como la escribe git (LeeRutaDeGit, sus comillas y escapes); eran SameFileName,
+        // que iguala de mas, y el texto crudo (E9 del revisor del paisaje de la 1.35). Lo que no
+        // se resuelve no se da por el mismo
+        var DestinoReal := '';
+        try
+          DestinoReal := ClaveDeRutaReal(Destino);
+        except
+        end;
         var Primero := True;
         for var Linea in LineasDelTexto(Copias) do
           if Linea.StartsWith('worktree ') then
           begin
-            // por la ruta real, como arriba: git lista nombres largos
-            if not Primero and SameFileName(DestinoReal, SinBarraFinal(
-                 RealPath(ConBarrasDeWindows(Linea.Substring(9).Trim)))) then
+            var DeGit := '';
+            try
+              DeGit := ClaveDeRutaReal(ConBarrasDeWindows(LeeRutaDeGit(Linea.Substring(9).Trim)));
+            except
+            end;
+            if not Primero and (DestinoReal <> '') and (DeGit = DestinoReal) then
               Listado := True;
             Primero := False;
           end;

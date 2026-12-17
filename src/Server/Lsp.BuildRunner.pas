@@ -264,17 +264,18 @@ begin
   SI.dwFlags := STARTF_USESHOWWINDOW;
   SI.wShowWindow := SW_HIDE;
   Cmd := ACmdLine;
-  UniqueString(Cmd); // CreateProcessW puede modificar el buffer
   // Sin job: ese es el punto. BREAKAWAY por si el propio servidor corriera
   // dentro de uno (el SCM no lo hace); si el job padre no lo permite, sin el.
   // El entorno, el de un hijo (EntornoDelHijo): el demonio de adb vive mas que
-  // la peticion y heredaba el token (colaterales de A1 de la 1.27)
+  // la peticion y heredaba el token (colaterales de A1 de la 1.27). Por EL
+  // lanzador de la casa (Lsp.ProcessLaunch): sin handles, sin heredar nada, como
+  // estaba; era el unico CreateProcess crudo fuera de el (E4 de la 1.35)
   var Entorno := EntornoDelHijo;
-  if not CreateProcess(nil, PChar(Cmd), nil, nil, False,
+  if not CreateProcessConHandles(Cmd, nil,
     CREATE_NO_WINDOW or CREATE_SUSPENDED or CREATE_BREAKAWAY_FROM_JOB or CREATE_UNICODE_ENVIRONMENT,
-    PChar(Entorno), nil, SI, PI) then
-    if not CreateProcess(nil, PChar(Cmd), nil, nil, False,
-      CREATE_NO_WINDOW or CREATE_SUSPENDED or CREATE_UNICODE_ENVIRONMENT, PChar(Entorno), nil, SI, PI) then
+    PChar(Entorno), SI, PI) then
+    if not CreateProcessConHandles(Cmd, nil,
+      CREATE_NO_WINDOW or CREATE_SUSPENDED or CREATE_UNICODE_ENVIRONMENT, PChar(Entorno), SI, PI) then
       Exit;
   // Suspendido hasta decirle que no abra nunca un cuadro de error
   // (Lsp.ErrorMode): lo que se lanza aqui vive mas que la peticion - el

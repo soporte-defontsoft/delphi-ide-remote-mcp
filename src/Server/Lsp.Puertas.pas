@@ -201,6 +201,12 @@ function EscribeDocumentoNuevo(const ADir, ABase, ATexto: string; out AMotivo: s
   componen (delphi_report, la respuesta que no llego al buzon); estaba
   escrito a mano en los dos (hallazgo 10 del revisor de la 1.29.1). }
 function SelloDeDocumento(AMomento: TDateTime): string;
+{ ...y el nombre entero, sin su '-N' ni su '.md' (los pone EscribeDocumentoNuevo):
+  '<sello>-<tipo>' y el titulo por Slug si lo hay. EL compositor de un informe
+  (delphi_report) y de la respuesta que no llego al buzon, que lo escribia a mano
+  (E13 del revisor del paisaje de la 1.35). }
+function BaseDeDocumento(AMomento: TDateTime; const ATipo, ATitulo: string): string;
+
 
 { Encoding-preserving load/save for other engines (scaffolder): text is
   decoded with the real encoding; save re-encodes with the SAME one, makes
@@ -1636,7 +1642,14 @@ end;
 
 function SelloDeDocumento(AMomento: TDateTime): string;
 begin
-  Result := FormatDateTime('yyyymmdd-hhnnss', AMomento);
+  Result := SelloDeFecha(AMomento); // EL sello de la casa (Lsp.Casa: E12 de la 1.35)
+end;
+
+function BaseDeDocumento(AMomento: TDateTime; const ATipo, ATitulo: string): string;
+begin
+  Result := SelloDeDocumento(AMomento) + '-' + ATipo;
+  if Slug(ATitulo) <> '' then
+    Result := Result + '-' + Slug(ATitulo);
 end;
 
 procedure EscribeEnCasaDelServidor(const AFichero, ATexto: string);

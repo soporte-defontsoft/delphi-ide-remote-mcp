@@ -2241,11 +2241,11 @@ begin
     Exit(Fallo);
   // la puerta de lectura, la de siempre (la entrada ya la paso: por si la
   // tool llega por otro camino)
-  Fallo := ReadPathDenied(Ruta);
+  // por LA entrada a un form (Lsp.Patch.EntradaDeFormDenegada: la puerta de leer, que
+  // exista y que sea un designer); preview la rehacia a mano (B18 de la 1.35)
+  Fallo := EntradaDeFormDenegada(Ruta, False);
   if Fallo <> '' then
     Exit(Fallo);
-  if not TFile.Exists(Ruta) then
-    Exit(NoEsFichero(Ruta, NoExisteConFuenteParecida(SR_NO_EXISTE_FMT, Ruta)));
   // un form de texto en UTF-16 o UTF-32 no lo carga el IDE (lo niega su
   // parser): se dice antes de lanzar nada, con la causa y la salida (A28 de
   // la 1.23; un UTF-16 se dibujaba convertido)

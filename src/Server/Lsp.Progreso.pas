@@ -211,8 +211,8 @@ begin
   end;
   try
     Ahora := Now;
-    Ruta := EscribeDocumentoNuevo(ABuzon, SelloDeDocumento(Ahora) + '-' +
-      Slug('answer ' + ATool), MsgFmt(SN_SYS_RESPUESTA_PERDIDA_FMT, [ATool, ATool,
+    Ruta := EscribeDocumentoNuevo(ABuzon, BaseDeDocumento(Ahora, 'answer', ATool),
+      MsgFmt(SN_SYS_RESPUESTA_PERDIDA_FMT, [ATool, ATool,
       FechaParaAgente(Ahora),
       // sin la nota del buzon: quien lea esta la lee con todo lo que espera
       SinNotaDelBuzon(TextoDeLaRespuesta(ARespuestaJson))]), Motivo);

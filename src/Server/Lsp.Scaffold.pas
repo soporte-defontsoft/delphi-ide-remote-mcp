@@ -462,20 +462,33 @@ begin
     'end.' + CRLF;
 end;
 
+{ La linea raiz del designer nuevo de ANombre (AClave: 'object', o 'inherited' en un
+  heredado) con su clase T<ANombre>, y su Caption con el nombre: lo que escribe el IDE en
+  uno nuevo. Las seis plantillas lo componian cada una (B19 de la 1.35) }
+function RaizDeDesignerNuevo(const AClave, ANombre: string): string;
+begin
+  Result := ComponeLineaDeObjeto(AClave, ANombre, ClaseDeRaiz(ANombre)) + CRLF;
+end;
+
+function CaptionDeDesignerNuevo(const ANombre: string): string;
+begin
+  Result := string.Join(CRLF, LineasDePropiedad('  ', 'Caption', TrozosDeLiteral(ANombre))) + CRLF;
+end;
+
 function VclFormPas(const AUnitName, AFormName: string; const AAncestro: string = '';
   const AUnidadDelAncestro: string = ''): string;
 begin
   Result := UnidadDeDesignerNuevo(AUnitName, AFormName, USES_DE_DESIGNER_VCL + UsesDelAncestro(AUnidadDelAncestro),
-    Herencia(AAncestro, ' = class(TForm)'), True, '', '.dfm');
+    Herencia(AAncestro, ' = class(TForm)'), True, '', ExtDelDesigner(False));
 end;
 
 function VclFormDfm(const AFormName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AFormName, ClaseDeRaiz(AFormName)) + CRLF +
+    RaizDeDesignerNuevo('object', AFormName) +
     '  Left = 0' + CRLF +
     '  Top = 0' + CRLF +
-    string.Join(CRLF, LineasDePropiedad('  ', 'Caption', TrozosDeLiteral(AFormName))) + CRLF +
+    CaptionDeDesignerNuevo(AFormName) +
     '  ClientHeight = 420' + CRLF +
     '  ClientWidth = 620' + CRLF +
     '  Color = clBtnFace' + CRLF +
@@ -494,16 +507,16 @@ begin
   Result := UnidadDeDesignerNuevo(AUnitName, AFormName,
     '  System.SysUtils, System.Types, System.UITypes, System.Classes, System.Variants,' + CRLF +
     '  FMX.Types, FMX.Controls, FMX.Forms, FMX.Graphics, FMX.Dialogs' + UsesDelAncestro(AUnidadDelAncestro),
-    Herencia(AAncestro, ' = class(TForm)'), True, '', '.fmx');
+    Herencia(AAncestro, ' = class(TForm)'), True, '', ExtDelDesigner(True));
 end;
 
 function FmxFormFmx(const AFormName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AFormName, ClaseDeRaiz(AFormName)) + CRLF +
+    RaizDeDesignerNuevo('object', AFormName) +
     '  Left = 0' + CRLF +
     '  Top = 0' + CRLF +
-    string.Join(CRLF, LineasDePropiedad('  ', 'Caption', TrozosDeLiteral(AFormName))) + CRLF +
+    CaptionDeDesignerNuevo(AFormName) +
     '  ClientHeight = 480' + CRLF +
     '  ClientWidth = 640' + CRLF +
     '  FormFactor.Width = 320' + CRLF +
@@ -517,13 +530,13 @@ function VclFramePas(const AUnitName, AFrameName: string; const AAncestro: strin
   const AUnidadDelAncestro: string = ''): string;
 begin
   Result := UnidadDeDesignerNuevo(AUnitName, AFrameName, USES_DE_DESIGNER_VCL + UsesDelAncestro(AUnidadDelAncestro),
-    Herencia(AAncestro, ' = class(TFrame)'), False, '', '.dfm');
+    Herencia(AAncestro, ' = class(TFrame)'), False, '', ExtDelDesigner(False));
 end;
 
 function VclFrameDfm(const AFrameName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AFrameName, ClaseDeRaiz(AFrameName)) + CRLF +
+    RaizDeDesignerNuevo('object', AFrameName) +
     '  Left = 0' + CRLF +
     '  Top = 0' + CRLF +
     '  Width = 320' + CRLF +
@@ -538,13 +551,13 @@ begin
   Result := UnidadDeDesignerNuevo(AUnitName, AFrameName,
     '  System.SysUtils, System.Types, System.UITypes, System.Classes, System.Variants,' + CRLF +
     '  FMX.Types, FMX.Graphics, FMX.Controls, FMX.Forms, FMX.Dialogs, FMX.StdCtrls' +
-    UsesDelAncestro(AUnidadDelAncestro), Herencia(AAncestro, ' = class(TFrame)'), False, '', '.fmx');
+    UsesDelAncestro(AUnidadDelAncestro), Herencia(AAncestro, ' = class(TFrame)'), False, '', ExtDelDesigner(True));
 end;
 
 function FmxFrameFmx(const AFrameName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AFrameName, ClaseDeRaiz(AFrameName)) + CRLF +
+    RaizDeDesignerNuevo('object', AFrameName) +
     string.Join(CRLF, LineasDePropiedad('  ', 'Size.Width', [FlotanteFmx(320)])) + CRLF +
     string.Join(CRLF, LineasDePropiedad('  ', 'Size.Height', [FlotanteFmx(240)])) + CRLF +
     '  Size.PlatformDefault = False' + CRLF +
@@ -557,13 +570,14 @@ function DataModulePas(const AUnitName, AModuleName: string; AFmx: Boolean): str
 begin
   Result := UnidadDeDesignerNuevo(AUnitName, AModuleName, '  System.SysUtils, System.Classes',
     ' = class(TDataModule)', True,
-    PseudoDirectivaGrupoDeClases(IfThen(AFmx, 'FMX.Controls.TControl', 'Vcl.Controls.TControl')), '.dfm');
+    PseudoDirectivaGrupoDeClases(IfThen(AFmx, 'FMX.Controls.TControl', 'Vcl.Controls.TControl')),
+    ExtDelDesigner(False)); // un data module, .dfm en los dos marcos
 end;
 
 function DataModuleDfm(const AModuleName: string): string;
 begin
   Result :=
-    ComponeLineaDeObjeto('object', AModuleName, ClaseDeRaiz(AModuleName)) + CRLF +
+    RaizDeDesignerNuevo('object', AModuleName) +
     '  Height = 480' + CRLF +
     '  Width = 640' + CRLF +
     'end' + CRLF;
@@ -722,10 +736,10 @@ begin
     Clash := '';
     if TFile.Exists(TPath.Combine(Dir, MainUnit + '.pas')) then
       Clash := MainUnit + '.pas'
-    else if (Kind = 'vcl') and TFile.Exists(TPath.Combine(Dir, MainUnit + '.dfm')) then
-      Clash := MainUnit + '.dfm'
-    else if (Kind = 'fmx') and TFile.Exists(TPath.Combine(Dir, MainUnit + '.fmx')) then
-      Clash := MainUnit + '.fmx';
+    // su designer por EL nombrador del par (Lsp.DesignerForma.DesignerDeUnidad: B19 de la 1.35)
+    else if ((Kind = 'vcl') or (Kind = 'fmx')) and
+            TFile.Exists(DesignerDeUnidad(TPath.Combine(Dir, MainUnit + '.pas'), Kind = 'fmx')) then
+      Clash := TPath.GetFileName(DesignerDeUnidad(MainUnit + '.pas', Kind = 'fmx'));
     if Clash <> '' then
       Exit(MsgFmt(SR_CREATE_CLASH_FMT, [Clash, Dir, AName]));
   end;
@@ -891,7 +905,7 @@ begin
           '  Application.Run;' + CRLF +
           'end.' + CRLF);
         WriteNewFile(TPath.Combine(Dir, MainUnit + '.pas'), VclFormPas(MainUnit, MainForm));
-        WriteNewFile(TPath.Combine(Dir, MainUnit + '.dfm'), VclFormDfm(MainForm));
+        WriteNewFile(DesignerDeUnidad(TPath.Combine(Dir, MainUnit + '.pas'), False), VclFormDfm(MainForm));
         WriteNewFile(Dproj,
           DprojTemplate(AName, NewGuidStr, 'Application', FRAMEWORK_TYPE_VCL, MainUnit, MainForm, 'dfm'));
       end
@@ -910,14 +924,14 @@ begin
           '  Application.Run;' + CRLF +
           'end.' + CRLF);
         WriteNewFile(TPath.Combine(Dir, MainUnit + '.pas'), FmxFormPas(MainUnit, MainForm));
-        WriteNewFile(TPath.Combine(Dir, MainUnit + '.fmx'), FmxFormFmx(MainForm));
+        WriteNewFile(DesignerDeUnidad(TPath.Combine(Dir, MainUnit + '.pas'), True), FmxFormFmx(MainForm));
         WriteNewFile(Dproj,
           DprojTemplate(AName, NewGuidStr, 'Application', FRAMEWORK_TYPE_FMX, MainUnit, MainForm, 'fmx'));
       end;
       Files.Add(AName + '.dpr');
       Files.Add(TPath.GetFileName(Dproj));
       Files.Add(MainUnit + '.pas');
-      if Kind = 'vcl' then Files.Add(MainUnit + '.dfm') else Files.Add(MainUnit + '.fmx');
+      Files.Add(DesignerDeUnidad(MainUnit + '.pas', Kind = 'fmx'));
     end;
 
     // A basic .gitignore so the first commit stays clean of build artifacts
@@ -1097,9 +1111,9 @@ end;
   unidad del ancestro, por parametro). }
 function FormHeredado(const AFormName: string; AEsFrame: Boolean): string;
 begin
-  Result := ComponeLineaDeObjeto('inherited', AFormName, ClaseDeRaiz(AFormName)) + CRLF;
+  Result := RaizDeDesignerNuevo('inherited', AFormName);
   if not AEsFrame then
-    Result := Result + string.Join(CRLF, LineasDePropiedad('  ', 'Caption', TrozosDeLiteral(AFormName))) + CRLF;
+    Result := Result + CaptionDeDesignerNuevo(AFormName);
   Result := Result + 'end' + CRLF;
 end;
 
@@ -1193,13 +1207,11 @@ begin
   // ...y su designer: un .dfm/.fmx que ya estaba hacia saltar el SEGUNDO
   // WriteNewFile con el .pas ya escrito (sexta revision). Todo se mira
   // ANTES de escribir nada, como en CreateDelphiProject.
-  if MatchText(Kind, ['fmx', 'frame-fmx']) then
-    DesignerExt := '.fmx'
-  else
-    DesignerExt := '.dfm';
-  if TFile.Exists(TPath.Combine(Dir, AUnitName + DesignerExt)) then
-    Exit(MsgFmt(SR_CREATE_YA_EXISTE_SOBREESCRIBE_FMT,
-      [TPath.Combine(Dir, AUnitName + DesignerExt)]));
+  // (el de un data module es .dfm en los dos marcos; UNA vez: se escogia otra vez al escribir)
+  var DesignerFmx := MatchText(Kind, ['fmx', 'frame-fmx']);
+  DesignerExt := ExtDelDesigner(DesignerFmx);
+  if TFile.Exists(DesignerDeUnidad(PasPath, DesignerFmx)) then
+    Exit(MsgFmt(SR_CREATE_YA_EXISTE_SOBREESCRIBE_FMT, [DesignerDeUnidad(PasPath, DesignerFmx)]));
   // el ancestro: del proyecto, por su raiz, y del tipo que se crea
   var Heredado := AAncestro.Trim <> '';
   if Heredado then
@@ -1217,37 +1229,34 @@ begin
   // .dproj que otro proceso tiene abierto), el par creado se quita. Quedaba
   // creado, la respuesta decia "repite" y repetir chocaba con "ya existe".
   var FotoCrea: TFotoDeFicheros;
-  FotoCrea.Toma([PasPath, TPath.Combine(Dir, AUnitName + '.dfm'),
-    TPath.Combine(Dir, AUnitName + '.fmx')]);
+  FotoCrea.Toma([PasPath, DesignerDeUnidad(PasPath, False), DesignerDeUnidad(PasPath, True)]);
   // 1) the pair of files - y si uno de los dos no se puede escribir (un
   // disco, un permiso), el otro no se queda: la misma foto lo deshace
-  DesignerExt := '.dfm';
   try
   if Kind = 'vcl' then
   begin
     if Heredado then
     begin
       WriteNewFile(PasPath, VclFormPas(AUnitName, FormName, Ancestro.Clase, Ancestro.Unidad));
-      WriteNewFile(TPath.Combine(Dir, AUnitName + '.dfm'), FormHeredado(FormName, False));
+      WriteNewFile(DesignerDeUnidad(PasPath, False), FormHeredado(FormName, False));
     end
     else
     begin
       WriteNewFile(PasPath, VclFormPas(AUnitName, FormName));
-      WriteNewFile(TPath.Combine(Dir, AUnitName + '.dfm'), VclFormDfm(FormName));
+      WriteNewFile(DesignerDeUnidad(PasPath, False), VclFormDfm(FormName));
     end;
   end
   else if Kind = 'fmx' then
   begin
-    DesignerExt := '.fmx';
     if Heredado then
     begin
       WriteNewFile(PasPath, FmxFormPas(AUnitName, FormName, Ancestro.Clase, Ancestro.Unidad));
-      WriteNewFile(TPath.Combine(Dir, AUnitName + '.fmx'), FormHeredado(FormName, False));
+      WriteNewFile(DesignerDeUnidad(PasPath, True), FormHeredado(FormName, False));
     end
     else
     begin
       WriteNewFile(PasPath, FmxFormPas(AUnitName, FormName));
-      WriteNewFile(TPath.Combine(Dir, AUnitName + '.fmx'), FmxFormFmx(FormName));
+      WriteNewFile(DesignerDeUnidad(PasPath, True), FmxFormFmx(FormName));
     end;
   end
   else if Kind = 'frame-vcl' then
@@ -1255,26 +1264,25 @@ begin
     if Heredado then
     begin
       WriteNewFile(PasPath, VclFramePas(AUnitName, FormName, Ancestro.Clase, Ancestro.Unidad));
-      WriteNewFile(TPath.Combine(Dir, AUnitName + '.dfm'), FormHeredado(FormName, True));
+      WriteNewFile(DesignerDeUnidad(PasPath, False), FormHeredado(FormName, True));
     end
     else
     begin
       WriteNewFile(PasPath, VclFramePas(AUnitName, FormName));
-      WriteNewFile(TPath.Combine(Dir, AUnitName + '.dfm'), VclFrameDfm(FormName));
+      WriteNewFile(DesignerDeUnidad(PasPath, False), VclFrameDfm(FormName));
     end;
   end
   else if Kind = 'frame-fmx' then
   begin
-    DesignerExt := '.fmx';
     if Heredado then
     begin
       WriteNewFile(PasPath, FmxFramePas(AUnitName, FormName, Ancestro.Clase, Ancestro.Unidad));
-      WriteNewFile(TPath.Combine(Dir, AUnitName + '.fmx'), FormHeredado(FormName, True));
+      WriteNewFile(DesignerDeUnidad(PasPath, True), FormHeredado(FormName, True));
     end
     else
     begin
       WriteNewFile(PasPath, FmxFramePas(AUnitName, FormName));
-      WriteNewFile(TPath.Combine(Dir, AUnitName + '.fmx'), FmxFrameFmx(FormName));
+      WriteNewFile(DesignerDeUnidad(PasPath, True), FmxFrameFmx(FormName));
     end;
   end
   else
@@ -1284,7 +1292,7 @@ begin
     // requires): un paquete FMX sin FrameworkType recibia el de la VCL (V214)
     Fmx := ProjectFramework(ADprPath) = MARCO_FMX;
     WriteNewFile(PasPath, DataModulePas(AUnitName, FormName, Fmx));
-    WriteNewFile(TPath.Combine(Dir, AUnitName + '.dfm'), DataModuleDfm(FormName));
+    WriteNewFile(DesignerDeUnidad(PasPath, False), DataModuleDfm(FormName));
   end;
   except
     on E: Exception do

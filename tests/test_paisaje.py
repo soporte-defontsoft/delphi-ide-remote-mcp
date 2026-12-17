@@ -1227,7 +1227,8 @@ REGLAS = [
      'TMetaTable.CadenaDe: la cadena de una clase hasta su raiz, con su tope (revision de la 1.17.0: '
      'cada pregunta de la tabla la recorria a mano)'),
     ('el designer de una unidad', r"(?:ChangeExtension|ChangeFileExt)\s*\([^;]*'\.(?:dfm|fmx)'\)", [],
-     'DesignersDeUnidad (Lsp.JuicioDeForms), la inversa de UnidadDeDesigner (2.2 de la 1.18.0: cinco a mano)'),
+     'DesignersDeUnidad (Lsp.JuicioDeForms), la inversa de UnidadDeDesigner (2.2 de la 1.18.0: cinco a mano), '
+     'y DesignerDeUnidad, el de un marco por ExtDelDesigner (B19 de la 1.35: Lsp.Scaffold, unas quince)'),
     ('las extensiones de un proyecto a mano', r"\[\s*'\.dp(?:r|k|roj)'(?:\s*,\s*'\.dp(?:r|k|roj)')+\s*\]",
      [('Lsp.Dproj.pas', 'EsFuentePrincipal')],
      'EsFuentePrincipal (.dpr/.dpk) y EsProyectoOSuFuente (.dproj o su fuente principal), junto a '
@@ -1484,8 +1485,10 @@ REGLAS = [
      # de la funcion bajo la que cae la constante)
      r"^(?!\s*DESIGNER_EXTS\s*:).*'\*?\.(?:dfm|fmx)'\s*,\s*'\*?\.(?:dfm|fmx)'|"
      r"(?:MatchText|TieneExtension)\s*\([^;]*\bDESIGNER_EXTS\s*\)|\bin\s+DESIGNER_EXTS\b",
-     [('Lsp.Extensiones.pas', 'EsRutaDeDesigner'), ('Lsp.JuicioDeForms.pas', 'DesignersDeUnidad')],
-     'DESIGNER_EXTS, EsRutaDeDesigner (Lsp.Extensiones) y DesignersDeUnidad (Lsp.JuicioDeForms): la lista estaba escrita a mano en '
+     # (DesignersDeUnidad recorria DESIGNER_EXTS; desde B19 de la 1.35 compone el par por
+     # DesignerDeUnidad y ExtDelDesigner: su casa se fue, la deuda encogio)
+     [('Lsp.Extensiones.pas', 'EsRutaDeDesigner')],
+     'DESIGNER_EXTS, EsRutaDeDesigner y ExtDelDesigner (Lsp.Extensiones): la lista estaba escrita a mano en '
      'nueve sitios, y el detector necesita saber si un fichero es un form (4.1 de la 1.18.0)'),
     ('la extension de un estilo a mano',
      # la pregunta "es un .style?" sobre la extension de una ruta; una mascara

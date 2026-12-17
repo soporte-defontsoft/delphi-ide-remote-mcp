@@ -13,8 +13,11 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_designer set prop=ClassName` gives a component another class of its own class line - one that
   descends from its class, or one of its ancestors, as the source declares them - and keeps its name, its place
   among its siblings, its children and its properties: its line in the form, its published field in the unit
-  (in place, or out of a shared declaration to one of its own) and the new class's unit in the uses, as
-  `insert` does, and its block as the IDE's writer stores it for the new class. What would be lost is judged
+  (in place, or out of a shared declaration to one of its own), the new class's unit in the uses and the
+  units its selection editors ask for (what the IDE adds to the uses when it saves the form: `TFDCustomQuery`
+  -> `TFDQuery` brings `FireDAC.DApt` and `FireDAC.Stan.Async`), as `insert` does, and its block as the IDE's
+  writer stores it for the new class. Asking the editors loads the IDE's design packages: about 2 s more on
+  the first change of a form with only standard classes, nothing after it. What would be lost is judged
   by the IDE's own form reader: what it skips with the new class and did not skip with the old one, in any
   component of the form; then nothing is written and the answer lists it (DSGN-256), as it does when the
   reader loads its children outside it (DSGN-258). A class of another line is refused (DSGN-268) with the way
@@ -269,6 +272,10 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_test nobuild=true` looked for the binary in an output folder written with an msbuild escape
   (`out%20x`, which msbuild reads `out x`) as the text says, a folder the build never uses; such a folder
   is now one that cannot be checked, as for the build's own output.
+- `delphi_diagnostics` answered no errors for a unit with errors when its path was written with a non-ASCII
+  letter in another case than the disk's (`ÑANDÚ` for `Ñandú`): the engine took it for another document,
+  outside its project, and its lint came out empty. Every path the engine is given now carries the disk's
+  spelling of its non-ASCII names, and the engine's answers about that file are matched to it whatever the case.
 
 ## [1.34.0] - 2026-12-15
 

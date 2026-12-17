@@ -359,10 +359,10 @@ function CerrojoDePerfil(const APerfil: string): TCriticalSection;
 begin
   GPerfilesLock.Enter;
   try
-    if not GPerfiles.TryGetValue(SinMayusculas(APerfil.Trim), Result) then
+    if not GPerfiles.TryGetValue(ClaveDePerfilEnMemoria(APerfil), Result) then
     begin
       Result := TCriticalSection.Create;
-      GPerfiles.Add(SinMayusculas(APerfil.Trim), Result);
+      GPerfiles.Add(ClaveDePerfilEnMemoria(APerfil), Result);
     end;
   finally
     GPerfilesLock.Leave;

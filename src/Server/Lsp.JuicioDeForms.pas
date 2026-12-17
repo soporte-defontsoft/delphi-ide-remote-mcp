@@ -23,6 +23,11 @@ uses
   su texto (VistasDeUnidad), leido de ATextoDe si se da - tras mover o borrar,
   la unidad ya no esta donde estaba - y si no, de AUnidad (V122 de la 1.23.1). }
 function DesignersDeUnidad(const AUnidad: string; const ATextoDe: string = ''): TArray<string>;
+{ ...y el de UN marco: el designer de la unidad APas, al lado y con su nombre - .fmx con
+  AFmx, .dfm sin (ExtDelDesigner) -. EL compositor del par: lo usa DesignersDeUnidad para
+  los dos, y lo componia a mano Lsp.Scaffold unas quince veces (B19 del revisor del
+  paisaje de la 1.35). }
+function DesignerDeUnidad(const APas: string; AFmx: Boolean): string;
 type
   { EL lint de un form de texto, sus cinco partes; cada llamador lo presenta a
     su manera (el lint de delphi_designer, lo que sigue a cada escritura del
@@ -216,11 +221,15 @@ uses
   Lsp.Deteccion, // DetectEnc: EL detector de codificacion
   Lsp.Puertas;   // LeeBytes, TextoDeDesigner, EnCerrojoDeEscritura: las puertas
 
+function DesignerDeUnidad(const APas: string; AFmx: Boolean): string;
+begin
+  Result := ChangeFileExt(APas, ExtDelDesigner(AFmx));
+end;
+
 function DesignersDeUnidad(const AUnidad: string; const ATextoDe: string): TArray<string>;
 begin
-  Result := [];
-  for var E in DESIGNER_EXTS do
-    Result := Result + [ChangeFileExt(AUnidad, E)];
+  // el par por SU compositor (DesignerDeUnidad), en el orden de DESIGNER_EXTS
+  Result := [DesignerDeUnidad(AUnidad, False), DesignerDeUnidad(AUnidad, True)];
   if Assigned(GTextoDeUnidad) then
     Result := Result + VistasDeUnidad(AUnidad, GTextoDeUnidad(IfThen(ATextoDe <> '', ATextoDe, AUnidad)));
 end;
@@ -388,7 +397,11 @@ begin
   if IsAscii(ATexto) then
     Result := EncName(ekUtf8);
   AError := ParserDeForm(ATexto, Result, ALinea, ACita);
-  if AError = '' then
+  // ...y lo que no cabe en la ANSI (una Omega) el parser no lo juzga en ella: tampoco se queda
+  // en ella, la clausula de su gemela del escritor (Lsp.Puertas.EncAlEscribir); aqui faltaba y
+  // lo tapaba el escritor al negarlo (B8 del revisor del paisaje de la 1.35)
+  var NoCabe := (EncKindOf(Result) = ekAnsi) and not CabeEnAnsi(ATexto);
+  if (AError = '') and not NoCabe then
     Exit;
   var LineaBom: Integer;
   var CitaBom: string;

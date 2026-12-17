@@ -1195,6 +1195,15 @@ type
     function ResuelveUnidad(const ANombre: string): string;
     function ResuelveUnidadSinCache(const L: string): string;
     function ContenedorDe(ATipo: TTipoPas): TTipoPas;
+    { Donde se busca el destino de un alias: fuera de su clase si se llama como el
+      (TTouchInterceptingLayout.TOverlayMode = TOverlayMode, el global: dentro se
+      encontraria a si mismo), y si no en la suya. Estaba en la cadena y en Clasifica
+      (B20 del revisor del paisaje de la 1.35) }
+    function ContextoDelDestino(AAlias: TTipoPas): TTipoPas;
+    { La clave de un tipo GENERICO por su aridad (TFoo<A, B> es TFoo`2, no TFoo): la
+      componia a mano quien indexa y la volvia a componer quien busca un ancestro
+      (B20 de la 1.35): un nombrador, el de los dos }
+    class function ConSuAridad(const ANombre: string; AAridad: Integer): string; static;
     function AnidadoEn(AClase: TTipoPas; const ANombre: string;
       out ADonde: TUnidadLeida): TTipoPas;
     function ResuelveTipo(const ANombre: string; AUnidad: TUnidadLeida;
@@ -1595,7 +1604,7 @@ var
   begin
     if T.Aridad > 0 then
     begin
-      ADic.AddOrSetValue(AClave + '`' + IntToStr(T.Aridad), T);
+      ADic.AddOrSetValue(ConSuAridad(AClave, T.Aridad), T);
       if not ADic.TryGetValue(AClave, Otro) then
         ADic.Add(AClave, T);
     end
@@ -1649,6 +1658,19 @@ begin
               if not FMiembro.ContainsKey(K) then
                 FMiembro.Add(K, T);
             end;
+end;
+
+class function TGenerador.ConSuAridad(const ANombre: string; AAridad: Integer): string;
+begin
+  Result := ANombre + '`' + IntToStr(AAridad);
+end;
+
+function TGenerador.ContextoDelDestino(AAlias: TTipoPas): TTipoPas;
+begin
+  if MismoIdentificador(UltimoTrozo(AAlias.Base), AAlias.Nombre) then
+    Result := nil
+  else
+    Result := ContenedorDe(AAlias);
 end;
 
 function TGenerador.ContenedorDe(ATipo: TTipoPas): TTipoPas;
@@ -1805,7 +1827,7 @@ begin
       // un ancestro generico, por su aridad (TFoo<A, B> no es TFoo)
       A := nil;
       if X.AncestroAridad > 0 then
-        A := ResuelveTipo(X.Ancestro + '`' + IntToStr(X.AncestroAridad), UX,
+        A := ResuelveTipo(ConSuAridad(X.Ancestro, X.AncestroAridad), UX,
           ContenedorDe(X), X.EnImplementation, UA);
       if A = nil then
         A := ResuelveTipo(X.Ancestro, UX, ContenedorDe(X), X.EnImplementation, UA);
@@ -1818,10 +1840,7 @@ begin
             FDueno.TryGetValue(A, UB) do
       begin
         // el que se llama como su destino se busca fuera (como en Clasifica)
-        if MismoIdentificador(UltimoTrozo(A.Base), A.Nombre) then
-          A := ResuelveTipo(A.Base, UB, nil, A.EnImplementation, UA)
-        else
-          A := ResuelveTipo(A.Base, UB, ContenedorDe(A), A.EnImplementation, UA);
+        A := ResuelveTipo(A.Base, UB, ContextoDelDestino(A), A.EnImplementation, UA);
         Inc(Saltos);
       end;
       if (A = nil) or (A.Clase <> ctClase) or Lista.Contains(A) then
@@ -2142,10 +2161,7 @@ begin
         // un anidado que se llama como su destino (TTouchInterceptingLayout.
         // TOverlayMode = TOverlayMode, el global): el destino se busca fuera
         // de la clase, o se encontraria a si mismo
-        if MismoIdentificador(UltimoTrozo(T.Base), T.Nombre) then
-          Destino := Clasifica(T.Base, UT, nil, T.EnImplementation, AProf + 1)
-        else
-          Destino := Clasifica(T.Base, UT, ContenedorDe(T), T.EnImplementation, AProf + 1);
+        Destino := Clasifica(T.Base, UT, ContextoDelDestino(T), T.EnImplementation, AProf + 1);
         if T.Fuerte then
         begin
           // un tipo nuevo con lo del destino: su clase y sus miembros, su nombre

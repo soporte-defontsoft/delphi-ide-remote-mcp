@@ -101,6 +101,10 @@ function BinarioDelProyectoEnElDestino(const ADprojPath, APlataforma: string): s
   paclient: EL compositor de una ruta remota. Se escribia a mano en nueve sitios
   de remote-run (C14/E6 del revisor del paisaje de la 1.35). }
 function RutaEnElDestino(const ACarpeta, ANombre: string): string;
+{ La clave EN MEMORIA de un perfil de PAServer (el pliegue de lo que no es una ruta,
+  SinMayusculas, sin blancos): la de los trabajos, la del nodo al dia y el cerrojo de
+  un escritorio. Estaba a mano cinco veces (E17 del revisor del paisaje de la 1.35). }
+function ClaveDePerfilEnMemoria(const AProfile: string): string;
 
 { EL paclient.exe de ESTE servidor: DELPHI_MCP_PACLIENT si apunta a un
   fichero (la bateria lo apunta a un stub), si no el bin\paclient.exe del
@@ -591,6 +595,11 @@ begin
   Result := ABase + ExtensionDeEjecutable(APlataforma);
 end;
 
+function ClaveDePerfilEnMemoria(const AProfile: string): string;
+begin
+  Result := SinMayusculas(AProfile.Trim);
+end;
+
 function RutaEnElDestino(const ACarpeta, ANombre: string): string;
 begin
   Result := ACarpeta + '/' + ANombre;
@@ -763,7 +772,7 @@ function DuenoDeTrabajo(const AProfile, ADprojPath: string): string;
 begin
   // EL pliegue de lo que no es una ruta (Lsp.Pascal): era LowerCase (R9 del
   // revisor del paisaje de la 1.29; lo que crece sin purga va con A22)
-  Result := CurrentWorkspaceName + #9 + SinMayusculas(AProfile.Trim) + #9 +
+  Result := CurrentWorkspaceName + #9 + ClaveDePerfilEnMemoria(AProfile) + #9 +
     ClaveDeRuta(FormaLarga(ADprojPath));
 end;
 
@@ -895,7 +904,17 @@ type
     Lineas: Int64;
     Bytes: Int64;
     Error: string;
+    { La salida ya llego a quien la queria, y en el target se puede borrar: sin out=
+      (AGuardaEn vacio: la lleva la respuesta), con el out= escrito, o sin nada del
+      programa. Un out= que no se pudo escribir la necesita aun (RUN-032). Estaba a
+      mano tres veces en remote-run y output (E7 del revisor del paisaje de la 1.35). }
+    function YaViajo(const AGuardaEn: string): Boolean;
   end;
+
+function TVolcado.YaViajo(const AGuardaEn: string): Boolean;
+begin
+  Result := (AGuardaEn = '') or Hecho or SinPrograma;
+end;
 
 { Lo que escribio el programa - el tramo de ACuantos bytes desde ADesde del
   fichero traido AFichero, sin las lineas del lanzador - al out= del agente,
@@ -1447,7 +1466,7 @@ begin
   // perdia (2026-09-26: el AV de una app real solo se veia en el journal de
   // Zorin). Un nombre que no exista no es un error que importe. Y la de un
   // out= que no se pudo escribir tambien se queda: borrarla la perdia entera
-  if (Terminado and ((AGuardaEn = '') or Volcado.Hecho or Volcado.SinPrograma)) or
+  if (Terminado and Volcado.YaViajo(AGuardaEn)) or
      not AGuardaSiSigue then
     Ops := PaclientRemove([RutaEnElDestino(DeployRel, NombreDeLaSalida(JobId)),
       RutaEnElDestino(DeployRel, RemotoLanzador), RutaEnElDestino(DeployRel, MascaraDeLosVigias)])
@@ -1571,14 +1590,13 @@ begin
       PonSalida(Result, Salida, Tamano, Bytes);
     // lo nuevo desde la lectura anterior; acabado y leido, su salida se borra abajo y
     // se olvida (D18)
-    PonLoNuevo(Result, AJobId, Leido, not Volcado.Hecho,
-      (AGuardaEn = '') or Volcado.Hecho or Volcado.SinPrograma);
+    PonLoNuevo(Result, AJobId, Leido, not Volcado.Hecho, Volcado.YaViajo(AGuardaEn));
     PonFalloDelLanzador(Result, Salida, Codigo);
     PonSenal(Result, Codigo, AProfile);
     // leida = borrada, como el buzon y las capturas: en el target no se
     // acumula nada que alguien ya tiene. Salvo un out= que no se escribio:
     // borrarla la perdia entera (RUN-032)
-    if (AGuardaEn = '') or Volcado.Hecho or Volcado.SinPrograma then
+    if Volcado.YaViajo(AGuardaEn) then
     begin
       Ops := PaclientRemove([RutaEnElDestino(DeployRel, NombreDeLaSalida(AJobId))]);
       Paclient(Pc, Ops, AProfile, Output);
@@ -1645,7 +1663,7 @@ function NodoYaComprobado(const AProfile: string): Boolean;
 begin
   GNodoLock.Enter;
   try
-    Result := GNodoAlDia.IndexOf(SinMayusculas(AProfile.Trim)) >= 0;
+    Result := GNodoAlDia.IndexOf(ClaveDePerfilEnMemoria(AProfile)) >= 0;
   finally
     GNodoLock.Leave;
   end;
@@ -1655,8 +1673,8 @@ procedure ApuntaNodoComprobado(const AProfile: string);
 begin
   GNodoLock.Enter;
   try
-    if GNodoAlDia.IndexOf(SinMayusculas(AProfile.Trim)) < 0 then
-      GNodoAlDia.Add(SinMayusculas(AProfile.Trim));
+    if GNodoAlDia.IndexOf(ClaveDePerfilEnMemoria(AProfile)) < 0 then
+      GNodoAlDia.Add(ClaveDePerfilEnMemoria(AProfile));
   finally
     GNodoLock.Leave;
   end;

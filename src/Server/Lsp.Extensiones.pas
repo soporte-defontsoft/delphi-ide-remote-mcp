@@ -17,7 +17,10 @@ const
   // Delphi las usa. Estaban copiadas en AvisosDeLlaves, FileOps (x4),
   // ProjectUnits y TextEdit (decima revision)
   SOURCE_EXTS: array [0 .. 3] of string = ('.pas', '.dpr', '.dpk', '.inc');
-  DESIGNER_EXTS: array [0 .. 1] of string = ('.dfm', '.fmx');
+  // el designer de cada marco (un data module es .dfm en los dos: lo decide quien crea)
+  EXT_DFM = '.dfm';
+  EXT_FMX = '.fmx';
+  DESIGNER_EXTS: array [0 .. 1] of string = (EXT_DFM, EXT_FMX);
   PROJECT_EXTS: array [0 .. 1] of string = ('.dproj', '.groupproj');
   // ...y lo que nombra el LSP-016 de una tool que toma UN proyecto (build, remote-run,
   // add-unit, delphi_create project=) cuando le dan su carpeta: su .dproj. Estaba a
@@ -33,6 +36,9 @@ const
   de texto o binario. EL predicado: estaba escrito a mano con su lista en
   nueve sitios (4.1 de la 1.18.0, al pasarselo al detector). }
 function EsRutaDeDesigner(const APath: string): Boolean;
+{ La extension del designer de un form o un frame de FMX (AFmx) o de la VCL. La
+  escogia a mano Lsp.Scaffold, dos veces en la misma rutina (B19 de la 1.35) }
+function ExtDelDesigner(AFmx: Boolean): string;
 { Si APath es un estilo de FMX por su extension (.style), de texto o
   binario: el de texto lo lee el parser de los forms (TParser). EL
   predicado: estaba comparado a mano en Lsp.TextEdit y Mcp.Tools.Styles, y
@@ -91,6 +97,11 @@ uses
   System.IOUtils,
   Lsp.Rutas, // TieneExtension: LA comparacion de una extension
   Lsp.Texts;
+
+function ExtDelDesigner(AFmx: Boolean): string;
+begin
+  Result := (if AFmx then EXT_FMX else EXT_DFM);
+end;
 
 function EsRutaDeDesigner(const APath: string): Boolean;
 begin

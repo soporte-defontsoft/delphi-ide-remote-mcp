@@ -88,7 +88,8 @@ type
     // fichero, como al soltarlo en el disenador (A16 de cierre-final-1-29-1)
     Nuevo: string;
     // con Escribe y Componente, lo que piden los editores de seleccion de su clase
-    // (--askeditors, REQUIRES=): solo insert (1.32.0)
+    // (--askeditors, REQUIRES=): insert (1.32.0) y el cambio de clase (D8 de la 1.35), que
+    // ponen una clase nueva en el form; un set de una propiedad, no
     PreguntaEditores: Boolean;
     // ...y el %CLASSGROUP de su unidad (--classgroup): lo que el IDE da a esos editores
     // por ActiveClassGroup (un data module neutro no es de ningun marco)
@@ -262,6 +263,9 @@ type
     // y NOTASKED=, los que no se dejaron preguntar (sus nombres), con --askeditors
     // (insert, 1.32.0)
     UnidadesQuePide, EditoresSinPreguntar: TArray<string>;
+    // ...y los de CADA componente pedido, por su nombre (DelComponente): el cambio de clase de
+    // una tanda pregunta a los editores de todas sus clases nuevas en UNA carga (D8 de la 1.35)
+    UnidadesQuePideDe, EditoresSinPreguntarDe: TArray<TOrdenDelEscritor>;
     // PARENTOF=: del componente pedido, si SU clase dice que vive dentro de otro
     // (HasParent) y en cual quedo ('' = en ninguno); sin la clave, no vive en otro
     ViveDentro: Boolean;
@@ -650,8 +654,9 @@ function CajasDeLaPropuesta(const APath, ATexto, AEnc: string; ADesde: UInt64): 
   como lo deja el disenador, para LoQueHizoEnOtros; 1.32). AUnidad: la unidad
   como quedara, la de ComoLoEscribeElIde ('' = la del disco): en una tanda, el
   frame del proyecto de un item anterior solo lo nombra la propuesta. APreguntaEditores:
-  ademas, lo que piden los editores de seleccion de su clase (--askeditors: solo
-  insert, codigo de diseno de terceros que un set no necesita; 1.32.0). APropsDelTexto:
+  ademas, lo que piden los editores de seleccion de su clase y de las de AOtros (--askeditors:
+  insert, 1.32.0, y el cambio de clase, D8 de la 1.35 - codigo de diseno de terceros que un set
+  de una propiedad no necesita). APropsDelTexto:
   con ASoltado de uno no visual, lo que el agente puso y va en el texto, que el
   rehecho copia del leido (--textprops). AOtros: otros componentes del mismo juicio, con su
   orden, sus stored False y lo suyo por codigo como el de AComponente (Ordenes,
@@ -1322,7 +1327,10 @@ begin
       Result.NuncaGuardadasDe := Result.NuncaGuardadasDe + [DeUnComponente];
     end
     else if Es(FR_REQUIRES) then
-      Result.UnidadesQuePide := ListaDelComponente
+    begin
+      Result.UnidadesQuePide := ListaDelComponente;
+      Result.UnidadesQuePideDe := Result.UnidadesQuePideDe + [DeUnComponente];
+    end
     else if Es(FR_NOT_ASKED) then
     begin
       // <editor>:<clase para la que se registro>: el editor (FR_EDITOR_CLASE_SEP; se
@@ -1330,6 +1338,9 @@ begin
       Result.EditoresSinPreguntar := [];
       for var E in ListaDelComponente do
         Result.EditoresSinPreguntar := Result.EditoresSinPreguntar + [PrimerTrozo(E, [FR_EDITOR_CLASE_SEP])];
+      var De := DeUnComponente;
+      De.Props := Result.EditoresSinPreguntar;
+      Result.EditoresSinPreguntarDe := Result.EditoresSinPreguntarDe + [De];
     end
     else if Es(FR_PARENT_OF) then
     begin

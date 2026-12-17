@@ -420,11 +420,10 @@ var
     aviso dice que carga si la clase esta registrada). }
   function ClaseRegistrada(const AClase: string): Boolean;
   var
-    Falta: TFaltaTabla;
     Id: string;
   begin
-    var M := MetaTable(AIsFmx, Falta, 0);
-    Result := (M <> nil) and M.ClaseDeNombreEscrito(AClase, Id) and M.RegistradaAlEjecutar(Id);
+    // por LA tabla de este juicio (Tabla, pedida una vez antes de todo: B17 de la 1.35)
+    Result := (Tabla <> nil) and Tabla.ClaseDeNombreEscrito(AClase, Id) and Tabla.RegistradaAlEjecutar(Id);
   end;
 
   { Una clase de la instalacion - la tabla de su marco la conoce (sin
@@ -438,18 +437,18 @@ var
     generaba, medido el 16-dic-2026 (sonda_cadena, F1 de la 1.35). }
   function DeLaInstalacion(const AClase: string; out ASinTabla: string): Boolean;
   var
-    Falta: TFaltaTabla;
     Id: string;
   begin
     ASinTabla := '';
-    var M := MetaTable(AIsFmx, Falta, 0);
-    if M = nil then
+    // por LA tabla de este juicio (Tabla): cada pregunta pedia la suya, y una generacion que
+    // acababa a mitad juzgaba unas clases con una tabla y otras con otra (B17 de la 1.35)
+    if Tabla = nil then
     begin
       // la razon, la forma para una nota (TFaltaTabla: la pone MetaTable siempre que no hay)
-      ASinTabla := Falta.Razon;
+      ASinTabla := FaltaTabla.Razon;
       Exit(False);
     end;
-    Result := M.ClaseDeNombreEscrito(AClase, Id);
+    Result := Tabla.ClaseDeNombreEscrito(AClase, Id);
   end;
 
   { La clase y sus ancestros HASTA DONDE LLEGA ESTA UNIDAD, con sus miembros
@@ -536,10 +535,11 @@ begin
     AncestorOutside := False;
     TablaQueFalta := '';
     Chain := '';
-    CollectClass(RootClass);
     // que propiedad es un evento lo dice la tabla, sin esperarla (esto corre
-    // tras cada escritura); la raiz, por la clase que la juzga
+    // tras cada escritura); la raiz, por la clase que la juzga. UNA tabla para
+    // todo el juicio, la cadena incluida (CollectClass: B17 de la 1.35)
     Tabla := MetaTable(AIsFmx, FaltaTabla, 0);
+    CollectClass(RootClass);
     Clases := ClasesDeLasLineas(Form, JuezDeLaRaiz(Tabla, Form, Pas, APasTexto));
     Ret.AddPair('inheritanceChain', Chain);
 

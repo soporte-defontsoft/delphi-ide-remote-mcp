@@ -437,6 +437,17 @@ end;
   pregunta a adb como esta AHORA (get-state, su juez) y se dice: un fallo de la
   captura y una conexion que se fue no se distinguian (informes de Fable,
   27-nov-2026). Lo que hizo la orden no cambia. }
+{ El trozo de la orden de adb que elige el dispositivo (adb -s <serial>, DELANTE del
+  subcomando), con su espacio detras; '' sin dispositivo. Entre comillas: un nombre mDNS
+  numerado lleva un blanco ("adb-X (2)._adb-tls-connect._tcp"). La puerta ya juzgo el
+  nombre. Estaba a mano dos veces (E11 del revisor del paisaje de la 1.35). }
+function ArgDelDispositivo(const ADevice: string): string;
+begin
+  Result := '';
+  if ADevice.Trim <> '' then
+    Result := '-s ' + EnComillas(ADevice.Trim) + ' ';
+end;
+
 function TDelphiAdbTool.ExecuteWithParams(const Params: TDelphiAdbParams): string;
 begin
   Result := Ejecuta(Params);
@@ -447,7 +458,7 @@ begin
   if Adb = '' then
     Exit;
   var Codigo: Cardinal;
-  var Estado := RunAdb(Adb, '-s ' + EnComillas(Params.Device.Trim) + ' get-state', 10000, Codigo).Trim;
+  var Estado := RunAdb(Adb, ArgDelDispositivo(Params.Device) + 'get-state', 10000, Codigo).Trim;
   if Estado = '' then
     Estado := MsgText(SF_ADB_NADA);
   Result := Result + #10 + MsgFmt(SN_ADB_ESTADO_AHORA_FMT, [Params.Device.Trim, Estado]);
@@ -485,9 +496,7 @@ begin
   // a serial goes BEFORE the subcommand (adb -s <serial> <cmd>). The gate
   // already vetted the device token. Entre comillas: un nombre mDNS numerado
   // lleva un blanco ("adb-X (2)._adb-tls-connect._tcp").
-  DevArg := '';
-  if Params.Device.Trim <> '' then
-    DevArg := '-s ' + EnComillas(Params.Device.Trim) + ' ';
+  DevArg := ArgDelDispositivo(Params.Device);
   if Cmd = 'discover' then
   begin
     // mDNS: the devices ANNOUNCING wireless debugging, each with its ip:port.
@@ -674,7 +683,9 @@ begin
     if Params.Address.Trim = '' then
       Exit(MsgText(SR_ADB_NEED_ADDRESS));
     // adb's own output line already says connected/failed - pass it through
-    Output := RunAdb(Adb, Cmd + ' ' + Params.Address.Trim, 30000, ExitCode);
+    // por EL compositor de un argumento, como el dispositivo: la puerta ya la filtra
+    // (BadDeviceToken), y esto no la deja suelta en la orden (E11 de la 1.35)
+    Output := RunAdb(Adb, Cmd + ' ' + EnComillas(Params.Address.Trim), 30000, ExitCode);
     // ...pero connect sale con 0 aunque no conecte: lo dicen sus palabras
     // (NoLoHizoConCero), y la negativa da el camino de Android 11+ (V63)
     if (ExitCode = 0) and NoLoHizoConCero(Cmd, Output) then

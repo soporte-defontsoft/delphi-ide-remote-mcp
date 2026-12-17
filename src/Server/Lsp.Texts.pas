@@ -8951,8 +8951,9 @@ const
     %1:s la clase nueva, %2:s la vieja, %3:s la unidad }
   SN_DESIGNER_CLASE_CAMBIADA_FMT =
     '[DSGN-257] %0:s is now a %1:s (it was a %2:s): its line in the form, its published ' +
-    'field and the uses of %3:s, and its properties as the IDE''s writer stores them for ' +
-    'the new class (alsoWritten, loadWritten).';
+    'field, the uses of %3:s and of what the new class''s selection editors ask for, as the ' +
+    'IDE adds them when it saves the form (usesAdded), and its properties as the IDE''s ' +
+    'writer stores them for the new class (alsoWritten, loadWritten).';
   { ...ya lo era. %0:s el componente, %1:s su clase }
   SN_DESIGNER_YA_ES_DE_CLASE_FMT =
     '[DSGN-259] %0:s is already a %1:s: nothing to change.';

@@ -126,7 +126,9 @@ begin
   // sin la carpeta del sistema, 'reg.exe' a secas se buscaria en la actual
   if Dir = '' then
     raise Exception.Create(MsgFmt(SR_IDE_CLAVE_SIN_COPIA_FMT, [AClave, SysErrorMessage(GetLastError)]));
-  Salida := RunCaptured(EnComillas(TPath.Combine(Dir, 'reg.exe')) + ' export ' +
+  // el PROGRAMA por el compositor del programa (ComillasSinEscape: CreateProcess no lee la barra
+  // como escape) y sus argumentos por el del CRT, que reg.exe si lee (E5 de la 1.35)
+  Salida := RunCaptured(ComillasSinEscape(TPath.Combine(Dir, 'reg.exe')) + ' export ' +
     EnComillas('HKCU\' + AClave) + ' ' + EnComillas(ACopia) + ' /y', 30000, Codigo);
   if (Codigo <> 0) or not TFile.Exists(ACopia) then
     raise Exception.Create(MsgFmt(SR_IDE_CLAVE_SIN_COPIA_FMT, [AClave, Salida.Trim]));

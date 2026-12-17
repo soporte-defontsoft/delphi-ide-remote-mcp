@@ -105,15 +105,13 @@ const
   es su inversa: lo que list ensena y read acepta. }
 function BaseDeInforme(AStamp: TDateTime; const AKind, ATitle: string): string;
 begin
-  Result := SelloDeDocumento(AStamp) + '-' + AKind;
-  if Slug(ATitle) <> '' then
-    Result := Result + '-' + Slug(ATitle);
+  Result := BaseDeDocumento(AStamp, AKind, ATitle); // EL compositor (Lsp.Puertas: E13 de la 1.35)
 end;
 
 
 function EsNombreDeInforme(const ANombre: string): Boolean;
 begin
-  Result := TRegEx.IsMatch(ANombre, '^[0-9]{8}-[0-9]{6}-(' +
+  Result := TRegEx.IsMatch(ANombre, '^' + SELLO_DE_FECHA_PATRON + '-(' +
     string.Join('|', REPORT_KINDS) + ')(-[a-z0-9]+)*\.md$', [roIgnoreCase]);
 end;
 

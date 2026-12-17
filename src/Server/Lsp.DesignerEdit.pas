@@ -216,7 +216,8 @@ const
 type
   { Lo que dice el juez de propiedades del componente que insert suelta (con
     --askeditors, 1.32.0): lo llena ConLasPropiedadesDelIde solo cuando se lo pide el
-    insert, y lo lee el insert }
+    insert, y lo lee el insert. El cambio de clase compone uno por clase nueva con lo de su
+    tanda (D8 de la 1.35): lo que lee ConLasUnidadesQuePide }
   TDelSoltado = record
     // REQUIRES= y NOTASKED=: lo que piden sus editores de seleccion (las unidades que el
     // IDE pone en el uses al soltarlo) y los que no se dejaron preguntar (sus nombres)
@@ -3269,9 +3270,10 @@ begin
     AH.UsesAnadida := AH.UsesAnadida + (if AH.UsesAnadida <> '' then ', ' else '') + string.Join(', ', Faltan);
 end;
 
-{ Lo que dicen los editores de seleccion de la clase del ultimo juicio de
-  propiedades (ConLasPropiedadesDelIde, REQUIRES= y NOTASKED=) en el insert de
-  AClase: sus unidades, en el uses de la interfaz de APas (PonEnElUses); y en
+{ Lo que dicen los editores de seleccion de AClase en un juicio de propiedades
+  (AEditores: REQUIRES= y NOTASKED=; el del insert, F.DelSoltado; el de un cambio de
+  clase, el de su tanda - D8 de la 1.35 -): sus unidades, en el uses de la interfaz de
+  APas (PonEnElUses); y en
   AH.NotaEditores, lo que no se pudo: los editores que no se dejaron preguntar (el
   ayudante les da un IDesigner entero con el form por Root: medido, contestan el de
   FireDAC, el de LiveBindings y el de TDBGrid), las unidades que la clausula no deja
@@ -3279,8 +3281,8 @@ end;
   antes lo negaba entero, revisor de la 1.32.0), las que no son el nombre de una unidad
   (lo que dice un paquete de terceros no entra sin juzgar en el .pas: EsIdentificador,
   como adduses) y, si no se le pudo preguntar, eso. Nunca niega }
-procedure ConLasUnidadesQuePide(const F: TFormEnEdicion; const AClase: string; var APas: string;
-  var AH: TInsertado);
+procedure ConLasUnidadesQuePide(const F: TFormEnEdicion; const AEditores: TDelSoltado; const AClase: string;
+  var APas: string; var AH: TInsertado);
 
   procedure Nota(const ATexto: string);
   begin
@@ -3290,16 +3292,16 @@ procedure ConLasUnidadesQuePide(const F: TFormEnEdicion; const AClase: string; v
 begin
   // sin preguntar (su bloque es de un frame en linea o heredado: el juez de propiedades no
   // lo juzga), nada que decir; preguntado y sin respuesta con sus editores, eso (revisor)
-  if not F.DelSoltado.SePregunto then
+  if not AEditores.SePregunto then
     Exit;
-  if not F.DelSoltado.EditoresPreguntados then
+  if not AEditores.EditoresPreguntados then
   begin
     Nota(MsgFmt(SN_DESIGNER_EDITORES_SIN_JUEZ_FMT, [AClase]));
     Exit;
   end;
   var Unidades: TArray<string> := [];
   var NoSonUnidad: TArray<string> := [];
-  for var U in F.DelSoltado.UnidadesQuePide do
+  for var U in AEditores.UnidadesQuePide do
     if EsIdentificador(U, True) then
       Unidades := Unidades + [U]
     else
@@ -3314,8 +3316,8 @@ begin
     APas := PasAntes;
     Nota(MsgFmt(SN_DESIGNER_UNIDADES_DE_EDITORES_FUERA_FMT, [string.Join(', ', Pendientes), MsgCuerpo(NoCabe)]));
   end;
-  if Length(F.DelSoltado.EditoresSinPreguntar) > 0 then
-    Nota(MsgFmt(SN_DESIGNER_EDITORES_SIN_PREGUNTAR_FMT, [AClase, string.Join(', ', F.DelSoltado.EditoresSinPreguntar)]));
+  if Length(AEditores.EditoresSinPreguntar) > 0 then
+    Nota(MsgFmt(SN_DESIGNER_EDITORES_SIN_PREGUNTAR_FMT, [AClase, string.Join(', ', AEditores.EditoresSinPreguntar)]));
 end;
 
 { EL compositor de la declaracion del campo de un componente en la clase de su form,
@@ -3666,7 +3668,7 @@ begin
   // juez de propiedades no lo juzga (su bloque inline es del frame) ni se le pregunta,
   // y DSGN-214 diria que no contesto (revisor de la 1.32.0)
   if not EsFrame then
-    ConLasUnidadesQuePide(F, Clase, PasNuevo, AH);
+    ConLasUnidadesQuePide(F, F.DelSoltado, Clase, PasNuevo, AH);
   for var I := 0 to High(Infos) do
     MarcaLoQueGuarda(Infos[I], NoGuarda, Otras);
   // ...y lo que soltarlo hizo en OTROS componentes, como en el IDE: un TTabItem
@@ -5665,6 +5667,7 @@ type
                                              // el agente): la que se juzga y cuyas unidades van al uses
     YaLoEra: Boolean;                        // ya era de esa clase (DSGN-259): nada que hacer
     NotaIde, UsesAnadida, UsesNota: string;
+    NotaEditores: string;                    // lo que no dijeron los editores de su clase (unitsNote, como insert)
     CampoEn: Integer;                        // 1-based, su campo en la unidad; 0 = no lo declara
     PropsAntes: TArray<TPropiedadConClave>;  // lo que decia su bloque
     SinLoPuesto: TComoCargaSinLoPuesto;      // su bloque en el form de antes, por su juez
@@ -6078,6 +6081,7 @@ begin
   // el IDE; de cada uno, lo suyo (su orden, sus stored False), y de sus hijos, en que padre
   // quedaron
   var Tanda := Default(TJuicioDeLaTanda);
+  var ConEditores := False; // el juicio contesto con los editores de seleccion (el paso 6)
   var Sin: ISinDeLaTanda := TSinDeLaTanda.Create(@F, LineasDelPrincipio, Nombres);
   begin
     var Hijos: TArray<string> := [];
@@ -6094,10 +6098,21 @@ begin
           end;
     end;
     var Pedidos := Nombres + Hijos;
-    Tanda.Juicio := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, Pedidos[0],
-      F.JuzgandoDesde, nil, False, '', IfThen(F.HayPas, F.PasTexto, ''), False, nil, Copy(Pedidos, 1, MaxInt));
-    // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
-    F.LeidoPorElJuez := F.LeidoPorElJuez + Tanda.Juicio.Leidos;
+    // con las preguntas a los editores de seleccion de las clases nuevas (las unidades que el IDE
+    // pone en el uses al guardar el form: el paso 6), si hay unidad donde ponerlas; si con ellas no
+    // contesta (un paquete que no carga, un editor que se cuelga), otra vez sin ellas, como insert:
+    // se pierden sus unidades, no el cambio (D8 de la 1.35)
+    ConEditores := F.HayPas;
+    for var Vez := 1 to (if ConEditores then 2 else 1) do
+    begin
+      Tanda.Juicio := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, Pedidos[0],
+        F.JuzgandoDesde, nil, False, '', IfThen(F.HayPas, F.PasTexto, ''), ConEditores, nil, Copy(Pedidos, 1, MaxInt));
+      // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
+      F.LeidoPorElJuez := F.LeidoPorElJuez + Tanda.Juicio.Leidos;
+      if (Tanda.Juicio.Fallo = '') or not ConEditores then
+        Break;
+      ConEditores := False;
+    end;
     if Tanda.Juicio.Fallo <> '' then
     begin
       if EsMsg(Tanda.Juicio.Fallo, SR_DESIGNER_JUEZ_TARDO_FMT) then
@@ -6154,6 +6169,41 @@ begin
           string.Join(', ', Fuera)]));
     end;
   end;
+  // 6. ...y las unidades que piden los EDITORES de seleccion de cada clase nueva (REQUIRES= de ese
+  // juicio): el IDE las pone en el uses al guardar el form, ademas de la de la clase (David lo vio
+  // en el IDE el 17-dic). insert las ponia y el cambio de clase no: TFDMemTable pide 8 unidades,
+  // TFDQuery 10 (medido: FireDAC.Stan.Async y FireDAC.DApt). UNA vez por clase nueva, en el
+  // primero que la toma, como el uses del paso 2; lo que no se pudo, en su nota (D8 de la 1.35)
+  if F.HayPas then
+  begin
+    var Pas := F.PasTexto;
+    var Preguntadas: TArray<string> := [];
+    for var K := 0 to High(Nombres) do
+    begin
+      var I := DeQuien[K];
+      var Ya := False;
+      for var P in Preguntadas do
+        if P = ACambios[I].IdNueva then
+          Ya := True;
+      if Ya then
+        Continue;
+      Preguntadas := Preguntadas + [ACambios[I].IdNueva];
+      var Ed := Default(TDelSoltado);
+      Ed.SePregunto := True;
+      Ed.EditoresPreguntados := ConEditores;
+      Ed.UnidadesQuePide := DelComponente(Tanda.Juicio.UnidadesQuePideDe, Nombres[K]);
+      Ed.EditoresSinPreguntar := DelComponente(Tanda.Juicio.EditoresSinPreguntarDe, Nombres[K]);
+      // lo del paso 2 delante: PonEnElUses anade a lo que ya dice
+      var AH := Default(TInsertado);
+      AH.UsesAnadida := ACambios[I].UsesAnadida;
+      AH.UsesNota := ACambios[I].UsesNota;
+      ConLasUnidadesQuePide(F, Ed, ACambios[I].Nueva, Pas, AH);
+      ACambios[I].UsesAnadida := AH.UsesAnadida;
+      ACambios[I].UsesNota := AH.UsesNota;
+      ACambios[I].NotaEditores := AH.NotaEditores;
+    end;
+    F.PasTexto := Pas;
+  end;
   // 7. el bloque de cada uno como lo escribe el IDE para su clase nueva, de ese juicio
   // (ConLasPropiedadesDelIde, sin nada puesto: lo que la clase ya da no se escribe)
   for var K := 0 to High(Nombres) do
@@ -6207,6 +6257,8 @@ begin
     Result.AddPair('usesAdded', ACa.UsesAnadida);
   if ACa.UsesNota <> '' then
     Result.AddPair('usesNote', ACa.UsesNota);
+  if ACa.NotaEditores <> '' then
+    Result.AddPair('unitsNote', ACa.NotaEditores);
   if ACa.NotaIde <> '' then
     Result.AddPair('ideNote', ACa.NotaIde);
   if Obj <> nil then
