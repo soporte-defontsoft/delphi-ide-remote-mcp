@@ -70,7 +70,9 @@ the MCP `initialize` response (`serverInfo.version`).
   10.1 s -> 3.2 s; on seven batches of that form the file came out byte for byte the same as with the previous
   build.
 - A batch of class changes (`set` with `items` of `ClassName`) reads the unit once per new class for its `uses`,
-  not once per component, and the readers of a form's object, property and event lines compile their pattern
+  not once per component, and changes the published fields of all of them in one read of the unit when each
+  has a declaration of its own (one shared, `A, B: TLabel;`, still goes on its own); measured on a unit of
+  13,500 lines, 60 changes 1.16 s -> 0.85 s. The readers of a form's object, property and event lines compile their pattern
   once per pass where they still did it per line (the lint, `check-binding`, the style lookups, the rename of a
   form's root). Measured against the previous build: 60 changes on a unit of 13,500 lines 2.26 s -> 1.27 s; on
   an FMX form of 8,011 lines, `lint` 1.24 s -> 0.83 s, `check-binding` 0.29 s -> 0.17 s, `set` 1.82 s -> 1.43 s.

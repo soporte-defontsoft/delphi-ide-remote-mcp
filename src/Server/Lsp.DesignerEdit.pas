@@ -5602,6 +5602,16 @@ type
     PadreDeLosHijos: string;
   end;
 
+// EL patron del tipo de un campo en su linea ('Label1: TLabel;', 'X: Vcl.StdCtrls.TLabel;'): sus
+// trozos como palabras enteras, con espacios posibles alrededor de sus puntos. Lo componen
+// CambiaElCampo y CambiaLosCampos
+function PatronDelTipoDeCampo(const ATipo: string): string;
+begin
+  Result := '';
+  for var Trozo in ATipo.Split(['.']) do
+    Result := Result + (if Result <> '' then '\s*\.\s*' else '') + PatronIdentEntero(Trozo);
+end;
+
 { El campo publicado ANombre de AClaseForm en APas con el tipo ANueva, como lo corrige el
   IDE: en su declaracion si es solo suya ('Label1: TLabel;' -> 'Label1: TNueva;'); si la
   comparte ('A, Label1: TLabel;'), sale de ella - su nombre con su coma, como lo quita
@@ -5643,9 +5653,7 @@ begin
     if Todos = 1 then
     begin
       // en su sitio: su tipo (con su unidad delante si la lleva), lo demas de la linea igual
-      var Patron := '';
-      for var Trozo in Campo.Tipo.Split(['.']) do
-        Patron := Patron + (if Patron <> '' then '\s*\.\s*' else '') + PatronIdentEntero(Trozo);
+      var Patron := PatronDelTipoDeCampo(Campo.Tipo);
       for var L := Campo.LineaIni to Campo.LineaFin do
         if CambiaEnLaLinea(Lineas[L], Cod[L], ':\s*' + Patron, ': ' + ANueva) then
         begin
@@ -5663,6 +5671,89 @@ begin
   end;
   Result := MsgFmt(SR_DESIGNER_CLASE_CAMPO_FMT, [ANombre, Donde(APasNombre, Campo.Linea + 1),
     LineaDeCampo(ANombre, ANueva)]);
+end;
+
+{ CambiaElCampo de todos los de una tanda de cambios de clase (ANombres[K] a ANuevas[K]): los
+  campos de declaracion PROPIA, cada uno en lineas que no son de otro, se cambian en su sitio con
+  UNA lectura de la unidad (su clase, su lexico y sus lineas); CambiaElCampo la leia entera por
+  cada nombre: 7,4 ms por nombre en una de 13.500 lineas, medido (R1b#1 de la revision de la
+  1.35). Los que comparten declaracion o linea, o lo que no salio asi, despues y uno detras de
+  otro por CambiaElCampo, que relee lo que dejaron los anteriores: lo mismo que de uno en uno,
+  porque un cambio en su sitio no mueve ninguna linea. '' o por que no se pudo }
+function CambiaLosCampos(var APas: string; const AClaseForm: string; const ANombres, ANuevas: TArray<string>;
+  const APasNombre: string): string;
+var
+  U: TUnidadPas;
+  Saltos: TArray<string>;
+  Campos: TArray<TMiembroPas>;
+  EnSuSitio: TArray<Boolean>;
+begin
+  Result := '';
+  SetLength(Campos, Length(ANombres));
+  SetLength(EnSuSitio, Length(ANombres));
+  U := LeeFuentePascal(APas);
+  try
+    var Cls := U.Clase(AClaseForm);
+    // sin la clase, nada (como CambiaElCampo, que tampoco la encontraria)
+    if Cls = nil then
+      Exit;
+    for var K := 0 to High(ANombres) do
+    begin
+      var Hay := False;
+      for var C in Cls.Campos do
+        if not C.DeClase and MismoIdentificador(C.Nombre, ANombres[K]) then
+        begin
+          Campos[K] := C;
+          Hay := True;
+        end;
+      var Todos := 0;
+      if Hay then
+        for var C in Cls.Campos do
+          if C.LineaFin = Campos[K].LineaFin then
+            Inc(Todos);
+      EnSuSitio[K] := Hay and (Todos = 1) and (Campos[K].Tipo <> '');
+    end;
+  finally
+    U.Free;
+  end;
+  // dos que tocan las mismas lineas: de uno en uno
+  for var K := 0 to High(ANombres) do
+    for var J := 0 to K - 1 do
+      if EnSuSitio[K] and EnSuSitio[J] and (Campos[K].LineaIni <= Campos[J].LineaFin) and
+         (Campos[J].LineaIni <= Campos[K].LineaFin) then
+      begin
+        EnSuSitio[K] := False;
+        EnSuSitio[J] := False;
+      end;
+  var Lineas := SplitToLinesConSalto(APas, Saltos);
+  var Cod := SplitToLines(CodigoPascal(APas));
+  var Cambiado := False;
+  for var K := 0 to High(ANombres) do
+    if EnSuSitio[K] then
+    begin
+      EnSuSitio[K] := False;
+      if (Campos[K].LineaFin < Length(Lineas)) and (Campos[K].LineaFin < Length(Cod)) then
+      begin
+        // como CambiaElCampo: su tipo (con su unidad delante si la lleva), lo demas igual
+        var Patron := PatronDelTipoDeCampo(Campos[K].Tipo);
+        for var L := Campos[K].LineaIni to Campos[K].LineaFin do
+          if CambiaEnLaLinea(Lineas[L], Cod[L], ':\s*' + Patron, ': ' + ANuevas[K]) then
+          begin
+            EnSuSitio[K] := True;
+            Cambiado := True;
+            Break;
+          end;
+      end;
+    end;
+  if Cambiado then
+    APas := UneConSusSaltos(Lineas, Saltos);
+  for var K := 0 to High(ANombres) do
+    if not EnSuSitio[K] then
+    begin
+      Result := CambiaElCampo(APas, AClaseForm, ANombres[K], ANuevas[K], APasNombre);
+      if Result <> '' then
+        Exit;
+    end;
 end;
 
 { Los hijos AHijos de ANombre, que su clase nueva ANueva no puede tener, colgados de SU padre,
@@ -5906,12 +5997,19 @@ begin
     // costaban ~13 ms por nombre mas que sobre una pequena)
     var ClasesHechas: TArray<string> := [];
     var NotasHechas: TArray<string> := [];
+    // los campos, con UNA lectura de la unidad para los de declaracion propia (CambiaLosCampos:
+    // cada CambiaElCampo la leia entera, R1b#1 de la 1.35); el uses, despues: un cambio no mueve
+    // al otro
+    var Nuevas: TArray<string>;
+    SetLength(Nuevas, Length(Nombres));
+    for var K := 0 to High(Nombres) do
+      Nuevas[K] := ACambios[DeQuien[K]].Nueva;
+    Result := CambiaLosCampos(Pas, ClaseDelForm, Nombres, Nuevas, F.PasNombre);
+    if Result <> '' then
+      Exit;
     for var K := 0 to High(Nombres) do
     begin
       var I := DeQuien[K];
-      Result := CambiaElCampo(Pas, ClaseDelForm, Nombres[K], ACambios[I].Nueva, F.PasNombre);
-      if Result <> '' then
-        Exit;
       var Hecha := -1;
       for var J := 0 to High(ClasesHechas) do
         if MismoIdentificador(ClasesHechas[J], ACambios[I].Nueva) then
