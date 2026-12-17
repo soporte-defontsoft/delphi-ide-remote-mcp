@@ -74,6 +74,11 @@ the MCP `initialize` response (`serverInfo.version`).
   once per pass where they still did it per line (the lint, `check-binding`, the style lookups, the rename of a
   form's root). Measured against the previous build: 60 changes on a unit of 13,500 lines 2.26 s -> 1.27 s; on
   an FMX form of 8,011 lines, `lint` 1.24 s -> 0.83 s, `check-binding` 0.29 s -> 0.17 s, `set` 1.82 s -> 1.43 s.
+- Copying, merging and the other walks that touch each entry of a tree (`delphi_move`, `copy=true`, the
+  trash, the test runner's snapshot) no longer ask the disk whether a plain file is a folder: the listing
+  already says it is neither a folder nor a reparse point, and on a network share each question is a round
+  trip. Whether an entry is a link is still asked when it is used, as before. Telling whether a name is an
+  identifier (the lint and some fifty other places) no longer compiles a regular expression on every call.
 
 ### Fixed
 
@@ -138,6 +143,11 @@ the MCP `initialize` response (`serverInfo.version`).
   left out now.
 - When generating the designer table failed, the previous table was not served for ten minutes; it is now
   served, as while a new one is being generated.
+- `delphi_designer set prop=ClassName` wrote a `TTabSheet` inside its `TPageControl` turned into a `TPanel`,
+  which the IDE does not keep (a page control keeps only pages), and a `TPopupMenu` that a button's
+  `PopupMenu` pointed at turned into a `TMainMenu`, which the IDE loads without a word and lint called CLEAN.
+  The new class's place is now judged as `insert` and `set parent=` judge it (DSGN-080, DSGN-168), and every
+  reference to the component as `set` judges one (DSGN-107); nothing is written.
 
 ## [1.34.0] - 2026-12-15
 
