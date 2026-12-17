@@ -18,6 +18,9 @@ fichero, deja el fichero IDENTICO byte a byte.
   J4 el mismo componente dos veces: la de siempre (DSGN-221), el segundo sobre lo que dejo el primero
   J5 una negada por la tabla: la negativa de siempre (entrada 2 de 2) y el fichero byte a byte
   J6 (guarda, regla 7) set de una y una tanda de UNA entrada, como antes (DSGN-221 en la de una)
+  J7 una cuyo setter escribe MAS en su propio bloque (el Caption largo de un TLabel con AutoSize le cambia el Width):
+     la de siempre (DSGN-221), nada en otros, y el fichero igual que con los sueltos - el paso 7 de PoneJuntos, que
+     ninguna recorria (en J1 el Caption del rotulo no cambiaba nada; revisor de baterias de la 1.35)
 """
 import atexit
 import glob
@@ -127,6 +130,17 @@ try:
           # (desde el primer numero: la etiqueta del trozo 0 dice DENIED y la del servidor, la de su clase)
           and '2' + mc.trozo_de_formato('SR_DESIGNER_ITEMS_ENTRADA_FMT', 1, 2) in r
           and open(F, 'rb').read() == antes, r[:400])
+
+    # J7
+    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Rotulo', 'prop': 'Caption',
+                                             'value': "'Un rotulo bastante mas largo que el de antes'"},
+                                            {'component': 'Uno', 'prop': 'Hint', 'value': "'j7'"}])
+    j = mc.como_json(r) or {}
+    otros = [x for it in (j.get('items') or []) for x in (it.get('othersWritten') or [])]
+    check('J7 una cuyo setter escribe mas en su bloque (el Width de un TLabel con AutoSize): la de siempre '
+          '(DSGN-221), nada en otros, y el fichero IDENTICO al de los sueltos',
+          not mc.fallo(r) and mc.es(r, 'SN_DESIGNER_SET_ITEMS_FMT') and not otros and ft == fs
+          and b'Un rotulo bastante' in ft, (r[:600], ft == fs))
 
     # J6 (guarda, regla 7)
     r1 = d(command='set', path=F, component='Uno', prop='Hint', value="'g'")

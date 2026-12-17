@@ -5716,6 +5716,55 @@ begin
   F.Doc.Reparsea;
 end;
 
+{ La primera referencia de un objeto del form a uno de ANombres (ya con su clase nueva en F.Doc)
+  que la propiedad que la guarda no admite, por EL juez de una referencia de set (TipoQueNoCasa:
+  DSGN-107); '' si todas caben. Las que lee EL lector de las referencias de un objeto
+  (ReferenciasDeObjeto: su nivel propio, ni las de un item); lo que la tabla no sabe de la clase
+  del que apunta no se juzga, como en set. La pregunta el cambio de clase (Z3a#5 de la revision de
+  la 1.35). }
+function ReferenciaQueYaNoCasa(var F: TFormEnEdicion; const ANombres: TArray<string>): string;
+var
+  Form: TArray<TLineaForm>;
+
+  function EsUnoDeEllos(const AValor: string): Boolean;
+  begin
+    for var N in ANombres do
+      if MismoIdentificador(N, AValor) then
+        Exit(True);
+    Result := False;
+  end;
+
+  function Mira(O: TStyleObj): string;
+  var
+    ClsId, Aviso: string;
+    Hoja: TPropRec;
+    HayHoja: Boolean;
+  begin
+    Result := '';
+    for var R in ReferenciasDeObjeto(Form, O.StartLine - 1) do
+      if EsUnoDeEllos(R.Valor) and (ClaseDeJuez(F, O, ClsId) = '') then
+      begin
+        JuzgaPropiedad(F.Tabla, ClsId, R.Prop, R.Valor, Hoja, HayHoja);
+        if HayHoja and (Hoja.Kind = 'c') then
+        begin
+          Result := TipoQueNoCasa(F, O, R.Prop, R.Valor, Hoja, Aviso);
+          if Result <> '' then
+            Exit;
+        end;
+      end;
+    for var H in O.Children do
+    begin
+      Result := Mira(H);
+      if Result <> '' then
+        Exit;
+    end;
+  end;
+
+begin
+  Form := LineasDeForm(F.Doc.Lines);
+  Result := Mira(F.Doc.Root);
+end;
+
 { El cambio de clase de ANombres a AClases sobre el form ABIERTO F (con su unidad), en
   memoria, como lo hace el IDE cuando cambia el texto del form y lo vuelve a abrir: el form
   entero cargado UNA vez con las clases nuevas y escrito por su escritor (C1 de la 1.35: 162 a
@@ -5788,6 +5837,19 @@ begin
         MsgText(IfThen(EraCtl, SF_DESIGNER_ES_UN_CONTROL, SF_DESIGNER_ES_NO_VISUAL)),
         MsgText(IfThen(not DeUnForm, SF_DESIGNER_NO_ES_DE_UN_FORM,
           IfThen(EsCtl, SF_DESIGNER_ES_UN_CONTROL, SF_DESIGNER_ES_NO_VISUAL)))]));
+    // su padre la tiene que poder tener, por EL juez de insert y set parent= (PadreQueNoVale). De
+    // la clase del hijo solo depende si es una PAGINA (una TTabSheet solo en un control de paginas, y
+    // en uno de ellos solo paginas), asi que se pregunta cuando eso cambia: preguntarlo siempre negaba
+    // por un contenedor que la tabla no conoce los 263 TLabel del campo. Una TTabSheet hecha TPanel
+    // se escribia suelta en su TPageControl, que el IDE no guarda (Z3a#5 de la revision de la 1.35,
+    // medido)
+    if not F.EsFmx and EsCtl and (Obj.Parent <> nil) and (F.Tabla.Desciende(IdNueva, ID_VCL_TABSHEET) <>
+       ((IdVieja <> '') and F.Tabla.Desciende(IdVieja, ID_VCL_TABSHEET))) then
+    begin
+      Result := PadreQueNoVale(F, Obj.Parent, False, IdNueva);
+      if Result <> '' then
+        Exit;
+    end;
     // su linea en el form, con la clase nueva: por EL compositor de la cabecera
     var Clave, Nom, Cls, Resto: string;
     var Ini := Obj.StartLine - 1;
@@ -5800,6 +5862,14 @@ begin
     Exit;
   F.Doc.SetLines(Lineas);
   F.Doc.Reparsea;
+  // 1b. lo que APUNTA a uno de ellos (Panel.PopupMenu = Menu) tiene que poder seguir apuntandole, por
+  // EL juez de una referencia de set (TipoQueNoCasa): el lector del IDE no lo dice - asigna la
+  // referencia sin mirar su clase (TPropFixup.ResolveReference: SetOrdProp) -, y un TPopupMenu hecho
+  // TMainMenu se escribia con el PopupMenu de un panel apuntandole y lint decia CLEAN (Z3a#5 de la
+  // revision de la 1.35, medido). De cualquier objeto del form, la raiz tambien (su Menu)
+  Result := ReferenciaQueYaNoCasa(F, Nombres);
+  if Result <> '' then
+    Exit;
   // 2. la unidad: el campo con su tipo nuevo y la unidad de la clase nueva en el uses (las de
   // insert: UnidadesDeLaClase y PonEnElUses, con el juez de dcc)
   if F.HayPas then

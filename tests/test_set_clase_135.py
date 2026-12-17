@@ -16,6 +16,10 @@ saltaba con la vieja; entonces nada escrito y la lista. En tanda (items solo de 
      no mas que las de UN cambio suelto, el de K1); tanda mezclada: DSGN-265, nada escrito
   K7 un campo que comparte su declaracion ('A, B: TButton;'): sale a una suya, el form compila (check-binding)
   K8 (guarda, regla 7) set de una propiedad y el renombrado, como antes
+  K9 una pagina (TTabSheet) dentro de su TPageControl hecha TPanel: DSGN-080 (el control de paginas solo guarda
+     paginas), nada escrito (ROJO contra el build anterior: se escribia y el escritor del IDE ya no la escribia)
+  K10 un TPopupMenu al que apunta el PopupMenu de un boton, hecho TMainMenu: DSGN-107 nombrando Boton.PopupMenu,
+     nada escrito (ROJO: se escribia y lint decia CLEAN); sin la referencia (nil), el mismo cambio se hace
 """
 import atexit
 import glob
@@ -135,6 +139,32 @@ try:
           not mc.fallo(r) and 'Otro: TBitBtn;' in mc.lee(P) and 'Tercero: TButton;' in mc.lee(P)
           and 'Otro, Tercero' not in mc.lee(P) and ok_l,
           (r[:400], info))
+
+    # K9
+    r = d(command='insert', path=F, items=[
+        {'classname': 'TPageControl', 'component': 'Pags', 'props': 'Left=300;Top=120'},
+        {'classname': 'TTabSheet', 'component': 'Hoja', 'parent': 'Pags'}])
+    check('fixture K9: un TPageControl con una pagina', not mc.fallo(r) and 'object Hoja: TTabSheet' in mc.lee(F),
+          r[:300])
+    antes = ambos(F)
+    r = d(command='set', path=F, component='Hoja', prop='ClassName', value='TPanel')
+    check('K9 una pagina dentro de su TPageControl hecha TPanel: DSGN-080 (solo guarda paginas) y nada escrito',
+          mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_PADRE_VCL_FMT') and ambos(F) == antes, r[:400])
+
+    # K10
+    r = d(command='insert', path=F, items=[{'classname': 'TPopupMenu', 'component': 'Menu'}])
+    r2 = d(command='set', path=F, component='Boton', prop='PopupMenu', value='Menu')
+    check('fixture K10: un TPopupMenu y el PopupMenu del boton apuntandole', not mc.fallo(r) and not mc.fallo(r2)
+          and 'PopupMenu = Menu' in mc.lee(F), (r[:300], r2[:300]))
+    antes = ambos(F)
+    r = d(command='set', path=F, component='Menu', prop='ClassName', value='TMainMenu')
+    check('K10 un TPopupMenu al que apunta Boton.PopupMenu, hecho TMainMenu: DSGN-107 nombrando Boton.PopupMenu y '
+          'nada escrito', mc.fallo(r) and mc.abre(r, 'SR_DESIGNER_REFERENCIA_TIPO_FMT') and 'Boton.PopupMenu' in r
+          and ambos(F) == antes, r[:400])
+    r1 = d(command='set', path=F, component='Boton', prop='PopupMenu', value='nil')
+    r2 = d(command='set', path=F, component='Menu', prop='ClassName', value='TMainMenu')
+    check('K10 (guarda) sin la referencia, el mismo cambio se hace',
+          not mc.fallo(r1) and not mc.fallo(r2) and 'object Menu: TMainMenu' in mc.lee(F), (r1[:300], r2[:300]))
 
     # medida (sin juicio de exito): un contenedor con un hijo a una clase que no puede tenerlo
     r = d(command='set', path=F, component='Caja', prop='ClassName', value='TLabel')
