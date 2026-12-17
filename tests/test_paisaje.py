@@ -3090,6 +3090,38 @@ _BUILD_RUNNER = next((t for f, t in TEXTOS if os.path.basename(f) == 'Lsp.BuildR
 check('msbuild sin las variables de la cuenta: su entorno es EntornoSinLaCuenta(EntornoDelBuild(...))',
       'EntornoSinLaCuenta(EntornoDelBuild(' in _BUILD_RUNNER
       and 'EntornoSinConfiguracion(EntornoDelBuild(' not in _BUILD_RUNNER)
+# ...y lo que corre en el CONTENEDOR (el codigo del agente), con EL entorno del contenedor: un lanzamiento dentro
+# (RunCapturedEnContenedor, TProcesoVivo.Create, CreateProcessEnContenedor) o no da entorno (el lanzador pone
+# EntornoDelContenedor) o lo compone con EntornoDelContenedor(...); ninguno de los que componen el del SERVIDOR en
+# su llamada (L4 de la revision 3 de la 1.35: hoy los cuatro lo cumplen; el quinto lanzador, tambien)
+LANZA_EN_CONTENEDOR = re.compile(r'\b(RunCapturedEnContenedor|TProcesoVivo\.Create|CreateProcessEnContenedor)\s*\(')
+ENTORNO_DEL_SERVIDOR = re.compile(r'\b(EntornoSinConfiguracion|EntornoSinLaCuenta|EntornoDelHijo|EntornoDelBuild|'
+                                  r'LineasDelEntorno|GetEnvironmentStrings)\b')
+def contenedor_con_el_del_servidor(ficheros_texto):
+    malos = []
+    for f, t in ficheros_texto:
+        for m in LANZA_EN_CONTENEDOR.finditer(t):
+            # la llamada hasta SU parentesis de cierre (no hasta el ';': un 'if ... then Lanza(...) else' llevaba la
+            # otra rama)
+            nivel, fin = 0, len(t)
+            for i in range(m.end() - 1, len(t)):
+                nivel += {'(': 1, ')': -1}.get(t[i], 0)
+                if nivel == 0:
+                    fin = i
+                    break
+            trozo = t[m.start():fin]
+            for e in ENTORNO_DEL_SERVIDOR.findall(trozo):
+                malos.append('%s:%d (%s)' % (os.path.basename(f), t.count('\n', 0, m.start()) + 1, e))
+    return malos
+check('mutante del entorno del contenedor: un lanzamiento dentro con el del servidor se caza',
+      contenedor_con_el_del_servidor([('Plantado.pas', 'unit Plantado;\nimplementation\nprocedure Lanza;\nbegin\n'
+                                      '  S := RunCapturedEnContenedor(Cmd, Dir, AC, 1000, C, V, phConsola,\n'
+                                      '    EntornoSinConfiguracion([\'X=1\']));\nend;\nend.\n')])
+      == ['Plantado.pas:5 (EntornoSinConfiguracion)'])
+CONTENEDOR_AJENO = contenedor_con_el_del_servidor(TEXTOS)
+check('el entorno del contenedor: ningun lanzamiento dentro lleva el del servidor (L4 de la revision 3 de la 1.35)',
+      not CONTENEDOR_AJENO and len(list(LANZA_EN_CONTENEDOR.finditer('\n'.join(t for _f, t in TEXTOS)))) >= 4,
+      CONTENEDOR_AJENO)
 
 # ---- LO QUE EL BUILD LEE (A9 de la 1.27; revisor del paisaje P4): se juzga con LUGARES_DEL_BUILD (la jaula y la
 # biblioteca del IDE). Cuatro puertas del build juzgaban con el del MOTOR (que tiene los lugares del IDE: su AppData,

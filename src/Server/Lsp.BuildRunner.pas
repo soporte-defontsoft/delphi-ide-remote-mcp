@@ -1899,10 +1899,11 @@ end;
 // search path se sepa (el orden de sus negativas: el in del .dpr antes que el .dproj, V14 de la
 // 1.23); lo que no encuentra se apunta aqui, una vez por carpeta y ruta, y se juzga despues
 // (IncludesAplazadosDenegados). ABase y ANivel: la carpeta y el nivel de AFichero si no es el
-// fuente que se compila; ASolo: de AFichero, solo esa directiva (la que se aplazo).
+// fuente que se compila; ASolo: de AFichero, solo la directiva que se aplazo (Junto: la clave de
+// la ruta donde se busco junto al fuente y no estaba).
 type
   TIncludeAplazado = record
-    Base, Ruta, Fichero: string;
+    Base, Junto, Fichero: string;
     Nivel: Integer;
   end;
 
@@ -1916,17 +1917,18 @@ var
   Vistos: TArray<string>;
   Base, Solo: string;
 
-  // el {$I} ARuta de AFich, que no esta ni junto al fuente ni en la carpeta del build, para
-  // despues: una vez por carpeta y ruta (todas las unidades de una carpeta con el mismo
-  // {$I Defines.inc} son un solo juicio)
-  procedure Aplaza(const ARuta, AFich: string; ANivel: Integer);
+  // el {$I} de AFich que no esta ni junto al fuente (ACand, donde se busco) ni en la carpeta del
+  // build, para despues: una vez por carpeta y fichero buscado, por sus claves de ruta (todas las
+  // unidades de una carpeta con el mismo {$I Defines.inc} son un solo juicio)
+  procedure Aplaza(const ACand, AFich: string; ANivel: Integer);
   begin
+    var Junto := ClaveDeRuta(ACand);
     for var P in APendientes do
-      if SameText(P.Base, Base) and SameText(P.Ruta, ARuta) then
+      if (P.Junto = Junto) and (ClaveDeRuta(P.Base) = ClaveDeRuta(Base)) then
         Exit;
     var Nuevo: TIncludeAplazado;
     Nuevo.Base := Base;
-    Nuevo.Ruta := ARuta;
+    Nuevo.Junto := Junto;
     Nuevo.Fichero := AFich;
     Nuevo.Nivel := ANivel;
     APendientes.Add(Nuevo);
@@ -1977,13 +1979,14 @@ var
     // lo comparte con la mudanza de delphi_move, que las re-apunta.
     for var D in DirectivasDeFichero(Txt) do
     begin
-      if (Filtro <> '') and not SameText(D.Ruta, Filtro) then
-        Continue;
       // como la abre dcc (EL resolutor): lo relativo desde la carpeta del
       // fuente, "\x" y "X:y" desde la suya. Se juzgaban en la unidad del
       // PROCESO del servidor (A9b de la 1.23, medido). Una "X:y" de otra
       // unidad dcc la abre desde una carpeta que no nombra nadie: se niega
       Cand := RutaDesde(Base, D.Ruta, ACarpetaDelBuild);
+      // de la llamada que juzga un aplazado, solo ese: el que se busco en el mismo sitio
+      if (Filtro <> '') and ((Cand = '') or (ClaveDeRuta(Cand) <> Filtro)) then
+        Continue;
       if Cand = '' then
       begin
         if EsRutaAMedias(D.Ruta) then
@@ -2013,7 +2016,7 @@ var
           Cand := Buscado;
         end
         else if (APendientes <> nil) and not EsRutaAMedias(D.Ruta) then
-          Aplaza(D.Ruta, AFich, ANivel);
+          Aplaza(Cand, AFich, ANivel);
       end;
       if D.DeInclude and TFile.Exists(Cand) then
       begin
@@ -2047,7 +2050,7 @@ begin
   var CarpetaDelBuild := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
   for var P in APendientes do
   begin
-    Result := DirectivasDenegadas(P.Fichero, CarpetaDelBuild, ABusqueda, nil, P.Base, P.Nivel, P.Ruta);
+    Result := DirectivasDenegadas(P.Fichero, CarpetaDelBuild, ABusqueda, nil, P.Base, P.Nivel, P.Junto);
     if Result <> '' then
       Exit;
   end;
