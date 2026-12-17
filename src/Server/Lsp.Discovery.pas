@@ -251,6 +251,10 @@ const
   esta en el registro: el de un SDK que da el agente pasa antes por NombreDeSdk;
   el que lista el propio registro (IdeSubclaves) va tal cual. }
 function ClaveDeSdk(const ANombreEnElRegistro: string): string;
+{ ...y la de un SDK por el nombre que DA el agente (con o sin '.sdk'), por su
+  nombrador: ClaveDeSdk(NombreDeSdk(x)) estaba a mano cuatro veces en
+  Mcp.Tools.PAServer (C12 del revisor del paisaje de la 1.35). }
+function ClaveDeSdkPedido(const ANombre: string): string;
 function ClaveDePerfil(const ANombre: string): string;
 
 { EL nombre de un SDK del IDE: '<nombre>.sdk'. Es UNO para todo: el fichero
@@ -502,6 +506,16 @@ function IdeHelpFiles(const AVersion: string): TArray<TIdeAyuda>;
   lanza; rsvars.bat lo escribe el instalador y solo lleva lineas SET, y
   aqui se lee solo eso (una linea que no es SET se salta). nil si no se lee. }
 function VariablesDeRsVars(const AInfo: TRadStudioInfo): TArray<string>;
+{ El valor de ANombre en APares ('NOMBRE=valor': una tabla de entorno, la de
+  rsvars.bat, la del build), recortado; '' si no esta. El nombre sin mirar
+  mayusculas, como Windows; el ultimo manda. EL lector: estaba a mano en el build
+  (el PATH, sin recortar) y en BdsCommonDir (recortado) (C16 del revisor del
+  paisaje de la 1.35). }
+function ValorDeVariable(const APares: TArray<string>; const ANombre: string): string;
+{ ...y su escritor: ANombre=AValor en APares, en lugar del que hubiera con ese
+  nombre (la del IDE manda sobre la de rsvars.bat, la ultima SET sobre las de
+  antes). Estaba a mano dos veces aqui (C16 de la 1.35). }
+procedure PonVariable(var APares: TArray<string>; const ANombre, AValor: string);
 
 { LO QUE EL BUILD VE DE FUERA del .dproj, como en el IDE: las variables de
   rsvars.bat y, encima, las del IDE (IdeMacroVars: $(BDSLIB), $(BDSBIN),
@@ -1029,6 +1043,22 @@ begin
   end;
 end;
 
+function ValorDeVariable(const APares: TArray<string>; const ANombre: string): string;
+begin
+  Result := '';
+  for var V in APares do
+    if StartsText(ANombre + '=', V) then
+      Result := V.Substring(Length(ANombre) + 1).Trim;
+end;
+
+procedure PonVariable(var APares: TArray<string>; const ANombre, AValor: string);
+begin
+  for var J := High(APares) downto 0 do
+    if StartsText(ANombre + '=', APares[J]) then
+      Delete(APares, J, 1);
+  APares := APares + [ANombre + '=' + AValor];
+end;
+
 function VariablesDelBuild(const AInfo: TRadStudioInfo): TArray<string>;
 var
   Tabla: TStringList;
@@ -1046,10 +1076,7 @@ begin
       if (Nombre = '') or (Valor = '') or Valor.Contains('$(') then
         Continue;
       // la del IDE manda sobre la de rsvars.bat, como en el IDE
-      for var J := High(Result) downto 0 do
-        if StartsText(Nombre + '=', Result[J]) then
-          Delete(Result, J, 1);
-      Result := Result + [Nombre + '=' + Valor];
+      PonVariable(Result, Nombre, Valor);
     end;
   finally
     Tabla.Free;
@@ -1057,14 +1084,9 @@ begin
 end;
 
 function BdsCommonDir(const AInfo: TRadStudioInfo): string;
-const
-  NOMBRE = 'BDSCOMMONDIR=';
 begin
   // de EL lector de rsvars.bat; '' si no se lee: quien llama quita la entrada
-  Result := '';
-  for var V in VariablesDeRsVars(AInfo) do
-    if StartsText(NOMBRE, V) then
-      Result := V.Substring(Length(NOMBRE)).Trim;
+  Result := ValorDeVariable(VariablesDeRsVars(AInfo), 'BDSCOMMONDIR');
 end;
 
 function BdsUserDir(const AInfo: TRadStudioInfo): string;
@@ -1576,6 +1598,11 @@ end;
 function ClaveDeSdk(const ANombreEnElRegistro: string): string;
 begin
   Result := CLAVE_DE_LOS_SDKS + '\' + ANombreEnElRegistro;
+end;
+
+function ClaveDeSdkPedido(const ANombre: string): string;
+begin
+  Result := ClaveDeSdk(NombreDeSdk(ANombre));
 end;
 
 function ClaveDePerfil(const ANombre: string): string;

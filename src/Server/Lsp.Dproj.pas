@@ -762,6 +762,11 @@ function FuentePrincipalDe(const AProject: string): string;
   MainSource por configuracion compilaba uno y delphi_test juzgaba y lanzaba el
   otro (C4 del revisor del paisaje de la 1.35). }
 function FuentePrincipalDelBuild(const AProject, APlatform, AConfig: string): string;
+{ La carpeta de un .dproj, la de su build: msbuild corre en ella y desde ella lee
+  lo relativo del proyecto. Se escribia a mano (GetDirectoryName o ExtractFileDir
+  de GetFullPath) unas veinte veces (C9 del revisor del paisaje de la 1.35). Lanza
+  si la ruta no parsea, como GetFullPath. }
+function CarpetaDelDproj(const ADproj: string): string;
 { Lo que EL PROYECTO declara para un build (PlatformSDK, Profile, MainSource...):
   la propiedad que lee ESE build, plataforma Y config, por EffectiveProperty. ''
   si no lo declara o el .dproj no se lee. EL lector de una propiedad de un build
@@ -937,6 +942,16 @@ function PlataformasConocidas: TArray<string>;
   cinco textos y cinco codigos para el mismo hecho (BUILD-003, CFG-007,
   CFG-024, CFG-078, CFG-082; A14 de la 1.23). }
 function NegativaDePlataforma(const ARaw: string): string;
+{ ...y la pregunta entera: la plataforma que nombra ARaw (CanonicalPlatform, la
+  lista blanca) en APlataforma, o esa negativa (tambien de ARaw vacio: quien
+  admite que falte lo mira antes). Vivia en Mcp.Tools.Config
+  (PlataformaDelComando) y estaba reescrita en delphi_components y en el build
+  (C7 del revisor del paisaje de la 1.35). }
+function PlataformaPedida(const ARaw: string; out APlataforma: string): string;
+{ La de un build: la pedida y, sin pedirla, la del proyecto (como el IDE y
+  msbuild: hasta la 1.15 era Win32 a fuego). Estaba en el build, en delphi_test
+  y en delphi_config (C7 de la 1.35). }
+function PlataformaDelBuild(const APedida: string; const AInfo: TDprojInfo): string;
 
 { Una carpeta RELATIVA al proyecto, apta para acabar escrita DENTRO de un
   .dproj o de un .dpr: nombre simple o con niveles (Compiled, bin\out,
@@ -2140,7 +2155,7 @@ begin
   if not EsDproj(AProject) then
     Exit(TArray<string>.Create(AProject));
   try
-    var Dir := TPath.GetDirectoryName(TPath.GetFullPath(AProject));
+    var Dir := CarpetaDelDproj(AProject);
     for var V in AllTagValues(LeeTexto(AProject, [ltJaula]), 'MainSource') do
     begin
       var Fuente := RutaDesde(Dir, V.Trim);
@@ -2177,16 +2192,21 @@ begin
   Result := EffectiveProperty(Xml, ATag, APlat, AConfig);
 end;
 
+function CarpetaDelDproj(const ADproj: string): string;
+begin
+  Result := TPath.GetDirectoryName(TPath.GetFullPath(ADproj));
+end;
+
 function FuentePrincipalDelBuild(const AProject, APlatform, AConfig: string): string;
 begin
   Result := '';
-  if SameText(TPath.GetExtension(AProject), '.dproj') then
+  if EsDproj(AProject) then
   try
     var Escrita := PropiedadDelProyecto(AProject, APlatform, AConfig, 'MainSource').Trim;
     if Escrita <> '' then
     begin
       // desde la carpeta del .dproj, como lo lee msbuild (RutaDesde, como FuentesDelProyecto)
-      var Fuente := RutaDesde(TPath.GetDirectoryName(TPath.GetFullPath(AProject)), Escrita);
+      var Fuente := RutaDesde(CarpetaDelDproj(AProject), Escrita);
       if (Fuente <> '') and EsFuentePrincipal(Fuente) then
         Result := Fuente;
     end;
@@ -2785,6 +2805,21 @@ end;
 function NegativaDePlataforma(const ARaw: string): string;
 begin
   Result := MsgFmt(SR_PLATAFORMA_NO_VALIDA_FMT, [ARaw.Trim, KnownPlatformsList]);
+end;
+
+function PlataformaPedida(const ARaw: string; out APlataforma: string): string;
+begin
+  Result := '';
+  APlataforma := CanonicalPlatform(ARaw);
+  if APlataforma = '' then
+    Result := NegativaDePlataforma(ARaw);
+end;
+
+function PlataformaDelBuild(const APedida: string; const AInfo: TDprojInfo): string;
+begin
+  Result := APedida;
+  if Result = '' then
+    Result := AInfo.PlataformaPorDefecto;
 end;
 
 function CanonicalPlatform(const AName: string): string;
@@ -3857,7 +3892,7 @@ begin
   // la carpeta en la que corre msbuild: desde ella se lee cada trozo
   Carpeta := '';
   try
-    Carpeta := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+    Carpeta := CarpetaDelDproj(ADprojPath);
   except
     // una ruta de .dproj que no parsea: sin carpeta, EL resolutor solo
     // resuelve lo completo
@@ -4151,7 +4186,7 @@ begin
   AFicheros := nil;
   if (ADprojPath = '') or not TFile.Exists(ADprojPath) then
     Exit;
-  CarpetaDelBuild := ExtractFileDir(TPath.GetFullPath(ADprojPath));
+  CarpetaDelBuild := CarpetaDelDproj(ADprojPath);
   NombreRaiz := TPath.GetFileNameWithoutExtension(ADprojPath);
   List := TList<string>.Create;
   Files := TList<string>.Create;
@@ -4181,7 +4216,7 @@ begin
   Result := nil;
   if (ADprojPath = '') or not TFile.Exists(ADprojPath) then
     Exit;
-  Dir := ExtractFileDir(TPath.GetFullPath(ADprojPath));
+  Dir := CarpetaDelDproj(ADprojPath);
   Base := TPath.GetFileNameWithoutExtension(ADprojPath);
   List := TList<TBuildOutputDir>.Create;
   try
@@ -4226,7 +4261,7 @@ begin
   Result := nil;
   if (ADprojPath = '') or not TFile.Exists(ADprojPath) then
     Exit;
-  Dir := ExtractFileDir(TPath.GetFullPath(ADprojPath));
+  Dir := CarpetaDelDproj(ADprojPath);
   Base := TPath.GetFileNameWithoutExtension(ADprojPath);
   Result := [ResDeVersionEn(Dir, ADprojPath), TPath.Combine(Dir, Base + '.vrc')];
   for var Xml in ProjectXmlChain(ADprojPath) do
@@ -4244,7 +4279,7 @@ begin
   Chain := ProjectXmlChain(ADprojPath);
   if Chain = nil then
     Exit;
-  Dir := ExtractFileDir(TPath.GetFullPath(ADprojPath));
+  Dir := CarpetaDelDproj(ADprojPath);
   // el BRCC_OutputDir de ESTE build, por EL juez (EffectiveProperty), como la
   // carpeta del binario (A19): se tomaba el ULTIMO del documento, y con uno
   // por plataforma el build Win32 miraba el .res de Win64 (J16 de la 1.28).
@@ -4763,7 +4798,7 @@ begin
   if Chain = nil then
     Exit;
   Result.Value := ValorDeSalidaDelBinario(Chain[0], APlatform, AConfig);
-  Dir := ExtractFileDir(TPath.GetFullPath(ADprojPath));
+  Dir := CarpetaDelDproj(ADprojPath);
   Base := TPath.GetFileNameWithoutExtension(ADprojPath);
   Cand := SalidaDelBinario(Chain[0], Dir, Base, APlatform, AConfig); // EL compositor (A19)
   if Cand <> '' then
@@ -4927,11 +4962,27 @@ begin
   Result := NombreDelFuente(RutaDesde(ADir, EffectiveProperty(AXml, 'MainSource', APlatform, AConfig).Trim));
 end;
 
+type
+  { Lo que msbuild le pide a dcc que deje (-TX de CodeGear.Delphi.Targets): un
+    paquete (GenPackage), una biblioteca (GenDll) o un ejecutable }
+  TClaseDeBinario = (cbEjecutable, cbBiblioteca, cbPaquete);
+
+{ La clase de binario de ESE build, por GenPackage (gana) y GenDll. La decidian a
+  mano LibreriaSinGenDll y NombreDelBinario (C11 del revisor del paisaje de la 1.35) }
+function ClaseDeBinario(const AXml, APlatform, AConfig: string): TClaseDeBinario;
+begin
+  if EsVerdadDeMsbuild(EffectiveProperty(AXml, 'GenPackage', APlatform, AConfig)) then
+    Result := cbPaquete
+  else if EsVerdadDeMsbuild(EffectiveProperty(AXml, 'GenDll', APlatform, AConfig)) then
+    Result := cbBiblioteca
+  else
+    Result := cbEjecutable;
+end;
+
 function LibreriaSinGenDll(const AXml, ADir, APlatform, AConfig: string): Boolean;
 begin
   Result := (FuenteDelBuild(AXml, ADir, APlatform, AConfig).Palabra = 'library') and
-    not EsVerdadDeMsbuild(EffectiveProperty(AXml, 'GenDll', APlatform, AConfig)) and
-    not EsVerdadDeMsbuild(EffectiveProperty(AXml, 'GenPackage', APlatform, AConfig));
+    (ClaseDeBinario(AXml, APlatform, AConfig) = cbEjecutable);
 end;
 
 function DprojConOtroNombre(const AXml, ADir, AViejo, ANuevo: string): string;
@@ -5030,12 +5081,12 @@ begin
   Ext := EffectiveProperty(AXml, 'OutputExt', APlatform, AConfig).Trim.TrimLeft(['.']);
   if Ext = '' then
   begin
-    if EsVerdadDeMsbuild(EffectiveProperty(AXml, 'GenPackage', APlatform, AConfig)) then
-      Ext := DeLaTablaDePlataforma('BplExt', APlatform, AConfig, Hay)
-    else if EsVerdadDeMsbuild(EffectiveProperty(AXml, 'GenDll', APlatform, AConfig)) then
-      Ext := DeLaTablaDePlataforma('DllExt', APlatform, AConfig, Hay)
+    case ClaseDeBinario(AXml, APlatform, AConfig) of
+      cbPaquete: Ext := DeLaTablaDePlataforma('BplExt', APlatform, AConfig, Hay);
+      cbBiblioteca: Ext := DeLaTablaDePlataforma('DllExt', APlatform, AConfig, Hay);
     else
       Ext := DeLaTablaDePlataforma('ExeExt', APlatform, AConfig, Hay);
+    end;
     if not Hay then
       Ext := ExtensionDeEjecutable(APlatform).TrimLeft(['.']);
   end;
@@ -5083,7 +5134,7 @@ begin
   if (ADprojPath = '') or not TFile.Exists(ADprojPath) then
     Exit;
   try
-    Dir := ExtractFileDir(TPath.GetFullPath(ADprojPath));
+    Dir := CarpetaDelDproj(ADprojPath);
     Xml := LeeTexto(ADprojPath, [ltJaula]);
   except
     Exit;
@@ -5109,10 +5160,13 @@ begin
     Expand(EffectiveProperty(Xml, 'DCC_BplOutput', APlatform, AConfig).Trim)];
   for D in Dirs do
   begin
-    if (D = '') or D.Contains('$(') then
-      Continue; // still macro-based: not resolvable here
-    // donde la deja msbuild, que corre en la carpeta del .dproj (EL resolutor)
-    Cand := RutaDesde(Dir, D);
+    if D = '' then
+      Continue;
+    // donde la deja msbuild, que corre en la carpeta del .dproj, por EL resolutor de una
+    // salida (ResuelveSalida, el de BuildOutputDirs): una macro sin resolver, un escape de
+    // msbuild (out%20x, que msbuild lee 'out x') o una entidad sin leer no se resuelven
+    // aqui; se miraba la carpeta del texto tal cual (C10 del revisor del paisaje de la 1.35)
+    Cand := ResuelveSalida(D, D, D, Dir);
     if Cand = '' then
       Continue;
     for Nombre in Nombres do

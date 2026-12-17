@@ -266,6 +266,9 @@ the MCP `initialize` response (`serverInfo.version`).
   the designer table by its last part only: when two installed units declare that class, the root of a form
   deriving from it had no judge, and `check-binding` did not judge such a field. The table is now asked for
   the class as written first, and by its last part only if it does not know it so (`Forms.TForm`).
+- `delphi_test nobuild=true` looked for the binary in an output folder written with an msbuild escape
+  (`out%20x`, which msbuild reads `out x`) as the text says, a folder the build never uses; such a folder
+  is now one that cannot be checked, as for the build's own output.
 
 ## [1.34.0] - 2026-12-15
 

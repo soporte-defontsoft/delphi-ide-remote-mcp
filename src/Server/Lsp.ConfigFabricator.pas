@@ -458,7 +458,7 @@ begin
   if not AInfo.Found then
     raise ELspConfigFabricator.Create(MsgText(SE_BUILD_RAD_STUDIO_INSTALLATION_DISCOVERED));
 
-  DprojDir := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+  DprojDir := CarpetaDelDproj(ADprojPath);
 
   // Todo se compone FUERA del cerrojo, que guarda solo la escritura: cogido
   // durante la fabricacion entera -el registro, rsvars.bat, cada carpeta del

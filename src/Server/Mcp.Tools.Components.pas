@@ -139,9 +139,10 @@ var
   end;
 
 begin
-  Plat := CanonicalPlatform(ARawPlatform);
-  if Plat = '' then
-    Exit(NegativaDePlataforma(ARawPlatform)); // LA de toda tool (A36 de la 1.23: era COMP-008, el mismo hecho)
+  // LA de toda tool (A36 de la 1.23: era COMP-008, el mismo hecho), por su pregunta (C7 de la 1.35)
+  var NoVale := PlataformaPedida(ARawPlatform, Plat);
+  if NoVale <> '' then
+    Exit(NoVale);
   Mine := IdePlatformLibraryPaths(AInfo, Plat);
   UserDocs := PrefijoSinBarra(BdsUserDir(AInfo));
   CommonDocs := PrefijoSinBarra(BdsCommonDir(AInfo));

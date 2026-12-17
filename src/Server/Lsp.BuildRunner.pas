@@ -2062,7 +2062,7 @@ begin
   Result := '';
   if Length(ABusqueda) = 0 then
     Exit;
-  var CarpetaDelBuild := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+  var CarpetaDelBuild := CarpetaDelDproj(ADprojPath);
   for var P in APendientes do
   begin
     Result := DirectivasDenegadas(P.Fichero, CarpetaDelBuild, ABusqueda, nil, P.Base, P.Nivel, P.Junto);
@@ -2080,7 +2080,7 @@ var
 begin
   Result := '';
   // la carpeta en la que corre dcc (msbuild arranca en la del .dproj)
-  CarpetaDelBuild := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+  CarpetaDelBuild := CarpetaDelDproj(ADprojPath);
   // lo que compila: su <MainSource>, no el fuente de su nombre (FuentesDelProyecto;
   // R1 de los revisores de la 1.33: con <MainSource>..\Otro\Main.dpr los IN y las
   // directivas de Main.dpr no los juzgaba nadie). Y sus carpetas, donde dcc busca
@@ -2504,7 +2504,7 @@ end;
 function CarpetaDelTemporalDelBuild(const ADprojPath, APlat, ACfg: string;
   const ASuplidas: TArray<TBuildOutputDir>): string;
 begin
-  Result := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+  Result := CarpetaDelDproj(ADprojPath);
   for var S in BuildOutputDirs(ADprojPath, APlat, ACfg) + ASuplidas do
     if SameText(S.Tag, 'DCC_DcuOutput') and (S.Dir <> '') then
       Exit(S.Dir);
@@ -2866,7 +2866,7 @@ begin
   Xmls := ProjectXmlChain(ADprojPath, Ficheros);
   if Xmls = nil then
     Exit;
-  Dir := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+  Dir := CarpetaDelDproj(ADprojPath);
   Base := TPath.GetFileNameWithoutExtension(ADprojPath);
   Vars := TStringList.Create;
   try
@@ -3036,7 +3036,7 @@ begin
     // la 1.23.1, medido con Process Monitor y una sonda). El nombre no lo
     // decide el .dproj: BRCC_CompilerToUse solo elige este o msrc, que va por
     // su ruta. Bajo el cerrojo, como el resto: nada lo planta tras mirar.
-    var Plantado := TPath.Combine(TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath)),
+    var Plantado := TPath.Combine(CarpetaDelDproj(ADprojPath),
       PROGRAMA_QUE_CGRC_BUSCA_EN_SU_CARPETA);
     if FileExists(Plantado) then
     begin
@@ -3404,11 +3404,8 @@ begin
   // DELPHI_MCP_*), y msbuild.exe va por su RUTA, buscada solo en el PATH que
   // pone rsvars.bat, el de la instalacion (ProgramaEnPath). Antes del cerrojo:
   // si falta, no se lanza nada.
-  var VarsRs := VariablesDeRsVars(Info);
-  var PathRs := '';
-  for var V in VarsRs do
-    if StartsText('PATH=', V) then
-      PathRs := V.Substring(Length('PATH='));
+  // (por EL lector de una variable de esa tabla: C16 de la 1.35)
+  var PathRs := ValorDeVariable(VariablesDeRsVars(Info), 'PATH');
   // ...y en una carpeta donde el agente no escribe (ProgramaDelOperador, B1)
   var MsBuildExe := ProgramaDelOperador('msbuild.exe', PathRs);
   if MsBuildExe = '' then
@@ -3418,9 +3415,14 @@ begin
   // la valida sin mirar mayusculas y aqui llegaba tal cual: platform=win64
   // compilaba a una carpeta "win64" y msbuild caia con MSB4018 (quinta
   // revision).
-  Plat := CanonicalPlatform(APlatform);
-  if (Plat = '') and (APlatform.Trim <> '') then
-    raise Exception.Create(NegativaDePlataforma(APlatform));
+  // (por LA pregunta de toda tool, PlataformaPedida; vacia vale: C7 de la 1.35)
+  Plat := '';
+  if APlatform.Trim <> '' then
+  begin
+    var NoVale := PlataformaPedida(APlatform, Plat);
+    if NoVale <> '' then
+      raise Exception.Create(NoVale);
+  end;
   // Sin plataforma, la del proyecto: la que compilan el IDE y msbuild
   // mientras nadie la cambia (hasta la 1.15 era Win32 a fuego, aunque el
   // proyecto tuviera Win64 por defecto, como los que crea delphi_create).
@@ -3430,8 +3432,7 @@ begin
   // por el final parece (Hermes, 21-oct-2026)
   if Proyecto.Incompleto then
     raise Exception.Create(MsgFmt(SR_BUILD_DPROJ_INCOMPLETO_FMT, [ADprojPath]));
-  if Plat = '' then
-    Plat := Proyecto.PlataformaPorDefecto;
+  Plat := PlataformaDelBuild(Plat, Proyecto);
   // Lo que el proyecto no puede ser en esa plataforma (VCL fuera de Windows)
   // se dice ANTES de compilar, con la regla de add-platform (CanTarget): el
   // build caia con F2613 Vcl.Forms y la pista mandaba a add-searchpath.
@@ -3909,7 +3910,7 @@ begin
   // ella: va por su ruta (con cmd, un msbuild.bat de ahi ganaba). Lo que SUS
   // hijos busquen ahi lo cierran SacaLaCarpetaActualDeLasDll y la parte 3 de
   // EscaneoCompileOnly (V218)
-  var Cwd := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+  var Cwd := CarpetaDelDproj(ADprojPath);
   // el .res de version de antes: si este build lo deja sin recursos, se dice
   // (resNote, abajo)
   ResVersion := ResDeVersion(ADprojPath, Plat, Cfg);
@@ -4300,7 +4301,7 @@ begin
     if (ExitCode <> 0) and SameText(Target, 'Deploy') and (SistemaDePlataforma(Plat) = spAndroid) and
        FalloAlAzarDeAndroid(Errors, Info.RootDir) and EsRutaDeRed(TPath.GetFullPath(ADprojPath)) then
       Result.AddPair('networkDriveNote', MsgFmt(SN_BUILD_ANDROID_RED_FMT,
-        [TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath))]));
+        [CarpetaDelDproj(ADprojPath)]));
     // Se reintento y salio: el agente merece saber que su build tardo mas
     // porque el binario estaba ocupado, no porque compilar sea lento.
     if ReintentosBloqueo > 0 then

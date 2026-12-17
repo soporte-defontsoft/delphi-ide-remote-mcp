@@ -576,10 +576,8 @@ end;
   configurarla (ADesactivadaVale); quitar lo escrito no lo pregunta. }
 function PlataformaDelComando(const ARaw: string; out APlataforma: string): string;
 begin
-  Result := '';
-  APlataforma := CanonicalPlatform(ARaw);
-  if APlataforma = '' then
-    Result := NegativaDePlataforma(ARaw);
+  // por LA pregunta de toda tool (Lsp.Dproj.PlataformaPedida: C7 de la 1.35)
+  Result := PlataformaPedida(ARaw, APlataforma);
 end;
 
 function AddPlatform(const ADproj, ARawPlatform: string): string;
@@ -1749,6 +1747,26 @@ var
     Result := False;
   end;
 
+  { Los grupos de AXml que llevan la version (su VerInfo_Keys con una FileVersion),
+    del ultimo al primero - quien los reescribe no mueve los de delante -, y en
+    AClavesDe ese VerInfo_Keys de cada uno. Los recorrian a mano los numeros y
+    include (C15 del revisor del paisaje de la 1.35). }
+  function GruposConVersion(const AXml: string; out AClavesDe: TArray<TTramoXml>): TArray<TGrupoXml>;
+  begin
+    Result := [];
+    AClavesDe := [];
+    var Claves := ClavesDeVersion(AXml);
+    var Grupos := GruposDePropiedades(AXml);
+    for var G := High(Grupos) downto 0 do
+      for var T in TramosEnGrupo(AXml, 'VerInfo_Keys', Grupos[G]) do
+        if ConFileVersion(Claves, T.Ini, T.Fin) then
+        begin
+          Result := Result + [Grupos[G]];
+          AClavesDe := AClavesDe + [T];
+          Break;
+        end;
+  end;
+
 begin
   Pedida := ARawVersion.Trim;
   if Pedida = '' then
@@ -1817,19 +1835,18 @@ begin
   if SinNumeros then
   begin
     AntesNum := AntesKey;
-    var Grupos := GruposDePropiedades(Xml);
-    for var G := High(Grupos) downto 0 do
-      for var T in TramosEnGrupo(Xml, 'VerInfo_Keys', Grupos[G]) do
-        if ConFileVersion(Claves0, T.Ini, T.Fin) then
-        begin
-          var Nuevos := '';
-          for I := 0 to 3 do
-            if Length(TramosEnGrupo(Xml, ETIQUETAS_DE_VERSION[I], Grupos[G])) = 0 then
-              Nuevos := Nuevos + XmlElemento(ETIQUETAS_DE_VERSION[I], N[I].ToString) + Eol +
-                SangriaDeLaLineaEn(Xml, T.Abre);
-          Xml := Copy(Xml, 1, T.Abre - 1) + Nuevos + Copy(Xml, T.Abre, MaxInt);
-          Break;
-        end;
+    var ConV: TArray<TTramoXml>;
+    var Grupos := GruposConVersion(Xml, ConV);
+    for var G := 0 to High(Grupos) do
+    begin
+      var T := ConV[G];
+      var Nuevos := '';
+      for I := 0 to 3 do
+        if Length(TramosEnGrupo(Xml, ETIQUETAS_DE_VERSION[I], Grupos[G])) = 0 then
+          Nuevos := Nuevos + XmlElemento(ETIQUETAS_DE_VERSION[I], N[I].ToString) + Eol +
+            SangriaDeLaLineaEn(Xml, T.Abre);
+      Xml := Copy(Xml, 1, T.Abre - 1) + Nuevos + Copy(Xml, T.Abre, MaxInt);
+    end;
   end;
 
   // Los numeros: se sustituyen donde ya estan (en TODOS los grupos que los
@@ -1871,28 +1888,25 @@ begin
   var Incluidos := 0;
   if AIncluir then
   begin
-    var ClavesI := ClavesDeVersion(Xml);
-    var Grupos := GruposDePropiedades(Xml);
-    for var G := High(Grupos) downto 0 do
-      for var T in TramosEnGrupo(Xml, 'VerInfo_Keys', Grupos[G]) do
-        if ConFileVersion(ClavesI, T.Ini, T.Fin) then
-        begin
-          var Ya := TramosEnGrupo(Xml, 'VerInfo_IncludeVerInfo', Grupos[G]);
-          if Length(Ya) > 0 then
-            for var K := High(Ya) downto 0 do
-              Xml := Copy(Xml, 1, Ya[K].Ini - 1) + 'true' + Copy(Xml, Ya[K].Fin, MaxInt)
-          else
-          begin
-            var Delante := T.Abre;
-            for var M in TramosEnGrupo(Xml, ETIQUETAS_DE_VERSION[0], Grupos[G]) do
-              if M.Abre < Delante then
-                Delante := M.Abre;
-            Xml := Copy(Xml, 1, Delante - 1) + XmlElemento('VerInfo_IncludeVerInfo', 'true') + Eol +
-              SangriaDeLaLineaEn(Xml, Delante) + Copy(Xml, Delante, MaxInt);
-          end;
-          Inc(Incluidos);
-          Break;
-        end;
+    var ConV: TArray<TTramoXml>;
+    var Grupos := GruposConVersion(Xml, ConV);
+    for var G := 0 to High(Grupos) do
+    begin
+      var Ya := TramosEnGrupo(Xml, 'VerInfo_IncludeVerInfo', Grupos[G]);
+      if Length(Ya) > 0 then
+        for var K := High(Ya) downto 0 do
+          Xml := Copy(Xml, 1, Ya[K].Ini - 1) + 'true' + Copy(Xml, Ya[K].Fin, MaxInt)
+      else
+      begin
+        var Delante := ConV[G].Abre;
+        for var M in TramosEnGrupo(Xml, ETIQUETAS_DE_VERSION[0], Grupos[G]) do
+          if M.Abre < Delante then
+            Delante := M.Abre;
+        Xml := Copy(Xml, 1, Delante - 1) + XmlElemento('VerInfo_IncludeVerInfo', 'true') + Eol +
+          SangriaDeLaLineaEn(Xml, Delante) + Copy(Xml, Delante, MaxInt);
+      end;
+      Inc(Incluidos);
+    end;
   end;
 
   // Lo que el build va a leer, por el juez (el lector de view, como msbuild):
@@ -2391,8 +2405,7 @@ begin
     Donde := MsgText(SF_CFG_BUILD_CONFIG_POR_DEFECTO)
   else
     Donde := '';
-  if Plat = '' then
-    Plat := Info.PlataformaPorDefecto;
+  Plat := PlataformaDelBuild(Plat, Info);
   if Cfg = '' then
     Cfg := Info.ConfigPorDefecto;
   // EL juez de una propiedad por grupos (EffectiveProperty, el del build)
@@ -2430,7 +2443,7 @@ begin
   Result := NombreDeProyectoNuevoDenegado(Nuevo);
   if Result <> '' then
     Exit;
-  Dir := TPath.GetDirectoryName(TPath.GetFullPath(ADproj));
+  Dir := CarpetaDelDproj(ADproj);
   Viejo := TPath.GetFileNameWithoutExtension(ADproj);
   Xml := PatchLoadText(ADproj, EncXml);
   // el <MainSource> del nombre viejo, por EL lector (P4 de los revisores de la 1.33)

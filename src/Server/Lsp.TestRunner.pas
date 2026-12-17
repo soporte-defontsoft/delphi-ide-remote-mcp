@@ -803,8 +803,7 @@ begin
   end;
   // sin plataforma, la del proyecto, como el IDE (hasta la 1.15, Win64 a
   // fuego); que la declare lo dice el build (Lsp.Dproj.PlataformaNoDeclarada)
-  if Plat = '' then
-    Plat := ReadDproj(Dproj).PlataformaPorDefecto;
+  Plat := PlataformaDelBuild(Plat, Info);
   // corre AQUI, no "es de Windows": un WinARM64EC compilaba, reventaba con
   // 0xC0000005 en este x64 y la respuesta culpaba al runner (18-oct-2026)
   if not CorreEnEstaMaquina(Plat) then

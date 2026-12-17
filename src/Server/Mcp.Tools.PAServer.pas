@@ -468,7 +468,7 @@ begin
   // lo contesta EL REGISTRO (IdeExisteSubclave, el juez de V101 que ya usan los perfiles): buscar
   // el nombre en la lista con SameText solo plegaba ASCII, y 'nu.sdk' con enye no era 'Nu.sdk' para
   // el y si para el registro (C5 del revisor del paisaje de la 1.35)
-  Result := IdeExisteSubclave(AVersion, ClaveDeSdk(NombreDeSdk(ANombre)));
+  Result := IdeExisteSubclave(AVersion, ClaveDeSdkPedido(ANombre));
 end;
 
 { El NOMBRE de un SDK que YA existe, tal como lo tiene el IDE: elegido, sin
@@ -504,7 +504,7 @@ function PlataformaDelAsiento(const AVersion, ANombre: string): string;
 begin
   // por EL lector de un valor del IDE (Lsp.Discovery), con su except de un
   // valor que no es texto: estaba reescrito aqui (V83 de la 1.23.1)
-  Result := IdeConfigValue(AVersion, ClaveDeSdk(NombreDeSdk(ANombre)), 'PlatformName');
+  Result := IdeConfigValue(AVersion, ClaveDeSdkPedido(ANombre), 'PlatformName');
 end;
 
 { Un SDK registrado, con lo que se sabe de el: nombre, sysroot, y -si lo
@@ -901,7 +901,7 @@ begin
     Inc(I);
   end;
   Valores := Valores + [ValorEntero('PathCount', I)];
-  ACopiaAsiento := EscribeClaveDelIde(AVersion, ClaveDeSdk(NombreDeSdk(ASdkName)), Valores);
+  ACopiaAsiento := EscribeClaveDelIde(AVersion, ClaveDeSdkPedido(ASdkName), Valores);
   // El SDK "activo" de la plataforma: la negrita de la lista del SDK
   // Manager, y lo que usa un proyecto que no diga nada. SOLO se toca si
   // lo piden (David, 20-sep): traerse un sysroot no es decidir con que
@@ -2147,7 +2147,7 @@ begin
   // casa (se borraba sin copia, V10), y si no se puede, no se toca nada
   var CopiaAsiento := '';
   try
-    CopiaAsiento := BorraClaveDelIde(Info.Version, ClaveDeSdk(NombreDeSdk(Nombre)));
+    CopiaAsiento := BorraClaveDelIde(Info.Version, ClaveDeSdkPedido(Nombre));
   except
     on E: Exception do
       Exit(MsgFmt(SR_PAS_NO_PUDE_BORRAR_FMT, [NombreDeSdk(Nombre), E.Message]));

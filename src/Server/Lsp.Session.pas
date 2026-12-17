@@ -1082,7 +1082,7 @@ end;
 function RaizDe(const AFilePath, ADproj: string): string;
 begin
   if ADproj <> '' then
-    Result := TPath.GetDirectoryName(TPath.GetFullPath(ADproj))
+    Result := CarpetaDelDproj(ADproj)
   else
     Result := TPath.GetDirectoryName(TPath.GetFullPath(AFilePath));
 end;

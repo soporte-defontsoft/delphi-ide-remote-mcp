@@ -97,6 +97,10 @@ function BinarioDelDestino(const ABase, APlataforma: string): string;
   arriba, y con OutputExt=bin en Linux64 exe=App pasaba y exe=App.bin no (C1/E1
   del revisor del paisaje de la 1.35; J18 de la 1.28 arreglo solo un lado) }
 function BinarioDelProyectoEnElDestino(const ADprojPath, APlataforma: string): string;
+{ ANombre dentro de ACarpeta en el destino (Linux/macOS: con '/'), como lo da
+  paclient: EL compositor de una ruta remota. Se escribia a mano en nueve sitios
+  de remote-run (C14/E6 del revisor del paisaje de la 1.35). }
+function RutaEnElDestino(const ACarpeta, ANombre: string): string;
 
 { EL paclient.exe de ESTE servidor: DELPHI_MCP_PACLIENT si apunta a un
   fichero (la bateria lo apunta a un stub), si no el bin\paclient.exe del
@@ -428,7 +432,7 @@ begin
   if Result <> '' then
     Exit;
   CrearCarpeta(ADestDir);
-  Ops := PaclientGet(ProjName + '/' + ARelPath, ADestDir);
+  Ops := PaclientGet(RutaEnElDestino(ProjName, ARelPath), ADestDir);
   Rc := Paclient(Pc, Ops, AProfile, Output);
   if Rc <> 0 then
     Exit(MsgFmt(SR_FETCHTARGET_FAIL_FMT, [Rc, Output.Trim]));
@@ -587,12 +591,17 @@ begin
   Result := ABase + ExtensionDeEjecutable(APlataforma);
 end;
 
+function RutaEnElDestino(const ACarpeta, ANombre: string): string;
+begin
+  Result := ACarpeta + '/' + ANombre;
+end;
+
 function BinarioDelProyectoEnElDestino(const ADprojPath, APlataforma: string): string;
 begin
   var Proyecto := TPath.GetFileNameWithoutExtension(ADprojPath);
   try
     var Xml := LeeTexto(ADprojPath, [ltJaula]);
-    Result := NombreDelBinario(Xml, ExtractFileDir(ADprojPath), Proyecto, APlataforma,
+    Result := NombreDelBinario(Xml, CarpetaDelDproj(ADprojPath), Proyecto, APlataforma,
       InfoDeDproj(Xml).ConfigPorDefecto);
   except
     // un .dproj que no se lee aqui: el nombre del proyecto, como antes
@@ -984,7 +993,7 @@ begin
   try
     CrearCarpeta(Bajada);
     OutFile := TPath.Combine(Bajada, NombreDeLaSalida(AJobId));
-    Ops := PaclientGet(ADeployRel + '/' + NombreDeLaSalida(AJobId), Bajada);
+    Ops := PaclientGet(RutaEnElDestino(ADeployRel, NombreDeLaSalida(AJobId)), Bajada);
     if (Paclient(APc, Ops, AProfile, Output) <> 0) or not TFile.Exists(OutFile) then
       Exit;
     // La salida de un programa AJENO: nadie garantiza que sea UTF-8, y
@@ -1244,7 +1253,7 @@ begin
   end
   else
     ExeLeaf := AExeName;
-  ARemoteExe := DeployRel + '/' + ExeLeaf;
+  ARemoteExe := RutaEnElDestino(DeployRel, ExeLeaf);
   // el binario es la PRIMERA linea del fichero de trabajo: la misma regla que
   // los argumentos, segunda barrera de la puerta de delphi_paserver (PAS-006;
   // revisor del paisaje de la 1.27: RemoteRun es publica y no lo juzgaba)
@@ -1440,10 +1449,10 @@ begin
   // out= que no se pudo escribir tambien se queda: borrarla la perdia entera
   if (Terminado and ((AGuardaEn = '') or Volcado.Hecho or Volcado.SinPrograma)) or
      not AGuardaSiSigue then
-    Ops := PaclientRemove([DeployRel + '/' + NombreDeLaSalida(JobId), DeployRel + '/' + RemotoLanzador,
-      DeployRel + '/' + MascaraDeLosVigias])
+    Ops := PaclientRemove([RutaEnElDestino(DeployRel, NombreDeLaSalida(JobId)),
+      RutaEnElDestino(DeployRel, RemotoLanzador), RutaEnElDestino(DeployRel, MascaraDeLosVigias)])
   else
-    Ops := PaclientRemove([DeployRel + '/' + RemotoLanzador, DeployRel + '/' + MascaraDeLosVigias]);
+    Ops := PaclientRemove([RutaEnElDestino(DeployRel, RemotoLanzador), RutaEnElDestino(DeployRel, MascaraDeLosVigias)]);
   Paclient(Pc, Ops, AProfile, Output);
 
   // vivo, lo dice stillRunningNote
@@ -1571,7 +1580,7 @@ begin
     // borrarla la perdia entera (RUN-032)
     if (AGuardaEn = '') or Volcado.Hecho or Volcado.SinPrograma then
     begin
-      Ops := PaclientRemove([DeployRel + '/' + NombreDeLaSalida(AJobId)]);
+      Ops := PaclientRemove([RutaEnElDestino(DeployRel, NombreDeLaSalida(AJobId))]);
       Paclient(Pc, Ops, AProfile, Output);
       Result.AddPair('note', MsgText(SN_REMOTERUN_OUTPUT_DONE));
     end;
