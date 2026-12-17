@@ -495,13 +495,23 @@ function CarpetaVacia(const ADir: string): Boolean;
 
 { Una entrada de una carpeta con lo que Windows dijo de ella al LISTARLA: su
   ruta (la carpeta y su nombre, como los junta la RTL), su nombre, si es una
-  carpeta y si es un enlace. }
+  carpeta, si es un punto de reparse (su atributo, sin preguntar mas) y si es un
+  enlace. }
 type
   TEntradaListada = record
     Ruta: string;
     Nombre: string;
     EsCarpeta: Boolean;
+    EsPuntoDeReparse: Boolean;
     EsEnlace: Boolean;
+    { Ni carpeta ni punto de reparse al listarla: un fichero llano, y preguntar si es
+      una carpeta (TDirectory.Exists) diria que no. Los recorredores que lo preguntaban
+      por cada entrada (RecorreSinEnlaces, CopiaArbol, MezclaArbol) se lo ahorran con
+      los ficheros: sobre un NAS cada pregunta es un viaje (R1b#5 de la revision de la
+      1.35). Lo que si se sigue preguntando en el momento de usarla es si es un ENLACE:
+      el listado es de antes, y un cambio entre medias solo puede hacer que se recorra
+      de MENOS (un fichero que paso a carpeta no se entra), nunca que se cruce un enlace. }
+    function EsFicheroLlano: Boolean;
   end;
 
 { LAS entradas de una carpeta (un nivel) en UNA enumeracion, con sus datos: si
@@ -2343,6 +2353,11 @@ begin
   Result := IncludeTrailingPathDelimiter(ADir) + '*';
 end;
 
+function TEntradaListada.EsFicheroLlano: Boolean;
+begin
+  Result := not EsCarpeta and not EsPuntoDeReparse;
+end;
+
 function EntradasConDatos(const ADir: string; AConEnlaces: Boolean): TArray<TEntradaListada>;
 const
   // winbase.h: pide al sistema de ficheros listas mas grandes por viaje
@@ -2380,6 +2395,7 @@ begin
         // la ruta como la compone GetFiles (TPath.DoCombine): la misma cadena de antes
         E.Ruta := TPath.Combine(ADir, E.Nombre, False);
         E.EsCarpeta := (FD.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY) <> 0;
+        E.EsPuntoDeReparse := (FD.dwFileAttributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0;
         // sin punto de reparse no es un enlace (lo primero que mira EsEnlace, aqui
         // sin preguntar otra vez); con el, su ETIQUETA, la que trae el propio listado
         // (dwReserved0; medido el 17-dic-2026 con FindExInfoBasic: junction A0000003,
@@ -2387,7 +2403,7 @@ begin
         // (EtiquetaDeEnlace, el de EsEnlace). EsEnlace la volvia a pedir al disco por cada
         // uno, case o no la mascara, y en OneDrive cada fichero es un punto de reparse
         // (R1b#7 de la revision de la 1.35). Si el listado no la trae (0), al disco, como antes
-        if AConEnlaces and ((FD.dwFileAttributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0) then
+        if AConEnlaces and E.EsPuntoDeReparse then
           E.EsEnlace := (if FD.dwReserved0 <> 0 then EtiquetaDeEnlace(FD.dwReserved0) else EsEnlace(E.Ruta))
         else
           E.EsEnlace := False;
@@ -2420,11 +2436,11 @@ procedure RecorreSinEnlaces(const ADir: string; const AVisita: TVisitaRuta;
   const AAlEnlace: TVisitaRuta; const AOmite: TOmiteAlCopiar;
   AFallaSiIlegible: Boolean; const AAlIlegible: TVisitaRuta);
 var
-  Entradas: TArray<string>;
+  Entradas: TArray<TEntradaListada>;
   E: string;
 begin
   try
-    Entradas := EntradasDeCarpeta(ADir);
+    Entradas := EntradasConDatos(ADir, False);
   except
     // una carpeta que no se deja listar: quien puede reclamarla (en su casa)
     // lo hace aqui y se reintenta UNA vez; si no, se salta o se lanza
@@ -2435,7 +2451,7 @@ begin
       except
       end;
       try
-        Entradas := EntradasDeCarpeta(ADir);
+        Entradas := EntradasConDatos(ADir, False);
       except
         if AFallaSiIlegible then
           raise;
@@ -2449,10 +2465,12 @@ begin
       Exit; // quien no pide cierre tolera ramas ilegibles
     end;
   end;
-  for E in Entradas do
+  for var Entrada in Entradas do
   begin
+    E := Entrada.Ruta;
     if Assigned(AOmite) and AOmite(E) then
       Continue;
+    // el enlace, en el momento de usarla (TEntradaListada.EsFicheroLlano)
     if EsEnlace(E) then
     begin
       // ni se visita ni se entra: lo de detras no es de este arbol. Quien
@@ -2469,7 +2487,7 @@ begin
     except
       // una entrada que no se deja tocar no para las demas
     end;
-    if TDirectory.Exists(E) and (not Assigned(AOmite) or not AOmite(E)) then
+    if not Entrada.EsFicheroLlano and TDirectory.Exists(E) and (not Assigned(AOmite) or not AOmite(E)) then
       RecorreSinEnlaces(E, AVisita, AAlEnlace, AOmite, AFallaSiIlegible, AAlIlegible);
   end;
 end;
@@ -2853,35 +2871,46 @@ var
   var
     E, Nombre: string;
   begin
-    // la ruta REAL ya copiada no se vuelve a copiar: corta un bucle de enlaces
-    if Vistos.ContainsKey(ClaveDeRuta(RealPath(O))) then
+    // la ruta REAL ya copiada no se vuelve a copiar: corta un bucle de enlaces. Una vez:
+    // cada RealPath abre la carpeta (R1b#5 de la revision de la 1.35)
+    var Real := ClaveDeRuta(RealPath(O));
+    if Vistos.ContainsKey(Real) then
       Exit;
-    Vistos.Add(ClaveDeRuta(RealPath(O)), True);
+    Vistos.Add(Real, True);
     if not Assigned(AAlListar) then
       CrearCarpeta(D);
     // por EL lector que distingue "vacia" de "no se deja listar"
-    // (EntradasDeCarpeta, 2g de la 1.18.4): GetFiles/GetDirectories daban
+    // (EntradasConDatos, el de EntradasDeCarpeta; 2g de la 1.18.4): GetFiles/GetDirectories daban
     // VACIA una carpeta que Windows no deja listar y la copia la dejaba vacia
     // sin decirlo (medido en System.IOUtils:1525). Aqui falla cerrado: lo que
     // no se puede mirar no se copia, y quien llama lo dice
-    for E in EntradasDeCarpeta(O) do
-      if not TDirectory.Exists(E) then
+    for var Entrada in EntradasConDatos(O, False) do
+    begin
+      E := Entrada.Ruta;
+      // un fichero llano al listarlo no se pregunta si es carpeta; el enlace se sigue
+      // preguntando abajo, al usarlo (TEntradaListada.EsFicheroLlano)
+      if Entrada.EsFicheroLlano or not TDirectory.Exists(E) then
       begin
         // un ENLACE DURO con un nombre que la sesion no lee tampoco se copia:
         // copiarlo era leer el de fuera (medido el 20-oct-2026: la copia de
         // una carpeta salia con sus bytes). Va con los no seguidos
         if EnlaceDuroIlegible(E) <> '' then
           NoSeg.Add(E)
-        else if (not EsEnlace(E) or SeSigue(E)) and
-           (not Assigned(AOmite) or not AOmite(E)) then
-          if Assigned(AAlListar) then
-            AAlListar(E, TPath.Combine(D, TPath.GetFileName(E)), False, ADetras or EsEnlace(E))
-          // la de seguridad de un move conserva los atributos; la del agente
-          // (copy=true) va sin el +R heredado
-          else if AConservaAtributos then
-            TFile.Copy(E, TPath.Combine(D, TPath.GetFileName(E)), False)
-          else
-            CopiaNuestra(E, TPath.Combine(D, TPath.GetFileName(E)));
+        else
+        begin
+          // una pregunta al disco, no una por cada uso (R1b#5)
+          var Enlace := EsEnlace(E);
+          if (not Enlace or SeSigue(E)) and
+             (not Assigned(AOmite) or not AOmite(E)) then
+            if Assigned(AAlListar) then
+              AAlListar(E, TPath.Combine(D, TPath.GetFileName(E)), False, ADetras or Enlace)
+            // la de seguridad de un move conserva los atributos; la del agente
+            // (copy=true) va sin el +R heredado
+            else if AConservaAtributos then
+              TFile.Copy(E, TPath.Combine(D, TPath.GetFileName(E)), False)
+            else
+              CopiaNuestra(E, TPath.Combine(D, TPath.GetFileName(E)));
+        end;
       end
       else
       begin
@@ -2901,12 +2930,14 @@ var
           NoSeg.Add(E);
           Continue;
         end;
-        if (not EsEnlace(E) or SeSigue(E)) and
+        var Enlace := EsEnlace(E);
+        if (not Enlace or SeSigue(E)) and
            (not Assigned(AOmite) or not AOmite(E)) and
            (not Assigned(AAlListar) or
-            AAlListar(E, TPath.Combine(D, Nombre), True, ADetras or EsEnlace(E))) then
-          Copia(E, TPath.Combine(D, Nombre), ADetras or EsEnlace(E));
+            AAlListar(E, TPath.Combine(D, Nombre), True, ADetras or Enlace)) then
+          Copia(E, TPath.Combine(D, Nombre), ADetras or Enlace);
       end;
+    end;
   end;
 
 begin
@@ -3319,12 +3350,15 @@ procedure MezclaArbol(const AOrigen, ADestino: string; var AHechos: TArray<TPaso
 
   procedure Mezcla(const O, D: string);
   begin
-    for var E in EntradasDeCarpeta(O) do
+    for var Entrada in EntradasConDatos(O, False) do
     begin
+      var E := Entrada.Ruta;
       var N := TPath.Combine(D, TPath.GetFileName(E));
       // una carpeta (no un enlace) que tambien esta en el destino se mezcla;
-      // lo demas se renombra de un golpe
-      if TDirectory.Exists(E) and not EsEnlace(E) and TDirectory.Exists(N) and not EsEnlace(N) then
+      // lo demas se renombra de un golpe. Un fichero llano al listarlo no se pregunta
+      // (TEntradaListada.EsFicheroLlano, R1b#5)
+      if not Entrada.EsFicheroLlano and TDirectory.Exists(E) and not EsEnlace(E) and
+         TDirectory.Exists(N) and not EsEnlace(N) then
         Mezcla(E, N)
       else
       begin
