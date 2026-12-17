@@ -284,6 +284,11 @@ function EsPalabraDelNombre(const ANombre: string; AIni, ALargo: Integer): Boole
 // puede seguir el identificador. Es el '\b' + Escape + '\b' de antes, que no
 // casaba con un acento al principio o al final del nombre.
 function PatronIdentEntero(const AIdent: string): string;
+// ...y el de un nombre con puntos (Vcl.StdCtrls.TLabel): cada trozo como palabra entera
+// (PatronIdentEntero) y espacios posibles alrededor de cada punto, como los lee dcc. Lo
+// componian a mano el cambio de clase de un campo y el de una implementacion (L9 de la
+// revision 3 de la 1.35)
+function PatronDeNombreConPuntos(const ANombre: string): string;
 // ...y la misma regla sin regex, sobre un trozo ya encontrado: ATexto[AIni..
 // AIni+ALargo-1] (1-based) es un identificador ENTERO, ni delante ni detras sigue
 // uno (EsCaracterDeIdent: un acento o una enye tambien). False si el trozo no cabe
@@ -568,6 +573,13 @@ end;
 function PatronIdentEntero(const AIdent: string): string;
 begin
   Result := PATRON_NO_IDENT_ANTES + TRegEx.Escape(AIdent) + PATRON_NO_IDENT_DESPUES;
+end;
+
+function PatronDeNombreConPuntos(const ANombre: string): string;
+begin
+  Result := '';
+  for var Trozo in ANombre.Split(['.']) do
+    Result := Result + (if Result <> '' then '\s*\.\s*' else '') + PatronIdentEntero(Trozo);
 end;
 
 function EsIdentificadorEnteroEn(const ATexto: string; AIni, ALargo: Integer): Boolean;

@@ -144,14 +144,15 @@ end;
   tabla (Kind 'm'), si conoce la clase y llega a la propiedad; si no, el
   nombre (On...: la gramatica de la casa donde no hay juez, declarada). }
 function EsEvento(M: TMetaTable; const AClase, AProp: string): Boolean;
-const
-  EVENTO_POR_EL_NOMBRE = '\AOn' + PATRON_IDENT + '\z';
 var
   Hoja: TPropRec;
 begin
   if HojaDeLaTabla(M, AClase, AProp, Hoja) then
     Exit(Hoja.Kind = 'm');
-  Result := TRegEx.IsMatch(AProp, EVENTO_POR_EL_NOMBRE);
+  // 'On' y detras un identificador, por EL de la casa (EsIdentificador, la misma regla que
+  // PATRON_IDENT). Era '\AOn' + PATRON_IDENT + '\z' por la forma de clase de TRegEx, que lo compilaba
+  // en cada llamada, y lo pregunta cada linea de un recorrido del form (D2 de la revision 3 de la 1.35)
+  Result := AProp.StartsWith('On') and EsIdentificador(AProp.Substring(2));
 end;
 
 function RegexDeLineaDeEvento: TRegEx;

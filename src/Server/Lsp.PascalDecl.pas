@@ -705,9 +705,9 @@ var
 begin
   N := Niveles(ATipo);
   Result := '';
+  // (el contenedor, por EL patron de un nombre con puntos de Lsp.Pascal, y su punto)
   if N[0].Contenedor <> '' then
-    for var Trozo in N[0].Contenedor.Split(['.']) do
-      Result := Result + PatronIdentEntero(Trozo) + '\s*\.\s*';
+    Result := PatronDeNombreConPuntos(N[0].Contenedor) + '\s*\.\s*';
   for var K := 0 to High(N) do
   begin
     if K > 0 then

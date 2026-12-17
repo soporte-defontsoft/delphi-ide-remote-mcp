@@ -415,7 +415,9 @@ end;
   prefijo, y Align = Client no nombra a un componente Client (se borraba en
   un delete y se reescribia en un renombrado: revision de la 1.17.0). De un
   item de una coleccion no se sabe la clase: manda el nombre. }
-function ReferenciaDeLinea(ADoc: TStyleDoc; const AForm: TArray<TLineaForm>; AI: Integer;
+// AEvento: EL lector de una linea de evento ya compilado (RegexDeLineaDeEvento), una vez por
+// recorrido: se compilaba en cada linea (D2 de la revision 3 de la 1.35)
+function ReferenciaDeLinea(const AEvento: TRegEx; ADoc: TStyleDoc; const AForm: TArray<TLineaForm>; AI: Integer;
   ANombres: TStringList; AJuez: TJuezDeReferencia; out ANombre: string): Boolean;
 var
   Ev, Met, V, Cabeza: string;
@@ -424,7 +426,7 @@ begin
   ANombre := '';
   // un evento por su nombre: lo que sabe la tabla lo dice AJuez abajo (un
   // evento no guarda un componente)
-  if (AForm[AI].Clase <> clfPropiedad) or EventoDeObjeto(nil, '', ADoc.Lines[AI], Ev, Met) then
+  if (AForm[AI].Clase <> clfPropiedad) or EventoDeObjeto(AEvento, nil, '', ADoc.Lines[AI], Ev, Met) then
     Exit;
   V := AForm[AI].Valor;
   if not EsIdentificador(V, True) then
@@ -700,7 +702,7 @@ begin
         else
           Fuera.TryAdd(ClaveDeIdentificador(Met), Quien);
       end
-      else if ((I < Ini) or (I > Fin)) and ReferenciaDeLinea(ADoc, Form, I, Sub, AJuez, Nom) then
+      else if ((I < Ini) or (I > Fin)) and ReferenciaDeLinea(REvento, ADoc, Form, I, Sub, AJuez, Nom) then
         Result.Referencias := Result.Referencias + [I];
     if APasTexto = '' then
       Exit;
@@ -1058,8 +1060,9 @@ begin
   Uno := TStringList.Create;
   try
     Uno.Add(AObj.ObjName);
+    var REventoDeReferencias := RegexDeLineaDeEvento; // una vez para todo el form (D2)
     for I := 0 to High(Lineas) do
-      if (I <> AObj.StartLine - 1) and ReferenciaDeLinea(ADoc, Form, I, Uno, AJuez, Nom) then
+      if (I <> AObj.StartLine - 1) and ReferenciaDeLinea(REventoDeReferencias, ADoc, Form, I, Uno, AJuez, Nom) then
       begin
         V := ANuevo;
         if Pos('.', Form[I].Valor) > 0 then
@@ -2274,6 +2277,25 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     Quitada: TArray<Boolean>; // por linea de ALineas: la de lo puesto que no se guarda
     Quitadas: Integer;
     De, A, DeR, AR: Integer;
+
+    // EL juicio de la raiz que vale, para el CON y para el SIN (D4 de la revision 3 de la 1.35: el
+    // SIN no miraba las dos ultimas): contesto entero, con lo que lee; juzgada con SU clase (la del
+    // proyecto sustituida por su ancestro es lo de siempre en la raiz; con OTRA - una base del
+    // proyecto, solo de codigo, puede redeclarar un default -, tal cual, D5); y sin un salto sin dueno,
+    // que podria ser de la raiz
+    function JuicioDeLaRaizVale(const AJ: TRespuestaRender): Boolean;
+    begin
+      if (AJ.Fallo <> '') or (Length(AJ.SinLeer) > 0) then
+        Exit(False);
+      for var S in AJ.Sustituidas do
+        if not MismoIdentificador(S, AObj.ClassName_) then
+          Exit(False);
+      for var Ig in AJ.Ignoradas do
+        if Ig.Componente = '' then
+          Exit(False);
+      Result := True;
+    end;
+
   begin
     Result := ALineas;
     if not SameText(AObj.Clave, 'object') then
@@ -2288,7 +2310,7 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
       RR := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(ALineas), F.Doc.Encoding, ANomObj,
         F.JuzgandoDesde, nil, False, '', AUnidad);
       F.LeidoPorElJuez := F.LeidoPorElJuez + RR.Leidos;
-      if (RR.Fallo = '') and (Length(RR.SinLeer) = 0) then
+      if JuicioDeLaRaizVale(RR) then
       begin
         F.EscritoConLoPuesto.Lineas := RR.Escrito;
         F.EscritoConLoPuesto.NoAplicado := NoAplicadoPor(RR);
@@ -2324,17 +2346,8 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6), como todo juicio
     // (D5 de los revisores de la 1.33)
     F.LeidoPorElJuez := F.LeidoPorElJuez + RR.Leidos;
-    if (RR.Fallo <> '') or (Length(RR.SinLeer) > 0) then
+    if not JuicioDeLaRaizVale(RR) then
       Exit;
-    // juzgada con OTRA clase que la suya (una base del proyecto, solo de codigo, puede
-    // redeclarar un default): tal cual. La suya sustituida por su ancestro es lo de
-    // siempre en la raiz (D5)
-    for var S in RR.Sustituidas do
-      if not MismoIdentificador(S, AObj.ClassName_) then
-        Exit;
-    for var Ig in RR.Ignoradas do
-      if Ig.Componente = '' then
-        Exit; // un salto sin dueno: podria ser de la raiz
     // el form entero, para lo que el cambio hizo en OTROS (LoQueHizoEnOtros), como el de un hijo:
     // el tamano de la raiz puesto en el form cargado mueve a sus anclados y ensancha a sus
     // alineados, y el escritor del IDE los guarda asi (medido con el ayudante: ClientWidth 900 ->
@@ -5077,6 +5090,12 @@ begin
   for var Clave in APuestas do
     if (ValorDeClave(AAntes, Clave, VA) <> ValorDeClave(Despues, Clave, VD)) or (VA <> VD) then
       Exit(False);
+  // la RAIZ: lo que la carga sola deja en su bloque es lo de antes (QuitaLoQueLaRaizNoGuarda solo
+  // toca lo puesto), sin preguntar al juez del SIN, que desde Z3a#1 si juzga y aqui no hace falta
+  // (D3 de la revision 3 de la 1.35: un set de la raiz que no cambia nada pagaba un juicio entero)
+  var O := ObjetoPorNombre(F.Doc, ANombre);
+  if (O <> nil) and (O.Parent = nil) then
+    Exit(MismasPropiedades(Despues, AAntes));
   Result := ASinLoPuesto(Carga) and MismasPropiedades(Despues, Carga);
 end;
 
@@ -5602,14 +5621,41 @@ type
     PadreDeLosHijos: string;
   end;
 
-// EL patron del tipo de un campo en su linea ('Label1: TLabel;', 'X: Vcl.StdCtrls.TLabel;'): sus
-// trozos como palabras enteras, con espacios posibles alrededor de sus puntos. Lo componen
-// CambiaElCampo y CambiaLosCampos
-function PatronDelTipoDeCampo(const ATipo: string): string;
+// EL campo de instancia ANombre de ACls (el ultimo que lo declara, como lo lee el lector) y
+// cuantos comparten su declaracion (los de su misma LineaFin); False si no lo declara. Lo
+// preguntan CambiaElCampo y CambiaLosCampos: estaba copiado (L9)
+function CampoDeLaClase(ACls: TTipoPas; const ANombre: string; out ACampo: TMiembroPas;
+  out ATodos: Integer): Boolean;
 begin
-  Result := '';
-  for var Trozo in ATipo.Split(['.']) do
-    Result := Result + (if Result <> '' then '\s*\.\s*' else '') + PatronIdentEntero(Trozo);
+  Result := False;
+  ACampo := Default(TMiembroPas);
+  ATodos := 0;
+  for var C in ACls.Campos do
+    if not C.DeClase and MismoIdentificador(C.Nombre, ANombre) then
+    begin
+      ACampo := C;
+      Result := True;
+    end;
+  if Result then
+    for var C in ACls.Campos do
+      if C.LineaFin = ACampo.LineaFin then
+        Inc(ATodos);
+end;
+
+// El tipo de ACampo (de declaracion propia) cambiado a ANueva en su sitio, en la primera de sus
+// lineas de ALineas (su lexico, ACod) donde esta: su tipo con su unidad delante si la lleva, lo
+// demas de la linea igual; no mueve ninguna linea. False si no estaba asi. De CambiaElCampo y
+// CambiaLosCampos (L9)
+function CambiaTipoEnSuSitio(var ALineas: TArray<string>; const ACod: TArray<string>;
+  const ACampo: TMiembroPas; const ANueva: string): Boolean;
+begin
+  Result := False;
+  if (ACampo.LineaFin >= Length(ALineas)) or (ACampo.LineaFin >= Length(ACod)) then
+    Exit;
+  var Patron := PatronDeNombreConPuntos(ACampo.Tipo);
+  for var L := ACampo.LineaIni to ACampo.LineaFin do
+    if CambiaEnLaLinea(ALineas[L], ACod[L], ':\s*' + Patron, ': ' + ANueva) then
+      Exit(True);
 end;
 
 { El campo publicado ANombre de AClaseForm en APas con el tipo ANueva, como lo corrige el
@@ -5625,24 +5671,12 @@ var
 begin
   Result := '';
   var Campo := Default(TMiembroPas);
-  var Hay := False;
   var Todos := 0;
   U := LeeFuentePascal(APas);
   try
     var Cls := U.Clase(AClaseForm);
-    if Cls = nil then
+    if (Cls = nil) or not CampoDeLaClase(Cls, ANombre, Campo, Todos) then
       Exit;
-    for var C in Cls.Campos do
-      if not C.DeClase and MismoIdentificador(C.Nombre, ANombre) then
-      begin
-        Campo := C;
-        Hay := True;
-      end;
-    if not Hay then
-      Exit;
-    for var C in Cls.Campos do
-      if C.LineaFin = Campo.LineaFin then
-        Inc(Todos);
   finally
     U.Free;
   end;
@@ -5652,14 +5686,12 @@ begin
   begin
     if Todos = 1 then
     begin
-      // en su sitio: su tipo (con su unidad delante si la lleva), lo demas de la linea igual
-      var Patron := PatronDelTipoDeCampo(Campo.Tipo);
-      for var L := Campo.LineaIni to Campo.LineaFin do
-        if CambiaEnLaLinea(Lineas[L], Cod[L], ':\s*' + Patron, ': ' + ANueva) then
-        begin
-          APas := UneConSusSaltos(Lineas, Saltos);
-          Exit;
-        end;
+      // en su sitio (CambiaTipoEnSuSitio)
+      if CambiaTipoEnSuSitio(Lineas, Cod, Campo, ANueva) then
+      begin
+        APas := UneConSusSaltos(Lineas, Saltos);
+        Exit;
+      end;
     end
     else if CambiaEnLaLinea(Lineas[Campo.Linea], Cod[Campo.Linea], PatronIdentEntero(ANombre) + '\s*,\s*', '') or
        CambiaEnLaLinea(Lineas[Campo.Linea], Cod[Campo.Linea], '\s*,\s*' + PatronIdentEntero(ANombre), '') then
@@ -5699,19 +5731,9 @@ begin
       Exit;
     for var K := 0 to High(ANombres) do
     begin
-      var Hay := False;
-      for var C in Cls.Campos do
-        if not C.DeClase and MismoIdentificador(C.Nombre, ANombres[K]) then
-        begin
-          Campos[K] := C;
-          Hay := True;
-        end;
-      var Todos := 0;
-      if Hay then
-        for var C in Cls.Campos do
-          if C.LineaFin = Campos[K].LineaFin then
-            Inc(Todos);
-      EnSuSitio[K] := Hay and (Todos = 1) and (Campos[K].Tipo <> '');
+      var Todos: Integer;
+      EnSuSitio[K] := CampoDeLaClase(Cls, ANombres[K], Campos[K], Todos) and (Todos = 1) and
+        (Campos[K].Tipo <> '');
     end;
   finally
     U.Free;
@@ -5731,19 +5753,10 @@ begin
   for var K := 0 to High(ANombres) do
     if EnSuSitio[K] then
     begin
-      EnSuSitio[K] := False;
-      if (Campos[K].LineaFin < Length(Lineas)) and (Campos[K].LineaFin < Length(Cod)) then
-      begin
-        // como CambiaElCampo: su tipo (con su unidad delante si la lleva), lo demas igual
-        var Patron := PatronDelTipoDeCampo(Campos[K].Tipo);
-        for var L := Campos[K].LineaIni to Campos[K].LineaFin do
-          if CambiaEnLaLinea(Lineas[L], Cod[L], ':\s*' + Patron, ': ' + ANuevas[K]) then
-          begin
-            EnSuSitio[K] := True;
-            Cambiado := True;
-            Break;
-          end;
-      end;
+      // como CambiaElCampo, por el mismo (CambiaTipoEnSuSitio)
+      EnSuSitio[K] := CambiaTipoEnSuSitio(Lineas, Cod, Campos[K], ANuevas[K]);
+      if EnSuSitio[K] then
+        Cambiado := True;
     end;
   if Cambiado then
     APas := UneConSusSaltos(Lineas, Saltos);
@@ -5952,19 +5965,6 @@ begin
         MsgText(IfThen(EraCtl, SF_DESIGNER_ES_UN_CONTROL, SF_DESIGNER_ES_NO_VISUAL)),
         MsgText(IfThen(not DeUnForm, SF_DESIGNER_NO_ES_DE_UN_FORM,
           IfThen(EsCtl, SF_DESIGNER_ES_UN_CONTROL, SF_DESIGNER_ES_NO_VISUAL)))]));
-    // su padre la tiene que poder tener, por EL juez de insert y set parent= (PadreQueNoVale). De
-    // la clase del hijo solo depende si es una PAGINA (una TTabSheet solo en un control de paginas, y
-    // en uno de ellos solo paginas), asi que se pregunta cuando eso cambia: preguntarlo siempre negaba
-    // por un contenedor que la tabla no conoce los 263 TLabel del campo. Una TTabSheet hecha TPanel
-    // se escribia suelta en su TPageControl, que el IDE no guarda (Z3a#5 de la revision de la 1.35,
-    // medido)
-    if not F.EsFmx and EsCtl and (Obj.Parent <> nil) and (F.Tabla.Desciende(IdNueva, ID_VCL_TABSHEET) <>
-       ((IdVieja <> '') and F.Tabla.Desciende(IdVieja, ID_VCL_TABSHEET))) then
-    begin
-      Result := PadreQueNoVale(F, Obj.Parent, False, IdNueva);
-      if Result <> '' then
-        Exit;
-    end;
     // su linea en el form, con la clase nueva: por EL compositor de la cabecera
     var Clave, Nom, Cls, Resto: string;
     var Ini := Obj.StartLine - 1;
@@ -5977,6 +5977,34 @@ begin
     Exit;
   F.Doc.SetLines(Lineas);
   F.Doc.Reparsea;
+  // 1a. su padre la tiene que poder tener, por EL juez de insert y set parent= (PadreQueNoVale), con
+  // las clases NUEVAS de toda la tanda: uno cuyo padre tambien cambia se juzgaba con la vieja (D1 de la
+  // revision 3 de la 1.35, medido: Marco TPanel -> TPageControl con su hijo -> TTabSheet decia que Marco
+  // no era un control de paginas). De la clase del hijo solo depende el ser PAGINA (una TTabSheet solo
+  // en un control de paginas, y en uno de ellos solo paginas): se pregunta cuando hay una de por medio
+  // - la nueva o la vieja es pagina, o su padre (ya con la suya) es un control de paginas que la tabla
+  // conoce -; preguntarlo siempre negaba por un contenedor que la tabla no conoce los 263 TLabel del
+  // campo. Una TTabSheet hecha TPanel se escribia suelta en su TPageControl, que el IDE no guarda
+  // (Z3a#5 de la revision de la 1.35, medido)
+  if not F.EsFmx then
+    for var K := 0 to High(Nombres) do
+    begin
+      var O := ObjetoPorNombre(F.Doc, Nombres[K]);
+      var IdN, IdV, IdP: string;
+      if (O = nil) or (O.Parent = nil) or not F.Tabla.ClaseDeNombre(ACambios[DeQuien[K]].Nueva, IdN) or
+         not F.Tabla.Desciende(IdN, ID_VCL_CONTROL) then
+        Continue;
+      var EraPagina := F.Tabla.ClaseDeNombre(ACambios[DeQuien[K]].Vieja, IdV) and
+        F.Tabla.Desciende(IdV, ID_VCL_TABSHEET);
+      var EnPaginas := F.Tabla.ClaseDeNombre(O.Parent.ClassName_, IdP) and
+        F.Tabla.Desciende(IdP, ID_VCL_PAGECONTROL);
+      if F.Tabla.Desciende(IdN, ID_VCL_TABSHEET) or EraPagina or EnPaginas then
+      begin
+        Result := PadreQueNoVale(F, O.Parent, False, IdN);
+        if Result <> '' then
+          Exit;
+      end;
+    end;
   // 1b. lo que APUNTA a uno de ellos (Panel.PopupMenu = Menu) tiene que poder seguir apuntandole, por
   // EL juez de una referencia de set (TipoQueNoCasa): el lector del IDE no lo dice - asigna la
   // referencia sin mirar su clase (TPropFixup.ResolveReference: SetOrdProp) -, y un TPopupMenu hecho
