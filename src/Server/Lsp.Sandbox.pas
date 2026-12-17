@@ -252,7 +252,8 @@ uses
   Lsp.Casa, // ServerDir y ClaveDeCarpeta: la marca de esta casa
   Lsp.Guard,
   Winapi.UserEnv,
-  Lsp.Rutas;
+  Lsp.Rutas,
+  Lsp.MemoriaDeLaLlamada;
 
 const
   PREFIJO_DE_CONFIGURACION = 'DELPHI_MCP_';
@@ -617,15 +618,34 @@ end;
 
 function NombresDeWindowsParaLaCuenta: TArray<string>; forward;
 
+const
+  // los cajones de la memoria de la llamada (Lsp.MemoriaDeLaLlamada) con las dos listas que
+  // mira VariableQueVeElBuild: no cambian en una llamada
+  CAJON_VARIABLES_DE_LA_CUENTA = 'Sandbox.variablesDeLaCuenta';
+  CAJON_NOMBRES_DE_WINDOWS = 'Sandbox.nombresDeWindows';
+
 function VariableQueVeElBuild(const ANombre: string): string;
 begin
   Result := '';
   if (ANombre = '') or StartsText(PREFIJO_DE_CONFIGURACION, ANombre) then
     Exit;
+  // las dos listas, UNA vez por llamada: se leia el registro y se creaba un bloque de entorno
+  // en CADA $(VAR) que juzga la puerta (W3n de la 1.35, medido: 0,5-0,6 ms por consulta, +12 ms
+  // por cada $(VAR) sin definir en un build; un .dproj con 200 macros de entorno, +2,4 s)
+  var DeLaCuenta, DeWindows: TArray<string>;
+  if not RecordadoEnLaLlamada(CAJON_VARIABLES_DE_LA_CUENTA, '', DeLaCuenta) then
+  begin
+    DeLaCuenta := VariablesDeLaCuenta;
+    RecuerdaEnLaLlamada(CAJON_VARIABLES_DE_LA_CUENTA, '', DeLaCuenta);
+  end;
+  if not RecordadoEnLaLlamada(CAJON_NOMBRES_DE_WINDOWS, '', DeWindows) then
+  begin
+    DeWindows := NombresDeWindowsParaLaCuenta;
+    RecuerdaEnLaLlamada(CAJON_NOMBRES_DE_WINDOWS, '', DeWindows);
+  end;
   // (una de la cuenta, o una que el proceso recibio de su padre y Windows no da, como en
   // msbuild: no le llega; D5 de la 1.35)
-  if (QueHaceLaCuenta(ANombre, VariablesDeLaCuenta) = qcQueda) and
-     LoDaWindows(ANombre, NombresDeWindowsParaLaCuenta) then
+  if (QueHaceLaCuenta(ANombre, DeLaCuenta) = qcQueda) and LoDaWindows(ANombre, DeWindows) then
     Result := GetEnvironmentVariable(ANombre);
 end;
 

@@ -1146,6 +1146,14 @@ begin
   Seccion := '';
   Kept := 0;
   I := 0;
+  // las de cada linea, compiladas UNA vez por unidad: eran seis por linea de la interfaz, y
+  // un delphi_symbols de una carpeta las pagaba en todas sus unidades (W2 de la 1.35)
+  var RUses := TRegEx.Create('(?i)^uses\b');
+  var RSeccion := TRegEx.Create('(?i)^(type|const|var|threadvar|resourcestring)\b[ ]*(.*)$');
+  var RRutina := TRegEx.Create('(?i)^' + PatronInicioDeRutina(True) + '\b');
+  var RTipo := TRegEx.Create('^' + PATRON_IDENT + '\s*=\s*(class|record|interface|packed|\()');
+  var RIgual := TRegEx.Create('(?i)^' + PATRON_IDENT + '\s*=\s*');
+  var RCampo := TRegEx.Create('^' + PATRON_IDENT + '\s*:\s*' + PATRON_IDENT);
   while (I <= High(Lines)) and (I <= LinImp) do
   begin
     if I < LinInt then
@@ -1167,7 +1175,7 @@ begin
       Inc(I);
       Continue;
     end;
-    if TRegEx.IsMatch(L, '(?i)^uses\b') then
+    if RUses.IsMatch(L) then
     begin
       // los nombres, de EL lector (Lsp.PascalDecl): unir lineas cortaba un
       // uses de mas de nueve - StatementAt une como mucho nueve - (medido el
@@ -1194,7 +1202,7 @@ begin
     // (const MAX = 1;): se lee la declaracion. Se perdian, y las constantes
     // con tipo y las variables de la interfaz, que solo se aceptaban dentro
     // de un tipo (Opus en Hermes, 1.22.1)
-    var MSec := TRegEx.Match(L, '(?i)^(type|const|var|threadvar|resourcestring)\b[ ]*(.*)$');
+    var MSec := RSeccion.Match(L);
     if MSec.Success then
     begin
       Seccion := LowerCase(MSec.Groups[1].Value);
@@ -1216,11 +1224,9 @@ begin
     // \s: con [ ] un fuente con tabuladores perdia class<TAB>procedure y
     // X<TAB>=<TAB>1 (A26 de la 1.23, medido)
     if (U.TipoQueEmpiezaEn(I) <> nil) or
-       TRegEx.IsMatch(L, '(?i)^' + PatronInicioDeRutina(True) + '\b') or
-       TRegEx.IsMatch(L, '^' + PATRON_IDENT + '\s*=\s*(class|record|interface|packed|\()') or
-       TRegEx.IsMatch(L, '(?i)^' + PATRON_IDENT + '\s*=\s*') or
+       RRutina.IsMatch(L) or RTipo.IsMatch(L) or RIgual.IsMatch(L) or
        (((Dueno <> nil) or MatchText(Seccion, ['const', 'var', 'threadvar', 'resourcestring'])) and
-        TRegEx.IsMatch(L, '^' + PATRON_IDENT + '\s*:\s*' + PATRON_IDENT)) then
+        RCampo.IsMatch(L)) then
     begin
       Inc(Kept);
       if Arr.Count < 300 then

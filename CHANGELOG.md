@@ -128,8 +128,30 @@ the MCP `initialize` response (`serverInfo.version`).
   neither a folder nor a reparse point, and on a network share each question is a round trip. Whether an entry
   is a link is still asked when it is used, as before. Telling whether a name is an identifier (the lint and
   some fifty other places) no longer compiles a regular expression on every call.
+- Inserting a routine into a big unit (`delphi_edit` with a `procedure` or `function` header, and the
+  `insert` modes) grew with the square of the unit: each inserted header counted the lines from the start of
+  the file once per routine body. Measured on a unit of 30,000 lines: one routine 1.62 s -> 0.05 s, five
+  7.76 s -> 0.05 s.
+- The build gate read and judged an included file again for every unit that includes it: 500 units sharing a
+  large closure of `{$I}` files 3.19 s -> 1.02 s.
+- Every `$(VAR)` the build gate or `add-searchpath` judges read the account's variables from the registry and
+  built an environment block: a `.dproj` with 200 undefined references, `add-searchpath` 1.17 s -> 0.04 s;
+  2,000 in a build, 27.3 s -> 3.8 s. Now once per call.
+- `delphi_styles lint` compiled its pattern for every line of every `.pas` of the project it reads, and
+  `delphi_symbols` of a folder six patterns for every line of every interface: on 144,000 lines, the lint
+  1.91 s -> 0.54 s; `delphi_symbols` of this server's source folder 0.34 s -> 0.06 s.
 
 ### Fixed
+
+- `delphi_designer` writes of a form whose block was ordered by hand (an `Align` before its `Top`): the
+  component the IDE realigned could come out with the same property twice, the old line and the new, and
+  `othersWritten` naming a line that was not there; the lint said CLEAN. The inserted line and the replaced
+  one fell on the same spot and the second overwrote the first.
+- `delphi_designer set parent=` of a component with `Align = alClient` into a parent of another size kept
+  its old size, `Explicit*` and `DesignSize`, while its children took the new one: a child bigger than its
+  parent. The moved block now takes the lines the IDE writes for it, from the same judgement.
+- `delphi_api`: a slow login of one API made every other API wait for it (one lock for all of them; measured,
+  11.5 s with a login of 12 s). The lock is now per login; two requests of the same login still log in once.
 
 - The jail and a folder that tells upper case from lower case (NTFS lets a folder be marked so with
   `fsutil file setCaseSensitiveInfo`, without admin rights on one's own folder; WSL creates its folders that

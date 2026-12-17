@@ -1132,6 +1132,9 @@ begin
       // las carpetas de compilacion (auditoria 2026-09-21); dentro del paseo
       // (WalkBajoLaRaiz, V114 de la 1.23.1)
       Mirar := WalkBajoLaRaiz(ProjDir, ['*.*']);
+    // la asignacion de un StyleLookup en un .pas, compilada UNA vez: se compilaba en cada
+    // linea de cada .pas del proyecto (W2 de la 1.35)
+    var RLookupPas := TRegEx.Create('StyleLookup\s*:=\s*([^;]+);', [roIgnoreCase]);
     for F in Mirar do
       begin
         // la extension como NTFS (TieneExtension): EndsWith con IgnoreCase es
@@ -1172,7 +1175,7 @@ begin
         begin
           for I := 0 to High(Lines) do
           begin
-            M := TRegEx.Match(Lines[I], 'StyleLookup\s*:=\s*([^;]+);', [roIgnoreCase]);
+            M := RLookupPas.Match(Lines[I]);
             var LP: TLookupDeForm;
             if M.Success and LeeLiteralDeForm(M.Groups[1].Value.Trim, LP.Lookup) and (LP.Lookup <> '') then
             begin

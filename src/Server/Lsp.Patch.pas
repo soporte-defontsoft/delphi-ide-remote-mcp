@@ -3670,6 +3670,9 @@ begin
       // avisaban (medido el 18-oct-2026)
       var AfterVista := LineasDelTexto(CodigoPascal(AfterText));
       var Lector: TUnidadPas := nil;
+      // las lineas de los cuerpos, de UNA tabla: LineaDePosicion contaba desde el principio
+      // por cada cuerpo y cada cabecera insertada (Z2#4 de la 1.35)
+      var Inicios: TArray<Integer> := nil;
       try
         for var J := 0 to High(Nuevas) do
         begin
@@ -3678,15 +3681,18 @@ begin
           if not TRegEx.IsMatch(AfterVista[Idx + J], '^' + PatronInicioDeRutina + '\b', [roIgnoreCase]) then
             Continue;
           if Lector = nil then
+          begin
             Lector := LeeFuentePascal(AfterText);
+            Inicios := IniciosDeLinea(AfterText);
+          end;
           var L := Idx + J; // 0-based, como Linea de un cuerpo
           var Donde := '';
           for var C in Lector.Cuerpos do
           begin
             if (C.CuerpoFin < C.CuerpoIni) or (C.Linea = L) then
               Continue;
-            var LIni := LineaDePosicion(AfterText, C.CuerpoIni) - 1;
-            var LFin := LineaDePosicion(AfterText, C.CuerpoFin) - 1;
+            var LIni := LineaEnTabla(Inicios, C.CuerpoIni) - 1;
+            var LFin := LineaEnTabla(Inicios, C.CuerpoFin) - 1;
             if (L >= LIni) and (L <= LFin) then
             begin
               Donde := MsgFmt(SF_EDIT_EN_EL_CUERPO_DE_FMT, [C.Nombre, C.Linea + 1, C.LineaFin + 1]);
@@ -3694,7 +3700,7 @@ begin
             end;
           end;
           if (Donde = '') and (Lector.FinDeclaraciones > 0) and
-             (L > LineaDePosicion(AfterText, Lector.FinDeclaraciones) - 1) then
+             (L > LineaEnTabla(Inicios, Lector.FinDeclaraciones) - 1) then
             Donde := MsgText(SF_EDIT_TRAS_LAS_DECLARACIONES);
           if Donde <> '' then
           begin

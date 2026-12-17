@@ -17,6 +17,8 @@ can be measured without pulling gigabytes from a live Linux:
      them, instead of picking one at random;
   2  a name that does not exist            -> refused, listing what there is;
   3  the project declares its PlatformSDK  -> that one wins and the answer says so;
+  3b ...written in another case (DOS.SDK)  -> the build uses and names the IDE's spelling, and msbuild gets
+     it (5L10b of the 1.35 review: the canonical name had no battery);
   4  exactly one SDK registered            -> it is used, and the answer names it.
 
 APPDATA is redirected to a throwaway folder, so the IDE profiles directory the
@@ -157,6 +159,23 @@ try:
                    t=600)
     check('el PlatformSDK del proyecto manda y se dice',
           'dos.sdk' in out and 'sdkNote' in out, out[:400])
+    # --- 3b) ...escrito en otra caja (5L10b de la 1.35): el build usa el nombre como lo tiene el IDE
+    with open(dproj, 'w', encoding='utf-8', newline='') as f:
+        f.write(xml.replace('<PlatformSDK>dos.sdk</PlatformSDK>', '<PlatformSDK>DOS.SDK</PlatformSDK>'))
+    log3b = os.path.join(JAIL, 'build3b.log')
+    out = srv.call('delphi_build', {"project": dproj, "platform": "Linux64", "verbosity": "verbose",
+                                    "out": log3b}, t=600)
+    j3b = mc.como_json(out)
+    check('3b un PlatformSDK en otra caja (DOS.SDK): el build lo nombra como lo tiene el IDE (dos.sdk)',
+          j3b.get('sdk') == 'dos.sdk' and 'PlatformSDK=dos.sdk' in (j3b.get('sdkNote') or ''), out[:400])
+    with open(log3b, encoding='utf-8', errors='replace') as f:
+        lg = f.read()
+    # lo que msbuild evaluo como $(PlatformSDK), en sus condiciones (verbose): la grafia del IDE, nunca la del .dproj
+    evaluado = re.findall(r"\('(\w+\.sdk)'", lg, re.IGNORECASE)
+    check('3b ...y msbuild recibio esa grafia (sus condiciones evaluan $(PlatformSDK) como dos.sdk)',
+          bool(evaluado) and all(e == 'dos.sdk' for e in evaluado), evaluado[:6])
+    with open(dproj, 'w', encoding='utf-8', newline='') as f:
+        f.write(xml)
 
     # --- 4) uno solo: se usa, y la respuesta lo nombra ---------------------
     xml = xml.replace('<PlatformSDK>dos.sdk</PlatformSDK>', '')

@@ -115,17 +115,8 @@ class Api(http.server.BaseHTTPRequestHandler):
         pass
 
 
-class ServidorApi(http.server.ThreadingHTTPServer):
-    def handle_error(self, request, client_address):
-        # el cliente HTTP del servidor cierra la conexion keep-alive con un reset al acabar: es ruido de esta API
-        # de mentira, no un fallo (lo demas se imprime como siempre)
-        import sys
-        if not isinstance(sys.exc_info()[1], ConnectionResetError):
-            super().handle_error(request, client_address)
-
-
-api_srv = ServidorApi(('127.0.0.1', P_API), Api)
-threading.Thread(target=api_srv.serve_forever, daemon=True).start()
+# (sin el ruido del reset keep-alive del cliente HTTP del servidor: el helper del arnes)
+api_srv = mc.servidor_http_de_mentira(P_API, Api)
 
 
 def entrada(nombre, login=None, **kw):

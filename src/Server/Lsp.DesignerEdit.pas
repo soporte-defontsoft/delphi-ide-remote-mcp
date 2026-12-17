@@ -634,10 +634,13 @@ begin
     // las mismas posiciones y saltos que el texto, sin comentarios ni cadenas
     Codigo := CodigoPascal(APasTexto);
     Pas := SplitToLines(APasTexto);
+    // la linea de cada uso, de UNA tabla (Z2#4 de la 1.35: LineaDePosicion contaba desde el
+    // principio por cada aparicion de cada nombre)
+    var Inicios := IniciosDeLinea(Codigo);
     for var S in ANombres do
       for var Mt in TRegEx.Matches(Codigo, PatronIdentEntero(S), [roIgnoreCase]) do
       begin
-        var L := LineaDePosicion(Codigo, Mt.Index) - 1;
+        var L := LineaEnTabla(Inicios, Mt.Index) - 1;
         if ((AFuera <> nil) and AFuera.ContainsKey(L)) or (L > High(Pas)) then
           Continue;
         var Uso := Donde(APasNombre, L + 1) + ': ' + ExtractoDeLinea(Pas, L + 1);
@@ -3054,14 +3057,21 @@ begin
       Tocados.Free;
     end;
     // de abajo arriba, para que no se muevan las de encima; en el mismo punto,
-    // primero la de despues en el juez (y una que se quita, antes que ninguna)
+    // primero la que sustituye o quita su linea (Quita > 0) y despues las que se
+    // insertan, la de despues en el juez primero: una insercion que caia en la
+    // misma linea que una sustitucion (la propiedad nueva va tras la ultima
+    // anterior que el fichero tiene) se aplicaba antes y la sustitucion la pisaba:
+    // la vieja se quedaba y salia DOS veces (Z3a#4 de la 1.35, medido con un
+    // bloque con Align antes que Top)
     var Lineas := Copy(ALineas);
     while Cambios.Count > 0 do
     begin
       var M := 0;
       for var I := 1 to Cambios.Count - 1 do
         if (Cambios[I].Desde > Cambios[M].Desde) or
-           ((Cambios[I].Desde = Cambios[M].Desde) and (Cambios[I].Orden > Cambios[M].Orden)) then
+           ((Cambios[I].Desde = Cambios[M].Desde) and
+            (((Cambios[I].Quita > 0) and (Cambios[M].Quita = 0)) or
+             (((Cambios[I].Quita > 0) = (Cambios[M].Quita > 0)) and (Cambios[I].Orden > Cambios[M].Orden)))) then
           M := I;
       var C := Cambios[M];
       Cambios.Delete(M);
@@ -6791,10 +6801,13 @@ begin
     // (1.31), y lo que deja en su padre viejo se realinea (1.32). CON: el juez del
     // orden, que lo suelta; SIN: el form de ANTES de moverlo (F aun lo es: SetLines
     // va en EscribeLoJuzgado), otro juez que LoQueHizoEnOtros pide solo si hay algo
-    // que contar
+    // que contar. Y en EL MISMO: su tamano en el padre nuevo, sus Explicit* y su
+    // DesignSize, del mismo juicio. Se excluia, y un alClient movido a un panel mayor
+    // quedaba con el tamano del viejo y su hijo mayor que el (Z3a#6 de la 1.35, medido:
+    // 198x98 con un hijo de 396x296; el IDE escribe 398x298)
     var EnOtros, QuitadasEnOtros: TArray<string>;
     Lineas := LoQueHizoEnOtros(F, Lineas, F.EscritoDelSoltado,
-      SinSoltarlo(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', F.JuzgandoDesde), [NomObj], EnOtros, QuitadasEnOtros);
+      SinSoltarlo(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', F.JuzgandoDesde), [], EnOtros, QuitadasEnOtros);
     // con el cerrojo: el form es el que se juzgo
     Result := EscribeLoJuzgado(F, Antes, AntesPas,
       function: string

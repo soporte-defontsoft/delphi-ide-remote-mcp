@@ -1910,7 +1910,7 @@ type
 
 function DirectivasDenegadas(const AFichero, ACarpetaDelBuild: string; const ABusqueda: TArray<string>;
   APendientes: TList<TIncludeAplazado> = nil; const ABase: string = ''; ANivel: Integer = 0;
-  const ASolo: string = ''): string;
+  const ASolo: string = ''; AMemo: TDictionary<string, string> = nil): string;
 const
   // los {$I} dentro de {$I} que se siguen; mas hondo, no se aprueba
   MAX_NIVEL_DE_INCLUDES = 32;
@@ -1975,7 +1975,30 @@ var
   // la carpeta del fuente que se compila, TAMBIEN los de un $I dentro de otro
   // (medido el 17-dic-2026: un {$I B.inc} de lib\sub\A.inc, traido por lib\U.pas,
   // abre lib\B.inc; sin el, F1026, no cae a lib\sub\B.inc)
+  function JuzgaSinMemo(const AFich: string; ANivel: Integer): string; forward;
+
+  // un fichero INCLUIDO, una vez por puerta: su veredicto depende de el, de la carpeta
+  // desde la que se resuelve lo relativo (Base) y de su nivel. La puerta lo releia y lo
+  // juzgaba otra vez por CADA unidad que lo incluye (L14 de la 1.35, medido: 500 unidades
+  // con un cierre de includes grande, 3,2 s frente a 0,7 s). Lo que niega para la puerta:
+  // ningun veredicto a medias se reutiliza
   function Juzga(const AFich: string; ANivel: Integer): string;
+  begin
+    var Clave := '';
+    if (AMemo <> nil) and (ANivel > 0) and (Solo = '') then
+    begin
+      // (el fichero y su nivel por EL compositor de "ese numero de ese fichero", y la base
+      // detras de un tabulador, que no va en una ruta)
+      Clave := ClaveDeLinea(AFich, ANivel) + #9 + ClaveDeRuta(Base);
+      if AMemo.TryGetValue(Clave, Result) then
+        Exit;
+    end;
+    Result := JuzgaSinMemo(AFich, ANivel);
+    if Clave <> '' then
+      AMemo.AddOrSetValue(Clave, Result);
+  end;
+
+  function JuzgaSinMemo(const AFich: string; ANivel: Integer): string;
   var
     Txt, Enc, Cand: string;
   begin
@@ -2154,11 +2177,17 @@ begin
         if EsRutaDeFuente(SF) and not Files.Contains(SF) then
           Files.Add(SF);
       end;
-    for var F in Files do
-    begin
-      Result := DirectivasDenegadas(F, CarpetaDelBuild, [], APendientes);
-      if Result <> '' then
-        Exit;
+    // los incluidos que comparten las unidades, juzgados una vez (L14 de la 1.35)
+    var Memo := TDictionary<string, string>.Create;
+    try
+      for var F in Files do
+      begin
+        Result := DirectivasDenegadas(F, CarpetaDelBuild, [], APendientes, '', 0, '', Memo);
+        if Result <> '' then
+          Exit;
+      end;
+    finally
+      Memo.Free;
     end;
   finally
     Files.Free;
@@ -2954,13 +2983,19 @@ begin
     end;
     // las carpetas del search path de la jaula: dcc lee sus fuentes, y sus directivas se juzgan
     // como las de la carpeta del proyecto, con el search path entero (V14 de la 1.23; S5)
-    for var C in Busqueda do
-      for var F in WalkFiles(C, MascarasDe(SOURCE_EXTS), False, False) do
-      begin
-        Result := DirectivasDenegadas(F, Dir, Busqueda);
-        if Result <> '' then
-          Exit;
-      end;
+    // (los incluidos que comparten, una vez: L14 de la 1.35)
+    var MemoBusqueda := TDictionary<string, string>.Create;
+    try
+      for var C in Busqueda do
+        for var F in WalkFiles(C, MascarasDe(SOURCE_EXTS), False, False) do
+        begin
+          Result := DirectivasDenegadas(F, Dir, Busqueda, nil, '', 0, '', MemoBusqueda);
+          if Result <> '' then
+            Exit;
+        end;
+    finally
+      MemoBusqueda.Free;
+    end;
     ABusqueda := Busqueda;
   finally
     Vars.Free;

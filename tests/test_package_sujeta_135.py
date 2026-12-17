@@ -7,8 +7,8 @@ NAS: renombrarla o renombrar la de encima 5, borrarla 145, cambiarla por una uni
 
 La carrera misma dura microsegundos y no se reproduce por tiempo (NOTA): esta bateria guarda lo que la hace segura.
   S1 package de una carpeta grande; con el intermedio ya abierto, la carpeta de salida no se puede renombrar
-     DESDE FUERA del servidor (os.rename: el juez es Windows; si un cambio abriese el intermedio tarde, esto se
-     pondria rojo)
+     DESDE FUERA del servidor (os.rename: el juez es Windows). S1 se lanza cuando el intermedio EXISTE: si un
+     cambio lo abriese tarde, S1 no lo veria a tiempo y lo diria con una NOTA, no en rojo (R1c#8 de la 1.35)
   S1b ...y por el servidor, delphi_move la niega con SYS-043 (la operacion larga en curso, Lsp.EnCurso): otra
      barrera, la del registro de la 1.29.1 (revisor de baterias de la 1.35: S1 era verde POR ESTA, no por la de
      Windows)
@@ -122,7 +122,9 @@ try:
     plantada = mc.junction(SALIDA, VICTIMA)
     pkg = cli.call('delphi_package', {'dir': os.path.join(JAIL, 'src'), 'outfile': ZIP}, t=600)
     check('S4 una union de la salida a una victima fuera: negado (DENIED), la victima intacta y sin intermedio',
-          plantada and mc.rechazado(pkg) and os.listdir(VICTIMA) == ['dato.txt'] and
+          # DENIED y no cualquier negativa: un NOT_FOUND (una carpeta que falta) tambien es mc.rechazado, y la
+          # comprobacion pasaba por el motivo equivocado (R1c#8 de la 1.35)
+          plantada and mc.resultado(pkg) == 'DENIED' and os.listdir(VICTIMA) == ['dato.txt'] and
           open(os.path.join(VICTIMA, 'dato.txt')).read() == 'no se toca',
           (plantada, pkg[:400], os.listdir(VICTIMA)))
     if plantada:

@@ -677,6 +677,14 @@ begin
   Assert.AreEqual(2, LineaDePosicion('a'#13'b'#10'c'#13#10'd', 3));
   Assert.AreEqual(3, LineaDePosicion('a'#13'b'#10'c'#13#10'd', 5));
   Assert.AreEqual(4, LineaDePosicion('a'#13'b'#10'c'#13#10'd', 8));
+  // ...y su tabla (IniciosDeLinea + LineaEnTabla, Z2#4 de la 1.35): LO MISMO en cada
+  // posicion, antes del texto, en cada salto y detras del final, con y sin salto al final
+  for var T in ['a'#13'b'#10'c'#13#10'd', '', 'x', #13#10, 'a'#10#10'b'#13, #13#13#10'z'#10] do
+  begin
+    var Tabla := IniciosDeLinea(T);
+    for var P := -1 to Length(T) + 3 do
+      Assert.AreEqual(LineaDePosicion(T, P), LineaEnTabla(Tabla, P), 'posicion ' + IntToStr(P));
+  end;
 end;
 
 { Si el Text de un control nuevo es su Name lo dice el SetName de su clase

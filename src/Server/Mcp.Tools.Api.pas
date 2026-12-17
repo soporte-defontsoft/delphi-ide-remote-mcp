@@ -70,6 +70,7 @@ implementation
 uses
   System.JSON, System.StrUtils, System.NetEncoding,
   System.SyncObjs, // el cerrojo del inicio de sesion (1.30)
+  System.Generics.Collections, // un cerrojo por login (Z6#6 de la 1.35)
   MCPServer.Registration,
   Lsp.Pascal, // SinMayusculas
   Lsp.Json, // ListaJson, ValorJson, TextoDeValor
@@ -376,8 +377,29 @@ begin
 end;
 
 var
-  // un inicio de sesion a la vez: dos peticiones sin token no hacen dos logins
+  // un inicio de sesion a la vez POR LOGIN: dos peticiones sin token no hacen dos logins.
+  // Era UNO para todas las API, workspaces y agentes: un login lento de una hacia esperar
+  // a las demas hasta el plazo de su conexion (medido con una API falsa: 11,5 s; Z6#6 de
+  // la 1.35). GInicioDeSesion solo guarda el diccionario, un instante
   GInicioDeSesion: TCriticalSection;
+  GCerrojosDeLogin: TObjectDictionary<string, TCriticalSection>;
+
+{ El cerrojo del login de huella AHuella (la clave de su token, TLoginApi.Huella):
+  el mismo para el mismo login, creado la primera vez; vive lo que el proceso (uno por
+  login configurado) }
+function CerrojoDeLogin(const AHuella: string): TCriticalSection;
+begin
+  GInicioDeSesion.Enter;
+  try
+    if not GCerrojosDeLogin.TryGetValue(AHuella, Result) then
+    begin
+      Result := TCriticalSection.Create;
+      GCerrojosDeLogin.Add(AHuella, Result);
+    end;
+  finally
+    GInicioDeSesion.Leave;
+  end;
+end;
 
 { El token de sesion de la API C, en C.Sesion: el guardado o, sin el, el de un
   login nuevo (IniciaSesion), que queda guardado; '' o la negativa del login. }
@@ -389,7 +411,8 @@ begin
   Token := TokenDeSesion(C);
   if Token = '' then
   begin
-    GInicioDeSesion.Enter;
+    var Cerrojo := CerrojoDeLogin(C.Login.Huella);
+    Cerrojo.Enter;
     try
       // otro hilo pudo iniciarla mientras este esperaba
       Token := TokenDeSesion(C);
@@ -401,7 +424,7 @@ begin
         GuardaTokenDeSesion(C, Token);
       end;
     finally
-      GInicioDeSesion.Leave;
+      Cerrojo.Leave;
     end;
   end;
   C.Sesion := Token;
@@ -655,10 +678,12 @@ end;
 
 initialization
   GInicioDeSesion := TCriticalSection.Create;
+  GCerrojosDeLogin := TObjectDictionary<string, TCriticalSection>.Create([doOwnsValues]);
   TMCPRegistry.RegisterTool('delphi_api',
     function: IMCPTool begin Result := TDelphiApiTool.Create; end);
 
 finalization
+  FreeAndNil(GCerrojosDeLogin);
   FreeAndNil(GInicioDeSesion);
 
 end.

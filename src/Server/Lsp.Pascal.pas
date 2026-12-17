@@ -384,6 +384,13 @@ function NombreParecido(const A: string; const ACandidatos: array of string): st
   LF. La condicion estaba dos veces (P19 del revisor). }
 function EsFinDeLinea(const ATexto: string; K: Integer): Boolean;
 function LineaDePosicion(const ATexto: string; APos: Integer): Integer;
+{ ...y para MUCHAS posiciones del mismo texto: sus inicios de linea (la posicion 1-based
+  del primer caracter de cada una, con los saltos de EsFinDeLinea), una vez, y LineaEnTabla
+  da lo mismo que LineaDePosicion buscando en ellos. LineaDePosicion cuenta desde el
+  principio en cada llamada: en un bucle por los cuerpos de una unidad, cuadratico (Z2#4
+  de la 1.35, medido: +1,58 s por rutina insertada en una unidad de 30.000 lineas). }
+function IniciosDeLinea(const ATexto: string): TArray<Integer>;
+function LineaEnTabla(const AInicios: TArray<Integer>; APos: Integer): Integer;
 
 { LA cabecera de un fuente (unit, program, library o package), leida en
   ACodigo - la vista del codigo, CodigoPascal: mismo largo y mismos saltos
@@ -1125,6 +1132,40 @@ begin
   for var K := 1 to Min(APos, Length(ATexto) + 1) - 1 do
     if EsFinDeLinea(ATexto, K) then
       Inc(Result);
+end;
+
+function IniciosDeLinea(const ATexto: string): TArray<Integer>;
+begin
+  var N := 1;
+  for var K := 1 to Length(ATexto) do
+    if EsFinDeLinea(ATexto, K) then
+      Inc(N);
+  SetLength(Result, N);
+  Result[0] := 1;
+  N := 1;
+  for var K := 1 to Length(ATexto) do
+    if EsFinDeLinea(ATexto, K) then
+    begin
+      Result[N] := K + 1;
+      Inc(N);
+    end;
+end;
+
+function LineaEnTabla(const AInicios: TArray<Integer>; APos: Integer): Integer;
+begin
+  // cuantos inicios hay en APos o antes (ninguno pasa de Length + 1, el mismo tope que
+  // LineaDePosicion); al menos la 1
+  var Lo := 0;
+  var Hi := Length(AInicios);
+  while Lo < Hi do
+  begin
+    var Mitad := (Lo + Hi) div 2;
+    if AInicios[Mitad] <= APos then
+      Lo := Mitad + 1
+    else
+      Hi := Mitad;
+  end;
+  Result := Max(1, Lo);
 end;
 
 { La palabra de la cabecera del fuente es APalabra: EL juez de EsFuenteDePaquete

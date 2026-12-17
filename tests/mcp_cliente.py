@@ -1087,6 +1087,26 @@ def puerto_libre():
     return p
 
 
+def servidor_http_de_mentira(puerto, manejador):
+    """Un ThreadingHTTPServer en 127.0.0.1:<puerto> para una API de mentira de una bateria, en su
+    hilo: el cliente HTTP del servidor cierra la conexion keep-alive con un reset al acabar (y al
+    pararlo), y eso es ruido, no un fallo: lo demas se imprime como siempre. Estaba en
+    test_api_sesion_130 y lo necesito test_api_login_por_api_135 (a la segunda, aqui). Se para con
+    .shutdown()."""
+    import http.server
+
+    class _Callado(http.server.ThreadingHTTPServer):
+        daemon_threads = True
+
+        def handle_error(self, request, client_address):
+            if not isinstance(sys.exc_info()[1], ConnectionResetError):
+                super().handle_error(request, client_address)
+
+    srv = _Callado(('127.0.0.1', puerto), manejador)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
 def letras_libres(cuantas):
     """Letras que no son una unidad de esta sesion ni un mapeo persistente de
     la cuenta: para el servidor, letras que no existen y que no puede conectar.
