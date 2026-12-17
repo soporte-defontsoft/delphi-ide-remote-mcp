@@ -113,12 +113,23 @@ function SeTocan(const ALlamada, AOperacion: TArray<string>; out ARuta: string):
     end;
   end;
 
+  // cada ruta normalizada UNA vez, no cuatro por cada par: se compara con el cerrojo global
+  // tomado (L13 de la revision 3 de la 1.35)
+  function Normales(const ARutas: TArray<string>): TArray<string>;
+  begin
+    SetLength(Result, Length(ARutas));
+    for var I := 0 to High(ARutas) do
+      Result[I] := Normal(ARutas[I]);
+  end;
+
 begin
-  for var X in ALlamada do
-    for var Y in AOperacion do
-      if RutaDentroDe(Normal(X), Normal(Y)) or RutaDentroDe(Normal(Y), Normal(X)) then
+  var L := Normales(ALlamada);
+  var O := Normales(AOperacion);
+  for var I := 0 to High(L) do
+    for var J := 0 to High(O) do
+      if RutaDentroDe(L[I], O[J]) or RutaDentroDe(O[J], L[I]) then
       begin
-        ARuta := Y;
+        ARuta := AOperacion[J];
         Exit(True);
       end;
   Result := False;
