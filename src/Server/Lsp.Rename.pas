@@ -32,9 +32,12 @@ uses
 { ATodas: sin el tope de 100 filas en "changes" - lo que apply necesita, que
   edita cada aparicion y no puede quedarse con las cien primeras. El tope
   protege el transporte de un agente pequeno; apply lo vuelve a poner en la
-  RESPUESTA, no en el trabajo. }
+  RESPUESTA, no en el trabajo. ATodasLasRaices (allroots=true): los
+  proyectos que consumen la carpeta de una unidad LOCAL se buscan tambien en
+  las raices de RED (Lsp.References.FindDelphiReferences; R2 de la 1.35). }
 function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodas: Boolean = False): TJSONObject;
+  const ANewName: string; ATodas: Boolean = False;
+  ATodasLasRaices: Boolean = False): TJSONObject;
 
 { El rename APLICADO (1.0.17): el mismo preview, y si es aplicable, sus
   cambios apilados y confirmados por el motor de changeset - una edicion por
@@ -43,7 +46,7 @@ function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
   es la del preview mas "applied" y el resultado del commit; si no es
   aplicable no se escribe nada y los blockers dicen por que. }
 function RenameApply(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string): TJSONObject;
+  const ANewName: string; ATodasLasRaices: Boolean = False): TJSONObject;
 
 { Renombra la RAIZ de un form, un frame o un modulo de datos (1.34): su Name
   (ANuevo) y su clase (T + Name, como el IDE), su variable global si lleva el
@@ -56,8 +59,10 @@ function RenameApply(const AFilePath: string; ALine, ACharacter: Integer;
   El IDE (medido con David el 14-dic-2026) cambia esos sitios POR TEXTO, deja
   el resto y el proyecto sin compilar, y "Ignore" al abrir el form que lo
   incrusta borra el frame. La llaman delphi_designer set prop=Name sobre la
-  raiz y delphi_rename_symbol sobre su clase o su variable. }
-function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean): TJSONObject;
+  raiz y delphi_rename_symbol sobre su clase o su variable (esta con su
+  allroots: ATodasLasRaices). }
+function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean;
+  ATodasLasRaices: Boolean = False): TJSONObject;
 
 { La respuesta de un rename tal como sale al agente: cada lista por carpeta y
   fichero (el organizador, AgrupaPorFichero) y lo demas enmascarado, menos el
@@ -377,7 +382,7 @@ end;
   la clase o la variable de la raiz de un form, y el que llama renombra el
   form entero con ARaizNombre (lo devuelto es un preview a medias: se tira). }
 function RenameNucleo(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodas, ADelLlamador: Boolean;
+  const ANewName: string; ATodas, ADelLlamador, ATodasLasRaices: Boolean;
   out ARaizUnidad, ARaizNombre: string): TJSONObject;
 var
   Refs, DefObj: TJSONObject;
@@ -435,7 +440,7 @@ begin
     LocalIni := 0;
     LocalFin := 0;
     RaizSinT := False;
-    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter);
+    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices);
     try
       Ident := Refs.GetValue('identifier').Value;
       // una local: su rutina es todo su alcance (V40 de la 1.25)
@@ -665,6 +670,13 @@ begin
       end;
       if Refs.GetValue('scope') <> nil then
         Result.AddPair('scope', TJSONArray(Refs.GetValue('scope').Clone));
+      // ...y las raices de red que no se miraron: un aviso, no un bloqueo (R2 de
+      // la 1.35: los consumidores de una unidad local viven en discos locales)
+      if Refs.GetValue('skippedRoots') is TJSONArray then
+      begin
+        Result.AddPair('skippedRoots', TJSONArray(Refs.GetValue('skippedRoots').Clone));
+        Warnings.Add(Refs.GetValue('skippedRootsNote').Value);
+      end;
       // (el proyecto de ese alcance, como lo dice references)
       if Refs.GetValue('project') <> nil then
         Result.AddPair('project', Refs.GetValue('project').Value);
@@ -827,21 +839,21 @@ begin
 end;
 
 function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodas: Boolean): TJSONObject;
+  const ANewName: string; ATodas, ATodasLasRaices: Boolean): TJSONObject;
 var
   RU, RN: string;
 begin
-  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, ATodas, False, RU, RN);
+  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, ATodas, False, ATodasLasRaices, RU, RN);
   // la clase o la variable de la raiz de un form: el form entero (1.34)
   if RU <> '' then
   begin
     Result.Free;
-    Result := RenombraRaiz(RU, RN, False);
+    Result := RenombraRaiz(RU, RN, False, ATodasLasRaices);
   end;
 end;
 
 function RenameApply(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string): TJSONObject;
+  const ANewName: string; ATodasLasRaices: Boolean): TJSONObject;
 var
   Changes: TJSONArray;
   Ident, R, RU, RN, Commit: string;
@@ -867,12 +879,12 @@ var
   end;
 
 begin
-  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, True, False, RU, RN);
+  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, True, False, ATodasLasRaices, RU, RN);
   // la clase o la variable de la raiz de un form: el form entero (1.34)
   if RU <> '' then
   begin
     Result.Free;
-    Exit(RenombraRaiz(RU, RN, True));
+    Exit(RenombraRaiz(RU, RN, True, ATodasLasRaices));
   end;
   if not ((Result.GetValue('applicable') is TJSONBool) and
           TJSONBool(Result.GetValue('applicable')).AsBoolean) then
@@ -921,7 +933,8 @@ begin
   end;
 end;
 
-function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean): TJSONObject;
+function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean;
+  ATodasLasRaices: Boolean): TJSONObject;
 var
   Info: TUnitInfo;
   Enc, Src, ClaseNueva, VarNombre, RU, RN, Commit, Motivo: string;
@@ -997,9 +1010,18 @@ var
     if P.GetValue('blockers') is TJSONArray then
       for var B in TJSONArray(P.GetValue('blockers')) do
         Blockers.Add(B.Value);
+    // (la clase y la variable traen el mismo aviso de raices no miradas: una vez)
     if P.GetValue('warnings') is TJSONArray then
       for var W in TJSONArray(P.GetValue('warnings')) do
-        Warnings.Add(W.Value);
+      begin
+        var Ya := False;
+        for var Dicho in Warnings do
+          Ya := Ya or SameStr(Dicho.Value, W.Value);
+        if not Ya then
+          Warnings.Add(W.Value);
+      end;
+    if (P.GetValue('skippedRoots') is TJSONArray) and (Result.GetValue('skippedRoots') = nil) then
+      Result.AddPair('skippedRoots', TJSONArray(P.GetValue('skippedRoots').Clone));
     if P.GetValue('changes') is TJSONArray then
       for var V in TJSONArray(P.GetValue('changes')) do
         SumaCambio(Cambios, TJSONObject(V).GetValue('path').Value,
@@ -1297,12 +1319,12 @@ begin
       // 4. lo que dice el motor de cada nombre: las reglas de un rename
       if not SameStr(Info.ClassName, ClaseNueva) then
       begin
-        PClase := RenameNucleo(Info.PasPath, ClaseL, ClaseC, ClaseNueva, True, True, RU, RN);
+        PClase := RenameNucleo(Info.PasPath, ClaseL, ClaseC, ClaseNueva, True, True, ATodasLasRaices, RU, RN);
         TomaDe(PClase, Info.ClassName, ClaseNueva);
       end;
       if RenombraVar then
       begin
-        PVar := RenameNucleo(Info.PasPath, VarL, VarC, ANuevo, True, True, RU, RN);
+        PVar := RenameNucleo(Info.PasPath, VarL, VarC, ANuevo, True, True, ATodasLasRaices, RU, RN);
         TomaDe(PVar, VarNombre, ANuevo);
       end;
       // (D1 del cierre de la 1.34) sin variable que lleve su Name, los forms que lo

@@ -20,6 +20,7 @@ type
     FCharacter: Integer;
     FNewName: string;
     FMode: string;
+    FAllRoots: Boolean;
   public
     [SchemaDescription(SP_RENAME_PATH)]
     [Required]
@@ -36,6 +37,8 @@ type
     property NewName: string read FNewName write FNewName;
     [SchemaDescription(SP_RENAME_MODE)]
     property Mode: string read FMode write FMode;
+    [SchemaDescription(SP_ALLROOTS)]
+    property AllRoots: Boolean read FAllRoots write FAllRoots;
   end;
 
   TDelphiRenameTool = class(TMCPToolBase<TDelphiRenameParams>)
@@ -96,10 +99,10 @@ begin
   try
     if Mode = 'apply' then
       Ret := RenameApply(Params.Path, Params.Line, Params.Character,
-        Params.NewName.Trim)
+        Params.NewName.Trim, Params.AllRoots)
     else
       Ret := RenamePreview(Params.Path, Params.Line, Params.Character,
-        Params.NewName.Trim);
+        Params.NewName.Trim, False, Params.AllRoots);
     // cada lista por carpeta y fichero (el organizador; por dentro sigue
     // plana: apply la recorta y la apila asi) y lo demas enmascarado, menos la
     // linea de cada cambio: la misma forma que la de delphi_designer set

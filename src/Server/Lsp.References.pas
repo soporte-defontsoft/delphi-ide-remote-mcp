@@ -30,9 +30,11 @@ type
     Text: string;
   end;
 
+{ ATodasLasRaices (allroots=true): los proyectos que consumen la carpeta de
+  una unidad LOCAL se buscan tambien en las raices de RED (ProjectsSearching) }
 function FindDelphiReferences(const AFilePath: string;
-  ALine, ACharacter: Integer; AMaxFiles: Integer = 40;
-  AMaxCandidates: Integer = 400): TJSONObject;
+  ALine, ACharacter: Integer; ATodasLasRaices: Boolean = False;
+  AMaxFiles: Integer = 40; AMaxCandidates: Integer = 400): TJSONObject;
 
 { Los usos de AIdent en los ficheros de diseno (.dfm/.fmx): los hermanos de
   AUnidades y todos los de la raiz del motor de AFilePath, uno por aparicion,
@@ -254,34 +256,53 @@ const
   // Nunca entre llamadas: un proyecto nuevo con esa carpeta en su search path se
   // veria tarde
   CAJON_PROYECTOS_QUE_BUSCAN = 'References.proyectosQueBuscan';
+  // ...y los de TODAS las raices (allroots=true): otro alcance, otro cajon
+  CAJON_PROYECTOS_QUE_BUSCAN_TODAS = 'References.proyectosQueBuscanTodas';
 
 { Folders of projects whose SEARCH PATH points at ADir - i.e. projects that
   compile against the units living there, even though they do not list them.
-  A test project beside the code it exercises is the everyday case. }
-function ProjectsSearching(const ADir: string): TArray<string>;
+  A test project beside the code it exercises is the everyday case.
+  R2 de la 1.35 (David, 17-dic-2026: "no comparto units de distintos
+  proyectos entre unidades"): para una carpeta LOCAL no se miran las raices
+  de RED, salvo ATodas (allroots=true); ASaltadas dice cuales no se miraron.
+  El juez es el de B-10 (LugarDeRedParaRutaLocal): la tabla de unidades, sin
+  tocar la red. Medido ese dia con el NAS de segunda raiz: 69,5 s por
+  references y por preview de rename, que eran 0,3 s sin el. }
+function ProjectsSearching(const ADir: string; ATodas: Boolean;
+  out ASaltadas: TArray<string>): TArray<string>;
 var
   L: TStringList;
   Root, Xml: string;
 begin
   Result := nil;
+  ASaltadas := nil;
   if ADir = '' then
     Exit;
+  // las que no se miran, antes de la memoria: se dicen en cada respuesta
+  var Miradas: TArray<string> := nil;
+  for Root in WorkspaceRoots do
+    if Root.Trim <> '' then
+      if not ATodas and LugarDeRedParaRutaLocal(ADir, Root.Trim) then
+        ASaltadas := ASaltadas + [Root.Trim]
+      else
+        Miradas := Miradas + [Root.Trim];
   // UNA vez por llamada: recorre TODAS las raices leyendo cada .dproj, y el
   // renombrado de una raiz pregunta por la misma carpeta en cada pasada (la clase,
   // la variable). Medido el 15-dic-2026 con N:\ de raiz (el NAS al otro lado de la
   // VPN, 26 ms por carpeta): 75 s por pasada, la raiz de un form 227-326 s
   var Clave := ClaveDeRuta(TPath.GetFullPath(ADir));
-  if RecordadoEnLaLlamada(CAJON_PROYECTOS_QUE_BUSCAN, Clave, Result) then
+  var Cajon := if ATodas then CAJON_PROYECTOS_QUE_BUSCAN_TODAS else CAJON_PROYECTOS_QUE_BUSCAN;
+  if RecordadoEnLaLlamada(Cajon, Clave, Result) then
     Exit;
   L := TListaDeRutas.Create; // como las compara NTFS: el locale juntaba dos (Lsp.Rutas)
   try
     L.Duplicates := dupIgnore;
     L.Sorted := True;
-    for Root in WorkspaceRoots do
+    for Root in Miradas do
     begin
-      if (Root.Trim = '') or not TDirectory.Exists(Root.Trim) then
+      if not TDirectory.Exists(Root) then
         Continue;
-      for var Dproj in WalkBajoLaRaiz(Root.Trim, ['*.dproj']) do
+      for var Dproj in WalkBajoLaRaiz(Root, ['*.dproj']) do
       begin
         try
           Xml := LeeTexto(Dproj, [ltJaula]);
@@ -298,7 +319,7 @@ begin
   finally
     L.Free;
   end;
-  RecuerdaEnLaLlamada(CAJON_PROYECTOS_QUE_BUSCAN, Clave, Result);
+  RecuerdaEnLaLlamada(Cajon, Clave, Result);
 end;
 
 { LAS CARPETAS QUE NO SON CODIGO, en UN solo sitio.
@@ -875,7 +896,8 @@ type
   end;
 
 function FindDelphiReferences(const AFilePath: string;
-  ALine, ACharacter: Integer; AMaxFiles, AMaxCandidates: Integer): TJSONObject;
+  ALine, ACharacter: Integer; ATodasLasRaices: Boolean;
+  AMaxFiles, AMaxCandidates: Integer): TJSONObject;
 var
   Session: TLspSession;
   Client: TLspClient;
@@ -905,6 +927,7 @@ var
   RejectedArr: TJSONArray;
   Juzgados: TList<TJuzgado>;     // los que resolvio un motor (B1 de la 1.28)
   ScopeDirs: TArray<string>;
+  RaicesSaltadas: TArray<string>; // las de red que no se miraron (LSP-057)
   OpenedFiles: TDictionary<string, Boolean>;
   Entry: TJSONObject;
   Ilegibles: TArray<string>;      // del alcance, sin leer: se dicen, no se tiran
@@ -1305,7 +1328,7 @@ begin
       // ignores it breaks its build. Measured 2026-08-25: the reference in
       // the sibling test WAS seen and then filed as a homonym, so the rename
       // came back applicable and the next build failed.
-      for var Sib in ProjectsSearching(TPath.GetDirectoryName(FullPath)) do
+      for var Sib in ProjectsSearching(TPath.GetDirectoryName(FullPath), ATodasLasRaices, RaicesSaltadas) do
       begin
         var SD := IncludeTrailingPathDelimiter(TPath.GetFullPath(Sib));
         var Have := False;
@@ -1777,6 +1800,15 @@ begin
       Result.AddPair('scope', ScopeArr);
       for var SD in ScopeDirs do
         ScopeArr.Add(SD);
+      // ...y donde NO: las raices de red de una unidad local (R2 de la 1.35)
+      if Length(RaicesSaltadas) > 0 then
+      begin
+        var SaltArr := TJSONArray.Create;
+        Result.AddPair('skippedRoots', SaltArr);
+        for var RS in RaicesSaltadas do
+          SaltArr.Add(RS);
+        Result.AddPair('skippedRootsNote', MsgFmt(SN_REFS_RAICES_DE_RED_FMT, [Length(RaicesSaltadas)]));
+      end;
       // ...y CON QUE proyecto: el motor resuelve con los ajustes de uno, y el
       // alcance sale de el (lista de pendientes de la 1.21: salia el scope y
       // no de quien era)

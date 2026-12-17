@@ -56,6 +56,12 @@ the MCP `initialize` response (`serverInfo.version`).
   when the forms of its folder were needed and the renderer failed with them, the form comes back drawn
   without them, with `DSGN-269` (a write is judged with them: see the fix below). A form alone in its folder
   pays no second pass.
+- `delphi_references` and `delphi_rename_symbol` (and `delphi_designer set prop=Name` on the root of a form)
+  of a unit on a LOCAL disk no longer look for the projects that compile against its folder in NETWORK
+  roots: they read every `.dproj` of every root, and with a NAS as a second root a references call took
+  69.5 s (205 s the first time) and a rename preview 70 s; now 0.8 s, 2.9 s and 1.4 s. The answer names
+  the roots it did not look in (`skippedRoots`, `LSP-057`; a warning in a rename, never a blocker), and
+  the new `allroots=true` looks there too. A unit in a network root is looked for everywhere, as before.
 - A read or a write in a local root no longer asks the network for the roots on other drives: the gate that
   checks the path really is inside a root resolved every root on the way, so a session whose network root
   (a NAS behind a VPN) comes before its local one paid a round trip on every call - measured, 13-15 ms ->

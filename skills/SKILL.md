@@ -199,6 +199,10 @@ answers your client did not get go to THAT name's mailbox.
 - A local is looked for in its routine only, and the answer says so
   (`localTo`), so a common name like `I` can be renamed. A parameter is not
   a local: its header lives in two places.
+- For a unit on a LOCAL disk, the projects that compile against its folder
+  are not looked for in NETWORK roots: the answer names them
+  (`skippedRoots`, `LSP-057`), and `allroots=true` - here and in
+  `delphi_references` - looks there too.
 
 ## Forms (.dfm/.fmx)
 

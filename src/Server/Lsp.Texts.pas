@@ -1017,6 +1017,14 @@ const
     'holds them, or the gate refused): they are listed in "unreadable" and ' +
     'were NOT scanned, so a reference in them is not here. ' +
     'delphi_rename_symbol refuses while any is listed.';
+  { R2 de la 1.35: los proyectos que compilan contra la carpeta de una unidad
+    LOCAL no se buscan en las raices de RED (David, 17-dic-2026: "no comparto
+    units de distintos proyectos entre unidades"). Medido ese dia con el NAS de
+    segunda raiz: references 0,3 -> 69,5 s; la nota dice cuales no se miraron }
+  SN_REFS_RAICES_DE_RED_FMT =
+    '[LSP-057] %d network root(s) were not searched for projects that compile ' +
+    'against this unit''s folder (a local unit''s consumers live on local disks): ' +
+    'listed in "skippedRoots". allroots=true searches them too.';
   { B1 de la 1.28: una linea de OTRO proyecto la juzga el motor de su proyecto;
     si ese no contesta, el "es este" del motor del objetivo no basta (en vivo
     el 5-nov: AppTres compilaba su propia copia y se daba su llamada por nuestra) }
@@ -13198,6 +13206,10 @@ const
 
   SP_BUILD_CHARACTER =
     '0-based column inside the identifier (a hit''s "character0")';
+
+  // el de delphi_references y delphi_rename_symbol: UNO para las dos (R2 de la 1.35)
+  SP_ALLROOTS =
+    'true = also search network roots for projects using a local unit (skipped: LSP-057)';
 
   SP_BUILD_PROJECT =
     'Absolute path of the project .dproj (.dpr/.dpk resolve to it)';

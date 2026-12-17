@@ -1,0 +1,174 @@
+# -*- coding: utf-8 -*-
+r"""R2 de la 1.35 (David, 17-dic-2026: "no comparto units de distintos proyectos entre unidades"):
+delphi_references y delphi_rename_symbol de una unidad LOCAL no buscan en las raices de RED los
+proyectos que compilan contra su carpeta (ProjectsSearching, Lsp.References); la respuesta dice que
+raices no miro (skippedRoots, LSP-057) y allroots=true las mira. Una unidad de RED, en todas.
+
+CAUSA MEDIDA el 17-dic con el build de c00ab268 (sonda_r2.py, proyecto de juguete en D:, el NAS de
+segunda raiz como en produccion): references en caliente 0,3 -> 69,5 s; preview de rename 0,6 -> 70 s,
+todo leyendo cada .dproj del NAS.
+
+Dos raices "que no son locales" (las mira igual el juez, LugarDeRedParaRutaLocal, el de B-10):
+  - SIEMPRE, una raiz en una letra que esta maquina no tiene (como una unidad de red caida): corre en
+    cada regresion. Un UNC de esta misma maquina (\\localhost\C$) no vale: el servidor lo reconoce
+    como alias de la carpeta local (medido al escribir esta bateria).
+  - con DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada, como test_letras_red y
+    test_git_jaula), una raiz de verdad en la red con un consumidor dentro.
+
+  N1 references sin allroots: el consumidor de otra raiz LOCAL esta en scope (lo de antes sigue);
+     skippedRoots nombra la raiz de la letra ausente (y la de red) y la nota es LSP-057; el
+     consumidor de la red NO esta en scope.
+     ROJA contra el build sin el arreglo: sin skippedRoots (y el consumidor de red en scope).
+  N2 references con allroots=true: sin skippedRoots ni nota; el consumidor de red, en scope.
+  N3 preview de rename sin allroots: el aviso LSP-057 (aplicable: es un aviso, no un bloqueo) y
+     skippedRoots; el consumidor local en scope.
+  N4 preview de rename con allroots=true: sin el aviso; el consumidor de red, en scope.
+  N5 (con la red) una unidad EN la raiz de red: la regla no se aplica (sin skippedRoots).
+  N6 la tercera puerta: delphi_designer set prop=Name sobre la raiz de un form (RenombraRaiz, sin
+     allroots): aplicado, skippedRoots y el aviso LSP-057 UNA vez (la clase y la variable pasan
+     cada una por el rename y traen el mismo aviso).
+
+Uso:  python tests/test_raices_de_red_135.py [ruta-a-DelphiLspMcp.exe]
+"""
+import os
+import sys
+import mcp_cliente as mc
+from mcp_cliente import check
+
+TITULO = '1.35: R2, las raices de red de una unidad local'
+exe_src = sys.argv[1] if len(sys.argv) > 1 else None
+BASE = mc.carpeta('raices-de-red-135')
+LOCAL = os.path.join(BASE, 'local')
+OTRA = os.path.join(BASE, 'otra')
+for d in (LOCAL, OTRA):
+    os.makedirs(d)
+
+# una raiz en una letra que esta maquina no tiene
+AUSENTE = next((c + ':\\r2-ausente' for c in 'ZYXWVUTSRQPONMLKJIHGFE' if not os.path.exists(c + ':\\')), '')
+NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
+RED = os.path.join(NETDIR, 'raices_de_red_135_%d' % os.getpid()) if NETDIR and os.path.isdir(NETDIR) else ''
+if RED:
+    os.makedirs(RED)
+else:
+    print('NOTA: sin DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada) no se mide el '
+          'consumidor en una raiz de red de verdad (N1-N4 lo miden con la letra ausente; N5 no corre)')
+if not AUSENTE:
+    print('NOTA: esta maquina tiene todas las letras de E a Z: no hay raiz en una letra ausente')
+if not AUSENTE and not RED:
+    mc.borra(BASE)
+    mc.fin(TITULO, sin_checks='ni letra ausente ni DELPHI_MCP_TEST_NETDIR: no hay raiz no local en la que medir R2')
+    raise SystemExit(0)
+
+EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=exe_src)
+RAICES = [LOCAL, OTRA] + ([AUSENTE] if AUSENTE else []) + ([RED] if RED else [])
+srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': ';'.join(RAICES)}), nombre='r2', t=600)
+NO_LOCALES = [r for r in (AUSENTE, RED) if r]
+
+FUENTE = ('unit UCuenta;\r\n\r\ninterface\r\n\r\nfunction Suma(A, B: Integer): Integer;\r\n\r\n'
+          'implementation\r\n\r\nfunction Suma(A, B: Integer): Integer;\r\nbegin\r\n'
+          '  Result := A + B;\r\nend;\r\n\r\nend.\r\n')
+FUENTE_RED = FUENTE.replace('UCuenta', 'URed').replace('Suma', 'Resta').replace('A + B', 'A - B')
+
+
+def crea(kind, nombre, carpeta, **extra):
+    a = {'kind': kind, 'name': nombre, 'dir': carpeta}
+    a.update(extra)
+    return srv.call('delphi_create', a)
+
+
+def en_scope(j, carpeta):
+    """La carpeta (por su nombre) esta en el scope de la respuesta (rutas enmascaradas)."""
+    fin = '\\' + carpeta.lower()
+    return any(str(s).rstrip('\\').lower().endswith(fin) for s in j.get('scope', []))
+
+
+def saltadas_son_las_no_locales(j):
+    """skippedRoots nombra, por su ultima carpeta, las raices no locales y nada mas."""
+    vistas = sorted(str(s).rstrip('\\').lower().rsplit('\\', 1)[-1] for s in j.get('skippedRoots', []))
+    return vistas == sorted(r.rstrip('\\').lower().rsplit('\\', 1)[-1] for r in NO_LOCALES)
+
+
+try:
+    # la unidad, en una raiz local; dos consumidores que la tienen en su search path: uno en otra raiz
+    # LOCAL y otro (con la red) en la de RED
+    P = os.path.join(LOCAL, 'P')
+    r = crea('project-console', 'P', P)
+    check('fixture: el proyecto de la unidad (delphi_create)', mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r[:200])
+    unidad = os.path.join(P, 'UCuenta.pas')
+    r = crea('unit', 'UCuenta', P, project=os.path.join(P, 'P.dpr'), content=FUENTE)
+    check('fixture: la unidad UCuenta', os.path.isfile(unidad) and not mc.rechazado(r), r[:200])
+    consumidores = [('CLocal', os.path.join(OTRA, 'CLocal'))] + ([('CRed', os.path.join(RED, 'CRed'))] if RED else [])
+    for nombre, carpeta in consumidores:
+        r = crea('project-console', nombre, carpeta)
+        check('fixture: el consumidor %s (delphi_create)' % nombre,
+              mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r[:200])
+        r = srv.call('delphi_config', {'project': os.path.join(carpeta, nombre + '.dproj'),
+                                       'command': 'add-searchpath', 'path': P})
+        check('fixture: %s compila contra la carpeta de la unidad (add-searchpath)' % nombre,
+              not mc.rechazado(r), r[:300])
+
+    pos = {'path': unidad, 'line': 4, 'character': 9}
+
+    r = srv.call('delphi_references', pos)
+    j = mc.como_json(r)
+    check('N1 references: responde (identifier Suma)', j.get('identifier') == 'Suma', r[:300])
+    check('N1 ...el consumidor de la otra raiz LOCAL, mirado (scope)', en_scope(j, 'CLocal'), j.get('scope'))
+    check('N1 ...skippedRoots nombra las raices no locales (%d)' % len(NO_LOCALES),
+          saltadas_son_las_no_locales(j), j.get('skippedRoots'))
+    check('N1 ...y la nota es LSP-057', mc.es(j.get('skippedRootsNote', ''), 'SN_REFS_RAICES_DE_RED_FMT'),
+          j.get('skippedRootsNote'))
+    if RED:
+        check('N1 ...el consumidor de la raiz de RED, no', not en_scope(j, 'CRed'), j.get('scope'))
+
+    r = srv.call('delphi_references', dict(pos, allroots=True))
+    j = mc.como_json(r)
+    check('N2 references allroots=true: sin skippedRoots ni nota',
+          'skippedRoots' not in j and not mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT'), r[:300])
+    check('N2 ...el consumidor local, mirado', en_scope(j, 'CLocal'), j.get('scope'))
+    if RED:
+        check('N2 ...y el de la raiz de RED tambien', en_scope(j, 'CRed'), j.get('scope'))
+
+    r = srv.call('delphi_rename_symbol', dict(pos, newname='Sumar'))
+    j = mc.como_json(r)
+    check('N3 rename preview: el aviso LSP-057, y aplicable (un aviso, no un bloqueo)',
+          mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT') and j.get('applicable') is True, r[:400])
+    check('N3 ...skippedRoots nombra las raices no locales', saltadas_son_las_no_locales(j), j.get('skippedRoots'))
+    check('N3 ...el consumidor local, mirado', en_scope(j, 'CLocal'), j.get('scope'))
+    if RED:
+        check('N3 ...el de la red, no', not en_scope(j, 'CRed'), j.get('scope'))
+
+    r = srv.call('delphi_rename_symbol', dict(pos, newname='Sumar', allroots=True))
+    j = mc.como_json(r)
+    check('N4 rename preview allroots=true: sin el aviso ni skippedRoots',
+          not mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT') and 'skippedRoots' not in j, r[:400])
+    if RED:
+        check('N4 ...el consumidor de red, mirado', en_scope(j, 'CRed'), j.get('scope'))
+
+    if RED:
+        # una unidad de la raiz de red: la regla es de las LOCALES
+        CR = os.path.join(RED, 'CRed')
+        r = crea('unit', 'URed', CR, project=os.path.join(CR, 'CRed.dpr'), content=FUENTE_RED)
+        check('fixture: la unidad URed en la raiz de red', not mc.rechazado(r), r[:200])
+        r = srv.call('delphi_references', {'path': os.path.join(CR, 'URed.pas'), 'line': 4, 'character': 9})
+        j = mc.como_json(r)
+        check('N5 references de una unidad de RED: responde (identifier Resta)',
+              j.get('identifier') == 'Resta', r[:300])
+        check('N5 ...sin skippedRoots: la regla no se aplica', 'skippedRoots' not in j, r[:300])
+
+    # la raiz de un form, por el disenador: su clase y su variable, dos pasadas del rename
+    r = crea('form-vcl', 'UVenta', P, formname='Venta', project=os.path.join(P, 'P.dpr'))
+    check('fixture: el form UVenta (Venta)', not mc.rechazado(r), r[:200])
+    r = srv.call('delphi_designer', {'command': 'set', 'path': os.path.join(P, 'UVenta.dfm'), 'component': 'Venta',
+                                     'prop': 'Name', 'value': 'Ventas'}, t=300)
+    j = mc.como_json(r)
+    check('N6 designer set prop=Name sobre la raiz: aplicado', j.get('applied') is True, r[:600])
+    check('N6 ...skippedRoots nombra las raices no locales', saltadas_son_las_no_locales(j), j.get('skippedRoots'))
+    check('N6 ...y el aviso LSP-057 una sola vez (clase y variable lo traen los dos)',
+          r.count('[LSP-057]') == 1, r.count('[LSP-057]'))
+finally:
+    srv.cierra()
+    mc.borra(BASE)
+    if RED:
+        mc.borra(RED)
+
+mc.fin(TITULO)

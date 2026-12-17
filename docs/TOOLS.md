@@ -130,6 +130,7 @@ References to the identifier at a 0-based line:character position, project-wide:
 | `path` | string | **yes** | Absolute path of the Delphi source (.pas/.dpr/.dpk/.inc) |
 | `line` | integer | **yes** | 0-based line (a hit's "line0") |
 | `character` | integer | **yes** | 0-based column inside the identifier (a hit's "character0") |
+| `allroots` | boolean | optional | true = also search network roots for projects using a local unit (skipped: LSP-057) |
 <!-- /contract -->
 
 ### `delphi_diagnostics`
@@ -741,6 +742,7 @@ SEMANTIC RENAME of a Delphi symbol: point at the identifier (path + 0-based line
 | `character` | integer | **yes** | 0-based column inside the identifier (a hit's "character0") |
 | `newname` | string | **yes** | New identifier (legal Delphi name, not reserved) |
 | `mode` | string | optional | preview (default; never writes) \| apply (writes when applicable, through the changeset engine; refused with the blockers otherwise) |
+| `allroots` | boolean | optional | true = also search network roots for projects using a local unit (skipped: LSP-057) |
 <!-- /contract -->
 
 **`mode=apply` (1.0.17) writes it - through the changeset engine, not on its own.** The same analysis runs first; when applicable, every touched line is staged as one edit (the identifier replaced as a WORD, so a qualified header `TClass.Method` keeps its class and two occurrences on one line change at once), the batch is previewed and committed: all files or none, fingerprints re-checked, a byte snapshot of each file taken first and a copy in `__delphi-patch` as with any edit. The answer is the preview's plus `applied`, `editsApplied` and the `commit` audit; not applicable = `applied:false`, nothing written, blockers given. It renames code only (1.10.0): a mention in a comment keeps the old name, also on the line of an occurrence, and comes back in `warnings`. Rebuild afterwards - the tool does not.

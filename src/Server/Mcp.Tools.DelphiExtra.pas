@@ -32,6 +32,7 @@ type
     FPath: string;
     FLine: Integer;
     FCharacter: Integer;
+    FAllRoots: Boolean;
   public
     [SchemaDescription(SP_BUILD_PATH_2)]
     [Required]
@@ -43,6 +44,8 @@ type
     [SchemaDescription(SP_BUILD_CHARACTER)]
     [Required]
     property Character: Integer read FCharacter write FCharacter;
+    [SchemaDescription(SP_ALLROOTS)]
+    property AllRoots: Boolean read FAllRoots write FAllRoots;
   end;
 
   TDelphiBuildParams = class
@@ -265,7 +268,7 @@ begin
   Result := PosicionQueNoSePregunta(Params.Path, Params.Line, Params.Character);
   if Result <> '' then
     Exit;
-  R := FindDelphiReferences(Params.Path, Params.Line, Params.Character);
+  R := FindDelphiReferences(Params.Path, Params.Line, Params.Character, Params.AllRoots);
   try
     // cada lista de usos por carpeta y fichero (el organizador), al
     // contestar: por dentro sigue plana, que es como la consume el rename.
