@@ -1895,13 +1895,42 @@ end;
 // carpetas de la jaula de sus search paths (V14 de la 1.23).
 // ABusqueda: las carpetas de la jaula de su search path, donde dcc busca un {$I} relativo que
 // no esta junto al fuente (IncludePath = $(UnitSearchPath), CodeGear.Delphi.Targets:149).
-function DirectivasDenegadas(const AFichero, ACarpetaDelBuild: string; const ABusqueda: TArray<string>): string;
+// APendientes (opcional): la primera pasada, la de la carpeta del proyecto, va ANTES que el
+// search path se sepa (el orden de sus negativas: el in del .dpr antes que el .dproj, V14 de la
+// 1.23); lo que no encuentra se apunta aqui, una vez por carpeta y ruta, y se juzga despues
+// (IncludesAplazadosDenegados). ABase y ANivel: la carpeta y el nivel de AFichero si no es el
+// fuente que se compila; ASolo: de AFichero, solo esa directiva (la que se aplazo).
+type
+  TIncludeAplazado = record
+    Base, Ruta, Fichero: string;
+    Nivel: Integer;
+  end;
+
+function DirectivasDenegadas(const AFichero, ACarpetaDelBuild: string; const ABusqueda: TArray<string>;
+  APendientes: TList<TIncludeAplazado> = nil; const ABase: string = ''; ANivel: Integer = 0;
+  const ASolo: string = ''): string;
 const
   // los {$I} dentro de {$I} que se siguen; mas hondo, no se aprueba
   MAX_NIVEL_DE_INCLUDES = 32;
 var
   Vistos: TArray<string>;
-  Base: string;
+  Base, Solo: string;
+
+  // el {$I} ARuta de AFich, que no esta ni junto al fuente ni en la carpeta del build, para
+  // despues: una vez por carpeta y ruta (todas las unidades de una carpeta con el mismo
+  // {$I Defines.inc} son un solo juicio)
+  procedure Aplaza(const ARuta, AFich: string; ANivel: Integer);
+  begin
+    for var P in APendientes do
+      if SameText(P.Base, Base) and SameText(P.Ruta, ARuta) then
+        Exit;
+    var Nuevo: TIncludeAplazado;
+    Nuevo.Base := Base;
+    Nuevo.Ruta := ARuta;
+    Nuevo.Fichero := AFich;
+    Nuevo.Nivel := ANivel;
+    APendientes.Add(Nuevo);
+  end;
 
   // EL fichero que abre dcc por un {$I} cuya ruta, desde la carpeta del fuente, no existe: el de
   // su carpeta de trabajo o el primero de su search path que lo tenga; '' si ninguno. Solo lo
@@ -1936,6 +1965,9 @@ var
     if RutaEnLista(AFich, Vistos) then
       Exit;
     Vistos := Vistos + [AFich];
+    // el filtro de ASolo, solo para el fichero de la llamada: lo que ese traiga, entero
+    var Filtro := Solo;
+    Solo := '';
     try
       Txt := PatchLoadText(AFich, Enc);
     except
@@ -1945,6 +1977,8 @@ var
     // lo comparte con la mudanza de delphi_move, que las re-apunta.
     for var D in DirectivasDeFichero(Txt) do
     begin
+      if (Filtro <> '') and not SameText(D.Ruta, Filtro) then
+        Continue;
       // como la abre dcc (EL resolutor): lo relativo desde la carpeta del
       // fuente, "\x" y "X:y" desde la suya. Se juzgaban en la unidad del
       // PROCESO del servidor (A9b de la 1.23, medido). Una "X:y" de otra
@@ -1977,7 +2011,9 @@ var
             Exit(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
               [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
           Cand := Buscado;
-        end;
+        end
+        else if (APendientes <> nil) and not EsRutaAMedias(D.Ruta) then
+          Aplaza(D.Ruta, AFich, ANivel);
       end;
       if D.DeInclude and TFile.Exists(Cand) then
       begin
@@ -1993,12 +2029,32 @@ var
 
 begin
   Vistos := [];
-  Base := TPath.GetDirectoryName(AFichero);
-  Result := Juzga(AFichero, 0);
+  Base := (if ABase <> '' then ABase else TPath.GetDirectoryName(AFichero));
+  Solo := ASolo;
+  Result := Juzga(AFichero, ANivel);
 end;
 
-// ABusqueda: las carpetas de la jaula del search path (LecturasDelBuildDenegadas las reune)
-function IncludeDirectivesDenied(const ADprojPath: string; const ABusqueda: TArray<string>): string;
+// Los {$I} que la primera pasada apunto en APendientes, ahora con el search path de la jaula
+// sabido (LecturasDelBuildDenegadas lo reune): cada uno en el fichero que lo tiene, a su nivel y
+// desde su carpeta, por EL juez (DirectivasDenegadas con ASolo). Sin search path, nada: la
+// primera pasada ya busco en la carpeta del build (S5 de la revision 3 de la 1.35)
+function IncludesAplazadosDenegados(const ADprojPath: string; const APendientes: TList<TIncludeAplazado>;
+  const ABusqueda: TArray<string>): string;
+begin
+  Result := '';
+  if Length(ABusqueda) = 0 then
+    Exit;
+  var CarpetaDelBuild := TPath.GetDirectoryName(TPath.GetFullPath(ADprojPath));
+  for var P in APendientes do
+  begin
+    Result := DirectivasDenegadas(P.Fichero, CarpetaDelBuild, ABusqueda, nil, P.Base, P.Nivel, P.Ruta);
+    if Result <> '' then
+      Exit;
+  end;
+end;
+
+// APendientes: los {$I} relativos que no se encuentran sin el search path (DirectivasDenegadas)
+function IncludeDirectivesDenied(const ADprojPath: string; APendientes: TList<TIncludeAplazado>): string;
 var
   Base, CarpetaDelBuild: string;
   Files: TList<string>;
@@ -2081,7 +2137,7 @@ begin
       end;
     for var F in Files do
     begin
-      Result := DirectivasDenegadas(F, CarpetaDelBuild, ABusqueda);
+      Result := DirectivasDenegadas(F, CarpetaDelBuild, [], APendientes);
       if Result <> '' then
         Exit;
     end;
@@ -2997,22 +3053,32 @@ begin
   // Parte 3 del mismo gate (1.21.2): lo que el build LEE por lo que el
   // proyecto escribe (el icono, el manifiesto, los search paths, los .rc, los
   // DeployFile...), siempre: la jaula de leer no es un opt-in del operador.
-  // Va ANTES que las directivas de la carpeta del proyecto: reune su search path, donde
-  // dcc busca un {$I} que no esta junto a la unidad (S5 de la revision 3 de la 1.35)
-  var Busqueda: TArray<string>;
-  var LecturaMala := LecturasDelBuildDenegadas(ADprojPath, APlat, ACfg, AInfo, ATemporal, Busqueda, ADespliega);
-  if LecturaMala <> '' then
-  begin
-    TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
-      [TPath.GetFullPath(ADprojPath), LecturaMala]));
-    raise Exception.Create(LecturaMala);
-  end;
-  var IncBad := IncludeDirectivesDenied(ADprojPath, Busqueda);
-  if IncBad <> '' then
-  begin
-    TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
-      [TPath.GetFullPath(ADprojPath), IncBad]));
-    raise Exception.Create(IncBad);
+  // Las directivas de la carpeta del proyecto, PRIMERO (el in del .dpr antes que el .dproj: V14
+  // de la 1.23); un {$I} que no encuentran sin el search path se juzga cuando este se sabe,
+  // donde lo buscaria dcc (IncludesAplazadosDenegados; S5 de la revision 3 de la 1.35)
+  var Pendientes := TList<TIncludeAplazado>.Create;
+  try
+    var IncBad := IncludeDirectivesDenied(ADprojPath, Pendientes);
+    if IncBad = '' then
+    begin
+      var Busqueda: TArray<string>;
+      var LecturaMala := LecturasDelBuildDenegadas(ADprojPath, APlat, ACfg, AInfo, ATemporal, Busqueda, ADespliega);
+      if LecturaMala <> '' then
+      begin
+        TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
+          [TPath.GetFullPath(ADprojPath), LecturaMala]));
+        raise Exception.Create(LecturaMala);
+      end;
+      IncBad := IncludesAplazadosDenegados(ADprojPath, Pendientes, Busqueda);
+    end;
+    if IncBad <> '' then
+    begin
+      TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
+        [TPath.GetFullPath(ADprojPath), IncBad]));
+      raise Exception.Create(IncBad);
+    end;
+  finally
+    Pendientes.Free;
   end;
 end;
 

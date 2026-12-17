@@ -2084,7 +2084,6 @@ end;
   el destino ni se mira. }
 procedure BorraArbolDentro(const ADir: string);
 var
-  E: string;
   A: Cardinal;
 begin
   A := GetFileAttributes(PChar(ADir));
@@ -2107,10 +2106,14 @@ begin
   // primera pasada de la suite (2026-09-21).
   // ...salvo en un FICHERO: sus atributos pueden ser los de un enlace duro
   // de fuera (BorraNombre los deja como estan, +R incluido)
-  for E in TDirectory.GetFiles(ADir) do
-    BorraNombre(E);
-  for E in TDirectory.GetDirectories(ADir) do
-    BorraArbolDentro(E);
+  // UN listado (EntradasConDatos) y no dos (GetFiles y GetDirectories): sobre un NAS cada
+  // uno es un viaje (L11 de la revision 3 de la 1.35). Una carpeta, por su atributo del
+  // listado, entra aqui, que pregunta en el momento si es un enlace; lo demas es un nombre
+  for var Entrada in EntradasConDatos(ADir, False) do
+    if Entrada.EsCarpeta then
+      BorraArbolDentro(Entrada.Ruta)
+    else
+      BorraNombre(Entrada.Ruta);
   SetFileAttributes(PChar(ADir), FILE_ATTRIBUTE_NORMAL);
   var Codigo: Cardinal;
   if not QuitaCarpetaConReintentos(ADir, Codigo) then
