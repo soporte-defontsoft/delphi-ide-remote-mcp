@@ -1,0 +1,74 @@
+"""1.35: los FIX de la pasada del paisaje que no tienen bateria propia, cada uno con su roja.
+
+La pasada (censo de composiciones repetidas, revisores por familias sobre todo src y uno calibrado)
+dejo la lista del vault projects/lsp-mcp-server/decisions/cierre-1-35-0.md. Los que tocaban una
+bateria que ya los recorria llevan su check alli (test_set_clase_135 K14/K15, test_campo_otra_clase_135
+F5...); estos no tenian ninguna.
+
+  T1 (B5) un componente con su TabOrder escrito DOS veces (a mano: el lector se queda con la ultima)
+     llevado a otro padre: el juez del orden se preguntaba sin la ULTIMA linea y leia la primera, la
+     vieja, lo ponia el primero y renumeraba a sus hermanos (Boton2 al 0, Boton1 al 1), y la primera
+     linea se quedaba en el fichero con el 0. Ahora el juez sin ninguna (DeleteProp, todas las veces
+     que esta) y el numero en cada una (SetProp, la regla de set): el ultimo de su tabulador nuevo,
+     como uno sin duplicado (ROJO contra 33a25b86)
+"""
+import atexit
+import glob
+import os
+import mcp_cliente as mc
+from mcp_cliente import check
+
+BASE = mc.carpeta('pasada_paisaje_135')
+JAIL = os.path.join(BASE, 'jail')
+VCL = os.path.join(JAIL, 'vcl')
+os.makedirs(VCL)
+atexit.register(mc.borra, BASE)
+SRV = os.path.join(BASE, 'srv')
+EXE = mc.copia_exe(SRV, con_render=True)
+s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='pasada-paisaje-135', t=300)
+
+
+def d(**kw):
+    return s.call('delphi_designer', kw, t=300)
+
+
+try:
+    for _fw, _r in mc.espera_tablas(lambda tool, args, t=120: s.call(tool, args, t=t)):
+        check('fixture: tabla del disenador %s lista' % _fw, mc.tabla_lista(_r), _r[:200])
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Pp', 'dir': VCL})
+    F = (glob.glob(os.path.join(VCL, '*.dfm')) or [''])[0]
+    r = d(command='insert', path=F, items=[
+        {'classname': 'TPanel', 'component': 'Panel1', 'props': 'Left=8;Top=8;Width=300;Height=120'},
+        {'classname': 'TButton', 'component': 'Boton1', 'parent': 'Panel1', 'props': 'Left=8;Top=8'},
+        {'classname': 'TButton', 'component': 'Boton2', 'parent': 'Panel1', 'props': 'Left=8;Top=40'},
+        {'classname': 'TEdit', 'component': 'Entrada', 'props': 'Left=8;Top=200'}])
+    texto = mc.lee(F)
+    check('fixture: un panel con dos botones y un edit fuera', not mc.fallo(r) and 'object Entrada: TEdit' in texto,
+          r[:300])
+
+    # T1 (B5)
+    lineas = texto.split('\r\n')
+    desde = [i for i, l in enumerate(lineas) if 'object Entrada: TEdit' in l][0]
+    n_tab = [i for i in range(desde, len(lineas)) if lineas[i].strip().startswith('TabOrder = ')][0]
+    linea_tab = lineas[n_tab]
+    # (atline: la misma linea esta en Boton2, otra sangria)
+    r = s.call('delphi_edit', {'path': F, 'old': linea_tab, 'atline': n_tab + 1, 'new': linea_tab.replace(
+        linea_tab.strip(), 'TabOrder = 0') + '\r\n' + linea_tab}, t=300)
+    check('fixture T1: Entrada con su TabOrder escrito dos veces (la primera, 0)',
+          mc.lee(F).count('TabOrder = 0') >= 2 and not mc.fallo(r), r[:300])
+    r = d(command='set', path=F, component='Entrada', parent='Panel1')
+    j = mc.como_json(r) or {}
+    despues = mc.lee(F)
+    entrada = despues[despues.index('object Entrada: TEdit'):]
+    entrada = entrada[:entrada.index('\r\n    end')]
+    check('T1 (B5) llevado a Panel1 con su TabOrder dos veces: el ultimo de su tabulador nuevo (2) en sus DOS '
+          'lineas, como set (el lector se queda con la ultima y el IDE las guarda iguales) - y sin tocar a sus '
+          'hermanos: el juez, preguntado sin la ultima, leia la primera (0) y movia Boton2 al 0 y Boton1 al 1 '
+          '(ROJO contra 33a25b86)',
+          j.get('moved') == 'Entrada' and j.get('tabOrder') == 2 and entrada.count('TabOrder = 2') == 2
+          and 'TabOrder = 0' not in entrada and not any('TabOrder' in x for x in j.get('othersWritten') or []),
+          (r[:700], entrada))
+finally:
+    s.cierra()
+
+mc.fin('1.35: los FIX de la pasada del paisaje sin bateria propia')

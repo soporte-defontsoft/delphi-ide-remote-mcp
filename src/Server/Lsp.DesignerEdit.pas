@@ -1868,24 +1868,26 @@ end;
 function SinSuTabOrder(const ATexto, ANombre: string): string;
 var
   Doc: TStyleDoc;
-  Ini, Fin: Integer;
 begin
   Result := ATexto;
   Doc := TStyleDoc.DeTexto(ATexto);
   try
+    // por EL borrador de una propiedad (DeleteProp: TODAS las veces que esta - el lector se queda
+    // con la ultima, y quitar solo esa dejaba otra al juez; B5 del revisor del paisaje de la 1.35)
     var O := ObjetoPorNombre(Doc, ANombre);
-    if (O = nil) or not Doc.PropLines(O, 'TabOrder', Ini, Fin) then
+    if (O = nil) or not Doc.DeleteProp(O, 'TabOrder') then
       Exit;
-    var L := Copy(Doc.Lines);
-    Delete(L, Ini, Fin - Ini + 1);
-    Result := Doc.TextoDe(L);
+    Result := Doc.TextoDe(Doc.Lines);
   finally
     Doc.Free;
   end;
 end;
 
 // ALineas con el TabOrder propio de ANombre a AValor: su linea ya esta (la
-// cuenta propia que lleva el bloque) y pasa a lo que dijo el juez
+// cuenta propia que lleva el bloque) y pasa a lo que dijo el juez. Por EL
+// escritor de una propiedad (SetProp: en CADA linea si esta mas de una vez, la
+// regla de la casa); se cambiaba la ultima y una escrita dos veces a mano
+// dejaba la otra con el numero viejo (B5 del revisor del paisaje de la 1.35)
 procedure PonSuTabOrder(const F: TFormEnEdicion; var ALineas: TArray<string>; const ANombre: string;
   AValor: Integer);
 var
@@ -1895,8 +1897,12 @@ begin
   Doc := TStyleDoc.DeTexto(F.Doc.TextoDe(ALineas));
   try
     var O := ObjetoPorNombre(Doc, ANombre);
+    var Estaba: Boolean;
     if (O <> nil) and Doc.PropLines(O, 'TabOrder', Ini, Fin) and (Ini = Fin) then
-      ALineas[Ini] := LineasDePropiedad(LeadingWhite(ALineas[Ini]), 'TabOrder', [IntToStr(AValor)])[0];
+    begin
+      Doc.SetProp(O, 'TabOrder', IntToStr(AValor), Estaba);
+      ALineas := Doc.Lines;
+    end;
   finally
     Doc.Free;
   end;
@@ -6738,10 +6744,7 @@ begin
     if ConTab then
     begin
       Tab := SiguienteTabOrder(F.Doc, Padre);
-      if F.Doc.PropLines(Obj, 'TabOrder', TIni, TFin) then
-        Bloque[TIni - Ini] := LineasDePropiedad(LeadingWhite(Bloque[TIni - Ini]), 'TabOrder',
-          [IntToStr(Tab)])[0]
-      else
+      if not F.Doc.PropLines(Obj, 'TabOrder', TIni, TFin) then
         Insert(LineasDePropiedad(SangriaDeNivel(Padre.Depth + 2), 'TabOrder', [IntToStr(Tab)]),
           Bloque, 1);
     end;
@@ -6751,6 +6754,9 @@ begin
     NomObj := NombreDe(Obj);
     NomViejo := NombreDe(Viejo);
     NomPadre := NombreDe(Padre);
+    // el suyo, en cada linea TabOrder que tenga (PonSuTabOrder: B5 de la 1.35)
+    if ConTab then
+      PonSuTabOrder(F, Lineas, NomObj, Tab);
     // donde lo deja el IDE entre sus hermanos nuevos, no siempre el ultimo
     // (3.11: el juez del orden)
     var TabDelIde: Integer;

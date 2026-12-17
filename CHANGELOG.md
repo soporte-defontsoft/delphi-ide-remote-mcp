@@ -251,7 +251,13 @@ the MCP `initialize` response (`serverInfo.version`).
   checking its class). It is now judged as `set` judges one, by the same rule; a reference to a component of
   another module or of an ancestor, not in the text, is not judged.
 - A walk of a folder took an error halfway through its listing (a network share that drops) for its end, and
-  went on with half of it; that folder is now one that cannot be listed (GUARD-040).
+  went on with half of it; that folder is now one that cannot be listed (GUARD-040). The walk that a folder
+  move, a delete and `fix-references` use to find the sources to update did the same, and asked the disk
+  about every entry it had just listed; it now walks as the others do.
+- `delphi_designer set parent=` of a component whose `TabOrder` was written twice (by hand: the form loader
+  keeps the last one) changed only the last line. The IDE was then asked with the first, older one: it put
+  the component first and renumbered its new siblings, and the old line stayed in the file. Every
+  `TabOrder` line of its own now gets the new value, as `set` does with a property written twice.
 
 ## [1.34.0] - 2026-12-15
 

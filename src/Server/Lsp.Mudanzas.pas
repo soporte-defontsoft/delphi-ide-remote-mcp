@@ -393,31 +393,44 @@ var
   begin
     if (ATope > 0) and (Length(Acc) >= ATope) then
       Exit;
+    // por EL enumerador de un nivel (Lsp.Guard.EntradasConDatos): GetFiles y GetDirectories
+    // daban por entero un listado que un NAS cortaba a mitad (S9: solo NO_MORE_FILES es el
+    // final), y cada entrada preguntaba despues al disco si era un enlace, que la lista ya dice
+    // (A9 del revisor del paisaje de la 1.35)
+    var Entradas: TArray<TEntradaListada>;
     try
-      // AAcepta (el nombre) antes que EsEnlace (una pregunta al disco por
-      // fichero): por SMB eran 8.152 preguntas en N:\ para 2.372 que se miran
-      for var F in TDirectory.GetFiles(D) do
-        if AAcepta(F) and (not EsEnlace(F) or CruzaEnlace(F)) and ((ATope = 0) or (Length(Acc) < ATope)) then
-          Acc := Acc + [F];
+      Entradas := EntradasConDatos(D, True);
+    except
+      // una carpeta que no se deja listar: se sigue con lo demas
+      Exit;
+    end;
+    try
+      // AAcepta (el nombre) antes que nada: por SMB eran 8.152 preguntas en N:\ para 2.372
+      for var E in Entradas do
+        if not E.EsCarpeta and AAcepta(E.Ruta) and (not E.EsEnlace or CruzaEnlace(E.Ruta)) and
+           ((ATope = 0) or (Length(Acc) < ATope)) then
+          Acc := Acc + [E.Ruta];
       if (ANiveles > 0) and (ANivel >= ANiveles) then
         Exit;
-      for var Sub in TDirectory.GetDirectories(D) do
-        if EsEnlace(Sub) and not CruzaEnlace(Sub) then
+      for var E in Entradas do
+        if not E.EsCarpeta then
+          Continue
+        else if E.EsEnlace and not CruzaEnlace(E.Ruta) then
           Continue
         // un vault alcanzado por un camino que no lo nombra (detras de un enlace
         // cruzado) no se recorre, como en WalkFiles (J4 de la 1.33)
-        else if not InVault(Sub) and EnUnVault(Sub) then
+        else if not InVault(E.Ruta) and EnUnVault(E.Ruta) then
           Continue
-        else if SkipIdeArtifacts('\' + TPath.GetFileName(Sub) + '\') then
+        else if SkipIdeArtifacts('\' + E.Nombre + '\') then
         begin
-          if (SkipReason('\' + TPath.GetFileName(Sub) + '\', False) = SKIP_ARTIFACTS) and
-             (Length(TDirectory.GetFiles(Sub, '*.pas')) > 0) then
-            Saltadas := Saltadas + [Sub];
+          if (SkipReason('\' + E.Nombre + '\', False) = SKIP_ARTIFACTS) and
+             (Length(TDirectory.GetFiles(E.Ruta, '*.pas')) > 0) then
+            Saltadas := Saltadas + [E.Ruta];
         end
         else
-          Recorre(Sub, ANivel + 1);
+          Recorre(E.Ruta, ANivel + 1);
     except
-      // una carpeta que no se deja listar: se sigue con lo demas
+      // una subcarpeta que no se deja listar: se sigue con lo demas
     end;
   end;
 
