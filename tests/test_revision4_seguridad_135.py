@@ -21,6 +21,12 @@ Y la quinta revision (sobre los arreglos de la cuarta), medido igual:
      y msbuild corria su InitialTargets. Ahora BUILD-017 nombrando el encoding, y no corre
   R7 (5S4) un remoto a la antigua ($GIT_DIR/remotes/origin), que ni la config ni 'git remote' listan: un push sin
      remoto iba alli y corria su hook. Ahora GIT-105 y no corre (control: git a pelo lo corre)
+
+Y la sexta:
+  R8 un .targets importado con BOM UTF-16, encoding="utf-8" y el cuerpo en UTF-8: el escaneo lo leia en UTF-16 (sin
+     elementos) y msbuild en UTF-8, y corria su InitialTargets. Ahora BUILD-017 (sin raiz <Project>) y no corre
+  R9 <BDSUSERDIR> redefinida en el proyecto: dcc buscaba el {$I} en su Imports\\<plataforma> (win.ini). BUILD-019
+  R10 <LANGDIR></LANGDIR> + <DCC_TranslatedLibraryPath>: lo mismo por la ruta traducida. BUILD-019
 """
 import atexit
 import os
@@ -141,6 +147,35 @@ try:
           'a50256e5: la marca se escribia)',
           re.search(mc.patron_de_formato('SF_CFG_HAZARD_ENCODING_FMT'), r) is not None and 'utf-7' in r and not ok
           and not os.path.exists(marca), r[:400])
+
+    # ------------------------------------------------------------------ R8
+    d, p, r = consola('r8')
+    marca = os.path.join(BASE, 'MARCA_r8.txt')
+    cuerpo = ('\r\n<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" InitialTargets="Sonda"><Target '
+              'Name="Sonda"><WriteLinesToFile File="%s" Lines="inerte" Overwrite="true"/></Target></Project>\r\n' % marca)
+    with open(os.path.join(d, 'app', 'poly.targets'), 'wb') as f:
+        f.write(b'\xff\xfe' + '<?xml version="1.0" encoding="utf-8"?>'.encode('utf-16-le') + cuerpo.encode('utf-8'))
+    retoca(p, grupo='<Import Project="poly.targets"/>')
+    r, ok = build(p)
+    check('R8 un .targets con BOM UTF-16, encoding="utf-8" y el cuerpo en UTF-8: BUILD-017 (sin raiz) y NO corre '
+          '(ROJO contra a50256e5: la marca se escribia)',
+          re.search(mc.patron_de_formato('SF_CFG_HAZARD_SIN_RAIZ'), r) is not None and not ok
+          and not os.path.exists(marca), r[:400])
+
+    # ------------------------------------------------------------------ R9, R10
+    for nombre, trozo, carpeta in (('r9', '<BDSUSERDIR>..\\u</BDSUSERDIR>', os.path.join('u', 'Imports', 'Win64')),
+                                   ('r10', '<LANGDIR></LANGDIR><DCC_TranslatedLibraryPath>..\\j2</DCC_TranslatedLibraryPath>',
+                                    'j2')):
+        d, p, r = consola(nombre)
+        con_unidad(d, p, '{$I a.txt}\n')
+        escribe(os.path.join(d, carpeta, 'a.txt'), '{$I C:\\Windows\\win.ini}\n')
+        t = open(p, encoding='utf-8-sig').read()
+        m = re.search(r'<PropertyGroup Condition="\'\$\(Base\)\'!=\'\'">', t)
+        open(p, 'w', encoding='utf-8').write(t[:m.end()] + '\n        ' + trozo + t[m.end():])
+        r, ok = build(p)
+        check('%s una propiedad del entorno del IDE redefinida en el proyecto (%s): BUILD-019 y dcc no abre win.ini (ROJO '
+              'contra a50256e5)' % (nombre.upper(), trozo[:30]),
+              mc.es(r, 'SR_BUILD_RESERVED_PROP_FMT') and not ok and 'win.ini(' not in r.lower(), r[:400])
 
     # ------------------------------------------------------------------ R3, R4
     W = os.path.join(JAIL, 'w')

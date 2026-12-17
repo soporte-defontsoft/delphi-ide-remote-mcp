@@ -11853,8 +11853,8 @@ const
   SR_GIT_REMOTOS_A_LA_ANTIGUA_FMT =
     '[GIT-105 DENIED] This repository defines remotes the old way, in files of its "%1:s" ' +
     'folder: git uses them for %0:s without them showing in its configuration or in "git ' +
-    'remote", so this server cannot check them. Move them to the configuration (git remote ' +
-    'add) and remove those files. Nothing was done.';
+    'remote", so this server cannot check them, and no tool here can move or remove them (they ' +
+    'are repository metadata). Ask the operator to move them to the configuration. Nothing was done.';
 
   SR_GUARD_GIT_METADATA_FMT =
     '[GUARD-033 DENIED] "%s" is Git metadata (.git), or contains it. ' +
@@ -14699,6 +14699,12 @@ const
   SF_CFG_HAZARD_ATRIBUTO_RAIZ_FMT =
     'a %s attribute on <Project>: it changes what msbuild runs or which values it ' +
     'takes (the IDE writes only xmlns there)';
+
+  { Un fichero del proyecto sin raiz <Project> para este recorrido: msbuild puede leerlo de otra
+    forma (otra codificacion) y ver lo que el no ve (ronda 6 de la 1.35) }
+  SF_CFG_HAZARD_SIN_RAIZ =
+    'no <Project> root element this check can read: msbuild may read the file in another ' +
+    'encoding and see what this check does not (save it as UTF-8, as the IDE does)';
 
   { Un fichero del proyecto que declara un encoding que no es el del IDE (utf-8): msbuild lo leeria
     en el y el escaneo en otro (5S3 de la ronda 5 de la 1.35). %s = el encoding declarado }

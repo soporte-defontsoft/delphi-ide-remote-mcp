@@ -1478,8 +1478,10 @@ begin
   // que esta puerta no los veia y no se les ponia el receive-pack sin hooks (medido: 5S4 de la ronda 5
   // de la 1.35, corrio el hook del destino). Una carpeta suya con algo dentro, se niega; vacia (la deja
   // asi algun git init), no cuenta
-  var GitDir, Comun: string;
-  if GitDirDeCarpeta(ARepo, GitDir, Comun) then
+  // (por el gancho SIN cache, RepoDeCarpeta: la de GitDirDeCarpeta guarda tambien los "no es repo" de
+  // por vida, y uno rancio saltaba esta pregunta; ronda 6 de la 1.35)
+  var GitDir, Comun, RaizDelRepo: string;
+  if RepoDeCarpeta(ARepo, GitDir, Comun, RaizDelRepo) then
     for var Dir in [GitDir, Comun] do
       for var Vieja in ['remotes', 'branches'] do
       begin

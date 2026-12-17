@@ -2884,7 +2884,7 @@ var
   begin
     // la ruta REAL ya copiada no se vuelve a copiar: corta un bucle de enlaces. Una vez:
     // cada RealPath abre la carpeta (R1b#5 de la revision de la 1.35)
-    var Real := ClaveDeRuta(RealPath(O));
+    var Real := ClaveDeRutaReal(O); // (la de los demas visitados: sin barra final; ronda 6)
     if Vistos.ContainsKey(Real) then
       Exit;
     Vistos.Add(Real, True);

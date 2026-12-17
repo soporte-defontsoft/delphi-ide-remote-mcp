@@ -4721,10 +4721,20 @@ const
   // salta el EnvOptions.proj que la pone. El build ya fija PlatformSDK como global;
   // esta es la segunda barrera (ninguno de 3.177 .dproj/.optset/.props de esta
   // maquina define ninguna de las dos)
-  RESERVED_IDE_IMPORT_PROPS: array [0 .. 9] of string = (
+  RESERVED_IDE_IMPORT_PROPS: array [0 .. 26] of string = (
     'EnvironmentSettings', 'EnvOptions', 'Profiles', 'GlobalOptionFile',
     'APPDATA', 'BDSAPPDATABASEDIR', 'ProductVersion', 'BDS',
-    'DefaultPlatformSDK', 'ImportEnvOptions');
+    'DefaultPlatformSDK', 'ImportEnvOptions',
+    // ...y las del ENTORNO del IDE de las que sus targets sacan las rutas de unidades e includes de
+    // dcc (EnvOptions.proj, environment.proj, rsvars; CodeGear.Delphi.Targets): redefinidas en el
+    // proyecto, dcc buscaba en una carpeta que la puerta no juzga (medido, ronda 6 de la 1.35:
+    // BDSUSERDIR y LANGDIR vacia + DCC_TranslatedLibraryPath abrieron win.ini). Ninguno de 4.902
+    // .dproj/.optset reales de esta maquina define ninguna (DCC_DebugDCUs si: queda libre)
+    'BDSUSERDIR', 'BDSLIB', 'BDSCOMMONDIR', 'BDSBIN', 'BDSINCLUDE', 'BDSCatalogRepository',
+    'BDSCatalogRepositoryAllUsers', 'BDSPLATFORMSDKSDIR', 'BDSPROJECTSDIR', 'LANGDIR',
+    'DCC_TranslatedLibraryPath', 'DCC_TranslatedDebugLibraryPath', 'DelphiLibraryPath',
+    'DelphiDebugDCUPath', 'DelphiTranslatedLibraryPath', 'DelphiTranslatedDebugLibraryPath',
+    'DelphiBrowsingPath');
 
 function EsPropiedadReservadaDelIde(const ANombre: string): Boolean;
 begin
@@ -5169,9 +5179,10 @@ end;
 function ElementoNoAdmitido(const AXml: string): string;
 var
   Mal, Padre: string;
-  Admitido: Boolean;
+  Admitido, HayRaiz: Boolean;
 begin
   Result := '';
+  HayRaiz := False;
   for var E in ElementosDe(AXml, Mal) do
   begin
     Admitido := False;
@@ -5187,6 +5198,7 @@ begin
     begin
       if E.Nombre <> 'project' then
         Exit(MsgFmt(SF_CFG_HAZARD_RAIZ_FMT, [E.Nombre]));
+      HayRaiz := True;
       // sus atributos, por su lista blanca (ATRIBUTOS_DE_PROJECT; un xmlns:prefijo es un xmlns)
       for var A in AtributosDeTramo(AXml, E.Tramo) do
         if not MatchText(A.Nombre, ATRIBUTOS_DE_PROJECT) and not StartsText('xmlns:', A.Nombre) then
@@ -5207,7 +5219,13 @@ begin
     Exit(MsgFmt(SF_CFG_HAZARD_ELEMENTO_FMT, [E.Nombre, Padre]));
   end;
   if Mal <> '' then
-    Result := MsgFmt(SF_CFG_HAZARD_XML_FMT, [Mal]);
+    Exit(MsgFmt(SF_CFG_HAZARD_XML_FMT, [Mal]));
+  // ...y SIN <Project> no se aprueba: lo que este recorrido no ve como elementos, msbuild puede verlo
+  // (lo leyo en otra codificacion: un BOM UTF-16 con encoding="utf-8" y el cuerpo en UTF-8, medido -
+  // msbuild corrio su InitialTargets - ronda 6 de la 1.35; el UTF-7 de la 5). Cierra la familia entera:
+  // un fichero de proyecto siempre tiene su raiz <Project>
+  if not HayRaiz then
+    Result := MsgText(SF_CFG_HAZARD_SIN_RAIZ);
 end;
 
 function ValoresQueLeeElBuild(const AXml, APlatform, AConfig: string;
