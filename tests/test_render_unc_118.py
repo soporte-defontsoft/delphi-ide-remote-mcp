@@ -15,8 +15,10 @@ def main():
     exe=mc.copia_exe(os.path.join(base,'srv'),con_render=True,con_conversor=True)
     srv=mc.Stdio(exe,mc.entorno({'DELPHI_MCP_ROOTS':jail}),nombre='render-unc',t=90)
     form=os.path.join(jail,'DUMMY.dfm');child=os.path.join(jail,'DUMMY-child.dfm')
-    def escribe(path,caption):
-        open(path,'w',encoding='ascii').write("object Dummy: TDummy\n ClientWidth = 160\n ClientHeight = 100\n Caption = '"+caption+"'\nend\n")
+    def escribe(path,caption,clase='Dummy',dentro=''):
+        # dentro: el form toma la clase del hermano (un frame inline); los hermanos van a demanda (D4 de la
+        # 1.35), y el literal de uno que el form no usa ya no le cuenta
+        open(path,'w',encoding='ascii').write("object "+clase+": T"+clase+"\n ClientWidth = 160\n ClientHeight = 100\n Caption = '"+caption+"'\n"+dentro+"end\n")
     def preview(state=''):
         return srv.call('delphi_designer',dict(command='preview',path=form,inline='false',
             out=os.path.join(jail,'DUMMY.png'),state=state))
@@ -30,8 +32,9 @@ def main():
             ip=mc.host_testnet_nuevo();value='\\\\'+ip+'\\share\\DUMMY.txt'
             if caso=='dispositivo-largo':value='\\\\?\\UNC\\'+ip+'\\share\\DUMMY.txt'
             if caso=='dispositivo-win32':value='\\\\.\\UNC\\'+ip+'\\share\\DUMMY.txt'
-            escribe(form,value if caso not in ('hermano','state') else 'DUMMY control')
-            if caso=='hermano':escribe(child,value)
+            escribe(form,value if caso not in ('hermano','state') else 'DUMMY control',
+                    dentro=(' inline F: TDummyChild\n end\n' if caso=='hermano' else ''))
+            if caso=='hermano':escribe(child,value,clase='DummyChild')
             before=time.monotonic()
             out,red=mc.red_durante(ip,lambda:preview('Dummy.Caption='+value if caso=='state' else ''))
             elapsed=time.monotonic()-before

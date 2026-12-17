@@ -46,6 +46,15 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Changed
 
+- `delphi_designer preview`, `lint`, `layout` and every designer write no longer copy and judge all the other
+  forms of the form's folder on every pass of the IDE's helper. They go when the helper says it lacks a class
+  (an ancestor or a frame) or cannot load the form without them, as the forms of the project's other folders
+  already did. On a real folder of 102 forms, the preview of a small form went from 1.6 s to 0.18 s (8.2 s
+  to 1.0 s the first time); a form that does take a class from its folder pays one more pass, about 0.2 s,
+  once per call. So a string value that the renderer may not read, in one form, no longer refuses another
+  form of its folder that takes nothing from it (`DSGN-183` says so), nor does a damaged form next to it;
+  when the forms of its folder were needed and the renderer failed with them, the form comes back drawn
+  without them, with `DSGN-269`.
 - A read or a write in a local root no longer asks the network for the roots on other drives: the gate that
   checks the path really is inside a root resolved every root on the way, so a session whose network root
   (a NAS behind a VPN) comes before its local one paid a round trip on every call - measured, 13-15 ms ->
@@ -276,6 +285,11 @@ the MCP `initialize` response (`serverInfo.version`).
   letter in another case than the disk's (`ÑANDÚ` for `Ñandú`): the engine took it for another document,
   outside its project, and its lint came out empty. Every path the engine is given now carries the disk's
   spelling of its non-ASCII names, and the engine's answers about that file are matched to it whatever the case.
+- msbuild saw the environment variables the server received from whatever started it - a console where a
+  secret was set, an `Environment` given to the service, a test harness -: a `.dproj` naming `$(THAT_VARIABLE)`
+  read its value back in a compiler error. It now sees only what Windows gives the server's account (the
+  system's variables and those of the session), still without the account's own, and the build's gate reads
+  a `$(VAR)` by the same rule. The service as installed had no such variables, measured.
 
 ## [1.34.0] - 2026-12-15
 

@@ -86,6 +86,8 @@ type
     [Test] procedure LaUltimaFijaDeUnNombreGana;
     [Test]
     procedure LasDeLaCuentaNoLleganAMsbuild;
+    [Test]
+    procedure LoQueWindowsNoDaNoLlegaAMsbuild;
   end;
 
   { Los puestos de los contenedores (Lsp.Sandbox): Windows da a cada SID de
@@ -1636,6 +1638,23 @@ begin
   Assert.AreEqual('A=1|Path=C:\a', string.Join('|', L));
   Assert.IsTrue(QueHaceLaCuenta('Secreto', ['SECRETO']) = qcFuera, 'sin distinguir mayusculas');
   Assert.IsTrue(QueHaceLaCuenta('Otra', ['SECRETO']) = qcQueda, 'la que la cuenta no define');
+end;
+
+{ Lo que msbuild recibe del entorno del proceso, por LA regla de lo que Windows da a la cuenta
+  (LoDaWindows): lo que el proceso recibio de su padre y no esta en el bloque de Windows no llega;
+  las '=C:' de cmd, si; sin bloque (Windows no lo dio), todo, como antes (D5 de la 1.35, 4S5) }
+procedure TEntornoDelHijoTests.LoQueWindowsNoDaNoLlegaAMsbuild;
+var
+  L: TArray<string>;
+begin
+  L := LineasQueDaWindows(['SystemRoot=C:\W', 'SECRETO_DEL_PADRE=x', 'Path=C:\p', '=C:=C:\x', 'temp=t'],
+    ['SystemRoot', 'PATH', 'TEMP']);
+  Assert.AreEqual('SystemRoot=C:\W|Path=C:\p|=C:=C:\x|temp=t', string.Join('|', L));
+  // sin el bloque de Windows: lo de antes
+  L := LineasQueDaWindows(['A=1', 'B=2'], []);
+  Assert.AreEqual('A=1|B=2', string.Join('|', L));
+  Assert.IsFalse(LoDaWindows('Secreto_Del_Padre', ['SystemRoot']), 'la que Windows no da');
+  Assert.IsTrue(LoDaWindows('systemroot', ['SystemRoot']), 'sin distinguir mayusculas');
 end;
 
 initialization

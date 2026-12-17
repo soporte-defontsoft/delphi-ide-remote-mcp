@@ -15,8 +15,9 @@ ve del entorno. En produccion sale la jaula; con el arreglo, vacio.
 
   E1 msbuild NO ve $(DELPHI_MCP_ROOTS) (rojo en produccion: la ruta de la jaula)
   E2 ...ni $(DELPHI_MCP_ALLOW_TESTS)
-  E3 control: una variable que no es de configuracion (MARCA_2AN_1182) SI llega:
-     el entorno no se vacia (msbuild necesita PATH, TEMP, SystemRoot...)
+  E3 control: una variable del SISTEMA (SystemRoot) SI llega: el entorno no se vacia (msbuild
+     necesita PATH, TEMP, SystemRoot...); y una que el servidor recibio de su padre (MARCA_2AN_1182,
+     esta bateria) y Windows no da a su cuenta, NO (D5 de la 1.35; hasta 41e0f2fd era el control)
   E4 control: las de rsvars.bat llegan aunque el servidor no las tenga
      ($(FrameworkVersion) y $(BDSCOMMONDIR)): sin cmd, las pone EL lector
   E5 el build compila (el Target corre DESPUES de Build: si no compila, no hay
@@ -60,7 +61,8 @@ for k in list(env):
 
 SONDA = ('<Target Name="Sonda2an" AfterTargets="Build"><Message Importance="high" '
          'Text="SONDA2AN ROOTS=[$(DELPHI_MCP_ROOTS)] TESTS=[$(DELPHI_MCP_ALLOW_TESTS)] '
-         'OTRA=[$(MARCA_2AN_1182)] FWVER=[$(FrameworkVersion)] BDSCOMMON=[$(BDSCOMMONDIR)]"/></Target>')
+         'OTRA=[$(MARCA_2AN_1182)] FWVER=[$(FrameworkVersion)] BDSCOMMON=[$(BDSCOMMONDIR)] '
+         'SYS=[$(SystemRoot)]"/></Target>')
 
 SKIP = None
 srv = mc.Stdio(EXE, env, nombre='build-sin-cmd', cwd=BASE, t=600)
@@ -86,17 +88,19 @@ try:
             SKIP = 'no hay RAD Studio en esta maquina'
         else:
             m = re.search(r'SONDA2AN ROOTS=\[(.*?)\] TESTS=\[(.*?)\] OTRA=\[(.*?)\] '
-                          r'FWVER=\[(.*?)\] BDSCOMMON=\[(.*?)\]', r)
+                          r'FWVER=\[(.*?)\] BDSCOMMON=\[(.*?)\] SYS=\[(.*?)\]', r)
             check('E5 el build compila y la sonda (un <Message> despues de Build) habla',
                   m is not None and '"success": true' in r.replace('"success":true', '"success": true'),
                   r[:600])
             if m:
-                roots, tests, otra, fwver, bdscommon = m.groups()
+                roots, tests, otra, fwver, bdscommon, sistema = m.groups()
                 check('E1 msbuild NO ve DELPHI_MCP_ROOTS (la configuracion del servidor)',
                       roots == '', roots)
                 check('E2 ...ni DELPHI_MCP_ALLOW_TESTS', tests == '', tests)
-                check('E3 control: una variable que no es de configuracion SI llega (el entorno no se vacia)',
-                      otra == 'visible', otra)
+                check('E3 control: una variable del sistema SI llega (el entorno no se vacia)',
+                      sistema.strip() != '', sistema)
+                check('E3b una que el servidor recibio de su padre y Windows no da a su cuenta NO llega (D5 de la '
+                      '1.35; ROJA contra 41e0f2fd)', otra == '', otra)
                 # FrameworkVersion y BDSCOMMONDIR: solo las pone rsvars.bat (LANGDIR
                 # no vale: los targets de Embarcadero la redefinen, sale " '' " con
                 # cmd y sin el, medido el 13-oct)

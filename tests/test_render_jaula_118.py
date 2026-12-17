@@ -138,8 +138,10 @@ try:
     write(form(' inline F: TDummyChild\n end'))
     denied('hermano',preview('sibling'),'Caption')
     os.remove(child)
-    # El presupuesto se cuenta antes de cargar y suma los hermanos.
-    write(form(" Caption = 'DUMMY control'"))
+    # El presupuesto se cuenta antes de cargar y suma los hermanos - los de un form que toma una
+    # clase de su carpeta (aqui, un frame inline): los hermanos van a demanda (D4 de la 1.35), y a
+    # uno que no los usa ni se le copian ni se le juzgan
+    write(form(' inline F: TDummyChild\n end'))
     with open(child,'w',encoding='ascii') as file:
         file.write('object Child: TDummyChild\n Caption = '+literal('X'*(16*1024*1024))+'\nend\n')
     out=preview('budget-sibling')
@@ -151,6 +153,10 @@ try:
             file.write('object Child: TDummyChild\n Caption = '+literal('X'*(9*1024*1024))+'\nend\n')
     out=preview('budget-total')
     mc.check('presupuesto suma hermanos individualmente menores',mc.es(out,'SR_DESIGNER_LITERAL_TOPE_FMT'),out[:350])
+    write(form(" Caption = 'DUMMY control'"))
+    out=preview('budget-no-los-usa')
+    mc.check('...y a un form que no toma nada de su carpeta, esos hermanos no le cuentan: se dibuja (D4 de la 1.35; '
+             'ROJO contra 41e0f2fd: el tope)',ok(out),out[:350])
     os.remove(child);os.remove(other)
     write(form(' object Image1: TImage\n Picture.Data = {\n'+('00'*64+'\n')*131072+'}\n end'))
     out=preview('budget-blob')

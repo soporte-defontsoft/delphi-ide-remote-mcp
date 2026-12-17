@@ -216,7 +216,18 @@ function QueHaceLaCuenta(const ANombre: string; const ADeLaCuenta: TArray<string
 { ALineas (NOMBRE=valor) por esa regla. Sin registro ni entorno: lo prueba DUnitX. }
 function LineasSinLasDeLaCuenta(const ALineas, ADeLaCuenta: TArray<string>): TArray<string>;
 
-{ El entorno de msbuild: el de este proceso sin la configuracion NI las variables de la cuenta
+{ Si Windows da la variable ANombre a la cuenta de este proceso: ADeWindows, los nombres del
+  bloque que le da al abrir su sesion (CreateEnvironmentBlock con su token y sin heredar: el
+  juez). Lo que no esta lo recibio el proceso de su PADRE - una consola con un secreto, el
+  Environment del SCM, una bateria - y no es de Windows ni de la cuenta (D5 de la 1.35, 4S5).
+  Sin bloque (ADeWindows vacio: Windows no lo dio), True: lo de antes. Un nombre vacio (las
+  '=C:' de cmd), True. Sin registro ni entorno: lo prueba DUnitX. }
+function LoDaWindows(const ANombre: string; const ADeWindows: TArray<string>): Boolean;
+{ ALineas con solo las variables que LoDaWindows. }
+function LineasQueDaWindows(const ALineas, ADeWindows: TArray<string>): TArray<string>;
+
+{ El entorno de msbuild: el de este proceso con solo lo que Windows da a su cuenta
+  (LineasQueDaWindows, D5 de la 1.35), sin la configuracion NI las variables de la cuenta
   (LineasSinLasDeLaCuenta), con AFijas encima. msbuild lee el .dproj del agente y expande sus
   $(VAR): medido (S6 de la revision 3 de la 1.35), una variable del entorno del servidor volvia al
   agente en un F2613 por DCC_UnitAlias Sonda=$(VAR); en el servicio son las de usuario de la
@@ -226,7 +237,7 @@ function EntornoSinLaCuenta(const AFijas: TArray<string> = nil): string;
 { Lo que msbuild ve de una variable del entorno del servidor: su valor, y las
   de la configuracion (DELPHI_MCP_*), que no le llegan, vacias. Lo preguntaban
   dos, y uno no las quitaba: EL prefijo, aqui (P5 del revisor). Y las de la
-  cuenta (EntornoSinLaCuenta), como msbuild: vacias. }
+  cuenta y las que Windows no da (EntornoSinLaCuenta), como msbuild: vacias. }
 function VariableQueVeElBuild(const ANombre: string): string;
 
 implementation
@@ -591,13 +602,30 @@ begin
       Result := Result + [Linea];
 end;
 
+function LoDaWindows(const ANombre: string; const ADeWindows: TArray<string>): Boolean;
+begin
+  Result := (Length(ADeWindows) = 0) or (ANombre = '') or MatchText(ANombre, ADeWindows);
+end;
+
+function LineasQueDaWindows(const ALineas, ADeWindows: TArray<string>): TArray<string>;
+begin
+  Result := [];
+  for var Linea in ALineas do
+    if LoDaWindows(Copy(Linea, 1, Pos('=', Linea) - 1), ADeWindows) then
+      Result := Result + [Linea];
+end;
+
+function NombresDeWindowsParaLaCuenta: TArray<string>; forward;
+
 function VariableQueVeElBuild(const ANombre: string): string;
 begin
   Result := '';
   if (ANombre = '') or StartsText(PREFIJO_DE_CONFIGURACION, ANombre) then
     Exit;
-  // (una de la cuenta, como en msbuild: no le llega)
-  if QueHaceLaCuenta(ANombre, VariablesDeLaCuenta) = qcQueda then
+  // (una de la cuenta, o una que el proceso recibio de su padre y Windows no da, como en
+  // msbuild: no le llega; D5 de la 1.35)
+  if (QueHaceLaCuenta(ANombre, VariablesDeLaCuenta) = qcQueda) and
+     LoDaWindows(ANombre, NombresDeWindowsParaLaCuenta) then
     Result := GetEnvironmentVariable(ANombre);
 end;
 
@@ -607,23 +635,35 @@ end;
   con su propia AC\Temp -existente y escribible, borrada con el perfil- y la
   API GetTempPath la devuelve (medido 2-oct-2026; solo TPath.GetTempPath de la
   RTL sale vacio bajo AppContainer, y eso es del binario del test). }
+{ Las lineas NOMBRE=valor de un bloque de entorno (cada una terminada en nulo y un nulo mas al
+  final): el de este proceso, el del sistema y el de la cuenta. Eran dos copias del bucle }
+function LineasDeUnBloque(ABloque: PChar): TArray<string>;
+var
+  Q: PChar;
+  Linea: string;
+begin
+  Result := [];
+  if ABloque = nil then
+    Exit;
+  Q := ABloque;
+  while Q^ <> #0 do
+  begin
+    Linea := Q;
+    Result := Result + [Linea];
+    Inc(Q, Length(Linea) + 1);
+  end;
+end;
+
 function LineasDelEntorno: TArray<string>;
 var
-  P, Q: PChar;
-  Linea: string;
+  P: PChar;
 begin
   Result := [];
   P := GetEnvironmentStrings;
   if P = nil then
     Exit;
   try
-    Q := P;
-    while Q^ <> #0 do
-    begin
-      Linea := Q;
-      Result := Result + [Linea];
-      Inc(Q, Length(Linea) + 1);
-    end;
+    Result := LineasDeUnBloque(P);
   finally
     FreeEnvironmentStrings(P);
   end;
@@ -634,22 +674,40 @@ end;
 function LineasDelSistema: TArray<string>;
 var
   Bloque: Pointer;
-  Q: PChar;
-  Linea: string;
 begin
   Result := [];
   if not CreateEnvironmentBlock(Bloque, 0, False) then
     Exit;
   try
-    Q := Bloque;
-    while Q^ <> #0 do
-    begin
-      Linea := Q;
-      Result := Result + [Linea];
-      Inc(Q, Length(Linea) + 1);
-    end;
+    Result := LineasDeUnBloque(Bloque);
   finally
     DestroyEnvironmentBlock(Bloque);
+  end;
+end;
+
+{ Los NOMBRES de las variables que Windows da a la cuenta de este proceso al abrir su sesion
+  (CreateEnvironmentBlock con su token y sin heredar: sistema, usuario y las de la sesion); []
+  si no lo da (LoDaWindows: entonces, lo de antes) }
+function NombresDeWindowsParaLaCuenta: TArray<string>;
+var
+  Token: THandle;
+  Bloque: Pointer;
+begin
+  Result := [];
+  if not OpenProcessToken(GetCurrentProcess, TOKEN_QUERY or TOKEN_DUPLICATE or TOKEN_IMPERSONATE, Token) then
+    Exit;
+  try
+    if not CreateEnvironmentBlock(Bloque, Token, False) then
+      Exit;
+    try
+      for var Linea in LineasDeUnBloque(Bloque) do
+        if Pos('=', Linea) > 1 then
+          Result := Result + [Copy(Linea, 1, Pos('=', Linea) - 1)];
+    finally
+      DestroyEnvironmentBlock(Bloque);
+    end;
+  finally
+    CloseHandle(Token);
   end;
 end;
 
@@ -710,7 +768,8 @@ end;
 
 function EntornoSinLaCuenta(const AFijas: TArray<string>): string;
 begin
-  Result := BloqueSinConfiguracion(LineasSinLasDeLaCuenta(LineasDelEntorno, VariablesDeLaCuenta), AFijas);
+  Result := BloqueSinConfiguracion(LineasSinLasDeLaCuenta(
+    LineasQueDaWindows(LineasDelEntorno, NombresDeWindowsParaLaCuenta), VariablesDeLaCuenta), AFijas);
 end;
 
 function EntornoDelContenedor(const AFijas: TArray<string>): string;

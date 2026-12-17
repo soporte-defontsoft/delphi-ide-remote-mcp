@@ -271,7 +271,8 @@ answers your client did not get go to THAT name's mailbox.
   does not take, will not stream, and nobody tells you at build time.
   `lint`, `set` and an edit also say when a string value names a path
   `preview` refuses (`DSGN-183`, a note): the form stays valid, but neither
-  it nor the other forms of its folder preview until that value changes.
+  it nor a form of its folder that takes a class from it (an ancestor, a
+  frame) previews until that value changes.
 - `RENDER-027` (the IDE's design packages still loading) or `DSGN-185` (an
   edit judged too slowly, nothing written): repeat the same call. A batch of
   `items` out of that time answers `DSGN-254` instead: repeated whole it

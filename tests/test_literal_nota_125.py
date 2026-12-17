@@ -99,12 +99,23 @@ try:
     t = lint(D)
     check('lint: un elemento de Items.Strings tambien', mc.es(t, NOTA) and 'Items.Strings' in t and 'foo' not in t, t[:500])
 
-    # lo que dice la nota de los hermanos, medido
+    # lo que dice la nota de los hermanos, medido: los forms de la carpeta van A DEMANDA (D4 de la
+    # 1.35), solo a la que toma una clase de uno de ellos (un ancestro, un frame)
     D = form('Cinco')
     H = form('Cinco', 'UH')
     poner(H, 'C:\\Program Files\\foo.png')
     t = preview(D)
-    check('la nota dice la verdad: un hermano con el literal niega el preview de esta', mc.es(t, NIEGA), t[:300])
+    check('la nota dice la verdad (1): un hermano con el literal ya NO niega el preview de una form que no '
+          'lo usa (D4; ROJO contra 41e0f2fd: DSGN-115)', not mc.fallo(t) and not mc.es(t, NIEGA), t[:300])
+    d5 = os.path.dirname(D)
+    with open(os.path.join(d5, 'UHija.pas'), 'w', newline='') as f:
+        f.write('unit UHija;\r\n\r\ninterface\r\n\r\nuses\r\n  Vcl.Forms, UF;\r\n\r\ntype\r\n'
+                '  TUHija = class(TUF)\r\n  end;\r\n\r\nimplementation\r\n\r\n{$R *.dfm}\r\n\r\nend.\r\n')
+    with open(os.path.join(d5, 'UHija.dfm'), 'w', newline='') as f:
+        f.write("inherited UHija: TUHija\r\n  Caption = 'H'\r\nend\r\n")
+    t = preview(os.path.join(d5, 'UHija.dfm'))
+    check('la nota dice la verdad (2): una que HEREDA de una form de esa carpeta lleva a sus hermanos, y el '
+          'literal la niega', mc.es(t, NIEGA), t[:300])
 finally:
     srv.cierra()
 mc.borra(BASE)

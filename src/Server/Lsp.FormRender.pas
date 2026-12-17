@@ -127,6 +127,11 @@ type
     // forms del proyecto, de otra carpeta, de las clases que el ayudante dijo que le
     // faltaban (ancestros y frames, V120b de la 1.24). Lo pone CorreRender
     Lejanos: TArray<string>;
+    // ...y los forms de SU carpeta (los hermanos, con sus unidades), A DEMANDA como los
+    // lejanos: juzgar y copiar todos en cada pasada costaba 1,46 s de los 1,65 de un form
+    // de 416 bytes en una carpeta real de 102 forms, y el ayudante solo los usa para
+    // resolver una clase que le falta (D4 de la 1.35). Lo pone CorreRender
+    ConHermanos: Boolean;
     // la unidad del form como QUEDARA, para el juez de un insert: su uses nombra ya
     // el frame que se mete, y sin el la regla de la copia sola (FicheroDeClase del
     // ayudante) no lo toma (dirigido de Hermes de la 1.24, punto 2). Lo pone JuezDelIde
@@ -2125,7 +2130,10 @@ begin
     // (con Carpeta, el form de verdad no es un hermano: el ayudante lee su
     // propuesta, que ya se miro arriba; mirarlo otra vez dependia de que no
     // lo borrasen mientras - medido con O20)
+    // (solo si van: un hermano que no se copia no se lee, y su literal no niega un form que
+    // no lo usa; D4 de la 1.35)
     var ElDeVerdad := FormDeVerdad(APeticion);
+    if APeticion.ConHermanos then
     for var Hermano in WalkFiles(Hermanos, ['*' + ExtractFileExt(APeticion.Path)], False, False) do
       if not EsEnlace(Hermano) and not SameFileName(Hermano, APeticion.Path) and
          not SameFileName(Hermano, ElDeVerdad) then
@@ -2700,11 +2708,13 @@ begin
   Hermanos := CarpetaDelFormDeVerdad(APeticion);
   for var R in AJunto do
     Copia(TPath.Combine(Hermanos, R), TPath.Combine(AEtapa, R));
-  for var F in WalkFiles(Hermanos, ['*' + ExtractFileExt(APeticion.Path)], False, False) do
-  begin
-    CopiaAlLado(F);
-    CopiaAlLado(UnidadDeDesigner(F));
-  end;
+  // los hermanos, cuando van (ConHermanos: a demanda, D4 de la 1.35)
+  if APeticion.ConHermanos then
+    for var F in WalkFiles(Hermanos, ['*' + ExtractFileExt(APeticion.Path)], False, False) do
+    begin
+      CopiaAlLado(F);
+      CopiaAlLado(UnidadDeDesigner(F));
+    end;
   CopiaAlLado(UnidadDeDesigner(TPath.Combine(Hermanos, TPath.GetFileName(APeticion.Path))));
   for var L in APeticion.Lejanos do
   begin
@@ -3245,6 +3255,23 @@ begin
   RecuerdaEnLaLlamada(CAJON_LEJANOS, AForm, ALejanos);
 end;
 
+const
+  // ...y si necesito sus hermanos (ConHermanos), en el mismo cajon de la llamada: una
+  // escritura juzga el form varias veces, y cada una pagaba la vuelta sin ellos
+  CAJON_HERMANOS = 'FormRender.hermanos';
+
+function HermanosRecordados(const AForm: string): Boolean;
+var
+  Nada: TArray<string>;
+begin
+  Result := RecordadoEnLaLlamada(CAJON_HERMANOS, AForm, Nada);
+end;
+
+procedure RecuerdaHermanos(const AForm: string);
+begin
+  RecuerdaEnLaLlamada(CAJON_HERMANOS, AForm, [AForm]);
+end;
+
 function CorreRender(const APeticion: TPeticionRender): TRespuestaRender;
 var
   Exe, Nombre, Salida, Fallo: string;
@@ -3294,6 +3321,12 @@ begin
       if not RutaEnLista(F, Pet.Lejanos) and ExisteYSeLee(F) then
         Recordados := Recordados + [F];
   Pet.Lejanos := Pet.Lejanos + Recordados;
+  // ...y sus hermanos, si ya le hicieron falta en esta llamada (D4 de la 1.35)
+  var HermanosDeMemoria := (APeticion.Convierte = '') and not APeticion.ConHermanos and HermanosRecordados(Clave);
+  if HermanosDeMemoria then
+    Pet.ConHermanos := True;
+  var HermanosDeLaBuena := False;
+  var TrajoHermanos := False;
   var Buena := Default(TRespuestaRender);
   var HayBuena := False;
   var CodigoBueno: Cardinal := 0;
@@ -3314,6 +3347,10 @@ begin
     Fallo := CorreEnSuContenedor(Pet, Exe, Salida, Codigo, Vencido);
     if Fallo <> '' then
     begin
+      // la negativa es la respuesta ENTERA: en una vuelta posterior (lo traido: un lejano, los
+      // hermanos) salia con lo de la anterior, y su SinLeer hacia decir al lint "falta su
+      // ancestro" en vez del literal de fuera que la nego (D4 de la 1.35, medido con una vista)
+      Result := Default(TRespuestaRender);
       Result.Fallo := Fallo;
       Exit;
     end;
@@ -3329,14 +3366,17 @@ begin
       Exit;
     end;
     // con lo recordado no salio: la vuelta otra vez sin ello, como si no se recordara
-    if (Length(Recordados) > 0) and not Salio(Result) then
+    if ((Length(Recordados) > 0) or HermanosDeMemoria) and not Salio(Result) then
     begin
       Pet.Lejanos := APeticion.Lejanos;
+      Pet.ConHermanos := APeticion.ConHermanos;
       Recordados := [];
+      HermanosDeMemoria := False;
       Inc(Vuelta);
       Continue;
     end;
     Recordados := [];
+    HermanosDeMemoria := False;
     // lo que se trajo hizo fallar al ayudante: el form a medias que ya salio es mejor
     // respuesta que un fallo, y dice que no entro
     if HayBuena and not Salio(Result) then
@@ -3344,7 +3384,10 @@ begin
       Result := Buena;
       Codigo := CodigoBueno;
       Vencido := False;
-      Result.Avisos := Result.Avisos + [MsgFmt(SN_DESIGNER_LEJANO_NO_ENTRO_FMT, [string.Join(', ', LoTraido)])];
+      if Length(LoTraido) > 0 then
+        Result.Avisos := Result.Avisos + [MsgFmt(SN_DESIGNER_LEJANO_NO_ENTRO_FMT, [string.Join(', ', LoTraido)])];
+      if TrajoHermanos then
+        Result.Avisos := Result.Avisos + [MsgFmt(SN_DESIGNER_HERMANOS_NO_ENTRARON_FMT, [ExtractFileExt(APeticion.Path)])];
       Break;
     end;
     if Salio(Result) then
@@ -3353,18 +3396,29 @@ begin
       HayBuena := True;
       CodigoBueno := Codigo;
       LejanosDeLaBuena := Pet.Lejanos;
+      HermanosDeLaBuena := Pet.ConHermanos;
     end;
     // lo que le falto y el proyecto tiene en otra carpeta: otra vuelta con ello, si
     // queda tiempo: el plazo es de la llamada y no de cada vuelta
     if (APeticion.Convierte <> '') or (Reloj.ElapsedMilliseconds >= PlazoDeRender(APeticion)) then
       Break;
+    // ...y, si le falto una clase o no salio, y aun no los tenia, los forms de su carpeta: la
+    // primera vuelta va sin ellos (D4 de la 1.35); con ellos, es la vuelta de siempre. "No salio"
+    // tambien: una VISTA FMX sin su maestro (un hermano, por su nombre) no la dice el lector como
+    // una clase que falta sino como un form que no carga, y el lint decia "falta su ancestro" en vez
+    // del literal de fuera de su maestro (medido con un ejemplo de los Samples)
+    var Falta := Result.SinLeer + Result.Sustituidas;
+    var ConEllos := ((Length(Falta) > 0) or not Salio(Result)) and not Pet.ConHermanos;
     var Nuevos: TArray<string> := [];
-    for var F in FormsLejanos(APeticion, Result.SinLeer + Result.Sustituidas) do
+    for var F in FormsLejanos(APeticion, Falta) do
       if not RutaEnLista(F, Pet.Lejanos) then
         Nuevos := Nuevos + [F];
-    if Length(Nuevos) = 0 then
+    if (Length(Nuevos) = 0) and not ConEllos then
       Break;
     Pet.Lejanos := Pet.Lejanos + Nuevos;
+    if ConEllos then
+      Pet.ConHermanos := True;
+    TrajoHermanos := ConEllos;
     LoTraido := [];
     for var F in Nuevos do
       LoTraido := LoTraido + [TPath.GetFileName(F)];
@@ -3378,6 +3432,8 @@ begin
       if not RutaEnLista(F, APeticion.Lejanos) then
         Suyos := Suyos + [F];
     RecuerdaLejanos(Clave, Suyos);
+    if HermanosDeLaBuena and not APeticion.ConHermanos then
+      RecuerdaHermanos(Clave);
   end;
   Result.Codigo := Codigo;
   Result.MsTotal := Reloj.ElapsedMilliseconds;

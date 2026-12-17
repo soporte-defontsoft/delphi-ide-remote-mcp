@@ -29,8 +29,9 @@ de expandir, exista o no la ruta (censo: 0 de 3.651 .dproj con algo asi):
      fuera: BUILD-050 (sigue; medido tambien en el censo: lo que nadie define no es una ruta)
   X6 una definida DOS veces y las dos hacia lib\ de dentro: compila (vale lib\ donde se lee;
      ROJA contra la lista blanca, que negaba por la forma)
-  X7 un nombre del entorno del servidor que el proyecto no define, hacia lib\ de dentro:
-     compila
+  X7 un nombre del entorno que el servidor recibio de su PADRE (esta bateria; Windows no se lo da a su
+     cuenta) y el proyecto no define: no llega al build (D5 de la 1.35), y la unidad de lib\ no se
+     encuentra (F2613; ROJA contra 41e0f2fd: compilaba con ella)
   X8 el mismo nombre del entorno, definido DOS veces por el proyecto hacia lib\: compila (lo que
      el proyecto pone manda sobre el entorno, y vale lib\ donde se lee; ROJA igual)
   X9 A=.. una vez bajo Exists('marker.txt') con el marker plantado: BUILD-056 nombrando $(A)
@@ -160,7 +161,9 @@ try:
 
     con(grupo('$(%s)' % NOMBRE_ENTORNO))
     r = build(proyecto)
-    check('X7 un nombre del entorno del servidor que el proyecto no define: compila', compila(r), detalle(r))
+    check('X7 un nombre del entorno que el servidor recibio de su padre y el proyecto no define: no llega al '
+          'build, F2613 (D5 de la 1.35; ROJA contra 41e0f2fd: compilaba)', not compila(r) and 'F2613' in detalle(r),
+          detalle(r))
 
     con(prop(NOMBRE_ENTORNO, LIB) + prop(NOMBRE_ENTORNO, LIB) + grupo('$(%s)' % NOMBRE_ENTORNO))
     r = build(proyecto)

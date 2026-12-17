@@ -7194,9 +7194,10 @@ const
     '[DSGN-116 DENIED] Nothing was rendered: the strings of %s could not be checked ' +
     'before rendering%s';
   SF_DESIGNER_NO_VERIFICABLE_FORM =
-    '. The renderer may load any form of its folder as a frame or an ancestor, so ' +
-    'the forms next to this one are checked too: lint on that file says why it cannot ' +
-    'be read - fix it, or move it out of the folder.';
+    '. This form needed the forms of its folder (it lacked a class, an ancestor or a frame, ' +
+    'or did not load without them), and the renderer may load any of them as one, so they ' +
+    'are checked too: lint on that file says why it cannot be read - fix it, or move it out ' +
+    'of the folder.';
   SF_DESIGNER_NO_VERIFICABLE_STATE = 'the state values';
 
   SR_DESIGNER_LITERAL_TOPE_FMT =
@@ -9066,8 +9067,9 @@ const
     '[DSGN-183] %0:s: %1:d string value(s) that name a path the renderer may not ' +
     'read: outside your read locations, or under Windows or Program Files. The form ' +
     'is valid and compiles, but delphi_designer preview refuses it while they are ' +
-    'there (DSGN-115), and any other form of this folder too. Files a form needs to ' +
-    'be drawn go in its folder or below it%2:s:';
+    'there (DSGN-115), and any other form of this folder that takes a class from one ' +
+    'of its forms (an ancestor or a frame). Files a form needs to be drawn go in its ' +
+    'folder or below it%2:s:';
   { %0:s: la propiedad; %1:d: su linea (una linea de la nota DSGN-183) }
   SF_DESIGNER_LITERAL_QUE_PREVIEW_NIEGA_FMT = '  %0:s (line %1:d)';
 
@@ -9240,6 +9242,11 @@ const
   SN_DESIGNER_LEJANO_NO_ENTRO_FMT =
     '[DSGN-181] Drawn without %s, from another folder of the project: with it the ' +
     'renderer failed. Preview that file on its own to see why.';
+  { ...y sin los forms de su carpeta, que van a demanda (D4 de la 1.35): le falto una clase,
+    con ellos fallo. %s la extension (.dfm, .fmx) }
+  SN_DESIGNER_HERMANOS_NO_ENTRARON_FMT =
+    '[DSGN-269] Drawn without the other %s forms of its own folder: it lacked a class they ' +
+    'might give, and with them the renderer failed. Preview them on their own to see why.';
 
   SN_DESIGNER_LAYOUT_DEL_TEXTO_FMT =
     '[DSGN-182] These boxes are worked out from the text, not measured: %s';

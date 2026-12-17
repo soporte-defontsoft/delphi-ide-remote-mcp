@@ -26,9 +26,12 @@ se compila Win64 Release.
      de fuera se niega
   M6 guarda: lib;$(DCC_UnitSearchPath) en la base y $(DCC_UnitSearchPath) solo en
      el grupo de Win64, con lib dentro: compila
-  M7 guarda (revisor C): un macro del ENTORNO que expande a "dentro;fuera" en un
-     search path: BUILD-050 citando el elemento (el trozo de fuera se niega aunque
-     no sea el primero); su gemelo que expande a "dentro;dentro" compila
+  M7 guarda (revisor C): un macro que expande a "dentro;fuera" en un search path:
+     BUILD-050 citando el elemento (el trozo de fuera se niega aunque no sea el
+     primero); su gemelo que expande a "dentro;dentro" compila. Era un macro del
+     ENTORNO que ponia esta bateria; desde la D5 de la 1.35 eso no llega al build
+     (Windows no se lo da a la cuenta del servidor: M7c, ROJA contra 41e0f2fd), y
+     el troceado, que es el mismo, se mide con una propiedad del proyecto
 
 M2, M4, M5 y M7 son ROJAS contra 1.21.4 (pasar su exe como argumento): M2 y M4
 con BUILD-050 citando $(DCC_UsePackage), M5 y M7 compilando lo que no debian
@@ -128,13 +131,23 @@ try:
     r = build(proyecto)
     check('M6 guarda: lib;$(DCC_UnitSearchPath) y el macro solo en Win64, lib dentro: compila', compila(r), detalle(r))
 
-    escribe(proyecto, xml, grupo(BASE_COND, '<DCC_UnitSearchPath>$(LM_LISTA)</DCC_UnitSearchPath>'))
+    escribe(proyecto, xml, grupo(BASE_COND, '<LM_PROPIA>' + LIB + r';C:\no-existe-1215\lib</LM_PROPIA>'
+                                            '<DCC_UnitSearchPath>$(LM_PROPIA)</DCC_UnitSearchPath>'))
     r = build(proyecto)
-    check('M7 guarda: un macro del entorno que expande a dentro;fuera: BUILD-050 (el trozo de fuera, el segundo, se niega)',
-          lectura_fuera(r, 'DCC_UnitSearchPath'), r[:300])
-    escribe(proyecto, xml, grupo(BASE_COND, '<DCC_UnitSearchPath>$(LM_DENTRO)</DCC_UnitSearchPath>'))
+    # (la puerta la juzga donde se ESCRIBE la lista: en su definicion, <LM_PROPIA>)
+    check('M7 guarda: un macro que expande a dentro;fuera: BUILD-050 (el trozo de fuera, el segundo, se niega)',
+          lectura_fuera(r, 'LM_PROPIA') and r'no-existe-1215\lib' in r, r[:300])
+    escribe(proyecto, xml, grupo(BASE_COND, '<LM_PROPIA>' + LIB + ';' + os.path.join(BASE, 'lista') +
+                                            '</LM_PROPIA><DCC_UnitSearchPath>$(LM_PROPIA)</DCC_UnitSearchPath>'))
     r = build(proyecto)
     check('M7 ...y su gemelo que expande a dentro;dentro: compila', compila(r), detalle(r))
+    escribe(proyecto, xml, grupo(BASE_COND, '<DCC_UnitSearchPath>$(LM_LISTA)</DCC_UnitSearchPath>'))
+    r = build(proyecto)
+    # (que no llega a msbuild lo miden test_revision3_seguridad_135 T4, test_build_sin_cmd_1182 E3b y
+    # test_build_macros_1220 X7; aqui, que tampoco a la puerta: la misma regla, VariableQueVeElBuild)
+    check('M7c un macro del ENTORNO que el servidor recibio de su padre (esta bateria): no llega a la puerta - '
+          'sin BUILD-050, y compila (D5 de la 1.35; ROJA contra 41e0f2fd: BUILD-050)',
+          not lectura_fuera(r, 'DCC_UnitSearchPath') and compila(r), detalle(r))
 finally:
     srv.cierra()
     mc.borra(BASE)

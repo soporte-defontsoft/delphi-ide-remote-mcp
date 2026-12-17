@@ -334,15 +334,20 @@ open(p, 'wb').write(b'\xff\x0a\x00FORMBIN\x00TPF0\x08TFormBin\x00')
 r = call({'command': 'layout', 'path': p})
 check('L9 designer binario: RECHAZADO',
       mc.abre(r, 'SR_DSGN_BINARIO_DANADO_FMT'), r[:160])
-# ...y AL LADO deja sin renderizador a los forms de su carpeta: el ayudante puede cargar cualquiera como
-# frame o ancestro, y lo que no se puede juzgar no se le da (falla cerrado). DSGN-116 lo nombra: decia "the
-# form" y mandaba a mirar con tree o lint el pedido, que estaba bien (C1-11 de la 1.29). ROJO contra 4ebf7a51
+# ...y AL LADO deja sin renderizador a los forms de su carpeta QUE TOMAN una clase de ella: el ayudante
+# puede cargar cualquiera como frame o ancestro, y lo que no se puede juzgar no se le da (falla cerrado).
+# DSGN-116 lo nombra: decia "the form" y mandaba a mirar con tree o lint el pedido, que estaba bien (C1-11
+# de la 1.29). Los hermanos van a demanda (D4 de la 1.35): a uno que no toma nada de su carpeta ni se le
+# dan ni se le juzgan, y el roto de al lado ya no le quita el renderizador
 o = layout('JuntoAlRoto', 'object F: TF\n  ClientWidth = 100\n  ClientHeight = 100\nend\n')
+check('L9b un .dfm danado al lado de uno que no toma nada de su carpeta: se mide con el renderizador '
+      '(D4 de la 1.35; ROJO contra 41e0f2fd: sin renderizador, DSGN-116)', o.get('boxesFrom') == 'renderer', o)
+o = layout('HeredaJuntoAlRoto', 'inherited H: TH\n  ClientWidth = 100\n  ClientHeight = 100\nend\n')
 nota = o.get('boxesNote', '')
-check('L9b un .dfm danado al lado: sin renderizador, y DSGN-116 nombra ESE fichero, no el pedido. '
-      'ROJO contra 4ebf7a51',
+check('L9c ...y uno que HEREDA (toma una clase de su carpeta): sin renderizador, y DSGN-116 nombra ESE fichero, '
+      'no el pedido (ROJO contra 4ebf7a51)',
       o.get('boxesFrom') == 'text' and mc.es(nota, 'SR_DESIGNER_LITERAL_NO_VERIFICABLE_FMT') and
-      'Bin.dfm' in nota and 'JuntoAlRoto' not in nota, o)
+      'Bin.dfm' in nota and 'HeredaJuntoAlRoto' not in nota, o)
 p = os.path.join(BASE, 'algo.pas')
 open(p, 'w').write('unit algo;\ninterface\nimplementation\nend.\n')
 r = call({'command': 'layout', 'path': p})

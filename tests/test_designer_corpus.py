@@ -268,6 +268,9 @@ NO_SE_LEEN = {
         'SR_DESIGNER_RENDER_FALLO_FMT',
     os.path.join(_MD, 'Device Sensors and Services', 'Address Book', 'Contacts', 'main_u.fmx'):
         'SR_DESIGNER_LITERAL_FUERA_FMT',
+    # una VISTA: se lee encima de su maestro (main_u.fmx, un hermano), y el literal de el la niega. Con los
+    # hermanos a demanda (D4 de la 1.35) la primera version salio de aqui en falso: el lector no la cargaba
+    # sin su maestro y el lint decia "falta su ancestro" (medido; arreglado: "no salio" trae a los hermanos)
     os.path.join(_MD, 'Device Sensors and Services', 'Address Book', 'Contacts', 'main_u.iPhone47in.fmx'):
         'SR_DESIGNER_LITERAL_FUERA_FMT'}
 sin_preguntar = {f: m for m, fs in sin_lector.items() for f in fs}

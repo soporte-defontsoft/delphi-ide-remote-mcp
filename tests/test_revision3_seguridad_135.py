@@ -6,8 +6,9 @@ antes con una sonda inerte contra el build anterior (ROJO alli: la marca se escr
   T2 (S1c) ImportEnvOptions=false + DefaultPlatformSDK: BUILD-019 (propiedades reservadas del IDE) y no corre
   T3 (S5) {$I a.txt} que dcc encuentra por DCC_UnitSearchPath, con {$I C:\\Windows\\win.ini} dentro: BUILD-028 y dcc
      no lo abre; guarda: un a.txt inocente por el mismo camino compila
-  T4 (S6, guarda) una variable del servidor que la cuenta NO define sigue llegando a msbuild por DCC_UnitAlias: la regla
-     quita solo lo de la cuenta. Lo de la cuenta (HKCU\\Environment) no se mide aqui: una bateria nunca escribe en el
+  T4 (S6 y D5 de la 1.35) una variable que el servidor recibio de su PADRE y la cuenta no define ya no llega a msbuild
+     por DCC_UnitAlias (era una guarda al reves hasta 41e0f2fd); T4b (guarda) una del sistema, si. Lo de la cuenta
+     (HKCU\\Environment) no se mide aqui: una bateria nunca escribe en el
      registro (test_paisaje). Lo mide LspTests.Motor (la regla, QueHaceLaCuenta / LineasSinLasDeLaCuenta), test_paisaje
      (msbuild con EntornoSinLaCuenta) y, en vivo, la sonda del 17-dic-2026 con una variable inerte de la cuenta: su
      valor volvia en un F2613 con el build anterior y no con este
@@ -18,6 +19,7 @@ antes con una sonda inerte contra el build anterior (ROJO alli: la marca se escr
 """
 import atexit
 import os
+import re
 import subprocess
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -108,17 +110,28 @@ try:
             check('T3 (guarda) uno inocente por el mismo camino compila', (mc.como_json(r) or {}).get('success') is True,
                   r[:300])
 
-    # ------------------------------------------------------------------ T4
-    d, p, r = consola('t4', sub='.')
-    con_grupo(p, '<PropertyGroup><DCC_UnitAlias>Sonda=$(%s);$(DCC_UnitAlias)</DCC_UnitAlias></PropertyGroup>' % OTRA)
-    dpr = p[:-6] + '.dpr'
-    t = open(dpr, encoding='utf-8-sig').read()
-    open(dpr, 'w', encoding='utf-8').write(t.replace('uses\r\n', 'uses\r\n  Sonda,\r\n', 1)
-                                           .replace('uses\n', 'uses\n  Sonda,\n', 1))
-    r = s.call('delphi_build', {'project': p, 'platform': 'Win64'}, 600)
-    # (por el F2613 de dcc: la unidad con su valor; una negativa de la puerta que lo citara no lo mide)
-    check('T4 (guarda) una variable del servidor que la cuenta no define sigue llegando a msbuild, como antes',
-          'F2613' in r and VOTRA in r, r[:300])
+    # ------------------------------------------------------------------ T4, T4b
+    def alias_de(nombre, variable):
+        """Una consola cuyo uses nombra Sonda, alias de $(variable): su F2613 dice lo que msbuild vio."""
+        _d, _p, _r = consola(nombre, sub='.')
+        con_grupo(_p, '<PropertyGroup><DCC_UnitAlias>Sonda=$(%s);$(DCC_UnitAlias)</DCC_UnitAlias></PropertyGroup>'
+                  % variable)
+        _dpr = _p[:-6] + '.dpr'
+        _t = open(_dpr, encoding='utf-8-sig').read()
+        open(_dpr, 'w', encoding='utf-8').write(_t.replace('uses\r\n', 'uses\r\n  Sonda,\r\n', 1)
+                                                .replace('uses\n', 'uses\n  Sonda,\n', 1))
+        return s.call('delphi_build', {'project': _p, 'platform': 'Win64'}, 600)
+    # (por el F2613 de dcc: la unidad con su valor; una negativa de la puerta que lo citara no lo mide).
+    # D5 de la 1.35 (4S5 de los revisores): msbuild ve lo que Windows da a la cuenta del servidor, no lo que
+    # el proceso recibio de su padre (una consola con un secreto, un Environment del SCM, el python de esta
+    # bateria). Hasta 41e0f2fd era una guarda al reves: la regla de S6 solo quitaba lo de la cuenta
+    r = alias_de('t4', OTRA)
+    check('T4 una variable que el servidor recibio de su padre y la cuenta no define NO llega a msbuild '
+          '(ROJO contra 41e0f2fd: el F2613 citaba su valor)', 'F2613' in r and VOTRA not in r, r[:300])
+    r = alias_de('t4b', 'PROCESSOR_ARCHITECTURE')
+    # (con el valor que Windows da a msbuild, que es de 32 bits: x86 en una maquina de 64, medido)
+    check('T4b (guarda) una variable del SISTEMA si llega: el filtro no deja a msbuild sin lo de Windows',
+          'F2613' in r and re.search(r"Unit '(x86|AMD64|ARM64)' not found", r) is not None, r[:300])
 
     # ------------------------------------------------------------------ T5, T6, T7
     W = os.path.join(JAIL, 'w')
