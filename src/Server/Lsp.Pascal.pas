@@ -539,12 +539,30 @@ begin
 end;
 
 function EsIdentificador(const S: string; APuntos: Boolean): Boolean;
+var
+  AlPrincipio: Boolean;
 begin
-  // \A y \z, no ^ y $: el $ de PCRE casa tambien delante de un salto final
-  if APuntos then
-    Result := TRegEx.IsMatch(S, '\A' + PATRON_IDENT_PUNTOS + '\z')
-  else
-    Result := TRegEx.IsMatch(S, '\A' + PATRON_IDENT + '\z');
+  // PATRON_IDENT / PATRON_IDENT_PUNTOS caracter a caracter (EsLetraDeIdent y
+  // EsCaracterDeIdent son la misma regla, ElCaracterYElPatronDicenLoMismo lo
+  // vigila): la forma de clase de TRegEx compilaba el patron en CADA llamada, y
+  // la llaman el lint y medio centenar de sitios (Z3b#4 de la revision de la 1.35)
+  AlPrincipio := True; // del nombre o de un trozo tras un punto
+  for var C in S do
+    if AlPrincipio then
+    begin
+      if not EsLetraDeIdent(C) then
+        Exit(False);
+      AlPrincipio := False;
+    end
+    else if C = '.' then
+    begin
+      if not APuntos then
+        Exit(False);
+      AlPrincipio := True;
+    end
+    else if not EsCaracterDeIdent(C) then
+      Exit(False);
+  Result := not AlPrincipio; // vacio o acabado en un punto: no lo es
 end;
 
 function PatronIdentEntero(const AIdent: string): string;

@@ -387,7 +387,19 @@ begin
   begin
     Assert.IsTrue(TRegEx.IsMatch(C, '\A' + PATRON_CAR_IDENT + '\z') = EsCaracterDeIdent(C),
       Format('de dentro: U+%.4x', [Ord(C)]));
-    Assert.IsTrue(EsIdentificador(C) = EsLetraDeIdent(C), Format('el primero: U+%.4x', [Ord(C)]));
+    Assert.IsTrue(TRegEx.IsMatch(C, '\A' + PATRON_LETRA_IDENT + '\z') = EsLetraDeIdent(C),
+      Format('el primero: U+%.4x', [Ord(C)]));
+  end;
+  // y el nombre entero: EsIdentificador recorre caracter a caracter lo que dicen
+  // PATRON_IDENT y PATRON_IDENT_PUNTOS (antes ERA el patron: compilaba en cada llamada)
+  var Nombres: TArray<string> := ['', 'a', '_', '1', 'a1', 'Año', 'Vcl.Forms', 'Vcl..Forms', 'Vcl.',
+    '.Vcl', 'A.1', 'Foo'#10, 'a b', 'Uno-Dos', 'Equis' + #$D835#$DC65, 'Col·lecció.Año', '€.€'];
+  for var S in Nombres do
+  begin
+    Assert.IsTrue(TRegEx.IsMatch(S, '\A' + PATRON_IDENT + '\z') = EsIdentificador(S, False),
+      'sin puntos: "' + S + '"');
+    Assert.IsTrue(TRegEx.IsMatch(S, '\A' + PATRON_IDENT_PUNTOS + '\z') = EsIdentificador(S, True),
+      'con puntos: "' + S + '"');
   end;
 end;
 
