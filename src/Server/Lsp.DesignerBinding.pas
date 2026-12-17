@@ -311,7 +311,7 @@ begin
     Ultima := '';
     if AMC.Sale and (Length(AMC.Cadena) > 0) then
       Ultima := AMC.Cadena[High(AMC.Cadena)];
-    if (Ultima <> '') and not ((M <> nil) and M.ClaseDeNombre(UltimoTrozo(Ultima), Id)) then
+    if (Ultima <> '') and not ((M <> nil) and M.ClaseDeNombreEscrito(Ultima, Id)) then
     begin
       AMotivo := MsgFmt(SF_MANEJADOR_FUERA_FMT, [AMetodo, Ultima]);
       Exit(fmFuera);
@@ -398,7 +398,9 @@ var
       // campos de la instancia
       if (C.Visibilidad in [vpDefecto, vpPublicada]) and (C.Tipo <> '') and not C.Generico and
          not C.DeClase then
-        Fields.Values[C.Nombre] := UltimoTrozo(C.Tipo);
+        // el tipo como esta escrito (con su unidad si la lleva: B16 de la 1.35); quien
+        // compara el nombre suelto lo corta el (ClaseConCampo)
+        Fields.Values[C.Nombre] := C.Tipo.Trim;
   end;
 
   { Algun campo publicado de la cadena es de la clase AClase (sin unidad
@@ -407,7 +409,7 @@ var
   function ClaseConCampo(const AClase: string): Boolean;
   begin
     for var K := 0 to Fields.Count - 1 do
-      if SameText(Fields.ValueFromIndex[K], UltimoTrozo(AClase)) then
+      if SameText(UltimoTrozo(Fields.ValueFromIndex[K]), UltimoTrozo(AClase)) then
         Exit(True);
     Result := False;
   end;
@@ -422,7 +424,7 @@ var
     Id: string;
   begin
     var M := MetaTable(AIsFmx, Falta, 0);
-    Result := (M <> nil) and M.ClaseDeNombre(UltimoTrozo(AClase), Id) and M.RegistradaAlEjecutar(Id);
+    Result := (M <> nil) and M.ClaseDeNombreEscrito(AClase, Id) and M.RegistradaAlEjecutar(Id);
   end;
 
   { Una clase de la instalacion - la tabla de su marco la conoce (sin
@@ -447,7 +449,7 @@ var
       ASinTabla := Falta.Razon;
       Exit(False);
     end;
-    Result := M.ClaseDeNombre(UltimoTrozo(AClase), Id);
+    Result := M.ClaseDeNombreEscrito(AClase, Id);
   end;
 
   { La clase y sus ancestros HASTA DONDE LLEGA ESTA UNIDAD, con sus miembros
@@ -632,8 +634,8 @@ begin
           // un frame) no se juzga
           var TipoCampo := Fields.Values[Nm];
           var IdObj, IdCampo: string;
-          if (TipoCampo <> '') and (Tabla <> nil) and not MismoIdentificador(TipoCampo, UltimoTrozo(Cl2)) and
-             Tabla.ClaseDeNombre(UltimoTrozo(Cl2), IdObj) and Tabla.ClaseDeNombre(TipoCampo, IdCampo) and
+          if (TipoCampo <> '') and (Tabla <> nil) and not MismoIdentificador(UltimoTrozo(TipoCampo), UltimoTrozo(Cl2)) and
+             Tabla.ClaseDeNombreEscrito(Cl2, IdObj) and Tabla.ClaseDeNombreEscrito(TipoCampo, IdCampo) and
              (IdObj <> IdCampo) then
           begin
             // ...con la unidad de su clase si el uses de la INTERFAZ no la tiene (el campo vive en la
@@ -657,7 +659,7 @@ begin
         // la presentacion estilada de su clase, de una unidad que esta no usa
         // (hecho U): compila, carga, y FMX pinta su aviso en su lugar (V69)
         var IdP: string;
-        if (Tabla <> nil) and Tabla.ClaseDeNombre(UltimoTrozo(Cl2), IdP) then
+        if (Tabla <> nil) and Tabla.ClaseDeNombreEscrito(Cl2, IdP) then
           for var UP in Tabla.UnidadesDePresentacion(IdP) do
             if not Resolutor.EnUses(UsosDeLaUnidad, UP) then
               SinPresentacion.Add(MsgFmt(SF_DSGN_SIN_UNIDAD_DE_PRESENTACION_FMT,

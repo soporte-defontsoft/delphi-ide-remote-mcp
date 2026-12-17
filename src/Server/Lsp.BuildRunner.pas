@@ -2286,25 +2286,8 @@ begin
   Result := IdeConfigValue(AVersion, CLAVE_DE_LOS_PERFILES, ValorPorDefectoDePlataforma(APlat)).Trim;
 end;
 
-{ Lo que EL PROYECTO declara para un build (PlatformSDK, Profile: las
-  propiedades que CodeGear.Profiles.Targets lee del .dproj). '' si no lo
-  declara o el .dproj no se lee. Un lector para el SDK y para el perfil. }
-function PropiedadDelProyecto(const ADproj, APlat, AConfig, ATag: string): string;
-var
-  Xml: string;
-begin
-  Result := '';
-  try
-    Xml := LeeTexto(ADproj, [ltJaula]);
-  except
-    Exit;
-  end;
-  // lo que lee ESE build (plataforma Y config), con el lector del build, el
-  // juez de la puerta: el primer <PlatformSDK> del fichero le daba a un build
-  // OSX64 el SDK de Linux64, y el lector por plataforma no veia el grupo de
-  // una config (revisor D, 21-oct-2026)
-  Result := EffectiveProperty(Xml, ATag, APlat, AConfig);
-end;
+// (PropiedadDelProyecto, lo que el proyecto declara para un build - PlatformSDK, Profile -,
+// vive en Lsp.Dproj: tambien lo lee la fuente principal de un build, C4 de la 1.35)
 
 { El SDK que declara EL PROYECTO (propiedad PlatformSDK, que es la que lee
   CodeGear.Profiles.Targets). El modelo del IDE es que cada proyecto diga con
@@ -3870,7 +3853,9 @@ begin
   EsPaquete := False;
   try
     var EncDpk: string;
-    EsPaquete := EsFuenteDePaquete(PatchLoadText(FuentePrincipalDe(TPath.GetFullPath(ADprojPath)), EncDpk));
+    // (la de ESTE build: C4 de la 1.35)
+    EsPaquete := EsFuenteDePaquete(PatchLoadText(FuentePrincipalDelBuild(TPath.GetFullPath(ADprojPath), Plat, Cfg),
+      EncDpk));
   except
     // sin su fuente no se juzga: la nota de W1033 no sale
   end;
@@ -4237,7 +4222,7 @@ begin
             // instalacion. Se sugiere ese paquete y se dice que hay que
             // compilarlo antes; nada mas. Si dos .dpk la contienen, van los dos.
             var Dpks := WorkspacePackagesWithUnit(
-              FuentePrincipalDe(TPath.GetFullPath(ADprojPath)), Implicita); // el propio .dpk no cuenta
+              FuentePrincipalDelBuild(TPath.GetFullPath(ADprojPath), Plat, Cfg), Implicita); // el propio .dpk no cuenta
             if Length(Dpks) = 0 then
               SinPaquete.Add(Implicita)
             else

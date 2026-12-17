@@ -195,15 +195,20 @@ procedure TXmlTextoTests.RutasDeBusquedaResueltasYDesescapadas;
 var
   R: TArray<TRutaDeBusqueda>;
 begin
-  // la macro sin resolver no cuenta; R&amp;D es R&D; lo relativo, contra el .dproj
+  // la macro que la tabla del proyecto resuelve ($(BDS), la raiz del IDE) cuenta, resuelta;
+  // la que no ($(NoDefinida)) no cuenta; R&amp;D es R&D; lo relativo, contra el .dproj. Hasta
+  // C2 de la 1.35 toda entrada con $( se saltaba, y dcc y el motor si la leian
   R := RutasDeBusqueda('C:\p\App.dproj',
-    '<Project><PropertyGroup><DCC_UnitSearchPath>..\lib;$(BDS)\x;R&amp;D;' +
+    '<Project><PropertyGroup><DCC_UnitSearchPath>..\lib;$(BDS)\x;$(NoDefinida)\y;R&amp;D;' +
     '$(DCC_UnitSearchPath)</DCC_UnitSearchPath></PropertyGroup></Project>');
-  Assert.IsTrue(Length(R) = 2, 'entradas: ' + IntToStr(Length(R)));
+  Assert.IsTrue(Length(R) = 3, 'entradas: ' + IntToStr(Length(R)));
   Assert.AreEqual('..\lib', R[0].Escrita);
   Assert.AreEqual('C:\lib', R[0].Carpeta);
-  Assert.AreEqual('R&D', R[1].Escrita);
-  Assert.AreEqual('C:\p\R&D', R[1].Carpeta);
+  Assert.AreEqual('$(BDS)\x', R[1].Escrita);
+  Assert.IsTrue((R[1].Carpeta <> '') and not R[1].Carpeta.Contains('$(') and R[1].Carpeta.EndsWith('\x'),
+    'la del IDE, resuelta: ' + R[1].Carpeta);
+  Assert.AreEqual('R&D', R[2].Escrita);
+  Assert.AreEqual('C:\p\R&D', R[2].Carpeta);
 end;
 
 procedure TXmlTextoTests.TrozosEscritosNoPartenUnaEntidad;

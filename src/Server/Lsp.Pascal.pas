@@ -305,6 +305,10 @@ function ColumnaDelNombreDeRutina(const ALinea: string): Integer;
 // lector de PATRON_IDENT_PUNTOS. Estaba dos veces con este cuerpo y en linea
 // en otros siete sitios (revision de paisaje del 4-oct-2026)
 function UltimoTrozo(const ANombre: string): string;
+// ...y su complemento, lo de delante del ultimo punto (TClase.Metodo -> TClase,
+// Vcl.Forms.TForm -> Vcl.Forms); '' sin punto. Estaba a mano como
+// Copy(X, 1, X.LastIndexOf('.')) en el generador de la tabla (P8 de la 1.35)
+function Cualificador(const ANombre: string): string;
 // Una palabra reservada de Delphi (begin, unit, string...): no vale de
 // identificador ni de nombre de unit. La lista estaba dos veces
 function EsPalabraReservada(const S: string): Boolean;
@@ -611,6 +615,11 @@ begin
   Result := ANombre;
   if Result.LastIndexOf('.') >= 0 then
     Result := Result.Substring(Result.LastIndexOf('.') + 1);
+end;
+
+function Cualificador(const ANombre: string): string;
+begin
+  Result := Copy(ANombre, 1, ANombre.LastIndexOf('.'));
 end;
 
 function ClaveDeIdentificador(const S: string): string;

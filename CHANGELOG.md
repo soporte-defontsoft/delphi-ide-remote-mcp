@@ -258,6 +258,14 @@ the MCP `initialize` response (`serverInfo.version`).
   keeps the last one) changed only the last line. The IDE was then asked with the first, older one: it put
   the component first and renumbered its new siblings, and the old line stayed in the file. Every
   `TabOrder` line of its own now gets the new value, as `set` does with a property written twice.
+- `delphi_test` judged and named the first `<MainSource>` of a `.dproj`, while msbuild compiled the one of
+  the configuration being built: a project written by hand with a different main source for Release ran
+  that one and was judged by the other (refused as "not a test", or the wrong framework). The main source
+  is now the one of that build, for `delphi_test` and for what the build says of a package.
+- A class written with its unit in front (`UnidadB.TFoo`, an ancestor or a field's type) was looked up in
+  the designer table by its last part only: when two installed units declare that class, the root of a form
+  deriving from it had no judge, and `check-binding` did not judge such a field. The table is now asked for
+  the class as written first, and by its last part only if it does not know it so (`Forms.TForm`).
 
 ## [1.34.0] - 2026-12-15
 

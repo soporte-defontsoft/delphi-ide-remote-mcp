@@ -328,22 +328,15 @@ var
     propio (la de un item no se pone con SetProp). Sin el antes, nada. V173b. }
   function LoQueGuardaEnOtras(DocE: TStyleDoc; OE: TStyleObj): TArray<TPropiedadConClave>;
   var
-    EscritoAntes: string;
     DocB: TStyleDoc;
-    ObjsE, ObjsB: TArray<TStyleObj>;
   begin
     Result := [];
-    if not ComoLoEscribeFmxDeTexto(Doc.TextoDe(Doc.Leidas), Doc.Encoding, EscritoAntes) then
+    DocB := ComoLoEscribeFmx(Doc, Doc.Leidas);
+    if DocB = nil then
       Exit;
-    DocB := TStyleDoc.DeTexto(EscritoAntes);
     try
       // el mismo objeto antes, por EL emparejado (los dos los escribio el)
-      if not ObjetosEmparejados(DocB, DocE, ObjsB, ObjsE) then
-        Exit;
-      var OB: TStyleObj := nil;
-      for var K := 0 to High(ObjsE) do
-        if ObjsE[K] = OE then
-          OB := ObjsB[K];
+      var OB := ObjetoEmparejado(DocE, DocB, OE);
       if OB = nil then
         Exit;
       var Antes := DocB.PropiedadesConItems(OB);
@@ -367,28 +360,21 @@ var
     escribe todo, y de su objeto se toma la propiedad y el orden }
   function JuicioDelEscritor: TJuicioDelEscritor;
   var
-    Escrito, ErrE: string;
+    ErrE: string;
     DocE: TStyleDoc;
     OE: TStyleObj;
     De, A: Integer;
   begin
     Result := Default(TJuicioDelEscritor);
-    if not ComoLoEscribeFmxDeTexto(Doc.TextoDe(Doc.Lines), Doc.Encoding, Escrito) then
+    DocE := ComoLoEscribeFmx(Doc, Doc.Lines);
+    if DocE = nil then
       Exit;
-    DocE := TStyleDoc.DeTexto(Escrito);
     try
-      // su objeto en lo escrito, por SU posicion (ObjetosEmparejados): el
+      // su objeto en lo escrito, por SU posicion (ObjetoEmparejado): el
       // escritor quita los nombres, y buscarlo por el suyo no encontraba un
       // hijo con nombre sin StyleName (STYLE-060 falso y el valor tal cual;
       // V173d de la 1.23.1, medido)
-      var Objs, ObjsE: TArray<TStyleObj>;
-      var OD := Doc.Resolve(AStyle, AChild, ErrE);
-      if (OD = nil) or not ObjetosEmparejados(Doc, DocE, Objs, ObjsE) then
-        Exit;
-      OE := nil;
-      for var K := 0 to High(Objs) do
-        if Objs[K] = OD then
-          OE := ObjsE[K];
+      OE := ObjetoEmparejado(Doc, DocE, Doc.Resolve(AStyle, AChild, ErrE));
       if OE = nil then
         Exit;
       for var Rg in DocE.Propiedades(OE, De, A) do
@@ -842,33 +828,29 @@ begin
       // con SUS valores. Cada una iba tras StyleName (SetPropTrozos) y salian al reves
       // (C5 del revisor de la 1.32.0). La parte nueva, por su POSICION en lo escrito
       // (ObjetosEmparejados: el escritor no nombra los objetos), como en set
-      var Escrito: string;
-      if ComoLoEscribeFmxDeTexto(Doc.TextoDe(Doc.Lines), Doc.Encoding, Escrito) then
+      var DocE := ComoLoEscribeFmx(Doc, Doc.Lines);
+      if DocE <> nil then
       begin
-        var DocE := TStyleDoc.DeTexto(Escrito);
         try
-          var Objs, ObjsE: TArray<TStyleObj>;
-          var ONueva := Doc.Resolve(AStyle, Ruta, Err);
-          if (ONueva <> nil) and ObjetosEmparejados(Doc, DocE, Objs, ObjsE) then
-            for var K := 0 to High(Objs) do
-              if Objs[K] = ONueva then
+          var OE := ObjetoEmparejado(Doc, DocE, Doc.Resolve(AStyle, Ruta, Err));
+          if OE <> nil then
+          begin
+            // con la sangria de su sitio en el fichero
+            var Delta := Length(Sangria) - Length(LeadingWhite(DocE.Lines[OE.StartLine - 1]));
+            var De, A: Integer;
+            AJuicio.Lineas := [];
+            for var Rg in DocE.Propiedades(OE, De, A) do
+              for var J := Rg.Ini to Rg.Fin do
               begin
-                // con la sangria de su sitio en el fichero
-                var Delta := Length(Sangria) - Length(LeadingWhite(DocE.Lines[ObjsE[K].StartLine - 1]));
-                var De, A: Integer;
-                AJuicio.Lineas := [];
-                for var Rg in DocE.Propiedades(ObjsE[K], De, A) do
-                  for var J := Rg.Ini to Rg.Fin do
-                  begin
-                    var L := DocE.Lines[J];
-                    if Delta > 0 then
-                      L := StringOfChar(' ', Delta) + L
-                    else if (Delta < 0) and (Length(LeadingWhite(L)) >= -Delta) then
-                      L := Copy(L, 1 - Delta, MaxInt);
-                    AJuicio.Lineas := AJuicio.Lineas + [L];
-                  end;
-                AJuicio.Preguntado := True;
+                var L := DocE.Lines[J];
+                if Delta > 0 then
+                  L := StringOfChar(' ', Delta) + L
+                else if (Delta < 0) and (Length(LeadingWhite(L)) >= -Delta) then
+                  L := Copy(L, 1 - Delta, MaxInt);
+                AJuicio.Lineas := AJuicio.Lineas + [L];
               end;
+            AJuicio.Preguntado := True;
+          end;
         finally
           DocE.Free;
         end;

@@ -1116,7 +1116,7 @@ var
           if MismoIdentificador(Cla, Info.ClassName) then
             ClaN := ClaseNueva;
           if (NomN <> Nom) or (ClaN <> Cla) then
-            SumaCambio(Cambios, F, L, LeadingWhite(Linea) + ComponeLineaDeObjeto(Clave, NomN, ClaN) + Resto, '', '');
+            SumaCambio(Cambios, F, L, LineaDeObjetoCon(Linea, Clave, NomN, ClaN, Resto), '', '');
           // una cabecera que no es suya (un componente que se llama igual): nada
           Continue;
         end;

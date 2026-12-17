@@ -63,6 +63,8 @@ type
     procedure LosLookupsDeUnFormYSuStyleBook;
     [Test]
     procedure LasLineasClasificanComoSusJueces;
+    [Test]
+    procedure ClaseDeNombreEscrito;
   end;
 
 implementation
@@ -1896,6 +1898,36 @@ begin
   Assert.AreEqual('Left', C[3].Prop);
   Assert.AreEqual('8', C[3].Valor);
   Assert.AreEqual('Grid.Columns', C[6].Prop);
+end;
+
+{ B16 del revisor del paisaje de la 1.35: la clase tal como la escribe un fuente.
+  Siete sitios preguntaban a la tabla solo por el ultimo trozo (UltimoTrozo y
+  ClaseDeNombre): la unidad que desambigua una clase que declaran dos se tiraba.
+  Por la tabla de verdad no se puede medir (ninguna clase instalada aqui es
+  ambigua): con una tabla hecha a mano, como RegistradaAlEjecutarDelFuente. }
+procedure TDesignerEditTests.ClaseDeNombreEscrito;
+var
+  M: TMetaTable;
+  Id: string;
+begin
+  M := TMetaTable.Create([
+    'C UnidadA:TFoo', 'C UnidadB:TFoo', 'X TFoo UnidadA,UnidadB',
+    'C FMX.Menus:TMainMenu']);
+  try
+    // lo que hacian los siete: la ambigua por su ultimo trozo no se encuentra
+    Assert.IsFalse(M.ClaseDeNombre(UltimoTrozo('UnidadB.TFoo'), Id), 'el ultimo trozo de una ambigua: nada');
+    // entera, la unidad la desambigua
+    Assert.IsTrue(M.ClaseDeNombreEscrito('UnidadB.TFoo', Id), 'con su unidad delante, la suya');
+    Assert.AreEqual(ClaveDeIdentificador('UnidadB:TFoo'), Id);
+    Assert.IsTrue(M.ClaseDeNombreEscrito('UnidadA.TFoo', Id) and (Id = ClaveDeIdentificador('UnidadA:TFoo')));
+    // una unidad sin su espacio de nombres (Menus.TMainMenu): entera no esta; su ultimo trozo, si
+    Assert.IsFalse(M.ClaseDeNombre('Menus.TMainMenu', Id));
+    Assert.IsTrue(M.ClaseDeNombreEscrito('Menus.TMainMenu', Id), 'el ultimo trozo si la entera no esta');
+    Assert.IsTrue(M.ClaseDeNombreEscrito('TMainMenu', Id), 'suelta, como siempre');
+    Assert.IsFalse(M.ClaseDeNombreEscrito('TFoo', Id), 'la ambigua suelta sigue sin juez');
+  finally
+    M.Free;
+  end;
 end;
 
 initialization

@@ -776,38 +776,6 @@ begin
     Exit;
   end;
   Dproj := DprojDe(AProject);
-  Dpr := FuentePrincipalDe(Dproj);
-  if not TFile.Exists(Dpr) then
-  begin
-    Result.AddPair('error', MsgFmt(SR_TEST_NOPATH_FMT, [AProject]));
-    Exit;
-  end;
-  // un test es un PROGRAMA: un paquete que nombra DUnitX. (uno de ayudas de
-  // test) pasaba KindOf, se compilaba y se lanzaba su .bpl (error 193)
-  // desde 15c8cab (octava pasada de Fable). Por la cabecera de su fuente, como
-  // lo compila dcc (EsFuenteDePrograma): por la extension .dpr pasaba un .dpr
-  // que empieza por package, y se negaba un .dpk que empieza por program (F1-3)
-  var TextoDpr := '';
-  try
-    var EncDpr: string;
-    TextoDpr := PatchLoadText(Dpr, EncDpr);
-  except
-    // sin su fuente no es un test: lo dice la negativa de abajo
-  end;
-  if not EsFuenteDePrograma(TextoDpr) then
-  begin
-    Result.AddPair('error', MsgFmt(SR_TEST_NOTATEST_FMT, [TPath.GetFileName(Dpr)]));
-    Exit;
-  end;
-  K := KindOf(Dpr, Why);
-  if K = tkNone then
-  begin
-    Result.AddPair('error', MsgFmt(SR_TEST_NOTATEST_FMT,
-      [TPath.GetFileName(Dpr)]));
-    Exit;
-  end;
-  Result.AddPair('project', Dproj);
-  Result.AddPair('framework', KindName(K));
   // A configuration the project does not have used to be accepted in silence
   // and built into Win64\Inventada\ (measured 2026-08-25). Say the ones
   // that exist instead.
@@ -844,6 +812,41 @@ begin
     Result.AddPair('error', MsgFmt(SR_TEST_PLATFORM_FMT, [Plat]));
     Exit;
   end;
+  // la fuente de ESTE build (plataforma y config ya resueltas): la que msbuild compila y la que
+  // se juzga; con la primera del .dproj, uno con un MainSource por config compilaba una y se
+  // juzgaba otra (C4 del revisor del paisaje de la 1.35)
+  Dpr := FuentePrincipalDelBuild(Dproj, Plat, Cfg);
+  if not TFile.Exists(Dpr) then
+  begin
+    Result.AddPair('error', MsgFmt(SR_TEST_NOPATH_FMT, [AProject]));
+    Exit;
+  end;
+  // un test es un PROGRAMA: un paquete que nombra DUnitX. (uno de ayudas de
+  // test) pasaba KindOf, se compilaba y se lanzaba su .bpl (error 193)
+  // desde 15c8cab (octava pasada de Fable). Por la cabecera de su fuente, como
+  // lo compila dcc (EsFuenteDePrograma): por la extension .dpr pasaba un .dpr
+  // que empieza por package, y se negaba un .dpk que empieza por program (F1-3)
+  var TextoDpr := '';
+  try
+    var EncDpr: string;
+    TextoDpr := PatchLoadText(Dpr, EncDpr);
+  except
+    // sin su fuente no es un test: lo dice la negativa de abajo
+  end;
+  if not EsFuenteDePrograma(TextoDpr) then
+  begin
+    Result.AddPair('error', MsgFmt(SR_TEST_NOTATEST_FMT, [TPath.GetFileName(Dpr)]));
+    Exit;
+  end;
+  K := KindOf(Dpr, Why);
+  if K = tkNone then
+  begin
+    Result.AddPair('error', MsgFmt(SR_TEST_NOTATEST_FMT,
+      [TPath.GetFileName(Dpr)]));
+    Exit;
+  end;
+  Result.AddPair('project', Dproj);
+  Result.AddPair('framework', KindName(K));
   Result.AddPair('platform', Plat);
   Result.AddPair('config', Cfg);
   // su defecto y su tope, los de su texto (Lsp.Texts)

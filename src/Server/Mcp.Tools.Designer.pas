@@ -769,7 +769,7 @@ begin
     'Vcl.ComCtrls:THeaderControl', 'Vcl.ActnCtrls:TActionToolBar', 'Vcl.ActnMenus:TActionMainMenuBar',
     'Vcl.FormTabsBar:TCustomFormTabsBar', 'Vcl.FormTabsBar:TFormTabsBar']) then Exit('alTop');
   if EsDeAlguna(M, ACls, ['Vcl.ExtCtrls:TSplitter', 'Vcl.ExtCtrls:TCategoryPanelGroup']) then Exit('alLeft');
-  if EsDeAlguna(M, ACls, ['Vcl.ComCtrls:TTabSheet']) then Exit('alClient');
+  if EsDeAlguna(M, ACls, [ID_VCL_TABSHEET]) then Exit('alClient');
   if EsDeAlguna(M, ACls, ['Vcl.ExtCtrls:TCategoryPanel']) then Exit('alTop');
   Result := 'alNone';
 end;
@@ -804,7 +804,7 @@ begin
       if AFmx then
         Result := ['FMX.TabControl:TTabControl']
       else
-        Result := ['Vcl.ComCtrls:TPageControl'];
+        Result := [ID_VCL_PAGECONTROL];
     fcCeldas:
       if AFmx then
         Result := ['FMX.Layouts:TGridPanelLayout']

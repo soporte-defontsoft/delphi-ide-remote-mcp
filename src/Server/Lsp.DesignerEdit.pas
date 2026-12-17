@@ -1052,7 +1052,7 @@ begin
   if not LineaDeObjeto(Lineas[I], Clave, NomObj, ClaseObj, Resto) or
      not MismoIdentificador(NomObj, AObj.ObjName) then
     Exit(ComponenteQueNoEsta(ADoc, AObj.ObjName, '?'));
-  Lineas[I] := LeadingWhite(Lineas[I]) + ComponeLineaDeObjeto(Clave, ANuevo, ClaseObj) + Resto;
+  Lineas[I] := LineaDeObjetoCon(Lineas[I], Clave, ANuevo, ClaseObj, Resto);
   // las lineas del form que lo nombran, de dentro y de fuera de su bloque
   // (las que guardan un componente: AJuez), con el nombre nuevo y lo de
   // detras de su ruta (Frame11.Edit1)
@@ -3214,7 +3214,7 @@ begin
       // palabra object sola)
       var IdH: string;
       if HayL or HayT or (SameText(H.Clave, 'object') and F.Tabla.ClaseDeNombre(H.ClassName_, IdH) and
-         not F.Tabla.Desciende(IdH, IfThen(F.EsFmx, ID_FMX_CONTROL, ID_VCL_CONTROL))) then
+         not F.Tabla.Desciende(IdH, IdDelControl(F.EsFmx))) then
         Ocupados.Add(TPoint.Create(StrToIntDef(L.Trim, 0), StrToIntDef(T.Trim, 0)));
     end;
     AX := INSERT_X;
@@ -3438,7 +3438,7 @@ begin
   // que la tabla no tiene, con lo que publica un TFrame (V77 de la 1.24)
   var Frame: TFormDelProyecto;
   var EsFrame := not F.Tabla.ClaseDeNombre(AClase.Trim, ClsId) and
-    FrameDelProyecto(F, AClase.Trim, Frame) and F.Tabla.ClaseDeNombre(IfThen(F.EsFmx, ID_FMX_FRAME, ID_VCL_FRAME), ClsId);
+    FrameDelProyecto(F, AClase.Trim, Frame) and F.Tabla.ClaseDeNombre(IdDelFrame(F.EsFmx), ClsId);
   if not EsFrame and not F.Tabla.ClaseDeNombre(AClase.Trim, ClsId) then
     Exit(ClaseQueNoEsta(F.Tabla, AClase.Trim, F.Marco, F.TablaAnterior) +
       MsgFmt(SF_DESIGNER_INSERT_SIN_TABLA_FMT, [MsgText(SF_DESIGNER_A_MANO)]));
@@ -3451,7 +3451,7 @@ begin
   // FMX, un data module) ni un objeto 3D de FMX (un control para FMX: IControl), que
   // antes de la 1.32.0 ya se negaban (revisor). El que vive DENTRO de otro (un
   // TField, un enlace de LiveBindings) lo dice su clase, abajo (PARENTOF=)
-  var NoVisual := not EsFrame and not F.Tabla.Desciende(ClsId, IfThen(F.EsFmx, ID_FMX_CONTROL, ID_VCL_CONTROL));
+  var NoVisual := not EsFrame and not F.Tabla.Desciende(ClsId, IdDelControl(F.EsFmx));
   // (por LA regla de que clase va en un form: NoEsDeUnForm) uno 3D de FMX va dentro de un
   // TViewport3D o en un form 3D: a mano, como antes; lo demas, su negativa
   if NoVisual and NoEsDeUnForm(F, ClsId) then
@@ -4076,7 +4076,7 @@ begin
     begin
       // una clase de la tabla (TForm, un componente instalado) acaba la
       // cadena: sus campos no son componentes del form
-      if (UltimoTrozo(T.Ancestro) = '') or F.Tabla.ClaseDeNombre(UltimoTrozo(T.Ancestro), Id) then
+      if (UltimoTrozo(T.Ancestro) = '') or F.Tabla.ClaseDeNombreEscrito(T.Ancestro, Id) then
         Break;
       // una base declarada ANTES en la misma unidad, sin motor, por EL paso de la cadena del
       // juez de la raiz (BaseDeLaMismaUnidad): sin proyecto se cortaba aqui y NombreLibre
@@ -4131,7 +4131,7 @@ begin
     if F.Tabla.ClaseDeNombre(AObj.ClassName_, AClsId) then
       Exit;
     if AObj.EsFrameIncrustado and
-       F.Tabla.ClaseDeNombre(IfThen(F.EsFmx, ID_FMX_FRAME, ID_VCL_FRAME), AClsId) then
+       F.Tabla.ClaseDeNombre(IdDelFrame(F.EsFmx), AClsId) then
       Exit;
     Exit(MsgFmt(SR_DESIGNER_CLASE_SIN_TABLA_FMT, [NombreDe(AObj), AObj.ClassName_,
       F.Marco, MsgText(SF_DESIGNER_QUE_PROPIEDADES), MsgText(SF_DESIGNER_VIA_LINEA)]));
@@ -5899,7 +5899,7 @@ begin
   // el valor que tenia cada uno es el de antes del cambio (AlObjetoCargado)
   F.AntesDelGesto := F.Doc.TextoDe(LineasDelPrincipio);
   var Lineas := Copy(F.Doc.Lines);
-  var Ctl := IfThen(F.EsFmx, ID_FMX_CONTROL, ID_VCL_CONTROL);
+  var Ctl := IdDelControl(F.EsFmx);
   // 1. cada uno: que se toque aqui, su clase nueva (la tabla, como insert), del mismo tipo
   for var I := 0 to High(ANombres) do
   begin
@@ -5956,7 +5956,7 @@ begin
     var Clave, Nom, Cls, Resto: string;
     var Ini := Obj.StartLine - 1;
     if LineaDeObjeto(Lineas[Ini], Clave, Nom, Cls, Resto) then
-      Lineas[Ini] := LeadingWhite(Lineas[Ini]) + ComponeLineaDeObjeto(Clave, Nom, Ca.Nueva) + Resto;
+      Lineas[Ini] := LineaDeObjetoCon(Lineas[Ini], Clave, Nom, Ca.Nueva, Resto);
     Nombres := Nombres + [Ca.Nombre];
     DeQuien := DeQuien + [I];
   end;
@@ -6734,8 +6734,7 @@ begin
     var ClaveC, NomC, ClaseC, RestoC: string;
     if LineaDeObjeto(Bloque[0], ClaveC, NomC, ClaseC, RestoC) and RestoC.TrimLeft.StartsWith('[') and
        (RestoC.IndexOf(']') >= 0) then
-      Bloque[0] := LeadingWhite(Bloque[0]) + ComponeLineaDeObjeto(ClaveC, NomC, ClaseC) +
-        Copy(RestoC, RestoC.IndexOf(']') + 2, MaxInt);
+      Bloque[0] := LineaDeObjetoCon(Bloque[0], ClaveC, NomC, ClaseC, Copy(RestoC, RestoC.IndexOf(']') + 2, MaxInt));
     // y el TabOrder en el padre nuevo: el ultimo de su tabulador, el que diga
     // el juez (abajo, que le pregunta SIN esta linea); el propio, si no
     // contesta o si su escritor no lo escribe
@@ -7135,7 +7134,7 @@ begin
     // la unidad de la base nueva: la de la tabla o, una del usuario, la que dice el motor
     var IdAnc: string;
     Unidades := [];
-    if F.Tabla.ClaseDeNombre(UltimoTrozo(NuevoAncestro), IdAnc) and EsIdDeTipo(IdAnc) then
+    if F.Tabla.ClaseDeNombreEscrito(NuevoAncestro, IdAnc) and EsIdDeTipo(IdAnc) then
       Unidades := [F.Tabla.UnidadDe(IdAnc)]
     else if Cadena.Siguiente(Fichero, Linea, Salto) then
       Unidades := [TPath.GetFileNameWithoutExtension(Fichero)];
@@ -7163,8 +7162,8 @@ begin
     if DocE.Root = nil then
       Exit(MsgFmt(SR_DESIGNER_APLANA_SIN_JUEZ_FMT, [F.DfmNombre, MsgText(SF_DESIGNER_IDE_NO_LO_ESCRIBE)]));
     var LE := Copy(DocE.Lines);
-    LE[DocE.Root.StartLine - 1] := LeadingWhite(LE[DocE.Root.StartLine - 1]) +
-      ComponeLineaDeObjeto('object', F.Doc.Root.ObjName, F.Doc.Root.ClassName_);
+    LE[DocE.Root.StartLine - 1] := LineaDeObjetoCon(LE[DocE.Root.StartLine - 1], 'object', F.Doc.Root.ObjName,
+      F.Doc.Root.ClassName_, '');
     DocE.SetLines(LE);
     DocE.Reparsea;
     // lo que el escritor no da, de toda la cadena (de arriba abajo: los de abajo pisan)

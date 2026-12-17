@@ -756,6 +756,17 @@ function FuentesDelProyecto(const AProject: string): TArray<string>;
 { ...y la primera: la que compila en la practica (el IDE escribe una, sin
   Condition). }
 function FuentePrincipalDe(const AProject: string): string;
+{ La de UN build (APlatform y AConfig ya resueltos): el <MainSource> que ESE build
+  le da a msbuild (PropiedadDelProyecto, como el nombre de su binario), si es un
+  .dpr o un .dpk; si no, FuentePrincipalDe. Un .dproj escrito a mano con un
+  MainSource por configuracion compilaba uno y delphi_test juzgaba y lanzaba el
+  otro (C4 del revisor del paisaje de la 1.35). }
+function FuentePrincipalDelBuild(const AProject, APlatform, AConfig: string): string;
+{ Lo que EL PROYECTO declara para un build (PlatformSDK, Profile, MainSource...):
+  la propiedad que lee ESE build, plataforma Y config, por EffectiveProperty. ''
+  si no lo declara o el .dproj no se lee. EL lector de una propiedad de un build
+  (vivia en Lsp.BuildRunner, para el SDK y el perfil). }
+function PropiedadDelProyecto(const ADproj, APlat, AConfig, ATag: string): string;
 { El <MainSource> tal como lo escribe el proyecto cuyo nombre (sin extension)
   es ANombre; '' sin ninguno. save-as lo buscaba a mano en dos sitios (P4 de
   los revisores de la 1.33). }
@@ -2146,6 +2157,44 @@ end;
 function FuentePrincipalDe(const AProject: string): string;
 begin
   Result := FuentesDelProyecto(AProject)[0];
+end;
+
+function PropiedadDelProyecto(const ADproj, APlat, AConfig, ATag: string): string;
+var
+  Xml: string;
+begin
+  Result := '';
+  try
+    Xml := LeeTexto(ADproj, [ltJaula]);
+  except
+    Exit;
+  end;
+  // lo que lee ESE build (plataforma Y config), con el lector del build, el
+  // juez de la puerta: el primer <PlatformSDK> del fichero le daba a un build
+  // OSX64 el SDK de Linux64, y el lector por plataforma no veia el grupo de
+  // una config (revisor D, 21-oct-2026)
+  Result := EffectiveProperty(Xml, ATag, APlat, AConfig);
+end;
+
+function FuentePrincipalDelBuild(const AProject, APlatform, AConfig: string): string;
+begin
+  Result := '';
+  if SameText(TPath.GetExtension(AProject), '.dproj') then
+  try
+    var Escrita := PropiedadDelProyecto(AProject, APlatform, AConfig, 'MainSource').Trim;
+    if Escrita <> '' then
+    begin
+      // desde la carpeta del .dproj, como lo lee msbuild (RutaDesde, como FuentesDelProyecto)
+      var Fuente := RutaDesde(TPath.GetDirectoryName(TPath.GetFullPath(AProject)), Escrita);
+      if (Fuente <> '') and EsFuentePrincipal(Fuente) then
+        Result := Fuente;
+    end;
+  except
+    // sin su .dproj legible, la de siempre (abajo)
+    Result := '';
+  end;
+  if Result = '' then
+    Result := FuentePrincipalDe(AProject);
 end;
 
 function MainSourceConNombre(const AXml, ANombre: string): string;

@@ -105,6 +105,11 @@ function SueltoEnLiteral(const ATexto: string; const AAntes: string = ''): strin
   trozo; con varios, 'Prop = ' y cada trozo una sangria (dos espacios) mas
   adentro. ASangria, la de la linea de la propiedad. }
 function LineasDePropiedad(const ASangria, AProp: string; const ATrozos: TArray<string>): TArray<string>;
+{ ALinea, la cabecera de un objeto, rehecha con AClave, ANombre y AClase: su
+  sangria, la cabecera por EL compositor (ComponeLineaDeObjeto) y AResto detras (lo
+  que LineaDeObjeto dejo tras la clase). La escribian a mano el renombrado, el
+  cambio de clase, el movimiento, el aplanado y Lsp.Rename (B9 de la 1.35). }
+function LineaDeObjetoCon(const ALinea, AClave, ANombre, AClase, AResto: string): string;
 { La sangria de un nivel de un designer de texto, como la escribe el IDE: dos
   espacios por nivel (las propiedades del objeto raiz van en el 1). La
   calculaban a mano cuatro sitios de Lsp.Styles y Lsp.DesignerEdit (2.3 de la
@@ -347,7 +352,13 @@ uses
   Lsp.FormRender, // ConversionDelIde: EL conversor, en el ayudante de 32 bits
   Lsp.ShaCache, // Sha256DeBytes: la huella de un binario ya convertido
   Lsp.Listas, // ExtractoDeLinea: la cita de una linea en una respuesta
+  Lsp.Lineas, // LeadingWhite: la sangria de una cabecera que se rehace
   Lsp.Texts;
+
+function LineaDeObjetoCon(const ALinea, AClave, ANombre, AClase, AResto: string): string;
+begin
+  Result := LeadingWhite(ALinea) + ComponeLineaDeObjeto(AClave, ANombre, AClase) + AResto;
+end;
 
 const
   // lo que guardan los textos de binario ya convertidos, en caracteres: al

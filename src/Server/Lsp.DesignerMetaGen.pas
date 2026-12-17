@@ -572,6 +572,18 @@ end;
   (TUnidadPas.Cuerpos). Un cuerpo acababa en la siguiente rutina de la
   COLUMNA 0: una vecina sangrada, o la seccion type de detras (el TOpenReader
   de FMX TImage), pasaba a ser suya (V17-5a de la 1.23) }
+{ El cuerpo C es el metodo ANombre de una clase, de instancia (TClase.ANombre) y de
+  la clase de rutina ARutina (procedure, constructor): su clase en AClase. "Los
+  cuerpos del metodo M de cada clase" estaba escrito tres veces (DefineProperties,
+  SetName, Create) y el de DefineProperties no miraba si era de clase ni si era un
+  procedure (B13 del revisor del paisaje de la 1.35) }
+function EsElMetodo(const C: TCuerpoPas; const ARutina, ANombre: string; out AClase: string): Boolean;
+begin
+  Result := not C.DeClase and SameText(C.Rutina, ARutina) and (Pos('.', C.Nombre) > 0) and
+    MismoIdentificador(UltimoTrozo(C.Nombre), ANombre);
+  AClase := Cualificador(C.Nombre);
+end;
+
 function DefinidasDeUnidad(const ATexto: string; ADecl: TUnidadPas): TArray<string>;
 var
   Lista: TList<string>;
@@ -603,8 +615,10 @@ var
   end;
 
   function EsDefineProperties(const AC: TCuerpoPas): Boolean;
+  var
+    SuClase: string;
   begin
-    Result := (Pos('.', AC.Nombre) > 0) and MismoIdentificador(UltimoTrozo(AC.Nombre), 'DefineProperties');
+    Result := EsElMetodo(AC, 'procedure', 'DefineProperties', SuClase);
   end;
 
 begin
@@ -614,7 +628,7 @@ begin
     begin
       if not EsDefineProperties(C) then
         Continue;
-      Clase := Copy(C.Nombre, 1, C.Nombre.LastIndexOf('.'));
+      Clase := Cualificador(C.Nombre);
       // la rutina entera tras su nombre: sus locales (las constantes de un
       // nombre, una rutina local que llama al Filer) y su cuerpo
       Rutina := Copy(ATexto, C.PosIni, C.PosFin - C.PosIni + 1);
@@ -663,7 +677,7 @@ begin
         begin
           Dentro := EsDefineProperties(C);
           if Pos('.', C.Nombre) > 0 then
-            Clase := Copy(C.Nombre, 1, C.Nombre.LastIndexOf('.'));
+            Clase := Cualificador(C.Nombre);
           Break;
         end;
       if Dentro then
@@ -713,10 +727,8 @@ begin
   Result := [];
   for var C in ADecl.Cuerpos do
   begin
-    if C.DeClase or not SameText(C.Rutina, 'procedure') or (Pos('.', C.Nombre) = 0) or
-       not MismoIdentificador(UltimoTrozo(C.Nombre), 'SetName') then
+    if not EsElMetodo(C, 'procedure', 'SetName', Clase) then
       Continue;
-    Clase := Copy(C.Nombre, 1, C.Nombre.LastIndexOf('.'));
     // el parametro del nombre nuevo, en su cabecera
     M := TRegEx.Match(Copy(ATexto, C.PosIni, C.CuerpoIni - C.PosIni),
       '(?i)\bSetName\s*\(\s*(?:const\s+)?(' + PATRON_IDENT + ')\s*:');
@@ -867,10 +879,8 @@ begin
   Result := [];
   for var C in ADecl.Cuerpos do
   begin
-    if C.DeClase or not SameText(C.Rutina, 'constructor') or (Pos('.', C.Nombre) = 0) or
-       not MismoIdentificador(UltimoTrozo(C.Nombre), 'Create') then
+    if not EsElMetodo(C, 'constructor', 'Create', Clase) then
       Continue;
-    Clase := Copy(C.Nombre, 1, C.Nombre.LastIndexOf('.'));
     Cuerpo := Copy(ATexto, C.CuerpoIni, C.CuerpoFin - C.CuerpoIni + 1);
     Marca[0] := '.';
     Marca[1] := '.';
@@ -2225,7 +2235,7 @@ begin
   Fn := AFuncion;
   if Pos('.', Fn) > 0 then
   begin
-    if not FUnidades.TryGetValue(ClaveDeIdentificador(Copy(Fn, 1, Fn.LastIndexOf('.'))), X) then
+    if not FUnidades.TryGetValue(ClaveDeIdentificador(Cualificador(Fn)), X) then
       Exit;
     Fn := UltimoTrozo(Fn);
   end;

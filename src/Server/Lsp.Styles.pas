@@ -444,6 +444,14 @@ function ColoresSinAlfaEntre(ADoc, AEscrito: TStyleDoc; const ACandidatos: TArra
   y el juicio del escritor de delphi_styles set, que emparejaba por NOMBRE y
   no encontraba un hijo con nombre sin StyleName (V173d de la 1.23.1). }
 function ObjetosEmparejados(ADoc, AEscrito: TStyleDoc; out AObjs, AObjsE: TArray<TStyleObj>): Boolean;
+{ ...y de UNO: el objeto de AA que ocupa en su arbol el sitio de AObj en el de
+  ADe; nil si no cuadran o AObj no esta. "Su objeto en lo escrito" se buscaba a
+  mano tres veces en delphi_styles (B10 del revisor del paisaje de la 1.35). }
+function ObjetoEmparejado(ADe, AA: TStyleDoc; AObj: TStyleObj): TStyleObj;
+{ ALineas de ADoc como las escribe el escritor de FMX (ComoLoEscribeFmxDeTexto),
+  leidas; nil si no hay escritor o no contesto. Quien lo recibe lo libera. Eran
+  cuatro copias de escribir y leer (B10 de la 1.35). }
+function ComoLoEscribeFmx(ADoc: TStyleDoc; const ALineas: TArray<string>): TStyleDoc;
 { Los colores sin alfa del .style de texto AFichero, por el escritor de FMX
   (ComoLoEscribeFmxDeTexto). delphi_styles lint no lo veia: xFF7DFC6 por
   xFFF7DFC6 en un tema real, que solo enseno la vista previa (V152 de la
@@ -1960,10 +1968,30 @@ begin
   Result := (Length(AObjs) > 0) and (Length(AObjs) = Length(AObjsE));
 end;
 
+function ObjetoEmparejado(ADe, AA: TStyleDoc; AObj: TStyleObj): TStyleObj;
+var
+  ObjsDe, ObjsA: TArray<TStyleObj>;
+begin
+  Result := nil;
+  if (AObj = nil) or not ObjetosEmparejados(ADe, AA, ObjsDe, ObjsA) then
+    Exit;
+  for var K := 0 to High(ObjsDe) do
+    if ObjsDe[K] = AObj then
+      Exit(ObjsA[K]);
+end;
+
+function ComoLoEscribeFmx(ADoc: TStyleDoc; const ALineas: TArray<string>): TStyleDoc;
+var
+  Escrito: string;
+begin
+  Result := nil;
+  if ComoLoEscribeFmxDeTexto(ADoc.TextoDe(ALineas), ADoc.Encoding, Escrito) then
+    Result := TStyleDoc.DeTexto(Escrito);
+end;
+
 function ColoresSinAlfa(const AFichero: string; out AColores: TArray<TColorSinAlfa>): Boolean;
 var
   Doc, DocE: TStyleDoc;
-  Escrito: string;
 begin
   AColores := [];
   Result := False;
@@ -1979,9 +2007,9 @@ begin
     // sin candidatos no hay nada que preguntar: el conversor no se lanza
     if Length(Candidatos) = 0 then
       Exit(True);
-    if not ComoLoEscribeFmxDeTexto(Doc.TextoDe(Doc.Lines), Doc.Encoding, Escrito) then
+    DocE := ComoLoEscribeFmx(Doc, Doc.Lines);
+    if DocE = nil then
       Exit;
-    DocE := TStyleDoc.DeTexto(Escrito);
     Result := ColoresSinAlfaEntre(Doc, DocE, Candidatos, AColores);
   finally
     DocE.Free;

@@ -11,6 +11,10 @@ F5...); estos no tenian ninguna.
      linea se quedaba en el fichero con el 0. Ahora el juez sin ninguna (DeleteProp, todas las veces
      que esta) y el numero en cada una (SetProp, la regla de set): el ultimo de su tabulador nuevo,
      como uno sin duplicado (ROJO contra 33a25b86)
+  T2 (C4) un .dproj con un MainSource por configuracion (escrito a mano: ni el IDE ni delphi_config lo
+     escriben): delphi_test juzgaba el PRIMERO del fichero y msbuild compilaba el de la config. Base Cn.dpr
+     (no es un test), Release Tc.dpr (DUnitX): en Debug dice que no es un test (guarda); en Release corre
+     el test (ROJO contra 3a30e53c: decia que Cn.dpr no era un test)
 """
 import atexit
 import glob
@@ -25,7 +29,8 @@ os.makedirs(VCL)
 atexit.register(mc.borra, BASE)
 SRV = os.path.join(BASE, 'srv')
 EXE = mc.copia_exe(SRV, con_render=True)
-s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='pasada-paisaje-135', t=300)
+s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL, 'DELPHI_MCP_ALLOW_TESTS': '1'}), nombre='pasada-paisaje-135',
+             t=600)
 
 
 def d(**kw):
@@ -68,6 +73,32 @@ try:
           j.get('moved') == 'Entrada' and j.get('tabOrder') == 2 and entrada.count('TabOrder = 2') == 2
           and 'TabOrder = 0' not in entrada and not any('TabOrder' in x for x in j.get('othersWritten') or []),
           (r[:700], entrada))
+
+    # T2 (C4)
+    C4 = os.path.join(JAIL, 'c4')
+    r = s.call('delphi_create', {'kind': 'project-test', 'name': 'Tc', 'dir': C4})
+    dproj = os.path.join(C4, 'Tc.dproj')
+    with open(os.path.join(C4, 'Cn.dpr'), 'wb') as h:
+        h.write(b'program Cn;\r\n\r\n{$APPTYPE CONSOLE}\r\n\r\nbegin\r\nend.\r\n')
+    x = open(dproj, 'rb').read()
+    # la base compila Cn.dpr (un programa que no es un test) y Release, Tc.dpr (el test): un .dproj
+    # escrito a mano por una persona (ni el IDE ni delphi_config ponen un MainSource por configuracion)
+    cabecera = b"<PropertyGroup Condition=\"'$(Cfg_2)'!=''\">"
+    hay = b'<MainSource>Tc.dpr</MainSource>' in x and cabecera in x
+    x = x.replace(b'<MainSource>Tc.dpr</MainSource>', b'<MainSource>Cn.dpr</MainSource>', 1)
+    x = x.replace(cabecera, cabecera + b'\r\n        <MainSource>Tc.dpr</MainSource>', 1)
+    with open(dproj, 'wb') as h:
+        h.write(x)
+    check('fixture T2: un test DUnitX cuyo .dproj compila Cn.dpr en la base y Tc.dpr en Release',
+          hay and not mc.fallo(r), r[:300])
+    r = s.call('delphi_test', {'command': 'run', 'project': dproj, 'config': 'Debug'}, t=600)
+    check('T2 (guarda) en Debug la fuente es Cn.dpr, que no es un test: TEST lo dice',
+          mc.fallo(r) and mc.es(r, 'SR_TEST_NOTATEST_FMT') and 'Cn.dpr' in r, r[:300])
+    r = s.call('delphi_test', {'command': 'run', 'project': dproj, 'config': 'Release'}, t=600)
+    j = mc.como_json(r) or {}
+    check('T2 (C4) en Release la fuente es la que msbuild compila en Release, Tc.dpr: corre su test (ROJO '
+          'contra 3a30e53c: juzgaba el primer MainSource del .dproj, Cn.dpr, y decia que no era un test)',
+          not mc.fallo(r) and j.get('framework') == 'DUnitX' and j.get('config') == 'Release', r[:500])
 finally:
     s.cierra()
 

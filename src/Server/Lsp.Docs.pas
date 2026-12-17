@@ -1694,7 +1694,7 @@ begin
     // (TFDQuery.ExecSQL esta en TFDCustomQuery.ExecSQL; medido)
     if (Cand.Count = 0) and (Length(Palabras) = 1) and Q.Contains('.') then
     begin
-      Clase := Q.Substring(0, Q.LastIndexOf('.'));
+      Clase := Cualificador(Q);
       Miembro := UltimoTrozo(Q);
       if (Clase <> '') and (Miembro <> '') then
         for var A in AAyudas do

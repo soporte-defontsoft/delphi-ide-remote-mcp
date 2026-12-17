@@ -146,6 +146,14 @@ type
       su identidad ('Vcl.StdCtrls:TButton'). AId, la identidad en minusculas;
       False si no esta o si es ambigua (Ambiguas). }
     function ClaseDeNombre(const ANombre: string; out AId: string): Boolean;
+    { La clase tal como la ESCRIBE un fuente (un ancestro, el tipo de un campo, la
+      clase de un objeto): entera primero - la unidad que desambigua una que declaran
+      dos (UnidadB.TFoo), el contenedor de una anidada (TOuter.TInner) - y, si la
+      tabla no la conoce asi, su ultimo trozo (Forms.TForm: una unidad sin su espacio
+      de nombres, que dcc resuelve con los de la unidad). Siete sitios preguntaban
+      solo por el ultimo trozo: la unidad que el juez sabe usar se tiraba (B16 del
+      revisor del paisaje de la 1.35). }
+    function ClaseDeNombreEscrito(const ANombre: string; out AId: string): Boolean;
     { AClase (su identidad, 'vcl.stdctrls:tbutton') es AAncestro o desciende
       de el, por Padres. AAncestro, otra identidad ('Vcl.Controls:TWinControl'):
       el TControl de la VCL no es el de FMX. Lo que pregunta delphi_designer
@@ -242,6 +250,11 @@ const
   ID_CADENAS = 'System.Classes:TStrings';
   // ...y una coleccion (Columns, Items de un TStatusBar...): su valor es < item ... end >
   ID_COLECCION = 'System.Classes:TCollection';
+
+{ La raiz de los controles y la clase de un frame de un marco (FMX o VCL): las
+  componian a mano seis sitios con IfThen (B12 del revisor del paisaje de la 1.35) }
+function IdDelControl(AFmx: Boolean): string;
+function IdDelFrame(AFmx: Boolean): string;
 
 type
   { Por que no hay tabla, de las dos formas que hacen falta: la respuesta
@@ -948,6 +961,23 @@ begin
   Result := PorNombre.TryGetValue(L, AId);
 end;
 
+function IdDelControl(AFmx: Boolean): string;
+begin
+  Result := (if AFmx then ID_FMX_CONTROL else ID_VCL_CONTROL);
+end;
+
+function IdDelFrame(AFmx: Boolean): string;
+begin
+  Result := (if AFmx then ID_FMX_FRAME else ID_VCL_FRAME);
+end;
+
+function TMetaTable.ClaseDeNombreEscrito(const ANombre: string; out AId: string): Boolean;
+begin
+  Result := ClaseDeNombre(ANombre, AId);
+  if not Result and (UltimoTrozo(ANombre.Trim) <> ANombre.Trim) then
+    Result := ClaseDeNombre(UltimoTrozo(ANombre.Trim), AId);
+end;
+
 function TMetaTable.DefinidaPorCodigo(const AClase, ANombre: string): Boolean;
 var
   C: string;
@@ -1097,9 +1127,8 @@ begin
   // esta instalada", de una que si lo esta (K16 del cierre de la 1.32.0). Lo de
   // detras del ultimo punto, por la tabla, que es el juez: una anidada que no esta
   // sigue en DSGN-015
-  var Sola := AClass.Trim;
-  if Sola.Contains('.') then
-    Sola := Sola.Substring(Sola.LastIndexOf('.') + 1).Trim;
+  // (por EL lector del ultimo trozo, Lsp.Pascal.UltimoTrozo: P8 de la 1.35)
+  var Sola := UltimoTrozo(AClass.Trim).Trim;
   if M.Ambiguas.TryGetValue(ClaveDeIdentificador(AClass.Trim), A) and AmbiguaEnPartes(A, Nombre, Unidades) then
     Result := MsgFmt(SR_DESIGNER_CLASE_AMBIGUA_FMT, [Nombre, UpperCase(AFramework), Unidades])
   else if (Sola <> AClass.Trim) and M.Ambiguas.TryGetValue(ClaveDeIdentificador(Sola), A) and
@@ -1691,7 +1720,7 @@ begin
           Break; // desciende de TObject: ninguna de la tabla
         // la suya propia nunca (un TForm1 de una demo se llama igual): la
         // primera de su cadena que la tabla conoce es el juez
-        if M.ClaseDeNombre(Nombre, Id) then
+        if M.ClaseDeNombreEscrito(T.Ancestro, Id) then
           Exit(Id);
         // si no se puede seguir, ahi se corto
         ACorte := Nombre;
@@ -1748,7 +1777,7 @@ end;
 
 function DesignClassDeFrame(AFmx: Boolean): string;
 begin
-  Result := NombreDeIdDeTipo(IfThen(AFmx, ID_FMX_FRAME, ID_VCL_FRAME));
+  Result := NombreDeIdDeTipo(IdDelFrame(AFmx));
 end;
 
 function RaizDeDesignClass(const ADesignClass: string): TRaizDeDiseno;
