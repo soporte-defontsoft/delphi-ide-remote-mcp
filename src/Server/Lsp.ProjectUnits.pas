@@ -1334,6 +1334,10 @@ begin
   Note := '';
   if not Present then
   begin
+    // (lo nuevo no va a una clausula entera dentro de un condicional: L12)
+    Result := ClausulaQueNoAdmiteNuevas(U, U.Keyword, TPath.GetFileName(Dpr), [Info.UnitName]);
+    if Result <> '' then
+      Exit;
     Entries := Entries + [BuildEntry(Info, Include)];
     Text := ReplaceUses(Text, U, Entries);
   end
@@ -1839,6 +1843,10 @@ begin
   Existentes := [];
   for E in Entradas do
     Existentes := Existentes + [EntryUnitName(E)];
+  // (lo nuevo no va a una clausula entera dentro de un condicional: L12)
+  Result := ClausulaQueNoAdmiteNuevas(U, 'requires', TPath.GetFileName(ADpr), Nuevos);
+  if Result <> '' then
+    Exit;
   if Length(Nuevos) > 0 then
   begin
     if U.Found then
@@ -2144,8 +2152,9 @@ begin
   // una clausula ENTERA dentro de un condicional: lo que se le anade solo estaria con el, y
   // una seccion no lleva otra clausula fuera (Z2#2 de la 1.35, medido: se escribia dentro y
   // contestaba ADDED). Renombrar o quitar una entrada de ella si sigue (otros escritores)
-  if U.Found and U.EnCondicional then
-    Exit(MsgFmt(SR_USES_CLAUSULA_EN_CONDICIONAL_FMT, [ASec, AFichero, string.Join(', ', AFaltan)]));
+  Result := ClausulaQueNoAdmiteNuevas(U, ASec, AFichero, AFaltan);
+  if Result <> '' then
+    Exit;
   ACreada := not U.Found;
   if U.Found then
     AText := ReplaceUses(AText, U, Entries)
@@ -2251,9 +2260,13 @@ begin
       else
         Faltan := Faltan + [N];
     end;
-    if Length(Faltan) = 0 then
+  if Length(Faltan) = 0 then
       Exit(MsgFmt(SN_ADDUSES_PRESENT_FMT, [string.Join(', ', ANames), 'program',
         TPath.GetFileName(ADpr)]));
+    // (lo nuevo no va a una clausula entera dentro de un condicional: L12)
+    Result := ClausulaQueNoAdmiteNuevas(U, 'program', TPath.GetFileName(ADpr), Faltan);
+    if Result <> '' then
+      Exit;
     var Creada := not U.Found;
     if U.Found then
       Text := ReplaceUses(Text, U, U.Entries + Faltan)

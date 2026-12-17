@@ -16,11 +16,15 @@ solo en ese condicional, USES-027. Renombrar o quitar una entrada no cambia en q
   C5 guarda: a la implementacion, una que la interfaz lleva sin condicional: USES-009, como siempre
   C6 adduses a la implementacion de una que la INTERFAZ lleva en un uses entero bajo condicional: USES-027
      nombrando la interfaz, sin tocar (ROJO: USES-009 "ya esta en la interfaz")
+  C7-C9 (L12 de la revision 3 de la 1.35: USES-028 solo lo preguntaba adduses de una unidad) adduses a un .dpr,
+     add-unit a un proyecto y add-requires a un paquete, con su clausula entera bajo {$IFDEF}: USES-028 y nada
+     tocado (ROJO contra el build anterior: escribian dentro del condicional)
 
 Uso:  python tests/test_uses_clausula_condicional_135.py [ruta-a-DelphiLspMcp.exe]
 """
 import atexit
 import os
+import re
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -87,6 +91,43 @@ try:
           'nombrando la interfaz, sin tocar (ROJO: USES-009 "ya esta en la interfaz")',
           mc.rechazado(r) and mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT') and 'interface uses' in r
           and open(pas2, 'rb').read() == antes, r[:400])
+
+    # C7, C8: un programa con su uses entero bajo condicional
+    PD = os.path.join(RAIZ, 'prog')
+    r = call('delphi_create', {'kind': 'project-console', 'name': 'RCond', 'dir': PD})
+    dpr, dproj = os.path.join(PD, 'RCond.dpr'), os.path.join(PD, 'RCond.dproj')
+    t = open(dpr, 'rb').read()
+    n = re.sub(rb'uses\r\n(.*?;)\r\n', rb'{$IFDEF MSWINDOWS}\r\nuses\r\n\1\r\n{$ENDIF}\r\n', t, count=1, flags=re.S)
+    open(dpr, 'wb').write(n)
+    call('delphi_create', {'kind': 'unit', 'name': 'UNueva', 'dir': PD})
+    check('preparacion C7-C8: un programa con su uses entero bajo {$IFDEF MSWINDOWS} y una unidad suya',
+          not mc.fallo(r) and n != t and b'{$IFDEF MSWINDOWS}\r\nuses' in n
+          and os.path.exists(os.path.join(PD, 'UNueva.pas')), r[:200])
+    antes, antes_dproj = open(dpr, 'rb').read(), open(dproj, 'rb').read()
+    r = call('delphi_edit', {'path': dpr, 'adduses': 'System.Classes'})
+    check('C7 adduses a un .dpr con su uses entero bajo condicional: USES-028 y sin tocar (ROJO: dentro)',
+          mc.rechazado(r) and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and open(dpr, 'rb').read() == antes,
+          r[:400])
+    r = call('delphi_config', {'command': 'add-unit', 'project': dproj, 'path': os.path.join(PD, 'UNueva.pas')})
+    check('C8 add-unit a ese proyecto: USES-028, ni el .dpr ni el .dproj tocados (ROJO: dentro)',
+          mc.rechazado(r) and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and open(dpr, 'rb').read() == antes
+          and open(dproj, 'rb').read() == antes_dproj, r[:400])
+
+    # C9: un paquete con su requires entero bajo condicional
+    KD = os.path.join(RAIZ, 'paq')
+    r = call('delphi_create', {'kind': 'project-package', 'name': 'RPaq', 'dir': KD})
+    dpk = os.path.join(KD, 'RPaq.dpk')
+    t = open(dpk, 'rb').read()
+    n = re.sub(rb'requires\r\n(.*?;)\r\n', rb'{$IFDEF MSWINDOWS}\r\nrequires\r\n\1\r\n{$ENDIF}\r\n', t, count=1,
+               flags=re.S)
+    open(dpk, 'wb').write(n)
+    check('preparacion C9: un paquete con su requires entero bajo {$IFDEF MSWINDOWS}',
+          not mc.fallo(r) and n != t and b'{$IFDEF MSWINDOWS}\r\nrequires' in n, (r[:200], t[:300]))
+    antes = open(dpk, 'rb').read()
+    r = call('delphi_config', {'command': 'add-requires', 'project': dpk, 'requires': 'vcl'})
+    check('C9 add-requires a ese paquete: USES-028 y sin tocar (ROJO: dentro)',
+          mc.rechazado(r) and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and open(dpk, 'rb').read() == antes,
+          r[:400])
 finally:
     srv.cierra()
 
