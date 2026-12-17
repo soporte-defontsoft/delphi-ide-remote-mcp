@@ -54,7 +54,8 @@ the MCP `initialize` response (`serverInfo.version`).
   once per call. So a string value that the renderer may not read, in one form, no longer refuses another
   form of its folder that takes nothing from it (`DSGN-183` says so), nor does a damaged form next to it;
   when the forms of its folder were needed and the renderer failed with them, the form comes back drawn
-  without them, with `DSGN-269`.
+  without them, with `DSGN-269` (a write is judged with them: see the fix below). A form alone in its folder
+  pays no second pass.
 - A read or a write in a local root no longer asks the network for the roots on other drives: the gate that
   checks the path really is inside a root resolved every root on the way, so a session whose network root
   (a NAS behind a VPN) comes before its local one paid a round trip on every call - measured, 13-15 ms ->
@@ -273,7 +274,13 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_test` judged and named the first `<MainSource>` of a `.dproj`, while msbuild compiled the one of
   the configuration being built: a project written by hand with a different main source for Release ran
   that one and was judged by the other (refused as "not a test", or the wrong framework). The main source
-  is now the one of that build, for `delphi_test` and for what the build says of a package.
+  is now the one of that build, for `delphi_test` and for what the build says of a package. As it is chosen
+  with the platform and the configuration, a platform or a configuration the project does not have is refused
+  first, and the refusal comes alone, as `delphi_test`'s others (it carried `project` and `framework`).
+- A designer write on a form whose ancestor or frame from another folder of the project does not load was
+  judged on the form drawn without it - what `preview` draws, with `DSGN-181` - and written without saying so;
+  the IDE loads the form with it. The value is now written with `readerNote` (`DSGN-159`: it could not be
+  judged, the form no longer loaded), as for an ancestor in the form's own folder. Measured, also in 1.34.0.
 - A class written with its unit in front (`UnidadB.TFoo`, an ancestor or a field's type) was looked up in
   the designer table by its last part only: when two installed units declare that class, the root of a form
   deriving from it had no judge, and `check-binding` did not judge such a field. The table is now asked for

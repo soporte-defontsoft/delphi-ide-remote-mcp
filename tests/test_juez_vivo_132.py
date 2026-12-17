@@ -23,8 +23,9 @@ aplicada (UNAPPLIED=), que el servidor conserva del fichero.
   J2 el juez vivo muere estando libre (lo matamos, por su pid medido): el siguiente set se escribe con uno nuevo
   J3 el registro: los juicios del form van al juez vivo, con la peticion contada, y todos con codigo 0
   L1 (P1 de la 1.32.0) un insert en un form con su frame en OTRA carpeta del proyecto cuesta UN render mas que el
-     mismo insert con el frame al lado (solo el primer juicio de la llamada lo busca); costaba el doble: cada juicio
-     corria un ayudante sin el frame y otro con el (medido el 7-dic-2026: 24 vueltas en un insert de 4 items)
+     mismo insert en un form sin frame (solo el primer juicio de la llamada lo busca); costaba el doble: cada juicio
+     corria un ayudante sin el frame y otro con el (medido el 7-dic-2026: 24 vueltas en un insert de 4 items). Y con
+     el frame AL LADO, lo mismo desde la 1.35 (D4: los forms de su carpeta van a demanda, como los de otra)
 
 No se mide aqui (y se dice): RECYCLE= (una excepcion del procesador; el AV que lo daba es el que arregla A1), el
 plazo de un juez vivo, el vigia de los ociosos (5 min) y dos juicios a la vez.
@@ -123,6 +124,17 @@ def proyecto(raiz, forms, frames):
 
 HIJA_LEJ = proyecto(os.path.join(JAIL, 'lej'), 'forms', 'frames')
 HIJA_CERCA = proyecto(os.path.join(JAIL, 'cerca'), '', '')
+# ...y la base: el mismo form sin frame, solo en su carpeta (lo que cuestan los juicios del insert sin buscar nada)
+os.makedirs(os.path.join(JAIL, 'solo'))
+escribe(os.path.join(JAIL, 'solo', 'UHija.pas'),
+        "unit UHija;\n\ninterface\n\nuses\n  System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls;\n\ntype\n"
+        "  TFormHija = class(TForm)\n    Boton: TButton;\n  end;\n\nvar\n  FormHija: TFormHija;\n\nimplementation\n\n"
+        "{$R *.dfm}\n\nend.\n")
+HIJA_SOLA = os.path.join(JAIL, 'solo', 'UHija.dfm')
+escribe(HIJA_SOLA,
+        "object FormHija: TFormHija\n  Left = 0\n  Top = 0\n  Caption = 'Hija'\n  ClientHeight = 200\n"
+        "  ClientWidth = 400\n  TextHeight = 15\n  object Boton: TButton\n    Left = 10\n    Top = 100\n    Width = 75\n"
+        "    Height = 25\n    Caption = 'Uno'\n    TabOrder = 0\n  end\nend\n")
 
 
 def renders_de(nombre):
@@ -247,20 +259,20 @@ try:
         check('J2 el juez vivo muere estando libre (sin un juez vivo que matar: J1 rojo)', False, vivos2)
     # ------------------------------------------------------------ L1: lo que el form trajo de lejos
     # cada uno su preview antes (la caja de paquetes hecha, y lo que el lector busca de cada uno visto)
-    for _f in (HIJA_CERCA, HIJA_LEJ):
+    for _f in (HIJA_SOLA, HIJA_CERCA, HIJA_LEJ):
         d(command='preview', path=_f, out=_f[:-4] + '.png')
     cuenta = {}
     # un insert: varios juicios en la misma llamada (el del orden, el de propiedades...)
-    for etiqueta, form in (('cerca', HIJA_CERCA), ('lej', HIJA_LEJ)):
+    for etiqueta, form in (('solo', HIJA_SOLA), ('cerca', HIJA_CERCA), ('lej', HIJA_LEJ)):
         time.sleep(1)
         antes = renders_de('UHija.dfm')
         r = d(command='insert', path=form, classname='TButton', component='Nuevo')
         time.sleep(1)
         cuenta[etiqueta] = (renders_de('UHija.dfm') - antes, mc.fallo(r), r[:200])
-    check('L1 un insert en un form con su frame en otra carpeta cuesta UN render mas que con el frame al lado (solo el '
-          'primer juicio de la llamada lo busca; ROJO contra la candidata del 7-dic: el doble)',
-          not cuenta['cerca'][1] and not cuenta['lej'][1] and cuenta['cerca'][0] > 1
-          and cuenta['lej'][0] == cuenta['cerca'][0] + 1, cuenta)
+    check('L1 un insert en un form con su frame en otra carpeta, o al lado (D4 de la 1.35), cuesta UN render mas que '
+          'en uno sin frame (solo el primer juicio de la llamada lo busca; ROJO contra la candidata del 7-dic: el doble)',
+          not cuenta['solo'][1] and not cuenta['cerca'][1] and not cuenta['lej'][1] and cuenta['solo'][0] > 1
+          and cuenta['lej'][0] == cuenta['solo'][0] + 1 and cuenta['cerca'][0] == cuenta['solo'][0] + 1, cuenta)
 finally:
     s.cierra()
 

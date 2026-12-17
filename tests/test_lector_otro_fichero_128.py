@@ -21,7 +21,10 @@ Medido en produccion (e331d4c, 5-nov-2026, sandbox C9Lectura):
   O1 frame roto: set del Edit1 del form escribe la linea del escritor y NO la suya
      (ROJO en produccion: las dos)
   O2 ancestro roto: set del Edit1 de la hija no se niega (ROJO en produccion: DSGN-149)
-  O3 ...y la respuesta dice que no se juzgo (readerNote DSGN-159)
+  O3 ...y la respuesta dice que no se juzgo (readerNote DSGN-159) (ROJO contra 10dd26b3: la hija, sin su
+     ancestro de la carpeta, salia a medias y el juez de lo que guarda el IDE se quedaba con eso)
+  O3b lo mismo con el ancestro en OTRA carpeta del proyecto (lo trae FormsLejanos): DSGN-159 (ROJO
+     contra 41e0f2fd y contra la 1.34: el juez se quedaba con la vuelta sin el, la de preview)
   O4 guarda: el valor malo en el PROPIO form se sigue negando (DSGN-149): el fichero
      que dice el lector del form propuesto es el form
   O5 Font.Size de un TLabel FMX: storedIn con TextSettings.Font.Size, no notStored
@@ -52,16 +55,17 @@ USES = ("uses\r\n  System.SysUtils, System.Types, System.UITypes, System.Classes
         "  FMX.Types, FMX.Controls, FMX.Forms, FMX.Graphics, FMX.Dialogs, FMX.StdCtrls, FMX.Edit{mas};\r\n")
 
 
-def escribe(nombre, ext, texto):
-    p = os.path.join(JAIL, nombre + ext)
+def escribe(nombre, ext, texto, carpeta=JAIL):
+    os.makedirs(carpeta, exist_ok=True)
+    p = os.path.join(carpeta, nombre + ext)
     open(p, 'wb').write(b'\xef\xbb\xbf' + texto.encode('utf-8'))
     return p
 
 
-def unidad(nombre, clase, ancestro, campos, mas_uses=''):
+def unidad(nombre, clase, ancestro, campos, mas_uses='', carpeta=JAIL):
     escribe(nombre, '.pas', 'unit %s;\r\n\r\ninterface\r\n\r\n%s\r\ntype\r\n  %s = class(%s)\r\n%s  end;\r\n\r\n'
             'implementation\r\n\r\n{$R *.fmx}\r\n\r\nend.\r\n'
-            % (nombre, USES.replace('{mas}', mas_uses), clase, ancestro, campos))
+            % (nombre, USES.replace('{mas}', mas_uses), clase, ancestro, campos), carpeta)
 
 
 def bloque(p, nombre):
@@ -99,6 +103,17 @@ PG = escribe('UFormG', '.fmx', "object FormG: TFormG\r\n" + CABECERA + EDIT1.rep
              "    Position.Y = 60.000000000000000000\r\n    Text = 'Label1'\r\n    TabOrder = 1\r\n  end\r\nend\r\n")
 unidad('UFormG', 'TFormG', 'TForm', '    Edit1: TEdit;\r\n    Label1: TLabel;\r\n')
 
+# O3b: el ancestro roto y la hija, cada uno en SU carpeta de un proyecto (el .dpr los lista: FormsLejanos lo trae)
+LEJ = os.path.join(JAIL, 'lej')
+escribe('UBaseL', '.fmx', "object FormBL: TFormBL\r\n" + CABECERA + EDIT1.replace('{malo}', MALO) + "end\r\n",
+        os.path.join(LEJ, 'base'))
+unidad('UBaseL', 'TFormBL', 'TForm', '    Edit1: TEdit;\r\n', carpeta=os.path.join(LEJ, 'base'))
+PHL = escribe('UHijaL', '.fmx', "inherited FormHL: TFormHL\r\n  Caption = 'HL'\r\n  inherited Edit1: TEdit\r\n"
+              "    Position.X = 20.000000000000000000\r\n  end\r\nend\r\n", os.path.join(LEJ, 'hija'))
+unidad('UHijaL', 'TFormHL', 'TFormBL', '', ', UBaseL', os.path.join(LEJ, 'hija'))
+escribe('App', '.dpr', "program App;\r\n\r\nuses\r\n  FMX.Forms,\r\n  UBaseL in 'base\\UBaseL.pas' {FormBL},\r\n"
+        "  UHijaL in 'hija\\UHijaL.pas' {FormHL};\r\n\r\nbegin\r\nend.\r\n", LEJ)
+
 
 def setp(p, comp, prop, valor):
     return srv.call('delphi_designer', {'path': p, 'command': 'set', 'component': comp, 'prop': prop,
@@ -121,6 +136,13 @@ try:
     nota = mc.como_json(r).get('readerNote') or ''
     check('O3 ...y la respuesta dice que Edit1.FontColor = claRed no se juzgo (readerNote DSGN-159)',
           mc.abre(nota, 'SN_DESIGNER_SET_SIN_JUZGAR_FMT') and 'Edit1.FontColor = claRed' in nota, r[:400])
+
+    antes = open(PHL, 'rb').read()
+    r = setp(PHL, 'Edit1', 'FontColor', 'claRed')
+    nota = mc.como_json(r).get('readerNote') or ''
+    check('O3b ancestro roto en OTRA carpeta del proyecto: el set se escribe y dice que no se juzgo (DSGN-159)',
+          not mc.rechazado(r) and open(PHL, 'rb').read() != antes and
+          mc.abre(nota, 'SN_DESIGNER_SET_SIN_JUZGAR_FMT') and 'Edit1.FontColor = claRed' in nota, r[:500])
 
     antes = open(PG, 'rb').read()
     r = setp(PG, 'Edit1', 'FontColor', '-65536')

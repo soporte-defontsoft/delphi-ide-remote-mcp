@@ -245,6 +245,10 @@ answers your client did not get go to THAT name's mailbox.
   (one that would end up containing itself is refused, `DSGN-186`);
   a new form or frame that inherits from one of the project is `delphi_create`
   with `ancestor`.
+- Another class for a component: `set prop=ClassName value=<class>`, only
+  along its class line (`TEdit` <-> `TSearchBox`); its field and its uses go
+  with it. Another line (`TButton` -> `TBitBtn`) is refused (`DSGN-268`) with
+  the way: insert the new one, `set parent=` the children, delete the old.
 - Several components in ONE write: `set items=[{component, prop, value} or
   {component, props}, ...]`, all or nothing (a rename or a move goes alone,
   `DSGN-220`). `value` may be a whole list `( 'a' 'b' )` (a `TStrings`: a

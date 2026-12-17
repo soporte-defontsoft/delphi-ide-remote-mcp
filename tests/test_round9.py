@@ -276,7 +276,7 @@ check('C3 el resultado dice la plataforma que corrio', j.get('platform') == 'Win
 r = A.call('delphi_test', {'command': 'run', 'project': os.path.join(TDIR, 'MiTest.dproj'),
                            'config': 'Inventada'}, t=900)
 check('F3(test) una config que no existe: RECHAZADA nombrando las que hay',
-      mc.rechazado(mc.como_json(r).get('error', '')) and mc.es(r, 'SR_TEST_CONFIG_FMT') and 'Debug' in r, r[:250])
+      mc.rechazado(r) and mc.es(r, 'SR_TEST_CONFIG_FMT') and 'Debug' in r, r[:250])  # la negativa sola (C4 de la 1.35)
 
 # --------------------------------------------------------------------- F6 ---
 # El enmascarado ya no es una lista blanca C/D... y al generalizarlo se comio

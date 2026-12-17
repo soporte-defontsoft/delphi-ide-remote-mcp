@@ -1929,6 +1929,21 @@ const
   // carpeta del form y la suya): ['tam|trozo'] si paso las comprobaciones, [] si no
   CAJON_DISCO_DE_LITERALES = 'FormRender.literales.disco';
 
+{ Los OTROS forms de la carpeta del form de verdad (sus hermanos: los de su extension, sin el
+  ni su propuesta, sin enlaces): los que se juzgan y se le dan al ayudante con ConHermanos, y
+  si hay alguno que traer cuando le falta una clase o no sale (CorreRender: una carpeta sin
+  ellos pagaba otra vuelta del ayudante igual que la primera; medido con R7 y H1 de la
+  regresion de la 1.35). El filtro estaba en LiteralesDeRenderDenegados }
+function HermanosDelForm(const APeticion: TPeticionRender): TArray<string>;
+begin
+  Result := [];
+  var ElDeVerdad := FormDeVerdad(APeticion);
+  for var Hermano in WalkFiles(CarpetaDelFormDeVerdad(APeticion), ['*' + ExtractFileExt(APeticion.Path)], False, False) do
+    if not EsEnlace(Hermano) and not SameFileName(Hermano, APeticion.Path) and
+       not SameFileName(Hermano, ElDeVerdad) then
+      Result := Result + [Hermano];
+end;
+
 function LiteralesDeRenderDenegados(const APeticion: TPeticionRender; const AEtapa: string;
   out AJunto: TArray<string>): string;
 const
@@ -2132,11 +2147,8 @@ begin
     // lo borrasen mientras - medido con O20)
     // (solo si van: un hermano que no se copia no se lee, y su literal no niega un form que
     // no lo usa; D4 de la 1.35)
-    var ElDeVerdad := FormDeVerdad(APeticion);
     if APeticion.ConHermanos then
-    for var Hermano in WalkFiles(Hermanos, ['*' + ExtractFileExt(APeticion.Path)], False, False) do
-      if not EsEnlace(Hermano) and not SameFileName(Hermano, APeticion.Path) and
-         not SameFileName(Hermano, ElDeVerdad) then
+      for var Hermano in HermanosDelForm(APeticion) do
       begin
         Cual := Hermano;
         Result := CompruebaForm(Hermano);
@@ -3378,9 +3390,14 @@ begin
     Recordados := [];
     HermanosDeMemoria := False;
     // lo que se trajo hizo fallar al ayudante: el form a medias que ya salio es mejor
-    // respuesta que un fallo, y dice que no entro
+    // respuesta que un fallo, y dice que no entro. Para DIBUJAR: el juez de lo que guarda el
+    // IDE (Escribe) se queda con el fallo, porque el IDE carga el form CON su ancestro o su
+    // frame, y a medias el set se juzgaba sin el y se escribia sin decirlo (O3 de
+    // test_lector_otro_fichero_128 en la regresion de la 1.35: DSGN-159 "ya no cargaba")
     if HayBuena and not Salio(Result) then
     begin
+      if APeticion.Escribe then
+        Break;
       Result := Buena;
       Codigo := CodigoBueno;
       Vencido := False;
@@ -3408,7 +3425,9 @@ begin
     // una clase que falta sino como un form que no carga, y el lint decia "falta su ancestro" en vez
     // del literal de fuera de su maestro (medido con un ejemplo de los Samples)
     var Falta := Result.SinLeer + Result.Sustituidas;
-    var ConEllos := ((Length(Falta) > 0) or not Salio(Result)) and not Pet.ConHermanos;
+    // (y si los hay: sin ninguno, la vuelta era la misma que la primera)
+    var ConEllos := ((Length(Falta) > 0) or not Salio(Result)) and not Pet.ConHermanos and
+      (Length(HermanosDelForm(APeticion)) > 0);
     var Nuevos: TArray<string> := [];
     for var F in FormsLejanos(APeticion, Falta) do
       if not RutaEnLista(F, Pet.Lejanos) then

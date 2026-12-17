@@ -148,7 +148,9 @@ class on the loaded form (a FireDAC query takes the form's connection, a main me
 menu), and the units its selection editors add go into the `uses` with the class's own. `delete`
 does what removing one does in the IDE: what that makes the IDE write in the other components - a
 button keeps the Caption its deleted action gave it, the control below a deleted `alTop` panel moves
-up - is written too, and the answer lists it. `set` writes several components in one call (`items`), a
+up - is written too, and the answer lists it. `set prop=ClassName` gives a component another class of its own class line (a
+descendant or an ancestor) and writes, as the IDE would, its field, its uses - the units the new class's
+selection editors ask for included - and its block; a class of another line is refused with the way there. `set` writes several components in one call (`items`), a
 whole list or collection as the form writes it (a query's `SQL`, a grid's columns) or only the items to
 add at the end of one (`append`: the icons of an image list without resending its others), and a place among
 controls aligned the same way that the IDE's load confirms before writing (`alignedOrder`); `flatten`

@@ -363,9 +363,10 @@ CLIENT = os.path.join(SRC, 'Lsp.Client.pas')
 clines = open(CLIENT, 'rb').read().decode('utf-8-sig', 'replace').replace('\r\n', '\n').split('\n')
 m_line = -1
 for i, ln in enumerate(clines):
-    if "Result := RequestWithRetry('textDocument/hover'" in ln:
+    # (un metodo de TLspClient: PideAlMotor desde la 1.35, RequestWithRetry antes)
+    if "Result := PideAlMotor('textDocument/hover'" in ln:
         m_line = i
-        m_char = ln.index('RequestWithRetry') + 4
+        m_char = ln.index('PideAlMotor') + 4
         break
 if m_line >= 0:
     out_decl = call('delphi_definition', {"path": CLIENT, "line": m_line,

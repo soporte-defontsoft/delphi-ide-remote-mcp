@@ -250,7 +250,9 @@ check('P2 el senuelo entre corchetes NO cuenta pero SE DECLARA',
       j.get('linesNotCounted', 0) >= 1, str(j)[:350])
 r = A.call('delphi_test', {'command': 'run', 'project': os.path.join(T, 'MiTest.dproj'),
                             'platform': 'Marte'}, t=300)
-check('P8 una plataforma inventada: RECHAZADA', mc.rechazado(J(r).get('error', '')) and mc.es(r, 'SR_TEST_PLATFORM_UNKNOWN_FMT'), r[:200])
+# (la negativa sola, como las demas de delphi_test: llevaba project y framework porque se juzgaba despues de
+# leer su fuente, y la fuente de un build se elige ya con su plataforma y su config - C4 de la 1.35)
+check('P8 una plataforma inventada: RECHAZADA', mc.rechazado(r) and mc.es(r, 'SR_TEST_PLATFORM_UNKNOWN_FMT'), r[:200])
 r = A.call('delphi_test', {'command': 'run', 'project': os.path.join(T, 'MiTest.dproj'),
                             'config': 'Release', 'nobuild': True}, t=300)
 check('P4 nobuild sin binario no dice que compilo: dice que NO hay binario',
