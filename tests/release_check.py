@@ -14,7 +14,10 @@ Verifies, in order:
   5. the full regression (tests/run_all.py) ends with 0 failures;
   6. packages DelphiLspMcp-v<version>-win64.zip and prints its SHA-256 -
      with every binary built from the code it publishes, and no member
-     carrying the Windows user of the machine that built it.
+     carrying the Windows user of the machine that built it; with
+     --skip-regression (the run whose zip is published, on the Release
+     commit) the git tree must be clean: the zip is built from the working
+     folder, so nothing outside the commit that gets tagged may be in it.
 
 Writes release-check.json next to the zip with everything a publisher (or a
 verifying agent) needs: version, commit, checks, artifact, sha256.
@@ -170,6 +173,21 @@ else:
 # 6) package + sha256
 commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO, capture_output=True,
                         text=True).stdout.strip()
+# 6-) el arbol de git (D2 de la 1.35, Z7#1b de los revisores; David: "si, adelante"): el zip se
+# arma de la CARPETA de trabajo, no del commit que se etiqueta, y un cambio sin commit viajaba en
+# el publicado sin estar en el tag. En la pasada que da el zip publicado (--skip-regression, sobre
+# el commit Release) ha de estar limpio; en la completa (la subida de version aun sin commit) se
+# dice como nota, sin fallar: el orden del ritual no cambia
+_estado = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=REPO,
+                         capture_output=True, text=True)
+sucios = [l[3:] for l in _estado.stdout.splitlines() if l.strip()]
+if '--skip-regression' in sys.argv:
+    check('git tree clean (the published zip is built from the working folder: nothing outside the commit '
+          'to tag may go in it)', _estado.returncode == 0 and not sucios,
+          (sucios[:20] if sucios else _estado.stderr.strip()[-200:]))
+elif sucios:
+    print('NOTE git tree not clean (fine before the Release commit; the --skip-regression run that builds '
+          'the published zip requires it clean): ' + ', '.join(sucios[:20]))
 # 6a) Una version con tag YA se publico: su zip no se rehace. El gate corre
 # entre versiones con el numero de la anterior y pisaba el artefacto de la
 # 1.6.2 con codigo a medias (quinta revision). El paquete se arma igual, para
@@ -283,6 +301,7 @@ summary = {
     'version': ver,
     'tag': 'v' + ver,
     'commit': commit,
+    'treeClean': not sucios,
     'date': time.strftime('%Y-%m-%d %H:%M:%S'),
     'regression': reg_line,
     'artifact': zip_name,

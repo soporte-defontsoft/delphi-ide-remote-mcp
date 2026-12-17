@@ -466,7 +466,15 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   same project) or the wildcard: a bare name authorizes nothing (`RUN-022` says which path
   to write), because it matched any project with that name and a homonym in another folder
   could deploy over the allowed one. `delphi_build target=Deploy` through a profile asks
-  the same list.
+  the same list. **A profile whose host is this very machine** (`127.0.0.1`, its own address
+  or its name, as the `windows-local` kind of profile that `delphi_desktop` uses for this
+  server's own desktop) makes the target this machine: the deployed program then runs HERE,
+  with the account of whoever started that PAServer and outside the container `delphi_test`
+  uses. Three declarations open it - `AllowRemoteRun`, the project in `RemoteRunProjects` and
+  that host in `RemoteHosts` -, and that is the operator's call: make it only for agents you
+  trust with that account. Seeing that desktop with `delphi_desktop` is a permission of its
+  own (`DesktopAllowedHosts` / `DesktopViewHosts`): it runs the server's own node, not the
+  agent's program.
   `delphi_desktop` runs the server's own desktop node on the target, and seeing and
   acting on a desktop is a permission of its own, by the host of the profile:
   `DesktopAllowedHosts` sees and acts (`tap`, `double-tap`, `drag`, `scroll`, `hover`, `type`, `key`, `overview`), `DesktopViewHosts`
