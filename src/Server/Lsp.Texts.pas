@@ -11815,6 +11815,26 @@ const
     '[GIT-051 DENIED] Repository configuration key "%s" ' +
     'is not admitted by this server. The requested operation was not completed. ' +
     'Remove this local setting before using delphi_git; its value is never shown.';
+  // Un branch.<b>.remote o .pushremote que no nombra un remoto del repo (ni '.'): git lo toma
+  // por una direccion, y un push o un fetch sin remoto iba alli sin pasar por la puerta de los
+  // remotos (L2 de la revision 3 de la 1.35). %s = la clave (el valor no sale)
+  SR_GIT_CONFIG_DESTINO_FMT =
+    '[GIT-101 DENIED] Repository configuration key "%s" names neither a remote of ' +
+    'this repository nor ".": a push or a fetch without a remote would go straight to ' +
+    'that address, past the check every remote gets. Point it at a remote, or remove ' +
+    'it. Nothing was done; its value is never shown.';
+  // Un remoto CARPETA con un '=' en su nombre: su receive-pack sin hooks va en un -c que git
+  // parte por el primer '=' (S3 de la revision 3 de la 1.35). %s = el remoto
+  SR_GIT_REMOTO_CARPETA_IGUAL_FMT =
+    '[GIT-102 DENIED] The remote "%s" is a folder and its name has an "=": the server ' +
+    'cannot run the receiving side of that repository without its hooks under that ' +
+    'name. Use a remote whose name has no "=". Nothing was done.';
+  // ...y uno cuyo repo tiene en SU configuracion algo que la lista blanca no admite: su
+  // receive-pack la lee y corre lo que diga (S4). %s = el remoto y el motivo, que nombra la clave
+  SR_GIT_REMOTO_CARPETA_CONFIG_FMT =
+    '[GIT-103 DENIED] The remote "%s" is a folder, and git runs the receiving side of ' +
+    'that repository with its own configuration, which this server does not admit: ' +
+    '%s Nothing was done.';
 
   SR_GUARD_GIT_METADATA_FMT =
     '[GUARD-033 DENIED] "%s" is Git metadata (.git), or contains it. ' +

@@ -549,8 +549,14 @@ var
     Registro, Clave, Valor: string;
     Registros: TArray<string>;
     P: Integer;
+    // los remotos que define (remote.<n>.*) y a donde mandan branch.<b>.remote/.pushremote:
+    // tienen que ser uno de ellos (o '.', este mismo repo)
+    Remotos, Destinos, ClavesDeDestino: TArray<string>;
   begin
     Result := '';
+    Remotos := [];
+    Destinos := [];
+    ClavesDeDestino := [];
     Registros := ATexto.Split([#0], TStringSplitOptions.ExcludeEmpty);
     if Odd(Length(Registros)) then
       Exit(MsgText(SR_GIT_CONFIG_NO_VERIFICABLE));
@@ -588,17 +594,32 @@ var
           'commit.gpgsign', 'tag.gpgsign', 'extensions.worktreeconfig',
           'extensions.objectformat', 'fetch.recursesubmodules',
           'push.recursesubmodules', 'submodule.recurse', 'push.default',
-          'pull.rebase']);
+          'pull.rebase',
+          // las de un repo que RECIBE (un remoto carpeta, que ahora se juzga con esta lista: S4 de
+          // la revision 3 de la 1.35), sin programas ni rutas: un repo compartido y sus negativas
+          'core.sharedrepository', 'receive.denycurrentbranch', 'receive.denynonfastforwards',
+          'receive.denydeletes', 'receive.fsckobjects', 'transfer.fsckobjects']);
         var Partes := Clave.Split(['.']);
         if Length(Partes) >= 3 then
         begin
           var Familia := Partes[0];
           var Campo := Partes[High(Partes)];
           if Familia = 'remote' then
+          begin
             Permitida := MatchText(Campo, ['url', 'pushurl', 'fetch', 'push',
-              'mirror', 'tagopt', 'prune', 'prunetags'])
+              'mirror', 'tagopt', 'prune', 'prunetags']);
+            Remotos := Remotos + [Copy(Clave, Length('remote.') + 1, Length(Clave) - Length('remote.') -
+              Length(Campo) - 1)];
+          end
           else if Familia = 'branch' then
-            Permitida := MatchText(Campo, ['remote', 'pushremote', 'merge', 'description'])
+          begin
+            Permitida := MatchText(Campo, ['remote', 'pushremote', 'merge', 'description']);
+            if MatchText(Campo, ['remote', 'pushremote']) then
+            begin
+              Destinos := Destinos + [Valor];
+              ClavesDeDestino := ClavesDeDestino + [Clave];
+            end;
+          end
           else if Familia = 'submodule' then
             Permitida := MatchText(Campo, ['url', 'path', 'active', 'ignore',
               'branch', 'fetchrecursesubmodules']);
@@ -633,6 +654,14 @@ var
           Exit(MsgFmt(SR_GIT_CONFIG_PROGRAMA_FMT, [Clave]));
       end;
     end;
+    // un push o un fetch sin remoto va a donde digan branch.<b>.pushremote o .remote, y git toma
+    // un valor que no es un remoto por una DIRECCION: una ruta ahi no pasaba por la puerta de los
+    // remotos ni por el receive-pack sin hooks (medido, L2 de la revision 3 de la 1.35: el hook del
+    // destino corrio). Ha de ser un remoto del repo, o '.'
+    // (la negativa nombra la clave, no el valor: podria llevar credenciales)
+    for var K := 0 to High(Destinos) do
+      if (Destinos[K] <> '.') and not MatchText(Destinos[K], Remotos) then
+        Exit(MsgFmt(SR_GIT_CONFIG_DESTINO_FMT, [ClavesDeDestino[K]]));
   end;
 
   function RevisaFuenteLfs(const AArgumento: string): string;
@@ -1452,8 +1481,23 @@ begin
       if Result <> '' then
         Exit;
       // los remotos con una direccion que es una CARPETA (ReceivePackSinHooks)
-      if (Carpeta <> '') and (IndexStr(Nombre, ACarpetas) < 0) then
-        ACarpetas := ACarpetas + [Nombre];
+      if Carpeta <> '' then
+      begin
+        // su receive-pack va en -c remote.<n>.receivepack=..., y git parte un -c por su PRIMER '=':
+        // con un remoto 'x=y' ponia otra clave y el receive-pack del destino corria sus hooks
+        // (medido, S3 de la revision 3 de la 1.35)
+        if Pos('=', Nombre) > 0 then
+          Exit(MsgFmt(SR_GIT_REMOTO_CARPETA_IGUAL_FMT, [Nombre]));
+        // ...y la configuracion de ESE repo, por la misma lista blanca que la de este: su receive-pack
+        // (y su upload-pack) la leen, y algo de ella corre programas (su core.alternateRefsCommand
+        // corrio en un push del servidor: S4, medido). Lo que no se puede preguntar, no se usa
+        var FijadoDelDestino := '';
+        var Motivo := ConfiguracionGitDenegada(Carpeta, '', False, FijadoDelDestino);
+        if Motivo <> '' then
+          Exit(MsgFmt(SR_GIT_REMOTO_CARPETA_CONFIG_FMT, [Nombre, MsgCuerpo(Motivo)]));
+        if IndexStr(Nombre, ACarpetas) < 0 then
+          ACarpetas := ACarpetas + [Nombre];
+      end;
     end;
   end;
 end;
