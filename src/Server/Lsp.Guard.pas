@@ -2385,6 +2385,7 @@ begin
     raise EInOutError.Create(MsgFmt(SR_GUARD_CARPETA_ILEGIBLE_FMT,
       [ADir, SysErrorMessage(Err).Trim]));
   end;
+  Err := ERROR_NO_MORE_FILES;
   Lista := TList<TEntradaListada>.Create;
   try
     try
@@ -2409,9 +2410,16 @@ begin
           E.EsEnlace := False;
         Lista.Add(E);
       until not FindNextFile(H, FD);
+      // por que se acabo, al momento: solo ERROR_NO_MORE_FILES es el final. Otro (un NAS que se
+      // corta a mitad) daba un listado A MEDIAS como entero, y las puertas que lo recorren pasaban
+      // (S9 de la revision 3 de la 1.35)
+      Err := GetLastError;
     finally
       Winapi.Windows.FindClose(H);
     end;
+    if Err <> ERROR_NO_MORE_FILES then
+      raise EInOutError.Create(MsgFmt(SR_GUARD_CARPETA_ILEGIBLE_FMT,
+        [ADir, SysErrorMessage(Err).Trim]));
     Result := Lista.ToArray;
   finally
     Lista.Free;

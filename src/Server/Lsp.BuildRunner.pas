@@ -669,6 +669,7 @@ var
   // lo que pasa de CABEZA_DEL_CONFINADO, de un hijo confinado: su final
   Cola: TBytes;
   Recortado: Boolean;
+  Tirado: Boolean; // ...y algo de entre la cabeza y la cola se tiro: solo entonces '...'
 
   // lo leido del tubo, al final de lo que lleva. De un hijo CONFINADO (codigo del
   // agente: delphi_test, el ayudante) su principio y su final, como la salida de
@@ -677,7 +678,9 @@ var
   // la 1.35). La de msbuild no se toca: de ella se leen sus errores
   procedure Guarda(ALeidos: DWORD);
   begin
-    if (AContenedor <> nil) and (Length(Bytes) + Integer(ALeidos) > CABEZA_DEL_CONFINADO) then
+    // (una vez recortado, TODO va a la cola: un trozo pequeno que aun cabia volvia a la cabeza,
+    // fuera de su orden; L5 de la revision 3 de la 1.35)
+    if (AContenedor <> nil) and (Recortado or (Length(Bytes) + Integer(ALeidos) > CABEZA_DEL_CONFINADO)) then
     begin
       Recortado := True;
       var PrevC := Length(Cola);
@@ -685,7 +688,10 @@ var
       Move(Buffer[0], Cola[PrevC], ALeidos);
       // la cola, como mucho el doble de lo que se guarda: se tira su principio
       if Length(Cola) > 2 * COLA_DEL_CONFINADO then
+      begin
         Cola := Copy(Cola, Length(Cola) - COLA_DEL_CONFINADO, COLA_DEL_CONFINADO);
+        Tirado := True;
+      end;
       Exit;
     end;
     var Prev := Length(Bytes);
@@ -698,6 +704,7 @@ begin
   Puerto := 0;
   Cola := nil;
   Recortado := False;
+  Tirado := False;
   if ATopeAlcanzado <> nil then
     ATopeAlcanzado^ := 0;
   // From the pipe to the closing of the child's end, nobody else launches:
@@ -951,8 +958,15 @@ begin
   if Recortado then
   begin
     if Length(Cola) > COLA_DEL_CONFINADO then
+    begin
       Cola := Copy(Cola, Length(Cola) - COLA_DEL_CONFINADO, COLA_DEL_CONFINADO);
-    Bytes := Bytes + TEncoding.ASCII.GetBytes(#10'...'#10) + Cola;
+      Tirado := True;
+    end;
+    // '...' solo donde falta algo: sin nada tirado, la cabeza y la cola son la salida entera
+    if Tirado then
+      Bytes := Bytes + TEncoding.ASCII.GetBytes(#10'...'#10) + Cola
+    else
+      Bytes := Bytes + Cola;
   end;
   Result := DecodificaHijo(Bytes, APagina);
 end;
@@ -1150,16 +1164,24 @@ end;
 
 function TProcesoVivo.Pide(const ALinea, AFin: string; ATimeoutMs: Integer; out ASalida: string;
   out ACodigo: Cardinal; out AVencido: Boolean): Boolean;
+const
+  // lo que se guarda de UNA respuesta del juez vivo, como del ayudante de una vez (CABEZA y COLA
+  // del confinado): carga los paquetes del agente, y sin tope lo que escribiera llegaba entero al
+  // servicio (S7/L5 de la revision 3 de la 1.35). Pasado, no contesto: se le para
+  TOPE_DE_UNA_RESPUESTA = CABEZA_DEL_CONFINADO + COLA_DEL_CONFINADO;
 var
   Bytes, Fin: TBytes;
   Buffer: array [0 .. 65535] of Byte;
   Leidos, Avail, Escritos: DWORD;
   Deadline: UInt64;
+  Mirado: Integer; // hasta donde ya se miro: el principio de la ultima linea sin acabar
+  Excedida: Boolean;
 
-  // donde empieza la linea AFin y donde acaba (tras su salto), si ya llego entera
+  // donde empieza la linea AFin y donde acaba (tras su salto), si ya llego entera. Desde la
+  // ultima linea sin acabar: se recorria TODO lo leido en cada vuelta (cuadratico)
   function LineaDeFin(out AIni, AAcaba: Integer): Boolean;
   begin
-    for var I := 0 to Length(Bytes) - Length(Fin) do
+    for var I := Mirado to Length(Bytes) - Length(Fin) do
       if ((I = 0) or (Bytes[I - 1] = 10)) and CompareMem(@Bytes[I], @Fin[0], Length(Fin)) then
         for var J := I + Length(Fin) to High(Bytes) do
           if Bytes[J] = 10 then
@@ -1168,6 +1190,12 @@ var
             AAcaba := J + 1;
             Exit(True);
           end;
+    for var K := High(Bytes) downto Mirado do
+      if Bytes[K] = 10 then
+      begin
+        Mirado := K + 1;
+        Break;
+      end;
     Result := False;
   end;
 
@@ -1192,6 +1220,8 @@ begin
     Exit;
   end;
   Deadline := GetTickCount64 + UInt64(ATimeoutMs);
+  Mirado := 0;
+  Excedida := False;
   // por SONDEO, como RunCore: un ReadFile que bloquea no veria nunca el plazo
   repeat
     var Ini, Acaba: Integer;
@@ -1213,6 +1243,11 @@ begin
       var Prev := Length(Bytes);
       SetLength(Bytes, Prev + Integer(Leidos));
       Move(Buffer[0], Bytes[Prev], Leidos);
+      if Length(Bytes) > TOPE_DE_UNA_RESPUESTA then
+      begin
+        Excedida := True;
+        Break;
+      end;
       Continue;
     end;
     // nada ahora: hasta el plazo y no mas, a golpes de 50 ms como RunCore
@@ -1237,8 +1272,8 @@ begin
   until False;
   // no contesto entero: murio (su vigia, un paquete que revento) o se le mata por el
   // plazo. Lo que dijo es su respuesta, como la de un ayudante de una vez
-  Entierra(AVencido);
-  ASalida := DecodificaHijo(Bytes, phConsola);
+  Entierra(AVencido or Excedida);
+  ASalida := DecodificaHijo(Copy(Bytes, 0, TOPE_DE_UNA_RESPUESTA), phConsola);
   ACodigo := FCodigoDeSalida;
 end;
 
