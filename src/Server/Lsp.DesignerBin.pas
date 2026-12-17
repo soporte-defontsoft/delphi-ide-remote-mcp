@@ -27,7 +27,8 @@ interface
 
 uses
   System.SysUtils,
-  Lsp.Codificacion;
+  Lsp.Codificacion,
+  System.RegularExpressions; // TRegEx: la de LineaDePropiedad, compilada una vez (RegexDeLineaDePropiedad)
 
 // La forma de un designer (TDesignerShape, DesignerShapeOf) vive en
 // Lsp.DesignerForma: los renderizadores de src\Render la leen igual.
@@ -184,6 +185,12 @@ function LineasDeForm(const ALineas: TArray<string>): TArray<TLineaForm>;
 function ObjetoDeLinea(const ALineas: TArray<string>; AIndice: Integer): string;
 // una linea 'Prop = valor' (Prop con puntos; AValor sin espacios alrededor)
 function LineaDePropiedad(const ALinea: string; out AProp, AValor: string): Boolean;
+{ ...y para quien lee MUCHAS lineas seguidas: la misma regla con su regex ya compilada
+  (RegexDeLineaDePropiedad, una vez por recorrido), como LineaDeObjeto. La de una linea la
+  compila en CADA llamada (~6-9 us; un recorrido de un form o de un estilo enteros eran
+  miles: Z3b#2 de la revision de la 1.35). Una TRegEx no se comparte entre hilos. }
+function RegexDeLineaDePropiedad: TRegEx;
+function LineaDePropiedadCon(const ARegex: TRegEx; const ALinea: string; out AProp, AValor: string): Boolean;
 (* El valor entero de la propiedad de la linea AIni (clfPropiedad): el de su
   linea, o si es una cadena partida, sus trozos en una ('a' + 'b': lo que lee
   LeeLiteralDeForm). De una lista, un bloque o una coleccion, su primera linea
@@ -333,7 +340,6 @@ uses
   System.Classes,
   System.IOUtils,
   System.StrUtils,
-  System.RegularExpressions,
   System.SyncObjs,
   System.Generics.Collections,
   Lsp.Pascal, // EL identificador: la linea de una propiedad

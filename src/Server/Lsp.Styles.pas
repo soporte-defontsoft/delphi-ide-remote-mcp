@@ -2112,11 +2112,12 @@ begin
   try
     // EL lector de una linea de propiedad y EL de un literal de form (#N y
     // trozos incluidos): la regex de antes no leia ni lo uno ni lo otro (2.2
-    // de la 1.18.0)
+    // de la 1.18.0); su regex, compilada una vez para todo el estilo (Z3b#2 de la 1.35)
+    var RProp := RegexDeLineaDePropiedad;
     for var Linea in SplitToLines(LeeTexto(Cache, [ltCasa])) do
     begin
       var Prop, Valor, Texto: string;
-      if LineaDePropiedad(Linea, Prop, Valor) and SameText(Prop, 'StyleName') and
+      if LineaDePropiedadCon(RProp, Linea, Prop, Valor) and SameText(Prop, 'StyleName') and
          LeeLiteralDeForm(Valor, Texto) then
         L.Add(ClaveDeEstilo(Texto));
     end;
@@ -2145,16 +2146,20 @@ begin
   Objetos := 0;
   // por EL lector de una linea de objeto (Lsp.DesignerForma) y EL de una de
   // propiedad y su literal: las propiedades de un objeto van antes que sus
-  // hijos, asi que la ultima cabecera es la suya (antes de la segunda, la raiz)
+  // hijos, asi que la ultima cabecera es la suya (antes de la segunda, la raiz). Sus
+  // regex, compiladas una vez por recorrido (Z3b#2 de la 1.35)
+  var RObj := RegexDeLineaDeObjeto;
+  var RProp := RegexDeLineaDePropiedad;
+  var Resto: string;
   for var I := 0 to High(ALineas) do
-    if LineaDeObjeto(ALineas[I], Clave, Nombre, Clase) then
+    if LineaDeObjeto(RObj, ALineas[I], Clave, Nombre, Clase, Resto) then
     begin
       Inc(Objetos);
       if SameText(Clase, 'TStyleBook') or ((Objetos = 1) and (Clave = 'inherited')) then
         AStyleBookQueNoSeLee := True;
       Componente := Nombre;
     end
-    else if LineaDePropiedad(ALineas[I], Prop, Valor) then
+    else if LineaDePropiedadCon(RProp, ALineas[I], Prop, Valor) then
     begin
       // el de la raiz, aunque sea el de otro form (DM.StyleBook1)
       if (Objetos = 1) and SameText(Prop, 'StyleBook') then

@@ -1238,11 +1238,13 @@ begin
         else
         begin
           // un componente con el StyleName de uno de estos estilos: la
-          // confusion con StyleLookup (1.20.1), una pista aparte
+          // confusion con StyleLookup (1.20.1), una pista aparte; la regex de la linea,
+          // compilada una vez por form (Z3b#2 de la 1.35)
+          var RProp := RegexDeLineaDePropiedad;
           for I := 0 to High(Lines) do
           begin
             var Prop, Valor, Nombre: string;
-            if LineaDePropiedad(Lines[I], Prop, Valor) and SameText(Prop, 'StyleName') and
+            if LineaDePropiedadCon(RProp, Lines[I], Prop, Valor) and SameText(Prop, 'StyleName') and
                LeeLiteralDeForm(Valor, Nombre) and Names.ContainsKey(ClaveDeEstilo(Nombre)) then
             begin
               Issue := TJSONObject.Create;

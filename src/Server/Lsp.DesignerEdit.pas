@@ -689,8 +689,9 @@ begin
     // que linea es un evento: la tabla, por la clase de su objeto (la raiz,
     // por la que la juzga), como check-binding
     ClasesDelForm := ClasesDeLasLineas(Form, JuezDeLaRaiz(ATabla, Form, UnidadDeDesigner(ADoc.Path), APasTexto));
+    var REvento := RegexDeLineaDeEvento; // una vez para todo el form (Z3b#3 de la 1.35)
     for I := 0 to High(ADoc.Lines) do
-      if (Form[I].Clase = clfPropiedad) and EventoDeObjeto(ATabla, ClasesDelForm[I], ADoc.Lines[I], Ev, Met) then
+      if (Form[I].Clase = clfPropiedad) and EventoDeObjeto(REvento, ATabla, ClasesDelForm[I], ADoc.Lines[I], Ev, Met) then
       begin
         var Dueno := ObjetoEnLinea(ADoc.Root, I + 1);
         Quien := NombreDe(Dueno) + '.' + Ev;
@@ -1033,10 +1034,11 @@ begin
   if HayManejadores then
   begin
     var ClasesDelForm := ClasesDeLasLineas(Form, JuezDeLaRaiz(ATabla, Form, UnidadDeDesigner(ADoc.Path), APasTexto));
+    var REvento := RegexDeLineaDeEvento; // una vez para todo el form (Z3b#3 de la 1.35)
     for I := 0 to High(Lineas) do
     begin
       var Ev, Met: string;
-      if (Form[I].Clase = clfPropiedad) and EventoDeObjeto(ATabla, ClasesDelForm[I], ADoc.Lines[I], Ev, Met) then
+      if (Form[I].Clase = clfPropiedad) and EventoDeObjeto(REvento, ATabla, ClasesDelForm[I], ADoc.Lines[I], Ev, Met) then
         for var Mt in AImp.Metodos do
           if (Mt.Nuevo <> '') and MismoIdentificador(Met, Mt.Nombre) then
             Lineas[I] := LineasDePropiedad(LeadingWhite(Lineas[I]), Form[I].Prop, [Mt.Nuevo])[0];
@@ -2010,14 +2012,21 @@ begin
   // ...o una linea de DENTRO de su valor (ALineas: las de la propiedad en el fichero),
   // si es un bloque: el evento de un item de una coleccion (el OnClick de un item de un
   // TButtonGroup) tampoco lo aplica su cargador, y su escritor escribia el item sin el
-  // (B3 del revisor de la 1.32.0). Por EL lector de una linea de propiedad
-  for var I := 1 to High(ALineas) do
+  // (B3 del revisor de la 1.32.0). Por EL lector de una linea de propiedad, con su regex
+  // compilada una vez por bloque, y solo si hay bloque (Z3b#2 de la 1.35)
+  if Length(ANoAplicado.Valores) > 0 then
   begin
-    var P, Vi: string;
-    if LineaDePropiedad(ALineas[I], P, Vi) then
-      for var V in ANoAplicado.Valores do
-        if SameText(V, Vi.Trim) then
-          Exit(True);
+    var RProp: TRegEx;
+    if Length(ALineas) > 1 then
+      RProp := RegexDeLineaDePropiedad;
+    for var I := 1 to High(ALineas) do
+    begin
+      var P, Vi: string;
+      if LineaDePropiedadCon(RProp, ALineas[I], P, Vi) then
+        for var V in ANoAplicado.Valores do
+          if SameText(V, Vi.Trim) then
+            Exit(True);
+    end;
   end;
   for var Ig in ANoAplicado.Ignoradas do
     if LeidoEnElForm(Ig.Fichero, ADfm) and MismoIdentificador(Ig.Componente, AComp) and
@@ -5797,12 +5806,27 @@ begin
   begin
     var Pas := F.PasTexto;
     var ClaseDelForm := ClaseEnSuUnidad(F.Dfm, F.Doc.Root.ClassName_);
+    // el uses, UNA vez por clase nueva distinta: la segunda de la misma ya la tiene puesta
+    // (o sigue en la implementacion, con la misma nota), y cada PonEnElUses lee la unidad
+    // entera (R1b#1 de la 1.35, medido: 60 cambios sobre una unidad de 13.500 lineas
+    // costaban ~13 ms por nombre mas que sobre una pequena)
+    var ClasesHechas: TArray<string> := [];
+    var NotasHechas: TArray<string> := [];
     for var K := 0 to High(Nombres) do
     begin
       var I := DeQuien[K];
       Result := CambiaElCampo(Pas, ClaseDelForm, Nombres[K], ACambios[I].Nueva, F.PasNombre);
       if Result <> '' then
         Exit;
+      var Hecha := -1;
+      for var J := 0 to High(ClasesHechas) do
+        if MismoIdentificador(ClasesHechas[J], ACambios[I].Nueva) then
+          Hecha := J;
+      if Hecha >= 0 then
+      begin
+        ACambios[I].UsesNota := NotasHechas[Hecha];
+        Continue;
+      end;
       var Unidades: TArray<string>;
       UnidadesDeLaClase(F, ACambios[I].Nueva, Unidades);
       var AH := Default(TInsertado);
@@ -5812,6 +5836,8 @@ begin
         Exit(Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pendientes)]));
       ACambios[I].UsesAnadida := AH.UsesAnadida;
       ACambios[I].UsesNota := AH.UsesNota;
+      ClasesHechas := ClasesHechas + [ACambios[I].Nueva];
+      NotasHechas := NotasHechas + [AH.UsesNota];
     end;
     F.PasTexto := Pas;
   end;

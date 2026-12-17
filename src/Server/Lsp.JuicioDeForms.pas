@@ -418,10 +418,12 @@ end;
   se contiene a si mismo daba CLEAN de un form que no se carga; 1-nov-2026) }
 function LlevaFrameInline(const ALineas: TArray<string>): Boolean;
 var
-  Clave, Nombre, Clase: string;
+  Clave, Nombre, Clase, Resto: string;
 begin
+  // la regex de la linea, compilada una vez por form (Z3b#2 de la 1.35)
+  var RObj := RegexDeLineaDeObjeto;
   for var L in ALineas do
-    if LineaDeObjeto(L.Trim, Clave, Nombre, Clase) and SameText(Clave, 'inline') then
+    if LineaDeObjeto(RObj, L.Trim, Clave, Nombre, Clase, Resto) and SameText(Clave, 'inline') then
       Exit(True);
   Result := False;
 end;

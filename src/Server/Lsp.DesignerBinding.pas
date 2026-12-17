@@ -17,7 +17,8 @@ interface
 uses
   Lsp.DesignerMeta, // la tabla: que es una propiedad, y donde acaban las clases del usuario
   Lsp.DesignerBin, // TLineaForm: las lineas de un form, por EL lector
-  Lsp.PascalDecl; // EL lector de clases y LA cadena de ancestros (TMiembroPas)
+  Lsp.PascalDecl, // EL lector de clases y LA cadena de ancestros (TMiembroPas)
+  System.RegularExpressions; // TRegEx: la de EventoDeObjeto, compilada una vez (RegexDeLineaDeEvento)
 
 type
   { Lo que declaran la clase de un form y sus ancestros del MISMO .pas, de ella
@@ -68,7 +69,15 @@ function DesignerBindingWarnings(const ADfm: string;
   Lo usan el informe, insert=metodo y el analizador de impacto de
   delphi_designer (delete, set de Name). }
 function EventoDeObjeto(M: TMetaTable; const AClase, ALinea: string;
-  out AEvento, AMetodo: string): Boolean;
+  out AEvento, AMetodo: string): Boolean; overload;
+{ ...y para quien recorre las lineas de un form entero (check-binding, el lint, el impacto
+  de un delete o de un renombre): la misma regla con su regex ya compilada
+  (RegexDeLineaDeEvento, una vez por recorrido). La de arriba la compila en CADA llamada, y
+  con el patron del identificador eso cuesta (Z3b#3 de la revision de la 1.35). Una TRegEx
+  no se comparte entre hilos: la tiene quien recorre. }
+function RegexDeLineaDeEvento: TRegEx;
+function EventoDeObjeto(const ARegex: TRegEx; M: TMetaTable; const AClase, ALinea: string;
+  out AEvento, AMetodo: string): Boolean; overload;
 
 { La clase de cada linea de un form, por su indice: la del objeto que la
   contiene (su linea de objeto la dice; la RAIZ, ARaiz: la clase que la
@@ -95,7 +104,6 @@ uses
   System.IOUtils,
   System.StrUtils,
   System.JSON,
-  System.RegularExpressions,
   Lsp.Texts,
   Lsp.Patch,
   Lsp.DesignerForma, // UnidadDeDesigner: el .pas de un form
@@ -146,7 +154,12 @@ begin
   Result := TRegEx.IsMatch(AProp, EVENTO_POR_EL_NOMBRE);
 end;
 
-function EventoDeObjeto(M: TMetaTable; const AClase, ALinea: string;
+function RegexDeLineaDeEvento: TRegEx;
+begin
+  Result := TRegEx.Create(LINEA_DE_EVENTO_RE);
+end;
+
+function EventoDeObjeto(const ARegex: TRegEx; M: TMetaTable; const AClase, ALinea: string;
   out AEvento, AMetodo: string): Boolean;
 var
   Mt: TMatch;
@@ -154,7 +167,7 @@ begin
   AEvento := '';
   AMetodo := '';
   // sobre la linea RECORTADA, sin sangria
-  Mt := TRegEx.Match(ALinea.Trim, LINEA_DE_EVENTO_RE);
+  Mt := ARegex.Match(ALinea.Trim);
   Result := Mt.Success and EsEvento(M, AClase, Mt.Groups[1].Value);
   if Result then
   begin
@@ -163,12 +176,19 @@ begin
   end;
 end;
 
-// un evento que se quedo sin manejador ('OnClick =')
-function EventoSinValor(M: TMetaTable; const AClase, ALinea: string): Boolean;
+function EventoDeObjeto(M: TMetaTable; const AClase, ALinea: string;
+  out AEvento, AMetodo: string): Boolean;
+begin
+  Result := EventoDeObjeto(RegexDeLineaDeEvento, M, AClase, ALinea, AEvento, AMetodo);
+end;
+
+// un evento que se quedo sin manejador ('OnClick ='); ARegex, la de LINEA_SIN_VALOR_RE
+// compilada por quien recorre (check-binding)
+function EventoSinValor(const ARegex: TRegEx; M: TMetaTable; const AClase, ALinea: string): Boolean;
 var
   Mt: TMatch;
 begin
-  Mt := TRegEx.Match(ALinea.Trim, LINEA_SIN_VALOR_RE);
+  Mt := ARegex.Match(ALinea.Trim);
   Result := Mt.Success and EsEvento(M, AClase, Mt.Groups[1].Value);
 end;
 
@@ -554,6 +574,9 @@ begin
 
     Depth := 0;
     SkipBelow := -1;
+    // las dos formas de una linea de evento, compiladas una vez para todo el form (Z3b#3)
+    var REvento := RegexDeLineaDeEvento;
+    var RSinValor := TRegEx.Create(LINEA_SIN_VALOR_RE);
     for I := 0 to High(DfmLines) do
     begin
       L := DfmLines[I].Trim;
@@ -618,12 +641,12 @@ begin
       // (el OnClick de un TButtonItem); un trozo de una cadena partida no
       if (Form[I].Clase <> clfPropiedad) or ((SkipBelow >= 0) and (Depth > SkipBelow)) then
         Continue;
-      if EventoSinValor(Tabla, Clases[I], L) then
+      if EventoSinValor(RSinValor, Tabla, Clases[I], L) then
       begin
         Empty.Add(MsgFmt(SF_DSGN_QUEDADO_SIN_VALOR_FMT, [L, I + 1]));
         Continue;
       end;
-      if EventoDeObjeto(Tabla, Clases[I], L, Ev, Handler) then
+      if EventoDeObjeto(REvento, Tabla, Clases[I], L, Ev, Handler) then
       begin
         // EL juez del set de un evento (FalloDeManejador): el primer metodo
         // publicado de su nombre, de instancia y con la firma del tipo del
@@ -795,10 +818,11 @@ begin
   Form := LineasDeForm(Lineas);
   var Tabla := MetaTable(EsDesignerFmx(ADfm), Falta, 0);
   Clases := ClasesDeLasLineas(Form, JuezDeLaRaiz(Tabla, Form, UnidadDeDesigner(ADfm), ''));
+  var REvento := RegexDeLineaDeEvento; // una vez para todo el form (Z3b#3)
   for var I := 0 to High(Lineas) do
     // el mismo metodo aunque la caja de una letra acentuada difiera: asi lo
     // encuentra el streaming (MethodAddress) al cargar el form
-    if (Form[I].Clase = clfPropiedad) and EventoDeObjeto(Tabla, Clases[I], Lineas[I], Ev, Metodo) and
+    if (Form[I].Clase = clfPropiedad) and EventoDeObjeto(REvento, Tabla, Clases[I], Lineas[I], Ev, Metodo) and
        MismoIdentificador(Metodo, AMethod) then
       Exit(True);
 end;
