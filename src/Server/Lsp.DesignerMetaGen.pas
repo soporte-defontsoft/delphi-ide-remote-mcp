@@ -3599,11 +3599,17 @@ begin
   Anterior := TablaAnterior(Dir, AInfo, AMarco);
   TMonitor.Enter(GGenLock);
   try
+    // un fallo de la de AHORA: sin otra, eso; con una anterior que sirve, esa, como
+    // mientras se genera (abajo). El fallo iba primero y la escondia 10 min en cada
+    // reintento fallido (revisor de lectores de la 1.35)
     if FalloLocked then
-      Exit(etFallo);
+    begin
+      if Anterior = '' then
+        Exit(etFallo);
+    end
     // se pide; con una anterior que sirve, no mas de una vez cada tanto (hasta
     // que no sirva: PideLaTablaDeAhora)
-    if not ((Anterior <> '') and GUltimaGen.TryGetValue(AInfo.Version, Ultima) and
+    else if not ((Anterior <> '') and GUltimaGen.TryGetValue(AInfo.Version, Ultima) and
             EsperaLaRegeneracion(GetTickCount64 - Ultima.Tick, Ultima.Unidades, D.Unidades)) then
       PideLocked(AInfo);
   finally

@@ -2381,9 +2381,16 @@ begin
         E.Ruta := TPath.Combine(ADir, E.Nombre, False);
         E.EsCarpeta := (FD.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY) <> 0;
         // sin punto de reparse no es un enlace (lo primero que mira EsEnlace, aqui
-        // sin preguntar otra vez); con el, su etiqueta, por EL juez de siempre
-        E.EsEnlace := AConEnlaces and ((FD.dwFileAttributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0) and
-          EsEnlace(E.Ruta);
+        // sin preguntar otra vez); con el, su ETIQUETA, la que trae el propio listado
+        // (dwReserved0; medido el 17-dic-2026 con FindExInfoBasic: junction A0000003,
+        // symlink A000000C, alias de WindowsApps 8000001B) por EL juez de la etiqueta
+        // (EtiquetaDeEnlace, el de EsEnlace). EsEnlace la volvia a pedir al disco por cada
+        // uno, case o no la mascara, y en OneDrive cada fichero es un punto de reparse
+        // (R1b#7 de la revision de la 1.35). Si el listado no la trae (0), al disco, como antes
+        if AConEnlaces and ((FD.dwFileAttributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0) then
+          E.EsEnlace := (if FD.dwReserved0 <> 0 then EtiquetaDeEnlace(FD.dwReserved0) else EsEnlace(E.Ruta))
+        else
+          E.EsEnlace := False;
         Lista.Add(E);
       until not FindNextFile(H, FD);
     finally
@@ -2617,11 +2624,20 @@ var
   end;
 
   // si Nombre casa con Mascara como lo decide GetFiles: EL juez de la RTL, publico
-  // (TPath.MatchesPattern, el que GetFiles usa por dentro y ya preguntan FileOps,
-  // FormRender y BuildRunner); se reescribia a mano (revisor del paisaje de la 1.35)
+  // (TPath.MatchesPattern: la de GetFiles, DoMatchesPattern, con una pregunta mas, el
+  // nombre; ya la preguntan FileOps, FormRender y BuildRunner); se reescribia a mano
+  // (revisor del paisaje de la 1.35)
   function CasaConMascara(const ANombre, AMascara: string): Boolean;
   begin
-    Result := TPath.MatchesPattern(ANombre, AMascara, False);
+    try
+      Result := TPath.MatchesPattern(ANombre, AMascara, False);
+    except
+      // un nombre con caracteres que la publica no admite (HasValidFileNameChars:
+      // #1-#31, "<>|...): ESE no casa. Lanzaba, y el except del recorrido tiraba los
+      // ficheros de la carpeta entera; GetFiles, que usa la privada sin esa pregunta
+      // (DoMatchesPattern, leido en la RTL 37.0), si los listaba (revisor de la 1.35)
+      Result := False;
+    end;
   end;
 
   // la mascara que GetFiles aceptaba (CheckGetFilesParameters): con otra lanzaba, y se
