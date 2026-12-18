@@ -788,12 +788,15 @@ begin
           [Chain]));
       // (cuadrar es cargar: los que cargan sin campo no lo impiden, pero la nota no dice
       // entonces "un campo por objeto")
+      // ...y si cuadra, las que el IDE anadira al guardarlo (DSGN-273): con clean=true se perdian
+      var MasIde := (if Cuadra and (ElIdeAnade.Count > 0) then
+        MsgFmt(SN_DESIGNER_BINDING_IDE_ANADE_FMT, [ElIdeAnade.Count]) else '');
       if not Cuadra then
         Ret.AddPair('note', MsgText(SN_DESIGNER_BINDING_BAD))
       else if CargaSinCampo.Count > 0 then
-        Ret.AddPair('note', MsgFmt(SN_DESIGNER_BINDING_OK_CARGA_SIN_CAMPO_FMT, [CargaSinCampo.Count]))
+        Ret.AddPair('note', MsgFmt(SN_DESIGNER_BINDING_OK_CARGA_SIN_CAMPO_FMT, [CargaSinCampo.Count]) + MasIde)
       else
-        Ret.AddPair('note', MsgText(SN_DESIGNER_BINDING_OK));
+        Ret.AddPair('note', MsgText(SN_DESIGNER_BINDING_OK) + MasIde);
     end;
     // lo que la tabla dice que no hay (un registro, una clase) puede estar en
     // el cambio que aun no tiene: se dice de cuando es (VM, 28-nov-2026)

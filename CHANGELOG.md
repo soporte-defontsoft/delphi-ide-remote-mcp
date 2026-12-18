@@ -155,6 +155,19 @@ the MCP `initialize` response (`serverInfo.version`).
     `unitsTheIdeRedeclares` the ones in the implementation, which make the form not clean;
   - `delphi_edit adduses` without `section`, in the unit of a form, puts there the units its components need
     (`USES-029`); the others still go to the implementation.
+
+  A clean `check-binding` now says how many units the IDE will add (`DSGN-273`).
+- A `.dproj` renamed or copied without its `.dpr` stopped building (`E1026 File not found: 'X.res'`), and
+  nothing pointed at the cause: msbuild names the resource and the binary after the `.dproj`, and
+  `{$R *.res}` in the main source asks for the `.res` of its own name. `delphi_move` now says so when a
+  `.dproj` ends up with another name than its main source (`MOVE-029`), and so does a build that fails in
+  that state (`projectNameNote`, `BUILD-085`); `delphi_config save-as` renames a project whole.
+- `delphi_designer set` with `items` of several entries on the same component: the `alsoWritten` of one
+  entry listed what a later entry set (a `Tag` under the entry that set `Text`), and the note counted
+  entries as components. Each entry now says what it did, and the note counts components.
+- `delphi_create` in a virtual drive the session does not serve (`srvz:\X`) answered that the path was
+  relative (`GUARD-021`), or that a standalone unit needs an absolute folder (`CREATE-002`); it now says
+  that drive is not one of this server's and names those that are (`CFG-006`), as `delphi_move` does.
 - `delphi_designer` writes of a form whose block was ordered by hand (an `Align` before its `Top`): the
   component the IDE realigned could come out with the same property twice, the old line and the new, and
   `othersWritten` naming a line that was not there; the lint said CLEAN. The inserted line and the replaced

@@ -767,6 +767,16 @@ function FuentePrincipalDelBuild(const AProject, APlatform, AConfig: string): st
   de GetFullPath) unas veinte veces (C9 del revisor del paisaje de la 1.35). Lanza
   si la ruta no parsea, como GetFullPath. }
 function CarpetaDelDproj(const ADproj: string): string;
+{ Si el .dproj AProject y su fuente principal (FuentePrincipalDe) se llaman distinto. msbuild
+  nombra lo que genera por el NOMBRE del .dproj ($(MSBuildProjectName) en
+  CodeGear.Delphi.Targets: el .res, el binario, el .cmds) y la directiva R *.res de la fuente pide
+  el de SU nombre: el build falla con E1026 (medido el 18-dic-2026 en el dirigido de la 1.35
+  con Qwen4 por Hermes, y aqui: Uno.dproj renombrado a UnoB.dproj hace UnoB.res y Uno.dpr
+  pide Uno.res; igual en la 1.34.0). El IDE no los separa: Save Project As renombra los dos
+  (delphi_config save-as). AFuente, el nombre de su fichero; False sin fuente, si no se lee
+  o si se llaman igual. Lo preguntan delphi_move y delphi_copy (NotaDeMudanza) y el build
+  que falla }
+function ProyectoConOtroNombreQueSuFuente(const AProject: string; out AFuente: string): Boolean;
 { Lo que EL PROYECTO declara para un build (PlatformSDK, Profile, MainSource...):
   la propiedad que lee ESE build, plataforma Y config, por EffectiveProperty. ''
   si no lo declara o el .dproj no se lee. EL lector de una propiedad de un build
@@ -2196,6 +2206,22 @@ end;
 function CarpetaDelDproj(const ADproj: string): string;
 begin
   Result := TPath.GetDirectoryName(TPath.GetFullPath(ADproj));
+end;
+
+function ProyectoConOtroNombreQueSuFuente(const AProject: string; out AFuente: string): Boolean;
+var
+  Fuente: string;
+begin
+  AFuente := '';
+  try
+    Fuente := FuentePrincipalDe(AProject);
+  except
+    Exit(False); // lo que no se lee no cuenta
+  end;
+  AFuente := TPath.GetFileName(Fuente);
+  // los NOMBRES, como los compara Windows (SameFileName): uno de cada carpeta no importa
+  Result := (Fuente <> '') and not SameFileName(TPath.GetFileNameWithoutExtension(Fuente),
+    TPath.GetFileNameWithoutExtension(AProject));
 end;
 
 function FuentePrincipalDelBuild(const AProject, APlatform, AConfig: string): string;

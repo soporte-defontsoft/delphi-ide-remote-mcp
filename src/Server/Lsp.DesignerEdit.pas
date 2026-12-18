@@ -5324,6 +5324,12 @@ type
     NadaQueQuitar: Boolean;                  // todo era nil sobre referencias que no estan
     NadaCambia: Boolean;                     // lo pedido no cambia nada (D28 de la 1.29.3)
     EnOtros, QuitadasEnOtros: TArray<string>;
+    // lo que dice el componente tras SU entrada (HayDespues): en una tanda (items), lo que
+    // escriben las entradas siguientes en el mismo componente no es suyo. Se respondia con
+    // el form final, y el alsoWritten de un Text traia el Tag de la entrada de detras
+    // (dirigido de la 1.35 con Qwen4 por Hermes, medido igual en la 1.34.0)
+    PropsDespues: TArray<TPropiedadConClave>;
+    HayDespues: Boolean;
   end;
 
 { set de AProps (con sus AValores) de AComponente sobre el form ABIERTO, sin guardar:
@@ -5406,6 +5412,13 @@ begin
     F.Doc.SetLines(LoQueHizoEnOtros(F, F.Doc.Lines, EscritoCon, EscritoSinUnaVez(@F, AP.SinLoPuesto),
       [AP.Nombre], AP.EnOtros, AP.QuitadasEnOtros));
   F.Doc.Reparsea;
+  if not AP.NadaCambia then
+  begin
+    Obj := ObjetoPorNombre(F.Doc, AP.Nombre);
+    AP.HayDespues := Obj <> nil;
+    if AP.HayDespues then
+      AP.PropsDespues := F.Doc.PropiedadesConItems(Obj);
+  end;
 end;
 
 { Lo que dice la respuesta de UN componente de set (props, items), con el form ya
@@ -5434,8 +5447,12 @@ begin
     Result.AddPair('note', MsgFmt(SN_DESIGNER_NADA_CAMBIA_FMT, [AP.Nombre]))
   else
   begin
+    // lo de despues de SU entrada (HayDespues); sin el, el form de ahora
     var Obj := ObjetoPorNombre(F.Doc, AP.Nombre);
-    if Obj <> nil then
+    if AP.HayDespues then
+      PonLoQueTambienEscribio(Result, AP.Nombre, AP.PropsAntes, AP.PropsDespues, PropsPuestas(AP.Infos),
+        AP.SinLoPuesto)
+    else if Obj <> nil then
       PonLoQueTambienEscribio(Result, AP.Nombre, AP.PropsAntes, F.Doc.PropiedadesConItems(Obj),
         PropsPuestas(AP.Infos), AP.SinLoPuesto);
     PonEnOtros(Result, AP.EnOtros, AP.QuitadasEnOtros);
@@ -6723,11 +6740,16 @@ begin
       Ret.AddPair('file', F.DfmNombre);
       if Cambia then
         PonAvisosDespues(Ret, F, F.Doc.TextoDe(F.Doc.Lines));
-      // (juntas: lo dice su nota, que el resultado es el mismo y por que)
+      // (juntas: lo dice su nota, que el resultado es el mismo y por que). Los COMPONENTES, no
+      // las entradas: dos del mismo eran "Set 2 components" (dirigido de la 1.35 con Qwen4)
+      var Componentes: TArray<string> := [];
+      for var P in Puestos do
+        if not MatchText(P.Nombre, Componentes) then
+          Componentes := Componentes + [P.Nombre];
       if Juntas then
-        Ret.AddPair('note', MsgFmt(SN_DESIGNER_SET_ITEMS_JUNTAS_FMT, [Length(Puestos), F.DfmNombre]))
+        Ret.AddPair('note', MsgFmt(SN_DESIGNER_SET_ITEMS_JUNTAS_FMT, [Length(Componentes), F.DfmNombre]))
       else
-        Ret.AddPair('note', MsgFmt(SN_DESIGNER_SET_ITEMS_FMT, [Length(Puestos), F.DfmNombre]));
+        Ret.AddPair('note', MsgFmt(SN_DESIGNER_SET_ITEMS_FMT, [Length(Componentes), F.DfmNombre]));
       Result := Ret.ToJSON;
     finally
       Ret.Free;

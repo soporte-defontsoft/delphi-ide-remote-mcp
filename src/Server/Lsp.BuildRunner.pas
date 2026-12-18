@@ -4342,6 +4342,16 @@ begin
     begin
       Result.AddPair('lockedOutputNote', MsgText(SN_BUILD_LOCKED_OUTPUT));
     end;
+    // Un .dproj con otro nombre que su fuente principal: msbuild hace el .res del .dproj y la
+    // fuente pide el suyo, E1026, y el error no lleva a la causa (dirigido de la 1.35 con
+    // Qwen4 por Hermes: lo diagnostico a mano con un build de control). Solo si fallo
+    if ExitCode <> 0 then
+    begin
+      var Fuente: string;
+      if ProyectoConOtroNombreQueSuFuente(ADprojPath, Fuente) then
+        Result.AddPair('projectNameNote', MsgFmt(SN_BUILD_PROYECTO_OTRO_NOMBRE_FMT,
+          [TPath.GetFileName(ADprojPath), Fuente]));
+    end;
     // Un Deploy de Android que falla DENTRO de los targets de RAD Studio con el
     // proyecto en una unidad de red: esa cadena se rompe cuando OTRO Deploy de
     // Android corre a la vez en el mismo recurso (K2, medido el 3-dic-2026;

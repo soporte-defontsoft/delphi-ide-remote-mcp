@@ -925,7 +925,19 @@ begin
   if AMudanza = mzBorra then
     Result := AvisosDelPar(AViejos, [], ANuevos, Verbo, AMudanza)
   else
+  begin
     Result := AvisosDelPar(AViejos, ANuevos, ANuevos, Verbo, AMudanza);
+    // ...y el otro par, el de un proyecto: un .dproj que queda con otro nombre que su fuente
+    // principal no compila (E1026 de su .res; dirigido de la 1.35 con Qwen4 por Hermes: un
+    // .dproj renombrado solo, y nada lo decia)
+    for var N in ANuevos do
+      if TieneExtension(N, ['.dproj']) and TFile.Exists(N) then
+      begin
+        var Fuente: string;
+        if ProyectoConOtroNombreQueSuFuente(N, Fuente) then
+          Result := Result + #10 + MsgFmt(SN_MOVE_PROYECTO_OTRO_NOMBRE_FMT, [TPath.GetFileName(N), Fuente]);
+      end;
+  end;
   // lo que sale de la papelera era una copia: no hay proyecto que la liste
   Viejos := [];
   Nuevos := [];

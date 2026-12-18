@@ -8906,6 +8906,15 @@ const
     '[BUILD-038] Start with "firstError": one error can breed the others ' +
     '(an E2009 brings seven E2250 that look like a threading problem). ' +
     'Fix it and compile again before touching anything else.';
+  { un build que falla con el .dproj y su fuente principal de nombres distintos
+    (Lsp.Dproj.ProyectoConOtroNombreQueSuFuente; dirigido de la 1.35 con Qwen4 por Hermes:
+    E1026 de un .res y nada llevaba a la causa). [el .dproj, su fuente] }
+  SN_BUILD_PROYECTO_OTRO_NOMBRE_FMT =
+    '[BUILD-085] %s and its main source %s go by different names: msbuild names what it ' +
+    'makes after the .dproj (its .res, the binary) and {$R *.res} in the main source asks ' +
+    'for the .res of its own name (E1026 File not found). The IDE keeps both names the same: ' +
+    'delphi_config save-as name=<new> renames a project whole, or give the .dproj back the ' +
+    'name of its main source.';
 
   { dcc corto el principio de %d mensajes (la ruta y la linea) y msbuild no los
     clasifico: van como dcc los imprimio (C3 de la 1.29.2, medido el
@@ -9005,14 +9014,14 @@ const
     'their own. Nothing was written.';
   { la nota de un set items= escrito. %0:d cuantos, %1:s el form }
   SN_DESIGNER_SET_ITEMS_FMT =
-    '[DSGN-221] Set %0:d components in ONE write of %1:s, each judged as a single set ' +
+    '[DSGN-221] Set %0:d component(s) in ONE write of %1:s, each judged as a single set ' +
     'judges it, on what the entry before it left - its properties as the IDE''s writer ' +
     'stores them and what it does to others (othersWritten) -; items lists them in order ' +
     '(an "append" entry shows only what it added: the collection keeps the items it had).';
   { ...y la de una tanda juzgada en UNA carga (F2 de la 1.35, PoneJuntos): da lo mismo que una
     detras de otra, porque ninguna toco mas que lo suyo. %0:d cuantos, %1:s el form }
   SN_DESIGNER_SET_ITEMS_JUNTAS_FMT =
-    '[DSGN-255] Set %0:d components in ONE write of %1:s, judged together in one load of the ' +
+    '[DSGN-255] Set %0:d component(s) in ONE write of %1:s, judged together in one load of the ' +
     'form: none of them changes anything but its own properties (nothing in others, nothing else ' +
     'in its block), so the result is the one of judging each on what the entry before it left; ' +
     'items lists them in order.';
@@ -9374,6 +9383,13 @@ const
   SN_DESIGNER_BINDING_OK =
     '[DSGN-034] Form and class MATCH: a published field of its class per object, every ' +
     'event''s method exists, no extra field (the compiler does not check this).';
+  { ...y, detras de la nota de un form que cuadra, las unidades que el IDE anadira al
+    guardarlo (unitsTheIdeAdds, W12 de la 1.35): con clean=true se perdian (dirigido de la
+    1.35 con Qwen4 por Hermes). [cuantas] }
+  SN_DESIGNER_BINDING_IDE_ANADE_FMT =
+    ' [DSGN-273] The IDE will also add %d unit(s) to the interface uses when it saves the ' +
+    'form (unitsTheIdeAdds): it compiles either way; adding them now keeps the saved file ' +
+    'as the IDE leaves it.';
 
   // ...el form carga, pero alguno sin campo: lo crea TReader por su clase y el codigo no
   // lo nombra (C6 de la 1.34: la de arriba decia "un campo por objeto" y no lo era)
@@ -13035,6 +13051,14 @@ const
   { Un RENOMBRADO de delphi_move (un fichero, o una carpeta a un dest que no existia)
     no copia nada a la papelera desde la 1.30, y MOVE-013 no lo decia: el dirigido de
     Hermes (29-nov-2026) lo apunto. Cuando al menos un paso fue un renombrado }
+  { lo movido o copiado deja un .dproj con otro nombre que su fuente principal: el build
+    fallara (Lsp.Dproj.ProyectoConOtroNombreQueSuFuente; dirigido de la 1.35 con Qwen4
+    por Hermes). [el .dproj, su fuente] }
+  SN_MOVE_PROYECTO_OTRO_NOMBRE_FMT =
+    '  [MOVE-029] %s and its main source %s now go by different names: msbuild names what ' +
+    'it makes after the .dproj (its .res, the binary) and {$R *.res} in the main source asks ' +
+    'for the .res of its own name, so the build fails (E1026). To rename a project, ' +
+    'delphi_config save-as name=<new> renames both.';
   SN_MOVE_RENOMBRADO_SIN_COPIA =
     '  [MOVE-028] A rename: nothing was overwritten, so nothing was copied to the ' +
     'trash. To undo it, move it back (path = where it is now, dest = where it was).';

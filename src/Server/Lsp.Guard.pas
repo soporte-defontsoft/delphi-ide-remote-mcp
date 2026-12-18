@@ -960,8 +960,17 @@ function SinNota(const AText, AClave, AInicio, AFinal: string): string;
 { Una ruta que NO es absoluta (<letra>:\ o UNC, la regla de EsRutaAbsoluta):
   la negativa GUARD-021 (INVALID_PARAM); '' si es absoluta o esta vacia. La
   usa PathDenied (y por ella la segunda pasada de la puerta de entrada,
-  ArgPathOutsideDenied) y delphi_create para un proyecto nuevo - una regla. }
+  ArgPathOutsideDenied) y delphi_create para un proyecto nuevo - una regla.
+  Una unidad virtual que esta sesion no sirve no es una ruta relativa: dice
+  CFG-006, la de UnidadNoServidaDenegada (completo de la 1.35 con Qwen4 por
+  Hermes: srvd:\X en la VM, sin srvd:, era "a RELATIVE path" en delphi_create
+  y CFG-006 en delphi_move). }
 function RutaRelativaDenegada(const APath: string): string;
+{ Una unidad virtual (srvX:) que la expansion de ida dejo tal cual porque esta
+  sesion no la sirve: CFG-006, por su NOMBRE, con las que si sirve; '' si no lo
+  es. EL juez de "esa unidad no es de este servidor" (PathAnomaly,
+  RutaRelativaDenegada, la unidad suelta de delphi_create) }
+function UnidadNoServidaDenegada(const APath: string): string;
 
 { Whether APath is inside the knowledge vault. The vault belongs to the
   vault_* tools alone, so the code tools skip it in their walks even when it
@@ -1797,7 +1806,11 @@ function RaicesDisponibles: string; forward;
 function RutaRelativaDenegada(const APath: string): string;
 begin
   Result := '';
-  if (APath.Trim = '') or EsRutaAbsoluta(APath.Trim) then
+  if APath.Trim = '' then
+    Exit;
+  // una unidad virtual que no se sirve no es relativa: CFG-006, por su juez
+  Result := UnidadNoServidaDenegada(APath.Trim);
+  if (Result <> '') or EsRutaAbsoluta(APath.Trim) then
     Exit;
   // el nombre de la casa del servidor que pone el filtro de salida, vuelto
   // como ruta: se dice lo que es (2ag de la 1.18.2, revisor). Las raices, por

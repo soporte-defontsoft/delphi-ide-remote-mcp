@@ -1426,6 +1426,14 @@ begin
     Exit;
   if ADprPath.Trim = '' then
   begin
+    // una unidad virtual que esta sesion no sirve: CFG-006 por su juez, no "dir tiene que
+    // ser absoluta" (completo de la 1.35 con Qwen4 por Hermes)
+    if ASubDir.Trim <> '' then
+    begin
+      Result := UnidadNoServidaDenegada(ASubDir.Trim);
+      if Result <> '' then
+        Exit;
+    end;
     if (ASubDir.Trim = '') or not EsRutaAbsoluta(ASubDir.Trim) then
       Exit(MsgText(SR_CREATE_UNIT_NEED_PROJECT));
     Result := CuerpoDeUnit(AUnitName, AContent, SaltoPedido(AEol), Body);
