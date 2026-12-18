@@ -1092,7 +1092,10 @@ def servidor_http_de_mentira(puerto, manejador):
     hilo: el cliente HTTP del servidor cierra la conexion keep-alive con un reset al acabar (y al
     pararlo), y eso es ruido, no un fallo: lo demas se imprime como siempre. Estaba en
     test_api_sesion_130 y lo necesito test_api_login_por_api_135 (a la segunda, aqui). Se para con
-    .shutdown()."""
+    .shutdown(). Quedan siete baterias con su ThreadingHTTPServer propio (api_129, capacidades_125,
+    cierre_127, git_config_cerrado, git_lfs_118, git_lfs_sistema_118, git_programas): sirven otra
+    cosa (TLS, git, un eco) y pasan a este cuando se toquen, no antes (revisor del paisaje de la
+    ronda de la 1.35)."""
     import http.server
 
     class _Callado(http.server.ThreadingHTTPServer):

@@ -79,7 +79,8 @@ uses
   Lsp.Casa,
   Lsp.Identidad,
   Lsp.Papelera,
-  Lsp.DesignerMetaGen; // NoExisteConFuenteParecida: FILE-024 con lo que el IDE tiene (WS-025, 1.31.1)
+  Lsp.DesignerMetaGen, // NoExisteConFuenteParecida: FILE-024 con lo que el IDE tiene (WS-025, 1.31.1)
+  Lsp.ShaCache;
 
 function IsBackupPath(const APath: string): Boolean;
 begin
@@ -252,7 +253,15 @@ begin
           begin
             if Mezcla and (TFile.Exists(D) or TDirectory.Exists(D)) then
               Choca(D);
-            Mide(D, TFile.GetSize(O));
+            // lo que se COPIA: de un enlace de fichero que el copiador sigue, lo de detras (EL
+            // lector del tamano, HuellaDeFichero). TFile.GetSize daba el del enlace, 0, y la
+            // mirada previa no contaba lo que se iba a escribir (LOW4 del revisor del paisaje de
+            // la 1.35, hermano de Z6#7). Lo que no se deja preguntar lo dira la copia al leerlo
+            var Tam: Int64;
+            var Fecha: UInt64;
+            if not HuellaDeFichero(O, Tam, Fecha, ehDetras) then
+              Tam := 0;
+            Mide(D, Tam);
           end;
         end)
     else

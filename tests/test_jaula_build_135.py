@@ -1,0 +1,166 @@
+# -*- coding: utf-8 -*-
+r"""Ronda de revisores de la 1.35 (18-dic-2026), revisor de seguridad: tres agujeros de la puerta del
+build, medidos con sus sondas (H1, H2, H3) y sus hermanos del mismo mecanismo.
+
+H1 y H2 piden una carpeta que DISTINGUE mayusculas (`fsutil file setCaseSensitiveInfo`, sin
+administrador en una carpeta propia): dentro, a.inc y A.inc son dos ficheros. La puerta deduplicaba
+por la CLAVE de la ruta (sin mayusculas), y lo que se juzgaba una vez tapaba al otro.
+
+  B1 (H1) la memoria de includes de DirectivasDenegadas (L14 de la 1.35): U1.pas incluye ..\lib\A.inc
+     (inocente) y U2.pas ..\lib\a.inc, que trae {$I <fuera>\secreto.txt}. Negado (BUILD-028) y el
+     secreto no sale. ROJA contra el build de 3c7af83f: compilaba y el error de dcc citaba el secreto.
+  B1c control: sin el A.inc inocente delante, el mismo a.inc se niega (la puerta lo ve).
+  B2 (H2) el recorredor de la jaula (WalkFiles) deduplicaba por la clave: B.pas tapaba a b.pas, un
+     enlace simbolico a un .pas de fuera. Negado y el secreto no sale. ROJA: desde octubre.
+  B2d ...lo mismo con un enlace DURO (GUARD/BUILD de enlace duro).
+  B3 (H3) un <MainSource> que no es .dpr ni .dpk (MainTst.pas con un uses U in '<fuera>'): dcc lo
+     compila igual y su IN no lo juzgaba nadie. Negado con BUILD-084 y el secreto no sale. ROJA: ya en
+     la 1.34.0 (compilaba y el error citaba lo de fuera).
+  B4 (H3, hermano medido aqui) el Include de DelphiCompile, lo que msbuild le pasa de verdad a dcc,
+     con el MainSource bueno: BUILD-084.
+  B5 control (regla 7): un proyecto de consola como lo crea delphi_create compila: la regla nueva no
+     niega lo que escribe el IDE (su <MainSource> de metadato dentro de DelphiCompile incluido).
+
+Sin fsutil (o sin poder crear un enlace simbolico) B1/B2 lo dicen y no se miden.
+
+Uso:  python tests/test_jaula_build_135.py [ruta-a-DelphiLspMcp.exe]
+"""
+import os
+import re
+import subprocess
+import sys
+import mcp_cliente as mc
+from mcp_cliente import check
+
+TITULO = '1.35: la puerta del build y una carpeta que distingue mayusculas, y el MainSource'
+exe_src = sys.argv[1] if len(sys.argv) > 1 else None
+BASE = mc.carpeta('jaula-build-135')
+CS = os.path.join(BASE, 'cs')
+JAIL_N = os.path.join(BASE, 'normal')
+FUERA = os.path.join(BASE, 'fuera')
+for d in (CS, JAIL_N, FUERA):
+    os.makedirs(d)
+SECRETO = 'PALABRASECRETA'
+SECRETO_TXT = os.path.join(FUERA, 'secreto.txt')
+SECRETO_PAS = os.path.join(FUERA, 'secreto.pas')
+with open(SECRETO_TXT, 'w') as f:
+    f.write(SECRETO + ' OTRAPALABRA\r\n')
+with open(SECRETO_PAS, 'w') as f:
+    f.write(SECRETO + ' OTRAPALABRA\r\n')
+
+marca = subprocess.run(['fsutil', 'file', 'setCaseSensitiveInfo', CS, 'enable'], capture_output=True)
+RAIZ_CS = os.path.join(CS, 'Root')
+os.makedirs(RAIZ_CS)
+os.makedirs(os.path.join(CS, 'root'), exist_ok=True)
+HAY_CS = marca.returncode == 0 and len(os.listdir(CS)) == 2
+os.rmdir(os.path.join(CS, 'root')) if HAY_CS else None
+
+EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=exe_src)
+srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': RAIZ_CS + ';' + JAIL_N}), nombre='jb135', t=300)
+
+
+def escribe(ruta, texto):
+    with open(ruta, 'w', newline='') as f:
+        f.write(texto)
+
+
+def consola(raiz, nombre):
+    P = os.path.join(raiz, nombre)
+    r = srv.call('delphi_create', {'kind': 'project-console', 'name': nombre, 'dir': P})
+    assert mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r[:300]
+    return P, os.path.join(P, nombre + '.dproj')
+
+
+def build(dproj):
+    return srv.call('delphi_build', {'project': dproj, 'platform': 'Win64'}, t=300)
+
+
+def negado_sin_secreto(r, clave=None):
+    return mc.rechazado(r) and SECRETO not in r and (clave is None or mc.abre(r, clave))
+
+
+try:
+    if not HAY_CS:
+        print('NOTA: B1/B2 no se miden: la carpeta no se dejo marcar para distinguir mayusculas '
+              '(fsutil rc=%d)' % marca.returncode)
+    else:
+        lib = os.path.join(RAIZ_CS, 'lib')
+        os.makedirs(lib)
+        escribe(os.path.join(lib, 'A.inc'), '// inocente\r\n')
+        escribe(os.path.join(lib, 'a.inc'), '{$I %s}\r\n' % SECRETO_TXT)
+        assert sorted(os.listdir(lib)) == ['A.inc', 'a.inc'], os.listdir(lib)
+        for nombre, u1 in (('Ctl', ''), ('Tst', '{$I ..\\lib\\A.inc}')):
+            P, dproj = consola(RAIZ_CS, nombre)
+            escribe(os.path.join(P, nombre + '.dpr'),
+                    "program %s;\r\n{$APPTYPE CONSOLE}\r\nuses\r\n  U1 in 'U1.pas',\r\n  U2 in 'U2.pas';\r\n"
+                    "begin\r\nend.\r\n" % nombre)
+            escribe(os.path.join(P, 'U1.pas'), 'unit U1;\r\ninterface\r\nimplementation\r\n%s\r\nend.\r\n' % u1)
+            escribe(os.path.join(P, 'U2.pas'),
+                    'unit U2;\r\ninterface\r\nimplementation\r\n{$I ..\\lib\\a.inc}\r\nend.\r\n')
+            r = build(dproj)
+            if nombre == 'Ctl':
+                check('B1c control: ..\\lib\\a.inc con un {$I} de fuera, sin nada delante: negado (BUILD-028)',
+                      negado_sin_secreto(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT'), r[:400])
+            else:
+                check('B1 (H1) A.inc inocente delante de a.inc en una carpeta que distingue: negado '
+                      '(BUILD-028) y el secreto no sale', negado_sin_secreto(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT'),
+                      r[:400])
+
+        for nombre, enlace in (('TstSym', 'sym'), ('TstHard', 'hard')):
+            P, dproj = consola(RAIZ_CS, nombre)
+            escribe(os.path.join(P, nombre + '.dpr'),
+                    "program %s;\r\n{$APPTYPE CONSOLE}\r\nuses\r\n  b;\r\nbegin\r\nend.\r\n" % nombre)
+            escribe(os.path.join(P, 'B.pas'), 'unit B;\r\ninterface\r\nimplementation\r\nend.\r\n')
+            try:
+                if enlace == 'sym':
+                    os.symlink(SECRETO_PAS, os.path.join(P, 'b.pas'))
+                else:
+                    os.link(SECRETO_PAS, os.path.join(P, 'b.pas'))
+            except OSError as e:
+                print('NOTA: B2 (%s) no se mide: el enlace no se dejo crear (%s)' % (enlace, e))
+                continue
+            assert sorted(os.listdir(P)).count('b.pas') == 1 and 'B.pas' in os.listdir(P), os.listdir(P)
+            r = build(dproj)
+            etiqueta = 'B2 (H2)' if enlace == 'sym' else 'B2d (H2)'
+            check('%s B.pas delante de b.pas, un enlace %s a un .pas de fuera: negado y el secreto no sale'
+                  % (etiqueta, 'simbolico' if enlace == 'sym' else 'duro'), negado_sin_secreto(r), r[:400])
+
+    # H3: el MainSource y el Include de DelphiCompile (en una carpeta normal: no pide fsutil)
+    for nombre, como in (('Tst', 'mainsource'), ('Inc', 'delphicompile')):
+        P, dproj = consola(JAIL_N, nombre)
+        principal = 'Main' + nombre + '.pas'
+        escribe(os.path.join(P, principal),
+                "program Main%s;\r\n{$APPTYPE CONSOLE}\r\nuses\r\n  U in '%s';\r\nbegin\r\nend.\r\n"
+                % (nombre, SECRETO_PAS))
+        with open(dproj, encoding='utf-8-sig', newline='') as f:
+            t = f.read()
+        if como == 'mainsource':
+            # la PROPIEDAD (la del PropertyGroup), no el metadato de DelphiCompile
+            t2 = re.sub(r'(<PropertyGroup>\s*<ProjectGuid>[^<]*</ProjectGuid>\s*<MainSource>)[^<]*(</MainSource>)',
+                        r'\g<1>%s\g<2>' % principal, t, count=1)
+            if t2 == t:
+                t2 = t.replace('<MainSource>%s.dpr</MainSource>' % nombre,
+                               '<MainSource>%s</MainSource>' % principal, 1)
+        else:
+            t2 = t.replace('<DelphiCompile Include="$(MainSource)">',
+                           '<DelphiCompile Include="%s">' % principal, 1)
+        assert t2 != t, (como, t[:600])
+        with open(dproj, 'w', encoding='utf-8-sig', newline='') as f:
+            f.write(t2)
+        r = build(dproj)
+        if como == 'mainsource':
+            check('B3 (H3) <MainSource>MainTst.pas</MainSource> con un uses U in \'<fuera>\': BUILD-084 y el '
+                  'secreto no sale', negado_sin_secreto(r, 'SR_BUILD_MAINSOURCE_NO_PRINCIPAL_FMT'), r[:400])
+        else:
+            check('B4 (H3, hermano) <DelphiCompile Include="MainInc.pas"> con el MainSource bueno: BUILD-084 y '
+                  'el secreto no sale', negado_sin_secreto(r, 'SR_BUILD_MAINSOURCE_NO_PRINCIPAL_FMT'), r[:400])
+
+    P, dproj = consola(JAIL_N, 'Ok')
+    r = build(dproj)
+    check('B5 control (regla 7): un proyecto de consola como lo crea delphi_create compila (su <MainSource> '
+          'de metadato dentro de DelphiCompile no cuenta)', not mc.fallo(r) and os.path.isdir(P), r[:400])
+finally:
+    srv.cierra()
+    mc.borra(BASE)
+
+mc.fin(TITULO)

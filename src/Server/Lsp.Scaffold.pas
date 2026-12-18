@@ -736,7 +736,7 @@ begin
     Clash := '';
     if TFile.Exists(TPath.Combine(Dir, MainUnit + '.pas')) then
       Clash := MainUnit + '.pas'
-    // su designer por EL nombrador del par (Lsp.DesignerForma.DesignerDeUnidad: B19 de la 1.35)
+    // su designer por EL nombrador del par (Lsp.JuicioDeForms.DesignerDeUnidad: B19 de la 1.35)
     else if ((Kind = 'vcl') or (Kind = 'fmx')) and
             TFile.Exists(DesignerDeUnidad(TPath.Combine(Dir, MainUnit + '.pas'), Kind = 'fmx')) then
       Clash := TPath.GetFileName(DesignerDeUnidad(MainUnit + '.pas', Kind = 'fmx'));

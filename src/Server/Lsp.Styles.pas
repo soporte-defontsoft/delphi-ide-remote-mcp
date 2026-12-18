@@ -2712,7 +2712,12 @@ end;
 function RcLecturasDenegadas(const ARc: string; const ACarpetaDentro: string;
   const ATextoTope: string; const ALugares: TLugaresDeTexto): string;
 var
-  Seen: TStringList;
+  // los ya juzgados, por su ruta EXACTA (un diccionario: un TStringList compara con el idioma
+  // tambien con CaseSensitive). Con la clave de ruta, en una carpeta que distingue mayusculas
+  // un A.txt inocente tapaba al a.txt con lo de fuera (familia de H1 de la ronda de revisores
+  // de la 1.35); un ciclo de #include se sigue cortando: cada texto escribe sus rutas siempre
+  // igual, y ADepth lo acota
+  Seen: TDictionary<string, Boolean>;
 
   // One file of the closure. Recurses through #include, because a .rc whose
   // own lines are all legal can still pull in a second file that is not -
@@ -2727,10 +2732,9 @@ var
     Result := '';
     if ADepth > 8 then
       Exit(MsgText(SR_STYLES_RC_DEEP));
-    // por la clave del disco (ClaveDeRuta): .ToLower junta lo que NTFS separa (V105)
-    if Seen.IndexOf(ClaveDeRuta(AFile)) >= 0 then
+    if Seen.ContainsKey(AFile) then
       Exit; // already checked (and it stops an include cycle dead)
-    Seen.Add(ClaveDeRuta(AFile));
+    Seen.Add(AFile, True);
     if LugarDeLecturaDenegado(AFile, ALugares) <> '' then
       Exit(MsgFmt(SR_STYLES_RC_OUTSIDE_FMT,
         [TPath.GetFileName(AFile), TPath.GetFileName(ARc)]));
@@ -2800,9 +2804,8 @@ var
   end;
 
 begin
-  Seen := TStringList.Create;
+  Seen := TDictionary<string, Boolean>.Create;
   try
-    Seen.CaseSensitive := True; // las claves ya son las del disco: exactas
     Result := Walk(TPath.GetFullPath(ARc), 0);
   finally
     Seen.Free;

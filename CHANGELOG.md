@@ -158,8 +158,30 @@ the MCP `initialize` response (`serverInfo.version`).
   way): inside it `Root` and `root` are two folders, and the jail compared paths ignoring case, so with a
   root `...\Root` an agent could create, read and list `...\root`, a folder outside its roots (measured, also
   in the production build of before 1.34.0). Where a root and a path differ only in case, the server now asks
-  Windows whether that folder tells them apart, and if it does the path is outside. A network path is
-  compared as before: measured, a Windows server does not even open such a folder over SMB.
+  Windows whether that folder tells them apart, and if it does the path is outside, once per folder and
+  call (asked per file, a tree of 3,000 sources with its root written in other case took 40 % longer). A
+  network path is compared as before: measured, a Windows server does not even open such a folder over SMB.
+- The build gate in such a folder: it remembered what it had judged by the path ignoring case, so an
+  innocent `A.inc` judged first hid `a.inc`, whose `{$I}` named a file outside the roots, and a unit `B.pas`
+  hid `b.pas`, a link to a source outside them; the compiler read it and quoted it in its errors (both
+  measured). The gate now tells such files apart by their exact path (the include closure, the files of the
+  project's tree, the search path, the main sources and the `#include` of a `.rc`).
+- A `<MainSource>` that is not a `.dpr` or a `.dpk`, or a `DelphiCompile` item whose `Include` is not one,
+  built: the compiler compiles it all the same, and what it names with `in` was judged by nobody - measured,
+  `uses U in '<outside>'` in a `MainTst.pas` compiled and the error quoted the outside file (already in
+  1.34.0). The build is now refused (`BUILD-084`); the IDE never writes either.
+- `delphi_move` of `a.txt` to `A.txt` in a folder that tells case apart, with both files there, was taken
+  for a change of case and ended in Windows' error 183 (`EDIT-106`); it is now the destination that exists.
+- `delphi_designer set parent=` answered `line` and `endLine` of the block before the IDE's order and the
+  other components' changes moved it (29-53 for a block at 29-45), and `othersWritten` named the moved
+  component itself; its own lines now go in `loadWritten` / `loadRemoved` (`DSGN-270`).
+- `delphi_search` read a file whole when its size could not be asked (the 8 MB cap took it as 0); it is now
+  skipped as unreadable (`SEARCH-003`). The preview of a `copy=true` counted a file link's own size, not
+  what is copied.
+- `STYLE-081` says that a lookup in `lookupsWithoutStyle` may be defined in one of the unreadable files.
+- The second pass of the IDE's helper without what the call remembered did not check the time left, as the
+  pass for what was missing does since this version: it could start with milliseconds left, and its timeout
+  became the whole answer.
 - `delphi_search` read a symbolic link to a file of 15 MB whole: its 8 MB cap measured the size of the link
   itself (0). The cap, and the 16 MiB budget of the forms that go to the IDE's helper, now measure what is
   read, following the link.

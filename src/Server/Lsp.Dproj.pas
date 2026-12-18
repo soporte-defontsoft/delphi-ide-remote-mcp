@@ -2157,7 +2157,10 @@ begin
     for var V in AllTagValues(LeeTexto(AProject, [ltJaula]), 'MainSource') do
     begin
       var Fuente := RutaDesde(Dir, V.Trim);
-      if (Fuente <> '') and EsFuentePrincipal(Fuente) and not RutaEnLista(Fuente, Result) then
+      // sin repetir la MISMA ruta, exacta: en una carpeta que distingue mayusculas, Main.dpr y
+      // main.dpr son dos fuentes, y la puerta del build juzgaba solo una (familia de H1 de la
+      // ronda de revisores de la 1.35)
+      if (Fuente <> '') and EsFuentePrincipal(Fuente) and (IndexStr(Fuente, Result) < 0) then
         Result := Result + [Fuente];
     end;
   except

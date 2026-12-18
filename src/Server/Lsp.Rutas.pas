@@ -225,8 +225,16 @@ function ClaveDeLinea(const ARuta: string; ALinea: Integer): string;
   SU ruta real: la comparacion de los lugares de las puertas (Lsp.Patch) y de
   la zona de biblioteca de la jaula (Lsp.Guard.JaulaDecide, que la juzgaba
   por el TEXTO: M1 de la 1.18.0). Estaba en Lsp.Patch, donde la jaula no la
-  alcanza. Mismo aviso que RealPath: para comparar. }
-function EnAlgunLugar(const AReal: string; const ALugares: TArray<string>): Boolean;
+  alcanza. Mismo aviso que RealPath: para comparar. AResuelveAlias, el de
+  EnLugar: False con una AReal que ya llega real. }
+function EnAlgunLugar(const AReal: string; const ALugares: TArray<string>;
+  AResuelveAlias: Boolean = True): Boolean;
+{ ...y su pregunta por UN lugar: AReal esta en ALugar por la ruta real del
+  lugar, y un lugar de RED no se resuelve para una ruta LOCAL (B-10,
+  LugarDeRedParaRutaLocal). La de quien recorre su lista a mano porque quiere
+  saber CUAL (Lsp.Lugares) o con otra pregunta al lado; estaba escrita dos veces
+  en la jaula (M3 del revisor del paisaje de la 1.35). }
+function EnLugarReal(const AReal, ALugar: string; AResuelveAlias: Boolean = True): Boolean;
 
 { ARuta, en una letra LOCAL de esta sesion, no puede estar en ALugar si ese
   lugar es de RED: un UNC, o una letra que no es local (de red o que no
@@ -346,7 +354,8 @@ uses
   Lsp.Codificacion,     // IsAscii: GrafiaDelDisco solo pregunta por los tramos no ASCII
   Winapi.ShlObj,
   Winapi.KnownFolders,
-  Winapi.ActiveX;
+  Winapi.ActiveX,
+  Lsp.MemoriaDeLaLlamada;
 
 function Ancestros(const ARuta: string; ATope: Integer): TArray<string>;
 var
@@ -738,16 +747,34 @@ end;
 function GetFileInformationByHandleExCrudo(hFile: THandle; AClase: Integer; AInfo: Pointer;
   ATam: DWORD): BOOL; stdcall; external kernel32 name 'GetFileInformationByHandleEx';
 
+// lo que contesta Windows de una carpeta, en esta llamada (Lsp.MemoriaDeLaLlamada)
+const
+  CAJON_CARPETAS_QUE_DISTINGUEN = 'Rutas.carpetasQueDistinguen';
+
 function CarpetaDistingueMayusculas(const ADir: string): Boolean;
 const
   FILE_CASE_SENSITIVE_INFO = 23;
   FILE_CS_FLAG_CASE_SENSITIVE_DIR = 1;
 var
   Flags: DWORD;
+  Recordado: TArray<string>;
+
+  function Recuerda(AValor: Boolean): Boolean;
+  begin
+    RecuerdaEnLaLlamada(CAJON_CARPETAS_QUE_DISTINGUEN, ADir, [if AValor then '1' else '0']);
+    Result := AValor;
+  end;
+
 begin
   Result := False;
   if not EsRutaLocal(ADir) then
     Exit;
+  // una vez por carpeta y llamada, por su ruta EXACTA (la clave de ruta juntaria las dos que
+  // se quieren distinguir): cada fichero de un arbol con la raiz escrita en otra caja volvia a
+  // abrir la misma carpeta (M1 del revisor del paisaje de la 1.35, medido: 3.000 .pas, de 1,75 a
+  // 2,45 s). Como los alias de la llamada: lo vacia el final de cada una
+  if RecordadoEnLaLlamada(CAJON_CARPETAS_QUE_DISTINGUEN, ADir, Recordado) and (Length(Recordado) = 1) then
+    Exit(Recordado[0] = '1');
   for var Dir in Ancestros(SinBarraFinal(ADir.Trim)) do
   begin
     // acceso 0 basta (medido); FILE_FLAG_BACKUP_SEMANTICS para abrir una carpeta
@@ -758,13 +785,13 @@ begin
       var Err := GetLastError;
       if (Err = ERROR_FILE_NOT_FOUND) or (Err = ERROR_PATH_NOT_FOUND) then
         Continue; // aun no existe: nacera como la de encima
-      Exit(True);
+      Exit(Recuerda(True));
     end;
     try
       Flags := 0;
       // un volumen que no sabe de esto (FAT, exFAT) no contesta: no distingue
-      Exit(GetFileInformationByHandleExCrudo(H, FILE_CASE_SENSITIVE_INFO, @Flags, SizeOf(Flags)) and
-        ((Flags and FILE_CS_FLAG_CASE_SENSITIVE_DIR) <> 0));
+      Exit(Recuerda(GetFileInformationByHandleExCrudo(H, FILE_CASE_SENSITIVE_INFO, @Flags, SizeOf(Flags)) and
+        ((Flags and FILE_CS_FLAG_CASE_SENSITIVE_DIR) <> 0)));
     finally
       CloseHandle(H);
     end;
@@ -982,10 +1009,17 @@ begin
   Result := IntToStr(ALinea) + '@' + ClaveDeRuta(ARuta);
 end;
 
-function EnAlgunLugar(const AReal: string; const ALugares: TArray<string>): Boolean;
+function EnLugarReal(const AReal, ALugar: string; AResuelveAlias: Boolean): Boolean;
+begin
+  Result := (ALugar.Trim <> '') and not LugarDeRedParaRutaLocal(AReal, ALugar) and
+    EnLugar(AReal, RealPath(SinBarraFinal(ALugar)), AResuelveAlias);
+end;
+
+function EnAlgunLugar(const AReal: string; const ALugares: TArray<string>;
+  AResuelveAlias: Boolean): Boolean;
 begin
   for var L in ALugares do
-    if (L.Trim <> '') and not LugarDeRedParaRutaLocal(AReal, L) and EnLugar(AReal, RealPath(L)) then
+    if EnLugarReal(AReal, L, AResuelveAlias) then
       Exit(True);
   Result := False;
 end;

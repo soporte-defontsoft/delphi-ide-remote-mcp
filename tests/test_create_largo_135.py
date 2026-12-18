@@ -10,6 +10,8 @@ nada (la carpeta tampoco).
      el proyecto ENTERO, o niega y no deja NADA (ni ficheros ni la carpeta).
      ROJA contra el build sin el arreglo: en algun largo niega y quedan ficheros.
   L2 la medida es util: hay largos que crean y largos que niegan con GUARD-028.
+  L3 lo que crea, entero: el .dpr, el .dproj, la unidad y su .dfm (L1 solo miraba lo que niega;
+     revisor del paisaje de la ronda de la 1.35).
 
 Uso:  python tests/test_create_largo_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -43,12 +45,16 @@ def lo_que_queda():
 
 try:
     medias = []     # largos que niegan y dejan algo
+    incompletos = []  # largos que crean y les falta algo
     crean, niegan = 0, 0
     for largo in range(200, 246):
         d = carpeta_de(largo)
         r = srv.call('delphi_create', {'kind': 'project-vcl', 'name': 'P', 'dir': d})
         if mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'):
             crean += 1
+            exts = sorted({os.path.splitext(q)[1].lower() for q in lo_que_queda()})
+            if not {'.dpr', '.dproj', '.pas', '.dfm'} <= set(exts):
+                incompletos.append((len(d), exts))
         else:
             if mc.es(r, 'SR_GUARD_RUTA_LARGA_FMT'):
                 niegan += 1
@@ -59,6 +65,8 @@ try:
     check('L1 en cada largo, kind=vcl: el proyecto entero o nada (ni ficheros ni carpeta)', not medias, medias[:5])
     check('L2 la medida es util: hay largos que crean (%d) y largos que niegan con GUARD-028 (%d)' % (crean, niegan),
           crean > 0 and niegan > 0, (crean, niegan))
+    check('L3 cada proyecto que crea esta entero: .dpr, .dproj, la unidad y su .dfm', not incompletos,
+          incompletos[:5])
 finally:
     srv.cierra()
     mc.borra(BASE)

@@ -2648,11 +2648,15 @@ var
   // tiene decenas de miles de ficheros.
   Unicos: TDictionary<string, Boolean>;
 
+  // por la ruta EXACTA, como la da el disco: el mismo fichero llega escrito igual por las dos
+  // mascaras. Con su clave (sin mayusculas), en una carpeta que las distingue B.pas tapaba a
+  // b.pas, un enlace a fuera, y la puerta del build no lo juzgaba (H2 de la ronda de revisores
+  // de la 1.35, medido)
   procedure Anade(const F: string);
   begin
-    if not Unicos.ContainsKey(ClaveDeRuta(F)) then
+    if not Unicos.ContainsKey(F) then
     begin
-      Unicos.Add(ClaveDeRuta(F), True);
+      Unicos.Add(F, True);
       Acc.Add(F);
     end;
   end;
@@ -2852,7 +2856,13 @@ end;
 function MismaEntrada(const AOrigen, ADestino: string): Boolean;
 begin
   try
-    Result := SameFileName(RutaParaComparar(AOrigen, True), RutaParaComparar(ADestino, True));
+    var O := RutaParaComparar(AOrigen, True);
+    var D := RutaParaComparar(ADestino, True);
+    // ...y donde solo difieren en mayusculas, la misma solo si ninguna carpeta del camino las
+    // distingue: EL juez de la jaula (RutaDentroDe, W3a). En una que las distingue, a.txt y
+    // A.txt son dos entradas, y el move a.txt -> A.txt se tomaba por un renombrado y caia en
+    // el error 183 de Windows en vez de "el destino existe" (M2 del revisor del paisaje de la 1.35)
+    Result := SameFileName(O, D) and RutaDentroDe(O, D);
   except
     Result := False;
   end;
@@ -3647,14 +3657,8 @@ begin
       // ...y una raiz de RED no se resuelve para una ruta LOCAL (la regla B-10, la de
       // EnAlgunLugar): cada lectura en la raiz de C: pedia RealPath('N:\') por SMB y la VPN,
       // 21 s con el NAS caido (A2 del revisor del paisaje de la 1.35)
-      var DentroDeVerdad := False;
-      for var RR in Roots do
-        if not LugarDeRedParaRutaLocal(Verdad, RR) and EnLugar(Verdad, RealPath(SinBarraFinal(RR)), False) then
-        begin
-          DentroDeVerdad := True;
-          Break;
-        end;
-      if not DentroDeVerdad then
+      // (EL predicado de un lugar, EnLugarReal por EnAlgunLugar: M3 de la 1.35)
+      if not EnAlgunLugar(Verdad, Roots, False) then
         Exit(MsgFmt(SR_JAIL_LINK_FMT, [APath]));
       // (el vault por la ruta REAL se pregunta arriba, para todas las ramas)
       Exit(''); // dentro de una raiz, de verdad: se lee

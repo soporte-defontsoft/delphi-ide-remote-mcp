@@ -277,6 +277,7 @@
         <DCCReference Include="Lsp.EnCurso.pas"/>
         <DCCReference Include="Lsp.AliasDeLaLlamada.pas"/>
         <DCCReference Include="Lsp.MemoriaDeLaLlamada.pas"/>
+        <DCCReference Include="Lsp.Cerrojos.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

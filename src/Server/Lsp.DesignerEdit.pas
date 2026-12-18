@@ -722,6 +722,9 @@ begin
       end;
       // las mismas posiciones y saltos que el texto, sin comentarios ni cadenas
       Codigo := CodigoPascal(APasTexto);
+      // ...y sus inicios de linea, una vez: el numero de cada uso de un metodo se contaba desde
+      // el principio por cada uno (LOW6 del revisor del paisaje de la 1.35, como Z2#4)
+      var InicioDeLinea := IniciosDeLinea(Codigo);
       // y que es cada caracter: una directiva o un comentario que sigue fuera
       // de unas lineas no se quitan con ellas (LineasLimpias)
       Clases := ClasesPascal(APasTexto);
@@ -812,7 +815,7 @@ begin
         if MP.Compartido = '' then
           for var Mt in TRegEx.Matches(Codigo, PatronIdentEntero(R.Nombre), [roIgnoreCase]) do
           begin
-            var L := LineaDePosicion(Codigo, Mt.Index) - 1;
+            var L := LineaEnTabla(InicioDeLinea, Mt.Index) - 1;
             if ((L >= MP.DeclIni) and (L <= MP.DeclFin)) or
                ((Mt.Index >= PosIni) and (Mt.Index <= PosFin)) then
               Continue;
@@ -6808,6 +6811,20 @@ begin
     var EnOtros, QuitadasEnOtros: TArray<string>;
     Lineas := LoQueHizoEnOtros(F, Lineas, F.EscritoDelSoltado,
       SinSoltarlo(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', F.JuzgandoDesde), [], EnOtros, QuitadasEnOtros);
+    // ...lo del MISMO, aparte: othersWritten dice OTROS (DSGN-207), y lo suyo lo recalcula la carga
+    // en el padre nuevo (loadWritten / loadRemoved, DSGN-270; L1 del revisor de correccion de la
+    // 1.35). Cada entrada es "Nombre: linea" (LoQueHizoEnOtros)
+    var DelMovido, QuitadasDelMovido, Otras, QuitadasOtras: TArray<string>;
+    for var E in EnOtros do
+      if SameText(Copy(E, 1, Length(NomObj) + 2), NomObj + ': ') then
+        DelMovido := DelMovido + [E]
+      else
+        Otras := Otras + [E];
+    for var E in QuitadasEnOtros do
+      if SameText(Copy(E, 1, Length(NomObj) + 2), NomObj + ': ') then
+        QuitadasDelMovido := QuitadasDelMovido + [E]
+      else
+        QuitadasOtras := QuitadasOtras + [E];
     // con el cerrojo: el form es el que se juzgo
     Result := EscribeLoJuzgado(F, Antes, AntesPas,
       function: string
@@ -6823,15 +6840,26 @@ begin
       Ret.AddPair('from', NomViejo);
       Ret.AddPair('to', NomPadre);
       Ret.AddPair('file', F.DfmNombre);
-      Ret.AddPair('line', TJSONNumber.Create(Dest + 1));
-      Ret.AddPair('endLine', TJSONNumber.Create(Dest + Length(Bloque)));
+      // donde queda DE VERDAD: el arbol releido al escribir (Guarda). Dest era el sitio de antes
+      // del juez del orden y de lo que hizo en otros, que mueven y anaden lineas (M1 del revisor
+      // de correccion de la 1.35, medido: 29/53 en un fichero de 47 lineas)
+      var Movido := ObjetoPorNombre(F.Doc, NomObj);
+      if Movido <> nil then
+      begin
+        Ret.AddPair('line', TJSONNumber.Create(Movido.StartLine));
+        Ret.AddPair('endLine', TJSONNumber.Create(Movido.EndLine));
+      end;
       if ConTab then
         Ret.AddPair('tabOrder', TJSONNumber.Create(Tab));
       if NotaOrden <> '' then
         Ret.AddPair('orderNote', NotaOrden);
       if NotaHeredado <> '' then
         Ret.AddPair('inheritedNote', NotaHeredado);
-      PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
+      PonEnOtros(Ret, Otras, QuitadasOtras);
+      PonLista(Ret, 'loadWritten', DelMovido);
+      PonLista(Ret, 'loadRemoved', QuitadasDelMovido);
+      if (Length(DelMovido) > 0) or (Length(QuitadasDelMovido) > 0) then
+        Ret.AddPair('loadNote', MsgFmt(SN_DESIGNER_MOVIDO_CARGA_FMT, [NomObj]));
       PonAvisosDespues(Ret, F, F.Doc.TextoDe(F.Doc.Lines));
       Result := Ret.ToJSON;
     finally

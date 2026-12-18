@@ -17,6 +17,13 @@ difieren (Lsp.Rutas.CarpetaDistingueMayusculas, preguntada por RutaDentroDe solo
   J4 control: leer y escribir en Root, la raiz, sigue.
   J5 control (lo que ya funcionaba, regla 7): en una carpeta NORMAL, con su raiz Root, la ruta escrita
      en minusculas (la unidad tambien) escribe, y el fichero cae en Root.
+  (J1-J3 piden la negativa de la JAULA, GUARD-002: cualquier negativa valia, y una por otro motivo
+  las pasaba; revisor del paisaje de la ronda de la 1.35)
+  J6 (M2 del revisor del paisaje de la ronda) en Root, que distingue, a.txt y A.txt: move a.txt ->
+     A.txt es "el destino existe", no un renombrado de mayusculas; los dos siguen como estaban. ROJA
+     contra el build de 3c7af83f: MismaEntrada comparaba sin mayusculas y Windows contestaba 183
+     (EDIT-106 / MOVE-012 INTERNAL).
+  J7 control (regla 7): en la carpeta normal, move x.txt -> X.txt sigue siendo un renombrado.
 
 Sin fsutil (o si la marca no se deja poner), la bateria lo dice y no mide.
 
@@ -59,16 +66,19 @@ srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': RAIZ + ';' + RAIZ_NORMAL}), 
 try:
     fuga = os.path.join(FUERA, 'fuga.txt')
     r = srv.call('delphi_textedit', {'path': fuga, 'create': True, 'content': 'x'})
-    check('J1 escribir root\\fuga.txt (otra carpeta, fuera de la raiz Root): negado', mc.rechazado(r), r[:300])
+    check('J1 escribir root\\fuga.txt (otra carpeta, fuera de la raiz Root): negado por la jaula (GUARD-002)',
+          mc.abre(r, 'SR_JAIL_FMT'), r[:300])
     check('J1 ...y no esta ni en root ni en Root',
           not os.path.exists(fuga) and not os.path.exists(os.path.join(RAIZ, 'fuga.txt')),
           sorted(os.listdir(FUERA)) + sorted(os.listdir(RAIZ)))
 
     r = srv.call('delphi_read', {'path': os.path.join(FUERA, 'secreto.txt')})
-    check('J2 leer root\\secreto.txt: negado', mc.rechazado(r) and 'SECRETO' not in r, r[:300])
+    check('J2 leer root\\secreto.txt: negado por la jaula (GUARD-002)',
+          mc.abre(r, 'SR_JAIL_FMT') and 'SECRETO' not in r, r[:300])
 
     r = srv.call('delphi_list', {'root': FUERA, 'pattern': '*'})
-    check('J3 listar root: negado', mc.rechazado(r) and 'secreto' not in r, r[:300])
+    check('J3 listar root: negado por la jaula (GUARD-002)', mc.abre(r, 'SR_JAIL_FMT') and 'secreto' not in r,
+          r[:300])
 
     r = srv.call('delphi_read', {'path': os.path.join(RAIZ, 'dentro.txt')})
     check('J4 control: leer Root\\dentro.txt sigue', not mc.rechazado(r) and 'dentro' in r, r[:300])
@@ -83,6 +93,24 @@ try:
     check('J5 control: en una carpeta normal, root\\minusculas.txt (y la unidad en minuscula) escribe',
           not mc.rechazado(r), r[:300])
     check('J5 ...y cae en Root, la raiz', 'minusculas.txt' in os.listdir(RAIZ_NORMAL), os.listdir(NORMAL))
+
+    for nombre, texto in (('a.txt', 'minuscula'), ('A.txt', 'MAYUSCULA')):
+        with open(os.path.join(RAIZ, nombre), 'w') as f:
+            f.write(texto)
+    assert sorted(n for n in os.listdir(RAIZ) if n.lower() == 'a.txt') == ['A.txt', 'a.txt'], os.listdir(RAIZ)
+    r = srv.call('delphi_move', {'path': os.path.join(RAIZ, 'a.txt'), 'dest': os.path.join(RAIZ, 'A.txt')})
+    check('J6 en Root (distingue), move a.txt -> A.txt con los dos: una negativa, no un INTERNAL ni el 183 '
+          'de Windows', mc.rechazado(r) and '183' not in r, r[:300])
+    check('J6 ...y los dos siguen como estaban',
+          mc.lee(os.path.join(RAIZ, 'a.txt')) == 'minuscula' and mc.lee(os.path.join(RAIZ, 'A.txt')) == 'MAYUSCULA',
+          sorted(os.listdir(RAIZ)))
+
+    with open(os.path.join(RAIZ_NORMAL, 'x.txt'), 'w') as f:
+        f.write('equis')
+    r = srv.call('delphi_move', {'path': os.path.join(RAIZ_NORMAL, 'x.txt'), 'dest': os.path.join(RAIZ_NORMAL, 'X.txt')})
+    check('J7 control: en la carpeta normal, move x.txt -> X.txt renombra (las mayusculas)',
+          not mc.fallo(r) and 'X.txt' in os.listdir(RAIZ_NORMAL) and 'x.txt' not in os.listdir(RAIZ_NORMAL),
+          (r[:300], os.listdir(RAIZ_NORMAL)))
 finally:
     srv.cierra()
     mc.borra(BASE)

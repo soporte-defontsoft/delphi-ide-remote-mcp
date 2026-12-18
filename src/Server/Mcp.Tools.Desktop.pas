@@ -143,7 +143,8 @@ uses
   Lsp.Png,       // TamanoPngBytes: el escritorio entero de una captura (D17)
   Lsp.Settings,  // CurrentWorkspaceName: de quien es lo que el servidor recuerda (D17)
   System.Math,   // Min/Max: el recuadro del hover (D20)
-  Lsp.Capturas;
+  Lsp.Capturas,
+  Lsp.Cerrojos;
 
 const
   // lo que puede tardar el nodo en una llamada (el plazo de su remote-run, y lo que dice DESK-029)
@@ -351,22 +352,13 @@ var
     pueden ir en paralelo (es justo para lo que existe el parametro profile),
     pero dos agentes sobre EL MISMO target se interleavan las pulsaciones y se
     pisan el captura.png que el nodo escribe en su carpeta de despliegue. Un
-    cerrojo por perfil, creado la primera vez que ese perfil se usa. }
-  GPerfilesLock: TCriticalSection;
-  GPerfiles: TObjectDictionary<string, TCriticalSection>;
+    cerrojo por perfil, creado la primera vez que ese perfil se usa: EL cerrojo por
+    clave (Lsp.Cerrojos; M4 del revisor del paisaje de la 1.35). }
+  GPerfiles: TCerrojosPorClave;
 
 function CerrojoDePerfil(const APerfil: string): TCriticalSection;
 begin
-  GPerfilesLock.Enter;
-  try
-    if not GPerfiles.TryGetValue(ClaveDePerfilEnMemoria(APerfil), Result) then
-    begin
-      Result := TCriticalSection.Create;
-      GPerfiles.Add(ClaveDePerfilEnMemoria(APerfil), Result);
-    end;
-  finally
-    GPerfilesLock.Leave;
-  end;
+  Result := GPerfiles.De(ClaveDePerfilEnMemoria(APerfil));
 end;
 
 { La linea CAPTURA=<ruta> que el nodo escribe al guardar una captura: la
@@ -1194,13 +1186,11 @@ begin
 end;
 
 initialization
-  GPerfilesLock := TCriticalSection.Create;
-  GPerfiles := TObjectDictionary<string, TCriticalSection>.Create([doOwnsValues]);
+  GPerfiles := TCerrojosPorClave.Create;
   TMCPRegistry.RegisterTool('delphi_desktop',
     function: IMCPTool begin Result := TDesktopLinuxTool.Create; end);
 
 finalization
   GPerfiles.Free;
-  GPerfilesLock.Free;
 
 end.

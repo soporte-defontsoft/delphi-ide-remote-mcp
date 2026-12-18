@@ -3,8 +3,9 @@ r"""Z6#7 de las revisiones de la 1.35 (W3f): el tope de 8 MB de delphi_search lo
 simbolico de FICHERO. El tope se media con TFile.GetSize, que da el tamano del propio enlace (0), y
 la lectura sigue el enlace: un .pas de 15 MB nombrado directamente se salta (SEARCH-006), y por
 sub\enlace.pas se leia ENTERO (medido el 17-dic con sonda_z6_7.py: acierto en la linea 400.001).
-Ahora el tope mide lo que se LEE (Lsp.Reparse.TamanoDeLoQueSeLee: el fichero abierto, siguiendo el
-enlace); el presupuesto de los forms que van al renderizador tenia la misma forma y usa lo mismo.
+Ahora el tope mide lo que se LEE (Lsp.ShaCache.HuellaDeFichero con ehDetras, EL lector del tamano:
+lo de detras del enlace); el presupuesto de los forms que van al renderizador tenia la misma forma y
+usa lo mismo.
 
   T1 control: el .pas de ~15 MB en la carpeta se salta y se dice (SEARCH-006), como siempre.
   T2 el enlace a el, en una subcarpeta: tambien se salta y se dice; la aguja NO sale.

@@ -3313,6 +3313,16 @@ var
       Result := MsgEnvuelve(SR_DESIGNER_RENDER_FALLO_FMT, APorQue, [TPath.GetFileName(APeticion.Path), APorQue]);
   end;
 
+  // lo que queda del plazo de la llamada no llega a lo que tardo la vuelta que empezo en
+  // AInicio (la siguiente lleva mas): otra arrancaria con milisegundos, su vigia la pararia al
+  // momento y ese fallo seria la respuesta entera (Z4#6 de la 1.35). La pregunta de las dos
+  // vueltas que hay: la de lo que falto y el reintento sin lo recordado (L3 del revisor de
+  // correccion de la 1.35: este no la hacia)
+  function SinTiempoParaOtra(AInicio: Int64): Boolean;
+  begin
+    Result := Reloj.ElapsedMilliseconds + (Reloj.ElapsedMilliseconds - AInicio) >= PlazoDeRender(APeticion);
+  end;
+
 begin
   Result := Default(TRespuestaRender);
   Exe := FormRenderExe(APeticion.Framework, Nombre);
@@ -3383,7 +3393,8 @@ begin
       Exit;
     end;
     // con lo recordado no salio: la vuelta otra vez sin ello, como si no se recordara
-    if ((Length(Recordados) > 0) or HermanosDeMemoria) and not Salio(Result) then
+    if ((Length(Recordados) > 0) or HermanosDeMemoria) and not Salio(Result) and
+       not SinTiempoParaOtra(InicioVuelta) then
     begin
       Pet.Lejanos := APeticion.Lejanos;
       Pet.ConHermanos := APeticion.ConHermanos;
@@ -3426,8 +3437,7 @@ begin
     // milisegundos, su vigia la paraba al momento y ese fallo era la respuesta entera,
     // sin el dibujo de esta (Z4#6 de la 1.35; con D4 y c00ab268 un juicio de escritura
     // se quedaba con el)
-    if (APeticion.Convierte <> '') or
-       (Reloj.ElapsedMilliseconds + (Reloj.ElapsedMilliseconds - InicioVuelta) >= PlazoDeRender(APeticion)) then
+    if (APeticion.Convierte <> '') or SinTiempoParaOtra(InicioVuelta) then
       Break;
     // ...y, si le falto una clase o no salio, y aun no los tenia, los forms de su carpeta: la
     // primera vuelta va sin ellos (D4 de la 1.35); con ellos, es la vuelta de siempre. "No salio"

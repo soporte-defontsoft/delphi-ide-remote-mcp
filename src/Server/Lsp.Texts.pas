@@ -5186,7 +5186,8 @@ const
   SN_STYLES_ILEGIBLES_FMT =
     '[STYLE-081] %d .style file(s) could not be read: listed in "unreadable" ' +
     'with the error their reader raised (another process holding one is the ' +
-    'usual cause) and NOT linted, so clean is false; the others were.';
+    'usual cause) and NOT linted, so clean is false; the others were. A lookup ' +
+    'in lookupsWithoutStyle may be defined in one of those.';
 
   // ---- delphi_messages ----
 
@@ -8076,6 +8077,15 @@ const
     'follows its parent''s new size, a tab dropped into a tab control becomes ' +
     'the active one -, so they were written as well, as its writer stores them.';
 
+  { ...y lo del componente MOVIDO (set parent=): su tamano en el padre nuevo, sus
+    Explicit* y su DesignSize, que recalcula la carga del form (Z3a#6 de la 1.35). Iba
+    en othersWritten, que dice OTROS (L1 del revisor de correccion de la 1.35). Lleva
+    [nombre]. }
+  SN_DESIGNER_MOVIDO_CARGA_FMT =
+    '[DSGN-270] loadWritten and loadRemoved are lines of %s itself: its new ' +
+    'parent recomputes them when the form loads (its size when aligned, its ' +
+    'Explicit* bounds), and the IDE writes them that way when it saves.';
+
   { Un set que no cambia ningun valor pedido no escribe el fichero (D28 de la
     1.29.3): cada propiedad pedida dice tras el escritor del IDE lo mismo que
     decia el form. Lo demas que el escritor reescribiria es de la CARGA (un
@@ -8591,6 +8601,17 @@ const
     'the compiler opens depends on that folder, which nothing names: a path ' +
     'the build reads that cannot be checked is not approved. Write it ' +
     'relative to the project''s folder, or complete.';
+
+  // Lo que dcc compila (el <MainSource> o el Include de DelphiCompile) no es un .dpr ni un .dpk:
+  // lo compila igual, y lo que nombra con IN no lo juzgaba nadie (H3 de la ronda de revisores de
+  // la 1.35, medido: MainSource=MainTst.pas con un uses U in '<fuera>' compilaba y el error citaba
+  // lo de fuera). %s = el elemento, %s = el documento, %s = el valor como lo lee el build
+  SR_BUILD_MAINSOURCE_NO_PRINCIPAL_FMT =
+    '[BUILD-084 DENIED] I will not build this. %s in %s gives the compiler ' +
+    '%s to compile, which is not a .dpr or a .dpk: the compiler would ' +
+    'compile it all the same, and what it pulls in could not be checked ' +
+    'the way a .dpr''s is. Point it at the project''s .dpr or .dpk, as the ' +
+    'IDE writes it.';
 
   SR_BUILD_OUTPUT_DENIED_FMT =
     '[BUILD-029 DENIED] I will not build this. The project puts its ' +

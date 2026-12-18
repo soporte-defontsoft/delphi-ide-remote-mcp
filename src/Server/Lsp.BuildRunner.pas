@@ -1900,8 +1900,8 @@ end;
 // search path se sepa (el orden de sus negativas: el in del .dpr antes que el .dproj, V14 de la
 // 1.23); lo que no encuentra se apunta aqui, una vez por carpeta y ruta, y se juzga despues
 // (IncludesAplazadosDenegados). ABase y ANivel: la carpeta y el nivel de AFichero si no es el
-// fuente que se compila; ASolo: de AFichero, solo la directiva que se aplazo (Junto: la clave de
-// la ruta donde se busco junto al fuente y no estaba).
+// fuente que se compila; ASolo: de AFichero, solo la directiva que se aplazo (Junto: la ruta,
+// exacta, donde se busco junto al fuente y no estaba).
 type
   TIncludeAplazado = record
     Base, Junto, Fichero: string;
@@ -1919,17 +1919,18 @@ var
   Base, Solo: string;
 
   // el {$I} de AFich que no esta ni junto al fuente (ACand, donde se busco) ni en la carpeta del
-  // build, para despues: una vez por carpeta y fichero buscado, por sus claves de ruta (todas las
-  // unidades de una carpeta con el mismo {$I Defines.inc} son un solo juicio)
+  // build, para despues: una vez por carpeta y fichero buscado (todas las unidades de una carpeta
+  // con el mismo {$I Defines.inc} son un solo juicio), por sus rutas EXACTAS, no por sus claves:
+  // en una carpeta que distingue mayusculas {$I x.inc} y {$I X.inc} son dos ficheros, y con la
+  // clave solo se buscaba uno en el search path (H1 de la ronda de revisores de la 1.35)
   procedure Aplaza(const ACand, AFich: string; ANivel: Integer);
   begin
-    var Junto := ClaveDeRuta(ACand);
     for var P in APendientes do
-      if (P.Junto = Junto) and (ClaveDeRuta(P.Base) = ClaveDeRuta(Base)) then
+      if (P.Junto = ACand) and (P.Base = Base) then
         Exit;
     var Nuevo: TIncludeAplazado;
     Nuevo.Base := Base;
-    Nuevo.Junto := Junto;
+    Nuevo.Junto := ACand;
     Nuevo.Fichero := AFich;
     Nuevo.Nivel := ANivel;
     APendientes.Add(Nuevo);
@@ -1956,7 +1957,7 @@ var
     for var N in Nombres do
     begin
       var Junto := RutaDesde(Base, N, ACarpetaDelBuild);
-      if (Junto <> '') and TFile.Exists(Junto) and not RutaEnLista(Junto, Result) then
+      if (Junto <> '') and TFile.Exists(Junto) and (IndexStr(Junto, Result) < 0) then
         Result := Result + [Junto];
     end;
     AJunto := Length(Result) > 0;
@@ -1966,7 +1967,9 @@ var
       for var C in [ACarpetaDelBuild] + ABusqueda do
       begin
         var Cand := RutaDesde(C, N);
-        if (Cand <> '') and TFile.Exists(Cand) and not RutaEnLista(Cand, Result) then
+        // (sin repetir la MISMA ruta, exacta: dos carpetas del search path que solo se distinguen
+        // por mayusculas son dos sitios donde dcc busca; H1 de la ronda de revisores de la 1.35)
+        if (Cand <> '') and TFile.Exists(Cand) and (IndexStr(Cand, Result) < 0) then
           Result := Result + [Cand];
       end;
   end;
@@ -1981,15 +1984,16 @@ var
   // desde la que se resuelve lo relativo (Base) y de su nivel. La puerta lo releia y lo
   // juzgaba otra vez por CADA unidad que lo incluye (L14 de la 1.35, medido: 500 unidades
   // con un cierre de includes grande, 3,2 s frente a 0,7 s). Lo que niega para la puerta:
-  // ningun veredicto a medias se reutiliza
+  // ningun veredicto a medias se reutiliza. La clave, EXACTA: con la de ruta (sin mayusculas),
+  // en una carpeta que las distingue un A.inc inocente tapaba al a.inc con un {$I <fuera>} y dcc
+  // lo leia (H1 de la ronda de revisores de la 1.35, medido)
   function Juzga(const AFich: string; ANivel: Integer): string;
   begin
     var Clave := '';
     if (AMemo <> nil) and (ANivel > 0) and (Solo = '') then
     begin
-      // (el fichero y su nivel por EL compositor de "ese numero de ese fichero", y la base
-      // detras de un tabulador, que no va en una ruta)
-      Clave := ClaveDeLinea(AFich, ANivel) + #9 + ClaveDeRuta(Base);
+      // (separados por un tabulador, que no va en una ruta)
+      Clave := AFich + #9 + Base + #9 + IntToStr(ANivel);
       if AMemo.TryGetValue(Clave, Result) then
         Exit;
     end;
@@ -2003,7 +2007,8 @@ var
     Txt, Enc, Cand: string;
   begin
     Result := '';
-    if RutaEnLista(AFich, Vistos) then
+    // (exacto, por lo mismo que la clave de Juzga: H1)
+    if IndexStr(AFich, Vistos) >= 0 then
       Exit;
     Vistos := Vistos + [AFich];
     // el filtro de ASolo, solo para el fichero de la llamada: lo que ese traiga, entero
@@ -2024,7 +2029,7 @@ var
       // unidad dcc la abre desde una carpeta que no nombra nadie: se niega
       Cand := RutaDesde(Base, D.Ruta, ACarpetaDelBuild);
       // de la llamada que juzga un aplazado, solo ese: el que se busco en el mismo sitio
-      if (Filtro <> '') and ((Cand = '') or (ClaveDeRuta(Cand) <> Filtro)) then
+      if (Filtro <> '') and ((Cand = '') or (Cand <> Filtro)) then
         Continue;
       if Cand = '' then
       begin
@@ -2117,7 +2122,7 @@ begin
     if TFile.Exists(Dpr) then
     begin
       var SuCarpeta := TPath.GetDirectoryName(Dpr);
-      if not RutaDentroDe(CarpetaDelBuild, SuCarpeta) and not RutaEnLista(SuCarpeta, Arboles) then
+      if not RutaDentroDe(CarpetaDelBuild, SuCarpeta) and (IndexStr(SuCarpeta, Arboles) < 0) then
         Arboles := Arboles + [SuCarpeta];
       // (1.21.2) un fichero con OTRO nombre que esta sesion no puede leer
       // (un enlace duro a uno de fuera) lo leeria el compilador por este
@@ -2759,6 +2764,15 @@ var
            MsgFmt(SF_BUILD_LECTURA_ESCRITA_FMT, [AValor.Escrito]))]) +
         IfThen(Length(Iguales) > 0, MsgFmt(SF_BUILD_EQUIVALENTE_FMT, [string.Join(', ', Iguales)]), ''));
     end;
+    // lo que dcc COMPILA: el <MainSource> y el Include de DelphiCompile (el IDE lo escribe con
+    // $(MainSource)) tienen que ser un .dpr o un .dpk. dcc compila igual otro fichero, y lo que ese
+    // nombra con IN no lo juzga LecturasDelIn, que lee los de FuentesDelProyecto (H3 de la ronda de
+    // revisores de la 1.35, medido: MainSource=MainTst.pas con un uses U in '<fuera>' compilaba y el
+    // error citaba lo de fuera). Aqui, por EL lector de lo que lee ESTE build: el <MainSource> de
+    // metadato del item no es una propiedad y no llega
+    if MatchText(AValor.Elemento, ['MainSource', 'DelphiCompile']) and not EsFuentePrincipal(Cand) then
+      Exit(MsgFmt(SR_BUILD_MAINSOURCE_NO_PRINCIPAL_FMT,
+        [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo.Trim]));
     // una carpeta de unidades o de includes de la JAULA (la biblioteca es la
     // instalacion): dcc lee sus fuentes, y sus directivas se juzgan como las
     // de la carpeta del proyecto. Una unidad de un search path de la jaula
@@ -2769,7 +2783,7 @@ var
     // medido, 5S2 de la ronda 5 de la 1.35: abrio el a.txt de esa carpeta y su win.ini)
     if MatchText(AValor.Elemento, ['DCC_UnitSearchPath', 'DCC_IncludePath', 'IncludePath', 'UnitSearchPath']) and
        (LugarDeLecturaDenegado(Cand, [ltJaula]) = '') and TDirectory.Exists(Cand) and
-       not RutaEnLista(Cand, Busqueda) then
+       (IndexStr(Cand, Busqueda) < 0) then // (exacta: H1 de la ronda de revisores de la 1.35)
       Busqueda := Busqueda + [Cand]; // sus fuentes, al final: con todo el search path sabido
     // el .rc que compila brcc32: cada fichero que nombra, por EL lector. Solo
     // el guion de un RcCompile: un RcItem es un FICHERO de recurso (el .gif o
