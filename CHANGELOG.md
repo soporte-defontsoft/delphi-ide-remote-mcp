@@ -146,6 +146,11 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_styles lint` compiled its pattern for every line of every `.pas` of the project it reads, and
   `delphi_symbols` of a folder six patterns for every line of every interface: on 144,000 lines, the lint
   1.91 s -> 0.54 s; `delphi_symbols` of this server's source folder 0.34 s -> 0.06 s.
+- `delphi_designer set items=` parsed the form text again for every entry of a batch, and most of those parses
+  were of the same text each time - the form before the gesture, the judge's one answer for the batch, the form
+  as already set, and a second composition that read the very texts of the first. Each text is now parsed once
+  per write: on a form of 1,000 components, a batch of 40 entries went from 323 parses to 86 and from ~7 s to
+  ~4 s (0.13 s -> 0.05 s per entry). What it writes is byte for byte the same.
 
 ### Fixed
 

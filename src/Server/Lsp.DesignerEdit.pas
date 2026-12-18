@@ -241,8 +241,20 @@ type
     NoAplicado: TNoAplicadoPorElJuez;
   end;
 
+  { Los documentos leidos de un texto en UNA escritura del form (W27 de la 1.35): el mismo
+    texto, el mismo documento, leido una vez. Una tanda de set items= (PoneJuntos) leia, por
+    cada entrada, el form de antes del gesto, la respuesta del juez y el form ya puesto, IGUALES
+    entrada tras entrada (medido: 1.000 componentes y 40 entradas, 323 lecturas de ~12 ms, el
+    56 % de la llamada; 200 eran repetidas). Se guardan los ULTIMOS pocos, por su texto, y de
+    ellos solo se LEE: nadie los cambia ni los libera (DocLeido). }
+  ILeidosDelForm = interface
+    function Doc(const ATexto: string): TStyleDoc;
+  end;
+
   TFormEnEdicion = record
     Dfm, Pas, DfmNombre, PasNombre, Marco: string;
+    // los documentos ya leidos de esta escritura (W27): nil = cada lectura, uno nuevo
+    Leidos: ILeidosDelForm;
     JuzgandoDesde: UInt64; // AbreFormParaJuzgar: desde cuando se juzga esta edicion (EmpiezaLaEspera, JuezQueTardo)
     FrameCiclico: string;  // JuezDelOrden: lo que dijo el lector si el form propuesto cierra un ciclo de frames
     EsFmx, HayPas: Boolean;
@@ -2074,6 +2086,64 @@ begin
   Result := MaxInt;
 end;
 
+type
+  { EL de ILeidosDelForm: los ultimos MAX_LEIDOS documentos, por su texto; el que se usa,
+    el ultimo; al llenarse se va el que lleva mas sin usarse. Una llamada tiene vivos a la vez
+    tres como mucho (su form, el de antes del gesto, el del juez), los ultimos usados: el que
+    se va nunca es uno de ellos. }
+  TLeidosDelForm = class(TInterfacedObject, ILeidosDelForm)
+  private const
+    MAX_LEIDOS = 6;
+  private
+    FTextos: TArray<string>;
+    FDocs: TArray<TStyleDoc>;
+  public
+    destructor Destroy; override;
+    function Doc(const ATexto: string): TStyleDoc;
+  end;
+
+destructor TLeidosDelForm.Destroy;
+begin
+  for var D in FDocs do
+    D.Free;
+  inherited;
+end;
+
+function TLeidosDelForm.Doc(const ATexto: string): TStyleDoc;
+begin
+  for var I := High(FTextos) downto 0 do
+    if FTextos[I] = ATexto then
+    begin
+      Result := FDocs[I];
+      // al final, el ultimo usado
+      Delete(FTextos, I, 1);
+      Delete(FDocs, I, 1);
+      FTextos := FTextos + [ATexto];
+      FDocs := FDocs + [Result];
+      Exit;
+    end;
+  Result := TStyleDoc.DeTexto(ATexto);
+  if Length(FDocs) >= MAX_LEIDOS then
+  begin
+    FDocs[0].Free;
+    Delete(FTextos, 0, 1);
+    Delete(FDocs, 0, 1);
+  end;
+  FTextos := FTextos + [ATexto];
+  FDocs := FDocs + [Result];
+end;
+
+{ El documento de ATexto PARA LEER: de los ya leidos de esta escritura (F.Leidos, W27 de la
+  1.35) si los lleva, que se quedan alli; si no, uno nuevo. APropio: lo libera quien llama. }
+function DocLeido(const F: TFormEnEdicion; const ATexto: string; out APropio: Boolean): TStyleDoc;
+begin
+  APropio := F.Leidos = nil;
+  if APropio then
+    Result := TStyleDoc.DeTexto(ATexto)
+  else
+    Result := F.Leidos.Doc(ATexto);
+end;
+
 { ALineas -un form con el bloque de ANomObj ya compuesto- con las propiedades
   de ANomObj como las guarda el escritor del IDE (1.22.1, David: "el juez da
   tambien el orden"). Se le pregunta a el (PropiedadesComoLasEscribeElIde: lo
@@ -2249,7 +2319,9 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     // de su clase ES el de antes
     var Vuelven: TArray<TArray<string>>;
     SetLength(Vuelven, Length(Fuera));
-    var DocAntes := TStyleDoc.DeTexto(IfThen(F.AntesDelGesto <> '', F.AntesDelGesto, F.TextoAntes));
+    // el mismo en cada entrada de una tanda: leido una vez (DocLeido, W27)
+    var PropioAntes: Boolean;
+    var DocAntes := DocLeido(F, IfThen(F.AntesDelGesto <> '', F.AntesDelGesto, F.TextoAntes), PropioAntes);
     try
       var OA := ObjetoPorNombre(DocAntes, ANomObj);
       for var K := 0 to High(Fuera) do
@@ -2265,7 +2337,8 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
         end;
       end;
     finally
-      DocAntes.Free;
+      if PropioAntes then
+        DocAntes.Free;
     end;
     Lineas := [];
     for var I := 0 to High(ADoc.Lines) do
@@ -2459,7 +2532,10 @@ begin
   if APreguntaEditores then
     F.DelSoltado := Default(TDelSoltado);
   var Texto := F.Doc.TextoDe(ALineas);
-  Doc := TStyleDoc.DeTexto(Texto);
+  // en una tanda, la segunda composicion de cada entrada (AlJuez) lee los MISMOS textos que la
+  // primera (EnTexto): leidos una vez (DocLeido, W27). De Doc aqui solo se lee
+  var PropioDoc: Boolean;
+  Doc := DocLeido(F, Texto, PropioDoc);
   try
     O := ObjetoPorNombre(Doc, ANomObj);
     if O = nil then
@@ -2475,10 +2551,11 @@ begin
     var Lineas := LoPuestoAlFinal(Doc, O);
     if Lineas <> nil then
     begin
-      Doc.Free;
+      if PropioDoc then
+        Doc.Free;
       Doc := nil;
       Texto := F.Doc.TextoDe(Lineas);
-      Doc := TStyleDoc.DeTexto(Texto);
+      Doc := DocLeido(F, Texto, PropioDoc);
       O := ObjetoPorNombre(Doc, ANomObj);
       if O = nil then
         Exit;
@@ -2624,7 +2701,9 @@ begin
       // el form entero, para lo que el cambio hizo en OTROS (LoQueHizoEnOtros)
       F.EscritoConLoPuesto.Lineas := R.Escrito;
       F.EscritoConLoPuesto.NoAplicado := NoAplicadoPor(R);
-      DocE := TStyleDoc.DeTexto(string.Join(#13#10, R.Escrito));
+      // en una tanda, el juicio de todos: el mismo en cada entrada, leido una vez (DocLeido, W27)
+      var PropioE: Boolean;
+      DocE := DocLeido(F, string.Join(#13#10, R.Escrito), PropioE);
       Bloques := TList<TArray<string>>.Create;
       Puestos := TList<Integer>.Create;
       try
@@ -2779,7 +2858,8 @@ begin
       finally
         Puestos.Free;
         Bloques.Free;
-        DocE.Free;
+        if PropioE then
+          DocE.Free;
       end;
     end;
     if Motivo <> '' then
@@ -2791,7 +2871,8 @@ begin
         F.DelSoltado.PorQueNo := Motivo;
     end;
   finally
-    Doc.Free;
+    if PropioDoc then
+      Doc.Free;
   end;
 end;
 
@@ -4918,14 +4999,17 @@ function PropsDeEn(const F: TFormEnEdicion; const ALineas: TArray<string>; const
   out AProps: TArray<TPropiedadConClave>): Boolean;
 begin
   AProps := [];
-  var Doc := TStyleDoc.DeTexto(F.Doc.TextoDe(ALineas));
+  // el form ya puesto, el mismo para cada entrada de una tanda: leido una vez (DocLeido, W27)
+  var Propio: Boolean;
+  var Doc := DocLeido(F, F.Doc.TextoDe(ALineas), Propio);
   try
     var O := ObjetoPorNombre(Doc, ANombre);
     Result := O <> nil;
     if Result then
       AProps := Doc.PropiedadesConItems(O);
   finally
-    Doc.Free;
+    if Propio then
+      Doc.Free;
   end;
 end;
 
@@ -6510,6 +6594,10 @@ begin
   var LineasDelPrincipio := Copy(F.Doc.Lines);
   // el valor que el Inspector cambia es el que tiene el componente: el de antes de la tanda
   F.AntesDelGesto := F.Doc.TextoDe(LineasDelPrincipio);
+  // lo que se lee igual en cada entrada (el form de antes, el juicio de todos, el form ya
+  // puesto), una vez para la tanda (W27 de la 1.35)
+  if F.Leidos = nil then
+    F.Leidos := TLeidosDelForm.Create;
   // 1. cada entrada por su tabla (PonEnMemoria), como un set suelto, sin el juez
   for var I := 0 to N - 1 do
   begin
