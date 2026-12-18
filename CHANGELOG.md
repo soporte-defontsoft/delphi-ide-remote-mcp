@@ -165,6 +165,11 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_designer set` with `items` of several entries on the same component: the `alsoWritten` of one
   entry listed what a later entry set (a `Tag` under the entry that set `Text`), and the note counted
   entries as components. Each entry now says what it did, and the note counts components.
+- `delphi_designer set prop=ClassName` of a field declared in a list over several lines (`A,` / `B,` /
+  `C : TLabel;`, as a project writes 71 names by hand): the last name, with others left in the list,
+  was refused (`DSGN-264`); a name taken out of the list left its line blank with only its indent; and a
+  batch named only the first field it could not rewrite. The last name now leaves the list too, an
+  emptied line goes, and a batch names every field it cannot rewrite (`DSGN-274`).
 - `delphi_create` in a virtual drive the session does not serve (`srvz:\X`) answered that the path was
   relative (`GUARD-021`), or that a standalone unit needs an absolute folder (`CREATE-002`); it now says
   that drive is not one of this server's and names those that are (`CFG-006`), as `delphi_move` does.

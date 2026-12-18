@@ -9081,6 +9081,12 @@ const
     '[DSGN-264 INVALID_PARAM] The field %0:s (%1:s) is declared in a way this change cannot ' +
     'rewrite safely: give it a declaration of its own (%2:s) with delphi_edit and repeat. ' +
     'Nothing was written.';
+  { ...y en una tanda, TODOS los que no se pueden (W15b de la 1.35, informe de campo: 47 en
+    listas y la negativa nombraba uno). %0:s los campos, %1:s el .pas }
+  SR_DESIGNER_CLASE_CAMPOS_FMT =
+    '[DSGN-274 INVALID_PARAM] The fields %0:s of %1:s are declared in a way this change cannot ' +
+    'rewrite safely (a type on a line of its own, for one): give each a declaration of its own ' +
+    '(Name: TNewClass;) with delphi_edit and repeat. Nothing was written.';
   { items con ClassName y otras: las de ClassName van juntas, en una tanda suya }
   SR_DESIGNER_SET_ITEMS_CLASES =
     '[DSGN-265 INVALID_PARAM] items: entries with prop ClassName go in a batch of their own ' +

@@ -5774,12 +5774,45 @@ begin
       Exit(True);
 end;
 
+{ El ULTIMO nombre de una lista de varias lineas ('A,' / 'B : TLabel;'), con otros en ella:
+  su coma es la del final de la linea de antes. Sale quitando esa coma y dejando alli lo que
+  seguia a su nombre (el tipo y lo de detras, comentario incluido): 'A : TLabel;'. Solo si su
+  linea es el nombre y el tipo ("Nombre : Tipo;"); si el tipo va en otra linea, no (False).
+  W15b de la 1.35 (informe de campo: 71 nombres en una lista, DSGN-264 con el ultimo) }
+function SacaElUltimoDeLaLista(var ALineas: TArray<string>; const ACod: TArray<string>;
+  ALinea, AIniDeLaLista: Integer; const ANombre: string): Boolean;
+begin
+  Result := False;
+  // (AIniDeLaLista: la linea del PRIMER nombre de la lista; la LineaIni de un campo es la de su
+  // propio nombre, Lsp.PascalDecl)
+  var L := ALinea;
+  if (L <= AIniDeLaLista) or (L >= Length(ALineas)) or (L >= Length(ACod)) then
+    Exit;
+  var M := TRegEx.Match(ACod[L], '^(\s*' + PatronIdentEntero(ANombre) + ')\s*:');
+  if not M.Success then
+    Exit;
+  // la linea de codigo de antes en la lista (se salta la que solo lleva un comentario)
+  var K := L - 1;
+  while (K > AIniDeLaLista) and (ACod[K].Trim = '') do
+    Dec(K);
+  var Antes := TrimRight(ACod[K]);
+  if (Antes = '') or not Antes.EndsWith(',') then
+    Exit;
+  // la coma, en la posicion que tiene en el codigo (el lexico guarda las columnas)
+  var P := Length(Antes);
+  var Resto := Copy(ALineas[L], M.Groups[1].Index + M.Groups[1].Length, MaxInt);
+  ALineas[K] := Copy(ALineas[K], 1, P - 1) + TrimRight(Resto) + Copy(ALineas[K], P + 1, MaxInt);
+  ALineas[L] := '';
+  Result := True;
+end;
+
 { El campo publicado ANombre de AClaseForm en APas con el tipo ANueva, como lo corrige el
   IDE: en su declaracion si es solo suya ('Label1: TLabel;' -> 'Label1: TNueva;'); si la
   comparte ('A, Label1: TLabel;'), sale de ella - su nombre con su coma, como lo quita
-  delete (CambiaEnLaLinea) - a una suya detras, por EL compositor de un campo
-  (LineaDeCampo). Sin la clase o sin el campo, nada (la respuesta lo dice). '' o por que no
-  se pudo }
+  delete (CambiaEnLaLinea), o el ultimo de una lista de varias lineas (SacaElUltimoDeLaLista) -
+  a una suya detras, por EL compositor de un campo (LineaDeCampo); y la linea que se queda sin
+  nada (solo su sangria) se va, que el IDE no deja una de blancos (W15b de la 1.35). Sin la
+  clase o sin el campo, nada (la respuesta lo dice). '' o por que no se pudo }
 function CambiaElCampo(var APas: string; const AClaseForm, ANombre, ANueva, APasNombre: string): string;
 var
   U: TUnidadPas;
@@ -5788,11 +5821,16 @@ begin
   Result := '';
   var Campo := Default(TMiembroPas);
   var Todos := 0;
+  var IniDeLaLista := 0; // la linea del primer nombre de su declaracion (los de su mismo ';')
   U := LeeFuentePascal(APas);
   try
     var Cls := U.Clase(AClaseForm);
     if (Cls = nil) or not CampoDeLaClase(Cls, ANombre, Campo, Todos) then
       Exit;
+    IniDeLaLista := Campo.Linea;
+    for var C in Cls.Campos do
+      if (C.LineaFin = Campo.LineaFin) and (C.Linea < IniDeLaLista) then
+        IniDeLaLista := C.Linea;
   finally
     U.Free;
   end;
@@ -5809,12 +5847,25 @@ begin
         Exit;
       end;
     end
-    else if CambiaEnLaLinea(Lineas[Campo.Linea], Cod[Campo.Linea], PatronIdentEntero(ANombre) + '\s*,\s*', '') or
-       CambiaEnLaLinea(Lineas[Campo.Linea], Cod[Campo.Linea], '\s*,\s*' + PatronIdentEntero(ANombre), '') then
+    else
     begin
-      APas := CambiaLineasEnSuTexto(UneConSusSaltos(Lineas, Saltos), Campo.LineaFin + 1, 0,
-        [LeadingWhite(Lineas[Campo.LineaIni]) + LineaDeCampo(ANombre, ANueva)], SaltoDominante(APas));
-      Exit;
+      var Sangria := LeadingWhite(Lineas[Campo.LineaIni]);
+      if CambiaEnLaLinea(Lineas[Campo.Linea], Cod[Campo.Linea], PatronIdentEntero(ANombre) + '\s*,\s*', '') or
+         CambiaEnLaLinea(Lineas[Campo.Linea], Cod[Campo.Linea], '\s*,\s*' + PatronIdentEntero(ANombre), '') or
+         SacaElUltimoDeLaLista(Lineas, Cod, Campo.Linea, IniDeLaLista, ANombre) then
+      begin
+        // su declaracion propia va detras de la lista; si su linea se quedo sin nada, se va
+        var Detras := Campo.LineaFin + 1;
+        if Lineas[Campo.Linea].Trim = '' then
+        begin
+          Delete(Lineas, Campo.Linea, 1);
+          Delete(Saltos, Campo.Linea, 1);
+          Dec(Detras);
+        end;
+        APas := CambiaLineasEnSuTexto(UneConSusSaltos(Lineas, Saltos), Detras, 0,
+          [Sangria + LineaDeCampo(ANombre, ANueva)], SaltoDominante(APas));
+        Exit;
+      end;
     end;
   end;
   Result := MsgFmt(SR_DESIGNER_CLASE_CAMPO_FMT, [ANombre, Donde(APasNombre, Campo.Linea + 1),
@@ -5876,13 +5927,23 @@ begin
     end;
   if Cambiado then
     APas := UneConSusSaltos(Lineas, Saltos);
+  // ...y si alguno no se puede, la negativa los nombra a TODOS, no al primero (W15b de la 1.35:
+  // 47 en listas y nombraba uno). Se sigue probando con los demas: quien llama no escribe nada
+  // con una negativa
+  var Fallidos: TArray<string> := [];
   for var K := 0 to High(ANombres) do
     if not EnSuSitio[K] then
     begin
-      Result := CambiaElCampo(APas, AClaseForm, ANombres[K], ANuevas[K], APasNombre);
-      if Result <> '' then
-        Exit;
+      var R := CambiaElCampo(APas, AClaseForm, ANombres[K], ANuevas[K], APasNombre);
+      if R <> '' then
+      begin
+        if Result = '' then
+          Result := R;
+        Fallidos := Fallidos + [ANombres[K]];
+      end;
     end;
+  if Length(Fallidos) > 1 then
+    Result := MsgFmt(SR_DESIGNER_CLASE_CAMPOS_FMT, [string.Join(', ', Fallidos), APasNombre]);
 end;
 
 { La primera referencia de un objeto del form a uno de ANombres (ya con su clase nueva en F.Doc)
