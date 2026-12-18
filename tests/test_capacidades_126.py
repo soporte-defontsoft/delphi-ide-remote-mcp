@@ -40,7 +40,8 @@ BASE = mc.carpeta('capacidades_126')
 JAIL = os.path.join(BASE, 'jail')
 os.makedirs(JAIL)
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'), con_conversor=True, con_render=True)
-# un perfil falso con su host permitido: msbuild llega a intentar el Deploy y falla
+# un perfil falso con su host permitido; el proyecto no compila (mc.no_compila, W26 de la 1.35): msbuild falla en
+# el compilador, antes de su paso de despliegue, que lanza el paclient REAL del IDE (prueba localhost:64211)
 APPD, HOST = mc.appdata_perfil(BASE, 'mcp-e2e-noprof', '127.0.0.1', 'Linux64')
 D1 = os.path.join(JAIL, 'E0017-20261101-173717596-a1d40549.wait.exe')
 DPROJ = os.path.join(D1, 'Bloqueo.dproj')
@@ -54,6 +55,7 @@ s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL, 'APPDATA': APPD, 'DELPHI
 # lo que el servidor ya NO dice. El camino bueno (E0017 clasificado, con el vigia en su linea) se mide en vivo
 s.call('delphi_create', {'kind': 'project-console', 'dir': D1, 'name': 'Bloqueo'})
 s.call('delphi_config', {'command': 'add-platform', 'platform': 'Linux64', 'project': DPROJ})
+mc.no_compila(DPROJ)   # las lineas del compilador nombran la carpeta igual: lo que se mide sigue en pie
 t = s.call('delphi_build', {'project': DPROJ, 'platform': 'Linux64', 'config': 'Debug', 'target': 'Deploy',
                             'profile': 'mcp-e2e-noprof', 'verbosity': 'normal'}, t=400)
 r = mc.como_json(t)

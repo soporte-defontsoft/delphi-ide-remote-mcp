@@ -265,6 +265,10 @@ DEPLOYPROJ = os.path.join(CDIR, 'DeployCli.deployproj')
 # 1.16.0: solo se compila una plataforma que el proyecto declara (BUILD-046),
 # como en el IDE: Linux64 entra en el proyecto antes de desplegarla
 srv.call('delphi_config', {"command": "add-platform", "platform": "Linux64", "project": DPROJ})
+# W26 de la 1.35: lo que se mide (el manifiesto, su import) lo hace el servidor ANTES de msbuild; el proyecto
+# no compila para que msbuild se pare antes de su paso de despliegue, que lanza el paclient REAL del IDE con el
+# perfil falso (prueba localhost:64211). Igual en los otros tres
+mc.no_compila(DPROJ)
 
 # Deploy to a PAServer platform with a profile that does not exist: msbuild
 # fails (no live PAServer here), but the manifest half must happen BEFORE.
@@ -319,6 +323,7 @@ check('create: proyecto console con una configuracion propia', mc.abre(out, 'SK_
 PDPROJ = os.path.join(PDIR, 'DeployProd.dproj')
 PDEPLOY = os.path.join(PDIR, 'DeployProd.deployproj')
 srv.call('delphi_config', {"command": "add-platform", "platform": "Linux64", "project": PDPROJ})
+mc.no_compila(PDPROJ)
 # Prod, como la declara el IDE: su BuildConfiguration y su grupo de propiedades
 _x = open(PDPROJ, encoding='utf-8-sig').read()
 _nl = '\r\n' if '\r\n' in _x else '\n'
@@ -348,6 +353,7 @@ SDIR = os.path.join(BASE, 'DeploySal')
 srv.call('delphi_create', {"kind": "project-console", "dir": SDIR, "name": "DeploySal"})
 SDPROJ = os.path.join(SDIR, 'DeploySal.dproj')
 srv.call('delphi_config', {"command": "add-platform", "platform": "Linux64", "project": SDPROJ})
+mc.no_compila(SDPROJ)
 srv.call('delphi_config', {"command": "set-output", "project": SDPROJ, "output": "Compiled"})
 out = srv.call('delphi_build', {"project": SDPROJ, "platform": "Linux64", "config": "Debug",
                                 "target": "Deploy", "profile": "mcp-e2e-noprof"}, t=600)
@@ -363,6 +369,7 @@ NDIR = os.path.join(BASE, 'DeploySinCfg')
 srv.call('delphi_create', {"kind": "project-console", "dir": NDIR, "name": "DeploySinCfg"})
 NDPROJ = os.path.join(NDIR, 'DeploySinCfg.dproj')
 srv.call('delphi_config', {"command": "add-platform", "platform": "Linux64", "project": NDPROJ})
+mc.no_compila(NDPROJ)
 import re as _re
 _x = open(NDPROJ, encoding='utf-8-sig').read()
 _x = _re.sub(r'\s*<BuildConfiguration Include="[^"]*">.*?</BuildConfiguration>', '', _x, flags=_re.S)

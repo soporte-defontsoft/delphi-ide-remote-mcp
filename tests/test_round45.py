@@ -59,10 +59,9 @@ FUERA = os.path.join(BASE, 'ajeno')
 for d in (EXEDIR, JAIL, FUERA):
     os.makedirs(d, exist_ok=True)
 EXE = mc.copia_exe(EXEDIR)
-NODO_SRC = os.path.join(mc.REPO, 'node', 'McpDesktopNode.exe')
+NODO_SRC = mc.binario_del_nodo('McpDesktopNode.exe')
 if os.path.isfile(NODO_SRC):
-    os.makedirs(os.path.join(EXEDIR, 'node'), exist_ok=True)
-    shutil.copy(NODO_SRC, os.path.join(EXEDIR, 'node', 'McpDesktopNode.exe'))
+    mc.nodo_junto(EXEDIR, ('McpDesktopNode.exe',))
 
 # Ficheros de verdad ahi fuera: un rechazo tiene que ser POR LA JAULA, no por
 # "no existe". Si el fichero no estuviera, media bateria mediria otra cosa.

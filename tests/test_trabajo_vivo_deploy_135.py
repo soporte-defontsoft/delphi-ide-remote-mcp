@@ -120,8 +120,7 @@ try:
     r = call('delphi_create', {'kind': 'project-console', 'name': PROJ, 'dir': os.path.join(JAIL, PROJ)})
     check('(preparacion) el proyecto de consola nace', not mc.fallo(r) and os.path.isfile(DPROJ), r[:200])
     # ...y no compila (ver arriba): el compilador es lo ultimo a lo que llega un Deploy
-    open(os.path.join(JAIL, PROJ, PROJ + '.dpr'), 'w', encoding='utf-8').write(
-        'program %s;\n\n{$APPTYPE CONSOLE}\n\nbegin\n  NoCompilaEnW16;\nend.\n' % PROJ)
+    mc.no_compila(DPROJ)
 
     # T1
     r, job1, pid1 = lanza()
@@ -159,7 +158,7 @@ try:
     check('T4 Deploy con el trabajo vivo: BUILD-086 con el trabajo, el perfil y el .dproj (ROJO contra b3855afd)',
           mc.rechazado(out) and mc.es(out, 'SR_BUILD_DEPLOY_CON_TRABAJO_VIVO_FMT') and job1 in out
           and PERFIL in out and PROJ + '.dproj' in out, out[:500])
-    check('T4 ...sin llegar al compilador', 'NoCompilaEnW16' not in out, out[:300])
+    check('T4 ...sin llegar al compilador', mc.NO_COMPILA not in out, out[:300])
 
     # T5
     r = call('delphi_paserver', {'command': 'kill', 'profile': PERFIL, 'project': DPROJ, 'job': job1}, t=180)
@@ -181,7 +180,7 @@ try:
     out = deploy()
     check('T6 el mismo Deploy con el trabajo parado: la puerta deja pasar (llega al compilador, que se para en '
           'el error puesto)',
-          not mc.es(out, 'SR_BUILD_DEPLOY_CON_TRABAJO_VIVO_FMT') and 'NoCompilaEnW16' in out
+          not mc.es(out, 'SR_BUILD_DEPLOY_CON_TRABAJO_VIVO_FMT') and mc.NO_COMPILA in out
           and 'E0003' not in out, out[:500])
 
     # T8: el parado (job1) y uno vivo nuevo
@@ -202,7 +201,7 @@ try:
         os.remove(SIN_PASERVER)
     check('T7 con el PAServer sin contestar no se sabe si vive: el Deploy no se niega por el (llega al '
           'compilador)',
-          not mc.es(out, 'SR_BUILD_DEPLOY_CON_TRABAJO_VIVO_FMT') and 'NoCompilaEnW16' in out, out[:500])
+          not mc.es(out, 'SR_BUILD_DEPLOY_CON_TRABAJO_VIVO_FMT') and mc.NO_COMPILA in out, out[:500])
 
     r = call('delphi_paserver', {'command': 'kill', 'profile': PERFIL, 'project': DPROJ, 'job': job2}, t=180)
     check('(limpieza) kill del segundo trabajo', mc.como_json(r).get('killed') is True and espera_muerto(pid2),

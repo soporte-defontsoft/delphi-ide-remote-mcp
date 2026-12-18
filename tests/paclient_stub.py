@@ -148,6 +148,24 @@ if os.path.exists(os.path.join(SCRATCH, '_sin_trabajos')) and any(
         a.startswith('--put=') and '.job' in a for a in sys.argv[1:]):
     sin_conexion()
 
+def nodo_de_escritorio_sin_permiso(d, lanzador):
+    """SEGUNDA BARRERA (David, 18-dic-2026): el trabajo que va a arrancar este lanzador es el nodo de
+    escritorio (la primera linea de su .job, el binario; el servidor sube el .job en su propio put, antes) y
+    la bateria no lo pidio. Lo que arranca el stub corre en el escritorio REAL de esta maquina: ese dia los
+    type de test_remoterun teclearon en la ventana con el foco y ENVIARON mensajes, porque su proteccion era
+    que el nodo no estuviera en su node\\ y un ayudante del arnes lo puso. Ahora hace falta pedirlo:
+    <scratch>/_nodo_de_escritorio."""
+    if os.path.exists(os.path.join(SCRATCH, '_nodo_de_escritorio')):
+        return False
+    base = lanzador[:-4] if lanzador.lower().endswith('.exe') else lanzador
+    try:
+        with open(os.path.join(d, base + '.job'), encoding='utf-8', errors='replace') as fh:
+            binario = fh.readline().strip()
+    except OSError:
+        return False
+    return os.path.basename(binario.replace('\\', '/')).lower().startswith('mcpdesktopnode')
+
+
 for arg in sys.argv[1:]:
     if arg.startswith('--put='):
         spec = arg[len('--put='):]
@@ -162,6 +180,15 @@ for arg in sys.argv[1:]:
             destino = os.path.join(d, destname)
             shutil.copy(src, destino)
             if flag in ('3', '5'):
+                if nodo_de_escritorio_sin_permiso(d, destname):
+                    try:
+                        os.remove(destino)
+                    except OSError:
+                        pass
+                    sys.stderr.write('stub: el nodo de escritorio arrancaria en el escritorio REAL de esta '
+                                     'maquina; la bateria que lo necesite pone _nodo_de_escritorio en la '
+                                     'carpeta del stub y dice por que no mueve nada\n')
+                    sin_conexion()
                 # PAServer arranca el fichero. El ELF de Linux (flag 3) no
                 # corre aqui: en su lugar, el gemelo Win64 del lanzador con
                 # el MISMO nombre + .exe, para que encuentre su .job

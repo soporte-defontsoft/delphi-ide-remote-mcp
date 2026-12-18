@@ -30,11 +30,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..'))
 BASE = mc.carpeta('cola_salida_1231')
 # el servidor bajo prueba: una copia con node\ (los lanzadores) al lado
-SERVERDIR = os.path.join(BASE, 'server'); os.makedirs(os.path.join(SERVERDIR, 'node'))
+SERVERDIR = os.path.join(BASE, 'server')
 EXE = mc.copia_exe(SERVERDIR)
-for f in ('McpRunJob', 'McpRunJob.exe'):
-    shutil.copy(os.path.join(REPO, 'node', f), os.path.join(SERVERDIR, 'node', f))
-RUNJOB_EXE = os.path.join(SERVERDIR, 'node', 'McpRunJob.exe')
+RUNJOB_EXE = mc.nodo_junto(SERVERDIR)
 SCRATCH = os.path.join(BASE, 'scratch'); os.makedirs(SCRATCH)
 ESPERA = os.path.join(SCRATCH, '_espera')
 PROFILE = 'perfil'

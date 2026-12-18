@@ -1103,8 +1103,75 @@ def nodo_junto(dest_dir, nodos=LANZADORES):
     node = os.path.join(dest_dir, 'node')
     os.makedirs(node, exist_ok=True)
     for nombre in nodos:
-        shutil.copy(binario_del_nodo(nombre), os.path.join(node, nombre))
+        de, a = binario_del_nodo(nombre), os.path.join(node, nombre)
+        # junto al MISMO exe bajo prueba, el binario ya es ese: copiarlo sobre si mismo es un error
+        if os.path.normcase(os.path.abspath(de)) != os.path.normcase(os.path.abspath(a)):
+            shutil.copy(de, a)
     return os.path.join(node, 'McpRunJob.exe')
+
+
+# W26 de la 1.35 (medido el 18-dic-2026): el Deploy de msbuild despliega con su tarea PAClient, el paclient
+# REAL del IDE, que no lee el APPDATA de la bateria (appdata_perfil): no encuentra el perfil falso y prueba
+# localhost:64211; con un PAServer en esta maquina, desplegaria alli. test_deploy_adb lo hacia en 10 Deploys.
+# Lo que pasa la puerta de un Deploy de bateria se para antes, en el compilador (no_compila), y el cable de
+# las dos call (cable_del_deploy) lo dice en la bateria que llegue al paso de despliegue.
+NO_COMPILA = 'NoCompilaEnLaBateria'
+PASO_DE_DESPLIEGUE = 'CodeGear.Deployment.targets('
+# el puerto al que va el paclient del IDE con un perfil que no encuentra (localhost; medido el 18-dic-2026)
+PUERTO_DEL_PACLIENT_SIN_PERFIL = 64211
+_PACLIENT_DEL_IDE_PERMITIDO = set()
+
+
+def no_compila(dproj):
+    """El proyecto ADPROJ, sin compilar: su .dpr, un programa con un identificador que no existe (NO_COMPILA,
+    lo que dira el error). Para una bateria que pide un Deploy por un perfil y mide lo que el servidor hace
+    ANTES de msbuild (la puerta, el manifiesto): msbuild se para en el compilador, antes de su paso de
+    despliegue."""
+    nombre = os.path.splitext(os.path.basename(dproj))[0]
+    with open(os.path.join(os.path.dirname(dproj), nombre + '.dpr'), 'w', encoding='utf-8') as f:
+        f.write('program %s;\n\n{$APPTYPE CONSOLE}\n\nbegin\n  %s;\nend.\n' % (nombre, NO_COMPILA))
+    return NO_COMPILA
+
+
+def paclient_del_ide_sin_destino(dproj, motivo):
+    """Para la bateria que NECESITA lo que contesta el paclient REAL del IDE al fallar (W26 de la 1.35): con un
+    perfil que no esta en la carpeta real va a localhost:PUERTO_DEL_PACLIENT_SIN_PERFIL. Antes de su Deploy se
+    mide que ahi no escucha nadie (ni en IPv4 ni en IPv6), y solo entonces el cable deja pasar ESE proyecto, por
+    su MOTIVO. Con algo escuchando, FAIL y False: la bateria no debe desplegar (no_compila)."""
+    for familia, host in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
+        s = socket.socket(familia, socket.SOCK_STREAM)
+        s.settimeout(1)
+        try:
+            escucha = s.connect_ex((host, PUERTO_DEL_PACLIENT_SIN_PERFIL)) == 0
+        except OSError:
+            escucha = False
+        finally:
+            s.close()
+        if escucha:
+            check('W26 nada escucha en %s:%d, donde iria el paclient del IDE de %s (%s)'
+                  % (host, PUERTO_DEL_PACLIENT_SIN_PERFIL, os.path.basename(dproj), motivo), False,
+                  'un PAServer en esta maquina: la bateria no despliega alli')
+            return False
+    _PACLIENT_DEL_IDE_PERMITIDO.add(os.path.normcase(os.path.abspath(dproj)))
+    return True
+
+
+def cable_del_deploy(name, args, r):
+    """El cable trampa de W26, en las dos call: un delphi_build con Deploy por un perfil a una plataforma de
+    PAServer (no Android, que va por adb) cuyo paso de despliegue de msbuild CORRIO -su paclient fallo, o
+    desplego- es un FAIL de la bateria que lo pidio, con su proyecto. Devuelve r tal cual."""
+    a = args if isinstance(args, dict) else {}   # una bateria prueba tambien argumentos que no lo son
+    if name == 'delphi_build' and 'deploy' in str(a.get('target', '')).lower() and \
+            os.path.normcase(os.path.abspath(str(a.get('project', '')))) not in _PACLIENT_DEL_IDE_PERMITIDO and \
+            not str(a.get('platform', '')).lower().startswith('android'):
+        j = como_json(r) if isinstance(r, str) and r.lstrip().startswith('{') else {}
+        # CON perfil: el paquete de la Store (BT_BuildType=AppStore) tambien pasa por la tarea PAClient del
+        # IDE, con ProfileName vacio y en local (UWPMakeAppx, CodeGear.Deployment.targets): no va a ninguna
+        # maquina (medido el 18-dic-2026 con test_evidente_1230)
+        if j.get('profile') and (PASO_DE_DESPLIEGUE in (r or '') or j.get('success') is True):
+            check('W26 un Deploy de bateria no llega al paclient del IDE (mc.no_compila): %s'
+                  % os.path.basename(str(a.get('project', ''))), False, (r or '')[:300])
+    return r
 
 
 # ---------------------------------------------------------------- arranque
@@ -2645,7 +2712,8 @@ class Stdio:
     def call(self, name, args, t=None):
         """El texto de la tool (ver texto()); si la nego porque la tabla del
         disenador se esta generando, otra vez (mientras_se_genera)."""
-        return mientras_se_genera(lambda: texto(self.call_msg(name, args, t), self.respaldo_json))
+        return cable_del_deploy(name, args, mientras_se_genera(lambda: texto(self.call_msg(name, args, t),
+                                                                             self.respaldo_json)))
 
     def cierra(self, t=20):
         """Fin de stdin = el cliente se fue: salida LIMPIA; si no sale, se mata
@@ -2823,7 +2891,8 @@ class Http:
         return self.request('tools/call', {"name": name, "arguments": args}, t, sid)
 
     def call(self, name, args, t=None, sid=PROPIA):
-        return mientras_se_genera(lambda: texto(self.call_msg(name, args, t, sid), self.respaldo_json))
+        return cable_del_deploy(name, args, mientras_se_genera(lambda: texto(self.call_msg(name, args, t, sid),
+                                                                             self.respaldo_json)))
 
     def toolnames(self, sid=PROPIA):
         m = self.request('tools/list', sid=sid)

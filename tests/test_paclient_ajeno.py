@@ -45,9 +45,7 @@ EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 # (como test_remoterun): sin el, RUN-011 antes de llamar a paclient
 import shutil
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.makedirs(os.path.join(os.path.dirname(EXE), 'node'), exist_ok=True)
-for _f in ('McpRunJob', 'McpRunJob.exe'):
-    shutil.copy(os.path.join(REPO, 'node', _f), os.path.join(os.path.dirname(EXE), 'node', _f))
+mc.nodo_junto(os.path.dirname(EXE))
 AD, HOST = mc.appdata_perfil(BASE, PERFIL, '127.0.0.1', 'Linux64')
 
 def formato_de_paclient(principio):

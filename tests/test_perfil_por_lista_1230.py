@@ -37,7 +37,7 @@ os.makedirs(FUERA)
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 # el nodo viaja con el servidor (Lsp.RemoteRun: ServerDir('node')); sin el, desktop contesta DESK-021 antes
 # de llamar a paclient y P4b no mide nada
-shutil.copytree(os.path.join(os.path.dirname(HERE), 'node'), os.path.join(BASE, 'srv', 'node'))
+mc.nodo_junto(os.path.join(BASE, 'srv'), mc.NODOS)
 PERFIL = 'PerfilV8'
 AD, HOST = mc.appdata_perfil(BASE, PERFIL, '192.0.2.1', 'Linux64')
 open(os.path.join(FUERA, 'sonda.profile'), 'w', encoding='utf-8').write('sonda de V8, inerte\n')

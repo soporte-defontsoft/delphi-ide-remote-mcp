@@ -3,8 +3,10 @@
 
 Un agente desplego 8 veces sin profile= y las 8 fallaron con E0003 contra el host del perfil que el IDE tiene por
 defecto para Linux64; ninguna respuesta decia que perfil uso ni de donde salio (profile y profileSource solo iban
-con el exito), y en 4 la llamada siguiente volvio a ir sin profile (15-22 nov 2026). Un perfil falso a 192.0.2.1
-(TEST-NET-1: nada responde) con el paclient de verdad: msbuild compila, llega al Deploy y falla en la conexion.
+con el exito), y en 4 la llamada siguiente volvio a ir sin profile (15-22 nov 2026). Un perfil falso con el
+paclient de verdad: msbuild compila, llega al Deploy y falla en la conexion. Ese paclient no lee el APPDATA de la
+bateria y va a localhost:64211 (medido el 18-dic-2026, W26 de la 1.35): antes se mide que ahi no escucha nadie
+(mc.paclient_del_ide_sin_destino); si escucha, el proyecto no compila y P1/P2 caen con el motivo dicho.
 
   P1 Deploy SIN profile= de un proyecto con su <Profile> (set-profile): falla en la conexion y dice profile=<el
      suyo>, profileSource=project y, en profileNote, de donde salio y los perfiles de Linux64 (ROJO contra la 1.29.3)
@@ -45,6 +47,8 @@ def fallo_de_conexion(r):
 try:
     srv.call('delphi_create', {'kind': 'project-console', 'dir': os.path.dirname(P), 'name': 'Perfil'})
     srv.call('delphi_config', {'command': 'add-platform', 'platform': 'Linux64', 'project': P})
+    if not mc.paclient_del_ide_sin_destino(P, 'P1/P2 miden el fallo de conexion del caso de campo'):
+        mc.no_compila(P)
     t = srv.call('delphi_config', {'command': 'set-profile', 'platform': 'Linux64', 'profile': PERFIL,
                                    'project': P})
     check('fixture: el proyecto lleva su perfil (set-profile)', not mc.rechazado(t), t[:300])

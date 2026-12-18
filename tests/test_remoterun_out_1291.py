@@ -48,11 +48,9 @@ from mcp_cliente import check
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..'))
 BASE = mc.carpeta('remoterun_out_1291')
-SERVERDIR = os.path.join(BASE, 'server'); os.makedirs(os.path.join(SERVERDIR, 'node'))
+SERVERDIR = os.path.join(BASE, 'server')
 EXE = mc.copia_exe(SERVERDIR)
-for f in ('McpRunJob', 'McpRunJob.exe'):
-    shutil.copy(os.path.join(REPO, 'node', f), os.path.join(SERVERDIR, 'node', f))
-RUNJOB_EXE = os.path.join(SERVERDIR, 'node', 'McpRunJob.exe')
+RUNJOB_EXE = mc.nodo_junto(SERVERDIR)
 SCRATCH = os.path.join(BASE, 'scratch'); os.makedirs(SCRATCH)
 ESPERA = os.path.join(SCRATCH, '_espera')
 PROFILE = 'perfil'
@@ -330,10 +328,9 @@ try:
     import threading
     # por HTTP el token es el de un [Workspace] de su settings.ini: un servidor propio, junto a su exe
     TOKEN15 = 'out1291-dos-a-la-vez-0123456789abcdef'
-    SERVER15 = os.path.join(BASE, 'server15'); os.makedirs(os.path.join(SERVER15, 'node'))
+    SERVER15 = os.path.join(BASE, 'server15')
     EXE15 = mc.copia_exe(SERVER15)
-    for f in ('McpRunJob', 'McpRunJob.exe'):
-        shutil.copy(os.path.join(REPO, 'node', f), os.path.join(SERVER15, 'node', f))
+    mc.nodo_junto(SERVER15)
     open(os.path.join(SERVER15, 'settings.ini'), 'w', encoding='utf-8').write(
         '[Workspace.P]\nToken=%s\nRoots=%s\nAllowRemoteRun=1\nRemoteRunProjects=%s\nRemoteHosts=%s\n'
         % (TOKEN15, BASE, DPROJ, _host))

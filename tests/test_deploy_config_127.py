@@ -7,9 +7,12 @@ Deploy de Release despues no lo llevo y la respuesta no decia nada (la app ensen
 BUILD-005 decia que una app GUI necesita el manifiesto rico del IDE: para Linux64 el IDE escribe el
 mismo, el binario (el .deployproj de un FMX suyo), y una FMX corrio con el.
 
-Un perfil falso a 192.0.2.1 (TEST-NET-1: nada responde) con el paclient de verdad: msbuild compila,
-llega al Deploy y falla. El aviso es de lo que despliega esa configuracion, no de como acabo, asi que
-va tambien con un Deploy que falla; el camino bueno se midio en vivo.
+Un perfil falso con el paclient de verdad: msbuild compila, llega al Deploy y falla. El aviso es de lo
+que despliega esa configuracion, no de como acabo, asi que va tambien con un Deploy que falla; el camino
+bueno se midio en vivo. Ese paclient no lee el APPDATA de la bateria y va a localhost:64211 (medido el
+18-dic-2026, W26 de la 1.35): Datos llega a el solo tras medir que ahi no escucha nadie
+(mc.paclient_del_ide_sin_destino: D8 mide su E0003); Solo y SinCfg no compilan (mc.no_compila: miden el
+manifiesto y la nota, que el servidor hace antes de msbuild).
 
   D1 add-deployfile sin config= dice que es solo de esa configuracion
   D2 un Deploy de Release con el fichero solo en Debug lo dice (deployNotThisConfig), y falla en msbuild
@@ -77,6 +80,10 @@ try:
         srv.call('delphi_create', {'kind': 'project-console', 'dir': os.path.dirname(p),
                                    'name': os.path.splitext(os.path.basename(p))[0]})
         srv.call('delphi_config', {'command': 'add-platform', 'platform': 'Linux64', 'project': p})
+    mc.no_compila(P2)
+    mc.no_compila(P3)
+    if not mc.paclient_del_ide_sin_destino(P1, 'D8 mide el E0003 del paclient real'):
+        mc.no_compila(P1)
     with open(os.path.join(JAIL, 'Datos', 'datos.txt'), 'w', encoding='utf-8') as f:
         f.write('datos\n')
 

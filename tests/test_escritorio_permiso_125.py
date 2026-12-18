@@ -53,7 +53,7 @@ def servidor(extra):
     N[0] += 1
     d = os.path.join(BASE, 'srv%d' % N[0])
     exe = mc.copia_exe(d)
-    shutil.copytree(os.path.join(os.path.dirname(HERE), 'node'), os.path.join(d, 'node'))
+    mc.nodo_junto(d, mc.NODOS)   # con el nodo de escritorio: _sin_trabajos, nada arranca
     return mc.Stdio(exe, mc.entorno(dict(BASE_ENV, **extra)), nombre='escritorio', t=120)
 
 

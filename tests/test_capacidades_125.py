@@ -551,7 +551,7 @@ finally:
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRV = os.path.join(BASE, 'srv')
 EXE2 = mc.copia_exe(SRV)
-shutil.copytree(os.path.join(os.path.dirname(HERE), 'node'), os.path.join(SRV, 'node'))
+mc.nodo_junto(SRV, mc.NODOS)   # con el nodo de escritorio: el PAServer esta caido, no arranca nada
 SCRATCH = os.path.join(BASE, 'scratch')
 os.makedirs(SCRATCH)
 STUB = mc.paclient_falso('capacidades_125')  # el de la casa (revisor de baterias de la 1.27)

@@ -36,7 +36,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # run_all le pasa a cada bateria el exe del SERVIDOR: solo se toma el
 # argumento si es el nodo (revision del 6-oct-2026: la suite lanzaba el
 # servidor siete veces en el escritorio oculto)
-NODO_SRC = os.path.join(REPO, 'node', 'McpDesktopNode.exe')
+NODO_SRC = mc.binario_del_nodo('McpDesktopNode.exe')
 if len(sys.argv) > 1 and os.path.basename(sys.argv[1]).lower() == 'mcpdesktopnode.exe':
     NODO_SRC = sys.argv[1]
 u32 = ctypes.WinDLL('user32', use_last_error=True)

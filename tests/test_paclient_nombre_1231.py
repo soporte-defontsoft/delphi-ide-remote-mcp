@@ -46,13 +46,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..'))
 BASE = mc.carpeta('paclient_nombre_1231')
 SRVDIR = os.path.join(BASE, 'server')
-os.makedirs(os.path.join(SRVDIR, 'node'))
 EXE = mc.copia_exe(SRVDIR, src=exe_src)
 # remote-run sube el lanzador que el servidor lleva en node\ junto a su exe (como test_remoterun):
-# sin el, RemoteRun para en RUN-011 antes de llamar a paclient y no se mide nada
-for f in ('McpRunJob', 'McpRunJob.exe', 'McpDesktopNode', 'McpDesktopNode.exe'):
-    shutil.copy(os.path.join(REPO, 'node', f), os.path.join(SRVDIR, 'node', f))
-RUNJOB_EXE = os.path.join(SRVDIR, 'node', 'McpRunJob.exe')
+# sin el, RemoteRun para en RUN-011 antes de llamar a paclient y no se mide nada (los cuatro, como antes)
+RUNJOB_EXE = mc.nodo_junto(SRVDIR, mc.NODOS)
 JAIL = os.path.join(BASE, 'jail')
 os.makedirs(JAIL)
 SCRATCH = os.path.join(BASE, 'scratch')
@@ -255,12 +252,18 @@ try:
         manifiesto(dep, 'Dep', **campos)
         r = call('delphi_build', {'project': dep_proj, 'platform': 'Win64', 'target': 'Deploy', 'profile': PROF}, t=300)
         check(etiqueta + ': BUILD-070', mc.es(r, 'SR_BUILD_CARPETA_REMOTA_FMT'), r[:240])
+    # R1h y R1i llegan a msbuild con Dep SIN compilar (W26 de la 1.35): su paso de despliegue lanza el paclient
+    # REAL del IDE, no el falso, y ese va a localhost:64211. "Llega" = el error del compilador; R1k lo quiere
+    # compilable y se le devuelve su .dpr
+    dpr_dep = os.path.join(dep, 'Dep.dpr')
+    with open(dpr_dep, 'rb') as f:
+        dpr_original = f.read()
+    mc.no_compila(dep_proj)
     manifiesto(dep, 'Dep', remotedir='Dep\\datos\\')
     r = call('delphi_build', {'project': dep_proj, 'platform': 'Win64', 'target': 'Deploy', 'profile': PROF}, t=300)
-    # (llega a msbuild: el Deploy lo intenta y el paclient falso no lo acaba; "no se niega" solo pasaba
-    # con cualquier otra negativa)
-    check('R1h control: una subcarpeta del proyecto no se niega (el Deploy llega a msbuild)',
-          not mc.fallo(r) or 'CodeGear.Deployment' in r, r[:240])
+    # ("no se niega" solo pasaba con cualquier otra negativa)
+    check('R1h control: una subcarpeta del proyecto no se niega (el Deploy llega al compilador)',
+          mc.NO_COMPILA in r and not mc.es(r, 'SR_BUILD_CARPETA_REMOTA_FMT'), r[:240])
     # control: lo de OTRA plataforma no lo despliega este build y no se juzga con su regla
     open(os.path.join(dep, 'Dep.deployproj'), 'w', encoding='utf-8').write(
         '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n'
@@ -275,8 +278,10 @@ try:
         '  </ItemGroup>\n'
         '</Project>\n')
     r = call('delphi_build', {'project': dep_proj, 'platform': 'Win64', 'target': 'Deploy', 'profile': PROF}, t=300)
-    check('R1i control: el grupo de OSX64 (P.app\\..\\) no se juzga en un build Win64 (llega a msbuild)',
-          not mc.fallo(r) or 'CodeGear.Deployment' in r, r[:240])
+    check('R1i control: el grupo de OSX64 (P.app\\..\\) no se juzga en un build Win64 (llega al compilador)',
+          mc.NO_COMPILA in r and not mc.es(r, 'SR_BUILD_CARPETA_REMOTA_FMT'), r[:240])
+    with open(dpr_dep, 'wb') as f:
+        f.write(dpr_original)
     # R1k (revisor de regresiones de la 1.29): un build que NO despliega no juzga a que carpeta iria cada entrada:
     # un proyecto renombrado a mano cuyo manifiesto aun dice la carpeta vieja compila como en la 1.28
     manifiesto(dep, 'Dep', remotedir='Viejo\\')
@@ -286,7 +291,14 @@ try:
     # R1j: el nombre reservado es para lo que nombra el AGENTE: el nodo del propio servidor (delphi_desktop sin
     # project) se despliega y corre. La 1.29 en desarrollo lo nego con PAS-074 en todo perfil remoto y dejo sin
     # escritorio a un agente (informe del 7-nov-2026): ninguna bateria pasaba delphi_desktop por un perfil
-    r = call('delphi_desktop', {'command': 'status', 'profile': PROF}, t=90)
+    # El stub solo arranca el nodo de escritorio si se le pide (_nodo_de_escritorio: corre en el escritorio REAL
+    # de esta maquina). status es MIRAR (Lsp.Settings: ver, no actuar), no mueve ni teclea nada
+    PIDE_NODO = os.path.join(SCRATCH, '_nodo_de_escritorio')
+    open(PIDE_NODO, 'w').close()
+    try:
+        r = call('delphi_desktop', {'command': 'status', 'profile': PROF}, t=90)
+    finally:
+        os.remove(PIDE_NODO)
     check('R1j el nodo del servidor (delphi_desktop status sin project) se despliega y corre: sin PAS-074',
           not mc.es(r, 'SR_PACLIENT_NOMBRE_RESERVADO_FMT') and mc.como_json(r).get('ran') is True, r[:240])
 finally:

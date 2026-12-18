@@ -26,10 +26,9 @@ from mcp_cliente import check
 
 BASE = mc.carpeta('macos_sin_binarios_1293')
 SERVERDIR = os.path.join(BASE, 'server')
-os.makedirs(os.path.join(SERVERDIR, 'node'))
 EXE = mc.copia_exe(SERVERDIR)
-for f in ('McpRunJob', 'McpRunJob.exe', 'McpDesktopNode', 'McpDesktopNode.exe'):
-    shutil.copy(os.path.join(mc.REPO, 'node', f), os.path.join(SERVERDIR, 'node', f))
+# los cuatro: se mide lo que SUBE a un destino macOS, donde nada corre
+mc.nodo_junto(SERVERDIR, mc.NODOS)
 SCRATCH = os.path.join(BASE, 'scratch')
 os.makedirs(os.path.join(SCRATCH, 'Saluda'))
 # lo que espera el stub a que el trabajo remate (ver test_remoterun): poco, aqui no se mide el trabajo

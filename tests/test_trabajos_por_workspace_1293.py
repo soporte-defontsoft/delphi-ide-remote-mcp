@@ -30,11 +30,8 @@ REPO = os.path.abspath(os.path.join(HERE, '..'))
 exe_src = sys.argv[1] if len(sys.argv) > 1 else None
 BASE = mc.carpeta('trabajos_ws_1293')
 SERVERDIR = os.path.join(BASE, 'server')
-os.makedirs(os.path.join(SERVERDIR, 'node'))
 EXE = mc.copia_exe(SERVERDIR, src=exe_src)
-for f in ('McpRunJob', 'McpRunJob.exe'):
-    shutil.copy(os.path.join(REPO, 'node', f), os.path.join(SERVERDIR, 'node', f))
-RUNJOB_EXE = os.path.join(SERVERDIR, 'node', 'McpRunJob.exe')
+RUNJOB_EXE = mc.nodo_junto(SERVERDIR)
 SCRATCH = os.path.join(BASE, 'scratch')
 os.makedirs(SCRATCH)
 PROFILE = 'perfil'

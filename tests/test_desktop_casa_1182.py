@@ -62,7 +62,7 @@ for d in (JAIL, SOLO):
     os.makedirs(d, exist_ok=True)
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 # el nodo viaja con el servidor (Lsp.RemoteRun: ServerDir('node'))
-shutil.copytree(os.path.join(REPO, 'node'), os.path.join(BASE, 'srv', 'node'))
+mc.nodo_junto(os.path.join(BASE, 'srv'), mc.NODOS)
 COMUN = {'DELPHI_MCP_ALLOW_REMOTE_RUN': '1', 'DELPHI_MCP_REMOTE_RUN_PROJECTS': 'all', 'DELPHI_MCP_DESKTOP_HOSTS': '*'}
 if HOST:   # una variable vacia no existe en Windows: sin host, no se pone
     COMUN['DELPHI_MCP_REMOTE_HOSTS'] = HOST

@@ -36,11 +36,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..'))
 BASE = mc.carpeta('region_gesto_1294')
 SERVERDIR = os.path.join(BASE, 'server')
-os.makedirs(os.path.join(SERVERDIR, 'node'))
 EXE = mc.copia_exe(SERVERDIR)
-for f in ('McpRunJob', 'McpRunJob.exe'):
-    shutil.copy(os.path.join(REPO, 'node', f), os.path.join(SERVERDIR, 'node', f))
-RUNJOB_EXE = os.path.join(SERVERDIR, 'node', 'McpRunJob.exe')
+RUNJOB_EXE = mc.nodo_junto(SERVERDIR)
 SCRATCH = os.path.join(BASE, 'scratch')
 os.makedirs(SCRATCH)
 PROFILE = 'region1294'  # SOLO de esta bateria: el tamano recordado (D17) va por workspace y perfil
