@@ -192,10 +192,12 @@ const
     'writing. The sources of the RTL and of the components are NOT ' +
     'readable from here.';
 
-  SN_WORKSPACE_NOTE =
+  { las unidades, las de ESTA sesion (Lsp.Mascara.UnidadesServidas): un ejemplo escrito
+    a mano (srvd:) no existe en una maquina sin D: (W17 de la 1.35). [la lista] }
+  SN_WORKSPACE_NOTE_FMT =
     '[WS-002] These are paths on the REMOTE server that runs Delphi, not ' +
-    'your local machine. Server drive letters travel as VIRTUAL units ' +
-    '(srvd:, srvc:, ...): use them verbatim in every path argument - ' +
+    'your local machine. Its drives travel as VIRTUAL units (this session: ' +
+    '%s): use them verbatim in every path argument - ' +
     'they only resolve inside this MCP, never on your disk. Work only ' +
     'inside "roots"; anything outside is refused.';
 
@@ -2087,10 +2089,12 @@ const
   { Lo PRIMERO de las instructions del initialize, con vault o sin el: un mapa de
     las tools para el cliente que difiere su carga (Claude Code solo ve nombres
     hasta que pide una) y no sabe por cual empezar (B10 de la 1.28, medido en
-    superficie-tools-1-27: 300-500 caracteres). Viaja en CADA prompt: corto. }
-  SD_SERVER_INSTRUCTIONS =
+    superficie-tools-1-27: 300-500 caracteres). Viaja en CADA prompt: corto. Las
+    unidades, las de la sesion (Lsp.Mascara.UnidadesServidas; decia srvd:, W17 de la
+    1.35). [la lista] }
+  SD_SERVER_INSTRUCTIONS_FMT =
     'Delphi server: read, edit, build, test and deploy Delphi code on THIS ' +
-    'machine (srvd: paths are its disks). Start with delphi_workspace (your ' +
+    'machine (its disks: %s). Start with delphi_workspace (your ' +
     'roots) and delphi_help (task -> tool; command=conventions, the house ' +
     'rules). Read: delphi_read, delphi_search, delphi_list, delphi_symbols. ' +
     'Edit by anchor: delphi_edit (Pascal), delphi_textedit (other text), ' +

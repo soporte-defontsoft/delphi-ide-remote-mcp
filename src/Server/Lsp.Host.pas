@@ -205,7 +205,8 @@ begin
   TMCPCoreManager.Instructions :=
     function: string
     begin
-      Result := MsgText(SD_SERVER_INSTRUCTIONS);
+      // las unidades de ESTA sesion (el workspace del token ya esta puesto, como para el vault)
+      Result := MsgFmt(SD_SERVER_INSTRUCTIONS_FMT, [ONinguno(UnidadesServidas)]);
       var Vault := VaultInstructions;
       if Vault <> '' then
         Result := Result + #10#10 + Vault;

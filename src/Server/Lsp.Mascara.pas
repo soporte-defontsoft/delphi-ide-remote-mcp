@@ -137,6 +137,14 @@ function ServedDriveLetters: string;
   sirve), sin los dos puntos: lo usan el enmascarador y la lista de unidades
   validas de PathAnomaly (Lsp.Guard). }
 function VirtualUnitOf(ALetter: Char; const AServed: string): string;
+{ Las unidades virtuales que sirve ESTA sesion, como se escriben y separadas por
+  coma ('srvd:, srvc:'), en el orden de ServedDriveLetters; '' si ninguna. EL
+  compositor de esa lista: la dicen la negativa de una unidad que no se sirve
+  (CFG-006, Lsp.Guard), la nota de delphi_workspace (WS-002) y las instrucciones
+  del initialize. Las dos ultimas ponian srvd: de ejemplo, escrito a mano, y en
+  una maquina sin D: un agente que lo copiaba caia en CFG-006 (W17 de la 1.35,
+  el completo de Qwen4 por Hermes en la VM). }
+function UnidadesServidas: string;
 
 type
   // de un argumento de la llamada, por su nombre, lo que es: se expande entero
@@ -287,6 +295,21 @@ begin
     Result := 'srv' + Char(Ord(UpCase(ALetter)) + 32)
   else
     Result := 'srv0';
+end;
+
+function UnidadesServidas: string;
+var
+  Units: string;
+  C: Char;
+begin
+  Result := '';
+  Units := ServedDriveLetters;
+  for C in Units do
+  begin
+    if Result <> '' then
+      Result := Result + ', ';
+    Result := Result + VirtualUnitOf(C, Units) + ':';
+  end;
 end;
 
 function EmpiezaPorUnidadVirtual(const AValue: string): Boolean;

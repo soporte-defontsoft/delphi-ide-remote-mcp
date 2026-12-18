@@ -8,7 +8,7 @@ existing at all when no vault is configured.
 
 Usage:  python tests/test_vault.py [path-to-DelphiLspMcp.exe]
 """
-import json, os, glob, subprocess, zipfile
+import json, os, glob, re, subprocess, zipfile
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -91,7 +91,7 @@ check('registro: las 5 tools de vault existen con VaultPath + VaultReadOnly=0',
 instr = s.init.get('instructions', '')
 # el mapa de las tools va SIEMPRE delante (B10 de la 1.28) y el protocolo del vault detras
 check('initialize: con vault, "instructions" trae el mapa de las tools y el protocolo de arranque',
-      'vault_read' in instr and instr.startswith(mc.catalogo()['SD_SERVER_INSTRUCTIONS'])
+      'vault_read' in instr and re.match(mc.patron_de_formato('SD_SERVER_INSTRUCTIONS_FMT'), instr, re.S)
       and instr.strip().endswith(mc.catalogo()['SD_VAULT_INSTRUCTIONS'].strip()), instr[:200])
 check('initialize: instructions es CORTO (viaja en cada prompt)',
       0 < len(instr) < 2000, len(instr))
@@ -550,7 +550,7 @@ check('sin vault: NINGUNA tool vault_* aparece en tools/list',
 check('sin vault: las tools de Delphi siguen ahi', 'delphi_read' in names, names[:5])
 check('sin vault: initialize NO trae instructions de vault, solo el mapa de las tools (B10 de la 1.28)',
       'vault_read' not in s4.init.get('instructions', '')
-      and s4.init.get('instructions', '') == mc.catalogo()['SD_SERVER_INSTRUCTIONS'], s4.init.get('instructions', '')[:150])
+      and re.fullmatch(mc.patron_de_formato('SD_SERVER_INSTRUCTIONS_FMT'), s4.init.get('instructions', ''), re.S), s4.init.get('instructions', '')[:150])
 check('sin vault: NO se declara la capability prompts',
       'prompts' not in s4.init.get('capabilities', {}), s4.init.get('capabilities'))
 _m4 = s4.rpc('prompts/list')

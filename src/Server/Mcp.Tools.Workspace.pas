@@ -1235,7 +1235,7 @@ var
 begin
   Return := TJSONObject.Create;
   try
-    Return.AddPair('note', MsgText(SN_WORKSPACE_NOTE));
+    Return.AddPair('note', MsgFmt(SN_WORKSPACE_NOTE_FMT, [ONinguno(UnidadesServidas)]));
     Roots := WorkspaceRoots;
     RootsArr := TJSONArray.Create;
     Return.AddPair('roots', RootsArr);

@@ -419,6 +419,9 @@ the MCP `initialize` response (`serverInfo.version`).
   rewrite; and a Deploy to a profile where a job of that project is still running is refused (`BUILD-086`),
   naming the job and the `kill` that stops it, as the IDE asks to stop a running program first. A target that
   cannot be asked does not refuse it.
+- The server's instructions on connect said `srvd:` paths were its disks, and `delphi_workspace`'s note gave
+  `srvd:, srvc:, ...` as its example, both written by hand: on a server without a D: drive, an agent that copied
+  them was refused (`CFG-006`). Both now name the units this session serves, from the same list `CFG-006` gives.
 
 ## [1.34.0] - 2026-12-15
 

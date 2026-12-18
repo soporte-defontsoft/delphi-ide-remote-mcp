@@ -74,7 +74,7 @@ check('workspace: roots salen con unidad virtual',
       ws['roots'] and ws['roots'][0].lower().startswith(mc.virtual(DRIVE + ':')), out)
 check('workspace: la unidad real no viaja', (DRIVE + ':\\') not in out, out)
 check('workspace: la nota explica las unidades virtuales',
-      mc.es(ws.get('note', ''), 'SN_WORKSPACE_NOTE'), out)
+      mc.es(ws.get('note', ''), 'SN_WORKSPACE_NOTE_FMT'), out)
 
 out = call('delphi_read', {"path": os.path.join(INSIDE, 'nada.pas')})
 check('read: rechazo "no existe" enmascarado (la exencion es solo para contenido)',

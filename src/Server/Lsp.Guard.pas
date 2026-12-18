@@ -1867,7 +1867,7 @@ function MismaRutaEnOtraUnidad(const APath: string; APermiteGit: Boolean): strin
 
 function UnidadNoServidaDenegada(const APath: string): string;
 var
-  Units, List: string;
+  Units: string;
   C: Char;
 begin
   Result := '';
@@ -1875,13 +1875,8 @@ begin
   C := VirtualUnitLetter(APath);
   if (Units = '') or (C = #0) or (Pos(C, Units) > 0) then
     Exit;
-  for C in Units do
-  begin
-    if List <> '' then
-      List := List + ', ';
-    List := List + VirtualUnitOf(C, Units) + ':';
-  end;
-  Result := MsgFmt(SR_UNIT_UNKNOWN_FMT, [APath, List]);
+  // la lista, por EL compositor (Lsp.Mascara.UnidadesServidas), el mismo de WS-002 y del initialize
+  Result := MsgFmt(SR_UNIT_UNKNOWN_FMT, [APath, UnidadesServidas]);
   // ...y si solo se equivoco de unidad, la misma ruta bajo una que esta sesion
   // lee y existe: LA casa de READ-011 (V92), con la letra que nombro y su
   // cola; la unidad que no se sirve no se toca nunca (V140 de la 1.23.1)

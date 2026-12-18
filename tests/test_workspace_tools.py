@@ -389,7 +389,7 @@ try:
     d = json.loads(out)
     check('workspace: expone roots', isinstance(d.get('roots'), list), out[:200])
     check('workspace: avisa que son rutas del servidor',
-          mc.es(d.get('note', ''), 'SN_WORKSPACE_NOTE'),
+          mc.es(d.get('note', ''), 'SN_WORKSPACE_NOTE_FMT'),
           out[:200])
     check('workspace: nivel de acceso', d.get('access') in ('read-write', 'read-only'),
           out[:200])
