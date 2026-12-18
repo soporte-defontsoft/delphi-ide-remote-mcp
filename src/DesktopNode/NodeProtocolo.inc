@@ -11,6 +11,10 @@
   NODO_CODIGO_WIN = 'WINERR=';         // '  WINERR=<codigo de Windows>'
   NODO_VENTANAS = 'visible windows:';  // '  <n> visible windows:' abre la lista
   NODO_VENTANA = 'WINDOW ';             // '  WINDOW x y ancho alto <titulo>'
+  { Lo que cambio en la pantalla con el gesto (W23 de la 1.35): el nodo compara la
+    captura de antes con la de despues y lo dice detras de la de despues. Sin la
+    linea, no se midio (una captura por el respaldo, una que no se lee) }
+  NODO_CAMBIO = 'CHANGED=';             // '  CHANGED=<pixeles> x y ancho alto'
   { Lo que el nodo dice en CADA arranque, por su id del catalogo (Mld.Textos,
     todos SN_): cabecera, librerias, escala, "listo". El servidor lo quita de
     la respuesta de un gesto que salio bien (Lsp.RemoteRun.SalidaParaElAgente,

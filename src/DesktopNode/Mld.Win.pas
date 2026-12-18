@@ -37,6 +37,7 @@ type
     FEscala: Double;
     FRespaldo: string;                    { como se hizo la ultima captura si BitBlt fallo }
     FCodigo: DWORD;                       { el codigo de Windows del ultimo fallo de captura (0 = ninguno) }
+    FPixeles: TArray<Byte>;               { los de la ultima captura, BGRA de arriba abajo (W23) }
     procedure MedirPantalla;
     function ComponerPorVentanas(ADestino: HDC): Integer;
     function EnviarEntradas(var AEntradas: array of TInput): Boolean;
@@ -48,7 +49,8 @@ type
     function Raton(AAbsX, AAbsY: Integer; AFlags: DWORD; ADatos: Integer = 0): Boolean;
   public
     constructor Create;
-    { Captura el escritorio virtual completo en ARuta (PNG). }
+    { Captura el escritorio virtual completo en ARuta (PNG); con ARuta vacia, solo
+      en memoria (Pixeles): la de antes de un gesto, que no viaja (W23 de la 1.35). }
     function Capturar(const ARuta: string): Boolean;
     { Pulsa en el pixel (AX, AY) DE LA CAPTURA. }
     function Pulsar(AX, AY: Integer; AVeces: Integer = 1): Boolean;
@@ -88,6 +90,9 @@ type
     property Codigo: DWORD read FCodigo;
     property Ancho: Integer read FAncho;
     property Alto: Integer read FAlto;
+    { Los pixeles de la ultima captura, BGRA de arriba abajo, Ancho * 4 bytes por
+      fila: lo que se compara con la de antes de un gesto (Lsp.Png.CambioEntrePixeles) }
+    property Pixeles: TArray<Byte> read FPixeles;
   end;
 
 { Nombre de tecla -> codigo VK, para que el servidor pueda hablar por nombre
@@ -346,6 +351,7 @@ begin
   FError := '';
   FRespaldo := '';
   FCodigo := 0;
+  FPixeles := nil;
   DCPantalla := GetDC(0);
   if DCPantalla = 0 then
   begin
@@ -423,6 +429,11 @@ begin
         end;
         { Un DIB de 32 bits viene en BGRA, el mismo orden que entrega X11:
           por eso el escritor de PNG es EL MISMO para los dos sistemas. }
+        // ...y en memoria, para comparar la de antes de un gesto con la de despues (W23)
+        SetLength(FPixeles, FAncho * FAlto * 4);
+        Move(Pixeles^, FPixeles[0], Length(FPixeles));
+        if ARuta = '' then
+          Exit(True);
         Result := GuardarPNG(ARuta, PByte(Pixeles), FAncho, FAlto, FAncho * 4, 32);
         if not Result then
           FError := MsgFmt(SF_NODE_NO_ESCRIBIR_PNG_FMT, [ARuta]);

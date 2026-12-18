@@ -36,6 +36,13 @@ function LeeLineaDeVentana(const AValor: string; out AX, AY, AAncho, AAlto: Inte
   out ATitulo: string): Boolean;
 { La cabecera de esa lista: '  <n> visible windows:' }
 function CabeceraDeVentanas(ACuantas: Integer): string;
+{ Lo que cambio en la pantalla con un gesto ('  CHANGED=<pixeles> x y ancho alto',
+  NodeProtocolo.inc; W23 de la 1.35): EL compositor, el de los dos escritorios
+  del nodo, y su lector, el del servidor, sobre lo que sigue a la marca; False si
+  no es una. }
+function LineaDeCambio(APixeles: Int64; AX, AY, AAncho, AAlto: Integer): string;
+function LeeLineaDeCambio(const AValor: string; out APixeles: Int64;
+  out AX, AY, AAncho, AAlto: Integer): Boolean;
 { ATitulo es el de una ventana que nombra AParte (window= de delphi_desktop): lo
   contiene, sin mayusculas (SinMayusculas, EL pliegue). EL juez de los dos lados:
   el servidor recorta por el (VentanasDeLaSalida) y el nodo sube por el (raise,
@@ -108,6 +115,33 @@ end;
 function CabeceraDeVentanas(ACuantas: Integer): string;
 begin
   Result := Format('  %d ' + NODO_VENTANAS, [ACuantas]);
+end;
+
+function LineaDeCambio(APixeles: Int64; AX, AY, AAncho, AAlto: Integer): string;
+begin
+  Result := Format('  ' + NODO_CAMBIO + '%d %d %d %d %d', [APixeles, AX, AY, AAncho, AAlto]);
+end;
+
+function LeeLineaDeCambio(const AValor: string; out APixeles: Int64;
+  out AX, AY, AAncho, AAlto: Integer): Boolean;
+var
+  Trozos: TArray<string>;
+  N: array[0..3] of Integer;
+begin
+  Result := False;
+  APixeles := 0;
+  AX := 0; AY := 0; AAncho := 0; AAlto := 0;
+  Trozos := AValor.Trim([#13, ' ']).Split([' '], TStringSplitOptions.ExcludeEmpty);
+  if (Length(Trozos) <> 5) or not TryStrToInt64(Trozos[0], APixeles) or (APixeles < 0) then
+    Exit;
+  for var K := 0 to 3 do
+    if not TryStrToInt(Trozos[K + 1], N[K]) or (N[K] < 0) then
+    begin
+      APixeles := 0;
+      Exit;
+    end;
+  AX := N[0]; AY := N[1]; AAncho := N[2]; AAlto := N[3];
+  Result := True;
 end;
 
 end.

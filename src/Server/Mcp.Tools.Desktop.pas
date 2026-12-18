@@ -297,6 +297,41 @@ begin
   end;
 end;
 
+{ Lo que un gesto cambio en la pantalla, como DATO (W23 de la 1.35: de 2.936 toques
+  el 3 % repetidos, y un drag costo 11 minutos sin saber si habia hecho algo): la
+  linea CHANGED= que el nodo escribe comparando la captura de antes con la de
+  despues, por EL lector de esa linea (Lsp.TextoDelNodo). screenChanged y, si
+  cambio, cuantos pixeles y su rectangulo en pixeles del escritorio, 'x,y,w,h',
+  lo que lee region=. Sin la linea (una captura sin gesto, un nodo de antes, una
+  que no se comparo) no se dice nada: no se midio. }
+procedure DiceLoQueCambio(const ASalida: string; AReturn: TJSONObject);
+var
+  V: string;
+  N, Pixeles: Int64;
+  X, Y, W, H, CX, CY, CW, CH: Integer;
+  Hay: Boolean;
+begin
+  Hay := False;
+  Pixeles := 0;
+  CX := 0; CY := 0; CW := 0; CH := 0;
+  // la ultima, la del gesto
+  for var L in LineasDelTexto(ASalida) do
+    if LineaDelNodo(L, NODO_CAMBIO, V) and LeeLineaDeCambio(V, N, X, Y, W, H) then
+    begin
+      Hay := True;
+      Pixeles := N;
+      CX := X; CY := Y; CW := W; CH := H;
+    end;
+  if not Hay then
+    Exit;
+  AReturn.AddPair('screenChanged', TJSONBool.Create(Pixeles > 0));
+  if Pixeles = 0 then
+    Exit;
+  AReturn.AddPair('changedPixels', TJSONNumber.Create(Pixeles));
+  // por EL nombrador de una region, la inversa de ParseRegion: lo que lee region= (Lsp.InlineImages)
+  AReturn.AddPair('changedBox', RegionComoTexto(CX, CY, CW, CH));
+end;
+
 { El recorte de un hover (D20 de la 1.29.3), en pixeles de la captura: un
   recuadro fijo alrededor del puntero, con mas sitio abajo y a la derecha, que
   es donde sale un tooltip, y ENTERA cada ventana de "windows" que lo toca y
@@ -955,6 +990,7 @@ begin
         Ventanas := VentanasDeLaSalida(Salida, IfThen(Cmd = 'screenshot', Params.Window.Trim),
           RX, RY, RW, RH, HayVentana);
         Return.AddPair('windows', Ventanas);
+        DiceLoQueCambio(Salida, Return); // lo que el gesto cambio, si el nodo lo midio (W23)
         // su nota, con las capturas que se piden para MIRAR (screenshot, overview), y
         // no con cada gesto: era el 6,2 % de todo lo que se le mandaba a Hermes
         // (1.29.4, revision de mensajes del 23-nov)

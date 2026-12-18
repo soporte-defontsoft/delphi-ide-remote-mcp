@@ -52,6 +52,24 @@ type
     CrcBien: Boolean;
   end;
 
+  { Los pixeles de un PNG leidos por PixelesDePng: filas de arriba abajo, sin el
+    byte de su filtro, Ancho * BytesPorPixel bytes cada una; los canales de
+    color primero (gris, o R G B) y el alfa detras si lo lleva }
+  TPixelesPng = record
+    Ancho, Alto: Integer;
+    BytesPorPixel: Integer; // 1 gris, 2 gris y alfa, 3 RGB, 4 RGBA
+    Canales: Integer;       // los de color, los que se comparan: 1 o 3
+    Datos: TArray<Byte>;
+  end;
+
+  { Lo que cambio entre dos capturas del mismo tamano (CambioEntrePixeles):
+    cuantos pixeles y el rectangulo que los contiene, en pixeles de la captura;
+    sin cambio, 0 y el rectangulo a 0 }
+  TCambioDePixeles = record
+    Pixeles: Int64;
+    X, Y, Ancho, Alto: Integer;
+  end;
+
 { Los 13 bytes de datos del trozo IHDR de una imagen de AAncho x AAlto,
   color verdadero RGB de 8 bits por canal, sin entrelazar: lo que escribe el
   nodo detras de la firma (con su longitud, su tipo y su CRC). }
@@ -86,10 +104,28 @@ function IdatsDe(const AComprimido: TArray<Byte>;
 function IdatPartidos(const ABytes: TArray<Byte>;
   AMaximo: Integer = IDAT_MAXIMO_LEGIBLE): TArray<Byte>;
 
+{ EL lector de los pixeles de un PNG (W23 de la 1.35): el nodo de escritorio de
+  Linux compara la captura de antes de un gesto con la de despues, y alli no hay
+  VCL. Los datos de los IDAT, descomprimidos con la zlib de la RTL, y cada fila
+  sin su filtro (los cinco del formato). Solo lo que escriben las capturas: 8
+  bits por canal, gris, RGB, gris y alfa o RGBA, sin entrelazar; otra cosa (una
+  paleta, 16 bits, entrelazado) o un PNG cortado, False. Lo vigila su juez, el
+  lector de la VCL, en las pruebas de la casa (LspTests.Images). }
+function PixelesDePng(const ABytes: TArray<Byte>; out APixeles: TPixelesPng): Boolean;
+
+{ Lo que cambio entre dos capturas del mismo tamano y la misma forma (AAntes y
+  ADespues, AAlto filas de ABytesPorLinea bytes; cada pixel ABytesPorPixel
+  bytes, de los que se comparan los ACanales primeros: el color, no el alfa, que
+  un DIB de Windows no garantiza). La de antes y la de despues de un gesto, en
+  los dos nodos: de PixelesDePng en Linux, del DIB de la captura en Windows. }
+function CambioEntrePixeles(AAntes, ADespues: PByte; AAncho, AAlto, ABytesPorLinea,
+  ABytesPorPixel, ACanales: Integer): TCambioDePixeles;
+
 implementation
 
 uses
-  System.ZLib; // crc32: el juez del CRC de un trozo
+  System.SysUtils, // CompareMem
+  System.ZLib; // crc32: el juez del CRC de un trozo; ZDecompress, el de los datos
 
 function DatosIhdr(AAncho, AAlto: Integer): TArray<Byte>;
 begin
@@ -250,6 +286,164 @@ begin
   // lo que venga detras del ultimo trozo, tal cual
   if Fin < Length(ABytes) then
     Result := Result + Copy(ABytes, Fin, Length(ABytes) - Fin);
+end;
+
+function PixelesDePng(const ABytes: TArray<Byte>; out APixeles: TPixelesPng): Boolean;
+var
+  Trozos: TArray<TTrozoPng>;
+  Comprimido, Crudo: TArray<Byte>;
+  P, W, H, Bpp, Linea, Col: Integer;
+begin
+  Result := False;
+  APixeles := Default(TPixelesPng);
+  if not TrozosPng(ABytes, Trozos) or (Length(Trozos) = 0) or (Trozos[0].Tipo <> TROZO_IHDR) or
+     (Trozos[0].Largo < 13) then
+    Exit;
+  P := Trozos[0].Desde;
+  W := Integer(LeeBE(ABytes, P));
+  H := Integer(LeeBE(ABytes, P + 4));
+  // 8 bits por canal, la compresion y el filtrado del formato, sin entrelazar
+  if (W <= 0) or (H <= 0) or (ABytes[P + 8] <> 8) or (ABytes[P + 10] <> 0) or (ABytes[P + 11] <> 0) or
+     (ABytes[P + 12] <> 0) then
+    Exit;
+  case ABytes[P + 9] of
+    0: begin Bpp := 1; APixeles.Canales := 1; end; // gris
+    2: begin Bpp := 3; APixeles.Canales := 3; end; // RGB
+    4: begin Bpp := 2; APixeles.Canales := 1; end; // gris y alfa
+    6: begin Bpp := 4; APixeles.Canales := 3; end; // RGBA
+  else
+    Exit; // una paleta: una captura no la escribe
+  end;
+  if Int64(W) * Bpp * H + H >= MaxInt then
+    Exit;
+  Linea := W * Bpp;
+  // los datos de todos los IDAT, en su orden: medido el largo antes, que una
+  // captura del portal trae cientos de trozos
+  P := 0;
+  for var T in Trozos do
+    if T.Tipo = TROZO_IDAT then
+      Inc(P, T.Largo);
+  SetLength(Comprimido, P);
+  P := 0;
+  for var T in Trozos do
+    if (T.Tipo = TROZO_IDAT) and (T.Largo > 0) then
+    begin
+      Move(ABytes[T.Desde], Comprimido[P], T.Largo);
+      Inc(P, T.Largo);
+    end;
+  try
+    ZDecompress(Comprimido, Crudo, H * (Linea + 1));
+  except
+    Exit; // datos danados: no hay pixeles que leer
+  end;
+  if Length(Crudo) < H * (Linea + 1) then
+    Exit;
+  SetLength(APixeles.Datos, H * Linea);
+  for var Fila := 0 to H - 1 do
+  begin
+    var Src := Fila * (Linea + 1) + 1;
+    var Dst := Fila * Linea;
+    // cada byte, mas el que predice su filtro con el de su izquierda (A, el mismo
+    // canal del pixel anterior), el de arriba (B) y el de arriba a la izquierda (C)
+    case Crudo[Src - 1] of
+      0: Move(Crudo[Src], APixeles.Datos[Dst], Linea);
+      1:
+        for Col := 0 to Linea - 1 do
+          if Col < Bpp then
+            APixeles.Datos[Dst + Col] := Crudo[Src + Col]
+          else
+            APixeles.Datos[Dst + Col] := Byte(Crudo[Src + Col] + APixeles.Datos[Dst + Col - Bpp]);
+      2:
+        for Col := 0 to Linea - 1 do
+          if Fila = 0 then
+            APixeles.Datos[Dst + Col] := Crudo[Src + Col]
+          else
+            APixeles.Datos[Dst + Col] := Byte(Crudo[Src + Col] + APixeles.Datos[Dst - Linea + Col]);
+      3, 4:
+        for Col := 0 to Linea - 1 do
+        begin
+          var A := 0;
+          var B := 0;
+          var C := 0;
+          if Col >= Bpp then
+            A := APixeles.Datos[Dst + Col - Bpp];
+          if Fila > 0 then
+          begin
+            B := APixeles.Datos[Dst - Linea + Col];
+            if Col >= Bpp then
+              C := APixeles.Datos[Dst - Linea + Col - Bpp];
+          end;
+          var Prediccion := 0;
+          if Crudo[Src - 1] = 3 then
+            Prediccion := (A + B) shr 1 // la media
+          else
+          begin
+            // Paeth: de los tres, el mas cercano a A + B - C
+            var PA := Abs(B - C);
+            var PB := Abs(A - C);
+            var PC := Abs(A + B - 2 * C);
+            if (PA <= PB) and (PA <= PC) then
+              Prediccion := A
+            else if PB <= PC then
+              Prediccion := B
+            else
+              Prediccion := C;
+          end;
+          APixeles.Datos[Dst + Col] := Byte(Crudo[Src + Col] + Prediccion);
+        end;
+    else
+      Exit; // un filtro que el formato no tiene: no es un PNG bueno
+    end;
+  end;
+  APixeles.Ancho := W;
+  APixeles.Alto := H;
+  APixeles.BytesPorPixel := Bpp;
+  Result := True;
+end;
+
+function CambioEntrePixeles(AAntes, ADespues: PByte; AAncho, AAlto, ABytesPorLinea,
+  ABytesPorPixel, ACanales: Integer): TCambioDePixeles;
+var
+  MinX, MinY, MaxX, MaxY: Integer;
+begin
+  Result := Default(TCambioDePixeles);
+  if (AAntes = nil) or (ADespues = nil) then
+    Exit;
+  MinX := MaxInt;
+  MinY := MaxInt;
+  MaxX := -1;
+  MaxY := -1;
+  for var Fila := 0 to AAlto - 1 do
+  begin
+    var FA := AAntes + NativeInt(Fila) * ABytesPorLinea;
+    var FD := ADespues + NativeInt(Fila) * ABytesPorLinea;
+    // la fila entera igual, lo comun: de una vez
+    if CompareMem(FA, FD, AAncho * ABytesPorPixel) then
+      Continue;
+    for var Col := 0 to AAncho - 1 do
+    begin
+      var Distinto := False;
+      for var K := 0 to ACanales - 1 do
+        if FA[Col * ABytesPorPixel + K] <> FD[Col * ABytesPorPixel + K] then
+          Distinto := True;
+      if not Distinto then
+        Continue;
+      Inc(Result.Pixeles);
+      if Col < MinX then
+        MinX := Col;
+      if Col > MaxX then
+        MaxX := Col;
+      if Fila < MinY then
+        MinY := Fila;
+      MaxY := Fila;
+    end;
+  end;
+  if Result.Pixeles = 0 then
+    Exit;
+  Result.X := MinX;
+  Result.Y := MinY;
+  Result.Ancho := MaxX - MinX + 1;
+  Result.Alto := MaxY - MinY + 1;
 end;
 
 end.

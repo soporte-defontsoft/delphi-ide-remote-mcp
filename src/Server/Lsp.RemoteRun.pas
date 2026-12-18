@@ -552,7 +552,9 @@ begin
         Continue;
       end;
       var V: string;
-      if LineaDelNodo(L, NODO_CAPTURA, V) or EsCabeceraDeVentanas(L) or LineaDelNodo(L, NODO_VENTANA, V) then
+      // (lo que cambio la pantalla va en screenChanged: W23 de la 1.35)
+      if LineaDelNodo(L, NODO_CAPTURA, V) or EsCabeceraDeVentanas(L) or LineaDelNodo(L, NODO_VENTANA, V) or
+         LineaDelNodo(L, NODO_CAMBIO, V) then
         Continue;
       if AGestoBien and ((Id = '') or EnLista(Id, NODO_RUTINA)) then
         Continue;

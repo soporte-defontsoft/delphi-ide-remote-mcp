@@ -93,6 +93,9 @@ function FramePoint(const AFrame, AX, AY: string; out AOutX, AOutY: Integer): st
   enteros; w y h > 0. Lo usan delphi_desktop y delphi_adb (estaba en el primero:
   informes de Fable, 1.30). }
 function ParseRegion(const ATexto: string; out X, Y, W, H: Integer): Boolean;
+{ ...y su escritor, su inversa: lo que se le da al agente para que lo pase a region= (un
+  recorte, el rechazo de uno que no cabe, lo que cambio un gesto: changedBox, W23) }
+function RegionComoTexto(AX, AY, AW, AH: Integer): string;
 { EL tamano 'WxH' de una imagen o de un escritorio, y su lector (w y h > 0): el
   croppedFrom de un recorte, el image de delphi_adb, el escritorio que recuerda el
   servidor (FicheroDeEscritorioVisto). La pareja vivia privada en delphi_desktop y
@@ -208,7 +211,8 @@ end;
 
 
 { EL que escribe una region "x,y,w,h", la inversa de ParseRegion: la respuesta de un
-  recorte (AnotaRecorte) y el rechazo de una que no cabe en su frame (FrameRegion) }
+  recorte (AnotaRecorte), el rechazo de una que no cabe en su frame (FrameRegion) y el
+  changedBox de un gesto (Mcp.Tools.Desktop, W23 de la 1.35) }
 function RegionComoTexto(AX, AY, AW, AH: Integer): string;
 begin
   Result := Format('%d,%d,%d,%d', [AX, AY, AW, AH]);

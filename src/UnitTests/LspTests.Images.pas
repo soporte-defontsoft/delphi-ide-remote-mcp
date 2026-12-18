@@ -58,6 +58,14 @@ type
     procedure FrameRegionConvierteLasDosEsquinas;
     [Test]
     procedure FrameRegionRechazaLaQueNoCabe;
+    [Test]
+    procedure PixelesDePngLeeLoQueEscribeElNodo;
+    [Test]
+    procedure PixelesDePngComoElJuezDeLaVcl;
+    [Test]
+    procedure CambioEntrePixelesDaCuantosYDonde;
+    [Test]
+    procedure LineaDeCambioLectorInversoDelCompositor;
   end;
 
 implementation
@@ -78,6 +86,7 @@ uses
   Lsp.Base64,
   Lsp.Guard,
   Lsp.RemoteRun, // MotivoSinCaptura
+  Lsp.TextoDelNodo, // LineaDeCambio y su lector (W23)
   Lsp.Texts,
   Lsp.Puertas,   // ColocaContenido con su lugar (2i)
   Lsp.Casa,
@@ -1033,6 +1042,185 @@ begin
   // un frame malo, como en FramePoint
   X := 0; Y := 0; W := 10; H := 10;
   Assert.IsTrue(FrameRegion('1280x536', X, Y, W, H).Contains('CAPT-004'), 'frame sin su forma');
+end;
+
+// W23 de la 1.35: EL lector de los pixeles de un PNG (Lsp.Png.PixelesDePng), el
+// que usa el nodo de Linux para comparar la captura de antes de un gesto con la
+// de despues. Lee lo que escribe el escritor del nodo...
+procedure TImageTests.PixelesDePngLeeLoQueEscribeElNodo;
+var
+  Pix: TArray<Byte>;
+  F: string;
+  P: TPixelesPng;
+begin
+  // 3 x 2 en BGRA, el DIB del nodo: azul en (0,0) y rojo en (2,1)
+  SetLength(Pix, 3 * 2 * 4);
+  FillChar(Pix[0], Length(Pix), 0);
+  Pix[0] := 255;
+  Pix[(1 * 3 + 2) * 4 + 2] := 255;
+  F := TPath.Combine(ExtractFilePath(ParamStr(0)), 'nodo-pixeles-prueba.png');
+  try
+    Assert.IsTrue(GuardarPNG(F, @Pix[0], 3, 2, 3 * 4, 32), 'el escritor del nodo');
+    Assert.IsTrue(PixelesDePng(TFile.ReadAllBytes(F), P), 'el lector de pixeles lo lee');
+    Assert.AreEqual(3, P.Ancho);
+    Assert.AreEqual(2, P.Alto);
+    Assert.AreEqual(3, P.BytesPorPixel, 'RGB');
+    Assert.AreEqual(3, P.Canales);
+    Assert.AreEqual(3 * 2 * 3, Integer(Length(P.Datos)));
+    Assert.AreEqual(0, Integer(P.Datos[0]), 'azul en (0,0): R');
+    Assert.AreEqual(255, Integer(P.Datos[2]), 'azul en (0,0): B');
+    Assert.AreEqual(255, Integer(P.Datos[(1 * 3 + 2) * 3]), 'rojo en (2,1): R');
+    Assert.AreEqual(0, Integer(P.Datos[(1 * 3 + 2) * 3 + 2]), 'rojo en (2,1): B');
+  finally
+    System.SysUtils.DeleteFile(F);
+  end;
+end;
+
+// ...y lo mismo que el JUEZ, el lector de PNG de la VCL, en una imagen que su
+// escritor guarda con todos los filtros del formato (los elige por fila), en RGB y
+// en RGBA. Los filtros que de verdad salieron se miden en los datos, no se suponen
+procedure TImageTests.PixelesDePngComoElJuezDeLaVcl;
+const
+  W = 48;
+  H = 40;
+
+  // los filtros de las filas de un PNG: el primer byte de cada una, descomprimido
+  function FiltrosUsados(const ABytes: TArray<Byte>; ALinea: Integer): string;
+  var
+    Trozos: TArray<TTrozoPng>;
+    Comp, Crudo: TArray<Byte>;
+    Vistos: array[0..4] of Boolean;
+  begin
+    Result := '';
+    Assert.IsTrue(TrozosPng(ABytes, Trozos));
+    Comp := nil;
+    for var T in Trozos do
+      if T.Tipo = TROZO_IDAT then
+        Comp := Comp + Copy(ABytes, T.Desde, T.Largo);
+    ZDecompress(Comp, Crudo);
+    FillChar(Vistos, SizeOf(Vistos), 0);
+    for var F := 0 to H - 1 do
+      if Crudo[F * (ALinea + 1)] <= 4 then
+        Vistos[Crudo[F * (ALinea + 1)]] := True;
+    for var K := 0 to 4 do
+      if Vistos[K] then
+        Result := Result + IntToStr(K);
+  end;
+
+var
+  Png: TPngImage;
+  MS: TMemoryStream;
+  Bytes: TArray<Byte>;
+  P: TPixelesPng;
+begin
+  // cada filtro, UNO cada vez: con todos, el escritor de la VCL eligio el mismo para
+  // todas las filas (medido: solo la media, el 3)
+  for var Vez := 0 to 9 do
+  begin
+    var ConAlfa := Vez >= 5;
+    var Filtro := Vez mod 5;
+    if ConAlfa then
+      Png := TPngImage.CreateBlank(COLOR_RGBALPHA, 8, W, H)
+    else
+      Png := TPngImage.CreateBlank(COLOR_RGB, 8, W, H);
+    MS := TMemoryStream.Create;
+    try
+      // degradados en las dos direcciones, una diagonal y algo de ruido fijo
+      for var Y := 0 to H - 1 do
+        for var X := 0 to W - 1 do
+        begin
+          var R := (X * 5) and $FF;
+          var G := (Y * 6) and $FF;
+          var B := ((X + Y) * 3 + ((X * 7 + Y * 13) mod 11) * 9) and $FF;
+          if (Y mod 7 = 3) then
+            R := (X * X + Y) and $FF;
+          Png.Pixels[X, Y] := TColor(R or (G shl 8) or (B shl 16));
+          if ConAlfa then
+            Png.AlphaScanline[Y]^[X] := Byte((X * 4 + Y) and $FF);
+        end;
+      Png.Filters := [TFilter(Filtro)];
+      Png.SaveToStream(MS);
+      SetLength(Bytes, MS.Size);
+      Move(MS.Memory^, Bytes[0], MS.Size);
+      Assert.IsTrue(PixelesDePng(Bytes, P), 'lo lee (alfa: ' + BoolToStr(ConAlfa, True) + ')');
+      Assert.AreEqual(W, P.Ancho);
+      Assert.AreEqual(H, P.Alto);
+      Assert.AreEqual(IfThen(ConAlfa, 4, 3), P.BytesPorPixel);
+      Assert.AreEqual(3, P.Canales);
+      var Filtros := FiltrosUsados(Bytes, W * P.BytesPorPixel);
+      // el filtro pedido salio de verdad en los datos: si no, la prueba no prueba lo
+      // que dice (medido, no supuesto)
+      Assert.IsTrue(Filtros.Contains(IntToStr(Filtro)), Format('pedido el %d, el juez uso: %s',
+        [Filtro, Filtros]));
+      for var Y := 0 to H - 1 do
+        for var X := 0 to W - 1 do
+        begin
+          var C := Integer(Png.Pixels[X, Y]);
+          var I := (Y * W + X) * P.BytesPorPixel;
+          if (P.Datos[I] <> (C and $FF)) or (P.Datos[I + 1] <> ((C shr 8) and $FF)) or
+             (P.Datos[I + 2] <> ((C shr 16) and $FF)) then
+            Assert.Fail(Format('pixel (%d,%d) distinto del juez (filtros %s, alfa %s)',
+              [X, Y, Filtros, BoolToStr(ConAlfa, True)]));
+          if ConAlfa and (P.Datos[I + 3] <> Png.AlphaScanline[Y]^[X]) then
+            Assert.Fail(Format('alfa (%d,%d) distinto del juez', [X, Y]));
+        end;
+    finally
+      MS.Free;
+      Png.Free;
+    end;
+  end;
+  // lo que no es un PNG, o uno cortado, no se lee
+  Assert.IsFalse(PixelesDePng([1, 2, 3], P), 'no es un PNG');
+  Assert.IsFalse(PixelesDePng(Copy(Bytes, 0, Length(Bytes) div 2), P), 'cortado');
+end;
+
+// EL comparador de dos capturas: cuantos pixeles cambiaron y el rectangulo que los
+// contiene; el alfa no cuenta (un DIB de Windows no lo garantiza)
+procedure TImageTests.CambioEntrePixelesDaCuantosYDonde;
+const
+  W = 10;
+  H = 5;
+var
+  A, B: TArray<Byte>;
+  C: TCambioDePixeles;
+begin
+  SetLength(A, W * H * 4);
+  FillChar(A[0], Length(A), 7);
+  B := Copy(A);
+  C := CambioEntrePixeles(@A[0], @B[0], W, H, W * 4, 4, 3);
+  Assert.IsTrue(C.Pixeles = 0, 'iguales: nada');
+  Assert.AreEqual(0, C.Ancho + C.Alto + C.X + C.Y, 'sin rectangulo');
+  B[(1 * W + 2) * 4 + 0] := 9;  // (2,1), su primer canal
+  B[(3 * W + 7) * 4 + 2] := 9;  // (7,3), su tercer canal
+  B[(4 * W + 5) * 4 + 3] := 9;  // (5,4), solo su alfa: no cuenta
+  C := CambioEntrePixeles(@A[0], @B[0], W, H, W * 4, 4, 3);
+  Assert.IsTrue(C.Pixeles = 2, 'dos pixeles, no el del alfa: ' + IntToStr(C.Pixeles));
+  Assert.AreEqual(2, C.X);
+  Assert.AreEqual(1, C.Y);
+  Assert.AreEqual(6, C.Ancho, 'de x=2 a x=7');
+  Assert.AreEqual(3, C.Alto, 'de y=1 a y=3: el alfa de y=4 no lo alarga');
+end;
+
+// La linea CHANGED= del nodo: su lector es la inversa de su compositor, y lo que no
+// es una no se toma por una
+procedure TImageTests.LineaDeCambioLectorInversoDelCompositor;
+var
+  V: string;
+  N: Int64;
+  X, Y, W, H: Integer;
+begin
+  Assert.IsTrue(LineaDelNodo(LineaDeCambio(1234, 10, 20, 300, 40) + #13, NODO_CAMBIO, V), 'con su marca');
+  Assert.IsTrue(LeeLineaDeCambio(V, N, X, Y, W, H), V);
+  Assert.IsTrue(N = 1234, IntToStr(N));
+  Assert.AreEqual(10, X); Assert.AreEqual(20, Y); Assert.AreEqual(300, W); Assert.AreEqual(40, H);
+  Assert.IsTrue(LineaDelNodo(LineaDeCambio(0, 0, 0, 0, 0), NODO_CAMBIO, V));
+  Assert.IsTrue(LeeLineaDeCambio(V, N, X, Y, W, H), 'nada cambio tambien es una');
+  Assert.IsTrue(N = 0, IntToStr(N));
+  Assert.IsFalse(LeeLineaDeCambio('5 1 2 3', N, X, Y, W, H), 'le falta un numero');
+  Assert.IsFalse(LeeLineaDeCambio('-1 0 0 0 0', N, X, Y, W, H), 'negativo');
+  Assert.IsFalse(LeeLineaDeCambio('5 1 2 3 x', N, X, Y, W, H), 'no es un numero');
+  // ...y no llega al agente en la salida del nodo: va en screenChanged
+  Assert.AreEqual('', SalidaParaElAgente(LineaDeCambio(5, 1, 2, 3, 4), False), 'no se le ensena');
 end;
 
 initialization

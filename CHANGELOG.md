@@ -43,6 +43,12 @@ the MCP `initialize` response (`serverInfo.version`).
   as `insert` says: the IDE does not clean up a uses clause, and a class of another component can live in
   another unit. A class the designer table does not know (a project's own, a frame)
   is not judged; the 428 text forms of the Samples with their unit list none.
+- `delphi_desktop`: every gesture says whether the screen changed. The node compares its capture before the
+  gesture with the one after it, on the target, so no extra image travels: `screenChanged` and, when it did,
+  `changedPixels` and `changedBox` (`x,y,w,h` in desktop pixels, which `region=` takes). Of 2,936 taps from the
+  field, 3 % repeated the one before, and a drag cost 11 minutes before anyone knew it had done nothing. The
+  Linux node reads its captures with a PNG pixel reader of its own (the RTL's zlib and the format's five
+  filters), checked against the VCL's reader in the unit tests.
 
 ### Changed
 

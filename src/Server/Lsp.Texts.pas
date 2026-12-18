@@ -3040,7 +3040,9 @@ const
     'command=screenshot (whole desktop); measure the pixel on that ' +
     'image; tap that x,y with its frame - the node handles the screen ' +
     'scale. Every capture lists "windows" (title, rectangle in desktop ' +
-    'pixels; Linux: only X11/Xwayland ones, every FMX app). Requires an ' +
+    'pixels; Linux: only X11/Xwayland ones, every FMX app). A gesture also ' +
+    'answers screenChanged, its screen before vs after (false: nothing moved; ' +
+    'else changedPixels and changedBox x,y,w,h, which region= takes). Requires an ' +
     'open, unlocked graphical session of the user PAServer runs as; ' +
     'command=status says what to ask the operator for.';
   SP_ADBLINUX_COMMAND =

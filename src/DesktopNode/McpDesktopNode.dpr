@@ -206,6 +206,10 @@ var
   Ruta, Orden, Frase: string;
   ObjX, ObjY: Integer;
   Hizo: Boolean;
+  { la pantalla de ANTES del gesto, solo en memoria, y si salio por BitBlt: la de
+    despues se compara con ella (W23 de la 1.35) }
+  Antes: TArray<Byte>;
+  AntesBien: Boolean;
 
   procedure Instantanea;
   var
@@ -219,6 +223,19 @@ var
         el de respaldo: se dice, porque le faltan el cursor y el fondo. }
       if Escritorio.Respaldo <> '' then
         Writeln(MsgFmt(SN_NODE_RESPALDO_FMT, [Escritorio.Respaldo]));
+      { Lo que el gesto cambio en la pantalla, de la de antes a esta (W23 de la
+        1.35: un agente repetia un toque sin saber si el primero hizo algo), y
+        solo si las dos salieron por BitBlt: la del respaldo no lleva el fondo. }
+      if Hizo and AntesBien and (Escritorio.Respaldo = '') then
+      begin
+        var Despues := Escritorio.Pixeles;
+        if Length(Despues) = Length(Antes) then
+        begin
+          var Cambio := CambioEntrePixeles(@Antes[0], @Despues[0], Escritorio.Ancho, Escritorio.Alto,
+            Escritorio.Ancho * 4, 4, 3);
+          Writeln(LineaDeCambio(Cambio.Pixeles, Cambio.X, Cambio.Y, Cambio.Ancho, Cambio.Alto));
+        end;
+      end;
       { La lista de ventanas viaja CON cada captura (David, 24-sep), en
         pixeles de la imagen. PROTEGIDA: si falla, falla la lista y se
         dice; la captura ya esta escrita y no se pierde por esto. }
@@ -258,6 +275,11 @@ begin
     { Mismas ordenes que en Linux y mismas coordenadas: las de LA CAPTURA. }
     Orden := OrdenPedida;
     Hizo := False;
+    // la de ANTES, solo en memoria (W23); 'ventanas' no hace ningun gesto
+    AntesBien := (Orden <> NODO_ORDEN_VENTANAS) and Escritorio.Capturar('') and
+      (Escritorio.Respaldo = '') and (Length(Escritorio.Pixeles) > 0);
+    if AntesBien then
+      Antes := Escritorio.Pixeles;
     if Orden = NODO_ORDEN_VENTANAS then
     begin
       { En Windows no hace falta pedirle al escritorio que las ensene: la
@@ -514,6 +536,7 @@ var
   EscalaDelEscritorio: Boolean; // la dijo el escritorio (Mutter); si no, se mide
   CapW, CapH: Integer;
   Captura, RutaSesion, RutaSc, Stream: string;
+  AntesPng: TArray<Byte>; // la captura de antes del gesto, tal cual (W23 de la 1.35)
   Descriptor, ObjX, ObjY: Integer;
   Orden, Frase: string;
   Sesion: TSesionGrafica;
@@ -578,6 +601,34 @@ var
     servidor) y False. La de ANTES y la de DESPUES de un gesto: estaba escrita
     dos veces, y F3 de la 1.30.1 fue que la de despues callaba (revisores de la
     1.30.1). En Windows, una sola: Instantanea. }
+  { Lo que el gesto cambio en la pantalla (W23 de la 1.35): la captura de despues
+    contra la de antes, leidas por EL lector de pixeles (Lsp.Png), la gemela de la
+    comparacion del nodo Windows. La primera se guarda para la segunda; sin la de
+    antes o si una no se lee, nada (sin la linea, no se midio). }
+  procedure GuardaOCompara;
+  var
+    Ahora: TArray<Byte>;
+    PA, PD: TPixelesPng;
+  begin
+    try
+      Ahora := TFile.ReadAllBytes(Captura);
+    except
+      Ahora := nil;
+    end;
+    if AntesPng = nil then
+    begin
+      AntesPng := Ahora;
+      Exit;
+    end;
+    if PixelesDePng(AntesPng, PA) and PixelesDePng(Ahora, PD) and (PA.Ancho = PD.Ancho) and
+       (PA.Alto = PD.Alto) and (PA.BytesPorPixel = PD.BytesPorPixel) then
+    begin
+      var Cambio := CambioEntrePixeles(@PA.Datos[0], @PD.Datos[0], PA.Ancho, PA.Alto,
+        PA.Ancho * PA.BytesPorPixel, PA.BytesPorPixel, PA.Canales);
+      Writeln(LineaDeCambio(Cambio.Pixeles, Cambio.X, Cambio.Y, Cambio.Ancho, Cambio.Alto));
+    end;
+  end;
+
   function Capturar: Boolean;
   begin
     Result := Bus.CapturarEscritorio(Captura, 20000);
@@ -585,6 +636,7 @@ var
     begin
       Captura := RecogerCaptura(Captura);
       Writeln(NODO_CAPTURA, Captura);
+      GuardaOCompara;
       ListarVentanas(Captura);
     end
     else
@@ -594,6 +646,7 @@ var
 begin
     Ojos := nil;
     SinOjos := False;
+    AntesPng := nil;
     Writeln(MsgText(SN_NODE_CONTROL_ESCRITORIO_LINUX));
     Writeln;
 
