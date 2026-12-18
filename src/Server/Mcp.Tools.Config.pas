@@ -73,7 +73,7 @@ type
     // tambien: se quedo fuera de la lista y un DeployFile de la maquina del autor
     // no se podia quitar del .dproj, que solo escribe delphi_config (informe de
     // fable, 6-nov-2026)
-    [NombreSiComando('remove-unit,remove-searchpath,remove-project,remove-deployfile')]
+    [NombreSiComando('remove-unit,remove-searchpath,remove-project,remove-deployfile,remove-resource')]
     property Path: string read FPath write FPath;
     // VARIAS carpetas de add/remove-searchpath en una llamada (1.21.4), una
     // LISTA como paths de delphi_git: la jaula juzga cada una, y en
@@ -2519,10 +2519,11 @@ end;
   En UNA tabla: el comando que se anada lleva su fila, y nada mas. La regla
   es la de todas las tools de varios modos (Lsp.Guard.ParametroQueNoVa); el
   section por defecto no cuenta como enviado (septima revision). }
-function ParametroQueSobra(const ACmd: string; const P: TDelphiConfigParams;
-  out ASuyos, AVaCon: string): string;
 const
-  COMANDOS: array [0 .. 43] of string = (
+  { los comandos de delphi_config con sus parametros: EL juez de cuales hay (la negativa de uno
+    que no lo es, CFG-084, se compone de aqui: era una tercera lista a mano y no tenia los de
+    W24) y de que parametros lleva cada uno (ParametroQueSobra) }
+  COMANDOS_DE_CONFIG: array [0 .. 47] of string = (
     'view', 'section',
     'add-platform', 'platform sdk profile',
     'remove-platform', 'platform',
@@ -2539,14 +2540,27 @@ const
     'remove-property', 'name platform config',
     'get-property', 'name platform config',
     'add-requires', 'requires',
-    'add-unit', 'path autocreate',
+    'add-unit', 'path paths autocreate',
     'remove-unit', 'path',
+    'add-resource', 'path name value',
+    'remove-resource', 'path',
     'fix-references', '',
     'save-as', 'name',
     'add-project', 'path',
     'remove-project', 'path');
+
+{ Los comandos de COMANDOS_DE_CONFIG, separados por " | ": lo que dice CFG-084 }
+function ComandosDeConfig: string;
 begin
-  Result := ParametroQueNoVa(IfThen(ACmd = '', CFG_COMANDO_POR_DEFECTO, ACmd), COMANDOS,
+  Result := '';
+  for var I := 0 to High(COMANDOS_DE_CONFIG) div 2 do
+    Result := Result + IfThen(Result <> '', ' | ') + COMANDOS_DE_CONFIG[2 * I];
+end;
+
+function ParametroQueSobra(const ACmd: string; const P: TDelphiConfigParams;
+  out ASuyos, AVaCon: string): string;
+begin
+  Result := ParametroQueNoVa(IfThen(ACmd = '', CFG_COMANDO_POR_DEFECTO, ACmd), COMANDOS_DE_CONFIG,
     ['platform', P.Platform, '', 'sdk', P.Sdk, '', 'profile', P.Profile, '',
      'path', P.Path, '', 'paths', P.Paths, '', 'section', P.Section, CFG_SECTION_POR_DEFECTO,
      'remotedir', P.RemoteDir, '', 'version', P.Version, '',
@@ -2682,12 +2696,36 @@ begin
   // (RutaQueEntra, K8); la que se quita no: va tal como la lista el proyecto,
   // con un ';' tambien
   var RutaUnidad := '';
-  if ((Cmd = 'add-unit') or (Cmd = 'remove-unit')) and (Params.Path.Trim <> '') then
+  // add-unit: path y paths (una LISTA, W21 de la 1.35), por EL lector de las dos (RutasDeSearchPath)
+  // y cada una por el resolutor y el juez de su texto
+  var RutasUnidades: TArray<string> := [];
+  if Cmd = 'add-unit' then
   begin
-    if Cmd = 'add-unit' then
-      Result := RutaQueEntra(TPath.GetDirectoryName(Proj), Params.Path, True, RutaUnidad)
-    else
-      Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaUnidad);
+    var Pedidas: TArray<string>;
+    Result := RutasDeSearchPath(Params, Pedidas);
+    if Result <> '' then
+      Exit;
+    for var Pedida in Pedidas do
+    begin
+      var Una := '';
+      Result := RutaQueEntra(TPath.GetDirectoryName(Proj), Pedida, True, Una);
+      if Result <> '' then
+        Exit;
+      RutasUnidades := RutasUnidades + [Una];
+    end;
+    if Length(RutasUnidades) > 0 then
+      RutaUnidad := RutasUnidades[0];
+  end
+  else if MatchText(Cmd, ['remove-unit', 'remove-resource']) and (Params.Path.Trim <> '') then
+  begin
+    Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaUnidad);
+    if Result <> '' then
+      Exit;
+  end
+  // add-resource (W24): el fichero, como el de add-unit (el resolutor y el juez de su texto)
+  else if (Cmd = 'add-resource') and (Params.Path.Trim <> '') then
+  begin
+    Result := RutaQueEntra(TPath.GetDirectoryName(Proj), Params.Path, True, RutaUnidad);
     if Result <> '' then
       Exit;
   end;
@@ -2696,14 +2734,15 @@ begin
   // (Lsp.ProjectUnits.JuzgaRaizDeDiseno), y la tabla se espera FUERA del
   // cerrojo, como la del disenador: dentro se paraban todas las ediciones
   // del servidor mientras se generaba. Sin ella, lo que no se sepa se dice
-  if (Cmd = 'add-unit') and (RutaUnidad <> '') and (ReadPathDenied(RutaUnidad) = '') then
-    for var D in DesignersDeUnidad(RutaUnidad) do
-      if TFile.Exists(D) then
-      begin
-        var Falta: TFaltaTabla;
-        MetaTable(EsDesignerFmx(D), Falta);
-        Break;
-      end;
+  for var Unidad in RutasUnidades do
+    if ReadPathDenied(Unidad) = '' then
+      for var D in DesignersDeUnidad(Unidad) do
+        if TFile.Exists(D) then
+        begin
+          var Falta: TFaltaTabla;
+          MetaTable(EsDesignerFmx(D), Falta);
+          Break;
+        end;
 
   // add-unit y fix-references cogen el cerrojo ELLOS (AddProjectUnit, y
   // RenameProjectUnit por cada unidad re-apuntada), y lo que es la raiz de un
@@ -2713,24 +2752,42 @@ begin
   // add-unit). fix-references de un grupo ya iba sin el (ArreglaReferencias)
   if Cmd = 'add-unit' then
   begin
-    if Params.Path.Trim = '' then
+    if Length(RutasUnidades) = 0 then
       Exit(MsgText(SR_UNIT_NEED_PATH));
     // la unit solo se NOMBRA y la pregunta es la de LEER (una de una
     // referencia o de vendor va al .dpr propio y no se le escribe nada;
-    // duodecima revision, r12a)
+    // duodecima revision, r12a); todas antes de tocar nada
     Result := WriteTargetDenied(Params.Project);
-    if Result = '' then
-      Result := ReadPathDenied(RutaUnidad);
+    for var Unidad in RutasUnidades do
+      if Result = '' then
+        Result := ReadPathDenied(Unidad);
     if Result <> '' then
       Exit;
     // sin decirlo, como el IDE: un form o un data module se crea al arrancar
     var AutoCrea := True;
     if (Params.AutoCreate.Trim <> '') and not LeeSiNo(Params.AutoCreate, AutoCrea) then
       Exit(MsgFmt(SR_CREATE_AUTOCREATE_NO_ES_SINO_FMT, [Params.AutoCreate.Trim]));
+    if Length(RutasUnidades) > 1 then
+      Exit(AddProjectUnits(Params.Project, RutasUnidades, AutoCrea));
     Exit(AddProjectUnit(Params.Project, RutaUnidad, rdDesconocida, AutoCrea));
   end;
   if Cmd = 'fix-references' then
     Exit(ArreglaReferencias(Params.Project));
+  // Resources and Images (W24 de la 1.35): cogen el cerrojo ellos, como add-unit; el fichero que
+  // entra se LEE (va dentro del exe) y el proyecto se escribe
+  if MatchText(Cmd, ['add-resource', 'remove-resource']) then
+  begin
+    if RutaUnidad = '' then
+      Exit(MsgText(SR_RECURSO_NEED_PATH));
+    Result := WriteTargetDenied(Params.Project);
+    if (Result = '') and (Cmd = 'add-resource') then
+      Result := ReadPathDenied(RutaUnidad);
+    if Result <> '' then
+      Exit;
+    if Cmd = 'add-resource' then
+      Exit(AddProjectResource(Params.Project, RutaUnidad, Params.Name, Params.Value));
+    Exit(RemoveProjectResource(Params.Project, RutaUnidad));
+  end;
   // ficheros NUEVOS a su lado: el proyecto no se toca (bajo el cerrojo de las
   // ediciones, como ellas)
   if Cmd = 'save-as' then
@@ -2848,7 +2905,7 @@ begin
     else if (Cmd = 'add-project') or (Cmd = 'remove-project') then
       Result := MsgFmt(SR_GRUPO_SOLO_GRUPO_FMT, [Cmd, TPath.GetFileName(Proj)])
     else
-      Result := MsgText(SR_CFG_COMMAND_DEBE_SER_VIEW);
+      Result := MsgFmt(SR_CFG_COMMAND_DEBE_SER_FMT, [ComandosDeConfig]);
   finally
     LeaveFileEdit;
   end;

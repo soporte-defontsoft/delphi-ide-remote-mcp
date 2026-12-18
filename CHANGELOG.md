@@ -43,6 +43,21 @@ the MCP `initialize` response (`serverInfo.version`).
   as `insert` says: the IDE does not clean up a uses clause, and a class of another component can live in
   another unit. A class the designer table does not know (a project's own, a frame)
   is not judged; the 428 text forms of the Samples with their unit list none.
+- `delphi_config add-unit` takes a `.rc` file, as the IDE's Project > Add to Project does: the
+  `{$R 'X.res' 'X.rc'}` directive after the program's header in the `.dpr`, and its `<RcCompile>` item in the
+  `.dproj`, which is what msbuild compiles (the directive alone gave E1026). `remove-unit` takes both out; a
+  package is refused (`CFG-163`). Measured against a project the IDE saved after adding a `.rc`: an agent could
+  not put a resource script into a build at all.
+- `delphi_config add-unit` takes several files at once in `paths`, each a `.pas` or a `.rc`, written under one
+  lock and all or nothing: when one fails, none is added (`CFG-166`). Preparing a dataset took 26 calls in a
+  row, and two in parallel would have overwritten each other's `.dpr`.
+- `delphi_config add-resource` / `remove-resource`: the IDE's Resources and Images. `path=` a file goes into
+  the executable as a resource - its `<RcItem>` with `name=` (the next free `Resource_<n>` if none) and
+  `value=` (its type, `RCDATA` if none), `{$R *.dres}` after the program's header and its deploy entry in the
+  active configuration and platform, as the IDE writes them (measured against two projects the IDE saved, one
+  adding a file and its twin removing it). Removing the last one leaves the directive's line empty, as the IDE
+  does; `remove-unit` of a `.rc` now does the same, measured the same way. An agent could not put an image or
+  a data file into an executable.
 - `delphi_desktop`: every gesture says whether the screen changed. The node compares its capture before the
   gesture with the one after it, on the target, so no extra image travels: `screenChanged` and, when it did,
   `changedPixels` and `changedBox` (`x,y,w,h` in desktop pixels, which `region=` takes). Of 2,936 taps from the

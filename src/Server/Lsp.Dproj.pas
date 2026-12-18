@@ -618,7 +618,8 @@ type
 function DesplieguesDelProyecto(const AXml: string): TArray<TDespliegueDelProyecto>;
 { EL escritor de una <DeployFile> de la seccion como la escribe el Deployment
   Manager, con su <Platform>; ARemoteDir '' = el de su clase (no se
-  escribe). ASangria, la de la <DeployFile>; sin salto al final. }
+  escribe), y ARemoteName '' tampoco (el del fichero: el de un recurso, W24 de
+  la 1.35). ASangria, la de la <DeployFile>; sin salto al final. }
 function XmlDeployFileDelProyecto(const ALocalName, AConfig, AClase, APlataforma,
   ARemoteDir, ARemoteName, ASangria: string): string;
 { AXml con esa <DeployFile> donde la pone el IDE: entre las demas por su
@@ -3651,8 +3652,10 @@ begin
     ASangria + '    <Platform ' + XmlAtributo('Name', APlataforma) + '>' + sLineBreak;
   if ARemoteDir <> '' then
     Result := Result + LineaXml(ASangria + '        ', 'RemoteDir', ARemoteDir);
-  Result := Result + LineaXml(ASangria + '        ', 'RemoteName', ARemoteName) +
-    LineaXml(ASangria + '        ', 'Overwrite', 'true') +
+  // ...y sin RemoteName, el del fichero: el IDE no lo escribe para un recurso (ProjectFile, W24)
+  if ARemoteName <> '' then
+    Result := Result + LineaXml(ASangria + '        ', 'RemoteName', ARemoteName);
+  Result := Result + LineaXml(ASangria + '        ', 'Overwrite', 'true') +
     ASangria + '    </Platform>' + sLineBreak +
     ASangria + '</DeployFile>';
 end;

@@ -4172,7 +4172,8 @@ const
   SP_CONFIG_PATHS =
     'add/remove-searchpath: SEVERAL folders in one call, a LIST ' +
     '(["..\\Lib", "$(BDS)\\source\\rtl\\common"]), each judged like ' +
-    'path; all or nothing; with path too: both.';
+    'path; add-unit: several units (.pas or .rc) the same way; all or nothing; ' +
+    'with path too: both.';
 
   SR_CONFIG_NEED_PATH =
     '[CFG-095 INVALID_PARAM] Missing "path" (or "paths", a list of them): the folder to add to/remove ' +
@@ -4290,6 +4291,43 @@ const
   SN_CONFIG_PATHS_NADA_FMT =
     '[CFG-127] With %d folders in one call it is all or nothing: none was ' +
     'added and the .dproj is untouched.';
+  { add-unit con paths (W21 de la 1.35): su hermana para las unidades. [cuantas] }
+  SN_UNIT_PATHS_NADA_FMT =
+    '[CFG-166] With %d units in one call it is all or nothing: none was added, and ' +
+    'the .dpr and the .dproj are as they were.';
+
+  { add-resource / remove-resource (W24 de la 1.35: Resources and Images del IDE, medido con dos
+    guardados de David). ADDED: [el fichero, su identificador, su tipo, el .dproj, el .dpr, la
+    configuracion y la plataforma activas, el .dres] }
+  SN_RECURSO_ADDED_FMT =
+    '[CFG-167] ADDED %0:s to project %3:s as a resource, as the IDE''s Resources and Images ' +
+    'does: its RcItem (name %1:s, type %2:s), {$R *.dres} in %4:s and its deploy entry for ' +
+    '%5:s/%6:s. msbuild compiles it into %7:s, inside the executable: the program reads it by ' +
+    'its name and type (TResourceStream.Create(HInstance, ''%1:s'', RT_RCDATA) for RCDATA).';
+  { [el fichero, el .dproj, su identificador] }
+  SN_RECURSO_PRESENT_FMT =
+    '[CFG-168] %0:s was already a resource of %1:s (name %2:s). Nothing was written.';
+  { [el fichero, su identificador, el .dproj] }
+  SN_RECURSO_REMOVED_FMT =
+    '[CFG-169] REMOVED the resource %1:s (%0:s) from %2:s: its RcItem and its deploy entry; ' +
+    'with no resource left, {$R *.dres} goes from the .dpr and its line stays empty, as the ' +
+    'IDE leaves it. The file stays on disk.';
+  { [el fichero, el .dproj] }
+  SN_RECURSO_ABSENT_FMT =
+    '[CFG-170] %0:s is not a resource of %1:s (it has no RcItem). Nothing was done.';
+  { el nombre o el tipo pedido no es un nombre de recurso (Lsp.Dproj.EsNombreDeRecurso, el juez de
+    la puerta del build: W31). [el parametro (name, value), su valor] }
+  SR_RECURSO_NO_ES_NOMBRE_FMT =
+    '[CFG-171 INVALID_PARAM] %0:s="%1:s" is not a resource name: letters, digits and _ ' +
+    '(Resource_1, RCDATA), as the IDE writes them; msbuild copies it as it is into the .rc it ' +
+    'generates. Nothing was written.';
+  { [el identificador, el .dproj] }
+  SR_RECURSO_ID_USADO_FMT =
+    '[CFG-172 INVALID_PARAM] %0:s is already the name of another resource of %1:s: give ' +
+    'another name=, or none for the next free Resource_<n>. Nothing was written.';
+  SR_RECURSO_NEED_PATH =
+    '[CFG-173 INVALID_PARAM] Missing "path": the file to add as a resource, or to remove. ' +
+    'Nothing was done.';
 
   SN_CONFIG_PATHS_ADDED_FMT =
     '[CFG-128] ADDED %d folder(s) to the search path of %s: %s.%s The ' +
@@ -4407,8 +4445,8 @@ const
     '(contains), and without it there is no project.';
 
   SR_UNIT_NEED_PATH =
-    '[CFG-098 INVALID_PARAM] Missing "path": the .pas unit to register ' +
-    'or remove. If your client does not show the parameter, reconnect ' +
+    '[CFG-098 INVALID_PARAM] Missing "path": the .pas unit (or .rc) to register ' +
+    'or remove; add-unit takes "paths" too, a list of them. If your client does not show the parameter, reconnect ' +
     'the MCP session (the server was updated).';
 
   SR_UNIT_PAS_MISSING_FMT =
@@ -4419,7 +4457,8 @@ const
   SR_UNIT_NOT_PAS_FMT =
     '[CFG-036 INVALID_PARAM] "%s" is not a .pas unit: path is the unit''s .pas ' +
     'file, extension included (a unit already in the project, also as delphi_config ' +
-    'command=view section=units lists its "file"). Nothing was done.';
+    'command=view section=units lists its "file"), or a .rc resource script. Nothing ' +
+    'was done.';
 
   SR_UNIT_NO_HEADER_FMT =
     '[CFG-037 DENIED] %s has no "unit X;" header - it is not a Delphi ' +
@@ -4472,6 +4511,37 @@ const
   SN_UNIT_PRESENT_FMT =
     '[CFG-044] Unit %s was already in %s. Nothing to change (.dproj ' +
     'entry refreshed).';
+
+  { W20 de la 1.35: un .rc en el build, como lo pone el IDE (medido con el suyo el 18-dic-2026:
+    la directiva R con el .res y el .rc tras la cabecera del .dpr, y su RcCompile en el .dproj).
+    [el .rc, el proyecto, la directiva, el .dpr, el .res] }
+  SN_UNIT_RC_ADDED_FMT =
+    '[CFG-159] ADDED %0:s to project %1:s as the IDE does: %2:s in %3:s and its ' +
+    'RcCompile in the .dproj; msbuild compiles it to %4:s. Backups in __delphi-patch.';
+  { [el .rc, el proyecto] }
+  SN_UNIT_RC_PRESENT_FMT =
+    '[CFG-160] %0:s was already in %1:s (its directive and its RcCompile). Nothing ' +
+    'changed.';
+  { [el .rc, el proyecto, el .dpr] }
+  SN_UNIT_RC_REMOVED_FMT =
+    '[CFG-161] REMOVED %0:s from project %1:s: its directive in %2:s and its ' +
+    'RcCompile in the .dproj. The file stays on disk. Backups in __delphi-patch.';
+  { [el .rc, el proyecto] }
+  SN_UNIT_RC_ABSENT_FMT =
+    '[CFG-162] %0:s is not in %1:s (no directive and no RcCompile for it). Nothing ' +
+    'changed.';
+  { un paquete: como el IDE le pone un .rc no esta medido, y no se imita. [el .rc, el .dpk] }
+  SR_UNIT_RC_PAQUETE_FMT =
+    '[CFG-163 DENIED] %1:s is a package: how the IDE adds %0:s to one is not ' +
+    'measured here, so it is not guessed. Add it in the IDE. Nothing was done.';
+  { [el .dpr] }
+  SR_UNIT_RC_SIN_CABECERA_FMT =
+    '[CFG-164 DENIED] %s has no "program X;" or "library X;" header: there is no ' +
+    'place to put the directive of the .rc where the IDE does. Nothing was done.';
+  { [el .rc] }
+  SR_UNIT_RC_MISSING_FMT =
+    '[CFG-165 NOT_FOUND] %s does not exist.' + SF_RUTA_NO_EXISTE_SALIDA +
+    ' Create the .rc first (delphi_textedit create=true).';
 
   { Estaba en la uses por el NOMBRE, sin clausula in: antes "ya estaba, nada
     que cambiar" y el build en F2613 porque dcc no encuentra una unit de otra
@@ -11534,14 +11604,11 @@ const
     '[CFG-083 INVALID_PARAM] delphi_config needs "project" (path of the ' +
     '.dproj)';
 
-  SR_CFG_COMMAND_DEBE_SER_VIEW =
-    '[CFG-084 INVALID_PARAM] command must be view | add-platform | ' +
-    'remove-platform | set-output | set-version | set-sdk | set-profile ' +
-    '| set-active | set-property | remove-property | get-property ' +
-    '| add-searchpath | remove-searchpath | add-deployfile | ' +
-    'remove-deployfile | add-unit | remove-unit | add-requires | ' +
-    'save-as | fix-references | add-project | remove-project (these last ' +
-    'two, on a .groupproj)';
+  { [los comandos, de la tabla que los juzga: Mcp.Tools.Config.COMANDOS_DE_CONFIG; era una lista
+    a mano y no tenia los de la 1.35] }
+  SR_CFG_COMMAND_DEBE_SER_FMT =
+    '[CFG-084 INVALID_PARAM] command must be %s (add-project and remove-project, on a ' +
+    '.groupproj)';
 
   // delphi_config save-as (C1 de la 1.29): el "Save Project As" del IDE,
   // medido el 7-nov-2026. %s = el fuente nuevo, %s = el .dproj nuevo, %s = el
@@ -13264,7 +13331,8 @@ const
     'set-output | set-version | set-sdk (see sdk) | set-profile (see ' +
     'profile) | set-active | set-property | remove-property | ' +
     'get-property | add-searchpath | remove-searchpath | add-deployfile ' +
-    '| remove-deployfile | add-unit | remove-unit | add-requires (see ' +
+    '| remove-deployfile | add-unit | remove-unit | add-resource | ' +
+    'remove-resource | add-requires (see ' +
     'requires) | save-as | fix-references | add-project | ' +
     'remove-project. Each: see description.';
 
@@ -13300,11 +13368,13 @@ const
   SP_CFG_NAME =
     'set/remove/get-property: property name as the .dproj writes it ' +
     '(PF_KeyStoreDebug, DCC_Define...); refused: the structure (Base, ' +
-    'Cfg_N...), build events, free compiler options. save-as: new project name.';
+    'Cfg_N...), build events, free compiler options. save-as: new project name. ' +
+    'add-resource: its id (letters, digits, _).';
 
   SP_CFG_VALUE =
     'set-property: new value, one line, as the IDE writes it. Judged ' +
-    'when that build reads it, like the rest of the .dproj.';
+    'when that build reads it, like the rest of the .dproj. add-resource: its ' +
+    'type (BITMAP, ICON...).';
 
   SD_CFG_CONFIG =
     'Build configurations and target PLATFORMS of a project. view ' +
@@ -13322,9 +13392,12 @@ const
     'shipped with the build, ONE platform and configuration, as IDE ' +
     'Deployment Manager (native .so/.dylib/.dll a component loads, data ' +
     'files). add/remove-unit: IDE Add to / Remove from project (.dpr ' +
-    'uses, CreateForm for forms, .dproj); add-unit needs EXISTING .pas; ' +
+    'uses, CreateForm for forms, .dproj); add-unit needs EXISTING .pas, or .rc ' +
+    '(its R directive + RcCompile, as the IDE); ' +
     'remove-unit keeps file on disk; a uses entry under {$IFDEF} is never ' +
-    'rewritten: edit it with delphi_edit. fix-references (project or group): ' +
+    'rewritten: edit it with delphi_edit. add/remove-resource: IDE Resources ' +
+    'and Images, path= a file into the exe (name= id, Resource_<n>; value= ' +
+    'type, RCDATA). fix-references (project or group): ' +
     're-points what was moved by hand, by name in workspace; one match ' +
     'only, never a guess. save-as name=X: IDE Save Project As. On a ' +
     '.groupproj: view lists its projects; add/remove-project write what ' +

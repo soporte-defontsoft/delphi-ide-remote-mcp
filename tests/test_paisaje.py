@@ -1159,7 +1159,9 @@ REGLAS = [
      'NombresRegistrados (Lsp.DesignerMetaGen): EL lector del argumento de una llamada Register* '
      '(RegistradosEnPaleta y RegistradasAlEjecutar solo le dan el nombre de la rutina)'),
     ('un .rc leido a mano', r"'[^']*(?i:rcdata|rcinclude|#include)[^']*'",
-     [('Lsp.Styles.pas', 'LeeRc')],
+     # (y el tipo por defecto de un recurso de add-resource, el que pone el IDE en Resources and Images,
+     # medido el 18-dic-2026: un literal, en su nucleo; W24 de la 1.35)
+     [('Lsp.Styles.pas', 'LeeRc'), ('Lsp.ProjectUnits.pas', 'AddProjectResourceNucleo')],
      'LeeRc (Lsp.Styles): EL lector del .rc, por tokens como brcc32; la segunda barrera y el lint le '
      'preguntan (la puerta es brcc32 en su contenedor)'),
     ('el recorrido del parser con sus lineas', r'\.SourceLine\b',

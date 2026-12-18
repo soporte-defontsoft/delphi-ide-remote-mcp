@@ -165,11 +165,25 @@ function DesignerHeaderName(const ADesigner: string; out AName, AClass: string):
   creaba dos veces, EComponentError). }
 function AddProjectUnit(const AProject, APasPath: string;
   ARaizDelCreador: TRaizDeDiseno = rdDesconocida; AAutoCreate: Boolean = True): string;
+{ ...y VARIAS en una llamada (add-unit con paths, W21 de la 1.35: preparar un proyecto pedia una
+  llamada por unidad, y dos en paralelo se pisaban el .dpr y el .dproj): cada una como en
+  AddProjectUnit (un .pas o un .rc), bajo UN cerrojo y TODO O NADA (ProyectoTodoONada: una que
+  falla deja el .dpr y el .dproj como estaban, y lo dice); lo que es cada raiz por su cadena,
+  antes del cerrojo (PrejuzgaRaiz), como en una. }
+function AddProjectUnits(const AProject: string; const APaths: TArray<string>;
+  AAutoCreate: Boolean = True): string;
 
 { Takes the unit out of the .dpr (uses + CreateForm) and the .dproj. The
   file itself stays on disk. }
 function RemoveProjectUnit(const AProject, APasPath: string;
   AFileGoesToo: Boolean = False): string;
+
+{ Resources and Images del IDE (W24 de la 1.35): AFile como recurso del proyecto - su RcItem con
+  AId (Resource_<n> si viene vacio) y ATipo (RCDATA si vacio), la directiva de los recursos en el
+  .dpr y su DeployFile en la configuracion y la plataforma activas -, como lo deja el IDE; y su
+  inversa. Bajo el cerrojo de las ediciones y TODO O NADA, como add-unit. }
+function AddProjectResource(const AProject, AFile, AId, ATipo: string): string;
+function RemoveProjectResource(const AProject, AFile: string): string;
 
 { Re-points an existing entry to where its file is now (fix-references: the
   file found by its name; the file's header decides the unit name). }
@@ -1461,9 +1475,406 @@ begin
   Result := ProyectoTodoONada(AProject, [], AAccion);
 end;
 
+{ ---- W20 de la 1.35: un .rc en el build, como lo pone el IDE ---- }
+{ El juez, medido el 18-dic-2026 con el IDE (Proyecto > Anadir al proyecto > un .rc > Guardar todo):
+  en el .dpr, tras la cabecera y su linea en blanco, la directiva R con el .res y el .rc y otra linea
+  en blanco; en el .dproj, su RcCompile detras del DelphiCompile. msbuild compila ESE, no la
+  directiva: con ella sola, E1026 (el MURO .rc de vigilar, medido el 17-dic). }
+
+{ La clave del .rc de la directiva X de ADpr - una de recurso con dos rutas, el .res y el .rc: la
+  SEGUNDA, por EL troceador (TrozosDeDirectiva) - como la del fichero que nombra
+  (ClaveDeIncludeDe); '' si no es de recurso o no lleva un .rc. }
+function ClaveDelRcDe(const ADpr: string; const X: TDirectivaPascal): string;
+begin
+  Result := '';
+  if DirectivaDeFicheroDe(X.Nombre) <> dfRecurso then
+    Exit;
+  var Trozos := TrozosDeDirectiva(X.Argumento, 2);
+  if (Length(Trozos) = 2) and SameText(TPath.GetExtension(Trozos[1].Texto), '.rc') then
+    Result := ClaveDeIncludeDe(ADpr, Trozos[1].Texto);
+end;
+
+{ EL escritor del RcCompile de un .rc, como lo escribe el IDE: su Include y dentro el .res que sale
+  de el, con el sangrado de sus hermanos y el salto AEol del fichero. }
+function RcCompileXml(const AIncludeRc, AIncludeRes, AEol: string): string;
+begin
+  Result := '        <RcCompile ' + XmlAtributo('Include', AIncludeRc) + '>' + AEol +
+    StringReplace(LineaXml('            ', 'Form', AIncludeRes), #13#10, AEol, [rfReplaceAll]) +
+    '        </RcCompile>' + AEol;
+end;
+
+{ El RcCompile del .rc de clave AClave en el .dproj ADproj (Xml), con su linea: [AStart, ALen). }
+function FindRcCompile(const Xml, ADproj, AClave: string; out AStart, ALen: Integer): Boolean;
+var
+  Hasta: Integer;
+begin
+  Result := False;
+  for var T in TramosDeEtiqueta(Xml, 'RcCompile', True) do
+    if ClaveDeIncludeDe(ADproj, AtributoDeTramo(Xml, T, 'RcCompile', 'Include')) = AClave then
+    begin
+      ConSuLinea(Xml, T.Abre, T.Cierra, AStart, Hasta);
+      ALen := Hasta - AStart;
+      Exit(True);
+    end;
+end;
+
+{ Donde el IDE pone un RcCompile: tras el ultimo que haya; si no, tras el DelphiCompile (antes de
+  las unidades); sin el, donde iria una unidad (InsertDccRef). }
+function InsertRcCompile(const Xml, AElement: string): string;
+var
+  Desde, At: Integer;
+begin
+  var Rcs := TramosDeEtiqueta(Xml, 'RcCompile', True);
+  var Compila := TramosDeEtiqueta(Xml, 'DelphiCompile', True);
+  if Length(Rcs) > 0 then
+    ConSuLinea(Xml, Rcs[High(Rcs)].Abre, Rcs[High(Rcs)].Cierra, Desde, At)
+  else if Length(Compila) > 0 then
+    ConSuLinea(Xml, Compila[0].Abre, Compila[0].Cierra, Desde, At)
+  else
+    Exit(InsertDccRef(Xml, AElement));
+  Result := Copy(Xml, 1, At - 1) + AElement + Copy(Xml, At, MaxInt);
+end;
+
+{ El principio de la linea que sigue a la de ADesde en ATexto y, si es una linea en blanco, a ella:
+  donde va una directiva de un .rc (tras la cabecera o tras la ultima de otro .rc). }
+function TrasSuLineaYLaBlanca(const ATexto: string; ADesde: Integer; const AEol: string): Integer;
+begin
+  Result := Pos(AEol, ATexto, ADesde);
+  if Result = 0 then
+    Exit(Length(ATexto) + 1);
+  Inc(Result, Length(AEol));
+  var Q := Pos(AEol, ATexto, Result);
+  if (Q > 0) and (Trim(Copy(ATexto, Result, Q - Result)) = '') then
+    Result := Q + Length(AEol);
+end;
+
+function AddProjectRcNucleo(const AProject, ARcPath: string): string;
+var
+  Dpr, Dproj, Enc, EncX, Text, Xml: string;
+  Cab: TCabeceraFuente;
+  S, L: Integer;
+begin
+  Result := ResolveProjectPair(AProject, Dpr, Dproj);
+  if Result <> '' then
+    Exit;
+  if not TFile.Exists(ARcPath) then
+    Exit(MsgFmt(SR_UNIT_RC_MISSING_FMT, [ARcPath]));
+  Text := PatchLoadText(Dpr, Enc);
+  if EsFuenteDePaquete(Text) then
+    Exit(MsgFmt(SR_UNIT_RC_PAQUETE_FMT, [TPath.GetFileName(ARcPath), TPath.GetFileName(Dpr)]));
+  // las rutas como las escribe el proyecto (IncludeFor: relativa a su .dpr), el .res al lado
+  var IncRc := IncludeFor(Dpr, ARcPath);
+  var IncRes := TPath.ChangeExtension(IncRc, '.res');
+  var Clave := ClaveDeIncludeDe(Dpr, IncRc);
+  var Directiva := '{$R ' + QuotedStr(IncRes) + ' ' + QuotedStr(IncRc) + '}';
+  var Escrito := False;
+  var EnDpr := False;
+  var TrasUltima := 0;
+  for var X in DirectivasPascal(Text) do
+    if ClaveDelRcDe(Dpr, X) <> '' then
+    begin
+      EnDpr := EnDpr or (ClaveDelRcDe(Dpr, X) = Clave);
+      TrasUltima := X.Inicio + X.Largo;
+    end;
+  if not EnDpr then
+  begin
+    if not CabeceraDeFuente(CodigoPascal(Text), Cab) or not MatchText(Cab.Palabra, ['program', 'library']) then
+      Exit(MsgFmt(SR_UNIT_RC_SIN_CABECERA_FMT, [TPath.GetFileName(Dpr)]));
+    var Eol := SaltoDominante(Text); // EL salto de un texto (Lsp.Lineas)
+    var At := TrasSuLineaYLaBlanca(Text, (if TrasUltima > 0 then TrasUltima else Cab.Fin), Eol);
+    Text := Copy(Text, 1, At - 1) + Directiva + Eol + Eol + Copy(Text, At, MaxInt);
+    PatchSaveText(Dpr, Text, Enc);
+    Escrito := True;
+  end;
+  Xml := PatchLoadText(Dproj, EncX);
+  if not FindRcCompile(Xml, Dproj, Clave, S, L) then
+  begin
+    Xml := InsertRcCompile(Xml, RcCompileXml(IncRc, IncRes, SaltoDominante(Xml)));
+    PatchSaveText(Dproj, Xml, EncX);
+    Escrito := True;
+  end;
+  if Escrito then
+    Result := MsgFmt(SN_UNIT_RC_ADDED_FMT, [TPath.GetFileName(ARcPath), TPath.GetFileName(Dproj), Directiva,
+      TPath.GetFileName(Dpr), IncRes])
+  else
+    Result := MsgFmt(SN_UNIT_RC_PRESENT_FMT, [TPath.GetFileName(ARcPath), TPath.GetFileName(Dproj)]);
+end;
+
+function RemoveProjectRcNucleo(const AProject, ARcPath: string): string;
+var
+  Dpr, Dproj, Enc, EncX, Text, Xml: string;
+  S, L: Integer;
+begin
+  Result := ResolveProjectPair(AProject, Dpr, Dproj);
+  if Result <> '' then
+    Exit;
+  var Clave := ClaveDeIncludeDe(Dpr, ARcPath);
+  var Quitado := False;
+  Text := PatchLoadText(Dpr, Enc);
+  for var X in DirectivasPascal(Text) do
+    if ClaveDelRcDe(Dpr, X) = Clave then
+    begin
+      // solo la directiva: su linea se queda, VACIA si estaba sola. Es lo que hace el IDE (Project
+      // Manager > Remove from Project, medido el 18-dic-2026 con la gemela vivo135rc-quita, como al
+      // quitar el ultimo recurso de W24); aqui se borraban la linea y la blanca de detras
+      Delete(Text, X.Inicio, X.Largo);
+      PatchSaveText(Dpr, Text, Enc);
+      Quitado := True;
+      Break;
+    end;
+  Xml := PatchLoadText(Dproj, EncX);
+  if FindRcCompile(Xml, Dproj, Clave, S, L) then
+  begin
+    Delete(Xml, S, L);
+    PatchSaveText(Dproj, Xml, EncX);
+    Quitado := True;
+  end;
+  if Quitado then
+    Result := MsgFmt(SN_UNIT_RC_REMOVED_FMT, [TPath.GetFileName(ARcPath), TPath.GetFileName(Dproj),
+      TPath.GetFileName(Dpr)])
+  else
+    Result := MsgFmt(SN_UNIT_RC_ABSENT_FMT, [TPath.GetFileName(ARcPath), TPath.GetFileName(Dproj)]);
+end;
+
+// un .rc va por su nucleo (W20): todo lo de una unidad -su cabecera, su raiz, su uses- no es suyo
+function EsRc(const APath: string): Boolean;
+begin
+  Result := SinMayusculas(TPath.GetExtension(APath)) = '.rc';
+end;
+
+// ---- Resources and Images (W24 de la 1.35) ----
+// Un fichero como recurso del proyecto, como lo hace el IDE (Proyecto > Resources and Images,
+// medido el 18-dic-2026 con dos guardados de David: vivo135res y su gemela que lo quita): en el
+// .dproj su <RcItem> (ContainerId ResourceItem, su tipo y su identificador) detras de las
+// unidades, y un <DeployFile> del fichero (clase ProjectFile, carpeta .\) en la configuracion y
+// la plataforma activas; en el .dpr {$R *.dres} tras la cabecera y su linea en blanco. msbuild
+// genera de los RcItem <Proyecto>Resource.rc y lo compila al .dres que va en el exe. Quitar el
+// ultimo deja VACIA la linea de {$R *.dres} (el IDE no la borra, medido).
+
+const
+  // la clase del Deployment Manager de un fichero del proyecto: la del DeployFile de un recurso
+  CLASE_DEL_RECURSO = 'ProjectFile';
+
+// {$R *.dres}: la directiva de los recursos del proyecto
+function EsDirectivaDeRecursos(const X: TDirectivaPascal): Boolean;
+begin
+  Result := (DirectivaDeFicheroDe(X.Nombre) = dfRecurso) and SameText(X.Argumento.Trim, '*.dres');
+end;
+
+{ EL escritor del RcItem de un recurso, como lo escribe el IDE: su Include y dentro su contenedor,
+  su tipo y su identificador, con el sangrado de sus hermanos y el salto AEol del fichero. }
+function RcItemXml(const AInclude, ATipo, AId, AEol: string): string;
+begin
+  Result := '        <RcItem ' + XmlAtributo('Include', AInclude) + '>' + AEol +
+    StringReplace(LineaXml('            ', 'ContainerId', 'ResourceItem') +
+      LineaXml('            ', 'ResourceType', ATipo) +
+      LineaXml('            ', 'ResourceId', AId), #13#10, AEol, [rfReplaceAll]) +
+    '        </RcItem>' + AEol;
+end;
+
+{ Donde el IDE pone un RcItem: tras el ultimo que haya; si no, tras las unidades (las
+  DCCReference) y antes de las BuildConfiguration, medido; sin ellas, tras el DelphiCompile; sin
+  el, donde iria una unidad (InsertDccRef). }
+function InsertRcItem(const Xml, AElement: string): string;
+var
+  Desde, At: Integer;
+begin
+  var Tras := TramosDeEtiqueta(Xml, 'RcItem', True);
+  if Length(Tras) = 0 then
+    Tras := TramosDeEtiqueta(Xml, 'DCCReference', True);
+  if Length(Tras) = 0 then
+    Tras := TramosDeEtiqueta(Xml, 'DelphiCompile', True);
+  if Length(Tras) = 0 then
+    Exit(InsertDccRef(Xml, AElement));
+  ConSuLinea(Xml, Tras[High(Tras)].Abre, Tras[High(Tras)].Cierra, Desde, At);
+  Result := Copy(Xml, 1, At - 1) + AElement + Copy(Xml, At, MaxInt);
+end;
+
+{ El RcItem del fichero de clave AClave (ClaveDeIncludeDe) en Xml, el .dproj ADproj }
+function FindRcItem(const Xml, ADproj, AClave: string; out ATramo: TTramoXml): Boolean;
+begin
+  Result := False;
+  for var T in TramosDeEtiqueta(Xml, 'RcItem', True) do
+    if ClaveDeIncludeDe(ADproj, AtributoDeTramo(Xml, T, 'RcItem', 'Include')) = AClave then
+    begin
+      ATramo := T;
+      Exit(True);
+    end;
+end;
+
+function AddProjectResourceNucleo(const AProject, AFile, AId, ATipo: string): string;
+var
+  Dpr, Dproj, Enc, EncX, Text, Xml: string;
+  Cab: TCabeceraFuente;
+  T: TTramoXml;
+begin
+  Result := ResolveProjectPair(AProject, Dpr, Dproj);
+  if Result <> '' then
+    Exit;
+  if not TFile.Exists(AFile) then
+    Exit(MsgFmt(SR_UNIT_RC_MISSING_FMT, [AFile]));
+  Text := PatchLoadText(Dpr, Enc);
+  if EsFuenteDePaquete(Text) then
+    Exit(MsgFmt(SR_UNIT_RC_PAQUETE_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dpr)]));
+  // el tipo y el identificador, por EL juez de un nombre de recurso: el de la puerta del build
+  // (W31: msbuild los copia tal cual en el .rc que genera)
+  var Tipo := ATipo.Trim;
+  if Tipo = '' then
+    Tipo := 'RCDATA';
+  if not EsNombreDeRecurso(Tipo) then
+    Exit(MsgFmt(SR_RECURSO_NO_ES_NOMBRE_FMT, ['value', Tipo]));
+  // lo que pide se juzga antes de mirar lo que hay: con un nombre malo, "ya estaba" lo callaba
+  var Id := AId.Trim;
+  if (Id <> '') and not EsNombreDeRecurso(Id) then
+    Exit(MsgFmt(SR_RECURSO_NO_ES_NOMBRE_FMT, ['name', Id]));
+  Xml := PatchLoadText(Dproj, EncX);
+  var Incluido := IncludeFor(Dproj, AFile);
+  var Clave := ClaveDeIncludeDe(Dproj, Incluido);
+  if FindRcItem(Xml, Dproj, Clave, T) then
+    Exit(MsgFmt(SN_RECURSO_PRESENT_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj),
+      ValorDentro(Xml, 'ResourceId', T)]));
+  var Usados: TArray<string> := [];
+  for var R in TramosDeEtiqueta(Xml, 'RcItem', True) do
+    Usados := Usados + [ValorDentro(Xml, 'ResourceId', R)];
+  if Id <> '' then
+  begin
+    if IndexText(Id, Usados) >= 0 then
+      Exit(MsgFmt(SR_RECURSO_ID_USADO_FMT, [Id, TPath.GetFileName(Dproj)]));
+  end
+  else
+  begin
+    // el del IDE: Resource_<n>, el primero libre (el primero, Resource_1: medido)
+    var N := 1;
+    while IndexText('Resource_' + IntToStr(N), Usados) >= 0 do
+      Inc(N);
+    Id := 'Resource_' + IntToStr(N);
+  end;
+  // el .dpr antes de escribir nada: sin cabecera no hay donde poner {$R *.dres}
+  var EnDpr := False;
+  for var X in DirectivasPascal(Text) do
+    if EsDirectivaDeRecursos(X) then
+      EnDpr := True;
+  if not EnDpr then
+  begin
+    if not CabeceraDeFuente(CodigoPascal(Text), Cab) or not MatchText(Cab.Palabra, ['program', 'library']) then
+      Exit(MsgFmt(SR_UNIT_RC_SIN_CABECERA_FMT, [TPath.GetFileName(Dpr)]));
+    var Eol := SaltoDominante(Text);
+    var At := TrasSuLineaYLaBlanca(Text, Cab.Fin, Eol);
+    Text := Copy(Text, 1, At - 1) + '{$R *.dres}' + Eol + Eol + Copy(Text, At, MaxInt);
+  end;
+  // el .dproj: el RcItem y el DeployFile del fichero en la configuracion y la plataforma ACTIVAS
+  // (las del proyecto, como el IDE las tiene seleccionadas), por EL escritor de add-deployfile
+  var Info := ReadDproj(Dproj);
+  var Cfg := Info.ConfigPorDefecto;
+  var Plat := Info.PlataformaPorDefecto;
+  Xml := InsertRcItem(Xml, RcItemXml(Incluido, Tipo, Id, SaltoDominante(Xml)));
+  var YaSeDespliega := False;
+  for var D in DesplieguesDelProyecto(Xml) do
+    if SameText(D.Plataforma, Plat) and SameText(D.Config, Cfg) and
+       (ClaveDeIncludeDe(Dproj, D.LocalName) = Clave) then
+      YaSeDespliega := True;
+  if not YaSeDespliega then
+  begin
+    var Nuevo: string;
+    if not ConDespliegueDelProyecto(Xml, Incluido, Cfg, CLASE_DEL_RECURSO, Plat, '.\', '', Nuevo) then
+      Exit(MsgFmt(SR_CFG_DEPLOY_SIN_BORLANDPROJECT_FMT, [TPath.GetFileName(Dproj)]));
+    Xml := Nuevo;
+  end;
+  PatchSaveText(Dproj, Xml, EncX);
+  if not EnDpr then
+    PatchSaveText(Dpr, Text, Enc);
+  Result := MsgFmt(SN_RECURSO_ADDED_FMT, [TPath.GetFileName(AFile), Id, Tipo, TPath.GetFileName(Dproj),
+    TPath.GetFileName(Dpr), Cfg, Plat, TPath.GetFileNameWithoutExtension(Dproj) + '.dres']);
+end;
+
+function RemoveProjectResourceNucleo(const AProject, AFile: string): string;
+var
+  Dpr, Dproj, Enc, EncX, Text, Xml: string;
+  T: TTramoXml;
+  Desde, Hasta: Integer;
+begin
+  Result := ResolveProjectPair(AProject, Dpr, Dproj);
+  if Result <> '' then
+    Exit;
+  Xml := PatchLoadText(Dproj, EncX);
+  var Clave := ClaveDeIncludeDe(Dproj, AFile);
+  if not FindRcItem(Xml, Dproj, Clave, T) then
+    Exit(MsgFmt(SN_RECURSO_ABSENT_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj)]));
+  var Id := ValorDentro(Xml, 'ResourceId', T);
+  ConSuLinea(Xml, T.Abre, T.Cierra, Desde, Hasta);
+  Delete(Xml, Desde, Hasta - Desde);
+  // ...y su DeployFile de recurso, en toda configuracion y plataforma (el IDE quito el suyo,
+  // medido), de detras adelante: cada uno mueve a los que lo siguen
+  var Suyos: TArray<TTramoXml> := [];
+  for var D in DesplieguesDelProyecto(Xml) do
+    if SameText(D.Clase, CLASE_DEL_RECURSO) and (ClaveDeIncludeDe(Dproj, D.LocalName) = Clave) then
+      Suyos := Suyos + [D.Entrada];
+  for var K := High(Suyos) downto 0 do
+    if (K = High(Suyos)) or (Suyos[K].Abre <> Suyos[K + 1].Abre) then
+    begin
+      ConSuLinea(Xml, Suyos[K].Abre, Suyos[K].Cierra, Desde, Hasta);
+      Delete(Xml, Desde, Hasta - Desde);
+    end;
+  PatchSaveText(Dproj, Xml, EncX);
+  // sin ningun recurso, la directiva se va y su linea queda VACIA, como la deja el IDE
+  if Length(TramosDeEtiqueta(Xml, 'RcItem', True)) = 0 then
+  begin
+    Text := PatchLoadText(Dpr, Enc);
+    for var X in DirectivasPascal(Text) do
+      if EsDirectivaDeRecursos(X) then
+      begin
+        Delete(Text, X.Inicio, X.Largo);
+        PatchSaveText(Dpr, Text, Enc);
+        Break;
+      end;
+  end;
+  Result := MsgFmt(SN_RECURSO_REMOVED_FMT, [TPath.GetFileName(AFile), Id, TPath.GetFileName(Dproj)]);
+end;
+
+function AddProjectResource(const AProject, AFile, AId, ATipo: string): string;
+begin
+  EnterFileEdit;
+  try
+    Result := ProyectoTodoONada(AProject,
+      function: string
+      begin
+        Result := AddProjectResourceNucleo(AProject, AFile, AId, ATipo);
+      end);
+  finally
+    LeaveFileEdit;
+  end;
+end;
+
+function RemoveProjectResource(const AProject, AFile: string): string;
+begin
+  EnterFileEdit;
+  try
+    Result := ProyectoTodoONada(AProject,
+      function: string
+      begin
+        Result := RemoveProjectResourceNucleo(AProject, AFile);
+      end);
+  finally
+    LeaveFileEdit;
+  end;
+end;
+
 function AddProjectUnit(const AProject, APasPath: string;
   ARaizDelCreador: TRaizDeDiseno; AAutoCreate: Boolean): string;
 begin
+  if EsRc(APasPath) then
+  begin
+    EnterFileEdit;
+    try
+      Exit(ProyectoTodoONada(AProject,
+        function: string
+        begin
+          Result := AddProjectRcNucleo(AProject, APasPath);
+        end));
+    finally
+      LeaveFileEdit;
+    end;
+  end;
   // Registrar una unidad es leer el .dpr, modificarlo y escribirlo: dos
   // agentes creando unidades en el MISMO proyecto a la vez perdian entradas
   // dando exito (medido 2026-09-20, bateria de concurrencia). Con el cerrojo
@@ -1477,6 +1888,41 @@ begin
       function: string
       begin
         Result := AddProjectUnitNucleo(AProject, APasPath, ARaizDelCreador, @Previa, AAutoCreate);
+      end);
+  finally
+    LeaveFileEdit;
+  end;
+end;
+
+function AddProjectUnits(const AProject: string; const APaths: TArray<string>;
+  AAutoCreate: Boolean): string;
+var
+  Previas: TArray<TPreviaDeRaiz>;
+begin
+  // lo que es cada raiz por su cadena, ANTES del cerrojo (V177 de la 1.23.1), como en una
+  SetLength(Previas, Length(APaths));
+  for var I := 0 to High(APaths) do
+    if not EsRc(APaths[I]) then
+      Previas[I] := PrejuzgaRaiz(AProject, APaths[I], APaths[I], rdDesconocida);
+  EnterFileEdit;
+  try
+    Result := ProyectoTodoONada(AProject,
+      function: string
+      var
+        Una: string;
+      begin
+        Result := '';
+        for var I := 0 to High(APaths) do
+        begin
+          if EsRc(APaths[I]) then
+            Una := AddProjectRcNucleo(AProject, APaths[I])
+          else
+            Una := AddProjectUnitNucleo(AProject, APaths[I], rdDesconocida, @Previas[I], AAutoCreate);
+          // una que falla: ninguna (ProyectoTodoONada deja los dos como estaban), y se dice
+          if EsFallo(Una) then
+            Exit(Una + ' ' + MsgFmt(SN_UNIT_PATHS_NADA_FMT, [Length(APaths)]));
+          AnadeLinea(Result, Una); // EL que une las lineas de una respuesta (Lsp.Texts)
+        end;
       end);
   finally
     LeaveFileEdit;
@@ -1754,7 +2200,11 @@ begin
     Result := ProyectoTodoONada(AProject,
       function: string
       begin
-        Result := RemoveProjectUnitNucleo(AProject, APasPath, AFileGoesToo);
+        // un .rc, por su nucleo (W20): su directiva y su RcCompile; el fichero se queda
+        if EsRc(APasPath) then
+          Result := RemoveProjectRcNucleo(AProject, APasPath)
+        else
+          Result := RemoveProjectUnitNucleo(AProject, APasPath, AFileGoesToo);
       end);
   finally
     LeaveFileEdit;
