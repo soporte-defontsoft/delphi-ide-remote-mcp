@@ -1176,6 +1176,25 @@ function ValoresQueLeeElBuild(const AXml, APlatform, AConfig: string;
   se sabe, cuenta (prudencia, como la puerta del build). }
 function CamposRemotosDeDespliegue(const AXml: string; const APlatform: string = '';
   const AConfig: string = ''): TArray<TValorDelProyecto>;
+{ ...su forma general: los campos ACampos (hijos, como estan escritos) de cada item AItem,
+  con las mismas reglas de grupo y de Condition del item. La usan los DeployFile (arriba) y
+  los RcItem (ResourceId, ResourceType: msbuild los copia TAL CUAL en el .rc que genera para
+  los recursos; W31 de la 1.35). }
+function CamposDeItems(const AXml, AItem: string; const ACampos: TArray<string>;
+  const APlatform: string = ''; const AConfig: string = ''): TArray<TValorDelProyecto>;
+{ EL juez de un nombre de recurso de un RcItem (su ResourceId o su ResourceType): un nombre,
+  letras, cifras y _ (RCDATA, Resource_1). Sin juez al que preguntar antes del build (brcc32
+  compila lo que le den), gramatica propia, UNA: msbuild copia el valor tal cual en una linea
+  '<id> <tipo> "<fichero>"' del .rc que genera, y con un espacio, unas comillas o un salto
+  (&#10; en el XML) esa linea nombra OTRO fichero, que el compilador de recursos lee y mete
+  en el exe (MEDIDO el 18-dic-2026: un secreto de fuera de la jaula acabo en el .exe). Censo
+  del mismo dia: los 16 proyectos con recursos de las raices la cumplen (RCDATA, ICON,
+  BITMAP; Resource_1, SvgImage_3, IndicadorListo...). Lo usan la puerta del build y
+  add-resource (W24). }
+function EsNombreDeRecurso(const AValor: string): Boolean;
+{ ...y el fichero de un RcItem, que va entre comillas en esa misma linea: sin comillas ni
+  caracteres de control (un salto), que la partirian. }
+function EsFicheroDeRecurso(const AInclude: string): Boolean;
 
 { Los textos del .dproj y de cada fichero DEL PROYECTO que importa (un
   .optset), recursivo hasta 4 niveles, con el fichero de cada texto en el
@@ -5444,6 +5463,28 @@ begin
 end;
 
 function CamposRemotosDeDespliegue(const AXml, APlatform, AConfig: string): TArray<TValorDelProyecto>;
+begin
+  Result := CamposDeItems(AXml, 'DeployFile', ['RemoteDir', 'RemoteName'], APlatform, AConfig);
+end;
+
+function EsNombreDeRecurso(const AValor: string): Boolean;
+begin
+  Result := AValor <> '';
+  for var C in AValor do
+    if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '_']) then
+      Exit(False);
+end;
+
+function EsFicheroDeRecurso(const AInclude: string): Boolean;
+begin
+  Result := AInclude <> '';
+  for var C in AInclude do
+    if (C = '"') or (C < ' ') then
+      Exit(False);
+end;
+
+function CamposDeItems(const AXml, AItem: string; const ACampos: TArray<string>;
+  const APlatform, AConfig: string): TArray<TValorDelProyecto>;
 var
   Mal: string;
   V: TValorDelProyecto;
@@ -5451,7 +5492,7 @@ var
   Grupos: TArray<TGrupoXml>;
   Busca: TBuscaBandera;
 
-  // la Condition de su ItemGroup o de su DeployFile dice que es de OTRO build
+  // la Condition de su ItemGroup o de su item dice que es de OTRO build
   function DeOtroBuild(const E: TElementoXml): Boolean;
   begin
     Result := False;
@@ -5462,7 +5503,7 @@ var
          (EvaluaCondicion(G.Condicion, APlatform, AConfig, Busca) = vNo) then
         Exit(True);
     for var D in Elementos do
-      if SameText(D.Nombre, 'DeployFile') and not D.Tramo.Vacio and
+      if SameText(D.Nombre, AItem) and not D.Tramo.Vacio and
          (D.Tramo.Abre < E.Tramo.Abre) and (D.Tramo.Cierra > E.Tramo.Cierra) and
          (EvaluaCondicion(AtributoDeTramo(AXml, D.Tramo, D.Escrito, 'Condition'),
           APlatform, AConfig, Busca) = vNo) then
@@ -5480,8 +5521,8 @@ begin
   Elementos := ElementosDe(AXml, Mal);
   Grupos := GruposDe(AXml, 'ItemGroup');
   for var E in Elementos do
-    if (Length(E.Ruta) > 0) and (E.Ruta[High(E.Ruta)] = 'deployfile') and
-       MatchText(E.Nombre, ['RemoteDir', 'RemoteName']) and not E.Tramo.Vacio and
+    if (Length(E.Ruta) > 0) and SameText(E.Ruta[High(E.Ruta)], AItem) and
+       MatchText(E.Nombre, ACampos) and not E.Tramo.Vacio and
        not DeOtroBuild(E) then
     begin
       V := Default(TValorDelProyecto);

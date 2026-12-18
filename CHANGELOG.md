@@ -437,6 +437,14 @@ the MCP `initialize` response (`serverInfo.version`).
   as WSL sets it) was read and written like any other, while the server compares paths without case: two names
   that differ only in case were one to it. Such a folder is now refused (`GUARD-049`), whether a path names it
   or a walk reaches it; a tree that contains one is refused whole, as one that cannot be listed (`GUARD-040`).
+- Security: a resource item of a project (`<RcItem>`, the IDE's Resources and Images) could put a file from
+  outside the workspace into the executable. msbuild writes one line `<ResourceId> <ResourceType> "<file>"` per
+  item into the `.rc` it generates and compiles, copying the values as they are; the build gate judged the file
+  as a path but not the name or the type, and a line break in either (`&#10;` in the XML) added a line naming
+  any file for the resource compiler to read (measured: the marker of a file outside every root came out inside
+  the `.exe`). A resource name and type must now be names - letters, digits and `_`, as every project with
+  resources in the roots writes them (`BUILD-087`) - and the item's file has no quote or control character
+  (`BUILD-088`).
 - A write to a `.style` - `delphi_styles set`, `insert`, `delete` and `clone`, and `delphi_textedit` - answered
   ok when it left a style that FMX does not return by its name, because another object with the same
   `StyleName` comes after it: only `lint` saw it. The write now says so (`STYLE-082`), from the converter's pass

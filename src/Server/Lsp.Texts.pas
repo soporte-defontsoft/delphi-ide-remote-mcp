@@ -8768,6 +8768,22 @@ const
     '(RcCompile of %s) names a file the resource compiler would read and ' +
     'put inside the .res: %s';
 
+  { el nombre o el tipo de un recurso de un RcItem que no es un nombre (W31 de la 1.35: msbuild
+    lo copia tal cual en el .rc que genera, y con un salto nombraba un fichero de fuera que acabo
+    en el exe, medido). [el campo (ResourceId, ResourceType), su valor, el fichero de proyecto] }
+  SR_BUILD_RECURSO_NOMBRE_FMT =
+    '[BUILD-087 DENIED] I will not build this. The %0:s of a resource item (RcItem) in %2:s is ' +
+    '"%1:s", not a name: msbuild copies it as it is into the .rc it generates for the ' +
+    'resources, where a space, a quote or a line break can name another file for the resource ' +
+    'compiler to read and put in the exe. A resource name or type is letters, digits and _ ' +
+    '(Resource_1, RCDATA), as the IDE writes it.';
+  { ...y el fichero de un RcItem con comillas o un caracter de control: va entre comillas en esa
+    misma linea. [el fichero como esta escrito, el fichero de proyecto] }
+  SR_BUILD_RECURSO_FICHERO_FMT =
+    '[BUILD-088 DENIED] I will not build this. The file of a resource item (RcItem) in %1:s, ' +
+    '"%0:s", has a quote or a control character: msbuild writes it between quotes into the .rc ' +
+    'it generates, where they would end its line and start another.';
+
   { Un fichero del arbol del proyecto con OTRO nombre que esta sesion no
     puede leer (un enlace duro a uno de fuera): el compilador lo leeria por
     este. El juez es la puerta de leer (Lsp.Guard.EnlaceDuroIlegible). }

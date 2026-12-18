@@ -246,7 +246,8 @@ uses
   Lsp.Extensiones,
   Lsp.JuecesDeArgumentos,
   Lsp.Pascal,
-  Lsp.RemoteRun;
+  Lsp.RemoteRun,
+  Lsp.TextoDelNodo;
 
 var
   // Serializes every msbuild the server runs (see RunMsBuild).
@@ -3001,10 +3002,21 @@ begin
           DeOtros := DeOtros + Definidos[J];
       for var V in ValoresQueLeeElBuild(Xmls[I], APlat, ACfg, Externas + DeOtros, GlobalesDelBuild) do
       begin
+        // el fichero de un RcItem va entre comillas en la linea del .rc que genera msbuild (W31)
+        if SameText(V.Elemento, 'RcItem') and not EsFicheroDeRecurso(V.Escrito) then
+          Exit(MsgFmt(SR_BUILD_RECURSO_FICHERO_FMT, [LineaCitada(TextoEnUnaLinea(V.Escrito)),
+            TPath.GetFileName(Ficheros[I])]));
         Result := Juzga(V, Ficheros[I], DeOtros);
         if Result <> '' then
           Exit;
       end;
+      // ...y su nombre y su tipo, que msbuild copia TAL CUAL en esa linea: un salto nombraba otro
+      // fichero, de fuera, y acababa en el exe (W31 de la 1.35, medido). De todos los grupos, como
+      // los campos remotos: lo que no se sabe si este build lo lee, cuenta
+      for var C in CamposDeItems(Xmls[I], 'RcItem', ['ResourceId', 'ResourceType']) do
+        if not EsNombreDeRecurso(C.Escrito) then
+          Exit(MsgFmt(SR_BUILD_RECURSO_NOMBRE_FMT, [C.Elemento, LineaCitada(TextoEnUnaLinea(C.Escrito)),
+            TPath.GetFileName(Ficheros[I])]));
       for var C in CamposRemotosDeDespliegue(Xmls[I]) do
       begin
         Result := JuzgaCampoRemoto(C, Ficheros[I]);
