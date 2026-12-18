@@ -460,6 +460,9 @@ the MCP `initialize` response (`serverInfo.version`).
   the `.exe`). A resource name and type must now be names - letters, digits and `_`, as every project with
   resources in the roots writes them (`BUILD-087`) - and the item's file has no quote or control character
   (`BUILD-088`).
+- `delphi_textedit` refusing a Delphi file (`TEXT-001`) sent the agent to `delphi_edit` also when it was
+  creating one, and `delphi_edit` creates nothing: it now names `delphi_create` for a new unit, form or `.inc`
+  (found by Qwen4 35B-A3B through Hermes, creating a `.pas` in the directed test of the 1.35).
 - A write to a `.style` - `delphi_styles set`, `insert`, `delete` and `clone`, and `delphi_textedit` - answered
   ok when it left a style that FMX does not return by its name, because another object with the same
   `StyleName` comes after it: only `lint` saw it. The write now says so (`STYLE-082`), from the converter's pass

@@ -11544,9 +11544,13 @@ const
     'Listening on %s:%d%s';
 
   // Mensajes que estaban en linea en Lsp.TextEdit.pas (paso 3c, 27-sep-2026)
+  { ...para editar Y para crear (ExtGate es la puerta de los dos): decia solo "use delphi_edit", y
+    delphi_edit no crea ficheros (el dirigido de la 1.35 con Qwen4 35B-A3B por Hermes, 18-dic: un
+    .pas con textedit create acababa en un callejon). [la extension] }
   SR_TEXT_FICHERO_DELPHI_FUENTES_DESIGNERS_FMT =
-    '[TEXT-001 INVALID_PARAM] "%s" is a Delphi file. For sources and ' +
-    'designers use delphi_edit.';
+    '[TEXT-001 INVALID_PARAM] "%s" is a Delphi file: delphi_edit edits it, and ' +
+    'delphi_create makes a new one (kind=unit, with its content; form-vcl, ' +
+    'frame-fmx...; include for a .inc).';
 
   // TEXT-002 (un atline que no es ninguna de las ocurrencias) se retiro en la
   // 1.23: es EDIT-062, el mismo hecho en delphi_edit (A15, LineaElegida)
