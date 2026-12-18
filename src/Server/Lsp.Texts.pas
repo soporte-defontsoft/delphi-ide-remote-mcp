@@ -9391,7 +9391,9 @@ const
     'class no published field names loads only if that class is registered, ' +
     'a published field with no object ends up nil, one of another class holds an object ' +
     'it is not, and an FMX control whose ' +
-    'styled presentation unit is missing shows a warning instead of itself. ' +
+    'styled presentation unit is missing shows a warning instead of itself; ' +
+    'a unit in unitsTheIdeRedeclares compiles today and stops compiling ' +
+    '(E2004) the first time the IDE saves the form. ' +
     'Fix what the lists say before calling anything done.';
 
   SN_DESIGNER_SET_NOTE =
