@@ -382,7 +382,19 @@ function IgnoradoPorFmx(const AFichero: string; out AIgnorado: TArray<TIgnoradoP
   codificacion AEnc de su fichero: la copia que se pregunta va a la temporal
   del servidor, no a la jaula. }
 function IgnoradoPorFmxDeTexto(const ATexto, AEnc: string; out AIgnorado: TArray<TIgnoradoPorFmx>;
-  out ANoCarga: string): Boolean;
+  out ANoCarga: string): Boolean; overload;
+{ ...y los estilos que FMX no devolveria por su nombre en ese texto (APisados), de la MISMA
+  pasada: lo que deja un escritor de .style (W22 de la 1.35) }
+function IgnoradoPorFmxDeTexto(const ATexto, AEnc: string; out AIgnorado: TArray<TIgnoradoPorFmx>;
+  out ANoCarga: string; out APisados: TArray<TPisadoPorFmx>): Boolean; overload;
+{ Los estilos que FMX no devuelve por su nombre (SC_SHADOWED) en AFichero como lo deja un
+  ESCRITOR de .style, como nota; '' si ninguno. Solo los veia el lint: set, insert, delete,
+  clone o delphi_textedit podian crear uno y contestaban ok (R13; W22 de la 1.35). }
+function NotaDeEstilosPisados(const AFichero: string; const APisados: TArray<TPisadoPorFmx>): string;
+{ ...apuntada en la llamada (la ultima de cada fichero), y las de esta llamada juntas: quien
+  escribe en dos pasadas (set) la apunta en la que pregunta y la dice la que contesta. }
+procedure ApuntaEstilosPisados(const AFichero: string; const APisados: TArray<TPisadoPorFmx>);
+function NotaDeEstilosPisadosDeLaLlamada: string;
 { Lo que dijo FMX (AIgnorado, uno de los de IgnoradoPorFmx) es de la propiedad
   AProp de un objeto de la clase AClase: por sus partes, como identificadores
   (MismoIdentificador). Mcp.Tools.Styles lo reconstruia a mano, 'Clase.Prop:'
@@ -638,7 +650,8 @@ uses
   Lsp.Listas,
   Lsp.NetDrives, // SinBarraFinal: la raiz de una unidad conserva su barra
   Lsp.References, // WalkBajoLaRaiz: EL paseo de un arbol de codigo, sin papelera ni artefactos
-  Lsp.Lineas;
+  Lsp.Lineas,
+  Lsp.MemoriaDeLaLlamada;
 
 { TStyleObj }
 
@@ -1813,6 +1826,54 @@ function IgnoradoPorFmxDeTexto(const ATexto, AEnc: string; out AIgnorado: TArray
 begin
   var Pisados: TArray<TPisadoPorFmx>;
   Result := IgnoradoDe(EscribeLaCopia(ATexto, AEnc), AIgnorado, ANoCarga, Pisados);
+end;
+
+function IgnoradoPorFmxDeTexto(const ATexto, AEnc: string; out AIgnorado: TArray<TIgnoradoPorFmx>;
+  out ANoCarga: string; out APisados: TArray<TPisadoPorFmx>): Boolean;
+begin
+  Result := IgnoradoDe(EscribeLaCopia(ATexto, AEnc), AIgnorado, ANoCarga, APisados);
+end;
+
+const
+  CAJON_ESTILOS_PISADOS = 'Styles.pisados';
+
+function NotaDeEstilosPisados(const AFichero: string; const APisados: TArray<TPisadoPorFmx>): string;
+begin
+  Result := '';
+  if Length(APisados) = 0 then
+    Exit;
+  var Cuales: TArray<string> := [];
+  for var P in APisados do
+    Cuales := Cuales + [MsgFmt(SF_STYLES_PISADO_FMT, [P.Nombre, P.Ruta, P.Clase])];
+  Result := MsgFmt(SN_STYLES_PISADOS_AL_ESCRIBIR_FMT, [Length(APisados), TPath.GetFileName(AFichero),
+    string.Join('; ', Cuales)]);
+end;
+
+procedure ApuntaEstilosPisados(const AFichero: string; const APisados: TArray<TPisadoPorFmx>);
+var
+  Ya, Quedan: TArray<string>;
+begin
+  // una por fichero (su clave y un tabulador delante): la ultima pasada manda
+  RecordadoEnLaLlamada(CAJON_ESTILOS_PISADOS, '', Ya);
+  var Clave := ClaveDeRuta(AFichero) + #9;
+  Quedan := [];
+  for var E in Ya do
+    if not E.StartsWith(Clave) then
+      Quedan := Quedan + [E];
+  var Nota := NotaDeEstilosPisados(AFichero, APisados);
+  if Nota <> '' then
+    Quedan := Quedan + [Clave + Nota];
+  RecuerdaEnLaLlamada(CAJON_ESTILOS_PISADOS, '', Quedan);
+end;
+
+function NotaDeEstilosPisadosDeLaLlamada: string;
+var
+  Ya: TArray<string>;
+begin
+  Result := '';
+  RecordadoEnLaLlamada(CAJON_ESTILOS_PISADOS, '', Ya);
+  for var E in Ya do
+    Result := Result + IfThen(Result <> '', ' ', '') + Copy(E, Pos(#9, E) + 1, MaxInt);
 end;
 
 function IgnoradoDeLaPropiedad(const AIgnorado: TIgnoradoPorFmx; const AClase, AProp: string): Boolean;

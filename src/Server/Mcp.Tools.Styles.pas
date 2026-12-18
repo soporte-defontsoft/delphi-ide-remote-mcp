@@ -244,10 +244,14 @@ var
   Antes, Despues: TArray<TIgnoradoPorFmx>;
   Quedan: TList<string>;
   NoCargaba: string;
+  Pisados: TArray<TPisadoPorFmx>;
 begin
   Result := '';
-  if not IgnoradoPorFmxDeTexto(ADoc.TextoDe(ADoc.Lines), ADoc.Encoding, Despues, ANoCarga) then
+  if not IgnoradoPorFmxDeTexto(ADoc.TextoDe(ADoc.Lines), ADoc.Encoding, Despues, ANoCarga, Pisados) then
     Exit;
+  // ...y de la MISMA pasada, los estilos que FMX no devolveria por su nombre con este cambio:
+  // los dice la respuesta del escritor (W22 de la 1.35; solo los veia el lint)
+  ApuntaEstilosPisados(ADoc.Path, Pisados);
   if ANoCarga <> '' then
   begin
     if NoCargaDelParser(ANoCarga) or
@@ -2058,6 +2062,23 @@ begin
   end;
   if (NotaCarpeta <> '') and not EsFallo(Result) then
     Result := ConNota(Result, 'folderNote', NotaCarpeta);
+  // los estilos que FMX no devolveria por su nombre tal como lo deja este escritor (W22 de la
+  // 1.35): los apunta su juez (NuevoIgnoradoPorFmx) y los dice la pasada que CONTESTA, no la que
+  // solo juzga (su '' es "sigue"); clone no pasa por el juez y pregunta aqui
+  if not ASoloJuicioFmx and MatchText(Cmd, ['set', 'insert', 'delete', 'clone']) and not EsFallo(Result) then
+  begin
+    if Cmd = 'clone' then
+    begin
+      var Ignorado: TArray<TIgnoradoPorFmx>;
+      var NoCarga: string;
+      var Pisados: TArray<TPisadoPorFmx>;
+      if IgnoradoPorFmx(Params.Path, Ignorado, NoCarga, Pisados) then
+        ApuntaEstilosPisados(Params.Path, Pisados);
+    end;
+    var Tapados := NotaDeEstilosPisadosDeLaLlamada;
+    if Tapados <> '' then
+      Result := ConNota(Result, 'shadowedNote', Tapados);
+  end;
   // (lo enmascara el filtro de salida, Lsp.Host; una segunda pasada con el
   // nombre de la tool gastaba lo que la llamada dejo anotado)
 end;

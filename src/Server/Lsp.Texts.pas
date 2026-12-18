@@ -5162,6 +5162,15 @@ const
     'and palette roles too, without case, and the last one wins. A control ' +
     'with that StyleLookup gets returnedInstead, or comes out empty, with no ' +
     'error. Rename that inner object or role.';
+  { W22 de la 1.35 (R13): lo mismo, en lo que deja un ESCRITOR de .style (set, insert, delete,
+    clone, delphi_textedit): solo lo veia el lint. [cuantos, el fichero, cuales] }
+  SN_STYLES_PISADOS_AL_ESCRIBIR_FMT =
+    '[STYLE-082] %0:d style(s) of %1:s, as it is now, that FMX does NOT return by their own ' +
+    'name: %2:s. A control with that StyleLookup gets the other one, or comes out empty with ' +
+    'no error; delphi_styles lint lists them (shadowedByInnerName).';
+  { uno de los de arriba: [su nombre, lo que FMX devuelve en su lugar, su clase] }
+  SF_STYLES_PISADO_FMT =
+    '%0:s (FMX returns %1:s, a %2:s)';
   { %d: cuantos. Los colores de un .style escritos con menos de 8 cifras: FMX
     los carga sin error y el alfa queda en 00 o casi. delphi_styles lint no
     lo veia: xFF7DFC6 por xFFF7DFC6 en un tema real, que solo enseno la vista

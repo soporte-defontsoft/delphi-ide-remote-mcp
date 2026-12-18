@@ -377,6 +377,7 @@ function NotaDeEstiloFmx(const APath, AResultado: string): string;
 var
   Ignorado: TArray<TIgnoradoPorFmx>;
   NoCarga: string;
+  Pisados: TArray<TPisadoPorFmx>;
 begin
   Result := '';
   if EsFallo(AResultado) or not EsRutaDeEstilo(APath) then
@@ -386,8 +387,14 @@ begin
   // perdia la nota; la pide el al soltarlo (V173f de la 1.23.1, medido)
   if EnCerrojoDeEscritura then
     Exit;
-  if IgnoradoPorFmx(APath, Ignorado, NoCarga) and (NoCarga <> '') then
+  if not IgnoradoPorFmx(APath, Ignorado, NoCarga, Pisados) then
+    Exit;
+  if NoCarga <> '' then
     Result := #10 + MsgFmt(SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT, [NoCarga]);
+  // ...y de la MISMA pasada, los estilos que FMX no devuelve por su nombre (W22 de la 1.35)
+  var Tapados := NotaDeEstilosPisados(APath, Pisados);
+  if Tapados <> '' then
+    Result := Result + #10 + Tapados;
 end;
 
 function ExecuteTextEdits(const APath, AEditsJson: string): string;

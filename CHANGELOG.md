@@ -426,6 +426,10 @@ the MCP `initialize` response (`serverInfo.version`).
   as WSL sets it) was read and written like any other, while the server compares paths without case: two names
   that differ only in case were one to it. Such a folder is now refused (`GUARD-049`), whether a path names it
   or a walk reaches it; a tree that contains one is refused whole, as one that cannot be listed (`GUARD-040`).
+- A write to a `.style` - `delphi_styles set`, `insert`, `delete` and `clone`, and `delphi_textedit` - answered
+  ok when it left a style that FMX does not return by its name, because another object with the same
+  `StyleName` comes after it: only `lint` saw it. The write now says so (`STYLE-082`), from the converter's pass
+  it already made, on the file as it was written.
 
 ## [1.34.0] - 2026-12-15
 
