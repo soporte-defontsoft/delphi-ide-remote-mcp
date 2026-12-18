@@ -469,7 +469,10 @@ most 1714 characters (`DESK-038`: send the rest in another `type`); after
 a `DESK-029` take a `screenshot` before typing again - the node may still
 be typing. When the capture after a gesture fails, the gesture WAS done:
 `screenshotError` says why there is no image - ask for a `screenshot`,
-do not repeat the gesture.
+do not repeat the gesture. Every gesture answers `screenChanged`, its
+screen before vs after: `false` = nothing moved (look before repeating
+it); else `changedPixels` and `changedBox` (`x,y,w,h` in desktop pixels,
+what `region=` takes: a caret blink is a few pixels, a dialog is a box).
 
 It needs `AllowRemoteRun` and the profile's host in `RemoteHosts`, as remote-run,
 and that host in `DesktopAllowedHosts` (`DesktopViewHosts` only lets you
@@ -517,14 +520,18 @@ in frame. Do the gesture you came for and nothing else.
 - **Project membership is the server's job, never a hand edit of the
   `.dpr`/`.dproj`**: an existing `.pas` joins with `delphi_config
   command=add-unit path=<.pas>` (forms get their `CreateForm`, frames do
-  not), `remove-unit` drops it from the project and keeps the file (even an entry whose file is gone or lies outside what you can read: the way out of a `BUILD-050` on a `<DCCReference>`),
+  not; a `.rc` gets its `{$R}` and its `<RcCompile>`; `paths=[...]` adds
+  several, all or nothing), `remove-unit` drops it from the project and keeps the file (even an entry whose file is gone or lies outside what you can read: the way out of a `BUILD-050` on a `<DCCReference>`),
   `delphi_move`, `delphi_delete` and a `delphi_changeset` move, copy and
   delete files as an operator does: what you name goes (`Form1.*` takes a
   unit and its form), and NO project, header or path is rewritten - the
   answer names each file that still points across (`MOVE-023`, `FILE-046`)
   and a pair split in two (`FILE-051`). Then re-point it yourself:
   `add-unit` / `remove-unit`, or `fix-references` for a whole project.
-  `view` lists the project's `units`.
+  `view` lists the project's `units`. A file INTO the executable (an
+  image, data) is `add-resource path=<file>` (`name=` its id, `value=` its
+  type, RCDATA): the IDE's Resources and Images, read at run time with
+  `TResourceStream`; `remove-resource` takes it out.
 - `delphi_build` runs MSBuild. The result declares the real `output`
   path - trust it, do not guess - and `errors`, `warnings` and `hints` as
   MSBuild classifies them (warnings and hints only with `verbosity=normal` or `verbose`: the default `quiet` does not ask for them). `target=Deploy` on Android builds the
