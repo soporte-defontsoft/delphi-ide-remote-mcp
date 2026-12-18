@@ -12742,7 +12742,8 @@ const
     'form stays ANSI (the ' +
     'IDE would write #NNN codes, which the compiler reads the same); any ' +
     'other text is written as a new one of its kind is (UTF-8; an IDE ' +
-    'project with a BOM).)';
+    'project with a BOM; a .rc or .ini in the machine''s ANSI when they ' +
+    'all fit, as the resource compiler and Windows read them).)';
 
   SN_EDIT_ACENTOS_FUERA_CUADRO_FMT =
     '[EDIT-081] *** ACCENTS OUT OF BALANCE: expected %d high bytes and ' +
@@ -13768,8 +13769,8 @@ const
     'atline, no old: removed if blank. No "new".';
 
   SP_TEXT_CREATE_ =
-    'CREATE mode: true = create a NEW file (never overwrites); UTF-8, ' +
-    'parent folders created';
+    'CREATE mode: true = create a NEW file (never overwrites); UTF-8 (.rc, ' +
+    '.ini: the machine''s ANSI if it fits), parent folders created';
 
   SP_TEXT_CONTENT =
     'CREATE mode: initial content of the new file (may be empty)';

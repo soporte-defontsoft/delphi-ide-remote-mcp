@@ -142,12 +142,13 @@ end;
 
 { La ruta nueva de AValor (relativa a ABaseVieja, visto desde AFicheroNuevo)
   si AMapa dice a donde fue su destino; '' si no se toca: absoluta, empieza
-  por una macro ($(BDS)...), comodin, o AMapa contesta ''. La barra final se
-  conserva: una carpeta sigue escrita como carpeta. }
+  por una macro ($(BDS)...), comodin, AMapa contesta '', o leida desde
+  AFicheroNuevo ya lleva alli. La barra final se conserva: una carpeta sigue
+  escrita como carpeta. }
 function RutaReapuntada(const AValor, ABaseVieja, AFicheroNuevo: string;
   const AMapa: TFunc<string, string>; ADebeExistir: Boolean = False): string;
 var
-  V, Viejo, Nuevo: string;
+  V, Viejo, Nuevo, Leida: string;
   Barra: Boolean;
 begin
   Result := '';
@@ -157,11 +158,18 @@ begin
   Barra := V.EndsWith('\') or V.EndsWith('/');
   try
     Viejo := RutaPlena(TPath.Combine(ABaseVieja, V));
+    Leida := RutaPlena(TPath.Combine(TPath.GetDirectoryName(AFicheroNuevo), V));
   except
     Exit;
   end;
   Nuevo := AMapa(Viejo);
   if Nuevo = '' then
+    Exit;
+  // leida desde el sitio nuevo ya lleva a su destino: nada que re-apuntar. Se
+  // comparaba el TEXTO recompuesto, e IncludeFor quita el .\ que el IDE y el
+  // scaffold escriben en DCC_ExeOutput: un .dproj renombrado en su carpeta
+  // salia en MOVE-023 con "2 path(s)" (hallado como cliente, 18-dic-2026)
+  if Leida = Nuevo then
     Exit;
   // Una directiva cuyo fichero NO esta donde dice su ruta la resolvio el
   // compilador por el include/resource path: no se toca. {$I jedi.inc}

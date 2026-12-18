@@ -1079,6 +1079,29 @@ begin
     ARutas := [P.Path] + ARutas;
 end;
 
+{ Si dos rutas ESCRITAS (una entrada del proyecto y la que nombra el agente)
+  llevan al mismo sitio: iguales escritas (Lsp.Rutas.MismaRutaEscrita) o, las
+  dos completas y sin macros, iguales por LA forma de comparar (NormPath: la
+  larga, sin tocar un UNC ajeno; solo va al disco con un '~'). Desde la 1.35
+  la entrada no alarga el path de un remove-* (P3/A3: es lo que el proyecto
+  DICE), y lo que add-* escribio en largo no casaba con su alias 8.3:
+  remove-deployfile y remove-searchpath decian CFG-031/CFG-022 de una
+  entrada que estaba (medido el 18-dic-2026: rojo contra 023be608, verde en
+  la 1.34.0). EL juez de los search path (add y remove) y de las entradas
+  de despliegue (SameDeployFile). }
+function MismoSitioEscrito(const A, B: string): Boolean;
+begin
+  Result := MismaRutaEscrita(A, B);
+  if Result or A.Contains('$(') or B.Contains('$(') or not EsRutaAbsoluta(A.Trim) or
+     not EsRutaAbsoluta(B.Trim) then
+    Exit;
+  try
+    Result := NormPath(A.Trim) = NormPath(B.Trim);
+  except
+    Result := False; // una que Windows no normaliza no es la otra
+  end;
+end;
+
 { add-searchpath con una o VARIAS carpetas: cada una se juzga ANTES de tocar
   nada y es todo o nada; las que ya estaban se dicen; UNA escritura del
   .dproj, delante de lo que habia, como la de una. Con una sola, lo de siempre
@@ -1096,11 +1119,11 @@ var
 
   // ya listada en el proyecto, o repetida en la misma llamada; la misma
   // carpeta escrita de otra forma (N:\\X y N:\X) tambien: EL juez de
-  // remove-searchpath (MismaRutaEscrita), que se repetia aqui con SameFileName
+  // remove-searchpath (MismoSitioEscrito), que se repetia aqui con SameFileName
   function Listada(const APath: string): Boolean;
   begin
     for var A in Actuales do
-      if MismaRutaEscrita(XmlUnescape(A), APath) then
+      if MismoSitioEscrito(XmlUnescape(A), APath) then
         Exit(True);
     Result := RutaEnLista(APath, Nuevos);
   end;
@@ -1192,7 +1215,8 @@ begin
     // junta la A..Z, y una entrada con una letra no ASCII en otra caja no se
     // quitaba (V206 de la 1.23.1); y la misma carpeta escrita con las barras
     // dobles no se encontraba (CFG-022; Hermes, completo de la 1.30.0)
-    if MismaRutaEscrita(XmlUnescape(AEntrada), R.Trim) then
+    // ...y su alias 8.3 (MismoSitioEscrito: 1.35)
+    if MismoSitioEscrito(XmlUnescape(AEntrada), R.Trim) then
       Exit(True);
   Result := False;
 end;
@@ -1242,9 +1266,16 @@ begin
           Quitadas := Quitadas + [XmlUnescape(P)]
         else
           Keep.Add(P);
+    // la que no casa con ninguna quitada, por EL juez (Pedida): por su texto,
+    // una 8.3 ya quitada salia tambien en "no estaban"
     for var R in ARawPaths do
-      if not RutaEnLista(R.Trim, Quitadas) and not RutaEnLista(R.Trim, NoEstaban) then
+    begin
+      var Estaba := False;
+      for var Q in Quitadas do
+        Estaba := Estaba or MismoSitioEscrito(Q, R.Trim);
+      if not Estaba and not RutaEnLista(R.Trim, NoEstaban) then
         NoEstaban := NoEstaban + [R.Trim];
+    end;
     if Length(Quitadas) = 0 then
     begin
       // ninguna estaba: lo de siempre, una linea por carpeta; y si alguna esta
@@ -1412,7 +1443,8 @@ begin
   var Full := RutaDeInclude(AProyecto, AInclude.Trim);
   if Full = '' then
     Exit(SameFileName(AInclude, AFullPath));
-  Result := SameFileName(Full, AFullPath);
+  // por EL juez de las rutas escritas: su alias 8.3 tambien (1.35)
+  Result := MismoSitioEscrito(Full, AFullPath);
 end;
 
 { Every DeployFile element of the manifest whose Include matches AFile

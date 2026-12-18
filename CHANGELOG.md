@@ -172,6 +172,10 @@ the MCP `initialize` response (`serverInfo.version`).
   1.34.0). The build is now refused (`BUILD-084`); the IDE never writes either.
 - `delphi_move` of `a.txt` to `A.txt` in a folder that tells case apart, with both files there, was taken
   for a change of case and ended in Windows' error 183 (`EDIT-106`); it is now the destination that exists.
+- `delphi_move` renaming a `.dproj` in its own folder said in `MOVE-023` that two of its paths now led
+  somewhere else: its output folders, written `.\$(Platform)\$(Config)` as the IDE writes them, compared as
+  text with the same path without `.\`. Paths are now compared by where they lead; the same held for a
+  `{$I .\Defs.inc}` in a unit renamed in its folder.
 - `delphi_designer set parent=` answered `line` and `endLine` of the block before the IDE's order and the
   other components' changes moved it (29-53 for a block at 29-45), and `othersWritten` named the moved
   component itself; its own lines now go in `loadWritten` / `loadRemoved` (`DSGN-270`).
@@ -225,6 +229,10 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_config remove-unit`, `remove-searchpath` and `remove-project` with a network path as the project
   writes it (`\\host\share\U.pas`) were refused at the door as a foreign network path, although that entry
   is what the project says and is never opened; the floor of the gates already let it through.
+- `delphi_config remove-searchpath` and `remove-deployfile` found an entry only as it was written: one the
+  project lists by its 8.3 short name (`C:\PROGRA~1\Lib`) was not found by its long name, nor the other
+  way round, and `add-searchpath` added the long name a second time. Both forms now name the same entry,
+  as they already did for `remove-unit`.
 - `DELPHI_MCP_TOOLS_PROFILE=full` lost to `[Tools] Profile=` in settings.ini: `full` was also how the
   server marked "the environment says nothing". The environment now wins whatever it says, as for the
   other keys.

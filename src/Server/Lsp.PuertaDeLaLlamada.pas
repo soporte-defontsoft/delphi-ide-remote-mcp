@@ -754,12 +754,17 @@ begin
     function(const ANombre, AValor: string): string
     begin
       Result := AValor;
-      // ...ni la que con este comando es lo que el proyecto DICE ([NombreSiComando]): se
-      // compara con su texto, y alargarla abriria SMB hacia un UNC que nadie abre (la misma
-      // exclusion que RutasNombradas y UncAjenoEnArgumentos; P3/A3 de la 1.35)
+      // ...ni la que con este comando es lo que el proyecto DICE ([NombreSiComando]) y
+      // alargarla abriria SMB hacia un UNC que nadie abre (P3/A3 de la 1.35): solo ESA, la
+      // que no se toca (RutaSinTocarElDisco, la pregunta de FormaDeComparar). Se dejaba
+      // corta cualquiera: remove-unit de UALIAS~1.PAS quitaba "la unit UALIAS~1" y
+      // remove-deployfile y remove-searchpath no casaban con lo que add-* escribio en largo
+      // (18-dic-2026; la 1.34.0 si). Una entrada ESCRITA en 8.3 sigue casando: los jueces
+      // de la tool comparan por la forma larga (MismoInclude, MismoSitioEscrito)
       if ((AValor.IndexOf('~') < 0) and (AValor.IndexOf('/') < 0)) or not EsRutaAbsoluta(AValor) or
          not Mapa.ContainsKey(ClaveDeParam(Tool, ANombre)) or
-         EsNombreConEsteComando(Tool, Args, ClaveDeParam(Tool, ANombre)) then
+         (EsNombreConEsteComando(Tool, Args, ClaveDeParam(Tool, ANombre)) and
+          RutaSinTocarElDisco(ConBarrasDeWindows(AValor))) then
         Exit;
       // con un comodin en el NOMBRE de un parametro [ComodinEnNombre] (V19) se
       // alarga su CARPETA y el nombre vuelve detras tal cual: entera, la
