@@ -14,7 +14,8 @@ difieren (Lsp.Rutas.CarpetaDistingueMayusculas, preguntada por RutaDentroDe solo
      ROJA contra el build sin el arreglo: creado en root, otra carpeta.
   J2 leer root\secreto.txt (lo planta la bateria): negado. ROJA: leido.
   J3 listar root: negado. ROJA: listado.
-  J4 control: leer y escribir en Root, la raiz, sigue.
+  J4 (W18 de la 1.35) Root nacio distinguiendo, como su madre: leer y escribir en ella, GUARD-049 (era un
+     control: seguia; el de una raiz que no distingue es J5).
   J5 control (lo que ya funcionaba, regla 7): en una carpeta NORMAL, con su raiz Root, la ruta escrita
      en minusculas (la unidad tambien) escribe, y el fichero cae en Root.
   (J1-J3 piden la negativa de la JAULA, GUARD-002: cualquier negativa valia, y una por otro motivo
@@ -80,11 +81,16 @@ try:
     check('J3 listar root: negado por la jaula (GUARD-002)', mc.abre(r, 'SR_JAIL_FMT') and 'secreto' not in r,
           r[:300])
 
+    # J4 (W18 de la 1.35, David: "la a"): la raiz Root nacio dentro de cs y distingue como su madre; la jaula
+    # niega dentro de las raices las carpetas que distinguen, la propia raiz tambien (era un control: leer y
+    # escribir en Root seguia; el de una raiz que no distingue es J5)
     r = srv.call('delphi_read', {'path': os.path.join(RAIZ, 'dentro.txt')})
-    check('J4 control: leer Root\\dentro.txt sigue', not mc.rechazado(r) and 'dentro' in r, r[:300])
+    check('J4 (W18) leer en Root, una raiz que distingue: GUARD-049', mc.abre(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT'),
+          r[:300])
     r = srv.call('delphi_textedit', {'path': os.path.join(RAIZ, 'nuevo.txt'), 'create': True, 'content': 'y'})
-    check('J4 control: escribir Root\\nuevo.txt sigue',
-          not mc.rechazado(r) and os.path.isfile(os.path.join(RAIZ, 'nuevo.txt')), r[:300])
+    check('J4 (W18) ...y escribir: GUARD-049, sin crear nada',
+          mc.abre(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT') and not os.path.isfile(os.path.join(RAIZ, 'nuevo.txt')),
+          r[:300])
 
     # la misma raiz por otras mayusculas, en una carpeta que NO las distingue: es la misma
     en_minusculas = os.path.join(NORMAL, 'root', 'minusculas.txt')

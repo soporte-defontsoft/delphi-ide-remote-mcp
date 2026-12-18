@@ -1133,6 +1133,36 @@ def no_compila(dproj):
     return NO_COMPILA
 
 
+def carpeta_distingue(carpeta):
+    """Lo que dice Windows de CARPETA: si distingue mayusculas (FileCaseSensitiveInfo, la clase 23, con un
+    handle de acceso 0, como Lsp.Rutas.MayusculasDeCarpeta). False si no se deja abrir."""
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    k.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                              ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    k.GetFileInformationByHandleEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k.CreateFileW(carpeta, 0, 7, None, 3, 0x02000000, None)   # OPEN_EXISTING, BACKUP_SEMANTICS
+    if h is None or h == ctypes.c_void_p(-1).value:
+        return False
+    try:
+        flags = ctypes.c_uint32(0)
+        return bool(k.GetFileInformationByHandleEx(h, 23, ctypes.byref(flags), 4)) and bool(flags.value & 1)
+    finally:
+        k.CloseHandle(h)
+
+
+def distingue_mayusculas(carpeta, si=True):
+    """Marca (o desmarca) CARPETA para que distinga mayusculas (NTFS por carpeta: fsutil file
+    setCaseSensitiveInfo, sin administrador en una carpeta propia; sus hijas nacen igual) y devuelve si Windows
+    dice ahora lo pedido, LEIDO de vuelta (carpeta_distingue): fsutil sale con 0 aunque no la marque, por
+    ejemplo en una carpeta que ya tiene algo dentro (medido el 18-dic-2026: la primera bateria de W18 daba por
+    marcada una que no lo estaba). Se marca VACIA."""
+    subprocess.run(['fsutil', 'file', 'setCaseSensitiveInfo', carpeta, 'enable' if si else 'disable'],
+                   capture_output=True)
+    return carpeta_distingue(carpeta) == si
+
+
 def paclient_del_ide_sin_destino(dproj, motivo):
     """Para la bateria que NECESITA lo que contesta el paclient REAL del IDE al fallar (W26 de la 1.35): con un
     perfil que no esta en la carpeta real va a localhost:PUERTO_DEL_PACLIENT_SIN_PERFIL. Antes de su Deploy se

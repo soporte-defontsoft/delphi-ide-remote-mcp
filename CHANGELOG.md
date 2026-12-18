@@ -422,6 +422,10 @@ the MCP `initialize` response (`serverInfo.version`).
 - The server's instructions on connect said `srvd:` paths were its disks, and `delphi_workspace`'s note gave
   `srvd:, srvc:, ...` as its example, both written by hand: on a server without a D: drive, an agent that copied
   them was refused (`CFG-006`). Both now name the units this session serves, from the same list `CFG-006` gives.
+- A folder inside a workspace root that tells upper and lower case apart (Windows' case sensitivity per folder,
+  as WSL sets it) was read and written like any other, while the server compares paths without case: two names
+  that differ only in case were one to it. Such a folder is now refused (`GUARD-049`), whether a path names it
+  or a walk reaches it; a tree that contains one is refused whole, as one that cannot be listed (`GUARD-040`).
 
 ## [1.34.0] - 2026-12-15
 

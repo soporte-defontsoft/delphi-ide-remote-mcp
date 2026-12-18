@@ -1886,6 +1886,20 @@ end;
 // compiled (V14 of 1.23, measured live). Nor were the directives of a unit it
 // reaches outside the project's folder: they are judged now like the folder's.
 
+{ EL juez de lo que el build lee (Lsp.Puertas.LUGARES_DEL_BUILD) para ARuta, por quienes
+  niegan con un "esta FUERA" suyo (el include de BUILD-028, el IN de un uses, un enlace, una
+  lectura del .dproj): True si se niega, y en ADentro la negativa del juez cuando NO es por el
+  sitio - '' si es la de "fuera", que dice quien llama -. Una carpeta que distingue
+  mayusculas esta DENTRO de la jaula, y el build decia que el .inc estaba fuera (W18 de la
+  1.35, medido con test_jaula_build_135): esa negativa se da tal cual, con su carpeta. }
+function LecturaDelBuildDenegada(const ARuta: string; out ADentro: string): Boolean;
+begin
+  ADentro := LugarDeLecturaDenegado(ARuta, LUGARES_DEL_BUILD);
+  Result := ADentro <> '';
+  if Result and not EsMsg(ADentro, SR_GUARD_DISTINGUE_MAYUSCULAS_FMT) then
+    ADentro := '';
+end;
+
 // Las directivas de AFichero que meten un fichero en el build ($I, $R), cada
 // una donde la abre dcc (lo relativo desde la carpeta del fuente; "\x" y "X:y"
 // desde ACarpetaDelBuild, la de dcc) y por el juez de lo que el build lee: ''
@@ -2041,9 +2055,10 @@ var
       // por EL juez de lo que el build lee (Lsp.Puertas.LUGARES_DEL_BUILD): el
       // de la jaula del agente negaba aqui la biblioteca que el search path
       // dejaba leer con un $I suelto (A9 de la 1.27)
-      if LugarDeLecturaDenegado(Cand, LUGARES_DEL_BUILD) <> '' then
-        Exit(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
-          [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+      var Dentro: string;
+      if LecturaDelBuildDenegada(Cand, Dentro) then
+        Exit(IfThen(Dentro <> '', Dentro, MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
+          [LineaCitada(D.Texto), TPath.GetFileName(AFich)])));
       // ...y lo que ESE trae: dcc lee un $I como fuente, con sus propias
       // directivas. Se juzgaba un nivel: un .inc de la jaula con un $I de
       // C:\Windows\win.ini compilaba y dcc citaba lo de fuera en su error
@@ -2059,9 +2074,9 @@ var
       if not Junto and (APendientes <> nil) and not EsRutaAMedias(D.Ruta) then
         Aplaza(Cand, AFich, ANivel);
       for var A in Abiertos do
-        if LugarDeLecturaDenegado(A, LUGARES_DEL_BUILD) <> '' then
-          Exit(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
-            [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+        if LecturaDelBuildDenegada(A, Dentro) then
+          Exit(IfThen(Dentro <> '', Dentro, MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
+            [LineaCitada(D.Texto), TPath.GetFileName(AFich)])));
       if (Length(Abiertos) > 0) and (ANivel >= MAX_NIVEL_DE_INCLUDES) then
         Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
           [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
@@ -2146,8 +2161,10 @@ begin
       begin
         if Rutas[I] = '' then
           Exit(MsgFmt(SR_BUILD_IN_NO_VERIFICABLE_FMT, [Unidades[I], Escritas[I], TPath.GetFileName(Dpr)]));
-        if LugarDeLecturaDenegado(Rutas[I], LUGARES_DEL_BUILD) <> '' then
-          Exit(MsgFmt(SR_BUILD_IN_FUERA_FMT, [Unidades[I], Escritas[I], TPath.GetFileName(Dpr)]));
+        var Dentro: string;
+        if LecturaDelBuildDenegada(Rutas[I], Dentro) then
+          Exit(IfThen(Dentro <> '', Dentro,
+            MsgFmt(SR_BUILD_IN_FUERA_FMT, [Unidades[I], Escritas[I], TPath.GetFileName(Dpr)])));
         if not Files.Contains(Rutas[I]) then
           Files.Add(Rutas[I]);
       end;
@@ -2161,6 +2178,10 @@ begin
     // lo de detras: medida M1). TODO el arbol, no solo los fuentes (1.21.2):
     // la pregunta del enlace duro es de cada fichero (.pas, .inc, .res,
     // .ico...), y de los fuentes, ademas, sus directivas
+    // lo que el recorrido no pudo revisar no se compila: dcc si lo lee (W18 de la 1.35: una carpeta
+    // que distingue mayusculas se salta; una que no se deja listar pero cuyos ficheros si se leen por
+    // su nombre, tambien). La negativa es la suya (GUARD-049, GUARD-040)
+    var SaltadasAntes := Length(CarpetasSaltadas);
     for Base in Arboles do
     if TDirectory.Exists(Base) then
       for var SF in WalkFiles(Base, ['*'], False, True, nil, True) do
@@ -2177,11 +2198,14 @@ begin
         // un fichero normal esta dentro de las raices, y el enlace duro lo vio la
         // linea de arriba-. Asi el gate no paga RealPath por cada .pas de un
         // arbol grande (revisor V3)
-        if EsEnlace(SF) and (LugarDeLecturaDenegado(SF, LUGARES_DEL_BUILD) <> '') then
-          Exit(MsgFmt(SR_BUILD_FUENTE_ENLACE_FUERA_FMT, [TPath.GetFileName(SF)]));
+        var Dentro: string;
+        if EsEnlace(SF) and LecturaDelBuildDenegada(SF, Dentro) then
+          Exit(IfThen(Dentro <> '', Dentro, MsgFmt(SR_BUILD_FUENTE_ENLACE_FUERA_FMT, [TPath.GetFileName(SF)])));
         if EsRutaDeFuente(SF) and not Files.Contains(SF) then
           Files.Add(SF);
       end;
+    if Length(CarpetasSaltadas) > SaltadasAntes then
+      Exit(CarpetasSaltadas[SaltadasAntes]);
     // los incluidos que comparten las unidades, juzgados una vez (L14 de la 1.35)
     var Memo := TDictionary<string, string>.Create;
     try
@@ -2754,8 +2778,11 @@ var
         [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo,
          IfThen(SameText(ATrozo.Trim, AValor.Escrito.Trim), '',
            MsgFmt(SF_BUILD_LECTURA_ESCRITA_FMT, [AValor.Escrito]))]));
-    if LugarDeLecturaDenegado(Cand, LUGARES_DEL_BUILD) <> '' then
+    var Dentro: string;
+    if LecturaDelBuildDenegada(Cand, Dentro) then
     begin
+      if Dentro <> '' then
+        Exit(Dentro);
       // ...y la carpeta de la biblioteca de AQUI que acaba igual, si la hay
       var Iguales := EquivalentesEnLaBiblioteca(Cand);
       Exit(MsgFmt(SR_BUILD_LECTURA_FUERA_FMT,

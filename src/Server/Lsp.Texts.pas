@@ -11990,6 +11990,21 @@ const
     'holds cannot be checked: an operation on a tree that contains it is ' +
     'refused rather than done blind, and nothing was changed. Its ' +
     'permissions are the operator''s to fix.';
+  { las carpetas que un recorrido que LEE no miro (GUARD-040, GUARD-049): lo que no se mira se
+    dice (W18 de la 1.35; antes se callaba). [cuantas, sus negativas separadas por " | "] }
+  SN_RECORRIDO_CARPETAS_SALTADAS_FMT =
+    '[LIST-019] %d folder(s) were not looked into, and nothing under them is ' +
+    'counted here: %s';
+  { una carpeta que distingue mayusculas, dentro de una raiz o en un recorrido (W18 de
+    la 1.35, David: "la a"; el juez es Windows, Lsp.Rutas.MayusculasDeCarpeta).
+    [lo que se pidio, la carpeta que distingue (la misma en un recorrido)] }
+  SR_GUARD_DISTINGUE_MAYUSCULAS_FMT =
+    '[GUARD-049 DENIED] "%0:s" is in "%1:s", a folder that tells upper and ' +
+    'lower case apart (Windows'' case sensitivity per folder, as WSL sets ' +
+    'it): there two names may differ only in case, and this server compares ' +
+    'paths without case, so it neither reads nor writes inside it. Nothing ' +
+    'was changed. Turning it off is the operator''s (fsutil file ' +
+    'setCaseSensitiveInfo "<folder>" disable).';
 
   { LA PUERTA DE LEER/ESCRIBIR (Lsp.Patch, decisions/puertas-diseno-2026-10-09):
     el fichero no esta en ninguno de los lugares que esa operacion puede tocar.

@@ -595,6 +595,14 @@ function WalkFiles(const ADir: string; const AMasks: TArray<string>;
   const AOmite: TOmiteAlCopiar = nil): TArray<string>; overload;
 function WalkFiles(const ADir, AMask: string;
   AConPapelera: Boolean = False): TArray<string>; overload;
+{ Las carpetas que los recorridos de ESTA llamada no pudieron mirar (WalkFiles las
+  tolera: una mala no esconde el resto), con su negativa: GUARD-040 (no se deja
+  listar) o GUARD-049 (distingue mayusculas). Lo que no se mira se dice, y lo que
+  no se pudo revisar no se compila (la puerta del build). W18 de la 1.35. }
+function CarpetasSaltadas: TArray<string>;
+{ ...como nota para una respuesta, las de ADesde en adelante (ADesde: cuantas habia
+  antes del recorrido que se cuenta); '' si ninguna. }
+function NotaDeCarpetasSaltadas(ADesde: Integer = 0): string;
 
 { EL mudador de carpetas: AOrigen pasa a ser ADestino RENOMBRANDOLA (MoveFile
   en la misma unidad) o NADA. No abre la carpeta ni toca sus ficheros: un
@@ -1144,7 +1152,8 @@ uses
   Lsp.AliasDeLaLlamada, // ParametroQueNoVa: el parametro como lo tecleo el agente
   System.Character,
   Lsp.Papelera,
-  Lsp.Extensiones;
+  Lsp.Extensiones,
+  Lsp.MemoriaDeLaLlamada;
 
 // el tope es el de Windows: si su MAX_PATH no es el de aqui, no compila
 {$IF RUTA_MAX_DE_WINDOWS <> MAX_PATH - 1}
@@ -2389,6 +2398,13 @@ begin
   // del proceso (GetFiles('') lanzaba; revisor de correccion de la 1.35)
   if ADir = '' then
     Exit(nil);
+  // una carpeta que distingue mayusculas no se lista (W18 de la 1.35, David: "la a"): dentro, dos
+  // nombres pueden diferir solo en ellas y el servidor compara sin ellas. Como GUARD-040, un
+  // recorrido no la cruza a ciegas: quien escribe niega el arbol entero. La pregunta se recuerda
+  // en la llamada, y por red no cuesta: una ruta que no es local no distingue. Solo cuando Windows
+  // lo DICE: la que no se deja abrir tiene su causa, la de abajo (GUARD-040)
+  if MayusculasDeCarpeta(ADir) = mcDistingue then
+    raise EInOutError.Create(MsgFmt(SR_GUARD_DISTINGUE_MAYUSCULAS_FMT, [ADir, SinBarraFinal(ADir)]));
   // el MISMO patron que EntradasDeCarpeta y que FindFirst de la RTL; FindExInfoBasic:
   // sin el nombre corto 8.3, que nadie de aqui usa y que un NAS tiene que fabricar
   H := FindFirstFileEx(PChar(PatronDeListar(ADir)), FindExInfoBasic, @FD,
@@ -2636,11 +2652,42 @@ begin
   Result := Ajeno;
 end;
 
+const
+  CAJON_CARPETAS_SALTADAS = 'Guard.carpetasSaltadas';
+
+// la negativa de una carpeta que un recorrido salto, una vez por llamada (CarpetasSaltadas)
+procedure ApuntaCarpetaSaltada(const AMotivo: string);
+var
+  Ya: TArray<string>;
+begin
+  RecordadoEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya);
+  if IndexStr(AMotivo, Ya) < 0 then
+    RecuerdaEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya + [AMotivo]);
+end;
+
+function CarpetasSaltadas: TArray<string>;
+begin
+  RecordadoEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Result);
+end;
+
+function NotaDeCarpetasSaltadas(ADesde: Integer): string;
+const
+  // las primeras: cada negativa ya es larga
+  CUANTAS_SE_NOMBRAN = 5;
+begin
+  var Todas := CarpetasSaltadas;
+  if ADesde >= Length(Todas) then
+    Exit('');
+  var Estas := Copy(Todas, ADesde, Length(Todas) - ADesde);
+  Result := MsgFmt(SN_RECORRIDO_CARPETAS_SALTADAS_FMT, [Length(Estas),
+    string.Join(' | ', Copy(Estas, 0, CUANTAS_SE_NOMBRAN))]);
+end;
+
 { Recursive file walk that TOLERATES unreadable subdirectories. Delphi's
   TDirectory.GetFiles(soAllDirectories) aborts the WHOLE enumeration on the
   first failure - measured on the Android NDK, whose deep paths exceed the
   classic limit and killed an entire delphi_list. One bad folder must never
-  hide the rest of the tree. }
+  hide the rest of the tree - but it is SAID (CarpetasSaltadas, W18 de la 1.35). }
 function WalkFiles(const ADir: string; const AMasks: TArray<string>;
   AConPapelera, ARecursivo: Boolean; const AAlEntrar: TVisitaRuta;
   AIncluyeEnlacesFuera: Boolean; const AOmite: TOmiteAlCopiar): TArray<string>;
@@ -2711,7 +2758,13 @@ var
     try
       Entradas := EntradasConDatos(D);
     except
-      Exit; // carpeta ilegible: ni sus ficheros ni sus hijas, como cuando se listaba dos veces
+      // carpeta ilegible (o que distingue mayusculas): ni sus ficheros ni sus hijas, como cuando
+      // se listaba dos veces; y se apunta, con su negativa (CarpetasSaltadas)
+      on E: Exception do
+      begin
+        ApuntaCarpetaSaltada(E.Message);
+        Exit;
+      end;
     end;
     try
       // Un enlace (de fichero o de carpeta) se sigue solo si lo de detras se
@@ -3563,6 +3616,34 @@ begin
     Result := AgentConfineDenied(SinBarraFinal(Real), Mejor);
 end;
 
+{ La primera carpeta que distingue mayusculas (Lsp.Rutas.MayusculasDeCarpeta, el juez
+  de W3a, cuando Windows lo dice) de ARaiz, incluida, a la carpeta de ARuta, que esta dentro por el
+  texto (RutaDentroDe); '' si ninguna. Las carpetas del CAMINO, no ARuta: una carpeta
+  que se nombra a si misma la para EntradasConDatos al listarla, un fichero no
+  distingue nada, y cada lectura de un recorrido pagaria una apertura mas. W18 de la
+  1.35 (David: "la a"). }
+function CarpetaQueDistingue(const ARaiz, ARuta: string): string;
+var
+  Trozo: string;
+begin
+  Result := '';
+  var Dir := SinBarraFinal(ARaiz);
+  // solo cuando Windows lo DICE (MayusculasDeCarpeta): una carpeta sin permiso tiene su causa
+  if MayusculasDeCarpeta(Dir) = mcDistingue then
+    Exit(Dir);
+  // lo que sigue a la raiz, por EL corte (TrozoBajo: el mismo texto que juzga RutaDentroDe)
+  if not TrozoBajo(Dir, ARuta, Trozo) then
+    Exit;
+  var Tramos := Trozo.Split(['\'], TStringSplitOptions.ExcludeEmpty);
+  // las carpetas del camino: todos los tramos menos el ultimo, ARuta misma
+  for var I := 0 to High(Tramos) - 1 do
+  begin
+    Dir := IncludeTrailingPathDelimiter(Dir) + Tramos[I];
+    if MayusculasDeCarpeta(Dir) = mcDistingue then
+      Exit(Dir);
+  end;
+end;
+
 { La jaula, con AFueraDeJaula = True cuando la negativa es "fuera de las
   raices" (la pista de la zona de biblioteca va solo ahi). Quien pregunta
   es JaulaDenegada, justo debajo. }
@@ -3668,6 +3749,16 @@ begin
       // (EL predicado de un lugar, EnLugarReal por EnAlgunLugar: M3 de la 1.35)
       if not EnAlgunLugar(Verdad, Roots, False) then
         Exit(MsgFmt(SR_JAIL_LINK_FMT, [APath]));
+      // ...y ninguna carpeta de la raiz a la ruta distingue mayusculas (W18 de la 1.35, David:
+      // "la a"): dentro de una, dos nombres pueden diferir solo en ellas, y el servidor compara
+      // las rutas sin ellas (sus listas, sus claves, la papelera). Por el par que caso arriba
+      var Distingue := '';
+      if RutaDentroDe(R, Full) then
+        Distingue := CarpetaQueDistingue(R, Full)
+      else
+        Distingue := CarpetaQueDistingue(FormaLarga(R), FullLargo);
+      if Distingue <> '' then
+        Exit(MsgFmt(SR_GUARD_DISTINGUE_MAYUSCULAS_FMT, [APath, Distingue]));
       // (el vault por la ruta REAL se pregunta arriba, para todas las ramas)
       Exit(''); // dentro de una raiz, de verdad: se lee
     end;

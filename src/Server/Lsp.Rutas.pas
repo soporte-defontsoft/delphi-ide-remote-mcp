@@ -109,8 +109,17 @@ function RutaDentroDe(const AContenedor, ARuta: string): Boolean;
   ruta que no es local no distingue. La que no existe contesta por la
   existente mas honda de su camino (una carpeta nueva nace como su madre); una
   que no se deja abrir por otro motivo, distingue: fallo cerrado, hacia
-  "fuera" como RutaDentroDe. }
+  "fuera" como RutaDentroDe. Es MayusculasDeCarpeta <> mcNoDistingue. }
 function CarpetaDistingueMayusculas(const ADir: string): Boolean;
+type
+  TMayusculasDeCarpeta = (mcNoDistingue, mcDistingue, mcNoSeSabe);
+{ EL lector de lo que contesta Windows de ADir, en tres: no distingue, distingue
+  (lo dice Windows) o no se sabe (no se deja abrir: un permiso que falta). Una vez
+  por carpeta y llamada. CarpetaDistingueMayusculas es su proyeccion con fallo
+  cerrado (la contencion: no se sabe = distingue); quien NIEGA por distinguir
+  (W18 de la 1.35: la jaula y el enumerador) solo cuando Windows lo dice, para no
+  dar esa causa a una carpeta sin permiso, que tiene la suya (GUARD-040). }
+function MayusculasDeCarpeta(const ADir: string): TMayusculasDeCarpeta;
 function RutaEnLista(const ARuta: string; const ALista: TArray<string>): Boolean;
 { ...y DONDE esta: el indice en ALista de la primera igual a ARuta, -1 si
   ninguna. El elector de un perfil o un SDK del IDE: la lista sale de
@@ -751,22 +760,24 @@ function GetFileInformationByHandleExCrudo(hFile: THandle; AClase: Integer; AInf
 const
   CAJON_CARPETAS_QUE_DISTINGUEN = 'Rutas.carpetasQueDistinguen';
 
-function CarpetaDistingueMayusculas(const ADir: string): Boolean;
+function MayusculasDeCarpeta(const ADir: string): TMayusculasDeCarpeta;
 const
   FILE_CASE_SENSITIVE_INFO = 23;
   FILE_CS_FLAG_CASE_SENSITIVE_DIR = 1;
+  // lo que se recuerda de cada valor, uno por caracter (el orden del enumerado)
+  COMO_SE_RECUERDA: array [TMayusculasDeCarpeta] of string = ('0', '1', '?');
 var
   Flags: DWORD;
   Recordado: TArray<string>;
 
-  function Recuerda(AValor: Boolean): Boolean;
+  function Recuerda(AValor: TMayusculasDeCarpeta): TMayusculasDeCarpeta;
   begin
-    RecuerdaEnLaLlamada(CAJON_CARPETAS_QUE_DISTINGUEN, ADir, [if AValor then '1' else '0']);
+    RecuerdaEnLaLlamada(CAJON_CARPETAS_QUE_DISTINGUEN, ADir, [COMO_SE_RECUERDA[AValor]]);
     Result := AValor;
   end;
 
 begin
-  Result := False;
+  Result := mcNoDistingue;
   if not EsRutaLocal(ADir) then
     Exit;
   // una vez por carpeta y llamada, por su ruta EXACTA (la clave de ruta juntaria las dos que
@@ -774,7 +785,9 @@ begin
   // abrir la misma carpeta (M1 del revisor del paisaje de la 1.35, medido: 3.000 .pas, de 1,75 a
   // 2,45 s). Como los alias de la llamada: lo vacia el final de cada una
   if RecordadoEnLaLlamada(CAJON_CARPETAS_QUE_DISTINGUEN, ADir, Recordado) and (Length(Recordado) = 1) then
-    Exit(Recordado[0] = '1');
+    for var V: TMayusculasDeCarpeta := Low(TMayusculasDeCarpeta) to High(TMayusculasDeCarpeta) do
+      if Recordado[0] = COMO_SE_RECUERDA[V] then
+        Exit(V);
   for var Dir in Ancestros(SinBarraFinal(ADir.Trim)) do
   begin
     // acceso 0 basta (medido); FILE_FLAG_BACKUP_SEMANTICS para abrir una carpeta
@@ -785,17 +798,25 @@ begin
       var Err := GetLastError;
       if (Err = ERROR_FILE_NOT_FOUND) or (Err = ERROR_PATH_NOT_FOUND) then
         Continue; // aun no existe: nacera como la de encima
-      Exit(Recuerda(True));
+      Exit(Recuerda(mcNoSeSabe));
     end;
     try
       Flags := 0;
       // un volumen que no sabe de esto (FAT, exFAT) no contesta: no distingue
-      Exit(Recuerda(GetFileInformationByHandleExCrudo(H, FILE_CASE_SENSITIVE_INFO, @Flags, SizeOf(Flags)) and
-        ((Flags and FILE_CS_FLAG_CASE_SENSITIVE_DIR) <> 0)));
+      if GetFileInformationByHandleExCrudo(H, FILE_CASE_SENSITIVE_INFO, @Flags, SizeOf(Flags)) and
+         ((Flags and FILE_CS_FLAG_CASE_SENSITIVE_DIR) <> 0) then
+        Exit(Recuerda(mcDistingue));
+      Exit(Recuerda(mcNoDistingue));
     finally
       CloseHandle(H);
     end;
   end;
+end;
+
+function CarpetaDistingueMayusculas(const ADir: string): Boolean;
+begin
+  // fallo cerrado: la que no se deja abrir, distingue (hacia "fuera", como RutaDentroDe)
+  Result := MayusculasDeCarpeta(ADir) <> mcNoDistingue;
 end;
 
 { Algun tramo de AContenedor que en AComoLlega (su prefijo del mismo largo, igual
