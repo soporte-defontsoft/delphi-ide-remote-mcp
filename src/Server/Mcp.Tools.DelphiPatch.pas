@@ -132,7 +132,8 @@ uses
   Lsp.FormRender,  // EmpiezaLaEspera: el reloj de lo que espera el cliente
   Lsp.JuicioDeForms,
   Lsp.ClausulaUses,
-  Lsp.AliasDeLaLlamada; // NotaDeAlias: el rango con el nombre que tecleo el agente (1.31.1)
+  Lsp.AliasDeLaLlamada, // NotaDeAlias: el rango con el nombre que tecleo el agente (1.31.1)
+  Lsp.DesignerBinding;  // UnidadesQuePideSuForm: lo que el IDE pone en la interfaz al guardar
 
 { TDelphiReadTool }
 
@@ -223,6 +224,39 @@ begin
     end);
 end;
 
+{ adduses SIN section en la unidad de un form (W12 de la 1.35, medido con David): las que su
+  form pide - las que el IDE pone en el uses de la interfaz al guardarlo, la cadena de la
+  clase de un componente (UnidadesQuePideSuForm) - van a la interfaz, y USES-029 lo dice; las
+  demas, a la implementacion, como siempre. Con section, sin form o sin ninguna que el form
+  pida, lo de siempre. Si se mezclan, dos escrituras de la unidad, la segunda solo si la
+  primera no falla. Informe de campo: adduses dejo FireDAC.Comp.Client en la implementacion de
+  un frame con un TFDMemTable, y el primer guardado del IDE la anadio a la interfaz: E2004 }
+function AddUsesSegunSuForm(const APas: string; const ANames: TArray<string>; const ASection: string): string;
+var
+  DelForm, AInterfaz, Resto: TArray<string>;
+begin
+  if ASection.Trim <> '' then
+    Exit(AddUsesToUnit(APas, ANames, ASection));
+  DelForm := UnidadesQuePideSuForm(APas);
+  AInterfaz := [];
+  Resto := [];
+  // "es la misma unidad" por EL juez de dcc (StdCtrls es Vcl.StdCtrls con sus ambitos)
+  var Resolutor := ResolutorDeUnidades(APas);
+  for var N in ANames do
+    if Resolutor.EnUses(DelForm, N) then
+      AInterfaz := AInterfaz + [N]
+    else
+      Resto := Resto + [N];
+  if Length(AInterfaz) = 0 then
+    Exit(AddUsesToUnit(APas, ANames, ASection));
+  Result := AddUsesToUnit(APas, AInterfaz, 'interface');
+  if EsFallo(Result) then
+    Exit;
+  Result := MsgFmt(SN_ADDUSES_LAS_PIDE_EL_FORM_FMT, [string.Join(', ', AInterfaz),
+    TPath.GetFileName(APas)]) + Result;
+  if Length(Resto) > 0 then
+    AnadeLinea(Result, AddUsesToUnit(APas, Resto, ASection));
+end;
 
 function TDelphiPatchTool.ExecuteWithParams(const Params: TDelphiPatchParams): string;
 var
@@ -289,7 +323,7 @@ begin
     Result := WriteTargetDenied(Params.Path);
     if Result <> '' then
       Exit;
-    Exit(AddUsesToUnit(TPath.GetFullPath(Params.Path), NombresDeUnidades(Params.AddUses), Params.Section));
+    Exit(AddUsesSegunSuForm(TPath.GetFullPath(Params.Path), NombresDeUnidades(Params.AddUses), Params.Section));
   end;
   if Params.RemoveUses.Trim <> '' then
   begin

@@ -4580,6 +4580,15 @@ const
   SN_ADDUSES_CREATED_FMT =
     ' [USES-012] The %s section had no uses: created right after the section ' +
     'keyword.';
+  { adduses sin section en la unidad de un form: las que el IDE pone en la interfaz al
+    guardarlo (la cadena de la clase de un componente; W12 de la 1.35, medido con David)
+    van alli, no a la implementacion. Delante de la respuesta de esa seccion.
+    [las unidades, el .pas] }
+  SN_ADDUSES_LAS_PIDE_EL_FORM_FMT =
+    '[USES-029] No section given: %s goes to the interface uses, not the ' +
+    'implementation: the form of %s has components whose class line is declared ' +
+    'there, and the IDE puts it in the interface when it saves the form (in both ' +
+    'sections a unit is E2004). ';
   SN_ADDUSES_ADDED_FMT =
     '[USES-013] ADDED to the %s uses of %s: %s.%s%s Backup in ' +
     '__delphi-patch.'#10 +
@@ -6910,7 +6919,8 @@ const
     'without component or of another class, duplicate name, FMX control whose styled ' +
     'presentation unit the .pas does not use - all COMPILE, then fail ' +
     'when the form is created; one that loads without its field, apart: ' +
-    'code cannot name it) | layout (WHERE things end up: Align ' +
+    'code cannot name it; a unit the IDE adds to the interface uses on save ' +
+    'that is in the implementation: E2004 from that save) | layout (WHERE things end up: Align ' +
     'resolved; returns each control''s rectangle, plus those of size ' +
     'zero, outside their container, overlapping, or clipped by ' +
     'surrounding bands) | to-text (BINARY .dfm, or UTF-16/32 text form ' +
@@ -6922,9 +6932,10 @@ const
     'painted) | insert (NEW component: classname; component (its Name); ' +
     'parent (default: form). At 10,10 (aligned: where its Align puts it; ' +
     'non-visual: free spot, form only), among its siblings where the IDE ' +
-    'keeps it; published field into the form''s class; its unit and its ' +
-    'editors'' units into the uses (FMX: also its styled presentation ' +
-    'unit, FMX.Grid.Style for a grid). Answer: its numbered block) | set ' +
+    'keeps it; published field into the form''s class; into the interface uses ' +
+    'what the IDE puts there on save: the units of its class line and of its ' +
+    'editors (FMX: also its styled presentation unit, FMX.Grid.Style for a ' +
+    'grid), moved from the implementation if there. Answer: its numbered block) | set ' +
     '(ONE property: prop + value, checked BEFORE writing against ' +
     'property type and class (one stored by code, or inside an item: by ' +
     'IDE''s own form reader); also writes what the IDE changes in others ' +
@@ -8210,6 +8221,21 @@ const
     'its implementation shares lines with other code: left in place';
   SF_DESIGNER_USOS_MAS_FMT =
     '... and %d more lines';
+  { la que estaba en el uses de la implementacion y pasa a la interfaz: el IDE la pone
+    alli al guardar el form sin mirar la implementacion, y en las dos es E2004 (W12 de la
+    1.35, medido con David). [las unidades, el .pas] }
+  SN_DESIGNER_USES_MOVIDA_FMT =
+    '[DSGN-272] %s moved from the implementation uses of %s to the interface ' +
+    'uses: the IDE puts it there when it saves the form, without looking at the ' +
+    'implementation, and a unit in both sections is E2004.';
+  { las de la cadena de su clase que el IDE pone al guardar y que la clausula no deja
+    poner (un uses en ramas): el insert se escribe igual, el campo compila sin ellas.
+    [las unidades, el porque] }
+  SN_DESIGNER_UNIDADES_DE_LA_CADENA_FUERA_FMT =
+    '[DSGN-271] The IDE adds the units of its class line (%s) to the interface ' +
+    'uses when it saves the form, and they could not be written: %s The field ' +
+    'compiles without them; add them with delphi_edit adduses section=interface ' +
+    'where the clause allows it.';
   SF_DESIGNER_USES_EN_IMPL_FMT =
     '%s is in the implementation uses of %s, and the field in the interface ' +
     'needs it there: move it (delphi_edit removeuses, then adduses ' +
@@ -13553,7 +13579,8 @@ const
   SP_EDIT_SECTION =
     'ADDUSES and REMOVEUSES: "interface" or "implementation". Default: ' +
     'implementation (adduses: a new unit goes there unless one of its ' +
-    'types is used in the interface).';
+    'types is used in the interface; one its form''s components need goes ' +
+    'to the interface, where the IDE puts it on save).';
 
   SP_EDIT_REMOVEUSES =
     'REMOVEUSES mode: units to remove from the uses clause of "section", ' +
@@ -15406,6 +15433,24 @@ const
     'loads, and FMX shows its warning in place of the control. Add it with ' +
     'delphi_edit adduses=%s, as the IDE does when the control is dropped, ' +
     'unless another unit of the program already uses it';
+
+  { check-binding: una unidad de la cadena de la clase de un componente que el uses de la
+    interfaz no tiene: el IDE la anade al guardar el form (W12 de la 1.35, medido con
+    David); compila igual. %s la unidad, %s el .pas, %s nombre, %s clase, %d linea,
+    %s la unidad otra vez }
+  SF_DSGN_EL_IDE_LA_ANADE_FMT =
+    '%s: the IDE adds it to the interface uses of %s when it saves the form (for ' +
+    '%s: %s, line %d of the form file); it compiles either way. delphi_edit ' +
+    'adduses=%s section=interface writes it now, as the saved file will have it';
+  { ...y la que esta en el de la IMPLEMENTACION: el IDE la anade a la interfaz sin
+    mirarla, y desde ese guardado la unidad no compila (E2004). %s la unidad, %s el
+    .pas, %s nombre, %s clase, %d linea, %s la unidad dos veces }
+  SF_DSGN_EL_IDE_LA_REDECLARA_FMT =
+    '%s is in the implementation uses of %s, and the IDE adds it to the interface ' +
+    'uses when it saves the form (for %s: %s, line %d of the form file): from that ' +
+    'save on the unit does not compile (E2004 Identifier redeclared). Move it: ' +
+    'delphi_edit removeuses=%s section=implementation, then adduses=%s ' +
+    'section=interface';
 
   SF_DSGN_QUEDADO_SIN_VALOR_FMT =
     '"%s" (line %d of the form file) has been left without a value: the form ' +

@@ -96,6 +96,15 @@ function JuezDeLaRaiz(M: TMetaTable; const AForm: TArray<TLineaForm>; const APas
   juzgado por EventoDeObjeto con la tabla sin esperarla). }
 function DesignerWiresMethodFile(const ADfm, AMethod: string): Boolean;
 
+{ Las unidades que el IDE pone en el uses de la INTERFAZ de APas (un .pas) al guardar su
+  form - el .dfm o el .fmx de al lado con su nombre (DesignerDeUnidad) -: las de la cadena
+  de la clase de cada componente que la tabla de su marco conoce (TMetaTable.
+  UnidadesQuePoneElIde, la regla de insert y de check-binding; W12 de la 1.35, medido con
+  David). Un heredado no (su campo vive en su ancestro), ni lo de dentro de un frame en
+  linea (es de la unidad del frame). [] sin form, con uno que no se lee o sin tabla (sin
+  esperarla). Lo que pregunta adduses sin section: la que el form pide va a la interfaz }
+function UnidadesQuePideSuForm(const APas: string): TArray<string>;
+
 implementation
 
 uses
@@ -107,6 +116,7 @@ uses
   Lsp.Texts,
   Lsp.Patch,
   Lsp.DesignerForma, // UnidadDeDesigner: el .pas de un form
+  Lsp.JuicioDeForms, // DesignerDeUnidad: EL compositor del form de una unidad
   System.Generics.Collections,
   Lsp.Pascal,
   Lsp.ProjectUnits, // ResolutorDeUnidades: EL juez de "es la misma unidad" (V79)
@@ -363,6 +373,12 @@ const
   BINDING_CARGA_SIN_CAMPO = 'componentsLoadedWithoutField';
   // la nota de que juzgo la tabla de ANTES de un cambio en el fuente (DSGN-205)
   BINDING_NOTA_TABLA = 'tableNote';
+  // las unidades de la cadena de la clase de un componente que el IDE pone en el uses de la
+  // interfaz al guardar el form (W12 de la 1.35, medido con David): las que faltan (compila
+  // igual: no cuenta para clean ni va en los avisos de tras escribir) y las que estan en la
+  // implementacion (desde ese guardado, E2004: cuenta)
+  BINDING_EL_IDE_ANADE = 'unitsTheIdeAdds';
+  BINDING_EL_IDE_REDECLARA = 'unitsTheIdeRedeclares';
 
 function BindingReport(const DfmLines: TArray<string>; const APasTexto, Pas: string;
   AIsFmx: Boolean; const ADfm: string): string;
@@ -370,6 +386,8 @@ var
   L, Nm, Cl2, Ev, Handler, RootClass, Chain, OClave: string;
   Ret: TJSONObject;
   Miss, MissEv, NotPub, OtraFirma, Extra, Dups, Empty, SinPresentacion, CargaSinCampo, OtraClase: TJSONArray;
+  ElIdeAnade, ElIdeRedeclara: TJSONArray;
+  UnidadesJuzgadas: TStringList; // cada unidad del IDE, juzgada una vez por informe
   Fields, Seen, Objetos: TStringList;
   I, Depth, SkipBelow: Integer;
   AncestorOutside, ClassFound, Complete: Boolean;
@@ -487,8 +505,10 @@ begin
   Fields := TStringList.Create;
   Seen := TStringList.Create;
   Objetos := TStringList.Create;
+  UnidadesJuzgadas := TStringList.Create;
   Ret := TJSONObject.Create;
   try
+    UnidadesJuzgadas.CaseSensitive := False;
     Fields.CaseSensitive := False;
     Seen.CaseSensitive := False;
     Objetos.CaseSensitive := False;
@@ -565,6 +585,10 @@ begin
     Ret.AddPair(BINDING_OTRA_FIRMA, OtraFirma);
     OtraClase := TJSONArray.Create;
     Ret.AddPair(BINDING_CAMPO_OTRA_CLASE, OtraClase);
+    ElIdeAnade := TJSONArray.Create;
+    Ret.AddPair(BINDING_EL_IDE_ANADE, ElIdeAnade);
+    ElIdeRedeclara := TJSONArray.Create;
+    Ret.AddPair(BINDING_EL_IDE_REDECLARA, ElIdeRedeclara);
     // sus dos uses: la unidad que registra la presentacion estilada de un
     // componente tiene que estar en el programa (V69)
     var UL := LeeFuentePascal(APasTexto);
@@ -660,10 +684,36 @@ begin
         // (hecho U): compila, carga, y FMX pinta su aviso en su lugar (V69)
         var IdP: string;
         if (Tabla <> nil) and Tabla.ClaseDeNombreEscrito(Cl2, IdP) then
+        begin
           for var UP in Tabla.UnidadesDePresentacion(IdP) do
             if not Resolutor.EnUses(UsosDeLaUnidad, UP) then
               SinPresentacion.Add(MsgFmt(SF_DSGN_SIN_UNIDAD_DE_PRESENTACION_FMT,
                 [IfThen(Nm = '', Cl2, Nm), Cl2, I + 1, UP, TPath.GetFileName(Pas), UP]));
+          // ...y las que el IDE pone en el uses de la INTERFAZ al guardar el form, las de su
+          // cadena (UnidadesQuePoneElIde, la regla de insert): sin mirar la implementacion, y
+          // la que esta alli da E2004 desde ese guardado (W12 de la 1.35, medido con David;
+          // informe de campo: lint CLEAN y, tras guardar en el IDE, el proyecto no compilaba).
+          // Por la pregunta de insert (FaltaEnElUsesDeLaInterfaz), cada unidad JUZGADA una vez por
+          // informe, este o no, con el primer componente que la pide: esa pregunta relee el uses
+          // de la unidad, y por componente eran miles en un form grande (medido: el delete de un
+          // boton en un frame de 747 componentes en el NAS, de ~5 a ~13 s). Un heredado
+          // (inherited) no: su campo vive en la unidad de su ancestro, y lo que hace el IDE con el
+          // no esta medido
+          if OClave <> 'inherited' then
+          for var UI in Tabla.UnidadesQuePoneElIde(IdP) do
+            if UnidadesJuzgadas.IndexOf(UI) < 0 then
+            begin
+              UnidadesJuzgadas.Add(UI);
+              if not FaltaEnElUsesDeLaInterfaz(APasTexto, UsosDeLaInterfaz, UI, Resolutor) then
+                Continue;
+              if Resolutor.EnUses(UsosDeLaImplementacion, UI) then
+                ElIdeRedeclara.Add(MsgFmt(SF_DSGN_EL_IDE_LA_REDECLARA_FMT,
+                  [UI, TPath.GetFileName(Pas), IfThen(Nm = '', Cl2, Nm), Cl2, I + 1, UI, UI]))
+              else
+                ElIdeAnade.Add(MsgFmt(SF_DSGN_EL_IDE_LA_ANADE_FMT,
+                  [UI, TPath.GetFileName(Pas), IfThen(Nm = '', Cl2, Nm), Cl2, I + 1, UI]));
+            end;
+        end;
         if OClave = 'inline' then
           SkipBelow := Depth;
         Continue;
@@ -722,7 +772,7 @@ begin
     // Que las listas esten vacias, UNA vez (lo decian aqui y la nota: C1-5)
     var Cuadra := (Miss.Count = 0) and (MissEv.Count = 0) and (NotPub.Count = 0) and
       (OtraFirma.Count = 0) and (Extra.Count = 0) and (Dups.Count = 0) and (Empty.Count = 0) and
-      (SinPresentacion.Count = 0) and (OtraClase.Count = 0);
+      (SinPresentacion.Count = 0) and (OtraClase.Count = 0) and (ElIdeRedeclara.Count = 0);
     Ret.AddPair('clean', TJSONBool.Create(ClassFound and Cuadra));
     if not ClassFound then
       Ret.AddPair('note', MsgFmt(SN_DESIGNER_BINDING_NOCLASS_FMT,
@@ -756,6 +806,7 @@ begin
     Result := Ret.ToJSON;
   finally
     Ret.Free;
+    UnidadesJuzgadas.Free;
     Objetos.Free;
     Seen.Free;
     Fields.Free;
@@ -817,7 +868,7 @@ begin
   try
     for Nombre in [BINDING_METODO_NO_PUBLICADO, BINDING_OTRA_FIRMA, BINDING_EVENTO_SIN_METODO,
                    BINDING_EVENTO_VACIO, BINDING_SIN_CAMPO, BINDING_NOMBRES_DUPLICADOS,
-                   BINDING_SIN_PRESENTACION, BINDING_CAMPO_OTRA_CLASE] do
+                   BINDING_SIN_PRESENTACION, BINDING_CAMPO_OTRA_CLASE, BINDING_EL_IDE_REDECLARA] do
       if O.TryGetValue<TJSONArray>(Nombre, Arr) then
         for I := 0 to Arr.Count - 1 do
           Res.Add('  ' + Arr.Items[I].Value);
@@ -863,6 +914,51 @@ begin
     if (Form[I].Clase = clfPropiedad) and EventoDeObjeto(REvento, Tabla, Clases[I], Lineas[I], Ev, Metodo) and
        MismoIdentificador(Metodo, AMethod) then
       Exit(True);
+end;
+
+function UnidadesQuePideSuForm(const APas: string): TArray<string>;
+var
+  Txt, Enc, Id: string;
+  Falta: TFaltaTabla;
+begin
+  Result := [];
+  for var EsFmx in [False, True] do
+  begin
+    var Dfm := DesignerDeUnidad(APas, EsFmx);
+    if not TFile.Exists(Dfm) or (TextoDeDesigner(Dfm, Txt, Enc) <> '') then
+      Continue;
+    // la tabla sin esperarla, como el informe que corre tras escribir
+    var Tabla := MetaTable(EsFmx, Falta, 0);
+    if Tabla = nil then
+      Exit;
+    // las lineas por EL lector (LineasDeForm), con la profundidad de check-binding: la raiz
+    // no, lo de dentro de un frame en linea tampoco
+    var Form := LineasDeForm(SplitToLines(Txt));
+    var Depth := 0;
+    var SkipBelow := -1;
+    for var I := 0 to High(Form) do
+      if Form[I].Clase = clfObjeto then
+      begin
+        Inc(Depth);
+        if (Depth > 1) and not ((SkipBelow >= 0) and (Depth > SkipBelow)) then
+        begin
+          if (Form[I].Clave <> 'inherited') and Tabla.ClaseDeNombreEscrito(Form[I].ClaseObj, Id) then
+            for var U in Tabla.UnidadesQuePoneElIde(Id) do
+              if not MatchText(U, Result) then
+                Result := Result + [U];
+          if (Form[I].Clave = 'inline') and (SkipBelow < 0) then
+            SkipBelow := Depth;
+        end;
+      end
+      else if Form[I].Clase = clfFin then
+      begin
+        if (SkipBelow >= 0) and (Depth <= SkipBelow) then
+          SkipBelow := -1;
+        Dec(Depth);
+      end;
+    // una unidad tiene UN form (el .dfm primero, como DesignersDeUnidad)
+    Exit;
+  end;
 end;
 
 end.

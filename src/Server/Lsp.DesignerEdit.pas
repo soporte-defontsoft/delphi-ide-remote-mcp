@@ -3242,22 +3242,29 @@ end;
 { AUnidades en el uses de la INTERFAZ de APas, como las pone el IDE al soltar:
   por EL compositor de un uses (UsesConUnidades) con el juez de dcc
   (ResolutorDeUnidades: la que ya esta, por su nombre o por sus ambitos, no se
-  repite). La que esta en el de la implementacion no entra (E2004) y se dice en
-  AH.UsesNota (un manejador en la interfaz no la ve); las que entran, en
-  AH.UsesAnadida - las que de verdad entraron: dos nombres de una unidad entran y
-  se dicen una vez -. APendientes, las que habia que poner. '' o la negativa de la
-  clausula (un uses en ramas IFDEF); sin nada que poner, la clausula no se toca.
-  La unidad de la clase y las de sus editores de seleccion: eran dos copias y ya
-  no decian lo mismo (revisor de la 1.32.0) }
+  repite). La que esta en el de la implementacion PASA a la interfaz y se dice en
+  AH.UsesNota: el IDE la pone alli al guardar el form sin mirar la implementacion,
+  y en las dos es E2004 (W12 de la 1.35, medido con David; hasta entonces se decia
+  y se quedaba). La de una clausula de implementacion que no se reescribe (ramas)
+  se queda, como antes, dicha. Las que entran, en AH.UsesAnadida - las que de
+  verdad entraron: dos nombres de una unidad entran y se dicen una vez -.
+  APendientes, las que habia que poner. '' o la negativa de la clausula (un uses
+  en ramas IFDEF), y entonces APas y AH quedan como llegaron; sin nada que poner,
+  la clausula no se toca. La unidad de la clase, las de su cadena y las de sus
+  editores de seleccion: eran dos copias y ya no decian lo mismo (revisor de la
+  1.32.0) }
 function PonEnElUses(const F: TFormEnEdicion; var APas: string; const AUnidades: TArray<string>;
   var AH: TInsertado; out APendientes: TArray<string>): string;
 var
   UPas: TUnidadPas;
-  Faltan, YaEstan, EnOtra: TArray<string>;
+  Faltan, YaEstan, EnOtra, EnLaImpl, Movidas: TArray<string>;
   Creada: Boolean;
 begin
   Result := '';
   APendientes := [];
+  EnLaImpl := [];
+  var PasAntes := APas;
+  var AHAntes := AH;
   var Resolutor := ResolutorDeUnidades(F.Pas);
   UPas := LeeFuentePascal(APas);
   try
@@ -3268,18 +3275,51 @@ begin
       if (U <> '') and FaltaEnElUsesDeLaInterfaz(APas, UPas.UsesInterface, U, Resolutor) then
       begin
         if Resolutor.EnUses(UPas.UsesImplementation, U) then
-          AH.UsesNota := (AH.UsesNota + ' ' + MsgFmt(SF_DESIGNER_USES_EN_IMPL_FMT, [U, F.PasNombre])).Trim
-        else
-          APendientes := APendientes + [U];
+          EnLaImpl := EnLaImpl + [U];
+        APendientes := APendientes + [U];
       end;
   finally
     UPas.Free;
   end;
   if Length(APendientes) = 0 then
     Exit;
+  // las de la implementacion salen de su clausula por EL nucleo de removeuses
+  // (QuitaDeLaClausula); la que no sale (una clausula que no se reescribe, o solo en una
+  // rama) se queda alli, dicha, y no se pone
+  Movidas := [];
+  if Length(EnLaImpl) > 0 then
+  begin
+    var SinEllas := APas;
+    if QuitaDeLaClausula(SinEllas, EnLaImpl, 'implementation', F.PasNombre, Resolutor, Movidas) = '' then
+      APas := SinEllas
+    else
+      Movidas := [];
+    for var U in EnLaImpl do
+      if not MatchText(U, Movidas) then
+      begin
+        AH.UsesNota := (AH.UsesNota + ' ' + MsgFmt(SF_DESIGNER_USES_EN_IMPL_FMT, [U, F.PasNombre])).Trim;
+        var Quedan: TArray<string> := [];
+        for var P in APendientes do
+          if not SameText(P, U) then
+            Quedan := Quedan + [P];
+        APendientes := Quedan;
+      end;
+  end;
+  if Length(APendientes) = 0 then
+    Exit;
   Result := UsesConUnidades(APas, APendientes, 'interface', F.PasNombre, Resolutor, Faltan, YaEstan, EnOtra,
     Creada);
-  if (Result = '') and (Length(Faltan) > 0) then
+  if Result <> '' then
+  begin
+    // como llegaron: quien la llama deshace o niega, y la nota de movida no seria verdad
+    APas := PasAntes;
+    AH := AHAntes;
+    Exit;
+  end;
+  if Length(Movidas) > 0 then
+    AH.UsesNota := (AH.UsesNota + ' ' + MsgFmt(SN_DESIGNER_USES_MOVIDA_FMT,
+      [string.Join(', ', Movidas), F.PasNombre])).Trim;
+  if Length(Faltan) > 0 then
     AH.UsesAnadida := AH.UsesAnadida + (if AH.UsesAnadida <> '' then ', ' else '') + string.Join(', ', Faltan);
 end;
 
@@ -3333,6 +3373,26 @@ begin
     Nota(MsgFmt(SN_DESIGNER_EDITORES_SIN_PREGUNTAR_FMT, [AClase, string.Join(', ', AEditores.EditoresSinPreguntar)]));
 end;
 
+{ Las unidades de la CADENA de la clase AId de la tabla (su identidad) que el IDE pone
+  en el uses de la interfaz al guardar el form (TMetaTable.UnidadesQuePoneElIde: W12 de
+  la 1.35, medido con David - un TButton trae FMX.Controls.Presentation, un TFDMemTable
+  Data.DB y FireDAC.Comp.DataSet -), por PonEnElUses: la que estaba en la implementacion
+  pasa a la interfaz. El campo compila sin ellas: si la clausula no las deja poner (un
+  uses en ramas), el texto se queda como estaba y AH.UsesNota lo dice; nunca niega, como
+  las de los editores (ConLasUnidadesQuePide). Lo de insert, el cambio de clase y flatten }
+procedure ConLasUnidadesDeSuCadena(const F: TFormEnEdicion; const AId: string; var APas: string;
+  var AH: TInsertado);
+var
+  Pendientes: TArray<string>;
+begin
+  if not EsIdDeTipo(AId) then
+    Exit;
+  var NoCabe := PonEnElUses(F, APas, F.Tabla.UnidadesQuePoneElIde(AId), AH, Pendientes);
+  if NoCabe <> '' then
+    AH.UsesNota := (AH.UsesNota + ' ' + MsgFmt(SN_DESIGNER_UNIDADES_DE_LA_CADENA_FUERA_FMT,
+      [string.Join(', ', Pendientes), MsgCuerpo(NoCabe)])).Trim;
+end;
+
 { EL compositor de la declaracion del campo de un componente en la clase de su form,
   'Nombre: TClase;' (la sangria la pone quien la coloca, SitioDelCampo), y LAS
   unidades que su clase pide en el uses: la de la clase y las que registran su
@@ -3357,8 +3417,11 @@ begin
 end;
 
 { Las unidades de la clase AId de la tabla (su identidad): la suya y las de su
-  presentacion estilada. Por la identidad, no por su nombre: con una clase que
-  declaran dos unidades el nombre suelto no la encuentra (B15 de la 1.35) }
+  presentacion estilada - sin ellas el campo no compila o FMX no lo pinta: si la
+  clausula no las deja poner, se niega -. Las de su cadena las pone aparte
+  ConLasUnidadesDeSuCadena, sin negar (W12 de la 1.35). Por la identidad, no
+  por su nombre: con una clase que declaran dos unidades el nombre suelto no la
+  encuentra (B15 de la 1.35) }
 function UnidadesDeLaClaseDeId(const F: TFormEnEdicion; const AId: string): TArray<string>;
 begin
   Result := [];
@@ -3651,6 +3714,8 @@ begin
   // y DSGN-214 diria que no contesto (revisor de la 1.32.0)
   if not EsFrame then
     ConLasUnidadesQuePide(F, F.DelSoltado, Clase, PasNuevo, AH);
+  // ...y las de su cadena, que el IDE pone al guardar el form (W12 de la 1.35)
+  ConLasUnidadesDeSuCadena(F, ClsId, PasNuevo, AH);
   for var I := 0 to High(Infos) do
     MarcaLoQueGuarda(Infos[I], NoGuarda, Otras);
   // ...y lo que soltarlo hizo en OTROS componentes, como en el IDE: un TTabItem
@@ -6052,6 +6117,8 @@ begin
       Result := PonEnElUses(F, Pas, Unidades, AH, Pendientes);
       if Result <> '' then
         Exit(Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pendientes)]));
+      // ...y las de la cadena de la nueva, que el IDE pone al guardar el form (W12 de la 1.35)
+      ConLasUnidadesDeSuCadena(F, ACambios[I].IdNueva, Pas, AH);
       ACambios[I].UsesAnadida := AH.UsesAnadida;
       ACambios[I].UsesNota := AH.UsesNota;
       ClasesHechas := ClasesHechas + [ACambios[I].IdNueva];
@@ -7017,6 +7084,7 @@ var
   Cadena: TCadenaPorElMotor;
   Docs: TObjectList<TStyleDoc>;
   Forms, Unidades, Campos, Perdidos, NoLlevados, Faltan, Pendientes: TArray<string>;
+  DeLaCadena: TArray<string>; // las identidades de las clases de los campos nuevos (W12)
   Quitadas: TArray<TTipoPas>;
   Llevadas: TArray<TLlevadaAlPlano>;
   R: TRespuestaRender;
@@ -7124,6 +7192,9 @@ var
           if not UnidadesDeLaClase(F, K.ClassName_, DeSuClase) then
             Exit(MsgFmt(SR_DESIGNER_APLANA_CLASE_FMT, [K.ClassName_, NombreDe(K)]));
           Unidades := Unidades + DeSuClase;
+          var IdK: string;
+          if F.Tabla.ClaseDeNombre(K.ClassName_, IdK) then
+            DeLaCadena := DeLaCadena + [IdK];
         end;
       end;
       // lo de dentro de un frame en linea es del frame, no un campo del form
@@ -7196,6 +7267,7 @@ begin
     // la unidad de la base nueva: la de la tabla o, una del usuario, la que dice el motor
     var IdAnc: string;
     Unidades := [];
+    DeLaCadena := [];
     if F.Tabla.ClaseDeNombreEscrito(NuevoAncestro, IdAnc) and EsIdDeTipo(IdAnc) then
       Unidades := [F.Tabla.UnidadDe(IdAnc)]
     else if Cadena.Siguiente(Fichero, Linea, Salto) then
@@ -7346,6 +7418,9 @@ begin
     Result := PonEnElUses(F, PasNuevo, Unidades, AH, Pendientes);
     if Result <> '' then
       Exit(Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pendientes)]));
+    // ...y las de sus cadenas, que el IDE pone al guardar el form (W12 de la 1.35)
+    for var IdC in DeLaCadena do
+      ConLasUnidadesDeSuCadena(F, IdC, PasNuevo, AH);
     // lo demas que declaraban las clases que se quitan: no viaja (lo juzga el compilador);
     // y una rutina de la clase que es override de una suya: su virtual se va con ellas, y
     // el compilador la negara (B7 del revisor de la 1.32.0). La palabra, en la vista de

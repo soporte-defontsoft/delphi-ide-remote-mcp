@@ -143,6 +143,18 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
+- A form whose unit had, in its implementation `uses`, a unit its components need stopped compiling the first
+  time the IDE saved it (`E2004 Identifier redeclared`), and `delphi_designer lint` and `check-binding` said
+  CLEAN. On save, the IDE adds to the interface `uses` the units of the whole class line of every component
+  (`FMX.Controls.Presentation` for a `TButton`; `Data.DB` and `FireDAC.Comp.DataSet` for a `TFDMemTable`)
+  without looking at the implementation; measured in the IDE. Now:
+  - `delphi_designer insert`, a class change and `flatten` add those units too, and move one found in the
+    implementation to the interface (`DSGN-272`). If the clause cannot take them, the component is still
+    written and the answer says so (`DSGN-271`);
+  - `check-binding` (and the lint) lists in `unitsTheIdeAdds` the ones the IDE will add, and in
+    `unitsTheIdeRedeclares` the ones in the implementation, which make the form not clean;
+  - `delphi_edit adduses` without `section`, in the unit of a form, puts there the units its components need
+    (`USES-029`); the others still go to the implementation.
 - `delphi_designer` writes of a form whose block was ordered by hand (an `Align` before its `Top`): the
   component the IDE realigned could come out with the same property twice, the old line and the new, and
   `othersWritten` naming a line that was not there; the lint said CLEAN. The inserted line and the replaced

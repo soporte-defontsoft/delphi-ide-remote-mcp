@@ -319,6 +319,16 @@ function FaltaEnElUsesDeLaInterfaz(const AText: string; const AUsesInterfaz: TAr
 { removeuses de delphi_edit: la inversa; la clausula se va entera si queda vacia. }
 function RemoveUsesFromUnit(const APasPath: string; const ANames: TArray<string>;
   const ASection: string): string;
+{ El nucleo de removeuses sobre un TEXTO (la inversa de UsesConUnidades): las de
+  ANames que estan en el uses de ASec de AText salen de su clausula - la entrada que
+  se encuentra, como esta escrita: Forms quita Vcl.Forms -, y si se queda vacia, la
+  clausula entera. AQuitadas, las de ANames que estaban. '' = hecho, tambien sin nada
+  que quitar (sin esa seccion, sin clausula o sin ninguna), o la negativa de una
+  clausula que no se reescribe (ClausulaQueNoSeReescribe). La de removeuses y la de
+  mover a la interfaz una unidad de la implementacion (W12 de la 1.35) }
+function QuitaDeLaClausula(var AText: string; const ANames: TArray<string>;
+  const ASec, AFichero: string; const AResolutor: TResolutorDeUnidades;
+  out AQuitadas: TArray<string>): string;
 
 { La ruta de APas vista desde la carpeta de ADpr, en la forma que escribe el
   IDE (Sub\X.pas, ..\..\shared\X.pas; absoluta solo en otra unidad). EL
@@ -2522,14 +2532,45 @@ begin
   end;
 end;
 
+function QuitaDeLaClausula(var AText: string; const ANames: TArray<string>;
+  const ASec, AFichero: string; const AResolutor: TResolutorDeUnidades;
+  out AQuitadas: TArray<string>): string;
+var
+  U: TUsesClause;
+  Entries: TArray<string>;
+  E: string;
+begin
+  Result := '';
+  AQuitadas := [];
+  var PosSec := FinDeSeccion(CodigoPascal(AText), ASec);
+  if PosSec = 0 then
+    Exit;
+  U := FindUses(AText, PosSec);
+  if not U.Found then
+    Exit;
+  Result := ClausulaQueNoSeReescribe(U, AFichero);
+  if Result <> '' then
+    Exit;
+  Entries := U.Entries;
+  for var Nombre in ANames do
+    if LocateEntry(U, Nombre, AResolutor, E) then
+    begin
+      AQuitadas := AQuitadas + [Nombre];
+      // la entrada que se encontro, como esta escrita (Forms quita Vcl.Forms)
+      Entries := EntriesWithout(Entries, EntryUnitName(E));
+    end;
+  if Length(AQuitadas) > 0 then
+    AText := ReplaceUses(AText, U, Entries); // vacia: la clausula entera fuera
+end;
+
 { removeuses: la inversa de adduses. Si la clausula se queda vacia se va
   entera, con el salto de linea que la seguia: un `uses ;` no compila. }
 function RemoveUsesFromUnit(const APasPath: string; const ANames: TArray<string>;
   const ASection: string): string;
 var
-  Text, Enc, Sec, Nombre, E, Clausula, Blank: string;
+  Text, Enc, Sec, Nombre, Clausula, Blank: string;
   U: TUsesClause;
-  Names, Entries, Quitadas, NoEstaban: TArray<string>;
+  Names, Quitadas, NoEstaban: TArray<string>;
   PosSec: Integer;
   EsPrograma: Boolean;
   Resolutor: TResolutorDeUnidades; // EL juez de "es la misma unidad" (V79)
@@ -2581,23 +2622,21 @@ begin
     var NoSe := ClausulaQueNoSeReescribe(U, TPath.GetFileName(APasPath));
     if NoSe <> '' then
       Exit(NoSe);
-    Entries := U.Entries;
-    Quitadas := [];
+    // por EL nucleo sobre el texto (QuitaDeLaClausula), sobre una copia: EnLaOtra lee Text
+    // como estaba
+    var SinEllas := Text;
+    Result := QuitaDeLaClausula(SinEllas, Names, Sec, TPath.GetFileName(APasPath), Resolutor, Quitadas);
+    if Result <> '' then
+      Exit;
     NoEstaban := [];
     for Nombre in Names do
-      if LocateEntry(U, Nombre, Resolutor, E) then
-      begin
-        Quitadas := Quitadas + [Nombre];
-        // la entrada que se encontro, como esta escrita (Forms quita Vcl.Forms)
-        Entries := EntriesWithout(Entries, EntryUnitName(E));
-      end
-      else
+      if not MatchText(Nombre, Quitadas) then
         NoEstaban := NoEstaban + [Nombre];
     if Length(Quitadas) = 0 then
       Exit(MsgFmt(SN_REMOVEUSES_ABSENT_FMT, [string.Join(', ', Names), Sec,
         TPath.GetFileName(APasPath)]) + EnLaOtra(Names));
     var EnOtra := EnLaOtra(NoEstaban); // antes de reescribir: lee Text
-    Text := ReplaceUses(Text, U, Entries); // vacia: la clausula entera fuera
+    Text := SinEllas; // vacia: la clausula entera fuera
     PatchSaveText(APasPath, Text, Enc);
     // el eco, releido del disco
     Clausula := ClausulaReleida(APasPath, Sec, MsgFmt(SN_REMOVEUSES_GONE_FMT, [Sec]));

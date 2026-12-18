@@ -175,6 +175,17 @@ type
       (FMX.Grid.Style de un TStringGrid). De ELLA, no de su cadena: el registro
       va por su clase. Lo que anade insert y lo que pregunta check-binding. }
     function UnidadesDePresentacion(const AClase: string): TArray<string>;
+    { Las unidades que el IDE pone en el uses de la INTERFAZ por un componente
+      de la clase AClase (su identidad) al GUARDAR su form: la de cada clase de
+      su cadena, de la mas alta a ella (FMX.Controls.Presentation por un TButton,
+      la de su TPresentedTextControl; Data.DB y FireDAC.Comp.DataSet por un
+      TFDMemTable), y las de su presentacion estilada. Medido con David en el
+      IDE el 18-dic-2026 (W12 de la 1.35): las anade sin mirar la
+      implementacion, y la que estaba alli da E2004 al compilar. Sin la
+      implicita ni repetidas; las de una clase que la tabla no sabe, no. Lo que
+      anaden insert, el cambio de clase y flatten, lo que pide check-binding y
+      donde pone adduses las que el form pide }
+    function UnidadesQuePoneElIde(const AClase: string): TArray<string>;
     { La unidad que declara la clase AId (su identidad, la de ClaseDeNombre) como se
       escribe ('Vcl.Buttons'); '' si AId no es una identidad Unidad:Clase. La que anaden
       al uses insert y el cambio de clase, la que dice info y la que pide check-binding
@@ -211,6 +222,11 @@ const
     rutas del IDE tarda segundos. El lint que va detras de cada edicion de
     un form no espera (0): dice que no valido. }
   ESPERA_TABLA_MS = 30000; // hay clientes MCP que se rinden al minuto
+  { La unidad que dcc pone sola en toda unidad y no deja nombrar en un uses:
+    la que nunca se pide en un uses (UnidadesQuePoneElIde). El generador tiene
+    la suya, la clave 'system' de su orden de busqueda (Lsp.DesignerMetaGen no
+    usa esta unidad) }
+  UNIDAD_IMPLICITA = 'System';
   { Las identidades de las clases que se preguntan por su nombre con
     TMetaTable.Desciende (unidad:clase: el TControl de la VCL no es el de
     FMX): las RAICES del marco - que es un control, que es un padre VCL. Lo
@@ -1047,6 +1063,23 @@ begin
     Result := L.Split([','])
   else
     Result := [];
+end;
+
+function TMetaTable.UnidadesQuePoneElIde(const AClase: string): TArray<string>;
+var
+  Cadena, Todas: TArray<string>;
+begin
+  Result := [];
+  // la cadena por EL recorrido (CadenaDe), de su ancestro mas alto hacia ella: el orden en que
+  // las escribe el IDE (FMX.Controls.Presentation, FMX.StdCtrls)
+  Cadena := CadenaDe(AClase);
+  Todas := [];
+  for var I := High(Cadena) downto 0 do
+    Todas := Todas + [UnidadDe(Cadena[I])];
+  Todas := Todas + UnidadesDePresentacion(AClase);
+  for var U in Todas do
+    if (U <> '') and not SameText(U, UNIDAD_IMPLICITA) and not MatchText(U, Result) then
+      Result := Result + [U];
 end;
 
 function TMetaTable.UnidadDe(const AId: string): string;

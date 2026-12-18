@@ -452,9 +452,10 @@ try:
     # TDataSource (o a una hija); otra clase se niega y la respuesta dice cuales
     # caben. El TDataSource va a mano aqui (desde la 1.32.0 lo pone insert tambien: test_insert_no_visual_1320)
     r = dsg(command='insert', path=VDFM, classname='TDBGrid', component='Rejilla')
-    # (1.32.0: y Data.DB, lo que pide su editor de seleccion, como el IDE al soltarlo)
-    check('V9 insert de un TDBGrid (Vcl.DBGrids y Data.DB, la de su editor, en el uses)', J(r).get('inserted') == 'Rejilla' and
-          J(r).get('usesAdded') == 'Vcl.DBGrids, Data.DB', r[:300])
+    # (1.32.0: y Data.DB, lo que pide su editor de seleccion, como el IDE al soltarlo; 1.35, W12: y Vcl.Grids, la de
+    # su TCustomGrid, que el IDE pone al guardar el form - medido con David el 18-dic-2026 -)
+    check('V9 insert de un TDBGrid (Vcl.DBGrids, Data.DB la de su editor y Vcl.Grids la de su cadena, en el uses)',
+          J(r).get('inserted') == 'Rejilla' and J(r).get('usesAdded') == 'Vcl.DBGrids, Data.DB, Vcl.Grids', r[:300])
     escribe(VDFM, re.sub(r'\r\nend\r\n$', '\r\n  object DataSource1: TDataSource\r\n    Left = 300\r\n'
                          '    Top = 10\r\n  end\r\nend\r\n', mc.lee(VDFM)))
     escribe(VPAS, mc.lee(VPAS).replace('    Rejilla: TDBGrid;\r\n',
@@ -621,8 +622,9 @@ try:
     # ------------------------------------------------------------------ F1
     r = dsg(command='insert', path=FFMX, classname='TButton')
     j = J(r)
-    check('F1 insert en FMX: Button1, FMX.StdCtrls en el uses', j.get('inserted') == 'Button1' and
-          j.get('usesAdded') == 'FMX.StdCtrls', r[:500])
+    # (1.35, W12: y FMX.Controls.Presentation, la de su TPresentedTextControl, que el IDE pone al guardar el form)
+    check('F1 insert en FMX: Button1, FMX.StdCtrls y FMX.Controls.Presentation en el uses', j.get('inserted') == 'Button1' and
+          j.get('usesAdded') == 'FMX.StdCtrls, FMX.Controls.Presentation', r[:500])
     fmx = mc.lee(FFMX)
     # TabOrder 0, el primero del form vacio: con '\d+' pasaban el 32767 y el 32768
     # que FMX guardaba del centinela (D1 del revisor de cierre de la 1.18.2)

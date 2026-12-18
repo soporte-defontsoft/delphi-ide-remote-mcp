@@ -118,8 +118,11 @@ try:
           and '    Interval = 500' in bloque(W, 'Timer1'), (r1[:200], r2[:200], sitio(W, 'Timer1')))
 
     r, j = ins(W, 'TDBGrid')
-    check('N5 un CONTROL tambien recibe lo que pide su editor: TDBGrid, Data.DB (ROJO contra 1.31.x)',
-          not mc.fallo(r) and 'Data.DB' in (j.get('usesAdded') or '') and 'Data.DB' in mc.lee(P), r[:300])
+    # (1.35, W12: Data.DB ya la puso N4, la de la cadena del TClientDataSet -su TDataSet-, que el IDE pone al guardar
+    # el form; lo que pide el editor de un control con Data.DB aun fuera lo mide V9 de test_designer_edit)
+    check('N5 un CONTROL tambien recibe lo que pide su editor: TDBGrid, Data.DB en el uses, ya puesta por la cadena '
+          'del TClientDataSet de N4 (ROJO contra 1.31.x)',
+          not mc.fallo(r) and 'Data.DB' in mc.lee(P) and 'Vcl.DBGrids' in (j.get('usesAdded') or ''), r[:600])
 
     antes = mc.lee(W)
     r, j = ins(W, 'TFDQuery', parent='Panel1')
