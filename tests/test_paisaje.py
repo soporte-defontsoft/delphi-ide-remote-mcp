@@ -1803,7 +1803,10 @@ REGLAS = [
      r"\bForceDirectories\s*\(|\bCreateDir\s*\(|TDirectory\.CreateDirectory\s*\(|\bCreateDirectory\w*\s*\(",
      [('Lsp.Guard.pas', 'CrearCarpeta'),
       # un programa que NO es el servidor: la carpeta del estado del nodo en el destino (B9 de la 1.28)
-      ('Mld.DBus.pas', 'GuardaTokenDeLasManos')],
+      ('Mld.DBus.pas', 'GuardaTokenDeLasManos'),
+      # otro: el lanzador, en el destino, la carpeta de los trabajos junto a la del proyecto que le
+      # da PAServer, que un deploy no reescribe (CarpetaDeLosTrabajos, W16 de la 1.35)
+      ('McpRunJob.dpr', 'LanzarYVigilar')],
      'CrearCarpeta (Lsp.Guard): crear una carpeta tolerando la carrera, detras de la puerta de quien la '
      'pide; otra que la creara por su cuenta seria otra puerta'),
     # (V19 de la 1.23) la marca hace que la entrada juzgue la CARPETA de la ruta y no la ruta: solo

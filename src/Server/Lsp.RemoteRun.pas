@@ -208,6 +208,14 @@ function TrabajosQueValen(const AProfile, ADprojPath: string): string;
 { Los ids de esos trabajos, los ultimos AMax del mas antiguo al mas nuevo: lo que
   lista delphi_paserver command=jobs (B-jobs de la 1.29.4), por el mismo dueno. }
 function TrabajosDe(const AProfile, ADprojPath: string; AMax: Integer): TArray<string>;
+{ El trabajo VIVO del proyecto ADprojPath en el perfil AProfile, de los que este
+  proceso lanzo para el workspace de la llamada (TrabajosDe, los ultimos
+  TRABAJOS_QUE_SE_PREGUNTAN): su <job>.pid sigue en la carpeta de los trabajos del
+  destino (lo escribe el lanzador al arrancarlo y lo borra al acabar). '' si
+  ninguno, sin paclient o si no se pudo preguntar: lo que no se sabe no niega. Lo
+  pregunta un Deploy (W16 de la 1.35, informe de campo: sobre un trabajo vivo de
+  Linux reescribia la carpeta de la que corre) }
+function TrabajoVivoDe(const AProfile, ADprojPath: string): string;
 
 { EL lector de una linea de la salida del nodo (NodeProtocolo.inc): si ALinea,
   sin sus blancos, empieza por AMarca, True y lo que la sigue en AValor, sin
@@ -852,6 +860,39 @@ begin
     Result := MsgFmt(SF_REMOTERUN_TRABAJOS_FMT, [string.Join(', ', Validos)]);
 end;
 
+function TrabajoVivoDe(const AProfile, ADprojPath: string): string;
+const
+  // una pregunta a paclient por trabajo (un --get que no encuentra el fichero falla):
+  // los ultimos, que un trabajo vivo de hace mas de diez lanzamientos no se da
+  TRABAJOS_QUE_SE_PREGUNTAN = 10;
+var
+  Ops, Output: string;
+begin
+  Result := '';
+  var Ids := TrabajosDe(AProfile, ADprojPath, TRABAJOS_QUE_SE_PREGUNTAN);
+  if Length(Ids) = 0 then
+    Exit;
+  var Pc := PaClientPath;
+  if Pc = '' then
+    Exit;
+  var TmpDir := ServerTempDir(REMOTERUN_SUB);
+  CrearCarpeta(TmpDir);
+  var Bajada := NuevaCarpetaDescarga(TmpDir);
+  try
+    CrearCarpeta(Bajada);
+    var Carpeta := CarpetaDeLosTrabajos(CarpetaDelProyectoEnElDestino(ADprojPath));
+    // del mas nuevo al mas antiguo: el primero que siga vivo
+    for var I := High(Ids) downto 0 do
+    begin
+      Ops := PaclientGet(RutaEnElDestino(Carpeta, NombreDelPid(Ids[I])), Bajada);
+      if (Paclient(Pc, Ops, AProfile, Output) = 0) and TFile.Exists(TPath.Combine(Bajada, NombreDelPid(Ids[I]))) then
+        Exit(Ids[I]);
+    end;
+  finally
+    BorraArbol(Bajada); // la bajada de ESTA llamada, sin cruzar enlaces
+  end;
+end;
+
 { Donde empieza lo del programa en ABytes: tras la linea del entorno
   (McpRunJob.LineaEnv), con su salto; 0 si no la trae. }
 function InicioDelPrograma(const ABytes: TArray<Byte>): Integer;
@@ -980,7 +1021,8 @@ type
     Inicio: Int64;
   end;
 
-{ Trae <ADeployRel>/<job>.out del target y lo parte: el entorno grafico,
+{ Trae <ADeployRel>.jobs/<job>.out del target (CarpetaDeLosTrabajos: la hermana de la del
+  proyecto, que un deploy no reescribe; W16 de la 1.35) y lo parte: el entorno grafico,
   lo que escribio el programa y, si TERMINO, su codigo. EL lector de ese
   fichero: remote-run mientras espera y output despues. False si no se
   pudo traer (no esta, o paclient fallo); los var solo cambian si se
@@ -1012,7 +1054,7 @@ begin
   try
     CrearCarpeta(Bajada);
     OutFile := TPath.Combine(Bajada, NombreDeLaSalida(AJobId));
-    Ops := PaclientGet(RutaEnElDestino(ADeployRel, NombreDeLaSalida(AJobId)), Bajada);
+    Ops := PaclientGet(RutaEnElDestino(CarpetaDeLosTrabajos(ADeployRel), NombreDeLaSalida(AJobId)), Bajada);
     if (Paclient(APc, Ops, AProfile, Output) <> 0) or not TFile.Exists(OutFile) then
       Exit;
     // La salida de un programa AJENO: nadie garantiza que sea UTF-8, y
@@ -1468,7 +1510,7 @@ begin
   // out= que no se pudo escribir tambien se queda: borrarla la perdia entera
   if (Terminado and Volcado.YaViajo(AGuardaEn)) or
      not AGuardaSiSigue then
-    Ops := PaclientRemove([RutaEnElDestino(DeployRel, NombreDeLaSalida(JobId)),
+    Ops := PaclientRemove([RutaEnElDestino(CarpetaDeLosTrabajos(DeployRel), NombreDeLaSalida(JobId)),
       RutaEnElDestino(DeployRel, RemotoLanzador), RutaEnElDestino(DeployRel, MascaraDeLosVigias)])
   else
     Ops := PaclientRemove([RutaEnElDestino(DeployRel, RemotoLanzador), RutaEnElDestino(DeployRel, MascaraDeLosVigias)]);
@@ -1598,7 +1640,7 @@ begin
     // borrarla la perdia entera (RUN-032)
     if Volcado.YaViajo(AGuardaEn) then
     begin
-      Ops := PaclientRemove([RutaEnElDestino(DeployRel, NombreDeLaSalida(AJobId))]);
+      Ops := PaclientRemove([RutaEnElDestino(CarpetaDeLosTrabajos(DeployRel), NombreDeLaSalida(AJobId))]);
       Paclient(Pc, Ops, AProfile, Output);
       Result.AddPair('note', MsgText(SN_REMOTERUN_OUTPUT_DONE));
     end;

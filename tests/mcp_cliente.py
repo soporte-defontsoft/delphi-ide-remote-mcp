@@ -1077,6 +1077,36 @@ def copia_exe(dest_dir, src=None, con_conversor=False, con_render=False):
     return exe
 
 
+LANZADORES = ('McpRunJob', 'McpRunJob.exe')
+NODOS = LANZADORES + ('McpDesktopNode', 'McpDesktopNode.exe')
+
+
+def binario_del_nodo(nombre):
+    """La ruta de un binario de node\\ (NODOS) del build bajo prueba: el de junto al exe si es OTRO build y lo
+    trae (como copia_exe con sus ayudantes), si no el que monta BuildGroup en node\\ del repo. Un rojo contra un
+    build viejo con el lanzador de HOY no mide nada: W16 de la 1.35 cambio a la vez el servidor y el lanzador."""
+    origen = exe_origen()
+    junto = os.path.join(os.path.dirname(os.path.abspath(origen)), 'node', nombre)
+    otro_build = os.path.normcase(os.path.abspath(origen)) != os.path.normcase(EXE_COMPILADO)
+    return junto if otro_build and os.path.exists(junto) else os.path.join(REPO, 'node', nombre)
+
+
+def nodo_junto(dest_dir, nodos=LANZADORES):
+    """node\\ junto a la copia del servidor de una bateria (el servidor busca ahi los lanzadores de remote-run y
+    los nodos de escritorio), con los binarios NODOS del build bajo prueba (binario_del_nodo). Por defecto SOLO
+    los lanzadores: sin el nodo de escritorio, un gesto por un perfil se queda en DESK-021; con el, el stub lo
+    arranca en el escritorio REAL de esta maquina. Medido el 18-dic-2026 con la primera version, que copiaba los
+    cuatro: los "type" de test_remoterun, cuya proteccion era esa ausencia, teclearon en la ventana con el foco y
+    enviaron mensajes. Quien necesita el nodo de escritorio lo pide (nodos=NODOS) y dice como no mueve nada.
+    Devuelve la ruta del lanzador Win64, el gemelo que corre paclient_stub (MCP_STUB_RUNJOB_EXE). Lo copiaban a
+    mano 25 baterias, siempre del repo (fila W25 del cierre de la 1.35)."""
+    node = os.path.join(dest_dir, 'node')
+    os.makedirs(node, exist_ok=True)
+    for nombre in nodos:
+        shutil.copy(binario_del_nodo(nombre), os.path.join(node, nombre))
+    return os.path.join(node, 'McpRunJob.exe')
+
+
 # ---------------------------------------------------------------- arranque
 
 def puerto_libre():

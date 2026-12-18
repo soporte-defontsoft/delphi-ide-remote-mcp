@@ -1277,6 +1277,12 @@ begin
   // en mayusculas pasaban la puerta sin encontrar nada (E2 del revisor del paisaje de la 1.35)
   Assert.IsTrue(EsIdDeTrabajo('20261025-000000000-abcdef12'));
   Assert.IsFalse(EsIdDeTrabajo('20261025-000000000-ABCDEF12'), 'en mayusculas no lo compone SelloUnico');
+  // la carpeta de la salida y el pid: la HERMANA de la del proyecto, que un deploy no reescribe (W16 de
+  // la 1.35), sea cual sea su barra final: la relativa del servidor, la de Linux y la de Windows
+  Assert.AreEqual('Saluda.jobs', CarpetaDeLosTrabajos('Saluda'));
+  Assert.AreEqual('u-perfil/Saluda.jobs', CarpetaDeLosTrabajos('u-perfil/Saluda/'), 'con la barra del destino');
+  Assert.AreEqual('/home/u/scratch/Saluda.jobs', CarpetaDeLosTrabajos('/home/u/scratch/Saluda'), 'la del lanzador de Linux');
+  Assert.AreEqual('C:\s\Saluda.jobs', CarpetaDeLosTrabajos('C:\s\Saluda\\'), 'con dos barras de Windows');
 end;
 
 { V106 de la 1.23.1: el comodin de las copias, junto a su nombrador; lo

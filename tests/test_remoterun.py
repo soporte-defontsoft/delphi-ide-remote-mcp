@@ -22,11 +22,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..'))
 BASE = mc.carpeta('remoterun')
 # the server under test: a copy with node\\ (the launchers) beside it
-SERVERDIR = os.path.join(BASE, 'server'); os.makedirs(os.path.join(SERVERDIR, 'node'))
+SERVERDIR = os.path.join(BASE, 'server')
 EXE = mc.copia_exe(SERVERDIR)
-for f in ('McpRunJob', 'McpRunJob.exe'):
-    shutil.copy(os.path.join(REPO, 'node', f), os.path.join(SERVERDIR, 'node', f))
-RUNJOB_EXE = os.path.join(SERVERDIR, 'node', 'McpRunJob.exe')
+RUNJOB_EXE = mc.nodo_junto(SERVERDIR)
 SCRATCH = os.path.join(BASE, 'scratch'); os.makedirs(SCRATCH)
 # Cuanto espera el stub a que el trabajo remate antes de devolver el control
 # (sin el fichero, 20 s). Va por FICHERO: el stub hereda el entorno del
@@ -42,6 +40,8 @@ PROJNAME = 'Saluda'
 # against a real PAServer 2026-08-25
 DEPLOY = os.path.join(SCRATCH, PROJNAME)
 os.makedirs(DEPLOY)
+# la salida y el pid de los trabajos, en su HERMANA (W16 de la 1.35: un deploy reescribe la del proyecto)
+JOBS = DEPLOY + '.jobs'
 # the "deployed binary": a real native executable (python itself, copied), so
 # the runner's ELF/PE check passes; it prints and exits 7 through a wrapper
 APP = os.path.join(DEPLOY, PROJNAME + '.exe')
@@ -346,8 +346,9 @@ check('no termina: lo dice sin hablar de errores', mc.es(j.get('stillRunningNote
 # que escriba despues se lee con command=output (antes se borraba al volver:
 # el AV de una app real tras el login solo se veia en el journal de Zorin).
 job6 = j.get('jobId') or ''
-OUT6 = os.path.join(DEPLOY, job6 + '.out')
-check('no termina: su salida SE QUEDA en el target para leerla despues', os.path.isfile(OUT6), os.listdir(DEPLOY))
+OUT6 = os.path.join(JOBS, job6 + '.out')
+check('no termina: su salida SE QUEDA en el target para leerla despues', os.path.isfile(OUT6),
+      os.listdir(JOBS) if os.path.isdir(JOBS) else os.listdir(DEPLOY))
 # 1.29.4 (fila 13 de la revision de mensajes): UNA nota con la plantilla de output y kill y el .dproj de verdad;
 # killNote, outputNote y la nota de RUN-017 ya no van
 _nota = j.get('stillRunningNote') or ''
@@ -392,7 +393,7 @@ while True:
     time.sleep(1)
 check('output tras kill: terminado, con su codigo y lo que escribio',
       jo.get('stillRunning') is False and 'exitCode' in jo and 'arrancando' in (jo.get('output') or ''), r[:300])
-check('output leido entero: la salida se BORRA del target (como el buzon)', not os.path.exists(OUT6), os.listdir(DEPLOY))
+check('output leido entero: la salida se BORRA del target (como el buzon)', not os.path.exists(OUT6), os.listdir(JOBS))
 r = call('delphi_paserver', {'command': 'output', 'name': PROFILE, 'project': DPROJ, 'job': job6}, t=120)
 jo = json.loads(r) if r.startswith('{') else {}
 check('output otra vez: ya no hay nada, y lo dice', jo.get('success') is False and mc.es(jo.get('error'), 'SR_REMOTERUN_NO_OUTPUT_FMT'), r[:300])
@@ -424,16 +425,16 @@ while True:
 check('tarde: output trae lo escrito DESPUES del plazo y su codigo de salida (3)',
       jo.get('stillRunning') is False and 'DESPUES-DEL-PLAZO' in (jo.get('output') or '')
       and jo.get('exitCode') == 3, r[:300])
-check('tarde: leida entera, borrada', not os.path.exists(os.path.join(DEPLOY, job6c + '.out')), os.listdir(DEPLOY))
+check('tarde: leida entera, borrada', not os.path.exists(os.path.join(JOBS, job6c + '.out')), os.listdir(JOBS))
 open(ESPERA, 'w').write('3')
 r = call('delphi_paserver', {'command': 'remote-run', 'name': PROFILE, 'project': DPROJ,
                              'exe': PROJNAME + '.exe', 'args': 'lento.py', 'timeoutms': 4000}, t=180)
 j = json.loads(r) if r.startswith('{') else {}
 os.remove(ESPERA)
 job6b = j.get('jobId') or ''
-pidf = os.path.join(DEPLOY, job6b + '.pid')
+pidf = os.path.join(JOBS, job6b + '.pid')
 _vigias = [f for f in os.listdir(DEPLOY) if f.startswith(job6b + '.wait.') and f.endswith('.exe')]
-check('vigia con el pid en el nombre (<job>.wait.<pid>.exe) junto al .pid', j.get('stillRunning') is True and os.path.isfile(pidf) and len(_vigias) == 1 and _vigias[0][len(job6b) + 6:-4].isdigit(), (r[:150], os.listdir(DEPLOY)))
+check('vigia con el pid en el nombre (<job>.wait.<pid>.exe) en la del proyecto, y su .pid en la de los trabajos', j.get('stillRunning') is True and os.path.isfile(pidf) and len(_vigias) == 1 and _vigias[0][len(job6b) + 6:-4].isdigit(), (r[:150], os.listdir(DEPLOY)))
 # (revisor de baterias, 18-oct-2026) el pid del trabajo, del nombre del vigia:
 # "ha muerto" se mide en el PROCESO, no en el .pid que borra la bateria
 pid6b = int(_vigias[0][len(job6b) + 6:-4]) if len(_vigias) == 1 and _vigias[0][len(job6b) + 6:-4].isdigit() else 0

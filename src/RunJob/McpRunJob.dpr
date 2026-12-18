@@ -671,7 +671,11 @@ begin
       // con Trim, un nombre con un blanco en un extremo (Linux lo admite) se
       // buscaba con otro (WHEN SEEN de F1 de la 1.29)
       Exe := Lineas[0];
-      Salida := TPath.Combine(Carpeta, Lineas[1]);
+      // la salida (y su .pid, FicheroPid) en la HERMANA de la carpeta del proyecto, que un deploy
+      // no reescribe: en ella, un deploy sobre un trabajo vivo de Linux se los llevaba y ni
+      // output ni kill lo alcanzaban (W16 de la 1.35; EL nombrador, CarpetaDeLosTrabajos)
+      Salida := TPath.Combine(CarpetaDeLosTrabajos(Carpeta), Lineas[1]);
+      ForceDirectories(ExtractFileDir(Salida));
       // un argumento por linea, TAL CUAL (una linea vacia es un argumento
       // vacio; el servidor no manda lineas de mas)
       SetLength(Args, Lineas.Count - 2);
@@ -703,9 +707,11 @@ begin
       begin
         var Pid: Int64 := 0;
         var Origen := '.pid';
-        if FileExists(TPath.Combine(Carpeta, NombreDelPid(Args[0].Trim))) then
+        // su .pid, en la carpeta de los trabajos (CarpetaDeLosTrabajos: W16 de la 1.35)
+        var DelPid := TPath.Combine(CarpetaDeLosTrabajos(Carpeta), NombreDelPid(Args[0].Trim));
+        if FileExists(DelPid) then
         try
-          Pid := StrToInt64Def(TFile.ReadAllText(TPath.Combine(Carpeta, NombreDelPid(Args[0].Trim))).Trim, 0);
+          Pid := StrToInt64Def(TFile.ReadAllText(DelPid).Trim, 0);
         except
           Pid := 0;
         end;
@@ -729,7 +735,7 @@ begin
           else
             Anade(Salida, MsgFmt(SR_JOB_NO_PUDE_MATAR_FMT, [Args[0].Trim,
               Pid, Como, SysErrorMessage(GetLastError)]) + LineaRC(1));
-          BorraPid(TPath.Combine(Carpeta, NombreDeLaSalida(Args[0].Trim)));
+          BorraPid(TPath.Combine(CarpetaDeLosTrabajos(Carpeta), NombreDeLaSalida(Args[0].Trim)));
         end;
       end;
       Exit;

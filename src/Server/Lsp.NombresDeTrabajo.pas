@@ -12,9 +12,13 @@
   En la carpeta del proyecto en el destino (el scratch-dir de PAServer):
     run-<job>[.exe]        el lanzador (McpRunJob con el nombre del trabajo)
     run-<job>.job          el trabajo: binario, salida, un argumento por linea
+    <job>.wait.<pid>.exe   el vigia de Windows (el pid va en su nombre)
+  Y en su HERMANA, <carpeta>.jobs (CarpetaDeLosTrabajos), que un deploy no
+  reescribe (W16 de la 1.35: vivian en la del proyecto, y un deploy sobre un
+  trabajo vivo en Linux se los llevaba; el programa seguia y ni output ni kill
+  lo alcanzaban):
     <job>.out              la salida del programa (y las marcas ___ENV, ___RC)
-    <job>.pid              el pid mientras vive (lo escribe y lo borra el vigia)
-    <job>.wait.<pid>.exe   el vigia de Windows (el pid va en su nombre) }
+    <job>.pid              el pid mientras vive (lo escribe y lo borra el vigia) }
 
 interface
 
@@ -68,6 +72,12 @@ function MascaraDeLosVigias: string;
 { La inversa de NombreDelVigia: el pid de un vigia de AJob por su nombre, o 0
   si ANombre no lo es. }
 function PidDelNombreDeVigia(const AJob, ANombre: string): Int64;
+{ La carpeta de la salida y el pid de los trabajos de la carpeta del proyecto
+  ACarpeta en el destino: su HERMANA, <carpeta>.jobs, que un deploy no reescribe.
+  ACarpeta como la da quien la tiene: el servidor, relativa a la del perfil
+  (Lsp.JuecesDeArgumentos.CarpetaDelProyectoEnElDestino); el lanzador, la suya
+  entera. W16 de la 1.35 }
+function CarpetaDeLosTrabajos(const ACarpeta: string): string;
 
 implementation
 
@@ -81,6 +91,7 @@ const
   EXT_PID = '.pid';
   EXT_EXE = '.exe';
   MARCA_VIGIA = '.wait.';
+  SUFIJO_TRABAJOS = '.jobs';
 
 function EsIdDeTrabajo(const AId: string): Boolean;
 var
@@ -150,6 +161,15 @@ end;
 function MascaraDeLosVigias: string;
 begin
   Result := MascaraDeLosVigiasDe('*-*-*');
+end;
+
+function CarpetaDeLosTrabajos(const ACarpeta: string): string;
+begin
+  // sin la barra final, sea la de Windows o la del destino
+  Result := ACarpeta;
+  while (Result <> '') and CharInSet(Result[Length(Result)], ['/', '\']) do
+    Delete(Result, Length(Result), 1);
+  Result := Result + SUFIJO_TRABAJOS;
 end;
 
 function PidDelNombreDeVigia(const AJob, ANombre: string): Int64;

@@ -64,8 +64,24 @@ def ejecutar(lanzador):
     fichero a medias, que es justo lo que necesita el caso "sigue corriendo".
     """
     d = os.path.dirname(lanzador)
-    antes = {f: os.path.getmtime(os.path.join(d, f))
-             for f in os.listdir(d) if f.endswith('.out')}
+    # la salida del trabajo, donde la escribe el lanzador: desde la 1.35 (W16) en
+    # la HERMANA de su carpeta, <carpeta>.jobs (Lsp.NombresDeTrabajo.
+    # CarpetaDeLosTrabajos); un lanzador anterior, en la suya (el rojo contra un
+    # build viejo con SU lanzador)
+    carpetas = (d, d.rstrip('\\/') + '.jobs')
+
+    def salidas():
+        # una que se borra mientras se mira (output la lee y la borra) no cuenta
+        r = {}
+        for c in carpetas:
+            try:
+                for f in os.listdir(c):
+                    if f.endswith('.out'):
+                        r[os.path.join(c, f)] = os.path.getmtime(os.path.join(c, f))
+            except OSError:
+                pass
+        return r
+    antes = salidas()
     # 2026-09-23: el lanzador se arranca FUERA del Job Object del servidor, a
     # traves de WMI (Win32_Process.Create lo crea el proveedor de WMI, no este
     # proceso), para que el programa y su vigia SOBREVIVAN a la vuelta de
@@ -97,13 +113,11 @@ def ejecutar(lanzador):
         tope = float(os.environ.get('MCP_STUB_ESPERA', '20'))
     fin = time.time() + tope
     while time.time() < fin:
-        for f in os.listdir(d):
-            if not f.endswith('.out') or antes.get(f) == os.path.getmtime(
-                    os.path.join(d, f)):
+        for f, cuando in salidas().items():
+            if antes.get(f) == cuando:
                 continue
             try:
-                if '___RC=' in open(os.path.join(d, f), encoding='utf-8',
-                                    errors='replace').read():
+                if '___RC=' in open(f, encoding='utf-8', errors='replace').read():
                     return
             except OSError:
                 pass

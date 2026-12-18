@@ -3651,6 +3651,13 @@ begin
     var NombrePaclient := NombreDeProyectoParaPaclientDenegado(ADprojPath);
     if NombrePaclient <> '' then
       raise Exception.Create(NombrePaclient);
+    // ...y ningun trabajo de remote-run de este proyecto VIVO en ese perfil: un Deploy
+    // reescribe la carpeta de la que corre (en Linux nada lo bloquea), como el IDE pide
+    // parar el programa antes (W16 de la 1.35, informe de campo; lo que no se puede
+    // preguntar no niega: TrabajoVivoDe)
+    var Vivo := TrabajoVivoDe(Perfil, ADprojPath);
+    if Vivo <> '' then
+      raise Exception.Create(MsgFmt(SR_BUILD_DEPLOY_CON_TRABAJO_VIVO_FMT, [Vivo, Perfil, ADprojPath]));
   end;
   // The deployment targets address the remote machine through $(Profile)
   // (their PAClient task takes ProfileName="$(Profile)"). Vetted at the gate

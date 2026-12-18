@@ -8906,6 +8906,13 @@ const
     '[BUILD-038] Start with "firstError": one error can breed the others ' +
     '(an E2009 brings seven E2250 that look like a threading problem). ' +
     'Fix it and compile again before touching anything else.';
+  { un Deploy con un trabajo de remote-run de ese proyecto VIVO en ese perfil (W16 de la 1.35,
+    informe de campo: lo reescribia y el trabajo se quedaba sin output ni kill). [el trabajo,
+    el perfil, el .dproj] }
+  SR_BUILD_DEPLOY_CON_TRABAJO_VIVO_FMT =
+    '[BUILD-086 DENIED] Job %0:s of this project is still running on profile %1:s, and a ' +
+    'Deploy rewrites the folder it runs from. Stop it first (delphi_paserver command=kill ' +
+    'profile=%1:s project=%2:s job=%0:s), then deploy. Nothing was built.';
   { un build que falla con el .dproj y su fuente principal de nombres distintos
     (Lsp.Dproj.ProyectoConOtroNombreQueSuFuente; dirigido de la 1.35 con Qwen4 por Hermes:
     E1026 de un .res y nada llevaba a la causa). [el .dproj, su fuente] }

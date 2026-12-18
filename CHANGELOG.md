@@ -412,6 +412,13 @@ the MCP `initialize` response (`serverInfo.version`).
   read its value back in a compiler error. It now sees only what Windows gives the server's account (the
   system's variables and those of the session), still without the account's own, and the build's gate reads
   a `$(VAR)` by the same rule. The service as installed had no such variables, measured.
+- A `delphi_build target=Deploy` over a `remote-run` job still running from that project's folder on the target
+  rewrote the folder, and on Linux - where nothing locks a running file - took the job's output and pid with it:
+  the program went on running, `jobs` listed it, and neither `output` (`RUN-018`) nor `kill` (`JOB-006`) could
+  reach it. A job's output and pid now live beside that folder, in `<project>.jobs`, which a Deploy does not
+  rewrite; and a Deploy to a profile where a job of that project is still running is refused (`BUILD-086`),
+  naming the job and the `kill` that stops it, as the IDE asks to stop a running program first. A target that
+  cannot be asked does not refuse it.
 
 ## [1.34.0] - 2026-12-15
 
