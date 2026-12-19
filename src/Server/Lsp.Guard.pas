@@ -874,6 +874,11 @@ procedure QuitaCarpetasCreadas(const ADesde, AAncestro: string;
   medido en Hermes: 4 de 10). }
 function ParametroQueNoVa(const AModo: string; const ATabla, AEnviados: array of string;
   out ASuyos, AVaCon: string): string;
+{ Los modos de una tabla de ParametroQueNoVa (pares modo / parametros), separados
+  por " | ": lo que dice la negativa de un comando que no es de la tool. La tabla
+  es el juez de que comandos hay; una lista a mano se quedaba atras (CFG-084 en la
+  1.35 sin los de W24; DSGN-001 sin flatten, report de Mistral 5 Nano, 19-dic). }
+function ComandosDeLaTabla(const ATabla: array of string): string;
 
 { '' salvo que APath sea un FICHERO con el atributo de solo lectura: su
   negativa (SYS-029). Para quien SUSTITUYE el contenido de un fichero
@@ -4015,6 +4020,16 @@ begin
   // la jaula lo dejo pasar sin estar en una raiz: es zona de biblioteca,
   // que se lee y nunca se escribe
   Result := NegativaDeJaula(APath);
+end;
+
+function ComandosDeLaTabla(const ATabla: array of string): string;
+begin
+  Result := '';
+  for var I := 0 to High(ATabla) div 2 do
+    if Result = '' then
+      Result := ATabla[2 * I]
+    else
+      Result := Result + ' | ' + ATabla[2 * I];
 end;
 
 function ParametroQueNoVa(const AModo: string; const ATabla, AEnviados: array of string;

@@ -184,6 +184,11 @@ the MCP `initialize` response (`serverInfo.version`).
   (`edA,` / `edB: TEdit;`) refused the last name of the list (`DSGN-099`) and left a line of blanks for the
   first; it now takes the name out as a class change does.
 - `delphi_config add-resource` left the lines of its deploy entry in CRLF in a project file written in LF.
+- `delphi_designer` with a command it does not have listed the valid ones without `flatten` (`DSGN-001`), which
+  works since 1.32: that list was written by hand. It now comes from the table that judges each command's
+  parameters, as `delphi_config`'s already did (`CFG-084`), through one helper for both; the other tools' lists,
+  measured against their tables, were complete. Found by Mistral 5 Nano Preview through Hermes, in the full test
+  of the 1.35.
 - `delphi_desktop type` with only one of `x` and `y` ignored it and typed wherever the focus was; it now says it
   needs both (`DESK-013`), as `delphi_adb type` does.
 - A form whose unit had, in its implementation `uses`, a unit its components need stopped compiling the first

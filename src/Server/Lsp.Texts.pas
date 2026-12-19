@@ -7193,10 +7193,10 @@ const
     '[DSGN-047 INVALID_PARAM] "%s" does not go with command=%s (it would ' +
     'be ignored). Nothing was done: %s takes %s.';
 
-  SR_DESIGNER_CMD =
-    '[DSGN-001 INVALID_PARAM] Command must be info | prop | tree | get | ' +
-    'lint | check-binding | layout | preview | insert | set | delete | ' +
-    'to-text | to-binary';
+  { [los comandos, de la tabla que los juzga: Mcp.Tools.Designer.COMANDOS_DEL_DISENADOR; era una lista
+    a mano y no tenia flatten (Mistral 5 Nano, completo de la 1.35)] }
+  SR_DESIGNER_CMD_FMT =
+    '[DSGN-001 INVALID_PARAM] Command must be %s';
 
   { delphi_designer command=preview: el renderizador (Lsp.FormRender) }
   SR_DESIGNER_SIN_RENDER_FMT =

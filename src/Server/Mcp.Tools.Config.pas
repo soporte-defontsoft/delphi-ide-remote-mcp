@@ -2549,13 +2549,6 @@ const
     'add-project', 'path',
     'remove-project', 'path');
 
-{ Los comandos de COMANDOS_DE_CONFIG, separados por " | ": lo que dice CFG-084 }
-function ComandosDeConfig: string;
-begin
-  Result := '';
-  for var I := 0 to High(COMANDOS_DE_CONFIG) div 2 do
-    Result := Result + IfThen(Result <> '', ' | ') + COMANDOS_DE_CONFIG[2 * I];
-end;
 
 function ParametroQueSobra(const ACmd: string; const P: TDelphiConfigParams;
   out ASuyos, AVaCon: string): string;
@@ -2905,7 +2898,7 @@ begin
     else if (Cmd = 'add-project') or (Cmd = 'remove-project') then
       Result := MsgFmt(SR_GRUPO_SOLO_GRUPO_FMT, [Cmd, TPath.GetFileName(Proj)])
     else
-      Result := MsgFmt(SR_CFG_COMMAND_DEBE_SER_FMT, [ComandosDeConfig]);
+      Result := MsgFmt(SR_CFG_COMMAND_DEBE_SER_FMT, [ComandosDeLaTabla(COMANDOS_DE_CONFIG)]);
   finally
     LeaveFileEdit;
   end;

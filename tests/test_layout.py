@@ -354,7 +354,7 @@ r = call({'command': 'layout', 'path': p})
 check('L9 un .pas no es un designer', mc.rechazado(r) and mc.es(r, 'SR_DESIGNER_NOT_FORM'), r[:160])
 # ruta de relleno ABSOLUTA y dentro: la relativa la niega la puerta (GUARD-021)
 r = call({'command': 'volar', 'path': os.path.join(BASE, 'x.dfm')})
-check('layout aparece en el error de comando', mc.es(r, 'SR_DESIGNER_CMD') and 'layout' in r, r[:200])
+check('layout aparece en el error de comando', mc.es(r, 'SR_DESIGNER_CMD_FMT') and 'layout' in r, r[:200])
 
 # ============================================================
 # Round-8 report (agent layout9): VCL semantics correct forms need.

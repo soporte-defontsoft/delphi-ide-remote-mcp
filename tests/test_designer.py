@@ -188,7 +188,11 @@ r = call('delphi_designer', {'command': 'tree', 'path': 'C:\\Windows\\win.ini'})
 check('fuera de jaula / no designer rechazado',
       mc.rechazado(r) and mc.es(r, 'SR_JAIL_FMT'), r[:150])
 r = call('delphi_designer', {'command': 'volar'})
-check('comando invalido', mc.es(r, 'SR_DESIGNER_CMD') and not mc.sin_respuesta(r), r[:120])
+check('comando invalido', mc.es(r, 'SR_DESIGNER_CMD_FMT') and not mc.sin_respuesta(r), r[:120])
+# la lista sale de la tabla de comandos (ComandosDeLaTabla): la de a mano no tenia flatten (report de
+# Mistral 5 Nano en el completo de la 1.35, 19-dic)
+check('comando invalido: la lista nombra TODOS los comandos, flatten tambien (ROJO: faltaba)',
+      all(c in r for c in ('flatten', 'check-binding', 'layout', 'to-binary')), r[:300])
 
 # ---- eventos por nombre contra el .pas pareja, en lint, al ESCRIBIR y en insert=metodo ----
 # hermes 25-sep-2026: OnClick = btnHelpClick con el handler en public (insert=metodo
@@ -458,7 +462,7 @@ check('check-binding de un .fmx: el aviso nombra el fichero del form, no ".dfm"'
 r = call('delphi_designer', {'command': 'totext', 'path': BIN})
 # aceptado = llego al conversor (el BIN de prueba esta danado: lo dice el)
 check('to-text sin guion (totext) se acepta como alias: no es "comando invalido"',
-      not mc.es(r, 'SR_DESIGNER_CMD') and 'could not convert it to text' in r, r[:200])
+      not mc.es(r, 'SR_DESIGNER_CMD_FMT') and 'could not convert it to text' in r, r[:200])
 
 srv.mata()
 mc.borra(BASE)  # con el servidor va su caja de paquetes: cien megas (V65 de la 1.24)

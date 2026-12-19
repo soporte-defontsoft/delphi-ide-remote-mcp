@@ -2625,6 +2625,24 @@ begin
   end;
 end;
 
+const
+  { los comandos de delphi_designer con sus parametros: EL juez de cuales hay (DSGN-001 se compone
+    de aqui con ComandosDeLaTabla: era una lista a mano y no tenia flatten, report de Mistral 5 Nano
+    en el completo de la 1.35, 19-dic) y de que parametros lleva cada uno (ParametroQueNoVa) }
+  COMANDOS_DEL_DISENADOR: array [0 .. 27] of string = (
+    // el parametro se llama classname: la tabla decia class y DSGN-047 lo
+    // ensenaba con ese nombre (Hermes, 28-sep-2026, F2)
+    'info', 'classname framework filter',
+    'prop', 'classname framework prop',
+    'tree', 'path maxdepth component', 'lint', 'path styles', 'layout', 'path component',
+    'get', 'path component',
+    'check-binding', 'path unit',
+    'preview', 'path component framework state style nonvisual inline maxwidth scale out',
+    'insert', 'path classname component parent props items',
+    'set', 'path component prop value parent props before after index items append',
+    'delete', 'path component', 'flatten', 'path',
+    'to-text', 'path', 'to-binary', 'path');
+
 { El gesto; ExecuteWithParams lo envuelve en el cerrojo de escritura. ADesde: el
   instante en que empezo la llamada (EmpiezaLaEspera), el plazo de su cliente. }
 function GestoDeDisenador(const Params: TDelphiDesignerParams; ADesde: UInt64): string;
@@ -2644,19 +2662,7 @@ begin
   // ignoraba en silencio (decima revision)
   var Modo := IfThen(Cmd = 'binding', 'check-binding', Cmd);
   var Suyos, VaCon: string;
-  var Sobra := ParametroQueNoVa(Modo, [
-      // el parametro se llama classname: la tabla decia class y DSGN-047 lo
-      // ensenaba con ese nombre (Hermes, 28-sep-2026, F2)
-      'info', 'classname framework filter',
-      'prop', 'classname framework prop',
-      'tree', 'path maxdepth component', 'lint', 'path styles', 'layout', 'path component',
-      'get', 'path component',
-      'check-binding', 'path unit',
-      'preview', 'path component framework state style nonvisual inline maxwidth scale out',
-      'insert', 'path classname component parent props items',
-      'set', 'path component prop value parent props before after index items append',
-      'delete', 'path component', 'flatten', 'path',
-      'to-text', 'path', 'to-binary', 'path'],
+  var Sobra := ParametroQueNoVa(Modo, COMANDOS_DEL_DISENADOR,
     ['path', Params.Path, '', 'classname', Params.ClassName_, '', 'prop', Params.Prop, '',
      'component', Params.Component, '', 'unit', Params.Unit_, '',
      'framework', Params.Framework, '', 'filter', Params.Filter, '',
@@ -2783,7 +2789,7 @@ begin
     Result := ConNotaDeFormAncho(Result, Params.Path);
   end
   else
-    Result := MsgText(SR_DESIGNER_CMD);
+    Result := MsgFmt(SR_DESIGNER_CMD_FMT, [ComandosDeLaTabla(COMANDOS_DEL_DISENADOR)]);
   // (lo enmascara el filtro de salida, Lsp.Host; una segunda pasada con el
   // nombre de la tool gastaba lo que la llamada dejo anotado)
 end;
