@@ -57,6 +57,13 @@ function IsAscii(const S: string): Boolean;
   detector (Lsp.Deteccion.DetectEnc) y el escritor que elige la del primer
   caracter no ASCII (Lsp.Puertas.EncAlEscribir). }
 function HayByteAlto(const B: TArray<Byte>): Boolean;
+{ La siguiente aparicion de APatron (bytes en MINUSCULAS) en ABytes entre ADesde y AHasta
+  (excluido), sin distinguir mayusculas ASCII; -1 si no. EL buscador de unos bytes en otros: era de
+  Lsp.Docs (la ayuda) y el juez de las tareas del IDE (Lsp.Dproj.OpcionesDelJuez) tenia su copia, que
+  si distinguia mayusculas (revisor del paisaje A de la ronda 7 de la 1.35) }
+function BuscaBytes(const ABytes, APatron: TArray<Byte>; ADesde, AHasta: Integer): Integer;
+{ ...y la ultima que EMPIEZA en ADesde o antes; -1 si no. }
+function BuscaBytesAtras(const ABytes, APatron: TArray<Byte>; ADesde: Integer): Integer;
 { Si S cabe entero en la pagina ANSI: el codec lo escribe y, al leerlo, da
   el mismo texto (Windows APROXIMA lo que no cabe: una Omega sale 'O' en
   1252 y una e acentuada 'e' en 1251, medido el 9-oct-2026; la vuelta lo
@@ -301,6 +308,64 @@ begin
     if X > 127 then
       Exit(True);
   Result := False;
+end;
+
+function MinAscii(B: Byte): Byte; inline;
+begin
+  if (B >= Ord('A')) and (B <= Ord('Z')) then
+    Result := B + 32
+  else
+    Result := B;
+end;
+
+function BuscaBytes(const ABytes, APatron: TArray<Byte>; ADesde, AHasta: Integer): Integer;
+var
+  I, J, M: Integer;
+  P0: Byte;
+begin
+  M := Length(APatron);
+  if (M = 0) or (AHasta > Length(ABytes)) then
+    AHasta := Length(ABytes);
+  if M = 0 then
+    Exit(-1);
+  P0 := APatron[0];
+  if ADesde > 0 then
+    I := ADesde
+  else
+    I := 0;
+  while I <= AHasta - M do
+  begin
+    if MinAscii(ABytes[I]) = P0 then
+    begin
+      J := 1;
+      while (J < M) and (MinAscii(ABytes[I + J]) = APatron[J]) do
+        Inc(J);
+      if J = M then
+        Exit(I);
+    end;
+    Inc(I);
+  end;
+  Result := -1;
+end;
+
+function BuscaBytesAtras(const ABytes, APatron: TArray<Byte>; ADesde: Integer): Integer;
+var
+  I, J, M: Integer;
+begin
+  M := Length(APatron);
+  I := ADesde;
+  if I > Length(ABytes) - M then
+    I := Length(ABytes) - M;
+  while I >= 0 do
+  begin
+    J := 0;
+    while (J < M) and (MinAscii(ABytes[I + J]) = APatron[J]) do
+      Inc(J);
+    if J = M then
+      Exit(I);
+    Dec(I);
+  end;
+  Result := -1;
 end;
 
 function CabeEnAnsi(const S: string): Boolean;

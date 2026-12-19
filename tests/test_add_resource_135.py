@@ -17,6 +17,7 @@ borra). Los bloques del IDE van aqui literales.
   A7 remove-resource del segundo: CFG-169, el primero sigue y la directiva tambien
   A8 remove-resource del ultimo: se van su RcItem y su DeployFile y la linea de la directiva queda VACIA, como el IDE
   A9 otra vez: CFG-170
+  A10 (ronda 7) un .dproj en LF se queda en LF tras add-resource (ROJO: su DeployFile en CRLF)
 
 Uso:  python tests/test_add_resource_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -117,6 +118,19 @@ try:
 
     r = cfg(command='remove-resource', path='datos.txt')
     check('A9 otra vez: CFG-170', mc.abre(r, 'SN_RECURSO_ABSENT_FMT'), r[:200])
+
+    # A10 (ronda 7, revisor del paisaje B): un .dproj en LF se queda en LF (su DeployFile se compone en CRLF y se
+    # guardaba sin el salto del fichero)
+    P2 = os.path.join(JAIL, 'EnLf')
+    r = srv.call('delphi_create', {'kind': 'project-vcl', 'name': 'EnLf', 'dir': P2}, t=120)
+    D2 = os.path.join(P2, 'EnLf.dproj')
+    x = lee(D2)
+    open(D2, 'w', encoding='utf-8-sig', newline='').write(x.replace('\r\n', '\n'))
+    open(os.path.join(P2, 'datos.txt'), 'w', newline='').write(DATOS + '\r\n')
+    r = cfg(project=D2, command='add-resource', path='datos.txt')
+    x = lee(D2)
+    check('A10 un .dproj en LF se queda en LF tras add-resource (ROJO: el bloque del DeployFile en CRLF)',
+          mc.abre(r, 'SN_RECURSO_ADDED_FMT') and '\r\n' not in x and deployfile_de(x, 'datos.txt'), (r[:200], x.count('\r\n')))
 finally:
     srv.cierra()
 mc.borra(BASE)

@@ -176,7 +176,16 @@ the MCP `initialize` response (`serverInfo.version`).
   renamed the whole style, warning about `StyleLookup` entries that were in fact intact; and it checked the
   new name against the file's styles instead of the style's parts, so two parts of one style could end up
   with the same name. It now says it renamed the part (`STYLE-083`: the control that uses the style finds its
-  parts by that name) and refuses a name another part of that style already has (`STYLE-084`).
+  parts by that name) and refuses a name another part of that style already has, at any level of it, as FMX
+  indexes them (`STYLE-084`); `insert` asks the same (`STYLE-076`: it looked only at the new part's siblings,
+  and a part could hide one the control uses). Renaming a style now also says when FMX would not return it by
+  its name (`STYLE-082`), as `set`, `insert` and `clone` already did.
+- `delphi_designer delete` of a component whose field shared a declaration written over several lines
+  (`edA,` / `edB: TEdit;`) refused the last name of the list (`DSGN-099`) and left a line of blanks for the
+  first; it now takes the name out as a class change does.
+- `delphi_config add-resource` left the lines of its deploy entry in CRLF in a project file written in LF.
+- `delphi_desktop type` with only one of `x` and `y` ignored it and typed wherever the focus was; it now says it
+  needs both (`DESK-013`), as `delphi_adb type` does.
 - A form whose unit had, in its implementation `uses`, a unit its components need stopped compiling the first
   time the IDE saved it (`E2004 Identifier redeclared`), and `delphi_designer lint` and `check-binding` said
   CLEAN. On save, the IDE adds to the interface `uses` the units of the whole class line of every component
@@ -544,11 +553,16 @@ the MCP `initialize` response (`serverInfo.version`).
   written by hand: a blank in `<DCC_StackSize>` made dcc write outside the roots and one in `<BRCC_Language>`
   made brcc32 read a file from outside them (measured; 110 options go unquoted). A value that is not one of
   its list's must be a plain name, as the task passes it alone (`false` in `<DCC_DebugInformation>`, from an
-  older IDE, still builds as before). And three reads the gate judged from the wrong place: a `{$R}` that is
-  not next to its source is looked up, as dcc does, in its resource path too (`DCC_ResourcePath`: a `.res` from
-  outside went into the executable), a `{$L}` in its object path (`DCC_ObjPath`: dcc opened an object file
-  from outside the roots), and what goes to the `.vrc` is judged from every `BRCC_OutputDir` msbuild may apply,
-  not from the last one written (a decoy under a false `Condition` put a file from outside into the `.res`).
+  older IDE, still builds as before). A project no longer chooses the compiler (`<DCC_PlatformTarget>`,
+  `BUILD-093`: with it a Win64 build ran the Android compiler and its linker option ran a probe's `.bat`), and
+  the resource compiler's options are judged on every platform (it passes them outside the platforms its
+  metadata lists: measured). And four reads the gate judged from the wrong place: a `{$R}` that is not next to
+  its source is looked up, as dcc does, in its resource path too (`DCC_ResourcePath`: a `.res` from outside
+  went into the executable), a `{$L}` in its object path (`DCC_ObjPath`: dcc opened an object file from outside
+  the roots), a `{$R}`, `{$I}` or `{$L}` in the IDE's library path for the platform, which dcc also searches (a
+  relative name that climbs out of a library folder put a file from outside the roots into the executable),
+  and what goes to the `.vrc` is judged from every `BRCC_OutputDir` msbuild may apply, not from the last one
+  written (a decoy under a false `Condition` put a file from outside into the `.res`).
 
 ## [1.34.0] - 2026-12-15
 

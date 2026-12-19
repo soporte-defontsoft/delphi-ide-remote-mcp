@@ -3197,6 +3197,19 @@ begin
     // las carpetas del search path de la jaula: dcc lee sus fuentes, y sus directivas se juzgan
     // como las de la carpeta del proyecto, con el search path entero (V14 de la 1.23; S5)
     // (los incluidos que comparten, una vez: L14 de la 1.35)
+    // ...y donde dcc busca un {$I}, un {$R} o un {$L} relativo que no esta junto a su fuente lleva
+    // ademas la BIBLIOTECA de esta plataforma: $(DelphiLibraryPath) va en su IncludePath, su
+    // ResourcePath y su ObjPath (CodeGear.Delphi.Targets 48-49, 132-133, 139-140). Sus carpetas, por
+    // EL lector del IDE (IdePlatformLibraryPaths, el del motor); un nombre que sube (..) desde una de
+    // ellas caia fuera de toda raiz y la puerta no lo miraba (revisor del diff de la ronda 7, MEDIDO:
+    // {$R ..\..\..\..\..\..\..\<fuera>\x.res} desde lib\Win64\debug metio la marca en el exe; el de
+    // un {$I}, de antes). Lo que encuentra ahi dentro es de la biblioteca y se lee: solo se niega lo
+    // que sale de ella
+    var Biblioteca := IdePlatformLibraryPaths(AInfo, APlat, VALOR_SEARCH_PATH, ACfg);
+    var BusquedaDeDcc := Busqueda;
+    for var B in Biblioteca do
+      if IndexStr(B, BusquedaDeDcc) < 0 then
+        BusquedaDeDcc := BusquedaDeDcc + [B];
     var MemoBusqueda := TDictionary<string, string>.Create;
     try
       for var C in Busqueda do
@@ -3207,7 +3220,7 @@ begin
           Exit(Saltada);
         for var F in DeLaCarpeta do
         begin
-          Result := DirectivasDenegadas(F, Dir, Busqueda, nil, '', 0, '', MemoBusqueda);
+          Result := DirectivasDenegadas(F, Dir, BusquedaDeDcc, nil, '', 0, '', MemoBusqueda);
           if Result <> '' then
             Exit;
         end;
@@ -3215,8 +3228,9 @@ begin
     finally
       MemoBusqueda.Free;
     end;
-    // la segunda pasada de las directivas (IncludesAplazadosDenegados) busca en las dos
-    ABusqueda := Busqueda;
+    // la segunda pasada de las directivas (IncludesAplazadosDenegados) busca en las tres: el search
+    // path, las de recursos y la biblioteca
+    ABusqueda := BusquedaDeDcc;
     for var R in Recursos do
       if IndexStr(R, ABusqueda) < 0 then
         ABusqueda := ABusqueda + [R];

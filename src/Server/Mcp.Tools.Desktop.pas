@@ -94,8 +94,10 @@ type
     property Modifiers: string read FModifiers write FModifiers;
     [SchemaDescription(SP_ADBLINUX_TEXT)]
     property Text: string read FText write FText;
-    // La carpeta LOCAL donde baja la captura del destino: ruta NUESTRA,
-    // aunque la imagen venga de otra maquina.
+    // Donde se guarda en LOCAL la captura del destino (la de screenshot y la de cada gesto, overview
+    // y raise): una carpeta, o un fichero con la extension real de la captura, por EL resolutor de
+    // las dos tools (Lsp.Capturas.CaptureTargetYTrabajo). Ruta NUESTRA, aunque la imagen venga de
+    // otra maquina.
     [SchemaDescription(SP_ADBLINUX_OUT)]
     [RutaDelServidor]
     property Out_: string read FOut write FOut;
@@ -675,7 +677,11 @@ begin
     var Texto := TextoParaElNodo(Llano);
     if not ArgumentoCabeEnElTrabajo(Texto) then
       Exit(MsgText(SR_DESKTOP_TYPE_NUL));
-    { Con coordenadas es UN solo viaje: pulsa para dar el foco y escribe. }
+    { Con coordenadas es UN solo viaje: pulsa para dar el foco y escribe. Una sola de las dos no
+      se ignora en silencio (tecleaba donde estuviera el foco): se niega, como en delphi_adb type
+      (revisor del paisaje C de la ronda 7) }
+    if (Params.X.Trim <> '') <> (Params.Y.Trim <> '') then
+      Exit(MsgFmt(SR_DESKTOP_NEEDXY_FMT, [Cmd]));
     if (Params.X.Trim <> '') and (Params.Y.Trim <> '') then
     begin
       var FT := PuntoDelGesto(Params.X, Params.Y, PX, PY);

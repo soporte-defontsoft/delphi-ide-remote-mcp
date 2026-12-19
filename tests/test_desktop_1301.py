@@ -14,6 +14,7 @@ argumentos, dice CAPTURE= y lista dos ventanas. Sin PAServer ni escritorio: lo d
      un perfil Linux64 sin nodo
   F4w el mismo texto a un destino WINDOWS corre: su nodo manda el texto entero de una vez (SendInput), sin pausa
      por tecla, y ni el tope ni el plazo largo son suyos. El tope se le aplicaba tambien (revisores de la 1.30.1)
+  F5 (ronda 7) type con una sola coordenada: DESK-013, y el nodo no corre (antes la ignoraba y tecleaba en el foco)
   Lo que NO mide: que el plazo de Linux crezca con el texto (PlazoDeType). El nodo de mentira es de Windows y el
      paclient falso no corre uno de Linux: se mide en vivo contra un escritorio Linux (2-dic, plan-1-30-1)
 
@@ -134,6 +135,12 @@ try:
     r = gesto(srv, 'type', text='a' * (TOPE_TYPE + 1), x='7', y='7')
     check('F4w el mismo texto (%d caracteres) a Windows: el nodo corre, sin tope' % (TOPE_TYPE + 1),
           corrio(r) and not mc.fallo(r) and not mc.abre(r, 'SR_DESKTOP_TYPE_LARGO_FMT'), corto(r))
+
+    # F5 (ronda 7, revisor del paisaje C): type con UNA sola coordenada no la ignora en silencio (tecleaba donde
+    # estuviera el foco): DESK-013, y el nodo no corre, como en delphi_adb type
+    r = gesto(srv, 'type', text='hola', x='7')
+    check('F5 type con x y sin y: DESK-013 y el nodo no corre (ROJO: tecleaba donde estuviera el foco)',
+          mc.abre(r, 'SR_DESKTOP_NEEDXY_FMT') and not corrio(r), corto(r))
 finally:
     srv.cierra()
 

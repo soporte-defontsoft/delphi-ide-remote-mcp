@@ -11,6 +11,9 @@ buscaba la puerta del build.
   R3 (ronda 6, MEDIDO) {$L ..\\fuera\\secreto.obj} con <DCC_ObjPath>..</DCC_ObjPath>: dcc lo busca por su ObjPath y
      abre el de fuera de toda raiz: negado (BUILD-028) (ROJO: E2045, lo abrio)
   R4 ...lo mismo SIN extension: la puerta prueba las de un objeto (.obj de Windows, .o de Android y Linux)
+  R5 (ronda 7, MEDIDO) un {$R} relativo que dcc encuentra por la BIBLIOTECA de la plataforma ($(DelphiLibraryPath)),
+     fuera de toda raiz: negado (BUILD-028) (ROJO: la marca en el exe)
+  R6 ...lo mismo con un {$I} (ROJO: dcc abrio el .inc de fuera)
 
 Uso:  python tests/test_recursos_buscados_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -107,6 +110,30 @@ try:
         check('%s (ronda 6) %s por el ObjPath de dcc (DCC_ObjPath=..), fuera de toda raiz: negado (BUILD-028) '
               '(ROJO: dcc lo abria, E2045 lo cita)' % (caso, directiva),
               mc.abre(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT') and 'E2045' not in r, r[:300])
+
+    # R5/R6 (ronda 7, revisor del diff): dcc busca un {$R} / {$I} relativo que no esta junto al fuente tambien en la
+    # BIBLIOTECA de la plataforma ($(DelphiLibraryPath) en su ResourcePath e IncludePath: <raiz del IDE>\lib\<plat>\
+    # <config>). Un nombre que sube tantos niveles como tiene esa carpeta cae, desde el fuente, DENTRO de la jaula (y
+    # no existe) y, desde la biblioteca, FUERA de toda raiz, donde si existe. La profundidad, de la raiz del IDE
+    # (el registro, mc.raiz_del_ide), no tecleada
+    raiz = mc.raiz_del_ide()
+    subidas = len(raiz.split('\\')) - 1 + 3
+    mismo_disco = os.path.splitdrive(raiz)[0].lower() == os.path.splitdrive(FUERA)[0].lower()
+    open(os.path.join(FUERA, 'lib7.res'), 'wb').write(res_con(MARCA))
+    open(os.path.join(FUERA, 'inc7.inc'), 'w').write('const SecretoR6 = 7;\r\n')
+    for caso, fichero, forma in (('R5', 'lib7.res', '{$R %s}'), ('R6', 'inc7.inc', '{$I %s}')):
+        sub = os.path.join(JAIL, caso.lower(), *['n%d' % k for k in range(subidas - 2)])
+        os.makedirs(sub)
+        d = os.path.join(sub, caso)
+        r = srv.call('delphi_create', {'kind': 'project-console', 'name': caso, 'dir': d}, t=180)
+        p = os.path.join(d, caso + '.dproj')
+        resto = os.path.splitdrive(os.path.join(FUERA, fichero))[1].lstrip('\\')
+        directiva = forma % ('..\\' * subidas + resto)
+        con_r(d, caso, directiva)
+        r = srv.call('delphi_build', {'project': p, 'platform': 'Win64'}, t=600)
+        check('%s (ronda 7) un %s relativo que dcc encuentra por la BIBLIOTECA de la plataforma, fuera de toda raiz: '
+              'negado (BUILD-028) (ROJO: la marca en el exe / dcc abrio el .inc de fuera)' % (caso, forma[:4] + '}'),
+              not mismo_disco or (mc.abre(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT') and not marca_en(d)), (r[:300], marca_en(d)))
 finally:
     srv.cierra()
 mc.borra(BASE)

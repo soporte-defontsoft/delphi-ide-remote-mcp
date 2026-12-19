@@ -10,6 +10,8 @@ ok. Ahora lo dicen (STYLE-082) desde la pasada del conversor que ya hacian, del 
   E3 delphi_textedit que renombra una parte interna a 'lupa': lo dice (ROJO: nada)
   E4 clone de a como 'nuevo' (clone la pone justo detras de a), y b, que va despues, tiene una parte 'nuevo': la
      copia nace tapada y lo dice (ROJO: nada)
+  E5 (ronda 7) renombrar un style (set StyleName) al nombre de una parte de un style posterior: lo dice (ROJO: solo
+     STYLE-022)
 
 Uso:  python tests/test_estilo_tapado_escritor_135.py [exe]
 """
@@ -46,6 +48,7 @@ INSERTA = estilo('Inserta', [capa('lupa'), capa('editbuscar', interno('iconobusc
 CONTROL = estilo('Control', [capa('lupa'), capa('editbuscar', interno('iconobuscar'))])
 EDITA = estilo('Edita', [capa('lupa'), capa('editbuscar', interno('iconobuscar'))])
 CLONA = estilo('Clona', [capa('a'), capa('b', interno('nuevo'))])
+RENOMBRA = estilo('Renombra', [capa('uno'), capa('dos', interno('fondo'))])
 
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='tapado', t=300)
 try:
@@ -74,6 +77,12 @@ try:
           0 < texto.find("StyleName = 'nuevo'") < texto.find("StyleName = 'b'"), texto[:600])
     check('E4 clone de a como nuevo, con una parte nuevo en b detras: la copia nace tapada y lo dice (ROJO: nada)',
           not mc.fallo(r) and mc.es(r, 'SN_STYLES_PISADOS_AL_ESCRIBIR_FMT') and 'nuevo' in r, r[:500])
+
+    r = srv.call('delphi_styles', {'command': 'set', 'path': RENOMBRA, 'style': 'uno', 'prop': 'StyleName',
+                                   'value': "'fondo'"}, t=300)
+    check('E5 (ronda 7) renombrar el style uno a fondo, con una parte fondo en dos detras: lo dice (ROJO: solo '
+          'STYLE-022; lint si lo veia)', not mc.fallo(r) and mc.es(r, 'SN_STYLES_PISADOS_AL_ESCRIBIR_FMT')
+          and 'fondo' in r, r[:500])
 finally:
     srv.mata()
 mc.borra(BASE)

@@ -6192,16 +6192,6 @@ type
 function OpcionesDelJuez(const ADll, ATarea: string; out AOpciones: TArray<TOpcionDelJuez>): Boolean;
 var
   B: TBytes;
-
-  // donde empiezan los bytes AQue en B desde ADesde (-1 si no estan)
-  function BuscaBytes(const AQue: TBytes; ADesde: Integer): Integer;
-  begin
-    for var P := ADesde to Length(B) - Length(AQue) do
-      if CompareMem(@B[P], @AQue[0], Length(AQue)) then
-        Exit(P);
-    Result := -1;
-  end;
-
 begin
   AOpciones := [];
   Result := False;
@@ -6211,16 +6201,23 @@ begin
   except
     Exit;
   end;
-  var Cierre := TEncoding.UTF8.GetBytes('</TaskMetadata>');
-  var Ini := BuscaBytes(TEncoding.UTF8.GetBytes('<TaskMetadata Name="' + ATarea + '"'), 0);
+  // por EL buscador de bytes de la casa, sin distinguir mayusculas ASCII: el nombre de la tarea no las
+  // distingue para msbuild (TaskName="DCC" y Name="dcc"; revisor del paisaje A de la ronda 7: con un
+  // Name="DCC" de otro update el juez saldria ilegible y se negarian TODOS los builds)
+  var Cierre := TEncoding.UTF8.GetBytes('</taskmetadata>');
+  var Ini := BuscaBytes(B, TEncoding.UTF8.GetBytes('<taskmetadata name="' + LowerCase(ATarea) + '"'), 0, Length(B));
   if Ini < 0 then
     Exit;
-  var Fin := BuscaBytes(Cierre, Ini);
+  var Fin := BuscaBytes(B, Cierre, Ini, Length(B));
   if Fin < 0 then
     Exit;
   var Xml := TEncoding.UTF8.GetString(B, Ini, Fin + Length(Cierre) - Ini);
+  // un XML que el lector no lee entero tampoco vale: las opciones de detras del corte irian como citadas
+  // (revisor del diff de la ronda 7; hoy medido que se lee entero)
   var Mal: string;
   var Els := ElementosDe(Xml, Mal);
+  if Mal <> '' then
+    Exit;
   // por elemento: la opcion que lo contiene (-1 ninguna) y sus <Platform>; por opcion, su elemento y los
   // de sus antepasados (el ultimo visto a cada profundidad, como en ElementosDe)
   var Ultimo: TArray<Integer> := [];
@@ -6426,13 +6423,25 @@ begin
         for var A in Atrs do
         begin
           var V := ValorDeAtributo(Xml, A);
-          // DCC y BRCC32, por su juez: lo que no llega a su linea en esta plataforma no llega a nada (su
-          // juez lo dice, y medido: DCC_macOSMinimumVersion y DCC_ImageBase no salen en un Win64; asi
-          // DCC_LinkerOptions, del enlazador de Android/Linux/iOS/macOS, ya no niega un Win64)
+          // el PROGRAMA de una tarea: el nombre que lo elige (ToolExe, ToolPath, ...Location,
+          // ...Executable, ...ExePath, InstallPackages) y el PlatformTarget de DCC, que elige el
+          // compilador (revisor del diff de la ronda 7, MEDIDO: DCC_PlatformTarget=Android64 en un build
+          // Win64 corrio dccaarm64 y su --linker: ejecuto el .bat del agente; ningun proyecto real la
+          // define). Detras de una Condition o fuera de su plataforma, igual: se juzga siempre
+          var EsPrograma := SameText(A.Nombre, 'ToolExe') or SameText(A.Nombre, 'ToolPath') or
+            EndsStr('Location', A.Nombre) or EndsStr('Executable', A.Nombre) or
+            EndsStr('ExePath', A.Nombre) or SameText(A.Nombre, 'InstallPackages') or
+            (Compone and SameText(A.Nombre, 'PlatformTarget'));
+          // DCC, por su juez: lo que no llega a su linea en esta plataforma no llega a nada (su juez lo
+          // dice, y medido: DCC_macOSMinimumVersion y DCC_ImageBase no salen en un Win64; asi
+          // DCC_LinkerOptions, del enlazador de Android/Linux/iOS/macOS, ya no niega un Win64). Su
+          // plataforma es la pedida: PlatformTarget es un programa (arriba) y Platform, una global. BRCC32
+          // NO: pasa su CodePage tambien fuera de las suyas (MEDIDO, ronda 7: -i..\..\fuera en Android64
+          // metio el secreto en el .res)
           var Juez := Default(TOpcionDelJuez);
           var EnJuez := Compone and OpcionDe(Els[K].Nombre, A.Nombre, Juez);
-          if EnJuez and (APlataforma <> '') and (Length(Juez.Plataformas) > 0) and
-             (IndexText(APlataforma, Juez.Plataformas) < 0) then
+          if EnJuez and not EsPrograma and (Els[K].Nombre = 'dcc') and (APlataforma <> '') and
+             (Length(Juez.Plataformas) > 0) and (IndexText(APlataforma, Juez.Plataformas) < 0) then
             Continue;
           if MatchStr(Els[K].Nombre, ['exec', 'usertask']) and SameText(A.Nombre, 'Command') then
           begin
@@ -6480,9 +6489,7 @@ begin
           // ...y LinkerOptions, las opciones libres que dcc pasa al enlazador (--linker-option:): un
           // --Map=..\..\x ESCRIBIO fuera de la jaula en un build de Android64 (medido en la ronda 5); las
           // usan 4 proyectos de pruebas de Skia4Delphi (--version-script), que dejan de compilar aqui
-          else if SameText(A.Nombre, 'ToolExe') or SameText(A.Nombre, 'ToolPath') or
-                  EndsStr('Location', A.Nombre) or EndsStr('Executable', A.Nombre) or
-                  EndsStr('ExePath', A.Nombre) or SameText(A.Nombre, 'InstallPackages') or
+          else if EsPrograma or
                   MatchText(A.Nombre, ['AdditionalSwitches', 'UserSuppliedOptions', 'ResponseFilename',
                     'AdditionalNotarizeOptions', 'LinkerOptions', 'DependsOnTargets', 'BeforeTargets',
                     'AfterTargets', 'Targets']) then
@@ -6653,6 +6660,11 @@ begin
     // los eventos los vacia el build por global (EventArg): no los escribe nadie
     for var E in EventosDeBuild do
       Posiciones.Remove('p:' + LowerCase(E));
+    // ...y Platform y Config las pone SIEMPRE la orden del build por /p: (las pedidas; Lsp.BuildRunner):
+    // msbuild no hace caso a lo que el proyecto escriba para ellas, y todo .dproj del IDE escribe su
+    // <Platform> por defecto. Llegan a un programa por el PlatformTarget de DCC ($(Platform))
+    Posiciones.Remove('p:platform');
+    Posiciones.Remove('p:config');
     for var Par in Posiciones do
     begin
       var N := Default(TNombreEnOrden);
@@ -6780,7 +6792,10 @@ var
         else
           Exit(SF_BUILD_ORDEN_CARACTER_DE_CMD);
         end;
-    if APos = poSuelta then
+    // (suelta y lo de encima: cruda en una tarea pide lo de suelta, como dice su tipo; un nombre que
+    // llega a un Exec sin comillas y a una tarea tal cual queda en cruda y perdia esto: revisor del
+    // diff de la ronda 7)
+    if APos >= poSuelta then
       // los trozos como los parte el programa (EL troceador, el de CommandLineToArgvW)
       for var Trozo in TrocearArgs(Visto) do
         if StartsStr('-', Trozo) or StartsStr('@', Trozo) then

@@ -3136,7 +3136,7 @@ const
     'or a FILE with the capture''s real extension; on THIS server, ' +
     'jailed. The image also comes in the answer unless inline=false.';
   SP_ADBLINUX_OUT =
-    'screenshot: save' + SP_CAPTURE_OUT_RULE;
+    'save the capture (screenshot, gestures, overview, raise)' + SP_CAPTURE_OUT_RULE;
   { tambien en los gestos (1.29.4): la imagen que vuelve de un gesto, recortada; el
     23,8 % de los gestos con imagen iban seguidos de un screenshot, casi siempre con
     region, para leer un detalle (revision de mensajes del 23-nov). Y como pulsar en el
@@ -5117,9 +5117,10 @@ const
     'and _, as Delphi writes one).';
   SR_STYLES_PARTE_STYLENAME =
     '[STYLE-075 INVALID_PARAM] the StyleName of the new part goes in name, not in props.';
-  { %0:s la ruta de la parte, %1:s el estilo }
+  { %0:s el nombre de la parte, %1:s el estilo }
   SR_STYLES_PARTE_YA_ESTA_FMT =
-    '[STYLE-076 INVALID_PARAM] style %1:s already has a part %0:s: give the new one ' +
+    '[STYLE-076 INVALID_PARAM] style %1:s already has a part named %0:s, at some level of it (FMX ' +
+    'indexes all the parts of a style by that name and keeps the last one): give the new one ' +
     'another name. Nothing was written.';
   { %0:s la parte, %1:s el estilo, %2:s lo que dijo FMX }
   SR_STYLES_PARTE_NO_CARGARIA_FMT =
@@ -9703,8 +9704,9 @@ const
     'name. NOTE: the control that uses the style finds its parts by that name (FindStyleResource: ' +
     'background, text...), and so does code that looks one up: under "%0:s" they no longer find it.';
   SR_STYLES_PART_RENAME_DUP_FMT =
-    '[STYLE-084 DENIED] The style "%s" already has a part named "%s": with two, the control and ' +
-    'FindStyleResource take the first one they find. Choose another name.';
+    '[STYLE-084 DENIED] The style "%s" already has a part named "%s", at some level of it: FMX indexes ' +
+    'all the parts of a style by that name and keeps the last one, so the control and FindStyleResource ' +
+    'would no longer find the other. Choose another name.';
 
   SN_CONFIG_PLAT_ALREADY_FMT =
     '[CFG-060] The platform %s was ALREADY disabled: I did not touch ' +

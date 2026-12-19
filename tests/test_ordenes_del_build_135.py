@@ -44,6 +44,9 @@ ninguno de los 3.329 .dproj de las raices queda negado.
       (ROJO: dcc escribio fuera); era una lista a mano de cuatro crudos y lo demas, "citado"
   O23 (ronda 6) <DCC_Alignment> con un valor que no es de su lista (su juez): BUILD-094
   O24 (ronda 6) <BRCC_Language> con un -i a otra carpeta: BUILD-094 (ROJO: brcc32 leyo de fuera de toda raiz)
+  O25 (ronda 7) <DCC_PlatformTarget>, que elige el compilador: BUILD-093 (ROJO: un build Win64 con Android64 ejecuto el
+      .bat de DCC_LinkerExecutable)
+  O26 (ronda 7) <BRCC_CodePage> con -i en Android64: BUILD-094 (ROJO: BRCC32 lo pasa fuera de las plataformas de su juez)
   C11 control (ronda 6): <DCC_LinkerOptions> en un Win64 compila (su juez: solo llega en Android/Linux/iOS/macOS)
   C12 control: valores de lista y un string sin blancos, como los escribe el IDE, compilan
   C13 control: <DCC_DebugInformation>false de un IDE antiguo (82 reales) en Release, compilando Debug: compila
@@ -257,17 +260,38 @@ try:
           negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_CRUDA') and '<DCC_StackSize>' in r
           and not os.listdir(fuera22), (r[:300], os.listdir(fuera22)))
 
-    d, p = proyecto('O23', '<PropertyGroup><DCC_Alignment>-NX..\\x</DCC_Alignment></PropertyGroup>')
+    # (un valor que no empieza por '-': el de la lista lo juzga EL de la lista; con '-' lo para antes la posicion
+    # cruda, que pide lo de suelta desde la ronda 7, O23b)
+    d, p = proyecto('O23', '<PropertyGroup><DCC_Alignment>..\\x</DCC_Alignment></PropertyGroup>')
     r = build(p)
-    check('O23 (ronda 6) <DCC_Alignment> (lista de valores) con uno que no es suyo: BUILD-094, fuera de su lista',
+    check('O23 (ronda 6) <DCC_Alignment> (lista de valores) con uno que no es suyo ni un nombre suelto: BUILD-094, '
+          'fuera de su lista',
           mc.abre(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT') and '<DCC_Alignment>' in r and
           mc.trozo_de_formato('SF_BUILD_ORDEN_FUERA_DE_SU_LISTA_FMT', 0) in r, r[:300])
+    d, p = proyecto('O23b', '<PropertyGroup><DCC_Alignment>-NX..\\x</DCC_Alignment></PropertyGroup>')
+    r = build(p)
+    check('O23b (ronda 7) ...y uno que empieza por "-": BUILD-094, una opcion (la cruda pide lo de suelta)',
+          negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_OPCION') and '<DCC_Alignment>' in r, r[:300])
 
     d, p = proyecto('O24', '<PropertyGroup><BRCC_Language>0x0409 -i..\\..</BRCC_Language></PropertyGroup>')
     r = build(p)
     check('O24 (ronda 6) <BRCC_Language> (brcc32 -l, sin comillas) con un -i a otra carpeta: BUILD-094, cruda (ROJO: '
           'brcc32 leyo de fuera de toda raiz)',
           negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_CRUDA') and '<BRCC_Language>' in r, r[:300])
+
+    # O25/O26 (ronda 7, revisor del diff, MEDIDOS): el salto por plataforma del juez lo esquivaba el proyecto
+    d, p = proyecto('O25', '<PropertyGroup><DCC_PlatformTarget>Win32</DCC_PlatformTarget></PropertyGroup>')
+    r = build(p)
+    check('O25 (ronda 7) <DCC_PlatformTarget>, que elige el COMPILADOR (con Android64 en un build Win64 corrio '
+          'dccaarm64 y su --linker: ejecuto el .bat del agente): BUILD-093 (ROJO: corria dcc32)',
+          negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<DCC_PlatformTarget>' in r, r[:300])
+
+    d, p = proyecto('O26', '<PropertyGroup><BRCC_CodePage>65001 -i..\\..</BRCC_CodePage></PropertyGroup>',
+                    'project-fmx', plataforma='Android64')
+    r = build(p, 'Android64')
+    check('O26 (ronda 7) <BRCC_CodePage> con un -i en un build Android64: la tarea BRCC32 lo pasa tambien fuera de '
+          'las plataformas de su juez: BUILD-094, cruda (ROJO: el secreto de fuera en el .res)',
+          negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_CRUDA') and '<BRCC_CodePage>' in r, r[:300])
 
     d, p = proyecto('C11', '<PropertyGroup><DCC_LinkerOptions>--version-script=goExports.vsr</DCC_LinkerOptions>'
                     '</PropertyGroup>')
@@ -285,8 +309,8 @@ try:
                     '</DCC_DebugInformation></PropertyGroup>')
     r = build(p)
     check('C13 control: <DCC_DebugInformation>false</DCC_DebugInformation> de un IDE antiguo (82 proyectos reales; no es '
-          'de su lista y la tarea lo pasa solo, como un fichero) en Release, compilando Debug: compila', compila(r),
-          r[:300])
+          'de su lista y la tarea lo pasa solo, como un fichero: un nombre suelto vale, la puerta no mira su '
+          'Condition) en un grupo de Release, compilando Debug: compila', compila(r), r[:300])
 
     d, p = proyecto('C8', '<PropertyGroup><DCC_CBuilderOutput>All</DCC_CBuilderOutput>'
                     '<DCC_HppOutput>.\\hpp</DCC_HppOutput></PropertyGroup>')

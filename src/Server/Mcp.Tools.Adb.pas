@@ -58,9 +58,10 @@ type
     property Apk: string read FApk write FApk;
     [SchemaDescription(SP_ADB_APP)]
     property App: string read FApp write FApp;
-    // Fichero LOCAL donde se escribe (la captura del movil, el logcat). Ojo:
-    // aqui "out" es un FICHERO y en delphi_desktop es una CARPETA - misma
-    // familia, contrato distinto. Ruta nuestra las dos.
+    // Donde se guarda, en LOCAL: una captura, como en delphi_desktop, por EL mismo resolutor
+    // (Lsp.Capturas.CaptureTargetYTrabajo: una carpeta, o un fichero con la extension real de la
+    // captura); el logcat, un fichero .txt o .log. Ruta nuestra (decia "aqui un FICHERO y alli una
+    // CARPETA": desde la 1.0.13 no, revisor del paisaje C de la ronda 7 de la 1.35)
     [SchemaDescription(SP_ADB_OUT)]
     [RutaDelServidor]
     property Out: string read FOut write FOut;

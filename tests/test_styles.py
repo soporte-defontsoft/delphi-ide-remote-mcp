@@ -310,6 +310,25 @@ out = call('delphi_styles', {"path": S, "command": "set", "style": "formheader",
 check('set StyleName de una parte con el de otra parte del mismo style: rechazado (ROJO: lo escribia)',
       mc.rechazado(out) and mc.es(out, 'SR_STYLES_PART_RENAME_DUP_FMT') and
       rd(S).count("StyleName = 'fondo'") == 1, out[:300])
+# ...y a CUALQUIER profundidad del style: FMX indexa todas sus partes por su nombre y se queda la ultima (revisor
+# del paisaje C de la ronda 7: se miraban solo las hijas al renombrar y solo las hermanas al insertar)
+out = call('delphi_styles', {"path": S, "command": "insert", "style": "formheader", "child": "fondo",
+                             "classname": "TText", "name": "glyph"})
+check('(preparacion) una parte glyph DENTRO de fondo', not mc.fallo(out) and "StyleName = 'glyph'" in rd(S), out[:300])
+out = call('delphi_styles', {"path": S, "command": "set", "style": "formheader", "child": "text",
+                             "prop": "StyleName", "value": "'glyph'"})
+check('set StyleName de una parte con el de una parte ANIDADA del style: rechazado (ROJO: aceptado, dos glyph)',
+      mc.rechazado(out) and mc.es(out, 'SR_STYLES_PART_RENAME_DUP_FMT') and
+      rd(S).count("StyleName = 'glyph'") == 1, out[:300])
+out = call('delphi_styles', {"path": S, "command": "insert", "style": "formheader", "classname": "TText",
+                             "name": "glyph"})
+check('insert de primer nivel con el nombre de una parte anidada: rechazado (ROJO: entraba y la tapaba)',
+      mc.fallo(out) and mc.es(out, 'SR_STYLES_PARTE_YA_ESTA_FMT') and rd(S).count("StyleName = 'glyph'") == 1,
+      out[:300])
+# (la parte de la preparacion se va: lo de abajo cuenta las lineas de formheader)
+out = call('delphi_styles', {"path": S, "command": "delete", "style": "formheader", "child": "fondo/glyph"})
+check('(preparacion) la parte glyph se borra y formheader vuelve a sus lineas', not mc.fallo(out) and
+      "StyleName = 'glyph'" not in rd(S), out[:300])
 # clone lee el nombre como set (NombreDeValor): el literal del IDE es su
 # texto; lo tomaba tal cual y lo negaba por sus comillas (P5 de la segunda
 # revision de la 1.17.0)

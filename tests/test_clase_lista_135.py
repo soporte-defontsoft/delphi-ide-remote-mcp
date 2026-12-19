@@ -15,6 +15,9 @@ su linea se quedaba vacia con la sangria.
   C3 una tanda con DOS campos que no se pueden reescribir (el tipo en su propia linea): la negativa nombra los
      DOS y no escribe nada (ROJO: solo el primero)
   C4 (guarda) uno de una lista de una linea, como antes; y todo el proyecto compila al final
+  B1 (ronda 7, revisor del paisaje A) delete del ULTIMO de una lista de varias lineas: la lista acaba en el de antes
+     (ROJO: DSGN-099)
+  B2 delete del PRIMERO de una lista de varias lineas: sin linea de blancos, y compila (ROJO: la deja)
 """
 import atexit
 import glob
@@ -101,6 +104,32 @@ try:
     check('C4 (guarda) uno de una lista de una linea, como antes; y el proyecto compila',
           not mc.fallo(r) and any(re.match(r'\s*edD: TEdit;', x) for x in c)
           and any(re.match(r'\s*edE: ' + NUEVA + ';', x) for x in c) and ok, (r[:300], c, err))
+
+    # B1/B2 (ronda 7): el BORRADO de un componente cuyo campo esta en una lista de varias lineas, por EL de su
+    # cambio de clase (SacaNombreDeSuDeclaracion); el arreglo de W15b solo habia llegado al cambio de clase
+    otros = ['edU', 'edV', 'edW', 'edX']
+    r = d(command='insert', path=F, items=[{'classname': 'TEdit', 'component': n,
+                                            'props': 'Top=%d' % (260 + 25 * i)} for i, n in enumerate(otros)])
+    sueltos2 = ''.join('    %s: TEdit;\r\n' % n for n in otros)
+    listas2 = '    edU,\r\n    edV : TEdit;\r\n    edW,\r\n    edX : TEdit;\r\n'
+    texto = mc.lee(P)
+    ok_b = not mc.fallo(r) and sueltos2 in texto
+    if ok_b:
+        open(P, 'w', encoding='utf-8-sig', newline='').write(texto.replace(sueltos2, listas2))
+    r = d(command='delete', path=F, component='edV')
+    c = campos(P)
+    check('B1 delete del ULTIMO de una lista de varias lineas: la lista acaba en el de antes con su tipo, sin linea '
+          'de blancos (ROJO: DSGN-099)',
+          ok_b and not mc.fallo(r) and any(re.match(r'\s*edU\s*:\s*TEdit;', x) for x in c)
+          and not any('edV' in x for x in c) and not any(x.strip() == '' and x != '' for x in c), (r[:300], c))
+    r = d(command='delete', path=F, component='edW')
+    c = campos(P)
+    ok, err = mc.build_ok(lambda tool, args, t=600: s.call(tool, args, t=t), DPROJ)
+    check('B2 delete del PRIMERO de una lista de varias lineas: sale, sin dejar una linea de blancos con su sangria, '
+          'y el proyecto compila (ROJO: la deja)',
+          ok_b and not mc.fallo(r) and any(re.match(r'\s*edX\s*:\s*TEdit;', x) for x in c)
+          and not any('edW' in x for x in c) and not any(x.strip() == '' and x != '' for x in c) and ok,
+          (r[:300], c, err))
 finally:
     s.cierra()
 

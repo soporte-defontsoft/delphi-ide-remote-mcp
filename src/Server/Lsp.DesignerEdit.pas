@@ -43,6 +43,7 @@ type
     Todos: Integer;     // cuantos campos declara esa declaracion ('A, B: TButton;' = 2)
     Solo: Boolean;      // en sus lineas no hay nada mas de la clase (LineasSoloSuyas)
     Limpia: Boolean;    // ni una directiva ni un comentario que siga fuera de ellas (LineasLimpias)
+    IniDeLaLista: Integer; // la linea del PRIMER nombre de su declaracion (SacaNombreDeSuDeclaracion)
   end;
 
   { Un metodo de la clase del form que es "del componente": lo ata un evento
@@ -752,9 +753,13 @@ begin
         CP.Ini := C.LineaIni;
         CP.Fin := C.LineaFin;
         CP.Todos := 0;
+        CP.IniDeLaLista := C.LineaIni;
         for var C2 in Clase.Campos do
           if C2.LineaFin = C.LineaFin then
+          begin
             Inc(CP.Todos);
+            CP.IniDeLaLista := Min(CP.IniDeLaLista, C2.LineaIni);
+          end;
         CP.Solo := LineasSoloSuyas(Clase, CP.Ini, CP.Fin, True, C.Nombre);
         CP.Limpia := LineasLimpias(APasTexto, Clases, CP.Ini, CP.Fin);
         Result.Campos := Result.Campos + [CP];
@@ -880,6 +885,9 @@ begin
     Result := '';
 end;
 
+function SacaNombreDeSuDeclaracion(var ALineas, ACod: TArray<string>; ALinea, AIniDeLaLista: Integer;
+  const ANombre: string): Boolean; forward;
+
 function PlanDeBorrado(ADoc: TStyleDoc; AObj: TStyleObj;
   const APasTexto, APasNombre: string; out AImp: TImpacto;
   out ADfm, APas: string; AJuez: TJuezDeReferencia = nil; ATabla: TMetaTable = nil): string;
@@ -953,11 +961,15 @@ begin
         Quita[K] := True;
       Continue;
     end;
-    // 'A, B: TButton;' y se va uno: solo su nombre, con su coma
-    // (las dos vistas a la vez: otro campo de la misma linea se busca despues)
-    if not CambiaEnLaLinea(PasLineas[C.Ini], CodLineas[C.Ini], PatronIdentEntero(C.Nombre) + '\s*,\s*', '') and
-       not CambiaEnLaLinea(PasLineas[C.Ini], CodLineas[C.Ini], '\s*,\s*' + PatronIdentEntero(C.Nombre), '') then
+    // 'A, B: TButton;' y se va uno: su nombre con su coma, o el ultimo de una lista de varias lineas,
+    // por EL de su cambio de clase (SacaNombreDeSuDeclaracion; las dos vistas a la vez: otro campo de la
+    // misma linea se busca despues); y la linea que se queda sin nada se va, como la deja el IDE
+    // (revisor del paisaje A de la ronda 7, medido: el ultimo daba DSGN-099 y el primero dejaba una
+    // linea de blancos con su sangria)
+    if not SacaNombreDeSuDeclaracion(PasLineas, CodLineas, C.Ini, C.IniDeLaLista, C.Nombre) then
       Exit(MsgFmt(SR_DESIGNER_CAMPO_COMPARTIDO_FMT, [C.Nombre, Donde(APasNombre, C.Ini + 1)]));
+    if PasLineas[C.Ini].Trim = '' then
+      Quita[C.Ini] := True;
   end;
   for K := 0 to High(AImp.Metodos) do
   begin
@@ -5863,7 +5875,7 @@ end;
   seguia a su nombre (el tipo y lo de detras, comentario incluido): 'A : TLabel;'. Solo si su
   linea es el nombre y el tipo ("Nombre : Tipo;"); si el tipo va en otra linea, no (False).
   W15b de la 1.35 (informe de campo: 71 nombres en una lista, DSGN-264 con el ultimo) }
-function SacaElUltimoDeLaLista(var ALineas: TArray<string>; const ACod: TArray<string>;
+function SacaElUltimoDeLaLista(var ALineas, ACod: TArray<string>;
   ALinea, AIniDeLaLista: Integer; const ANombre: string): Boolean;
 begin
   Result := False;
@@ -5887,7 +5899,25 @@ begin
   var Resto := Copy(ALineas[L], M.Groups[1].Index + M.Groups[1].Length, MaxInt);
   ALineas[K] := Copy(ALineas[K], 1, P - 1) + TrimRight(Resto) + Copy(ALineas[K], P + 1, MaxInt);
   ALineas[L] := '';
+  // ...y en su vista de codigo, igual: otro campo de esas lineas se busca despues sobre las dos (el
+  // borrado de varios de una tanda, como CambiaEnLaLinea)
+  var RestoCod := Copy(ACod[L], M.Groups[1].Index + M.Groups[1].Length, MaxInt);
+  ACod[K] := Copy(ACod[K], 1, P - 1) + TrimRight(RestoCod) + Copy(ACod[K], P + 1, MaxInt);
+  ACod[L] := '';
   Result := True;
+end;
+
+{ ANombre fuera de una declaracion que comparte con otros: su nombre con su coma ('A, B: TButton;',
+  por CambiaEnLaLinea, en sus dos vistas), o el ULTIMO de una lista de varias lineas
+  (SacaElUltimoDeLaLista). True si salio. EL de las dos que lo hacen: el borrado de un componente
+  (PlanDeBorrado) y su cambio de clase (CambiaElCampo); el arreglo de W15b llego solo al segundo
+  (revisor del paisaje A de la ronda 7, medido) }
+function SacaNombreDeSuDeclaracion(var ALineas, ACod: TArray<string>; ALinea, AIniDeLaLista: Integer;
+  const ANombre: string): Boolean;
+begin
+  Result := CambiaEnLaLinea(ALineas[ALinea], ACod[ALinea], PatronIdentEntero(ANombre) + '\s*,\s*', '') or
+    CambiaEnLaLinea(ALineas[ALinea], ACod[ALinea], '\s*,\s*' + PatronIdentEntero(ANombre), '') or
+    SacaElUltimoDeLaLista(ALineas, ACod, ALinea, AIniDeLaLista, ANombre);
 end;
 
 { El campo publicado ANombre de AClaseForm en APas con el tipo ANueva, como lo corrige el
@@ -5934,9 +5964,7 @@ begin
     else
     begin
       var Sangria := LeadingWhite(Lineas[Campo.LineaIni]);
-      if CambiaEnLaLinea(Lineas[Campo.Linea], Cod[Campo.Linea], PatronIdentEntero(ANombre) + '\s*,\s*', '') or
-         CambiaEnLaLinea(Lineas[Campo.Linea], Cod[Campo.Linea], '\s*,\s*' + PatronIdentEntero(ANombre), '') or
-         SacaElUltimoDeLaLista(Lineas, Cod, Campo.Linea, IniDeLaLista, ANombre) then
+      if SacaNombreDeSuDeclaracion(Lineas, Cod, Campo.Linea, IniDeLaLista, ANombre) then
       begin
         // su declaracion propia va detras de la lista; si su linea se quedo sin nada, se va
         var Detras := Campo.LineaFin + 1;

@@ -184,61 +184,6 @@ uses
 
 { ---------------------------------------------------------------- bytes }
 
-function MinAscii(B: Byte): Byte; inline;
-begin
-  if (B >= Ord('A')) and (B <= Ord('Z')) then
-    Result := B + 32
-  else
-    Result := B;
-end;
-
-{ La siguiente aparicion de APatron (bytes en minusculas) en ABytes entre
-  ADesde y AHasta (excluido), sin distinguir mayusculas ASCII; -1 si no. }
-function BuscaBytes(const ABytes, APatron: TArray<Byte>; ADesde, AHasta: Integer): Integer;
-var
-  I, J, M: Integer;
-  P0: Byte;
-begin
-  M := Length(APatron);
-  if (M = 0) or (AHasta > Length(ABytes)) then
-    AHasta := Length(ABytes);
-  if M = 0 then
-    Exit(-1);
-  P0 := APatron[0];
-  I := Max(ADesde, 0);
-  while I <= AHasta - M do
-  begin
-    if MinAscii(ABytes[I]) = P0 then
-    begin
-      J := 1;
-      while (J < M) and (MinAscii(ABytes[I + J]) = APatron[J]) do
-        Inc(J);
-      if J = M then
-        Exit(I);
-    end;
-    Inc(I);
-  end;
-  Result := -1;
-end;
-
-{ La ultima aparicion de APatron que EMPIEZA en ADesde o antes; -1 si no. }
-function BuscaBytesAtras(const ABytes, APatron: TArray<Byte>; ADesde: Integer): Integer;
-var
-  I, J, M: Integer;
-begin
-  M := Length(APatron);
-  I := Min(ADesde, Length(ABytes) - M);
-  while I >= 0 do
-  begin
-    J := 0;
-    while (J < M) and (MinAscii(ABytes[I + J]) = APatron[J]) do
-      Inc(J);
-    if J = M then
-      Exit(I);
-    Dec(I);
-  end;
-  Result := -1;
-end;
 
 { S en minusculas, en los bytes del juego de caracteres de la ayuda (ACodec,
   el de CodecDeAyuda): lo que se busca en sus bytes. }

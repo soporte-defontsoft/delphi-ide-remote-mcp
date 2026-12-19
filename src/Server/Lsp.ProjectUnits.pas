@@ -1800,7 +1800,10 @@ begin
       Exit(MsgFmt(SR_CFG_DEPLOY_SIN_BORLANDPROJECT_FMT, [TPath.GetFileName(Dproj)]));
     Xml := Nuevo;
   end;
-  PatchSaveText(Dproj, Xml, EncX);
+  // por EL escritor de quien inserta bloques en un .dproj: lo nuevo con el salto del fichero (el bloque
+  // del despliegue sale en CRLF; revisor del paisaje B de la ronda 7, MEDIDO: un .dproj en LF quedaba con
+  // ocho lineas CRLF)
+  PatchSaveConSuSalto(Dproj, Xml, EncX);
   if not EnDpr then
     PatchSaveText(Dpr, Text, Enc);
   Result := MsgFmt(SN_RECURSO_ADDED_FMT, [TPath.GetFileName(AFile), Id, Tipo, TPath.GetFileName(Dproj),

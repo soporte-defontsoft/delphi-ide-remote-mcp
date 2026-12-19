@@ -486,13 +486,15 @@ begin
         Exit(Err);
       // una PARTE (child) no es un style: su nombre lo busca el control en SU style (FindStyleResource:
       // background, text...), no un StyleLookup; lo que choca es otra parte de ese style con el nombre
-      // nuevo, por EL resolutor de la tool (informe de campo de fable, 19-dic-2026: decia "RENAMED the
-      // style" y renombraba la parte, y miraba los styles, no sus partes)
+      // nuevo en TODO el style, como lo indexa FMX: EL juez de un nombre de parte, el de insert tambien
+      // (TStyleObj.ParteConNombre; informe de campo de fable, 19-dic-2026: decia "RENAMED the style" y
+      // renombraba la parte, y miraba los styles; revisor del paisaje C de la ronda 7: luego solo las hijas)
+      var Viejo := O.StyleName;
+      if Viejo = '' then
+        Viejo := O.ObjName;
       if AChild <> '' then
       begin
-        var ErrOtra: string;
-        var Otra := Doc.Resolve(AStyle, NewName, ErrOtra);
-        if (Otra <> nil) and (Otra <> O) then
+        if Doc.FindStyle(AStyle).ParteConNombre(NewName, O) <> nil then
           Exit(MsgFmt(SR_STYLES_PART_RENAME_DUP_FMT, [AStyle, NewName]));
       end
       else if Doc.FindStyle(NewName) <> nil then
@@ -502,8 +504,9 @@ begin
       Result := Doc.Guarda; // solo si el parser del IDE lee el resultado (9.B)
       if Result <> '' then
         Exit;
+      // (la parte por SU nombre, el que buscan el control y FindStyleResource; no por la ruta de child)
       if AChild <> '' then
-        Exit(MsgFmt(SN_STYLES_PART_RENAMED_FMT, [AChild, AStyle, NewName, TPath.GetFileName(Doc.Path)]));
+        Exit(MsgFmt(SN_STYLES_PART_RENAMED_FMT, [Viejo, AStyle, NewName, TPath.GetFileName(Doc.Path)]));
       Exit(MsgFmt(SN_STYLES_RENAMED_FMT,
         [AStyle, NewName, TPath.GetFileName(Doc.Path)]));
     end;
@@ -799,10 +802,12 @@ begin
     var Padre := Doc.Resolve(AStyle, AChild.Trim, Err);
     if Padre = nil then
       Exit(Err);
-    // la ruta de la nueva: no puede ser ya la de otra parte del estilo
+    // su nombre no puede ser ya el de otra parte del style, en TODO el style, como lo indexa FMX: EL
+    // juez del de renombrar (TStyleObj.ParteConNombre; revisor del paisaje C de la ronda 7: aqui solo se
+    // miraban las hermanas y un 'text' de primer nivel tapaba al 'background/text' que usa el control)
     var Ruta := IfThen(AChild.Trim <> '', AChild.Trim + '/', '') + Nombre;
-    if Doc.Resolve(AStyle, Ruta, Err) <> nil then
-      Exit(MsgFmt(SR_STYLES_PARTE_YA_ESTA_FMT, [Ruta, AStyle]));
+    if Doc.FindStyle(AStyle).ParteConNombre(Nombre) <> nil then
+      Exit(MsgFmt(SR_STYLES_PARTE_YA_ESTA_FMT, [Nombre, AStyle]));
     // la cabecera, su StyleName y su end, delante del end de su padre
     var Lineas := Copy(Doc.Lines);
     var Sangria := SangriaDeNivel(Padre.Depth + 1);
@@ -2077,10 +2082,12 @@ begin
     Result := ConNota(Result, 'folderNote', NotaCarpeta);
   // los estilos que FMX no devolveria por su nombre tal como lo deja este escritor (W22 de la
   // 1.35): los apunta su juez (NuevoIgnoradoPorFmx) y los dice la pasada que CONTESTA, no la que
-  // solo juzga (su '' es "sigue"); clone no pasa por el juez y pregunta aqui
+  // solo juzga (su '' es "sigue"); clone y un renombrado (set de StyleName) no pasan por el juez y
+  // preguntan aqui (revisor del paisaje C de la ronda 7, MEDIDO: renombrar un style al nombre de una
+  // parte de un style posterior contestaba STYLE-022 y nada mas; lint si lo veia)
   if not ASoloJuicioFmx and MatchText(Cmd, ['set', 'insert', 'delete', 'clone']) and not EsFallo(Result) then
   begin
-    if Cmd = 'clone' then
+    if (Cmd = 'clone') or ((Cmd = 'set') and SameText(Params.Prop.Trim, 'StyleName') and not Params.Delete) then
     begin
       var Ignorado: TArray<TIgnoradoPorFmx>;
       var NoCarga: string;
