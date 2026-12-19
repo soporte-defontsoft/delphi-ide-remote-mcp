@@ -45,7 +45,9 @@ de expandir, exista o no la ruta (censo: 0 de 3.651 .dproj con algo asi):
      (ROJA contra la lista blanca: la contaba dos veces)
   X13 un $(...) cuyo contenido no es un nombre simple ($(No.Simple), una funcion por el punto) en un valor que lee:
      BUILD-051 no verificable, antes de expandir (ROJA contra el anterior, que lo expandia a vacio y
-     compilaba con lib\)
+     compilaba con lib\). Desde la ronda 5 de la 1.35 lo para ANTES la puerta de las ordenes (el search path
+     llega entre comillas a la linea de dcc y un $(...) que no es un nombre simple no se juzga: BUILD-094);
+     X13 y X15 dan por buena cualquiera de las dos
 
 Fixture como test_build_evaluador_1220: un proyecto de consola cuyo .dpr usa Ajena, una unidad
 que solo esta en FUERA (o en lib\); los grupos van ANTES del primer <Import>.
@@ -201,7 +203,8 @@ try:
     r = build(proyecto)
     check('X13 un $(...) que no es un nombre simple ($(No.Simple)) en DCC_UnitSearchPath: BUILD-051 no verificable '
           '(ROJA contra el anterior, que lo expandia a vacio y compilaba con lib\\)',
-          mc.rechazado(r) and mc.es(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') and '<DCC_UnitSearchPath>' in r, r[:300])
+          mc.rechazado(r) and '<DCC_UnitSearchPath>' in r and (mc.es(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') or
+          (mc.es(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT') and mc.catalogo()['SF_BUILD_ORDEN_NO_JUZGABLE'] in r)), r[:300])
 
     # un nombre con blancos dentro de $( ): msbuild NO lo recorta, es otra propiedad que nadie define y vale
     # vacio (medido el 3-nov-2026 con msbuild: '$( Config )'=='' aplica el grupo con Config=Release, y
@@ -222,7 +225,9 @@ try:
     # leer de fuera (BUILD-050). Cualquier negativa la daba por buena (revisor de baterias de la 1.27)
     check('X15 A=$( Config ) en el search path: msbuild la lee vacia y llega a FUERA; la puerta no la da por '
           'Release: se niega',
-          (mc.rechazado(r) and mc.es(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') and '<A>' in r) or lectura_fuera(r),
+          (mc.rechazado(r) and '<A>' in r and (mc.es(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') or
+           (mc.es(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT') and mc.catalogo()['SF_BUILD_ORDEN_NO_JUZGABLE'] in r))) or
+          lectura_fuera(r),
           r[:300])
 
     # X16 una carpeta con $( en su nombre, de punta a punta: msbuild la lee tal cual (medido el 3-nov-2026 con msbuild:

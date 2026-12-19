@@ -20,7 +20,9 @@ negaba un valor legitimo), y uno de expansion:
      negaba con BUILD-051 (EsNombreDeMacro no admitia '-'). msbuild acepta el '-'; ahora la puerta
      tambien -> un $(My-Path) legitimo COMPILA.
   P8 (H12) $( A ) con espacios: la puerta recortaba el nombre y usaba el valor de A; msbuild NO recorta
-     (" A " es otra propiedad, vacia). Ahora no se recorta -> no verificable, BUILD-051.
+     (" A " es otra propiedad, vacia). Ahora no se recorta -> no verificable, BUILD-051. Desde la ronda 5 de
+     la 1.35 lo para antes la puerta de las ordenes (el search path llega a la linea de dcc y un $(...) que no
+     es un nombre simple no se juzga: BUILD-094); vale cualquiera de las dos.
   P9 (://-unidad, regresion del propio 1.22.1) C://x contiene '://'; Contains('://') lo saltaba por URL
      y dcc lo abria como C:\x (fuera). Ahora EsEsquemaDeUrl exige 2+ letras de esquema (una unidad es 1).
      ROJA contra la 1.22.1 SIN arreglar, VERDE contra la 1.22.0 y el arreglo.
@@ -95,9 +97,11 @@ try:
     # (revisor de baterias de la 1.27) con su id: `mc.rechazado` lo cumplia cualquier otra negativa del build (una
     # plataforma, un perfil, un .dproj que no se lee), y la puerta de LECTURAS no es la unica que niega aqui
     def niega(nombre, payload, id_='SR_BUILD_LECTURA_FUERA_FMT'):
+        """id_: la negativa que se espera, o una tupla de las que valen (la que llegue antes)."""
         con(payload)
         r = build(proyecto)
-        check(nombre, mc.abre(r, id_) and not compila(r), detalle(r))
+        ids = id_ if isinstance(id_, tuple) else (id_,)
+        check(nombre, any(mc.abre(r, i) for i in ids) and not compila(r), detalle(r))
 
     niega('P1 (H1) search path con "=" antes de la barra: NEGADO (no se salta por clave=valor)',
           usp('k=v\\..\\' + REL))
@@ -112,7 +116,8 @@ try:
     niega('P6 (H4) search path con $(ProjectDir): NEGADO (msbuild lo lee vacio, no la carpeta)',
           usp('$(ProjectDir)' + REL))
     niega('P8 (H12) search path con $( A ) (espacios, A=keep): NEGADO (no se recorta el nombre)',
-          '<PropertyGroup><A>keep</A></PropertyGroup>' + usp('$( A )' + REL), 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT')
+          '<PropertyGroup><A>keep</A></PropertyGroup>' + usp('$( A )' + REL),
+          ('SR_BUILD_LECTURA_NO_VERIFICABLE_FMT', 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT'))
 
     # P9 (regresion del propio 1.22.1): C://x contiene '://'; la regla Contains('://') lo saltaba
     # como URL y dcc lo abria como C:\x, fuera de la jaula (medido 22-oct-2026). Ahora EsEsquemaDeUrl
