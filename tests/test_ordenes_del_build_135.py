@@ -49,6 +49,13 @@ ninguno de los 3.329 .dproj de las raices queda negado.
   O26 (ronda 7) <BRCC_CodePage> con -i en Android64: BUILD-094 (ROJO: BRCC32 lo pasa fuera de las plataformas de su juez)
   O25b/O26b (report de Mistral 5 Nano, 19-dic) las dos negativas dicen como deshacerlo: delphi_config remove-property
       (o set-property) con ese nombre (ROJO: "Remove it" a secas, y la 094 sin nada)
+  O5b-O11b (revisor del diff de la 1.35) la salida segun de donde viene lo culpable: una propiedad del .dproj,
+      set-property/remove-property con su nombre; un item (O11) o la salida de una tarea (O10), que delphi_config
+      no lo cambia y por que (ROJO: mandaba a remove-property, que contesta CFG-139)
+  O25c/O25d la pista de O25 SE SIGUE: el grupo sin Condition tras los Import no lo toca platform=Win64 (CFG-139), y
+      remove-property sin platform ni config lo quita y compila (ROJO: CFG-139 sin salida)
+  O27 una opcion libre VACIA: BUILD-093 que dice quitarla; remove-property la quita de donde este (CFG-176) y compila
+      (ROJO: CFG-133 sin salida); set-property sigue negado
   C11 control (ronda 6): <DCC_LinkerOptions> en un Win64 compila (su juez: solo llega en Android/Linux/iOS/macOS)
   C12 control: valores de lista y un string sin blancos, como los escribe el IDE, compilan
   C13 control: <DCC_DebugInformation>false de un IDE antiguo (82 reales) en Release, compilando Debug: compila
@@ -172,6 +179,16 @@ try:
         d, p = proyecto(etiqueta.split()[0], extra, despliegue=True)
         r = build(p)
         check(etiqueta, negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', fragmento) and '<%s>' % nombre in r, r[:400])
+        # como se deshace, segun de donde viene (revisor del diff de la 1.35): una propiedad del .dproj, con
+        # delphi_config; un item o la salida de una tarea, delphi_config no lo cambia (mandaba a remove-property)
+        salida = {'O10': 'SF_BUILD_DESHAZ_ES_DE_TAREA', 'O11': 'SF_BUILD_DESHAZ_ES_ITEM'}.get(etiqueta.split()[0])
+        if salida:
+            check(etiqueta.split()[0] + 'b ...dice que delphi_config no lo cambia, y por que (ROJO: mandaba a '
+                  'remove-property, que contesta CFG-139)',
+                  mc.trozo_de_formato('SF_BUILD_DESHAZ_A_MANO_FMT', 0, nombre) in r and CAT[salida] in r, r[:700])
+        else:
+            check(etiqueta.split()[0] + 'b ...dice como cambiarlo con delphi_config set-property o remove-property',
+                  mc.trozo_de_formato('SF_BUILD_DESHAZ_CAMBIALA_FMT', 0, nombre) in r, r[:700])
 
     d, p = proyecto('O12', '<PropertyGroup><PF_AliasKey>x -J-javaagent:a.jar</PF_AliasKey></PropertyGroup>',
                     'project-fmx', plataforma='Android64')
@@ -289,7 +306,38 @@ try:
           negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<DCC_PlatformTarget>' in r, r[:300])
     # el report de Mistral 5 Nano Preview (dirigido de la 1.35, 19-dic): la negativa decia "Remove it" sin el como
     check('O25b ...y dice como deshacerlo: delphi_config remove-property con ESE nombre (ROJO: solo "Remove it")',
-          mc.trozo_de_formato('SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT', -2, 'DCC_PlatformTarget') in r, r[:500])
+          mc.trozo_de_formato('SF_BUILD_DESHAZ_QUITALA_FMT', 0, 'DCC_PlatformTarget') in r, r[:500])
+    # ...y la pista SE SIGUE en este mismo proyecto, que la pone en un grupo SIN Condition detras de los Import
+    # (revisor del diff de la 1.35: remove-property no llegaba a el, CFG-139 "a group with no condition")
+    r = srv.call('delphi_config', {'command': 'remove-property', 'project': p, 'name': 'DCC_PlatformTarget',
+                                   'platform': 'Win64'}, t=120)
+    check('O25c remove-property con platform=Win64 no toca un grupo de todas las plataformas: nada que quitar',
+          mc.abre(r, 'SN_CFG_PROPERTY_NO_ESTABA_FMT') and 'DCC_PlatformTarget' in open(p, encoding='utf-8-sig').read(),
+          r[:300])
+    r = srv.call('delphi_config', {'command': 'remove-property', 'project': p, 'name': 'DCC_PlatformTarget'}, t=120)
+    rb = build(p)
+    check('O25d ...sin platform ni config la quita tambien de ese grupo, y compila (ROJO: CFG-139 y BUILD-093 otra vez)',
+          mc.abre(r, 'SN_CFG_PROPERTY_QUITADA_FMT') and mc.trozo_de_formato('SF_CFG_QUITADA_DONDE_NINGUN_BUILD_FMT', 0) in r
+          and 'DCC_PlatformTarget' not in open(p, encoding='utf-8-sig').read() and compila(rb), (r[:400], rb[:300]))
+
+    # O27: una opcion LIBRE vacia: BUILD-017 no la niega (solo las que tienen texto), BUILD-093 si; y remove-property
+    # contestaba CFG-133 tambien al quitarla: sin salida (revisor del diff de la 1.35, medido)
+    d, p = proyecto('O27', '<PropertyGroup><DCC_AdditionalSwitches></DCC_AdditionalSwitches></PropertyGroup>')
+    r = build(p)
+    check('O27 <DCC_AdditionalSwitches> vacia: BUILD-093 que dice quitarla con remove-property',
+          negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT')
+          and mc.trozo_de_formato('SF_BUILD_DESHAZ_QUITALA_FMT', 0, 'DCC_AdditionalSwitches') in r, r[:500])
+    r = srv.call('delphi_config', {'command': 'remove-property', 'project': p, 'name': 'DCC_AdditionalSwitches',
+                                   'platform': 'Win64'}, t=120)
+    rb = build(p)
+    check('O27b ...remove-property la quita de donde este y compila (ROJO: CFG-133, sin salida)',
+          mc.abre(r, 'SN_CFG_TEXTO_LIBRE_QUITADO_FMT')
+          and 'DCC_AdditionalSwitches' not in open(p, encoding='utf-8-sig').read() and compila(rb), (r[:400], rb[:300]))
+    r = srv.call('delphi_config', {'command': 'set-property', 'project': p, 'name': 'DCC_AdditionalSwitches',
+                                   'value': '-$O-'}, t=120)
+    check('O27c ...y set-property de una opcion libre sigue negado (CFG-133): se quita, no se pone',
+          mc.abre(r, 'SR_CFG_NAME_ES_TEXTO_LIBRE_FMT')
+          and 'DCC_AdditionalSwitches' not in open(p, encoding='utf-8-sig').read(), r[:300])
 
     d, p = proyecto('O26', '<PropertyGroup><BRCC_CodePage>65001 -i..\\..</BRCC_CodePage></PropertyGroup>',
                     'project-fmx', plataforma='Android64')
@@ -298,7 +346,7 @@ try:
           'las plataformas de su juez: BUILD-094, cruda (ROJO: el secreto de fuera en el .res)',
           negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_CRUDA') and '<BRCC_CodePage>' in r, r[:300])
     check('O26b ...y dice como deshacerlo: set-property o remove-property con ESE nombre (ROJO: no decia el como)',
-          mc.trozo_de_formato('SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', -2, 'BRCC_CodePage') in r, r[:600])
+          mc.trozo_de_formato('SF_BUILD_DESHAZ_CAMBIALA_FMT', 0, 'BRCC_CodePage') in r, r[:600])
 
     d, p = proyecto('C11', '<PropertyGroup><DCC_LinkerOptions>--version-script=goExports.vsr</DCC_LinkerOptions>'
                     '</PropertyGroup>')

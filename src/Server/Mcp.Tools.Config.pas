@@ -2318,8 +2318,20 @@ begin
   Xml := PatchLoadText(ADproj, Enc);
   if EsClaveDeEstructura(Xml, Nombre) then
     Exit(MsgFmt(SR_CFG_NAME_ES_ESTRUCTURA_FMT, [Nombre]));
+  // un evento o una opcion libre no se PONE (su texto nunca llega a un programa aqui), pero se
+  // QUITA, de donde este, como una APK_* de abajo: el build la niega (BUILD-017; vacia, BUILD-093)
+  // y era CFG-133 tambien al quitarla: el agente no tenia salida (revisor del diff de la 1.35)
   if EsTextoLibreDelBuild(Nombre) then
-    Exit(MsgFmt(SR_CFG_NAME_ES_TEXTO_LIBRE_FMT, [Nombre]));
+  begin
+    if not AQuitar then
+      Exit(MsgFmt(SR_CFG_NAME_ES_TEXTO_LIBRE_FMT, [Nombre]));
+    var Libres: TArray<string>;
+    if QuitaDondeEste(Xml, Nombre, Libres) then
+    begin
+      PatchSaveConSuSalto(ADproj, Xml, Enc); // backs up the .dproj to __delphi-patch first
+      Exit(MsgFmt(SN_CFG_TEXTO_LIBRE_QUITADO_FMT, [Nombre, Length(Libres), ONinguno(string.Join('; ', Libres))]));
+    end;
+  end;
   // una APK_* se puede QUITAR (es lo que pide la negativa del build), no poner;
   // y se quita de DONDE ESTE, como el build la niega donde este: la peligrosa
   // va en un grupo sin Condition tras los Import, que no es el de ningun build
@@ -2360,11 +2372,19 @@ begin
   Grupo := GroupCondition(Plat, ClaveDelBuild(Xml, Cfg)); // el nombrador, para decirlo
   if AQuitar then
   begin
+    // sin platform ni config (todas las plataformas), tambien de donde ningun platform= ni config=
+    // llega: un grupo sin la Condition de un build del IDE, o con su propia Condition; el build la
+    // lee de ahi y CFG-139 decia "a group with no condition" sin salida (revisor del diff de la 1.35)
+    var Generales := '';
+    var DeNingunBuild: TArray<string>;
+    if (Plat = '') and (Cfg = '') and QuitaDondeNingunBuildLlega(Xml, Nombre, DeNingunBuild) then
+      Generales := MsgFmt(SF_CFG_QUITADA_DONDE_NINGUN_BUILD_FMT,
+        [Length(DeNingunBuild), string.Join('; ', DeNingunBuild)]);
     if Xml = Original then
       Exit(MsgFmt(SN_CFG_PROPERTY_NO_ESTABA_FMT, [Nombre, Donde, Grupo, EnOtrosGrupos(Xml, Nombre)]));
     PatchSaveConSuSalto(ADproj, Xml, Enc); // backs up the .dproj to __delphi-patch first
     Exit(MsgFmt(SN_CFG_PROPERTY_QUITADA_FMT,
-      [Nombre, Donde, Grupo, ONinguno(Antes), EnOtrosGrupos(Xml, Nombre)]));
+      [Nombre, Donde, Grupo, ONinguno(Antes), EnOtrosGrupos(Xml, Nombre)]) + Generales);
   end;
   // con el build entero nombrado, lo que msbuild lee para el: se escribe en
   // el ULTIMO grupo con esa Condition, pero un elemento con SU Condition en

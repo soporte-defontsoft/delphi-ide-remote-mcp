@@ -3977,8 +3977,26 @@ const
   SR_CFG_NAME_ES_TEXTO_LIBRE_FMT =
     '[CFG-133 INVALID_PARAM] %s is not written here: a build event or a free ' +
     'command-line option is text this server never passes to a program (its ' +
-    'build empties the events and refuses the free options). Nothing was ' +
-    'written.';
+    'build empties the events and refuses the free options). command=remove-property ' +
+    'takes it out of the project, wherever it is. Nothing was written.';
+
+  { remove-property de un evento de build o una opcion libre: quitada de DONDE ESTE
+    (QuitaDondeEste), como una APK_*: el build la niega (BUILD-017, y BUILD-093 aunque
+    este vacia) y quitarla no pasa texto a ningun programa. Era CFG-133 y el agente no
+    tenia salida (revisor del diff de la 1.35, medido el 19-dic). }
+  SN_CFG_TEXTO_LIBRE_QUITADO_FMT =
+    '[CFG-176] REMOVED %s from the project, wherever it was (%d, in any group; it was ' +
+    '%s), whatever platform or config you named: a build event or a free command-line ' +
+    'option is never passed to a program here. Backup copy in __delphi-patch.';
+
+  { ...y remove-property sin platform ni config ("todas las plataformas") quita tambien
+    la propiedad de donde ninguna platform= ni config= llega: un grupo sin la Condition
+    de un build del IDE (sin ninguna, o con una propia) y un elemento con su propia
+    Condition. El build la lee de ahi y no habia llamada que la quitara (CFG-139 con
+    "a group with no condition"; revisor del diff de la 1.35, medido el 19-dic). }
+  SF_CFG_QUITADA_DONDE_NINGUN_BUILD_FMT =
+    ' Also removed from %d place(s) no platform= or config= names (a group without the ' +
+    'Condition of an IDE build, or an element with a Condition of its own): %s.';
 
   { set-property de una APK_* (EsDelPaqueteDeAndroid): de los targets del
     paquete de Android; el build que la lleve se niega. remove-property si la
@@ -8912,14 +8930,37 @@ const
     '[BUILD-093 DENIED] I will not build this. %1:s defines <%0:s>, and the IDE''s build targets take ' +
     'from it what runs on this machine - which program or compiler, a piece of its path, its free ' +
     'options, which of their steps run, or which GetIt packages they install: the project would choose ' +
-    'it. Remove it (in a .dproj: delphi_config command=remove-property name=%0:s, with the platform= and ' +
-    'config= of the group that sets it), then build again.';
+    'it. %2:s';
   SR_BUILD_VALOR_EN_UNA_ORDEN_FMT =
     '[BUILD-094 DENIED] I will not build this. <%0:s> (%1:s) reaches a command line that the IDE''s ' +
     'build targets run (through cmd.exe, or the one a task composes for its program, the compiler''s), %2:s. ' +
-    'If the project writes it, give it a value without that or remove it (in a .dproj: delphi_config ' +
-    'command=set-property or remove-property name=%0:s, with the platform= and config= of the group that ' +
-    'sets it), then build again.';
+    '%3:s';
+  { Como se deshace lo que nombran BUILD-093/094, segun de donde viene lo culpable
+    (Lsp.Dproj.OrdenDelBuildDenegada, ComoSeDeshace; como BUILD-050): una propiedad
+    del .dproj, con delphi_config, que la alcanza en cualquier grupo (sin platform ni
+    config, tambien donde ninguno llega); un item, un metadato, la salida de una
+    tarea o lo de otro fichero de la cadena, que delphi_config no toca; lo que sale
+    de la carpeta o el nombre del proyecto, renombrandolos. Decia remove-property
+    para todo y en esos caminos no habia salida (revisor del diff de la 1.35,
+    medido el 19-dic: CFG-139, CFG-133, CFG-131). }
+  SF_BUILD_DESHAZ_QUITALA_FMT =
+    'Remove it (delphi_config command=remove-property name=%s: with the platform= and config= of the ' +
+    'group that sets it, or with neither for the base group and for any group no platform or config ' +
+    'names), then build again.';
+  SF_BUILD_DESHAZ_CAMBIALA_FMT =
+    'Give it a value without that, or remove it (delphi_config command=set-property or remove-property ' +
+    'name=%s: with the platform= and config= of the group that sets it, or with neither for the base ' +
+    'group and for any group no platform or config names), then build again.';
+  SF_BUILD_DESHAZ_A_MANO_FMT =
+    '<%s> is %s in %s, which delphi_config does not change: change it in the IDE, or report it with ' +
+    'delphi_report if the project should not carry it.';
+  SF_BUILD_DESHAZ_ES_ITEM = 'an item';
+  SF_BUILD_DESHAZ_ES_METADATO = 'the metadata of an item';
+  SF_BUILD_DESHAZ_ES_DE_TAREA = 'given by the <Output> of a task';
+  SF_BUILD_DESHAZ_EN_OTRO_FICHERO = 'set';
+  SF_BUILD_DESHAZ_RESERVADA =
+    'It comes from the project''s own folder or file name: rename them (delphi_config command=save-as, or ' +
+    'delphi_move of the folder), then build again.';
   SF_BUILD_ORDEN_CARACTER_DE_CMD =
     'unquoted, with a character that cmd reads as part of the command (&, |, <, >, ^, a double quote or ' +
     'a percent sign) or a control character';

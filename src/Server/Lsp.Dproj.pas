@@ -418,6 +418,15 @@ function EsDelPaqueteDeAndroid(const ANombre: string): Boolean;
   una APK_* (2-dic-2026: la del grupo sin Condition tras los Import, la que
   mueve la carpeta del paquete, quedaba fuera del grupo de un build). }
 function QuitaDondeEste(var AXml: string; const ATag: string; out AValores: TArray<string>): Boolean;
+{ Quita de AXml cada <ATag> de un <PropertyGroup> que ninguna platform= ni
+  config= de delphi_config nombra: la de un grupo que no es el de valores de
+  un build del IDE (sin Condition, o con una propia: EsGrupoDeClave sobre las
+  claves del proyecto, el juez de los grupos del IDE) y la que lleva su propia
+  Condition en cualquier grupo. Es lo que remove-property sin platform ni
+  config quita ademas de la base: el build la lee de ahi y no habia llamada
+  que la quitara (revisor del diff de la 1.35, medido el 19-dic: CFG-139 con
+  "a group with no condition"). AValores, lo que valian; False si ninguna. }
+function QuitaDondeNingunBuildLlega(var AXml: string; const ATag: string; out AValores: TArray<string>): Boolean;
 { Si ANombre es una de las propiedades por las que los <Import> del IDE
   resuelven el fichero que cargan (RESERVED_IDE_IMPORT_PROPS: BDS, APPDATA,
   ProductVersion...): un proyecto nunca las define, el build que las lleve
@@ -4648,6 +4657,39 @@ begin
     AGrupo := Grupos[High(Grupos)];
 end;
 
+function QuitaDondeNingunBuildLlega(var AXml: string; const ATag: string; out AValores: TArray<string>): Boolean;
+var
+  Claves: TArray<string>;
+  Tramos: TArray<TTramoXml>;
+  Plat: string;
+begin
+  AValores := [];
+  Tramos := [];
+  Claves := ClavesDelProyecto(AXml);
+  for var G in GruposDePropiedades(AXml) do
+  begin
+    // el grupo de VALORES de un build del IDE (la base, una plataforma, una configuracion o las
+    // dos): el que platform= y config= nombran (PonPropiedadDelBuild, por GroupCondition)
+    var DeUnBuild := False;
+    for var K in Claves do
+      if EsGrupoDeClave(G.Condicion, K, False, Plat) then
+      begin
+        DeUnBuild := True;
+        Break;
+      end;
+    for var T in TramosEnGrupo(AXml, ATag, G, True) do
+      if not DeUnBuild or (AtributoDeTramo(AXml, T, ATag, 'Condition').Trim <> '') then
+      begin
+        Tramos := Tramos + [T];
+        AValores := AValores + [ValorDeTramo(AXml, T)];
+      end;
+  end;
+  Result := Length(Tramos) > 0;
+  // de la ultima a la primera: las de delante no se mueven (los grupos, en orden de documento)
+  for var K := High(Tramos) downto 0 do
+    QuitaConSuLinea(AXml, Tramos[K].Abre, Tramos[K].Cierra);
+end;
+
 function GrupoDelBuild(const AXml, APlatform, AConfig: string; out AGrupo: TGrupoXml): Boolean;
 var
   Clave: string;
@@ -6749,6 +6791,35 @@ var
     Result := False;
   end;
 
+  // como se deshace lo que niegan BUILD-093/094, segun de donde viene ADef (como BUILD-050): una
+  // propiedad del .dproj, con delphi_config (que la alcanza en cualquier grupo); lo que sale de la
+  // carpeta o el nombre del proyecto, renombrandolos; un item, un metadato, la salida de una tarea o lo
+  // de otro fichero de la cadena, a mano. Decia remove-property para todo, y en esos caminos no habia
+  // salida (revisor del diff de la 1.35, medido el 19-dic). AUnValor: BUILD-094 (un valor se puede
+  // cambiar); BUILD-093, quitarla
+  function ComoSeDeshace(const ADef: TDefinicion; AUnValor: Boolean): string;
+  var
+    NombreR, ValorR, Que: string;
+  begin
+    if Reservada(ADef.Clave, NombreR, ValorR) then
+      Exit(SF_BUILD_DESHAZ_RESERVADA);
+    Que := '';
+    if ADef.DeTarea then
+      Que := SF_BUILD_DESHAZ_ES_DE_TAREA
+    else if ADef.Clave.StartsWith('m:') or (ADef.Clave.StartsWith('i:') and ADef.Escrito.Contains('.')) then
+      Que := SF_BUILD_DESHAZ_ES_METADATO
+    else if ADef.Clave.StartsWith('i:') then
+      Que := SF_BUILD_DESHAZ_ES_ITEM
+    else if not SameText(TPath.GetExtension(ADef.Fichero), '.dproj') then
+      Que := SF_BUILD_DESHAZ_EN_OTRO_FICHERO;
+    if Que <> '' then
+      Exit(MsgFmt(SF_BUILD_DESHAZ_A_MANO_FMT, [ADef.Escrito, Que, ADef.Fichero]));
+    if AUnValor then
+      Result := MsgFmt(SF_BUILD_DESHAZ_CAMBIALA_FMT, [ADef.Escrito])
+    else
+      Result := MsgFmt(SF_BUILD_DESHAZ_QUITALA_FMT, [ADef.Escrito]);
+  end;
+
   // cada $(...) de AValor encierra un nombre simple (EsNombreDeMacro), por EL recorrido de macros
   // (RecorreMacros: el nombre TAL CUAL hasta el primer ')'): una funcion de propiedad - $([..]),
   // $( [..]), $(X.Metodo()) - o un $( sin cerrar no se sabe que da (revisor del paisaje, ronda 5)
@@ -7077,10 +7148,10 @@ begin
       if D.Clave = P.Nombre then
       begin
         if P.Posicion = poPrograma then
-          Exit(MsgFmt(SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT, [D.Escrito, D.Fichero]));
+          Exit(MsgFmt(SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT, [D.Escrito, D.Fichero, ComoSeDeshace(D, False)]));
         Por := Juzga(D, P.Posicion, [P.Nombre], Culpa);
         if Por <> '' then
-          Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [Culpa.Escrito, Culpa.Fichero, Por]));
+          Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [Culpa.Escrito, Culpa.Fichero, Por, ComoSeDeshace(Culpa, True)]));
       end;
     // la carpeta y el nombre del .dproj, por lo que valen
     var Nombre, Valor: string;
@@ -7088,10 +7159,11 @@ begin
     begin
       var R := Definicion(P.Nombre, Nombre, TPath.GetFileName(ADprojPath), Valor, False);
       if P.Posicion = poPrograma then
-        Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [R.Escrito, R.Fichero, SF_BUILD_ORDEN_PROGRAMA_DEL_PROYECTO]));
+        Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [R.Escrito, R.Fichero, SF_BUILD_ORDEN_PROGRAMA_DEL_PROYECTO,
+          SF_BUILD_DESHAZ_RESERVADA]));
       Por := Juzga(R, P.Posicion, [P.Nombre], Culpa);
       if Por <> '' then
-        Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [Culpa.Escrito, Culpa.Fichero, Por]));
+        Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [Culpa.Escrito, Culpa.Fichero, Por, ComoSeDeshace(Culpa, True)]));
     end;
   end;
   // una opcion de LISTA de valores de DCC o BRCC32 (su juez, el TaskMetadata de la tarea): lo que el
@@ -7114,7 +7186,7 @@ begin
             Continue;
         end;
         Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [D.Escrito, D.Fichero,
-          MsgFmt(SF_BUILD_ORDEN_FUERA_DE_SU_LISTA_FMT, [L.Atributo, string.Join(', ', L.Valores)])]));
+          MsgFmt(SF_BUILD_ORDEN_FUERA_DE_SU_LISTA_FMT, [L.Atributo, string.Join(', ', L.Valores)]), ComoSeDeshace(D, True)]));
       end;
   // las ESCRITURAS de los targets (W40): lo que llega, en ESTE build, a una ruta que escriben o
   // borran - las semillas y los arcos cuya Condition puede ser cierta, por EL evaluador; el icono de
