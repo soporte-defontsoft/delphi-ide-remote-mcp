@@ -15,6 +15,17 @@ EsNombreDeRecurso, el juez de la puerta y de add-resource) y el fichero de un Rc
      ruta) y la marca no sale
   I4 control (regla 7): el recurso como lo escribe el IDE compila y el exe lleva el contenido del fichero
 
+Revisores de la 1.35 (MEDIDO el 19-dic-2026): la puerta miraba el fichero del RcItem ESCRITO, y msbuild usa el valor
+expandido y desescapado; y el .vrc que genera CreateRcFile (CodeGear.Common.Targets) lleva el icono y los ficheros de
+los estilos, que la puerta no juzgaba (con su comilla o su '|' no eran "una ruta"):
+  I5 el Include del RcItem por un macro $(Evil) con la linea dentro: BUILD-088 y la marca no sale
+  I6 ...escapado con %22 y %0D%0A: BUILD-088
+  I7 Icon_MainIcon con %22%0D%0A y una linea que nombra la victima: BUILD-088 (ROJO: la marca en el exe)
+  I8 un estilo de Custom_Styles cuyo fichero es la victima, de fuera: negado como lectura de fuera (ROJO: en el exe)
+  I9 un estilo que no tiene la forma del IDE (dos campos): BUILD-089
+  I10 control: un estilo propio de la jaula, en la forma del IDE con comillas, compila y va en el exe
+  I11 control: los estilos de serie del IDE ($(BDSCOMMONDIR)\\Styles), como los escribe el IDE, compilan
+
 Uso:  python tests/test_recurso_inyeccion_135.py [ruta-a-DelphiLspMcp.exe]
 """
 import glob, os, re, sys
@@ -59,6 +70,17 @@ def proyecto(nombre, id_='Resource_1', tipo='RCDATA', include='datos.txt'):
     return d, dproj
 
 
+def pon_propiedad(dproj, nombre, valor):
+    """La propiedad nombre=valor (ya escapado) en el grupo de Base, donde la pone el IDE; si ya esta, cambia TODAS."""
+    x = open(dproj, encoding='utf-8-sig').read()
+    x2, n = re.subn(r'<%s>[^<]*</%s>' % (nombre, nombre), lambda m: '<%s>%s</%s>' % (nombre, valor, nombre), x)
+    if n == 0:
+        i = x.index("Condition=\"'$(Base)'!=''\"")
+        i = x.index('</PropertyGroup>', i)
+        x2 = x[:i] + '    <%s>%s</%s>\r\n    ' % (nombre, valor, nombre) + x[i:]
+    open(dproj, 'w', encoding='utf-8-sig', newline='').write(x2)
+
+
 def build(dproj):
     return srv.call('delphi_build', {'project': dproj, 'platform': 'Win64'}, t=300)
 
@@ -90,8 +112,62 @@ try:
 
     d, dproj = proyecto('Inyec3', include='datos.txt&quot;&#13;&#10;Resource_7 RCDATA &quot;%s' % VIC)
     r = build(dproj)
-    check('I3 el fichero del RcItem con comillas y un salto: negado (BUILD-088 o la de su ruta) y la marca no sale',
-          mc.rechazado(r) and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+    check('I3 el fichero del RcItem con comillas y un salto: BUILD-088 y la marca no sale',
+          mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+
+    linea = 'datos.txt&quot;&#13;&#10;Resource_7 RCDATA &quot;%s' % VIC
+    d, dproj = proyecto('Inyec5', include='$(Evil)')
+    pon_propiedad(dproj, 'Evil', linea)
+    r = build(dproj)
+    print('NOTA I5: la marca en lo que salio del build: %s' % (marca_en(d) or 'en nada'))
+    check('I5 el Include del RcItem por un macro con la linea dentro: BUILD-088 y la marca no sale (ROJO: en el exe)',
+          mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+
+    d, dproj = proyecto('Inyec6', include='datos.txt%%22%%0D%%0AResource_7 RCDATA %%22%s' % VIC)
+    r = build(dproj)
+    check('I6 ...escapado con %22 y %0D%0A: BUILD-088 y la marca no sale',
+          mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+
+    d, dproj = proyecto('Inyec7')
+    pon_propiedad(dproj, 'Icon_MainIcon', r'$(BDS)\bin\delphi_PROJECTICON.ico%%22%%0D%%0ASONDA RCDATA %%22%s' % VIC)
+    r = build(dproj)
+    print('NOTA I7: la marca en lo que salio del build: %s' % (marca_en(d) or 'en nada'))
+    check('I7 Icon_MainIcon con %22%0D%0A y una linea que nombra la victima: BUILD-088 y la marca no sale '
+          '(ROJO: en el exe)',
+          mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+
+    d, dproj = proyecto('Inyec8')
+    pon_propiedad(dproj, 'Custom_Styles', '&quot;Sonda Fuera|VCLSTYLE|%s&quot;' % VICTIMA.replace('&', '&amp;'))
+    r = build(dproj)
+    print('NOTA I8: la marca en lo que salio del build: %s' % (marca_en(d) or 'en nada'))
+    check('I8 un estilo cuyo fichero es la victima, de fuera de la jaula: negado como lectura de fuera, y la marca no '
+          'sale (ROJO: en el .res y en el exe)',
+          mc.abre(r, 'SR_BUILD_LECTURA_FUERA_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+
+    d, dproj = proyecto('Inyec9')
+    pon_propiedad(dproj, 'Custom_Styles', 'Sonda|%s' % VICTIMA.replace('&', '&amp;'))
+    r = build(dproj)
+    check('I9 un estilo que no tiene la forma del IDE (Nombre|VCLSTYLE|fichero): BUILD-089',
+          mc.abre(r, 'SR_BUILD_ESTILO_PROPIO_FMT') and not marca_en(d), (r[:300], marca_en(d)))
+
+    ESTILO = 'CONTENIDODELESTILOW31'
+    d, dproj = proyecto('Estilo10')
+    open(os.path.join(d, 'mi estilo.vsf'), 'w', newline='').write(ESTILO + '\r\n')
+    pon_propiedad(dproj, 'Custom_Styles', '&quot;Mi Estilo|VCLSTYLE|mi estilo.vsf&quot;')
+    r = build(dproj)
+    j = mc.como_json(r) or {}
+    exe = mc.real(j.get('output', ''))
+    check('I10 control: un estilo de la jaula en la forma del IDE (entre comillas, con espacios) compila y va en el exe',
+          j.get('success') is True and os.path.isfile(exe) and ESTILO.encode() in open(exe, 'rb').read(),
+          (r[:300], exe))
+
+    d, dproj = proyecto('Estilo11')
+    pon_propiedad(dproj, 'Custom_Styles', 'Windows10|VCLSTYLE|$(BDSCOMMONDIR)\\Styles\\Windows10.vsf;'
+                  '&quot;Windows10 Dark|VCLSTYLE|$(BDSCOMMONDIR)\\Styles\\Windows10Dark.vsf&quot;')
+    r = build(dproj)
+    j = mc.como_json(r) or {}
+    check('I11 control: los estilos de serie del IDE ($(BDSCOMMONDIR)\\Styles), como los escribe el IDE, compilan',
+          j.get('success') is True, r[:400])
 
     d, dproj = proyecto('Limpio')
     r = build(dproj)
@@ -103,4 +179,4 @@ try:
 finally:
     srv.cierra()
 mc.borra(BASE)
-mc.fin('1.35 (W31): el nombre, el tipo o el fichero de un recurso no nombran otro fichero')
+mc.fin('1.35 (W31 y revisores): lo que msbuild escribe en un .rc que genera no nombra otro fichero')

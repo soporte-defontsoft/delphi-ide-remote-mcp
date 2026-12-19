@@ -26,6 +26,9 @@ y nada viaja a paclient.
   P7 control: acentos, espacios, puntos y guiones son un nombre normal y no se niegan.
   D1-D9 los campos de un DeployFile de un .deployproj a mano (BUILD-066): el ';' abre otra entrada
      del --put de msbuild (medido contra el PAServer local con un nombre que no existe).
+  R1m (revisor de confinamiento de la 1.35) un proyecto llamado <otro>.jobs, la carpeta de los trabajos de otro
+     proyecto en el destino (W16): PAS-080, sin mayusculas (el destino las distingue). ROJO: pasaba.
+  R1n control: <otro>.job (sin la s) no se niega por eso.
   D10 un <ProjectName> con ';' que pone el proyecto: desde la 1.31 lo niega antes el escaneo de
      peligros (BUILD-017); D10b, uno que ES el nombre del .dproj, sigue en BUILD-066.
 
@@ -301,6 +304,19 @@ try:
         os.remove(PIDE_NODO)
     check('R1j el nodo del servidor (delphi_desktop status sin project) se despliega y corre: sin PAS-074',
           not mc.es(r, 'SR_PACLIENT_NOMBRE_RESERVADO_FMT') and mc.como_json(r).get('ran') is True, r[:240])
+
+    # R1m: <proyecto>.jobs es la carpeta de los trabajos de otro proyecto en el destino (W16 de la 1.35): un
+    # proyecto con ese nombre plantaria alli su .out o su .pid (revisor de confinamiento de la 1.35)
+    for nombre in ('Otro.jobs', 'Otro.JOBS'):
+        r = call('delphi_paserver', {'command': 'remote-run', 'name': PROF, 'project': dproj(nombre),
+                                     'timeoutms': 3000}, t=60)
+        check('R1m remote-run de un proyecto llamado %s (la carpeta de los trabajos de Otro): PAS-080' % nombre,
+              mc.es(r, 'SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT'), r[:200])
+    r = call('delphi_paserver', {'command': 'remote-run', 'name': PROF, 'project': dproj('Otro.job'),
+                                 'timeoutms': 3000}, t=60)
+    check('R1n control: Otro.job (sin la s) no se niega por el nombre',
+          not mc.es(r, 'SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT') and not mc.es(r, 'SR_PACLIENT_NOMBRE_RESERVADO_FMT')
+          and not mc.es(r, 'SR_PACLIENT_NOMBRE_FMT'), r[:200])
 finally:
     srv.mata()
 

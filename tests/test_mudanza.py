@@ -112,9 +112,15 @@ try:
     # la salida a ..\bin y el search path a ..\lib: se plantan en el .dproj
     # (ninguna tool escribe una salida con ..), como los dejaria un operador
     dp = open(DPROJ, encoding='utf-8-sig', newline='').read()
+    # ...y un estilo VCL propio de FUERA, como lo escribe el IDE (entre comillas por el espacio): el
+    # fichero de un Custom_Styles es una ruta que cruza el borde (revision de la 1.35: no estaba
+    # entre los sitios de la mudanza)
+    os.makedirs(ruta('estilos'))
+    open(ruta('estilos', 'Mi Estilo.vsf'), 'w', newline='').write('ESTILOFALSO\r\n')
     dp = dp.replace('<DCC_ExeOutput>.\\$(Platform)\\$(Config)</DCC_ExeOutput>',
                     '<DCC_ExeOutput>..\\bin\\$(Platform)\\$(Config)</DCC_ExeOutput>'
-                    '<DCC_UnitSearchPath>..\\lib;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>', 1)
+                    '<DCC_UnitSearchPath>..\\lib;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>'
+                    '<Custom_Styles>&quot;Mi Estilo|VCLSTYLE|..\\estilos\\Mi Estilo.vsf&quot;</Custom_Styles>', 1)
     open(DPROJ, 'w', encoding='utf-8-sig', newline='').write(dp)
     check('mundo: salida ..\\bin y search path ..\\lib plantados',
           '..\\bin\\$(Platform)' in leer('app', 'App.dproj') and
@@ -221,9 +227,10 @@ try:
     check('M1 nada se reescribe: el .dpr y el .dproj que se mudaron, y lo de fuera, byte a byte',
           all(bytes_de('src', 'app', p) == b for p, b in DENTRO_ANTES.items()) and
           all(bytes_de(*p) == b for p, b in FUERA_ANTES.items()), r[:300])
-    check('M2 DENTRO: el .dpr con su unit de fuera y su {$I}, el .dproj con su salida y su search path',
+    check('M2 DENTRO: el .dpr con su unit de fuera y su {$I}, el .dproj con su salida, su search path y el '
+          'fichero de su estilo (ROJO: el estilo no se contaba)',
           cruza(r, 'src', 'app', 'App.dpr') == cuenta((1, 'SF_CRUZA_UNITS'), (1, 'SF_CRUZA_DIRECTIVAS')) and
-          cruza(r, 'src', 'app', 'App.dproj') == cuenta((2, 'SF_CRUZA_RUTAS')), r[:1200])
+          cruza(r, 'src', 'app', 'App.dproj') == cuenta((3, 'SF_CRUZA_RUTAS')), r[:1200])
     check('M3 FUERA, con su ruta entera: el grupo (item y tres targets), la unit con un {$I} que apuntaba '
           'dentro y el proyecto hermano (su unit y su search path)',
           cruza(r, 'Todo.groupproj') == cuenta((4, 'SF_CRUZA_GRUPOS')) and
@@ -239,6 +246,11 @@ try:
           mc.abre(r, 'SN_ARREGLA_FMT') and reapuntadas(r) == 1 and
           r"'..\..\lib\ULib.pas'" in leer('src', 'app', 'App.dpr') and
           r'Include="..\..\lib\ULib.pas"' in leer('src', 'app', 'App.dproj'), r[:300])
+    # el fichero del estilo, como el icono: la nota lo nombra (M2) y fix-references no lo toca (re-apunta
+    # units por su nombre); se corrige a mano, como se planto
+    dp = open(os.path.join(NUEVO, 'App.dproj'), encoding='utf-8-sig', newline='').read()
+    open(os.path.join(NUEVO, 'App.dproj'), 'w', encoding='utf-8-sig', newline='').write(
+        dp.replace('|..\\estilos\\Mi Estilo.vsf', '|..\\..\\estilos\\Mi Estilo.vsf', 1))
     call('delphi_edit', {'path': os.path.join(NUEVO, 'App.dpr'), 'old': r'{$I ..\inc\comun.inc}',
                          'new': r'{$I ..\..\inc\comun.inc}'})
     b = mc.como_json(call('delphi_build', {'project': os.path.join(NUEVO, 'App.dproj'),

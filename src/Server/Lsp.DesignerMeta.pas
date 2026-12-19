@@ -222,11 +222,6 @@ const
     rutas del IDE tarda segundos. El lint que va detras de cada edicion de
     un form no espera (0): dice que no valido. }
   ESPERA_TABLA_MS = 30000; // hay clientes MCP que se rinden al minuto
-  { La unidad que dcc pone sola en toda unidad y no deja nombrar en un uses:
-    la que nunca se pide en un uses (UnidadesQuePoneElIde). El generador tiene
-    la suya, la clave 'system' de su orden de busqueda (Lsp.DesignerMetaGen no
-    usa esta unidad) }
-  UNIDAD_IMPLICITA = 'System';
   { Las identidades de las clases que se preguntan por su nombre con
     TMetaTable.Desciende (unidad:clase: el TControl de la VCL no es el de
     FMX): las RAICES del marco - que es un control, que es un padre VCL. Lo
@@ -2223,22 +2218,14 @@ begin
   // partida se juzga entera. Aqui habia un salto propio, uno de los cuatro
   try
     Form := LineasDeForm(ALines);
-    // (las cabeceras, por EL lector de las lineas: Nombre y ClaseObj)
-    var EnInline := TStack<Boolean>.Create;
-    try
-      for I := 0 to High(Form) do
-        if Form[I].Clase = clfObjeto then
-        begin
-          var Dentro := ((EnInline.Count > 0) and EnInline.Peek) or (Form[I].Clave = 'inline');
-          if (EnInline.Count > 0) and not Dentro and (Form[I].Nombre <> '') then
-            ClaseDe.AddOrSetValue(ClaveDeIdentificador(Form[I].Nombre), Form[I].ClaseObj);
-          EnInline.Push(Dentro);
-        end
-        else if (Form[I].Clase = clfFin) and (EnInline.Count > 0) then
-          EnInline.Pop;
-    finally
-      EnInline.Free;
-    end;
+    // (las cabeceras, por EL lector de las lineas: Nombre y ClaseObj) la clase de cada
+    // componente del form: ni la raiz, ni un frame en linea ni lo de dentro (EL recorrido de
+    // la profundidad, DuenosDeLineas; aqui llevaba su pila a mano, L1 de la 1.35)
+    var Duenos := DuenosDeLineas(Form);
+    for I := 0 to High(Form) do
+      if (Form[I].Clase = clfObjeto) and (Duenos[I] = ddForm) and (Form[I].Clave <> 'inline') and
+         (Form[I].Nombre <> '') then
+        ClaseDe.AddOrSetValue(ClaveDeIdentificador(Form[I].Nombre), Form[I].ClaseObj);
     for I := 0 to High(ALines) do
       case Form[I].Clase of
         clfObjeto:

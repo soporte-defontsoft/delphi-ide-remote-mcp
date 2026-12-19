@@ -133,7 +133,8 @@ uses
   Lsp.JuicioDeForms,
   Lsp.ClausulaUses,
   Lsp.AliasDeLaLlamada, // NotaDeAlias: el rango con el nombre que tecleo el agente (1.31.1)
-  Lsp.DesignerBinding;  // UnidadesQuePideSuForm: lo que el IDE pone en la interfaz al guardar
+  Lsp.DesignerBinding,  // UnidadesQuePideSuForm: lo que el IDE pone en la interfaz al guardar
+  Lsp.TodoONada;        // FicherosTodoONada: las dos escrituras de adduses segun su form
 
 { TDelphiReadTool }
 
@@ -228,9 +229,12 @@ end;
   form pide - las que el IDE pone en el uses de la interfaz al guardarlo, la cadena de la
   clase de un componente (UnidadesQuePideSuForm) - van a la interfaz, y USES-029 lo dice; las
   demas, a la implementacion, como siempre. Con section, sin form o sin ninguna que el form
-  pida, lo de siempre. Si se mezclan, dos escrituras de la unidad, la segunda solo si la
-  primera no falla. Informe de campo: adduses dejo FireDAC.Comp.Client en la implementacion de
-  un frame con un TFDMemTable, y el primer guardado del IDE la anadio a la interfaz: E2004 }
+  pida, lo de siempre. Si se mezclan, dos escrituras de la unidad, TODO O NADA: si la segunda
+  falla, la primera se deshace y el fallo abre la respuesta (revisor de correccion de la 1.35,
+  medido: con un IFDEF en el uses de la implementacion, USES-026, la interfaz se quedaba
+  escrita y la respuesta, que empezaba por USES-029, no era un fallo). Informe de campo:
+  adduses dejo FireDAC.Comp.Client en la implementacion de un frame con un TFDMemTable, y el
+  primer guardado del IDE la anadio a la interfaz: E2004 }
 function AddUsesSegunSuForm(const APas: string; const ANames: TArray<string>; const ASection: string): string;
 var
   DelForm, AInterfaz, Resto: TArray<string>;
@@ -249,13 +253,22 @@ begin
       Resto := Resto + [N];
   if Length(AInterfaz) = 0 then
     Exit(AddUsesToUnit(APas, ANames, ASection));
-  Result := AddUsesToUnit(APas, AInterfaz, 'interface');
-  if EsFallo(Result) then
-    Exit;
-  Result := MsgFmt(SN_ADDUSES_LAS_PIDE_EL_FORM_FMT, [string.Join(', ', AInterfaz),
-    TPath.GetFileName(APas)]) + Result;
-  if Length(Resto) > 0 then
-    AnadeLinea(Result, AddUsesToUnit(APas, Resto, ASection));
+  Result := FicherosTodoONada([APas],
+    function: string
+    begin
+      Result := AddUsesToUnit(APas, AInterfaz, 'interface');
+      if EsFallo(Result) then
+        Exit;
+      Result := MsgFmt(SN_ADDUSES_LAS_PIDE_EL_FORM_FMT, [string.Join(', ', AInterfaz),
+        TPath.GetFileName(APas)]) + Result;
+      if Length(Resto) > 0 then
+      begin
+        var DelResto := AddUsesToUnit(APas, Resto, ASection);
+        if EsFallo(DelResto) then
+          Exit(DelResto);
+        AnadeLinea(Result, DelResto);
+      end;
+    end);
 end;
 
 function TDelphiPatchTool.ExecuteWithParams(const Params: TDelphiPatchParams): string;

@@ -17,6 +17,12 @@ test-mcp-server\\vivo135rc contra vivo135rc-antes): en el .dpr, tras `program X;
   R5 remove-unit del .rc: como el IDE (Project Manager > Remove from Project, medido el 18-dic con la gemela
      vivo135rc-quita): la linea de la directiva se queda VACIA (no se borra) y el .dproj vuelve byte a byte
   R6 control: add-unit de un .pas, como siempre
+  R7 (revisor del paisaje de la 1.35) un .rc en una carpeta con una comilla (r'q): CFG-174 y ni el .dpr ni el
+     .dproj cambian (ROJO: dos ADDED y una directiva {$R 'r''q\\..'} que ni dcc ni el lector leen: E1026)
+  R8 (revisor de correccion de la 1.35) un .rc en una SUBCARPETA (sub dir\\Mis Recursos.rc): la .res en la carpeta
+     del proyecto, como el IDE (MEDIDO el 19-dic con David, gemela vivo135rc-sub: {$R 'Mis Recursos.res'
+     'sub dir\\Mis Recursos.rc'} y <Form>Mis Recursos.res</Form>), y el build la compila (ROJO: la .res con la
+     carpeta del .rc, donde msbuild no la deja: E1026)
 
 Uso:  python tests/test_add_unit_rc_135.py [exe]
 """
@@ -114,6 +120,33 @@ try:
     check('R6 control: add-unit de un .pas, como siempre (al uses y al .dproj)',
           "UOtra in 'UOtra.pas'" in lee(DPR).decode('utf-8-sig') and 'UOtra.pas' in lee(DPROJ).decode('utf-8-sig'),
           r[:300])
+
+    COMILLA = os.path.join(DIR, "r'q")
+    os.makedirs(COMILLA)
+    RCQ = os.path.join(COMILLA, 'a.rc')
+    with open(RCQ, 'w', newline='') as f:
+        f.write('STRINGTABLE\r\nBEGIN\r\n  4343, "Comilla"\r\nEND\r\n')
+    dpr7, dproj7 = lee(DPR), lee(DPROJ)
+    r = call('delphi_config', {'command': 'add-unit', 'path': RCQ, 'project': DPROJ})
+    check('R7 un .rc en una carpeta con una comilla: CFG-174 y nada cambia (ROJO: ADDED y una directiva que nadie lee)',
+          mc.abre(r, 'SR_UNIT_RC_COMILLA_FMT') and lee(DPR) == dpr7 and lee(DPROJ) == dproj7, r[:300])
+
+    SUB = os.path.join(DIR, 'sub dir')
+    os.makedirs(SUB)
+    RCS = os.path.join(SUB, 'Mis Recursos.rc')
+    ID_SUB, CADENA_SUB = 4344, 'HolaDesdeLaSubcarpeta'
+    with open(RCS, 'w', encoding='ascii', newline='\r\n') as f:
+        f.write('STRINGTABLE\n{\n  %d, "%s"\n}\n' % (ID_SUB, CADENA_SUB))
+    r = call('delphi_config', {'command': 'add-unit', 'path': RCS, 'project': DPROJ})
+    texto_dpr, texto_dproj = lee(DPR).decode('utf-8-sig'), lee(DPROJ).decode('utf-8-sig')
+    rb = call('delphi_build', {'project': DPROJ, 'platform': 'Win64', 'config': 'Debug'}, t=600)
+    check('R8 un .rc en una subcarpeta: la .res en la carpeta del proyecto, como el IDE, y el build la compila '
+          '(ROJO: la .res con la carpeta del .rc, E1026)',
+          "{$R 'Mis Recursos.res' 'sub dir\\Mis Recursos.rc'}" in texto_dpr
+          and '<RcCompile Include="sub dir\\Mis Recursos.rc">' in texto_dproj
+          and '<Form>Mis Recursos.res</Form>' in texto_dproj
+          and mc.como_json(rb).get('success') is True and cadena_del_exe(EXE, ID_SUB) == CADENA_SUB,
+          (r[:300], rb[:400]))
 finally:
     srv.mata()
 mc.borra(BASE)

@@ -1901,6 +1901,28 @@ begin
     ADentro := '';
 end;
 
+{ EL recorrido de la puerta del build: los ficheros de ADir por EL recorredor (WalkFiles), y
+  lo que no pudo revisar no se compila, porque dcc si lo lee: en ASaltada la negativa de la
+  primera carpeta que salto (GUARD-049, distingue mayusculas; GUARD-040, no se deja listar),
+  '' si ninguna, y entonces los ficheros. Lo hacia uno de los dos recorridos de la puerta (el
+  del arbol del proyecto); el de las carpetas del search path se callaba, y una carpeta que
+  distingue, puesta en el search path, se compilaba sin que nadie juzgara sus fuentes
+  (revisores de paisaje y de confinamiento de la 1.35, MEDIDO: el exe llevo lo de fuera que
+  incluia, y antes de W18 era BUILD-028). }
+function FicherosQueRevisaLaPuerta(const ADir: string; const AMascaras: TArray<string>;
+  ARecursivo, AConEnlacesFuera: Boolean; out ASaltada: string): TArray<string>;
+begin
+  var Antes := Length(CarpetasSaltadas);
+  Result := WalkFiles(ADir, AMascaras, False, ARecursivo, nil, AConEnlacesFuera);
+  var Despues := CarpetasSaltadas;
+  ASaltada := '';
+  if Length(Despues) > Antes then
+  begin
+    ASaltada := Despues[Antes];
+    Result := nil;
+  end;
+end;
+
 // Las directivas de AFichero que meten un fichero en el build ($I, $R), cada
 // una donde la abre dcc (lo relativo desde la carpeta del fuente; "\x" y "X:y"
 // desde ACarpetaDelBuild, la de dcc) y por el juez de lo que el build lee: ''
@@ -2182,10 +2204,14 @@ begin
     // lo que el recorrido no pudo revisar no se compila: dcc si lo lee (W18 de la 1.35: una carpeta
     // que distingue mayusculas se salta; una que no se deja listar pero cuyos ficheros si se leen por
     // su nombre, tambien). La negativa es la suya (GUARD-049, GUARD-040)
-    var SaltadasAntes := Length(CarpetasSaltadas);
     for Base in Arboles do
     if TDirectory.Exists(Base) then
-      for var SF in WalkFiles(Base, ['*'], False, True, nil, True) do
+    begin
+      var Saltada: string;
+      var DelArbol := FicherosQueRevisaLaPuerta(Base, ['*'], True, True, Saltada);
+      if Saltada <> '' then
+        Exit(Saltada);
+      for var SF in DelArbol do
       begin
         if EnlaceDuroIlegible(SF) <> '' then
           Exit(MsgFmt(SR_BUILD_ENLACE_DURO_FMT, [TPath.GetFileName(SF)]));
@@ -2205,8 +2231,7 @@ begin
         if EsRutaDeFuente(SF) and not Files.Contains(SF) then
           Files.Add(SF);
       end;
-    if Length(CarpetasSaltadas) > SaltadasAntes then
-      Exit(CarpetasSaltadas[SaltadasAntes]);
+    end;
     // los incluidos que comparten las unidades, juzgados una vez (L14 de la 1.35)
     var Memo := TDictionary<string, string>.Create;
     try
@@ -2858,6 +2883,15 @@ var
 
   function Juzga(const AValor: TValorDelProyecto; const AFichero: string;
     const ADeOtros: TArray<string>): string;
+  const
+    // los elementos cuyo fichero escribe msbuild entre comillas en un .rc que GENERA: el
+    // Resource.rc de los RcItem (ResourceItemDependencyCheck) y el .vrc de CreateRcFile, con el
+    // icono, el manifiesto y los ficheros de los estilos (CodeGear.Common.Targets, _BuildRCFile).
+    // Gramatica propia (las dos tareas estan compiladas y no se pueden preguntar antes del
+    // build), declarada aqui con nombre; las claves de version, que tambien van al .vrc, se
+    // midieron y no: la tarea las deja dentro de su cadena (19-dic-2026)
+    VAN_A_UN_RC: array[0..3] of string = ('RcItem', 'Icon_MainIcon', 'Manifest_File',
+      'Custom_Styles');
   begin
     Result := '';
     // dentro de un valor que el build LEE, un $(...) solo vale si lo de dentro
@@ -2906,7 +2940,20 @@ var
       if SameText(AValor.Elemento, 'DeployFile') and ValorRompeCampoDePaclient(Trozo) then
         Exit(MsgFmt(SR_BUILD_CAMPO_DE_DESPLIEGUE_FMT,
           [AValor.Elemento, TPath.GetFileName(AFichero), Trozo]));
-      Result := JuzgaTrozo(Trozo, AValor, AFichero);
+      // ...y lo que msbuild escribe entre comillas en un .rc que GENERA (VAN_A_UN_RC), COMO LO VE
+      // msbuild: expandido y desescapado. Se miraba el valor escrito del RcItem (W31), y un $(X) o
+      // un %22%0D%0A abrian otra linea que metia en el exe un fichero de fuera; el icono y los
+      // estilos ni eso (revisores de paisaje y de confinamiento de la 1.35, MEDIDO: con su comilla
+      // o su '|' no eran "una ruta" para JuzgaTrozo y pasaban sin juzgar). De un estilo se juzga
+      // su FICHERO, que es lo que la tarea mete en el exe (RutaDeEstiloPropio)
+      var Lee := Trozo;
+      if SameText(AValor.Elemento, 'Custom_Styles') and not RutaDeEstiloPropio(Trozo, Lee) then
+        Exit(MsgFmt(SR_BUILD_ESTILO_PROPIO_FMT, [LineaCitada(TextoEnUnaLinea(Trozo)),
+          TPath.GetFileName(AFichero)]));
+      if MatchText(AValor.Elemento, VAN_A_UN_RC) and not EsFicheroDeRecurso(Lee) then
+        Exit(MsgFmt(SR_BUILD_RECURSO_FICHERO_FMT, [LineaCitada(TextoEnUnaLinea(Lee)),
+          TPath.GetFileName(AFichero), AValor.Elemento]));
+      Result := JuzgaTrozo(Lee, AValor, AFichero);
       if Result <> '' then
         Exit;
     end;
@@ -3002,10 +3049,7 @@ begin
           DeOtros := DeOtros + Definidos[J];
       for var V in ValoresQueLeeElBuild(Xmls[I], APlat, ACfg, Externas + DeOtros, GlobalesDelBuild) do
       begin
-        // el fichero de un RcItem va entre comillas en la linea del .rc que genera msbuild (W31)
-        if SameText(V.Elemento, 'RcItem') and not EsFicheroDeRecurso(V.Escrito) then
-          Exit(MsgFmt(SR_BUILD_RECURSO_FICHERO_FMT, [LineaCitada(TextoEnUnaLinea(V.Escrito)),
-            TPath.GetFileName(Ficheros[I])]));
+        // (el fichero de un RcItem se juzga en Juzga, trozo a trozo y como lo ve msbuild: W31)
         Result := Juzga(V, Ficheros[I], DeOtros);
         if Result <> '' then
           Exit;
@@ -3040,12 +3084,18 @@ begin
     var MemoBusqueda := TDictionary<string, string>.Create;
     try
       for var C in Busqueda do
-        for var F in WalkFiles(C, MascarasDe(SOURCE_EXTS), False, False) do
+      begin
+        var Saltada: string;
+        var DeLaCarpeta := FicherosQueRevisaLaPuerta(C, MascarasDe(SOURCE_EXTS), False, False, Saltada);
+        if Saltada <> '' then
+          Exit(Saltada);
+        for var F in DeLaCarpeta do
         begin
           Result := DirectivasDenegadas(F, Dir, Busqueda, nil, '', 0, '', MemoBusqueda);
           if Result <> '' then
             Exit;
         end;
+      end;
     finally
       MemoBusqueda.Free;
     end;

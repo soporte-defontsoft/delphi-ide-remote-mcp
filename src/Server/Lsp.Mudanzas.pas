@@ -220,6 +220,9 @@ type
   TSitioDeRutas = record
     Etiqueta, Atributo, Extension: string;
     EnExists: Boolean;
+    // el texto del elemento es un Custom_Styles: se re-apunta el fichero de cada estilo
+    // (Lsp.Dproj.FicherosDeEstilosEscritos), no el valor entero
+    EnEstilos: Boolean;
   end;
 
 function Sitio(const AEtiqueta: string; const AAtributo: string = '';
@@ -229,6 +232,7 @@ begin
   Result.Atributo := AAtributo;
   Result.Extension := AExtension;
   Result.EnExists := AEnExists;
+  Result.EnEstilos := False;
 end;
 
 { EL esqueleto de las reescrituras de XML de la mudanza: en AFichero, cada
@@ -273,7 +277,10 @@ begin
   var Low := TextoDeBusqueda(Texto);
   for var S in ASitios do
     for var T in TramosEnTexto(Texto, Low, S.Etiqueta, S.Atributo <> '') do
-      if S.Atributo = '' then
+      if (S.Atributo = '') and S.EnEstilos then
+        for var E in FicherosDeEstilosEscritos(Copy(Texto, T.Ini, T.Fin - T.Ini)) do
+          Reapunta(T.Ini + E.Ini - 1, T.Ini + E.Fin - 1, S.Extension, #0)
+      else if S.Atributo = '' then
         Reapunta(T.Ini, T.Fin, S.Extension, #0)
       else
         for var At in AtributosDeTramo(Texto, T) do
@@ -307,6 +314,11 @@ begin
     Result := Result + [Sitio(E)];
   for var E in BUILD_OUTPUT_TAGS do
     Result := Result + [Sitio(E)];
+  // el fichero de cada estilo VCL (Nombre|VCLSTYLE|fichero): uno relativo que cruza el borde se
+  // quedaba apuntando a la carpeta vieja (revision de la 1.35)
+  var Estilos := Sitio('Custom_Styles');
+  Estilos.EnEstilos := True;
+  Result := Result + [Estilos];
   Result := Result + [Sitio('RcCompile', 'Include'), Sitio('RcItem', 'Include'),
     Sitio('DeployFile', 'LocalName'), Sitio('Import', 'Project', '.optset'),
     Sitio('Import', 'Condition', '.optset', True)];

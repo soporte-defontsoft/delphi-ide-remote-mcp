@@ -130,6 +130,7 @@ uses
   Lsp.Settings,
   Lsp.ProcessLaunch, // EnComillas: la linea de una orden
   Lsp.RemoteRun,     // NODE_PROJECT: la carpeta del nodo en el destino, del servidor
+  Lsp.NombresDeTrabajo, // EsCarpetaDeLosTrabajos: la forma de la carpeta de los trabajos
   System.Character;
 
 { Reads a tools/call argument the SAME WAY the RTTI binder resolves it
@@ -251,7 +252,11 @@ begin
   if NombreRompeCampoDePaclient(Nombre) then
     Result := MsgFmt(SR_PACLIENT_NOMBRE_FMT, [Nombre])
   else if not ADelServidor and SameText(Nombre.Trim, NODE_PROJECT) then
-    Result := MsgFmt(SR_PACLIENT_NOMBRE_RESERVADO_FMT, [Nombre]);
+    Result := MsgFmt(SR_PACLIENT_NOMBRE_RESERVADO_FMT, [Nombre])
+  // ...y la forma de la carpeta de los trabajos de otro proyecto (X.jobs), que tambien es del
+  // servidor (revisor de confinamiento de la 1.35)
+  else if not ADelServidor and EsCarpetaDeLosTrabajos(Nombre) then
+    Result := MsgFmt(SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT, [Nombre]);
 end;
 
 function CarpetaDelProyectoEnElDestino(const ADprojPath: string): string;

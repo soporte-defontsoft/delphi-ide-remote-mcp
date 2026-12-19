@@ -93,7 +93,8 @@ uses
   Lsp.DesignerMeta, // RaizDeDiseno: lo que es la raiz para el IDE, con una tabla dada
   Lsp.Capturas,
   System.Types,
-  Lsp.MemoriaDeLaLlamada;
+  Lsp.MemoriaDeLaLlamada,
+  System.Diagnostics; // TStopwatch: la escala de la memoria de la llamada
 
 type
   // el "control" del framework para NoVisualesDe, sin VCL ni FMX
@@ -1044,9 +1045,24 @@ begin
   RecuerdaEnLaLlamada('A', 'vacio', []);
   Assert.IsTrue(RecordadoEnLaLlamada('A', 'vacio', V), 'lo vacio recordado sigue recordado');
   Assert.AreEqual<Integer>(0, Length(V));
+  // el cajon y la clave van juntos en UNA llave: no se confunden al juntarlos
+  RecuerdaEnLaLlamada('Ab', 'k', ['x']);
+  Assert.IsFalse(RecordadoEnLaLlamada('A', 'bk', V), 'cajon Ab y clave k no son cajon A y clave bk');
+  // la escala (revisores de la 1.35: era un array lineal, O(N^2); delphi_list de 16.000 carpetas
+  // tardaba 20 s y ahora 3,6): 50.000 claves, recordadas y leidas, en mucho menos de 2 s
+  var Reloj := TStopwatch.StartNew;
+  for var I := 1 to 50000 do
+    RecuerdaEnLaLlamada('Escala', IntToStr(I), [IntToStr(I)]);
+  var Todas := True;
+  for var I := 1 to 50000 do
+    Todas := Todas and RecordadoEnLaLlamada('Escala', IntToStr(I), V) and (V[0] = IntToStr(I));
+  Assert.IsTrue(Todas, 'las 50.000, cada una con lo suyo');
+  Assert.IsTrue(Reloj.ElapsedMilliseconds < 2000,
+    Format('50.000 claves en %d ms (la memoria vuelve a crecer con el cuadrado)', [Reloj.ElapsedMilliseconds]));
   OlvidaLaLlamada;
   Assert.IsFalse(RecordadoEnLaLlamada('A', 'k', V), 'olvidado al acabar la llamada');
   Assert.IsFalse(RecordadoEnLaLlamada('A', 'vacio', V), 'todos los cajones');
+  Assert.IsFalse(RecordadoEnLaLlamada('Escala', '1', V), 'y los de la escala');
 end;
 
 procedure TFormRenderTests.TandaPideLoDeCadaComponente;

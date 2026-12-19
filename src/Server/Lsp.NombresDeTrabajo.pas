@@ -78,6 +78,11 @@ function PidDelNombreDeVigia(const AJob, ANombre: string): Int64;
   (Lsp.JuecesDeArgumentos.CarpetaDelProyectoEnElDestino); el lanzador, la suya
   entera. W16 de la 1.35 }
 function CarpetaDeLosTrabajos(const ACarpeta: string): string;
+{ ...y su inversa: si ANombre (una carpeta de proyecto en el destino) tiene la forma de la
+  carpeta de los trabajos de OTRA (un proyecto X.jobs despliega en la de X: plantaria su
+  .out o su .pid; revisor de confinamiento de la 1.35). Sin mayusculas: el destino Linux las
+  distingue, y se reservan todas. }
+function EsCarpetaDeLosTrabajos(const ANombre: string): Boolean;
 
 implementation
 
@@ -170,6 +175,11 @@ begin
   while (Result <> '') and CharInSet(Result[Length(Result)], ['/', '\']) do
     Delete(Result, Length(Result), 1);
   Result := Result + SUFIJO_TRABAJOS;
+end;
+
+function EsCarpetaDeLosTrabajos(const ANombre: string): Boolean;
+begin
+  Result := ANombre.Trim.EndsWith(SUFIJO_TRABAJOS, True);
 end;
 
 function PidDelNombreDeVigia(const AJob, ANombre: string): Int64;

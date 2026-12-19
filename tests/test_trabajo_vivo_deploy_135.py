@@ -32,6 +32,9 @@ esta maquina, desplegaria alli.
   T6  el mismo Deploy con el trabajo parado: la puerta deja pasar (llega al compilador)
   T8  con dos trabajos, el parado y uno vivo nuevo: BUILD-086 nombra el VIVO
   T7  lo que no se puede preguntar no niega: el PAServer sin contestar, el Deploy pasa
+  T9  (revisores de correccion y de paisaje de la 1.35) con los dos trabajos acabados y su salida leida (output vio
+      la linea de su codigo), el Deploy ya no pregunta por sus .pid (ROJO: un paclient --get que falla por cada
+      trabajo recordado, hasta diez, en cada Deploy) y pasa la puerta
 
 ROJO contra b3855afd (con SU lanzador, el de produccion): T2, T3 (.pid), T4, T5, T8.
 
@@ -74,7 +77,8 @@ AD, HOSTS = mc.appdata_perfil(BASE, PERFIL, HOST)   # Win64
 env = mc.entorno({'DELPHI_MCP_ROOTS': JAIL, 'APPDATA': AD, 'DELPHI_MCP_REMOTE_HOSTS': HOSTS,
                   'DELPHI_MCP_PACLIENT': mc.paclient_falso('trabajovivo135'),
                   'MCP_STUB_SCRATCH': SCRATCH, 'MCP_STUB_RUNJOB_EXE': RUNJOB_EXE,
-                  'DELPHI_MCP_ALLOW_REMOTE_RUN': '1', 'DELPHI_MCP_REMOTE_RUN_PROJECTS': DPROJ})
+                  'DELPHI_MCP_ALLOW_REMOTE_RUN': '1', 'DELPHI_MCP_REMOTE_RUN_PROJECTS': DPROJ,
+                  'MCP_STUB_LOG': os.path.join(BASE, 'stub.log')})
 srv = mc.Stdio(EXE, env, nombre='trabajovivo', t=600)
 call = srv.call
 PIDS = []   # los programas lanzados, por su pid MEDIDO (el nombre del vigia): se paran al salir
@@ -206,6 +210,19 @@ try:
     r = call('delphi_paserver', {'command': 'kill', 'profile': PERFIL, 'project': DPROJ, 'job': job2}, t=180)
     check('(limpieza) kill del segundo trabajo', mc.como_json(r).get('killed') is True and espera_muerto(pid2),
           r[:300])
+
+    # T9: los que este proceso VIO acabar no se preguntan en cada Deploy
+    for job in (job1, job2):
+        r = call('delphi_paserver', {'command': 'output', 'profile': PERFIL, 'project': DPROJ, 'job': job}, t=180)
+        check('T9 (preparacion) output de %s: acabado' % job, mc.como_json(r).get('stillRunning') is False, r[:300])
+    LOG = os.path.join(BASE, 'stub.log')
+    open(LOG, 'w').close()
+    out = deploy()
+    with open(LOG, encoding='utf-8') as f:
+        preguntas = [ln.strip() for ln in f if '--get' in ln and '.pid' in ln]
+    check('T9 con los dos trabajos acabados y leidos, el Deploy no pregunta por sus .pid (ROJO: un --get por '
+          'trabajo) y pasa la puerta (llega al compilador)',
+          not preguntas and mc.NO_COMPILA in out, (preguntas, out[:300]))
 finally:
     # lo que siga vivo, por su pid MEDIDO
     for p in PIDS:

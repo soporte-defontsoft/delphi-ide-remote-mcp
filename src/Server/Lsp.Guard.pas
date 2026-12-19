@@ -598,10 +598,12 @@ function WalkFiles(const ADir, AMask: string;
 { Las carpetas que los recorridos de ESTA llamada no pudieron mirar (WalkFiles las
   tolera: una mala no esconde el resto), con su negativa: GUARD-040 (no se deja
   listar) o GUARD-049 (distingue mayusculas). Lo que no se mira se dice, y lo que
-  no se pudo revisar no se compila (la puerta del build). W18 de la 1.35. }
+  no se pudo revisar no se compila (la puerta del build). W18 de la 1.35. Una
+  entrada CADA vez que se salta (dos recorridos, dos): la cuenta de un recorrido
+  es lo que crece mientras dura. }
 function CarpetasSaltadas: TArray<string>;
 { ...como nota para una respuesta, las de ADesde en adelante (ADesde: cuantas habia
-  antes del recorrido que se cuenta); '' si ninguna. }
+  antes del recorrido que se cuenta), cada carpeta una vez; '' si ninguna. }
 function NotaDeCarpetasSaltadas(ADesde: Integer = 0): string;
 
 { EL mudador de carpetas: AOrigen pasa a ser ADestino RENOMBRANDOLA (MoveFile
@@ -2655,14 +2657,15 @@ end;
 const
   CAJON_CARPETAS_SALTADAS = 'Guard.carpetasSaltadas';
 
-// la negativa de una carpeta que un recorrido salto, una vez por llamada (CarpetasSaltadas)
+// la negativa de una carpeta que un recorrido salto, CADA vez (CarpetasSaltadas): quien cuenta
+// las de su recorrido (la puerta del build) no puede perder una que otro recorrido de la misma
+// llamada ya apunto (revisor de correccion de la 1.35); las repetidas las quita la nota
 procedure ApuntaCarpetaSaltada(const AMotivo: string);
 var
   Ya: TArray<string>;
 begin
   RecordadoEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya);
-  if IndexStr(AMotivo, Ya) < 0 then
-    RecuerdaEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya + [AMotivo]);
+  RecuerdaEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya + [AMotivo]);
 end;
 
 function CarpetasSaltadas: TArray<string>;
@@ -2678,7 +2681,11 @@ begin
   var Todas := CarpetasSaltadas;
   if ADesde >= Length(Todas) then
     Exit('');
-  var Estas := Copy(Todas, ADesde, Length(Todas) - ADesde);
+  // cada carpeta una vez, aunque la saltaran dos recorridos (ApuntaCarpetaSaltada)
+  var Estas: TArray<string> := [];
+  for var I := ADesde to High(Todas) do
+    if IndexStr(Todas[I], Estas) < 0 then
+      Estas := Estas + [Todas[I]];
   Result := MsgFmt(SN_RECORRIDO_CARPETAS_SALTADAS_FMT, [Length(Estas),
     string.Join(' | ', Copy(Estas, 0, CUANTAS_SE_NOMBRAN))]);
 end;

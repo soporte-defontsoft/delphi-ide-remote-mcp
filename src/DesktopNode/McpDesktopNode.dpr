@@ -275,8 +275,10 @@ begin
     { Mismas ordenes que en Linux y mismas coordenadas: las de LA CAPTURA. }
     Orden := OrdenPedida;
     Hizo := False;
-    // la de ANTES, solo en memoria (W23); 'ventanas' no hace ningun gesto
-    AntesBien := (Orden <> NODO_ORDEN_VENTANAS) and Escritorio.Capturar('') and
+    // la de ANTES, solo en memoria (W23), y solo si hay un gesto que medir: 'ventanas' no hace
+    // ninguno, y sin orden (la captura sola) tampoco: era una captura de mas en cada una
+    // (revisor de correccion de la 1.35)
+    AntesBien := (Orden <> '') and (Orden <> NODO_ORDEN_VENTANAS) and Escritorio.Capturar('') and
       (Escritorio.Respaldo = '') and (Length(Escritorio.Pixeles) > 0);
     if AntesBien then
       Antes := Escritorio.Pixeles;

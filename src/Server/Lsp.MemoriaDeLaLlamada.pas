@@ -33,48 +33,44 @@ procedure OlvidaLaLlamada;
 
 implementation
 
-type
-  TRecordado = record
-    Cajon, Clave: string;
-    Valor: TArray<string>;
-  end;
+uses
+  System.Generics.Collections;
 
+{ Por cajon y clave, en UN diccionario (la llave, Llave). Era un array con busqueda lineal que
+  crecia de uno en uno copiandose: O(N^2) con N claves, y desde W18 de la 1.35 cada carpeta que
+  lista un recorrido es una (lo que dice Windows de sus mayusculas). Medido por el revisor de
+  correccion de la 1.35: delphi_search sobre 6.000 carpetas, 9,0 s contra 4,9 s antes de W18.
+  Un objeto en un threadvar es un puntero: se crea al primer recuerdo y lo libera el olvido de
+  cada llamada (OlvidaLaLlamada). }
 threadvar
-  TRecordados: TArray<TRecordado>;
+  TRecordados: TDictionary<string, TArray<string>>;
+
+// la llave de un recuerdo: el cajon y la clave, exactos (como se comparaban)
+function Llave(const ACajon, AClave: string): string;
+begin
+  Result := ACajon + #0 + AClave;
+end;
 
 function RecordadoEnLaLlamada(const ACajon, AClave: string; out AValor: TArray<string>): Boolean;
+var
+  Valor: TArray<string>;
 begin
-  for var R in TRecordados do
-    if (R.Cajon = ACajon) and (R.Clave = AClave) then
-    begin
-      AValor := Copy(R.Valor);
-      Exit(True);
-    end;
   AValor := nil;
-  Result := False;
+  Result := (TRecordados <> nil) and TRecordados.TryGetValue(Llave(ACajon, AClave), Valor);
+  if Result then
+    AValor := Copy(Valor);
 end;
 
 procedure RecuerdaEnLaLlamada(const ACajon, AClave: string; const AValor: TArray<string>);
-var
-  Lista: TArray<TRecordado>;
 begin
-  Lista := TRecordados;
-  for var I := 0 to High(Lista) do
-    if (Lista[I].Cajon = ACajon) and (Lista[I].Clave = AClave) then
-    begin
-      Lista[I].Valor := Copy(AValor);
-      TRecordados := Lista;
-      Exit;
-    end;
-  SetLength(Lista, Length(Lista) + 1);
-  Lista[High(Lista)].Cajon := ACajon;
-  Lista[High(Lista)].Clave := AClave;
-  Lista[High(Lista)].Valor := Copy(AValor);
-  TRecordados := Lista;
+  if TRecordados = nil then
+    TRecordados := TDictionary<string, TArray<string>>.Create;
+  TRecordados.AddOrSetValue(Llave(ACajon, AClave), Copy(AValor));
 end;
 
 procedure OlvidaLaLlamada;
 begin
+  TRecordados.Free;
   TRecordados := nil;
 end;
 

@@ -387,15 +387,8 @@ const
   // la lista del 4-oct-2026)
   TOPE_BUSQUEDA_MB = 8;
 
-{ Las carpetas que los recorridos de esta llamada no miraron (Lsp.Guard.CarpetasSaltadas:
-  GUARD-040, GUARD-049), en skippedNote: lo que no se mira se dice. Lo cuentan search, list,
-  projects y package (W18 de la 1.35; antes se callaba, y un zip salia sin ellas). }
-procedure DiceLasSaltadas(AReturn: TJSONObject);
-begin
-  var Nota := NotaDeCarpetasSaltadas;
-  if Nota <> '' then
-    AReturn.AddPair('skippedNote', Nota);
-end;
+// (las carpetas que los recorridos de la llamada no miraron, skippedNote: las pone el filtro de
+// salida de TODAS las tools, Lsp.Host; aqui lo hacian search, list, projects y package, L4 de la 1.35)
 
 function TDelphiSearchTool.ExecuteWithParams(const Params: TDelphiSearchParams): string;
 var
@@ -689,7 +682,6 @@ begin
     // una forma nuestra, no hay juez: lo que quiso el agente; la nota solo informa
     if not Params.Regex and TRegEx.IsMatch(Params.Query.Trim, '^\*(\.[\w*?]+)?$') then
       Return.AddPair('queryNote', MsgFmt(SN_SEARCH_QUERY_COMODIN_FMT, [Params.Query.Trim, Params.Query.Trim]));
-    DiceLasSaltadas(Return);
     Ocultos.Report(Return);
     // la lista, detras de los contadores y las notas, como iba
     Lista.Cuelga(Return);
@@ -890,7 +882,6 @@ begin
           // 'note' ya puede llevarlo Ocultos (LIST-012): una clave propia
           Return.AddPair('filesNote', MsgFmt(SN_LIST_DIRS_SOLO_FICHEROS_FMT, [MsgCuenta(SF_CUENTA_FICHEROS, NFicheros)]));
       end;
-      DiceLasSaltadas(Return);
       Ocultos.Report(Return);
       ListaDirs.Cuelga(Return);
       Result := Return.ToJSON;
@@ -1005,7 +996,6 @@ begin
     end;
     // Say WHICH, because "42 hidden" plus the wrong reason sends the reader
     // hunting for build output that is not there (measured 2026-08-25).
-    DiceLasSaltadas(Return);
     Ocultos.Report(Return);
     // Without "pattern" only Delphi files are listed. That is a filter, and a
     // filter nobody mentioned reads as "there is nothing else here".
@@ -1678,7 +1668,6 @@ begin
     // la lista conserva su nombre ('projects', como la de delphi_test
     // discover): solo files y dirs pasan a 'folders', porque se repetirian
     // dentro de cada carpeta (revisor de contrato de la 1.15.0)
-    DiceLasSaltadas(Return);
     Lista.Cuelga(Return, 'projects');
     Result := Return.ToJSON;
   finally
@@ -2368,7 +2357,6 @@ begin
     var NextArgs := TJSONObject.Create;
     NextCall.AddPair('arguments', NextArgs);
     NextArgs.AddPair('path', OutZip);
-    DiceLasSaltadas(Return);
     Return.AddPair('next', MsgText(SN_WS_DOWNLOAD_WITH_FETCH));
     Result := Return.ToJSON;
   finally

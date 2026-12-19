@@ -324,6 +324,9 @@ var
   // Fable")
   GTrabajosLock: TCriticalSection;
   GTrabajos: TStringList;
+  // ...y los que este proceso VIO acabar (la linea de su codigo, en run o en output), bajo el
+  // mismo cerrojo: un acabado no vuelve a correr, y TrabajoVivoDe no pregunta por el
+  GAcabados: TStringList;
 
 const
   POLL_MS = 1500;
@@ -796,6 +799,29 @@ begin
   end;
 end;
 
+// AJobId acabo: este proceso leyo la linea de su codigo (McpRunJob.LineaRC). Solo con esa
+// prueba: sin su .pid no es acabado (el lanzador puede no haberlo escrito aun)
+procedure ApuntaTrabajoAcabado(const AJobId: string);
+begin
+  GTrabajosLock.Enter;
+  try
+    if GAcabados.IndexOf(AJobId) < 0 then
+      GAcabados.Add(AJobId);
+  finally
+    GTrabajosLock.Leave;
+  end;
+end;
+
+function TrabajoAcabado(const AJobId: string): Boolean;
+begin
+  GTrabajosLock.Enter;
+  try
+    Result := GAcabados.IndexOf(AJobId) >= 0;
+  finally
+    GTrabajosLock.Leave;
+  end;
+end;
+
 // AJobId lo arranco ESTE proceso para ese perfil y ese proyecto
 function TrabajoNuestro(const AJobId, AProfile, ADprojPath: string): Boolean;
 begin
@@ -871,7 +897,14 @@ var
   Ops, Output: string;
 begin
   Result := '';
-  var Ids := TrabajosDe(AProfile, ADprojPath, TRABAJOS_QUE_SE_PREGUNTAN);
+  // sin los que este proceso VIO acabar: cada uno era un paclient que falla, en cada Deploy
+  // (revisores de correccion y de paisaje de la 1.35)
+  var Ids: TArray<string> := [];
+  for var Id in TrabajosDe(AProfile, ADprojPath, MaxInt) do
+    if not TrabajoAcabado(Id) then
+      Ids := Ids + [Id];
+  if Length(Ids) > TRABAJOS_QUE_SE_PREGUNTAN then
+    Ids := Copy(Ids, Length(Ids) - TRABAJOS_QUE_SE_PREGUNTAN, TRABAJOS_QUE_SE_PREGUNTAN);
   if Length(Ids) = 0 then
     Exit;
   var Pc := PaClientPath;
@@ -1127,6 +1160,10 @@ begin
   end;
   AEntorno := PartirEntorno(ATexto);
   ATerminado := PartirSalida(ATexto, ASalida, ACodigo);
+  // EL sitio donde este proceso sabe que un trabajo acabo (lo leen run y output): el Deploy
+  // ya no pregunta por el (TrabajoVivoDe)
+  if ATerminado then
+    ApuntaTrabajoAcabado(AJobId);
   Result := True;
 end;
 
@@ -1810,12 +1847,15 @@ initialization
   // las claves son ids de trabajo (EsIdDeTrabajo: minusculas, como SelloUnico): exactas, como
   // GNodoAlDia; sin esto IndexOfName/Values comparaban sin mayusculas y con el locale (E2 de la 1.35)
   GTrabajos.CaseSensitive := True;
+  GAcabados := TStringList.Create;
+  GAcabados.CaseSensitive := True;
   GLecturasLock := TCriticalSection.Create;
   GLecturas := TDictionary<string, TLecturaDeTrabajo>.Create;
 
 finalization
   GLecturas.Free;
   GLecturasLock.Free;
+  GAcabados.Free;
   GTrabajos.Free;
   GTrabajosLock.Free;
   GNodoAlDia.Free;

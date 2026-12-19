@@ -1564,7 +1564,15 @@ begin
     Exit(MsgFmt(SR_UNIT_RC_PAQUETE_FMT, [TPath.GetFileName(ARcPath), TPath.GetFileName(Dpr)]));
   // las rutas como las escribe el proyecto (IncludeFor: relativa a su .dpr), el .res al lado
   var IncRc := IncludeFor(Dpr, ARcPath);
-  var IncRes := TPath.ChangeExtension(IncRc, '.res');
+  // dcc lee la directiva solo hasta la primera comilla, y QuotedStr la doblaba: dos ADDED, una
+  // directiva que nadie lee y E1026 (revisor del paisaje de la 1.35, medido)
+  if IncRc.Contains('''') then
+    Exit(MsgFmt(SR_UNIT_RC_COMILLA_FMT, [TPath.GetFileName(ARcPath), TPath.GetFileName(Dpr), IncRc]));
+  // la .res, en la carpeta del PROYECTO aunque el .rc este en otra: ahi la deja msbuild
+  // ($(BRCC_OutputDir) vacio + el nombre del .rc) y asi la escribe el IDE (MEDIDO el 19-dic-2026
+  // con David, vivo135rc-sub: {$R 'Mis Recursos.res' 'sub dir\Mis Recursos.rc'} y
+  // <Form>Mis Recursos.res</Form>). Con la carpeta del .rc, E1026 (revisor de correccion de la 1.35)
+  var IncRes := TPath.ChangeExtension(TPath.GetFileName(IncRc), '.res');
   var Clave := ClaveDeIncludeDe(Dpr, IncRc);
   var Directiva := '{$R ' + QuotedStr(IncRes) + ' ' + QuotedStr(IncRc) + '}';
   var Escrito := False;

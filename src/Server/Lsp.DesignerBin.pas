@@ -187,6 +187,16 @@ type
   end;
 
 function LineasDeForm(const ALineas: TArray<string>): TArray<TLineaForm>;
+type
+  { De quien es una linea de un form: de la RAIZ (su 'object' y su 'end'), del FORM (sus
+    componentes, un frame en linea incluido, y las propiedades de todos, las de la raiz tambien)
+    o de un FRAME en linea (lo de DENTRO de un 'inline': sus objetos son de la clase del frame,
+    no de este form). }
+  TDuenoDeLinea = (ddRaiz, ddForm, ddFrame);
+(* ...el de cada linea de AForm (LineasDeForm). EL recorrido de la profundidad de un form: lo
+  llevaban a mano check-binding (BindingReport) y adduses segun su form (UnidadesQuePideSuForm),
+  con su Depth y su SkipBelow (L1 del revisor del paisaje de la 1.35). *)
+function DuenosDeLineas(const AForm: TArray<TLineaForm>): TArray<TDuenoDeLinea>;
 (* El objeto en cuyo bloque esta la linea AIndice (0-based) de un form: su nombre,
   '' fuera de todos. La de su 'object' y la de su 'end' son suyas. V148 de la 1.24:
   edits con occurrence cayo en otro componente con las mismas medidas y el informe
@@ -1442,6 +1452,47 @@ begin
   finally
     Pila.Free;
   end;
+end;
+
+function DuenosDeLineas(const AForm: TArray<TLineaForm>): TArray<TDuenoDeLinea>;
+var
+  Prof, Frame: Integer; // Frame: la profundidad del 'inline' abierto, -1 si ninguno
+
+  // el de la linea a la profundidad Prof: dentro de un frame, la raiz o el form
+  function Dueno: TDuenoDeLinea;
+  begin
+    if (Frame >= 0) and (Prof > Frame) then
+      Result := ddFrame
+    else if Prof = 1 then
+      Result := ddRaiz
+    else
+      Result := ddForm;
+  end;
+
+begin
+  SetLength(Result, Length(AForm));
+  Prof := 0;
+  Frame := -1;
+  for var I := 0 to High(AForm) do
+    if AForm[I].Clase = clfObjeto then
+    begin
+      Inc(Prof);
+      Result[I] := Dueno;
+      if (Result[I] = ddForm) and (AForm[I].Clave = 'inline') then
+        Frame := Prof;
+    end
+    else if AForm[I].Clase = clfFin then
+    begin
+      Result[I] := Dueno;
+      if (Frame >= 0) and (Prof <= Frame) then
+        Frame := -1;
+      Dec(Prof);
+    end
+    // una propiedad (o un item, un trozo) es del objeto en que esta: la de la raiz, del form
+    else if (Frame >= 0) and (Prof > Frame) then
+      Result[I] := ddFrame
+    else
+      Result[I] := ddForm;
 end;
 
 function ValorEnteroDe(const ALineas: TArray<string>; const AForm: TArray<TLineaForm>;

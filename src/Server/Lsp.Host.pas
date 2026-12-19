@@ -285,6 +285,13 @@ begin
       // verdad (revisores de la jaula y del motor de la 1.35)
       Result := ConNota(ConNota(MaskDriveText(ToolName, AText), 'backups', Copias), 'inProgressNote',
         NotaDeLaLlamada);
+      // ...y las carpetas que los recorridos de la llamada no miraron (Lsp.Guard.CarpetasSaltadas:
+      // GUARD-040, GUARD-049), en skippedNote: lo que no se mira se dice, en TODAS las tools (L4 del
+      // revisor del paisaje de la 1.35: solo lo decian search, list, projects y package, cada una
+      // con su llamada; references, test o styles se callaban). Un fallo ya dice por que (la
+      // negativa de la puerta del build ES la de su carpeta)
+      if not EsFallo(AText) then
+        Result := ConNota(Result, 'skippedNote', MaskDriveText('', NotaDeCarpetasSaltadas));
       // the operator's mailbox: there is no push in MCP clients, so every
       // tool answer carries the notice while a message waits.
       if ToolName <> 'delphi_messages' then

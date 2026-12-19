@@ -120,6 +120,11 @@ const
   BASE_SINGLE = 'single';
   BASE_FLOAT = 'float';
   BASE_VARIANT = 'variant';
+  // La unidad que dcc pone sola en toda unidad y no deja nombrar en un uses: la ultima del orden
+  // de busqueda del generador, y la que nunca se pide en un uses (Lsp.DesignerMeta,
+  // UnidadesQuePoneElIde). Estaba en las dos unidades, aqui como la clave 'system' (L2 del
+  // revisor del paisaje de la 1.35)
+  UNIDAD_IMPLICITA = 'System';
 
 // 'vcl' / 'fmx': el trozo del nombre de una tabla
 function NombreDeMarco(AMarco: TMarcoDisenador): string;
@@ -1638,8 +1643,8 @@ begin
     U.Usadas[False] := nil;
     for var I := High(U.UsesI) downto 0 do
       U.Usadas[False] := U.Usadas[False] + [U.UsesI[I]];
-    if U.Clave <> 'system' then
-      U.Usadas[False] := U.Usadas[False] + ['system'];
+    if U.Clave <> ClaveDeIdentificador(UNIDAD_IMPLICITA) then
+      U.Usadas[False] := U.Usadas[False] + [ClaveDeIdentificador(UNIDAD_IMPLICITA)];
     U.Usadas[True] := nil;
     for var I := High(U.UsesImpl) downto 0 do
       U.Usadas[True] := U.Usadas[True] + [U.UsesImpl[I]];

@@ -25,6 +25,14 @@ que el secreto no salga. Antes la raiz entera distinguia, y con W18 ni el proyec
      con el MainSource bueno: BUILD-084.
   B5 control (regla 7): un proyecto de consola como lo crea delphi_create compila: la regla nueva no
      niega lo que escribe el IDE (su <MainSource> de metadato dentro de DelphiCompile incluido).
+  B6 (revisores de paisaje y de confinamiento de la 1.35) una carpeta del SEARCH PATH que distingue
+     ella misma, con una unidad que incluye un fichero de fuera: el recorrido de la puerta por las
+     carpetas del search path la saltaba en silencio y dcc la compilaba. Negado (GUARD-049) y el
+     secreto no sale. ROJA contra el build de ab7c8df3 (y antes de W18 era BUILD-028).
+  B6c control: la misma carpeta sin marcar se juzga como siempre (negada, el secreto no sale).
+  B7 (revisor de correccion de la 1.35) una subcarpeta del proyecto que no se deja LISTAR (un deny de RD): el build
+     se niega con GUARD-040 y la nombra, porque dcc podria leer por su nombre lo que la puerta no reviso (W18;
+     antes de W18 compilaba sin mirarla).
 
 Sin fsutil (o sin poder crear un enlace simbolico) B1/B2 lo dicen y no se miden.
 
@@ -144,6 +152,33 @@ try:
                   'no sale' % (etiqueta, 'simbolico' if enlace == 'sym' else 'duro'),
                   negado_sin_secreto(r) and mc.es(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT'), r[:400])
 
+        # B6: la carpeta del search path ES la que distingue (y B6c, la misma sin marcar)
+        for nombre, marca in (('B6Bus', True), ('B6Ctl', False)):
+            xlib = os.path.join(JAIL_N, 'X' + nombre)
+            os.makedirs(xlib)
+            if marca and not mc.distingue_mayusculas(xlib):
+                print('NOTA: B6 no se mide: la carpeta del search path no se dejo marcar')
+                continue
+            escribe(os.path.join(xlib, 'ULib.pas'),
+                    'unit ULib;\r\ninterface\r\nimplementation\r\n{$I %s}\r\nend.\r\n' % SECRETO_TXT)
+            P, dproj = consola(JAIL_N, nombre)
+            escribe(os.path.join(P, nombre + '.dpr'),
+                    'program %s;\r\n{$APPTYPE CONSOLE}\r\nuses\r\n  ULib;\r\nbegin\r\nend.\r\n' % nombre)
+            with open(dproj, encoding='utf-8-sig', newline='') as f:
+                t = f.read()
+            i = t.index('</PropertyGroup>', t.index("Condition=\"'$(Base)'!=''\""))
+            t = t[:i] + '    <DCC_UnitSearchPath>..\\X%s;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>\r\n    ' % nombre + t[i:]
+            with open(dproj, 'w', encoding='utf-8-sig', newline='') as f:
+                f.write(t)
+            r = build(dproj)
+            if marca:
+                check('B6 una carpeta del search path que distingue ella misma, con un {$I} de fuera: negado '
+                      '(GUARD-049) y el secreto no sale (ROJA: se saltaba en silencio y dcc la compilaba)',
+                      negado_sin_secreto(r) and mc.es(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT'), r[:400])
+            else:
+                check('B6c control: la misma carpeta sin marcar se juzga (negada) y el secreto no sale',
+                      negado_sin_secreto(r), r[:400])
+
     # H3: el MainSource y el Include de DelphiCompile (en una carpeta normal: no pide fsutil)
     for nombre, como in (('Tst', 'mainsource'), ('Inc', 'delphicompile')):
         P, dproj = consola(JAIL_N, nombre)
@@ -178,6 +213,15 @@ try:
     r = build(dproj)
     check('B5 control (regla 7): un proyecto de consola como lo crea delphi_create compila (su <MainSource> '
           'de metadato dentro de DelphiCompile no cuenta)', not mc.fallo(r) and os.path.isdir(P), r[:400])
+
+    P, dproj = consola(JAIL_N, 'B7Ile')
+    priv = os.path.join(P, 'privada')
+    os.makedirs(priv)
+    escribe(os.path.join(priv, 'nada.txt'), 'x\r\n')
+    with mc.ilegible(priv):
+        r = build(dproj)
+    check('B7 una subcarpeta del proyecto que no se deja listar: el build se niega con GUARD-040 y la nombra',
+          mc.rechazado(r) and mc.es(r, 'SR_GUARD_CARPETA_ILEGIBLE_FMT') and 'privada' in r, r[:400])
 finally:
     srv.cierra()
     mc.borra(BASE)

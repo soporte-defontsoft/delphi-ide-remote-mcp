@@ -4542,6 +4542,13 @@ const
   SR_UNIT_RC_MISSING_FMT =
     '[CFG-165 NOT_FOUND] %s does not exist.' + SF_RUTA_NO_EXISTE_SALIDA +
     ' Create the .rc first (delphi_textedit create=true).';
+  { Un .rc cuya ruta (como la escribe el .dpr) lleva una comilla: dcc lee la directiva $R
+    solo hasta la primera, doblada o no (revisor del paisaje de la 1.35, medido: E1026 con la
+    .res cortada), y no hay forma de escribirla. }
+  SR_UNIT_RC_COMILLA_FMT =
+    '[CFG-174 DENIED] %0:s cannot be added to %1:s: its path as the project writes it, ' +
+    '"%2:s", has a quote, and the compiler reads the {$R} directive only up to the first ' +
+    'one (E1026, file not found). Rename the file or its folder without the quote.';
 
   { Estaba en la uses por el NOMBRE, sin clausula in: antes "ya estaba, nada
     que cambiar" y el build en F2613 porque dcc no encuentra una unit de otra
@@ -8850,9 +8857,17 @@ const
   { ...y el fichero de un RcItem con comillas o un caracter de control: va entre comillas en esa
     misma linea. [el fichero como esta escrito, el fichero de proyecto] }
   SR_BUILD_RECURSO_FICHERO_FMT =
-    '[BUILD-088 DENIED] I will not build this. The file of a resource item (RcItem) in %1:s, ' +
-    '"%0:s", has a quote or a control character: msbuild writes it between quotes into the .rc ' +
-    'it generates, where they would end its line and start another.';
+    '[BUILD-088 DENIED] I will not build this. The file that %2:s names in %1:s, "%0:s", has a ' +
+    'quote or a control character: msbuild writes it between quotes into the .rc it generates, ' +
+    'where they would end its line and start another.';
+
+  { Un estilo de Custom_Styles que no tiene la forma que escribe el IDE (Lsp.Dproj.
+    RutaDeEstiloPropio): la tarea de msbuild mete su fichero en el exe, y lo que no se sabe
+    leer no se aprueba (revisor de confinamiento de la 1.35, medido el 19-dic-2026). }
+  SR_BUILD_ESTILO_PROPIO_FMT =
+    '[BUILD-089 DENIED] I will not build this. A style of Custom_Styles in %1:s, "%0:s", is not ' +
+    'in the form the IDE writes (Name|VCLSTYLE|file, between quotes when the name has spaces): ' +
+    'msbuild puts that file into the executable, and I cannot tell which file it is.';
 
   { Un fichero del arbol del proyecto con OTRO nombre que esta sesion no
     puede leer (un enlace duro a uno de fuera): el compilador lo leeria por
@@ -10306,6 +10321,15 @@ const
     'every target for its desktop node, so a project with that name cannot be ' +
     'deployed, run or read there. Nothing was sent. Rename the project (its ' +
     '.dproj) and try again.';
+
+  { ...y un nombre con la forma de la carpeta de los trabajos de otro proyecto
+    (Lsp.NombresDeTrabajo.EsCarpetaDeLosTrabajos) }
+  SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT =
+    '[PAS-080 DENIED] The project name "%s" ends in .jobs: on every target the ' +
+    'server keeps the output of a project''s running programs in a folder with ' +
+    'that form, so a project with that name cannot be deployed, run or read ' +
+    'there. Nothing was sent. Rename the project (its .dproj) and try again.';
+
 
   SR_GIT_REMOTE_OFF_FMT =
     '[GIT-004 DENIED] This server does not talk to "%s". An explicit URL ' +

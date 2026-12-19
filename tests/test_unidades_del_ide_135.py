@@ -22,6 +22,10 @@ guardar y lo que salio, exacto. El informe: lint CLEAN y, tras guardar en el IDE
      puesta se escribe igual, con DSGN-271 por las de su cadena (ni niega ni las mete)
   U8 (guarda, regla 7: el nucleo de removeuses es ahora compartido) removeuses de dos, una que no esta: quita la que
      esta y dice la otra
+  U9 (revisor de correccion de la 1.35) adduses SIN section que mezcla una que el form pide y otra que no, con el
+     uses de la implementacion partido por un {$IFDEF} (USES-026): TODO O NADA, la llamada falla con USES-026 al
+     principio y la unidad queda byte a byte como estaba (ROJO: la interfaz se quedaba escrita y la respuesta, que
+     empezaba por USES-029, no era un fallo)
 """
 import atexit
 import glob
@@ -32,7 +36,7 @@ from mcp_cliente import check
 
 BASE = mc.carpeta('unidades_del_ide_135')
 JAIL = os.path.join(BASE, 'jail')
-for _sub in ('fmx', 'fmx2', 'vcl', 'ramas'):
+for _sub in ('fmx', 'fmx2', 'vcl', 'ramas', 'todo'):
     os.makedirs(os.path.join(JAIL, _sub))
 atexit.register(mc.borra, BASE)
 SRV = os.path.join(BASE, 'srv')
@@ -169,6 +173,21 @@ try:
     check('U8 (guarda) removeuses de dos, una que no esta: quita la que esta y dice la otra (el nucleo, compartido)',
           not mc.fallo(r) and mc.es(r, 'SN_REMOVEUSES_REMOVED_FMT') and 'NoEstaEnElUses' in r
           and not tiene(uses_de(P, 'interface'), 'System.Variants'), r[:400])
+
+    # U9
+    F9, P9, _ = proyecto('project-vcl', 'Ut', 'todo')
+    r0 = d(command='insert', path=F9, classname='TButton', component='Boton')
+    r1 = e(path=P9, removeuses='Vcl.StdCtrls', section='interface')
+    r2 = e(path=P9, old='implementation',
+           new='implementation\n\nuses\n  {$IFDEF DEBUG}System.Math{$ELSE}System.Types{$ENDIF};')
+    antes = open(P9, 'rb').read()
+    r = e(path=P9, adduses='Vcl.StdCtrls;System.Hash')
+    check('U9 adduses sin section que mezcla (Vcl.StdCtrls la pide el form, System.Hash no) con un {$IFDEF} en el uses '
+          'de la implementacion: falla con USES-026 al principio y la unidad queda como estaba (ROJO: la interfaz se '
+          'quedaba escrita y la respuesta no era un fallo)',
+          not mc.fallo(r0) and not mc.fallo(r1) and not mc.fallo(r2) and mc.fallo(r)
+          and mc.abre(r, 'SR_USES_ENTRADA_ILEGIBLE_FMT') and open(P9, 'rb').read() == antes,
+          (r0[:150], r1[:150], r2[:150], r[:400]))
 finally:
     s.cierra()
 

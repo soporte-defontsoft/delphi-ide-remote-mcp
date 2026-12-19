@@ -389,7 +389,7 @@ var
   ElIdeAnade, ElIdeRedeclara: TJSONArray;
   UnidadesJuzgadas: TStringList; // cada unidad del IDE, juzgada una vez por informe
   Fields, Seen, Objetos: TStringList;
-  I, Depth, SkipBelow: Integer;
+  I: Integer;
   AncestorOutside, ClassFound, Complete: Boolean;
   // por que no se sabe si la cadena acaba en la instalacion (la tabla aun no esta); '' = se sabe
   TablaQueFalta: string;
@@ -606,8 +606,9 @@ begin
     // unsafe: what looks absent may simply live where we cannot see.
     Complete := ClassFound and not AncestorOutside;
 
-    Depth := 0;
-    SkipBelow := -1;
+    // de quien es cada linea: la raiz no se juzga, lo de dentro de un frame en linea tampoco
+    // (EL recorrido de la profundidad, Lsp.DesignerBin.DuenosDeLineas)
+    var Duenos := DuenosDeLineas(Form);
     // las dos formas de una linea de evento, compiladas una vez para todo el form (Z3b#3)
     var REvento := RegexDeLineaDeEvento;
     var RSinValor := TRegEx.Create(LINEA_SIN_VALOR_RE);
@@ -623,12 +624,9 @@ begin
         OClave := Form[I].Clave;
         Nm := Form[I].Nombre;
         Cl2 := Form[I].ClaseObj;
-        Inc(Depth);
-        if Depth = 1 then
-          Continue; // the form itself
-        // Inside an inline FRAME the objects belong to the frame's own class,
-        // not to this form: checking them here called every one missing.
-        if (SkipBelow >= 0) and (Depth > SkipBelow) then
+        // the form itself is not checked; inside an inline FRAME the objects belong to the
+        // frame's own class, not to this form: checking them here called every one missing
+        if Duenos[I] <> ddForm then
           Continue;
         // an unnamed object has no field to check
         if Nm <> '' then
@@ -714,20 +712,13 @@ begin
                   [UI, TPath.GetFileName(Pas), IfThen(Nm = '', Cl2, Nm), Cl2, I + 1, UI]));
             end;
         end;
-        if OClave = 'inline' then
-          SkipBelow := Depth;
         Continue;
       end;
       if Form[I].Clase = clfFin then
-      begin
-        if (SkipBelow >= 0) and (Depth <= SkipBelow) then
-          SkipBelow := -1;
-        Dec(Depth);
         Continue;
-      end;
       // un evento es una propiedad, tambien la de un item de una coleccion
       // (el OnClick de un TButtonItem); un trozo de una cadena partida no
-      if (Form[I].Clase <> clfPropiedad) or ((SkipBelow >= 0) and (Depth > SkipBelow)) then
+      if (Form[I].Clase <> clfPropiedad) or (Duenos[I] = ddFrame) then
         Continue;
       if EventoSinValor(RSinValor, Tabla, Clases[I], L) then
       begin
@@ -934,31 +925,16 @@ begin
     var Tabla := MetaTable(EsFmx, Falta, 0);
     if Tabla = nil then
       Exit;
-    // las lineas por EL lector (LineasDeForm), con la profundidad de check-binding: la raiz
-    // no, lo de dentro de un frame en linea tampoco
+    // las lineas por EL lector (LineasDeForm), y de quien es cada una por EL recorrido de
+    // check-binding (DuenosDeLineas): la raiz no, lo de dentro de un frame en linea tampoco
     var Form := LineasDeForm(SplitToLines(Txt));
-    var Depth := 0;
-    var SkipBelow := -1;
+    var Duenos := DuenosDeLineas(Form);
     for var I := 0 to High(Form) do
-      if Form[I].Clase = clfObjeto then
-      begin
-        Inc(Depth);
-        if (Depth > 1) and not ((SkipBelow >= 0) and (Depth > SkipBelow)) then
-        begin
-          if (Form[I].Clave <> 'inherited') and Tabla.ClaseDeNombreEscrito(Form[I].ClaseObj, Id) then
-            for var U in Tabla.UnidadesQuePoneElIde(Id) do
-              if not MatchText(U, Result) then
-                Result := Result + [U];
-          if (Form[I].Clave = 'inline') and (SkipBelow < 0) then
-            SkipBelow := Depth;
-        end;
-      end
-      else if Form[I].Clase = clfFin then
-      begin
-        if (SkipBelow >= 0) and (Depth <= SkipBelow) then
-          SkipBelow := -1;
-        Dec(Depth);
-      end;
+      if (Form[I].Clase = clfObjeto) and (Duenos[I] = ddForm) and (Form[I].Clave <> 'inherited') and
+         Tabla.ClaseDeNombreEscrito(Form[I].ClaseObj, Id) then
+        for var U in Tabla.UnidadesQuePoneElIde(Id) do
+          if not MatchText(U, Result) then
+            Result := Result + [U];
     // una unidad tiene UN form (el .dfm primero, como DesignersDeUnidad)
     Exit;
   end;

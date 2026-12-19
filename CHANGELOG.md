@@ -46,8 +46,9 @@ the MCP `initialize` response (`serverInfo.version`).
 - `delphi_config add-unit` takes a `.rc` file, as the IDE's Project > Add to Project does: the
   `{$R 'X.res' 'X.rc'}` directive after the program's header in the `.dpr`, and its `<RcCompile>` item in the
   `.dproj`, which is what msbuild compiles (the directive alone gave E1026). `remove-unit` takes both out; a
-  package is refused (`CFG-163`). Measured against a project the IDE saved after adding a `.rc`: an agent could
-  not put a resource script into a build at all.
+  package is refused (`CFG-163`), and so is a `.rc` whose path has a quote, which the compiler reads in `{$R}`
+  only up to the first one (`CFG-174`). Measured against a project the IDE saved after adding a `.rc`: an agent
+  could not put a resource script into a build at all.
 - `delphi_config add-unit` takes several files at once in `paths`, each a `.pas` or a `.rc`, written under one
   lock and all or nothing: when one fails, none is added (`CFG-166`). Preparing a dataset took 26 calls in a
   row, and two in parallel would have overwritten each other's `.dpr`.
@@ -180,7 +181,7 @@ the MCP `initialize` response (`serverInfo.version`).
   - `check-binding` (and the lint) lists in `unitsTheIdeAdds` the ones the IDE will add, and in
     `unitsTheIdeRedeclares` the ones in the implementation, which make the form not clean;
   - `delphi_edit adduses` without `section`, in the unit of a form, puts there the units its components need
-    (`USES-029`); the others still go to the implementation.
+    (`USES-029`); the others still go to the implementation, in the same call and all or nothing.
 
   A clean `check-binding` now says how many units the IDE will add (`DSGN-273`).
 - A `.dproj` renamed or copied without its `.dpr` stopped building (`E1026 File not found: 'X.res'`), and
@@ -444,22 +445,30 @@ the MCP `initialize` response (`serverInfo.version`).
   reach it. A job's output and pid now live beside that folder, in `<project>.jobs`, which a Deploy does not
   rewrite; and a Deploy to a profile where a job of that project is still running is refused (`BUILD-086`),
   naming the job and the `kill` that stops it, as the IDE asks to stop a running program first. A target that
-  cannot be asked does not refuse it.
+  cannot be asked does not refuse it. A project named `<name>.jobs` cannot go to a target: it would land in the
+  jobs folder of another project (`PAS-080`).
 - The server's instructions on connect said `srvd:` paths were its disks, and `delphi_workspace`'s note gave
   `srvd:, srvc:, ...` as its example, both written by hand: on a server without a D: drive, an agent that copied
   them was refused (`CFG-006`). Both now name the units this session serves, from the same list `CFG-006` gives.
 - A folder inside a workspace root that tells upper and lower case apart (Windows' case sensitivity per folder,
   as WSL sets it) was read and written like any other, while the server compares paths without case: two names
   that differ only in case were one to it. Such a folder is now refused (`GUARD-049`), whether a path names it
-  or a walk reaches it; a tree that contains one is refused whole, as one that cannot be listed (`GUARD-040`).
-- Security: a resource item of a project (`<RcItem>`, the IDE's Resources and Images) could put a file from
-  outside the workspace into the executable. msbuild writes one line `<ResourceId> <ResourceType> "<file>"` per
-  item into the `.rc` it generates and compiles, copying the values as they are; the build gate judged the file
-  as a path but not the name or the type, and a line break in either (`&#10;` in the XML) added a line naming
-  any file for the resource compiler to read (measured: the marker of a file outside every root came out inside
-  the `.exe`). A resource name and type must now be names - letters, digits and `_`, as every project with
-  resources in the roots writes them (`BUILD-087`) - and the item's file has no quote or control character
-  (`BUILD-088`).
+  or a walk reaches it, and a walk that skips one says so (`skippedNote`). A build whose project tree or search
+  path holds such a folder, or one it cannot list (`GUARD-040`), is refused with that folder's reason: the
+  compiler would read what the build gate could not check.
+- Security: what msbuild writes into the resource scripts it generates could put a file from outside the
+  workspace into the executable (measured each time: the marker of a file outside every root came out inside the
+  `.exe`). msbuild copies values as they are into a line per resource: `<ResourceId> <ResourceType> "<file>"`
+  for each resource item (`<RcItem>`, the IDE's Resources and Images), and the main icon, the manifest and the
+  VCL styles of `Custom_Styles` into the `.vrc` of the IDE's targets. The build gate judged the item's file only
+  as written, while msbuild expands its `$(...)` and unescapes its `%XX`; it did not judge an item's name or type,
+  where a line break (`&#10;` in the XML) adds a line naming any file; and it did not judge the icon or a style's
+  file at all - with a quote or a `|` they were "not a path". The styles one is older than this version: a
+  style whose file was outside every root went into the executable. Now a resource name and type are names -
+  letters, digits and `_`, as every project with resources in the roots writes them (`BUILD-087`); the item's
+  file, the icon, the manifest and each style's file, as msbuild reads them, have no quote or control character
+  (`BUILD-088`); a style must be in the form the IDE writes, `Name|VCLSTYLE|file` (`BUILD-089`), and its file
+  is judged as a path the build reads. The IDE's stock styles and a project's own still build.
 - `delphi_textedit` refusing a Delphi file (`TEXT-001`) sent the agent to `delphi_edit` also when it was
   creating one, and `delphi_edit` creates nothing: it now names `delphi_create` for a new unit, form or `.inc`
   (found by Qwen4 35B-A3B through Hermes, creating a `.pas` in the directed test of the 1.35).

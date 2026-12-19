@@ -1194,8 +1194,31 @@ function CamposDeItems(const AXml, AItem: string; const ACampos: TArray<string>;
   add-resource (W24). }
 function EsNombreDeRecurso(const AValor: string): Boolean;
 { ...y el fichero de un RcItem, que va entre comillas en esa misma linea: sin comillas ni
-  caracteres de control (un salto), que la partirian. }
+  caracteres de control (un salto), que la partirian. El mismo juez para todo fichero que
+  msbuild escribe entre comillas en un .rc que GENERA: el .vrc de CreateRcFile
+  (CodeGear.Common.Targets) lleva el icono (Icon_MainIcon), el manifiesto y los estilos
+  (MEDIDO el 19-dic-2026: un Icon_MainIcon con %22%0D%0A abrio otra linea que metio un
+  secreto de fuera de la jaula en el exe; las claves de version, VerInfo_Keys, no: la tarea
+  las deja dentro de su cadena). Censo del mismo dia sobre las raices: 0 de 1.707 iconos con
+  comillas o saltos. }
 function EsFicheroDeRecurso(const AInclude: string): Boolean;
+{ El fichero de UN estilo de Custom_Styles (un trozo de la lista, ya expandido y
+  desescapado), en la forma que escribe el IDE (Project Options > Application > Appearance) y
+  lee CreateRcFile (VCLCustomStyles): Nombre|VCLSTYLE|fichero, entre comillas si el nombre
+  lleva espacios ("Windows10 Dark|VCLSTYLE|$(BDSCOMMONDIR)\Styles\Windows10Dark.vsf"; censo
+  del 19-dic-2026: los 9 proyectos con estilos de las raices). La tarea mete ese fichero en el
+  exe como un recurso VCLSTYLE, y la puerta del build no lo juzgaba (con el '|' no era "una
+  ruta"): MEDIDO el mismo dia, la ruta de un secreto de fuera de la jaula acabo en el .res y
+  en el .exe. False si el trozo no tiene esa forma o lleva lo que parte una linea del .rc
+  (EsFicheroDeRecurso): lo que no se sabe leer no se aprueba. Gramatica propia, UNA: el juez
+  es una tarea compilada que no se puede preguntar antes del build. }
+function RutaDeEstiloPropio(const ATrozo: string; out ARuta: string): Boolean;
+{ ...y DONDE esta el fichero de cada estilo en el texto ESCRITO de un Custom_Styles (con sus
+  entidades: el IDE envuelve en &quot; el estilo de un nombre con espacios), por su posicion: el
+  tramo [Ini, Fin) de cada uno, para quien lo re-apunta en su sitio (Lsp.Mudanzas, al mover un
+  proyecto: Custom_Styles no estaba entre sus sitios; revision de la 1.35). Un estilo sin la forma
+  del IDE no da tramo. }
+function FicherosDeEstilosEscritos(const AEscrito: string): TArray<TTrozoEscrito>;
 
 { Los textos del .dproj y de cada fichero DEL PROYECTO que importa (un
   .optset), recursivo hasta 4 niveles, con el fichero de cada texto en el
@@ -5484,6 +5507,71 @@ begin
   for var C in AInclude do
     if (C = '"') or (C < ' ') then
       Exit(False);
+end;
+
+function RutaDeEstiloPropio(const ATrozo: string; out ARuta: string): Boolean;
+var
+  Estilo: string;
+  Partes: TArray<string>;
+begin
+  ARuta := '';
+  Estilo := ATrozo.Trim;
+  // las comillas con que el IDE envuelve un nombre con espacios; dentro, ninguna mas
+  if (Estilo.Length >= 2) and Estilo.StartsWith('"') and Estilo.EndsWith('"') then
+    Estilo := Estilo.Substring(1, Estilo.Length - 2);
+  Partes := Estilo.Split(['|']);
+  Result := EsFicheroDeRecurso(Estilo) and (Length(Partes) = 3) and (Partes[0].Trim <> '') and
+    SameText(Partes[1].Trim, 'VCLSTYLE') and (Partes[2].Trim <> '');
+  if Result then
+    ARuta := Partes[2].Trim;
+end;
+
+function FicherosDeEstilosEscritos(const AEscrito: string): TArray<TTrozoEscrito>;
+
+  // A..B sin la comilla que envuelve, escrita como entidad o tal cual
+  procedure SinComillas(var A, B: Integer);
+  begin
+    for var Q in TArray<string>.Create('&quot;', '"') do
+      if (B - A >= 2 * Length(Q)) and SameText(Copy(AEscrito, A, Length(Q)), Q) and
+         SameText(Copy(AEscrito, B - Length(Q), Length(Q)), Q) then
+      begin
+        Inc(A, Length(Q));
+        Dec(B, Length(Q));
+        Exit;
+      end;
+  end;
+
+var
+  Ini, Fin, A, B: Integer;
+  T: TTrozoEscrito;
+  Ruta: string;
+begin
+  Result := [];
+  Ini := 1;
+  while Ini <= Length(AEscrito) do
+  begin
+    Fin := Pos(';', AEscrito, Ini);
+    if Fin = 0 then
+      Fin := Length(AEscrito) + 1;
+    A := Ini;
+    B := Fin;
+    while (A < B) and (AEscrito[A] <= ' ') do
+      Inc(A);
+    while (B > A) and (AEscrito[B - 1] <= ' ') do
+      Dec(B);
+    SinComillas(A, B);
+    // la forma, por EL juez de un estilo (RutaDeEstiloPropio); el fichero, tras el ultimo '|'
+    var Barra := Copy(AEscrito, A, B - A).LastIndexOf('|');
+    if (Barra >= 0) and RutaDeEstiloPropio(Copy(AEscrito, A, B - A).Replace('&quot;', '"'), Ruta) then
+    begin
+      T.Ini := A + Barra + 1;
+      T.Fin := B;
+      while (T.Ini < T.Fin) and (AEscrito[T.Ini] <= ' ') do
+        Inc(T.Ini);
+      Result := Result + [T];
+    end;
+    Ini := Fin + 1;
+  end;
 end;
 
 function CamposDeItems(const AXml, AItem: string; const ACampos: TArray<string>;
