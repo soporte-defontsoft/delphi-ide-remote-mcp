@@ -47,6 +47,8 @@ ninguno de los 3.329 .dproj de las raices queda negado.
   O25 (ronda 7) <DCC_PlatformTarget>, que elige el compilador: BUILD-093 (ROJO: un build Win64 con Android64 ejecuto el
       .bat de DCC_LinkerExecutable)
   O26 (ronda 7) <BRCC_CodePage> con -i en Android64: BUILD-094 (ROJO: BRCC32 lo pasa fuera de las plataformas de su juez)
+  O25b/O26b (report de Mistral 5 Nano, 19-dic) las dos negativas dicen como deshacerlo: delphi_config remove-property
+      (o set-property) con ese nombre (ROJO: "Remove it" a secas, y la 094 sin nada)
   C11 control (ronda 6): <DCC_LinkerOptions> en un Win64 compila (su juez: solo llega en Android/Linux/iOS/macOS)
   C12 control: valores de lista y un string sin blancos, como los escribe el IDE, compilan
   C13 control: <DCC_DebugInformation>false de un IDE antiguo (82 reales) en Release, compilando Debug: compila
@@ -285,6 +287,9 @@ try:
     check('O25 (ronda 7) <DCC_PlatformTarget>, que elige el COMPILADOR (con Android64 en un build Win64 corrio '
           'dccaarm64 y su --linker: ejecuto el .bat del agente): BUILD-093 (ROJO: corria dcc32)',
           negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<DCC_PlatformTarget>' in r, r[:300])
+    # el report de Mistral 5 Nano Preview (dirigido de la 1.35, 19-dic): la negativa decia "Remove it" sin el como
+    check('O25b ...y dice como deshacerlo: delphi_config remove-property con ESE nombre (ROJO: solo "Remove it")',
+          mc.trozo_de_formato('SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT', -2, 'DCC_PlatformTarget') in r, r[:500])
 
     d, p = proyecto('O26', '<PropertyGroup><BRCC_CodePage>65001 -i..\\..</BRCC_CodePage></PropertyGroup>',
                     'project-fmx', plataforma='Android64')
@@ -292,6 +297,8 @@ try:
     check('O26 (ronda 7) <BRCC_CodePage> con un -i en un build Android64: la tarea BRCC32 lo pasa tambien fuera de '
           'las plataformas de su juez: BUILD-094, cruda (ROJO: el secreto de fuera en el .res)',
           negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_CRUDA') and '<BRCC_CodePage>' in r, r[:300])
+    check('O26b ...y dice como deshacerlo: set-property o remove-property con ESE nombre (ROJO: no decia el como)',
+          mc.trozo_de_formato('SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', -2, 'BRCC_CodePage') in r, r[:600])
 
     d, p = proyecto('C11', '<PropertyGroup><DCC_LinkerOptions>--version-script=goExports.vsr</DCC_LinkerOptions>'
                     '</PropertyGroup>')

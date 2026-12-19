@@ -8906,13 +8906,17 @@ const
     de items sin comillas (la javac del servicio Android: la carpeta de salida y el nombre del proyecto)
     y que puede correr en este build, por la Condition de su target. }
   SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT =
-    '[BUILD-093 DENIED] I will not build this. %1:s defines <%0:s>, which the IDE''s build targets use to ' +
-    'choose what runs on this machine - a program, a piece of its path, its free options, which of their ' +
-    'steps run, or the GetIt packages they install and accept the license of: the project would choose ' +
-    'it. Remove it; a GetIt package is installed in the IDE by its operator, not by a build.';
+    '[BUILD-093 DENIED] I will not build this. %1:s defines <%0:s>, and the IDE''s build targets take ' +
+    'from it what runs on this machine - which program or compiler, a piece of its path, its free ' +
+    'options, which of their steps run, or which GetIt packages they install: the project would choose ' +
+    'it. Remove it (in a .dproj: delphi_config command=remove-property name=%0:s, with the platform= and ' +
+    'config= of the group that sets it), then build again.';
   SR_BUILD_VALOR_EN_UNA_ORDEN_FMT =
     '[BUILD-094 DENIED] I will not build this. <%0:s> (%1:s) reaches a command line that the IDE''s ' +
-    'build targets run (through cmd.exe, or the one a task composes for its program, the compiler''s), %2:s.';
+    'build targets run (through cmd.exe, or the one a task composes for its program, the compiler''s), %2:s. ' +
+    'If the project writes it, give it a value without that or remove it (in a .dproj: delphi_config ' +
+    'command=set-property or remove-property name=%0:s, with the platform= and config= of the group that ' +
+    'sets it), then build again.';
   SF_BUILD_ORDEN_CARACTER_DE_CMD =
     'unquoted, with a character that cmd reads as part of the command (&, |, <, >, ^, a double quote or ' +
     'a percent sign) or a control character';

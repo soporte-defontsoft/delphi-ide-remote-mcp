@@ -530,6 +530,10 @@ the MCP `initialize` response (`serverInfo.version`).
   (`<DCC_LinkerOptions>`: a relative `--Map=` wrote outside the roots) and for what chooses which of the IDE's
   targets run (`<BuildDependsOn>` and the like): all `BUILD-093`. The linker options cost four of Skia4Delphi's
   test projects (`--version-script`), refused here on Android, Linux, iOS and macOS, where they reach the linker.
+  Both refusals say how to undo it: `delphi_config remove-property` (or `set-property`, for a value) with the
+  name and the group that sets it - the first wording mixed GetIt packages into a refusal of the compiler's
+  choice and said only "Remove it" (found by Mistral 5 Nano Preview through Hermes, in the directed test of the
+  1.35).
 - Security: what a project writes could move what the IDE's build targets write or delete - a Build or a Clean
   wrote outside the roots or deleted in a read-only root (measured, all older than this version): a
   `<Suffix>` on a `<RcCompile>` item, a `<TargetExtension>` on an `<EmbeddedResource>`, `<ObjectLinkerFile>` (a

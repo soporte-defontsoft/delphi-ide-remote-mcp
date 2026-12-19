@@ -424,8 +424,10 @@ Opus 4.8 then reviewed independently.
 
 **Hermes**, our field agent, uses the server the way any MCP client would - nothing but the
 tools and what their descriptions say - and spends its nights running test rounds against it,
-now also on a second machine with Delphi 13.2. Since 1.20 it runs **Qwen3.8 Flash Next**
-locally (and now **Qwen4 35B** as well); up to 1.19 it ran a dense **Qwen3.8 27B**. Before each
+now also on a second machine with Delphi 13.2. Since 1.20 it runs local models: **Qwen3.8 Flash
+Next**, then **Qwen4 35B** as well, and from 1.35 **Mistral 5 Nano Preview** and **Muse Glimmer
+1.5** join them; up to 1.19 it ran a dense **Qwen3.8 27B**. Each release names the model that
+validated it. Before each
 release it runs a directed test of what changed and a full test of every tool: knowing less,
 a smaller model trusts what the tools say, and finds where they mislead. Its
 `delphi_report` findings are behind dozens of the fixes in the [CHANGELOG](CHANGELOG.md),
