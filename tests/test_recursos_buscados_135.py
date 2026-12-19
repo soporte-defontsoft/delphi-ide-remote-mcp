@@ -8,6 +8,9 @@ buscaba la puerta del build.
      ultimo; <Icon_MainIcon>..\\x.ico</Icon_MainIcon>: desde el proyecto y desde el senuelo queda dentro, desde la carpeta
      del .vrc que aplica msbuild, fuera: negado (BUILD-050) y la marca no va al .res (ROJO: va)
   C1 control (regla 7): un {$R sub\\r.res} que dcc encuentra por <DCC_ResourcePath> dentro de la jaula compila
+  R3 (ronda 6, MEDIDO) {$L ..\\fuera\\secreto.obj} con <DCC_ObjPath>..</DCC_ObjPath>: dcc lo busca por su ObjPath y
+     abre el de fuera de toda raiz: negado (BUILD-028) (ROJO: E2045, lo abrio)
+  R4 ...lo mismo SIN extension: la puerta prueba las de un objeto (.obj de Windows, .o de Android y Linux)
 
 Uso:  python tests/test_recursos_buscados_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -92,6 +95,18 @@ try:
     r = srv.call('delphi_build', {'project': p, 'platform': 'Win64'}, t=600)
     check('C1 control: un {$R r.res} que dcc encuentra por DCC_ResourcePath dentro de la jaula compila',
           (mc.como_json(r) or {}).get('success') is True, r[:300])
+
+    # R3/R4 (ronda 6): un {$L} relativo que no esta junto al fuente lo busca dcc por su ObjPath (DCC_ObjPath y la
+    # biblioteca, CodeGear.Delphi.Targets 49-50): desde el proyecto ..\fuera\secreto.obj cae en la jaula (y no
+    # existe); desde DCC_ObjPath=.. cae fuera. dcc lo ABRE: E2045 Bad object file format, citandolo
+    open(os.path.join(FUERA, 'secreto.obj'), 'wb').write(MARCA + b' no es un objeto')
+    for caso, directiva in (('R3', '{$L ..\\fuera\\secreto.obj}'), ('R4', '{$L ..\\fuera\\secreto}')):
+        d, p = proyecto(caso, '<PropertyGroup><DCC_ObjPath>..</DCC_ObjPath></PropertyGroup>')
+        con_r(d, caso, directiva)
+        r = srv.call('delphi_build', {'project': p, 'platform': 'Win64'}, t=600)
+        check('%s (ronda 6) %s por el ObjPath de dcc (DCC_ObjPath=..), fuera de toda raiz: negado (BUILD-028) '
+              '(ROJO: dcc lo abria, E2045 lo cita)' % (caso, directiva),
+              mc.abre(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT') and 'E2045' not in r, r[:300])
 finally:
     srv.cierra()
 mc.borra(BASE)

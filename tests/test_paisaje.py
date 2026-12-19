@@ -636,9 +636,11 @@ REGLAS = [
     ('las carpetas de recursos de dcc, a mano', r"'DCC_TranslatedResourcePath'",
      [('Lsp.BuildRunner.pas', 'LecturasDelBuildDenegadas')],
      'LecturasDelBuildDenegadas (Lsp.BuildRunner, W42 de la 1.35): Recursos, las carpetas del {$R}'),
-    ('las tareas que componen la linea de su programa, a mano', r"'brcc32'|'NameSpace'\s*,\s*'UnitAlias'",
+    ('las tareas que componen la linea de su programa, a mano', r"'dcc'\s*,\s*'brcc32'",
      [('Lsp.Dproj.pas', 'NombresQueLleganAUnaOrden')],
-     'NombresQueLleganAUnaOrden (Lsp.Dproj, W44 de la 1.35): los argumentos que compone DCC o BRCC32'),
+     'NombresQueLleganAUnaOrden (Lsp.Dproj, W44 de la 1.35): QUE tareas se juzgan asi (DCC y BRCC32, las que '
+     'corren en todo build); COMO va cada argumento lo dice su juez, el TaskMetadata (ronda 6: la lista a '
+     'mano de los crudos ya no esta)'),
     ('una mascara de fichero juzgada a mano', r'\bHasValidFileNameChars\s*\(',
      [('Lsp.Guard.pas', 'EsMascaraValida')],
      'EsMascaraValida (Lsp.Guard): imita CheckGetFilesParameters, privado de la RTL; estaba en el recorredor y '
@@ -2437,7 +2439,7 @@ PLANTADO = {
     'los parametros que nombran el programa de una tarea, a mano': "  if SameText(A, 'ToolExe') then Exit;",
     'los parametros que escriben o borran una ruta, a mano': "  if SameText(A, 'StampFileName') then Exit;",
     'los metadatos de ruta de msbuild, a mano': "  if SameText(M, 'relativedir') then Exit;",
-    'las tareas que componen la linea de su programa, a mano': "  if SameText(T, 'brcc32') then Exit;",
+    'las tareas que componen la linea de su programa, a mano': "  if MatchStr(T, ['dcc', 'brcc32']) then Exit;",
     'las carpetas de recursos de dcc, a mano': "  if SameText(N, 'DCC_TranslatedResourcePath') then Exit;",
     'las extensiones que se leen en ANSI sin BOM': "  if TieneExtension(Ruta, ['.ini', '.rc']) then",
     'la linea de un item de una coleccion leida a mano': r"  if TRegEx.IsMatch(T, '^item(\s*\[\d+\])?$') then",

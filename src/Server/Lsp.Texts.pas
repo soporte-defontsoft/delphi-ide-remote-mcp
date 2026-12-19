@@ -8932,6 +8932,10 @@ const
     'as the task passes it, unquoted, with a blank, a double quote or a character that cmd reads as part ' +
     'of the command: the program would read the rest as another argument (an option, a file of options ' +
     'or another file to compile)';
+  SF_BUILD_ORDEN_FUERA_DE_SU_LISTA_FMT =
+    'as one of the values <%0:s> accepts (%1:s), and it is neither one of them nor a plain name, or this ' +
+    'server cannot resolve it: the task would pass it as it is, as another argument (an option, a file of ' +
+    'options or a file to compile)';
   SR_BUILD_TARGETS_ILEGIBLES_FMT =
     '[BUILD-095 DENIED] I will not build this. I could not read the build targets of the IDE in %s, so ' +
     'I cannot tell which command lines this build would run.';

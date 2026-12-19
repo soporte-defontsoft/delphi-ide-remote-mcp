@@ -515,7 +515,7 @@ the MCP `initialize` response (`serverInfo.version`).
   deploy (`<NDKStripToolLocation>`) ran a probe's `.bat` -, for the options dcc passes to the linker
   (`<DCC_LinkerOptions>`: a relative `--Map=` wrote outside the roots) and for what chooses which of the IDE's
   targets run (`<BuildDependsOn>` and the like): all `BUILD-093`. The linker options cost four of Skia4Delphi's
-  test projects (`--version-script`), refused here on every platform.
+  test projects (`--version-script`), refused here on Android, Linux, iOS and macOS, where they reach the linker.
 - Security: what a project writes could move what the IDE's build targets write or delete - a Build or a Clean
   wrote outside the roots or deleted in a read-only root (measured, all older than this version): a
   `<Suffix>` on a `<RcCompile>` item, a `<TargetExtension>` on an `<EmbeddedResource>`, `<ObjectLinkerFile>` (a
@@ -533,9 +533,16 @@ the MCP `initialize` response (`serverInfo.version`).
   unquoted: `DEBUG -U..\outside` read units from outside the roots); a value the task passes as it is has no
   blank now, and none it puts between quotes has a quote (`BUILD-094`); a task's free options
   (`AdditionalSwitches`, `UserSuppliedOptions`, `ResponseFilename`) come out of the targets as what chooses what
-  runs (`BUILD-093`). And two reads the gate judged from the wrong place: a `{$R}` that is not next to its
-  source is looked up, as dcc does, in its resource path too (`DCC_ResourcePath`: a `.res` from outside went
-  into the executable), and what goes to the `.vrc` is judged from every `BRCC_OutputDir` msbuild may apply,
+  runs (`BUILD-093`). Which values the compiler's and the resource compiler's tasks pass as they are, which
+  they quote, which values a list of values accepts and on which platforms each one reaches the command line
+  now come from those tasks' own metadata, read from the IDE's installation, instead of a list of four names
+  written by hand: a blank in `<DCC_StackSize>` made dcc write outside the roots and one in `<BRCC_Language>`
+  made brcc32 read a file from outside them (measured; 110 options go unquoted). A value that is not one of
+  its list's must be a plain name, as the task passes it alone (`false` in `<DCC_DebugInformation>`, from an
+  older IDE, still builds as before). And three reads the gate judged from the wrong place: a `{$R}` that is
+  not next to its source is looked up, as dcc does, in its resource path too (`DCC_ResourcePath`: a `.res` from
+  outside went into the executable), a `{$L}` in its object path (`DCC_ObjPath`: dcc opened an object file
+  from outside the roots), and what goes to the `.vrc` is judged from every `BRCC_OutputDir` msbuild may apply,
   not from the last one written (a decoy under a false `Condition` put a file from outside into the `.res`).
 
 ## [1.34.0] - 2026-12-15

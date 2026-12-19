@@ -1169,6 +1169,14 @@ type
     Lleva: TArray<TNombreEnRuta>;
     Condiciones: TArray<string>;
   end;
+  { Un nombre que llega a una opcion de LISTA de valores de la tarea del compilador o la de recursos: su
+    juez (el TaskMetadata de la tarea) dice los valores que admite, y uno que no este va TAL CUAL a la
+    linea (revisor del juez de la ronda 6 de la 1.35, MEDIDO: -$A8 --doc -NX... escribio fuera) }
+  TValoresDeUnaOrden = record
+    Nombre: string;               // 'p:nombre', en minusculas
+    Atributo: string;             // el de la tarea, como esta escrito (para decirlo)
+    Valores: TArray<string>;
+  end;
   { Lo que dicen los targets del IDE de sus ordenes y de sus escrituras (NombresQueLleganAUnaOrden) }
   TOrdenesDelIde = record
     Posiciones: TArray<TNombreEnOrden>;
@@ -1181,6 +1189,8 @@ type
     Escrituras: TArray<TArcoDeEscritura>;
     // los nombres de sus <Target>, en minusculas: los que un target del proyecto no hace correr
     Targets: TArray<string>;
+    // las opciones de lista de valores de DCC y BRCC32 que llegan a la linea de ESTE build
+    Valores: TArray<TValoresDeUnaOrden>;
   end;
 
 { LA gramatica de una linea de ordenes que corre cmd.exe (el <Exec> de msbuild la
@@ -1200,9 +1210,10 @@ function NombresDeUnaOrden(const AOrden: string): TArray<TNombreEnOrden>;
   lee con la gramatica). Los eventos de build no estan: el build los vacia por global.
   Tambien las ordenes que llevan una lista de items sin comillas, con sus Condition, y las
   constantes con que evaluarlas. ALeidos False: algo no se pudo leer, y entonces no se sabe.
-  W37 del cierre de la 1.35. }
+  W37 del cierre de la 1.35. Lo que DCC y BRCC32 componen en su linea, por su juez (el
+  TaskMetadata de la tarea, OpcionesDelJuez): para la plataforma APlataforma. }
 function NombresQueLleganAUnaOrden(const ARaizDelIde: string; const AEntradas: TArray<string>;
-  out ALeidos: Boolean): TOrdenesDelIde;
+  const APlataforma: string; out ALeidos: Boolean): TOrdenesDelIde;
 { La puerta: lo que la cadena de ADprojPath (el .dproj y lo que importa del proyecto,
   sin mirar ninguna Condition) escribe para un nombre que llega a una orden. Un
   PROGRAMA definido se niega (BUILD-093); un argumento, por la forma de lo que vale y de
@@ -4304,6 +4315,15 @@ begin
     not ARuta.Contains('..') and not ARuta.Contains('%');
 end;
 
+{ ...y donde esta: ARuta ($(BDS)\...) en la instalacion ARaizDelIde; '' si no es una suya. La
+  componian a mano el recorrido de los targets (sus Import y las entradas) y el juez de las tareas }
+function RutaDeLaInstalacion(const ARaizDelIde, ARuta: string): string;
+begin
+  Result := '';
+  if (ARaizDelIde <> '') and EsRutaDeLaInstalacion(ARuta.Trim) then
+    Result := TPath.Combine(ARaizDelIde, Copy(ARuta.Trim, Length('$(BDS)\') + 1, MaxInt));
+end;
+
 function IsStockImport(const APathLow: string): Boolean;
 begin
   // A traversal disqualifies it outright: "$(BDS)\..\..\evil.targets" is
@@ -5819,8 +5839,7 @@ var
       begin
         var Ruta := ValorDeAtributo(Xml, A).Trim;
         if SameText(A.Nombre, 'Project') and EsRutaDeLaInstalacion(Ruta) and
-           not Recorre(TPath.Combine(ARaizDelIde, Copy(Ruta, Length('$(BDS)\') + 1, MaxInt)),
-             AProfundidad + 1) then
+           not Recorre(RutaDeLaInstalacion(ARaizDelIde, Ruta), AProfundidad + 1) then
           Exit(False);
       end;
   end;
@@ -5834,7 +5853,7 @@ begin
   // ...y las entradas que pide quien llama, resueltas como un <Import> de la instalacion
   for var E in AEntradas do
     if Result and EsRutaDeLaInstalacion(E.Trim) then
-      Result := Recorre(TPath.Combine(ARaizDelIde, Copy(E.Trim, Length('$(BDS)\') + 1, MaxInt)), 0);
+      Result := Recorre(RutaDeLaInstalacion(ARaizDelIde, E), 0);
 end;
 
 function EventosQueEjecutaElIde(const ARaizDelIde: string): TArray<string>;
@@ -6149,8 +6168,122 @@ begin
       EndsStr('OutputARM', AAtributo)) and not MatchStr(AAtributo, ['OutputExt', 'Outputs']));
 end;
 
+type
+  { Lo que dice EL JUEZ de una opcion de una tarea del IDE: su TaskMetadata, un XML que la tarea lleva
+    embebido en UTF-8 en su ensamblado (el de DCC en Borland.Build.Tasks.Delphi.dll, el de BRCC32 en
+    .Shared.dll: los nombra el <UsingTask> de los targets). Revisor del juez de la ronda 6 de la 1.35
+    (David: "hemos estado en muchas versiones yendo a pelo"): lo que DCC y BRCC32 pasan TAL CUAL era una
+    lista a mano de cuatro nombres y lo demas iba como "entre comillas"; medido, 110 opciones van sin
+    ellas, y dcc escribio fuera de la jaula y brcc32 leyo de fuera de toda raiz }
+  TOpcionDelJuez = record
+    Nombre: string;               // el de la opcion: el del atributo de la tarea
+    Citada: Boolean;              // <RequiresQuotes>: la tarea la pone entre sus comillas
+    EsLista: Boolean;             // <Argument Type="valuelist">: solo admite sus <Value>
+    Valores: TArray<string>;
+    Plataformas: TArray<string>;  // donde llega a la linea (las suyas, o las de su grupo o su tarea); [] todas
+  end;
+
+{ Las opciones del <TaskMetadata Name=ATarea> que lleva ADll; False si no se puede leer o no lo trae (quien
+  pregunta no sabe que compone la tarea, y la puerta lo niega). El XML, por sus bytes: de su
+  <TaskMetadata Name="..."> a su </TaskMetadata> (leerlo como el recurso del manifiesto, por su nombre, es
+  de la 1.36: plan-1-36 A21); sus elementos, por EL lector (ElementosDe). Tolera lo que el fichero trae:
+  Type y type, RequiresQuotes y la errata RequireQuotes, opciones dentro de opciones y <Platform> en la
+  opcion, en su grupo o en la tarea (la opcion sin las suyas tiene las del antepasado mas cercano). }
+function OpcionesDelJuez(const ADll, ATarea: string; out AOpciones: TArray<TOpcionDelJuez>): Boolean;
+var
+  B: TBytes;
+
+  // donde empiezan los bytes AQue en B desde ADesde (-1 si no estan)
+  function BuscaBytes(const AQue: TBytes; ADesde: Integer): Integer;
+  begin
+    for var P := ADesde to Length(B) - Length(AQue) do
+      if CompareMem(@B[P], @AQue[0], Length(AQue)) then
+        Exit(P);
+    Result := -1;
+  end;
+
+begin
+  AOpciones := [];
+  Result := False;
+  // (por LA puerta de leer, la de la instalacion del IDE, como sus targets)
+  try
+    B := LeeBytes(ADll, [ltIde]);
+  except
+    Exit;
+  end;
+  var Cierre := TEncoding.UTF8.GetBytes('</TaskMetadata>');
+  var Ini := BuscaBytes(TEncoding.UTF8.GetBytes('<TaskMetadata Name="' + ATarea + '"'), 0);
+  if Ini < 0 then
+    Exit;
+  var Fin := BuscaBytes(Cierre, Ini);
+  if Fin < 0 then
+    Exit;
+  var Xml := TEncoding.UTF8.GetString(B, Ini, Fin + Length(Cierre) - Ini);
+  var Mal: string;
+  var Els := ElementosDe(Xml, Mal);
+  // por elemento: la opcion que lo contiene (-1 ninguna) y sus <Platform>; por opcion, su elemento y los
+  // de sus antepasados (el ultimo visto a cada profundidad, como en ElementosDe)
+  var Ultimo: TArray<Integer> := [];
+  var OpcionDe: TArray<Integer>;
+  var PlatsDe: TArray<TArray<string>>;
+  SetLength(OpcionDe, Length(Els));
+  SetLength(PlatsDe, Length(Els));
+  var Linaje: TArray<TArray<Integer>> := [];
+  for var K := 0 to High(Els) do
+  begin
+    var Prof := Length(Els[K].Ruta);
+    if Length(Ultimo) <= Prof then
+      SetLength(Ultimo, Prof + 1);
+    Ultimo[Prof] := K;
+    var Padre := -1;
+    OpcionDe[K] := -1;
+    if Prof > 0 then
+    begin
+      Padre := Ultimo[Prof - 1];
+      OpcionDe[K] := OpcionDe[Padre];
+    end;
+    var N := Els[K].Nombre;
+    if N = 'option' then
+    begin
+      var O := Default(TOpcionDelJuez);
+      for var A in AtributosDeTramo(Xml, Els[K].Tramo) do
+        if SameText(A.Nombre, 'Name') then
+          O.Nombre := ValorDeAtributo(Xml, A).Trim;
+      AOpciones := AOpciones + [O];
+      OpcionDe[K] := High(AOpciones);
+      Linaje := Linaje + [Copy(Ultimo, 0, Prof + 1)];
+    end
+    else if (N = 'platform') and (Padre >= 0) then
+      PlatsDe[Padre] := PlatsDe[Padre] + [ValorDeTramo(Xml, Els[K].Tramo).Trim]
+    else if OpcionDe[K] >= 0 then
+    begin
+      if MatchStr(N, ['requiresquotes', 'requirequotes']) and
+         EsVerdadDeMsbuild(ValorDeTramo(Xml, Els[K].Tramo).Trim) then
+        AOpciones[OpcionDe[K]].Citada := True
+      else if N = 'argument' then
+      begin
+        for var A in AtributosDeTramo(Xml, Els[K].Tramo) do
+          if SameText(A.Nombre, 'Type') and SameText(ValorDeAtributo(Xml, A).Trim, 'valuelist') then
+            AOpciones[OpcionDe[K]].EsLista := True;
+      end
+      else if (N = 'value') and (Padre >= 0) and (Els[Padre].Nombre = 'valuelist') then
+        AOpciones[OpcionDe[K]].Valores := AOpciones[OpcionDe[K]].Valores +
+          [ValorDeTramo(Xml, Els[K].Tramo).Trim];
+    end;
+  end;
+  // las plataformas de cada opcion: las suyas, o las del antepasado mas cercano que las tenga
+  for var I := 0 to High(AOpciones) do
+    for var J := High(Linaje[I]) downto 0 do
+      if Length(PlatsDe[Linaje[I][J]]) > 0 then
+      begin
+        AOpciones[I].Plataformas := PlatsDe[Linaje[I][J]];
+        Break;
+      end;
+  Result := Length(AOpciones) > 0;
+end;
+
 function NombresQueLleganAUnaOrden(const ARaizDelIde: string; const AEntradas: TArray<string>;
-  out ALeidos: Boolean): TOrdenesDelIde;
+  const APlataforma: string; out ALeidos: Boolean): TOrdenesDelIde;
 var
   Xmls: TArray<string>;
   Posiciones: TDictionary<string, TPosicionEnOrden>;
@@ -6159,6 +6292,38 @@ var
   Cambio: Boolean;
   Arcos: TArray<TArcoDeEscritura>;    // W40: lo que llega a una escritura, con sus Condition
   Definidas: TArray<string>;          // las propiedades que definen los targets ('p:nombre')
+  Ensamblados: TArray<string>;        // 'tarea=ruta del ensamblado', por su <UsingTask>
+  JuecesTarea: TArray<string>;        // las tareas cuyo juez ya se leyo...
+  JuecesOpciones: TArray<TArray<TOpcionDelJuez>>; // ...y lo que dice
+  JuezIlegible: Boolean;              // el de una tarea que compone su linea no se pudo leer
+
+  // lo que dice el juez de la tarea ATarea (en minusculas: dcc, brcc32) de su atributo AAtributo; el
+  // juez, una vez por tarea, del ensamblado que nombra su <UsingTask>. Sin el, JuezIlegible: no se sabe
+  // que compone la tarea, y la puerta lo niega
+  function OpcionDe(const ATarea, AAtributo: string; out AOpcion: TOpcionDelJuez): Boolean;
+  begin
+    Result := False;
+    var I := IndexStr(ATarea, JuecesTarea);
+    if I < 0 then
+    begin
+      var Opciones: TArray<TOpcionDelJuez> := [];
+      var Dll := '';
+      for var E in Ensamblados do
+        if SameText(Copy(E, 1, E.IndexOf('=')), ATarea) then
+          Dll := E.Substring(E.IndexOf('=') + 1);
+      if (Dll = '') or not OpcionesDelJuez(Dll, ATarea, Opciones) then
+        JuezIlegible := True;
+      JuecesTarea := JuecesTarea + [ATarea];
+      JuecesOpciones := JuecesOpciones + [Opciones];
+      I := High(JuecesTarea);
+    end;
+    for var O in JuecesOpciones[I] do
+      if SameText(O.Nombre, AAtributo) then
+      begin
+        AOpcion := O;
+        Exit(True);
+      end;
+  end;
 
   procedure Arco(const ADe: string; const ALleva: TArray<TNombreEnRuta>; const AConds: TArray<string>);
   var
@@ -6212,6 +6377,24 @@ begin
     begin
       Xmls := Xmls + [AXml];
     end, AEntradas);
+  // el ensamblado de cada tarea, por su <UsingTask> (de la instalacion: $(BDS)\...)
+  Ensamblados := [];
+  JuecesTarea := [];
+  JuecesOpciones := [];
+  JuezIlegible := False;
+  for var Xml in Xmls do
+    for var Ap in AperturasDe(TextoDeBusqueda(Xml), 'UsingTask') do
+    begin
+      var Tarea := '';
+      var Dll := '';
+      for var A in AtributosDeApertura(Xml, Ap.Abre, Ap.Cierra) do
+        if SameText(A.Nombre, 'TaskName') then
+          Tarea := LowerCase(ValorDeAtributo(Xml, A).Trim)
+        else if SameText(A.Nombre, 'AssemblyFile') then
+          Dll := RutaDeLaInstalacion(ARaizDelIde, ValorDeAtributo(Xml, A));
+      if (Tarea <> '') and (Dll <> '') then
+        Ensamblados := Ensamblados + [Tarea + '=' + Dll];
+    end;
   Posiciones := TDictionary<string, TPosicionEnOrden>.Create;
   Lineas := TDictionary<string, TArray<string>>.Create;
   Aristas := TDictionary<string, TArray<string>>.Create;
@@ -6236,10 +6419,21 @@ begin
         var Atrs := AtributosDeTramo(Xml, Els[K].Tramo);
         if Els[K].Nombre = 'target' then
           Result.Targets := Result.Targets + [LowerCase(AtributoDe(Xml, Els[K].Tramo, 'Name'))];
+        // las tareas que COMPONEN la linea de su programa con sus atributos y se juzgan por su juez: las
+        // del compilador y de recursos, que corren en todo build (W44; las demas, plan-1-36 A16)
+        var Compone := MatchStr(Els[K].Nombre, ['dcc', 'brcc32']);
         // las semillas: las ordenes y los programas de las tareas
         for var A in Atrs do
         begin
           var V := ValorDeAtributo(Xml, A);
+          // DCC y BRCC32, por su juez: lo que no llega a su linea en esta plataforma no llega a nada (su
+          // juez lo dice, y medido: DCC_macOSMinimumVersion y DCC_ImageBase no salen en un Win64; asi
+          // DCC_LinkerOptions, del enlazador de Android/Linux/iOS/macOS, ya no niega un Win64)
+          var Juez := Default(TOpcionDelJuez);
+          var EnJuez := Compone and OpcionDe(Els[K].Nombre, A.Nombre, Juez);
+          if EnJuez and (APlataforma <> '') and (Length(Juez.Plataformas) > 0) and
+             (IndexText(APlataforma, Juez.Plataformas) < 0) then
+            Continue;
           if MatchStr(Els[K].Nombre, ['exec', 'usertask']) and SameText(A.Nombre, 'Command') then
           begin
             for var N in NombresDeUnaOrden(V.Trim) do
@@ -6300,14 +6494,30 @@ begin
           // recursos (DCC, BRCC32: su linea sale en el log del build). Lo que la tarea pasa TAL CUAL
           // (medido en esa linea: -DA B parte en dos y dcc compila B.dpr; -NS y -A igual) no lleva un
           // blanco; lo demas, ni una comilla ni un control, que cierran las suyas (-U"...",
-          // --description:"..."). Gramatica PROPIA, declarada: el juez es el codigo de cada tarea
-          else if MatchStr(Els[K].Nombre, ['dcc', 'brcc32']) and not SameText(A.Nombre, 'Condition') then
+          // --description:"..."). Que va tal cual y que entre comillas lo dice su juez (abajo)
+          else if Compone and not SameText(A.Nombre, 'Condition') then
           begin
+            // POR SU JUEZ (el TaskMetadata de la tarea; revisor del juez de la ronda 6, MEDIDO: era una
+            // lista a mano de cuatro nombres y 110 opciones van sin comillas): entre sus comillas lo que
+            // la tarea cita (RequiresQuotes); lo demas TAL CUAL, sin un blanco que abra otra opcion; y
+            // una lista de valores, solo los suyos (uno que no lo es va tal cual: -$A8 --doc -NX...
+            // escribio fuera). Lo que el juez no tiene es de la propia tarea (el fichero que compila, el
+            // del proyecto, sus salidas: rutas con blancos en 1.037 proyectos reales): entre comillas
             var Donde := poCitadaPorLaTarea;
-            if MatchText(A.Nombre, ['Define', 'Defines', 'NameSpace', 'UnitAlias']) then
+            if EnJuez and not Juez.Citada then
               Donde := poCrudaEnLaTarea;
             for var N in NombresDe(V) do
+            begin
               Sube(N, Donde);
+              if EnJuez and Juez.EsLista then
+              begin
+                var L := Default(TValoresDeUnaOrden);
+                L.Nombre := N;
+                L.Atributo := Els[K].Escrito + '.' + A.Nombre;
+                L.Valores := Juez.Valores;
+                Result.Valores := Result.Valores + [L];
+              end;
+            end;
           end
           else if SameText(A.Nombre, 'Properties') then
             // lo que un <MSBuild> le da a otro build: K llega con lo que le dan
@@ -6457,6 +6667,9 @@ begin
     for var F in Fijas.Keys do
       Result.Definidas := Result.Definidas + ['p:' + F];
     Result.Escrituras := Arcos;
+    // sin el juez de una tarea que compone su linea, no se sabe que le llega: como unos targets ilegibles
+    if JuezIlegible then
+      ALeidos := False;
   finally
     Posiciones.Free;
     Lineas.Free;
@@ -6750,7 +6963,7 @@ begin
   end;
   Reservadas := MacrosReservadasDeMsbuild(CarpetaDelDproj(ADprojPath),
     TPath.GetFileNameWithoutExtension(ADprojPath), '') + MacrosDelFicheroDelProyecto(ADprojPath);
-  var Del := NombresQueLleganAUnaOrden(ARaizDelIde, Entradas, Leidos);
+  var Del := NombresQueLleganAUnaOrden(ARaizDelIde, Entradas, APlataforma, Leidos);
   if not Leidos then
     Exit(MsgFmt(SR_BUILD_TARGETS_ILEGIBLES_FMT, [ARaizDelIde]));
   // una orden que lleva sin comillas una lista de items, que esta puerta no compone (la javac del
@@ -6866,6 +7079,28 @@ begin
         Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [Culpa.Escrito, Culpa.Fichero, Por]));
     end;
   end;
+  // una opcion de LISTA de valores de DCC o BRCC32 (su juez, el TaskMetadata de la tarea): lo que el
+  // proyecto escribe para ella, uno de los suyos. Otro va TAL CUAL y SOLO a la linea (revisor del juez de
+  // la ronda 6 de la 1.35, MEDIDO: -$A8 --doc -NX... escribio fuera de la jaula; y DCC_DebugInformation=
+  // false, como lo escriben 82 proyectos reales de un IDE antiguo, deja 'false' en la linea de dcc64, que
+  // lo compila como un fichero: F1026 false.dpr): por eso, fuera de su lista, solo un nombre suelto - un
+  // fichero de la carpeta del proyecto -, por EL juicio de un trozo de nombre; una opcion ('-', '@') o una
+  // ruta, no. Lo que esta puerta no resuelve ($(X), un item, lo que da una tarea), tampoco
+  for var L in Del.Valores do
+    for var D in Defs do
+      if (D.Clave = L.Nombre) and (D.DeTarea or (D.Valor.Trim <> '')) then
+      begin
+        var V := D.Valor.Trim;
+        if not D.DeTarea and not V.Contains('$(') and not V.Contains('@(') and not V.Contains('%(') then
+        begin
+          var Literal := DesescapaDeMsbuild(V);
+          if (IndexText(Literal, L.Valores) >= 0) or
+             ((Literal <> '') and not CharInSet(Literal[1], ['-', '@']) and EsTrozoDeNombre(V, False, [L.Nombre])) then
+            Continue;
+        end;
+        Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [D.Escrito, D.Fichero,
+          MsgFmt(SF_BUILD_ORDEN_FUERA_DE_SU_LISTA_FMT, [L.Atributo, string.Join(', ', L.Valores)])]));
+      end;
   // las ESCRITURAS de los targets (W40): lo que llega, en ESTE build, a una ruta que escriben o
   // borran - las semillas y los arcos cuya Condition puede ser cierta, por EL evaluador; el icono de
   // macOS es el ejemplo: su Delete corre solo en macOS y su CreateItem solo fuera, y sin mirarlas

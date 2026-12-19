@@ -1982,16 +1982,21 @@ var
   // {$I C:\Windows\win.ini} dentro compilaba). Sin extension, tambien con .pas (medido: con foo y
   // foo.pas lee foo.pas; con solo foo.pas compila). Una ruta a medias ("\x", "X:y") la abre dcc
   // desde la suya y no la busca
-  function LosQueAbreDcc(const ARuta, AExtension: string; out AJunto: Boolean): TArray<string>;
+  function LosQueAbreDcc(const ARuta: string; const AExtensiones: TArray<string>; out AJunto: Boolean): TArray<string>;
   begin
     Result := [];
     AJunto := False;
     var Nombres: TArray<string> := [ARuta];
     // (con sus barras de Windows: ExtractFileExt no parte por '/', y {$I sub.d/foo} no tenia extension
-    // para el; revisor del paisaje, ronda 5). AExtension: la que pone dcc a un nombre sin ella (.pas
-    // a un include, .res a un recurso)
+    // para el; revisor del paisaje, ronda 5). AExtensiones: las que puede poner dcc a un nombre sin
+    // ella (.pas a un include, .res a un recurso, la de un objeto a un {$L})
     if ExtractFileExt(ConBarrasDeWindows(ARuta)) = '' then
-      Nombres := [ARuta + AExtension, ARuta];
+    begin
+      Nombres := [];
+      for var E in AExtensiones do
+        Nombres := Nombres + [ARuta + E];
+      Nombres := Nombres + [ARuta];
+    end;
     for var N in Nombres do
     begin
       var Junto := RutaDesde(Base, N, ACarpetaDelBuild);
@@ -2094,7 +2099,14 @@ var
       if not D.DeInclude and D.Ruta.Contains('*') then
         Continue;
       var Junto: Boolean;
-      var Abiertos := LosQueAbreDcc(D.Ruta, IfThen(D.DeInclude, '.pas', '.res'), Junto);
+      // (un {$L} sin extension: la de un objeto COFF de Windows o ELF de Android y Linux, las dos: la
+      // que pone cada compilador no se ha medido)
+      var Extensiones: TArray<string> := ['.res'];
+      if D.DeInclude then
+        Extensiones := ['.pas']
+      else if D.DeObjeto then
+        Extensiones := ['.obj', '.o'];
+      var Abiertos := LosQueAbreDcc(D.Ruta, Extensiones, Junto);
       // no estaba junto al fuente y el search path aun no se sabe (la primera pasada): se juzga otra
       // vez cuando se sepa (IncludesAplazadosDenegados), lo de ahora tambien
       if not Junto and (APendientes <> nil) and not EsRutaAMedias(D.Ruta) then
@@ -2887,8 +2899,11 @@ var
     // DCC_ResourcePath y DCC_TranslatedResourcePath, y el proyecto puede redefinir ResourcePath tras
     // los Import (el ResPath de la tarea DCC lo lee dentro de un target, 421); DCC_UnitSearchPath ya
     // esta en Busqueda. Gramatica PROPIA, declarada en test_paisaje: la del IncludePath, su hermana
+    // ...y su ObjPath, donde busca un {$L} (CodeGear.Delphi.Targets 49-50 y 418: DCC_ObjPath y la
+    // biblioteca; revisor del juez de la ronda 6, MEDIDO: DCC_ObjPath=.. y {$L ..\fuera\secreto.obj}
+    // abrio el de fuera de toda raiz, y lo citaba en su error)
     if MatchText(AValor.Elemento, ['DCC_ResourcePath', 'BRCC_OutputDir', 'DCC_TranslatedResourcePath',
-       'ResourcePath']) and TDirectory.Exists(Cand) and (IndexStr(Cand, Recursos) < 0) then
+       'ResourcePath', 'DCC_ObjPath']) and TDirectory.Exists(Cand) and (IndexStr(Cand, Recursos) < 0) then
       Recursos := Recursos + [Cand];
     // el .rc que compila brcc32: cada fichero que nombra, por EL lector. Solo
     // el guion de un RcCompile: un RcItem es un FICHERO de recurso (el .gif o

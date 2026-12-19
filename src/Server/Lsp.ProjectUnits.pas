@@ -390,6 +390,8 @@ type
     Inicio, Largo: Integer; // donde esta la ruta en el texto
     DeInclude: Boolean;     // un $I/$INCLUDE (DirectivaDeFicheroDe = dfInclude): dcc lo
                             // lee como fuente, y sus propias directivas tambien cuentan
+    DeObjeto: Boolean;      // un $L/$LINK (dfObjeto): dcc lo busca tambien por su ObjPath y,
+                            // sin extension, con la de un objeto
   end;
 
 { Las directivas $I/$INCLUDE, $R/$RESOURCE y $L/$LINK de un fuente, sin
@@ -3351,6 +3353,7 @@ begin
         D.Inicio := X.InicioArg + T.Inicio - 1;
         D.Largo := Length(T.Texto);
         D.DeInclude := DirectivaDeFicheroDe(X.Nombre) = dfInclude;
+        D.DeObjeto := DirectivaDeFicheroDe(X.Nombre) = dfObjeto;
         Result := Result + [D];
       end;
   end;
