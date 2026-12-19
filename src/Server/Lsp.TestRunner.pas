@@ -751,7 +751,7 @@ begin
   // the obvious thing to send - and it came back as "outside the allowed
   // workspaces", which is true of any relative name and explains nothing
   // (field round 12).
-  if (AProject.Trim <> '') and not TPath.IsPathRooted(AProject.Trim) and
+  if (AProject.Trim <> '') and not EsRutaConRaiz(AProject.Trim) and
      not AProject.Contains('\') and not AProject.Contains('/') then
   begin
     Result.AddPair('error', MsgFmt(SR_TEST_NAME_NOT_PATH_FMT, [AProject.Trim]));

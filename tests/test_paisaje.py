@@ -2101,14 +2101,12 @@ REGLAS = [
     # GetFullPath las resolvia contra el PROCESO del servidor (A9 y A9b de la 1.23, la puerta del
     # build incluida). Las casas son las que solo preguntan si el texto cuelga de la carpeta
     ('una ruta leida resuelta a mano', r'\bTPath\.IsPathRooted\s*\(',
-     [# re-apuntar en una mudanza: solo lo escrito relativo a la carpeta (lo demas lo nombra
-      # RutasQueYaNoLlegan)
-      ('Lsp.Mudanzas.pas', 'RutaReapuntada'), ('Lsp.Mudanzas.pas', 'RutasQueYaNoLlegan'),
+     [# (la mudanza y el nombre a secas de delphi_test preguntan desde la 1.35 a Lsp.Rutas.EsRutaConRaiz,
+      # que no lanza con un '|' o unas comillas: revisor de correccion de la ronda 3)
       # un $I relativo se busca ademas por las carpetas; el completo o a medias, por RutaDesde
       ('Lsp.DesignerMetaGen.pas', 'TGenerador.TextoDeInclude'),
-      # el nombre a secas de delphi_test (TEST-...) y la rama de ReadOnlyPaths tras su juez
-      # (EntradaDeSitio ya nego lo a medias)
-      ('Lsp.TestRunner.pas', 'TestRun'), ('Lsp.Settings.pas', 'ParseReadOnlyList')],
+      # la rama de ReadOnlyPaths tras su juez (EntradaDeSitio ya nego lo a medias)
+      ('Lsp.Settings.pas', 'ParseReadOnlyList')],
      'RutaDesde (Lsp.Rutas): como la lee quien la lee, desde su carpeta (msbuild en la del .dproj, el '
      'ayudante del render en la del form), y EsRutaAMedias para quien niega lo que no resuelve. El juez '
      'de los literales del render y la puerta del build miraban en la unidad del proceso lo que el '

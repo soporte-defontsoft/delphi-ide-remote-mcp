@@ -31,6 +31,9 @@ y nada viaja a paclient.
   R1n control: <otro>.job (sin la s) no se niega por eso.
   D10 un <ProjectName> con ';' que pone el proyecto: desde la 1.31 lo niega antes el escaneo de
      peligros (BUILD-017); D10b, uno que ES el nombre del .dproj, sigue en BUILD-066.
+  D10c (revisor de confinamiento de la ronda 3 de la 1.35) un <ProjectName> reservado puesto por el
+     proyecto (el del nodo, <otro>.jobs): el Deploy limpia esa carpeta en el destino; lo niega el
+     escaneo de peligros por EL juez del nombre (ROJO contra 499ea361: pasaba).
 
 Sin PAServer: paclient = tests/paclient_stub.py (DELPHI_MCP_PACLIENT), que imita el reparto por
 ',' y ';'. El servidor corre con cwd=CASA, como en produccion, para que el trozo que sobra se
@@ -218,6 +221,13 @@ try:
     # Deploy de Android, test_deploy_android_1301 A6)
     check('D10 $(PROJECTNAME) con un ";" puesto por el proyecto: lo niega el escaneo de peligros (BUILD-017)',
           mc.es(r, 'SR_BUILD_HAZARD_FMT') and 'ProjectName' in r, r[:240])
+    for reservado in ('McpDesktopNode', 'Otro.jobs'):
+        open(dep_proj, 'w', encoding='utf-8').write(
+            texto[:i] + '<PropertyGroup><ProjectName>' + reservado + '</ProjectName></PropertyGroup>' + texto[i:])
+        r = call('delphi_build', {'project': dep_proj, 'platform': 'Win64'}, t=300)
+        check('D10c un <ProjectName> reservado (%s) puesto por el proyecto: lo niega el escaneo de peligros '
+              '(ROJO: pasaba)' % reservado,
+              mc.es(r, 'SR_BUILD_HAZARD_FMT') and reservado in r, r[:240])
     open(dep_proj, 'w', encoding='utf-8').write(texto)
     # D10b: el camino que solo cubre BUILD-066 desde la 1.31. El escaneo deja pasar un <ProjectName>
     # igual al nombre del .dproj (es SU nombre); si ese nombre lleva ";", $(PROJECTNAME) en un campo

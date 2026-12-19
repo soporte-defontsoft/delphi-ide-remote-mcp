@@ -1219,6 +1219,12 @@ function RutaDeEstiloPropio(const ATrozo: string; out ARuta: string): Boolean;
   proyecto: Custom_Styles no estaba entre sus sitios; revision de la 1.35). Un estilo sin la forma
   del IDE no da tramo. }
 function FicherosDeEstilosEscritos(const AEscrito: string): TArray<TTrozoEscrito>;
+{ Si AValor es un <OutputExt> que solo cambia el NOMBRE de la salida: letras, cifras, '.', '_' y '-',
+  sin '..' (los targets lo pegan al nombre del proyecto en FinalOutput, que Clean BORRA: con un
+  separador o un .. salia de la carpeta de salida; revisor de confinamiento de la 1.35, medido con
+  FinalOutput). Censo del 19-dic-2026: los 7 que hay en las raices (cpl, DPI.exe, x64DPI.Debug.exe...)
+  lo cumplen. Gramatica propia, UNA: no hay juez que preguntar antes del build. }
+function EsExtensionDeSalida(const AValor: string): Boolean;
 
 { Los textos del .dproj y de cada fichero DEL PROYECTO que importa (un
   .optset), recursivo hasta 4 niveles, con el fichero de cada texto en el
@@ -1350,6 +1356,10 @@ function BuildOutputDirs(const ADprojPath, APlatform, AConfig: string): TArray<T
   compila (RcCompile). Siempre los de la carpeta del proyecto: con la carpeta
   declarada, uno de mas es prudencia. Rutas completas. }
 function BuildResourceFiles(const ADprojPath: string): TArray<string>;
+{ EL nombre del .res de version en ADir: <ADir>\<proyecto>.res, el $(BRCC_OutputDir)$(MSBuildProjectName).res
+  de los targets (el de la directiva R *.res: icono, manifiesto y version). Publico desde la 1.35: add-unit de un .rc
+  dice con el si la .res de ese .rc lo pisaria (CFG-175). }
+function ResDeVersionEn(const ADir, ADprojPath: string): string;
 { El .res de version que el build APlatform/AConfig reescribe:
   $(BRCC_OutputDir)$(MSBuildProjectName).res (BuildVersionResource,
   CodeGear.Common.Targets), en la BRCC_OutputDir que declara o junto al
@@ -2007,12 +2017,17 @@ begin
   end;
 end;
 
-function TrozosEscritos(const AEscrito: string): TArray<string>;
+{ EL troceador de una lista ESCRITA (con sus entidades) por sus ';': el tramo [Ini, Fin) de cada
+  trozo. El ';' que cierra una entidad (&amp; &#38; &#x26; &quot;) no separa. Lo usan TrozosEscritos
+  (los trozos) y FicherosDeEstilosEscritos (sus posiciones), que partia por CADA ';' y cortaba el
+  &quot; de un estilo (revisor de correccion de la 1.35). }
+function TramosEscritos(const AEscrito: string): TArray<TTrozoEscrito>;
 var
-  I, J, Ini: Integer;
+  I, J: Integer;
+  T: TTrozoEscrito;
 begin
   Result := [];
-  Ini := 1;
+  T.Ini := 1;
   I := 1;
   while I <= Length(AEscrito) do
   begin
@@ -2028,12 +2043,21 @@ begin
     end
     else if AEscrito[I] = ';' then
     begin
-      Result := Result + [Copy(AEscrito, Ini, I - Ini)];
-      Ini := I + 1;
+      T.Fin := I;
+      Result := Result + [T];
+      T.Ini := I + 1;
     end;
     Inc(I);
   end;
-  Result := Result + [Copy(AEscrito, Ini, MaxInt)];
+  T.Fin := Length(AEscrito) + 1;
+  Result := Result + [T];
+end;
+
+function TrozosEscritos(const AEscrito: string): TArray<string>;
+begin
+  Result := [];
+  for var T in TramosEscritos(AEscrito) do
+    Result := Result + [Copy(AEscrito, T.Ini, T.Fin - T.Ini)];
 end;
 
 function XmlEscape(const S: string): string;
@@ -5526,6 +5550,14 @@ begin
     ARuta := Partes[2].Trim;
 end;
 
+function EsExtensionDeSalida(const AValor: string): Boolean;
+begin
+  Result := (AValor <> '') and not AValor.Contains('..');
+  for var C in AValor do
+    if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '.', '_', '-']) then
+      Exit(False);
+end;
+
 function FicherosDeEstilosEscritos(const AEscrito: string): TArray<TTrozoEscrito>;
 
   // A..B sin la comilla que envuelve, escrita como entidad o tal cual
@@ -5542,19 +5574,16 @@ function FicherosDeEstilosEscritos(const AEscrito: string): TArray<TTrozoEscrito
   end;
 
 var
-  Ini, Fin, A, B: Integer;
+  A, B: Integer;
   T: TTrozoEscrito;
   Ruta: string;
 begin
   Result := [];
-  Ini := 1;
-  while Ini <= Length(AEscrito) do
+  // por EL troceador de lo escrito: el ';' de un &quot; no separa
+  for var Tramo in TramosEscritos(AEscrito) do
   begin
-    Fin := Pos(';', AEscrito, Ini);
-    if Fin = 0 then
-      Fin := Length(AEscrito) + 1;
-    A := Ini;
-    B := Fin;
+    A := Tramo.Ini;
+    B := Tramo.Fin;
     while (A < B) and (AEscrito[A] <= ' ') do
       Inc(A);
     while (B > A) and (AEscrito[B - 1] <= ' ') do
@@ -5570,7 +5599,6 @@ begin
         Inc(T.Ini);
       Result := Result + [T];
     end;
-    Ini := Fin + 1;
   end;
 end;
 
@@ -5878,6 +5906,11 @@ begin
       var Nombre := ValorDeTramo(AXml, E.Tramo).Trim;
       if (Nombre <> '') and not SameText(Nombre, ANombreRaiz) and NombreRompeCampoDePaclient(Nombre) then
         Exit(MsgFmt(SF_CFG_HAZARD_PROJECTNAME_FMT, [Nombre]));
+      // ...ni uno de los que el servidor guarda en el destino para si (el del nodo, la carpeta de los
+      // trabajos de otro: EL juez del nombre, Lsp.JuecesDeArgumentos): el Deploy limpia alli la
+      // carpeta $(PROJECTNAME) (revisor de confinamiento de la 1.35)
+      if (Nombre <> '') and not SameText(Nombre, ANombreRaiz) and (NombreParaPaclientDenegado(Nombre) <> '') then
+        Exit(MsgFmt(SF_CFG_HAZARD_PROJECTNAME_RESERVADO_FMT, [Nombre]));
     end;
 
   // <Import> brings in another MSBuild file, which carries its own targets -

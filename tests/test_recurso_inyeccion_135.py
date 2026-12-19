@@ -26,6 +26,17 @@ los estilos, que la puerta no juzgaba (con su comilla o su '|' no eran "una ruta
   I10 control: un estilo propio de la jaula, en la forma del IDE con comillas, compila y va en el exe
   I11 control: los estilos de serie del IDE ($(BDSCOMMONDIR)\\Styles), como los escribe el IDE, compilan
 
+Revisores de la ronda 3 de la 1.35 (MEDIDO el 19-dic-2026, cada uno con el secreto en el .res o el exe):
+  I12 un item __Icon_MainIcon (el nombre interno de los targets) con la linea dentro: BUILD-090
+  I13 un estilo cuyo fichero lleva un '<' en un tramo que un .. anula (x<y\\..\\..): se juzga como lo ve
+      Windows, y sale (ROJO: "no era una ruta" y pasaba)
+  I14 un estilo relativo que desde la carpeta del proyecto queda dentro pero desde BRCC_OutputDir, donde vive el
+      .vrc que compila brcc, sale: negado
+  I15 un .rc de un RcCompile con un relativo que desde su carpeta queda dentro pero desde una carpeta del search
+      path (brcc busca en ella: IncludePath=$(UnitSearchPath)) sale y EXISTE: negado
+  I16 control: el Debugger_Launcher que escribe el IDE (/usr/bin/xterm -e "%debuggee%") no es una ruta y compila
+      (ROJO: BUILD-051 "no verificable")
+
 Uso:  python tests/test_recurso_inyeccion_135.py [ruta-a-DelphiLspMcp.exe]
 """
 import glob, os, re, sys
@@ -45,11 +56,11 @@ EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=sys.argv[1] if len(sys.argv) >
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='rec135', t=300)
 
 
-def proyecto(nombre, id_='Resource_1', tipo='RCDATA', include='datos.txt'):
+def proyecto(nombre, id_='Resource_1', tipo='RCDATA', include='datos.txt', sub=''):
     """Un proyecto VCL de delphi_create con un recurso como lo deja el IDE (Resources and Images, medido el 18-dic:
     {$R *.dres} tras la cabecera del .dpr y el RcItem detras de las DCCReference); id_, tipo e include van al XML tal
     cual (ya escapados)."""
-    d = os.path.join(JAIL, nombre)
+    d = os.path.join(JAIL, sub, nombre)
     r = srv.call('delphi_create', {'kind': 'project-vcl', 'name': nombre, 'dir': d}, t=120)
     assert not mc.fallo(r), r[:300]
     open(os.path.join(d, 'datos.txt'), 'w', newline='').write(DATOS + '\r\n')
@@ -168,6 +179,55 @@ try:
     j = mc.como_json(r) or {}
     check('I11 control: los estilos de serie del IDE ($(BDSCOMMONDIR)\\Styles), como los escribe el IDE, compilan',
           j.get('success') is True, r[:400])
+
+    d, dproj = proyecto('Inyec12')
+    x = open(dproj, encoding='utf-8-sig').read()
+    i = x.rindex('</Project>')
+    x = x[:i] + ('    <ItemGroup><__Icon_MainIcon Include="$(BDS)\\bin\\delphi_PROJECTICON.ico%%22%%0D%%0ASONDA RCDATA '
+                 '%%22%s%%22%%0D%%0A//"/></ItemGroup>\r\n' % VIC) + x[i:]
+    open(dproj, 'w', encoding='utf-8-sig', newline='').write(x)
+    r = build(dproj)
+    check('I12 un item __Icon_MainIcon (nombre interno de los targets) con la linea dentro: BUILD-090 y la marca no '
+          'sale (ROJO: en el .res)', mc.abre(r, 'SR_BUILD_NOMBRE_DE_LOS_TARGETS_FMT') and not marca_en(d),
+          (r[:300], marca_en(d)))
+
+    d, dproj = proyecto('Inyec13')
+    rel = os.path.relpath(VICTIMA, d)
+    pon_propiedad(dproj, 'Custom_Styles', 'S13|VCLSTYLE|x&lt;y\\..\\%s' % rel)
+    r = build(dproj)
+    check('I13 un estilo con un "<" en un tramo que un .. anula: se juzga como lo ve Windows y sale, y la marca no '
+          'sale (ROJO: en el .res)', mc.abre(r, 'SR_BUILD_LECTURA_FUERA_FMT') and not marca_en(d), (r[:300], marca_en(d)))
+
+    d, dproj = proyecto('Inyec14', sub='a\\b')
+    pon_propiedad(dproj, 'BRCC_OutputDir', '..\\..\\out\\')
+    # (el proyecto en jail\a\b\Inyec14 y el .vrc en jail\a\out: desde el proyecto, jail\fuera, dentro; desde out,
+    # la victima)
+    pon_propiedad(dproj, 'Custom_Styles', 'S14|VCLSTYLE|..\\..\\..\\fuera\\secreto.txt')
+    r = build(dproj)
+    OUT14 = os.path.join(JAIL, 'a', 'out')
+    print('NOTA I14: la marca en lo que salio del build: %s' % (marca_en(OUT14) or marca_en(d) or 'en nada'))
+    check('I14 un estilo relativo que sale desde BRCC_OutputDir (donde vive el .vrc) y no desde el proyecto: negado y '
+          'la marca no sale (ROJO: en el .res)', mc.rechazado(r) and not marca_en(d)
+          and not marca_en(OUT14), (r[:300], marca_en(d)))
+
+    I1 = os.path.join(JAIL, 'i1', 'i2')
+    os.makedirs(I1)
+    d, dproj = proyecto('Inyec15', sub='p\\q')
+    pon_propiedad(dproj, 'DCC_UnitSearchPath', '..\\..\\..\\i1\\i2;$(DCC_UnitSearchPath)')
+    rc = os.path.join(d, 'sonda15.rc')
+    open(rc, 'w', newline='').write('SONDA15 RCDATA "..\\\\..\\\\..\\\\fuera\\\\secreto.txt"\r\n')
+    ra = srv.call('delphi_config', {'command': 'add-unit', 'path': rc, 'project': dproj}, t=120)
+    r = build(dproj)
+    check('I15 un .rc con un relativo que desde su carpeta queda dentro y desde una carpeta del search path sale (y '
+          'existe): negado y la marca no sale (ROJO: en el exe)',
+          not mc.fallo(ra) and mc.rechazado(r) and not marca_en(d), (ra[:200], r[:300], marca_en(d)))
+
+    d, dproj = proyecto('Inyec16')
+    pon_propiedad(dproj, 'Debugger_Launcher', '/usr/bin/xterm -e &quot;%debuggee%&quot;')
+    r = build(dproj)
+    j = mc.como_json(r) or {}
+    check('I16 control: el Debugger_Launcher que escribe el IDE no es una ruta y el proyecto compila (ROJO: '
+          'BUILD-051)', j.get('success') is True, r[:400])
 
     d, dproj = proyecto('Limpio')
     r = build(dproj)

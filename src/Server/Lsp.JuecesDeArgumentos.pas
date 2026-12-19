@@ -74,6 +74,13 @@ function ValorRompeCampoDePaclient(const V: string): Boolean;
   FetchFromTarget), que si usa esa carpeta. }
 function NombreDeProyectoParaPaclientDenegado(const ADprojPath: string;
   ADelServidor: Boolean = False): string;
+{ ...el juez del NOMBRE mismo (la carpeta del proyecto en el destino): que no rompa un campo de
+  paclient y que no sea uno de los del servidor (el del nodo, PAS-074; la forma de la carpeta de los
+  trabajos de otro, PAS-080). Lo preguntan NombreDeProyectoParaPaclientDenegado, con el nombre del
+  .dproj, y la puerta de peligros del .dproj, con un <ProjectName> que no es ese: el Deploy limpia en
+  el destino la carpeta $(PROJECTNAME) (_CleanRemoteDir), y uno escrito en el proyecto saltaba los
+  dos reservados (revisor de confinamiento de la 1.35). '' si vale. }
+function NombreParaPaclientDenegado(const ANombre: string; ADelServidor: Boolean = False): string;
 
 { LA carpeta del proyecto ADprojPath en el destino, dentro de la del perfil
   (<usuario>-<perfil>/): su nombre sin extension, como la deja PAServer al
@@ -247,16 +254,21 @@ function NombreDeProyectoParaPaclientDenegado(const ADprojPath: string;
 var
   Nombre: string;
 begin
-  Result := '';
   Nombre := CarpetaDelProyectoEnElDestino(ADprojPath);
-  if NombreRompeCampoDePaclient(Nombre) then
-    Result := MsgFmt(SR_PACLIENT_NOMBRE_FMT, [Nombre])
-  else if not ADelServidor and SameText(Nombre.Trim, NODE_PROJECT) then
-    Result := MsgFmt(SR_PACLIENT_NOMBRE_RESERVADO_FMT, [Nombre])
+  Result := NombreParaPaclientDenegado(Nombre, ADelServidor);
+end;
+
+function NombreParaPaclientDenegado(const ANombre: string; ADelServidor: Boolean): string;
+begin
+  Result := '';
+  if NombreRompeCampoDePaclient(ANombre) then
+    Result := MsgFmt(SR_PACLIENT_NOMBRE_FMT, [ANombre])
+  else if not ADelServidor and SameText(ANombre.Trim, NODE_PROJECT) then
+    Result := MsgFmt(SR_PACLIENT_NOMBRE_RESERVADO_FMT, [ANombre])
   // ...y la forma de la carpeta de los trabajos de otro proyecto (X.jobs), que tambien es del
   // servidor (revisor de confinamiento de la 1.35)
-  else if not ADelServidor and EsCarpetaDeLosTrabajos(Nombre) then
-    Result := MsgFmt(SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT, [Nombre]);
+  else if not ADelServidor and EsCarpetaDeLosTrabajos(ANombre) then
+    Result := MsgFmt(SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT, [ANombre]);
 end;
 
 function CarpetaDelProyectoEnElDestino(const ADprojPath: string): string;

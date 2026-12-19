@@ -294,6 +294,27 @@ function BinDelIde(const ARaiz: string): string;
   y la de quien niega lo que escribe el agente (CFG-109) o la puerta del
   build que no la sabe resolver (otra unidad). }
 function EsRutaAMedias(const AValor: string): Boolean;
+{ ...y las dos juntas, lo que TPath.IsPathRooted da por "con raiz" (completa o a medias), SIN
+  lanzar: IsPathRooted valida los caracteres y lanza con un '|' o unas comillas. Un estilo de
+  Custom_Styles (Nombre|VCLSTYLE|fichero) tumbaba asi la nota de la mudanza con un MOVE-024 falso
+  (revisor de correccion de la 1.35, medido). Quien pregunta "es relativa a una carpeta?" sobre
+  texto de un documento o del agente pregunta esto. }
+function EsRutaConRaiz(const AValor: string): Boolean;
+{ Lo que hace WINDOWS con AValor ESCRITO, leido desde ABase (la carpeta de quien lo lee): su
+  GetFullPathNameW, que colapsa los .. por el TEXTO sin mirar los caracteres, como abren un fichero
+  dcc, el compilador de recursos y las tareas de msbuild; TPath.GetFullPath (RutaDesde) lanza antes
+  con un '<', un '|' o unas comillas aunque un .. los anule, y la puerta del build daba lo que no
+  entendia por "no es una ruta" (revisor de confinamiento de la 1.35, medido: x<y\..\..\fuera
+  metio un fichero de fuera en el exe). Una relativa, desde ABase; "\x", en la unidad de ABase;
+  "X:y" de otra unidad, '' (su carpeta actual no la nombra nadie). Lo que da puede no nombrar
+  ningun fichero (NombraUnFichero). }
+function RutaComoLaVeWindows(const ABase, AValor: string): string;
+{ ...si ARuta (ya normalizada) puede ser el nombre de un fichero que se abre: ningun caracter que
+  Windows no deja en un nombre (<>"|?* y los de control) y ':' solo en la unidad o en el ultimo
+  tramo (un flujo, f.txt:s). Lo que no lo es no lo abre nadie: el Debugger_Launcher que escribe el
+  IDE (/usr/bin/xterm -e "%debuggee%") se negaba como ruta no verificable, BUILD-051. }
+function NombraUnFichero(const ARuta: string): Boolean;
+
 
 { Un prefijo de DISPOSITIVO o de ruta extendida (\\?\, \\.\, tambien con
   barras normales): la entrada lo niega (GUARD-022) y nadie lo resuelve en
@@ -1065,6 +1086,54 @@ function EsRutaAMedias(const AValor: string): Boolean;
 begin
   Result := (AValor <> '') and not EsRutaAbsoluta(AValor) and
     (CharInSet(AValor[1], ['\', '/']) or ((Length(AValor) >= 2) and (AValor[2] = ':')));
+end;
+
+function EsRutaConRaiz(const AValor: string): Boolean;
+begin
+  Result := EsRutaAbsoluta(AValor) or EsRutaAMedias(AValor);
+end;
+
+function RutaComoLaVeWindows(const ABase, AValor: string): string;
+var
+  Buf: array[0..32767] of Char;
+  Entera: string;
+begin
+  Result := '';
+  var V := AValor.Trim;
+  if V = '' then
+    Exit;
+  if EsRutaAbsoluta(V) then
+    Entera := V
+  else if CharInSet(V[1], ['\', '/']) then
+    Entera := ExtractFileDrive(ABase) + V
+  else if (Length(V) >= 2) and (V[2] = ':') then
+  begin
+    // "X:y": desde ABase solo si X es su unidad
+    if not SameText(Copy(V, 1, 2), ExtractFileDrive(ABase)) then
+      Exit;
+    Entera := IncludeTrailingPathDelimiter(ABase) + Copy(V, 3, MaxInt);
+  end
+  else
+    Entera := IncludeTrailingPathDelimiter(ABase) + V;
+  var Parte: PChar := nil; // (el ultimo tramo: no se usa; la RTL lo declara var)
+  var N := GetFullPathNameW(PChar(Entera), Length(Buf), @Buf[0], Parte);
+  if (N > 0) and (N < Cardinal(Length(Buf))) then
+    SetString(Result, PChar(@Buf[0]), N);
+end;
+
+function NombraUnFichero(const ARuta: string): Boolean;
+begin
+  Result := ARuta <> '';
+  var UltimaBarra := ARuta.LastDelimiter('\/');
+  for var I := 1 to Length(ARuta) do
+  begin
+    var C := ARuta[I];
+    if (C < ' ') or CharInSet(C, ['<', '>', '"', '|', '?', '*']) then
+      Exit(False);
+    // ':' en la unidad (X:\) o en el ultimo tramo (un flujo); en una carpeta, no
+    if (C = ':') and (I <> 2) and (I - 1 <= UltimaBarra) then
+      Exit(False);
+  end;
 end;
 
 function BinDelIde(const ARaiz: string): string;

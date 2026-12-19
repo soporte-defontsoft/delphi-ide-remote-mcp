@@ -4549,6 +4549,17 @@ const
     '[CFG-174 DENIED] %0:s cannot be added to %1:s: its path as the project writes it, ' +
     '"%2:s", has a quote, and the compiler reads the {$R} directive only up to the first ' +
     'one (E1026, file not found). Rename the file or its folder without the quote.';
+  { La .res que saldria del .rc es la de otra cosa del MISMO build (Lsp.Dproj.BuildResourceFiles): la
+    de version o la de otro .rc del mismo nombre. msbuild las deja todas en la carpeta del proyecto y
+    una pisa a la otra sin un error (revisores de la 1.35, medido: sin MAINICON ni VERSIONINFO, o sin
+    la tabla de cadenas de uno de los dos .rc, con el build en success). }
+  SR_UNIT_RC_RES_CHOCA_FMT =
+    '[CFG-175 DENIED] %0:s cannot be added to %1:s: msbuild compiles a .rc to a .res with the .rc''s ' +
+    'name in the project''s folder, %2:s, and %3:s. One would overwrite the other and its resources ' +
+    'would be lost with no error. Rename the .rc.';
+  SF_UNIT_RC_RES_DE_VERSION =
+    'that is the project''s own .res, the one {$R *.res} reads (its icon, manifest and version)';
+  SF_UNIT_RC_RES_DE_OTRO = 'another .rc of the project already compiles to it';
 
   { Estaba en la uses por el NOMBRE, sin clausula in: antes "ya estaba, nada
     que cambiar" y el build en F2613 porque dcc no encuentra una unit de otra
@@ -8868,6 +8879,24 @@ const
     '[BUILD-089 DENIED] I will not build this. A style of Custom_Styles in %1:s, "%0:s", is not ' +
     'in the form the IDE writes (Name|VCLSTYLE|file, between quotes when the name has spaces): ' +
     'msbuild puts that file into the executable, and I cannot tell which file it is.';
+  { Un elemento del proyecto con '_' delante: es un nombre privado de los targets del IDE, y por el un
+    valor llega al build sin los juicios del nombre que escribe el IDE (Lsp.BuildRunner, Juzga). }
+  SR_BUILD_NOMBRE_DE_LOS_TARGETS_FMT =
+    '[BUILD-090 DENIED] I will not build this. %1:s defines <%0:s>, a name that starts with "_": ' +
+    'the IDE''s build targets keep those for themselves (__Icon_MainIcon, __Manifest_File...), and ' +
+    'through them a value reaches the build without the checks of the name the IDE writes. Use the ' +
+    'name the IDE writes (Icon_MainIcon, Manifest_File...), or remove it.';
+  { Una ruta que calculan los targets del IDE y que un Clean borra, escrita en el proyecto
+    (Lsp.BuildRunner, SALIDAS_DE_LOS_TARGETS); y un OutputExt que no es un trozo de nombre }
+  SR_BUILD_SALIDA_DE_LOS_TARGETS_FMT =
+    '[BUILD-091 DENIED] I will not build this. %1:s defines <%0:s>, a path the IDE''s build targets ' +
+    'compute themselves and that a Clean deletes (FinalOutput, DcpFilename, ProducedFileList and what ' +
+    'composes them). Set the output folders instead (DCC_ExeOutput, DCC_DcpOutput...: delphi_config ' +
+    'set-output), or remove it.';
+  SR_BUILD_EXTENSION_DE_SALIDA_FMT =
+    '[BUILD-092 DENIED] I will not build this. <OutputExt> in %1:s, "%0:s", is not a piece of a file ' +
+    'name (letters, digits, ".", "_" and "-", without ".."): the targets add it to the output''s name, ' +
+    'and a Clean deletes that name.';
 
   { Un fichero del arbol del proyecto con OTRO nombre que esta sesion no
     puede leer (un enlace duro a uno de fuera): el compilador lo leeria por
@@ -12117,6 +12146,12 @@ const
   SN_RECORRIDO_CARPETAS_SALTADAS_FMT =
     '[LIST-019] %d folder(s) were not looked into, and nothing under them is ' +
     'counted here: %s';
+  { ...cada una con su causa, en palabras que valen para quien lee y para quien escribe: la nota la
+    pone el filtro de salida de TODAS las tools, y la negativa entera de la carpeta ("DENIED...
+    Nothing was changed") se leia como un fallo detras de un exito (revisor del paisaje de la 1.35) }
+  // [la carpeta, el id de su negativa como texto (un trozo no lleva etiqueta: test_catalogo)]
+  SF_RECORRIDO_SALTADA_DISTINGUE_FMT = '%0:s (%1:s: it tells upper and lower case apart)';
+  SF_RECORRIDO_SALTADA_ILEGIBLE_FMT = '%0:s (%1:s: it cannot be listed)';
   { una carpeta que distingue mayusculas, dentro de una raiz o en un recorrido (W18 de
     la 1.35, David: "la a"; el juez es Windows, Lsp.Rutas.MayusculasDeCarpeta).
     [lo que se pidio, la carpeta que distingue (la misma en un recorrido)] }
@@ -15044,6 +15079,12 @@ const
     'the Android package folder a Deploy empties first, the one paclient cleans ' +
     'on the target -, and it is not the project''s name nor a plain folder name. ' +
     'Write the project''s name there)';
+  { ...y uno que es de los que el servidor guarda en el destino para si (el del nodo de escritorio,
+    la forma de la carpeta de los trabajos de otro proyecto): Lsp.JuecesDeArgumentos }
+  SF_CFG_HAZARD_PROJECTNAME_RESERVADO_FMT =
+    'a <ProjectName> of "%s", a folder this server keeps for itself on every target (its desktop ' +
+    'node, or the jobs folder of another project) - a Deploy cleans the $(PROJECTNAME) folder on the ' +
+    'target. Write the project''s name there';
 
   // Textos que estaban en linea en Lsp.ProjectUnits.pas (el resto, 27-sep-2026)
   SF_USES_EL_FICHERO =

@@ -64,9 +64,13 @@ try:
     check('D3 una hija de la que distingue (nacio distinguiendo): GUARD-049',
           mc.es(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT'), r[:300])
     r = call('delphi_search', {'root': JAIL, 'query': MARCA})
-    check('D4 buscar sobre la raiz no lee dentro: lo dice (GUARD-049) y no trae su texto (ROJO: lo encontraba)',
-          mc.es(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT') and 'Dentro.pas' not in r and MARCA + ' dentro' not in r,
-          r[:400])
+    # (la nota de saltadas lleva el id de la negativa como TEXTO, no como etiqueta: un exito no abre con
+    # un DENIED; ronda 3 de revisores de la 1.35)
+    nota = (mc.como_json(r) or {}).get('skippedNote', '')
+    check('D4 buscar sobre la raiz no lee dentro: lo dice (la nota con GUARD-049) y no trae su texto (ROJO: lo '
+          'encontraba)', mc.es(nota, 'SN_RECORRIDO_CARPETAS_SALTADAS_FMT')
+          and mc.id_de('SR_GUARD_DISTINGUE_MAYUSCULAS_FMT') in nota
+          and 'Dentro.pas' not in r and MARCA + ' dentro' not in r, r[:400])
     # (delphi_list baja siempre: un 'recursive' es SYS-015, y con el este check pasaba por el error - medido
     # en la primera version, verde tambien contra b3855afd). Un listado de verdad: o lo niega nombrando la
     # carpeta (GUARD-049) o lista la de al lado; y nada de dentro

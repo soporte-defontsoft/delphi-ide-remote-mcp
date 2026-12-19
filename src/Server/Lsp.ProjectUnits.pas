@@ -1575,6 +1575,16 @@ begin
   var IncRes := TPath.ChangeExtension(TPath.GetFileName(IncRc), '.res');
   var Clave := ClaveDeIncludeDe(Dpr, IncRc);
   var Directiva := '{$R ' + QuotedStr(IncRes) + ' ' + QuotedStr(IncRc) + '}';
+  // (si este .rc aun no lo compila el proyecto) su .res no puede ser la de otra cosa del MISMO build,
+  // por EL nombrador de lo que escribe un build (BuildResourceFiles): la de version o la de otro .rc
+  // del mismo nombre; una pisaria a la otra sin un error (revisores de la 1.35, medido)
+  if not FindRcCompile(PatchLoadText(Dproj, EncX), Dproj, Clave, S, L) then
+    for var Ya in BuildResourceFiles(Dproj) do
+      if SameText(TPath.GetExtension(Ya), '.res') and
+         (ClaveDeRuta(TPath.GetFileName(Ya)) = ClaveDeRuta(IncRes)) then
+        Exit(MsgFmt(SR_UNIT_RC_RES_CHOCA_FMT, [TPath.GetFileName(ARcPath), TPath.GetFileName(Dproj), IncRes,
+          (if ClaveDeRuta(Ya) = ClaveDeRuta(ResDeVersionEn(TPath.GetDirectoryName(Ya), Dproj))
+           then MsgText(SF_UNIT_RC_RES_DE_VERSION) else MsgText(SF_UNIT_RC_RES_DE_OTRO))]));
   var Escrito := False;
   var EnDpr := False;
   var TrasUltima := 0;

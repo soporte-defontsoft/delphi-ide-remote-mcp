@@ -47,7 +47,9 @@ the MCP `initialize` response (`serverInfo.version`).
   `{$R 'X.res' 'X.rc'}` directive after the program's header in the `.dpr`, and its `<RcCompile>` item in the
   `.dproj`, which is what msbuild compiles (the directive alone gave E1026). `remove-unit` takes both out; a
   package is refused (`CFG-163`), and so is a `.rc` whose path has a quote, which the compiler reads in `{$R}`
-  only up to the first one (`CFG-174`). Measured against a project the IDE saved after adding a `.rc`: an agent
+  only up to the first one (`CFG-174`), and so is one whose `.res` - msbuild compiles every `.rc` to a `.res`
+  with its name in the project's folder - would be the project's own `.res` or another `.rc`'s, which one would
+  overwrite without an error (`CFG-175`). Measured against a project the IDE saved after adding a `.rc`: an agent
   could not put a resource script into a build at all.
 - `delphi_config add-unit` takes several files at once in `paths`, each a `.pas` or a `.rc`, written under one
   lock and all or nothing: when one fails, none is added (`CFG-166`). Preparing a dataset took 26 calls in a
@@ -446,7 +448,8 @@ the MCP `initialize` response (`serverInfo.version`).
   rewrite; and a Deploy to a profile where a job of that project is still running is refused (`BUILD-086`),
   naming the job and the `kill` that stops it, as the IDE asks to stop a running program first. A target that
   cannot be asked does not refuse it. A project named `<name>.jobs` cannot go to a target: it would land in the
-  jobs folder of another project (`PAS-080`).
+  jobs folder of another project (`PAS-080`); nor can a `<ProjectName>` the project writes be one of the
+  folders the server keeps on a target, since a Deploy cleans the `$(PROJECTNAME)` folder there (`BUILD-017`).
 - The server's instructions on connect said `srvd:` paths were its disks, and `delphi_workspace`'s note gave
   `srvd:, srvc:, ...` as its example, both written by hand: on a server without a D: drive, an agent that copied
   them was refused (`CFG-006`). Both now name the units this session serves, from the same list `CFG-006` gives.
@@ -468,7 +471,26 @@ the MCP `initialize` response (`serverInfo.version`).
   letters, digits and `_`, as every project with resources in the roots writes them (`BUILD-087`); the item's
   file, the icon, the manifest and each style's file, as msbuild reads them, have no quote or control character
   (`BUILD-088`); a style must be in the form the IDE writes, `Name|VCLSTYLE|file` (`BUILD-089`), and its file
-  is judged as a path the build reads. The IDE's stock styles and a project's own still build.
+  is judged as a path the build reads. The IDE's stock styles and a project's own still build. Four ways
+  around it were measured too, older than this version, and are closed: the resource compiler looks a relative
+  path up from the folder of the `.rc` and also from the project's folder and every include folder (the search
+  path and the IDE's library go to it as includes), while the gate looked only from the `.rc`'s folder - now
+  what it would find from each of them is judged, and an `#include` is followed through all of them; the `.vrc`
+  is generated in `BRCC_OutputDir`, and a relative icon or style is judged from there too; a project could
+  write the targets' own internal names (`__Icon_MainIcon`, `__Manifest_File`), which reach the build
+  without those checks - a name starting with `_` is refused (`BUILD-090`; no project in the roots has one);
+  and a path with a `<`, `|` or quote in a segment that a `..` cancels was "not a path" to the gate, while
+  Windows cancels the segment and opens the rest - the gate now asks Windows what it makes of such a value
+  (`GetFullPathNameW`), and judges it when that can name a file.
+- Security: a `target=Clean` deleted the files a project named in `<FinalOutput>` or `<DcpFilename>`, which
+  the IDE's targets compute themselves and delete on a Clean, and which the build gate judged as files the
+  build reads - a read-only root lets those through (measured: a file in a read-only root was deleted, the
+  build in success). Those paths and the ones they are made of are not written in a project (`BUILD-091`; no
+  project in the roots does), and `<OutputExt>`, which the IDE does let you write, is a piece of a file name
+  (`BUILD-092`).
+- A Linux64 Debug build of a project the IDE created was refused (`BUILD-051`): its `<Debugger_Launcher>`
+  (`/usr/bin/xterm -e "%debuggee%"`) was taken for a path the server could not resolve. What cannot name a
+  file is not a path the build reads.
 - `delphi_textedit` refusing a Delphi file (`TEXT-001`) sent the agent to `delphi_edit` also when it was
   creating one, and `delphi_edit` creates nothing: it now names `delphi_create` for a new unit, form or `.inc`
   (found by Qwen4 35B-A3B through Hermes, creating a `.pas` in the directed test of the 1.35).

@@ -2656,16 +2656,25 @@ end;
 
 const
   CAJON_CARPETAS_SALTADAS = 'Guard.carpetasSaltadas';
+  // ...y la de cada una para la NOTA: la carpeta con su causa, ya en palabras (NotaDeCarpetasSaltadas)
+  CAJON_SALTADAS_PARA_LA_NOTA = 'Guard.saltadasParaLaNota';
 
 // la negativa de una carpeta que un recorrido salto, CADA vez (CarpetasSaltadas): quien cuenta
 // las de su recorrido (la puerta del build) no puede perder una que otro recorrido de la misma
 // llamada ya apunto (revisor de correccion de la 1.35); las repetidas las quita la nota
-procedure ApuntaCarpetaSaltada(const AMotivo: string);
+// AMotivo: la negativa entera (la de la puerta del build); ACarpeta y ADistingue, lo que dice la nota
+procedure ApuntaCarpetaSaltada(const AMotivo, ACarpeta: string; ADistingue: Boolean);
 var
   Ya: TArray<string>;
 begin
   RecordadoEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya);
   RecuerdaEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya + [AMotivo]);
+  RecordadoEnLaLlamada(CAJON_SALTADAS_PARA_LA_NOTA, '', Ya);
+  // (el id de la negativa, por EL lector de etiquetas: MsgIds; como texto, no como etiqueta)
+  var Ids := MsgIds(AMotivo);
+  RecuerdaEnLaLlamada(CAJON_SALTADAS_PARA_LA_NOTA, '', Ya + [MsgFmt(
+    (if ADistingue then SF_RECORRIDO_SALTADA_DISTINGUE_FMT else SF_RECORRIDO_SALTADA_ILEGIBLE_FMT),
+    [ACarpeta, (if Length(Ids) > 0 then Ids[0] else '')])]);
 end;
 
 function CarpetasSaltadas: TArray<string>;
@@ -2678,7 +2687,8 @@ const
   // las primeras: cada negativa ya es larga
   CUANTAS_SE_NOMBRAN = 5;
 begin
-  var Todas := CarpetasSaltadas;
+  var Todas: TArray<string>;
+  RecordadoEnLaLlamada(CAJON_SALTADAS_PARA_LA_NOTA, '', Todas);
   if ADesde >= Length(Todas) then
     Exit('');
   // cada carpeta una vez, aunque la saltaran dos recorridos (ApuntaCarpetaSaltada)
@@ -2769,7 +2779,7 @@ var
       // se listaba dos veces; y se apunta, con su negativa (CarpetasSaltadas)
       on E: Exception do
       begin
-        ApuntaCarpetaSaltada(E.Message);
+        ApuntaCarpetaSaltada(E.Message, D, EsMsg(E.Message, SR_GUARD_DISTINGUE_MAYUSCULAS_FMT));
         Exit;
       end;
     end;

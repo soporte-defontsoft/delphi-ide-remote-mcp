@@ -226,6 +226,9 @@ begin
       ClearAttachedImages; // nada de una llamada anterior en este hilo
       OlvidaSalidaHecha;   // ...ni lo que otra dejo dicho al filtro de salida
       OlvidaOrigenes(True); // ...ni sus bytes de antes: empieza esta (Lsp.Puertas.EncAlEscribir)
+      // ...ni lo que recordo otra en este hilo (Lsp.MemoriaDeLaLlamada): lo olvida CallEnded, y lo que
+      // quedara de un camino que no pasa por el saldria en el skippedNote de esta (revisores de la 1.35)
+      OlvidaLaLlamada;
       // un nombre que no es una tool no pasa por la puerta: lo contesta el
       // registro ("tool not found"). Con la tabla de accesos cerrada, una
       // credencial de solo lectura recibia READ-002 "escribe o actua" de un

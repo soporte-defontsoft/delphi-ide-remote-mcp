@@ -36,7 +36,8 @@ implementation
 
 uses
   System.Classes, System.SyncObjs,
-  Lsp.Identidad; // LlamadaDelHilo: la llamada de quien pide, al hilo
+  Lsp.Identidad, // LlamadaDelHilo: la llamada de quien pide, al hilo
+  Lsp.MemoriaDeLaLlamada; // OlvidaLaLlamada: lo que el hilo recordo muere con el
 
 type
   { La cita entre quien pide y el hilo. Estado 0 = esperando, 1 = quien pedia
@@ -78,6 +79,9 @@ begin
         PonLlamadaDelHilo(Llamada);
         Trabajo();
       finally
+        // lo que el trabajo recordo en ESTE hilo (un diccionario por hilo) no pasa por CallEnded
+        // (revisor de correccion de la 1.35)
+        OlvidaLaLlamada;
         if TInterlocked.CompareExchange(C.Estado, 2, 0) = 1 then
         begin
           try

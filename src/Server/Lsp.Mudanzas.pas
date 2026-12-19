@@ -153,7 +153,7 @@ var
 begin
   Result := '';
   V := AValor.Trim;
-  if (V = '') or V.StartsWith('$(') or TPath.IsPathRooted(V) or V.Contains('*') then
+  if (V = '') or V.StartsWith('$(') or EsRutaConRaiz(V) or V.Contains('*') then
     Exit;
   Barra := V.EndsWith('\') or V.EndsWith('/');
   try
@@ -589,7 +589,7 @@ var
       for var V in Valores do
         for var T in TrozosDeLista(V) do
         begin
-          if TPath.IsPathRooted(T) then
+          if EsRutaConRaiz(T) then
             Exit(True);
           var Nombre := PropiedadDelTrozo(T);
           if (Nombre <> '') and not SameText(Nombre, E.Escrito) and MatchText(Nombre, Definidas) then
@@ -605,8 +605,10 @@ begin
   // Import no los da ValoresQueLeeElBuild)
   Propiedades := [];
   Items := [];
+  // (un Custom_Styles no es una lista de rutas: su fichero va dentro de cada Nombre|VCLSTYLE|fichero;
+  // lo cuenta MOVE-023 por FicherosDeEstilosEscritos, y aqui se leia entero como ruta)
   for var S in SitiosDeDproj do
-    if S.Atributo = '' then
+    if (S.Atributo = '') and not S.EnEstilos then
       Propiedades := Propiedades + [S.Etiqueta]
     else if SameText(S.Atributo, 'Include') then
       Items := Items + [S.Etiqueta];
@@ -632,7 +634,7 @@ begin
       for var V in Antes do
         if MatchText(V.Elemento, Propiedades + Items) then
           for var W in TrozosDeLista(DesescapaDeMsbuild(V.Escrito)) do
-            if (W.Trim <> '') and not W.Trim.StartsWith('$(') and not TPath.IsPathRooted(W.Trim) then
+            if (W.Trim <> '') and not W.Trim.StartsWith('$(') and not EsRutaConRaiz(W.Trim) then
               Escritos := Escritos + [W.Trim];
       for var I := 0 to High(Antes) do
       begin

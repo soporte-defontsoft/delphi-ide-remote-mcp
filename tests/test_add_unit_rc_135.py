@@ -23,6 +23,10 @@ test-mcp-server\\vivo135rc contra vivo135rc-antes): en el .dpr, tras `program X;
      del proyecto, como el IDE (MEDIDO el 19-dic con David, gemela vivo135rc-sub: {$R 'Mis Recursos.res'
      'sub dir\\Mis Recursos.rc'} y <Form>Mis Recursos.res</Form>), y el build la compila (ROJO: la .res con la
      carpeta del .rc, donde msbuild no la deja: E1026)
+  R9 (revisores de la ronda 3 de la 1.35) un .rc que se llama como el PROYECTO en una subcarpeta: su .res seria la
+     de version (icono, manifiesto, version): CFG-175 y nada cambia (ROJO: ADDED y el exe sin MAINICON ni VERSIONINFO)
+  R10 ...y uno con el nombre de otro .rc del proyecto en otra carpeta: CFG-175 y nada cambia (ROJO: ADDED y los
+     recursos de uno de los dos perdidos, con el build en success)
 
 Uso:  python tests/test_add_unit_rc_135.py [exe]
 """
@@ -147,6 +151,17 @@ try:
           and '<Form>Mis Recursos.res</Form>' in texto_dproj
           and mc.como_json(rb).get('success') is True and cadena_del_exe(EXE, ID_SUB) == CADENA_SUB,
           (r[:300], rb[:400]))
+
+    for etiqueta, carpeta, nombre in (('R9', 'otra', PROY + '.rc'), ('R10', 'tercera', 'Mis Recursos.rc')):
+        os.makedirs(os.path.join(DIR, carpeta))
+        rcx = os.path.join(DIR, carpeta, nombre)
+        with open(rcx, 'w', newline='') as f:
+            f.write('STRINGTABLE\r\nBEGIN\r\n  4999, "Choca"\r\nEND\r\n')
+        dprx, dprojx = lee(DPR), lee(DPROJ)
+        r = call('delphi_config', {'command': 'add-unit', 'path': rcx, 'project': DPROJ})
+        check('%s %s en %s: su .res chocaria (%s): CFG-175 y nada cambia' % (
+                  etiqueta, nombre, carpeta, 'la de version' if etiqueta == 'R9' else 'la de sub dir\\Mis Recursos.rc'),
+              mc.abre(r, 'SR_UNIT_RC_RES_CHOCA_FMT') and lee(DPR) == dprx and lee(DPROJ) == dprojx, r[:300])
 finally:
     srv.mata()
 mc.borra(BASE)

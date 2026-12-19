@@ -616,7 +616,8 @@ function LeeRc(const ATexto: string): TLecturaRc;
   -lo que de verdad ve brcc32-, sin una tercera lectura del original que abriria
   una carrera (revisor V54, TOCTOU). }
 function RcLecturasDenegadas(const ARc: string; const ACarpetaDentro: string = '';
-  const ATextoTope: string = ''; const ALugares: TLugaresDeTexto = [ltJaula]): string;
+  const ATextoTope: string = ''; const ALugares: TLugaresDeTexto = [ltJaula];
+  const AOtrasBases: TArray<string> = nil): string;
 
 { EL escritor del .rc que compila brcc32 en delphi_styles: la inversa de LeeRc,
   una linea de lista (NOMBRE TIPO [banderas] fichero-entre-comillas) por cada
@@ -2771,7 +2772,7 @@ begin
 end;
 
 function RcLecturasDenegadas(const ARc: string; const ACarpetaDentro: string;
-  const ATextoTope: string; const ALugares: TLugaresDeTexto): string;
+  const ATextoTope: string; const ALugares: TLugaresDeTexto; const AOtrasBases: TArray<string>): string;
 var
   // los ya juzgados, por su ruta EXACTA (un diccionario: un TStringList compara con el idioma
   // tambien con CaseSensitive). Con la clave de ruta, en una carpeta que distingue mayusculas
@@ -2826,6 +2827,18 @@ var
         Exit(MsgFmt(SR_STYLES_RC_BADPATH_FMT, [Raw]));
       if LugarDeLecturaDenegado(Cand, ALugares) <> '' then
         Exit(MsgFmt(SR_STYLES_RC_OUTSIDE_FMT, [Raw, TPath.GetFileName(AFile)]));
+      // ...y desde las OTRAS carpetas donde lo busca el compilador de recursos (AOtrasBases: la del
+      // proyecto, su carpeta actual, y las de include), lo que EXISTE desde ellas, como dcc con el
+      // search path (Lsp.BuildRunner.LosQueAbreDcc): el orden en que las recorre no esta medido, y
+      // un relativo que desde la del .rc quedaba dentro salia desde otra (revisor del paisaje de la
+      // 1.35, medido: un fichero de fuera en el exe por el search path y por la del proyecto)
+      for var Otra in AOtrasBases do
+      begin
+        var DeOtra := RutaDesde(Otra, Raw.Trim);
+        if (DeOtra <> '') and (DeOtra <> Cand) and TFile.Exists(DeOtra) and
+           (LugarDeLecturaDenegado(DeOtra, ALugares) <> '') then
+          Exit(MsgFmt(SR_STYLES_RC_OUTSIDE_FMT, [Raw, TPath.GetFileName(AFile)]));
+      end;
       // LA barrera de lo que un .rc NOMBRA (David, 18-oct-2026; nacio como
       // temporal hasta un token LPAC, y no lo es: la LPAC no cerraba esto,
       // medido el 24-oct - V5 de la 1.23): delphi_styles build compila una
@@ -2854,12 +2867,18 @@ var
     begin
       if E.Clase <> crInclude then
         Continue;
-      Cand := RutaDesde(Base, E.Fichero.Trim); // ya paso arriba por la puerta
-      if (Cand <> '') and TFile.Exists(Cand) then
+      // desde la del .rc y desde las otras bases (las de include): cada uno que exista (ya pasaron
+      // arriba por la puerta); se seguia solo si existia junto al .rc, y brcc lo encuentra tambien en
+      // una carpeta de include (revisor del paisaje de la 1.35, medido)
+      for var B in [Base] + AOtrasBases do
       begin
-        Result := Walk(Cand, ADepth + 1);
-        if Result <> '' then
-          Exit;
+        Cand := RutaDesde(B, E.Fichero.Trim);
+        if (Cand <> '') and TFile.Exists(Cand) then
+        begin
+          Result := Walk(Cand, ADepth + 1);
+          if Result <> '' then
+            Exit;
+        end;
       end;
     end;
   end;

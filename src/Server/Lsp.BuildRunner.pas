@@ -2676,6 +2676,17 @@ var
   // para juzgar las directivas de sus fuentes con TODAS ya sabidas (DirectivasDenegadas busca ahi
   // un {$I} relativo, como dcc: S5 de la revision 3 de la 1.35)
   Busqueda: TArray<string>;
+  // ...y las carpetas de INCLUDE del compilador de recursos (BRCC_IncludePath y el search path, de la
+  // jaula o de la biblioteca), con los .rc de los RcCompile que se juzgan con ellas ya sabidas: brcc
+  // busca un nombre relativo de un .rc desde la carpeta del .rc, la del proyecto y cada include
+  // (CodeGear.Delphi.Targets: IncludePath=$(UnitSearchPath), BRCC_IncludePath; revisor del paisaje
+  // de la 1.35, medido)
+  IncluyeRc, RcsRuta, RcsTrozo, RcsFichero: TArray<string>;
+  // ...y lo que va al .vrc (icono, manifiesto, el fichero de cada estilo), que se juzga ademas desde la
+  // carpeta del .vrc, BRCC_OutputDir (VrcDir; '' = la del proyecto)
+  VrcDir: string;
+  VrcTrozos, VrcFicheros: TArray<string>;
+  VrcValores: TArray<TValorDelProyecto>;
   Vars: TStringList;
   Xmls, Ficheros: TArray<string>;
   Docs: TArray<TArray<TElementoXml>>; // los elementos de cada documento de Xmls
@@ -2732,8 +2743,10 @@ var
   end;
 
   // un trozo YA expandido: una ruta, o lo que no lo es
+  // ABase: la carpeta de quien lo lee, si no es la del proyecto (el .vrc que compila brcc vive en
+  // BRCC_OutputDir: revisor del paisaje de la 1.35)
   function JuzgaTrozo(const ATrozo: string; const AValor: TValorDelProyecto;
-    const AFichero: string): string;
+    const AFichero: string; const ABase: string = ''): string;
   const
     // Las propiedades que el build lee como CLAVE=VALOR, no como rutas: la
     // version (VerInfo_Keys) y los alias de unidad (DCC_UnitAlias). Solo en
@@ -2777,23 +2790,39 @@ var
     // (f.txt:stream): sin barras detras se recorta y se juzga el FICHERO; con
     // barras detras es una ruta disfrazada (a:b\..\..) y se juzga entera, que
     // GetFullPath resuelve igual que Win32/dcc y se ve que sale (H2, 22-oct-2026).
-    if EsEsquemaDeUrl(Cand) then
-      Exit;
+    // ...salvo que lo que haga Windows con ella nombre un fichero (ab://..\..\fuera\x: el "ab:" lo anula
+    // un ..; revisor de confinamiento de la 1.35): eso se juzga abajo, por RutaComoLaVeWindows
+    var EsUrl := EsEsquemaDeUrl(Cand);
     var DosPuntos := Cand.LastIndexOf(':');
-    if (DosPuntos > 1) and (Cand.Substring(DosPuntos + 1).IndexOfAny(['\', '/']) < 0) then
+    if not EsUrl and (DosPuntos > 1) and (Cand.Substring(DosPuntos + 1).IndexOfAny(['\', '/']) < 0) then
       Cand := Cand.Substring(0, DosPuntos);
     // como la lee dcc, que corre en la carpeta del .dproj (EL resolutor): se
     // juzgaba en la unidad del PROCESO del servidor (A9b de la 1.23, medido).
     // Una "X:y" de otra unidad la lee desde una carpeta que no nombra nadie
-    var Resuelta := RutaDesde(Dir, Cand);
+    var Resuelta := '';
+    if not EsUrl then
+      Resuelta := RutaDesde((if ABase <> '' then ABase else Dir), Cand);
     if Resuelta = '' then
     begin
-      if EsRutaAMedias(Cand) then
+      // lo que RutaDesde no entiende (un '<', un '|' o unas comillas, una URL): lo que hace WINDOWS
+      // con ello, que colapsa los .. por el texto antes de mirar los caracteres, y asi lo abren dcc, el
+      // compilador de recursos y las tareas. Se daba por "no es una ruta": x<y\..\..\fuera metio un
+      // fichero de fuera en el exe (revisor de confinamiento de la 1.35, medido). Si lo que da no puede
+      // nombrar un fichero, nadie lo abre (el Debugger_Launcher del IDE, /usr/bin/xterm -e "...", que se
+      // negaba como no verificable); un comodin, a su negativa de abajo
+      var DeWindows := RutaComoLaVeWindows((if ABase <> '' then ABase else Dir), Cand);
+      if (DeWindows <> '') and (TieneComodin(DeWindows) or NombraUnFichero(DeWindows)) then
+        Resuelta := DeWindows
+      else if (DeWindows = '') and EsRutaAMedias(Cand) then
         Exit(MsgFmt(SR_BUILD_LECTURA_NO_VERIFICABLE_FMT,
-          [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo]));
-      Exit; // no es una ruta (un define, una clave de version): nadie la abre
+          [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo]))
+      else
+        Exit; // no nombra ningun fichero (un define, una clave de version, una URL): nadie lo abre
     end;
     Cand := Resuelta;
+    // la carpeta del .vrc (la ultima que lee este build, como msbuild): VrcTrozos se juzga desde ella
+    if SameText(AValor.Elemento, 'BRCC_OutputDir') and (ABase = '') then
+      VrcDir := Cand;
     // el trozo como lo lee el build y, si es otro, como esta ESCRITO: la
     // entrada que toma remove-searchpath (un %2E%2E citado como .. no se
     // encontraba en el .dproj)
@@ -2843,16 +2872,15 @@ var
     // .png que el IDE mete como RCDATA por el .rc que genera el mismo) y ya
     // esta juzgado por su ruta, arriba; leerlo como guion lo parseaba como
     // texto y citaba sus bytes en la negativa (un proyecto real, 21-oct-2026)
+    if MatchText(AValor.Elemento, ['BRCC_IncludePath', 'DCC_UnitSearchPath', 'IncludePath', 'UnitSearchPath']) and
+       TDirectory.Exists(Cand) and (IndexStr(Cand, IncluyeRc) < 0) then
+      IncluyeRc := IncluyeRc + [Cand];
+    // (se juzga al final, con todas las carpetas de include ya sabidas)
     if SameText(AValor.Elemento, 'RcCompile') and TFile.Exists(Cand) then
     begin
-      // con el juez de lo que el build lee: con el de la jaula del agente, sin
-      // zona de biblioteca, un .rc que nombraba un fichero de la instalacion
-      // daba BUILD-052 y ese mismo fichero en un $R o un icono pasaba (F9 de
-      // test_build_lee_ide_127; revisor del paisaje del parche 1.26.1)
-      var Rc := RcLecturasDenegadas(Cand, '', '', LUGARES_DEL_BUILD);
-      if Rc <> '' then
-        Exit(MsgFmt(SR_BUILD_RC_FMT,
-          [ATrozo, TPath.GetFileName(AFichero), Rc]));
+      RcsRuta := RcsRuta + [Cand];
+      RcsTrozo := RcsTrozo + [ATrozo];
+      RcsFichero := RcsFichero + [AFichero];
     end;
   end;
 
@@ -2892,8 +2920,24 @@ var
     // midieron y no: la tarea las deja dentro de su cadena (19-dic-2026)
     VAN_A_UN_RC: array[0..3] of string = ('RcItem', 'Icon_MainIcon', 'Manifest_File',
       'Custom_Styles');
+    // las rutas que CALCULAN los targets y que un Clean BORRA (CodeGear.Delphi.Targets, CleanOutputs:
+    // $(FinalOutput), $(DCPFileName); CodeGear.Common.Targets: $(ProducedFileList)) y las que las
+    // componen: con una escrita en el proyecto, Clean borro una victima de una raiz de SOLO LECTURA
+    // (revisor de confinamiento de la 1.35, medido con FinalOutput y DcpFilename). Lista sacada de los
+    // targets, declarada aqui; censo del 19-dic-2026: ninguna en los 3.329 .dproj de las raices.
+    // OutputExt, que el IDE si deja escribir, va aparte (EsExtensionDeSalida)
+    SALIDAS_DE_LOS_TARGETS: array[0..5] of string = ('FinalOutput', 'DcpFilename', 'ProducedFileList',
+      'OutputDir', 'OutputFilename', 'DelphiDCPOutput');
   begin
     Result := '';
+    // un nombre con '_' delante es de los TARGETS (sus privados: __Icon_MainIcon y __Manifest_File van
+    // a CreateRcFile sin pasar por los nombres que juzga VAN_A_UN_RC; revisor de confinamiento de la
+    // 1.35, medido: un item __Icon_MainIcon metio un fichero de fuera en el .res). Convencion de msbuild;
+    // censo del 19-dic-2026: ninguno de los .dproj de las raices define uno
+    if AValor.Elemento.StartsWith('_') then
+      Exit(MsgFmt(SR_BUILD_NOMBRE_DE_LOS_TARGETS_FMT, [AValor.Elemento, TPath.GetFileName(AFichero)]));
+    if MatchText(AValor.Elemento, SALIDAS_DE_LOS_TARGETS) then
+      Exit(MsgFmt(SR_BUILD_SALIDA_DE_LOS_TARGETS_FMT, [AValor.Elemento, TPath.GetFileName(AFichero)]));
     // dentro de un valor que el build LEE, un $(...) solo vale si lo de dentro
     // es un nombre de propiedad simple (EsNombreDeMacro): una funcion de
     // propiedad, un item, un metadato o un nombre con puntos hacen el valor NO
@@ -2936,6 +2980,10 @@ var
     // ';' que separa la lista (medido el 22-oct-2026, los dos leian fuera) (H3)
     for var Trozo in TrozosDeLista(DesescapaDeMsbuild(Expande(AValor.Expandido, ADeOtros))) do
     begin
+      // el nombre de la salida que Clean borra: un trozo de nombre (EsExtensionDeSalida)
+      if SameText(AValor.Elemento, 'OutputExt') and not EsExtensionDeSalida(Trozo.Trim) then
+        Exit(MsgFmt(SR_BUILD_EXTENSION_DE_SALIDA_FMT, [LineaCitada(TextoEnUnaLinea(Trozo)),
+          TPath.GetFileName(AFichero)]));
       // el Include de un DeployFile tambien viaja a un campo de paclient (V217)
       if SameText(AValor.Elemento, 'DeployFile') and ValorRompeCampoDePaclient(Trozo) then
         Exit(MsgFmt(SR_BUILD_CAMPO_DE_DESPLIEGUE_FMT,
@@ -2956,6 +3004,15 @@ var
       Result := JuzgaTrozo(Lee, AValor, AFichero);
       if Result <> '' then
         Exit;
+      // ...y lo que va al .vrc, tambien desde SU carpeta (BRCC_OutputDir), al final: alli lo busca
+      // brcc (revisor del paisaje de la 1.35, medido: un estilo relativo con BRCC_OutputDir=..\..\out\
+      // metio un fichero de fuera en el exe; desde la del proyecto quedaba dentro)
+      if MatchText(AValor.Elemento, ['Icon_MainIcon', 'Manifest_File', 'Custom_Styles']) then
+      begin
+        VrcTrozos := VrcTrozos + [Lee];
+        VrcValores := VrcValores + [AValor];
+        VrcFicheros := VrcFicheros + [AFichero];
+      end;
     end;
   end;
 
@@ -3078,6 +3135,26 @@ begin
           Exit;
       end;
     end;
+    // el .rc de cada RcCompile, cada fichero que nombra por EL lector, con el juez de lo que el build lee
+    // (con el de la jaula del agente, sin zona de biblioteca, un .rc que nombraba un fichero de la
+    // instalacion daba BUILD-052 y ese mismo fichero en un $R o un icono pasaba: F9 de
+    // test_build_lee_ide_127) y desde TODAS las carpetas donde lo busca brcc: la del proyecto (su
+    // carpeta actual), las de include del proyecto y las de la biblioteca, que van en IncludePath
+    for var K := 0 to High(RcsRuta) do
+    begin
+      var Rc := RcLecturasDenegadas(RcsRuta[K], '', '', LUGARES_DEL_BUILD,
+        [Dir] + IncluyeRc + LugaresDeLaBiblioteca);
+      if Rc <> '' then
+        Exit(MsgFmt(SR_BUILD_RC_FMT, [RcsTrozo[K], TPath.GetFileName(RcsFichero[K]), Rc]));
+    end;
+    // lo que va al .vrc, desde su carpeta (BRCC_OutputDir) si no es la del proyecto
+    if (VrcDir <> '') and (ClaveDeRuta(SinBarraFinal(VrcDir)) <> ClaveDeRuta(SinBarraFinal(Dir))) then
+      for var K := 0 to High(VrcTrozos) do
+      begin
+        Result := JuzgaTrozo(VrcTrozos[K], VrcValores[K], VrcFicheros[K], VrcDir);
+        if Result <> '' then
+          Exit;
+      end;
     // las carpetas del search path de la jaula: dcc lee sus fuentes, y sus directivas se juzgan
     // como las de la carpeta del proyecto, con el search path entero (V14 de la 1.23; S5)
     // (los incluidos que comparten, una vez: L14 de la 1.35)

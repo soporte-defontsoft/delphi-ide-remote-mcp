@@ -224,6 +224,9 @@ try:
     NUEVO = ruta('src', 'app')
     check('M la carpeta se muda y la respuesta dice lo que cruza el borde (MOVE-023)',
           mc.abre(r, 'SK_MOVE_MOVIDO_FMT') and mc.es(r, 'SN_REFERENCIAS_CRUZAN_FMT'), r[:400])
+    check('M0 ningun .dproj del barrido sale como ilegible (sin MOVE-024): el estilo del proyecto (Nombre|VCLSTYLE|'
+          'fichero) hacia lanzar a TPath.IsPathRooted (ROJO contra 499ea361; revisor de correccion de la 1.35)',
+          not mc.es(r, 'SN_REFERENCIAS_ILEGIBLES_FMT'), r[:900])
     check('M1 nada se reescribe: el .dpr y el .dproj que se mudaron, y lo de fuera, byte a byte',
           all(bytes_de('src', 'app', p) == b for p, b in DENTRO_ANTES.items()) and
           all(bytes_de(*p) == b for p, b in FUERA_ANTES.items()), r[:300])

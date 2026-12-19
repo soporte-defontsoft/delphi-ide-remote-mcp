@@ -30,6 +30,10 @@ que el secreto no salga. Antes la raiz entera distinguia, y con W18 ni el proyec
      carpetas del search path la saltaba en silencio y dcc la compilaba. Negado (GUARD-049) y el
      secreto no sale. ROJA contra el build de ab7c8df3 (y antes de W18 era BUILD-028).
   B6c control: la misma carpeta sin marcar se juzga como siempre (negada, el secreto no sale).
+  B8 (revisor del paisaje de la ronda 3 de la 1.35) la nota de las carpetas saltadas la pone el filtro de salida de
+     TODAS las tools: un adduses del .dpr de un proyecto con una carpeta que distingue en su arbol sale bien, con la
+     nota (LIST-019) y sin la negativa entera de la carpeta dentro (ROJO contra 499ea361: "DENIED... Nothing was
+     changed" detras de un exito).
   B7 (revisor de correccion de la 1.35) una subcarpeta del proyecto que no se deja LISTAR (un deny de RD): el build
      se niega con GUARD-040 y la nombra, porque dcc podria leer por su nombre lo que la puerta no reviso (W18;
      antes de W18 compilaba sin mirarla).
@@ -178,6 +182,18 @@ try:
             else:
                 check('B6c control: la misma carpeta sin marcar se juzga (negada) y el secreto no sale',
                       negado_sin_secreto(r), r[:400])
+
+        # B8: la nota de saltadas en una tool que ESCRIBE, sin la negativa de la carpeta dentro
+        P8, dproj8 = consola(JAIL_N, 'B8Nota')
+        cs8 = os.path.join(P8, 'cs')
+        os.makedirs(cs8)
+        if mc.distingue_mayusculas(cs8):
+            r = srv.call('delphi_edit', {'path': os.path.join(P8, 'B8Nota.dpr'), 'adduses': 'System.Math'})
+            check('B8 adduses en un proyecto con una carpeta que distingue en su arbol: sale bien, con la nota de '
+                  'saltadas y sin la negativa entera dentro (ROJO: "DENIED... Nothing was changed" tras un exito)',
+                  not mc.fallo(r) and mc.es(r, 'SN_RECORRIDO_CARPETAS_SALTADAS_FMT') and 'DENIED' not in r, r[:600])
+        else:
+            print('NOTA: B8 no se mide: la carpeta no se dejo marcar')
 
     # H3: el MainSource y el Include de DelphiCompile (en una carpeta normal: no pide fsutil)
     for nombre, como in (('Tst', 'mainsource'), ('Inc', 'delphicompile')):
