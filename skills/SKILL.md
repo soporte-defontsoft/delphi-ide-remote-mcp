@@ -28,7 +28,7 @@ answers your client did not get go to THAT name's mailbox.
    words when you search the web for anything version-specific) and the
    path model. **Server paths use virtual drive units**: `srvd:\...`,
    `srvc:\...`. They only exist inside this MCP. Always send paths in
-   that form; never invent local-looking paths of your own.
+   that form (`delphi_workspace` names the units this server serves); never invent local-looking paths of your own.
    One server is ONE Delphi: another version is another MCP server the
    operator gives you, never a parameter. The name of an MCP entry is only
    the operator's label - the same version may run on several machines.
@@ -423,7 +423,8 @@ masked (`<project/alias>`).
 - Only the NATIVE binary that project deployed can run (the native
   launcher, McpRunJob, verifies the file signature). Remember
   `target=Deploy` REWRITES that folder: copy state you need before
-  redeploying.
+  redeploying. A Deploy while a job of that project still runs there is
+  refused (`BUILD-086`, naming the `kill`).
 
 ## The desktop of a target (`delphi_desktop`) - eyes and hands
 
@@ -705,6 +706,10 @@ the OUTCOME says what to do (rule 11 of `delphi_help command=conventions`):
 `INVALID_PARAM` - fix the call and repeat; `NOT_FOUND` - find the right
 name and repeat; `DENIED` - the same call will fail again: do what the
 reason says, or change course; `INTERNAL` - the server broke: report it.
+And `"ok": true` means the tool did its job and answered, not that what it
+found is good: a test run that fails is ok with `result` "fail", a changeset
+preview with operations it cannot apply is ok with `unresolved` above 0 -
+read those fields.
 
 `delphi_report` files your report (bug / limitation / suggestion /
 question) on the server for the operator - it works at EVERY access
@@ -747,4 +752,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.34.0 -->
+<!-- contract reviewed: v1.35.0 -->

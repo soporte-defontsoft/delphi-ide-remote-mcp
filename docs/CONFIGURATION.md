@@ -610,7 +610,7 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   or plants/deletes files* (a planted `<Exec>`), an element the gate does not know, free text
   for the compiler's command line (`DCC_AdditionalSwitches`, `BRCC_UserSuppliedOptions`,
   `BRCC_ResponseFilename`), and an `<Import>` of a file outside the workspace, other than
-  the IDE's own, even when harmless. An import's path is read as msbuild reads it, unescaped (`%2E%2E` is `..`), and only the IDE's own imports written plainly (`$(BDS)\Bin\CodeGear.*.targets` and the user's `UserTools.proj`: no `..`, no escape, no other macro) are trusted without being read; a value of the project's body is judged with the macros msbuild has there. The build gets the same table the IDE gives its own build: `rsvars.bat`, and over it the IDE's variables - `$(BDSLIB)`, `$(BDSBIN)`, `$(BDSUSERDIR)`, the catalog repositories, `$(BDSPLATFORMSDKSDIR)` and what the operator overrides under Tools > Options > Environment Variables (one that still holds a macro, such as a `PATH` override with `$(PATH)` inside, is not passed). So a search path written with them compiles here as it does in the IDE, and the gate judges the folder dcc will read. An **inert** custom `<Target>` (a `<Message>`, a
+  the IDE's own, even when harmless. An import's path is read as msbuild reads it, unescaped (`%2E%2E` is `..`), and only the IDE's own imports written plainly (`$(BDS)\Bin\CodeGear.*.targets` and the user's `UserTools.proj`: no `..`, no escape, no other macro) are trusted without being read; a value of the project's body is judged with the macros msbuild has there. The build gets the same table the IDE gives its own build: `rsvars.bat`, and over it the IDE's variables - `$(BDSLIB)`, `$(BDSBIN)`, `$(BDSUSERDIR)`, the catalog repositories, `$(BDSPLATFORMSDKSDIR)` and what the operator overrides under Tools > Options > Environment Variables (one that still holds a macro, such as a `PATH` override with `$(PATH)` inside, is not passed). Under it msbuild sees only what Windows gives the server's account - the system's variables and those of the session - without the account's own user variables (except `TEMP`, `TMP` and `Path`) and without what the process that started the server passed it (1.35). So a search path written with them compiles here as it does in the IDE, and the gate judges the folder dcc will read. An **inert** custom `<Target>` (a `<Message>`, a
   property) always builds. Independently of this switch, what the build **reads** through the
   project — the icon, the manifest, the search paths, a `.rc` and the files it names, a
   deployment file — has to lie where a build here may read: the workspace and the IDE's
@@ -625,7 +625,7 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   (`BUILD-028`). The fields of a deployment entry only take what a path takes, and in
   `RemoteDir` and `RemoteName` no macro but `$(PROJECTNAME)` (`BUILD-066`), and a project
   that goes to a PAServer target has a name of letters, digits, spaces and `_ - . ( ) +`
-  (`PAS-071`). Without `AllowBuildScripts`, a `resinator.exe` in the project's folder is refused too (`BUILD-065`): the
+  (`PAS-071`). Since 1.35 the gate also asks the IDE's own build targets which of the project's properties and items reach a command line they run or a path they write or delete: what chooses the program, its free options, which steps run or the GetIt packages a build installs is refused (`BUILD-093`), a value that would add to a command line too (`BUILD-094`, `BUILD-096`), a path written outside the writable roots or a piece of a file name that is not one (`BUILD-097`, `BUILD-098`), and a project target that runs or replaces one of the IDE's (`BUILD-099`); each refusal says how to undo it. Without `AllowBuildScripts`, a `resinator.exe` in the project's folder is refused too (`BUILD-065`): the
   IDE's resource compiler would run it instead of its own. The server takes the current
   folder out of the library search of everything it starts. The project's **pre/post build events**
   (signing, copies, EurekaLog) are not
@@ -744,7 +744,7 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   separator is `;`); quotes around a root are tolerated and stripped. If Roots is configured
   but no root parses valid, the server **fails closed** (everything refused) rather than
   silently running unrestricted. No roots happens only to a tokenless local process: it may read any path and write nothing (`delphi_workspace` says `jail: none`). For remote
-  exposure configure BOTH, and expose over VPN/LAN only.
+  exposure configure BOTH, and expose over VPN/LAN only. A folder inside a root that Windows marks case-sensitive (`fsutil file setCaseSensitiveInfo`; WSL creates its folders so) is refused, whether a path names it or a walk reaches it (`GUARD-049`, and a build whose tree or search path holds one): the server compares paths without case (1.35).
 - **`__delphi-temp`: the server's temporaries, and they are disposable.** One home, next to
   the executable, like `reports\`: a git message file, an SDK probe, the script sent to a
   target, and the captures the server makes to hand back (`delphi_desktop`, `delphi_adb`,

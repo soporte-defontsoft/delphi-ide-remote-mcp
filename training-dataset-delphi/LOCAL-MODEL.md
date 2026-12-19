@@ -1,6 +1,6 @@
-# The local model we use
+# The local model we used (November 2026)
 
-What we run as a local model - the machine, the engine and the model, with what we measured - as a starting point
+What we ran as a local model for the measurements of this dataset - the machine, the engine and the model, with what we measured - as a starting point
 for anyone who wants to do the same. It is one setup, not a recommendation for every machine. The numbers are from
 November 2026, and the questions that chose the model are the held-out ones of this dataset ([README](README.md)).
 

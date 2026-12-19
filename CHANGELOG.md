@@ -6,7 +6,18 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
-## [Unreleased]
+## [1.35.0] - 2026-12-20
+
+A minor version, from the field and seven rounds of review: `delphi_designer set prop=ClassName` changes a
+component's class along its class line, keeping its name, its place, its children and its properties, and
+`check-binding` judges the class of each published field; `delphi_config add-unit` takes a `.rc` and several
+files at once, and `add-resource` puts a file inside the executable; every `delphi_desktop` gesture says whether
+the screen changed; references and renames of a local unit no longer walk network roots. The build gate asks
+the IDE's own build targets what a project's properties and items reach - a program, a command line, a path
+they write or delete - and refuses what the project would choose (`BUILD-093` to `BUILD-099`), each refusal
+saying how to undo it. And the designer is several times faster on big forms and on network shares. Validated
+before the release through Hermes on a second machine by Mistral 5 Nano Preview (a directed test, a full test of
+every tool and a review of its fixes) and Qwen4 35B-A3B NVFP4 (directed and full tests of an earlier candidate).
 
 ### Added
 
@@ -417,9 +428,6 @@ the MCP `initialize` response (`serverInfo.version`).
   clause's own conditional is. Renaming or removing an entry of such a clause works as before. `add-unit`,
   `add-requires` and `adduses` of a `.dpr` wrote into such a clause too, and refuse it now as well; and for a
   unit such a clause already has they answered that it was already there, where they now say USES-027 too.
-- A file whose name has characters Windows' file API accepts but the RTL's pattern matcher refuses made
-  `delphi_list`, `delphi_search` and the walks that filter by a mask drop every file of its folder (1.35);
-  only that file is left out now.
 - When generating the designer table failed, the previous table was not served for ten minutes; it is now
   served, as while a new one is being generated.
 - `delphi_designer set` of the form's own size (`ClientWidth`, `ClientHeight`) left its children where they
@@ -539,10 +547,17 @@ the MCP `initialize` response (`serverInfo.version`).
   (`<DCC_LinkerOptions>`: a relative `--Map=` wrote outside the roots) and for what chooses which of the IDE's
   targets run (`<BuildDependsOn>` and the like): all `BUILD-093`. The linker options cost four of Skia4Delphi's
   test projects (`--version-script`), refused here on Android, Linux, iOS and macOS, where they reach the linker.
-  Both refusals say how to undo it: `delphi_config remove-property` (or `set-property`, for a value) with the
-  name and the group that sets it - the first wording mixed GetIt packages into a refusal of the compiler's
-  choice and said only "Remove it" (found by Mistral 5 Nano Preview through Hermes, in the directed test of the
-  1.35).
+  Both refusals say how to undo it, according to where the culprit comes from: a property of the `.dproj`,
+  with `delphi_config remove-property` (or `set-property`, for a value) and the group that sets it; the project's
+  own folder or name, by renaming them; an item, an item's metadata, a task's `<Output>` or another file of the
+  project's chain, which `delphi_config` does not change, said so (the first wording mixed GetIt packages into a
+  refusal of the compiler's choice and said only "Remove it": found by Mistral 5 Nano Preview through Hermes, in
+  the directed test of the 1.35). And `remove-property` now reaches every place such a property can be: without
+  `platform` or `config` it also removes it from a group that is not one of the IDE's build groups (no Condition,
+  or one of its own) and from an element with a Condition of its own, where the build reads it and no call could
+  take it out (CFG-139 "in a group with no condition"); and a build event or a free command-line option, which it
+  still does not set, it removes wherever it is (`CFG-176`) - an empty `<DCC_AdditionalSwitches>` was refused by
+  the build and could not be removed (`CFG-133`).
 - Security: what a project writes could move what the IDE's build targets write or delete - a Build or a Clean
   wrote outside the roots or deleted in a read-only root (measured, all older than this version): a
   `<Suffix>` on a `<RcCompile>` item, a `<TargetExtension>` on an `<EmbeddedResource>`, `<ObjectLinkerFile>` (a
@@ -577,125 +592,10 @@ the MCP `initialize` response (`serverInfo.version`).
   and what goes to the `.vrc` is judged from every `BRCC_OutputDir` msbuild may apply, not from the last one
   written (a decoy under a false `Condition` put a file from outside into the `.res`).
 
-## [1.34.0] - 2026-12-15
-
-A minor version, from the field and for the designer: `delphi_designer set` adds items at the end of a
-collection without sending it whole (`append=true`) and changes one property inside an item by its key
-(`Columns[5].Title.Caption`); the root of a form, a frame or a data module is renamed whole, by `set
-prop=Name` on the form or by `delphi_rename_symbol` on its class or its global variable; and
-`check-binding` lists apart the components that load without their field. And what the field, the reviews
-of the source and the clients that tested it found before the release: a new form born in ASCII without a
-BOM, as the IDE stores it; `removeuses` keeping a clause's comments in place; a batch out of time saying
-how many entries fit in one call; the projects that compile a unit looked for once per call, not once per
-pass; and the text that follows a component's name, now said. Validated before the release through Claude
-Haiku clients against production (three rounds of a directed test of what changed).
-
-### Added
-
-- Renaming the root of a form, a frame or a data module. `delphi_designer command=set prop=Name` on the
-  form itself (it was refused, `DSGN-085`) and `delphi_rename_symbol` on its class or its global variable
-  (`RENAME-019`) now rename the whole form: its Name, its class (T + Name, as the IDE writes it), the
-  global variable when it carries the Name, every use of both in code, the `inline`, `object` and
-  `inherited` lines of the forms that embed it, and its Name in each project that lists it (`.dpr` and
-  `.dproj`), all or nothing. Measured in the IDE first: its Object Inspector changes those lines by text
-  and leaves the rest - return types and calls in the form's own unit, the other units and the form that
-  embeds a frame - so the project stops compiling, and answering "Ignore" when that form is opened deletes
-  the frame from it. A Caption equal to the old Name stays and is listed (`designerKept`). The rules of a
-  rename apply: an unverified use, a string that names the class or the form in code, or a binary form
-  blocks it and nothing is written (`RENAME-025` to `RENAME-028`, `RENAME-031`); the preview says what it
-  would change (`RENAME-030`) and the result what was written and by which writer (`RENAME-032`). Only the
-  forms of a program that compiles
-  the unit follow (a project in a subfolder with its own form of the same class is another symbol); a value
-  in another form that names the form by its Name alone (`PopupParent = FormMain`) blocks it (`RENAME-033`):
-  it may be a reference or an enumeration member spelled the same. Its `.dpr` entry is read and rewritten
-  by the uses clause's own reader and writer, and `Form.Component` values follow even with no global
-  variable.
-- `delphi_designer set` with `append=true` adds items at the end of a collection without sending it whole:
-  `value` carries only the new items (`< item ... end >`, one or several), the server puts them after the ones
-  already in the form, and the IDE's converter and writer store the whole collection as the IDE does; the
-  answer shows what was added, not the collection. Also per entry of `items` (`"append": true` - a field of
-  an entry may now be a JSON boolean), so an FMX `TImageList` gets its `Source` and `Destination` items in one
-  write. Found by a field report: adding 2 icons to a `TImageList` of 25 meant sending ~4300 lines of hex.
-  Refused on a property that is not a collection (`DSGN-249`, judged with the class `set` uses, the form's
-  own included) and on a collection the form does not write because it comes from the ancestor form or
-  from the frame it is an instance of (`DSGN-246`), where adding would replace those items.
-- `delphi_designer set` changes a property inside an item of a collection by its key, `Columns[5].Header.Text`
-  - the key `loadWritten` and `othersWritten` already show -, on the line where that item writes it, as the
-  IDE writes it (a string stays a string, accents as `#N`). The table of the designer does not know the class
-  of an item, so the IDE's own reader judges the value: one it skips, as its Ignore would, is refused
-  (`DSGN-253`), and an event names a published method of the form, judged as `check-binding` judges it. A
-  property the item does not write yet (`DSGN-251`) and a list or a collection inside an item (`DSGN-252`)
-  still go with the whole collection. Found by a field report: seven column titles of four grids
-  changed with `delphi_edit`, or with all eleven columns sent again for one accent.
-- `delphi_designer check-binding` lists apart the components that load without a published field
-  (`componentsLoadedWithoutField`): another published field has their class, or their unit registers it, so
-  the reader creates them, but the code cannot name them (`E2003 Undeclared identifier`). They do not change
-  `clean`, which still means "loads"; the note no longer says "a published field per object" then
-  (`DSGN-250`). Found by a field report: an edit control with no field, among others of its class with one,
-  came out clean.
-
-### Changed
-
-- `delphi_edit insert=metodo visibility=published` in a class with no `published` line puts the method in the
-  first section, the one with no keyword after the header, only when the class is the root of a form, a
-  frame or a data module of its unit - there that section is published and it is where the IDE puts event
-  handlers. In any other class it now creates a `published` section, as it does for any other section the
-  class lacks (`EDIT-143`): in a class without RTTI that first section is public, so "published" ended up
-  public and `EDIT-144` only said so afterwards.
-
-### Fixed
-
-- Searching the uses of a symbol walks every root of the workspace looking for the projects that compile
-  against the unit's folder, and a rename did it once per pass. With a network drive as a root, behind a
-  VPN, renaming a field took 73 s and the new rename of a form's root, three passes, up to five minutes.
-  Now once per call: 0.2 s and 5 s.
-- `delphi_designer set prop=Name` changed the Caption or Text of a component whose text was its name, as
-  the IDE's `SetName` does, without saying it: the answer now names that line (`textFollowed`). And a `set`
-  that leaves no line - a property removed with `nil`, or nothing written - no longer answers `line: 0`.
-  Found by the Claude Haiku clients that tested this release against production.
-- `delphi_designer set props=Align=None;Position.X=296` on an FMX control aligned to the left answered
-  `notStored` for the X and did not write it. What an agent sets goes to the IDE's judge on the form already
-  loaded, one property after another as the Inspector sets them, and it went in the order of the lines of
-  the file, where a new property goes first: the X arrived while the control was still aligned, and the
-  alignment took it back to 0. It now goes in the order the agent gave, measured in the judge: in that order
-  the X is written, and in the other one (`Position.X=296;Align=None`) it is not, as in the Inspector.
-  Found by a field report.
-- A batch of `set` or `insert` `items` that ran out of time after judging every entry, in the judgment of
-  the whole form before writing it, answered `DSGN-185` "repeat the same call", and repeated it took as long.
-  A batch out of time now answers `DSGN-254`: nothing written, how many entries were judged, and how many
-  fit in one call. Found by a field report: 8 entries on a form of 5,300 lines.
-- `delphi_move copy=true` of a unit warned that its form stayed behind (`FILE-051`) when the same form, byte
-  for byte, was already at the destination.
-- Undoing a write put back the read-only attribute of a file without the rules of removing it: never on a
-  link, never on a file with another name (a hard link, maybe outside the roots).
-- A form, frame or data module created by `delphi_create` (or by the `create` of a changeset) is born without a
-  BOM, in plain ASCII, as the IDE's writer stores it. It was born with the BOM of the sources (the encoding
-  configured in the IDE), and the first save in the IDE changed its first line. Measured in the IDE, VCL and
-  FMX. A form whose text is not ASCII (an accented name) is born as before. The answer of a new project says
-  the encodings it measured on disk, the label `delphi_read` shows (`; the form in ascii (utf8/ansi
-  compatible), as the IDE stores it`), instead of the IDE's preference for every file. A component with an
-  accented name in such a form turns it into UTF-8 with a BOM, the one encoding the IDE's parser reads a
-  name in (`DSGN-111` refused it, with no way out for an agent without the IDE); a string with an accent
-  still keeps an ASCII form in its own encoding (`EDIT-080`).
-- `delphi_edit removeuses` no longer rewrites the whole clause one unit per line when the LAST unit goes
-  from a clause with `//` comments in it, or from a compact clause with a `//` after its `;`. The `;` moves
-  to the new last unit, in the place of its comma and before its own `//`; the `//` after the old `;`
-  goes with the unit it belonged to, and a note on a line of its own stays on its line. Found by a field
-  report: removing two units from a clause of twenty with two comments left a 26-line diff; now it is the
-  two lines that held them. A clause with `{ }` comments or compiler directives is still written whole.
-- Found by the reviews of the whole source before this release: `delphi_rename_symbol` missed the uses in a
-  `.dpr` that declares an interface type; `insert=metodo` with the qualified header of a generic class wrote
-  `TGen<T>.TGen<T>.Bar`; `delphi_symbols filter` cut an indexed property split over two lines at its first
-  `;`; an Include that is not a path (`X:y`) in a `.dpr` stopped `delphi_create ancestor=`; `delphi_designer
-  tree` named a component inside an inline frame `Edit1` where `get` and `set` take `Frame1.Edit1`;
-  `to-text` chose the encoding of the form by its own rule; and a malformed one-line value (`[a,,b]`) passed
-  the value grammar to fail later, now judged by the IDE's parser. In `delphi_styles set` that refusal
-  (STYLE-019) names the parser and shows the closed forms as a form writes them (a list without commas,
-  `('a' 'b')`): it said a style file held no lists.
-
 ## Earlier versions
 
 Each earlier line is kept whole, entry by entry, in `docs/changelog/`:
+- [1.34](docs/changelog/1.34.md)
 - [1.33](docs/changelog/1.33.md)
 - [1.32](docs/changelog/1.32.md)
 - [1.31](docs/changelog/1.31.md)

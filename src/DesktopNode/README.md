@@ -31,7 +31,8 @@ hanging it off the same dispatch:
 
 Nothing gets installed on the target in either case, and the output contract
 is identical: coordinates are pixels OF THE CAPTURE and the node answers with
-`CAPTURE=<path>`.
+`CAPTURE=<path>`; after a gesture also with `CHANGED=<pixels> x y w h`, comparing its
+capture before and after on the target (1.35).
 
 | Unit | Role |
 |---|---|

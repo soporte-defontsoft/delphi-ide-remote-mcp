@@ -1,6 +1,6 @@
 # Delphi IDE Remote MCP Server
 
-[![Latest release](https://img.shields.io/badge/download-v1.34.0-blue)](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/releases/latest)
+[![Latest release](https://img.shields.io/badge/download-v1.35.0-blue)](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 ![Delphi IDE Remote MCP — RAD Studio as a remote backend for AI programming agents: any MCP client on one side, Windows/Linux/Android test targets on the other, one workspace-jailed server in the middle](docs/media/hero.webp)
@@ -181,7 +181,8 @@ paths, for every workspace whatever its `LibraryZone` - names, not source.
 *Not solved:* `preview` draws the form as the designer shows it and `layout` resolves the geometry
 and catches overlaps, zero-size controls and anything falling outside its container, but neither
 can tell you the result is *pretty*. Members inside an inactive `{$IFDEF}` are counted as if they
-compiled. Neither `lint` nor `check-binding` checks that `Action = X` points at something real; a
+compiled. Neither `lint` nor `check-binding` checks that `Action = X` names a component that exists -
+it may live in another module -; `lint` judges the class of one written in the form (1.35), and a
 component whose published field is of another class (1.35) and a handler whose signature does not fit
 its event (`eventsWithOtherSignature`, 1.29) are listed.
 

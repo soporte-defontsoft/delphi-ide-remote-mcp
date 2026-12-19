@@ -65,12 +65,14 @@ answer must not say whether a file exists.
 
 What it needs travels to it:
 
-- **The folder of the call**, in the server's home: the form, its siblings of
-  the same type and their units, the forms of the project in other folders that
-  a run reports missing (an ancestor with its whole chain at once, or a frame)
-  with their units, what a form literal names below the form's
-  folder if the session can read it (up to 64 MiB: a `TAnimate`'s `.avi`), and a
-  style file. The renderer's answer is translated back to the real paths, and
+- **The folder of the call**, in the server's home: the form and its unit; the
+  other forms of its folder and the forms of the project in other folders, with
+  their units, only when a run reports a class missing or cannot load the form
+  without them (an ancestor with its whole chain at once, or a frame; until 1.35
+  the forms of its own folder went on every pass); what a form literal names below
+  the form's folder if the session can read it (up to 64 MiB: a `TAnimate`'s
+  `.avi`); and a style file, in a folder of its own. The renderer's answer is
+  translated back to the real paths, and
   the folder goes when the call ends. A component that opens a file by its FULL
   path does not reach it, even inside the roots: it fails as with a missing
   file.
@@ -307,9 +309,9 @@ packages registered in the IDE (HKCU Known Packages, as the server lists them, t
 initialization included; the file can trigger that load, it cannot choose or add a package). BPLs opened
 for icons and platform styles are opened as data: nothing of theirs runs. TReader creates
 registered classes only; an unknown class becomes a labelled substitute. Its input comes from
-the server through its read gate, copied to the folder of the call: the form, its sibling .pas
-and .dfm/.fmx files in the same folder, the ancestors and frames the project keeps in other
-folders (links are skipped), a style file.
+the server through its read gate, copied to the folder of the call: the form and its .pas, and -
+only when the helper reports a class missing - the other .dfm/.fmx of its folder and the ancestors
+and frames the project keeps in other folders (links are skipped), a style file.
 
 What a hostile file CAN do is feed bad values and binary blobs (pictures, image lists,
 collections) to the loaded classes and crash or stall the renderer. That is why it runs as a

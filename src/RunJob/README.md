@@ -43,10 +43,12 @@ one per line.
 3. Checks the binary's signature (ELF or MZ): only the program that project
    deployed runs, never a script sitting next to it. On Windows `<Project>` is
    accepted for `<Project>.exe`.
-4. Starts it unattended, stdout+stderr into `<job>.out`, stdin from nothing.
+4. Starts it unattended, stdout+stderr into `<job>.out`, stdin from nothing. The output and its
+   `.pid` live in `<project folder>.jobs`, the sister folder of the project's, which a Deploy does
+   not rewrite (1.35).
 5. Leaves a watcher that appends `___RC=<exit code>` when the program ends:
    on Linux a forked child (`fork` + `setsid`), on Windows a copy of itself
-   (`<job>.wait.<pid>.exe` - the pid in the name survives a failed redeploy that wipes the `.pid` - because PAServer deletes `run-<job>.exe` the moment the
+   (`<job>.wait.<pid>.exe`, because PAServer deletes `run-<job>.exe` the moment the
    launcher returns). The server sweeps finished watchers.
 
 Nothing is installed on the target. Rebuilding belongs to whoever edits this
