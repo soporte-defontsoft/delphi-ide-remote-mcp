@@ -432,8 +432,11 @@ type
     grupo que se aplica, o definida en el documento y aun no puesta: ''),
     dudosa (puesta por un grupo o un elemento que no se sabe si se aplica) o
     desconocida (msbuild la toma de fuera del documento: el entorno,
-    rsvars.bat, la tabla del IDE, y la puerta no sabe que vale). }
-  TEstadoDeBandera = (eSabida, eDudosa, eDesconocida);
+    rsvars.bat, la tabla del IDE, y la puerta no sabe que vale). Nunca vacia:
+    dudosa, pero ninguno de sus valores posibles es '' (un '$(X)'=='' se sabe;
+    revisor de correccion de la ronda 5 de la 1.35: la .hpp de un paquete que
+    la declara negaba once proyectos reales). }
+  TEstadoDeBandera = (eSabida, eDudosa, eDesconocida, eNuncaVacia);
   TBanderaDelBuild = record
     Valor: string;
     Estado: TEstadoDeBandera;
@@ -1134,8 +1137,11 @@ function TargetDelIde(const ARaizDelIde, ANombre: string): Boolean;
 
 type
   { Donde cae un nombre en una linea de ordenes que ejecutan los targets del IDE: el
-    programa, un argumento suelto o uno entre comillas (de menos a mas, el peor gana) }
-  TPosicionEnOrden = (poNinguna, poEntreComillas, poSuelta, poPrograma);
+    programa, un argumento suelto o uno entre comillas de cmd, o un argumento que una tarea
+    compone en la linea de su programa (W44: la del compilador), entre sus comillas o tal cual.
+    De menos a mas, y el peor gana: cada una pide lo de las de abajo y algo mas. }
+  TPosicionEnOrden = (poNinguna, poCitadaPorLaTarea, poEntreComillas, poSuelta, poCrudaEnLaTarea,
+    poPrograma);
   TNombreEnOrden = record
     Nombre: string;               // 'p:nombre' una propiedad, 'i:nombre' un item; en minusculas
     Escrito: string;              // el nombre como esta escrito (para decirlo)
@@ -1148,13 +1154,33 @@ type
     Target, Lista: string;          // el Name de su <Target> y el item, como estan escritos
     Condiciones: TArray<string>;    // la de la tarea y la del target, las que haya
   end;
-  { Lo que dicen los targets del IDE de sus ordenes (NombresQueLleganAUnaOrden) }
+  { Donde cae un nombre en una ruta que los targets ESCRIBEN o BORRAN: al principio (la ruta
+    entera, la de una carpeta o un fichero) o detras de otro componente (un trozo de su nombre) }
+  TPosicionEnRuta = (prNinguna, prTrozo, prEntera);
+  TNombreEnRuta = record
+    Nombre: string;               // 'p:x', 'i:x' (su Include) o 'm:x.meta' (un metadato suyo); en minusculas
+    Posicion: TPosicionEnRuta;
+  end;
+  { Un arco de lo que llega a una escritura: De = '' es una SEMILLA (una tarea que escribe o borra
+    esa ruta); si no, lo que lleva De (su definicion, su Include, lo que le da una tarea). Con las
+    Condition de su elemento y de sus antepasados: corre en un build si ninguna es falsa. }
+  TArcoDeEscritura = record
+    De: string;
+    Lleva: TArray<TNombreEnRuta>;
+    Condiciones: TArray<string>;
+  end;
+  { Lo que dicen los targets del IDE de sus ordenes y de sus escrituras (NombresQueLleganAUnaOrden) }
   TOrdenesDelIde = record
     Posiciones: TArray<TNombreEnOrden>;
     Listas: TArray<TListaSuelta>;
     // 'Nombre=valor' de las propiedades que fijan UNA vez, sin Condition ni macros
     // (cAndroidArm64Platform=Android64): lo sabido al evaluar una Condition suya
     Constantes: TArray<string>;
+    // las propiedades que definen ('p:nombre'): lo que no es constante no se sabe al evaluar
+    Definidas: TArray<string>;
+    Escrituras: TArray<TArcoDeEscritura>;
+    // los nombres de sus <Target>, en minusculas: los que un target del proyecto no hace correr
+    Targets: TArray<string>;
   end;
 
 { LA gramatica de una linea de ordenes que corre cmd.exe (el <Exec> de msbuild la
@@ -3302,6 +3328,7 @@ var
   S: string;
   P: Integer;
   Duda: string; // el primer macro dudoso o desconocido de la comparacion en curso ('' si ninguno)
+  Cruda: string; // la ultima cadena que leyo Cadena, como esta escrita
 
   procedure SaltaBlancos;
   begin
@@ -3376,6 +3403,7 @@ var
     if Q = 0 then
       Exit;
     AValor := Copy(S, P + 1, Q - P - 1);
+    Cruda := AValor;
     P := Q + 1;
     Result := ExpandeMacrosDelBuild(AValor, APlatform, AConfig, ABusca, Duda);
     if Result then
@@ -3387,8 +3415,18 @@ var
   // '(' expresion ')' o una comparacion 'a' == 'b' / 'a' != 'b'; msbuild
   // compara sin distinguir mayusculas
   function Comparacion: TVeredicto;
+
+    // el nombre X si ACruda es exactamente $(X) ('' si no)
+    function MacroSola(const ACruda: string): string;
+    begin
+      Result := '';
+      if StartsStr('$(', ACruda) and EndsStr(')', ACruda) and
+         EsNombreDeMacro(Copy(ACruda, 3, Length(ACruda) - 3)) then
+        Result := Copy(ACruda, 3, Length(ACruda) - 3);
+    end;
+
   var
-    Izq, Der, Op: string;
+    Izq, Der, Op, CrudaIzq: string;
   begin
     Result := vNoSeSabe;
     SaltaBlancos;
@@ -3409,6 +3447,7 @@ var
       SaltaDesconocido;
       Exit;
     end;
+    CrudaIzq := Cruda;
     SaltaBlancos;
     Op := Copy(S, P, 2);
     if (Op <> '==') and (Op <> '!=') then
@@ -3423,7 +3462,21 @@ var
       Exit;
     end;
     if Duda <> '' then
-      Exit; // compara una propiedad dudosa o desconocida: no se sabe
+    begin
+      // '$(X)'=='' (o al reves) con una X que nunca esta vacia en este build: se sabe aunque su
+      // valor no (eNuncaVacia); lo demas que compara una dudosa o desconocida, no se sabe
+      var Sola := '';
+      if Cruda = '' then
+        Sola := MacroSola(CrudaIzq)
+      else if CrudaIzq = '' then
+        Sola := MacroSola(Cruda);
+      if (Sola <> '') and (ABusca(Sola).Estado = eNuncaVacia) then
+        if Op = '==' then
+          Result := vNo
+        else
+          Result := vSi;
+      Exit;
+    end;
     if IgualesComoMsbuild(Izq, Der) = (Op = '==') then
       Result := vSi
     else
@@ -5750,6 +5803,11 @@ var
     if AProfundidad > 4 then
       Exit(False);
     Leidos := Leidos + [AFichero];
+    // un Import de la instalacion que no existe no trae nada: msbuild lo salta si su Condition
+    // pregunta Exists, y si no, el build falla antes de correr nada (MSB4019). Leerlo como ilegible
+    // negaba el build (BUILD-095; revisor de correccion de la ronda 5 de la 1.35)
+    if not FileExists(AFichero) then
+      Exit;
     try
       Xml := LeeTexto(AFichero, [ltIde]);
     except
@@ -5769,7 +5827,9 @@ var
 
 begin
   Leidos := [];
+  // (los de un proyecto Delphi SI tienen que estar: sin ellos no se sabe nada, y se dice)
   Result := (ARaizDelIde <> '') and
+    FileExists(TPath.Combine(BinDelIde(ARaizDelIde), 'CodeGear.Delphi.Targets')) and
     Recorre(TPath.Combine(BinDelIde(ARaizDelIde), 'CodeGear.Delphi.Targets'), 0);
   // ...y las entradas que pide quien llama, resueltas como un <Import> de la instalacion
   for var E in AEntradas do
@@ -5905,6 +5965,190 @@ begin
     Result := Result + [N.Nombre];
 end;
 
+{ El ')' que cierra la referencia cuyo '(' esta en ATexto[AAbre]: cuenta los parentesis y salta
+  lo que va entre comillas simples (la expresion de una transformacion); 0 si no se cierra. }
+function CierreDeReferencia(const ATexto: string; AAbre: Integer): Integer;
+var
+  Nivel: Integer;
+  Comilla: Boolean;
+begin
+  Nivel := 0;
+  Comilla := False;
+  for var I := AAbre to Length(ATexto) do
+    if ATexto[I] = '''' then
+      Comilla := not Comilla
+    else if not Comilla then
+    begin
+      if ATexto[I] = '(' then
+        Inc(Nivel)
+      else if ATexto[I] = ')' then
+      begin
+        Dec(Nivel);
+        if Nivel = 0 then
+          Exit(I);
+      end;
+    end;
+  Result := 0;
+end;
+
+{ Las rutas de una lista de msbuild: separadas por ';' fuera de una referencia y de sus comillas }
+function RutasDeUnaLista(const AValor: string): TArray<string>;
+var
+  Nivel, Ini: Integer;
+  Comilla: Boolean;
+begin
+  Result := [];
+  Nivel := 0;
+  Comilla := False;
+  Ini := 1;
+  for var I := 1 to Length(AValor) do
+    if AValor[I] = '''' then
+      Comilla := not Comilla
+    else if not Comilla then
+    begin
+      if AValor[I] = '(' then
+        Inc(Nivel)
+      else if AValor[I] = ')' then
+        Dec(Nivel)
+      else if (AValor[I] = ';') and (Nivel <= 0) then
+      begin
+        Result := Result + [Copy(AValor, Ini, I - Ini)];
+        Ini := I + 1;
+      end;
+    end;
+  Result := Result + [Copy(AValor, Ini, MaxInt)];
+end;
+
+{ LA gramatica de una ruta que componen los targets (W40): los nombres que lleva y donde cae cada
+  uno - al PRINCIPIO de una ruta de la lista es la ruta entera; detras de otro componente, un trozo
+  de su nombre -. Una transformacion @(X->'expr') es su expresion, con los metadatos de X: los de
+  ruta (%(RootDir), %(Directory)...) dan el Include de X; los del nombre (%(Filename),
+  %(Extension)) no llevan carpeta y no dan nada; los demas, el metadato del proyecto ('m:x.meta').
+  Lo de dentro de una funcion de propiedad, en el sitio de la funcion. AItem: el item de la
+  transformacion que se esta componiendo. }
+function NombresEnUnaRuta(const AValor: string; const AItem: string = ''): TArray<TNombreEnRuta>;
+const
+  { Los metadatos bien conocidos de msbuild que son una RUTA del item (su Include): el resto de
+    los bien conocidos sale de su nombre o es una fecha, y no lleva carpeta. Gramatica de msbuild
+    (documentada; no se le puede preguntar), UNA, aqui. }
+  METADATOS_DE_RUTA: array [0 .. 7] of string = ('fullpath', 'rootdir', 'directory', 'relativedir',
+    'identity', 'recursivedir', 'definingprojectdirectory', 'definingprojectfullpath');
+  METADATOS_DEL_NOMBRE: array [0 .. 6] of string = ('filename', 'extension', 'modifiedtime',
+    'createdtime', 'accessedtime', 'definingprojectname', 'definingprojectextension');
+var
+  Lista: TArray<TNombreEnRuta>;
+
+  procedure Pon(const ANombre: string; APos: TPosicionEnRuta);
+  var
+    N: TNombreEnRuta;
+  begin
+    N.Nombre := LowerCase(ANombre);
+    N.Posicion := APos;
+    Lista := Lista + [N];
+  end;
+
+  procedure Metadato(const AElItem, AMeta: string; APos: TPosicionEnRuta);
+  begin
+    // un %(Meta) sin item fuera de una transformacion: el lote es de la tarea, no nombra uno
+    if (AElItem = '') or (AMeta = '') then
+      Exit;
+    if MatchText(AMeta, METADATOS_DE_RUTA) then
+      Pon('i:' + AElItem, APos)
+    else if not MatchText(AMeta, METADATOS_DEL_NOMBRE) then
+      Pon('m:' + AElItem + '.' + AMeta, APos);
+  end;
+
+begin
+  Lista := [];
+  for var Ruta in RutasDeUnaLista(AValor) do
+  begin
+    var R := Ruta.Trim;
+    var I := 1;
+    while I <= Length(R) do
+    begin
+      if CharInSet(R[I], ['$', '@', '%']) and (I < Length(R)) and (R[I + 1] = '(') then
+      begin
+        var Fin := CierreDeReferencia(R, I + 1);
+        if Fin = 0 then
+          Fin := Length(R) + 1;
+        var Dentro := Copy(R, I + 2, Fin - I - 2);
+        var Sitio := prTrozo;
+        if I = 1 then
+          Sitio := prEntera;
+        var J := 1;
+        var Nombre := NombreDeMsbuildEn(Dentro, J);
+        if R[I] = '$' then
+        begin
+          if Nombre = '' then
+          begin
+            // una funcion de propiedad: lo que nombra dentro, en su sitio
+            for var N in NombresEnUnaRuta(Dentro, AItem) do
+              Pon(N.Nombre, Sitio);
+          end
+          else
+            Pon('p:' + Nombre, Sitio);
+        end
+        else if (R[I] = '@') and (Nombre <> '') then
+        begin
+          var Resto := Copy(Dentro, J, MaxInt).Trim;
+          if StartsStr('->', Resto) then
+          begin
+            // una transformacion: la ruta es su expresion, con los metadatos de ESE item
+            var Q1 := Resto.IndexOf('''');
+            var Q2 := Resto.LastIndexOf('''');
+            var Expr := '';
+            if (Q1 >= 0) and (Q2 > Q1) then
+              Expr := Resto.Substring(Q1 + 1, Q2 - Q1 - 1);
+            for var N in NombresEnUnaRuta(Expr, Nombre) do
+              if Sitio = prEntera then
+                Pon(N.Nombre, N.Posicion)
+              else
+                Pon(N.Nombre, prTrozo);
+          end
+          else
+            Pon('i:' + Nombre, Sitio);
+        end
+        else if (R[I] = '%') and (Nombre <> '') then
+        begin
+          if (J <= Length(Dentro)) and (Dentro[J] = '.') then
+          begin
+            var K := J + 1;
+            Metadato(Nombre, NombreDeMsbuildEn(Dentro, K), Sitio);
+          end
+          else
+            Metadato(AItem, Nombre, Sitio);
+        end;
+        I := Fin + 1;
+        Continue;
+      end;
+      Inc(I);
+    end;
+  end;
+  Result := Lista;
+end;
+
+{ LA gramatica de los parametros que ESCRIBEN o BORRAN una ruta en una tarea de los targets (W40):
+  el juez seria el codigo de cada tarea, al que no se puede preguntar. Las de msbuild por su
+  contrato (Delete y Touch Files, RemoveDir y MakeDir Directories, WriteLinesToFile File), el
+  destino de una copia y las salidas de las tareas del IDE (lo que empieza o acaba en Output,
+  ResFiles, CmdsFilename, MapFileName, StampFileName). No: el Outputs de un <Target> (la
+  declaracion de su build incremental) ni OutputExt (un trozo del nombre: BUILD-092). }
+function EsRutaQueEscribe(const ATarea, AAtributo: string): Boolean;
+begin
+  Result :=
+    (SameText(AAtributo, 'Files') and MatchStr(ATarea, ['delete', 'touch'])) or
+    (SameText(AAtributo, 'Directories') and MatchStr(ATarea, ['removedir', 'makedir'])) or
+    (SameText(AAtributo, 'File') and StartsStr('writelinestofile', ATarea)) or
+    // (y las que la auditoria de cobertura de la ronda 5 encontro fuera: las salidas de PAClient -
+    // DestOutputPath, SourceOutputPath, MergedManifestFile, PackagedResFile -, la carpeta donde se
+    // extraen los .aar y el ListFile de tdump; su TaskMetadata las describe como salidas)
+    MatchText(AAtributo, ['DestinationFiles', 'DestinationFolder', 'ResFiles', 'CmdsFilename',
+      'MapFileName', 'StampFileName', 'MergedManifestFile', 'PackagedResFile', 'AndroidLibsDir',
+      'ListFile', 'DestOutputPath', 'SourceOutputPath']) or
+    ((ATarea <> 'target') and (StartsStr('Output', AAtributo) or EndsStr('Output', AAtributo) or
+      EndsStr('OutputARM', AAtributo)) and not MatchStr(AAtributo, ['OutputExt', 'Outputs']));
+end;
+
 function NombresQueLleganAUnaOrden(const ARaizDelIde: string; const AEntradas: TArray<string>;
   out ALeidos: Boolean): TOrdenesDelIde;
 var
@@ -5913,6 +6157,20 @@ var
   Lineas, Aristas: TDictionary<string, TArray<string>>;
   Fijas: TDictionary<string, string>; // nombre -> 'Nombre=valor', o '' si no es una constante
   Cambio: Boolean;
+  Arcos: TArray<TArcoDeEscritura>;    // W40: lo que llega a una escritura, con sus Condition
+  Definidas: TArray<string>;          // las propiedades que definen los targets ('p:nombre')
+
+  procedure Arco(const ADe: string; const ALleva: TArray<TNombreEnRuta>; const AConds: TArray<string>);
+  var
+    A: TArcoDeEscritura;
+  begin
+    if Length(ALleva) = 0 then
+      Exit;
+    A.De := ADe;
+    A.Lleva := ALleva;
+    A.Condiciones := AConds;
+    Arcos := Arcos + [A];
+  end;
 
   function AtributoDe(const AXml: string; const ATramo: TTramoXml; const ANombre: string): string;
   begin
@@ -5947,6 +6205,7 @@ var
 
 begin
   Result := Default(TOrdenesDelIde);
+  Arcos := [];
   Xmls := [];
   ALeidos := RecorreTargetsDelIde(ARaizDelIde,
     procedure(AXml: string)
@@ -5975,6 +6234,8 @@ begin
         if Prof > 0 then
           Padre := Els[K].Ruta[Prof - 1];
         var Atrs := AtributosDeTramo(Xml, Els[K].Tramo);
+        if Els[K].Nombre = 'target' then
+          Result.Targets := Result.Targets + [LowerCase(AtributoDe(Xml, Els[K].Tramo, 'Name'))];
         // las semillas: las ordenes y los programas de las tareas
         for var A in Atrs do
         begin
@@ -6012,11 +6273,41 @@ begin
           // ...e InstallPackages: lo que GetItCmd instala en el IDE aceptando su licencia, en todo
           // build que no lanza el IDE (BDSHost vacio en los del servidor, medido el 19-dic): el
           // proyecto elegiria que se descarga y corre en esta maquina
+          // ...y las opciones LIBRES de una tarea (AdditionalSwitches, UserSuppliedOptions,
+          // ResponseFilename): eligen lo que hace su programa (W44; OPCIONES_LIBRES las tenia a
+          // mano y se dejaba GENTLB_UserSuppliedOptions)
+          // ...y ...Executable y ...ExePath: el enlazador que lanza dcc (LinkerExecutable, en todo build de
+          // Android64) y el strip de PAClient (StripExePath, en su Deploy) EJECUTARON el .bat del agente
+          // (medido en la ronda 5; el inventario del TaskMetadata de las tareas del IDE - su descripcion,
+          // "tool location", "executable file" - da esos y los ...Location, y nada mas)
+          // ...y lo que ELIGE que pasos corren (DependsOnTargets, BeforeTargets, AfterTargets, el Targets
+          // de un CallTarget o un MSBuild): un proyecto que lo redefine enciende targets del IDE que su
+          // build no corre (auditoria de cobertura de la ronda 5; ninguno de 3.329 proyectos lo define)
+          // ...y LinkerOptions, las opciones libres que dcc pasa al enlazador (--linker-option:): un
+          // --Map=..\..\x ESCRIBIO fuera de la jaula en un build de Android64 (medido en la ronda 5); las
+          // usan 4 proyectos de pruebas de Skia4Delphi (--version-script), que dejan de compilar aqui
           else if SameText(A.Nombre, 'ToolExe') or SameText(A.Nombre, 'ToolPath') or
-                  EndsStr('Location', A.Nombre) or SameText(A.Nombre, 'InstallPackages') then
+                  EndsStr('Location', A.Nombre) or EndsStr('Executable', A.Nombre) or
+                  EndsStr('ExePath', A.Nombre) or SameText(A.Nombre, 'InstallPackages') or
+                  MatchText(A.Nombre, ['AdditionalSwitches', 'UserSuppliedOptions', 'ResponseFilename',
+                    'AdditionalNotarizeOptions', 'LinkerOptions', 'DependsOnTargets', 'BeforeTargets',
+                    'AfterTargets', 'Targets']) then
           begin
             for var N in NombresDe(V) do
               Sube(N, poPrograma);
+          end
+          // W44: la linea que COMPONEN con sus atributos las tareas del compilador y del de
+          // recursos (DCC, BRCC32: su linea sale en el log del build). Lo que la tarea pasa TAL CUAL
+          // (medido en esa linea: -DA B parte en dos y dcc compila B.dpr; -NS y -A igual) no lleva un
+          // blanco; lo demas, ni una comilla ni un control, que cierran las suyas (-U"...",
+          // --description:"..."). Gramatica PROPIA, declarada: el juez es el codigo de cada tarea
+          else if MatchStr(Els[K].Nombre, ['dcc', 'brcc32']) and not SameText(A.Nombre, 'Condition') then
+          begin
+            var Donde := poCitadaPorLaTarea;
+            if MatchText(A.Nombre, ['Define', 'Defines', 'NameSpace', 'UnitAlias']) then
+              Donde := poCrudaEnLaTarea;
+            for var N in NombresDe(V) do
+              Sube(N, Donde);
           end
           else if SameText(A.Nombre, 'Properties') then
             // lo que un <MSBuild> le da a otro build: K llega con lo que le dan
@@ -6025,6 +6316,66 @@ begin
                 Anade(Aristas, 'p:' + LowerCase(Par.Substring(0, Par.IndexOf('=')).Trim),
                   NombresDe(Par.Substring(Par.IndexOf('=') + 1)));
         end;
+        // W40, las ESCRITURAS: las Condition de este elemento y de sus antepasados...
+        var Conds: TArray<string> := [];
+        for var D := 0 to Prof do
+        begin
+          var C := AtributoDe(Xml, Els[Ultimo[D]].Tramo, 'Condition');
+          if C <> '' then
+            Conds := Conds + [C];
+        end;
+        // ...las semillas: una tarea que escribe o borra esa ruta...
+        for var A in Atrs do
+          if EsRutaQueEscribe(Els[K].Nombre, A.Nombre) then
+            Arco('', NombresEnUnaRuta(ValorDeAtributo(Xml, A)), Conds);
+        // ...y lo que nombra un Exists('...') de la Condition de una orden: la orden lo crea si no existe
+        // (el almacen de claves de keytool) o lo usa; se juzga como escritura (de mas es prudencia), por
+        // EL lector de esos Exists (RutasDeExists; revisor del paisaje, ronda 5: estaba a mano)
+        if Els[K].Nombre = 'exec' then
+        begin
+          var Cond := AtributoDe(Xml, Els[K].Tramo, 'Condition');
+          for var T in RutasDeExists(Cond) do
+            Arco('', NombresEnUnaRuta(Copy(Cond, T.Ini, T.Fin - T.Ini)), Conds);
+        end;
+        // ...y lo que lleva cada nombre a una ruta: su definicion, su Include, un metadato suyo, lo que
+        // le da una tarea (un CreateItem su Include y sus metadatos, un CreateProperty su Value, otra
+        // todo lo que se le dio) y lo que un <MSBuild> le da a otro build
+        if Padre = 'propertygroup' then
+          Arco('p:' + LowerCase(Els[K].Escrito), NombresEnUnaRuta(ValorDeTramo(Xml, Els[K].Tramo)), Conds)
+        else if Padre = 'itemgroup' then
+          Arco('i:' + LowerCase(Els[K].Escrito), NombresEnUnaRuta(AtributoDe(Xml, Els[K].Tramo, 'Include')), Conds)
+        else if (Prof >= 2) and (Els[K].Ruta[Prof - 2] = 'itemgroup') then
+          Arco('m:' + LowerCase(Els[Ultimo[Prof - 1]].Escrito) + '.' + LowerCase(Els[K].Escrito),
+            NombresEnUnaRuta(ValorDeTramo(Xml, Els[K].Tramo)), Conds)
+        else if (Els[K].Nombre = 'output') and (Prof > 0) then
+        begin
+          var Tarea := Els[Ultimo[Prof - 1]];
+          var Da := '';
+          if AtributoDe(Xml, Els[K].Tramo, 'PropertyName') <> '' then
+            Da := 'p:' + LowerCase(AtributoDe(Xml, Els[K].Tramo, 'PropertyName'))
+          else if AtributoDe(Xml, Els[K].Tramo, 'ItemName') <> '' then
+            Da := 'i:' + LowerCase(AtributoDe(Xml, Els[K].Tramo, 'ItemName'));
+          if (Da <> '') and (Tarea.Nombre = 'createitem') then
+          begin
+            Arco(Da, NombresEnUnaRuta(AtributoDe(Xml, Tarea.Tramo, 'Include')), Conds);
+            for var Par in AtributoDe(Xml, Tarea.Tramo, 'AdditionalMetadata').Split([';']) do
+              if Par.IndexOf('=') > 0 then
+                Arco('m:' + Copy(Da, 3, MaxInt) + '.' + LowerCase(Par.Substring(0, Par.IndexOf('=')).Trim),
+                  NombresEnUnaRuta(Par.Substring(Par.IndexOf('=') + 1)), Conds);
+          end
+          else if (Da <> '') and (Tarea.Nombre = 'createproperty') then
+            Arco(Da, NombresEnUnaRuta(AtributoDe(Xml, Tarea.Tramo, 'Value')), Conds)
+          else if Da <> '' then
+            for var A in AtributosDeTramo(Xml, Tarea.Tramo) do
+              if not SameText(A.Nombre, 'Condition') then
+                Arco(Da, NombresEnUnaRuta(ValorDeAtributo(Xml, A)), Conds);
+        end;
+        for var A in Atrs do
+          if SameText(A.Nombre, 'Properties') then
+            for var Par in ValorDeAtributo(Xml, A).Split([';']) do
+              if Par.IndexOf('=') > 0 then
+                Arco('p:' + LowerCase(Par.Substring(0, Par.IndexOf('=')).Trim),
+                  NombresEnUnaRuta(Par.Substring(Par.IndexOf('=') + 1)), Conds);
         // y lo que lleva a cada nombre
         if Padre = 'propertygroup' then
         begin
@@ -6102,12 +6453,38 @@ begin
     for var F in Fijas.Values do
       if F <> '' then
         Result.Constantes := Result.Constantes + [F];
+    // las que definen, constantes o no (Fijas tiene todas: lo que no es constante, con '')
+    for var F in Fijas.Keys do
+      Result.Definidas := Result.Definidas + ['p:' + F];
+    Result.Escrituras := Arcos;
   finally
     Posiciones.Free;
     Lineas.Free;
     Aristas.Free;
     Fijas.Free;
   end;
+end;
+
+{ Lo escrito en AValor fuera de sus $(...), cada una hasta su cierre (CierreDeReferencia); False si
+  una $( no se cierra. Lo usan el juicio de un trozo de nombre y el de un valor que nunca esta vacio. }
+function LiteralSinMacros(const AValor: string; out ALiteral: string): Boolean;
+begin
+  ALiteral := '';
+  var I := 1;
+  while I <= Length(AValor) do
+    if (AValor[I] = '$') and (I < Length(AValor)) and (AValor[I + 1] = '(') then
+    begin
+      var Fin := CierreDeReferencia(AValor, I + 1);
+      if Fin = 0 then
+        Exit(False);
+      I := Fin + 1;
+    end
+    else
+    begin
+      ALiteral := ALiteral + AValor[I];
+      Inc(I);
+    end;
+  Result := True;
 end;
 
 function OrdenDelBuildDenegada(const ADprojPath, ARaizDelIde, APlataforma, AConfig: string): string;
@@ -6119,6 +6496,7 @@ type
 var
   Ficheros, Xmls, Entradas, Reservadas: TArray<string>;
   Defs: TArray<TDefinicion>;
+  Pedidos: TArray<TDefinicion>; // los targets que nombra un <Target> del proyecto (Clave: el nombre)
   Leidos: Boolean;
 
   function Definicion(const AClave, AEscrito, AFichero, AValor: string; ADeTarea: Boolean): TDefinicion;
@@ -6146,6 +6524,24 @@ var
     Result := False;
   end;
 
+  // cada $(...) de AValor encierra un nombre simple (EsNombreDeMacro), por EL recorrido de macros
+  // (RecorreMacros: el nombre TAL CUAL hasta el primer ')'): una funcion de propiedad - $([..]),
+  // $( [..]), $(X.Metodo()) - o un $( sin cerrar no se sabe que da (revisor del paisaje, ronda 5)
+  function MacrosSimples(const AValor: string): Boolean;
+  var
+    Parado: Boolean;
+  begin
+    RecorreMacros(AValor,
+      function(const ANombre: string; out AValorMacro: string): TAccionDeMacro
+      begin
+        if EsNombreDeMacro(ANombre) then
+          Result := amDeja
+        else
+          Result := amPara;
+      end, Parado);
+    Result := not Parado;
+  end;
+
   // por que ADef no puede ir en APos ('' si puede): lo que escribe y, por cada nombre que
   // usa, lo que el proyecto escribe para el o lo que vale si es una reservada. ACulpa: la
   // definicion donde esta lo que no puede ir.
@@ -6153,18 +6549,27 @@ var
     out ACulpa: TDefinicion): string;
   begin
     ACulpa := ADef;
-    if ADef.DeTarea or ADef.Valor.Contains('$([') then
+    if ADef.DeTarea or not MacrosSimples(ADef.Valor) then
       Exit(SF_BUILD_ORDEN_NO_JUZGABLE);
-    for var C in ADef.Valor do
-      if C < ' ' then
-        Exit(IfThen(APos = poSuelta, SF_BUILD_ORDEN_CARACTER_DE_CMD, SF_BUILD_ORDEN_ENTRE_COMILLAS))
-      else if (APos = poSuelta) and CharInSet(C, ['&', '|', '<', '>', '^', '"', '%']) then
-        Exit(SF_BUILD_ORDEN_CARACTER_DE_CMD)
-      else if (APos = poEntreComillas) and CharInSet(C, ['"', '%']) then
-        Exit(SF_BUILD_ORDEN_ENTRE_COMILLAS);
+    // lo que ve el programa: los %XX descodificados, como los pasa msbuild (un %22 es una comilla;
+    // medido en la ronda 5: compilaba entre las comillas de -U)
+    var Visto := DesescapaDeMsbuild(ADef.Valor);
+    // cada posicion pide lo de las de abajo y algo mas: una comilla o un control, ninguna; un %, ni
+    // entre comillas de cmd; lo que cmd lee como orden, ni suelto; un blanco, ni crudo en una tarea
+    for var C in Visto do
+      if (C < ' ') or (C = '"') or ((APos >= poEntreComillas) and (C = '%')) or
+         ((APos >= poSuelta) and CharInSet(C, ['&', '|', '<', '>', '^'])) or
+         ((APos = poCrudaEnLaTarea) and (C = ' ')) then
+        case APos of
+          poCitadaPorLaTarea: Exit(SF_BUILD_ORDEN_CITADA);
+          poEntreComillas: Exit(SF_BUILD_ORDEN_ENTRE_COMILLAS);
+          poCrudaEnLaTarea: Exit(SF_BUILD_ORDEN_CRUDA);
+        else
+          Exit(SF_BUILD_ORDEN_CARACTER_DE_CMD);
+        end;
     if APos = poSuelta then
       // los trozos como los parte el programa (EL troceador, el de CommandLineToArgvW)
-      for var Trozo in TrocearArgs(ADef.Valor) do
+      for var Trozo in TrocearArgs(Visto) do
         if StartsStr('-', Trozo) or StartsStr('@', Trozo) then
           Exit(SF_BUILD_ORDEN_OPCION);
     Result := '';
@@ -6189,6 +6594,87 @@ var
       end;
   end;
 
+  // puede correr en este build: ninguna de sus Condition es falsa (EL evaluador; cada texto, una vez)
+  function PuedeCorrer(const AConds: TArray<string>; ABusca: TBuscaBandera;
+    ACache: TDictionary<string, TVeredicto>): Boolean;
+  begin
+    for var C in AConds do
+    begin
+      var V: TVeredicto;
+      if not ACache.TryGetValue(C, V) then
+      begin
+        V := EvaluaCondicion(C, APlataforma, AConfig, ABusca);
+        ACache.Add(C, V);
+      end;
+      if V = vNo then
+        Exit(False);
+    end;
+    Result := True;
+  end;
+
+  function SubeEnRuta(ADic: TDictionary<string, TPosicionEnRuta>; const ANombre: string;
+    APos: TPosicionEnRuta): Boolean;
+  var
+    Antes: TPosicionEnRuta;
+  begin
+    if not ADic.TryGetValue(ANombre, Antes) then
+      Antes := prNinguna;
+    Result := APos > Antes;
+    if Result then
+      ADic.AddOrSetValue(ANombre, APos);
+  end;
+
+  // un TROZO de un nombre: sin separadores, "..", ":" ni lo que Windows no admite en un nombre, y lo
+  // que nombra del proyecto, igual; un item, un metadato o una funcion de propiedad, no se sabe
+  function EsTrozoDeNombre(const AValor: string; ADeTarea: Boolean; const AVistos: TArray<string>): Boolean;
+  begin
+    if ADeTarea or AValor.Contains('@(') or AValor.Contains('%(') or not MacrosSimples(AValor) then
+      Exit(False);
+    // lo escrito, sin sus $(X)
+    var Literal: string;
+    if not LiteralSinMacros(AValor, Literal) then
+      Exit(False);
+    // lo que ve msbuild: los %XX descodificados (%2E%2E%5C es ..\)
+    Literal := DesescapaDeMsbuild(Literal);
+    if Literal.Contains('..') or (Literal.IndexOfAny(['\', '/', ':']) >= 0) then
+      Exit(False);
+    // ...y lo que Windows no admite en un nombre, por EL juez de la casa (Lsp.Rutas.NombraUnFichero)
+    if (Literal <> '') and not NombraUnFichero(Literal, False) then
+      Exit(False);
+    for var N in NombresDe(AValor) do
+      if not MatchStr(N, AVistos) then
+        for var D in Defs do
+          if (D.Clave = N) and not EsTrozoDeNombre(D.Valor, D.DeTarea, AVistos + [N]) then
+            Exit(False);
+    Result := True;
+  end;
+
+  // por que una ruta ENTERA que escribe el proyecto no puede ir donde los targets escriben o borran
+  // ('' si puede): cada entrada, con los macros de una salida resueltos (ExpandOutputMacros), por la
+  // puerta de escribir y lo protegido que contiene, como una salida de SalidaDenegada
+  function EscrituraDenegadaDe(const ADef: TDefinicion): string;
+  begin
+    if ADef.DeTarea then
+      Exit(SF_BUILD_ESCRITURA_NO_RESUELTA);
+    var Dir := CarpetaDelDproj(ADprojPath);
+    for var Entrada in RutasDeUnaLista(ADef.Valor) do
+    begin
+      var E := Entrada.Trim;
+      if E = '' then
+        Continue;
+      var X := ExpandOutputMacros(E, Dir, TPath.GetFileNameWithoutExtension(ADprojPath), APlataforma, AConfig);
+      // resuelta como una salida, por EL resolutor de una (ResuelveSalida: sin macros sin resolver, sin
+      // %XX ni entidades ni '<'), y por la pregunta de un destino (DestinoDenegado, la de SalidaDenegada)
+      var Ruta := ResuelveSalida(X, ADef.Valor, ADef.Valor, Dir);
+      if Ruta = '' then
+        Exit(SF_BUILD_ESCRITURA_NO_RESUELTA);
+      Result := DestinoDenegado(Ruta);
+      if Result <> '' then
+        Exit;
+    end;
+    Result := '';
+  end;
+
 begin
   Result := '';
   Xmls := ProjectXmlChain(ADprojPath, Ficheros);
@@ -6197,6 +6683,7 @@ begin
   // y un Deploy pasa otra vez por aqui con el manifiesto ya escrito)
   Entradas := [];
   Defs := [];
+  Pedidos := [];
   // lo que escribe la cadena, sin mirar ninguna Condition: msbuild las evalua, no esta puerta (A1 de la
   // ronda 4 de la 1.35: una Condition escondia un grupo)
   for var I := 0 to High(Xmls) do
@@ -6221,6 +6708,17 @@ begin
         Continue;
       var Padre := Els[K].Ruta[Prof - 1];
       var Atrs := AtributosDeTramo(Xml, Els[K].Tramo);
+      // los targets que el proyecto hace correr (el DependsOnTargets de un <Target> suyo, el Targets de un
+      // <CallTarget>, el ExecuteTargets de un <OnError>) o reemplaza (su Name), separados por ';' como los
+      // lee msbuild
+      for var A in Atrs do
+        if ((Els[K].Nombre = 'target') and MatchText(A.Nombre, ['Name', 'DependsOnTargets'])) or
+           ((Els[K].Nombre = 'calltarget') and SameText(A.Nombre, 'Targets')) or
+           ((Els[K].Nombre = 'onerror') and SameText(A.Nombre, 'ExecuteTargets')) then
+          for var T in ValorDeAtributo(Xml, A).Split([';']) do
+            if T.Trim <> '' then
+              Pedidos := Pedidos + [Definicion(LowerCase(DesescapaDeMsbuild(T.Trim)), Els[K].Escrito + '.' +
+                A.Nombre, Fichero, T.Trim, False)];
       if Padre = 'propertygroup' then
         Defs := Defs + [Definicion('p:' + LowerCase(Els[K].Escrito), Els[K].Escrito, Fichero,
           ValorDeTramo(Xml, Els[K].Tramo), False)]
@@ -6232,8 +6730,13 @@ begin
               ValorDeAtributo(Xml, A), False)];
       end
       else if (Prof >= 2) and (Els[K].Ruta[Prof - 2] = 'itemgroup') then
+      begin
         Defs := Defs + [Definicion('i:' + LowerCase(Els[Ultimo[Prof - 1]].Escrito),
-          Els[Ultimo[Prof - 1]].Escrito + '.' + Els[K].Escrito, Fichero, ValorDeTramo(Xml, Els[K].Tramo), False)]
+          Els[Ultimo[Prof - 1]].Escrito + '.' + Els[K].Escrito, Fichero, ValorDeTramo(Xml, Els[K].Tramo), False)];
+        // ...y con su clave de metadato, la de las rutas que componen los targets (W40)
+        Defs := Defs + [Definicion('m:' + LowerCase(Els[Ultimo[Prof - 1]].Escrito) + '.' + LowerCase(Els[K].Escrito),
+          Els[Ultimo[Prof - 1]].Escrito + '.' + Els[K].Escrito, Fichero, ValorDeTramo(Xml, Els[K].Tramo), False)];
+      end
       else if Els[K].Nombre = 'output' then
         // lo que da una tarea de un target del proyecto (un <CallTarget>): no se sabe que vale
         for var A in Atrs do
@@ -6257,6 +6760,7 @@ begin
   // Condition) salvo si siempre lo deja vacio; lo que fijan los targets, sabido; lo demas, vacio
   // como para msbuild, o no se sabe si lo trae el entorno
   var Constantes := Del.Constantes;
+  var DefinidasEnTargets := Del.Definidas;
   var Proyecto := Defs;
   var Busca: TBuscaBandera :=
     function(const ANombre: string): TBanderaDelBuild
@@ -6264,17 +6768,33 @@ begin
       Result.Valor := '';
       Result.Estado := eSabida;
       var Vaciada := False;
+      // nunca vacia: lo que el proyecto escribe lleva siempre algo suyo fuera de sus $(X) y, si no se
+      // aplica ninguno, el build la suple (la .hpp de un paquete que la declara, revisor de correccion
+      // de la ronda 5: '$(DCC_HppOutput)'=='' no se sabia y se negaban once proyectos reales)
+      var Llena := MatchText(ANombre, SALIDAS_QUE_SUPLE_EL_BUILD);
       for var D in Proyecto do
         if SameText(D.Clave, 'p:' + ANombre) then
         begin
+          var Literal: string;
+          if D.DeTarea or not LiteralSinMacros(D.Valor, Literal) or (Literal.Trim = '') then
+            Llena := False;
           if D.DeTarea or (D.Valor.Trim <> '') then
           begin
-            Result.Valor := D.Valor;
-            Result.Estado := eDudosa;
-            Exit;
-          end;
-          Vaciada := True;
+            if Result.Estado = eSabida then
+            begin
+              Result.Valor := D.Valor;
+              Result.Estado := eDudosa;
+            end;
+          end
+          else
+            Vaciada := True;
         end;
+      if Result.Estado = eDudosa then
+      begin
+        if Llena then
+          Result.Estado := eNuncaVacia;
+        Exit;
+      end;
       for var C in Constantes do
         if SameText(Copy(C, 1, C.IndexOf('=')), ANombre) then
         begin
@@ -6284,7 +6804,17 @@ begin
             Result.Estado := eDudosa;
           Exit;
         end;
-      if not Vaciada and (GetEnvironmentVariable(ANombre) <> '') then
+      // lo que el build SUPLE cuando el proyecto no lo declara nunca esta vacio en un build suyo
+      if MatchText(ANombre, SALIDAS_QUE_SUPLE_EL_BUILD) then
+      begin
+        Result.Valor := ANombre;
+        Exit;
+      end;
+      // lo que definen los targets y no es constante no se sabe aqui (darlo por vacio abria en falso)
+      if MatchText('p:' + ANombre, DefinidasEnTargets) then
+        Result.Estado := eDesconocida
+      // (el entorno, el que ve msbuild: EL lector, Lsp.Sandbox.VariableQueVeElBuild)
+      else if not Vaciada and (VariableQueVeElBuild(ANombre) <> '') then
         Result.Estado := eDesconocida;
     end;
   for var L in Del.Listas do
@@ -6300,9 +6830,10 @@ begin
       for var C in L.Condiciones do
         for var N in NombresDe(C) do
           for var D in Defs do
-            if (D.Clave = N) and not ContainsText(Enciende, '<' + D.Escrito + '>') then
+            if (D.Clave = N) and not ContainsText(Enciende, MsgFmt(SF_BUILD_NOMBRE_EN_FICHERO_FMT, [D.Escrito, D.Fichero])) then
             begin
-              Enciende := Enciende + IfThen(Enciende <> '', ', ') + '<' + D.Escrito + '> (' + D.Fichero + ')';
+              Enciende := Enciende + IfThen(Enciende <> '', ', ') +
+                MsgFmt(SF_BUILD_NOMBRE_EN_FICHERO_FMT, [D.Escrito, D.Fichero]);
               Break;
             end;
       if Enciende <> '' then
@@ -6335,6 +6866,72 @@ begin
         Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [Culpa.Escrito, Culpa.Fichero, Por]));
     end;
   end;
+  // las ESCRITURAS de los targets (W40): lo que llega, en ESTE build, a una ruta que escriben o
+  // borran - las semillas y los arcos cuya Condition puede ser cierta, por EL evaluador; el icono de
+  // macOS es el ejemplo: su Delete corre solo en macOS y su CreateItem solo fuera, y sin mirarlas
+  // se negaba el icono de todo proyecto -, y lo que el proyecto escribe para cada nombre (sin mirar
+  // SU Condition): un TROZO de un nombre, por su forma (BUILD-098); una ruta ENTERA, por la puerta de
+  // escribir (BUILD-097), salvo las salidas que juzga SalidaDenegada con su valor de este build
+  var CacheCond := TDictionary<string, TVeredicto>.Create;
+  var Activas := TDictionary<string, TPosicionEnRuta>.Create;
+  try
+    for var A in Del.Escrituras do
+      if (A.De = '') and PuedeCorrer(A.Condiciones, Busca, CacheCond) then
+        for var L in A.Lleva do
+          SubeEnRuta(Activas, L.Nombre, L.Posicion);
+    var Cambia := True;
+    while Cambia do
+    begin
+      Cambia := False;
+      for var A in Del.Escrituras do
+      begin
+        var Desde: TPosicionEnRuta;
+        if (A.De <> '') and Activas.TryGetValue(A.De, Desde) and PuedeCorrer(A.Condiciones, Busca, CacheCond) then
+          for var L in A.Lleva do
+          begin
+            // lo de detras de un trozo es trozo; lo de una ruta entera, segun su sitio
+            var Nueva := prTrozo;
+            if Desde = prEntera then
+              Nueva := L.Posicion;
+            if SubeEnRuta(Activas, L.Nombre, Nueva) then
+              Cambia := True;
+          end;
+      end;
+    end;
+    for var Par in Activas do
+    begin
+      if (Par.Value = prEntera) and StartsStr('p:', Par.Key) and
+         MatchText(Copy(Par.Key, 3, MaxInt), BUILD_OUTPUT_TAGS) then
+        Continue;
+      for var D in Defs do
+        if D.Clave = Par.Key then
+        begin
+          if Par.Value = prTrozo then
+          begin
+            if not EsTrozoDeNombre(D.Valor, D.DeTarea, [Par.Key]) then
+              Exit(MsgFmt(SR_BUILD_TROZO_DE_NOMBRE_FMT, [D.Escrito, D.Fichero, D.Valor]));
+          end
+          else
+          begin
+            var Por := EscrituraDenegadaDe(D);
+            if Por <> '' then
+              Exit(MsgFmt(SR_BUILD_ESCRITURA_DE_LOS_TARGETS_FMT, [D.Escrito, D.Fichero, Por]));
+          end;
+        end;
+    end;
+  finally
+    Activas.Free;
+    CacheCond.Free;
+  end;
+  // un <Target> del proyecto no hace correr ni reemplaza uno del IDE: cuales corren es el build que se pidio
+  // (ronda 5 de la 1.35, MEDIDO: un Clean con un target propio que corria CleanReadFiles borro lo que listaba
+  // el .filelist.txt, fuera de las raices; lo que un target del IDE lee de un fichero no lo ve esta puerta).
+  // El juez, los targets del IDE (sus nombres, del mismo recorrido); un nombre con $( @( %( no se sabe cual es
+  for var P in Pedidos do
+    if P.Valor.Contains('$(') or P.Valor.Contains('@(') or P.Valor.Contains('%(') then
+      Exit(MsgFmt(SR_BUILD_TARGET_DEL_IDE_FMT, [P.Escrito, P.Fichero, P.Valor, SF_BUILD_TARGET_NO_JUZGABLE]))
+    else if MatchStr(P.Clave, Del.Targets) then
+      Exit(MsgFmt(SR_BUILD_TARGET_DEL_IDE_FMT, [P.Escrito, P.Fichero, P.Valor, SF_BUILD_TARGET_DEL_IDE]));
 end;
 
 { El encoding que declara la cabecera <?xml ... ?> con que empieza AXml ('' si no la hay o no lo

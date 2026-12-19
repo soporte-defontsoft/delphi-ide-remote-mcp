@@ -31,6 +31,19 @@ ninguno de los 3.329 .dproj de las raices queda negado.
       InstallPackages=$(GetItPackages) y Accept_eulas=true cuando no lanza el IDE (BDSHost vacio en los builds del
       servidor, MEDIDO con el log detallado). Para que el ROJO no instale nada, el caso redefine cWin64Platform: el
       Error de _CheckPlatformVariable (2a) corta antes de GetIt
+  O14 (W44) <DCC_Define>DEBUG -Uextra</DCC_Define>: la tarea DCC lo pasa TAL CUAL a dcc (-DDEBUG -Uextra) y el blanco
+      mete una opcion: BUILD-094, cruda (ROJO: compila con la unidad de la carpeta extra, que no esta en el search path)
+  O15 (W44) una comilla en <DCC_UnitSearchPath>, que la tarea pasa entre las suyas: BUILD-094, citada
+  O16 (W44) <GENTLB_UserSuppliedOptions>, opciones libres que OPCIONES_LIBRES (a mano) se dejaba: BUILD-093
+  O17 (ronda 5) la comilla escapada %22 en <DCC_UnitSearchPath>: BUILD-094, citada (msbuild la desescapa)
+  O18 (ronda 5) <DCC_LinkerExecutable> en un Android64: BUILD-093 (ROJO: dcc ejecuto el .bat de la sonda)
+  O19 (ronda 5) <NDKStripToolLocation> en un Deploy de Android64: BUILD-093 (ROJO: PAClient ejecuto el .bat)
+  O20 (ronda 5) <DCC_LinkerOptions> con --Map=..\\..\\fuera: BUILD-093 (ROJO: el mapa se escribio fuera de la jaula)
+  O21 (ronda 5) <BuildDependsOn>, que elige que targets corren: BUILD-093
+  C8  control (ronda 5): salida C++ con <DCC_HppOutput> declarada, como Abbrevia y MakerAI: compila
+  C9  control: ...solo en Release, compilando Debug: compila
+  C10 control: un Import de la instalacion que no existe, con su Exists: compila (era BUILD-095)
+  C7  control: <DCC_Description> y <DCC_UnitSearchPath> con espacios, como 1.247 y 240 reales, compilan
   C6  control: el valor de O5 sin targets de despliegue en la cadena compila: keytool no puede correr
   (O5-O11 llevan su .deployproj como lo deja el IDE: es el que importa los targets de keytool)
 
@@ -160,6 +173,94 @@ try:
     check('O13 <GetItPackages> en un Win64: BUILD-093 que lo nombra (ROJO, sin instalar nada: el Error de la '
           'plataforma corta antes de GetIt)',
           negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<GetItPackages>' in r, r[:300])
+
+    d, p = proyecto('O14', '<PropertyGroup><DCC_Define>DEBUG -Uextra</DCC_Define></PropertyGroup>')
+    os.makedirs(os.path.join(d, 'extra'))
+    open(os.path.join(d, 'extra', 'Sonda44.pas'), 'w').write('unit Sonda44;\ninterface\nimplementation\nend.\n')
+    dpr = os.path.join(d, 'O14.dpr')
+    t = open(dpr, encoding='utf-8-sig').read()
+    open(dpr, 'w', encoding='utf-8-sig', newline='').write(t.replace('{$APPTYPE CONSOLE}', '{$APPTYPE CONSOLE}\r\nuses Sonda44;', 1))
+    r = build(p)
+    check('O14 (W44) <DCC_Define>DEBUG -Uextra</DCC_Define>: BUILD-094, cruda (ROJO: compila con la opcion colada)',
+          negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_CRUDA') and '<DCC_Define>' in r, r[:300])
+
+    d, p = proyecto('O15', '<PropertyGroup><DCC_UnitSearchPath>a&quot;b</DCC_UnitSearchPath></PropertyGroup>')
+    r = build(p)
+    check('O15 (W44) una comilla en <DCC_UnitSearchPath>: BUILD-094, citada',
+          negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_CITADA') and '<DCC_UnitSearchPath>' in r, r[:300])
+
+    d, p = proyecto('O16', '<PropertyGroup><GENTLB_UserSuppliedOptions>-x</GENTLB_UserSuppliedOptions></PropertyGroup>')
+    r = build(p)
+    check('O16 (W44) <GENTLB_UserSuppliedOptions>: BUILD-093 (opciones libres, derivadas de los targets)',
+          negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<GENTLB_UserSuppliedOptions>' in r, r[:300])
+
+    d, p = proyecto('O17', '<PropertyGroup><DCC_UnitSearchPath>a%22b</DCC_UnitSearchPath></PropertyGroup>')
+    r = build(p)
+    check('O17 (ronda 5) la comilla escapada %22 en <DCC_UnitSearchPath> (msbuild la desescapa): BUILD-094, citada',
+          negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_CITADA') and '<DCC_UnitSearchPath>' in r, r[:300])
+
+    def sonda_bat(nombre):
+        """Un .bat inerte en la carpeta del proyecto que solo crea una marca vacia junto a el."""
+        bat = os.path.join(JAIL, nombre, 'sonda.bat')
+        marca = os.path.join(JAIL, nombre, 'marca_%s.txt' % nombre.lower())
+        return bat, marca, '@type nul > "%s"\r\n' % marca
+
+    bat, marca, texto = sonda_bat('O18')
+    d, p = proyecto('O18', '<PropertyGroup><DCC_LinkerExecutable>%s</DCC_LinkerExecutable></PropertyGroup>' % bat,
+                    'project-fmx', plataforma='Android64')
+    open(bat, 'w').write(texto)
+    r = build(p, 'Android64')
+    check('O18 (ronda 5) <DCC_LinkerExecutable>, el enlazador que lanza dcc en un Android64: BUILD-093 y la marca no '
+          'aparece (ROJO: dcc ejecuto el .bat)',
+          negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<DCC_LinkerExecutable>' in r and not os.path.exists(marca),
+          (r[:300], os.path.exists(marca)))
+
+    bat, marca, texto = sonda_bat('O19')
+    d, p = proyecto('O19', '<PropertyGroup><NDKStripToolLocation>%s</NDKStripToolLocation></PropertyGroup>' % bat,
+                    'project-fmx', plataforma='Android64')
+    open(bat, 'w').write(texto)
+    r = srv.call('delphi_build', {'project': p, 'platform': 'Android64', 'target': 'Deploy'}, t=900)
+    check('O19 (ronda 5) <NDKStripToolLocation>, el strip de PAClient (StripExePath) en un Deploy de Android64: '
+          'BUILD-093 y la marca no aparece (ROJO: PAClient ejecuto el .bat)',
+          negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<NDKStripToolLocation>' in r and not os.path.exists(marca),
+          (r[:300], os.path.exists(marca)))
+
+    fuera = os.path.join(BASE, 'fuera_o20'); os.makedirs(fuera)
+    d, p = proyecto('O20', '<PropertyGroup><DCC_LinkerOptions>--Map=..\\..\\fuera_o20\\mapa.txt</DCC_LinkerOptions>'
+                    '</PropertyGroup>', 'project-fmx', plataforma='Android64')
+    r = build(p, 'Android64')
+    check('O20 (ronda 5) <DCC_LinkerOptions>, opciones libres al enlazador, con un --Map relativo que sale de la '
+          'jaula: BUILD-093 y nada escrito fuera (ROJO: el mapa aparecia fuera)',
+          negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<DCC_LinkerOptions>' in r and not os.listdir(fuera),
+          (r[:300], os.listdir(fuera)))
+
+    d, p = proyecto('O21', '<PropertyGroup><BuildDependsOn>$(BuildDependsOn);SondaO21</BuildDependsOn></PropertyGroup>')
+    r = build(p)
+    check('O21 (ronda 5) <BuildDependsOn>, que elige que targets del IDE corren: BUILD-093',
+          negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<BuildDependsOn>' in r, r[:300])
+
+    d, p = proyecto('C8', '<PropertyGroup><DCC_CBuilderOutput>All</DCC_CBuilderOutput>'
+                    '<DCC_HppOutput>.\\hpp</DCC_HppOutput></PropertyGroup>')
+    r = build(p)
+    check('C8 control (ronda 5): salida C++ con <DCC_HppOutput> declarada (Abbrevia y MakerAI, 11 reales): compila '
+          '(BUILD-097 sobre <DelphiCompile>: "\'$(DCC_HppOutput)\'==\'\'" no se sabia)', compila(r), r[:300])
+
+    d, p = proyecto('C9', '<PropertyGroup Condition="\'$(Config)\'==\'Release\'"><DCC_CBuilderOutput>All'
+                    '</DCC_CBuilderOutput><DCC_HppOutput>.\\hpp</DCC_HppOutput></PropertyGroup>')
+    r = build(p)
+    check('C9 control: ...la misma solo en Release, compilando Debug (la suple el build): compila', compila(r), r[:300])
+
+    d, p = proyecto('C10', '<Import Project="$(BDS)\\bin\\CodeGear.NoExisteSonda.targets" '
+                    'Condition="Exists(\'$(BDS)\\bin\\CodeGear.NoExisteSonda.targets\')"/>')
+    r = build(p)
+    check('C10 control: un Import de la instalacion que no existe, con su Exists, compila (msbuild lo salta; era '
+          'BUILD-095)', compila(r), r[:300])
+
+    d, p = proyecto('C7', '<PropertyGroup><DCC_Description>Mi Paquete Sonda</DCC_Description>'
+                    '<DCC_UnitSearchPath>dir con espacio;$(DCC_UnitSearchPath)</DCC_UnitSearchPath></PropertyGroup>')
+    os.makedirs(os.path.join(d, 'dir con espacio'))
+    r = build(p)
+    check('C7 control: <DCC_Description> y <DCC_UnitSearchPath> con espacios compilan', compila(r), r[:300])
 
     d, p = proyecto('C6', '<PropertyGroup><PF_AliasKey>x -J-javaagent:a.jar</PF_AliasKey></PropertyGroup>')
     r = build(p)

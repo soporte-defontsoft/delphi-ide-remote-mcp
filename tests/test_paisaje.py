@@ -621,6 +621,24 @@ REGLAS = [
      r"'Tool(?:Exe|Path)'|'InstallPackages'|EndsStr\(\s*'Location'",
      [('Lsp.Dproj.pas', 'NombresQueLleganAUnaOrden')],
      'NombresQueLleganAUnaOrden (Lsp.Dproj, W37 de la 1.35): las semillas de PROGRAMA de los targets'),
+    # ...los parametros de una tarea que ESCRIBEN o BORRAN una ruta (W40): el juez es el codigo de cada tarea
+    ('los parametros que escriben o borran una ruta, a mano', r"'StampFileName'|'MapFileName'",
+     [('Lsp.Dproj.pas', 'EsRutaQueEscribe')],
+     'EsRutaQueEscribe (Lsp.Dproj, W40 de la 1.35): las semillas de las escrituras de los targets'),
+    # ...los metadatos bien conocidos de msbuild que son una ruta (W40): gramatica de msbuild, documentada
+    ('los metadatos de ruta de msbuild, a mano', r"'relativedir'|'definingprojectdirectory'",
+     [('Lsp.Dproj.pas', 'NombresEnUnaRuta')],
+     'NombresEnUnaRuta (Lsp.Dproj, W40 de la 1.35): donde cae cada nombre en una ruta que componen los targets'),
+    # ...y las tareas que COMPONEN la linea de su programa con sus atributos, con los que pasan tal cual (W44,
+    # medido en la linea de dcc del log del build: -DA B parte en dos)
+    # ...y las carpetas donde dcc busca un {$R} relativo (W42/H8: el ResourcePath que compone CodeGear.Delphi.Targets
+    # 139-145 con BRCC_OutputDir, DCC_ResourcePath y DCC_TranslatedResourcePath, o redefinido tras los Import)
+    ('las carpetas de recursos de dcc, a mano', r"'DCC_TranslatedResourcePath'",
+     [('Lsp.BuildRunner.pas', 'LecturasDelBuildDenegadas')],
+     'LecturasDelBuildDenegadas (Lsp.BuildRunner, W42 de la 1.35): Recursos, las carpetas del {$R}'),
+    ('las tareas que componen la linea de su programa, a mano', r"'brcc32'|'NameSpace'\s*,\s*'UnitAlias'",
+     [('Lsp.Dproj.pas', 'NombresQueLleganAUnaOrden')],
+     'NombresQueLleganAUnaOrden (Lsp.Dproj, W44 de la 1.35): los argumentos que compone DCC o BRCC32'),
     ('una mascara de fichero juzgada a mano', r'\bHasValidFileNameChars\s*\(',
      [('Lsp.Guard.pas', 'EsMascaraValida')],
      'EsMascaraValida (Lsp.Guard): imita CheckGetFilesParameters, privado de la RTL; estaba en el recorredor y '
@@ -2417,6 +2435,10 @@ PLANTADO = {
     # las dos gramaticas de una orden del build (W37 de la 1.35)
     'los caracteres que cmd lee como orden, a mano': "  if CharInSet(C, ['&', '|', '<', '>']) then Exit;",
     'los parametros que nombran el programa de una tarea, a mano': "  if SameText(A, 'ToolExe') then Exit;",
+    'los parametros que escriben o borran una ruta, a mano': "  if SameText(A, 'StampFileName') then Exit;",
+    'los metadatos de ruta de msbuild, a mano': "  if SameText(M, 'relativedir') then Exit;",
+    'las tareas que componen la linea de su programa, a mano': "  if SameText(T, 'brcc32') then Exit;",
+    'las carpetas de recursos de dcc, a mano': "  if SameText(N, 'DCC_TranslatedResourcePath') then Exit;",
     'las extensiones que se leen en ANSI sin BOM': "  if TieneExtension(Ruta, ['.ini', '.rc']) then",
     'la linea de un item de una coleccion leida a mano': r"  if TRegEx.IsMatch(T, '^item(\s*\[\d+\])?$') then",
     'el nombre de la carpeta de un dia': "  D := FormatDateTime('yyyymmdd', Now);",

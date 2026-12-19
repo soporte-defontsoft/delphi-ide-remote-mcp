@@ -510,7 +510,33 @@ the MCP `initialize` response (`serverInfo.version`).
   `%` or control character) (`BUILD-094`), in every file of the project's chain and without looking at any
   `Condition`. A command line that carries a list of files without quotes - the Android service's `javac` - is
   refused when its target can run in that build, by that target's own `Condition` (`BUILD-096`). None of the
-  3,329 projects in the roots is refused.
+  3,329 projects in the roots is refused. The same holds for the programs a task launches by a path the project
+  can set - the linker dcc runs on Android64 (`<DCC_LinkerExecutable>`) and PAClient's strip on an Android
+  deploy (`<NDKStripToolLocation>`) ran a probe's `.bat` -, for the options dcc passes to the linker
+  (`<DCC_LinkerOptions>`: a relative `--Map=` wrote outside the roots) and for what chooses which of the IDE's
+  targets run (`<BuildDependsOn>` and the like): all `BUILD-093`. The linker options cost four of Skia4Delphi's
+  test projects (`--version-script`), refused here on every platform.
+- Security: what a project writes could move what the IDE's build targets write or delete - a Build or a Clean
+  wrote outside the roots or deleted in a read-only root (measured, all older than this version): a
+  `<Suffix>` on a `<RcCompile>` item, a `<TargetExtension>` on an `<EmbeddedResource>`, `<ObjectLinkerFile>` (a
+  plain Win64 build), the pieces of the output's name (`<OutputName>`, `<DllSuffix>`...), `<CmdsFileOutput>`,
+  and `<APPX_RootDir>` with `<UWP_Platform>` (a Clean removed a whole read-only folder); and the debug keystore
+  that keytool creates on an Android deploy. The gate now asks the targets which names reach a path they write
+  or delete in this build - each task's and target's `Condition` read by the build's own evaluator - and how: a
+  whole path goes through the write gate (`BUILD-097`), a piece of a file name must be one (no separator, `..`
+  or `:`; `BUILD-098`). None of the projects in the roots is refused. And a project's own `<Target>` could make
+  the IDE run a target its build does not run: one that ran `CleanReadFiles` made a Clean delete every file
+  listed in the project's `.filelist.txt`, outside the roots included (measured). A project's target may still
+  run before or after the build's steps (`BeforeTargets`, `AfterTargets`), but it no longer runs or replaces one
+  of the IDE's targets (`BUILD-099`); none of the 3,329 projects in the roots does.
+- Security: a blank in `<DCC_Define>` added an option to dcc's command line (the compiler task passes it
+  unquoted: `DEBUG -U..\outside` read units from outside the roots); a value the task passes as it is has no
+  blank now, and none it puts between quotes has a quote (`BUILD-094`); a task's free options
+  (`AdditionalSwitches`, `UserSuppliedOptions`, `ResponseFilename`) come out of the targets as what chooses what
+  runs (`BUILD-093`). And two reads the gate judged from the wrong place: a `{$R}` that is not next to its
+  source is looked up, as dcc does, in its resource path too (`DCC_ResourcePath`: a `.res` from outside went
+  into the executable), and what goes to the `.vrc` is judged from every `BRCC_OutputDir` msbuild may apply,
+  not from the last one written (a decoy under a false `Condition` put a file from outside into the `.res`).
 
 ## [1.34.0] - 2026-12-15
 

@@ -1147,7 +1147,9 @@ var
   Buf: array[0..32767] of Char;
 begin
   Result := '';
-  if AEntera = '' then
+  // un #0 dentro: Windows lee hasta el y la ruta seria el trozo de delante (TPath.GetFullPath lanzaba,
+  // y el texto entero no es esa ruta; revisor de correccion de la ronda 5 de la 1.35)
+  if (AEntera = '') or (Pos(#0, AEntera) > 0) then
     Exit;
   var Parte: PChar := nil; // (el ultimo tramo: no se usa; la RTL lo declara var)
   var N := GetFullPathNameW(PChar(AEntera), Length(Buf), @Buf[0], Parte);

@@ -1982,15 +1982,16 @@ var
   // {$I C:\Windows\win.ini} dentro compilaba). Sin extension, tambien con .pas (medido: con foo y
   // foo.pas lee foo.pas; con solo foo.pas compila). Una ruta a medias ("\x", "X:y") la abre dcc
   // desde la suya y no la busca
-  function LosQueAbreDcc(const ARuta: string; out AJunto: Boolean): TArray<string>;
+  function LosQueAbreDcc(const ARuta, AExtension: string; out AJunto: Boolean): TArray<string>;
   begin
     Result := [];
     AJunto := False;
     var Nombres: TArray<string> := [ARuta];
     // (con sus barras de Windows: ExtractFileExt no parte por '/', y {$I sub.d/foo} no tenia extension
-    // para el; revisor del paisaje, ronda 5)
+    // para el; revisor del paisaje, ronda 5). AExtension: la que pone dcc a un nombre sin ella (.pas
+    // a un include, .res a un recurso)
     if ExtractFileExt(ConBarrasDeWindows(ARuta)) = '' then
-      Nombres := [ARuta + '.pas', ARuta];
+      Nombres := [ARuta + AExtension, ARuta];
     for var N in Nombres do
     begin
       var Junto := RutaDesde(Base, N, ACarpetaDelBuild);
@@ -2086,12 +2087,14 @@ var
       // directivas. Se juzgaba un nivel: un .inc de la jaula con un $I de
       // C:\Windows\win.ini compilaba y dcc citaba lo de fuera en su error
       // (medido el 17-dic-2026 en produccion; revisor de build de la 1.35)
-      // ...y si junto al fuente no esta, TODOS los que pudiera abrir dcc por su search path, por el
-      // mismo juez (LosQueAbreDcc)
-      if not D.DeInclude then
+      // ...y si junto al fuente no esta, TODOS los que pudiera abrir dcc: un {$I} por su search path y
+      // un {$R} por su ResourcePath (H8 de la ronda 4 de la 1.35, MEDIDO: DCC_ResourcePath=..\ y
+      // {$R ..\fuera\s.res} metian el RCDATA en el exe), por el mismo juez (LosQueAbreDcc). Un {$R}
+      // con '*' es el de su unidad, junto a ella (*.dfm, *.res): no se busca
+      if not D.DeInclude and D.Ruta.Contains('*') then
         Continue;
       var Junto: Boolean;
-      var Abiertos := LosQueAbreDcc(D.Ruta, Junto);
+      var Abiertos := LosQueAbreDcc(D.Ruta, IfThen(D.DeInclude, '.pas', '.res'), Junto);
       // no estaba junto al fuente y el search path aun no se sabe (la primera pasada): se juzga otra
       // vez cuando se sepa (IncludesAplazadosDenegados), lo de ahora tambien
       if not Junto and (APendientes <> nil) and not EsRutaAMedias(D.Ruta) then
@@ -2100,6 +2103,9 @@ var
         if LecturaDelBuildDenegada(A, Dentro) then
           Exit(IfThen(Dentro <> '', Dentro, MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
             [LineaCitada(D.Texto), TPath.GetFileName(AFich)])));
+      // un recurso no se lee como fuente: sus directivas, no
+      if not D.DeInclude then
+        Continue;
       if (Length(Abiertos) > 0) and (ANivel >= MAX_NIVEL_DE_INCLUDES) then
         Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
           [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
@@ -2288,17 +2294,13 @@ begin
   begin
     if S.Dir = '' then
       Exit(MsgFmt(SR_BUILD_OUTPUT_UNRESOLVED_FMT, [S.Tag, S.Value]));
-    var Motivo := EscrituraDenegada(S.Dir);
+    // la puerta de escribir y lo protegido que CONTIENE: dcc escribe alli ficheros con el nombre
+    // que pone el PROYECTO, y un P.exe que ReadOnlyPaths nombraba dentro se reescribia (medido el
+    // 14-oct, teoria del revisor del 2s; la regla del 2r: un destino que contiene un lugar
+    // protegido, como MOVE-020). UNA pregunta, la de Lsp.Guard (DestinoDenegado)
+    var Motivo := DestinoDenegado(S.Dir);
     if Motivo <> '' then
       Exit(MsgFmt(SR_BUILD_OUTPUT_DENIED_FMT, [S.Tag, S.Value, Motivo]));
-    // ...y lo protegido que CONTIENE: dcc escribe alli ficheros con el nombre
-    // que pone el PROYECTO, y un P.exe que ReadOnlyPaths nombraba dentro se
-    // reescribia (medido el 14-oct, teoria del revisor del 2s; la regla del
-    // 2r: un destino que contiene un lugar protegido, como MOVE-020)
-    var Dentro := ProtegidoDentroDe(S.Dir);
-    if Dentro <> '' then
-      Exit(MsgFmt(SR_BUILD_OUTPUT_DENIED_FMT, [S.Tag, S.Value,
-        MsgFmt(SF_GUARD_CONTIENE_LUGAR_PROTEGIDO_FMT, [Dentro])]));
   end;
   // los recursos que los targets compilan junto al .dproj (BuildResourceFiles):
   // el .res de version se reescribe en cada build que la lleva
@@ -2684,7 +2686,8 @@ var
   IncluyeRc, RcsRuta, RcsTrozo, RcsFichero: TArray<string>;
   // ...y lo que va al .vrc (icono, manifiesto, el fichero de cada estilo), que se juzga ademas desde la
   // carpeta del .vrc, BRCC_OutputDir (VrcDir; '' = la del proyecto)
-  VrcDir: string;
+  VrcDirs: TArray<string>; // todas las BRCC_OutputDir que puede aplicar msbuild (H7)
+  Recursos: TArray<string>; // las carpetas donde dcc busca un {$R} relativo que escribe el proyecto (H8)
   VrcTrozos, VrcFicheros: TArray<string>;
   VrcValores: TArray<TValorDelProyecto>;
   Vars: TStringList;
@@ -2829,9 +2832,12 @@ var
         Exit; // sin base completa no se compone: nadie la abre
     end;
     Cand := Resuelta;
-    // la carpeta del .vrc (la ultima que lee este build, como msbuild): VrcTrozos se juzga desde ella
-    if SameText(AValor.Elemento, 'BRCC_OutputDir') and (ABase = '') then
-      VrcDir := Cand;
+    // la carpeta del .vrc: VrcTrozos se juzga desde CADA una que puede aplicar msbuild, no desde la
+    // ultima que lee esta puerta (H7 de la ronda 4 de la 1.35, MEDIDO: un senuelo bajo una Condition
+    // falsa o un .optset en otro orden la cambiaban, y el secreto acababa en el .res)
+    // (exacta, como Busqueda y Recursos: H1 de la ronda de revisores de la 1.35)
+    if SameText(AValor.Elemento, 'BRCC_OutputDir') and (ABase = '') and (IndexStr(Cand, VrcDirs) < 0) then
+      VrcDirs := VrcDirs + [Cand];
     // el trozo como lo lee el build y, si es otro, como esta ESCRITO: la
     // entrada que toma remove-searchpath (un %2E%2E citado como .. no se
     // encontraba en el .dproj)
@@ -2876,6 +2882,14 @@ var
        (LugarDeLecturaDenegado(Cand, [ltJaula]) = '') and TDirectory.Exists(Cand) and
        (IndexStr(Cand, Busqueda) < 0) then // (exacta: H1 de la ronda de revisores de la 1.35)
       Busqueda := Busqueda + [Cand]; // sus fuentes, al final: con todo el search path sabido
+    // ...y las de su ResourcePath que escribe el proyecto, donde dcc busca un {$R} relativo que no esta
+    // junto al fuente (H8): CodeGear.Delphi.Targets lo compone (139-145) con BRCC_OutputDir,
+    // DCC_ResourcePath y DCC_TranslatedResourcePath, y el proyecto puede redefinir ResourcePath tras
+    // los Import (el ResPath de la tarea DCC lo lee dentro de un target, 421); DCC_UnitSearchPath ya
+    // esta en Busqueda. Gramatica PROPIA, declarada en test_paisaje: la del IncludePath, su hermana
+    if MatchText(AValor.Elemento, ['DCC_ResourcePath', 'BRCC_OutputDir', 'DCC_TranslatedResourcePath',
+       'ResourcePath']) and TDirectory.Exists(Cand) and (IndexStr(Cand, Recursos) < 0) then
+      Recursos := Recursos + [Cand];
     // el .rc que compila brcc32: cada fichero que nombra, por EL lector. Solo
     // el guion de un RcCompile: un RcItem es un FICHERO de recurso (el .gif o
     // .png que el IDE mete como RCDATA por el .rc que genera el mismo) y ya
@@ -3156,14 +3170,15 @@ begin
       if Rc <> '' then
         Exit(MsgFmt(SR_BUILD_RC_FMT, [RcsTrozo[K], TPath.GetFileName(RcsFichero[K]), Rc]));
     end;
-    // lo que va al .vrc, desde su carpeta (BRCC_OutputDir) si no es la del proyecto
-    if (VrcDir <> '') and (ClaveDeRuta(SinBarraFinal(VrcDir)) <> ClaveDeRuta(SinBarraFinal(Dir))) then
-      for var K := 0 to High(VrcTrozos) do
-      begin
-        Result := JuzgaTrozo(VrcTrozos[K], VrcValores[K], VrcFicheros[K], VrcDir);
-        if Result <> '' then
-          Exit;
-      end;
+    // lo que va al .vrc, desde cada carpeta suya (BRCC_OutputDir) que no es la del proyecto
+    for var VrcDir in VrcDirs do
+      if (VrcDir <> '') and (ClaveDeRuta(SinBarraFinal(VrcDir)) <> ClaveDeRuta(SinBarraFinal(Dir))) then
+        for var K := 0 to High(VrcTrozos) do
+        begin
+          Result := JuzgaTrozo(VrcTrozos[K], VrcValores[K], VrcFicheros[K], VrcDir);
+          if Result <> '' then
+            Exit;
+        end;
     // las carpetas del search path de la jaula: dcc lee sus fuentes, y sus directivas se juzgan
     // como las de la carpeta del proyecto, con el search path entero (V14 de la 1.23; S5)
     // (los incluidos que comparten, una vez: L14 de la 1.35)
@@ -3185,7 +3200,11 @@ begin
     finally
       MemoBusqueda.Free;
     end;
+    // la segunda pasada de las directivas (IncludesAplazadosDenegados) busca en las dos
     ABusqueda := Busqueda;
+    for var R in Recursos do
+      if IndexStr(R, ABusqueda) < 0 then
+        ABusqueda := ABusqueda + [R];
   finally
     Vars.Free;
   end;

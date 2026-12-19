@@ -755,6 +755,11 @@ function ProtegidoDentroDe(const ADir: string): string;
   25-sep-2026). Un llamador que se olvide de preguntar ya no abre
   nada: el escritor lanza. }
 function EscrituraDenegada(const APath: string): string;
+{ ...y la de quien escribe o borra en un DESTINO sin decir que ficheros (las salidas de un build,
+  lo que borra un Clean): la puerta de escribir sobre ADestino y lo protegido que contiene, ya
+  dicho; '' si puede. La hacian a mano SalidaDenegada y la puerta de las escrituras de los targets
+  (W40 de la 1.35; revisor del paisaje de la ronda 5). }
+function DestinoDenegado(const ADestino: string): string;
 
 { EL programa que el servidor lanza por su NOMBRE: su ruta completa en las
   carpetas de APath (ProgramaEnPath: el PATH de un entorno, nunca la carpeta
@@ -1427,6 +1432,18 @@ begin
   if IsReadOnlyNow then
     Exit(WriteDenied(MsgFmt(SF_GUARD_ESCRIBIR_FMT, [TPath.GetFileName(SinBarraFinal(APath))])));
   Result := PathDenied(APath);
+end;
+
+function DestinoDenegado(const ADestino: string): string;
+begin
+  Result := EscrituraDenegada(ADestino);
+  if Result <> '' then
+    Exit;
+  // ...y lo protegido que contiene: alli se escriben o borran ficheros con el nombre que pone el
+  // proyecto (un P.exe que ReadOnlyPaths nombraba dentro se reescribia: medido el 14-oct)
+  var Dentro := ProtegidoDentroDe(ADestino);
+  if Dentro <> '' then
+    Result := MsgFmt(SF_GUARD_CONTIENE_LUGAR_PROTEGIDO_FMT, [Dentro]);
 end;
 
 function ProgramaDelOperador(const APrograma, APath: string): string;

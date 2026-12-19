@@ -9,7 +9,8 @@ produccion con una victima marcada). Ahora un nombre o un tipo de recurso es un 
 EsNombreDeRecurso, el juez de la puerta y de add-resource) y el fichero de un RcItem no lleva comillas ni controles.
 
   I1 ResourceId con un salto y una linea que nombra la victima: BUILD-087, y la marca no sale ni en la respuesta ni en
-     ningun exe/.dres (ROJO contra b3855afd: compilaba y la marca estaba en el exe)
+     ningun exe/.dres (ROJO contra b3855afd: compilaba y la marca estaba en el exe). Desde W44 lo para ANTES la puerta
+     de las ordenes (BUILD-094: el ResourceId llega entre comillas a una linea de los targets), y vale igual
   I2 ...lo mismo por el ResourceType: BUILD-087
   I3 el fichero del RcItem con comillas y un salto que cierran su linea y abren otra: BUILD-088 (o la negativa de la
      ruta) y la marca no sale
@@ -20,7 +21,9 @@ expandido y desescapado; y el .vrc que genera CreateRcFile (CodeGear.Common.Targ
 los estilos, que la puerta no juzgaba (con su comilla o su '|' no eran "una ruta"):
   I5 el Include del RcItem por un macro $(Evil) con la linea dentro: negado y la marca no sale. Desde la ronda 4 de
      la 1.35 lo para ANTES el juicio de <Evil> como ruta (la comilla y el salto en un tramo de carpeta: BUILD-051, en
-     cerrado); el juez del .rc (BUILD-088) lo siguen midiendo I3, I6 e I7
+     cerrado); el juez del .rc (BUILD-088) lo siguen midiendo I3, I6 e I7. Desde los arreglos del paisaje de la ronda 5
+     (la puerta de las ordenes juzga lo DESCODIFICADO, como lo ve msbuild) I1, I2, I3 e I6 los para ANTES BUILD-094:
+     vale igual; BUILD-088, segunda barrera, lo sigue midiendo I7
   I6 ...escapado con %22 y %0D%0A: BUILD-088
   I7 Icon_MainIcon con %22%0D%0A y una linea que nombra la victima: BUILD-088 (ROJO: la marca en el exe)
   I8 un estilo de Custom_Styles cuyo fichero es la victima, de fuera: negado como lectura de fuera (ROJO: en el exe)
@@ -116,17 +119,23 @@ try:
     print('NOTA I1: la marca en lo que salio del build: %s' % (marca_en(d) or 'en nada'))
     check('I1 ResourceId con un salto que nombra la victima: BUILD-087, y la marca no sale (ROJO contra b3855afd: '
           'compilaba y la marca estaba en el exe)',
-          mc.abre(r, 'SR_BUILD_RECURSO_NOMBRE_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+          (mc.abre(r, 'SR_BUILD_RECURSO_NOMBRE_FMT') or
+           (mc.abre(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT') and '<RcItem.ResourceId>' in r)) and
+          MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
 
     d, dproj = proyecto('Inyec2', tipo='RCDATA &quot;%s&quot;&#13;&#10;Resource_9 RCDATA' % VIC)
     r = build(dproj)
     check('I2 ...lo mismo por el ResourceType: BUILD-087 y la marca no sale',
-          mc.abre(r, 'SR_BUILD_RECURSO_NOMBRE_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+          (mc.abre(r, 'SR_BUILD_RECURSO_NOMBRE_FMT') or
+           (mc.abre(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT') and '<RcItem.ResourceType>' in r)) and
+          MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
 
     d, dproj = proyecto('Inyec3', include='datos.txt&quot;&#13;&#10;Resource_7 RCDATA &quot;%s' % VIC)
     r = build(dproj)
     check('I3 el fichero del RcItem con comillas y un salto: BUILD-088 y la marca no sale',
-          mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+          (mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') or
+           (mc.abre(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT') and '<RcItem>' in r)) and
+          MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
 
     linea = 'datos.txt&quot;&#13;&#10;Resource_7 RCDATA &quot;%s' % VIC
     d, dproj = proyecto('Inyec5', include='$(Evil)')
@@ -135,13 +144,16 @@ try:
     print('NOTA I5: la marca en lo que salio del build: %s' % (marca_en(d) or 'en nada'))
     check('I5 el Include del RcItem por un macro con la linea dentro: negado por <Evil> (BUILD-051, el juicio de su '
           'valor como ruta) y la marca no sale (ROJO: en el exe)',
-          mc.abre(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') and '<Evil>' in r and MARCA not in r and not marca_en(d),
+          (mc.abre(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') or mc.abre(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT')) and
+          '<Evil>' in r and MARCA not in r and not marca_en(d),
           (r[:300], marca_en(d)))
 
     d, dproj = proyecto('Inyec6', include='datos.txt%%22%%0D%%0AResource_7 RCDATA %%22%s' % VIC)
     r = build(dproj)
     check('I6 ...escapado con %22 y %0D%0A: BUILD-088 y la marca no sale',
-          mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+          (mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') or
+           (mc.abre(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT') and '<RcItem>' in r)) and
+          MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
 
     d, dproj = proyecto('Inyec7')
     pon_propiedad(dproj, 'Icon_MainIcon', r'$(BDS)\bin\delphi_PROJECTICON.ico%%22%%0D%%0ASONDA RCDATA %%22%s' % VIC)

@@ -8906,12 +8906,12 @@ const
     y que puede correr en este build, por la Condition de su target. }
   SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT =
     '[BUILD-093 DENIED] I will not build this. %1:s defines <%0:s>, which the IDE''s build targets use to ' +
-    'choose what runs on this machine - a program, a piece of its path, or the GetIt packages they ' +
-    'install and accept the license of: the project would choose it. Remove it; a GetIt package is ' +
-    'installed in the IDE by its operator, not by a build.';
+    'choose what runs on this machine - a program, a piece of its path, its free options, which of their ' +
+    'steps run, or the GetIt packages they install and accept the license of: the project would choose ' +
+    'it. Remove it; a GetIt package is installed in the IDE by its operator, not by a build.';
   SR_BUILD_VALOR_EN_UNA_ORDEN_FMT =
     '[BUILD-094 DENIED] I will not build this. <%0:s> (%1:s) reaches a command line that the IDE''s ' +
-    'build targets run through cmd.exe, %2:s.';
+    'build targets run (through cmd.exe, or the one a task composes for its program, the compiler''s), %2:s.';
   SF_BUILD_ORDEN_CARACTER_DE_CMD =
     'unquoted, with a character that cmd reads as part of the command (&, |, <, >, ^, a double quote or ' +
     'a percent sign) or a control character';
@@ -8925,6 +8925,13 @@ const
     'through a task''s output or a property function, which this server cannot check';
   SF_BUILD_ORDEN_PROGRAMA_DEL_PROYECTO =
     'as the program to run, which the folder or the name of the project would choose';
+  SF_BUILD_ORDEN_CITADA =
+    'between the quotes the task puts around it, with a double quote or a control character, which ends ' +
+    'them';
+  SF_BUILD_ORDEN_CRUDA =
+    'as the task passes it, unquoted, with a blank, a double quote or a character that cmd reads as part ' +
+    'of the command: the program would read the rest as another argument (an option, a file of options ' +
+    'or another file to compile)';
   SR_BUILD_TARGETS_ILEGIBLES_FMT =
     '[BUILD-095 DENIED] I will not build this. I could not read the build targets of the IDE in %s, so ' +
     'I cannot tell which command lines this build would run.';
@@ -8936,6 +8943,32 @@ const
   SF_BUILD_LISTA_LA_ENCIENDE_FMT =
     ' This project turns that target on with %s: remove it, or build for a platform where that target ' +
     'does not run.';
+  SF_BUILD_NOMBRE_EN_FICHERO_FMT = '<%0:s> (%1:s)';
+  { Lo que el proyecto escribe y los targets del IDE ESCRIBEN o BORRAN (Lsp.Dproj.OrdenDelBuildDenegada; W40
+    del cierre de la 1.35, medido en la ronda 4: <Suffix>, <TargetExtension>, <ObjectLinkerFile>, los trozos
+    de FinalOutput, <CmdsFileOutput> y <APPX_RootDir> escribian o borraban fuera de las raices, o en una de
+    solo lectura). BUILD-097: una ruta entera, por la puerta de escribir; BUILD-098: un trozo de un nombre. }
+  SR_BUILD_ESCRITURA_DE_LOS_TARGETS_FMT =
+    '[BUILD-097 DENIED] I will not build this. <%0:s> (%1:s) names a place the IDE''s build targets write ' +
+    'to or delete in this build (a Clean included): %2:s. Point it at a folder of your writable roots, ' +
+    'written so that this server can resolve it.';
+  SF_BUILD_ESCRITURA_NO_RESUELTA =
+    'this server cannot tell which path that is (a property, an item list or a function it does not ' +
+    'resolve)';
+  SR_BUILD_TROZO_DE_NOMBRE_FMT =
+    '[BUILD-098 DENIED] I will not build this. <%0:s> (%1:s) is a piece of a file name that the IDE''s ' +
+    'build targets write or delete, and "%2:s" is not one: no folder separator, no "..", no ":" and no ' +
+    'character Windows does not allow in a name.';
+  { Un <Target> del proyecto que hace correr (DependsOnTargets, CallTarget, OnError) o reemplaza (su Name) uno
+    de los targets del IDE (Lsp.Dproj.OrdenDelBuildDenegada; ronda 5 de la 1.35, MEDIDO: un Clean con un target
+    propio que corria CleanReadFiles borro lo que listaba el .filelist.txt, fuera de las raices). Ninguno de los
+    3.329 proyectos reales lo hace. }
+  SR_BUILD_TARGET_DEL_IDE_FMT =
+    '[BUILD-099 DENIED] I will not build this. <%0:s> (%1:s) names "%2:s", %3:s: a project''s own target may ' +
+    'run before or after the build''s steps (BeforeTargets, AfterTargets) with what it does itself, but which ' +
+    'of the IDE''s targets run is the build you asked for, not the project''s. Remove it.';
+  SF_BUILD_TARGET_DEL_IDE = 'one of the IDE''s build targets';
+  SF_BUILD_TARGET_NO_JUZGABLE = 'and this server cannot tell which target that is';
 
   { Un fichero del arbol del proyecto con OTRO nombre que esta sesion no
     puede leer (un enlace duro a uno de fuera): el compilador lo leeria por

@@ -5,11 +5,13 @@ IDE (CodeGear.Delphi.Targets, CleanOutputs: Delete de $(FinalOutput) y $(DCPFile
 build juzgaba como LECTURA: una raiz de SOLO LECTURA la deja pasar, y la victima desaparecio con el build en
 success. Ahora esas rutas, y las que las componen, no se escriben en un proyecto (BUILD-091; censo: ninguno
 de los 3.329 .dproj de las raices lo hace), y <OutputExt>, que el IDE si deja escribir, es un trozo de nombre.
+Desde W40 (19-dic) los niega ANTES la puerta que sale de los targets (BUILD-097 la ruta que escriben o borran,
+BUILD-098 el trozo de un nombre); BUILD-091/092 se quedan como segunda barrera.
 
-  S1 <FinalOutput> con una victima de una raiz de solo lectura, target=Clean: BUILD-091 y la victima sigue
-     ahi (ROJO contra 499ea361: borrada)
+  S1 <FinalOutput> con una victima de una raiz de solo lectura, target=Clean: negado (BUILD-097) y la victima
+     sigue ahi (ROJO contra 499ea361: borrada)
   S2 ...lo mismo con <DcpFilename>
-  S3 <OutputExt> con separadores y .. : BUILD-091
+  S3 <OutputExt> con separadores y .. : negado (BUILD-098)
   S4 control (regla 7): <OutputExt>cpl</OutputExt>, como los reales, compila
 
 Uso:  python tests/test_salidas_de_los_targets_135.py [ruta-a-DelphiLspMcp.exe]
@@ -46,13 +48,14 @@ try:
         open(vic, 'w').write('NO ME BORRES\r\n')
         d, p = consola('P' + prop, prop, vic.replace('&', '&amp;'))
         r = srv.call('delphi_build', {'project': p, 'platform': 'Win64', 'target': 'Clean'}, t=300)
-        check('%s <%s> con una victima de una raiz de solo lectura, target=Clean: BUILD-091 y la victima sigue ahi '
-              '(ROJO: borrada)' % (etiqueta, prop),
-              mc.abre(r, 'SR_BUILD_SALIDA_DE_LOS_TARGETS_FMT') and os.path.isfile(vic), (r[:300], os.path.isfile(vic)))
+        check('%s <%s> con una victima de una raiz de solo lectura, target=Clean: negado (BUILD-097) y la victima '
+              'sigue ahi (ROJO: borrada)' % (etiqueta, prop),
+              mc.abre(r, 'SR_BUILD_ESCRITURA_DE_LOS_TARGETS_FMT') and os.path.isfile(vic), (r[:300], os.path.isfile(vic)))
 
     d, p = consola('PExt', 'OutputExt', '..\\..\\solo_lectura\\x.exe')
     r = srv.call('delphi_build', {'project': p, 'platform': 'Win64', 'target': 'Clean'}, t=300)
-    check('S3 <OutputExt> con separadores y .. : BUILD-091', mc.abre(r, 'SR_BUILD_EXTENSION_DE_SALIDA_FMT'), r[:300])
+    check('S3 <OutputExt> con separadores y .. : negado (BUILD-098, un trozo de nombre)',
+          mc.abre(r, 'SR_BUILD_TROZO_DE_NOMBRE_FMT'), r[:300])
 
     d, p = consola('PCpl', 'OutputExt', 'cpl')
     r = srv.call('delphi_build', {'project': p, 'platform': 'Win64'}, t=300)
