@@ -6009,8 +6009,11 @@ begin
           // ...Location como la escribe el IDE (JavaLocation, Aapt2Location): con mayusculas, porque el
           // permiso Android ACCESS_COARSE_LOCATION tambien acaba asi y no es un programa (lo nego todo
           // FMX para Android, medido por test_build_carpeta_1231)
+          // ...e InstallPackages: lo que GetItCmd instala en el IDE aceptando su licencia, en todo
+          // build que no lanza el IDE (BDSHost vacio en los del servidor, medido el 19-dic): el
+          // proyecto elegiria que se descarga y corre en esta maquina
           else if SameText(A.Nombre, 'ToolExe') or SameText(A.Nombre, 'ToolPath') or
-                  EndsStr('Location', A.Nombre) then
+                  EndsStr('Location', A.Nombre) or SameText(A.Nombre, 'InstallPackages') then
           begin
             for var N in NombresDe(V) do
               Sube(N, poPrograma);

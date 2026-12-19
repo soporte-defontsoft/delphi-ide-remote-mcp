@@ -617,7 +617,8 @@ REGLAS = [
     # .NET de cada tarea, al que no se puede preguntar. Cuando corre una orden NO es propia: lo dice la Condition
     # de su target, por EvaluaCondicion (el interruptor del servicio Android estuvo a mano unas horas; David, 19-dic:
     # "cuidado con los hardcodeos, busca jueces")
-    ('los parametros que nombran el programa de una tarea, a mano', r"'Tool(?:Exe|Path)'|EndsStr\(\s*'Location'",
+    ('los parametros que nombran el programa de una tarea, a mano',
+     r"'Tool(?:Exe|Path)'|'InstallPackages'|EndsStr\(\s*'Location'",
      [('Lsp.Dproj.pas', 'NombresQueLleganAUnaOrden')],
      'NombresQueLleganAUnaOrden (Lsp.Dproj, W37 de la 1.35): las semillas de PROGRAMA de los targets'),
     ('una mascara de fichero juzgada a mano', r'\bHasValidFileNameChars\s*\(',

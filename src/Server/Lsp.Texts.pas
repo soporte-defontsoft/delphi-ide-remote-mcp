@@ -8905,9 +8905,10 @@ const
     de items sin comillas (la javac del servicio Android: la carpeta de salida y el nombre del proyecto)
     y que puede correr en este build, por la Condition de su target. }
   SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT =
-    '[BUILD-093 DENIED] I will not build this. %1:s defines <%0:s>, which the IDE''s build targets run ' +
-    'as a program (or as a piece of its path): the project would choose what runs on this machine. The ' +
-    'IDE sets it from its own installation; remove it.';
+    '[BUILD-093 DENIED] I will not build this. %1:s defines <%0:s>, which the IDE''s build targets use to ' +
+    'choose what runs on this machine - a program, a piece of its path, or the GetIt packages they ' +
+    'install and accept the license of: the project would choose it. Remove it; a GetIt package is ' +
+    'installed in the IDE by its operator, not by a build.';
   SR_BUILD_VALOR_EN_UNA_ORDEN_FMT =
     '[BUILD-094 DENIED] I will not build this. <%0:s> (%1:s) reaches a command line that the IDE''s ' +
     'build targets run through cmd.exe, %2:s.';

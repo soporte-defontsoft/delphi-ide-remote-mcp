@@ -27,6 +27,10 @@ ninguno de los 3.329 .dproj de las raices queda negado.
   C5  control: un FMX como lo crea delphi_create compila para Android64 (lo nego un ...Location sin mayusculas:
       el permiso ACCESS_COARSE_LOCATION, medido por test_build_carpeta_1231)
   O12 ...y en un FMX SIN .deployproj, un Deploy de Android64 (lo escribe y vuelve a pasar por la puerta): BUILD-094
+  O13 <GetItPackages> en un Win64: BUILD-093. _CheckGetItPackageDependencies (3a de CoreBuild) corre GetItCmd con
+      InstallPackages=$(GetItPackages) y Accept_eulas=true cuando no lanza el IDE (BDSHost vacio en los builds del
+      servidor, MEDIDO con el log detallado). Para que el ROJO no instale nada, el caso redefine cWin64Platform: el
+      Error de _CheckPlatformVariable (2a) corta antes de GetIt
   C6  control: el valor de O5 sin targets de despliegue en la cadena compila: keytool no puede correr
   (O5-O11 llevan su .deployproj como lo deja el IDE: es el que importa los targets de keytool)
 
@@ -149,6 +153,13 @@ try:
     r = srv.call('delphi_build', {'project': p, 'platform': 'Android64', 'target': 'Deploy'}, t=900)
     check('O12 ...y SIN .deployproj, un Deploy de Android64 (que lo escribe y vuelve a pasar por la puerta): '
           'BUILD-094', negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', 'SF_BUILD_ORDEN_OPCION'), r[:400])
+
+    d, p = proyecto('O13', '<PropertyGroup><GetItPackages>SondaInexistenteW38-1.0</GetItPackages>'
+                    '<cWin64Platform>NuncaEsEsta</cWin64Platform></PropertyGroup>')
+    r = build(p)
+    check('O13 <GetItPackages> en un Win64: BUILD-093 que lo nombra (ROJO, sin instalar nada: el Error de la '
+          'plataforma corta antes de GetIt)',
+          negado(r, 'SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT') and '<GetItPackages>' in r, r[:300])
 
     d, p = proyecto('C6', '<PropertyGroup><PF_AliasKey>x -J-javaagent:a.jar</PF_AliasKey></PropertyGroup>')
     r = build(p)
