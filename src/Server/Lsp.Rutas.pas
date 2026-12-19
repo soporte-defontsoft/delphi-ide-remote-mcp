@@ -312,8 +312,15 @@ function RutaComoLaVeWindows(const ABase, AValor: string): string;
 { ...si ARuta (ya normalizada) puede ser el nombre de un fichero que se abre: ningun caracter que
   Windows no deja en un nombre (<>"|?* y los de control) y ':' solo en la unidad o en el ultimo
   tramo (un flujo, f.txt:s). Lo que no lo es no lo abre nadie: el Debugger_Launcher que escribe el
-  IDE (/usr/bin/xterm -e "%debuggee%") se negaba como ruta no verificable, BUILD-051. }
-function NombraUnFichero(const ARuta: string): Boolean;
+  IDE (/usr/bin/xterm -e "%debuggee%") se negaba como ruta no verificable, BUILD-051. AComodines: un
+  '*' o un '?' valen (RutaDesde: un comodin se resuelve y quien juzga lo niega con su mensaje). }
+function NombraUnFichero(const ARuta: string; AComodines: Boolean = False): Boolean;
+{ ...y si lo que no puede ser un nombre esta SOLO en el ultimo tramo de ARuta (sus carpetas si lo son): un
+  texto que acaba en algo que no es un fichero (el Debugger_Launcher del IDE, /usr/bin/xterm -e
+  "%debuggee%"), que nadie abre. Con lo ilegal en una CARPETA no se sabe que abre quien lo lea (un
+  x<y\..\..\fuera::$INDEX_ALLOCATION\, que NTFS abre como la carpeta): quien juzga falla cerrado (revisor
+  de confinamiento de la ronda 4 de la 1.35). }
+function SoloElUltimoTramoNoNombra(const ARuta: string): Boolean;
 
 
 { Un prefijo de DISPOSITIVO o de ruta extendida (\\?\, \\.\, tambien con
@@ -1093,42 +1100,81 @@ begin
   Result := EsRutaAbsoluta(AValor) or EsRutaAMedias(AValor);
 end;
 
-function RutaComoLaVeWindows(const ABase, AValor: string): string;
+{ EL compositor de RutaDesde y RutaComoLaVeWindows: AValor ENTERA como la abriria quien la lee - una
+  relativa desde ABase; "\x" y "X:y" desde su carpeta actual (ACarpetaActual, o ABase) -, SIN normalizar;
+  '' si no se sabe (a medias de otra unidad, o sin una base completa). }
+function EnteraDesde(const ABase, AValor, ACarpetaActual: string): string;
 var
-  Buf: array[0..32767] of Char;
-  Entera: string;
+  Actual, Unidad: string;
 begin
   Result := '';
-  var V := AValor.Trim;
-  if V = '' then
+  if AValor = '' then
     Exit;
-  if EsRutaAbsoluta(V) then
-    Entera := V
-  else if CharInSet(V[1], ['\', '/']) then
-    Entera := ExtractFileDrive(ABase) + V
-  else if (Length(V) >= 2) and (V[2] = ':') then
+  if EsRutaAbsoluta(AValor) then
+    Exit(AValor);
+  if EsRutaAMedias(AValor) then
   begin
-    // "X:y": desde ABase solo si X es su unidad
-    if not SameText(Copy(V, 1, 2), ExtractFileDrive(ABase)) then
+    // de la unidad o de la carpeta actual de quien la lee: sin una completa, las del proceso, que no
+    // son de nadie
+    Actual := ACarpetaActual;
+    if Actual = '' then
+      Actual := ABase;
+    if not EsRutaAbsoluta(Actual) then
       Exit;
-    Entera := IncludeTrailingPathDelimiter(ABase) + Copy(V, 3, MaxInt);
-  end
-  else
-    Entera := IncludeTrailingPathDelimiter(ABase) + V;
+    Unidad := ExtractFileDrive(Actual);
+    if CharInSet(AValor[1], ['\', '/']) then
+      Result := Unidad + AValor
+    else if SameText(Copy(AValor, 1, 2), Unidad) then
+    begin
+      // "X:" sola ES la carpeta actual, como la da Windows (sin la barra que le pondria el resto)
+      if Length(AValor) = 2 then
+        Result := Actual
+      else
+        Result := IncludeTrailingPathDelimiter(Actual) + Copy(AValor, 3, MaxInt);
+    end;
+    Exit;
+  end;
+  // relativa: desde la carpeta del fichero que la escribe
+  if EsRutaAbsoluta(ABase) then
+    Result := IncludeTrailingPathDelimiter(ABase) + AValor;
+end;
+
+{ ...y EL normalizador: lo que hace WINDOWS con un texto entero, GetFullPathNameW, que colapsa los .. por
+  el TEXTO sin mirar los caracteres (asi abren un fichero dcc, el compilador de recursos y las tareas de
+  msbuild); TPath.GetFullPath lanzaba antes con un '<' o un '|' aunque un .. los anulara. '' si no. }
+function NormalizaComoWindows(const AEntera: string): string;
+var
+  Buf: array[0..32767] of Char;
+begin
+  Result := '';
+  if AEntera = '' then
+    Exit;
   var Parte: PChar := nil; // (el ultimo tramo: no se usa; la RTL lo declara var)
-  var N := GetFullPathNameW(PChar(Entera), Length(Buf), @Buf[0], Parte);
+  var N := GetFullPathNameW(PChar(AEntera), Length(Buf), @Buf[0], Parte);
   if (N > 0) and (N < Cardinal(Length(Buf))) then
     SetString(Result, PChar(@Buf[0]), N);
 end;
 
-function NombraUnFichero(const ARuta: string): Boolean;
+function RutaComoLaVeWindows(const ABase, AValor: string): string;
+begin
+  Result := NormalizaComoWindows(EnteraDesde(ABase, AValor.Trim, ''));
+end;
+
+function SoloElUltimoTramoNoNombra(const ARuta: string): Boolean;
+begin
+  var Barra := ARuta.LastDelimiter('\/'); // 0-based
+  Result := (Barra > 0) and not NombraUnFichero(ARuta) and NombraUnFichero(Copy(ARuta, 1, Barra + 1) + 'x');
+end;
+
+function NombraUnFichero(const ARuta: string; AComodines: Boolean): Boolean;
 begin
   Result := ARuta <> '';
   var UltimaBarra := ARuta.LastDelimiter('\/');
   for var I := 1 to Length(ARuta) do
   begin
     var C := ARuta[I];
-    if (C < ' ') or CharInSet(C, ['<', '>', '"', '|', '?', '*']) then
+    if (C < ' ') or CharInSet(C, ['<', '>', '"', '|']) or
+       (not AComodines and CharInSet(C, ['?', '*'])) then
       Exit(False);
     // ':' en la unidad (X:\) o en el ultimo tramo (un flujo); en una carpeta, no
     if (C = ':') and (I <> 2) and (I - 1 <= UltimaBarra) then
@@ -1142,37 +1188,19 @@ begin
 end;
 
 function RutaDesde(const ABase, AValor, ACarpetaActual: string): string;
-var
-  Actual, Unidad: string;
 begin
   Result := '';
-  if AValor = '' then
+  // un prefijo de dispositivo (\\?\, \\.\) no se resuelve: quien lo juzga lo quita antes
+  // (SinPrefijoDeDispositivo) o lo niega (GUARD-022), como cuando lo decia TPath.GetFullPath
+  if (AValor = '') or EsPrefijoDeDispositivo(AValor) then
     Exit;
-  try
-    if EsRutaAbsoluta(AValor) then
-      Exit(TPath.GetFullPath(AValor));
-    if EsRutaAMedias(AValor) then
-    begin
-      // de la unidad o de la carpeta actual de quien la lee: sin una completa,
-      // las del proceso, que no son de nadie
-      Actual := ACarpetaActual;
-      if Actual = '' then
-        Actual := ABase;
-      if not EsRutaAbsoluta(Actual) then
-        Exit;
-      Unidad := ExtractFileDrive(Actual);
-      if CharInSet(AValor[1], ['\', '/']) then
-        Result := TPath.GetFullPath(Unidad + AValor)
-      else if SameText(Copy(AValor, 1, 2), Unidad) then
-        Result := TPath.GetFullPath(TPath.Combine(Actual, Copy(AValor, 3, MaxInt)));
-      Exit;
-    end;
-    // relativa: desde la carpeta del fichero que la escribe
-    if EsRutaAbsoluta(ABase) then
-      Result := TPath.GetFullPath(TPath.Combine(ABase, AValor));
-  except
-    Result := ''; // un texto que no es ruta no se resuelve
-  end;
+  // por EL compositor y EL normalizador (lo que hace Windows: un '<' en un tramo que un .. anula ya
+  // no deja la ruta sin resolver, y la puerta de las directivas la daba por "no es una ruta" y dcc la
+  // abria; revisor del paisaje de la ronda 4 de la 1.35, medido). Lo que no puede nombrar un fichero
+  // (ni un comodin, que se juzga aparte) no se resuelve: un texto que no es ruta
+  Result := NormalizaComoWindows(EnteraDesde(ABase, AValor, ACarpetaActual));
+  if not NombraUnFichero(Result, True) then
+    Result := '';
 end;
 
 function EsPrefijoDeDispositivo(const APath: string): Boolean;

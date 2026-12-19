@@ -2811,13 +2811,22 @@ var
       // nombrar un fichero, nadie lo abre (el Debugger_Launcher del IDE, /usr/bin/xterm -e "...", que se
       // negaba como no verificable); un comodin, a su negativa de abajo
       var DeWindows := RutaComoLaVeWindows((if ABase <> '' then ABase else Dir), Cand);
-      if (DeWindows <> '') and (TieneComodin(DeWindows) or NombraUnFichero(DeWindows)) then
+      // (un comodin no cuenta para saber si nombra un fichero: se niega abajo con su mensaje; mirarlo
+      // antes negaba una URL con un '?' como comodin, revisor de correccion de la ronda 4)
+      if NombraUnFichero(DeWindows, True) then
         Resuelta := DeWindows
-      else if (DeWindows = '') and EsRutaAMedias(Cand) then
+      // una URL que Windows no convierte en una ruta (su "esquema:" sigue en una carpeta), o lo que no
+      // puede ser un nombre solo en el ULTIMO tramo (el Debugger_Launcher del IDE): nadie lo abre
+      else if EsUrl or ((DeWindows <> '') and SoloElUltimoTramoNoNombra(DeWindows)) then
+        Exit
+      // ...en una CARPETA (un ::$INDEX_ALLOCATION que NTFS abre como la carpeta), o de otra unidad: no se
+      // sabe que abre quien lo lea, y no se aprueba (falla cerrado, como antes de la 1.35; revisor de
+      // confinamiento de la ronda 4)
+      else if (DeWindows <> '') or EsRutaAMedias(Cand) then
         Exit(MsgFmt(SR_BUILD_LECTURA_NO_VERIFICABLE_FMT,
           [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo]))
       else
-        Exit; // no nombra ningun fichero (un define, una clave de version, una URL): nadie lo abre
+        Exit; // sin base completa no se compone: nadie la abre
     end;
     Cand := Resuelta;
     // la carpeta del .vrc (la ultima que lee este build, como msbuild): VrcTrozos se juzga desde ella
@@ -3244,6 +3253,18 @@ begin
       TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_REDEFINES_FMT,
         [TPath.GetFullPath(ADprojPath), ResProp]));
       raise Exception.Create(MsgFmt(SR_BUILD_RESERVED_PROP_FMT, [ResProp]));
+    end;
+    // Parte 2b: lo que el proyecto escribe y los targets del IDE EJECUTAN - el programa de un
+    // <Exec>, de un <UserTask> o de una tarea, o un argumento de su linea de ordenes (W37 del
+    // cierre de la 1.35, medido el 19-dic con sondas inertes: <JavaCCommand> en un Android64 y
+    // <CustomToolCommand> con un <UserTool> en un Win64 corrian su texto con la cuenta del
+    // servicio). El juez de que llega a una orden son esos targets (Lsp.Dproj.
+    // NombresQueLleganAUnaOrden); el mismo opt-in que el hazard.
+    var Orden := OrdenDelBuildDenegada(TPath.GetFullPath(ADprojPath), AInfo.RootDir, APlat, ACfg);
+    if Orden <> '' then
+    begin
+      TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT, [TPath.GetFullPath(ADprojPath), Orden]));
+      raise Exception.Create(Orden);
     end;
     // Parte 3: lo que el IDE ejecutaria de la carpeta del proyecto. cgrc lanza su
     // compilador por el nombre y lo busca PRIMERO en su carpeta actual, la del

@@ -606,6 +606,20 @@ REGLAS = [
      'LineaDePropiedad + LeeLiteralDeForm (2.2 de la 1.18.0: con una regex propia un '
      '\'card\'#115\'tyle\' se leia \'card\', el lint lo daba por estilo que falta)'),
     # gramaticas de la casa DECLARADAS (CLAUDE.md, punto 6: donde no hay juez, UNA, con nombre y vigilada)
+    # LA gramatica de una linea de ordenes de cmd (W37 de la 1.35): que nombre de msbuild cae en el programa, en un
+    # argumento suelto o entre comillas (NombresDeUnaOrden), y que caracteres no pueden ir en cada uno. cmd no
+    # expone su lector: gramatica PROPIA, UNA
+    ('los caracteres que cmd lee como orden, a mano', r"'&'\s*,\s*'\|'\s*,\s*'<'\s*,\s*'>'",
+     [('Lsp.Dproj.pas', 'OrdenDelBuildDenegada')],
+     'NombresDeUnaOrden y OrdenDelBuildDenegada (Lsp.Dproj, W37 de la 1.35): donde cae cada nombre en una linea '
+     'de cmd y que no puede llevar alli'),
+    # ...y que parametro de una tarea es el PROGRAMA que corre (ToolExe, ToolPath, ...Location): lo sabe el codigo
+    # .NET de cada tarea, al que no se puede preguntar. Cuando corre una orden NO es propia: lo dice la Condition
+    # de su target, por EvaluaCondicion (el interruptor del servicio Android estuvo a mano unas horas; David, 19-dic:
+    # "cuidado con los hardcodeos, busca jueces")
+    ('los parametros que nombran el programa de una tarea, a mano', r"'Tool(?:Exe|Path)'|EndsStr\(\s*'Location'",
+     [('Lsp.Dproj.pas', 'NombresQueLleganAUnaOrden')],
+     'NombresQueLleganAUnaOrden (Lsp.Dproj, W37 de la 1.35): las semillas de PROGRAMA de los targets'),
     ('una mascara de fichero juzgada a mano', r'\bHasValidFileNameChars\s*\(',
      [('Lsp.Guard.pas', 'EsMascaraValida')],
      'EsMascaraValida (Lsp.Guard): imita CheckGetFilesParameters, privado de la RTL; estaba en el recorredor y '
@@ -2399,6 +2413,9 @@ PLANTADO = {
     'un paquete juzgado por su extension': "  EsPaquete := SameText(TPath.GetExtension(Dpr), '.dpk');",
     'StyleName o StyleLookup leidos con una regex': r"  M := TRegEx.Match(L, 'StyleName\s*=\s*''([^'']+)''');",
     'una mascara de fichero juzgada a mano': "  if not TPath.HasValidFileNameChars(Mascara, True) then",
+    # las dos gramaticas de una orden del build (W37 de la 1.35)
+    'los caracteres que cmd lee como orden, a mano': "  if CharInSet(C, ['&', '|', '<', '>']) then Exit;",
+    'los parametros que nombran el programa de una tarea, a mano': "  if SameText(A, 'ToolExe') then Exit;",
     'las extensiones que se leen en ANSI sin BOM': "  if TieneExtension(Ruta, ['.ini', '.rc']) then",
     'la linea de un item de una coleccion leida a mano': r"  if TRegEx.IsMatch(T, '^item(\s*\[\d+\])?$') then",
     'el nombre de la carpeta de un dia': "  D := FormatDateTime('yyyymmdd', Now);",

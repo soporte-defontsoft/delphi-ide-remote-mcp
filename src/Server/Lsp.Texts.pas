@@ -8897,6 +8897,44 @@ const
     '[BUILD-092 DENIED] I will not build this. <OutputExt> in %1:s, "%0:s", is not a piece of a file ' +
     'name (letters, digits, ".", "_" and "-", without ".."): the targets add it to the output''s name, ' +
     'and a Clean deletes that name.';
+  { Lo que el proyecto escribe y los targets del IDE EJECUTAN (Lsp.Dproj.OrdenDelBuildDenegada; W37 del
+    cierre de la 1.35, medido el 19-dic con sondas inertes: <JavaCCommand> y <CustomToolCommand> en el
+    .dproj corrian su texto con la cuenta del servicio). BUILD-093: un nombre que es el programa de una
+    orden; BUILD-094: un valor que llega a una orden, con su porque (SF_BUILD_ORDEN_*); BUILD-095: sin
+    leer los targets no se sabe que se ejecuta; BUILD-096: una orden de los targets que lleva una lista
+    de items sin comillas (la javac del servicio Android: la carpeta de salida y el nombre del proyecto)
+    y que puede correr en este build, por la Condition de su target. }
+  SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT =
+    '[BUILD-093 DENIED] I will not build this. %1:s defines <%0:s>, which the IDE''s build targets run ' +
+    'as a program (or as a piece of its path): the project would choose what runs on this machine. The ' +
+    'IDE sets it from its own installation; remove it.';
+  SR_BUILD_VALOR_EN_UNA_ORDEN_FMT =
+    '[BUILD-094 DENIED] I will not build this. <%0:s> (%1:s) reaches a command line that the IDE''s ' +
+    'build targets run through cmd.exe, %2:s.';
+  SF_BUILD_ORDEN_CARACTER_DE_CMD =
+    'unquoted, with a character that cmd reads as part of the command (&, |, <, >, ^, a double quote or ' +
+    'a percent sign) or a control character';
+  SF_BUILD_ORDEN_ENTRE_COMILLAS =
+    'between quotes, with a double quote, a percent sign or a control character, which cmd reads as ' +
+    'part of the command';
+  SF_BUILD_ORDEN_OPCION =
+    'unquoted, with a piece that starts with "-" or "@", which the program reads as an option or as a ' +
+    'file of options';
+  SF_BUILD_ORDEN_NO_JUZGABLE =
+    'through a task''s output or a property function, which this server cannot check';
+  SF_BUILD_ORDEN_PROGRAMA_DEL_PROYECTO =
+    'as the program to run, which the folder or the name of the project would choose';
+  SR_BUILD_TARGETS_ILEGIBLES_FMT =
+    '[BUILD-095 DENIED] I will not build this. I could not read the build targets of the IDE in %s, so ' +
+    'I cannot tell which command lines this build would run.';
+  SR_BUILD_LISTA_SIN_COMILLAS_FMT =
+    '[BUILD-096 DENIED] I will not build this for %1:s. The IDE''s build target %0:s can run in this ' +
+    'build, and its command line carries the file list @(%2:s) without quotes: its names come from the ' +
+    'folders of the build and the project''s name, cmd.exe reads them as part of the command, and this ' +
+    'server cannot check them.%3:s';
+  SF_BUILD_LISTA_LA_ENCIENDE_FMT =
+    ' This project turns that target on with %s: remove it, or build for a platform where that target ' +
+    'does not run.';
 
   { Un fichero del arbol del proyecto con OTRO nombre que esta sesion no
     puede leer (un enlace duro a uno de fuera): el compilador lo leeria por

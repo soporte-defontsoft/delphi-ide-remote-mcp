@@ -18,7 +18,9 @@ EsNombreDeRecurso, el juez de la puerta y de add-resource) y el fichero de un Rc
 Revisores de la 1.35 (MEDIDO el 19-dic-2026): la puerta miraba el fichero del RcItem ESCRITO, y msbuild usa el valor
 expandido y desescapado; y el .vrc que genera CreateRcFile (CodeGear.Common.Targets) lleva el icono y los ficheros de
 los estilos, que la puerta no juzgaba (con su comilla o su '|' no eran "una ruta"):
-  I5 el Include del RcItem por un macro $(Evil) con la linea dentro: BUILD-088 y la marca no sale
+  I5 el Include del RcItem por un macro $(Evil) con la linea dentro: negado y la marca no sale. Desde la ronda 4 de
+     la 1.35 lo para ANTES el juicio de <Evil> como ruta (la comilla y el salto en un tramo de carpeta: BUILD-051, en
+     cerrado); el juez del .rc (BUILD-088) lo siguen midiendo I3, I6 e I7
   I6 ...escapado con %22 y %0D%0A: BUILD-088
   I7 Icon_MainIcon con %22%0D%0A y una linea que nombra la victima: BUILD-088 (ROJO: la marca en el exe)
   I8 un estilo de Custom_Styles cuyo fichero es la victima, de fuera: negado como lectura de fuera (ROJO: en el exe)
@@ -131,8 +133,10 @@ try:
     pon_propiedad(dproj, 'Evil', linea)
     r = build(dproj)
     print('NOTA I5: la marca en lo que salio del build: %s' % (marca_en(d) or 'en nada'))
-    check('I5 el Include del RcItem por un macro con la linea dentro: BUILD-088 y la marca no sale (ROJO: en el exe)',
-          mc.abre(r, 'SR_BUILD_RECURSO_FICHERO_FMT') and MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
+    check('I5 el Include del RcItem por un macro con la linea dentro: negado por <Evil> (BUILD-051, el juicio de su '
+          'valor como ruta) y la marca no sale (ROJO: en el exe)',
+          mc.abre(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') and '<Evil>' in r and MARCA not in r and not marca_en(d),
+          (r[:300], marca_en(d)))
 
     d, dproj = proyecto('Inyec6', include='datos.txt%%22%%0D%%0AResource_7 RCDATA %%22%s' % VIC)
     r = build(dproj)

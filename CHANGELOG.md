@@ -498,6 +498,17 @@ the MCP `initialize` response (`serverInfo.version`).
   ok when it left a style that FMX does not return by its name, because another object with the same
   `StyleName` comes after it: only `lint` saw it. The write now says so (`STYLE-082`), from the converter's pass
   it already made, on the file as it was written.
+- Security: a project could choose what runs during a build. The IDE's build targets run, through `cmd.exe`,
+  command lines made of what a project writes - `<CustomToolCommand>` with a `<UserTool>` item (any Delphi
+  project, any platform), `<JavaCCommand>` for an Android service, the arguments of keytool - and the build gate
+  did not look at them (measured with inert probes: both ran their text with the service's account; older than
+  this version). The gate now asks those targets which properties and items reach a command line, and where:
+  as the program (`BUILD-093`: a project does not define it), as an unquoted argument (no character `cmd` reads
+  as part of the command, no piece starting with `-` or `@`) or as one between quotes (no quote, `%` or control
+  character) (`BUILD-094`), in every file of the project's chain and without looking at any `Condition`. A
+  command line that carries a list of files without quotes - the Android service's `javac` - is refused when
+  its target can run in that build, by that target's own `Condition` (`BUILD-096`). None of the 3,329 projects
+  in the roots is refused.
 
 ## [1.34.0] - 2026-12-15
 

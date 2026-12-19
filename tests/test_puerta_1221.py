@@ -25,6 +25,17 @@ negaba un valor legitimo), y uno de expansion:
      y dcc lo abria como C:\x (fuera). Ahora EsEsquemaDeUrl exige 2+ letras de esquema (una unidad es 1).
      ROJA contra la 1.22.1 SIN arreglar, VERDE contra la 1.22.0 y el arreglo.
 
+Ronda 4 de revisores de la 1.35 (19-dic-2026, MEDIDO): la puerta daba por "no es una ruta" lo que su resolutor
+(TPath.GetFullPath) no entendia, y Windows normaliza los .. por el TEXTO antes de mirar los caracteres; ahora el
+resolutor (Lsp.Rutas.RutaDesde) es lo que hace Windows, y lo ilegal en una CARPETA falla cerrado:
+  P10 un '<' en un tramo que un .. anula (x<y\..\fuera): NEGADO como lectura de fuera
+  P11 una "URL" cuyo esquema anula un .. (ab://..\fuera): NEGADO
+  P12 un ::$INDEX_ALLOCATION (NTFS lo abre como la carpeta) detras de un '<': no verificable, BUILD-051 (ROJO
+      contra aaeaac53: se saltaba y dcc leia la carpeta)
+  P13 la directiva {$I x<y\..\fuera\x.inc} de un fuente: NEGADA (BUILD-028; ROJO: dcc la abria)
+  C3 control: una URL con '?' en una propiedad (MiUrl) compila (ROJO contra aaeaac53: BUILD-071)
+  C4 control: el Debugger_Launcher que escribe el IDE compila
+
 Fixture: un proyecto de consola cuyo .dpr usa Ajena, y Ajena SOLO en FUERA (fuera de la raiz) o, para
 P7, en lib\ de dentro. Los grupos van ANTES del primer <Import>.
 ROJA contra la 1.22.0 (python tests/test_puerta_1221.py <exe-1220>), VERDE con el build nuevo (sin arg).
@@ -126,6 +137,33 @@ try:
     r = build(proyecto)
     check('C2 control: un search path liso hacia FUERA se NIEGA (BUILD-050 de siempre)',
           mc.abre(r, 'SR_BUILD_LECTURA_FUERA_FMT') and not compila(r), detalle(r))
+
+    # --- ronda 4 de revisores de la 1.35: el resolutor es lo que hace Windows ---
+    niega('P10 search path con un "<" en un tramo que un .. anula: NEGADO', usp('x<y\\..\\' + REL))
+    niega('P11 search path "ab://.." (el esquema lo anula un ..): NEGADO', usp('ab://..\\' + REL))
+    niega('P12 search path con ::$INDEX_ALLOCATION tras un "<" (NTFS lo abre como la carpeta): BUILD-051',
+          usp('x<y\\..\\' + REL + '::$INDEX_ALLOCATION\\'), 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT')
+    con(usp(LIB) + '<PropertyGroup><MiUrl>https://example.com/a?b=1</MiUrl>'
+        '<Debugger_Launcher>/usr/bin/xterm -e &quot;%debuggee%&quot;</Debugger_Launcher></PropertyGroup>')
+    r = build(proyecto)
+    check('C3/C4 control: una URL con "?" y el Debugger_Launcher del IDE: COMPILA', compila(r), detalle(r))
+    # P13: la directiva de un fuente (el .dpr), con el .inc solo FUERA
+    with open(os.path.join(FUERA, 'p13.inc'), 'w', newline='') as f:
+        f.write('// p13\r\n')
+    dpr = os.path.splitext(proyecto)[0] + '.dpr'
+    with open(dpr, encoding='utf-8-sig', newline='') as f:
+        dpr_antes = f.read()
+    try:
+        rel_inc = os.path.relpath(os.path.join(FUERA, 'p13.inc'), os.path.dirname(dpr))
+        with open(dpr, 'w', encoding='utf-8-sig', newline='') as f:
+            f.write(dpr_antes.replace('{$APPTYPE CONSOLE}', '{$APPTYPE CONSOLE}\r\n{$I x<y\\..\\%s}' % rel_inc, 1))
+        con(usp(LIB))
+        r = build(proyecto)
+        check('P13 la directiva {$I x<y\\..\\fuera\\p13.inc} del .dpr: NEGADA (BUILD-028)',
+              mc.abre(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT') and not compila(r), detalle(r))
+    finally:
+        with open(dpr, 'w', encoding='utf-8-sig', newline='') as f:
+            f.write(dpr_antes)
 finally:
     srv.cierra()
     mc.borra(BASE)

@@ -1132,6 +1132,61 @@ function EventosQueEjecutaElIde(const ARaizDelIde: string): TArray<string>;
   supo leer: entonces no se pide. K2 de la 1.30.1 (CleanAndroidApkRootDir). }
 function TargetDelIde(const ARaizDelIde, ANombre: string): Boolean;
 
+type
+  { Donde cae un nombre en una linea de ordenes que ejecutan los targets del IDE: el
+    programa, un argumento suelto o uno entre comillas (de menos a mas, el peor gana) }
+  TPosicionEnOrden = (poNinguna, poEntreComillas, poSuelta, poPrograma);
+  TNombreEnOrden = record
+    Nombre: string;               // 'p:nombre' una propiedad, 'i:nombre' un item; en minusculas
+    Escrito: string;              // el nombre como esta escrito (para decirlo)
+    Posicion: TPosicionEnOrden;
+  end;
+  { Una orden de los targets que lleva SIN comillas una lista de items (@(X)): sus nombres los
+    dan el disco y las carpetas del propio build, que la puerta no compone; corre si las
+    Condition de su tarea y de su target pueden ser ciertas }
+  TListaSuelta = record
+    Target, Lista: string;          // el Name de su <Target> y el item, como estan escritos
+    Condiciones: TArray<string>;    // la de la tarea y la del target, las que haya
+  end;
+  { Lo que dicen los targets del IDE de sus ordenes (NombresQueLleganAUnaOrden) }
+  TOrdenesDelIde = record
+    Posiciones: TArray<TNombreEnOrden>;
+    Listas: TArray<TListaSuelta>;
+    // 'Nombre=valor' de las propiedades que fijan UNA vez, sin Condition ni macros
+    // (cAndroidArm64Platform=Android64): lo sabido al evaluar una Condition suya
+    Constantes: TArray<string>;
+  end;
+
+{ LA gramatica de una linea de ordenes que corre cmd.exe (el <Exec> de msbuild la
+  escribe en un .cmd; el <UserTask> del IDE igual, medido): los nombres de msbuild que
+  lleva ($(X) una propiedad, @(X) y %(X.M) un item) y donde cae cada uno. Los blancos
+  fuera de comillas separan los trozos y la comilla doble abre y cierra; dentro de los
+  parentesis de una referencia ni se separa ni se abre (@(X->'%(A) %(B)') es un trozo).
+  El primer trozo es el programa. No hay juez al que preguntar (cmd no expone su
+  lector): gramatica PROPIA, UNA, vigilada por test_paisaje. }
+function NombresDeUnaOrden(const AOrden: string): TArray<TNombreEnOrden>;
+{ Los nombres de msbuild que, en los targets de la instalacion (los de un proyecto
+  Delphi y su despliegue, y los de AEntradas: $(BDS)\...), llegan a una orden que se
+  EJECUTA - un <Exec> o un <UserTask> (NombresDeUnaOrden), o el programa de una tarea
+  (ToolExe, ToolPath, ...Location) -, con su peor posicion. El juez son esos targets: lo
+  que una definicion suya, un item, el <Output> de una tarea o un Properties="K=V" lleva
+  a una orden, llega con ella (la definicion de un PROGRAMA es su linea de ordenes y se
+  lee con la gramatica). Los eventos de build no estan: el build los vacia por global.
+  Tambien las ordenes que llevan una lista de items sin comillas, con sus Condition, y las
+  constantes con que evaluarlas. ALeidos False: algo no se pudo leer, y entonces no se sabe.
+  W37 del cierre de la 1.35. }
+function NombresQueLleganAUnaOrden(const ARaizDelIde: string; const AEntradas: TArray<string>;
+  out ALeidos: Boolean): TOrdenesDelIde;
+{ La puerta: lo que la cadena de ADprojPath (el .dproj y lo que importa del proyecto,
+  sin mirar ninguna Condition) escribe para un nombre que llega a una orden. Un
+  PROGRAMA definido se niega (BUILD-093); un argumento, por la forma de lo que vale y de
+  lo que vale cada nombre que use (BUILD-094): suelto, sin lo que cmd lee como orden y
+  sin un trozo que empiece por "-" o "@"; entre comillas, sin comilla doble, "%" ni un
+  control. La carpeta y el nombre del .dproj, por lo que valen. Y una orden que lleva una
+  lista de items sin comillas, si sus Condition pueden ser ciertas en este build
+  (EvaluaCondicion, con lo que el proyecto define como dudoso: BUILD-096). '' si pasa. }
+function OrdenDelBuildDenegada(const ADprojPath, ARaizDelIde, APlataforma, AConfig: string): string;
+
 { Todos los elementos de AXml en orden de documento, con la pila de sus
   antepasados: EL recorrido del documento entero, el de la lista blanca del
   build (ElementoNoAdmitido) y el de lo que el build lee
@@ -1453,7 +1508,8 @@ uses
   Lsp.DesignerBin,
   Lsp.JuecesDeArgumentos,
   Lsp.Codificacion, // PaginaDeCharset: el encoding que declara un fichero del proyecto (5S3)
-  Lsp.Guard; // ReadPathDenied / ExisteYSeLee: la salida del build, juzgada antes de mirarla (K2)
+  Lsp.Guard, // ReadPathDenied / ExisteYSeLee: la salida del build, juzgada antes de mirarla (K2)
+  Lsp.ProcessLaunch;
 
 { El '>' que cierra la etiqueta abierta antes de AFrom, saltando lo que va
   entre comillas: un Condition="'$(A)'>'1'" no la cierra. 0 si no hay. }
@@ -5676,8 +5732,11 @@ end;
   hasta cuatro niveles; AVisita recibe el texto de cada uno, el de fuera antes
   que sus importados. False: algo no se pudo leer, y entonces no se sabe. Era
   el Recorre de EventosQueEjecutaElIde; desde que tambien se pregunta si un
-  target existe (TargetDelIde, K2 de la 1.30.1), uno para los dos. }
-function RecorreTargetsDelIde(const ARaizDelIde: string; const AVisita: TProc<string>): Boolean;
+  target existe (TargetDelIde, K2 de la 1.30.1), uno para los dos. AEntradas: otros
+  ficheros de la instalacion por los que empezar ($(BDS)\..., como un <Import> suyo):
+  los de despliegue que importa un .deployproj (NombresQueLleganAUnaOrden, W37). }
+function RecorreTargetsDelIde(const ARaizDelIde: string; const AVisita: TProc<string>;
+  const AEntradas: TArray<string> = nil): Boolean;
 var
   Leidos: TArray<string>;
 
@@ -5712,6 +5771,10 @@ begin
   Leidos := [];
   Result := (ARaizDelIde <> '') and
     Recorre(TPath.Combine(BinDelIde(ARaizDelIde), 'CodeGear.Delphi.Targets'), 0);
+  // ...y las entradas que pide quien llama, resueltas como un <Import> de la instalacion
+  for var E in AEntradas do
+    if Result and EsRutaDeLaInstalacion(E.Trim) then
+      Result := Recorre(TPath.Combine(ARaizDelIde, Copy(E.Trim, Length('$(BDS)\') + 1, MaxInt)), 0);
 end;
 
 function EventosQueEjecutaElIde(const ARaizDelIde: string): TArray<string>;
@@ -5753,6 +5816,522 @@ begin
             Esta := True;
     end);
   Result := (Buscado <> '') and Esta;
+end;
+
+{ El nombre de msbuild que empieza en ATexto[AIndice] - una letra o "_", y letras,
+  digitos, "_" o "-" (los de EsNombreDeMacro), sin el "-" de una transformacion "->" -;
+  AIndice queda tras el. '' si ahi no empieza uno (una funcion de propiedad, $([...])). }
+function NombreDeMsbuildEn(const ATexto: string; var AIndice: Integer): string;
+var
+  Ini: Integer;
+begin
+  Ini := AIndice;
+  if (AIndice > Length(ATexto)) or not CharInSet(ATexto[AIndice], ['A'..'Z', 'a'..'z', '_']) then
+    Exit('');
+  while (AIndice <= Length(ATexto)) and CharInSet(ATexto[AIndice], ['A'..'Z', 'a'..'z', '0'..'9', '_', '-']) and
+        not ((ATexto[AIndice] = '-') and (AIndice < Length(ATexto)) and (ATexto[AIndice + 1] = '>')) do
+    Inc(AIndice);
+  Result := Copy(ATexto, Ini, AIndice - Ini);
+end;
+
+function NombresDeUnaOrden(const AOrden: string): TArray<TNombreEnOrden>;
+var
+  I, J, Prof, Trozo: Integer;
+  Comillas, Visto: Boolean;
+  C: Char;
+  Nombre: string;
+  N: TNombreEnOrden;
+begin
+  Result := [];
+  Prof := 0;
+  Trozo := 0;
+  Comillas := False;
+  Visto := False;
+  I := 1;
+  while I <= Length(AOrden) do
+  begin
+    C := AOrden[I];
+    if CharInSet(C, ['$', '@', '%']) and (I < Length(AOrden)) and (AOrden[I + 1] = '(') then
+    begin
+      // una referencia: su parentesis no separa ni abre comillas hasta cerrarse
+      Visto := True;
+      Inc(Prof);
+      J := I + 2;
+      Nombre := NombreDeMsbuildEn(AOrden, J);
+      // un %(Meta) sin item no nombra ninguno: el lote es de la tarea
+      if (Nombre <> '') and ((C <> '%') or ((J <= Length(AOrden)) and (AOrden[J] = '.'))) then
+      begin
+        N.Nombre := IfThen(C = '$', 'p:', 'i:') + LowerCase(Nombre);
+        N.Escrito := Nombre;
+        if Trozo = 0 then
+          N.Posicion := poPrograma
+        else if Comillas then
+          N.Posicion := poEntreComillas
+        else
+          N.Posicion := poSuelta;
+        Result := Result + [N];
+      end;
+      Inc(I, 2);
+      Continue;
+    end;
+    if Prof > 0 then
+    begin
+      if C = '(' then
+        Inc(Prof)
+      else if C = ')' then
+        Dec(Prof);
+    end
+    else if C = '"' then
+      Comillas := not Comillas
+    else if (C <= ' ') and not Comillas then
+    begin
+      if Visto then
+        Inc(Trozo);
+      Visto := False;
+      Inc(I);
+      Continue;
+    end;
+    Visto := True;
+    Inc(I);
+  end;
+end;
+
+{ ...los nombres sin su posicion: lo que referencia un texto cualquiera (una
+  definicion, el valor de un atributo), por la misma gramatica }
+function NombresDe(const ATexto: string): TArray<string>;
+begin
+  Result := [];
+  for var N in NombresDeUnaOrden(ATexto) do
+    Result := Result + [N.Nombre];
+end;
+
+function NombresQueLleganAUnaOrden(const ARaizDelIde: string; const AEntradas: TArray<string>;
+  out ALeidos: Boolean): TOrdenesDelIde;
+var
+  Xmls: TArray<string>;
+  Posiciones: TDictionary<string, TPosicionEnOrden>;
+  Lineas, Aristas: TDictionary<string, TArray<string>>;
+  Fijas: TDictionary<string, string>; // nombre -> 'Nombre=valor', o '' si no es una constante
+  Cambio: Boolean;
+
+  function AtributoDe(const AXml: string; const ATramo: TTramoXml; const ANombre: string): string;
+  begin
+    Result := '';
+    for var A in AtributosDeTramo(AXml, ATramo) do
+      if SameText(A.Nombre, ANombre) then
+        Exit(ValorDeAtributo(AXml, A).Trim);
+  end;
+
+  procedure Sube(const AClave: string; APos: TPosicionEnOrden);
+  var
+    Antes: TPosicionEnOrden;
+  begin
+    if not Posiciones.TryGetValue(AClave, Antes) then
+      Antes := poNinguna;
+    if APos > Antes then
+    begin
+      Posiciones.AddOrSetValue(AClave, APos);
+      Cambio := True;
+    end;
+  end;
+
+  procedure Anade(ATabla: TDictionary<string, TArray<string>>; const AClave: string;
+    const AValores: TArray<string>);
+  var
+    Hay: TArray<string>;
+  begin
+    if not ATabla.TryGetValue(AClave, Hay) then
+      Hay := [];
+    ATabla.AddOrSetValue(AClave, Hay + AValores);
+  end;
+
+begin
+  Result := Default(TOrdenesDelIde);
+  Xmls := [];
+  ALeidos := RecorreTargetsDelIde(ARaizDelIde,
+    procedure(AXml: string)
+    begin
+      Xmls := Xmls + [AXml];
+    end, AEntradas);
+  Posiciones := TDictionary<string, TPosicionEnOrden>.Create;
+  Lineas := TDictionary<string, TArray<string>>.Create;
+  Aristas := TDictionary<string, TArray<string>>.Create;
+  Fijas := TDictionary<string, string>.Create;
+  try
+    Cambio := False;
+    for var Xml in Xmls do
+    begin
+      var Mal: string;
+      var Els := ElementosDe(Xml, Mal);
+      // el ultimo elemento visto a cada profundidad: el padre de uno es el de la suya menos uno
+      var Ultimo: TArray<Integer> := [];
+      for var K := 0 to High(Els) do
+      begin
+        var Prof := Length(Els[K].Ruta);
+        if Length(Ultimo) <= Prof then
+          SetLength(Ultimo, Prof + 1);
+        Ultimo[Prof] := K;
+        var Padre := '';
+        if Prof > 0 then
+          Padre := Els[K].Ruta[Prof - 1];
+        var Atrs := AtributosDeTramo(Xml, Els[K].Tramo);
+        // las semillas: las ordenes y los programas de las tareas
+        for var A in Atrs do
+        begin
+          var V := ValorDeAtributo(Xml, A);
+          if MatchStr(Els[K].Nombre, ['exec', 'usertask']) and SameText(A.Nombre, 'Command') then
+          begin
+            for var N in NombresDeUnaOrden(V.Trim) do
+            begin
+              Sube(N.Nombre, N.Posicion);
+              // una lista de items sin comillas: sus nombres los dan el disco y las carpetas del
+              // build; la orden corre si su Condition y la de su target pueden ser ciertas
+              if StartsStr('i:', N.Nombre) and (N.Posicion = poSuelta) then
+              begin
+                var L := Default(TListaSuelta);
+                L.Lista := N.Escrito;
+                var Cond := AtributoDe(Xml, Els[K].Tramo, 'Condition');
+                if Cond <> '' then
+                  L.Condiciones := [Cond];
+                for var D := Prof - 1 downto 0 do
+                  if Els[K].Ruta[D] = 'target' then
+                  begin
+                    L.Target := AtributoDe(Xml, Els[Ultimo[D]].Tramo, 'Name');
+                    Cond := AtributoDe(Xml, Els[Ultimo[D]].Tramo, 'Condition');
+                    if Cond <> '' then
+                      L.Condiciones := L.Condiciones + [Cond];
+                    Break;
+                  end;
+                Result.Listas := Result.Listas + [L];
+              end;
+            end;
+          end
+          // ...Location como la escribe el IDE (JavaLocation, Aapt2Location): con mayusculas, porque el
+          // permiso Android ACCESS_COARSE_LOCATION tambien acaba asi y no es un programa (lo nego todo
+          // FMX para Android, medido por test_build_carpeta_1231)
+          else if SameText(A.Nombre, 'ToolExe') or SameText(A.Nombre, 'ToolPath') or
+                  EndsStr('Location', A.Nombre) then
+          begin
+            for var N in NombresDe(V) do
+              Sube(N, poPrograma);
+          end
+          else if SameText(A.Nombre, 'Properties') then
+            // lo que un <MSBuild> le da a otro build: K llega con lo que le dan
+            for var Par in V.Split([';']) do
+              if Par.IndexOf('=') > 0 then
+                Anade(Aristas, 'p:' + LowerCase(Par.Substring(0, Par.IndexOf('=')).Trim),
+                  NombresDe(Par.Substring(Par.IndexOf('=') + 1)));
+        end;
+        // y lo que lleva a cada nombre
+        if Padre = 'propertygroup' then
+        begin
+          var Valor := ValorDeTramo(Xml, Els[K].Tramo);
+          var Clave := LowerCase(Els[K].Escrito);
+          Anade(Lineas, 'p:' + Clave, [Valor]);
+          // una constante: fijada UNA vez, sin Condition (ni la suya ni la de su grupo) y sin macros
+          if Fijas.ContainsKey(Clave) or (AtributoDe(Xml, Els[K].Tramo, 'Condition') <> '') or
+             (AtributoDe(Xml, Els[Ultimo[Prof - 1]].Tramo, 'Condition') <> '') or Valor.Contains('$(') or
+             Valor.Contains('@(') or Valor.Contains('%(') then
+            Fijas.AddOrSetValue(Clave, '')
+          else
+            Fijas.Add(Clave, Els[K].Escrito + '=' + Valor.Trim);
+        end
+        else if Padre = 'itemgroup' then
+        begin
+          for var A in Atrs do
+            if not SameText(A.Nombre, 'Condition') then
+              Anade(Aristas, 'i:' + LowerCase(Els[K].Escrito), NombresDe(ValorDeAtributo(Xml, A)));
+        end
+        else if (Prof >= 2) and (Els[K].Ruta[Prof - 2] = 'itemgroup') then
+          // un metadato llega con su item
+          Anade(Aristas, 'i:' + LowerCase(Els[Ultimo[Prof - 1]].Escrito),
+            NombresDe(ValorDeTramo(Xml, Els[K].Tramo)))
+        else if (Els[K].Nombre = 'output') and (Prof > 0) then
+        begin
+          // lo que da una tarea lleva todo lo que se le dio
+          var Da := '';
+          for var A in Atrs do
+            if SameText(A.Nombre, 'PropertyName') then
+              Da := 'p:' + LowerCase(ValorDeAtributo(Xml, A).Trim)
+            else if SameText(A.Nombre, 'ItemName') then
+              Da := 'i:' + LowerCase(ValorDeAtributo(Xml, A).Trim);
+          if Da <> '' then
+            for var A in AtributosDeTramo(Xml, Els[Ultimo[Prof - 1]].Tramo) do
+              if not SameText(A.Nombre, 'Condition') then
+                Anade(Aristas, Da, NombresDe(ValorDeAtributo(Xml, A)));
+        end;
+      end;
+    end;
+    // el cierre: cada nombre con una posicion se la da a lo que lo compone
+    Cambio := True;
+    while Cambio do
+    begin
+      Cambio := False;
+      for var Par in Posiciones.ToArray do
+      begin
+        var Ts: TArray<string>;
+        if Lineas.TryGetValue(Par.Key, Ts) then
+          for var T in Ts do
+            if Par.Value = poPrograma then
+            begin
+              // la definicion de un programa es su linea de ordenes
+              for var N in NombresDeUnaOrden(T.Trim) do
+                Sube(N.Nombre, N.Posicion);
+            end
+            else
+              for var N in NombresDe(T) do
+                Sube(N, Par.Value);
+        if Aristas.TryGetValue(Par.Key, Ts) then
+          for var N in Ts do
+            Sube(N, Par.Value);
+      end;
+    end;
+    // los eventos los vacia el build por global (EventArg): no los escribe nadie
+    for var E in EventosDeBuild do
+      Posiciones.Remove('p:' + LowerCase(E));
+    for var Par in Posiciones do
+    begin
+      var N := Default(TNombreEnOrden);
+      N.Nombre := Par.Key;
+      N.Posicion := Par.Value;
+      Result.Posiciones := Result.Posiciones + [N];
+    end;
+    for var F in Fijas.Values do
+      if F <> '' then
+        Result.Constantes := Result.Constantes + [F];
+  finally
+    Posiciones.Free;
+    Lineas.Free;
+    Aristas.Free;
+    Fijas.Free;
+  end;
+end;
+
+function OrdenDelBuildDenegada(const ADprojPath, ARaizDelIde, APlataforma, AConfig: string): string;
+type
+  TDefinicion = record
+    Clave, Escrito, Fichero, Valor: string;
+    DeTarea: Boolean; // la da el <Output> de una tarea: no se sabe que vale
+  end;
+var
+  Ficheros, Xmls, Entradas, Reservadas: TArray<string>;
+  Defs: TArray<TDefinicion>;
+  Leidos: Boolean;
+
+  function Definicion(const AClave, AEscrito, AFichero, AValor: string; ADeTarea: Boolean): TDefinicion;
+  begin
+    Result.Clave := AClave;
+    Result.Escrito := AEscrito;
+    Result.Fichero := AFichero;
+    Result.Valor := AValor;
+    Result.DeTarea := ADeTarea;
+  end;
+
+  // lo que vale en este proyecto una reservada de msbuild (su carpeta, su nombre)
+  function Reservada(const AClave: string; out ANombre, AValor: string): Boolean;
+  begin
+    for var R in Reservadas do
+    begin
+      var Igual := R.IndexOf('=');
+      if (Igual > 0) and SameText('p:' + R.Substring(0, Igual), AClave) then
+      begin
+        ANombre := R.Substring(0, Igual);
+        AValor := R.Substring(Igual + 1);
+        Exit(True);
+      end;
+    end;
+    Result := False;
+  end;
+
+  // por que ADef no puede ir en APos ('' si puede): lo que escribe y, por cada nombre que
+  // usa, lo que el proyecto escribe para el o lo que vale si es una reservada. ACulpa: la
+  // definicion donde esta lo que no puede ir.
+  function Juzga(const ADef: TDefinicion; APos: TPosicionEnOrden; const AVistos: TArray<string>;
+    out ACulpa: TDefinicion): string;
+  begin
+    ACulpa := ADef;
+    if ADef.DeTarea or ADef.Valor.Contains('$([') then
+      Exit(SF_BUILD_ORDEN_NO_JUZGABLE);
+    for var C in ADef.Valor do
+      if C < ' ' then
+        Exit(IfThen(APos = poSuelta, SF_BUILD_ORDEN_CARACTER_DE_CMD, SF_BUILD_ORDEN_ENTRE_COMILLAS))
+      else if (APos = poSuelta) and CharInSet(C, ['&', '|', '<', '>', '^', '"', '%']) then
+        Exit(SF_BUILD_ORDEN_CARACTER_DE_CMD)
+      else if (APos = poEntreComillas) and CharInSet(C, ['"', '%']) then
+        Exit(SF_BUILD_ORDEN_ENTRE_COMILLAS);
+    if APos = poSuelta then
+      // los trozos como los parte el programa (EL troceador, el de CommandLineToArgvW)
+      for var Trozo in TrocearArgs(ADef.Valor) do
+        if StartsStr('-', Trozo) or StartsStr('@', Trozo) then
+          Exit(SF_BUILD_ORDEN_OPCION);
+    Result := '';
+    for var N in NombresDe(ADef.Valor) do
+      if not MatchStr(N, AVistos) then
+      begin
+        for var D in Defs do
+          if D.Clave = N then
+          begin
+            Result := Juzga(D, APos, AVistos + [N], ACulpa);
+            if Result <> '' then
+              Exit;
+          end;
+        var Nombre, Valor: string;
+        if Reservada(N, Nombre, Valor) then
+        begin
+          Result := Juzga(Definicion(N, Nombre, TPath.GetFileName(ADprojPath), Valor, False),
+            APos, AVistos + [N], ACulpa);
+          if Result <> '' then
+            Exit;
+        end;
+      end;
+  end;
+
+begin
+  Result := '';
+  Xmls := ProjectXmlChain(ADprojPath, Ficheros);
+  // por donde empiezan los targets: los de un proyecto Delphi (RecorreTargetsDelIde) y cada <Import>
+  // de la instalacion que nombre la cadena: el juez es ella (el .deployproj importa los de despliegue,
+  // y un Deploy pasa otra vez por aqui con el manifiesto ya escrito)
+  Entradas := [];
+  Defs := [];
+  // lo que escribe la cadena, sin mirar ninguna Condition: msbuild las evalua, no esta puerta (A1 de la
+  // ronda 4 de la 1.35: una Condition escondia un grupo)
+  for var I := 0 to High(Xmls) do
+  begin
+    var Xml := Xmls[I];
+    var Fichero := TPath.GetFileName(Ficheros[I]);
+    for var Ap in AperturasDe(TextoDeBusqueda(Xml), 'Import') do
+      for var A in AtributosDeApertura(Xml, Ap.Abre, Ap.Cierra) do
+        if SameText(A.Nombre, 'Project') and EsRutaDeLaInstalacion(ValorDeAtributo(Xml, A).Trim) then
+          Entradas := Entradas + [ValorDeAtributo(Xml, A).Trim];
+    var Mal: string;
+    var Els := ElementosDe(Xml, Mal);
+    var Ultimo: TArray<Integer> := [];
+    for var K := 0 to High(Els) do
+    begin
+      var Prof := Length(Els[K].Ruta);
+      if Length(Ultimo) <= Prof then
+        SetLength(Ultimo, Prof + 1);
+      Ultimo[Prof] := K;
+      // lo de un ProjectExtensions no lo lee msbuild
+      if (Prof = 0) or MatchStr('projectextensions', Els[K].Ruta) then
+        Continue;
+      var Padre := Els[K].Ruta[Prof - 1];
+      var Atrs := AtributosDeTramo(Xml, Els[K].Tramo);
+      if Padre = 'propertygroup' then
+        Defs := Defs + [Definicion('p:' + LowerCase(Els[K].Escrito), Els[K].Escrito, Fichero,
+          ValorDeTramo(Xml, Els[K].Tramo), False)]
+      else if Padre = 'itemgroup' then
+      begin
+        for var A in Atrs do
+          if not SameText(A.Nombre, 'Condition') then
+            Defs := Defs + [Definicion('i:' + LowerCase(Els[K].Escrito), Els[K].Escrito, Fichero,
+              ValorDeAtributo(Xml, A), False)];
+      end
+      else if (Prof >= 2) and (Els[K].Ruta[Prof - 2] = 'itemgroup') then
+        Defs := Defs + [Definicion('i:' + LowerCase(Els[Ultimo[Prof - 1]].Escrito),
+          Els[Ultimo[Prof - 1]].Escrito + '.' + Els[K].Escrito, Fichero, ValorDeTramo(Xml, Els[K].Tramo), False)]
+      else if Els[K].Nombre = 'output' then
+        // lo que da una tarea de un target del proyecto (un <CallTarget>): no se sabe que vale
+        for var A in Atrs do
+          if SameText(A.Nombre, 'PropertyName') then
+            Defs := Defs + [Definicion('p:' + LowerCase(ValorDeAtributo(Xml, A).Trim),
+              ValorDeAtributo(Xml, A).Trim, Fichero, '', True)]
+          else if SameText(A.Nombre, 'ItemName') then
+            Defs := Defs + [Definicion('i:' + LowerCase(ValorDeAtributo(Xml, A).Trim),
+              ValorDeAtributo(Xml, A).Trim, Fichero, '', True)];
+    end;
+  end;
+  Reservadas := MacrosReservadasDeMsbuild(CarpetaDelDproj(ADprojPath),
+    TPath.GetFileNameWithoutExtension(ADprojPath), '') + MacrosDelFicheroDelProyecto(ADprojPath);
+  var Del := NombresQueLleganAUnaOrden(ARaizDelIde, Entradas, Leidos);
+  if not Leidos then
+    Exit(MsgFmt(SR_BUILD_TARGETS_ILEGIBLES_FMT, [ARaizDelIde]));
+  // una orden que lleva sin comillas una lista de items, que esta puerta no compone (la javac del
+  // servicio Android: la carpeta de salida, que puede poner el propio build con las carpetas del
+  // workspace -82 reales con "&"-, y el nombre del proyecto). Corre si sus Condition pueden ser
+  // ciertas en este build, por EL evaluador: lo que el proyecto define, dudoso (sin mirar su
+  // Condition) salvo si siempre lo deja vacio; lo que fijan los targets, sabido; lo demas, vacio
+  // como para msbuild, o no se sabe si lo trae el entorno
+  var Constantes := Del.Constantes;
+  var Proyecto := Defs;
+  var Busca: TBuscaBandera :=
+    function(const ANombre: string): TBanderaDelBuild
+    begin
+      Result.Valor := '';
+      Result.Estado := eSabida;
+      var Vaciada := False;
+      for var D in Proyecto do
+        if SameText(D.Clave, 'p:' + ANombre) then
+        begin
+          if D.DeTarea or (D.Valor.Trim <> '') then
+          begin
+            Result.Valor := D.Valor;
+            Result.Estado := eDudosa;
+            Exit;
+          end;
+          Vaciada := True;
+        end;
+      for var C in Constantes do
+        if SameText(Copy(C, 1, C.IndexOf('=')), ANombre) then
+        begin
+          Result.Valor := C.Substring(C.IndexOf('=') + 1);
+          // vaciada por el proyecto: gana el ultimo, y depende de donde este
+          if Vaciada then
+            Result.Estado := eDudosa;
+          Exit;
+        end;
+      if not Vaciada and (GetEnvironmentVariable(ANombre) <> '') then
+        Result.Estado := eDesconocida;
+    end;
+  for var L in Del.Listas do
+  begin
+    var Puede := True;
+    for var C in L.Condiciones do
+      if EvaluaCondicion(C, APlataforma, AConfig, Busca) = vNo then
+        Puede := False;
+    if Puede then
+    begin
+      // lo que la enciende desde el proyecto: los nombres de sus Condition que el proyecto define
+      var Enciende := '';
+      for var C in L.Condiciones do
+        for var N in NombresDe(C) do
+          for var D in Defs do
+            if (D.Clave = N) and not ContainsText(Enciende, '<' + D.Escrito + '>') then
+            begin
+              Enciende := Enciende + IfThen(Enciende <> '', ', ') + '<' + D.Escrito + '> (' + D.Fichero + ')';
+              Break;
+            end;
+      if Enciende <> '' then
+        Enciende := MsgFmt(SF_BUILD_LISTA_LA_ENCIENDE_FMT, [Enciende]);
+      Exit(MsgFmt(SR_BUILD_LISTA_SIN_COMILLAS_FMT, [L.Target, APlataforma, L.Lista, Enciende]));
+    end;
+  end;
+  for var P in Del.Posiciones do
+  begin
+    var Culpa: TDefinicion;
+    var Por: string;
+    for var D in Defs do
+      if D.Clave = P.Nombre then
+      begin
+        if P.Posicion = poPrograma then
+          Exit(MsgFmt(SR_BUILD_PROGRAMA_DE_LOS_TARGETS_FMT, [D.Escrito, D.Fichero]));
+        Por := Juzga(D, P.Posicion, [P.Nombre], Culpa);
+        if Por <> '' then
+          Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [Culpa.Escrito, Culpa.Fichero, Por]));
+      end;
+    // la carpeta y el nombre del .dproj, por lo que valen
+    var Nombre, Valor: string;
+    if Reservada(P.Nombre, Nombre, Valor) then
+    begin
+      var R := Definicion(P.Nombre, Nombre, TPath.GetFileName(ADprojPath), Valor, False);
+      if P.Posicion = poPrograma then
+        Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [R.Escrito, R.Fichero, SF_BUILD_ORDEN_PROGRAMA_DEL_PROYECTO]));
+      Por := Juzga(R, P.Posicion, [P.Nombre], Culpa);
+      if Por <> '' then
+        Exit(MsgFmt(SR_BUILD_VALOR_EN_UNA_ORDEN_FMT, [Culpa.Escrito, Culpa.Fichero, Por]));
+    end;
+  end;
 end;
 
 { El encoding que declara la cabecera <?xml ... ?> con que empieza AXml ('' si no la hay o no lo

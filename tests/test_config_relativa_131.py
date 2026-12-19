@@ -25,8 +25,10 @@ add-unit por EL resolutor de la tool (RutaEnLaCarpeta). Con ..\\Shared\\UShared.
       contra 1.31.0: la quitaba, CFG-054)
   U8  Sub\\U|x.pas: la negativa del catalogo (CFG-017), nada escrito (ROJO contra 1.31.0: SYS-011, la excepcion
       cruda de TPath.GetExtension)
-  U9  una ruta rara (srvX:..\\Shared\\UShared.pas) con la entrada listada legible: quitada por su nombre, CFG-054 de
-      la listada, que sigue en disco (ROJO contra 1.31.0: CFG-125, "the path given ... lies outside", del Include)
+  U9  una ruta rara (srvX:..\\Shared\\UShared.pas: la unidad virtual sin su barra no se traduce, y queda un ":" en
+      un tramo de carpeta): la negativa del catalogo (CFG-017), como U8, y nada se escribe. Hasta la 1.35 se quitaba
+      por su nombre (CFG-054), porque el resolutor aceptaba ese texto; desde el resolutor unico de la ronda 4 de la
+      1.35, lo que Windows no abre no nombra un fichero (ROJO contra 1.31.0: CFG-125, "lies outside", del Include)
   U10 (guarda) el nombre a secas (UShared.pas) sigue quitandola por su nombre: CFG-113 (verde contra 1.31.0)
   U11 una entrada listada FUERA de lo legible y su nombre a secas: CFG-125 exista o no el fichero de fuera, sin
       oraculo de existencia (ROJO contra 1.31.0: CFG-113 "THAT file is still on disk" o CFG-112)
@@ -113,10 +115,9 @@ try:
     pon_shared()
     rara = 'srv' + os.path.splitdrive(MINE)[0][0].lower() + ':..\\Shared\\UShared.pas'
     r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': rara})
-    check('U9 una ruta rara (%s) con la entrada listada legible: quitada por su nombre, CFG-054 de la listada, '
-          'que sigue en disco (1.31.0: CFG-125, "the path given ... lies outside", del Include)' % rara,
-          mc.abre(r, 'SN_UNIT_REMOVED_FMT') and '..\\Shared\\UShared.pas' in r and 'UShared' not in mc.lee(DPR),
-          r[:300])
+    check('U9 una ruta rara (%s): la negativa del catalogo (CFG-017), como U8, y nada se escribe (1.31.0: CFG-125, '
+          '"the path given ... lies outside", del Include; hasta la ronda 4 de la 1.35 se quitaba por su nombre)' % rara,
+          mc.abre(r, 'SR_CONFIG_PATH_MACRO_FMT') and 'UShared' in mc.lee(DPR), r[:300])
 
     pon_shared()
     r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': 'UShared.pas'})
