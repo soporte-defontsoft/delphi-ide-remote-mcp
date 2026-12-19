@@ -172,6 +172,11 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
+- `delphi_styles set` of the `StyleName` of a part (`child=`) renamed the part but answered that it had
+  renamed the whole style, warning about `StyleLookup` entries that were in fact intact; and it checked the
+  new name against the file's styles instead of the style's parts, so two parts of one style could end up
+  with the same name. It now says it renamed the part (`STYLE-083`: the control that uses the style finds its
+  parts by that name) and refuses a name another part of that style already has (`STYLE-084`).
 - A form whose unit had, in its implementation `uses`, a unit its components need stopped compiling the first
   time the IDE saved it (`E2004 Identifier redeclared`), and `delphi_designer lint` and `check-binding` said
   CLEAN. On save, the IDE adds to the interface `uses` the units of the whole class line of every component

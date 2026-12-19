@@ -484,13 +484,26 @@ begin
       Err := NombreDeEstiloQueNoVale(NewName);
       if Err <> '' then
         Exit(Err);
-      if Doc.FindStyle(NewName) <> nil then
+      // una PARTE (child) no es un style: su nombre lo busca el control en SU style (FindStyleResource:
+      // background, text...), no un StyleLookup; lo que choca es otra parte de ese style con el nombre
+      // nuevo, por EL resolutor de la tool (informe de campo de fable, 19-dic-2026: decia "RENAMED the
+      // style" y renombraba la parte, y miraba los styles, no sus partes)
+      if AChild <> '' then
+      begin
+        var ErrOtra: string;
+        var Otra := Doc.Resolve(AStyle, NewName, ErrOtra);
+        if (Otra <> nil) and (Otra <> O) then
+          Exit(MsgFmt(SR_STYLES_PART_RENAME_DUP_FMT, [AStyle, NewName]));
+      end
+      else if Doc.FindStyle(NewName) <> nil then
         Exit(MsgFmt(SR_STYLES_RENAME_DUP_FMT, [NewName]));
       // escrito por el compositor de la casa: #N y trozos como el IDE
       Line := Doc.SetPropTrozos(O, AProp.Trim, TrozosDeLiteral(NewName), WasThere);
       Result := Doc.Guarda; // solo si el parser del IDE lee el resultado (9.B)
       if Result <> '' then
         Exit;
+      if AChild <> '' then
+        Exit(MsgFmt(SN_STYLES_PART_RENAMED_FMT, [AChild, AStyle, NewName, TPath.GetFileName(Doc.Path)]));
       Exit(MsgFmt(SN_STYLES_RENAMED_FMT,
         [AStyle, NewName, TPath.GetFileName(Doc.Path)]));
     end;

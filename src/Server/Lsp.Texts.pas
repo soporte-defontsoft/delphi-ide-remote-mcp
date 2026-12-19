@@ -9696,6 +9696,16 @@ const
     'StyleLookup entries in your .fmx files that pointed to the old name ' +
     'no longer find anything; run command=lint to see which ones.';
 
+  { Renombrar una PARTE de un style (child=): la busca por su nombre el control que usa el style
+    (FindStyleResource), no un StyleLookup (informe de campo de fable, 19-dic-2026) }
+  SN_STYLES_PART_RENAMED_FMT =
+    '[STYLE-083] RENAMED the part "%0:s" of the style "%1:s" to "%2:s" in %3:s; the style keeps its ' +
+    'name. NOTE: the control that uses the style finds its parts by that name (FindStyleResource: ' +
+    'background, text...), and so does code that looks one up: under "%0:s" they no longer find it.';
+  SR_STYLES_PART_RENAME_DUP_FMT =
+    '[STYLE-084 DENIED] The style "%s" already has a part named "%s": with two, the control and ' +
+    'FindStyleResource take the first one they find. Choose another name.';
+
   SN_CONFIG_PLAT_ALREADY_FMT =
     '[CFG-060] The platform %s was ALREADY disabled: I did not touch ' +
     'anything (not even a backup, which would be of an identical file). ' +
@@ -12477,7 +12487,7 @@ const
 
   SR_STYLE_COMMAND_DEBE_SER =
     '[STYLE-029 INVALID_PARAM] Command must be view | get | set | clone ' +
-    '| delete | lint | build';
+    '| delete | insert | lint | build';
 
   // Mensajes que estaban en linea en Mcp.Tools.Config.pas (paso 3c a mano, 27-sep-2026)
   SR_CFG_SECTION_DEBE_SER_SUMMARY =

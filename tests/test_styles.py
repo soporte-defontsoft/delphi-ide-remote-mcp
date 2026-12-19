@@ -297,6 +297,19 @@ out = call('delphi_styles', {"path": S, "command": "set", "style": "tarjetaó2",
                              "value": "tarjeta-3"})
 check('set StyleName sin comillas con guion: renombra', mc.abre(out, 'SN_STYLES_RENAMED_FMT') and
       "StyleName = 'tarjeta-3'" in rd(S), out[:300])
+# el StyleName de una PARTE (child=): renombra la parte, no el style, y lo dice; lo que choca es otra parte de
+# ESE style (informe de campo de fable, 19-dic-2026: decia "RENAMED the style" y miraba los styles)
+fondos = rd(S).count("StyleName = 'background'")
+out = call('delphi_styles', {"path": S, "command": "set", "style": "formheader", "child": "background",
+                             "prop": "StyleName", "value": "'fondo'"})
+check('set StyleName de una parte: renombra la parte, el style sigue y lo dice (ROJO: "RENAMED the style")',
+      mc.abre(out, 'SN_STYLES_PART_RENAMED_FMT') and rd(S).count("StyleName = 'formheader'") == 1 and
+      "StyleName = 'fondo'" in rd(S) and rd(S).count("StyleName = 'background'") == fondos - 1, out[:300])
+out = call('delphi_styles', {"path": S, "command": "set", "style": "formheader", "child": "text",
+                             "prop": "StyleName", "value": "'fondo'"})
+check('set StyleName de una parte con el de otra parte del mismo style: rechazado (ROJO: lo escribia)',
+      mc.rechazado(out) and mc.es(out, 'SR_STYLES_PART_RENAME_DUP_FMT') and
+      rd(S).count("StyleName = 'fondo'") == 1, out[:300])
 # clone lee el nombre como set (NombreDeValor): el literal del IDE es su
 # texto; lo tomaba tal cual y lo negaba por sus comillas (P5 de la segunda
 # revision de la 1.17.0)
