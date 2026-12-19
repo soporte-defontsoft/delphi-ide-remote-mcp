@@ -6512,7 +6512,10 @@ const
     'same call will fail again - do what the reason says, or change ' +
     'course. INTERNAL = I broke inside or a piece of my installation is ' +
     'missing; that is ALWAYS my failure, report it with delphi_report. A ' +
-    'success declares no outcome. The same four codes are in ' +
+    'success declares no outcome. "ok": true says the tool did its job and ' +
+    'answered, not that what it found is good: a test run that fails is ok with ' +
+    'result "fail", a preview with operations it cannot apply is ok with ' +
+    '"unresolved" above 0 - read those fields. The same four codes are in ' +
     'structuredContent.code. A refusal that carries data to recover with ' +
     '(where a bad upload went, from which offset to resend) is a JSON ' +
     'object instead, and its "error" field starts with that tag. A tagged note (a warning, an advice) comes in ' +

@@ -189,6 +189,10 @@ the MCP `initialize` response (`serverInfo.version`).
   parameters, as `delphi_config`'s already did (`CFG-084`), through one helper for both; the other tools' lists,
   measured against their tables, were complete. Found by Mistral 5 Nano Preview through Hermes, in the full test
   of the 1.35.
+- `delphi_help command=conventions` (rule 11) says what `"ok": true` means: the tool did its job and answered,
+  not that what it found is good - a failing test run is ok with `result` "fail", a changeset preview with
+  operations it cannot apply is ok with `unresolved` above 0. Mistral 5 Nano Preview asked it twice in the full
+  test of the 1.35, once for each.
 - `delphi_desktop type` with only one of `x` and `y` ignored it and typed wherever the focus was; it now says it
   needs both (`DESK-013`), as `delphi_adb type` does.
 - A form whose unit had, in its implementation `uses`, a unit its components need stopped compiling the first
