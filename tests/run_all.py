@@ -11,7 +11,7 @@ and every battery is pointed at that copy.
 Usage:
     python tests/run_all.py [path-to-DelphiLspMcp.exe] [-k substring]
 """
-import os, sys, glob, json, shutil, tempfile, subprocess, time
+import os, sys, glob, hashlib, json, shutil, tempfile, subprocess, time
 import mcp_cliente as mc  # borra(): el barrido que puede con lo de solo lectura
 
 # La consola es cp1252, y el error de una bateria puede traer un mensaje de
@@ -101,6 +101,18 @@ for helper, _h in mc.AYUDANTES.items():
 batteries = sorted(glob.glob(os.path.join(HERE, 'test_*.py')))
 if only:
     batteries = [b for b in batteries if only in os.path.basename(b)]
+    # un filtro que no casa con ninguna no es una suite verde: salia rc 0 con "0 baterias" (F19 de la
+    # auditoria externa de la 1.35, GPT Astra 6.3)
+    if not batteries:
+        print('== ninguna bateria casa con -k %s: no se corrio nada ==' % only)
+        sys.exit(2)
+# los BYTES que prueba esta suite (A16 de la auditoria externa de la 1.35) y su inventario, en la salida: release_check
+# --skip-regression compara estas lineas con lo que empaqueta (mc.linea_de_binario / mc.binarios_del_log)
+for _f in sorted(os.listdir(CLEAN)):
+    if _f.lower().endswith('.exe'):
+        print(mc.linea_de_binario(_f, os.path.join(CLEAN, _f)))
+print('INVENTARIO %d baterias sha256=%s' % (len(batteries), hashlib.sha256(
+    '\n'.join(os.path.basename(b) for b in batteries).encode()).hexdigest()))
 
 rows, total_ok, total_bad, failed = [], 0, 0, []
 # lo que una bateria dice que NO midio (NOTA/SKIP): una verde con su nucleo
@@ -196,6 +208,14 @@ if menos:
     print('\n%s que en la suite entera anterior (miralas) ---' % mc.MIDIERON_MENOS)
     for n, a, o in menos:
         print('    %s: %d checks -> %d' % (n, a, o))
+# ...y las de la suite entera anterior que ESTA no corrio: se olvidaban sin aviso, aunque el borrado tuviera su
+# commit (F18 de la auditoria externa de la 1.35). Solo en una suite entera: un -k no las corre a proposito
+no_corrieron = [] if only else sorted(set(antes) - {n for _v, n, _o, _b, _s in rows})
+if no_corrieron:
+    print('\n%s (borradas, renombradas o sin descubrir: miralas; una baja legitima se acepta quitando su linea de '
+          '.tiempos_run_all.json) ---' % mc.NO_CORRIERON)
+    for n in no_corrieron:
+        print('    %s' % n)
 if notas:
     print('\n--- lo que las baterias dicen que NO midieron (NOTA/SKIP) ---')
     for n in notas:
@@ -220,8 +240,12 @@ if not only:
         # avisaba y nadie la habia mirado (revisor del paisaje, ronda 4). Una bajada legitima se acepta quitando su
         # linea de .tiempos_run_all.json
         _menos = {n for n, _a, _o in menos}
-        json.dump({n: {'s': round(s, 1), 'ok': (o if v.strip() == 'OK' and n not in _menos else de_antes(n)[1])}
-                   for v, n, o, _b, s in rows}, _f, indent=0, sort_keys=True)
+        _base = {n: {'s': round(s, 1), 'ok': (o if v.strip() == 'OK' and n not in _menos else de_antes(n)[1])}
+                 for v, n, o, _b, s in rows}
+        # ...y la linea de las que no corrieron se QUEDA: sin ella, la siguiente suite tampoco las echaria de menos (F18)
+        for _n in no_corrieron:
+            _base[_n] = antes[_n]
+        json.dump(_base, _f, indent=0, sort_keys=True)
 for name, out, rc in failed:
     print('\n--- %s (rc=%d) ---' % (name, rc))
     motivo = [line for line in out.splitlines()

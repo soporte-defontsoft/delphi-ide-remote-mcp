@@ -6,7 +6,8 @@ itself** fail less at Delphi. The server catches the mistakes; the dataset was a
 of them, by fine-tuning it. It is experimental: read the box below before using it.
 
 > **Experimental, and closed on our side.** The server does not use this dataset and does not need it. It was used to train
-> Qwen3.8-27B with four LoRA adapters, and **none of them beat the base model** on the held-out questions; the ones
+> Qwen3.8-27B with four LoRA adapters, and **none of them showed a consistent improvement over the base model** on
+> the held-out questions (the best single pass, 8 of 20 against 7, is inside the noise of one pass); the ones
 > that changed how the model reasons made it worse. What did help, on the same questions, was giving the model a way
 > to check itself - this server's compiler, tests and the installed sources: 16 of 20 right in one pass, against 5 to
 > 8 - and the dataset's lessons as plain text in its context: 28 of 60 against 20. And another base model, untrained,

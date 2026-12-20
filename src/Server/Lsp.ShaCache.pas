@@ -4,8 +4,13 @@ unit Lsp.ShaCache;
   delphi_fetch offset=0 hashes the file, the /files download hashes it AGAIN
   before streaming (and delphi_run, until 2026-09-23, hashed the exe) - a big
   zip was read end-to-end three times for one download (hermes, release audit
-  2026-08-26, P1.7). The stamp invalidates an entry the moment the file
-  changes, so the contract is untouched - only the repeated I/O goes away.
+  2026-08-26, P1.7).
+  El sello (la fecha de escritura, de 100 ns, y el tamano) invalida la entrada
+  cuando cambia uno de los dos: un fichero reescrito con el mismo tamano y la
+  misma fecha (en el mismo instante, o con la fecha puesta a mano) conserva su
+  hash viejo hasta que vuelva a cambiar. Es una huella cacheada, no una lectura
+  del contenido: lo recien escrito se verifica con FileSha256, sin la cache.
+  Decia "the contract is untouched" (F08 de la auditoria externa de la 1.35).
 
   If the file mutates WHILE it is being hashed, the recorded stamp no longer
   matches the file's next stamp, so the possibly-mixed hash is never served

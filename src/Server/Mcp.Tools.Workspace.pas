@@ -1725,6 +1725,11 @@ begin
   MaxB := Params.MaxBytes;
   if (MaxB <= 0) or (MaxB > MAX_CHUNK) then
     MaxB := MAX_CHUNK;
+  // con enlace (HTTP), un trozo sin maxbytes es el PEQUENO tambien pasado el principio: la
+  // medida de arriba solo valia en offset=0, y un offset>0 sin maxbytes traia hasta 8 MB en
+  // base64 en la respuesta (medido al contrastar la auditoria externa de la 1.35)
+  if GFilesServed and (Params.MaxBytes <= 0) and (Params.Offset > 0) then
+    MaxB := SMALL_CHUNK;
   if Params.Offset < 0 then
     Exit(MsgText(SR_WS_OFFSET_NEGATIVO));
 
@@ -1852,6 +1857,72 @@ begin
   finally
     J.Free;
   end;
+end;
+
+type
+  { Una subida en curso a una ruta (F06 de la auditoria externa de la 1.35, GPT Astra 6.3): quien la
+    empezo con offset=0 y el sello en disco (Lsp.ShaCache.DiskStamp) de lo que dejo su ultimo trozo. }
+  TSubidaEnCurso = record
+    Dueno, Sello: string;
+    Cuando: TDateTime;
+    // ...y su ULTIMO trozo: donde empezo y su huella. El sello (fecha y tamano) no ve una reescritura
+    // del mismo tamano en el mismo tic del reloj (la de F08); releer ese trozo cuesta lo que un trozo
+    UltimoDesde: Int64;
+    UltimoSha: string;
+  end;
+
+var
+  // por la clave de su ruta; bajo EL cerrojo de escritura (SubirNucleo corre bajo EnterFileEdit)
+  GSubidas: TDictionary<string, TSubidaEnCurso>;
+
+{ Lo que impide CONTINUAR una subida a APath ('' = nada): otra subida la empezo de nuevo despues (otro
+  agente), o el fichero cambio desde el ultimo trozo de esta. A aaaa, B bbbb, A cccc en 4 dejaba
+  bbbbcccc con ok, y la cuarentena de A se llevaba el fichero que B ya habia verificado (medido). Sin
+  nada apuntado (el servidor se reinicio), como siempre. }
+function ContinuacionAjena(const APath: string; AOffset: Int64): string;
+var
+  S: TSubidaEnCurso;
+  Tam: Int64;
+begin
+  Result := '';
+  if (GSubidas = nil) or not GSubidas.TryGetValue(ClaveDeRuta(APath), S) then
+    Exit;
+  // por EL juez de "es de otro" (Lsp.Identidad): sin dueno o sin identidad (stdio) no lo es
+  if EsDeOtroAgente(S.Dueno) then
+    Exit(MsgText(SF_UPLOAD_LA_EMPEZO_OTRO));
+  if DiskStamp(APath) <> S.Sello then
+    Exit(MsgText(SF_UPLOAD_CAMBIO_DESDE_TU_TROZO));
+  // el ultimo trozo, releido por LA puerta de leer: lo que dejo, o lo cambio otro
+  if (AOffset > S.UltimoDesde) and (S.UltimoSha <> '') and
+     (Sha256DeBytes(LeeTrozoDeBytes(APath, [ltJaula], S.UltimoDesde, AOffset - S.UltimoDesde, Tam)) <> S.UltimoSha) then
+    Result := MsgText(SF_UPLOAD_CAMBIO_DESDE_TU_TROZO);
+end;
+
+{ Lo que acaba de dejar un trozo en APath: con AEmpieza (offset=0) la subida pasa a ser de quien llama;
+  si no, sigue siendo de quien la empezo. Lo de mas de un dia se olvida. }
+procedure ApuntaTrozoSubido(const APath: string; AEmpieza: Boolean; ADesde: Int64; const ATrozo: TBytes);
+var
+  S: TSubidaEnCurso;
+begin
+  if GSubidas = nil then
+    GSubidas := TDictionary<string, TSubidaEnCurso>.Create;
+  for var K in GSubidas.Keys.ToArray do
+    if Now - GSubidas[K].Cuando > 1 then
+      GSubidas.Remove(K);
+  var Clave := ClaveDeRuta(APath);
+  if AEmpieza or not GSubidas.TryGetValue(Clave, S) then
+    S.Dueno := CurrentAgent;
+  S.Sello := DiskStamp(APath);
+  S.Cuando := Now;
+  S.UltimoDesde := ADesde;
+  S.UltimoSha := Sha256DeBytes(ATrozo);
+  GSubidas.AddOrSetValue(Clave, S);
+end;
+
+procedure OlvidaSubida(const APath: string);
+begin
+  if GSubidas <> nil then
+    GSubidas.Remove(ClaveDeRuta(APath));
 end;
 
 function TDelphiUploadTool.ExecuteWithParams(const Params: TDelphiUploadParams): string;
@@ -2021,6 +2092,12 @@ begin
   begin
     if not TFile.Exists(FullPath) then
       Exit(MsgText(SR_WS_OFFSET_FICHERO_NO_EXISTE));
+    // la continuacion es de quien empezo la subida y sobre lo que dejo su ultimo trozo: una
+    // transferencia fallida nunca altera ni retira el resultado verificado de otra (F06 de la
+    // auditoria externa de la 1.35, su invariante 4)
+    var Ajena := ContinuacionAjena(FullPath, Params.Offset);
+    if Ajena <> '' then
+      Exit(MsgFmt(SR_UPLOAD_CONTINUACION_AJENA_FMT, [TPath.GetFileName(FullPath), Ajena, Params.Offset]));
     Stream := TFileStream.Create(FullPath, fmOpenReadWrite or fmShareDenyWrite);
   end;
   try
@@ -2042,6 +2119,7 @@ begin
   finally
     Stream.Free;
   end;
+  ApuntaTrozoSubido(FullPath, Params.Offset = 0, Params.Offset, Bytes); // de quien es y como quedo (F06)
 
   Return := TJSONObject.Create;
   try
@@ -2089,6 +2167,7 @@ begin
           else
           begin
             TFile.Delete(FullPath); // la ruta que la puerta del upload aprobo
+            OlvidaSubida(FullPath);
             Return.AddPair('quarantined', Quarantine);
             // ya no esta con su nombre: size y nextOffset 0, como dice el
             // mensaje ("resend from offset=0"); decian lo ensamblado, que
@@ -2382,5 +2461,8 @@ initialization
   TMCPRegistry.RegisterTool('delphi_list',
     function: IMCPTool begin Result := TDelphiListTool.Create; end);
   GArranque := Now; // la unidad se inicializa al arrancar el proceso
+
+finalization
+  GSubidas.Free;
 
 end.

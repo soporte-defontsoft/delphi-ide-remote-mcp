@@ -145,6 +145,19 @@ drift = [t['name'] for t in TOOLS_FULL
          if tools_md.bloque_en(toolsmd, t['name']) not in (None, tools_md.render(t))]
 check('TOOLS.md: ningun bloque de contrato difiere del tools/list vivo (python scripts/tools_md.py)',
       not drift, drift)
+# ...y la cabecera: la columna Required y la lista de alias, compuestas de la tabla del fuente y del
+# tools/list (A10 y A11 de la auditoria externa de la 1.35: la lista, a mano, tenia 28 de 30 alias y
+# nombraba otra unidad); y ningun grupo "(read-write only)" con una tool que no lo es (A18: delphi_help,
+# de lectura, y delphi_test, mixta, vivian bajo uno)
+check('TOOLS.md: el bloque de alias es el que compone scripts/tools_md.py (tabla del fuente + tools/list)',
+      tools_md.bloque_alias_en(toolsmd) == tools_md.bloque_alias(TOOLS_FULL),
+      (tools_md.bloque_alias_en(toolsmd) or 'sin marcas')[:200])
+mienten = tools_md.grupos_que_mienten(toolsmd, TOOLS_FULL)
+check('TOOLS.md: un grupo "(read-write only)" solo tiene tools read-write (_meta.access)', not mienten, mienten)
+# el control: el mismo juez ve un grupo que miente (si dejara de leer los grupos, el de arriba daria verde en vacio)
+check('...y el juez de los grupos ve uno que miente (control)',
+      tools_md.grupos_que_mienten('## X  (read-write only)\n\n### `delphi_help`\n', TOOLS_FULL)
+      == ['X  (read-write only): delphi_help (read-only)'])
 
 # ---- CAPABILITIES.json -------------------------------------------------
 cap_path = os.path.join(REPO, 'docs', 'CAPABILITIES.json')

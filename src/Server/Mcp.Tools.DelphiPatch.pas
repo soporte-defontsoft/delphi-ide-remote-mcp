@@ -134,7 +134,8 @@ uses
   Lsp.ClausulaUses,
   Lsp.AliasDeLaLlamada, // NotaDeAlias: el rango con el nombre que tecleo el agente (1.31.1)
   Lsp.DesignerBinding,  // UnidadesQuePideSuForm: lo que el IDE pone en la interfaz al guardar
-  Lsp.TodoONada;        // FicherosTodoONada: las dos escrituras de adduses segun su form
+  Lsp.TodoONada,        // FicherosTodoONada: las dos escrituras de adduses segun su form
+  Lsp.Lineas;
 
 { TDelphiReadTool }
 
@@ -161,7 +162,7 @@ begin
       Exit(MsgText(SR_READ_LIMIT_Y_TOLINE) + NotaDeAlias(['toline', 'limit']));
     // sin desbordar con un limit enorme: lo que pase de la ultima linea lo
     // recorta ReadNumbered, con su nota (EDIT-064) si pasa del tope
-    Hasta := Max(1, Params.FromLine) + Min(Params.Limit, MaxInt - Max(1, Params.FromLine)) - 1;
+    Hasta := UltimaDelTramo(Params.FromLine, Params.Limit); // EL de vault_read tambien (Lsp.Lineas)
   end;
   Result := ReadNumbered(Params.Path, Params.FromLine, Hasta, Params.Tail);
 end;

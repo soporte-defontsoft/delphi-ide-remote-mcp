@@ -3519,7 +3519,7 @@ begin
     Result.Fallo := FalloDelAyudante(Result.Error)
   else if (Codigo = STATUS_DLL_NOT_FOUND_) or (Codigo = STATUS_ENTRYPOINT_NOT_FOUND_) or
     (Codigo = STATUS_INVALID_IMAGE_FORMAT_) then
-    Result.Fallo := MsgFmt(SR_DESIGNER_RENDER_SIN_BPL_FMT, [Nombre, APeticion.Bds, Codigo])
+    Result.Fallo := MsgFmt(SR_DESIGNER_RENDER_SIN_BPL_FMT, [Nombre, Round(CompilerVersion * 10), Codigo])
   else if Vencido and (Result.Fase = FR_FASE_PAQUETES) then
     // lo paramos nosotros mientras cargaba los paquetes del IDE: no es el form
     Result.Fallo := MsgFmt(SR_DESIGNER_RENDER_PAQUETES_TIEMPO_FMT, [Nombre, PlazoDeRender(APeticion) div 1000])

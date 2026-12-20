@@ -7,7 +7,9 @@ medidos uno a uno por los verificadores: cada uno decia algo que no era o callab
   M3 designer info: totalProperties y totalEvents junto a total, que cuenta las dos cosas
   M4 PAS-039 dice por que profiles no ensena el host de cada perfil
   M5 VAULT-021 no manda a enlazar desde un indice que puede ser MEMORY.md (VAULT-009 lo niega); VAULT-018 y
-     VAULT-025 dicen que la copia es la de antes del PRIMER cambio de la sesion
+     VAULT-025 dicen que la copia es la de antes del PRIMER cambio en la ventana de copias del servidor (decian
+     "de la sesion", y la carpeta es del PROCESO, compartida y renovada tras 4 h sin escribir: A14 de la
+     auditoria externa de la 1.35)
   M6 signature sin firma (LSP-052): dice donde cae la posicion, con la "|" en la linea
   M7 la regla 15 de las de la casa nombra delphi_completion entre las listas sin pagina
 
@@ -67,7 +69,8 @@ try:
     pa = srv.call('vault_patch', {'path': 'notas/una.md', 'old_text': 'primera linea', 'new_text': 'linea primera'})
     check('M5 VAULT-021 no manda a un indice que puede ser MEMORY.md; VAULT-018/025 dicen de que momento es la copia',
           'MEMORY.md' in c and mc.id_de('SR_VAULT_GOVERNANCE') in c and 'matching index' not in c
-          and all("session's first change" in x for x in (ap, pa)), (c[:250], ap[:200], pa[:200]))
+          and all("first change in the server's backup window" in x and 'after 4 h without vault writes' in x
+                  for x in (ap, pa)), (c[:250], ap[:200], pa[:200]))
 
     r = srv.call('delphi_signature', {'path': PAS, 'line': 12, 'character': 4}, t=180)
     check('M6 signature sin firma: LSP-052 dice donde cae la posicion, con la "|"',

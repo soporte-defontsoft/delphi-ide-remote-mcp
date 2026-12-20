@@ -38,15 +38,21 @@ manifest = {
     "access": {t['name']: (t.get('_meta') or {}).get('access') for t in sorted(lista, key=lambda t: t['name'])},
     "lspBacked": lsp_backed,
     "engines": {
-        "semantics": "DelphiLSP.exe (Embarcadero, kept warm per workspace)",
-        "build": "MSBuild via rsvars.bat",
+        # prosa fija, sin juez: la midio la auditoria externa de la 1.35 (A12/A13): los motores no son
+        # uno por workspace, msbuild no se lanza por rsvars.bat, el token y lo que corre aqui
+        "semantics": "DelphiLSP.exe (Embarcadero), kept warm: one per project and mode (agent, linter), "
+                     "plus a linter per subfolder whose units it checks",
+        "build": "msbuild.exe by its full path, no shell, in the environment the server reads from rsvars.bat",
         "deploy": "paclient.exe (PAServer) / adb",
         "editing": "anchor-based safe editing engine (encoding/EOL preserved)"
     },
     "security": {
         "workspaceJail": "[Workspace.<name>] Roots / DELPHI_MCP_ROOTS",
-        "credentials": "Token (read-write) / ReadOnlyToken, per workspace; no token, no access",
-        "execution": "AllowTests / AllowBuildScripts / AllowRemoteRun (all off by default; nothing else runs on the server)",
+        "credentials": "Token (read-write) / ReadOnlyToken, per workspace; over HTTP no token, no access "
+                       "(401); a tokenless local stdio process is read-only unless DELPHI_MCP_ROOTS gives it roots",
+        "execution": "AllowTests / AllowBuildScripts / AllowRemoteRun (all off by default; nothing else an agent "
+                     "asks for runs on the server, and a remote-run runs on its profile's host - this machine "
+                     "when that host is this machine: then as PAServer's user, outside any container)",
         "remoteRunScope": "RemoteRunProjects (empty = nothing; all/* = every project of the jail)",
         "desktopScope": "DesktopAllowedHosts sees and acts, DesktopViewHosts only sees, by the profile's host (empty = no desktop; */all = any host)",
         "libraryZone": "LibraryZone=1 opens the read zone; absent = off"

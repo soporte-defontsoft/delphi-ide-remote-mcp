@@ -299,6 +299,31 @@ procedure OlvidaOrigenes(AEnLlamada: Boolean);
   encontrar la proxima vez. La llama AtomicWrite; publica para que la suite
   DUnitX pruebe la cadena de escrituras de una llamada sin tocar el disco. }
 procedure ApuntaEscritoEnLaLlamada(const APath: string; const B: TArray<Byte>);
+{ ...y que la llamada acaba de QUITAR APath: un borrado, el origen de un move. Con
+  ApuntaEscritoEnLaLlamada, lo que el deshacer puede dar por suyo (LoDejadoPorLaLlamada). }
+procedure ApuntaQuitadoEnLaLlamada(const APath: string);
+{ ...y que la llamada acaba de TRAER B a APath sin escribirlo (el destino de un move): para el
+  deshacer, y NO para el origen de su codificacion (EncAlEscribir): lo traido es otro origen, y el
+  origen se ancla de nuevo al ver que cambio (test_delphi_patch, "edit P / delete P / move Q->P /
+  edit P": apuntado como escrito, P quedaba en la ANSI de antes y no en el UTF-8 de Q). }
+procedure ApuntaTraidoEnLaLlamada(const APath: string; const B: TArray<Byte>);
+type
+  { Lo que una ruta tiene frente a lo que le hicieron los escritores de la llamada. }
+  TLoDeLaLlamada = (
+    ldSinLlamada,   // no hay llamada en este hilo: nadie apunto nada
+    ldNoLoToco,     // la llamada no la escribio ni la quito desde ADesde
+    ldComoLoDejo,   // esta como la dejo su ultima escritura (o sigue quitada)
+    ldOtroLoCambio  // la llamada la toco, pero hoy tiene otra cosa
+  );
+{ El numero de la ultima escritura apuntada en este hilo; -1 fuera de una llamada.
+  La foto del deshacer lo guarda al tomarse: solo cuenta lo apuntado despues. }
+function UltimaEscrituraDeLaLlamada: Int64;
+{ APath, que hoy existe o no (AExiste) con los bytes AAhora, frente a lo que le dejaron
+  los escritores de la llamada despues de la escritura ADesde. El deshacer solo
+  devuelve a su foto lo que esta como lo dejo la llamada: lo que no toco, o lo que
+  otro cambio despues, es trabajo ajeno (F09 de la auditoria externa de la 1.35). }
+function LoDejadoPorLaLlamada(const APath: string; ADesde: Int64; AExiste: Boolean;
+  const AAhora: TArray<Byte>): TLoDeLaLlamada;
 { Lo que tenia APath antes de la primera escritura de la llamada en curso: si
   existia, si tenia codificacion y cual (el porque, en su cuerpo). Publica
   para el escritor de delphi_edit (DoEdit), que se queda en Lsp.Patch. }
@@ -456,6 +481,7 @@ uses
   Lsp.Papelera,       // BackupFile, GuardaContenidoActual: las copias de la jaula
   Lsp.Deteccion,      // DetectEnc, EncDeFicheroNuevo: EL detector de codificacion
   Lsp.Capturas,
+  Lsp.MemoriaDeLaLlamada, // el cajon de lo que la llamada escribio (LoDejadoPorLaLlamada)
   Lsp.NetDrives;
 
 var
@@ -562,18 +588,75 @@ end;
 { Lo que la llamada acaba de dejar en APath: la huella que el origen espera
   encontrar la proxima vez. La llama AtomicWrite, por donde pasan todos los
   escritores de texto; solo cuenta para una ruta ya apuntada. }
+const
+  // EL cajon de lo que los escritores de la llamada dejaron en cada ruta: [la huella
+  // (HuellaDeOrigen; '' = la quitaron), el numero de la escritura]
+  CAJON_ESCRITO = 'escrito';
+
+threadvar
+  // el numero de la ultima escritura apuntada en este hilo: solo crece (una foto
+  // tomada a media llamada cuenta lo que vino despues)
+  GUltimaEscritura: Int64;
+
+{ LA alta en el cajon: lo que la llamada deja en APath, con su numero. }
+procedure ApuntaDejadoEnLaLlamada(const APath, AHuella: string);
+begin
+  Inc(GUltimaEscritura);
+  RecuerdaEnLaLlamada(CAJON_ESCRITO, ClaveDeRuta(APath), [AHuella, IntToStr(GUltimaEscritura)]);
+end;
+
 procedure ApuntaEscritoEnLaLlamada(const APath: string; const B: TArray<Byte>);
 var
   I: Integer;
 begin
   if not GEnLlamada then
     Exit;
+  var Huella := HuellaDeOrigen(True, B);
+  // ...para el deshacer: lo unico que puede dar por suyo (F09 de la auditoria
+  // externa de la 1.35)
+  ApuntaDejadoEnLaLlamada(APath, Huella);
   for I := 0 to High(GOrigenes) do
     if SameFileName(GOrigenes[I].Ruta, APath) then
     begin
-      GOrigenes[I].Esperado := HuellaDeOrigen(True, B);
+      GOrigenes[I].Esperado := Huella;
       Break; // una entrada por ruta
     end;
+end;
+
+procedure ApuntaQuitadoEnLaLlamada(const APath: string);
+begin
+  if GEnLlamada then
+    ApuntaDejadoEnLaLlamada(APath, HuellaDeOrigen(False, nil));
+end;
+
+procedure ApuntaTraidoEnLaLlamada(const APath: string; const B: TArray<Byte>);
+begin
+  if GEnLlamada then
+    ApuntaDejadoEnLaLlamada(APath, HuellaDeOrigen(True, B));
+end;
+
+function UltimaEscrituraDeLaLlamada: Int64;
+begin
+  if GEnLlamada then
+    Result := GUltimaEscritura
+  else
+    Result := -1;
+end;
+
+function LoDejadoPorLaLlamada(const APath: string; ADesde: Int64; AExiste: Boolean;
+  const AAhora: TArray<Byte>): TLoDeLaLlamada;
+var
+  Dejado: TArray<string>;
+begin
+  if not GEnLlamada or (ADesde < 0) then
+    Exit(ldSinLlamada);
+  if not RecordadoEnLaLlamada(CAJON_ESCRITO, ClaveDeRuta(APath), Dejado) or (Length(Dejado) < 2) or
+     (StrToInt64Def(Dejado[1], -1) <= ADesde) then
+    Exit(ldNoLoToco);
+  if Dejado[0] = HuellaDeOrigen(AExiste, AAhora) then
+    Result := ldComoLoDejo
+  else
+    Result := ldOtroLoCambio;
 end;
 
 function EncAlEscribir(const APath: string; AK: TEncKind;
@@ -798,13 +881,26 @@ begin
   // todos del propio servidor; reintentar funcionaba). El codigo de Windows,
   // ANTES de borrar el temporal (despues salia 0)
   var Codigo: Cardinal := 0;
-  if not RenombraConReintentos(ATmp, Destino, MOVEFILE_REPLACE_EXISTING, Codigo) then
+  // ...sin pisar a quien lo tenia: si entre dos intentos el destino cambio, lo estaba ESCRIBIENDO,
+  // y el reintento se llevaba su trabajo (R1; RenombraConReintentos con su huella). La huella, por LA
+  // puerta de leer; si no se deja leer, su sello en disco
+  if not RenombraConReintentos(ATmp, Destino, MOVEFILE_REPLACE_EXISTING, Codigo,
+    function: string
+    begin
+      try
+        Result := Sha256DeBytes(LeeBytes(Destino, [ltJaula]));
+      except
+        Result := DiskStamp(Destino);
+      end;
+    end) then
   begin
     // un temporal que no se deja borrar no cambia la causa que se dice
     try
       TFile.Delete(ATmp);
     except
     end;
+    if Codigo = CODIGO_OTRO_LO_ESCRIBIO then
+      raise Exception.Create(MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [APath]));
     raise Exception.Create(MotivoDeRenombre(APath, Codigo));
   end;
   if TeniaFecha then
@@ -1530,6 +1626,7 @@ begin
   if ALugar = ltIde then
     Result := CopiaAntesDePisar(APath);
   TFile.Delete(APath);
+  ApuntaQuitadoEnLaLlamada(APath);
 end;
 
 { El fichero esta y dice EXACTAMENTE esos bytes (por el lector de su lugar;
@@ -1582,6 +1679,7 @@ begin
   if (ALugar = ltIde) and TFile.Exists(APath) then
     Result := CopiaAntesDePisar(APath);
   SustituyePorBytes(APath, ABytes);
+  ApuntaEscritoEnLaLlamada(APath, ABytes); // todo escritor dice lo que dejo (el de la jaula, AtomicWrite)
 end;
 
 function EscribeTexto(const APath, ATexto: string; ALugar: TLugarDeTexto;

@@ -29,11 +29,11 @@ AI agents working on Delphi codebases are usually limited to text search (grep).
 
 ## Use cases
 
-Two credential levels — a full read-write token, and a read-only one — let very different agents share the same live codebase safely. The read-only level can read, search, navigate symbols, get diagnostics, follow definitions into RTL/VCL and installed components, download files and run query-only git; it can touch **nothing** on the server. That opens up a range of setups:
+Two credential levels — a full read-write token, and a read-only one — let very different agents share the same live codebase safely. The read-only level can read, search, navigate symbols, get diagnostics, follow definitions into RTL/VCL and installed components, download files and run query-only git; it changes **nothing** in your projects: its only effects are filing a report (`delphi_report`) and consuming its own mail (`delphi_messages read`). That opens up a range of setups:
 
 - **Move your daily work to another OS.** The Windows box with RAD Studio becomes a remote build server; you drive it from a Linux laptop, a Mac, or a cloud agent. Full read-write token, VPN/LAN only. Edit, scaffold, build, run, fetch the binaries, commit — Delphi never leaves the server.
 - **Deploy-and-verify on a real Linux desktop, hands on the app.** Build on Windows, deploy over PAServer, launch with `remote-run`, then SEE the Linux desktop (GNOME or KDE Plasma) and drive the app — tap its buttons, type into its fields, close its windows — all from the agent, with nothing installed on the Linux box. The closing mile of the cycle: not "it compiled", but "I watched it run and used it". Since 1.0.16 the launch also works when PAServer runs as a **service** on the target: the launcher completes the graphical session's `DISPLAY` / `WAYLAND_DISPLAY` / `XAUTHORITY` when PAServer did not inherit them, and the answer says so (`graphicalEnv`).
-- **A documentation / wiki / RAG agent that cross-checks the real source.** Give it the read-only token. It maintains the wiki or answers questions from a RAG index, and whenever it needs to be sure, it confirms the claim against the actual code — "does `TOrderService.Post` really validate the tax id?" — instead of trusting a possibly-stale document. Grounded answers, zero write risk.
+- **A documentation / wiki / RAG agent that cross-checks the real source.** Give it the read-only token. It maintains the wiki or answers questions from a RAG index, and whenever it needs to be sure, it confirms the claim against the actual code — "does `TOrderService.Post` really validate the tax id?" — instead of trusting a possibly-stale document. Grounded answers, no write risk to the code.
 - **A code-review / audit agent on every branch.** Read-only. It reads diffs, walks symbols with compiler-grade accuracy, follows calls cross-unit and into VCL, runs on-demand diagnostics (real E/W/H codes, no build) — and cannot alter the tree it is reviewing.
 - **An onboarding / Q&A assistant for the team.** Read-only, pointed at the whole `Roots`. New developers ask "where is X handled, what calls Y, what's the type of Z" and get answers from the live sources, not a wiki that drifts.
 - **The programming agent + the reviewing agent, side by side.** One holds the read-write token and does the work; another holds the read-only token and independently checks it — two agents, one codebase, only one able to write.
@@ -56,9 +56,9 @@ The table below says which engine each one uses and why it matters:
 | Engine | Tools | What that means for you |
 |---|---|---|
 | **DelphiLSP** (official, compiler-grade) | `delphi_symbols`, `delphi_definition`, `delphi_hover`, `delphi_completion`, `delphi_signature`, `delphi_diagnostics` | Real semantic answers, not grep: resolves inheritance, `with`, overloads, and follows into RTL/VCL. Runs with settings the server makes from the `.dproj` on every request, for the configuration and platform the project selects (Win32 when that platform is not Windows: Code Insight is a Windows front end; the IDE's `.delphilsp.json` is never read). |
-| **DelphiLSP + disk scan** (hybrid) | `delphi_references` | The LSP has no `references`, so candidates are scanned from disk and then each one is *validated* by asking the LSP where it resolves to. Verified against the live compiler, never an index. A name written in a comment, or in a string where it is prose (a message, a log), is **not** a reference: it goes to `mentions`, listed but harmless, instead of counting as `unverified` and blocking a rename; a string that IS the name (`'Edit1'`, `'Unit.TX'`) is listed in `nameStrings` and blocks it (`RENAME-020`). |
-| **Own safe-editing engine** | `delphi_read`, `delphi_edit`, `delphi_textedit`, `delphi_create` | Anchored edits with encoding preserved (ANSI vs UTF-8), atomic writes, automatic backups, designer-file awareness. No LSP involved. |
-| **MSBuild** (`rsvars.bat`, located via the registry) | `delphi_build` | The real compiler and linker. The LSP cannot build — it has no such operation. A failed build with F2613 names each missing unit and where its `.pas` lives in the library zone (`missingUnits`), with the `add-searchpath` to run; one with `E2003` names the `delphi_docs` search that gives the unit of the name it does not know (`undeclaredNote`) |
+| **DelphiLSP + disk scan** (hybrid) | `delphi_references`, and `delphi_rename_symbol` (built on definition + references, writing through the changeset engine) | The LSP has no `references`, so candidates are scanned from disk and then each one is *validated* by asking the LSP where it resolves to. Verified against the live compiler, never an index. A name written in a comment, or in a string where it is prose (a message, a log), is **not** a reference: it goes to `mentions`, listed but harmless, instead of counting as `unverified` and blocking a rename; a string that IS the name (`'Edit1'`, `'Unit.TX'`) is listed in `nameStrings` and blocks it (`RENAME-020`). |
+| **Own safe-editing engine** | `delphi_read`, `delphi_edit`, `delphi_textedit`, `delphi_create`, `delphi_changeset` | Anchored edits with encoding preserved (ANSI vs UTF-8), atomic writes, automatic backups, designer-file awareness. No LSP involved. `delphi_changeset` runs several files through it as one transaction: on a failure the server puts back its own changes, and names a file it cannot put back or that another process changed meanwhile (`SYS-018`) |
+| **MSBuild** (`msbuild.exe` by its full path, in the environment the server reads from `rsvars.bat`, located via the registry) | `delphi_build` | The real compiler and linker. The LSP cannot build — it has no such operation. A failed build with F2613 names each missing unit and where its `.pas` lives in the library zone (`missingUnits`), with the `add-searchpath` to run; one with `E2003` names the `delphi_docs` search that gives the unit of the name it does not know (`undeclaredNote`) |
 | **MSBuild, then a sandboxed runner** | `delphi_test` | **Does it WORK, not just compile**: `discover` finds the test projects (DUnitX, or console runners whose name says test or spec), `run` builds and runs one in a Windows container of its own, on a copy of its output folder (nothing else, no network; memory and CPU capped), and answers structured — total/passed/failed, the failing lines, exitCode, duration. Own opt-in (`AllowTests`) |
 | **The filesystem, jailed** | `delphi_list`, `delphi_search`, `delphi_projects`, `delphi_workspace`, `delphi_move`, `delphi_delete`, `delphi_fetch`, `delphi_upload`, `delphi_package` | Navigation, transfer and housekeeping inside the workspace roots. |
 | **`git.exe`**, arguments composed by the server | `delphi_git` | Query commands at every level; writes only read-write. Never a shell, and never on a repository that lives outside the roots: its root folder and its `.git` go through the gate too, and git runs pinned to them. A remote that is a folder goes through the same gate, and so does every path in `paths`: a share or a device path is refused before git runs (until 1.18.1 git opened the network with the service's account), a virtual unit becomes the real path. Since 1.19.0 there are no free arguments: each command takes its own fields and the server composes the line, choosing from what git reports (a revision it finds, a name it accepts, a remote of the repository). |
@@ -67,12 +67,14 @@ The table below says which engine each one uses and why it matters:
 | **The desktop of a PAServer target** - Linux, Windows, or this server itself (a small Delphi node this server deploys there) | `delphi_desktop` | Bring the whole desktop here as a PNG, measure the pixel, press it, type into it. Nothing installed on the target beyond the node itself; the machine is the `profile` parameter. |
 | **Its own `.style` parser and `DelphiStyleConvert.exe`** | `delphi_styles` | **FMX styles by StyleName**: `view`/`get` a text `.style`, `set` one property of a style or of a part, `clone` a variant, `delete` one, `insert` or `delete` a part inside one, `lint` (duplicated StyleNames, `StyleLookup` values of the project's `.fmx`/`.pas` that no style defines (a form or frame whose StyleBook cannot be read goes apart: `formsWithAStyleBook`), colors with fewer than 8 hex digits, design tokens missing in a theme, `.rc` entries without file, what FMX ignores when it loads them and what it cannot load at all) and `build` (text `.style` → `.bin.style` the app embeds, `.rc` → `.res`). Ships `DelphiStyleConvert.exe` next to the server, run inside a Windows container of its own on a copy of the style |
 | **The IDE's registry** (Known Packages — what the palette loads) | `delphi_components` | The design packages installed in the server's RAD Studio, whatever the install channel — what the agent has available to program with. List only; installing stays a human decision. |
+| **Its form reader, and the IDE's own form code** (tables generated from the active Delphi's sources; two 32-bit helpers, `DelphiFormRenderVcl.exe` and `DelphiFormRenderFmx.exe`, that load the IDE's packages) | `delphi_designer` | What a class publishes, the form tree, `lint` and `check-binding` come from the tables; `preview`, `layout`, a binary `.dfm` and the check of what the IDE would save run the IDE's form code, in a Windows container of their own (RAD Studio 13 only: see [Requirements](#requirements)). `insert`, `set` and `delete` write the form and its unit as the IDE does |
 | **The RAD Studio help** (the `.chm` files the IDE registers - the ones F1 opens - read in place with Windows' own help storage) | `delphi_docs` | The documentation of the Delphi installed here, as a wiki the agent pages through: `search` gives a short list (id + title, the best first; `framework=vcl\|fmx` for a class both have), `read` gives one page as text in chunks. It asks for no switch, in any workspace: it opens only the help files the IDE itself registers. For an exact signature the installed sources win (`delphi_hover`, `delphi_definition`). |
 | **FireDAC** (the drivers the server links: SQL Server, PostgreSQL) | `delphi_db` | The databases of the connections file the operator writes, opened per workspace (`DbAllowedProjects`): the server composes the SQL and FireDAC turns it into each dialect, every value travels as a parameter, a read is always rolled back and a write commits only when the database accepts it. The agent never writes SQL and never sees a server or a credential. |
 | **WinHTTP** (Windows' HTTP client) | `delphi_api` | The APIs of the operator's connections file (`ApiAllowedProjects`): a request by method and a path relative to the API; redirects returned, never followed; the service's Windows account never offered; with a certificate pin, only the server holding that key is spoken to. |
 | **Your Markdown vault** | `vault_read`, `vault_search`, `vault_append`, `vault_create`, `vault_patch` | Persistent memory, isolated from the code tools (see below). |
-| **A folder the server owns** | `delphi_messages` | The operator's **mailbox** (the way back of `delphi_report`, and where the answer of a call goes when its client gave up on it, `SYS-041`): `.md` files left in `messages\<workspace>\<agent>\` are delivered once by `read`, which deletes them; while one waits every tool answer ends with a `PENDING MESSAGES` line. The workspace folder is `Workspace.` and its name in lower case (`messages\Workspace.claude\hermes\`), plus `-` and eight characters of its MD5 when the name has spaces, accents or signs (`[Workspace.Hermes VM]` is `Workspace.hermes-vm-xxxxxxxx`), taken from the token: one workspace never sees another's mail |
-| **The same folder** (`reports\`) | `delphi_report` | The feedback channel back to us; the one write a read-only client may perform. Reports land in `reports\<workspace>\<agent>\`, and `command=list` / `read` show them to that workspace only, moving nothing |
+| **A folder the server owns** | `delphi_messages` | The operator's **mailbox** (the way back of `delphi_report`, and where the answer of a call goes when its client gave up on it, `SYS-041`): `.md` files left in `messages\<workspace>\<agent>\` are delivered by `read`, which deletes them (one whose delete fails comes again, and the answer says so: `MSGS-008`); while one waits every tool answer ends with a `PENDING MESSAGES` line (in a JSON answer, its `mailbox` field). The workspace folder is `Workspace.` and its name in lower case (`messages\Workspace.claude\hermes\`), plus `-` and eight characters of its MD5 when the name has spaces, accents or signs (`[Workspace.Hermes VM]` is `Workspace.hermes-vm-xxxxxxxx`), taken from the token: one workspace never sees another's mail |
+| **The same folder** (`reports\`) | `delphi_report` | The feedback channel back to us, at every access level: with the mail `delphi_messages read` consumes, the only effects a read-only client has. Reports land in `reports\<workspace>\<agent>\`, and `command=list` / `read` show them to that workspace only, moving nothing |
+| **The server's own tool registry** | `delphi_help` | The map: a task → tool table, the house rules, and `command=tool`, the live schema of one tool as this session sees it (`HELP-010` for one it cannot use) |
 
 ## Persistent memory for your agents (optional)
 
@@ -142,7 +144,7 @@ reporting inherited members as missing. And the commonest edits do not go throug
 at all: `delphi_designer insert`, `set` and `delete` compose the lines the IDE would write, check
 them against the same tables first, and write the form (and its unit, when the edit touches it;
 every file that names it, when the form itself is renamed) all
-or nothing. `insert` places controls and non-visual components alike - a dataset, a menu, a timer, on
+or nothing (on a failure the server puts back what it wrote, and names a file it cannot put back or that another process changed meanwhile: `SYS-018`). `insert` places controls and non-visual components alike - a dataset, a menu, a timer, on
 the form itself - and does what dropping one does in the IDE: the component is created by its own
 class on the loaded form (a FireDAC query takes the form's connection, a main menu becomes the form's
 menu), and the units its selection editors add go into the `uses` with the class's own. `delete`
@@ -229,12 +231,12 @@ downloaded from the internet and executed on the build host — exactly what the
 remote allowlist and the host allowlist exist to gate. If you want it, it needs its own opt-in
 switch and its own allowlist; it will not arrive by accident.
 
-> **Start here, whoever you are.** `delphi_help` is the map: `command=tasks` gives a
+> **Start here, whoever you are** - right after `delphi_workspace`. `delphi_help` is the map: `command=tasks` gives a
 > task→tool table, `command=tool name=<x>` explains one tool and every parameter it takes (a tool this session cannot use answers `HELP-010`, with why), and
 > `command=conventions` is the house rules — how to read the `[AREA-NNN OUTCOME]` tag an answer
 > starts with, how the
 > recoverable trash works, how agents identify themselves and share a mailbox. An agent that
-> calls it first stops guessing.
+> calls these two first stops guessing.
 
 ## The tools
 
@@ -269,14 +271,14 @@ switch and its own allowlist; it will not arrive by accident.
 | [`delphi_config`](docs/TOOLS.md#delphi_config) | A project's configurations, platforms, the ones it builds by default (`set-active`, the IDE's *Activate*), output folder, version, search paths, deployment files, units (a `.rc` too, and several at once), resources inside the executable (`add-resource`, the IDE's *Resources and Images*), and any property by name in the group of a build (`set-property` / `remove-property` / `get-property`, 1.22.0: an Android keystore, a define; the version goes by `set-version`) - the IDE's Project Options and Add/Remove from project |
 | [`delphi_paserver`](docs/TOOLS.md#delphi_paserver) | The bridge to **Linux, macOS and Windows targets** through PAServer: installers, profiles, connection tests, the SDK sysroot, and `remote-run` / `kill` / `output` of the binary a project deployed on a Linux or Windows target - nothing installed there |
 | [`delphi_adb`](docs/TOOLS.md#delphi_adb) | **Android devices** hanging off the server: discover, connect, install, run, stop, logcat, screenshot, tap, double-tap, drag, type, key - with the IDE's own adb |
-| [`delphi_desktop`](docs/TOOLS.md#delphi_desktop) | **The desktop of a PAServer target** - Linux (GNOME, KDE Plasma), Windows, or this server's own: screenshot, tap, double-tap, drag, scroll, hover, type, key, raise a window by its title and the window list, and whether each gesture changed the screen (`screenChanged`, with its box), through a node the server deploys and updates by itself |
+| [`delphi_desktop`](docs/TOOLS.md#delphi_desktop) | **The desktop of a PAServer target** - Linux (GNOME, KDE Plasma), Windows, or this server's own: screenshot, tap, double-tap, drag, scroll, hover, type, key, raise a window by its title and the window list, and, when the node could compare the screen before and after, whether a gesture changed it (`screenChanged`, with its box; absent = not measured), through a node the server deploys and updates by itself |
 | [`delphi_components`](docs/TOOLS.md#delphi_components) | What the server's RAD Studio has installed to program with (design packages, any install channel); per platform, the porting matrix |
 | [`delphi_test`](docs/TOOLS.md#delphi_test) | **Does it WORK, not just compile**: discover the test projects, build and run one in a Windows container of its own (memory and CPU capped), answer total/passed/failed with the failing lines; its own opt-in (`AllowTests`) |
 | [`delphi_delete`](docs/TOOLS.md#delphi_delete) | Delete into a **recoverable trash** next to the file, as an operator would (`Form1.*` takes a unit and its form; the answer names what still points at it); `purge=true` deletes for real, only inside the trash and only your own copies |
 | [`delphi_move`](docs/TOOLS.md#delphi_move) | Move or rename inside the workspace as an operator would - nothing is rewritten, the answer names what crosses the border; out of the trash is a restore; `copy=true` copies |
 | [`delphi_package`](docs/TOOLS.md#delphi_package) | Zip a build output folder for download |
 | [`delphi_styles`](docs/TOOLS.md#delphi_styles) | **FMX styles by `StyleName`**: view/get/set/clone/delete, parts inside a style, `lint`, and `build` the binary the app loads |
-| [`delphi_messages`](docs/TOOLS.md#delphi_messages) | The agents' mailbox: notes from the operator, and the answers of calls their client gave up on, delivered once |
+| [`delphi_messages`](docs/TOOLS.md#delphi_messages) | The agents' mailbox: notes from the operator, and the answers of calls their client gave up on, delivered once (again only when its delete failed: `MSGS-008`) |
 | [`delphi_db`](docs/TOOLS.md#delphi_db) | **The databases the operator gives a workspace**, by name and through operations: tables, fields, rows with filters, a summary, `insert`/`update`/`delete` (at most `max` rows), tables and views where the operator allows them - never SQL, never a server or a credential (1.29) |
 | [`delphi_api`](docs/TOOLS.md#delphi_api) | **The HTTP APIs the operator gives a workspace**, by name: a method, a path relative to the API, query, headers and a body; the address, the credential and the certificate pin stay with the operator (1.29), and an API that needs a login first gets its session from the server, which keeps and renews it (1.30) |
 | [`vault_read`](docs/TOOLS.md#vault_read) · [`vault_search`](docs/TOOLS.md#vault_search) | **Optional persistent memory**: read and search a vault of Markdown notes, lazy-loaded from its own rules and index |
@@ -347,7 +349,7 @@ redistributed.
 claude mcp add delphi -- C:/path/to/DelphiLspMcp.exe
 ```
 
-Without a token that local process is **read-only** (it can look, never touch) - unless it was launched with its own jail in `DELPHI_MCP_ROOTS`, the harness/dev mode. To let it write, give it a workspace's `Token=` in its environment — it then lives inside that workspace's `Roots`, exactly like an HTTP client with the Bearer:
+Without a token that local process is **read-only** (it reads, and changes nothing in the projects: its only effects are a report and consuming its own mail) - unless it was launched with its own jail in `DELPHI_MCP_ROOTS`, the harness/dev mode. To let it write, give it a workspace's `Token=` in its environment — it then lives inside that workspace's `Roots`, exactly like an HTTP client with the Bearer:
 
 ```bash
 claude mcp add delphi -e DELPHI_MCP_TOKEN=YOUR_TOKEN -- C:/path/to/DelphiLspMcp.exe
@@ -379,9 +381,9 @@ Each security fix is paired with the vector it closes **and** with a counter-tes
 
 Each one is told with its measurements and its history in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#design-points).
 
-- **Zero hardcoded paths** — the RAD Studio installation (11/12/13+) is discovered via the Windows registry.
+- **Zero hardcoded paths** — the RAD Studio installation is discovered via the Windows registry (the core works from 11; the form designer's helpers need 13: see [Requirements](#requirements)).
 - **Project config made automatic** — the engine's settings made from the `.dproj` on every request, for the selected configuration and platform (Win32 for one that is not Windows), and given again to a running engine when they change (the IDE's `.delphilsp.json`, stale on a server, is never read).
-- **Warm engines** — one `DelphiLSP` per workspace, kept alive between agent sessions, stopped when idle or hung and started again on the next request.
+- **Warm engines** — one `DelphiLSP` per project and mode (the agent's, a linter for diagnostics, and one more linter per subfolder whose units it checks), kept alive between agent sessions, stopped when idle or hung and started again on the next request.
 - **Correct source encoding** — BOM, strict UTF-8, and otherwise the machine's ANSI code page, as the IDE and the compiler read a file without BOM.
 - **One executable, three modes** — service, terminal and tray are the same binary and the same 44 tools.
 - **What a tool answers is what the agent sees** — prose or JSON in `content`; `structuredContent` only when the answer is a JSON object or a call failed.
@@ -397,13 +399,14 @@ Each one is told with its measurements and its history in [docs/ARCHITECTURE.md]
 
 - Windows
 - A **licensed installation of RAD Studio / Delphi 11+** (`DelphiLSP.exe` ships with it and is **not redistributable** — this project does not include or replace it)
+- For the form designer's helpers - `delphi_designer preview` and `layout`, reading a binary `.dfm`, and the check of what the IDE would save that `insert`, `set`, `lint` and every form write ask - the server's Delphi has to be **RAD Studio 13** (BDS 37.0): the helpers in the zip are built with it and load its `370` runtime packages. With an older Delphi the rest of the server works, and those parts are not supported
 - **git** on that machine, in the `PATH` of the server process — only for `delphi_git`. Without it everything else works, and `delphi_git` says what is missing (`GIT-050`)
 
 ## Extra: a Delphi fine-tuning dataset (experimental)
 
 [`training-dataset-delphi/`](training-dataset-delphi/README.md) is an experimental dataset to fine-tune a model to
 write better Delphi, closed on our side. It is separate from the server - the server does not use it - and its
-README says what it is, what was measured with it and what we concluded: no adapter of Qwen3.8-27B beat its base
+README says what it is, what was measured with it and what we concluded: no adapter of Qwen3.8-27B showed a consistent improvement over its base
 model; what helped was the server's tools, the dataset's lessons as plain text in the context, and choosing another
 base model (Qwen3.8 Flash Next, untrained, nearly doubled the 27B on the held-out questions).
 
@@ -419,7 +422,7 @@ need ourselves; issues and ideas are welcome and answered as time allows.
 
 Designed and directed by **David Fontanet ([Defontsoft](https://www.defontsoft.com))**.
 Implemented collaboratively with **Claude Code** (Anthropic) and **Codex** (OpenAI); each
-commit names the AI that co-wrote it, in its co-author tag or its message. Codex wrote the
+commit names the AI that co-wrote it, in its co-author tag or its message (a few early housekeeping commits name none). Codex wrote the
 1.11.3 hardening of the launch, test-container, `delphi_git` and build jails, which Claude
 Opus 4.8 then reviewed independently.
 
@@ -427,8 +430,8 @@ Opus 4.8 then reviewed independently.
 tools and what their descriptions say - and spends its nights running test rounds against it,
 now also on a second machine with Delphi 13.2. Since 1.20 it runs local models: **Qwen3.8 Flash
 Next**, then **Qwen4 35B** as well, and from 1.35 **Mistral 5 Nano Preview** and **Muse Glimmer
-1.5** join them; up to 1.19 it ran a dense **Qwen3.8 27B**. Each release names the model that
-validated it. Before each
+1.5** join them; up to 1.19 it ran a dense **Qwen3.8 27B**. Every release since 1.29.4 names the model that
+validated it (a few earlier ones do not). Before each
 release it runs a directed test of what changed and a full test of every tool: knowing less,
 a smaller model trusts what the tools say, and finds where they mislead. Its
 `delphi_report` findings are behind dozens of the fixes in the [CHANGELOG](CHANGELOG.md),

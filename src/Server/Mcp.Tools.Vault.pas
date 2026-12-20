@@ -386,9 +386,11 @@ end;
 
 { Vault rule 11 made mechanical: the ORIGINAL of any note we are about to
   modify is copied to backups\mcp\<stamp>\<relative path> inside the vault,
-  before the change. One folder per server run, and the FIRST copy of a file
-  is kept (never overwritten by a later edit in the same run), so what is
-  preserved is always the state before this session touched it. }
+  before the change. One folder per working window of the server PROCESS (a new
+  one after 4 h without writes; all its agents share it), and the FIRST copy of
+  a file is kept (never overwritten by a later edit in that window), so what is
+  preserved is the state before that window touched it - not per client session
+  (A14 of the external audit of 1.35). }
 function VaultBackup(const AFull: string): string;
 var
   Dest, DestDir: string;
@@ -562,7 +564,7 @@ begin
     First := AOffset;
   Last := ATotalLines;
   if ALimit > 0 then
-    Last := First + ALimit - 1;
+    Last := UltimaDelTramo(First, ALimit); // sin desbordar (F13 de la auditoria externa de la 1.35)
   if Last > ATotalLines then
     Last := ATotalLines;
   ALastLine := First - 1;

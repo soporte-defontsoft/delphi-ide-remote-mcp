@@ -183,8 +183,22 @@ function MotivoDeRenombre(const APath: string; ACodigo: Cardinal): string;
   funcionaba); la caja de paquetes del render, que renombra una carpeta recien
   llena de copias, es el segundo sitio (test_http_auth 2ab, una vez, con el IDE
   arrancando). }
+type
+  // como esta un fichero ahora (el AHuella de RenombraConReintentos): un tipo propio, para no subir
+  // System.SysUtils a la interfaz (cambiaria a quien gana en la implementacion, Winapi.Windows o SysUtils)
+  THuellaDeFichero = reference to function: string;
+const
+  // el ACodigo de RenombraConReintentos cuando paro porque otro ESCRIBIO el destino entre dos intentos
+  // (ERROR_CANCELLED de Windows: ningun renombre lo da por si mismo)
+  CODIGO_OTRO_LO_ESCRIBIO = 1223;
+{ ...con AHuella, el que SUSTITUYE un fichero (MOVEFILE_REPLACE_EXISTING) sin pisar: AHuella dice como
+  esta ADestino (la calcula quien llama, por la puerta de leer). En el primer rebote se apunta; si antes
+  de un reintento ya es otra, quien lo tenia abierto lo estaba ESCRIBIENDO, y el reintento se llevaba su
+  trabajo con uno pensado contra otra version (R1, medido al contrastar la auditoria externa de la 1.35;
+  su invariante 2, decision del 20-dic-2026): entonces para, False y CODIGO_OTRO_LO_ESCRIBIO. Sin rebote
+  no se mira nada. }
 function RenombraConReintentos(const AOrigen, ADestino: string; AFlags: Cardinal;
-  out ACodigo: Cardinal): Boolean;
+  out ACodigo: Cardinal; const AHuella: THuellaDeFichero = nil): Boolean;
 
 { LA de quitar una carpeta VACIA (RemoveDirectory: con algo dentro no se va, y
   de un enlace quita el enlace, nunca lo de detras), con LA politica de
@@ -4180,7 +4194,8 @@ begin
 end;
 
 // LA politica de reintentos (abajo, junto al renombre que la uso primero)
-function ConReintentos(const AOperacion: TFunc<Boolean>; out ACodigo: Cardinal): Boolean; forward;
+function ConReintentos(const AOperacion: TFunc<Boolean>; out ACodigo: Cardinal;
+  const AAntesDeReintentar: TFunc<Boolean> = nil): Boolean; forward;
 
 procedure QuitaCarpetasCreadas(const ADesde, AAncestro: string;
   const AJuez: TJuezDeCarpeta);
@@ -4338,11 +4353,15 @@ end;
   GetLastError. La comparten el renombre (RenombraConReintentos) y quitar una
   carpeta vacia que creo la llamada (QuitaCarpetasCreadas: un clone fallido
   dejaba la suya con 32, V45 de la 1.27). }
-function ConReintentos(const AOperacion: TFunc<Boolean>; out ACodigo: Cardinal): Boolean;
+function ConReintentos(const AOperacion: TFunc<Boolean>; out ACodigo: Cardinal;
+  const AAntesDeReintentar: TFunc<Boolean> = nil): Boolean;
 begin
   ACodigo := 0;
   for var Intento := 1 to 5 do
   begin
+    // (antes de CADA reintento, si quien llama lo pide: False = no se reintenta; SustituyeConReintentos)
+    if (Intento > 1) and Assigned(AAntesDeReintentar) and not AAntesDeReintentar() then
+      Exit(False);
     Result := AOperacion();
     if Result then
       Exit;
@@ -4355,13 +4374,43 @@ begin
 end;
 
 function RenombraConReintentos(const AOrigen, ADestino: string; AFlags: Cardinal;
-  out ACodigo: Cardinal): Boolean;
+  out ACodigo: Cardinal; const AHuella: THuellaDeFichero = nil): Boolean;
+var
+  Huella: string;
+  Vista, Otro: Boolean;
 begin
+  Vista := False;
+  Otro := False;
+  // (lo que capturan las anonimas: una copia, no el parametro; con su tipo: "var Lee := AHuella" la
+  // LLAMARIA, una funcion sin parametros se evalua)
+  var Lee: THuellaDeFichero := AHuella;
   Result := ConReintentos(
     function: Boolean
     begin
       Result := MoveFileEx(PChar(AOrigen), PChar(ADestino), AFlags);
-    end, ACodigo);
+      // con AHuella, el PRIMER rebote apunta como esta el destino, en ese instante (antes de la
+      // espera: lo que el otro escriba mientras se espera es lo que no se puede pisar). Su lectura
+      // cambia el ultimo error, que ConReintentos lee detras: se deja como estaba
+      if not Result and Assigned(Lee) and not Vista then
+      begin
+        var Codigo := GetLastError;
+        Huella := Lee();
+        Vista := True;
+        SetLastError(Codigo);
+      end;
+    end, ACodigo,
+    function: Boolean
+    begin
+      // ...y antes de cada reintento, si ya es otra, se para (R1)
+      Result := True;
+      if Assigned(Lee) and Vista then
+      begin
+        Otro := Lee() <> Huella;
+        Result := not Otro;
+      end;
+    end);
+  if Otro then
+    ACodigo := CODIGO_OTRO_LO_ESCRIBIO;
 end;
 
 function QuitaCarpetaConReintentos(const ACarpeta: string; out ACodigo: Cardinal): Boolean;

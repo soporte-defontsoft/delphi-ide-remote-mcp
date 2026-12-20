@@ -264,14 +264,22 @@ const
   CUENTA = '(?i)^\s*Tests?\s+(Found|Passed|Failed|Errored|[a-z]+(?:\s+[a-z]+)*)\s*:\s*(\d+)\s*$';
 var
   Ini, K: Integer;
+  B, Parcial: TResumenDUnitX;
+
+  procedure Vacio(var AR: TResumenDUnitX);
+  begin
+    AR.Found := -1;
+    AR.Passed := -1;
+    AR.Failed := -1;
+    AR.Errored := -1;
+    AR.Fin := -1;
+  end;
+
 begin
-  Result.Found := -1;
-  Result.Passed := -1;
-  Result.Failed := -1;
-  Result.Errored := -1;
-  Result.Fin := -1;
+  Vacio(Result);
+  Vacio(Parcial);
   K := High(ALineas);
-  while (K >= 0) and (Result.Fin < 0) do
+  while K >= 0 do
   begin
     if not TRegEx.IsMatch(ALineas[K], CUENTA) then
     begin
@@ -281,25 +289,40 @@ begin
     Ini := K;
     while (Ini > 0) and TRegEx.IsMatch(ALineas[Ini - 1], CUENTA) do
       Dec(Ini);
+    Vacio(B);
     for var I := Ini to K do
     begin
       var M := TRegEx.Match(ALineas[I], CUENTA);
       var N := StrToIntDef(M.Groups[2].Value, -1);
       if SameText(M.Groups[1].Value, 'Found') then
-        Result.Found := N
+        B.Found := N
       else if SameText(M.Groups[1].Value, 'Passed') then
-        Result.Passed := N
+        B.Passed := N
       else if SameText(M.Groups[1].Value, 'Failed') then
-        Result.Failed := N
+        B.Failed := N
       else if SameText(M.Groups[1].Value, 'Errored') then
-        Result.Errored := N;
+        B.Errored := N;
     end;
-    // un "Tests with Warnings : 3" suelto no es el resumen: sigue subiendo
-    if (Result.Found >= 0) or (Result.Passed >= 0) or (Result.Failed >= 0) then
-      Result.Fin := K
-    else
-      K := Ini - 1;
+    // el resumen COMPLETO (Found y Failed: el logger de consola escribe las seis cuentas
+    // seguidas) mas cercano al final. Un trozo con una sola cuenta - la segunda linea del
+    // Message de un test, "Tests Failed  : 0" - desplazaba al resumen de una suite roja y
+    // salia pass con verdictFrom=counts (F16 de la auditoria externa de la 1.35, GPT Astra 6.3)
+    if (B.Found >= 0) and (B.Failed >= 0) then
+    begin
+      Result := B;
+      Result.Fin := K;
+      Exit;
+    end;
+    // ...uno a medias solo si no hay completo (salida cortada, otro logger); un "Tests with
+    // Warnings : 3" suelto no es el resumen: sigue subiendo
+    if (Parcial.Fin < 0) and ((B.Found >= 0) or (B.Passed >= 0) or (B.Failed >= 0)) then
+    begin
+      Parcial := B;
+      Parcial.Fin := K;
+    end;
+    K := Ini - 1;
   end;
+  Result := Parcial;
 end;
 
 { DUnitX prints, among other things:
@@ -428,7 +451,7 @@ begin
   // runner a mano (PASS/FAIL) que acaba en verde ninguno lanzo sin capturar: el 0 es
   // cierto. Quitarlo ahi (revisor del paisaje de la 1.31.1) rompia S5: medido, la
   // suite verde de test_delphi_test
-  if Failed >= 0 then
+  if (Failed >= 0) or (Errored > 0) then
     ARet.AddPair('errored', TJSONNumber.Create(Errored));
   // The verdict never guesses: with numbers, they decide; without them, the
   // exit code does (0 = green), and we say which one spoke.
@@ -456,6 +479,14 @@ begin
   else if HasNumbers and (Failed >= 0) then
   begin
     ARet.AddPair('result', IfThen((Failed = 0) and (Errored = 0), 'pass', 'fail'));
+    ARet.AddPair('verdictFrom', 'counts');
+  end
+  // un error EXPLICITO (Tests Errored > 0) en un resumen sin Failed (salida cortada, otro logger)
+  // no deja pasar: caia al codigo de salida y, con 0, salia pass (F16 de la auditoria externa
+  // de la 1.35)
+  else if HasNumbers and (Errored > 0) then
+  begin
+    ARet.AddPair('result', 'fail');
     ARet.AddPair('verdictFrom', 'counts');
   end
   else

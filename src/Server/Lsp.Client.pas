@@ -68,6 +68,7 @@ type
     FWaitingSince: UInt64; // when that wait began, or the engine's last sign of life since
     FSeenCpuMs, FSeenIoOps: UInt64; // the process's counters at the last look
     FWaiters: Integer;     // calls waiting for a notification right now (under FLock)
+    FReservas: Integer;    // operaciones que lo necesitan entre su envio y su espera (Reserva; bajo FLock)
     FEscribiendo: Integer; // los que han pasado la puerta de Send y aun no han salido (bajo FLock)
     // los caracteres de disparo de completion que anuncia el motor (Initialize)
     FTriggersDeCompletion: TArray<string>;
@@ -160,8 +161,16 @@ type
       not hold whoever asks. }
     function AnswersProbe(AWaitMs: Cardinal): Boolean;
     { Is somebody using it right now? Something in flight, or a call waiting
-      for a notification of it (a lint waits for its diagnostics that way). }
+      for a notification of it (a lint waits for its diagnostics that way), or
+      an operation that reserved it (Reserva). }
     function Busy: Boolean;
+    { Una operacion lo necesita ENTERA: entre su envio y su espera no tiene nada en
+      vuelo, y el tope de motores ([Server] MaxEngines) lo retiraba para hacer sitio
+      a otro motor de la MISMA llamada (F03 de la auditoria externa de la 1.35: con
+      MaxEngines=1, el diagnostico de una unidad de una subcarpeta del proyecto
+      daba siempre LSP-033). Cuenta en Busy hasta su Suelta, que va en un finally. }
+    procedure Reserva;
+    procedure Suelta;
     { The engine's process id while there is one (0 otherwise). For the tests. }
     function EngineProcessId: Cardinal;
     { The transport left a writer behind inside its write (its WriterLeft):
@@ -490,7 +499,28 @@ function TLspClient.Busy: Boolean;
 begin
   FLock.Enter;
   try
-    Result := (FInFlight > 0) or (FWaiters > 0);
+    Result := (FInFlight > 0) or (FWaiters > 0) or (FReservas > 0);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TLspClient.Reserva;
+begin
+  FLock.Enter;
+  try
+    Inc(FReservas);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TLspClient.Suelta;
+begin
+  FLock.Enter;
+  try
+    if FReservas > 0 then
+      Dec(FReservas);
   finally
     FLock.Leave;
   end;

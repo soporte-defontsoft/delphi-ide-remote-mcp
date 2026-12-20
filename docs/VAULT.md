@@ -80,8 +80,11 @@ On top of that:
 
 - **Automatic backup.** Before modifying any note the original is copied to
   `backups/mcp/<timestamp>/<relative-path>` inside the vault. No parameter
-  disables it. The first copy in a run is the one kept, so what is preserved is
-  always the state before the session touched it.
+  disables it. The `<timestamp>` folder belongs to the server process, not to
+  a client session: it is shared by every agent, and a new one starts after 4
+  hours without vault writes. The first copy of a note in that folder is the one
+  kept, so what is preserved is the note as it was before the first change any
+  agent made to it in that window.
 - **Governance files are read-only**, always: `VAULT-INSTRUCTIONS.md`,
   `AGENTS-VAULT.md`, `AGENTS-VAULT-WRITE.md` and `MEMORY.md`. The rules, the
   index and the instructions are curated by a human. An agent that needs a new

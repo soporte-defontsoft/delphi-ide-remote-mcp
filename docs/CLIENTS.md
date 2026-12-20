@@ -81,15 +81,18 @@ injects it).
 Over HTTP, every `delphi_fetch` answer carries a `download` link (`GET /files?path=...`
 on the same host, with the same Bearer token) and the response comes with an
 `X-File-SHA256` header to verify the bytes. A big file is one `curl`, however
-large — use the `download` value verbatim:
+large. The `download` value is a path on the server (`/files?path=...`): put
+the origin of your `/mcp` URL in front of it (its `http://` or `https://`, host
+and port, + `download`),
+never append it to `/mcp`:
 
 ```bash
-curl -H "Authorization: Bearer YOUR_TOKEN" -o C:/dest/file.zip "<download link>"
+curl -H "Authorization: Bearer YOUR_TOKEN" -o C:/dest/file.zip "http://WINDOWS-HOST:3000<download>"
 ```
 
 The base64 chunks inline in the tool result remain for small files, or for
 clients that have no shell to run `curl` from. Files over 1 MB answer with the
-link only, unless `maxbytes<=1048576` is passed to force chunks.
+link only, unless `maxbytes` from 1 to 1048576 is passed to force chunks.
 
 Recommended flow for binaries: `delphi_build` (the result names the artifact
 in `output`) → `delphi_package` (zip, compressed, dcu excluded) →

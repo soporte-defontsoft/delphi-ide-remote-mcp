@@ -1630,8 +1630,15 @@ begin
         end;
         Obj := TJSONObject(V);
         // antes de cada entrada: si otro proceso cambio el fichero desde la
-        // anterior, el deshacer no se lo llevara (TFotoDeFicheros.Vigila)
-        Foto.Vigila(APath);
+        // anterior, el deshacer no se lo llevara (TFotoDeFicheros.Vigila), y la
+        // tanda se PARA antes de escribirlo: la entrada se penso contra otra version
+        // (F10 de la auditoria externa de la 1.35, invariante 2)
+        if Foto.Vigila(APath) then
+        begin
+          Fallo := N;
+          Sb.Append(FilaDeEntrada(N, MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [APath]))).Append(#10);
+          Break;
+        end;
         Anc := Obj.GetValue<string>('old', '');
         Nue := Obj.GetValue<string>('new', '');
         // El antes, para saber DONDE cambio y CUANTO y arrastrar lo pendiente.
@@ -2816,7 +2823,9 @@ begin
             var FalloTexto := '';
             var FalloCausa := '';
             try
-              FotoVis.Vigila(A.Path);
+              // la segunda escritura se para si otro cambio el fichero tras la primera (F10)
+              if FotoVis.Vigila(A.Path) then
+                raise Exception.Create(MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [A.Path]));
               // releido por EL lector, que mide la codificacion OTRA VEZ: la
               // primera escritura pudo fijarla (EDIT-080, un fichero que era
               // ASCII puro) y K es la de antes (B7 del revisor de la 1.28)
@@ -3198,7 +3207,9 @@ begin
           Inc(LineaFront, Length(LineasDelTexto(LineaSeccion + DeclLinea)));
         var R2 := '';
         try
-          FotoMet.Vigila(A.Path);
+          // la segunda escritura se para si otro cambio el fichero tras la primera (F10)
+          if FotoMet.Vigila(A.Path) then
+            raise Exception.Create(MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [A.Path]));
           R2 := DoEdit(A.Path, FrontLine, string.Join(#10, ImplLineas) + #10#10 + FrontLine, LineaFront, False);
         except
           on E: Exception do

@@ -6166,6 +6166,18 @@ begin
     ACambios[I] := Ca;
     if MismoIdentificador(Ca.Nueva, Ca.Vieja) then
     begin
+      // el MISMO nombre corto no es la misma clase si la pedida es de otra unidad: la TColumn de
+      // Tee.Grid.Columns sobre una de FMX.Grid contestaba DSGN-259 "ya lo era" (F24 de la
+      // auditoria externa de la 1.35, GPT Astra 6.3; medido). La del objeto, por la tabla: si su
+      // nombre la dice sola, se compara su identidad; si la declaran dos unidades, no se sabe
+      var IdDeAhora: string;
+      if F.Tabla.ClaseDeNombre(Ca.Vieja, IdDeAhora) then
+      begin
+        if IdDeAhora <> IdNueva then
+          Exit(MsgFmt(SR_DESIGNER_CLASE_OTRA_LINEA_FMT, [Ca.Nombre, Ca.Vieja, AClases[I].Trim]));
+      end
+      else if AClases[I].Trim.Contains('.') then
+        Exit(MsgFmt(SR_DESIGNER_CLASE_DEL_OBJETO_AMBIGUA_FMT, [Ca.Nombre, Ca.Vieja, AClases[I].Trim]));
       ACambios[I].YaLoEra := True;
       Continue;
     end;

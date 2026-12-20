@@ -4609,7 +4609,10 @@ begin
     if ReintentosBloqueo > 0 then
     begin
       Result.AddPair('lockedRetries', TJSONNumber.Create(ReintentosBloqueo));
-      Result.AddPair('lockedRetriesNote', MsgText(SN_BUILD_LOCKED_RETRY));
+      // ...y "el resultado es bueno" solo si LO ES: un build que fallo tras los reintentos
+      // la llevaba (medido al contrastar la auditoria externa de la 1.35)
+      if ExitCode = 0 then
+        Result.AddPair('lockedRetriesNote', MsgText(SN_BUILD_LOCKED_RETRY));
     end;
     if EnlacesDev > 0 then
       Result.AddPair('sdkLinksCompleted', TJSONNumber.Create(EnlacesDev));

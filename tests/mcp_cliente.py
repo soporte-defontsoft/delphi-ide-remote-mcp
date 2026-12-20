@@ -1516,6 +1516,26 @@ SIN_CHECKS = 'SIN CHECKS:'
 # El encabezado con que run_all lista las verdes que midieron mucho menos que en la suite entera anterior, y que
 # release_check busca en su salida para no dar por buena una regresion asi (L7 de la revision 3 de la 1.35): UNO
 MIDIERON_MENOS = '--- VERDES QUE MIDIERON MUCHO MENOS'
+# ...y el de las de la suite entera ANTERIOR que esta no corrio (borrada, renombrada, un descubrimiento que fallo):
+# la base se rehacia con las presentes y se olvidaban sin aviso, aunque el borrado tuviera su commit (F18 de la
+# auditoria externa de la 1.35, GPT Astra 6.3). run_all la escribe y conserva su linea en la base; release_check no
+# publica con ella. Una baja legitima se acepta quitando su linea de .tiempos_run_all.json, como una bajada
+NO_CORRIERON = '--- BATERIAS DE LA SUITE ANTERIOR QUE NO CORRIERON'
+# Los BYTES que probo una regresion (A16 de la auditoria externa de la 1.35): el vinculo entre el log y el zip era
+# la fecha del exe. run_all escribe una linea por binario que copia y release_check --skip-regression la compara
+# con lo que empaqueta. EL formato, con su escritor y su lector
+_BINARIO = re.compile(r'^BINARIO (\S+) sha256=([0-9a-f]{64})$', re.M)
+
+
+def linea_de_binario(nombre, ruta):
+    """La linea de un binario que prueba la regresion: su nombre y el sha256 de sus bytes."""
+    with open(ruta, 'rb') as f:
+        return 'BINARIO %s sha256=%s' % (nombre, hashlib.sha256(f.read()).hexdigest())
+
+
+def binarios_del_log(texto):
+    """{nombre: sha256} de las lineas de linea_de_binario en una salida de run_all."""
+    return dict(_BINARIO.findall(texto or ''))
 
 
 def sin_checks_de(salida):

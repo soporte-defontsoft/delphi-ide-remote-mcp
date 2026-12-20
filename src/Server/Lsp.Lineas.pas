@@ -45,6 +45,11 @@ function CuantasLineasReales(const ALines: TArray<string>): Integer;
   ReadNumbered (B de la 1.29.3); vault_read no tenia tail y Hermes se lo pidio
   7 veces el 3-dic-2026 (SYS-015, en su state.db). }
 function PrimeraDelFinal(ATotal, ATail: Integer): Integer;
+{ ...y la ULTIMA de un tramo de ACuantas lineas que empieza en ADesde (desde la 1): EL
+  limit de delphi_read y vault_read, sin desbordar con uno enorme (lo que pase del texto lo
+  recorta quien lee). Estaba en delphi_read; vault_read sumaba a pelo, se desbordaba y no
+  avanzaba nunca (F13 de la auditoria externa de la 1.35, medido: offset=2 limit=MaxInt). }
+function UltimaDelTramo(ADesde, ACuantas: Integer): Integer;
 
 type
   { ...y la misma regla sobre un texto que se lee a TROZOS de bytes, sin
@@ -688,6 +693,15 @@ begin
   Result := ATotal - ATail + 1;
   if Result < 1 then
     Result := 1;
+end;
+
+function UltimaDelTramo(ADesde, ACuantas: Integer): Integer;
+begin
+  if ADesde < 1 then
+    ADesde := 1;
+  if ACuantas > MaxInt - ADesde then
+    ACuantas := MaxInt - ADesde;
+  Result := ADesde + ACuantas - 1;
 end;
 
 function LineasDelTexto(const AText: string): TArray<string>;

@@ -23,7 +23,9 @@ unit Lsp.Changeset;
     - nothing is written before preview has resolved every anchor;
     - snapshots of all touched files exist before the first byte changes;
     - commit refuses when a file moved under it (FILE_CHANGED, per file);
-    - a failed apply restores byte-exact and says which op failed.
+    - a failed apply restores what IT wrote and says which op failed; a file another
+      process changed is left as it is and named (SYS-018), never put back over that
+      work (F09 of the external audit of 1.35).
 
   State is in-memory: a changeset lives in THIS server process, expires after
   30 minutes without use, and at most 8 exist at once. Edits use the same
@@ -213,6 +215,40 @@ begin
   end;
 end;
 
+{ La huella (FingerprintBytes) de cada ruta del lote (TouchedPaths), de una vez: lo que
+  publica un preview que acaba entero (F01/F02 de la auditoria externa de la 1.35). }
+function HuellasDelLote(const C: TChangeset): TArray<TPair<string, string>>;
+begin
+  Result := nil;
+  for var P in TouchedPaths(C) do
+    Result := Result + [TPair<string, string>.Create(P, FingerprintBytes(P))];
+end;
+
+{ Las rutas de AHuellas que HOY tienen otra huella (o no se dejan leer): lo que cambio
+  mientras el preview miraba. }
+function RutasQueCambiaron(const AHuellas: TArray<TPair<string, string>>): TArray<string>;
+begin
+  Result := nil;
+  for var H in AHuellas do
+    try
+      if FingerprintBytes(H.Key) <> H.Value then
+        Result := Result + [H.Key];
+    except
+      Result := Result + [H.Key];
+    end;
+end;
+
+{ El lote tiene la huella de CADA una de sus rutas, y solo de ellas: el preview que las
+  publico acabo entero (F01). }
+function HuellasDeTodoElLote(const C: TChangeset): Boolean;
+begin
+  var Rutas := TouchedPaths(C);
+  Result := C.Fingerprints.Count = Length(Rutas);
+  if Result then
+    for var P in Rutas do
+      if not C.Fingerprints.ContainsKey(P) then
+        Exit(False);
+end;
 { Physical line count, '' when the file is gone (a delete op). }
 { The half of a changeset id that may be shown to anyone: everything before
   the random tail. Seeing it tells you a batch exists; it does not let you
@@ -539,6 +575,8 @@ begin
           Exit;
         ACopia := GuardaContenidoActual(Op.Path, CAJON_BORRADOS);
         TFile.Delete(Op.Path);
+        // lo que el deshacer puede dar por suyo (Lsp.Puertas.LoDejadoPorLaLlamada)
+        ApuntaQuitadoEnLaLlamada(Op.Path);
         Result := True;
       end;
     opDeleteLine:
@@ -585,6 +623,16 @@ begin
         begin
           AError := MotivoDeRenombre(Op.Path, Codigo);
           Exit;
+        end;
+        // lo que el deshacer puede dar por suyo (Lsp.Puertas.LoDejadoPorLaLlamada): el
+        // origen, quitado; el destino, con lo que se movio (si no se deja leer, no se
+        // apunta y el deshacer no lo dara por suyo: lo dice en vez de tocarlo)
+        ApuntaQuitadoEnLaLlamada(Op.Path);
+        try
+          // (traido, no escrito: lo traido es otro origen de codificacion; por LA puerta de leer)
+          ApuntaTraidoEnLaLlamada(Op.Dest, LeeBytes(Op.Dest, [ltJaula]));
+        except
+          // sin apuntar: el deshacer no lo da por suyo y lo dice (no lo toca)
         end;
         Result := True;
       end;
@@ -999,6 +1047,17 @@ begin
     begin
       if C.Ops.Count = 0 then
         Exit(MsgText(SR_CHANGESET_EMPTY));
+      // el visto bueno es del lote ENTERO o de nada: se apaga al entrar. Un segundo preview
+      // que fallaba a medias (un fichero que otro proceso tenia) dejaba el del primero con las
+      // huellas a medio rehacer, y el commit comprobaba solo las que quedaban: un delete borro
+      // sin FILE_CHANGED un fichero cambiado despues (F01 de la auditoria externa de la 1.35,
+      // GPT Astra 6.3; medido)
+      C.Previewed := False;
+      // ...y las huellas, ANTES de mirar las anclas: lo que el preview ensena es de ESA version
+      // si nada cambia mientras mira (lo comprueba al acabar). Se tomaban al final, de otra
+      // lectura, y el preview no toma el cerrojo de escritura: el IDE u otro agente podian
+      // cambiar el fichero entre las dos (F02)
+      var Huellas := HuellasDelLote(C);
       // The plan can stop being valid AFTER an operation was staged - unstage
       // the delete of X and the create of X behind it is suddenly a create
       // over a file that exists. It failed safe (commit refused, byte-exact
@@ -1144,9 +1203,19 @@ begin
             Inc(N);
           end;
         end;
+        // lo que cambio mientras el preview miraba no queda aprobado: lo que ensena puede ser
+        // de otra version (F02)
+        var Movidas := RutasQueCambiaron(Huellas);
+        if Length(Movidas) > 0 then
+        begin
+          Ret.AddPair('changedDuringPreview', MsgFmt(SN_CHANGESET_CAMBIO_EN_PREVIEW_FMT,
+            [string.Join('; ', Movidas)]));
+          Inc(N);
+        end;
+        // ...y las huellas se publican ENTERAS: son las que el commit compara
         C.Fingerprints.Clear;
-        for P in TouchedPaths(C) do
-          C.Fingerprints.AddOrSetValue(P, FingerprintBytes(P));
+        for var H in Huellas do
+          C.Fingerprints.AddOrSetValue(H.Key, H.Value);
         // filesCount: 'files' es una LISTA de ficheros en las demas
         // respuestas (el organizador; delphi_test run). Un solo nombre para
         // una cuenta (1.15.0, revisores)
@@ -1168,7 +1237,8 @@ begin
     begin
       if C.Ops.Count = 0 then
         Exit(MsgText(SR_CHANGESET_EMPTY));
-      if not C.Previewed then
+      // ...con las huellas de TODO el lote: segunda barrera de que el preview acabo entero (F01)
+      if not C.Previewed or not HuellasDeTodoElLote(C) then
         Exit(MsgText(SR_CHANGESET_NOT_PREVIEWED));
       // 1. nothing may have moved since the preview
       // Deltas2 is created further down, but the finally below frees it, and
@@ -1262,10 +1332,23 @@ begin
             var Ok := False;
             try
               // antes de cada paso: lo que otro proceso cambio entre medias no
-              // se lo lleva el deshacer (TFotoDeFicheros.Vigila)
-              Foto.Vigila(Op.Path);
-              if Op.Kind = opMove then
-                Foto.Vigila(Op.Dest);
+              // se lo lleva el deshacer (TFotoDeFicheros.Vigila)...
+              var Ajeno := '';
+              if Foto.Vigila(Op.Path) then
+                Ajeno := Op.Path;
+              if (Op.Kind = opMove) and Foto.Vigila(Op.Dest) then
+                Ajeno := Op.Dest;
+              // ...y el lote se PARA antes de escribirlo: este paso se penso contra otra version, y
+              // seguir era mezclar los dos trabajos sin que nadie lo viera. Lo suyo se deshace y lo
+              // ajeno se queda (F10 de la auditoria externa de la 1.35, invariante 2; seguia hasta
+              // COMMIT COMPLETE, medido)
+              if Ajeno <> '' then
+              begin
+                Err := MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [Ajeno]);
+                Applied := False;
+                N := I + 1;
+                Break;
+              end;
               var AntesBin: Boolean;
               var AntesL := LineasDeFichero(Op.Path, AntesBin);
               Before := Length(AntesL);

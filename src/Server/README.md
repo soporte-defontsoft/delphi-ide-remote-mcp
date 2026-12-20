@@ -3,7 +3,8 @@
 `DelphiLspMcp.dproj` is the Delphi IDE Remote MCP Server: 44 tools over stdio, HTTP
 (`--http`) or tray (`-gui`), LSP core included. What ships in every release. Its
 `Lsp.*` units (the engine: encoding detector, safe editing, designer, build runner,
-remote run...) and `Mcp.Tools.*` units (one per tool) live here, and the other
+remote run...) and its 25 `Mcp.Tools*` units, which register the 44 tools by family
+(`Mcp.Tools.Workspace` registers eight), live here, and the other
 projects of the group link them from this folder.
 
 Since 2026-09-24 every project of the repo has its own folder under `src/`:

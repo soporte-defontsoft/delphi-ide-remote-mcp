@@ -17,21 +17,15 @@ el puente de Hermes, que valida las llamadas contra el esquema, rechazo 101, 42 
 Uso:  python tests/test_alias_1294.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
-import re
 import sys
 import mcp_cliente as mc
 from mcp_cliente import check
 
-FUENTE = os.path.join(mc.REPO, 'src', 'Server', 'Lsp.PuertaDeLaLlamada.pas')
-
-
-def tabla_de_alias():
-    """(tool, alias, real) de la tabla de ApplyArgAliases, leida del fuente: el juez de que alias hay."""
-    t = open(FUENTE, encoding='utf-8', errors='replace').read()
-    i = t.index('Aliases: array')
-    # el final de la tabla es el '));' de su ultima entrada: un comentario de dentro lleva ');'
-    bloque = t[i:t.index('));', i) + 2]
-    return re.findall(r"\('(\w+)',\s*'(\w+)',\s*'(\w+)'", bloque)
+# (tool, alias, real) de la tabla de ApplyArgAliases, leida del fuente: el juez de que alias hay. Un
+# lector, el de scripts/tools_md.py, que compone con el la lista de alias de docs/TOOLS.md (A11 de la
+# auditoria externa de la 1.35)
+sys.path.insert(0, os.path.join(mc.REPO, 'scripts'))
+from tools_md import tabla_de_alias
 
 
 BASE = mc.carpeta('alias_1294')

@@ -784,6 +784,10 @@ begin
         MsgFmt(SN_DESIGNER_BINDING_IDE_ANADE_FMT, [ElIdeAnade.Count]) else '');
       if not Cuadra then
         Ret.AddPair('note', MsgText(SN_DESIGNER_BINDING_BAD))
+      // con la herencia fuera (partialNote, arriba) no se dice "un campo por objeto, ningun
+      // campo de mas": eso es justo lo que no se mira (A02 de la auditoria externa de la 1.35)
+      else if not Complete then
+        Ret.AddPair('note', MsgText(SN_DESIGNER_BINDING_OK_PARCIAL) + MasIde)
       else if CargaSinCampo.Count > 0 then
         Ret.AddPair('note', MsgFmt(SN_DESIGNER_BINDING_OK_CARGA_SIN_CAMPO_FMT, [CargaSinCampo.Count]) + MasIde)
       else

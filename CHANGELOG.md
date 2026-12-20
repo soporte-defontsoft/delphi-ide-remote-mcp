@@ -18,6 +18,73 @@ the MCP `initialize` response (`serverInfo.version`).
   parts go in with `insert style=<it>`. An agent could only clone a similar style and delete its parts (a report
   from the field).
 
+### Fixed
+
+From an external audit of v1.35.0 by GPT Astra 6.3, measured item by item on Windows; each fix comes with a
+battery that is red against 1.35.0.
+
+- **The undo of a multi-file operation no longer overwrites what another process wrote** (F09, measured in
+  production). When a step of a changeset failed, the rollback put back to its snapshot every file that differed -
+  also one whose step had not started, or the file of the failing step, which another process (the IDE saving) had
+  written meanwhile - and lost that work without a copy while answering `CHSET-026` "ALL the files are back". The
+  writers of a call now note what they leave in each path, and the undo gives back only what the call wrote and is
+  still as it left it; anything else stays and is named (`SYS-018`). The same rule covers every all-or-nothing writer:
+  the `edits=` batches, the designer's form and unit, project files, `add-platform`, project creation, and a rename
+  around a changeset (an outer undo no longer undoes what an inner one kept on purpose).
+- **An operation stops when another process changes one of its files while it runs, instead of mixing** (F10 and a
+  finding of ours, R1: nothing is written over a version the operation did not see). A changeset commit or an
+  `edits=` batch that finds a file changed by someone else (the IDE saving, another agent) stops BEFORE writing it,
+  undoes its own writes and leaves that file as the other left it (`SYS-047`); it went on to `COMMIT COMPLETE` with
+  both works mixed. And the atomic writer no longer replaces, on a retry, a file that whoever held it wrote
+  meanwhile: its retries were meant for a reader of an instant, and they replaced that work with an edit computed
+  against the older version.
+- **A changeset preview approves the whole batch or nothing** (F01/F02). A second preview that failed half way left
+  the first one's approval with half of the fingerprints, and `commit` checked only those: a `delete` removed a file
+  changed after the only clean preview. The approval is now cleared on entry, the fingerprints of every file are
+  taken before the anchors are read and again at the end (`CHSET-037` if one changed meanwhile), and `commit` requires
+  the fingerprint of every path.
+- **`[Server] MaxEngines=1` no longer breaks `delphi_diagnostics` of a unit in a project subfolder** (F03): such a unit
+  asks two engines, and registering the second retired the first one the same call was about to wait on - always
+  `LSP-033`. An engine is now reserved while an operation depends on it; `delphi_references` reserves the target's
+  engine the same way (it used to lose its judge).
+- **Two identical `delphi_diagnostics` at once both answer** (F04): DelphiLSP publishes once per change, and the second
+  caller waited its whole timeout to answer "in-progress".
+- **`delphi_git` keeps significant spaces** (F12): a successful answer was trimmed at both ends, so `status` with an
+  offset turned ` M file` (changed in the work tree) into `M file` (staged), and a diff lost a trailing blank context
+  line.
+- **`delphi_upload` does not mix two uploads to the same name** (F06): a resumed upload is checked against who started
+  it and what its last chunk left; a continuation over another agent's upload, or over a file changed since, is
+  refused (`UPLOAD-016`), and the other upload's verified file stays.
+- **A resource directive only inside a conditional is not taken as linked** (F22): `add-resource` and `add-unit` of a
+  `.rc` refuse it (`CFG-177`; the release build came out without the resource), and removing a resource or a `.rc`
+  removes its directive in every branch. `CFG-167` and `CFG-169` say what was done with the deploy entry (F23).
+- **`delphi_test` no longer passes a run whose output carries an explicit error** (F16): with a runner that exits 0, an
+  incomplete summary with `Tests Errored` > 0, or a full summary followed by a failure message whose next line looks
+  like a count, answered `pass`.
+- **`delphi_designer set ClassName`** with a class of another unit that has the same short name no longer answers
+  "already a ..." (F24: `DSGN-268`, or `DSGN-276` when the form cannot tell which one it is).
+- `vault_read` with an offset and a huge `limit` no longer loops (F13). `delphi_messages` names the messages it could not
+  delete, which will come back (`MSGS-008`; it promised "they will not appear again" before deleting). `check-binding`
+  no longer says "MATCH ... no extra field" next to a partial check (`DSGN-275`). A build that fails after the
+  locked-output retries no longer says "the result is good". `delphi_fetch` over HTTP with an offset and no `maxbytes`
+  returns a 1 MiB chunk, not up to 8 MB inline. `DSGN-063` names the runtime packages the renderers need (`rtl370`...)
+  instead of the server's Delphi version.
+
+### Changed
+
+- The harness (F18, F19, A16): `run_all` lists the batteries of the previous full run that did not run, and
+  `release_check` does not publish with them; a `-k` filter that matches nothing fails; the regression log records the
+  sha256 of every binary it tested, and `--skip-regression` requires the packaged ones to be those bytes.
+- The zip ships `skills/SKILL.md`, `scripts/firewall-allow.ps1`, `scripts/Enviar-Mensaje.ps1` and `examples/vault/`,
+  which the guides point to (A07).
+- The contract no longer promises more than the server does (A01, A03-A06, A08-A14, A17-A24 of the audit): a failed
+  batch restores what IT wrote and names what another process changed; `screenChanged` absent means "not measured";
+  the designer's helpers need RAD Studio 13 while the core works from Delphi 11; a read-only client changes nothing
+  in the projects (its effects: a report, its own mail); a PAServer target can be this machine; `download` is
+  relative to the server's origin and `maxbytes` is 1..1048576; the mailbox notice is a field in JSON; the alias list
+  of TOOLS.md is generated from the server's table; engines are per project and mode, not per workspace; the vault's
+  first-copy window is the server process's; the `delphi_list` hash is a cached fingerprint.
+
 ## [1.35.0] - 2026-12-20
 
 A minor version, from the field and seven rounds of review: `delphi_designer set prop=ClassName` changes a

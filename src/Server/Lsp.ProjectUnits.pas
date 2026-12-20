@@ -1589,13 +1589,24 @@ begin
            then MsgText(SF_UNIT_RC_RES_DE_VERSION) else MsgText(SF_UNIT_RC_RES_DE_OTRO))]));
   var Escrito := False;
   var EnDpr := False;
+  var SoloBajoCondicion := False;
   var TrasUltima := 0;
   for var X in DirectivasPascal(Text) do
     if ClaveDelRcDe(Dpr, X) <> '' then
     begin
+      // la que esta dentro de un condicional ni cuenta como enlazada siempre ni da sitio a la nueva:
+      // detras de ella caeria dentro del bloque (F22 de la auditoria externa de la 1.35; por EL
+      // lector de directivas)
+      if PrimerCondicionalAbierto(Copy(Text, 1, X.Inicio - 1)) > 0 then
+      begin
+        SoloBajoCondicion := SoloBajoCondicion or (ClaveDelRcDe(Dpr, X) = Clave);
+        Continue;
+      end;
       EnDpr := EnDpr or (ClaveDelRcDe(Dpr, X) = Clave);
       TrasUltima := X.Inicio + X.Largo;
     end;
+  if not EnDpr and SoloBajoCondicion then
+    Exit(MsgFmt(SR_DIRECTIVA_SOLO_BAJO_CONDICION_FMT, [Directiva, TPath.GetFileName(Dpr), 'add-unit']));
   if not EnDpr then
   begin
     if not CabeceraDeFuente(CodigoPascal(Text), Cab) or not MatchText(Cab.Palabra, ['program', 'library']) then
@@ -1631,17 +1642,25 @@ begin
   var Clave := ClaveDeIncludeDe(Dpr, ARcPath);
   var Quitado := False;
   Text := PatchLoadText(Dpr, Enc);
-  for var X in DirectivasPascal(Text) do
-    if ClaveDelRcDe(Dpr, X) = Clave then
+  // TODAS las suyas, de detras adelante (cada una mueve a las que la siguen): una en cada rama de un
+  // condicional dejaba la segunda, y el build seguia enlazando el .rc quitado (F22 de la auditoria
+  // externa de la 1.35)
+  var Directivas := DirectivasPascal(Text);
+  var QuitadoDelDpr := False;
+  for var K := High(Directivas) downto 0 do
+    if ClaveDelRcDe(Dpr, Directivas[K]) = Clave then
     begin
       // solo la directiva: su linea se queda, VACIA si estaba sola. Es lo que hace el IDE (Project
       // Manager > Remove from Project, medido el 18-dic-2026 con la gemela vivo135rc-quita, como al
       // quitar el ultimo recurso de W24); aqui se borraban la linea y la blanca de detras
-      Delete(Text, X.Inicio, X.Largo);
-      PatchSaveText(Dpr, Text, Enc);
-      Quitado := True;
-      Break;
+      Delete(Text, Directivas[K].Inicio, Directivas[K].Largo);
+      QuitadoDelDpr := True;
     end;
+  if QuitadoDelDpr then
+  begin
+    PatchSaveText(Dpr, Text, Enc);
+    Quitado := True;
+  end;
   Xml := PatchLoadText(Dproj, EncX);
   if FindRcCompile(Xml, Dproj, Clave, S, L) then
   begin
@@ -1771,9 +1790,17 @@ begin
   end;
   // el .dpr antes de escribir nada: sin cabecera no hay donde poner {$R *.dres}
   var EnDpr := False;
+  var SoloBajoCondicion := False;
   for var X in DirectivasPascal(Text) do
     if EsDirectivaDeRecursos(X) then
-      EnDpr := True;
+      // la que esta dentro de un condicional no se enlaza en toda configuracion: el Release salia
+      // sin el recurso con CFG-167 (F22 de la auditoria externa de la 1.35, medido)
+      if PrimerCondicionalAbierto(Copy(Text, 1, X.Inicio - 1)) > 0 then
+        SoloBajoCondicion := True
+      else
+        EnDpr := True;
+  if not EnDpr and SoloBajoCondicion then
+    Exit(MsgFmt(SR_DIRECTIVA_SOLO_BAJO_CONDICION_FMT, ['{$R *.dres}', TPath.GetFileName(Dpr), 'add-resource']));
   if not EnDpr then
   begin
     if not CabeceraDeFuente(CodigoPascal(Text), Cab) or not MatchText(Cab.Palabra, ['program', 'library']) then
@@ -1789,10 +1816,14 @@ begin
   var Plat := Info.PlataformaPorDefecto;
   Xml := InsertRcItem(Xml, RcItemXml(Incluido, Tipo, Id, SaltoDominante(Xml)));
   var YaSeDespliega := False;
+  var ClaseQueYa := '';
   for var D in DesplieguesDelProyecto(Xml) do
     if SameText(D.Plataforma, Plat) and SameText(D.Config, Cfg) and
        (ClaveDeIncludeDe(Dproj, D.LocalName) = Clave) then
+    begin
       YaSeDespliega := True;
+      ClaseQueYa := D.Clase;
+    end;
   if not YaSeDespliega then
   begin
     var Nuevo: string;
@@ -1806,8 +1837,12 @@ begin
   PatchSaveConSuSalto(Dproj, Xml, EncX);
   if not EnDpr then
     PatchSaveText(Dpr, Text, Enc);
+  // ...diciendo lo que se hizo con su despliegue: uno de otra clase que ya lo llevaba se queda, y
+  // CFG-167 decia que anadia el suyo (F23 de la auditoria externa de la 1.35, medido)
   Result := MsgFmt(SN_RECURSO_ADDED_FMT, [TPath.GetFileName(AFile), Id, Tipo, TPath.GetFileName(Dproj),
-    TPath.GetFileName(Dpr), Cfg, Plat, TPath.GetFileNameWithoutExtension(Dproj) + '.dres']);
+    TPath.GetFileName(Dpr), Cfg, Plat, TPath.GetFileNameWithoutExtension(Dproj) + '.dres',
+    (if YaSeDespliega then MsgFmt(SF_RECURSO_DESPLIEGUE_YA_FMT, [ClaseQueYa])
+     else MsgText(SF_RECURSO_DESPLIEGUE_NUEVO))]);
 end;
 
 function RemoveProjectResourceNucleo(const AProject, AFile: string): string;
@@ -1832,26 +1867,37 @@ begin
   for var D in DesplieguesDelProyecto(Xml) do
     if SameText(D.Clase, CLASE_DEL_RECURSO) and (ClaveDeIncludeDe(Dproj, D.LocalName) = Clave) then
       Suyos := Suyos + [D.Entrada];
+  // ...contando los que se van: CFG-169 decia "its deploy entry" sin haber quitado ninguno (F23)
+  var Quitados := 0;
   for var K := High(Suyos) downto 0 do
     if (K = High(Suyos)) or (Suyos[K].Abre <> Suyos[K + 1].Abre) then
     begin
       ConSuLinea(Xml, Suyos[K].Abre, Suyos[K].Cierra, Desde, Hasta);
       Delete(Xml, Desde, Hasta - Desde);
+      Inc(Quitados);
     end;
   PatchSaveText(Dproj, Xml, EncX);
   // sin ningun recurso, la directiva se va y su linea queda VACIA, como la deja el IDE
   if Length(TramosDeEtiqueta(Xml, 'RcItem', True)) = 0 then
   begin
     Text := PatchLoadText(Dpr, Enc);
-    for var X in DirectivasPascal(Text) do
-      if EsDirectivaDeRecursos(X) then
+    // TODAS, de detras adelante: una en cada rama de un condicional dejaba la segunda, y el Release
+    // seguia enlazando el .dres viejo con el recurso "quitado" dentro (F22 de la auditoria externa
+    // de la 1.35, medido)
+    var Directivas := DirectivasPascal(Text);
+    var QuitadaAlguna := False;
+    for var K := High(Directivas) downto 0 do
+      if EsDirectivaDeRecursos(Directivas[K]) then
       begin
-        Delete(Text, X.Inicio, X.Largo);
-        PatchSaveText(Dpr, Text, Enc);
-        Break;
+        Delete(Text, Directivas[K].Inicio, Directivas[K].Largo);
+        QuitadaAlguna := True;
       end;
+    if QuitadaAlguna then
+      PatchSaveText(Dpr, Text, Enc);
   end;
-  Result := MsgFmt(SN_RECURSO_REMOVED_FMT, [TPath.GetFileName(AFile), Id, TPath.GetFileName(Dproj)]);
+  Result := MsgFmt(SN_RECURSO_REMOVED_FMT, [TPath.GetFileName(AFile), Id, TPath.GetFileName(Dproj),
+    (if Quitados > 0 then MsgFmt(SF_RECURSO_DESPLIEGUES_QUITADOS_FMT, [Quitados])
+     else MsgText(SF_RECURSO_SIN_DESPLIEGUE_PROPIO))]);
 end;
 
 function AddProjectResource(const AProject, AFile, AId, ATipo: string): string;

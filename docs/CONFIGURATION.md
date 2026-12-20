@@ -140,9 +140,11 @@ carry the Delphi version in their file names, the platform default style the des
 designer tables are generated under a lock shared by every process - so each server finds its
 own version's files. One tool shares its converter on purpose: `delphi_styles` converts styles
 with the one shipped with the server (`DelphiStyleConvert.exe`, built with RAD Studio 13's
-FireMonkey), whatever the server's Delphi, inside a Windows container of its own on a copy of the style, as the renderers (`STYLE-065` when that container cannot be prepared). The renderers of `delphi_designer preview` are built
+FireMonkey), whatever the server's Delphi, inside a Windows container of its own on a copy of the style, as the renderers (`STYLE-065` when that container cannot be prepared). The renderers of `delphi_designer` (`preview`, `layout`, a binary `.dfm`, the check of what the IDE would save) are built
 with RAD Studio 13 too: they load its runtime packages (`rtl370.bpl`...) and the design
-packages of the server's Delphi, and they are only tested against BDS 37.0. A preview runs
+packages of the server's Delphi, which therefore has to be RAD Studio 13 (BDS 37.0), the one they
+are built and tested against - with another, its design packages would be another version's inside
+a `370` process; the rest of the server works from Delphi 11. A preview runs
 the constructors and property setters of the installed components, as the IDE does when it
 opens a form, but inside a Windows container of its own with no capabilities, one per call:
 without the container nothing is drawn (`DSGN-177`), so a form shows no live data from outside
@@ -189,7 +191,7 @@ The configuration is **four layers**, safest-by-default at every one:
 
 **One principle above the layers (v0.98): NOTHING IS GLOBAL.** Every
 permission, whitelist and capability belongs to ONE workspace, and a
-workspace has exactly what its section declares — an absent switch is OFF,
+workspace has exactly what its section declares — an absent switch is OFF (an absent `VaultReadOnly` keeps the vault read-only: writing stays off),
 an absent list is EMPTY. There is no `[Security]` section any more — and no generic `[Workspace]`
 section either: only `[Workspace.<name>]` sections exist, because **an agent
 either has a workspace token or has nothing**. A stale ini with either old
@@ -199,7 +201,8 @@ section is completely inert.
    in v0.98). A caller authenticates *only* through a `[Workspace.<name>]`
    section — its own `Token`, optional `ReadOnlyToken`, its `Roots` and its
    configs. Tokenless HTTP is always **401**; a tokenless *local* stdio
-   process may look, never touch (read-only) - unless it declares its
+   process is read-only: it reads and changes nothing in the projects (its
+   only effects: filing a report and consuming its own mail) - unless it declares its
    own jail with `DELPHI_MCP_ROOTS` (see 2).
 2. **The jail** — where each credential may touch disk: a world of its own
    per workspace token. (A locally launched process may declare a private
@@ -241,7 +244,8 @@ DelphiUpdate=13.1
 ; Token-scoped sandboxes: the SECRET decides the jail. Hard boundary - other
 ; workspaces' roots are not even readable. Overlap is allowed and never
 ; subtracts (note Audit's root is a subfolder of Shop's). EACH SECTION IS
-; COMPLETE IN ITSELF: absent switch = off, absent list = empty.
+; COMPLETE IN ITSELF: absent switch = off (VaultReadOnly: absent = read-only),
+; absent list = empty.
 [Workspace.Shop]
 ; read-write, but only inside THESE roots
 Token=shop-secret
@@ -335,7 +339,7 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   `LibraryZone`,
   `AgentConfinement`, `SharedFolders`, `ReadOnlyPaths`, `ReadOnlyRoots`, `Profile` — and the reach lists `GitRemotes`,
   `RemoteHosts`, `RemoteRunProjects`, `DesktopAllowedHosts`, `DesktopViewHosts`, `AdbAllowedDevices`, `DbAllowedProjects`, `ApiAllowedProjects`. Nothing is inherited from anywhere: an absent switch
-  is off, an absent list is empty — one workspace can be a CI space that executes and dials
+  is off (an absent `VaultReadOnly` keeps the vault read-only: writing stays off), an absent list is empty — one workspace can be a CI space that executes and dials
   its build machine while every other space stays compile-only and offline.
 - **Network shares are opt-in.** A share becomes part of the Delphi environment only when the
   operator maps it to a drive letter on the RAD Studio machine, with "reconnect at sign-in",
@@ -437,7 +441,7 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   boundary an agent cannot cross, use a workspace token instead (the name is self-declared,
   the secret is not).
 - **AllowTests**: lets `delphi_test` build and run a workspace test project here — the only
-  thing an agent can run on this server (besides what a build runs with `AllowBuildScripts=1`), and without it an agent can write code but never
+  thing an agent can run on this server (besides what a build runs with `AllowBuildScripts=1`, and a `remote-run` whose profile's host is this machine: see `AllowRemoteRun`), and without it an agent can write code but never
   learn whether it works. The test runs in a Windows container (an AppContainer) of its
   own, created for that run and deleted with its answer (its name is a slot of the server that a
   later run reuses, since Windows keeps an entry per distinct container for the whole logon
@@ -459,8 +463,9 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
 - **AllowRemoteRun**: lets `delphi_paserver remote-run` execute, on a PAServer target, the
   binary *that project deployed there* — never anything else on that machine: the server
   derives the remote path itself and its launcher verifies the file's signature
-  (ELF/PE), so only a native binary ever runs. The one execution path of the product (running on
-  the target is not running here). It takes TWO declarations: this switch and
+  (ELF/PE), so only a native binary ever runs. The one execution path of the product: it runs on
+  the target, which is this machine when the profile's host is this machine (see below). It
+  takes TWO declarations: this switch and
   `RemoteRunProjects` — an empty project list allows nothing (fail closed, v0.98). Its
   entries are the full paths of the projects' `.dproj` (a `.dpr`, or no extension, is the
   same project) or the wildcard: a bare name authorizes nothing (`RUN-022` says which path

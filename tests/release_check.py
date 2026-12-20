@@ -142,9 +142,20 @@ if '--skip-regression' in sys.argv:
     # ...y sin verdes que midieron mucho menos que la suite anterior: una con su nucleo saltado no es verde
     check('regression skipped: the last full run is green and newer than the exe (%s)' % (previa or 'none'),
           fresca and bool(LIMPIA.search(previa)) and bool(rc_previa) and rc_previa[-1] == '0'
-          and mc.MIDIERON_MENOS not in salida,
+          and mc.MIDIERON_MENOS not in salida and mc.NO_CORRIERON not in salida,
           'run the full release_check first (no regression.log of this build, or not green, or a green that '
-          'measured much less than the previous full run)')
+          'measured much less than the previous full run, or batteries of the previous full run that did not run)')
+    # ...y probo LOS BYTES que se empaquetan, no solo un exe mas viejo que el log: el vinculo era la fecha (A16 de
+    # la auditoria externa de la 1.35, GPT Astra 6.3). Las lineas de run_all (mc.linea_de_binario)
+    _probados = mc.binarios_del_log(salida)
+    _distintos = []
+    for _b in [exe] + list(mc.AYUDANTES.values()):
+        _n = os.path.basename(_b)
+        _sha = hashlib.sha256(open(_b, 'rb').read()).hexdigest() if os.path.exists(_b) else ''
+        if _probados.get(_n) != _sha:
+            _distintos.append(_n)
+    check('regression skipped: the last full run tested the very bytes being packaged', not _distintos,
+          'these were not the ones the last full run tested: %s - run the full release_check' % ', '.join(_distintos))
     reg_line = 'SKIPPED (last full run: %s)' % (previa or 'none')
 else:
     r = subprocess.run([sys.executable, os.path.join(HERE, 'run_all.py')],
@@ -165,10 +176,12 @@ else:
         if _l.lstrip().startswith('FAIL') or _l.startswith('FALLA') or _l.startswith('--- '):
             print('   ', _l[:240])
     check('regression green (%s)' % reg_line, r.returncode == 0 and bool(LIMPIA.search(reg_line))
-          and mc.MIDIERON_MENOS not in (r.stdout or ''),
+          and mc.MIDIERON_MENOS not in (r.stdout or '') and mc.NO_CORRIERON not in (r.stdout or ''),
           (reg_line or r.stderr[-200:] if r.stderr else '') +
           (' - and greens that measured much less than the previous full run: look at them'
-           if mc.MIDIERON_MENOS in (r.stdout or '') else ''))
+           if mc.MIDIERON_MENOS in (r.stdout or '') else '') +
+          (' - and batteries of the previous full run that did not run: look at them (F18)'
+           if mc.NO_CORRIERON in (r.stdout or '') else ''))
 
 # 6) package + sha256
 commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO, capture_output=True,
@@ -247,6 +260,12 @@ CONTENT = [
     (os.path.join(REPO, 'README.md'), 'README.md'),
     (os.path.join(REPO, 'CHANGELOG.md'), 'CHANGELOG.md'),
     (os.path.join(REPO, 'LICENSE'), 'LICENSE'),
+    # A07 de la auditoria externa de la 1.35 (GPT Astra 6.3): QUICKSTART, README, AGENT y CONFIGURATION mandan al
+    # manual del agente y a los scripts de la instalacion, y el zip no los llevaba (66 miembros, medido). El manual
+    # se relee en cada version (4b, arriba): el que se relee es el que viaja
+    (os.path.join(REPO, 'skills', 'SKILL.md'), 'skills/SKILL.md'),
+    (os.path.join(REPO, 'scripts', 'firewall-allow.ps1'), 'scripts/firewall-allow.ps1'),
+    (os.path.join(REPO, 'scripts', 'Enviar-Mensaje.ps1'), 'scripts/Enviar-Mensaje.ps1'),
 ]
 # 6b) the four node/ binaries, the two renderers and the style converter are
 # build output (never versioned): BuildGroup.bat Release produces them. A
@@ -278,11 +297,13 @@ with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
     # aparecer bajo docs\ igual que la papelera. Anadirla ahora cuesta una
     # linea; descubrirlo abriendo un zip publicado costo un release.
     PODA = (mc.PAPELERA, mc.TEMPORALES, '__history', '__recovery')
-    for root, dirs, files in os.walk(os.path.join(REPO, 'docs')):
-        dirs[:] = [d for d in dirs if d not in PODA]
-        for f in files:
-            full = os.path.join(root, f)
-            z.write(full, 'docs/' + os.path.relpath(full, os.path.join(REPO, 'docs')).replace(os.sep, '/'))
+    # ...y examples/vault, el vault de ejemplo al que manda la guia de configuracion (A07), con la misma poda
+    for carpeta in ('docs', os.path.join('examples', 'vault')):
+        for root, dirs, files in os.walk(os.path.join(REPO, carpeta)):
+            dirs[:] = [d for d in dirs if d not in PODA]
+            for f in files:
+                full = os.path.join(root, f)
+                z.write(full, os.path.relpath(full, REPO).replace(os.sep, '/'))
 
 # 6c) ningun miembro del zip lleva el usuario de Windows de quien lo arma
 # (3-nov-2026): el enlazador de Linux graba en el ELF la ruta de su temporal

@@ -1288,7 +1288,8 @@ const
     'inclusive: removed (delete) or replaced by "new"; numbered like its ' +
     'anchor (with "atline": moved numbers; without: BEFORE the batch, ' +
     'shifted automatically); "old" then ONE line, not a block. Entry ' +
-    'fails: file restored byte for byte, the answer names it. At most 50 ' +
+    'fails: undone, the answer names it (a file that cannot come back: ' +
+    'SYS-018). At most 50 ' +
     'entries per call. LONG line: "fragment" instead of "old": ' +
     '{"fragment":"68","new":"69","atline":12} changes only that piece of ' +
     'line 12. SEVERAL files: delphi_changeset. "edits" is the whole ' +
@@ -1316,7 +1317,8 @@ const
     'long line; "from": {"path","fromline","toline"}: lines from disk as ' +
     'new text (with "new": at its ' + MARCA_DE_FROM +
     ' line); "replace": [["a","b"]]: literal changes in them. Entry ' +
-    'fails: file restored byte for byte, the answer names it. At most 50 ' +
+    'fails: undone, the answer names it (a file that cannot come back: ' +
+    'SYS-018). At most 50 ' +
     'entries per call. Several files: delphi_changeset.';
 
   { Los campos de una entrada de tanda se leen a mano, uno a uno, asi que un
@@ -3041,8 +3043,10 @@ const
     'image; tap that x,y with its frame - the node handles the screen ' +
     'scale. Every capture lists "windows" (title, rectangle in desktop ' +
     'pixels; Linux: only X11/Xwayland ones, every FMX app). A gesture also ' +
-    'answers screenChanged, its screen before vs after (false: nothing moved; ' +
-    'else changedPixels and changedBox x,y,w,h, which region= takes). Requires an ' +
+    'answers screenChanged, its screen before vs after when measured (false: ' +
+    'identical captures - an effect may not show: never repeat blind a ' +
+    'gesture that saves or sends; else changedPixels and changedBox x,y,w,h, ' +
+    'which region= takes; absent: not measured). Requires an ' +
     'open, unlocked graphical session of the user PAServer runs as; ' +
     'command=status says what to ask the operator for.';
   SP_ADBLINUX_COMMAND =
@@ -3837,7 +3841,7 @@ const
     'Standard for any file, binaries included. (2) Inline base64 chunks ' +
     '(small files, no shell, stdio): loop offset until eof=true, join ' +
     'decoded chunks, check sha256 (whole file, given at offset=0). Over ' +
-    'HTTP, files over 1 MB get the download link only; maxbytes<=1048576 ' +
+    'HTTP, files over 1 MB get the download link only; maxbytes 1..1048576 ' +
     'forces inline chunks. Only workspace roots and the read-only ' +
     'library zone.';
 
@@ -3849,7 +3853,7 @@ const
   SN_FETCH_BIG_FMT =
     '[FETCH-003] This file is %s: use the "download" link (curl) - no ' +
     'chunk was included. For inline base64 chunks instead, pass ' +
-    'maxbytes=1048576 (or less) and loop offset until eof=true.';
+    'maxbytes=1048576 (or less, not 0) and loop offset until eof=true.';
 
   SR_FILES_NEED_PATH =
     '[FILE-033 INVALID_PARAM] Missing parameter path: GET ' +
@@ -4319,17 +4323,39 @@ const
     configuracion y la plataforma activas, el .dres] }
   SN_RECURSO_ADDED_FMT =
     '[CFG-167] ADDED %0:s to project %3:s as a resource, as the IDE''s Resources and Images ' +
-    'does: its RcItem (name %1:s, type %2:s), {$R *.dres} in %4:s and its deploy entry for ' +
-    '%5:s/%6:s. msbuild compiles it into %7:s, inside the executable: the program reads it by ' +
+    'does: its RcItem (name %1:s, type %2:s), {$R *.dres} in %4:s, and for %5:s/%6:s %8:s. ' +
+    'msbuild compiles it into %7:s, inside the executable: the program reads it by ' +
     'its name and type (TResourceStream.Create(HInstance, ''%1:s'', RT_RCDATA) for RCDATA).';
+  { ...lo que se hizo con su despliegue (F23 de la auditoria externa de la 1.35: CFG-167 decia que
+    lo anadia cuando ya habia uno de otra clase y no anadia nada). [la clase del que ya estaba] }
+  SF_RECURSO_DESPLIEGUE_NUEVO =
+    'its deploy entry';
+  SF_RECURSO_DESPLIEGUE_YA_FMT =
+    'no new deploy entry: one of class %s already ships this file there, left as it is';
   { [el fichero, el .dproj, su identificador] }
   SN_RECURSO_PRESENT_FMT =
     '[CFG-168] %0:s was already a resource of %1:s (name %2:s). Nothing was written.';
   { [el fichero, su identificador, el .dproj] }
   SN_RECURSO_REMOVED_FMT =
-    '[CFG-169] REMOVED the resource %1:s (%0:s) from %2:s: its RcItem and its deploy entry; ' +
-    'with no resource left, {$R *.dres} goes from the .dpr and its line stays empty, as the ' +
-    'IDE leaves it. The file stays on disk.';
+    '[CFG-169] REMOVED the resource %1:s (%0:s) from %2:s: its RcItem and %3:s; ' +
+    'with no resource left, {$R *.dres} goes from the .dpr (every one, in every branch of a ' +
+    'conditional) and its line stays empty, as the IDE leaves it. The file stays on disk.';
+  { ...lo que se quito de sus despliegues (F23: CFG-169 decia "its deploy entry" sin haber
+    quitado ninguno). [cuantos] }
+  SF_RECURSO_DESPLIEGUES_QUITADOS_FMT =
+    'its deploy entries (%d)';
+  SF_RECURSO_SIN_DESPLIEGUE_PROPIO =
+    'no deploy entry of its own (one of another class that ships this file stays)';
+  // Una directiva de recursos (la del .dres, o la de un .rc) que en el .dpr solo esta DENTRO de un
+  // condicional: el compilador la enlaza solo donde se cumple, y add-resource / add-unit la daban
+  // por buena (F22 de la auditoria externa de la 1.35, GPT Astra 6.3: medido, el Release sin el
+  // recurso). Por EL lector de directivas (PrimerCondicionalAbierto). [la directiva, el .dpr, el
+  // comando]
+  SR_DIRECTIVA_SOLO_BAJO_CONDICION_FMT =
+    '[CFG-177 DENIED] %0:s is in %1:s only inside a conditional ({$IFDEF}, {$IF}...): the ' +
+    'compiler links it only where that condition holds, so what this adds would be missing ' +
+    'from the others. Move it out of the conditional (or add one outside it), then run %2:s ' +
+    'again. Nothing was written.';
   { [el fichero, el .dproj] }
   SN_RECURSO_ABSENT_FMT =
     '[CFG-170] %0:s is not a resource of %1:s (it has no RcItem). Nothing was done.';
@@ -5348,7 +5374,8 @@ const
     'Your MAILBOX: operator messages (the way back of delphi_report) and ' +
     'answers your client gave up on (SYS-041). command=read delivers ' +
     'your mail and DELETES it; check only lists it. While mail waits, ' +
-    'every tool answer ends with a PENDING MESSAGES line - read it, it ' +
+    'every tool answer ends with a PENDING MESSAGES line (in JSON, its ' +
+    'mailbox field) - read it, it ' +
     'may change your work. PRIVACY: in your workspace a box is just a ' +
     'declared agent id; anyone with your token can list and consume ' +
     '(delete) a guessed id''s mail. Read YOUR id only; send nothing ' +
@@ -5385,6 +5412,12 @@ const
     '[MSGS-004] (read and deleted: they will not appear again. If they ' +
     'ask for something, do it and, if appropriate, answer with ' +
     'delphi_report.)';
+  { ...y los que no se pudieron borrar: saldran otra vez (A09 de la auditoria externa de la
+    1.35: MSGS-004 se decia ANTES de borrar). %s sus nombres. }
+  SN_MESSAGES_NO_BORRADOS_FMT =
+    '[MSGS-008] (read; these could not be deleted and will be delivered again: %s. If one ' +
+    'asks for something, do it once: when it comes back, it is the same message. The others ' +
+    'were deleted.)';
 
   // ---- delphi_db: las bases de datos con nombre (1.29) ----
   // Las define el operador en el fichero de conexiones del servidor y las
@@ -6392,7 +6425,7 @@ const
     '  compile ............................ delphi_build'#10 +
     '  know whether it WORKS .............. delphi_test'#10 +
     '  run the program .................... delphi_paserver remote-run ' +
-    '(on the target; nothing runs on the server)'#10 +
+    '(on the target: here only when its profile''s host is this machine)'#10 +
     '  its databases, by name (no SQL) .... delphi_db'#10 +
     '  its HTTP APIs, by name ............. delphi_api'#10#10 +
     'FORMS AND STYLES'#10 +
@@ -7341,11 +7374,16 @@ const
     'IDE''s design packages, before the form. Repeat the same call: an antivirus ' +
     'checks a package the first time it sees it, and what it checked stays checked.';
 
+  // %0:s el ayudante, %1:d el sufijo de sus paquetes (el CompilerVersion del compilador que hizo el
+  // grupo, el mismo que hizo los renderizadores: 370 en Delphi 13), %2:x el codigo. Nombraba la
+  // version de Delphi del servidor: en uno con Delphi 12 mandaba a la carpeta equivocada (A04 de la
+  // auditoria externa de la 1.35, medido en las importaciones del zip publicado)
   SR_DESIGNER_RENDER_SIN_BPL_FMT =
-    '[DSGN-063 INTERNAL] %s could not start: Windows did not find its ' +
-    'runtime packages (rtl, vcl, fmx of RAD Studio %s; code 0x%.8x). They ' +
-    'live in that RAD Studio''s bin folder, which has to be on the PATH of ' +
-    'the account the server runs as.';
+    '[DSGN-063 INTERNAL] %0:s could not start: Windows did not find its ' +
+    'runtime packages (rtl%1:d.bpl, vcl%1:d.bpl, fmx%1:d.bpl; code 0x%2:.8x). They come ' +
+    'with the RAD Studio these renderers were built with, whose bin folder has to be on ' +
+    'the PATH of the account the server runs as; another version of RAD Studio does not ' +
+    'have them.';
 
   { %0:s: el ayudante; %1:s: el protocolo que dijo, o SF_NINGUNO; %2:d: el del
     servidor (FR_PROTOCOLO_VERSION). Los dos salen del mismo build: lo que fuera
@@ -9361,6 +9399,15 @@ const
     'its class line - to a class that descends from %1:s, or to one of its ancestors - and ' +
     'neither of these descends from the other. For another kind of component: insert the new ' +
     'one, move the children of %0:s into it with set parent=, and delete %0:s. Nothing was written.';
+  { ...y la pedida con su unidad, de nombre corto igual al del objeto, cuando mas de una unidad
+    instalada declara ese nombre: no se sabe si ya lo es (F24 de la auditoria externa de la 1.35:
+    contestaba DSGN-259 "ya lo era"). %0:s el componente, %1:s su clase, %2:s la pedida }
+  SR_DESIGNER_CLASE_DEL_OBJETO_AMBIGUA_FMT =
+    '[DSGN-276 INVALID_PARAM] %0:s is a %1:s, and more than one installed unit declares a %1:s: ' +
+    'the form does not say which one, so I cannot tell whether it is already a %2:s. Its field ' +
+    'in the unit (its type and the uses) decides it. If it is, there is nothing to do; if not, ' +
+    'they are different classes: insert the new one, move the children with set parent=, and ' +
+    'delete %0:s. Nothing was written.';
   { ...el lector del IDE no carga el form con la clase nueva. %0:s el componente, %1:s la
     clase nueva, %2:s lo que dijo }
   SR_DESIGNER_CLASE_NO_CARGA_FMT =
@@ -9696,6 +9743,14 @@ const
     'form (unitsTheIdeAdds): it compiles either way; adding them now keeps the saved file ' +
     'as the IDE leaves it.';
 
+  { Cuadra en lo que se ve, con la herencia fuera de la unidad (partialNote): DSGN-034 decia
+    "MATCH ... no extra field" junto al DSGN-033 que dice que eso no se mira (medido al
+    contrastar A02 de la auditoria externa de la 1.35). }
+  SN_DESIGNER_BINDING_OK_PARCIAL =
+    '[DSGN-275] Nothing wrong in what this unit lets me check: each event''s method exists ' +
+    'and nothing it declares is out of place. Extra or missing fields of the inherited part ' +
+    'are NOT checked (partialNote says why and how).';
+
   // ...el form carga, pero alguno sin campo: lo crea TReader por su clase y el codigo no
   // lo nombra (C6 de la 1.34: la de arriba decia "un campo por objeto" y no lo era)
   SN_DESIGNER_BINDING_OK_CARGA_SIN_CAMPO_FMT =
@@ -9737,10 +9792,11 @@ const
     'roots). Nothing was written.';
 
   SP_FETCH_MAXBYTES =
-    'NOTE: maxbytes<=1048576 (1 MB) FORCES inline base64 chunks - wrong ' +
+    'NOTE: maxbytes 1..1048576 (1 MB) FORCES inline base64 chunks - wrong ' +
     'for a large file. Large download: OMIT it; above 1 MB the answer ' +
     'carries the download LINK, no chunk (over HTTP). Else maxbytes only ' +
-    'sets the inline chunk size (max and default 8388608).';
+    'sets the inline chunk size (max 8388608; omitted: 8388608 over stdio, ' +
+    '1048576 over HTTP).';
 
   SR_STYLES_VALUE_GRAMMAR_FMT =
     '[STYLE-019 INVALID_PARAM] "%s" is not a value a .style can hold: the ' +
@@ -10188,6 +10244,17 @@ const
     'kept a copy and named it in "backup" (delphi_list includetrash=true ' +
     'lists them): delphi_move that copy to its name to put it back.';
 
+  { Continuar una subida que ya no es la de quien llama, o sobre un fichero que cambio desde su ultimo
+    trozo: mezclaba dos contenidos y la cuarentena de la una se llevaba el fichero verificado de la
+    otra (F06 de la auditoria externa de la 1.35, GPT Astra 6.3). [el fichero, el porque, el offset] }
+  SR_UPLOAD_CONTINUACION_AJENA_FMT =
+    '[UPLOAD-016 DENIED] %0:s is not what your previous chunk left: %1:s. Resuming at offset %2:d ' +
+    'would mix two contents, so nothing was written. Upload it again from offset=0 (that replaces ' +
+    'it, keeping a copy of what is there now).';
+  SF_UPLOAD_LA_EMPEZO_OTRO =
+    'another upload started this name again from offset=0 after yours';
+  SF_UPLOAD_CAMBIO_DESDE_TU_TROZO =
+    'it changed on disk after your previous chunk';
   { El fichero ENTERO en una sola llamada (offset=0 con su sha256): se
     comprueba antes de escribir y no se escribe nada (Hermes, test completo
     de la 1.22.0; David: verificar antes). %s = el sha de lo que trae la
@@ -10906,8 +10973,9 @@ const
     'MULTI-FILE TRANSACTIONS, all or nothing. Flow: begin (id) -> stage ' +
     '(kind=edit|create|delete|move; disk untouched) -> preview (resolves ' +
     'anchors, rehearses each edit and create) -> commit (in order; a ' +
-    'file changed since preview refuses the WHOLE batch; any failure ' +
-    'restores every file byte-exact, names the failed operation). ' +
+    'file changed since preview refuses the WHOLE batch; a failure ' +
+    'undoes it and names the failed operation - a file that cannot come ' +
+    'back: SYS-018). ' +
     'Anchors resolve on each file as it was BEFORE the changeset: no ' +
     'anchor on a line an earlier edit of that file writes (several edits ' +
     'of one file: delphi_edit edits=). Expires after 30 minutes unused. ' +
@@ -11085,6 +11153,12 @@ const
     'or a job of another tool (it names it). Take the failing one out with ' +
     'command=unstage n=<its number>: there is NO need to throw away the ' +
     'whole batch. commit stays blocked until a clean preview.';
+  { Lo que cambio mientras el preview lo leia (F02 de la auditoria externa de la 1.35):
+    lo que ensena puede ser de otra version. %s las rutas. }
+  SN_CHANGESET_CAMBIO_EN_PREVIEW_FMT =
+    '[CHSET-037] These files changed while the preview was reading them (the IDE ' +
+    'saving, another agent): %s. What it shows may belong to another version, so ' +
+    'the batch is not previewed: run preview again.';
 
   { Un parametro que no es de ese kind: se ignoraba en silencio (kind=create
     con old/new, kind=edit con content; sexta revision). }
@@ -11940,9 +12014,16 @@ const
     '[VAULT-017 INVALID_PARAM] The anchor appears SEVERAL times; use a ' +
     'longer fragment that is unique in the note.';
 
+  { De que momento es la copia de una nota (VAULT-018 y VAULT-025): la carpeta de copias es del
+    PROCESO del servidor, compartida por todos los agentes, y una nueva tras 4 h sin escribir en el
+    vault (Mcp.Tools.Vault.VaultBackup). Decian "this session's first change": A14 de la auditoria
+    externa de la 1.35. }
+  SF_VAULT_COPIA_PREVIA =
+    'the note before its first change in the server''s backup window - shared by every ' +
+    'agent, a new one after 4 h without vault writes - not just before this one';
+
   SK_VAULT_ANADIDO_COPIA_PREVIA_FMT =
-    '[VAULT-018] ADDED to %s (%s). Backup copy (the note before this ' +
-    'session''s first change to it, not just before this one) in %s.';
+    '[VAULT-018] ADDED to %s (%s). Backup copy (' + SF_VAULT_COPIA_PREVIA + ') in %s.';
 
   SR_VAULT_FALTA_CONTENT_NOTA_NUEVA =
     '[VAULT-019 INVALID_PARAM] Missing "content" (the new note cannot be ' +
@@ -11972,8 +12053,8 @@ const
     'note; widen the fragment until it is unique.';
 
   SN_VAULT_MODIFICADA_SUSTITUCION_COPIA_PREVIA_FMT =
-    '[VAULT-025] MODIFIED %s (1 replacement). Backup copy (the note before ' +
-    'this session''s first change to it, not just before this one) in %s.';
+    '[VAULT-025] MODIFIED %s (1 replacement). Backup copy (' + SF_VAULT_COPIA_PREVIA +
+    ') in %s.';
 
   // Mensajes que estaban en linea en Mcp.Tools.Workspace.pas (paso 3c, 27-sep-2026)
   // (el pattern de delphi_list y el de delphi_search, UN lector desde el
@@ -14328,9 +14409,10 @@ const
     'date, counting EVERYTHING inside (build output, trash). Slow on a ' +
     'big tree: walks each subfolder.';
   SP_WS_LIST_HASH =
-    'true = sha256 per file (same sha256 = same content, whatever name, ' +
-    'size or date). Reads every file on the page: hash fewer with ' +
-    'pattern or maxresults.';
+    'true = sha256 per file (same sha256 = same content, whatever name), ' +
+    'cached by size and date: a rewrite that keeps both keeps the old ' +
+    'hash. Reads every file on the page: hash fewer with pattern or ' +
+    'maxresults.';
 
   SP_WS_ROOT_3 =
     'Directory to search; empty: workspace roots.';
@@ -14807,7 +14889,7 @@ const
 
   SF_WS_JAIL_NONE =
     'none (no [Workspace.<name>] Roots: a tokenless local process may ' +
-    'look at any path, never touch - see "access")';
+    'read any path and changes nothing in the projects - see "access")';
 
   SF_WS_SUBCARPETAS_REGISTRADAS_FMT =
     '%s  (+%d registered subfolders)';
@@ -16138,6 +16220,16 @@ const
   SR_FALLO_INTERNO_FMT =
     '[SYS-009 INTERNAL] ERROR: %s: %s';
 
+  // Otro proceso cambio un fichero de una operacion de varias escrituras MIENTRAS corria (lo ve
+  // TFotoDeFicheros.Vigila): se para ANTES de escribirlo otra vez - su escritura se penso contra otra
+  // version, y combinarla seria una mezcla que nadie ha visto (F10 de la auditoria externa de la
+  // 1.35, su invariante 2; decision del 20-dic-2026). La comparten el commit de un changeset y las
+  // tandas de delphi_edit. [la ruta]
+  SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT =
+    '[SYS-047 DENIED] %s changed while this operation was running (another process: the IDE ' +
+    'saving, another agent). It stopped BEFORE writing it, so nothing of yours mixes with that ' +
+    'work: what it had written is undone, and that file is left as the other one left it. Read it ' +
+    'again (a changeset: preview again) and repeat.';
   SR_FOTO_NO_VOLVIO_FMT =
     '[SYS-018 DENIED] It failed halfway and the undo could NOT put ' +
     'everything back: these files are NOT as they were before (each line ' +
@@ -16154,6 +16246,11 @@ const
     'someone else changed it WHILE the operation was running; left as it ' +
     'is (it may hold part of this operation), so nothing of theirs was ' +
     'undone';
+  { Restaura (Lsp.TodoONada): distinto de la foto sin que la operacion lo escribiera
+    (F09 de la auditoria externa de la 1.35): se devolvia y se perdia lo ajeno. }
+  SF_FOTO_NO_LO_ESCRIBIO =
+    'another process changed it, and this operation had not written it; ' +
+    'left as it is, so nothing of theirs was undone';
   { Los envoltorios de siempre, uno por forma: el motivo que trae otro
     sitio (una funcion que devuelve el porque, el mensaje de una excepcion)
     con la marca y el resultado de la respuesta. }

@@ -1,7 +1,11 @@
 # Quickstart: from zero to the first call
 
 Five steps. What you need: **one Windows machine with a licensed RAD Studio /
-Delphi 11+ installed and working** (open the IDE once, build something). That
+Delphi 11+ installed and working** (open the IDE once, build something). The
+form designer's helpers in the zip - `delphi_designer preview` and `layout`,
+reading a binary `.dfm`, and the check of what the IDE would save that form
+edits ask - are built with RAD Studio 13 and need the server's Delphi to be
+**RAD Studio 13** (BDS 37.0); the rest of the server works from Delphi 11. That
 machine is the server: **everything below happens on that PC**, the one with
 Delphi. Nothing gets installed on the machines you work from.
 

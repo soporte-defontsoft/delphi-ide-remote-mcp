@@ -35,11 +35,15 @@ answers your client did not get go to THAT name's mailbox.
    What a server IS: `activeDelphiName`, `activeDelphiBuild`,
    `delphiUpdateRequested` (13.1 and 13.2 are both "RAD Studio 13": the operator
    declares which, when it matters) and `server.host`, the machine.
-2. `delphi_components` - what the server's RAD Studio has installed to
+2. `delphi_help` - the map: `command=tasks` gives a task -> tool table,
+   `command=tool name=<tool>` one tool with every parameter it takes, and
+   `command=conventions` the house rules (the `[AREA-NNN OUTCOME]` tag an
+   answer starts with, the trash, identity, the mailbox).
+3. `delphi_components` - what the server's RAD Studio has installed to
    program with (design packages, any install channel). Check BEFORE
    writing uses clauses for third-party libraries. Base RTL/VCL/FMX are
    always available and not listed. `filter=` narrows (e.g. `filter=FMX`).
-3. If a vault is announced in the instructions, `vault_read` its index -
+4. If a vault is announced in the instructions, `vault_read` its index -
    it holds the operator's conventions and project context.
 
 ## Reading files and logs
@@ -87,7 +91,7 @@ answers your client did not get go to THAT name's mailbox.
   `curl -H "Authorization: Bearer $TOKEN" -o file "http://host:port/files?path=..."`.
   Verify with `sha256sum` against the `X-File-SHA256` header. This is the
   standard way for any size; files over 1 MB answer with the link only.
-  Inline base64 chunks (`maxbytes<=1048576`, loop `offset` until `eof`)
+  Inline base64 chunks (`maxbytes` from 1 to 1048576, loop `offset` until `eof`)
   are for clients without a shell.
 
 ## Editing safely (`delphi_edit`)
@@ -343,11 +347,14 @@ answers your client did not get go to THAT name's mailbox.
 
 ## Mail from the operator
 
-- Any tool answer may end with `PENDING MESSAGES: N`. When it does, make
+- Any tool answer may end with `PENDING MESSAGES: N` (in a JSON answer, its
+  `mailbox` field). When it does, make
   the `delphi_messages command=read agent=...` call that line names before
   going on, with THAT `agent=` even if you pass your own elsewhere: the
   operator answered a report of yours or changed the plan, or an answer
-  your client did not get waits there. Messages are delivered once; act on
+  your client did not get waits there. A message is delivered once, unless
+  its delete fails: then it comes again and the reading answer says so
+  (`MSGS-008`) - the same message, not a new one to act on twice. Act on
   them and, when an answer is due, reply with `delphi_report`.
 - If your client gave up on a call (its own timeout), look in that
   mailbox: when the client hung up or said it gave up (its
@@ -388,7 +395,7 @@ masked (`<project/alias>`).
   application/json) or a `form`. Redirects come back, never followed; a
   binary or long body is saved whole with `out=`.
 
-## Running on the target (not on this server)
+## Running on the target (here only when its host is this machine)
 
 - `delphi_build target=Deploy` ships the binary to the host of its PAServer
   profile (the call's `profile`, else the project's `set-profile`, else the
@@ -470,10 +477,14 @@ most 1714 characters (`DESK-038`: send the rest in another `type`); after
 a `DESK-029` take a `screenshot` before typing again - the node may still
 be typing. When the capture after a gesture fails, the gesture WAS done:
 `screenshotError` says why there is no image - ask for a `screenshot`,
-do not repeat the gesture. Every gesture answers `screenChanged`, its
-screen before vs after: `false` = nothing moved (look before repeating
-it); else `changedPixels` and `changedBox` (`x,y,w,h` in desktop pixels,
-what `region=` takes: a caret blink is a few pixels, a dialog is a box).
+do not repeat the gesture. A gesture the node could compare answers
+`screenChanged`, its screen before vs after: `false` = the two captures are
+identical (an effect that shows nothing - a save, a send - may still have
+happened); `true` comes with `changedPixels` and `changedBox` (`x,y,w,h` in
+desktop pixels, what `region=` takes: a caret blink is a few pixels, a
+dialog is a box). No `screenChanged` = not measured (a fallback capture, a
+change of screen size, a failed capture, an older node). Take a `screenshot`
+before repeating a gesture, and never repeat blind one that saves or sends.
 
 It needs `AllowRemoteRun` and the profile's host in `RemoteHosts`, as remote-run,
 and that host in `DesktopAllowedHosts` (`DesktopViewHosts` only lets you
@@ -743,7 +754,8 @@ likely declared in `ReadOnlyPaths` (which only protects folders INSIDE your
 roots) instead of `ReadOnlyRoots`: `delphi_report` it, naming the folder.
 
 You always work inside ONE workspace: what its declaration grants is ALL
-there is (an absent switch is off, an absent list is empty - hosts,
+there is (an absent switch is off - writing the vault too: an absent
+`VaultReadOnly` keeps it read-only -, an absent list is empty - hosts,
 projects, devices, vault). A refusal naming `RemoteHosts`,
 `RemoteRunProjects`, `DesktopAllowedHosts` or `AdbAllowedDevices` is your workspace's declared
 reach, not a server bug: `delphi_report` it if you need more. Where it

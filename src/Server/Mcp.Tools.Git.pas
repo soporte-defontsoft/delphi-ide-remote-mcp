@@ -2803,7 +2803,11 @@ begin
   if ExitCode <> 0 then
     Result := GitFallo(ExitCode, Output)
   else
-    Result := GitExito(Output.Trim, 0);
+    // solo el salto final de git: un Trim quitaba la columna X de " M x" en status (se leia
+    // como preparado en el indice), la linea de contexto " " de un diff y el espacio de su
+    // primera linea - y sin el, EnmascaraSalvoContenido no la reconocia como contenido (F12
+    // de la auditoria externa de la 1.35, GPT Astra 6.3; medido)
+    Result := GitExito(Output.TrimRight([#13, #10]), 0);
   // config --get de una clave que no esta sale con 1 y sin decir nada: es la
   // forma de git de contestar "no esta fijada", no un fallo (GIT-079)
   if (ExitCode = 1) and (Output.Trim = '') and (Cmd = 'config') and (Params.Message.Trim = '') then

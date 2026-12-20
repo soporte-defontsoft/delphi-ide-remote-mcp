@@ -1065,6 +1065,11 @@ begin
   FullPath := TPath.GetFullPath(AFilePath);
   SinLeer := 0;
   Client := Session.AcquireFor(FullPath, Settings);
+  // reservado mientras juzga: pedir el motor de OTRO proyecto (los juzgados de fuera) lo
+  // retiraba por el tope de motores, y las familias se quedaban sin juez (F03 de la
+  // auditoria externa de la 1.35; antes se degradaba a SinJuez)
+  Client.Reserva;
+  try
   RootDir := Session.RaizDelMotor(FullPath); // la raiz, sin hacer otra vez los ajustes
 
   // Identify the symbol under the cursor.
@@ -1826,6 +1831,9 @@ begin
     NombresEnCadena.Free;
     AllFiles.Free;
     Cadena.Free;
+  end;
+  finally
+    Client.Suelta;
   end;
 end;
 

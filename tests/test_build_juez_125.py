@@ -135,6 +135,20 @@ try:
     check('DUnitX: verde aunque un test escriba "Tests Failed : 7"', j.get('result') == 'pass' and j.get('failed') == 0 and j.get('passed') == 5, str(j)[:400])
     j = suite('Ruido0Rojo', 'Tests Failed : 0', 1, 1)
     check('DUnitX: rojo con su cuenta aunque un test escriba "Tests Failed : 0"', j.get('result') == 'fail' and j.get('failed') == 1 and j.get('passed') == 4, str(j)[:400])
+
+    # F16 de la auditoria externa de la 1.35 (GPT Astra 6.3): con un runner que SALE CON 0 teniendo fallos,
+    # (1) un resumen a medias con un error explicito y sin Failed, y (2) un resumen completo seguido de un Message
+    # cuya segunda linea parece una cuenta. Las dos salian pass; la salida 1, de control
+    for codigo in (0, 1):
+        j = salida('ErroredSolo%d' % codigo, ['Tests Found   : 1', 'Tests Passed  : 0', 'Tests Errored : 1'], codigo)
+        check('F16-1 resumen sin Failed con Tests Errored : 1 (salida %d): fail y errored=1 (ROJO contra la 1.35.0: con '
+              'salida 0 daba pass; con 1, fail sin errored)' % codigo,
+              j.get('result') == 'fail' and j.get('errored') == 1, str(j)[:400])
+        j = salida('MsgCuenta%d' % codigo, [x % {2: 0, 4: 1}[i] if '%' in x else x for i, x in enumerate(RESUMEN)] +
+                   ['', 'Failing Tests', '', '  T.Caso', '  Message: primera linea', 'Tests Failed  : 0', ''], codigo)
+        check('F16-2 resumen completo y un Message con "Tests Failed  : 0" (salida %d): fail, con las cuentas del '
+              'resumen (ROJO contra la 1.35.0: con salida 0 daba pass; con 1, fail sin las cuentas)' % codigo,
+              j.get('result') == 'fail' and j.get('failed') == 1 and j.get('total') == 5, str(j)[:400])
 finally:
     srv.cierra()
 mc.borra(BASE)

@@ -435,6 +435,11 @@ d = J(call('delphi_designer', {'command': 'check-binding', 'path': FI_DFM}))
 check('C11 check-binding con una interpuesta: lo heredado no falta y se dice que la cadena sale',
       d.get('clean') is True and not d.get('componentsWithoutField') and 'partialNote' in d,
       str(d)[:500])
+# ...y su nota no dice "un campo por objeto, ningun campo de mas" (DSGN-034), que es justo lo que no se mira:
+# lo contradecia su partialNote (A02 de la auditoria externa de la 1.35, medido)
+check('C11b ...con la nota de lo PARCIAL (DSGN-275), no la de cuadrar entero (ROJO contra la 1.35.0: DSGN-034)',
+      mc.es(d.get('note', ''), 'SN_DESIGNER_BINDING_OK_PARCIAL') and not mc.es(d.get('note', ''), 'SN_DESIGNER_BINDING_OK'),
+      d.get('note'))
 
 # C12: las dos ramas de un IFDEF con la cabecera repetida: lo de detras no es
 # un tipo anidado (insert escribia TDos.TDetras.Tres)

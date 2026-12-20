@@ -251,17 +251,25 @@ begin
       Sb.AppendLine;
       Entregados := Entregados + [F];
     end;
-    Sb.AppendLine(MsgText(SN_MESSAGES_DELIVERED));
-    Result := Sb.ToString.TrimRight;
     // Leido = borrado, como una captura entregada (David, 25-sep-2026: "una
     // vez entregado se borra y punto, no acumulamos basura"). Nada se guarda
     // aparte y no hay purga: en el buzon solo queda lo que no se ha leido.
+    var NoBorrados: TArray<string> := nil;
     for F in Entregados do
       try
         BorraFichero(F, ltCasa); // por la puerta de borrar: un buzon que es una union no borra detras
       except
-        // lo que no se puede borrar sigue pendiente: se entrega otra vez
+        // lo que no se puede borrar sigue pendiente: se entrega otra vez, y se dice
+        NoBorrados := NoBorrados + [TPath.GetFileName(F)];
       end;
+    // la nota, DESPUES de borrar: decia "no volveran a salir" antes de intentarlo, y un
+    // borrado que fallaba los entregaba otra vez con esa promesa (A09 de la auditoria
+    // externa de la 1.35)
+    if NoBorrados = nil then
+      Sb.AppendLine(MsgText(SN_MESSAGES_DELIVERED))
+    else
+      Sb.AppendLine(MsgFmt(SN_MESSAGES_NO_BORRADOS_FMT, [string.Join(', ', NoBorrados)]));
+    Result := Sb.ToString.TrimRight;
   finally
     Sb.Free;
   end;

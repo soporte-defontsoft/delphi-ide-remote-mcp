@@ -6,7 +6,8 @@ failed before checking a single doc).
 The tool census comes from docs/CAPABILITIES.json (the generated manifest).
 The LIVE battery (test_docs_consistency.py) keeps proving that the manifest
 matches the real tools/list of the built exe; this one proves the DOCS match
-the manifest, and it runs anywhere Python runs:
+the manifest. It needs no server, but it needs Windows: it imports
+mcp_cliente, which imports winreg (A15 of the external audit of 1.35):
 
   - every "N tools" / "N core tools" / "the other N" figure in README.md;
   - every manifest tool has its section in docs/TOOLS.md, and none extra;

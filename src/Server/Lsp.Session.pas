@@ -112,6 +112,10 @@ type
   TLintEnCurso = record
     Client: TLspClient;
     Uri, DocKey: string;
+    // la version del documento que se linta y el FSeqLint de su cliente al lanzarlo: lo
+    // que publique otro que esperaba el mismo lint (F04)
+    Version: Integer;
+    Desde: Int64;
   end;
 
   TLspSession = class
@@ -289,7 +293,8 @@ uses
   Lsp.NetDrives,     // PrefijoSinBarra: la clave de una carpeta (YaRecorrida)
   Lsp.Pascal,        // ClaveDeIdentificador: el nombre de una unidad en el mapa
   Lsp.References,    // WalkBajoLaRaiz: el paseo de un arbol de codigo
-  Lsp.DesignerMetaGen; // NoExisteConFuenteParecida: LSP-011 con lo que el IDE tiene (WS-025)
+  Lsp.DesignerMetaGen, // NoExisteConFuenteParecida: LSP-011 con lo que el IDE tiene (WS-025)
+  Lsp.Json;
 
 type
   { What the engine holds of one document. }
@@ -298,6 +303,14 @@ type
     Version: Integer;
     Stamp: string;   // DiskStamp taken just before the text the engine has
     LastUsed: UInt64; // GetTickCount64 of the last question about it
+  end;
+
+  { Lo que publico el ultimo lint de un documento (EsperaLint), para los que esperaban A LA VEZ
+    ese mismo lint: la misma version del documento (F04 de la auditoria externa de la 1.35). }
+  TLintPublicado = record
+    Version: Integer; // la version del documento que se linto (TDocState.Version)
+    Json: string;     // lo que publico
+    Seq: Int64;       // FSeqLint al publicarlo: solo lo recoge quien lanzo ANTES
   end;
 
   { The session's client: a client, and what the session knows of ITS
@@ -322,6 +335,12 @@ type
     // text the LSP is linting per doc: a retry with the same text must NOT
     // restart the lint, just wait for (or collect) the pending diagnostics
     FLintText: TDictionary<string, string>;
+    // ...y lo que publico su ultimo lint, para los que lo esperaban a la vez: DelphiLSP publica
+    // UNA vez por cambio y la notificacion se la llevaba el primero; el segundo esperaba su plazo
+    // entero y contestaba "en curso" (F04 de la auditoria externa de la 1.35, medido: 0,55 s el
+    // uno, 40 s el otro). Nunca para una llamada de despues: solo para quien ya esperaba
+    FPublicados: TDictionary<string, TLintPublicado>;
+    FSeqLint: Int64;
     // GetTickCount64 of the last time the session handed this client out
     // (under the session's FTables): what the sweeper calls "not used"
     FLastUsed: UInt64;
@@ -365,10 +384,12 @@ begin
   FDocLock := TCriticalSection.Create;
   FDocs := TDictionary<string, TDocState>.Create;
   FLintText := TDictionary<string, string>.Create;
+  FPublicados := TDictionary<string, TLintPublicado>.Create;
 end;
 
 destructor TSessionClient.Destroy;
 begin
+  FPublicados.Free;
   FLintText.Free;
   FDocs.Free;
   FDocLock.Free;
@@ -753,6 +774,7 @@ begin
   SetSettingsFile(ASettings);
   FSettingsStamp := Sello;
   FLintText.Clear;
+  FPublicados.Clear;
   Result := True;
 end;
 
@@ -763,6 +785,7 @@ procedure TSessionClient.Close(const AKey: string; const AD: TDocState);
 begin
   FDocs.Remove(AKey);
   FLintText.Remove(AKey);
+  FPublicados.Remove(AKey); // al reabrirse, su version vuelve a 1
   try
     DidClose(PathToUri(AD.Path));
   except
@@ -1855,33 +1878,72 @@ begin
       Mine.FLintText.AddOrSetValue(DocKey, Text);
     end;
     Mine.Touch(DocKey);
+    // que version se linta, y desde cuando se espera (F04)
+    var Linta: TDocState;
+    if Mine.FDocs.TryGetValue(DocKey, Linta) then
+      Result.Version := Linta.Version
+    else
+      Result.Version := -1;
+    Result.Desde := Mine.FSeqLint;
   finally
     Mine.FDocLock.Leave;
   end;
   Result.Client := Client;
   Result.Uri := Uri;
   Result.DocKey := DocKey;
+  // reservado hasta que LintFile lo suelte: entre este envio y su espera no tiene nada en
+  // vuelo, y el motor del otro lint de la MISMA llamada lo retiraba por el tope (F03)
+  Client.Reserva;
 end;
 
 { Espera el publishDiagnostics de un lint lanzado (nil al plazo: sigue en el
   motor, y la proxima llamada con el mismo texto lo recoge). }
 function TLspSession.EsperaLint(const ALint: TLintEnCurso; ATimeoutMs: Integer): TJSONObject;
+const
+  // cada cuanto mira si lo recogio otro que esperaba el mismo lint (F04)
+  TRAMO_MS = 250;
+var
+  P: TLintPublicado;
 begin
-  // Wait outside the lock: lints can take a while on big units.
-  Result := ALint.Client.EsperaDiagnosticos(ATimeoutMs, ALint.Uri);
-  // Delivered: the next call on the same text is a NEW lint, not a retry
-  // (measured: without this, an identical second call waited forever for a
-  // notification already consumed).
-  if Result <> nil then
-  begin
-    var Mine := ALint.Client as TSessionClient;
+  var Mine := ALint.Client as TSessionClient;
+  var Fin := TThread.GetTickCount64;
+  if ATimeoutMs > 0 then
+    Fin := Fin + UInt64(ATimeoutMs);
+  repeat
+    var Ahora := TThread.GetTickCount64;
+    var Paso := TRAMO_MS;
+    if Fin <= Ahora then
+      Paso := 1
+    else if Fin - Ahora < UInt64(Paso) then
+      Paso := Integer(Fin - Ahora);
+    // Wait outside the lock: lints can take a while on big units.
+    Result := ALint.Client.EsperaDiagnosticos(Paso, ALint.Uri);
     Mine.FDocLock.Enter;
     try
-      Mine.FLintText.Remove(ALint.DocKey);
+      if Result <> nil then
+      begin
+        // Delivered: the next call on the same text is a NEW lint, not a retry
+        // (measured: without this, an identical second call waited forever for a
+        // notification already consumed).
+        Mine.FLintText.Remove(ALint.DocKey);
+        // ...y queda para los que esperaban a la vez ESTE lint (F04)
+        Inc(Mine.FSeqLint);
+        P.Version := ALint.Version;
+        P.Json := Result.ToJSON;
+        P.Seq := Mine.FSeqLint;
+        Mine.FPublicados.AddOrSetValue(ALint.DocKey, P);
+        Exit;
+      end;
+      // lo recogio otro que esperaba el MISMO lint (la misma version, publicado despues de
+      // lanzar este): DelphiLSP no lo publica otra vez (F04 de la auditoria externa de la 1.35)
+      if Mine.FPublicados.TryGetValue(ALint.DocKey, P) and (P.Seq > ALint.Desde) and
+         (P.Version = ALint.Version) then
+        Exit(ObjetoJson(P.Json)); // por EL lector de un JSON (Lsp.Json)
     finally
       Mine.FDocLock.Leave;
     end;
-  end;
+  until TThread.GetTickCount64 >= Fin;
+  Result := nil;
 end;
 
 { Los ERRORES de una unidad de DEBAJO de la carpeta del proyecto, del lint con
@@ -1952,6 +2014,8 @@ begin
 
   var Debajo: string;
   var Lint := LanzaLint(FullPath, mdLinter, ASettingsUsed, Debajo);
+  // LanzaLint reserva su motor (Reserva): se suelta aqui, salga como salga
+  try
   if Debajo = '' then
     Exit(EsperaLint(Lint, ATimeoutMs));
   { E2250, caso A de la 1.30: de una unidad de DEBAJO de la carpeta del
@@ -1963,6 +2027,7 @@ begin
     los de esa unidad y aplica el mapa; los dos lints a la vez, y un plazo. }
   var Reales, MismaDebajo: string;
   var LintReal := LanzaLint(FullPath, mdLinterReal, Reales, MismaDebajo);
+  try
   var Desde := TThread.GetTickCount64;
   Result := EsperaLint(Lint, ATimeoutMs);
   if Result = nil then
@@ -1982,6 +2047,12 @@ begin
     ErroresDeLosReales(Result, Real);
   finally
     Real.Free;
+  end;
+  finally
+    LintReal.Client.Suelta;
+  end;
+  finally
+    Lint.Client.Suelta;
   end;
 end;
 
