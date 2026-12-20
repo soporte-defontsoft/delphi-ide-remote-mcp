@@ -764,11 +764,19 @@ var
   Doc: TStyleDoc;
   Props, Valores: TArray<string>;
 begin
+  // sin style, un estilo NUEVO de primer nivel, dentro del TStyleContainer: el mismo escritor, el
+  // mismo juez y el mismo compositor que una parte (A24 de la 1.36, informe de campo de fable: solo
+  // se podia con clone de uno parecido y borrando sus partes); child sin style no lo nombra nada
+  var EstiloNuevo := AStyle.Trim = '';
+  if EstiloNuevo and (AChild.Trim <> '') then
+    Exit(MsgText(SR_STYLES_NEED_STYLE));
   if AClase.Trim = '' then
     Exit(MsgText(SR_STYLES_PARTE_SIN_CLASE));
   if not EsIdentificador(AClase.Trim, False) then
     Exit(MsgFmt(SR_STYLES_PARTE_CLASE_FMT, [AClase]));
   var Nombre := NombreDeValor(ANombre);
+  if (Nombre = '') and EstiloNuevo then
+    Exit(MsgFmt(SR_STYLES_NEED_NAME_FMT, [MsgText(SF_STYLES_LO_NUEVO_ESTILO)]));
   if Nombre = '' then
     Exit(MsgFmt(SR_STYLES_NEED_NAME_FMT, [MsgText(SF_STYLES_LO_NUEVO_PARTE)]));
   Result := NombreDeEstiloQueNoVale(Nombre);
@@ -798,16 +806,35 @@ begin
   if Result <> '' then
     Exit;
   try
-    var Err: string;
-    var Padre := Doc.Resolve(AStyle, AChild.Trim, Err);
-    if Padre = nil then
-      Exit(Err);
-    // su nombre no puede ser ya el de otra parte del style, en TODO el style, como lo indexa FMX: EL
-    // juez del de renombrar (TStyleObj.ParteConNombre; revisor del paisaje C de la ronda 7: aqui solo se
-    // miraban las hermanas y un 'text' de primer nivel tapaba al 'background/text' que usa el control)
-    var Ruta := IfThen(AChild.Trim <> '', AChild.Trim + '/', '') + Nombre;
-    if Doc.FindStyle(AStyle).ParteConNombre(Nombre) <> nil then
-      Exit(MsgFmt(SR_STYLES_PARTE_YA_ESTA_FMT, [Nombre, AStyle]));
+    var Err, Ruta, DeEstilo: string;
+    var Padre: TStyleObj;
+    if EstiloNuevo then
+    begin
+      // dentro del contenedor de la raiz (68 de los 70 .style de texto de la maquina empiezan por el)
+      Padre := Doc.Root;
+      if not SameText(Padre.ClassName_, 'TStyleContainer') then
+        Exit(MsgFmt(SR_STYLES_SIN_CONTENEDOR_FMT, [TPath.GetFileName(Doc.Path),
+          IfThen(Padre.ClassName_ <> '', Padre.ClassName_, '-')]));
+      // su nombre, el de ningun otro estilo del fichero, como clone (STYLE-007); el de una parte de
+      // otro estilo lo dice despues el juez de FMX (STYLE-082)
+      if Doc.FindStyle(Nombre) <> nil then
+        Exit(MsgFmt(SR_STYLES_NAME_TAKEN_FMT, [Nombre]));
+      DeEstilo := Nombre;
+      Ruta := '';
+    end
+    else
+    begin
+      Padre := Doc.Resolve(AStyle, AChild.Trim, Err);
+      if Padre = nil then
+        Exit(Err);
+      // su nombre no puede ser ya el de otra parte del style, en TODO el style, como lo indexa FMX: EL
+      // juez del de renombrar (TStyleObj.ParteConNombre; revisor del paisaje C de la ronda 7: aqui solo se
+      // miraban las hermanas y un 'text' de primer nivel tapaba al 'background/text' que usa el control)
+      DeEstilo := AStyle;
+      Ruta := IfThen(AChild.Trim <> '', AChild.Trim + '/', '') + Nombre;
+      if Doc.FindStyle(AStyle).ParteConNombre(Nombre) <> nil then
+        Exit(MsgFmt(SR_STYLES_PARTE_YA_ESTA_FMT, [Nombre, AStyle]));
+    end;
     // la cabecera, su StyleName y su end, delante del end de su padre
     var Lineas := Copy(Doc.Lines);
     var Sangria := SangriaDeNivel(Padre.Depth + 1);
@@ -828,7 +855,7 @@ begin
       if DelEscritor then
         Break;
       Doc.Reparsea;
-      var O := Doc.Resolve(AStyle, Ruta, Err);
+      var O := Doc.Resolve(DeEstilo, Ruta, Err);
       if O = nil then
         Exit(Err);
       var Linea: string;
@@ -842,6 +869,8 @@ begin
     begin
       var NoCarga: string;
       Err := NuevoIgnoradoPorFmx(Doc, NoCarga);
+      if (NoCarga <> '') and EstiloNuevo then
+        Exit(MsgFmt(SR_STYLES_ESTILO_NO_CARGARIA_FMT, [Nombre, NoCarga]));
       if NoCarga <> '' then
         Exit(MsgFmt(SR_STYLES_PARTE_NO_CARGARIA_FMT, [Ruta, AStyle, NoCarga]));
       if Err <> '' then
@@ -854,7 +883,7 @@ begin
       if DocE <> nil then
       begin
         try
-          var OE := ObjetoEmparejado(Doc, DocE, Doc.Resolve(AStyle, Ruta, Err));
+          var OE := ObjetoEmparejado(Doc, DocE, Doc.Resolve(DeEstilo, Ruta, Err));
           if OE <> nil then
           begin
             // con la sangria de su sitio en el fichero
@@ -882,7 +911,14 @@ begin
     Result := Doc.Guarda;
     if Result <> '' then
       Exit;
-    var Nueva := Doc.Resolve(AStyle, Ruta, Err);
+    var Nueva := Doc.Resolve(DeEstilo, Ruta, Err);
+    if EstiloNuevo and AJuicio.Preguntado then
+      Exit(MsgFmt(SN_STYLES_ESTILO_INSERTADO_FMT, [Nombre, AClase.Trim, (if Nueva <> nil then Nueva.StartLine else 0),
+        (if Nueva <> nil then Nueva.EndLine else 0), TPath.GetFileName(Doc.Path)]));
+    if EstiloNuevo then
+      Exit(MsgFmt(SN_STYLES_ESTILO_INSERTADO_SIN_FMX_FMT, [Nombre, AClase.Trim,
+        (if Nueva <> nil then Nueva.StartLine else 0), (if Nueva <> nil then Nueva.EndLine else 0),
+        TPath.GetFileName(Doc.Path)]));
     // sin el escritor de FMX no se le pregunto: no se dice que la carga (C6 del revisor)
     if not AJuicio.Preguntado then
       Exit(MsgFmt(SN_STYLES_PARTE_INSERTADA_SIN_FMX_FMT, [Ruta, AClase.Trim, AStyle,
@@ -2051,7 +2087,8 @@ begin
         Exit(Denied);
     end;
   end;
-  if MatchText(Cmd, ['get', 'set', 'clone', 'delete', 'insert']) and (Params.Style.Trim = '') then
+  // insert sin style crea un estilo de primer nivel (A24 de la 1.36): no lo pide
+  if MatchText(Cmd, ['get', 'set', 'clone', 'delete']) and (Params.Style.Trim = '') then
     Exit(MsgText(SR_STYLES_NEED_STYLE));
   try
     if Cmd = 'view' then

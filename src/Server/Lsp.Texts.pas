@@ -4903,7 +4903,7 @@ const
     'add a variant). delete: whole style by StyleName, or with child one ' +
     'part and its content. insert: new part (classname, its StyleName in ' +
     'name, props), last inside the part named in child, or inside the ' +
-    'style without child; refused like set. lint: duplicated StyleNames; ' +
+    'style without child, or a new style without style; refused like set. lint: duplicated StyleNames; ' +
     'StyleLookup values in the project''s .fmx/.pas that NO style ' +
     'defines; design tokens missing in a theme of a *Tokens.ini; .rc ' +
     'entries with missing file; what FMX ignores or cannot load; colors ' +
@@ -5157,6 +5157,28 @@ const
     '[STYLE-080] Part %0:s (%1:s) added to style %2:s at lines %3:d-%4:d of %5:s, as ' +
     'written; FMX was not asked whether it loads it (its converter did not answer): lint ' +
     'and build will. Change it with set child=%0:s.';
+  { insert SIN style: un estilo NUEVO de primer nivel, dentro del TStyleContainer, por el
+    mismo escritor y el mismo juez que una parte (A24 de la 1.36, informe de campo de fable:
+    solo se podia con clone de uno parecido y borrando sus partes). %0:s el estilo, %1:s su
+    clase, %2:d-%3:d sus lineas, %4:s el fichero }
+  SN_STYLES_ESTILO_INSERTADO_FMT =
+    '[STYLE-086] Style %0:s (%1:s) added at lines %2:d-%3:d of %4:s; FMX loads it. Add its ' +
+    'parts with insert style=%0:s, and set its properties with set style=%0:s.';
+  { ...sin que FMX contestara (sin su conversor): los mismos }
+  SN_STYLES_ESTILO_INSERTADO_SIN_FMX_FMT =
+    '[STYLE-087] Style %0:s (%1:s) added at lines %2:d-%3:d of %4:s, as written; FMX was not ' +
+    'asked whether it loads it (its converter did not answer): lint and build will. Add its ' +
+    'parts with insert style=%0:s.';
+  { %0:s el estilo nuevo, %1:s lo que dijo FMX }
+  SR_STYLES_ESTILO_NO_CARGARIA_FMT =
+    '[STYLE-088 DENIED] FMX could not load the new style %0:s: %1:s. Nothing was written.';
+  { un estilo nuevo va dentro del TStyleContainer de la raiz: 68 de los 70 .style de texto de
+    la maquina empiezan por el (los otros dos, Samples de C++ con un objeto con nombre); %0:s
+    el fichero, %1:s la clase de su raiz }
+  SR_STYLES_SIN_CONTENEDOR_FMT =
+    '[STYLE-085 INVALID_PARAM] %0:s does not start with a TStyleContainer (its root is %1:s): a ' +
+    'new style goes inside one. Add a part to one of its styles with style=, or clone one with ' +
+    'command=clone. Nothing was written.';
   SN_STYLES_DELETED_FMT =
     '[STYLE-015] DELETED style ''%s'' (lines %d-%d of %s; %d styles left). ' +
     'The copy in __delphi-patch\<day>\ (delphi_list includetrash=true pattern=*.style shows ' +
@@ -14106,7 +14128,7 @@ const
 
   SP_STYLE_STYLE =
     'get/set/clone/delete/insert: StyleName of the style (top-level ' +
-    'object), e.g. buttonstyle, cardstyle';
+    'object), e.g. buttonstyle, cardstyle; insert without it: a new style';
 
   SP_STYLE_CHILD =
     'get, set, delete, insert, optional: part in the style, by StyleName ' +

@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
+## [Unreleased]
+
+### Added
+
+- `delphi_styles insert` without `style` creates a new style at the top level of the file, inside its
+  `TStyleContainer`: its class in `classname`, its StyleName in `name` and its properties in `props`, written by
+  FMX's own writer and judged as a part is (`STYLE-086`; `STYLE-087` when FMX's converter did not answer; what FMX
+  could not load, `STYLE-088`). A name another style of the file has is refused (`STYLE-007`), and so is a file whose
+  root is not a `TStyleContainer` (`STYLE-085`: two of the 70 text styles of the machine, Samples of C++). Then its
+  parts go in with `insert style=<it>`. An agent could only clone a similar style and delete its parts (a report
+  from the field).
+
 ## [1.35.0] - 2026-12-20
 
 A minor version, from the field and seven rounds of review: `delphi_designer set prop=ClassName` changes a
