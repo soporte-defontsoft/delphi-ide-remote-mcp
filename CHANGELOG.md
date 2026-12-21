@@ -35,6 +35,10 @@ server's own and are the first thing in 1.37.
   the operation's own rollback with a
   note that names it (`SYS-048`). `SYS-018` stays for what the operation did write. One composer for every
   all-or-nothing writer (`TFotoDeFicheros.Deshaz`): it was written by hand in eleven places.
+- **The root of another workspace, named by its 8.3 alias, is recognized also under a folder the server cannot list**:
+  `delphi_move` and `delphi_delete` took it for an ordinary folder. What is not a link is now judged by its own real
+  path (`RutaDelEnlace`), and the patch only `BorradoDenegado` had is gone. The folder without permission is the
+  operator's doing: no tool of an agent writes permissions.
 - **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
   the files the commit wrote are back to the version they had when it began (the auditor's wording); the same in
   `EDIT-099`, `EDIT-074`, `RENAME-010` and `CFG-008`; `EDIT-073` said "the file has NOT changed" when another process
@@ -51,12 +55,26 @@ server's own and are the first thing in 1.37.
   FMX, which indexes the parts of a style by name, finds only the last one). Two parts side by side with one name are
   still refused (`STYLE-076`, `STYLE-084`), and say why: `child=` could not tell them apart. `test_styles`: 5 checks
   red against 1.36.2.
+- **`delphi_changeset preview` answers `ready`** (`true` | `false`): whether `commit` will take it. Two models asked
+  whether `ok` meant a clean preview (it means the call was carried out).
+- **`delphi_styles view` gives the names of the parts** of each style (`partNames`), not only how many.
+- **`delphi_report list` gives an agent's folder without `.\`** in front: read through a client that escapes twice, a
+  model copied it as `.agent\...` and `read` refused it. `read` still takes both.
+- **Texts agents tripped on**: `delphi_config` says `name=` and `value=` are of `add-resource`; `delphi_styles` that a
+  class FMX lacks is among what it ignores; `delphi_hover` that it does not show the source line; `LSP-016` names
+  `delphi_symbols` for a folder, as the parameter does; and a refused `delphi_git tag action=delete` says why deleting
+  a local tag asks the remotes.
 - **The all-or-nothing snapshot no longer watches between steps** (`TFotoDeFicheros.Vigila` and `Anota`, gone): each
   step read the whole file twice to see what the writer now sees by itself with one question to Windows. Measured
   before removing them: a build with both switched off passes the three batteries of races with another writer
   (13, 16 and 5 checks), the move whose destination somebody else saves (E01) included. The retry of a rename that
   bounces compares the file's Windows stamp, the writer's own check, instead of a hash of its bytes that fell back to
   a stamp when the file could not be read (two formats that never match).
+
+### Documentation
+
+- What the verdict of `delphi_test` rests on, and two outputs it reads wrong; what `MaxEngines=1` leaves idle; the 2 GiB
+  limit of `delphi_fetch` and `delphi_upload`; and that `DELPHI_MCP_TEST_PAUSES` never goes on a production server.
 
 ### Tests
 

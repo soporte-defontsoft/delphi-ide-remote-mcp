@@ -119,7 +119,8 @@ end;
 
 
 { Los informes del buzon de la sesion que se pueden leer, por su ruta
-  relativa al buzon ('.\x.md' los de sin agente, '.\<agente>\x.md'): la
+  relativa al buzon ('.\x.md' los de sin agente, '<agente>\x.md', sin '.\': con
+  el doble escape de un cliente un modelo lo copio '.agente\x', A31 de la 1.36): la
   raiz y una carpeta por agente, un nivel, la estructura que escribe la tool.
   Solo lo que read aceptaria: un nombre de informe que la puerta de leer
   admite (por la ruta real: una carpeta de agente que es una union hacia
@@ -160,7 +161,7 @@ begin
   for var D in Dirs do
     // la carpeta de un agente es su SlugDeAgente: otra cosa no la escribe la tool
     if EsCarpetaDeAgente(TPath.GetFileName(D)) then
-      Anade(D, TPath.Combine('.', TPath.GetFileName(D)));
+      Anade(D, TPath.GetFileName(D));
 end;
 
 function ListaDeInformes: string;

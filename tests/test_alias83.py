@@ -157,6 +157,17 @@ try:
         # A2 lo que CONTIENE un ReadOnlyPaths
         niega('A2 una carpeta que contiene un ReadOnlyPaths, por su alias, no se borra',
               'delphi_delete', {'path': corta(CONT)}, 'SR_MUDANZA_PROTEGIDA_FMT', VENDOR)
+        # A12 (A6 de la 1.37) lo mismo con la carpeta de encima sin permiso de listar: el nombre largo de
+        # la entrada no salia y la raiz de otro workspace no se reconocia (ROJO contra la 1.36.2)
+        C_OTRA, C_CONT = corta(OTRA), corta(CONT)
+        with mc.ilegible(os.path.dirname(OTRA)):
+            niega('A12 la raiz de otro workspace en 8.3 bajo una carpeta que no se deja listar: no se mueve',
+                  'delphi_move', {'path': C_OTRA, 'dest': os.path.join(JAIL, 'movida')},
+                  'SR_MUDANZA_PROTEGIDA_FMT', OTRA)
+            niega('A12 ...ni se borra', 'delphi_delete', {'path': C_OTRA}, 'SR_MUDANZA_PROTEGIDA_FMT', OTRA)
+        with mc.ilegible(os.path.dirname(CONT)):
+            niega('A12 ...ni lo que contiene un ReadOnlyPaths', 'delphi_delete', {'path': C_CONT},
+                  'SR_MUDANZA_PROTEGIDA_FMT', VENDOR)
         # A3 el vault
         AV = os.path.join(corta(VAULT), 'AGENTS-VAULT.md')
         res, sc, t = llama('delphi_textedit', {'path': AV, 'old': '# reglas', 'new': '# otras'})

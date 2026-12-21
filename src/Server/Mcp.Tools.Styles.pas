@@ -148,6 +148,12 @@ begin
         E.AddPair('class', O.ClassName_);
         E.AddPair('lines', Format('%d-%d', [O.StartLine, O.EndLine]));
         E.AddPair('parts', TJSONNumber.Create(O.Children.Count));
+        // ...y sus nombres, los que toma child= (A29 de la 1.36: habia que pedir get para verlos)
+        var Nombres := TJSONArray.Create;
+        for var Parte in O.Children do
+          if Parte.StyleName <> '' then
+            Nombres.Add(Parte.StyleName);
+        E.AddPair('partNames', Nombres);
         // sin StyleName FMX no lo encuentra: se dice (callaba; Hermes, 1.18.2)
         if O.StyleName = '' then
           E.AddPair('styleNote', MsgText(SN_STYLES_SIN_STYLENAME));

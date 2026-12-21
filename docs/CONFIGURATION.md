@@ -208,6 +208,9 @@ section is completely inert.
    per workspace token. (A locally launched process may declare a private
    jail with `DELPHI_MCP_ROOTS` and the other `DELPHI_MCP_*` variables —
    the harness/dev launch mode; they never touch a named workspace.)
+   `DELPHI_MCP_TEST_PAUSES` is for the test batteries only: it stops operations halfway
+   when a mark appears in its folder. Never set it on a production server; if you do, keep
+   its folder outside every root, or an agent could hold up the others' commits.
 3. **Capabilities** — what each workspace may *do* beyond compiling (run on a target, see its desktop,
    test, remote-run, build scripts, reach git hosts or PAServer machines).
    All off until that workspace declares them.
@@ -714,6 +717,9 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   rather than throwing an answer away - and the log says which one and why. Its project's
   next request starts it again (a few seconds). Default 0: no cap, only `EngineIdleMinutes`
   stops engines. Worth setting on a machine with little memory or many projects at once.
+  The cap is looked at when an engine is about to start, not when one is left idle: with
+  `MaxEngines=1` and `EngineIdleMinutes=0`, checking a unit of a subfolder (an engine of its
+  own) leaves two idle engines, and the second one's memory, until another start.
 - **`[Server] ProgressSeconds`** (or `DELPHI_MCP_PROGRESS_SECONDS`; 1.29.1): a call still
   running sends its client a `notifications/progress` every this many seconds (default 15;
   0 = none), when the client asked for one with a `progressToken`, saying which tool and

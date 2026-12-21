@@ -104,7 +104,8 @@ try:
     mc.borra(ROTO)
     r = git({'command': 'tag', 'action': 'delete', 'name': 'otro-solo'})
     check('B7b la carpeta del remoto ya no esta: la puerta del remoto lo niega nombrando "tag action=delete"',
-          mc.rechazado(r) and 'tag action=delete' in r and 'otro-solo' in tags(), r[:300])
+          mc.rechazado(r) and 'tag action=delete' in r and 'otro-solo' in tags() and
+          mc.trozo_de_formato('SF_GIT_TAG_PREGUNTA_AL_REMOTO', 0) in r, r[:700])  # dice por que pregunta (1.37)
     fuera('remote', 'remove', 'roto', cwd=REPO)
 
     r = git({'command': 'tag', 'name': 'solo-aqui', 'ref': ID})

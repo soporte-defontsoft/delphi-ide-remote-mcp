@@ -123,17 +123,19 @@ try:
     j = mc.como_json(r)
     ents = mc.ficheros(j) if j else []
     dirs = sorted({os.path.dirname(e['path']) for e in ents})
-    de_hermes = [e for e in ents if os.path.dirname(e['path']) == '.\\hermes']
+    de_hermes = [e for e in ents if os.path.dirname(e['path']) == 'hermes']
     check('W3 list: los 4 del propio workspace por carpeta de agente, el mas nuevo primero, nada de otro',
-          j.get('total') == 4 and dirs == ['.', '.\\codex', '.\\hermes']
+          j.get('total') == 4 and dirs == ['.', 'codex', 'hermes']  # sin '.\\' delante (A31)
           and len(de_hermes) == 2 and 'nuevo' in de_hermes[0]['name']
           and not any('vm' in e['name'] for e in ents), r[:600])
 
     # W4
     nuevo = de_hermes[0]['path'] if de_hermes else '?'
     r = c1.call('delphi_report', {'command': 'read', 'name': nuevo})
-    r_b = c1.call('delphi_report', {'command': 'read', 'name': nuevo[2:].replace('\\', '/')})
-    check('W4 read: el informe entero, por ".\\hermes\\x" y por "hermes/x", y se queda donde estaba',
+    r_b = c1.call('delphi_report', {'command': 'read', 'name': '.\\' + nuevo})
+    r_c = c1.call('delphi_report', {'command': 'read', 'name': nuevo.replace('\\', '/')})
+    check('W4 read: el informe entero, por "hermes\\x", ".\\hermes\\x" y "hermes/x", y se queda donde estaba',
+          mc.abre(r_c, 'SN_REPORT_LEIDO_FMT') and
           mc.abre(r, 'SN_REPORT_LEIDO_FMT') and 'el mas nuevo' in r and 'Server version' in r
           and mc.abre(r_b, 'SN_REPORT_LEIDO_FMT') and 'el mas nuevo' in r_b
           and len(md(B1)) == 2, (r[:300], r_b[:200]))
@@ -233,8 +235,8 @@ try:
         open(os.path.join(mc.buzon(REPORTS, ag, WS1), DOBLE), 'w', encoding='utf-8').write('# x\n\n%s\n' % que)
     r = c1.call('delphi_report', {'command': 'read', 'name': DOBLE})
     check('W14 el nombre solo en dos carpetas de agente: REPORT-014 las nombra como list, nada leido',
-          mc.rechazado(r) and mc.es(r, 'SR_REPORT_VARIOS_FMT') and '.\\hermes\\' + DOBLE in r
-          and '.\\codex\\' + DOBLE in r and 'DE-HERMES' not in r and 'DE-CODEX' not in r, r[:300])
+          mc.rechazado(r) and mc.es(r, 'SR_REPORT_VARIOS_FMT') and ' hermes\\' + DOBLE in r
+          and ' codex\\' + DOBLE in r and 'DE-HERMES' not in r and 'DE-CODEX' not in r, r[:300])
 
     # W15 (P10 de la 1.29.1): sin title se guarda, y ahora lo dice; con title, no (W1 lo lleva)
     r = informe(c1, 'informe sin titulo', '', 'sintitulo')

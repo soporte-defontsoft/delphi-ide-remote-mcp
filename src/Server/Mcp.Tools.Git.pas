@@ -1812,7 +1812,7 @@ begin
   var Carpetas: TArray<string>; // (ls-remote no escribe en el remoto: no corre su receive-pack)
   Result := RemotoDenegado('tag action=delete', ARepo, AFijado, ABase, '', Carpetas);
   if Result <> '' then
-    Exit;
+    Exit(Result + MsgText(SF_GIT_TAG_PREGUNTA_AL_REMOTO));
   if not RemotosDelRepo(ARepo, AFijado, Remotos) then
     Exit(MsgFmt(SR_GIT_REMOTO_SIN_RESPUESTA_FMT, ['tag action=delete']));
   // contacto de red como el de toda orden de red (SL_GIT_NETWORK_FMT): los NOMBRES de los

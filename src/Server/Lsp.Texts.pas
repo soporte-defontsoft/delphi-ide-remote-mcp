@@ -1108,8 +1108,8 @@ const
 
   SR_LSP_IS_FOLDER_FMT =
     '[LSP-016 INVALID_PARAM] %s is a FOLDER, not a file. To see what it ' +
-    'contains use delphi_list root=<that path>; to read one of its ' +
-    'files, pass its full path.';
+    'contains use delphi_list root=<that path> (of units, what each one offers: ' +
+    'delphi_symbols path=<that path>); to read one of its files, pass its full path.';
   // ...detras, de una tool que pide un fichero de unas extensiones (un PROYECTO)
   // cuando la carpeta lleva alguno: los nombra (Lsp.Guard.CarpetaEnVezDeFichero;
   // banco de descripciones, 9-dic-2026). Un FRAGMENTO, sin etiqueta: el mensaje
@@ -4932,7 +4932,7 @@ const
 
   SD_STYLES =
     'FMX STYLES of a project, by StyleName, in text .style files. ' +
-    'command=view: styles of a file (StyleName, class, lines, parts). ' +
+    'command=view: styles of a file (class, lines, parts). ' +
     'get: one style whole. set: change or add ONE property of a style or ' +
     'of a part in it (child=background/text), written as FMX''s own ' +
     'writer stores it; refused if FMX would ignore it on load or could ' +
@@ -4943,7 +4943,7 @@ const
     'style without child, or a new style without style; refused like set. lint: duplicated StyleNames; ' +
     'StyleLookup values in the project''s .fmx/.pas that NO style ' +
     'defines; design tokens missing in a theme of a *Tokens.ini; .rc ' +
-    'entries with missing file; what FMX ignores or cannot load; colors ' +
+    'entries with missing file; what FMX ignores or cannot load (a class FMX lacks); colors ' +
     'with fewer than 8 hex digits (FMX loads them transparent). build: ' +
     'each text .style of the folder to .bin.style (what an app embeds; ' +
     'embedded TEXT loads but does not resolve StyleLookup); folder''s .rc ' +
@@ -10633,6 +10633,12 @@ const
     'delphi_report: the operator adds the host to [Workspace.<name>] ' +
     'GitRemotes of settings.ini.';
 
+  { ...detras de la negativa del remoto, al borrar un tag LOCAL: sin ello no se entendia por que un
+    borrado de aqui topaba con un remoto (al rehacer el tag de la 1.36.2). }
+  SF_GIT_TAG_PREGUNTA_AL_REMOTO =
+    ' (Deleting a LOCAL tag asks every remote first whether it has it: one a remote has would come ' +
+    'back with the next fetch. While a remote cannot be asked, the tag stays.)';
+
   { Una direccion cuyo host no se lee sin adivinar (GitUrlHost, Lsp.Args):
     git, ssh y curl no parten igual la autoridad, asi que se niega en vez de
     elegir (revisor de addc44e, 9-oct-2026). }
@@ -13722,7 +13728,7 @@ const
     '(its R directive + RcCompile, as the IDE); ' +
     'remove-unit keeps file on disk; a uses entry under {$IFDEF} is never ' +
     'rewritten: edit it with delphi_edit. add/remove-resource: IDE Resources ' +
-    'and Images, path= a file into the exe (name= id, Resource_<n>; value= ' +
+    'and Images, path= a file into the exe (add: name= id, Resource_<n>; value= ' +
     'type, RCDATA). fix-references (project or group): ' +
     're-points what was moved by hand, by name in workspace; one match ' +
     'only, never a guess. save-as name=X: IDE Save Project As. On a ' +
@@ -13949,8 +13955,8 @@ const
     'answers need the unit''s project.';
 
   SD_LSP_HOVER =
-    'Type/signature of the identifier at a 0-based line:character ' +
-    'position (DelphiLSP). IMPORTANT: answers on identifier USAGES (call ' +
+    'Type/signature (not its source line) of the identifier at a 0-based line:character ' +
+    'position (DelphiLSP). Answers on identifier USAGES (call ' +
     'sites, type references); on a declaration may return null. Full ' +
     'answers need the unit''s project.';
 

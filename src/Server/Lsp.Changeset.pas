@@ -1251,6 +1251,9 @@ begin
         Ret.AddPair('filesCount', TJSONNumber.Create(C.Fingerprints.Count));
         Ret.AddPair('unresolved', TJSONNumber.Create(N));
         C.Previewed := N = 0;
+        // si el commit lo admite, dicho a las claras: "ok" es que la llamada se hizo, y dos modelos
+        // preguntaron si queria decir preview limpio (A30 de la 1.36)
+        Ret.AddPair('ready', TJSONBool.Create(C.Previewed));
         if C.Previewed then
           Ret.AddPair('note', MsgText(SN_CHANGESET_PREVIEW_OK))
         else

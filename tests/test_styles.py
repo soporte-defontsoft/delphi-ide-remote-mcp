@@ -139,6 +139,8 @@ names = [x['style'] for x in d['styles']]
 check('view: 5 estilos de primer nivel', d['count'] == 5 and names[1:3] == ['formheader', 'cardstyle'], names)
 check('view: partes contadas (formheader=2)', [x for x in d['styles'] if x['style'] == 'formheader'][0]['parts'] == 2, d['styles'])
 check('view: lineas del estilo', [x for x in d['styles'] if x['style'] == 'formheader'][0]['lines'] == '7-29', d['styles'])
+check('view: los nombres de las partes (A29 de la 1.36)',
+      [x for x in d['styles'] if x['style'] == 'formheader'][0].get('partNames') == ['background', 'text'], d['styles'])
 check('view: colecciones <item> y binarios {...} no rompen el parseo', [x for x in d['styles'] if x['style'] == 'cardstyle'][0]['parts'] == 2, d['styles'])
 out = call('delphi_styles', {"path": S, "command": "view", "filter": "card"})
 check('view: filter', json.loads(out)['count'] == 1, out[:200])
