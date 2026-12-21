@@ -33,6 +33,10 @@ delphi_edit y delphi_textedit) e insert-anota (insert=rutina-global visible e in
 El rojo se mide contra el exe de la 1.36.1 con la costura de la 1.36.2 (los dos puntos, sin el arreglo de Anota):
 contra el del tag, sin ella, ninguna pausa llega y los checks lo dicen.
 
+M2 y V1 comparan el fichero ENTERO con lo que dejo el otro en la pausa (Pausa.resultado), y M3, M4 y V2 que lo de antes
+sigue entero y solo se anadieron las lineas del insert (mc.solo_anade): un byte de mas al final pasaba (K09 de la
+auditoria diferencial de la 1.36.2).
+
 Uso:  python tests/test_carreras_edit_1362.py [exe]
 """
 import os
@@ -63,14 +67,18 @@ DECLARADO = b'    procedure Suma;\r\n'
 METODO = {'insert': 'metodo', 'inclass': 'TCuenta', 'visibility': 'public', 'code': 'procedure Suma;\nbegin\nend;'}
 VISIBLE = b'unit UVisible;\r\n\r\ninterface\r\n\r\nimplementation\r\n\r\n// linea dos\r\n\r\nend.\r\n'
 RUTINA = {'insert': 'rutina-global', 'visible': True, 'code': 'procedure Hola;\nbegin\nend;'}
+IMPL = {b'procedure TCuenta.Suma;', b'begin', b'end;', b''}  # las lineas que anade un insert (mc.solo_anade)
+HOLA = {b'procedure Hola;', b'begin', b'end;', b''}
 
 
 def marca(p):
-    """Lo que hace el otro proceso en la pausa: guarda la marca sobre lo que hay en ese momento."""
+    """Lo que hace el otro proceso en la pausa: guarda la marca sobre lo que hay en ese momento. Devuelve lo que
+    dejo (Pausa.resultado), para compararlo entero al final."""
     datos = mc.bytes_de(p)
     if MARCA[0] not in datos:
         raise AssertionError('sin la linea 2 que marcar: %r' % datos)
     mc.escribe_bytes(p, datos.replace(*MARCA))
+    return datos.replace(*MARCA)
 
 
 def llama(nombre, fichero, original, punto, herramienta, args):
@@ -124,24 +132,26 @@ try:
     r, pausa, f, p = llama('m2', 'UCuenta.pas', CLASE % b'', 'insert-anota', 'delphi_edit', METODO)
     check('M2 control: insert=metodo nuevo, otro guarda tras la declaracion: SYS-018 nombrando el fichero, lo suyo se '
           'queda y la implementacion no se escribe', pausa.cumplida() and mc.no_volvio_nombra(r, p) and f is not None
-          and MARCA[1] in f and b'procedure Suma;' in f and b'TCuenta.Suma' not in f,
+          and f == pausa.resultado and MARCA[1] in f and b'procedure Suma;' in f and b'TCuenta.Suma' not in f,
           (f, pausa.llego, pausa.error, r[:700]))
     r, pausa, f, p = llama('m3', 'UCuenta.pas', CLASE % DECLARADO, None, 'delphi_edit', METODO)
     check('M3 control: sin pausa, el ya declarado: EDIT-104 y la implementacion escrita',
-          mc.abre(r, 'SK_EDIT_INSERT_METODO_SOLO_IMPL_FMT') and f is not None and b'TCuenta.Suma' in f, (r[:500], f))
+          mc.abre(r, 'SK_EDIT_INSERT_METODO_SOLO_IMPL_FMT') and f is not None and b'TCuenta.Suma' in f
+          and mc.solo_anade(CLASE % DECLARADO, f, IMPL), (r[:500], f))
     r, pausa, f, p = llama('m4', 'UCuenta.pas', CLASE % b'', None, 'delphi_edit', METODO)
     check('M4 control: sin pausa, el nuevo: EDIT-105 con sus dos mitades',
           mc.abre(r, 'SK_EDIT_INSERT_METODO_DOS_MITADES_FMT') and f is not None and b'procedure Suma;' in f
-          and b'TCuenta.Suma' in f, (r[:500], f))
+          and b'TCuenta.Suma' in f and mc.solo_anade(CLASE % b'', f, IMPL | {b'procedure Suma;'}), (r[:500], f))
 
     r, pausa, f, p = llama('v1', 'UVisible.pas', VISIBLE, 'insert-anota', 'delphi_edit', RUTINA)
     check('V1 control: insert=rutina-global visible, otro guarda tras el cuerpo: SYS-018 nombrando el fichero, lo '
           'suyo se queda y la declaracion no se escribe', pausa.cumplida() and mc.no_volvio_nombra(r, p) and f is not None
-          and MARCA[1] in f and f.count(b'procedure Hola;') == 1
+          and f == pausa.resultado and MARCA[1] in f and f.count(b'procedure Hola;') == 1
           and f.index(b'procedure Hola;') > f.index(b'implementation'), (f, pausa.llego, pausa.error, r[:700]))
     r, pausa, f, p = llama('v2', 'UVisible.pas', VISIBLE, None, 'delphi_edit', RUTINA)
     check('V2 control: sin pausa, EDIT-103 con el cuerpo y la declaracion',
-          mc.abre(r, 'SK_EDIT_INSERT_RUTINA_ANTES_FMT') and f is not None and f.count(b'procedure Hola;') == 2,
+          mc.abre(r, 'SK_EDIT_INSERT_RUTINA_ANTES_FMT') and f is not None and f.count(b'procedure Hola;') == 2
+          and mc.solo_anade(VISIBLE, f, HOLA),
           (r[:500], f))
 finally:
     srv.cierra()

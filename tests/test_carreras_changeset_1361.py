@@ -36,8 +36,10 @@ compartir mientras espera (asi se sabe que llego) y sigue al aparecer <punto>.si
   C9c control de C9 sin pausa: COMMIT COMPLETE con la linea 1 cambiada
 
 Los checks miden la respuesta y los ficheros ENTEROS, y que la pausa llego sin error (E03 de la auditoria diferencial
-de la 1.36.1: un "(timeout)" pasaba C1, y C6/C7 no miraban la linea 3); un SYS-018 nombra el fichero en SU lista, no
-en la causa (mc.no_volvio); lote() exige cada operacion apilada y el preview limpio.
+de la 1.36.1: un "(timeout)" pasaba C1, y C6/C7 no miraban la linea 3); un SYS-018 nombra el fichero, por su ruta
+entera, en SU lista y no en la causa (mc.no_volvio_nombra); lote() exige cada operacion apilada y el preview limpio
+(mc.lote_preparado); la pausa, que la accion ACABO (mc.Pausa.cumplida). Los tres jueces, con las entradas del
+auditor, en test_arnes_jueces_1363 (K07 y K08 de la auditoria diferencial de la 1.36.2).
 
 El rojo de C1-C7 se mide contra el exe de la 1.36.0 con la MISMA costura en los mismos sitios (el mutante de medida,
 fuera del repo); el de C8-C9, contra el de la 1.36.1, que ya la traia. Contra un exe sin ella, ninguna pausa llega y
@@ -62,15 +64,13 @@ lee, escribe = mc.bytes_de, mc.escribe_bytes  # None si no existe; los bytes tal
 
 
 def lote(ops):
-    """begin, stage y preview: el id, si quedo listo (cada operacion apilada y el preview limpio) y lo que dijeron.
-    Una roja dice asi si fallo el commit o la preparacion (E03 de la auditoria diferencial de la 1.36.1)."""
-    t = srv.call('delphi_changeset', {'command': 'begin'})
-    cid = t.split('CHANGESET ')[1].split(' ')[0] if 'CHANGESET ' in t else ''
+    """begin, stage y preview: el id, si quedo listo (mc.lote_preparado: cada operacion apilada y el preview limpio)
+    y lo que dijeron. Una roja dice asi si fallo el commit o la preparacion (E03 de la auditoria diferencial de la
+    1.36.1)."""
+    cid = mc.id_changeset(srv.call('delphi_changeset', {'command': 'begin'}))
     st = srv.call('delphi_changeset', {'command': 'stage', 'id': cid, 'ops': ops})
     pv = srv.call('delphi_changeset', {'command': 'preview', 'id': cid})
-    listo = (mc.ids(st).count(mc.id_de('SN_CHANGESET_STAGED_FMT')) == len(ops) and not mc.fallo(st)
-             and (mc.como_json(pv) or {}).get('unresolved') == 0 and mc.es(pv, 'SN_CHANGESET_PREVIEW_OK'))
-    return cid, listo, (st[:300], pv[:300])
+    return cid, mc.lote_preparado(st, pv, len(ops)), (st[:300], pv[:300])
 
 
 def commit(cid, pausa=None, sujeto=None):
@@ -126,22 +126,23 @@ def move_y(nombre, punto, accion, ops_d, falla=True):
     return r, p, listo, lee(a), lee(dd), prep
 
 
-def se_queda_d(r, p, listo, a, dd, quedo=EXTERNO):
-    """Se para y lo dice (SYS-018) nombrando d, d es lo que dejo el otro y a vuelve."""
-    return listo and p.cumplida() and mc.no_volvio_nombra(r, 'd.txt') and dd == quedo and a == A0
+def se_queda_d(nombre, r, p, listo, a, dd, quedo=EXTERNO):
+    """Se para y lo dice (SYS-018) nombrando d (el de la carpeta nombre), d es lo que dejo el otro y a vuelve."""
+    return (listo and p.cumplida() and mc.no_volvio_nombra(r, os.path.join(JAIL, nombre, 'd.txt')) and dd == quedo
+            and a == A0)
 
 
 try:
     r, p, listo, a, dd, prep = move_y('c1', 'changeset-move-traido', guarda_d, [])
     check('C1 D02: otro guarda d tras el renombre y antes de apuntarlo: el deshacer no lo borra, lo dice (SYS-018) '
           'nombrando d y a vuelve (ROJO contra la 1.36.0 con la costura: CHSET-026 y d borrado sin copia)',
-          se_queda_d(r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
+          se_queda_d('c1', r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
     r, p, listo, a, dd, prep = move_y('c2', None, None, [])
     check('C2 control: sin pausa, CHSET-026, a vuelve y no queda d', listo and mc.abre(r, 'SR_CHANGESET_ROLLED_BACK_FMT')
           and a == A0 and dd is None, (a, dd, r[:400], prep))
     r, p, listo, a, dd, prep = move_y('c3', 'changeset-anota', guarda_d, [])
     check('C3 control: otro guarda d antes de anotar el paso: se queda y se dice (SYS-018)',
-          se_queda_d(r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
+          se_queda_d('c3', r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
 
     for nombre, punto in (('c4', 'changeset-commit-foto'), ('c5', None)):
         d = carpeta(nombre)
@@ -155,7 +156,7 @@ try:
             check('C4 D03: otro guarda V1 tras comprobar las huellas del preview: el delete no se lleva V1 sin aprobarlo: '
                   'SYS-018 nombrando a, con SYS-047 como causa, y V1 se queda (ROJO contra la 1.36.0 con la costura: '
                   'COMMIT COMPLETE y V1 a la papelera)',
-                  listo and p.cumplida() and mc.no_volvio_nombra(r, 'a.txt') and mc.es(causa or '', 'SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT')
+                  listo and p.cumplida() and mc.no_volvio_nombra(r, a) and mc.es(causa or '', 'SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT')
                   and lee(a) == b'V1 GUARDADO EXTERNO\r\n', (lee(a), p.llego, p.error, r[:600], prep))
         else:
             check('C5 control: sin pausa, el delete entra (COMMIT COMPLETE)',
@@ -177,28 +178,28 @@ try:
               'nombrando f, y f es el primer paso con la marca, la linea 3 sin tocar (ROJO contra la 1.36.0 con la '
               'costura: %s)' % (nombre.upper(), ' (y un paso que falla)' if falla else '',
                                 'CHSET-026 y el marcador perdido' if falla else 'COMMIT COMPLETE con la mezcla'),
-              listo and p.cumplida() and mc.no_volvio_nombra(r, 'f.txt') and lee(f) == b'linea UNO\r\nMARCA EXTERNA\r\nlinea tres\r\n',
+              listo and p.cumplida() and mc.no_volvio_nombra(r, f) and lee(f) == b'linea UNO\r\nMARCA EXTERNA\r\nlinea tres\r\n',
               (lee(f), p.llego, p.error, r[:600], prep))
 
     r, p, listo, a, dd, prep = move_y('c8', 'changeset-move-traido', guarda_d, BORRA_D)
     check('C8 E01: move a->d, delete d y un paso que falla; otro guarda d tras el renombre y antes de apuntarlo: el '
           'delete no se lo lleva: lo dice (SYS-018) nombrando d, d se queda y a vuelve (ROJO contra la 1.36.1: '
           'CHSET-026 y lo guardado perdido, su copia purgada con las de la llamada)',
-          se_queda_d(r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
+          se_queda_d('c8', r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
     r, p, listo, a, dd, prep = move_y('c8b', 'changeset-anota', guarda_d, BORRA_D)
     check('C8b control: lo mismo con la pausa antes de anotar el move, que ya lo apunto: SYS-018, d se queda y a vuelve',
-          se_queda_d(r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
+          se_queda_d('c8b', r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
     r, p, listo, a, dd, prep = move_y('c8c', 'changeset-move-traido', guarda_d, BORRA_D, falla=False)
     check('C8c C8 sin el paso que falla: tampoco se borra d: SYS-018, d se queda y a vuelve (ROJO contra la 1.36.1: '
           'COMMIT COMPLETE y lo guardado a la papelera)',
-          se_queda_d(r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
+          se_queda_d('c8c', r, p, listo, a, dd), (dd, a, p.llego, p.error, r[:600], prep))
     r, p, listo, a, dd, prep = move_y('c8d', None, None, BORRA_D)
     check('C8d control: sin pausa, CHSET-026, a vuelve y no queda d', listo and mc.abre(r, 'SR_CHANGESET_ROLLED_BACK_FMT')
           and a == A0 and dd is None, (a, dd, r[:400], prep))
     r, p, listo, a, dd, prep = move_y('c9', 'changeset-move-traido', marca_d, EDITA_D, falla=False)
     check('C9 E01 sin borrado: move a->d y edit de d en su linea 1; otro cambia la linea 2 de d tras el renombre: se '
           'para, lo dice (SYS-018) nombrando d, d es el del otro y a vuelve (ROJO contra la 1.36.1: COMMIT COMPLETE '
-          'con la mezcla)', se_queda_d(r, p, listo, a, dd, b'alfa uno\r\nMARCA EXTERNA\r\n'),
+          'con la mezcla)', se_queda_d('c9', r, p, listo, a, dd, b'alfa uno\r\nMARCA EXTERNA\r\n'),
           (dd, a, p.llego, p.error, r[:600], prep))
     r, p, listo, a, dd, prep = move_y('c9c', None, None, EDITA_D, falla=False)
     check('C9c control: sin pausa, COMMIT COMPLETE con la linea 1 cambiada',

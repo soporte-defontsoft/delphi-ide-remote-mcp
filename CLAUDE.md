@@ -17,7 +17,7 @@ it in the first call.
 ## Survey the landscape first (David, 2026-09-20)
 
 One act, four questions - and a fifth, a sixth and a seventh before any of it turns into
-code. You
+code, and an eighth that asks whether it is worth writing at all. You
 look at the landscape once - the one there is today AND the one this code
 will have tomorrow - and while you are there you ask the four:
 
@@ -114,6 +114,88 @@ of those doors. Deployed after three batteries, it took the remote desktop
 away from another agent within minutes; no battery ran `delphi_desktop`
 through a profile. Point 5's sibling: that one measures the cause of a
 failure, this one measures what the change did to everything else.
+
+**8. Is it worth it?** (David, 2026-12-21) - the seven above say HOW to fix
+well; this one asks WHETHER to fix, and how far. A deterministic reproduction
+proves that a problem exists; it does not decide its priority. Before any new
+defensive mechanism, weigh it out loud: how likely it is in normal use, how
+bad the consequence, whose responsibility it is to avoid it, how much
+complexity the fix adds, how many existing paths it changes, what regression
+risk it brings, whether documenting the limit is enough, and whether it is a
+protection to fix a problem that another protection created. If closing a
+very unlikely race means redesigning a large part of the server, the balance
+of benefit, complexity and risk goes to David first.
+
+Whose job is what. The server owns its roots and permissions, the
+coordination of its own agents and operations, the integrity of ITS writes,
+recovery from ITS failures, the truth of its diagnostics and guarantees, and
+a REASONABLE detection of outside changes. The operator, an engineer in
+charge of his own environment, owns the coordination of independent outside
+processes, deliberate simultaneous edits, the configuration of the
+environment, backups and version control, and the consequences of using
+internal test mechanisms in production. No absolute transactional isolation
+against every outside process is pursued. An operator can open two Delphis
+on the same machine and touch the same file: that is his responsibility, not
+the server's. The product exists to help the agents - to let them work on
+Delphi autonomously, effectively and safely, protecting the code above all
+from the agents' own mistakes - and that is where the effort goes, not into
+protecting the server from the operator. In David's words: *"we have to
+focus more on helping the agents than on protecting ourselves from the
+operator"*. And the other half of the line: just as Delphi's own Save never
+writes something other than what you see, nor says it saved when it did not,
+an operation of the server never destroys what it did not write, nor answers
+something that is not true.
+
+A finding is properly handled by any justified decision: FIX, WHEN SEEN,
+DOC, ACCEPTED RISK or BY DESIGN - the last two are legitimate engineering
+decisions, closed unless new evidence changes them. And simplicity is
+quality too: redundant protections, needless abstractions, internal states
+that are hard to reason about, defensive code growing out of proportion,
+batteries that cost more to keep than what they check, and fixes that touch
+many callers for purely theoretical cases are engineering defects. The rigour
+of the batteries, the regression and the release ritual does not change.
+
+This is NOT a lower bar for quality. Inside the server's responsibilities -
+the jail, the integrity of its writes, its recovery, the truth of what it
+says - the bar stays exactly where it was, and a finding there is fixed;
+weighing it decides HOW, and a fix that would need a large redesign goes to
+David as a balance, never quietly to ACCEPTED RISK. What this point draws is
+the LINE: where the server's responsibilities end and the operator's begin.
+In David's words: *"we are not talking about lowering the quality of the
+product, simply about where the limit of our responsibilities and the
+operator's is"*.
+
+Kept in full, always: the rigour of code reviews; measuring before fixing;
+the regression and the release controls; the integrity of the server's own
+operations; security, permissions and the isolation of the workspaces; docs,
+code and behaviour agreeing; truthful diagnostics; architectural quality and
+maintenance discipline. Proportion decides WHICH responsibilities the
+product takes on and what the mechanisms that cover them may cost; once a
+responsibility is the server's, the bar for meeting it is untouched. This
+point NEVER justifies the server's own defects, known regressions,
+insufficient tests, misleading diagnostics, architectural shortcuts, a broken
+documented guarantee, or moving onto the operator a problem the server
+caused. Overengineering is a quality problem too and is weighed as one: the
+aim is the highest standard inside a correctly drawn scope of
+responsibility. A session that reads this point as permission to do less has
+read it wrong (David's clarification, verbatim, leads
+`decisions/directriz-proporcionalidad.md` in the vault).
+
+Measured from 1.36.0 to 1.36.2: four audit rounds (D02/D03, E01, H1,
+K01-K04) were variants of ONE fact - another process saving the same file
+within the milliseconds of an operation - and each got its own seam, its own
+special case and its own battery: six test pause points in the shipped
+binary and 25 `Anota`/`Vigila`/`Restaura` calls across six units, while
+each audit found the next variant. In two of them (H1, K03) what destroyed
+the human's work was our own undo, a protection. No incident from real use
+was ever recorded. Point 1 already pointed at one place, the writer, instead
+of one mechanism per variant; this point is what would have asked, at the
+second round, whether the third was worth it. In David's words: *"we do not
+want developing the MCP to become an endless search for the most unlikely
+race still left"* - it grows in what gives the Delphi developer value: code
+intelligence, the designer, editing, building, debugging, tests, deployment
+and the autonomy of the agents. When in doubt, judgment and proportion. Full
+text: `decisions/directriz-proporcionalidad.md` of this project in the vault.
 
 In David's words: *"knowing how to write code is one thing, and knowing
 how to program is another"* - writing code solves today's line; programming leaves

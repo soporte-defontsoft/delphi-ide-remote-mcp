@@ -844,22 +844,27 @@ def lo_tiene_el_servidor(p):
 class Pausa(threading.Thread):
     """El cliente de LA costura de prueba (Lsp.Settings.PausaDePrueba): con DELPHI_MCP_TEST_PAUSES = carpeta en
     el entorno del servidor, arma la pausa <punto> (el fichero <punto> en esa carpeta); cuando el servidor llega
-    (lo abre sin compartir), hace accion() y le dice que siga (<punto>.sigue). llego: si llego; error: lo que
-    lanzo accion(), o None. Vivia en test_carreras_changeset_1361; con la segunda bateria de carreras
-    (test_carreras_edit_1362, 1.36.2) vive aqui: el formato de la pausa tiene UN escritor y UN cliente."""
+    (lo abre sin compartir), hace accion() y le dice que siga (<punto>.sigue). llego: si llego; hecha: si accion()
+    ACABO sin lanzar; resultado: lo que devolvio (p. ej. los bytes que dejo el otro, para compararlos ENTEROS al
+    final: K09 de la auditoria diferencial de la 1.36.2); error: lo que lanzo, o que fin() no la vio acabar. Vivia
+    en test_carreras_changeset_1361; con la segunda bateria de carreras (test_carreras_edit_1362, 1.36.2) vive
+    aqui: el formato de la pausa tiene UN escritor y UN cliente."""
+
+    ESPERA = 60  # lo que espera a que llegue el servidor, y fin() a que la pausa acabe
 
     def __init__(self, carpeta, punto, accion):
         super().__init__(daemon=True)
         self.marca = os.path.join(carpeta, punto)
         self.sigue = self.marca + '.sigue'
         self.accion, self.llego, self.error, self.acabo = accion, False, None, threading.Event()
+        self.hecha, self.resultado = False, None
         if os.path.exists(self.sigue):
             os.remove(self.sigue)
         open(self.marca, 'wb').close()
         self.start()
 
     def run(self):
-        lim = time.perf_counter() + 60
+        lim = time.perf_counter() + self.ESPERA
         while time.perf_counter() < lim and not self.acabo.is_set():
             if lo_tiene_el_servidor(self.marca):
                 self.llego = True
@@ -867,7 +872,8 @@ class Pausa(threading.Thread):
             time.sleep(0.005)
         try:
             if self.llego:
-                self.accion()
+                self.resultado = self.accion()
+                self.hecha = True
         except Exception as e:
             self.error = repr(e)
         finally:
@@ -884,14 +890,24 @@ class Pausa(threading.Thread):
             if os.path.exists(self.sigue):
                 os.remove(self.sigue)
 
-    def fin(self):
+    def fin(self, espera=None):
+        """Deja de esperar al servidor y espera a que la pausa acabe (la accion y su limpieza), ESPERA segundos o
+        los de espera. True si acabo; si no, lo dice: False y error. Antes callaba, y cumplida() podia dar True con
+        la accion a medias (K08 de la auditoria diferencial de la 1.36.2)."""
         self.acabo.set()
-        self.join(60)
+        espera = self.ESPERA if espera is None else espera
+        self.join(espera)
+        if self.is_alive():
+            self.error = self.error or 'la pausa no acabo en %s s: la accion seguia en curso' % espera
+            return False
+        return True
 
     def cumplida(self):
-        """El servidor llego a la pausa y accion() se hizo sin error: lo que un check de carreras exige antes de
-        juzgar nada (estaba escrito en las dos baterias de carreras; H5 del revisor del paisaje de la 1.36.2)."""
-        return self.llego and self.error is None
+        """El servidor llego a la pausa, accion() ACABO sin error y la pausa termino: lo que un check de carreras
+        exige antes de juzgar nada (estaba escrito en las dos baterias de carreras; H5 del revisor del paisaje de la
+        1.36.2). Con la accion aun en curso, False: antes bastaba con haber llegado (K08 de la auditoria diferencial
+        de la 1.36.2)."""
+        return self.llego and self.hecha and self.error is None and not self.is_alive()
 
 
 # donde busca el RTL de Delphi el idioma de un exe (System.pas,
@@ -2607,20 +2623,60 @@ def abre(t, nombre):
 
 def no_volvio(t):
     """(lista, causa) de un SYS-018 (SR_FOTO_NO_VOLVIO_FMT) que ABRE t: los ficheros que el deshacer no pudo
-    devolver, cada uno con su motivo, y lo que fallo, partido por su trozo fijo del catalogo; (None, None) si no
-    lo abre. Un fichero citado en la causa (SYS-047 nombra su ruta) no esta por eso en la lista: un check que
-    buscaba el nombre en toda la respuesta lo daba por dicho (E03 de la auditoria diferencial de la 1.36.1)."""
-    t = _mensaje(t)
-    if not abre(t, 'SR_FOTO_NO_VOLVIO_FMT'):
+    devolver, cada uno con su motivo, y lo que fallo, partido por los trozos fijos del catalogo; (None, None) si no
+    lo abre o le falta su cabecera o su separador (sin el, la lista se comia la causa: K07 de la auditoria
+    diferencial de la 1.36.2). Un fichero citado en la causa (SYS-047 nombra su ruta) no esta por eso en la lista:
+    un check que buscaba el nombre en toda la respuesta lo daba por dicho (E03 de la auditoria diferencial de la
+    1.36.1)."""
+    t = _mensaje(t).lstrip()
+    cabeza, separador = (trozo_de_formato('SR_FOTO_NO_VOLVIO_FMT', i) for i in (0, 1))
+    if not abre(t, 'SR_FOTO_NO_VOLVIO_FMT') or not t.startswith(cabeza) or separador not in t:
         return None, None
-    lista, _, causa = t.partition(trozo_de_formato('SR_FOTO_NO_VOLVIO_FMT', 1))
+    lista, _, causa = t[len(cabeza):].partition(separador)
     return lista, causa
 
 
+def no_volvio_filas(t):
+    """Las filas de la lista de un SYS-018 (no_volvio): [(ruta, motivo)], como las compone el servidor
+    (Lsp.Texts.AnadeLineaDeRuta: dos blancos, la ruta, ': ' y el motivo); [] si no lo abre. La ruta acaba en el
+    primer ': ': en Windows un nombre no lleva ':', y el de la unidad va seguido de '\\'."""
+    filas = []
+    for linea in (no_volvio(t)[0] or '').split('\n'):
+        if linea.startswith('  ') and ': ' in linea:
+            ruta, _, motivo = linea[2:].partition(': ')
+            filas.append((ruta, motivo))
+    return filas
+
+
 def no_volvio_nombra(t, fichero):
-    """True si un SYS-018 ABRE t y fichero (por su nombre) esta en SU lista de lo que no volvio, no solo en la
-    causa. Estaba escrito en las dos baterias de carreras (H5 del revisor del paisaje de la 1.36.2)."""
-    return os.path.basename(fichero) in (no_volvio(t)[0] or '')
+    """True si un SYS-018 ABRE t y FICHERO (su ruta entera, la que la bateria le dio) es una fila de SU lista de lo
+    que no volvio, no solo de la causa. Compara la ruta de cada fila como la ensena el servidor (real; la carpeta
+    larga, porque el fichero puede no estar ya), no el nombre por subcadena: red.txt pasaba por d.txt, y otra\\d.txt
+    tambien (K07 de la auditoria diferencial de la 1.36.2). Estaba escrito en las dos baterias de carreras (H5 del
+    revisor del paisaje de la 1.36.2)."""
+    if not os.path.isabs(fichero):
+        raise ValueError('no_volvio_nombra: la ruta entera del fichero, no %r' % fichero)
+
+    def clave(ruta):
+        return os.path.normcase(larga(os.path.dirname(ruta))), os.path.normcase(os.path.basename(ruta))
+    return any(clave(real(ruta)) == clave(fichero) for ruta, _ in no_volvio_filas(t))
+
+
+def solo_anade(antes, despues, lineas):
+    """True si DESPUES (bytes) es ANTES con lineas anadidas y nada mas: lo que habia sigue entero y en su orden, y
+    cada linea nueva, sin los blancos de sus extremos, es una de LINEAS (b'' para una en blanco). Para un insert
+    que sale bien: mirar solo que lo nuevo esta dejaba pasar un byte de mas al final (K09 de la auditoria
+    diferencial de la 1.36.2). Lo de antes se busca como subsecuencia, linea a linea con su fin de linea: las
+    sobrantes son siempre las mismas, las cuente quien las cuente."""
+    if despues is None:
+        return False
+    a, i, nuevas = antes.splitlines(True), 0, []
+    for x in despues.splitlines(True):
+        if i < len(a) and x == a[i]:
+            i += 1
+        else:
+            nuevas.append(x)
+    return i == len(a) and all(x.strip() in lineas for x in nuevas)
 
 
 def parte_por_nota(t, nombre):
@@ -2723,6 +2779,17 @@ def id_changeset(t):
     pueda comprobar que existe. '' si no hay ninguno."""
     m = re.search(r'\b\d{6}-\d+(?:-[0-9A-F]+)?\b', t or '')
     return m.group(0) if m else ''
+
+
+def lote_preparado(stage, preview, n):
+    """True si un changeset quedo listo para el commit: las N operaciones apiladas (una SN_CHANGESET_STAGED_FMT por
+    operacion, y stage sin fallo) y el preview limpio: su JSON sin "error", unresolved 0 y su "note" ABRE con
+    SN_CHANGESET_PREVIEW_OK (la que pone Lsp.Changeset solo si todo resuelve). Buscar la etiqueta en todo el JSON
+    daba por listo un error que la citara (K07 de la auditoria diferencial de la 1.36.2)."""
+    j = como_json(preview)
+    nota = j.get('note')
+    return (ids(stage).count(id_de('SN_CHANGESET_STAGED_FMT')) == n and not fallo(stage) and 'error' not in j
+            and j.get('unresolved') == 0 and isinstance(nota, str) and abre(nota, 'SN_CHANGESET_PREVIEW_OK'))
 
 
 def llego_a_adb(t):

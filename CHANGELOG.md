@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
+## [Unreleased]
+
+Work towards 1.37. There is no 1.36.3: the findings left from the differential audit of 1.36.2 by GPT Astra 6.3
+(K01-K10, H1, D04) were weighed against a new rule of the project, rule 8 of `CLAUDE.md` ("Is it worth it?": what
+is the server's responsibility and what is the operator's), with the auditor in agreement. H1 and D04 are the
+server's own and are the first thing in 1.37.
+
+### Tests
+
+- **The judges the race batteries share no longer accept what they should not** (K06-K09 of that audit, each one red
+  against the 1.36.2 judges with the auditor's own inputs). A preview whose JSON carries an `error` that cites
+  CHSET-023 is not a clean preview (`mc.lote_preparado`). A `SYS-018` names a file only by the full path of a row of
+  its own list, with the header and separator of the catalogue (`mc.no_volvio_nombra`: `red.txt` and `otra\d.txt`
+  passed for `d.txt`). A test pause counts only once its action has FINISHED, and `fin()` says so when its wait runs
+  out (`mc.Pausa`). An `insert` that succeeds must keep everything that was there and add only its own lines
+  (`mc.solo_anade`), and the two with a pause compare the whole file with what the other process left. The
+  homonymous-class battery requires "already" to open the answer, and measures the DSGN-218 branch with a class whose
+  answer does not depend on what is installed. New static battery `test_arnes_jueces_1363`. No change in the server.
+
 ## [1.36.2] - 2026-12-21
 
 A patch, from a differential audit of 1.36.1 by GPT Astra 6.3 (E01-E07), measured item by item on Windows. The fix of
