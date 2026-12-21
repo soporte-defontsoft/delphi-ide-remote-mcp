@@ -318,7 +318,8 @@ answers your client did not get go to THAT name's mailbox.
   `delete style=cardstyle_alt` removes one; inside a style, `insert
   style=cardstyle classname=TRectangle name=fondo` adds a part (the last of
   `child`, or of the style) and `delete style=cardstyle child=<part>` removes
-  one with what it holds. `set` refuses a change FMX
+  one with what it holds; WITHOUT `style`, `insert classname=TLayout
+  name=mystyle` creates a new top-level style. `set` refuses a change FMX
   would ignore when it loads the style (`STYLE-050`: a property the class
   does not publish, a value it cannot read - `delphi_designer command=prop`
   says what the class publishes) or with which it could not load the style
@@ -764,4 +765,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.35.0 -->
+<!-- contract reviewed: v1.36.0 -->

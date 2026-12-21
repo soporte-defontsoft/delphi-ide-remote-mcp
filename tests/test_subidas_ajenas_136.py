@@ -11,6 +11,9 @@ Dos agentes: HTTP, dos sesiones con nombre distinto.
   U1 A aaaa, B bbbb (verificado), A cccc en 4 -> UPLOAD-016 y el fichero sigue siendo el de B (ROJO contra la 1.35.0)
   U2 control: A aaaa, A cccc en 4 -> aaaacccc, como siempre
   U3 el fichero cambia por fuera entre dos trozos de A -> UPLOAD-016 y lo de fuera se queda (ROJO)
+  U4 (revisor del paisaje de la 1.36) quien sube SIN nombre ni sesion, por el protocolo moderno y por el clasico:
+     su identidad propia nace en cada peticion, y su segundo trozo es SUYO -> aaaacccc (ROJO contra 9d0489da:
+     UPLOAD-016 sobre su propia subida; en la 1.35.0 funcionaba)
 
 Uso:  python tests/test_subidas_ajenas_136.py [exe]
 """
@@ -71,6 +74,22 @@ try:
     r = sube(A, p, b'cccc', offset=4)
     check('U3 el fichero cambio por fuera entre dos trozos: UPLOAD-016 y lo de fuera se queda (ROJO contra la 1.35.0)',
           mc.abre(r, 'SR_UPLOAD_CONTINUACION_AJENA_FMT') and lee(p) == b'ZZZZ', (r[:300], lee(p)))
+
+    C = mc.Http(PORT, TOKEN, t=120)
+    for camino in ('moderno', 'clasico'):
+        p = os.path.join(JAIL, 'u4_%s.bin' % camino)
+        rs = []
+        for datos, off in ((b'aaaa', 0), (b'cccc', 4)):
+            a = {'path': p, 'chunkbase64': base64.b64encode(datos).decode(), 'offset': off}
+            if camino == 'moderno':
+                rs.append(mc.texto(C.moderna('tools/call', {'name': 'delphi_upload', 'arguments': a}, nombre=None)[2],
+                                   False))
+            else:
+                rs.append(mc.post(C.url, {'jsonrpc': '2.0', 'id': 40 + off, 'method': 'tools/call',
+                                          'params': {'name': 'delphi_upload', 'arguments': a}}, TOKEN, None)[2])
+        check('U4 %s: quien sube sin nombre ni sesion sigue SU subida -> aaaacccc (ROJO contra 9d0489da: UPLOAD-016, '
+              'su identidad cambia en cada peticion)' % camino,
+              not mc.es(rs[1], 'SR_UPLOAD_CONTINUACION_AJENA_FMT') and lee(p) == b'aaaacccc', (rs[1][:300], lee(p)))
 finally:
     proc.kill()
 mc.borra(BASE)

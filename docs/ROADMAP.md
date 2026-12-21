@@ -1,6 +1,6 @@
 # Roadmap
 
-Status page as of 2026-12-20 (current release v1.35.0, published that day; 44 tools).
+Status page as of 2026-12-21 (current release v1.36.0, published that day; 44 tools).
 
 ## Delivered
 
@@ -93,6 +93,8 @@ Status page as of 2026-12-20 (current release v1.35.0, published that day; 44 to
 - From the field, for the designer: items added at the end of a collection without sending it (`set append=true`), one property inside an item by its key (`Columns[5].Title.Caption`), the root of a form, frame or data module renamed whole (`set prop=Name` on the form, or `delphi_rename_symbol` on its class or variable), the components that load without their field listed apart by `check-binding`, a batch out of time saying how many entries fit (`DSGN-254`); a new form born in ASCII without a BOM, as the IDE stores it; `removeuses` keeping a clause's `//` comments (1.34.0)
 
 - From the field and seven review rounds: a component's class changed along its class line (`set prop=ClassName`), the class of a published field judged (`fieldsOfAnotherClass`), a `.rc` and several units at once in `add-unit`, files inside the executable (`add-resource` / `remove-resource`), whether a desktop gesture changed the screen (`screenChanged`), references and renames of a local unit that no longer walk network roots (`skippedRoots`, `allroots`); the build gate asking the IDE's own targets what reaches a command line or a path they write (`BUILD-093` to `BUILD-099`), each refusal saying how to undo it; the designer several times faster on big forms and on network shares (1.35.0)
+
+- From an external audit of 1.35.0 (GPT Astra 6.3) and the field: a write over several files that keeps other writers' work (an undo gives back only its own, a batch stops before writing over foreign work, a preview approves the whole batch or nothing, an upload belongs to whoever started it), diagnostics with a single engine, git output with its spaces, a resource directive inside a conditional refused, and a new top-level style by `delphi_styles insert` without `style`.
 
 ## Next
 

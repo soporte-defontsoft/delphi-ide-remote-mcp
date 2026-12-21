@@ -1887,8 +1887,11 @@ begin
   Result := '';
   if (GSubidas = nil) or not GSubidas.TryGetValue(ClaveDeRuta(APath), S) then
     Exit;
-  // por EL juez de "es de otro" (Lsp.Identidad): sin dueno o sin identidad (stdio) no lo es
-  if EsDeOtroAgente(S.Dueno) then
+  // por EL juez de "es de otro" (Lsp.Identidad): sin dueno o sin identidad (stdio) no lo es;
+  // y una identidad PROPIA (quien llama sin nombre ni sesion) nace en cada peticion: no dice
+  // de quien es la subida, y le negaba su propio segundo trozo (revisor del paisaje de la
+  // 1.36, medido). Para ella deciden, como en stdio, el sello y la huella del ultimo trozo
+  if EsDeOtroAgente(S.Dueno) and not EsIdentidadPropia(S.Dueno) then
     Exit(MsgText(SF_UPLOAD_LA_EMPEZO_OTRO));
   if DiskStamp(APath) <> S.Sello then
     Exit(MsgText(SF_UPLOAD_CAMBIO_DESDE_TU_TROZO));

@@ -72,6 +72,9 @@ function EsDelAgente(const ANombre: string): Boolean;
   y el operador puede con todo. Lo escribian a mano la purga de la papelera
   (tres veces) y el confinamiento (forma 15 de la 1.26). }
 function EsDeOtroAgente(const ADueno: string): Boolean;
+{ AAgente es la identidad PROPIA de quien llamo sin nombre (IdentidadPropia): nace en
+  cada peticion sin sesion, asi que no dice si dos llamadas son del mismo agente. }
+function EsIdentidadPropia(const AAgente: string): Boolean;
 
 { La LLAMADA de este hilo como el transporte la fijo: quien llama (tal cual,
   sin pasar otra vez por NombreDeAgente), su workspace y si entro de solo
