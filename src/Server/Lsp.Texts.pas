@@ -9051,6 +9051,9 @@ const
   SF_BUILD_ORDEN_OPCION =
     'unquoted, with a piece that starts with "-" or "@", which the program reads as an option or as a ' +
     'file of options';
+  SF_BUILD_ORDEN_COMA =
+    'as one field of the comma-separated list PAClient takes to sign the app, with a comma, which moves ' +
+    'the fields behind it (a password or an alias with a comma never works there: PAClient cuts it)';
   SF_BUILD_ORDEN_NO_JUZGABLE =
     'through a task''s output or a property function, which this server cannot check';
   SF_BUILD_ORDEN_PROGRAMA_DEL_PROYECTO =

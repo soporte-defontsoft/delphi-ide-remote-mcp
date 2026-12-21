@@ -39,6 +39,11 @@ server's own and are the first thing in 1.37.
   `delphi_move` and `delphi_delete` took it for an ordinary folder. What is not a link is now judged by its own real
   path (`RutaDelEnlace`), and the patch only `BorradoDenegado` had is gone. The folder without permission is the
   operator's doing: no tool of an agent writes permissions.
+- **A comma in the alias or the passwords of an Android signature is refused** (`BUILD-094`). PAClient takes them in a
+  comma-separated list: `<AliasKey>a,..\..\x.keystore</AliasKey>` moved the fields and `java` opened a key store outside
+  the jail (measured with a Deploy of Android64). No signature that worked is lost: PAClient cuts such a password at
+  the comma. Like the rest of that gate, it is refused whatever the platform of the build. A blank opened nothing: with
+  an option behind it was already refused.
 - **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
   the files the commit wrote are back to the version they had when it began (the auditor's wording); the same in
   `EDIT-099`, `EDIT-074`, `RENAME-010` and `CFG-008`; `EDIT-073` said "the file has NOT changed" when another process

@@ -169,6 +169,12 @@ try:
             ('O9 <PF_KeyStorePass> con un salto de linea: BUILD-094',
              '<PropertyGroup><PF_KeyStorePass>abc&#10;calc</PF_KeyStorePass></PropertyGroup>',
              'SF_BUILD_ORDEN_CARACTER_DE_CMD', 'PF_KeyStorePass'),
+            ('O9c <AliasKey> con una coma y otro almacen detras: BUILD-094, coma (ROJO: java abria el de fuera)',
+             '<PropertyGroup><AliasKey>alias1,..\\..\\fuera\\otro.keystore</AliasKey></PropertyGroup>',
+             'SF_BUILD_ORDEN_COMA', 'AliasKey'),
+            ('O9d <PF_KeyStorePass> con una coma: BUILD-094, coma (llega por KeyStorePass)',
+             '<PropertyGroup><PF_KeyStorePass>una,dos</PF_KeyStorePass></PropertyGroup>',
+             'SF_BUILD_ORDEN_COMA', 'PF_KeyStorePass'),
             ('O10 <PF_AliasKey> dado por el <Output> de un <CallTarget>: BUILD-094, no se puede juzgar',
              '<Target Name="SondaO10"><CallTarget Targets="Build"><Output TaskParameter="TargetOutputs" '
              'PropertyName="PF_AliasKey"/></CallTarget></Target>',
