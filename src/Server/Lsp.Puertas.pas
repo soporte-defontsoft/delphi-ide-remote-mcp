@@ -320,9 +320,9 @@ procedure ApuntaSabidoEnLaLlamada(const APath, ASello: string);
   SYS-047 con su ruta: otro la cambio desde entonces, y sustituirla, borrarla o moverla se llevaria su
   trabajo. Una consulta de metadatos a Windows, de ESA ruta en ESA llamada: nada se recorre. LA
   pregunta del escritor de la jaula justo antes de renombrar (AtomicWrite) y del delete y el origen del
-  move de un changeset (H1, D04, K01, K02). ACEPTADO y documentado (CLAUDE.md, regla 8): lo que queda
-  entre esta pregunta y la operacion fisica, y dos versiones del mismo tamano con la misma fecha al
-  100 ns. }
+  move de un changeset (H1, D04, K01, K02). ACEPTADO y documentado (docs/ROADMAP.md, "Declared limits"):
+  lo que queda entre esta pregunta y la operacion fisica, y dos versiones del mismo tamano con la misma
+  fecha (al 100 ns en NTFS y ReFS; FAT32, exFAT y algun servidor SMB guardan la fecha mas gruesa). }
 function CambioDesdeLoConocido(const APath: string): string;
 { LA huella de un contenido: '' = el fichero no existe (uno vacio tiene la suya); si no, el
   SHA-256 de sus bytes (el de la casa, Lsp.ShaCache.Sha256DeBytes). La del origen y lo dejado
@@ -662,20 +662,24 @@ begin
     ApuntaDejadoEnLaLlamada(APath, HuellaDeOrigen(True, B));
 end;
 
-procedure ApuntaSabidoEnLaLlamada(const APath, ASello: string);
+{ Si la llamada ya conoce APath: lo primero que supo, o lo que dejo en ella. }
+function ConocidoEnLaLlamada(const APath: string): Boolean;
 var
   Ya: TArray<string>;
-  Clave: string;
+begin
+  Result := GEnLlamada and RecordadoEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), Ya);
+end;
+
+procedure ApuntaSabidoEnLaLlamada(const APath, ASello: string);
 begin
   // un sello que Windows no supo dar no es una referencia: sin ella, como siempre (STAMP_GONE si lo es:
   // la ruta no existia)
   if not GEnLlamada or (ASello = STAMP_UNKNOWN) then
     Exit;
-  Clave := ClaveDeRuta(APath);
   // la primera vez: lo que la llamada ya sabia, o lo que dejo, manda
-  if RecordadoEnLaLlamada(CAJON_CONOCIDO, Clave, Ya) then
+  if ConocidoEnLaLlamada(APath) then
     Exit;
-  RecuerdaEnLaLlamada(CAJON_CONOCIDO, Clave, [ASello]);
+  RecuerdaEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), [ASello]);
 end;
 
 function CambioDesdeLoConocido(const APath: string): string;
@@ -683,8 +687,10 @@ var
   Conocido: TArray<string>;
 begin
   Result := '';
+  // (lo que dejo la llamada cuando Windows no supo dar su sello tampoco es una referencia: sin ella, como
+  // siempre; compararlo daria un SYS-047 falso - revisor del paisaje del punto 1 de la 1.37)
   if not GEnLlamada or not RecordadoEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), Conocido) or
-     (Length(Conocido) = 0) then
+     (Length(Conocido) = 0) or (Conocido[0] = STAMP_UNKNOWN) then
     Exit;
   var Ahora := DiskStamp(APath, ehSuyo);
   // lo que Windows no deja preguntar no se juzga aqui: lo dira la operacion al intentarlo (R1)
@@ -1547,12 +1553,16 @@ begin
 end;
 
 { Lo leido de la jaula dentro del cerrojo de escritura, donde los escritores leen para modificar:
-  la base de lo que decidio la llamada, por su sello de Windows (ApuntaSabidoEnLaLlamada, la
-  primera vez). Fuera del cerrojo no se apunta: una busqueda no paga nada por esto. }
-procedure ApuntaLaLectura(const APath: string; ALugares: TLugaresDeTexto);
+  la base de lo que decidio la llamada, por su sello de Windows (ApuntaSabidoEnLaLlamada). El sello
+  que hay que apuntar, tomado ANTES de leer (uno de despues daria por conocido un guardado que cayo
+  entre la lectura y el sello), o '' si no hay que apuntar nada: fuera del cerrojo (una busqueda no
+  paga nada por esto) o si la llamada ya conoce la ruta (la segunda lectura no pregunta a Windows;
+  las dos cosas, del revisor del paisaje del punto 1 de la 1.37). }
+function SelloParaLaLectura(const APath: string; ALugares: TLugaresDeTexto): string;
 begin
-  if (ltJaula in ALugares) and EnCerrojoDeEscritura then
-    ApuntaSabidoEnLaLlamada(APath, DiskStamp(APath, ehSuyo));
+  Result := '';
+  if (ltJaula in ALugares) and GEnLlamada and EnCerrojoDeEscritura and not ConocidoEnLaLlamada(APath) then
+    Result := DiskStamp(APath, ehSuyo);
 end;
 
 function LeeTexto(const APath: string; ALugares: TLugaresDeTexto; out AEncName: string): string;
@@ -1564,8 +1574,10 @@ end;
 function LeeBytes(const APath: string; ALugares: TLugaresDeTexto): TArray<Byte>;
 begin
   ExigeLugarDeLectura(APath, ALugares);
+  var Sello := SelloParaLaLectura(APath, ALugares);
   Result := TFile.ReadAllBytes(APath);
-  ApuntaLaLectura(APath, ALugares);
+  if Sello <> '' then
+    ApuntaSabidoEnLaLlamada(APath, Sello);
 end;
 
 function NoEsTextoParaEditar(const APath: string; ALugares: TLugaresDeTexto;

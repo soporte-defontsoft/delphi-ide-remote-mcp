@@ -1555,12 +1555,12 @@ const
     '[EDIT-027 NOT_FOUND] %s does not exist.' + SF_RUTA_NO_EXISTE_SALIDA;
 
   SR_PATCH_EDITS_ROLLED_FMT =
-    '[EDIT-099 INVALID_PARAM] ROLLBACK: edit %d of %d failed and the file went ' +
-    'back to the version it had when the batch began: NOTHING of it was ' +
-    'applied, not even the earlier ones. This is what happened:'#10 +
+    '[EDIT-099 INVALID_PARAM] ROLLBACK: edit %d of %d failed, and NOTHING of the ' +
+    'batch is in the file: whatever the earlier entries had written went back to ' +
+    'the version the file had when the batch began. This is what happened:'#10 +
     '%s'#10 +
-    'Fix that entry (re-read the file with delphi_read and copy the ' +
-    'literal anchor) and send them all again.';
+    'Do what that row says (usually: re-read the file with delphi_read and copy ' +
+    'the literal anchor) and send them all again.';
 
   { Una tanda en la que NINGUNA entrada cambia nada: decia APPLIED y
     prometia una copia que no existia (sexta revision). }
@@ -16266,12 +16266,14 @@ const
     'another process changed it, and this operation had not written it; ' +
     'left as it is, so nothing of theirs was undone';
   { ...y lo que se contesta de esas rutas tras deshacer (TFotoDeFicheros.Deshaz): una NOTA, no un
-    SYS-018 - la operacion nunca las escribio, asi que no queda nada suyo en ellas y el agente no
-    tiene que reparar nada, solo releer (P3 del revisor de la 1.36.1; el auditor de la 1.36.2:
-    "nombrar la ruta y decir que se dejo intacto"). Cada fila como las de SYS-018. }
+    SYS-018 - la operacion no tiene constancia de haberlas escrito, asi que el agente no tiene que
+    reparar nada, solo releer (P3 del revisor de la 1.36.1; el auditor de la 1.36.2: "nombrar la ruta
+    y decir que se dejo intacto"). Dice lo que el servidor SABE, no "nunca": el destino de un move que
+    no se pudo releer no se apunta (revisor del paisaje del punto 1 de la 1.37). Cada fila como las de
+    SYS-018. }
   SN_FOTO_DEJADOS_FMT =
-    '[SYS-048] Left as another process left them (this operation never wrote them, so nothing ' +
-    'of yours is in them; read them again before going on):'#10 +
+    '[SYS-048] Left as another process left them (this operation has no record of writing them, ' +
+    'so as far as it knows nothing of yours is in them; read them again before going on):'#10 +
     '%s';
   { Los envoltorios de siempre, uno por forma: el motivo que trae otro
     sitio (una funcion que devuelve el porque, el mensaje de una excepcion)

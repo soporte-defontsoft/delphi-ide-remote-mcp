@@ -1637,7 +1637,10 @@ begin
         if Foto.Vigila(APath) then
         begin
           Fallo := N;
-          Sb.Append(FilaDeEntrada(N, MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [APath]))).Append(#10);
+          // la causa da el resultado de la respuesta (DENIED, no el INVALID_PARAM de EDIT-099), como en el
+          // changeset (revisor del paisaje del punto 1 de la 1.37)
+          Causa := MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [APath]);
+          Sb.Append(FilaDeEntrada(N, Causa)).Append(#10);
           Break;
         end;
         Anc := Obj.GetValue<string>('old', '');

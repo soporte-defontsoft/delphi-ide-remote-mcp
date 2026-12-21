@@ -175,8 +175,11 @@ begin
       FAtrib[I] := GetFileAttributes(PChar(ARutas[I]));
       if FExistian[I] then
       begin
-        FBytes[I] := TFile.ReadAllBytes(ARutas[I]);
+        // el sello ANTES de los bytes: con uno de despues, un guardado entre los dos pasaria por lo
+        // conocido y el escritor lo pisaria; asi, a lo sumo, se para sin escribir (SYS-047; revisor del
+        // paisaje del punto 1 de la 1.37)
         FSello[I] := DiskStamp(ARutas[I], ehSuyo);
+        FBytes[I] := TFile.ReadAllBytes(ARutas[I]);
       end
       else
       begin

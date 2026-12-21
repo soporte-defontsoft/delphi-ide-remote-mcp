@@ -22,21 +22,26 @@ server's own and are the first thing in 1.37.
   with its own last write. A re-read in between does not change it. If they differ, it does not write and says so
   (`SYS-047`), and the undo leaves the file as the other process left it. The same question goes before the delete and
   the source of a move in a changeset. It covered `delphi_edit` losing a save made between its read and its write,
-  and every all-or-nothing writer that wrote over a save made between its snapshot and a step. One metadata call per
-  write, no content read; nothing walks the workspaces. A DUnitX unit (`LspTests.LoConocido`, the auditor's cases:
-  one single write after the snapshot, a save between two steps, an edit prepared from the bytes read before the
-  save, and the control) is red with the check taken out (4 of 6) and green with it. The limits are declared in
-  docs/ROADMAP.md.
+  and every all-or-nothing writer that wrote over a save made between its snapshot and a step. Its cost: two metadata
+  calls per write (the check, and the stamp of what it left) and one the first time the call reads a file inside the
+  write lock, taken before the read; no content is read for it, and nothing walks the workspaces. A DUnitX unit
+  (`LspTests.LoConocido`, the auditor's cases: one single write after the snapshot, a save between two steps, an edit
+  prepared from the bytes read before the save, the delete and the move, and the control) is red with the check taken
+  out (4 of its 7 tests; the control, the note of the undo and a save before a moved file is noted do not depend on
+  it) and green with it. The limits are declared in docs/ROADMAP.md.
 - **The answer after an undo says whether anything of the call's own is left to look at** (P3 of the review of
-  1.36.1). A file the operation never wrote that another process changed is no longer a `SYS-018` ("the undo could
-  NOT put everything back"): nothing of the operation is in it, so the answer is the operation's own rollback with a
+  1.36.1). A file the operation has no record of writing that another process changed is no longer a `SYS-018` ("the
+  undo could NOT put everything back"): as far as the server knows nothing of the operation is in it, so the answer is
+  the operation's own rollback with a
   note that names it (`SYS-048`). `SYS-018` stays for what the operation did write. One composer for every
   all-or-nothing writer (`TFotoDeFicheros.Deshaz`): it was written by hand in eleven places.
 - **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
   the files the commit wrote are back to the version they had when it began (the auditor's wording); the same in
   `EDIT-099`, `EDIT-074`, `RENAME-010` and `CFG-008`; `EDIT-073` said "the file has NOT changed" when another process
   had changed it (K05); `SYS-047` said "what it had written is undone" also when the stopped file held a step of the
-  operation.
+  operation. A batch of edits that stops before writing anything, because another process changed the file, no
+  longer answers `EDIT-099 INVALID_PARAM` telling the agent to fix its entry: it takes the outcome of the row that
+  stopped it (`DENIED`), and `EDIT-099` says that nothing of the batch is in the file and to do what that row says.
 
 ### Tests
 
