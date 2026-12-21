@@ -45,6 +45,12 @@ server's own and are the first thing in 1.37.
 
 ### Changed
 
+- **`delphi_styles` accepts a part named like another part elsewhere in its style** (a field report of 20 December: a
+  project's palette puts a `TStyleTag` named `roles` in each part and walks them all; `insert` answered `STYLE-076`, a
+  refusal of ours since 1.35). It now adds or renames the part and says so (`STYLE-089`: where the other is, and that
+  FMX, which indexes the parts of a style by name, finds only the last one). Two parts side by side with one name are
+  still refused (`STYLE-076`, `STYLE-084`), and say why: `child=` could not tell them apart. `test_styles`: 5 checks
+  red against 1.36.2.
 - **The all-or-nothing snapshot no longer watches between steps** (`TFotoDeFicheros.Vigila` and `Anota`, gone): each
   step read the whole file twice to see what the writer now sees by itself with one question to Windows. Measured
   before removing them: a build with both switched off passes the three batteries of races with another writer

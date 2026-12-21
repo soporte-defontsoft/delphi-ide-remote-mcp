@@ -311,6 +311,19 @@ begin
     ALinea := ADoc.SetProp(AObj, AProp.Trim, AValor.Trim, AHabia);
 end;
 
+{ La nota (en su linea) si otra parte de AStyle, en OTRO sitio, lleva el nombre de AParte, ya escrita;
+  '' si ninguna. Al insertar y al renombrar. }
+function NotaDeParteHomonima(ADoc: TStyleDoc; const AStyle, ANombre: string; AParte: TStyleObj): string;
+begin
+  Result := '';
+  var Estilo := ADoc.FindStyle(AStyle);
+  if (Estilo = nil) or (AParte = nil) then
+    Exit;
+  var Otra := Estilo.ParteConNombre(ANombre, AParte);
+  if Otra <> nil then
+    Result := #10 + MsgFmt(SN_STYLES_PARTE_HOMONIMA_FMT, [AStyle, ANombre, Otra.StartLine]);
+end;
+
 { ASoloJuicioFmx: la pasada que solo JUZGA, sin escribir nada: compone el
   cambio y dice si FMX ignoraria algo nuevo (su negativa, o ''), y deja en
   AJuicio como lo guarda su escritor, que la pasada que escribe aplica. La hace
@@ -485,16 +498,15 @@ begin
       if Err <> '' then
         Exit(Err);
       // una PARTE (child) no es un style: su nombre lo busca el control en SU style (FindStyleResource:
-      // background, text...), no un StyleLookup; lo que choca es otra parte de ese style con el nombre
-      // nuevo en TODO el style, como lo indexa FMX: EL juez de un nombre de parte, el de insert tambien
-      // (TStyleObj.ParteConNombre; informe de campo de fable, 19-dic-2026: decia "RENAMED the style" y
-      // renombraba la parte, y miraba los styles; revisor del paisaje C de la ronda 7: luego solo las hijas)
+      // background, text...), no un StyleLookup (informe de campo de fable, 19-dic-2026: decia "RENAMED
+      // the style" y miraba los styles). Lo que choca es una HERMANA, que child= no distinguiria; en otro
+      // sitio del style entra con la nota, como en insert (el de fable del 20-dic)
       var Viejo := O.StyleName;
       if Viejo = '' then
         Viejo := O.ObjName;
       if AChild <> '' then
       begin
-        if Doc.FindStyle(AStyle).ParteConNombre(NewName, O) <> nil then
+        if O.Parent.Child(NewName, O) <> nil then
           Exit(MsgFmt(SR_STYLES_PART_RENAME_DUP_FMT, [AStyle, NewName]));
       end
       else if Doc.FindStyle(NewName) <> nil then
@@ -506,7 +518,13 @@ begin
         Exit;
       // (la parte por SU nombre, el que buscan el control y FindStyleResource; no por la ruta de child)
       if AChild <> '' then
-        Exit(MsgFmt(SN_STYLES_PART_RENAMED_FMT, [Viejo, AStyle, NewName, TPath.GetFileName(Doc.Path)]));
+      begin
+        // guardar recarga el arbol: la renombrada, por su ruta con el nombre nuevo
+        var Tramos := AChild.Split(['\', '/'], TStringSplitOptions.ExcludeEmpty);
+        Tramos[High(Tramos)] := NewName;
+        Exit(MsgFmt(SN_STYLES_PART_RENAMED_FMT, [Viejo, AStyle, NewName, TPath.GetFileName(Doc.Path)]) +
+          NotaDeParteHomonima(Doc, AStyle, NewName, Doc.Resolve(AStyle, string.Join('/', Tramos), Err)));
+      end;
       Exit(MsgFmt(SN_STYLES_RENAMED_FMT,
         [AStyle, NewName, TPath.GetFileName(Doc.Path)]));
     end;
@@ -827,13 +845,12 @@ begin
       Padre := Doc.Resolve(AStyle, AChild.Trim, Err);
       if Padre = nil then
         Exit(Err);
-      // su nombre no puede ser ya el de otra parte del style, en TODO el style, como lo indexa FMX: EL
-      // juez del de renombrar (TStyleObj.ParteConNombre; revisor del paisaje C de la ronda 7: aqui solo se
-      // miraban las hermanas y un 'text' de primer nivel tapaba al 'background/text' que usa el control)
+      // su nombre no puede ser ya el de una HERMANA, que child= no distinguiria; el de una parte de otro
+      // sitio del style entra, y la nota dice a cual encuentra quien lo busque (NotaDeParteHomonima)
       DeEstilo := AStyle;
       Ruta := IfThen(AChild.Trim <> '', AChild.Trim + '/', '') + Nombre;
-      if Doc.FindStyle(AStyle).ParteConNombre(Nombre) <> nil then
-        Exit(MsgFmt(SR_STYLES_PARTE_YA_ESTA_FMT, [Nombre, AStyle]));
+      if Padre.Child(Nombre) <> nil then
+        Exit(MsgFmt(SR_STYLES_PARTE_YA_ESTA_FMT, [Nombre, AStyle + IfThen(AChild.Trim <> '', '/' + AChild.Trim, '')]));
     end;
     // la cabecera, su StyleName y su end, delante del end de su padre
     var Lineas := Copy(Doc.Lines);
@@ -923,10 +940,10 @@ begin
     if not AJuicio.Preguntado then
       Exit(MsgFmt(SN_STYLES_PARTE_INSERTADA_SIN_FMX_FMT, [Ruta, AClase.Trim, AStyle,
         (if Nueva <> nil then Nueva.StartLine else 0), (if Nueva <> nil then Nueva.EndLine else 0),
-        TPath.GetFileName(Doc.Path)]));
+        TPath.GetFileName(Doc.Path)]) + NotaDeParteHomonima(Doc, AStyle, Nombre, Nueva));
     Result := MsgFmt(SN_STYLES_PARTE_INSERTADA_FMT, [Ruta, AClase.Trim, AStyle,
       (if Nueva <> nil then Nueva.StartLine else 0), (if Nueva <> nil then Nueva.EndLine else 0),
-      TPath.GetFileName(Doc.Path)]);
+      TPath.GetFileName(Doc.Path)]) + NotaDeParteHomonima(Doc, AStyle, Nombre, Nueva);
   finally
     Doc.Free;
   end;

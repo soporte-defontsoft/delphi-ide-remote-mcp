@@ -61,14 +61,15 @@ type
     FrameHeredado: Boolean;
     constructor Create;
     destructor Destroy; override;
-    { The part named AName (StyleName or object name), direct child. }
-    function Child(const AName: string): TStyleObj;
+    { The part named AName (StyleName or object name), direct child: the FIRST one, so two side by side with
+      a name cannot be told apart by a child= path. AExcepto: another than that one (a rename asks). }
+    function Child(const AName: string; AExcepto: TStyleObj = nil): TStyleObj;
     { Una parte de este style, a CUALQUIER profundidad y que no sea AExcepto, cuyo StyleName es AName
       para FMX: su TStyleIndexer (FMX.Types, Rebuild) indexa TODOS los descendientes del style por
       StyleName.ToLowerInvariant (ClaveDeEstilo) y con dos se queda el ULTIMO; el nombre de objeto no
-      cuenta (FMX lo tira al cargar un style). EL juez de un nombre de parte ya puesto, el de renombrar
-      y el de insert (revisor del paisaje C, ronda 7: eran dos reglas, hijas y hermanas, y ninguna la de
-      FMX) }
+      cuenta (FMX lo tira al cargar un style). Es lo que dice la NOTA de insert y de renombrar
+      (STYLE-089), no una negativa: quien recorre las partes las ve todas (informe de campo de fable,
+      20-dic-2026; se negaba desde la 1.35). Lo que se niega es la HERMANA (Child) }
     function ParteConNombre(const AName: string; AExcepto: TStyleObj = nil): TStyleObj;
     { Su nombre como lo toma TStyleDoc.ObjetoDeNombre, la inversa: el suyo,
       o su RUTA si esta dentro de un frame en linea (Frame11.Edit1: los frames
@@ -675,13 +676,13 @@ begin
   inherited;
 end;
 
-function TStyleObj.Child(const AName: string): TStyleObj;
+function TStyleObj.Child(const AName: string; AExcepto: TStyleObj): TStyleObj;
 var
   C: TStyleObj;
 begin
   for C in Children do
-    if (ClaveDeEstilo(C.StyleName) = ClaveDeEstilo(AName)) or
-       ((C.ObjName <> '') and MismoIdentificador(C.ObjName, AName)) then
+    if (C <> AExcepto) and ((ClaveDeEstilo(C.StyleName) = ClaveDeEstilo(AName)) or
+       ((C.ObjName <> '') and MismoIdentificador(C.ObjName, AName))) then
       Exit(C);
   Result := nil;
 end;

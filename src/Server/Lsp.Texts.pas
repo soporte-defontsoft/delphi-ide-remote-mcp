@@ -5172,11 +5172,20 @@ const
     'and _, as Delphi writes one).';
   SR_STYLES_PARTE_STYLENAME =
     '[STYLE-075 INVALID_PARAM] the StyleName of the new part goes in name, not in props.';
-  { %0:s el nombre de la parte, %1:s el estilo }
+  { La de AL LADO: child= toma la primera de dos hermanas. En otro sitio del estilo entra, con la nota
+    (informe de campo de fable, 20-dic-2026). %0:s el nombre de la parte, %1:s donde (el estilo, o
+    estilo/ruta) }
   SR_STYLES_PARTE_YA_ESTA_FMT =
-    '[STYLE-076 INVALID_PARAM] style %1:s already has a part named %0:s, at some level of it (FMX ' +
-    'indexes all the parts of a style by that name and keeps the last one): give the new one ' +
-    'another name. Nothing was written.';
+    '[STYLE-076 INVALID_PARAM] %1:s already has a part named %0:s right there: child= finds a part by ' +
+    'its path and would always take the first of the two. Give the new one another name (the same ' +
+    'name ELSEWHERE in the style is accepted, with a note). Nothing was written.';
+  { ...y la nota de una parte con el nombre de otra de OTRO sitio de su estilo, al insertar o al
+    renombrar: %0:s el estilo, %1:s el nombre, %2:d la linea de la otra }
+  SN_STYLES_PARTE_HOMONIMA_FMT =
+    '[STYLE-089] NOTE: style %0:s has another part named %1:s (line %2:d). FMX indexes the parts of a ' +
+    'style by name and keeps the LAST one in the file: a control or code that looks %1:s up ' +
+    '(FindStyleResource) finds only that one; code that walks the parts sees them all. If ' +
+    'something looks this name up, rename one of them.';
   { %0:s la parte, %1:s el estilo, %2:s lo que dijo FMX }
   SR_STYLES_PARTE_NO_CARGARIA_FMT =
     '[STYLE-077 DENIED] FMX could not load style %1:s with that change to %0:s: %2:s. ' +
@@ -9843,9 +9852,9 @@ const
     'name. NOTE: the control that uses the style finds its parts by that name (FindStyleResource: ' +
     'background, text...), and so does code that looks one up: under "%0:s" they no longer find it.';
   SR_STYLES_PART_RENAME_DUP_FMT =
-    '[STYLE-084 DENIED] The style "%s" already has a part named "%s", at some level of it: FMX indexes ' +
-    'all the parts of a style by that name and keeps the last one, so the control and FindStyleResource ' +
-    'would no longer find the other. Choose another name.';
+    '[STYLE-084 DENIED] In the style "%s" there is already a part named "%s" beside that one: child= ' +
+    'finds a part by its path and would always take the first of the two. Choose another name (the same ' +
+    'name ELSEWHERE in the style is accepted, with a note). Nothing was written.';
 
   SN_CONFIG_PLAT_ALREADY_FMT =
     '[CFG-060] The platform %s was ALREADY disabled: I did not touch ' +
