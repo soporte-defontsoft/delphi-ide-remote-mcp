@@ -253,18 +253,40 @@ type
     Found, Passed, Failed, Errored, Fin: Integer;
   end;
 
-{ El ULTIMO bloque de lineas seguidas "Tests <rotulo> : <n>" (DUnitX.ResStrs),
-  cada una entera. Antes del resumen un test puede haber escrito lo mismo (un
-  "Tests Failed : 7" daba rojo a una suite verde), y detras van los bloques con el
-  Message de cada test, que no llena una linea (DUnitX.Loggers.Console): el ultimo
-  "Tests Failed" de la salida era el de un mensaje "Expected Tests Failed : 0", y
-  una suite roja salia verde (revisor del paisaje de la 1.25). }
+const
+  // Las cabeceras de los bloques que el logger de consola de DUnitX escribe DETRAS
+  // del resumen, con el nombre y el Message de cada test (DUnitX.ResStrs:
+  // SFailingTests, STestsWithErrors, STestsWithLeak; DUnitX.Loggers.Console). La
+  // de los rojos abre un bloque de fallos y, dentro de otro, no es un test; estaba
+  // escrita dos veces (WHEN SEEN de F1 de la 1.29)
+  CABECERA_DE_ROJOS = '(?i)^(Failing\s+Tests|Tests\s+With\s+Errors)\s*$';
+  CABECERA_DE_FUGAS = '(?i)^Tests\s+With\s+Memory\s+Leak\s*$';
+
+{ El resumen de DUnitX, leido de arriba abajo como lo escribe su logger de consola:
+  sus cuentas seguidas ("Tests <rotulo> : <n>", cada una una linea entera) y DETRAS
+  los bloques con el Message de cada test.
+  - Un bloque con Found y Failed es un resumen, y el ULTIMO gana: antes del resumen
+    un test puede haber escrito lo mismo (un "Tests Failed : 7" daba rojo a una
+    suite verde).
+  - Detras del resumen, una de esas cabeceras abre la zona de los Message, donde una
+    linea que parece una cuenta es de un mensaje: el ultimo "Tests Failed" era el de
+    un "Expected Tests Failed : 0" (revisor del paisaje de la 1.25), su segunda
+    linea suelta desplazaba al resumen (F16 de la auditoria externa de la 1.35) y
+    dos seguidas con Found y Failed tambien (D05 de la auditoria diferencial de la
+    1.36.0, fila 4). Alli solo cuenta otro resumen ENTERO (las cuatro cuentas).
+  - Entre el resumen y esa cabecera, un trozo de cuentas es el MISMO resumen
+    partido: completa lo que no dijo, y un Failed o un Errored mayor no se pierde.
+    Tomando las cuentas bloque a bloque, un "Tests Errored : 1" separado por una
+    linea se caia y la suite salia pass con salida 0 (D05: regresion de la 1.36.0).
+  - Sin resumen, el ultimo trozo con Found, Passed o Failed (salida cortada, otro
+    logger); un "Tests with Warnings : 3" suelto no lo es. }
 function ResumenDeDUnitX(const ALineas: TArray<string>): TResumenDUnitX;
 const
   CUENTA = '(?i)^\s*Tests?\s+(Found|Passed|Failed|Errored|[a-z]+(?:\s+[a-z]+)*)\s*:\s*(\d+)\s*$';
 var
-  Ini, K: Integer;
+  I, Ini: Integer;
   B, Parcial: TResumenDUnitX;
+  EnMensajes: Boolean;
 
   procedure Vacio(var AR: TResumenDUnitX);
   begin
@@ -278,21 +300,25 @@ var
 begin
   Vacio(Result);
   Vacio(Parcial);
-  K := High(ALineas);
-  while K >= 0 do
+  EnMensajes := False;
+  I := 0;
+  while I <= High(ALineas) do
   begin
-    if not TRegEx.IsMatch(ALineas[K], CUENTA) then
+    if not TRegEx.IsMatch(ALineas[I], CUENTA) then
     begin
-      Dec(K);
+      if (Result.Fin >= 0) and (TRegEx.IsMatch(ALineas[I].Trim, CABECERA_DE_ROJOS) or
+        TRegEx.IsMatch(ALineas[I].Trim, CABECERA_DE_FUGAS)) then
+        EnMensajes := True;
+      Inc(I);
       Continue;
     end;
-    Ini := K;
-    while (Ini > 0) and TRegEx.IsMatch(ALineas[Ini - 1], CUENTA) do
-      Dec(Ini);
+    Ini := I;
+    while (I < High(ALineas)) and TRegEx.IsMatch(ALineas[I + 1], CUENTA) do
+      Inc(I);
     Vacio(B);
-    for var I := Ini to K do
+    for var J := Ini to I do
     begin
-      var M := TRegEx.Match(ALineas[I], CUENTA);
+      var M := TRegEx.Match(ALineas[J], CUENTA);
       var N := StrToIntDef(M.Groups[2].Value, -1);
       if SameText(M.Groups[1].Value, 'Found') then
         B.Found := N
@@ -303,26 +329,41 @@ begin
       else if SameText(M.Groups[1].Value, 'Errored') then
         B.Errored := N;
     end;
-    // el resumen COMPLETO (Found y Failed: el logger de consola escribe las seis cuentas
-    // seguidas) mas cercano al final. Un trozo con una sola cuenta - la segunda linea del
-    // Message de un test, "Tests Failed  : 0" - desplazaba al resumen de una suite roja y
-    // salia pass con verdictFrom=counts (F16 de la auditoria externa de la 1.35, GPT Astra 6.3)
-    if (B.Found >= 0) and (B.Failed >= 0) then
+    if EnMensajes then
+    begin
+      if (B.Found >= 0) and (B.Passed >= 0) and (B.Failed >= 0) and (B.Errored >= 0) then
+      begin
+        Result := B;
+        Result.Fin := I;
+        EnMensajes := False;
+      end;
+    end
+    else if (B.Found >= 0) and (B.Failed >= 0) then
     begin
       Result := B;
-      Result.Fin := K;
-      Exit;
-    end;
-    // ...uno a medias solo si no hay completo (salida cortada, otro logger); un "Tests with
-    // Warnings : 3" suelto no es el resumen: sigue subiendo
-    if (Parcial.Fin < 0) and ((B.Found >= 0) or (B.Passed >= 0) or (B.Failed >= 0)) then
+      Result.Fin := I;
+    end
+    else if Result.Fin >= 0 then
+    begin
+      if Result.Found < 0 then
+        Result.Found := B.Found;
+      if Result.Passed < 0 then
+        Result.Passed := B.Passed;
+      if B.Failed > Result.Failed then
+        Result.Failed := B.Failed;
+      if B.Errored > Result.Errored then
+        Result.Errored := B.Errored;
+      Result.Fin := I;
+    end
+    else if (B.Found >= 0) or (B.Passed >= 0) or (B.Failed >= 0) then
     begin
       Parcial := B;
-      Parcial.Fin := K;
+      Parcial.Fin := I;
     end;
-    K := Ini - 1;
+    Inc(I);
   end;
-  Result := Parcial;
+  if Result.Fin < 0 then
+    Result := Parcial;
 end;
 
 { DUnitX prints, among other things:
@@ -336,11 +377,6 @@ end;
   invented. }
 procedure ParseOutcome(const AOutput: string; AKind: TTestKind;
   AExitCode: Integer; ARet: TJSONObject);
-const
-  // la cabecera de un bloque de rojos (DUnitX.ResStrs): la que lo abre y la
-  // que, dentro de otro, no es un test. Estaba escrita dos veces (WHEN SEEN
-  // de F1 de la 1.29)
-  CABECERA_DE_ROJOS = '(?i)^(Failing\s+Tests|Tests\s+With\s+Errors)\s*$';
 var
   Fails: TJSONArray;
   L: string;
@@ -392,7 +428,7 @@ begin
         // (medido en la salida cruda): un blanco no cierra el bloque.
         if T = '' then
           Continue;
-        if TRegEx.IsMatch(T, '(?i)^(Tests?\s+[a-z]+\s*:|Done\b|Tests\s+With\s+Memory\s+Leak\s*$)') then
+        if TRegEx.IsMatch(T, '(?i)^(Tests?\s+[a-z]+\s*:|Done\b)') or TRegEx.IsMatch(T, CABECERA_DE_FUGAS) then
         begin
           EnFallos := False;
           Continue;

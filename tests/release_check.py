@@ -145,17 +145,12 @@ if '--skip-regression' in sys.argv:
           and mc.MIDIERON_MENOS not in salida and mc.NO_CORRIERON not in salida,
           'run the full release_check first (no regression.log of this build, or not green, or a green that '
           'measured much less than the previous full run, or batteries of the previous full run that did not run)')
-    # ...y probo LOS BYTES que se empaquetan, no solo un exe mas viejo que el log: el vinculo era la fecha (A16 de
-    # la auditoria externa de la 1.35, GPT Astra 6.3). Las lineas de run_all (mc.linea_de_binario)
-    _probados = mc.binarios_del_log(salida)
-    _distintos = []
-    for _b in [exe] + list(mc.AYUDANTES.values()):
-        _n = os.path.basename(_b)
-        _sha = hashlib.sha256(open(_b, 'rb').read()).hexdigest() if os.path.exists(_b) else ''
-        if _probados.get(_n) != _sha:
-            _distintos.append(_n)
-    check('regression skipped: the last full run tested the very bytes being packaged', not _distintos,
-          'these were not the ones the last full run tested: %s - run the full release_check' % ', '.join(_distintos))
+    # ...y corrio LAS BATERIAS de hoy: su inventario (nombres y bytes de tests\*.py) se imprimia y no se miraba; una
+    # cambiada por otra, o editada despues de la pasada, reutilizaba el log (D07 de la auditoria diferencial de la
+    # 1.36.0, medido). Los BYTES que prueba se cotejan con el zip, abajo (6d)
+    _inventario = mc.inventario_sin_reutilizar(salida)
+    check('regression skipped: the last full run ran the very batteries of today (names and bytes)',
+          not _inventario, _inventario + ' - run the full release_check')
     reg_line = 'SKIPPED (last full run: %s)' % (previa or 'none')
 else:
     r = subprocess.run([sys.executable, os.path.join(HERE, 'run_all.py')],
@@ -165,7 +160,8 @@ else:
     # el gate contestaba con un fallo suelto y escondia cuantas baterias y
     # cuantos checks habian caido (medido el 2026-09-21: imposible
     # diagnosticar una roja intermitente). Y la salida ENTERA se guarda.
-    _lineas = (r.stdout or '').strip().splitlines()
+    salida = r.stdout or ''
+    _lineas = salida.strip().splitlines()
     reg_line = next((l for l in _lineas if l.startswith('== ') and 'baterias' in l),
                     _lineas[-1] if _lineas else '')
     os.makedirs(OUT, exist_ok=True)
@@ -316,6 +312,24 @@ with zipfile.ZipFile(zip_path) as z:
 check('no artifact member carries the Windows user of the machine that built it',
       USUARIO and not con_usuario, con_usuario)
 
+# 6d) el zip lleva LOS BYTES que probo la regresion (la de esta pasada o la ultima completa), los ocho binarios: el
+# vinculo era la fecha del exe (A16 de la 1.35), y luego cuatro de ocho, sin los de node\ (D06 de la auditoria
+# diferencial de la 1.36.0, medido). Ejecutable es lo que dice su cabecera (mc.es_ejecutable), no su extension: uno
+# nuevo sin entrada en la tabla de mc (BINARIOS_DEL_ZIP) no viaja sin linea
+with zipfile.ZipFile(zip_path) as z:
+    _miembros = {i.filename: z.read(i) for i in z.infolist()}
+_sin_probar = mc.binarios_sin_probar(_miembros, salida)
+check('the zip carries the very bytes the regression tested (the %d binaries of mc.BINARIOS_DEL_ZIP, and no other '
+      'executable)' % len(mc.BINARIOS_DEL_ZIP), not _sin_probar,
+      'not the bytes the regression tested (or not in its log, or an executable outside the table): %s - run the '
+      'full release_check' % ', '.join(_sin_probar))
+binarios = {arc: hashlib.sha256(_miembros[arc]).hexdigest() for arc in mc.BINARIOS_DEL_ZIP if arc in _miembros}
+# 6e) ...y lo que ensena el zip se lee DENTRO del zip: un enlace relativo de un .md a algo que no viaja solo funciona
+# en el repositorio (D12 de la auditoria diferencial de la 1.36.0: seis, medido)
+_rotos = mc.enlaces_que_no_llegan(_miembros)
+check('every relative link of the zip\'s .md files reaches a member of the zip', not _rotos,
+      '%s - link the source repository instead' % '; '.join(_rotos[:10]))
+
 sha = hashlib.sha256(open(zip_path, 'rb').read()).hexdigest()
 
 summary = {
@@ -328,6 +342,8 @@ summary = {
     'artifact': zip_name,
     'artifactBytes': os.path.getsize(zip_path),
     'sha256': sha,
+    # lo que la regresion probo de cada binario que viaja, por su ruta en el zip (D06)
+    'binaries': binarios,
     'checksFailed': fails,
     'ok': not fails,
 }

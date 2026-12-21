@@ -298,7 +298,8 @@ or the antivirus suite's - and then `add-profile platform=Win64`.
 
 `delphi_desktop` works through a tiny Delphi program, the **node**, which the server pushes to each
 target on first use and keeps current by itself: its compiled binaries ship in `node/`, and its
-sources - exactly what runs on your machine, and how - are in [`src/DesktopNode/`](src/DesktopNode/README.md).
+sources - exactly what runs on your machine, and how - are in [`src/DesktopNode/`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/blob/main/src/DesktopNode/README.md)
+in the source repository.
 **On Linux it speaks GNOME and KDE Plasma** (measured live on Zorin 18, and on Fedora 44 with
 both), and it needs nothing installed there. Each piece asks the desktop that is there: the
 session's environment from the user's systemd manager (so it works with PAServer running as a
@@ -315,10 +316,11 @@ permission of its own, per host: `DesktopAllowedHosts` sees and acts, `DesktopVi
 
 ## One repo, one project group, seven projects
 
-Open [`MCP-delphi.groupproj`](MCP-delphi.groupproj) and the IDE loads the whole family: the
+In the source repository, open [`MCP-delphi.groupproj`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/blob/main/MCP-delphi.groupproj) and the IDE loads
+the whole family: the
 server itself (`src/Server/`, what every release ships), the style converter and the two form
 renderers that ship next to it, the desktop node and the run-job launcher that travel to the
-targets (`node/`), and the engine's DUnitX suite. [`src/README.md`](src/README.md) maps the seven
+targets (`node/`), and the engine's DUnitX suite. [`src/README.md`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/blob/main/src/README.md) maps the seven
 projects - what each is for, whether it ships, when it runs - and each folder carries its own
 README. Build everything with one command: **`BuildGroup.bat quiet build Release`** (it also builds
 the node and the launcher for Linux64 and refreshes the four binaries in `node/`, so the release
@@ -404,7 +406,8 @@ Each one is told with its measurements and its history in [docs/ARCHITECTURE.md]
 
 ## Extra: a Delphi fine-tuning dataset (experimental)
 
-[`training-dataset-delphi/`](training-dataset-delphi/README.md) is an experimental dataset to fine-tune a model to
+[`training-dataset-delphi/`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/blob/main/training-dataset-delphi/README.md), in the source repository, is an
+experimental dataset to fine-tune a model to
 write better Delphi, closed on our side. It is separate from the server - the server does not use it - and its
 README says what it is, what was measured with it and what we concluded: no adapter of Qwen3.8-27B showed a consistent improvement over its base
 model; what helped was the server's tools, the dataset's lessons as plain text in the context, and choosing another

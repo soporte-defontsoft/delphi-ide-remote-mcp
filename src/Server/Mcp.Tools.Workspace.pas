@@ -1887,11 +1887,15 @@ begin
   Result := '';
   if (GSubidas = nil) or not GSubidas.TryGetValue(ClaveDeRuta(APath), S) then
     Exit;
-  // por EL juez de "es de otro" (Lsp.Identidad): sin dueno o sin identidad (stdio) no lo es;
-  // y una identidad PROPIA (quien llama sin nombre ni sesion) nace en cada peticion: no dice
-  // de quien es la subida, y le negaba su propio segundo trozo (revisor del paisaje de la
-  // 1.36, medido). Para ella deciden, como en stdio, el sello y la huella del ultimo trozo
-  if EsDeOtroAgente(S.Dueno) and not EsIdentidadPropia(S.Dueno) then
+  // por EL juez de "es de otro" (Lsp.Identidad): sin dueno o sin identidad (stdio) no lo es.
+  // Una peticion SUELTA (sin nombre ni sesion) tiene una identidad nueva en cada una: entre
+  // dos sueltas la identidad no dice de quien es la subida, y le negaba su propio segundo
+  // trozo (revisor del paisaje de la 1.36, medido); para ellas deciden, como en stdio, el
+  // sello y la huella del ultimo trozo. Solo si LAS DOS son sueltas, la que empezo y la que
+  // sigue: la excepcion miraba solo al dueno, y A con nombre seguia la subida que una suelta
+  // (o una sesion sin nombre) habia rehecho y verificado, bbbbcccc con ok (D01 de la
+  // auditoria diferencial de la 1.36.0, medido)
+  if EsDeOtroAgente(S.Dueno) and not (EsPeticionSuelta(S.Dueno) and EsPeticionSuelta(CurrentAgent)) then
     Exit(MsgText(SF_UPLOAD_LA_EMPEZO_OTRO));
   if DiskStamp(APath) <> S.Sello then
     Exit(MsgText(SF_UPLOAD_CAMBIO_DESDE_TU_TROZO));

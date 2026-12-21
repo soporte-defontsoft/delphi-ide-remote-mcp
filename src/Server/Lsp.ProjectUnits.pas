@@ -1544,10 +1544,23 @@ begin
   Result := Pos(AEol, ATexto, ADesde);
   if Result = 0 then
     Exit(Length(ATexto) + 1);
-  Inc(Result, Length(AEol));
-  var Q := Pos(AEol, ATexto, Result);
-  if (Q > 0) and (Trim(Copy(ATexto, Result, Q - Result)) = '') then
-    Result := Q + Length(AEol);
+    Inc(Result, Length(AEol));
+    var Q := Pos(AEol, ATexto, Result);
+    if (Q > 0) and (Trim(Copy(ATexto, Result, Q - Result)) = '') then
+      Result := Q + Length(AEol);
+end;
+
+{ EL sitio de una directiva de recursos NUEVA en el .dpr ATexto (la del .dres, la de un .rc): tras
+  la linea de ADesde - la cabecera o la ultima directiva de otro .rc - y su blanca. 0 si ahi sigue
+  abierto un condicional (se abre en esa misma linea: "program X;" y detras un IFDEF): la directiva
+  caeria dentro y el compilador la enlazaria solo donde se cumple. add-resource y add-unit la
+  ponian alli con CFG-167, y el Release salia sin el recurso (D08 de la auditoria diferencial de la
+  1.36.0, medido con FindResource). Por EL lector de directivas (PrimerCondicionalAbierto). }
+function SitioDeDirectivaDeRecursos(const ATexto: string; ADesde: Integer; const AEol: string): Integer;
+begin
+  Result := TrasSuLineaYLaBlanca(ATexto, ADesde, AEol);
+  if PrimerCondicionalAbierto(Copy(ATexto, 1, Result - 1)) > 0 then
+    Result := 0;
 end;
 
 function AddProjectRcNucleo(const AProject, ARcPath: string): string;
@@ -1612,7 +1625,9 @@ begin
     if not CabeceraDeFuente(CodigoPascal(Text), Cab) or not MatchText(Cab.Palabra, ['program', 'library']) then
       Exit(MsgFmt(SR_UNIT_RC_SIN_CABECERA_FMT, [TPath.GetFileName(Dpr)]));
     var Eol := SaltoDominante(Text); // EL salto de un texto (Lsp.Lineas)
-    var At := TrasSuLineaYLaBlanca(Text, (if TrasUltima > 0 then TrasUltima else Cab.Fin), Eol);
+    var At := SitioDeDirectivaDeRecursos(Text, (if TrasUltima > 0 then TrasUltima else Cab.Fin), Eol);
+    if At = 0 then
+      Exit(MsgFmt(SR_DIRECTIVA_SITIO_BAJO_CONDICION_FMT, [Directiva, TPath.GetFileName(Dpr), 'add-unit']));
     Text := Copy(Text, 1, At - 1) + Directiva + Eol + Eol + Copy(Text, At, MaxInt);
     PatchSaveText(Dpr, Text, Enc);
     Escrito := True;
@@ -1806,7 +1821,9 @@ begin
     if not CabeceraDeFuente(CodigoPascal(Text), Cab) or not MatchText(Cab.Palabra, ['program', 'library']) then
       Exit(MsgFmt(SR_UNIT_RC_SIN_CABECERA_FMT, [TPath.GetFileName(Dpr)]));
     var Eol := SaltoDominante(Text);
-    var At := TrasSuLineaYLaBlanca(Text, Cab.Fin, Eol);
+    var At := SitioDeDirectivaDeRecursos(Text, Cab.Fin, Eol);
+    if At = 0 then
+      Exit(MsgFmt(SR_DIRECTIVA_SITIO_BAJO_CONDICION_FMT, ['{$R *.dres}', TPath.GetFileName(Dpr), 'add-resource']));
     Text := Copy(Text, 1, At - 1) + '{$R *.dres}' + Eol + Eol + Copy(Text, At, MaxInt);
   end;
   // el .dproj: el RcItem y el DeployFile del fichero en la configuracion y la plataforma ACTIVAS

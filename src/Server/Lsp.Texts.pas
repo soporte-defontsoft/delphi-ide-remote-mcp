@@ -3841,9 +3841,9 @@ const
     'Standard for any file, binaries included. (2) Inline base64 chunks ' +
     '(small files, no shell, stdio): loop offset until eof=true, join ' +
     'decoded chunks, check sha256 (whole file, given at offset=0). Over ' +
-    'HTTP, files over 1 MB get the download link only; maxbytes 1..1048576 ' +
-    'forces inline chunks. Only workspace roots and the read-only ' +
-    'library zone.';
+    'HTTP, a file over 1 MB gets the download link only at offset=0 (at ' +
+    'offset>0, up to 1 MB inline); maxbytes 1..1048576 forces inline chunks ' +
+    'from the start. Only workspace roots and the read-only library zone.';
 
   SN_FETCH_DOWNLOAD =
     '[FETCH-006] Download: GET <download> on the host:port of /mcp, with its same ' +
@@ -4356,6 +4356,17 @@ const
     'compiler links it only where that condition holds, so what this adds would be missing ' +
     'from the others. Move it out of the conditional (or add one outside it), then run %2:s ' +
     'again. Nothing was written.';
+  // ...y la que NO esta: su sitio (tras la linea de la cabecera, o la de la ultima directiva de
+  // un .rc) cae dentro de un condicional que se abre en esa misma linea ("program X; {$IFDEF
+  // DEBUG}"), y add-resource / add-unit la metian alli con CFG-167 (D08 de la auditoria diferencial
+  // de la 1.36.0, GPT Astra 6.3: medido, el Release sin el recurso). [la directiva, el .dpr, el
+  // comando]
+  SR_DIRECTIVA_SITIO_BAJO_CONDICION_FMT =
+    '[CFG-178 DENIED] No safe place for %0:s in %1:s: it goes on the line after the header (or ' +
+    'after the last resource directive), and a conditional ({$IFDEF}, {$IF}...) that opens on ' +
+    'that line is still open there - the compiler would link it only where that condition ' +
+    'holds. Put the conditional on a line of its own (or write the directive outside it), then ' +
+    'run %2:s again. Nothing was written.';
   { [el fichero, el .dproj] }
   SN_RECURSO_ABSENT_FMT =
     '[CFG-170] %0:s is not a resource of %1:s (it has no RcItem). Nothing was done.';
@@ -9793,8 +9804,9 @@ const
 
   SP_FETCH_MAXBYTES =
     'NOTE: maxbytes 1..1048576 (1 MB) FORCES inline base64 chunks - wrong ' +
-    'for a large file. Large download: OMIT it; above 1 MB the answer ' +
-    'carries the download LINK, no chunk (over HTTP). Else maxbytes only ' +
+    'for a large file. Large download: OMIT it; above 1 MB, at offset=0, ' +
+    'the answer carries the download LINK, no chunk (over HTTP; at offset>0, ' +
+    'up to 1 MB inline). Else maxbytes only ' +
     'sets the inline chunk size (max 8388608; omitted: 8388608 over stdio, ' +
     '1048576 over HTTP).';
 

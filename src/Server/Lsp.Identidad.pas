@@ -75,6 +75,12 @@ function EsDeOtroAgente(const ADueno: string): Boolean;
 { AAgente es la identidad PROPIA de quien llamo sin nombre (IdentidadPropia): nace en
   cada peticion sin sesion, asi que no dice si dos llamadas son del mismo agente. }
 function EsIdentidadPropia(const AAgente: string): Boolean;
+{ ...y la de una peticion SUELTA: la propia que no es la de ninguna sesion del
+  registro (quien llamo sin sesion, o con una que ya no esta), y nace en cada
+  peticion. La de una sesion sin nombre es la misma en todas las suyas mientras
+  viva: esa SI dice de quien es algo (D01 de la auditoria diferencial de la
+  1.36.0: una sesion sin nombre pasaba por suelta). }
+function EsPeticionSuelta(const AAgente: string): Boolean;
 
 { La LLAMADA de este hilo como el transporte la fijo: quien llama (tal cual,
   sin pasar otra vez por NombreDeAgente), su workspace y si entro de solo
@@ -391,6 +397,21 @@ end;
 function EsDeOtroAgente(const ADueno: string): Boolean;
 begin
   Result := (TCurrentAgent <> '') and (ADueno <> '') and not EsDelAgente(ADueno);
+end;
+
+function EsPeticionSuelta(const AAgente: string): Boolean;
+begin
+  Result := EsIdentidadPropia(AAgente);
+  if not Result then
+    Exit;
+  GIdentLock.Enter;
+  try
+    for var S in GSesiones do
+      if SameText(S.Nombre, AAgente) then
+        Exit(False);
+  finally
+    GIdentLock.Leave;
+  end;
 end;
 
 initialization

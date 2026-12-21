@@ -1702,7 +1702,11 @@ REGLAS = [
      ('FormRender.Comun.pas', 'IconoPngDeClase'),
      # ...y el manifiesto de un ayudante del SERVIDOR (junto a su exe, no lo nombra el agente),
      # leido por Windows como recurso para la copia de la caja: no cabe en LeeBytes (1.27)
-     ('Lsp.FormRender.pas', 'ManifiestoDelExe')],
+     ('Lsp.FormRender.pas', 'ManifiestoDelExe'),
+     # LA costura de prueba (D02/D03 de la auditoria diferencial de la 1.36.0): abre SIN COMPARTIR el
+     # fichero de la pausa en la carpeta de las baterias (DELPHI_MCP_TEST_PAUSES, el entorno del proceso)
+     # para que sepan que llego; no lee nada y ningun agente nombra esa ruta
+     ('Lsp.Settings.pas', 'PausaDePrueba')],
     'LeeTexto y LeeBytes (Lsp.Puertas): LA puerta de leer, con el LUGAR por parametro (jaula, IDE, '
      'casa, temporal, vault), por la ruta REAL y con EL detector. 41 lecturas iban por su cuenta '
      '(inventario del 9-oct-2026, bloque de las puertas de la 1.18.0): el escaner de peligros leia un '

@@ -250,6 +250,17 @@ function AllowRemoteRun: Boolean;   // DELPHI_MCP_ALLOW_REMOTE_RUN / AllowRemote
   DELPHI_MCP_ALLOW_TESTS=1 or AllowTests=1 en el workspace. }
 function AllowTests: Boolean;      // DELPHI_MCP_ALLOW_TESTS / AllowTests=1
 
+{ LA COSTURA DE PRUEBA (David, 21-dic-2026; D02 y D03 de la auditoria diferencial de la
+  1.36.0): una carrera con otro escritor solo se reproduce parando el servidor en un punto
+  exacto, y sin ella una bateria no puede salir roja contra el build que la tiene. Con
+  DELPHI_MCP_TEST_PAUSES = una carpeta, en el entorno del PROCESO, PausaDePrueba(APunto)
+  para si en esa carpeta esta el fichero APunto: lo abre sin compartir (la bateria sabe asi
+  que llego: no lo puede abrir) y espera, dos minutos como mucho, a que aparezca
+  APunto.sigue. No escribe nada. Sin la variable no hace nada, y ningun agente la puede
+  poner: es el entorno del servicio, ni un parametro ni el settings.ini (y msbuild y las
+  pruebas no la ven: Lsp.Sandbox.EntornoSinConfiguracion). La usan las baterias. }
+procedure PausaDePrueba(const APunto: string);
+
 function SessionTimeoutMinutes: Double;                         // 0 = nunca caduca
 { [Server] EngineIdleMinutes en settings.ini o DELPHI_MCP_ENGINE_IDLE_MINUTES
   en el entorno (que gana): los minutos sin uso tras los que el servidor para
@@ -1871,6 +1882,40 @@ begin
   if HasActiveWS then
     Exit(ActiveWS.OvAllowTests = 1); // ausente = apagado
   Result := GAllowTests;
+end;
+
+procedure PausaDePrueba(const APunto: string);
+const
+  TOPE_MS = 120000;
+var
+  Llegada: TFileStream;
+begin
+  var Carpeta := GetEnvironmentVariable('DELPHI_MCP_TEST_PAUSES');
+  if Carpeta = '' then
+    Exit;
+  var Marca := TPath.Combine(Carpeta, APunto);
+  // la bateria mira si llego abriendola un instante: si coincide, se reintenta
+  Llegada := nil;
+  for var Intento := 1 to 100 do
+  begin
+    if not TFile.Exists(Marca) then
+      Exit;
+    try
+      Llegada := TFileStream.Create(Marca, fmOpenRead or fmShareExclusive);
+      Break;
+    except
+      Sleep(10);
+    end;
+  end;
+  if Llegada = nil then
+    Exit;
+  try
+    var Tope := GetTickCount64 + TOPE_MS;
+    while not TFile.Exists(Marca + '.sigue') and (GetTickCount64 < Tope) do
+      Sleep(20);
+  finally
+    Llegada.Free;
+  end;
 end;
 
 const

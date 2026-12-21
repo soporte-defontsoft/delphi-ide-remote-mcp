@@ -98,7 +98,7 @@ for helper, _h in mc.AYUDANTES.items():
     if os.path.exists(_h):
         shutil.copy(_h, os.path.join(CLEAN, helper))
 
-batteries = sorted(glob.glob(os.path.join(HERE, 'test_*.py')))
+batteries = mc.baterias_de_la_suite()
 if only:
     batteries = [b for b in batteries if only in os.path.basename(b)]
     # un filtro que no casa con ninguna no es una suite verde: salia rc 0 con "0 baterias" (F19 de la
@@ -107,12 +107,14 @@ if only:
         print('== ninguna bateria casa con -k %s: no se corrio nada ==' % only)
         sys.exit(2)
 # los BYTES que prueba esta suite (A16 de la auditoria externa de la 1.35) y su inventario, en la salida: release_check
-# --skip-regression compara estas lineas con lo que empaqueta (mc.linea_de_binario / mc.binarios_del_log)
-for _f in sorted(os.listdir(CLEAN)):
-    if _f.lower().endswith('.exe'):
-        print(mc.linea_de_binario(_f, os.path.join(CLEAN, _f)))
-print('INVENTARIO %d baterias sha256=%s' % (len(batteries), hashlib.sha256(
-    '\n'.join(os.path.basename(b) for b in batteries).encode()).hexdigest()))
+# --skip-regression compara estas lineas con lo que empaqueta (mc.linea_de_binario / mc.binarios_del_log) y con el
+# inventario de HOY (mc.linea_de_inventario / mc.inventario_del_log). Los binarios, por su ruta en el zip y los ocho:
+# solo iban los .exe de la copia limpia y los cuatro de node\ no tenian linea (D06/D07 de la auditoria diferencial
+# de la 1.36.0)
+binarios_al_empezar = [mc.linea_de_binario(_arc, _ruta) for _arc, _ruta in mc.binarios_de_la_pasada(EXE)]
+for _l in binarios_al_empezar:
+    print(_l)
+print(mc.linea_de_inventario(batteries))
 
 rows, total_ok, total_bad, failed = [], 0, 0, []
 # lo que una bateria dice que NO midio (NOTA/SKIP): una verde con su nucleo
@@ -271,6 +273,15 @@ for name, out, rc in failed:
         print('    (sin FAIL ni Traceback; sus ultimas lineas:)')
         for line in out.splitlines()[-8:]:
             print('   ', line[:220])
+# Los binarios del principio, los mismos al acabar (antes de barrer la copia limpia): los de node\ las baterias
+# los toman del repo (mc.binario_del_nodo), y un BuildGroup a media pasada cambiaba los bytes probados sin que la
+# linea BINARIO lo supiera
+_cambiados = sorted(set(binarios_al_empezar) - {mc.linea_de_binario(_arc, _ruta)
+                                                for _arc, _ruta in mc.binarios_de_la_pasada(EXE)})
+if _cambiados:
+    print('\nFAIL binarios: cambiaron (o desaparecieron) durante la pasada, asi que no se probo UNOS bytes: %s'
+          % ', '.join(l.split()[1] for l in _cambiados))
+    failed.append(('binarios', '', 0))
 # ...ni un adb vivo que no estuviera antes de empezar (mc.ADB_ANTES)...
 if not mc.ADB_ANTES and mc.adb_vivo():
     print('NOTA: adb arrancado por las baterias: %s' % (

@@ -111,7 +111,9 @@ uses
   Lsp.Deteccion,
   Lsp.Puertas,
   Lsp.JuicioDeForms,
-  Lsp.EnCurso;
+  Lsp.EnCurso,
+  Lsp.Codificacion, // BytesIguales: lo traido por un move, contra lo que se movio
+  Lsp.Settings;     // PausaDePrueba: LA costura de las baterias de carreras
 
 type
   TOpKind = (opEdit, opCreate, opDelete, opDeleteLine, opMove);
@@ -166,15 +168,24 @@ begin
   inherited;
 end;
 
+{ LA huella de una ruta del lote: '' si no existe; si no, el SHA-256 de sus bytes (el de la
+  casa, Lsp.ShaCache; V84 de la 1.23.1). La de un fichero y la de la foto del commit
+  (D03), del mismo escritor. }
+function HuellaDe(AExiste: Boolean; const ABytes: TArray<Byte>): string;
+begin
+  if not AExiste then
+    Exit('');
+  Result := Sha256DeBytes(ABytes);
+end;
+
 function FingerprintBytes(const APath: string): string;
 begin
+  // SIN la cache de fichero de Lsp.ShaCache: esta huella es la que ve un cambio entre
+  // preparar y confirmar, y la cache por (fecha, tamano) se tragaria uno del mismo
+  // tamano en el mismo tic
   if not TFile.Exists(APath) then
-    Exit('');
-  // el SHA-256 de unos bytes de la casa (Lsp.ShaCache; V84 de la 1.23.1),
-  // SIN su cache de fichero: esta huella es la que ve un cambio entre
-  // preparar y confirmar, y la cache por (fecha, tamano) se tragaria uno del
-  // mismo tamano en el mismo tic
-  Result := Sha256DeBytes(TFile.ReadAllBytes(APath));
+    Exit(HuellaDe(False, nil));
+  Result := HuellaDe(True, TFile.ReadAllBytes(APath));
 end;
 
 procedure Prune;
@@ -617,6 +628,15 @@ begin
           Exit;
         end;
         CrearCarpeta(TPath.GetDirectoryName(Op.Dest));
+        // lo que se va a mover, leido ANTES del renombre (por LA puerta de leer): lo unico
+        // que el deshacer podra dar por suyo en el destino. Sin leerlo, no se apunta
+        var Movido: TArray<Byte>;
+        var MovidoLeido := False;
+        try
+          Movido := LeeBytes(Op.Path, [ltJaula]);
+          MovidoLeido := True;
+        except
+        end;
         // un renombre que nunca copia (TFile.Move copia entre volumenes)
         var Codigo: Cardinal;
         if not RenombraConReintentos(Op.Path, Op.Dest, 0, Codigo) then
@@ -624,15 +644,20 @@ begin
           AError := MotivoDeRenombre(Op.Path, Codigo);
           Exit;
         end;
+        PausaDePrueba('changeset-move-traido');
         // lo que el deshacer puede dar por suyo (Lsp.Puertas.LoDejadoPorLaLlamada): el
-        // origen, quitado; el destino, con lo que se movio (si no se deja leer, no se
-        // apunta y el deshacer no lo dara por suyo: lo dice en vez de tocarlo)
+        // origen, quitado; el destino, con lo que se movio. Se apuntaba RELEYENDO el
+        // destino: lo que otro guardaba en el entre el renombre y esa lectura pasaba por
+        // traido, y el deshacer lo BORRABA contestando "ALL the files are back" (D02 de la
+        // auditoria diferencial de la 1.36.0, medido). Ahora lo movido, y solo si el
+        // destino sigue siendo eso; si no (o no se deja leer), sin apuntar: el deshacer no
+        // lo da por suyo y lo dice en vez de tocarlo
         ApuntaQuitadoEnLaLlamada(Op.Path);
         try
           // (traido, no escrito: lo traido es otro origen de codificacion; por LA puerta de leer)
-          ApuntaTraidoEnLaLlamada(Op.Dest, LeeBytes(Op.Dest, [ltJaula]));
+          if MovidoLeido and BytesIguales(LeeBytes(Op.Dest, [ltJaula]), Movido) then
+            ApuntaTraidoEnLaLlamada(Op.Dest, Movido);
         except
-          // sin apuntar: el deshacer no lo da por suyo y lo dice (no lo toca)
         end;
         Result := True;
       end;
@@ -1255,8 +1280,14 @@ begin
       // (tercera revision, 27-sep-2026, medido)
       EnterFileEdit;
       try
+        // 2. byte snapshots of everything BEFORE the first change - and the preview's
+        // fingerprints are checked against THEM, not against a read of their own: a save
+        // from outside between that read and the snapshot became the base, and a delete
+        // took the version nobody approved (D03 de la auditoria diferencial de la 1.36.0,
+        // medido; la papelera lo guardaba). Lo que cambie despues de la foto lo ve Vigila
+        Foto.Toma(TouchedPaths(C));
         for P in C.Fingerprints.Keys do
-          if FingerprintBytes(P) <> C.Fingerprints[P] then
+          if HuellaDe(Foto.Existia(P), Foto.Antes(P)) <> C.Fingerprints[P] then
             Changed.Add(P);
         if Changed.Count > 0 then
           Exit(MsgFmt(SR_CHANGESET_FILE_CHANGED_FMT,
@@ -1268,8 +1299,7 @@ begin
         Err := EscrituraEnCurso(TouchedPaths(C));
         if Err <> '' then
           Exit(Err);
-        // 2. byte snapshots of everything BEFORE the first change
-        Foto.Toma(TouchedPaths(C));
+        PausaDePrueba('changeset-commit-foto');
         // 3. apply in order; any failure = restore every snapshot
         Applied := True;
         Err := '';
@@ -1364,6 +1394,7 @@ begin
               begin
                 // lo que ESTE paso dejo: lo unico que el deshacer puede
                 // dar por suyo (Lsp.TodoONada.TFotoDeFicheros.Anota)
+                PausaDePrueba('changeset-anota');
                 Foto.Anota(Op.Path);
                 if Op.Kind = opMove then
                   Foto.Anota(Op.Dest);

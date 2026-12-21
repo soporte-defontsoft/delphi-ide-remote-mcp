@@ -89,6 +89,10 @@ type
       Con ellos se juzga lo que una operacion TRAE a un form (la nota de los
       StyleLookup del changeset, V143 de la 1.23.1). }
     function Antes(const ARuta: string): TArray<Byte>;
+    { ...y si ARuta existia en la foto (False si no es de ella). Con Antes, lo que el
+      commit de un changeset compara con las huellas del preview: los MISMOS bytes que
+      devolvera el deshacer (D03 de la auditoria diferencial de la 1.36.0). }
+    function Existia(const ARuta: string): Boolean;
   private
     function CambioEn(I: Integer): Boolean;
     // el indice de ARuta en la foto (la primera vez), -1 si no es de ella
@@ -179,6 +183,14 @@ begin
       else
         FNuestros[I] := nil;
       FAnotado[I] := True;
+      // lo releido tiene que ser lo que el paso ESCRIBIO (lo que apuntaron los escritores de la
+      // llamada, Lsp.Puertas.LoDejadoPorLaLlamada): un guardado de otro entre esa escritura y
+      // esta lectura pasaba por nuestro, el paso siguiente escribia encima y el deshacer se lo
+      // llevaba contestando "ALL the files are back" - o el commit acababa con la mezcla y sin
+      // decirlo (control de D02 de la auditoria diferencial de la 1.36.0: dos pasos sobre la
+      // misma ruta, medido). Otro la cambio: ajena, como la ve Vigila
+      if LoDejadoPorLaLlamada(FRutas[I], FDesde, FExisteNuestro[I], FNuestros[I]) = ldOtroLoCambio then
+        FAjeno[I] := True;
     except
       // sin apuntar: el deshacer la trata como siempre
     end;
@@ -439,6 +451,12 @@ begin
   if I < 0 then
     Exit(nil);
   Result := FBytes[I];
+end;
+
+function TFotoDeFicheros.Existia(const ARuta: string): Boolean;
+begin
+  var I := IndiceDe(ARuta);
+  Result := (I >= 0) and FExistian[I];
 end;
 
 function FicherosTodoONada(const ARutas: array of string;

@@ -941,7 +941,7 @@ The server ships `DelphiStyleConvert.exe` next to its own exe for `build` and fo
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Download a file FROM the server - the "get the deploy" tool: after delphi_build, the exe (and companion files delphi_list shows) to YOUR machine. (1) HTTP server only: the answer's "download" field, a direct GET on this server; curl it with your same Bearer token. Standard for any file, binaries included. (2) Inline base64 chunks (small files, no shell, stdio): loop offset until eof=true, join decoded chunks, check sha256 (whole file, given at offset=0). Over HTTP, files over 1 MB get the download link only; maxbytes 1..1048576 forces inline chunks. Only workspace roots and the read-only library zone.
+Download a file FROM the server - the "get the deploy" tool: after delphi_build, the exe (and companion files delphi_list shows) to YOUR machine. (1) HTTP server only: the answer's "download" field, a direct GET on this server; curl it with your same Bearer token. Standard for any file, binaries included. (2) Inline base64 chunks (small files, no shell, stdio): loop offset until eof=true, join decoded chunks, check sha256 (whole file, given at offset=0). Over HTTP, a file over 1 MB gets the download link only at offset=0 (at offset>0, up to 1 MB inline); maxbytes 1..1048576 forces inline chunks from the start. Only workspace roots and the read-only library zone.
 
 *Access: read-only OK.*
 
@@ -949,7 +949,7 @@ Download a file FROM the server - the "get the deploy" tool: after delphi_build,
 |---|---|---|---|
 | `path` | string | **yes** | Absolute path of the file to download |
 | `offset` | integer | optional | Byte offset to start at (0 = beginning) |
-| `maxbytes` | integer | optional | NOTE: maxbytes 1..1048576 (1 MB) FORCES inline base64 chunks - wrong for a large file. Large download: OMIT it; above 1 MB the answer carries the download LINK, no chunk (over HTTP). Else maxbytes only sets the inline chunk size (max 8388608; omitted: 8388608 over stdio, 1048576 over HTTP). |
+| `maxbytes` | integer | optional | NOTE: maxbytes 1..1048576 (1 MB) FORCES inline base64 chunks - wrong for a large file. Large download: OMIT it; above 1 MB, at offset=0, the answer carries the download LINK, no chunk (over HTTP; at offset>0, up to 1 MB inline). Else maxbytes only sets the inline chunk size (max 8388608; omitted: 8388608 over stdio, 1048576 over HTTP). |
 <!-- /contract -->
 
 **Answer fields** (HTTP hosts): `path`, `size`, `offset`, `bytes`, `eof`, `sha256` (offset=0), `chunkBase64` (omitted on the link-only answer), **`download`** (relative URL, e.g. `/files?path=srvd%3A%5C...`), `downloadNote` (the exact `curl`), `note` (on the link-only answer).
@@ -981,6 +981,8 @@ Upload a file TO the server in base64 chunks (mirror of delphi_fetch): binaries 
 <!-- /contract -->
 
 A text form (`.dfm`/`.fmx`) is judged as `delphi_edit` judges what it writes - the IDE's form parser, the framework tables, the form against its class, and the IDE's own form reader for a value the tables cannot judge (`EDIT-127`) - once the file is whole: the parser reads it, or the chunk carries `sha256`. What it found comes back in `designer`. A chunk that leaves the form half-written is not judged (1.20). A BINARY form is refused (`UPLOAD-002`): upload it as text, or convert one already in the workspace with `delphi_designer command=to-text`.
+
+A chunk at `offset>0` continues the upload that the same caller started with `offset=0`, over the file as its previous chunk left it; otherwise it is refused and nothing is written (`UPLOAD-016`, 1.36). The limits of that check: the server keeps what it knows of an upload in memory, so after a restart of the server, or a day without a chunk, a continuation is checked only against the size of the file, as before 1.36; between two requests with no identity of their own (no client name and no session), only the file's stamp and the bytes of the previous chunk tell whether it is the same upload; and a change elsewhere in the file that keeps its size and its timestamp is not seen. A `sha256` on the last chunk checks the whole file - send it.
 
 ## Version control
 

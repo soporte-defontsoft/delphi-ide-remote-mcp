@@ -149,6 +149,34 @@ try:
         check('F16-2 resumen completo y un Message con "Tests Failed  : 0" (salida %d): fail, con las cuentas del '
               'resumen (ROJO contra la 1.35.0: con salida 0 daba pass; con 1, fail sin las cuentas)' % codigo,
               j.get('result') == 'fail' and j.get('failed') == 1 and j.get('total') == 5, str(j)[:400])
+
+    # D05 de la auditoria diferencial de la 1.36.0 (GPT Astra 6.3): un resumen PARTIDO (Failed 0, una linea en blanco
+    # o un separador, Errored 1) daba fail en la 1.35.0 y pass en la 1.36.0 con salida 0: el arreglo de F16 tomaba
+    # las cuentas bloque a bloque y un bloque con solo Errored no contaba. Y la fila 4 de su modelo: dos lineas de
+    # un Message con Found y Failed pasaban por el resumen y desplazaban al de verdad (de antes de la 1.36)
+    PARTIDO = ['Tests Found   : 1', 'Tests Passed  : 0', 'Tests Failed  : 0']
+    for sep, codigo in (('', 0), ('', 1), ('-----', 0)):
+        j = salida('Partido%s%d' % ('Sep' if sep else '', codigo), PARTIDO + [sep, 'Tests Errored : 1'], codigo)
+        check('D05 resumen partido por %s (salida %d): fail por las cuentas, errored=1, failed=0, total=1 (ROJO contra '
+              'la 1.36.0: con salida 0 daba pass; con 1, errored=0)' % ('un separador' if sep else 'una linea en blanco',
+                                                                        codigo),
+              j.get('result') == 'fail' and j.get('errored') == 1 and j.get('failed') == 0 and j.get('total') == 1
+              and j.get('verdictFrom') == 'counts', str(j)[:400])
+    for codigo in (0, 1):
+        j = salida('MsgResumen%d' % codigo, [x % {2: 4, 4: 1}[i] if '%' in x else x for i, x in enumerate(RESUMEN)] +
+                   ['', 'Failing Tests', '', '  T.Caso', '  Message: primera linea', 'Tests Found   : 1',
+                    'Tests Failed  : 0', ''], codigo)
+        check('D05 fila 4: un Message con "Tests Found : 1" y "Tests Failed : 0" no desplaza al resumen (salida %d): '
+              'fail con sus cuentas (ROJO contra la 1.36.0: con salida 0 daba pass; con 1, sin sus cuentas)' % codigo,
+              j.get('result') == 'fail' and j.get('failed') == 1 and j.get('passed') == 4 and j.get('total') == 5,
+              str(j)[:400])
+    # ...y lo mismo en el bloque de las fugas, que el logger escribe detras de una suite VERDE
+    j = salida('MsgFuga', [x % {2: 5, 4: 0}[i] if '%' in x else x for i, x in enumerate(RESUMEN)] +
+               ['', 'Tests With Memory Leak', '', '  T.Fuga', '  Message: primera linea', 'Tests Found   : 1',
+                'Tests Failed  : 1', ''], 0)
+    check('D05: el Message de una fuga que parece un resumen no pone roja una suite verde (ROJO contra la 1.36.0)',
+          j.get('result') == 'pass' and j.get('failed') == 0 and j.get('passed') == 5 and j.get('total') == 5,
+          str(j)[:400])
 finally:
     srv.cierra()
 mc.borra(BASE)

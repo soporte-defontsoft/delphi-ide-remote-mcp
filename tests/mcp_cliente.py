@@ -16,6 +16,7 @@ import base64
 import ctypes
 import glob
 import hashlib
+import posixpath
 import json, os, queue, re, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time
 import urllib.error, urllib.parse, urllib.request
 import string, traceback, winreg
@@ -1081,11 +1082,12 @@ LANZADORES = ('McpRunJob', 'McpRunJob.exe')
 NODOS = LANZADORES + ('McpDesktopNode', 'McpDesktopNode.exe')
 
 
-def binario_del_nodo(nombre):
+def binario_del_nodo(nombre, origen=None):
     """La ruta de un binario de node\\ (NODOS) del build bajo prueba: el de junto al exe si es OTRO build y lo
     trae (como copia_exe con sus ayudantes), si no el que monta BuildGroup en node\\ del repo. Un rojo contra un
-    build viejo con el lanzador de HOY no mide nada: W16 de la 1.35 cambio a la vez el servidor y el lanzador."""
-    origen = exe_origen()
+    build viejo con el lanzador de HOY no mide nada: W16 de la 1.35 cambio a la vez el servidor y el lanzador.
+    origen: el exe bajo prueba (por defecto el de la bateria); run_all pasa su copia limpia."""
+    origen = origen or exe_origen()
     junto = os.path.join(os.path.dirname(os.path.abspath(origen)), 'node', nombre)
     otro_build = os.path.normcase(os.path.abspath(origen)) != os.path.normcase(EXE_COMPILADO)
     return junto if otro_build and os.path.exists(junto) else os.path.join(REPO, 'node', nombre)
@@ -1108,6 +1110,26 @@ def nodo_junto(dest_dir, nodos=LANZADORES):
         if os.path.normcase(os.path.abspath(de)) != os.path.normcase(os.path.abspath(a)):
             shutil.copy(de, a)
     return os.path.join(node, 'McpRunJob.exe')
+
+
+# Los BINARIOS que viajan en el zip, por su ruta DENTRO del zip -> donde se compilan. UNA tabla para el zip de
+# release_check y para las lineas BINARIO de run_all: la comparacion de --skip-regression recorria el exe y los
+# AYUDANTES, 4 de los 8, y los cuatro de node\ entraban en el zip sin linea ninguna (D06 de la auditoria diferencial
+# de la 1.36.0, GPT Astra 6.3, medido)
+BINARIOS_DEL_ZIP = {'DelphiLspMcp.exe': EXE_COMPILADO}
+BINARIOS_DEL_ZIP.update(AYUDANTES)
+BINARIOS_DEL_ZIP.update({'node/' + n: os.path.join(REPO, 'node', n) for n in NODOS})
+
+
+def binarios_de_la_pasada(exe):
+    """[(ruta en el zip, fichero)] de los binarios que usan las baterias corridas con ESE exe: el exe, los ayudantes
+    de su lado (run_all los copia junto a su copia limpia; copia_exe los toma de ahi) y los de node\\ como los
+    resuelve binario_del_nodo. Solo los que existen: el que falta no tiene linea y release_check lo echa en falta."""
+    junto = os.path.dirname(os.path.abspath(exe))
+    rutas = {'DelphiLspMcp.exe': exe}
+    rutas.update({n: os.path.join(junto, n) for n in AYUDANTES})
+    rutas.update({'node/' + n: binario_del_nodo(n, exe) for n in NODOS})
+    return [(arc, rutas[arc]) for arc in BINARIOS_DEL_ZIP if os.path.exists(rutas[arc])]
 
 
 # W26 de la 1.35 (medido el 18-dic-2026): el Deploy de msbuild despliega con su tarea PAClient, el paclient
@@ -1536,6 +1558,95 @@ def linea_de_binario(nombre, ruta):
 def binarios_del_log(texto):
     """{nombre: sha256} de las lineas de linea_de_binario en una salida de run_all."""
     return dict(_BINARIO.findall(texto or ''))
+
+
+def es_ejecutable(datos):
+    """Lo dice su cabecera, no su extension: MZ (Windows) o ELF (los de Linux de node\\ no tienen ninguna)."""
+    return datos[:2] == b'MZ' or datos[:4] == b'\x7fELF'
+
+
+def binarios_sin_probar(miembros, salida):
+    """Lo de un zip ({ruta en el zip: bytes}) que la regresion de 'salida' (su log) no probo: cada binario de
+    BINARIOS_DEL_ZIP que falta o cuyos bytes no son los de su linea BINARIO, y cada ejecutable que no esta en la
+    tabla (uno nuevo viajaria sin linea). Vacio: el zip lleva los bytes probados (D06 de la 1.36.0)."""
+    probados = binarios_del_log(salida)
+    malos = [arc for arc in BINARIOS_DEL_ZIP
+             if arc not in miembros or probados.get(arc) != hashlib.sha256(miembros[arc]).hexdigest()]
+    return malos + sorted(n for n, d in miembros.items() if n not in BINARIOS_DEL_ZIP and es_ejecutable(d))
+
+
+# Un enlace RELATIVO de un .md: [texto](destino), sin esquema (http:, mailto:) ni solo ancla. Gramatica propia, y no
+# hay juez a mano (el parser de Markdown de GitHub): solo enlaces en linea, fuera de los bloques de codigo
+_ENLACE_MD = re.compile(r'\]\(([^)\s]+)\)')
+_VALLA_MD = re.compile(r'^\s*(```|~~~)')
+
+
+def enlaces_que_no_llegan(miembros):
+    """['<md>:<linea> -> <destino>'] de los enlaces relativos de los .md de un zip ({ruta: bytes}) que no llevan a
+    un miembro ni a una carpeta del zip: el README mandaba a seis ficheros que solo estan en el repositorio (D12 de
+    la auditoria diferencial de la 1.36.0, medido abriendo el zip). Lo de dentro de un bloque de codigo es texto."""
+    nombres = set(miembros)
+    carpetas = set()
+    for n in nombres:
+        while '/' in n:
+            n = n.rsplit('/', 1)[0]
+            carpetas.add(n)
+    rotos = []
+    for n in sorted(nombres):
+        if not n.lower().endswith('.md'):
+            continue
+        en_codigo = False
+        for i, linea in enumerate(miembros[n].decode('utf-8', 'replace').splitlines(), 1):
+            if _VALLA_MD.match(linea):
+                en_codigo = not en_codigo
+                continue
+            if en_codigo:
+                continue
+            for m in _ENLACE_MD.finditer(linea):
+                destino = m.group(1).split('#')[0]
+                if not destino or re.match(r'^[a-z][a-z0-9+.-]*:', destino, re.I):
+                    continue
+                t = posixpath.normpath(posixpath.join(posixpath.dirname(n), destino)).rstrip('/')
+                if t not in nombres and t not in carpetas:
+                    rotos.append('%s:%d -> %s' % (n, i, m.group(1)))
+    return rotos
+
+
+# ...y LAS BATERIAS que corrio (F18 de la 1.35 / D07 de la auditoria diferencial de la 1.36.0): run_all imprimia su
+# inventario y release_check --skip-regression no lo miraba; con una bateria cambiada por otra (mismo numero) o
+# editada despues de la pasada, reutilizaba el log igual (medido). Los nombres y los BYTES de cada .py de tests\
+# (las baterias y el codigo comun: mcp_cliente, los stubs, run_all). EL formato, con su escritor y su lector
+_INVENTARIO = re.compile(r'^INVENTARIO (\d+) baterias sha256=([0-9a-f]{64}) fuentes=([0-9a-f]{64})$', re.M)
+
+
+def baterias_de_la_suite():
+    """Las baterias de una suite entera, en el orden en que las corre run_all."""
+    return sorted(glob.glob(os.path.join(REPO, 'tests', 'test_*.py')))
+
+
+def linea_de_inventario(baterias):
+    """La linea INVENTARIO de una pasada: cuantas, el sha256 de sus nombres (el de siempre) y el de los BYTES de cada
+    .py de tests\\ con su nombre (una bateria editada con el mismo nombre, o el codigo comun, cambian este)."""
+    nombres = hashlib.sha256('\n'.join(os.path.basename(b) for b in baterias).encode()).hexdigest()
+    h = hashlib.sha256()
+    for f in sorted(glob.glob(os.path.join(REPO, 'tests', '*.py'))):
+        with open(f, 'rb') as fh:
+            datos = fh.read()
+        h.update(os.path.basename(f).encode() + b'\0' + hashlib.sha256(datos).digest())
+    return 'INVENTARIO %d baterias sha256=%s fuentes=%s' % (len(baterias), nombres, h.hexdigest())
+
+
+def inventario_del_log(texto):
+    """La ULTIMA linea INVENTARIO de una salida de run_all, como la escribe linea_de_inventario ('' si no hay)."""
+    m = list(_INVENTARIO.finditer(texto or ''))
+    return m[-1].group(0) if m else ''
+
+
+def inventario_sin_reutilizar(salida):
+    """'' si la pasada de 'salida' (un log de run_all) corrio LAS baterias de hoy, con sus bytes y los del codigo
+    comun; si no, por que. Lo pregunta release_check --skip-regression antes de reutilizar un log (D07)."""
+    log, hoy = inventario_del_log(salida), linea_de_inventario(baterias_de_la_suite())
+    return '' if log == hoy else 'last full run: %s / today: %s' % (log or 'no INVENTARIO line', hoy)
 
 
 def sin_checks_de(salida):

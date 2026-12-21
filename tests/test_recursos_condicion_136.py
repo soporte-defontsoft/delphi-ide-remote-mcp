@@ -16,6 +16,11 @@ y CFG-169 decia "its deploy entry" sin haber quitado ninguno.
   R4 F23: con un despliegue manual (clase File) del fichero, CFG-167 dice que ya lo despliega uno de clase File
      (ROJO); y al quitarlo, CFG-169 no dice que quito un despliegue suyo (ROJO)
   R5 control: un proyecto normal, add-resource y remove-resource como siempre (la directiva entra y sale)
+  R6 (D08 de la auditoria diferencial de la 1.36.0) sin directiva y con "program X; {$IFDEF DEBUG}" en la cabecera:
+     su sitio cae DENTRO del condicional -> add-resource CFG-178 y NADA escrito (ROJO contra la 1.36.0: la metia alli
+     con CFG-167 y el Release salia sin el recurso, medido con FindResource)
+  R7 lo mismo con un .rc: add-unit -> CFG-178 y nada escrito (ROJO)
+  R8 control: el {$IFDEF DEBUG} en la linea siguiente a la cabecera -> la directiva entra, FUERA del condicional
 
 Uso:  python tests/test_recursos_condicion_136.py [exe]
 """
@@ -105,6 +110,30 @@ try:
     check('R5 control: un proyecto normal, la directiva entra (con su despliegue nuevo) y sale (con el suyo)',
           entra and dres(lee(dpr)) == 0 and mc.trozo_de_formato('SF_RECURSO_DESPLIEGUES_QUITADOS_FMT', 0) in r2,
           (r[:300], r2[:300]))
+
+    def cabecera(nombre, texto):
+        d, dpr, dproj = proyecto(nombre)
+        escribe(dpr, texto % nombre + 'begin\r\nend.\r\n')
+        return d, dpr, dproj
+
+    EN_LA_CABECERA = 'program %s; {$IFDEF DEBUG}\r\n{$APPTYPE CONSOLE}\r\n{$ENDIF}\r\n'
+    d, dpr, dproj = cabecera('R6', EN_LA_CABECERA)
+    antes = (lee(dpr), lee(dproj))
+    r = cfg(command='add-resource', project=dproj, path=os.path.join(d, 'marca.bin'), name='MARCA')
+    check('R6 D08: "program R6; {$IFDEF DEBUG}" y sin directiva: add-resource -> CFG-178 y nada escrito (ROJO contra la '
+          '1.36.0: {$R *.dres} dentro del IFDEF con CFG-167)',
+          mc.abre(r, 'SR_DIRECTIVA_SITIO_BAJO_CONDICION_FMT') and (lee(dpr), lee(dproj)) == antes, (r[:400], lee(dpr)))
+    d, dpr, dproj = cabecera('R7', EN_LA_CABECERA)
+    antes = (lee(dpr), lee(dproj))
+    r = cfg(command='add-unit', project=dproj, path=os.path.join(d, 'Recursos.rc'))
+    check('R7 D08 con un .rc: add-unit -> CFG-178 y nada escrito (ROJO contra la 1.36.0: CFG-159 con la directiva dentro)',
+          mc.abre(r, 'SR_DIRECTIVA_SITIO_BAJO_CONDICION_FMT') and (lee(dpr), lee(dproj)) == antes, (r[:400], lee(dpr)))
+    d, dpr, dproj = cabecera('R8', 'program %s;\r\n{$IFDEF DEBUG}\r\n{$APPTYPE CONSOLE}\r\n{$ENDIF}\r\n')
+    r = cfg(command='add-resource', project=dproj, path=os.path.join(d, 'marca.bin'), name='MARCA')
+    t = lee(dpr)
+    check('R8 control: el {$IFDEF DEBUG} en su linea -> la directiva entra, antes del condicional',
+          mc.abre(r, 'SN_RECURSO_ADDED_FMT') and dres(t) == 1 and t.find('{$R *.dres}') < t.find('{$IFDEF DEBUG}'),
+          (r[:300], t))
 finally:
     srv.cierra()
 mc.borra(BASE)

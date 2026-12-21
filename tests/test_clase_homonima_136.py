@@ -4,10 +4,15 @@ decidia "ya lo era" por el NOMBRE CORTO. Con dos TColumn instaladas (la de FMX.G
 Tee.Grid.Columns), set ClassName=Tee.Grid.Columns.TColumn sobre un FMX.Grid.TColumn contestaba
 "[DSGN-259] Column1 is already a TColumn: nothing to change". Ahora se compara la identidad de las dos por la tabla.
 
-Necesita TeeGrid instalado (el "hecho X" de DSGN-056): sin el, la bateria lo dice y no mide.
+Necesita TeeGrid instalado (el "hecho X" de DSGN-056): sin el, la bateria lo dice y no mide. Y "sin el" lo dice
+info con DSGN-015 (la clase no esta en la tabla): un timeout o un INTERNAL de info no son eso (D11 de la auditoria
+diferencial de la 1.36.0: cualquier fallo de info saltaba la bateria como "TeeGrid no esta instalado").
 
-  H1 set ClassName=Tee.Grid.Columns.TColumn sobre un FMX.Grid.TColumn: NO "ya lo era" (DSGN-259) y nada escrito
-     (ROJO contra la 1.35.0)
+  H0 info de Tee.Grid.Columns.TColumn contesta: la clase, o DSGN-015 y se salta
+  H1 set ClassName=Tee.Grid.Columns.TColumn sobre un FMX.Grid.TColumn: el diagnostico de la instalacion (DSGN-268,
+     o DSGN-276 si el form no dice cual de las dos es) y nada escrito (ROJO contra la 1.35.0: DSGN-259). Pedia solo
+     "un fallo" y no DSGN-259: un timeout o un INTERNAL tambien pasaban (D11, medido por el auditor)
+  H1b (D11) el juez de H1 y el del salto no aceptan un timeout ni un INTERNAL
   H2 (guarda) la misma, con su unidad delante (FMX.Grid.TColumn): sigue siendo "ya lo era", nada escrito
   H3 (guarda) sin unidad (TColumn): "ya lo era"
 
@@ -46,20 +51,36 @@ def bytes_de():
     return open(FMX, 'rb').read(), open(PAS, 'rb').read()
 
 
+def no_instalado(i):
+    """La evidencia POSITIVA de que TeeGrid no esta: info dice que la clase no esta en la tabla (DSGN-015)."""
+    return mc.es(i, 'SR_DESIGNER_CLASS_FMT')
+
+
+def diagnostico_de_h1(r):
+    """Lo que promete el CHANGELOG de la 1.36.0 (F24): DSGN-268, o DSGN-276 cuando el form no dice cual es."""
+    return mc.es(r, 'SR_DESIGNER_CLASE_OTRA_LINEA_FMT') or mc.es(r, 'SR_DESIGNER_CLASE_DEL_OBJETO_AMBIGUA_FMT')
+
+
+check('H1b (D11) el juez de H1 y el del salto no aceptan un timeout ni un INTERNAL (los casos del auditor)',
+      not any(diagnostico_de_h1(x) or no_instalado(x)
+              for x in (mc.SIN_TIMEOUT, '[SYS-001 INTERNAL] Access violation at address 0000000000000000')), '')
+
+
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='clase-homonima', t=300)
 try:
     i = srv.call('delphi_designer', {'command': 'info', 'classname': 'Tee.Grid.Columns.TColumn', 'framework': 'fmx'},
                  t=300)
-    if mc.fallo(i):
+    if no_instalado(i):
         mc.fin('clase homonima (F24)', sin_checks='TeeGrid no esta instalado: Tee.Grid.Columns.TColumn no esta en la '
-                                                  'tabla FMX de esta maquina')
+                                                  'tabla FMX de esta maquina (DSGN-015)')
         raise SystemExit
+    check('H0 info de Tee.Grid.Columns.TColumn contesta con la clase', not mc.fallo(i), i[:300])
     antes = bytes_de()
     r = srv.call('delphi_designer', {'command': 'set', 'path': FMX, 'component': 'Column1', 'prop': 'ClassName',
                                      'value': 'Tee.Grid.Columns.TColumn'}, t=300)
-    check('H1 Tee.Grid.Columns.TColumn sobre un FMX.Grid.TColumn: NO "ya lo era" y nada escrito (ROJO contra la '
-          '1.35.0: DSGN-259)', not mc.es(r, 'SN_DESIGNER_YA_ES_DE_CLASE_FMT') and mc.fallo(r) and bytes_de() == antes,
-          r[:400])
+    check('H1 Tee.Grid.Columns.TColumn sobre un FMX.Grid.TColumn: DSGN-268 o DSGN-276, no "ya lo era", y nada '
+          'escrito (ROJO contra la 1.35.0: DSGN-259)', diagnostico_de_h1(r) and not mc.es(r, 'SN_DESIGNER_YA_ES_DE_CLASE_FMT')
+          and bytes_de() == antes, r[:400])
     r = srv.call('delphi_designer', {'command': 'set', 'path': FMX, 'component': 'Column1', 'prop': 'ClassName',
                                      'value': 'FMX.Grid.TColumn'}, t=300)
     check('H2 (guarda) la misma con su unidad (FMX.Grid.TColumn): "ya lo era" y nada escrito',
