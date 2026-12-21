@@ -960,7 +960,15 @@ begin
     AErr := MsgFmt(SR_STYLE_NINGUN_ESTILO_STYLENAME_FMT, [AStyleName, TPath.GetFileName(FPath)]);
     Exit;
   end;
-  for Seg in AChildPath.Split(['\', '/'], TStringSplitOptions.ExcludeEmpty) do
+  var Tramos := AChildPath.Split(['\', '/'], TStringSplitOptions.ExcludeEmpty);
+  // un child= de solo barras no nombra ninguna parte: se tomaba por el estilo entero, y delete lo borraba
+  // contestando que era una parte (revisor final de la 1.37)
+  if (AChildPath.Trim <> '') and (Length(Tramos) = 0) then
+  begin
+    AErr := MsgFmt(SR_STYLE_NO_TIENE_UNA_PARTE_FMT, [AStyleName, AChildPath.Trim, AChildPath]);
+    Exit(nil);
+  end;
+  for Seg in Tramos do
   begin
     Result := Result.Child(Seg.Trim);
     if Result = nil then

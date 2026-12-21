@@ -39,9 +39,9 @@ server's own and are the first thing in 1.37.
   `delphi_move` and `delphi_delete` took it for an ordinary folder. What is not a link is now judged by its own real
   path (`RutaDelEnlace`), and the patch only `BorradoDenegado` had is gone. The folder without permission is the
   operator's doing: no tool of an agent writes permissions.
-- **A comma in the alias or the passwords of an Android signature is refused** (`BUILD-094`). PAClient takes them in a
+- **A comma in the alias, the key store or the passwords of an Android signature is refused** (`BUILD-094`). PAClient takes them in a
   comma-separated list: `<AliasKey>a,..\..\x.keystore</AliasKey>` moved the fields and `java` opened a key store outside
-  the jail (measured with a Deploy of Android64). No signature that worked is lost: PAClient cuts such a password at
+  the jail (measured with a Deploy of Android64). No Android signature that worked is lost: PAClient cuts such a value at
   the comma. Like the rest of that gate, it is refused whatever the platform of the build. A blank opened nothing: with
   an option behind it was already refused.
 - **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
@@ -60,9 +60,10 @@ server's own and are the first thing in 1.37.
   FMX, which indexes the parts of a style by name, finds only the last one). Two parts side by side with one name are
   still refused (`STYLE-076`, `STYLE-084`), and say why: `child=` could not tell them apart. `test_styles`: 5 checks
   red against 1.36.2.
-- **`delphi_changeset preview` answers `ready`** (`true` | `false`): whether `commit` will take it. Two models asked
-  whether `ok` meant a clean preview (it means the call was carried out).
-- **`delphi_styles view` gives the names of the parts** of each style (`partNames`), not only how many.
+- **`delphi_changeset preview` answers `ready`** (`true` | `false`): whether the preview is clean and `commit` can be
+  called. Two models asked whether `ok` meant that (it means the call was carried out).
+- **`delphi_styles view` gives the names of the parts** of each style (`partNames`), not only how many. And a `child=`
+  of only slashes is refused: it was taken for the whole style, and `delete` removed it calling it a part.
 - **`delphi_report list` gives an agent's folder without `.\`** in front: read through a client that escapes twice, a
   model copied it as `.agent\...` and `read` refused it. `read` still takes both.
 - **Texts agents tripped on**: `delphi_config` says `name=` and `value=` are of `add-resource`; `delphi_styles` that a

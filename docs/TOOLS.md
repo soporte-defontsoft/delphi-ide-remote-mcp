@@ -524,7 +524,7 @@ TESTS: difference between "it compiles" and "it works". discover (path = folder 
 
 **`run` answer (hand-written).** `total`, `passed`, `failed`, the failing lines, `exitCode`, `durationMs` and a bounded tail of what the runner printed; `verdictFrom: counts | exitCode` says where the verdict came from (DUnitX's own summary, or the plain PASS/FAIL + ExitCode convention of a hand-written console runner) and never guesses.
 
-**What the verdict rests on.** Without a complete DUnitX summary (total, passed, failed, errored) the exit code decides: a runner that prints errors, no summary and exits 0 is a pass. Two shapes of output read wrong, and both take a runner that prints counts of its own: a green summary followed by a loose count line (`Tests Errored : 1`) is a fail, and a test message that carries the four counts after a red summary, with exit code 0, is a pass.
+**What the verdict rests on.** The counts of a DUnitX summary decide; without one, the lines that start with PASS or FAIL (or ERROR, OK...); and with neither, the exit code: a runner that prints its errors in another shape and exits 0 is a pass. Two shapes of output read wrong, and both take a runner that prints counts of its own: a green summary followed by a loose count line (`Tests Errored : 1`) is a fail, and a test message that carries the four counts after a red summary, with exit code 0, is a pass.
 
 ## Cross-platform: build configs, remote platforms & devices
 

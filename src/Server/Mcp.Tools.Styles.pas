@@ -148,7 +148,7 @@ begin
         E.AddPair('class', O.ClassName_);
         E.AddPair('lines', Format('%d-%d', [O.StartLine, O.EndLine]));
         E.AddPair('parts', TJSONNumber.Create(O.Children.Count));
-        // ...y sus nombres, los que toma child= (A29 de la 1.36: habia que pedir get para verlos)
+        // ...y los StyleName de las que lo llevan, que toma child= (A29 de la 1.36: habia que pedir get)
         var Nombres := TJSONArray.Create;
         for var Parte in O.Children do
           if Parte.StyleName <> '' then

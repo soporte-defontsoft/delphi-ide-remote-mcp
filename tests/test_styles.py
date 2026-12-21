@@ -344,6 +344,11 @@ roles = [call('delphi_styles', {"path": S, "command": "insert", "style": "formhe
 check('un TStyleTag roles en dos partes: entran los dos, el segundo con la nota (ROJO contra la 1.36.2)',
       not any(mc.fallo(r) for r in roles) and not mc.es(roles[0], 'SN_STYLES_PARTE_HOMONIMA_FMT') and
       mc.es(roles[1], 'SN_STYLES_PARTE_HOMONIMA_FMT') and rd(S).count("StyleName = 'roles'") == 2, roles)
+_antes = rd(S)
+_solo = [call('delphi_styles', dict({"path": S, "style": "formheader", "child": "/"}, **k)) for k in
+         ({"command": "delete"}, {"command": "set", "prop": "StyleName", "value": "'otro'"})]
+check('child="/" no nombra ninguna parte: ni borra ni renombra el estilo (ROJO contra la 1.36.2)',
+      all(mc.rechazado(r) or mc.fallo(r) for r in _solo) and rd(S) == _antes, _solo)
 for c in ('fondo/roles', 'text/roles', 'glyph'):
     call('delphi_styles', {"path": S, "command": "delete", "style": "formheader", "child": c})
 # (la parte de la preparacion se va: lo de abajo cuenta las lineas de formheader)

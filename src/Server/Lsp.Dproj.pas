@@ -1148,10 +1148,11 @@ type
   { Donde cae un nombre en una linea de ordenes que ejecutan los targets del IDE: el
     programa, un argumento suelto o uno entre comillas de cmd, o un argumento que una tarea
     compone en la linea de su programa (W44: la del compilador), entre sus comillas o tal cual.
-    De menos a mas, y el peor gana: cada una pide lo de las de abajo y algo mas. poCampoDePAClient:
-    suelta y, ademas, un campo de la lista con comas que PAClient recibe al firmar (A7 de la 1.37). }
-  TPosicionEnOrden = (poNinguna, poCitadaPorLaTarea, poEntreComillas, poSuelta, poCampoDePAClient,
-    poCrudaEnLaTarea, poPrograma);
+    De menos a mas, y el peor gana: cada una pide lo de las de abajo y algo mas. Las dos de PAClient,
+    como la de abajo y ademas un campo de la lista con comas que recibe al firmar: la ruta del almacen
+    (poRutaDePAClient) y el alias y las claves (poCampoDePAClient) (A7 de la 1.37). }
+  TPosicionEnOrden = (poNinguna, poCitadaPorLaTarea, poEntreComillas, poRutaDePAClient, poSuelta,
+    poCampoDePAClient, poCrudaEnLaTarea, poPrograma);
   TNombreEnOrden = record
     Nombre: string;               // 'p:nombre' una propiedad, 'i:nombre' un item; en minusculas
     Escrito: string;              // el nombre como esta escrito (para decirlo)
@@ -6569,14 +6570,17 @@ begin
               end;
             end;
           end
-          // el alias y las contrasenas que la tarea PAClient mete en --apppackage="...,alias,almacen,clave,
+          // el alias, el almacen y las contrasenas que la tarea PAClient mete en --apppackage="...,alias,almacen,clave,
           // clave": una coma desplaza los campos, y con <AliasKey>a,..\..\x</AliasKey> java abrio un almacen
           // de fuera de la jaula (A7 de la 1.37, medido). Una de verdad con coma tampoco funciona: la corta ahi
           else if (Els[K].Nombre = 'paclient') and
-                  MatchText(A.Nombre, ['AliasKey', 'KeyStorePass', 'AliasKeyPass']) then
+                  MatchText(A.Nombre, ['AliasKey', 'KeyStorePass', 'AliasKeyPass', 'KeyStoreFile']) then
           begin
             for var N in NombresDe(V) do
-              Sube(N, poCampoDePAClient);
+              if SameText(A.Nombre, 'KeyStoreFile') then
+                Sube(N, poRutaDePAClient) // una ruta: ' - ' o '&' dentro no molestan, van entre comillas
+              else
+                Sube(N, poCampoDePAClient);
           end
           else if SameText(A.Nombre, 'Properties') then
             // lo que un <MSBuild> le da a otro build: K llega con lo que le dan
@@ -6860,7 +6864,7 @@ var
     // lo que ve el programa: los %XX descodificados, como los pasa msbuild (un %22 es una comilla;
     // medido en la ronda 5: compilaba entre las comillas de -U)
     var Visto := DesescapaDeMsbuild(ADef.Valor);
-    if (APos = poCampoDePAClient) and Visto.Contains(',') then
+    if (APos in [poRutaDePAClient, poCampoDePAClient]) and Visto.Contains(',') then
       Exit(SF_BUILD_ORDEN_COMA);
     // cada posicion pide lo de las de abajo y algo mas: una comilla o un control, ninguna; un %, ni
     // entre comillas de cmd; lo que cmd lee como orden, ni suelto; un blanco, ni crudo en una tarea
@@ -6870,7 +6874,7 @@ var
          ((APos = poCrudaEnLaTarea) and (C = ' ')) then
         case APos of
           poCitadaPorLaTarea: Exit(SF_BUILD_ORDEN_CITADA);
-          poEntreComillas: Exit(SF_BUILD_ORDEN_ENTRE_COMILLAS);
+          poEntreComillas, poRutaDePAClient: Exit(SF_BUILD_ORDEN_ENTRE_COMILLAS);
           poCrudaEnLaTarea: Exit(SF_BUILD_ORDEN_CRUDA);
         else
           Exit(SF_BUILD_ORDEN_CARACTER_DE_CMD);

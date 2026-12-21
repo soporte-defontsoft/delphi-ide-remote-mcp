@@ -175,6 +175,9 @@ try:
             ('O9d <PF_KeyStorePass> con una coma: BUILD-094, coma (llega por KeyStorePass)',
              '<PropertyGroup><PF_KeyStorePass>una,dos</PF_KeyStorePass></PropertyGroup>',
              'SF_BUILD_ORDEN_COMA', 'PF_KeyStorePass'),
+            ('O9e <PF_KeyStore> con una coma (dos rutas en una): BUILD-094, coma (llega por KeyStoreFile)',
+             '<PropertyGroup><PF_KeyStore>a.keystore,b.keystore</PF_KeyStore></PropertyGroup>',
+             'SF_BUILD_ORDEN_COMA', 'PF_KeyStore'),
             ('O10 <PF_AliasKey> dado por el <Output> de un <CallTarget>: BUILD-094, no se puede juzgar',
              '<Target Name="SondaO10"><CallTarget Targets="Build"><Output TaskParameter="TargetOutputs" '
              'PropertyName="PF_AliasKey"/></CallTarget></Target>',
@@ -195,6 +198,11 @@ try:
         else:
             check(etiqueta.split()[0] + 'b ...dice como cambiarlo con delphi_config set-property o remove-property',
                   mc.trozo_de_formato('SF_BUILD_DESHAZ_CAMBIALA_FMT', 0, nombre) in r, r[:700])
+
+    d, p = proyecto('O9f', '<PropertyGroup><PF_KeyStore>claves - mias\\a &amp; b.keystore</PF_KeyStore>'
+                    '</PropertyGroup>', despliegue=True)
+    r = build(p)
+    check('O9f (control) <PF_KeyStore> con " - " y "&", sin coma: compila', '"success":true' in r, r[:400])
 
     d, p = proyecto('O12', '<PropertyGroup><PF_AliasKey>x -J-javaagent:a.jar</PF_AliasKey></PropertyGroup>',
                     'project-fmx', plataforma='Android64')

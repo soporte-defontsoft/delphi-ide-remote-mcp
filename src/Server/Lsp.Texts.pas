@@ -9053,7 +9053,7 @@ const
     'file of options';
   SF_BUILD_ORDEN_COMA =
     'as one field of the comma-separated list PAClient takes to sign the app, with a comma, which moves ' +
-    'the fields behind it (a password or an alias with a comma never works there: PAClient cuts it)';
+    'the fields behind it (a value with a comma never works there: PAClient cuts it)';
   SF_BUILD_ORDEN_NO_JUZGABLE =
     'through a task''s output or a property function, which this server cannot check';
   SF_BUILD_ORDEN_PROGRAMA_DEL_PROYECTO =
