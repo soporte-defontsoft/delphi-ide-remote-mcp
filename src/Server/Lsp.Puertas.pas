@@ -963,16 +963,13 @@ begin
   // ANTES de borrar el temporal (despues salia 0)
   var Codigo: Cardinal := 0;
   // ...sin pisar a quien lo tenia: si entre dos intentos el destino cambio, lo estaba ESCRIBIENDO,
-  // y el reintento se llevaba su trabajo (R1; RenombraConReintentos con su huella). La huella, por LA
-  // puerta de leer; si no se deja leer, su sello en disco
+  // y el reintento se llevaba su trabajo (R1; RenombraConReintentos con su huella). La huella, su sello
+  // de Windows, el mismo que mira CambioDesdeLoConocido: el SHA de sus bytes, o su sello si no se dejaba
+  // leer, comparaba a veces dos formatos distintos (revisor del paisaje del punto 1 de la 1.37)
   if not RenombraConReintentos(ATmp, Destino, MOVEFILE_REPLACE_EXISTING, Codigo,
     function: string
     begin
-      try
-        Result := Sha256DeBytes(LeeBytes(Destino, [ltJaula]));
-      except
-        Result := DiskStamp(Destino);
-      end;
+      Result := DiskStamp(Destino, ehSuyo);
     end) then
   begin
     // un temporal que no se deja borrar no cambia la causa que se dice

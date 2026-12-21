@@ -17,6 +17,7 @@ type
     FDir: string;
     function Ruta(const ANombre: string): string;
     procedure Escribe(const ANombre, ATexto: string);
+    procedure EscribeLaOperacion(const ANombre, ATexto: string);
     function Lee(const ANombre: string): string;
   public
     [Setup] procedure Prepara;
@@ -26,8 +27,6 @@ type
     [Test] procedure BorraElQueCreoLaOperacion;
     [Test] procedure NoBorraElQueOtroCambioDespues;
     [Test] procedure SinAnotarDeshaceComoSiempre;
-    [Test] procedure VigilaVeLoQueOtroCambioEntrePasos;
-    [Test] procedure VigilaSinCambiosDeshaceComoSiempre;
     [Test] procedure LoCreadoSeQuedaSiAlgoNoVolvio;
   end;
 
@@ -37,7 +36,9 @@ uses
   System.SysUtils,
   System.IOUtils,
   Lsp.Texts,
-  Lsp.TodoONada;
+  Lsp.Puertas,
+  Lsp.TodoONada,
+  LspTests.LoConocido; // EnUnaLlamada
 
 procedure TFotoTests.Prepara;
 begin
@@ -64,6 +65,13 @@ begin
   TFile.WriteAllText(Ruta(ANombre), ATexto, TEncoding.ASCII);
 end;
 
+{ Un paso de la operacion: escribe y lo apunta en la llamada, como el escritor de la jaula. }
+procedure TFotoTests.EscribeLaOperacion(const ANombre, ATexto: string);
+begin
+  Escribe(ANombre, ATexto);
+  ApuntaEscritoEnLaLlamada(Ruta(ANombre), TFile.ReadAllBytes(Ruta(ANombre)));
+end;
+
 function TFotoTests.Lee(const ANombre: string): string;
 begin
   Result := TFile.ReadAllText(Ruta(ANombre), TEncoding.ASCII);
@@ -75,10 +83,13 @@ var
   R: string;
 begin
   Escribe('a.txt', 'antes');
-  Foto.Toma([Ruta('a.txt')]);
-  Escribe('a.txt', 'la operacion');
-  Foto.Anota(Ruta('a.txt'));
-  R := Foto.Restaura;
+  EnUnaLlamada(
+    procedure
+    begin
+      Foto.Toma([Ruta('a.txt')]);
+      EscribeLaOperacion('a.txt', 'la operacion');
+      R := Foto.Restaura;
+    end);
   Assert.AreEqual('', R, 'todo volvio');
   Assert.AreEqual('antes', Lee('a.txt'));
 end;
@@ -89,11 +100,14 @@ var
   R: string;
 begin
   Escribe('a.txt', 'antes');
-  Foto.Toma([Ruta('a.txt')]);
-  Escribe('a.txt', 'la operacion');
-  Foto.Anota(Ruta('a.txt'));
-  Escribe('a.txt', 'otro agente');
-  R := Foto.Restaura;
+  EnUnaLlamada(
+    procedure
+    begin
+      Foto.Toma([Ruta('a.txt')]);
+      EscribeLaOperacion('a.txt', 'la operacion');
+      Escribe('a.txt', 'otro agente');
+      R := Foto.Restaura;
+    end);
   Assert.AreEqual('otro agente', Lee('a.txt'), 'lo del otro se queda');
   Assert.IsTrue(R.Contains(MsgText(SF_FOTO_CAMBIADO_POR_OTRO)), 'y se dice: ' + R);
 end;
@@ -105,7 +119,6 @@ var
 begin
   Foto.Toma([Ruta('b.txt')]);
   Escribe('b.txt', 'nuevo');
-  Foto.Anota(Ruta('b.txt'));
   R := Foto.Restaura;
   Assert.AreEqual('', R, 'todo volvio');
   Assert.IsFalse(TFile.Exists(Ruta('b.txt')), 'el que creo la operacion se va');
@@ -116,11 +129,14 @@ var
   Foto: TFotoDeFicheros;
   R: string;
 begin
-  Foto.Toma([Ruta('b.txt')]);
-  Escribe('b.txt', 'nuevo');
-  Foto.Anota(Ruta('b.txt'));
-  Escribe('b.txt', 'otro agente');
-  R := Foto.Restaura;
+  EnUnaLlamada(
+    procedure
+    begin
+      Foto.Toma([Ruta('b.txt')]);
+      EscribeLaOperacion('b.txt', 'nuevo');
+      Escribe('b.txt', 'otro agente');
+      R := Foto.Restaura;
+    end);
   Assert.IsTrue(TFile.Exists(Ruta('b.txt')), 'el del otro no se borra');
   Assert.AreEqual('otro agente', Lee('b.txt'));
   Assert.IsTrue(R.Contains(MsgText(SF_FOTO_CAMBIADO_POR_OTRO)), 'y se dice: ' + R);
@@ -139,44 +155,6 @@ begin
   Assert.AreEqual('antes', Lee('a.txt'));
 end;
 
-{ Otro escribe ENTRE dos pasos de la operacion y el segundo paso escribe
-  encima: devolver la foto se llevaria lo del otro, asi que el deshacer lo
-  deja y lo dice (quinta revision: Vigila antes de cada paso). }
-procedure TFotoTests.VigilaVeLoQueOtroCambioEntrePasos;
-var
-  Foto: TFotoDeFicheros;
-  R: string;
-begin
-  Escribe('a.txt', 'antes');
-  Foto.Toma([Ruta('a.txt')]);
-  Escribe('a.txt', 'paso 1');
-  Foto.Anota(Ruta('a.txt'));
-  Escribe('a.txt', 'otro agente');
-  Foto.Vigila(Ruta('a.txt'));
-  Escribe('a.txt', 'paso 2 sobre lo del otro');
-  Foto.Anota(Ruta('a.txt'));
-  R := Foto.Restaura;
-  Assert.AreEqual('paso 2 sobre lo del otro', Lee('a.txt'), 'lo del otro no se pierde');
-  Assert.IsTrue(R.Contains(MsgText(SF_FOTO_CAMBIADO_DURANTE)), 'y se dice: ' + R);
-end;
-
-procedure TFotoTests.VigilaSinCambiosDeshaceComoSiempre;
-var
-  Foto: TFotoDeFicheros;
-  R: string;
-begin
-  Escribe('a.txt', 'antes');
-  Foto.Toma([Ruta('a.txt')]);
-  Escribe('a.txt', 'paso 1');
-  Foto.Anota(Ruta('a.txt'));
-  Foto.Vigila(Ruta('a.txt'));
-  Escribe('a.txt', 'paso 2');
-  Foto.Anota(Ruta('a.txt'));
-  R := Foto.Restaura;
-  Assert.AreEqual('', R, 'todo volvio');
-  Assert.AreEqual('antes', Lee('a.txt'));
-end;
-
 { Lo que NO volvio deja lo creado: el destino de un move cuyo origen no se
   puede devolver es la UNICA copia (revisor de la noche, A-1; el revisor 2,
   B-11: ninguna bateria pasaba por esta rama). }
@@ -190,8 +168,6 @@ begin
   // la operacion: un move de a.txt a b.txt
   Escribe('b.txt', 'la unica copia');
   TFile.Delete(Ruta('a.txt'));
-  Foto.Anota(Ruta('a.txt'));
-  Foto.Anota(Ruta('b.txt'));
   // y algo impide devolver a.txt: una carpeta en su sitio
   TDirectory.CreateDirectory(Ruta('a.txt'));
   try

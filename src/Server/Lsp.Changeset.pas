@@ -1288,7 +1288,7 @@ begin
         // fingerprints are checked against THEM, not against a read of their own: a save
         // from outside between that read and the snapshot became the base, and a delete
         // took the version nobody approved (D03 de la auditoria diferencial de la 1.36.0,
-        // medido; la papelera lo guardaba). Lo que cambie despues de la foto lo ve Vigila
+        // medido; la papelera lo guardaba). Lo que cambie despues de la foto lo ve el escritor
         Foto.Toma(TouchedPaths(C));
         for P in C.Fingerprints.Keys do
           if HuellaDeOrigen(Foto.Existia(P), Foto.Antes(P)) <> C.Fingerprints[P] then
@@ -1365,24 +1365,8 @@ begin
             // anterior quedaba aplicado (revision 27-sep-2026, medido)
             var Ok := False;
             try
-              // antes de cada paso: lo que otro proceso cambio entre medias no
-              // se lo lleva el deshacer (TFotoDeFicheros.Vigila)...
-              var Ajeno := '';
-              if Foto.Vigila(Op.Path) then
-                Ajeno := Op.Path;
-              if (Op.Kind = opMove) and Foto.Vigila(Op.Dest) then
-                Ajeno := Op.Dest;
-              // ...y el lote se PARA antes de escribirlo: este paso se penso contra otra version, y
-              // seguir era mezclar los dos trabajos sin que nadie lo viera. Lo suyo se deshace y lo
-              // ajeno se queda (F10 de la auditoria externa de la 1.35, invariante 2; seguia hasta
-              // COMMIT COMPLETE, medido)
-              if Ajeno <> '' then
-              begin
-                Err := MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [Ajeno]);
-                Applied := False;
-                N := I + 1;
-                Break;
-              end;
+              // (lo que otro proceso cambio entre medias no lo pisa el paso: lo preguntan el escritor, el
+              // delete y el move, Lsp.Puertas.CambioDesdeLoConocido, y el lote se deshace)
               var AntesBin: Boolean;
               var AntesL := LineasDeFichero(Op.Path, AntesBin);
               Before := Length(AntesL);
@@ -1396,12 +1380,7 @@ begin
               // salia sin deshacer nada (tercera revision, medido)
               if Ok then
               begin
-                // lo que ESTE paso dejo: lo unico que el deshacer puede
-                // dar por suyo (Lsp.TodoONada.TFotoDeFicheros.Anota)
                 PausaDePrueba('changeset-anota');
-                Foto.Anota(Op.Path);
-                if Op.Kind = opMove then
-                  Foto.Anota(Op.Dest);
                 if Op.Kind = opMove then
                 begin
                   Movidos := Movidos + [Op.Path];

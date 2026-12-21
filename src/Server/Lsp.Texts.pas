@@ -16235,8 +16235,8 @@ const
   SR_FALLO_INTERNO_FMT =
     '[SYS-009 INTERNAL] ERROR: %s: %s';
 
-  // Otro proceso cambio un fichero de una operacion de varias escrituras MIENTRAS corria (lo ve
-  // TFotoDeFicheros.Vigila): se para ANTES de escribirlo otra vez - su escritura se penso contra otra
+  // Otro proceso cambio un fichero de una operacion MIENTRAS corria (lo ve el escritor antes de pisarlo,
+  // Lsp.Puertas.CambioDesdeLoConocido): se para ANTES de escribirlo - su escritura se penso contra otra
   // version, y combinarla seria una mezcla que nadie ha visto (F10 de la auditoria externa de la
   // 1.35, su invariante 2; decision del 20-dic-2026). La comparten el commit de un changeset y las
   // tandas de delphi_edit. [la ruta]
@@ -16256,10 +16256,6 @@ const
     'someone else changed it after this operation wrote it; left as it ' +
     'is, so nothing of theirs was undone';
 
-  SF_FOTO_CAMBIADO_DURANTE =
-    'someone else changed it WHILE the operation was running; left as it ' +
-    'is (it may hold part of this operation), so nothing of theirs was ' +
-    'undone';
   { Restaura (Lsp.TodoONada): distinto de la foto sin que la operacion lo escribiera
     (F09 de la auditoria externa de la 1.35): se devolvia y se perdia lo ajeno. }
   SF_FOTO_NO_LO_ESCRIBIO =

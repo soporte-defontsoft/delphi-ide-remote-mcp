@@ -43,6 +43,15 @@ server's own and are the first thing in 1.37.
   longer answers `EDIT-099 INVALID_PARAM` telling the agent to fix its entry: it takes the outcome of the row that
   stopped it (`DENIED`), and `EDIT-099` says that nothing of the batch is in the file and to do what that row says.
 
+### Changed
+
+- **The all-or-nothing snapshot no longer watches between steps** (`TFotoDeFicheros.Vigila` and `Anota`, gone): each
+  step read the whole file twice to see what the writer now sees by itself with one question to Windows. Measured
+  before removing them: a build with both switched off passes the three batteries of races with another writer
+  (13, 16 and 5 checks), the move whose destination somebody else saves (E01) included. The retry of a rename that
+  bounces compares the file's Windows stamp, the writer's own check, instead of a hash of its bytes that fell back to
+  a stamp when the file could not be read (two formats that never match).
+
 ### Tests
 
 - `test_carreras_changeset_1361` (C1, C4, C8, C8c, C9), `test_carreras_edit_1362` (T1, T2) and

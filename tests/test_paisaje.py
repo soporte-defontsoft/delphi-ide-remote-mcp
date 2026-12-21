@@ -1685,8 +1685,7 @@ REGLAS = [
      ('Lsp.Changeset.pas', 'FingerprintBytes'), ('Lsp.DesignerEdit.pas', 'NombreQueLaCodificacionNoLleva'),
      ('Lsp.DesignerBin.pas', 'DesignerFileToText'),
      # la foto del todo o nada: los bytes de lo que la operacion va a tocar, ya juzgado
-     ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Toma'), ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Anota'),
-     ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Vigila'), ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Restaura'),
+     ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Toma'), ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Restaura'),
      ('Lsp.TodoONada.pas', 'TFotoDeFicheros.CambioEn'),  # la de Cambiados, movida (W2 de la 1.18.2)
      # su propio log (C5); el hash de lo que sube remote-run ya es el de Lsp.ShaCache (V84 de la 1.23.1)
      ('Lsp.LogSink.pas', 'LineasDe'),

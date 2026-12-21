@@ -11,6 +11,7 @@
 interface
 
 uses
+  System.SysUtils,
   DUnitX.TestFramework;
 
 type
@@ -39,14 +40,18 @@ type
       fichero que alguien crea donde la foto no tenia nada, se ve; sin nadie, nada. }
     [Test] procedure LaPreguntaDeBorrarYMover;
     { E01 (regresion permanente de la sonda de la 1.36.2): otro guarda el destino de un move ANTES de
-      apuntar lo traido; Anota lo marca ajeno y Vigila para el paso siguiente sobre el. }
+      apuntar lo traido: no se apunta, y la foto ("no existia") sigue siendo la referencia, asi que el
+      escritor no lo pisa en el paso siguiente. }
     [Test] procedure GuardadoAntesDeApuntarLoTraido;
   end;
+
+{ AHaz dentro de una llamada simulada: la memoria y los origenes de la llamada, vacios al empezar y
+  al acabar (como Lsp.Host en cada llamada). La usa tambien LspTests.Foto. }
+procedure EnUnaLlamada(const AHaz: TProc);
 
 implementation
 
 uses
-  System.SysUtils,
   System.IOUtils,
   System.TypInfo,
   Lsp.Texts,
@@ -91,8 +96,6 @@ begin
   end;
 end;
 
-{ AHaz dentro de una llamada simulada: la memoria y los origenes de la llamada, vacios al empezar y
-  al acabar (como Lsp.Host en cada llamada). }
 procedure EnUnaLlamada(const AHaz: TProc);
 begin
   OlvidaLaLlamada;
@@ -299,9 +302,8 @@ end;
 
 procedure TLoConocidoTests.GuardadoAntesDeApuntarLoTraido;
 var
-  A, D, EnDest: string;
+  A, D, EnDest, Para: string;
   Lo: TLoDeLaLlamada;
-  Para: Boolean;
 begin
   A := Ruta('a.txt');
   D := Ruta('d.txt');
@@ -322,17 +324,16 @@ begin
       ApuntaQuitadoEnLaLlamada(A);
       if BytesIguales(TFile.ReadAllBytes(D), Movido) then
         ApuntaTraidoEnLaLlamada(D, Movido);
-      Foto.Anota(A);
-      Foto.Anota(D);
       Ahora := TFile.ReadAllBytes(D);
       EnDest := TEncoding.ASCII.GetString(Ahora);
       Lo := LoDejadoPorLaLlamada(D, Desde, True, Ahora);
-      Para := Foto.Vigila(D);
+      Para := CambioDesdeLoConocido(D);
     end);
   Assert.AreEqual(EXTERNO, EnDest, 'd tiene lo del otro');
   Assert.AreEqual(GetEnumName(TypeInfo(TLoDeLaLlamada), Ord(ldNoLoToco)),
     GetEnumName(TypeInfo(TLoDeLaLlamada), Ord(Lo)), 'lo que dice LoDejadoPorLaLlamada de d');
-  Assert.IsTrue(Para, 'Vigila para el paso siguiente sobre lo del otro (E01)');
+  Assert.IsTrue(EsMsg(Para, SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT) and Para.Contains(D),
+    'el escritor no pisa lo del otro en el paso siguiente (E01): ' + Para);
 end;
 
 initialization

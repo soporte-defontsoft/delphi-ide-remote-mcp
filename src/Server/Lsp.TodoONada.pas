@@ -26,11 +26,6 @@ type
     FRutas: TArray<string>;
     FExistian: TArray<Boolean>;
     FBytes: TArray<TArray<Byte>>;
-    // lo que dejo la operacion en cada ruta (Anota): lo UNICO que el deshacer
-    // puede dar por suyo
-    FAnotado: TArray<Boolean>;
-    FExisteNuestro: TArray<Boolean>;
-    FNuestros: TArray<TArray<Byte>>;
     // la huella de la foto (Lsp.ShaCache.DiskStamp, la de un enlace la SUYA): se
     // lee aunque otro proceso tenga el fichero abierto sin compartir, y dice si
     // cambio cuando los bytes no se pueden leer
@@ -38,9 +33,6 @@ type
     // de una ruta que no existia: la primera carpeta que SI existia por
     // encima (lo que la operacion cree debajo, el deshacer lo quita si vacio)
     FAncestro: TArray<string>;
-    // otro la cambio ENTRE dos pasos de la operacion (Vigila): el deshacer no
-    // la toca, porque lleva trabajo ajeno mezclado
-    FAjeno: TArray<Boolean>;
     // sus atributos en la foto: el deshacer devuelve el +R (un fichero
     // reescrito o que vuelve de un move lo perdia; decima revision)
     FAtrib: TArray<Cardinal>;
@@ -54,21 +46,6 @@ type
   public
     { Lee los bytes de cada ruta (la que no existe se apunta como tal). }
     procedure Toma(const ARutas: array of string);
-    { Apunta como esta AHORA una ruta de la foto: lo que la operacion acaba de
-      dejar en ella. Se llama tras cada paso hecho. Nunca lanza: si no puede
-      leerla, la ruta queda sin apuntar (el deshacer la trata como siempre).
-      Lo que hay y la llamada no dejo -distinto de lo ultimo que se sabia, sin
-      que sus escritores lo apuntaran- es AJENO, como lo ve Vigila: la regla
-      del deshacer (E01 de la auditoria diferencial de la 1.36.1). }
-    procedure Anota(const ARuta: string);
-    { Antes de cada paso: si el disco ya no es lo ultimo que se sabe de la
-      ruta (la foto, o lo que dejo el paso anterior), otro la cambio entre
-      medias - otro proceso, que el cerrojo solo ordena a los de este - y el
-      paso siguiente lo absorberia como propio. Se marca y el deshacer la deja
-      y lo dice (quinta revision: 15 de 15 veces se perdia). Nunca lanza.
-      True si la ruta lleva trabajo ajeno: quien llama se PARA antes de
-      escribirla (F10 de la auditoria externa de la 1.35). }
-    function Vigila(const ARuta: string): Boolean;
     { Deja cada fichero como estaba en la foto, por la puerta de escritura:
       solo los que CAMBIARON, y el que no existia, fuera. Lo que otro cambio
       DESPUES de que la operacion lo escribiera (el disco ya no tiene lo
@@ -115,9 +92,6 @@ type
     function CambioEn(I: Integer): Boolean;
     // el indice de ARuta en la foto (la primera vez), -1 si no es de ella
     function IndiceDe(const ARuta: string): Integer;
-    // si la ruta I (hoy AExiste, con AAhora) ya no es lo ultimo que se sabe de ella: lo que
-    // dejo el paso anterior (Anota), o la foto. La pregunta de Vigila, Anota y Restaura
-    function DistintaDeLoSabido(I: Integer; AExiste: Boolean; const AAhora: TArray<Byte>): Boolean;
   end;
 
 type
@@ -153,12 +127,8 @@ begin
   SetLength(FRutas, Length(ARutas));
   SetLength(FExistian, Length(ARutas));
   SetLength(FBytes, Length(ARutas));
-  SetLength(FAnotado, Length(ARutas));
-  SetLength(FExisteNuestro, Length(ARutas));
-  SetLength(FNuestros, Length(ARutas));
   SetLength(FSello, Length(ARutas));
   SetLength(FAncestro, Length(ARutas));
-  SetLength(FAjeno, Length(ARutas));
   SetLength(FAtrib, Length(ARutas));
   FDesde := UltimaEscrituraDeLaLlamada;
   // una foto a medias no es una foto: si una ruta no se deja leer (otro
@@ -169,8 +139,6 @@ begin
     for I := 0 to High(ARutas) do
     begin
       FRutas[I] := ARutas[I];
-      FAnotado[I] := False;
-      FAjeno[I] := False;
       FExistian[I] := TFile.Exists(ARutas[I]);
       FAtrib[I] := GetFileAttributes(PChar(ARutas[I]));
       if FExistian[I] then
@@ -196,97 +164,6 @@ begin
     SetLength(FRutas, 0);
     raise;
   end;
-end;
-
-procedure TFotoDeFicheros.Anota(const ARuta: string);
-var
-  I: Integer;
-  Existe, Distinta: Boolean;
-  Ahora: TArray<Byte>;
-begin
-  for I := 0 to High(FRutas) do
-    if SameFileName(FRutas[I], ARuta) then
-    try
-      Existe := TFile.Exists(FRutas[I]);
-      Ahora := nil;
-      if Existe then
-        Ahora := TFile.ReadAllBytes(FRutas[I]);
-      // contra lo que se sabia ANTES de este paso: la foto, o lo que dejo el anterior
-      Distinta := DistintaDeLoSabido(I, Existe, Ahora);
-      FExisteNuestro[I] := Existe;
-      FNuestros[I] := Ahora;
-      FAnotado[I] := True;
-      // lo releido tiene que ser lo que el paso ESCRIBIO (lo que apuntaron los escritores de la
-      // llamada, Lsp.Puertas.LoDejadoPorLaLlamada): un guardado de otro entre esa escritura y
-      // esta lectura pasaba por nuestro, el paso siguiente escribia encima y el deshacer se lo
-      // llevaba contestando "ALL the files are back" - o el commit acababa con la mezcla y sin
-      // decirlo (control de D02 de la auditoria diferencial de la 1.36.0: dos pasos sobre la
-      // misma ruta, medido). Otro la cambio: ajena, como la ve Vigila
-      case LoDejadoPorLaLlamada(FRutas[I], FDesde, Existe, Ahora) of
-        ldOtroLoCambio:
-          FAjeno[I] := True;
-        // ...y lo que CAMBIO sin que la llamada lo escribiera, tambien (la regla del deshacer,
-        // Restaura): el destino de un move que otro guardo tras el renombre, sin apuntar como
-        // traido, era la base del paso siguiente - un delete lo mandaba a la papelera y, si el
-        // lote se deshacia, la copia se purgaba contestando "ALL the files are back"; un edit lo
-        // mezclaba con COMMIT COMPLETE (E01 de la auditoria diferencial de la 1.36.1, medido). Su
-        // gemelo en delphi_edit: una entrada de tanda que no cambia nada, o un insert=metodo que
-        // la clase ya declaraba, anotan sin haber escrito, y lo que otro guardo en ese momento
-        // se deshacia o se mezclaba igual (test_carreras_edit_1362, medido). Lo que el paso no
-        // toco y sigue como se sabia no es de nadie mas
-        ldNoLoToco:
-          if Distinta then
-            FAjeno[I] := True;
-      end;
-    except
-      // sin apuntar: el deshacer la trata como siempre
-      FAnotado[I] := False;
-    end;
-end;
-
-function TFotoDeFicheros.Vigila(const ARuta: string): Boolean;
-var
-  I: Integer;
-  Existe: Boolean;
-  Ahora: TArray<Byte>;
-begin
-  // True si la ruta lleva ya trabajo ajeno (de ahora o de antes): quien llama se PARA antes de
-  // escribirla (F10 de la auditoria externa de la 1.35, SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT)
-  Result := False;
-  for I := 0 to High(FRutas) do
-    if SameFileName(FRutas[I], ARuta) and not FAjeno[I] then
-    try
-      Existe := TFile.Exists(FRutas[I]);
-      Ahora := nil;
-      if Existe then
-        Ahora := TFile.ReadAllBytes(FRutas[I]);
-      FAjeno[I] := DistintaDeLoSabido(I, Existe, Ahora);
-    except
-      // no se puede leer: el paso fallara o no; el deshacer lo mirara
-    end;
-  for I := 0 to High(FRutas) do
-    if SameFileName(FRutas[I], ARuta) and FAjeno[I] then
-      Result := True;
-end;
-
-function TFotoDeFicheros.DistintaDeLoSabido(I: Integer; AExiste: Boolean;
-  const AAhora: TArray<Byte>): Boolean;
-var
-  Esperado: Boolean;
-  Sabido: TArray<Byte>;
-begin
-  // lo ultimo que se sabe de ella: lo que dejo el paso anterior, o la foto
-  if FAnotado[I] then
-  begin
-    Esperado := FExisteNuestro[I];
-    Sabido := FNuestros[I];
-  end
-  else
-  begin
-    Esperado := FExistian[I];
-    Sabido := FBytes[I];
-  end;
-  Result := (AExiste <> Esperado) or (AExiste and not BytesIguales(AAhora, Sabido));
 end;
 
 function TFotoDeFicheros.Restaura: string;
@@ -369,24 +246,11 @@ var
     Veto := EscrituraDenegada(FRutas[AIx]);
     if Veto <> '' then
       Exit(Veto);
-    // otro la cambio ENTRE dos pasos: lleva su trabajo mezclado con el de
-    // la operacion, y deshacer se lo llevaria (Vigila)
-    if FAjeno[AIx] then
-      Exit(MsgText(SF_FOTO_CAMBIADO_DURANTE));
-    // lo que hay NO es lo que dejo la operacion: alguien lo cambio despues
-    // (otro proceso, el IDE guardando). Se queda como esta y se dice; el
-    // deshacer borraba o pisaba su trabajo contestando "todo volvio"
-    // (verificacion de la tercera revision, 27-sep-2026, medido)
-    if FAnotado[AIx] and DistintaDeLoSabido(AIx, Existe, Ahora) then
-      Exit(MsgText(SF_FOTO_CAMBIADO_POR_OTRO));
-    // ...y por suyo, SOLO lo que los escritores de la llamada apuntaron despues de la foto
-    // y sigue como lo dejaron (Lsp.Puertas.LoDejadoPorLaLlamada). Lo distinto que la
-    // operacion no escribio - el fichero de un paso que no llego a empezar, el del paso
-    // que fallo porque otro proceso lo tenia, el IDE guardando - es trabajo ajeno: se
-    // devolvia a la foto y se perdia sin copia contestando "todo volvio" (F09 de la
-    // auditoria externa de la 1.35, GPT Astra 6.3; medido en produccion). Anota y Vigila
-    // siguen como segunda barrera. Fuera de una llamada nadie apunta: como antes
-    // (ldNoLoToco ya salio arriba, como dejada)
+    // por suyo, SOLO lo que los escritores de la llamada apuntaron despues de la foto y sigue como lo
+    // dejaron (Lsp.Puertas.LoDejadoPorLaLlamada). Lo que otro cambio despues se queda como esta y se
+    // dice: el deshacer lo borraba o lo pisaba contestando "todo volvio" (27-sep-2026 y F09 de la
+    // auditoria externa de la 1.35, medidos). Fuera de una llamada nadie apunta: como antes (ldNoLoToco
+    // ya salio arriba, como dejada)
     if Lo = ldOtroLoCambio then
       Exit(MsgText(SF_FOTO_CAMBIADO_POR_OTRO));
     // lo que la operacion dejo puede traer el +R de un original (un move,

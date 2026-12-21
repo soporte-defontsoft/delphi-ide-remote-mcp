@@ -1630,19 +1630,8 @@ begin
           Break;
         end;
         Obj := TJSONObject(V);
-        // antes de cada entrada: si otro proceso cambio el fichero desde la
-        // anterior, el deshacer no se lo llevara (TFotoDeFicheros.Vigila), y la
-        // tanda se PARA antes de escribirlo: la entrada se penso contra otra version
-        // (F10 de la auditoria externa de la 1.35, invariante 2)
-        if Foto.Vigila(APath) then
-        begin
-          Fallo := N;
-          // la causa da el resultado de la respuesta (DENIED, no el INVALID_PARAM de EDIT-099), como en el
-          // changeset (revisor del paisaje del punto 1 de la 1.37)
-          Causa := MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [APath]);
-          Sb.Append(FilaDeEntrada(N, Causa)).Append(#10);
-          Break;
-        end;
+        // (si otro proceso cambio el fichero desde la entrada anterior, el escritor no lo pisa y la tanda se
+        // deshace: Lsp.Puertas.CambioDesdeLoConocido)
         Anc := Obj.GetValue<string>('old', '');
         Nue := Obj.GetValue<string>('new', '');
         // El antes, para saber DONDE cambio y CUANTO y arrastrar lo pendiente.
@@ -1836,7 +1825,6 @@ begin
           Break;
         end;
         PausaDePrueba('tanda-anota');
-        Foto.Anota(APath); // lo que dejo esta entrada: lo unico que el deshacer da por suyo
         // Los avisos del motor (*** ... ***) no se pierden al resumir la
         // edicion en una linea: en una tanda no llegaban al agente. EL lector
         // de los avisos de una respuesta (AvisosDelMotor), con lo que cada uno
@@ -2815,7 +2803,6 @@ begin
           if A.Visible and EsMsg(R, SK_EDIT_ESCRITO_EN_FMT) then
           begin
             PausaDePrueba('insert-anota');
-            FotoVis.Anota(A.Path);
             // La segunda escritura puede LANZAR (otro proceso coge el fichero
             // tras la primera): sin este try el cuerpo quedaba escrito y la
             // declaracion no, contestando "cierralo y repite" - y repetir
@@ -2823,9 +2810,7 @@ begin
             var FalloTexto := '';
             var FalloCausa := '';
             try
-              // la segunda escritura se para si otro cambio el fichero tras la primera (F10)
-              if FotoVis.Vigila(A.Path) then
-                raise Exception.Create(MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [A.Path]));
+              // si otro cambio el fichero tras la primera escritura, el escritor no lo pisa (SYS-047)
               // releido por EL lector, que mide la codificacion OTRA VEZ: la
               // primera escritura pudo fijarla (EDIT-080, un fichero que era
               // ASCII puro) y K es la de antes (B7 del revisor de la 1.28)
@@ -3195,7 +3180,6 @@ begin
         FirmaCual := FirmaCual.Trim;
         ImplLineas[IFirmaImpl] := FirmaCual;
         PausaDePrueba('insert-anota');
-        FotoMet.Anota(A.Path);
         // la frontera, en SU linea: la declaracion recien escrita la bajo
         // tantas lineas como tiene. Sin numero, un 'end.' dentro de un
         // comentario hacia el ancla doble y se deshacian las dos mitades
@@ -3205,9 +3189,7 @@ begin
           Inc(LineaFront, Length(LineasDelTexto(LineaSeccion + DeclLinea)));
         var R2 := '';
         try
-          // la segunda escritura se para si otro cambio el fichero tras la primera (F10)
-          if FotoMet.Vigila(A.Path) then
-            raise Exception.Create(MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [A.Path]));
+          // si otro cambio el fichero tras la primera escritura, el escritor no lo pisa (SYS-047)
           R2 := DoEdit(A.Path, FrontLine, string.Join(#10, ImplLineas) + #10#10 + FrontLine, LineaFront, False);
         except
           on E: Exception do

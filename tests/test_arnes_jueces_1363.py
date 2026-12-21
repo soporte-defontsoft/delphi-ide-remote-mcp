@@ -71,7 +71,7 @@ CAUSA = mc.trozo_de_formato('SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT', 0, mc.virtua
 def no_volvio(*rutas):
     """Un SYS-018 como lo compone el servidor (Lsp.Texts: una fila por fichero con AnadeLineaDeRuta, en
     SR_FOTO_NO_VOLVIO_FMT, la ruta como la ensena: virtual y larga), con la causa que nombra d."""
-    filas = '\n'.join('  %s: %s' % (mc.virtual(mc.larga(r)), CAT['SF_FOTO_CAMBIADO_DURANTE']) for r in rutas)
+    filas = '\n'.join('  %s: %s' % (mc.virtual(mc.larga(r)), CAT['SF_FOTO_CAMBIADO_POR_OTRO']) for r in rutas)
     return mc.trozo_de_formato('SR_FOTO_NO_VOLVIO_FMT', 0, filas, CAUSA)
 
 
