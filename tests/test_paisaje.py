@@ -1679,7 +1679,8 @@ REGLAS = [
      # el MOTOR de edicion de la jaula: lo que la tool ya paso por la puerta de la jaula
      # (delphi_read, delphi_edit, delphi_textedit, delphi_changeset, el disenador)
      ('Lsp.Puertas.pas', 'RelecturaDe'), ('Lsp.Puertas.pas', 'PatchSaveText'),
-     ('Lsp.Patch.pas', 'ReadNumbered'), ('Lsp.Patch.pas', 'ExecutePatch'), ('Lsp.Patch.pas', 'DoEdit'),
+     # (DoEdit leia a mano: desde la 1.37 lee por LeeBytes, que apunta lo conocido dentro del cerrojo, H1/D04)
+     ('Lsp.Patch.pas', 'ReadNumbered'), ('Lsp.Patch.pas', 'ExecutePatch'),
      ('Lsp.TextEdit.pas', 'DoCreate'), ('Lsp.TextEdit.pas', 'DoEditLine'),
      ('Lsp.Changeset.pas', 'FingerprintBytes'), ('Lsp.DesignerEdit.pas', 'NombreQueLaCodificacionNoLleva'),
      ('Lsp.DesignerBin.pas', 'DesignerFileToText'),

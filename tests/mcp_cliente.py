@@ -2636,30 +2636,65 @@ def no_volvio(t):
     return lista, causa
 
 
-def no_volvio_filas(t):
-    """Las filas de la lista de un SYS-018 (no_volvio): [(ruta, motivo)], como las compone el servidor
-    (Lsp.Texts.AnadeLineaDeRuta: dos blancos, la ruta, ': ' y el motivo); [] si no lo abre. La ruta acaba en el
-    primer ': ': en Windows un nombre no lleva ':', y el de la unidad va seguido de '\\'."""
+def _filas_de_lista(lista):
+    """[(ruta, motivo)] de una lista de rutas como la compone el servidor (Lsp.Texts.AnadeLineaDeRuta: dos
+    blancos, la ruta, ': ' y el motivo). La ruta acaba en el primer ': ': en Windows un nombre no lleva ':', y el
+    de la unidad va seguido de '\\'. La leen SYS-018 y la nota de lo dejado (SYS-048)."""
     filas = []
-    for linea in (no_volvio(t)[0] or '').split('\n'):
+    for linea in (lista or '').split('\n'):
         if linea.startswith('  ') and ': ' in linea:
             ruta, _, motivo = linea[2:].partition(': ')
             filas.append((ruta, motivo))
     return filas
 
 
+def _misma_ruta(ruta, fichero):
+    """La RUTA de una fila, como la ensena el servidor (real; la carpeta larga, porque el fichero puede no
+    estar ya), es FICHERO, la ruta entera que la bateria le dio. Un nombre suelto es un fallo de la BATERIA."""
+    if not os.path.isabs(fichero):
+        raise ValueError('la ruta entera del fichero, no %r' % fichero)
+
+    def clave(r):
+        return os.path.normcase(larga(os.path.dirname(r))), os.path.normcase(os.path.basename(r))
+    return clave(real(ruta)) == clave(fichero)
+
+
+def no_volvio_filas(t):
+    """Las filas de la lista de un SYS-018 (no_volvio): [(ruta, motivo)]; [] si no lo abre."""
+    return _filas_de_lista(no_volvio(t)[0])
+
+
 def no_volvio_nombra(t, fichero):
     """True si un SYS-018 ABRE t y FICHERO (su ruta entera, la que la bateria le dio) es una fila de SU lista de lo
-    que no volvio, no solo de la causa. Compara la ruta de cada fila como la ensena el servidor (real; la carpeta
-    larga, porque el fichero puede no estar ya), no el nombre por subcadena: red.txt pasaba por d.txt, y otra\\d.txt
-    tambien (K07 de la auditoria diferencial de la 1.36.2). Estaba escrito en las dos baterias de carreras (H5 del
-    revisor del paisaje de la 1.36.2)."""
-    if not os.path.isabs(fichero):
-        raise ValueError('no_volvio_nombra: la ruta entera del fichero, no %r' % fichero)
+    que no volvio, no solo de la causa ni de la nota de lo dejado. Por la ruta de cada fila, no el nombre por
+    subcadena: red.txt pasaba por d.txt, y otra\\d.txt tambien (K07 de la auditoria diferencial de la 1.36.2).
+    Estaba escrito en las dos baterias de carreras (H5 del revisor del paisaje de la 1.36.2)."""
+    return any(_misma_ruta(ruta, fichero) for ruta, _ in no_volvio_filas(t))
 
-    def clave(ruta):
-        return os.path.normcase(larga(os.path.dirname(ruta))), os.path.normcase(os.path.basename(ruta))
-    return any(clave(real(ruta)) == clave(fichero) for ruta, _ in no_volvio_filas(t))
+
+def dejados_filas(t):
+    """Las filas de la nota SYS-048 (SN_FOTO_DEJADOS_FMT) de t: las rutas que la operacion NUNCA escribio y otro
+    cambio, que el deshacer deja como estan y nombra aparte de un SYS-018 (P3; Lsp.TodoONada,
+    TFotoDeFicheros.Deshaz). [] si t no la trae. La nota va DETRAS del mensaje (no lo abre); sus filas, desde su
+    cabecera del catalogo hasta la primera linea que no es una fila."""
+    t = _mensaje(t)
+    cabeza = trozo_de_formato('SN_FOTO_DEJADOS_FMT', 0)
+    i = t.find(cabeza)
+    if i < 0:
+        return []
+    lineas = []
+    for linea in t[i + len(cabeza):].split('\n'):
+        if not linea.startswith('  '):
+            break
+        lineas.append(linea)
+    return _filas_de_lista('\n'.join(lineas))
+
+
+def dejado_nombra(t, fichero):
+    """True si la nota SYS-048 de t nombra FICHERO (su ruta entera) como dejado tal como lo dejo otro: la operacion
+    no lo escribio y no queda nada suyo en el (P3 de la 1.37). El gemelo de no_volvio_nombra, por el mismo lector
+    de filas y la misma comparacion de rutas."""
+    return any(_misma_ruta(ruta, fichero) for ruta, _ in dejados_filas(t))
 
 
 def solo_anade(antes, despues, lineas):

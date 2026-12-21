@@ -834,10 +834,12 @@ what the IDE's `convert.exe` writes.
 (`set prop=ClassName`, 1.35: its field and its uses) write the form and
 its unit together, all or nothing (the rename of the form itself, 1.34: every
 file that names it - the units that use it, the forms that embed it, its `.dpr`
-and `.dproj`); on a failure the server puts back what it wrote, and names a file
-it cannot put back or that another process changed after the server wrote it
-(`SYS-018`); a save by another process just before the server writes a file is
-not checked yet (1.37). Any
+and `.dproj`); before it replaces a file the server checks that it is still what
+the call read or last wrote, and does not write over another process's save
+(`SYS-047`); on a failure it puts back what it wrote, names a file of its own it
+cannot put back or that another process changed after it wrote it (`SYS-018`),
+and names apart the files it never wrote that another process changed
+(`SYS-048`). Any
 other `set` writes the form only
 (`Lsp.DesignerEdit`). Since 1.32.0 `insert` also places a non-visual component
 (a dataset, a timer, a menu) on the form itself, at a free spot unless `props`

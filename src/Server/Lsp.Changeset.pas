@@ -577,6 +577,12 @@ begin
         if AError <> '' then
           Exit;
         ACopia := GuardaContenidoActual(Op.Path, CAJON_BORRADOS);
+        // ...y no se borra lo que la llamada no conoce: si otro lo guardo desde la foto del commit
+        // (antes o despues de la copia), el borrado se llevaria su trabajo (K02 de la auditoria
+        // diferencial de la 1.36.2; la pregunta del escritor, Lsp.Puertas.CambioDesdeLoConocido)
+        AError := CambioDesdeLoConocido(Op.Path);
+        if AError <> '' then
+          Exit;
         TFile.Delete(Op.Path);
         // lo que el deshacer puede dar por suyo (Lsp.Puertas.LoDejadoPorLaLlamada)
         ApuntaQuitadoEnLaLlamada(Op.Path);
@@ -629,6 +635,12 @@ begin
           MovidoLeido := True;
         except
         end;
+        // ...y el origen no se mueve si no es el que la llamada conoce: lo que otro guardo en el
+        // desde la foto se apuntaria como traido y el deshacer lo dejaria fuera de los dos sitios
+        // (K01 de la auditoria diferencial de la 1.36.2; la pregunta del escritor)
+        AError := CambioDesdeLoConocido(Op.Path);
+        if AError <> '' then
+          Exit;
         // un renombre que nunca copia (TFile.Move copia entre volumenes)
         var Codigo: Cardinal;
         if not RenombraConReintentos(Op.Path, Op.Dest, 0, Codigo) then
@@ -1603,16 +1615,14 @@ begin
           // el deshacer no lanza (Lsp.TodoONada.TFotoDeFicheros): el changeset
           // se cierra SIEMPRE; antes una restauracion que fallaba lo dejaba
           // abierto, ocupando uno de los huecos durante 30 minutos
-          var NoVolvio := Foto.Restaura;
+          var Volvio: Boolean;
+          Result := Foto.Deshaz(MsgConCausa(SR_CHANGESET_ROLLED_BACK_FMT, Err, [N, OpCount, Err]), Err, Volvio);
           // ...y las copias que el lote dejo en la papelera, si todo volvio: son
           // de algo que no paso (S1b). Si algo no volvio, se quedan: pueden ser
           // lo unico que queda de ello
-          if NoVolvio = '' then
+          if Volvio then
             QuitaCopiasDeLaLlamada;
           GSets.Remove(Id);
-          Result := MsgConCausa(SR_CHANGESET_ROLLED_BACK_FMT, Err, [N, OpCount, Err]);
-          if NoVolvio <> '' then
-            Result := MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, Err]);
           Exit;
         end;
         GSets.Remove(Id);

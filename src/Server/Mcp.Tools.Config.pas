@@ -2855,10 +2855,7 @@ begin
             Rechazo := L;
         if Rechazo <> '' then
         begin
-          var NoVolvio := Foto.Restaura;
-          Result := Rechazo + ' ' + MsgText(SN_CONFIG_ADDPLATFORM_NADA);
-          if NoVolvio <> '' then
-            Result := MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, Rechazo]);
+          Result := Foto.Deshaz(Rechazo + ' ' + MsgText(SN_CONFIG_ADDPLATFORM_NADA), Rechazo);
         end
         else if Pega <> '' then
           Result := Result + sLineBreak + Pega;

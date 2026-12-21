@@ -48,6 +48,9 @@ type
     // el deshacer solo da por suyo lo que los escritores apuntaron DESPUES; -1 fuera de
     // una llamada (nadie apunta: el deshacer devuelve lo distinto, como antes)
     FDesde: Int64;
+    // lo que el ultimo Restaura dejo como lo dejo otro: rutas que la operacion NUNCA escribio (una
+    // fila por ruta, como las de SYS-018); su nota la pone Deshaz
+    FDejados: string;
   public
     { Lee los bytes de cada ruta (la que no existe se apunta como tal). }
     procedure Toma(const ARutas: array of string);
@@ -75,8 +78,20 @@ type
       (F09 de la auditoria externa de la 1.35). Nunca lanza: lo que no volvio lo
       devuelve, uno por linea con su porque ('' = todo volvio). Perder una
       edicion ajena con OK es peor que un deshacer incompleto que lo dice
-      (David, 27-sep-2026). }
+      (David, 27-sep-2026). Lo que la operacion NUNCA escribio (sus escritores no
+      lo apuntaron tras la foto) y otro cambio no es un "no volvio": no queda nada
+      suyo; va a Dejados (P3 del revisor de la 1.36.1). }
     function Restaura: string;
+    { Deshace (Restaura) y compone lo que se contesta: lo de la operacion que no volvio manda
+      (SYS-018 con su lista y ACausa); si todo volvio, ASiVuelve. Detras, en los dos casos, la
+      nota de lo que se dejo como lo dejo otro (SN_FOTO_DEJADOS_FMT): ahi no queda nada de la
+      operacion, asi que no es un deshacer incompleto y el agente solo tiene que releerlo (P3;
+      el auditor de la 1.36.2: nombrar la ruta y decir que se dejo intacto). AVolvio: si todo lo
+      de la operacion volvio. Se componia a mano en once sitios. }
+    function Deshaz(const ASiVuelve, ACausa: string; out AVolvio: Boolean): string; overload;
+    function Deshaz(const ASiVuelve, ACausa: string): string; overload;
+    { Las filas de lo que el ultimo Restaura dejo como lo dejo otro (la nota de Deshaz). }
+    function Dejados: string;
     function Cuantos: Integer;
     { Cuantas rutas de la foto son HOY distintas de como estaban (existir
       o no, o sus bytes). Una que no se puede leer cuenta como distinta.
@@ -166,8 +181,13 @@ begin
       else
       begin
         FBytes[I] := nil;
+        FSello[I] := STAMP_GONE; // (el sello de lo que no esta: que no esta)
         FAncestro[I] := PrimerAncestroQueExiste(ExtractFileDir(ARutas[I]));
       end;
+      // ...y su sello es lo primero que la llamada sabe de la ruta, si no sabia nada: la referencia
+      // del escritor (Lsp.Puertas.CambioDesdeLoConocido). Una relectura del paso no la cambia: un
+      // guardado ajeno tras la foto no pasa por propio (H1 del revisor de la 1.36.2)
+      ApuntaSabidoEnLaLlamada(ARutas[I], FSello[I]);
     end;
   except
     SetLength(FRutas, 0);
@@ -291,14 +311,16 @@ var
   end;
 
   { UNA ruta de la foto: '' si esta como en la foto (o volvio); si no, el
-    motivo. Lo que no existia se borra, salvo si algo no volvio (NoVolvio). }
-  function Devuelve(AIx: Integer): string;
+    motivo, y ADejado si la operacion nunca la escribio (no es un "no volvio").
+    Lo que no existia se borra, salvo si algo no volvio (NoVolvio). }
+  function Devuelve(AIx: Integer; out ADejado: Boolean): string;
   var
     Ahora: TArray<Byte>;
     Existe: Boolean;
     Veto, Ilegible: string;
   begin
     Result := '';
+    ADejado := False;
     Existe := TFile.Exists(FRutas[AIx]);
     Ahora := nil;
     Ilegible := '';
@@ -328,6 +350,17 @@ var
         QuitaCarpetasNuevas(AIx);
       Exit;
     end;
+    // lo que la operacion NUNCA escribio (sus escritores no lo apuntaron tras la foto: un paso que no
+    // llego a empezar, el que paro antes de pisar lo de otro, el IDE guardando) y otro cambio: se deja
+    // y se dice, pero no es un "no volvio" - no queda nada de la operacion en el (P3 del revisor de la
+    // 1.36.1: SYS-018 solo con una restauracion de verdad incompleta). Fuera de una llamada nadie
+    // apunta: como antes (sigue abajo)
+    var Lo := LoDejadoPorLaLlamada(FRutas[AIx], FDesde, Existe, Ahora);
+    if Lo = ldNoLoToco then
+    begin
+      ADejado := True;
+      Exit(MsgText(SF_FOTO_NO_LO_ESCRIBIO));
+    end;
     // deshacer tambien escribe: por la misma puerta. Un camino que dejo de
     // ser escribible no se restaura por el, y se DICE (se saltaba callado)
     Veto := EscrituraDenegada(FRutas[AIx]);
@@ -350,12 +383,9 @@ var
     // devolvia a la foto y se perdia sin copia contestando "todo volvio" (F09 de la
     // auditoria externa de la 1.35, GPT Astra 6.3; medido en produccion). Anota y Vigila
     // siguen como segunda barrera. Fuera de una llamada nadie apunta: como antes
-    case LoDejadoPorLaLlamada(FRutas[AIx], FDesde, Existe, Ahora) of
-      ldNoLoToco:
-        Exit(MsgText(SF_FOTO_NO_LO_ESCRIBIO));
-      ldOtroLoCambio:
-        Exit(MsgText(SF_FOTO_CAMBIADO_POR_OTRO));
-    end;
+    // (ldNoLoToco ya salio arriba, como dejada)
+    if Lo = ldOtroLoCambio then
+      Exit(MsgText(SF_FOTO_CAMBIADO_POR_OTRO));
     // lo que la operacion dejo puede traer el +R de un original (un move,
     // una copia): se quita para borrarlo o reescribirlo, y el fichero
     // vuelve con el atributo de la foto (decima revision)
@@ -416,6 +446,7 @@ var
 
 begin
   Result := '';
+  FDejados := '';
   NoVolvio := False;
   // primero lo que EXISTIA (se devuelve), despues lo que la operacion creo (se
   // borra): asi, si algo no volvio, lo creado se queda (A-1)
@@ -425,19 +456,46 @@ begin
       if FExistian[I] <> (Pasada = 0) then
         Continue;
       var Motivo := '';
+      var Dejado := False;
       try
-        Motivo := Devuelve(I);
+        Motivo := Devuelve(I, Dejado);
       except
         on E: Exception do
           Motivo := E.Message;
       end;
-      if Motivo <> '' then
+      if (Motivo <> '') and Dejado then
+        AnadeLineaDeRuta(FDejados, FRutas[I], Motivo)
+      else if Motivo <> '' then
       begin
         AnadeLineaDeRuta(Result, FRutas[I], Motivo);
         if Pasada = 0 then
           NoVolvio := True;
       end;
     end;
+end;
+
+function TFotoDeFicheros.Deshaz(const ASiVuelve, ACausa: string; out AVolvio: Boolean): string;
+begin
+  var NoVolvio := Restaura;
+  AVolvio := NoVolvio = '';
+  if AVolvio then
+    Result := ASiVuelve
+  else
+    Result := MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, ACausa]);
+  if FDejados <> '' then
+    Result := Result + #10 + MsgFmt(SN_FOTO_DEJADOS_FMT, [FDejados]);
+end;
+
+function TFotoDeFicheros.Deshaz(const ASiVuelve, ACausa: string): string;
+var
+  Volvio: Boolean;
+begin
+  Result := Deshaz(ASiVuelve, ACausa, Volvio);
+end;
+
+function TFotoDeFicheros.Dejados: string;
+begin
+  Result := FDejados;
 end;
 
 function TFotoDeFicheros.Cuantos: Integer;
@@ -495,7 +553,6 @@ end;
 function FicherosTodoONada(const ARutas: array of string;
   const AAccion: TAccionTodoONada): string;
 var
-  NoVolvio: string;
   Foto: TFotoDeFicheros;
 begin
   Foto.Toma(ARutas);
@@ -504,19 +561,15 @@ begin
   except
     on E: Exception do
     begin
-      NoVolvio := Foto.Restaura;
-      if NoVolvio <> '' then
-        raise Exception.Create(MsgFmt(SR_FOTO_NO_VOLVIO_FMT,
-          [NoVolvio, MsgExcepcion(E.ClassName, E.Message)]));
+      // la excepcion sigue tal cual si todo volvio y nada se dejo de otro; si no, lo que diga Deshaz
+      var Dicho := Foto.Deshaz(E.Message, MsgExcepcion(E.ClassName, E.Message));
+      if Dicho <> E.Message then
+        raise Exception.Create(Dicho);
       raise;
     end;
   end;
   if EsFallo(Result) then
-  begin
-    NoVolvio := Foto.Restaura;
-    if NoVolvio <> '' then
-      Result := MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, Result]);
-  end;
+    Result := Foto.Deshaz(Result, Result);
 end;
 
 end.

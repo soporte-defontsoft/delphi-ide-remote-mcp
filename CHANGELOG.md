@@ -13,7 +13,36 @@ Work towards 1.37. There is no 1.36.3: the findings left from the differential a
 is the server's responsibility and what is the operator's), with the auditor in agreement. H1 and D04 are the
 server's own and are the first thing in 1.37.
 
+### Fixed
+
+- **A write no longer replaces a file another process saved since the call knew it** (H1, found by the review of
+  1.36.2, and D04, K01, K02 and K04 of the differential audits of 1.36.0 and 1.36.2 by GPT Astra 6.3). Before it
+  replaces a file of the work tree, the writer compares the file's Windows stamp (its last write time and size) with
+  the one the call knows: the first it saw - its snapshot, or what it read inside the write lock - or the one it left
+  with its own last write. A re-read in between does not change it. If they differ, it does not write and says so
+  (`SYS-047`), and the undo leaves the file as the other process left it. The same question goes before the delete and
+  the source of a move in a changeset. It covered `delphi_edit` losing a save made between its read and its write,
+  and every all-or-nothing writer that wrote over a save made between its snapshot and a step. One metadata call per
+  write, no content read; nothing walks the workspaces. A DUnitX unit (`LspTests.LoConocido`, the auditor's cases:
+  one single write after the snapshot, a save between two steps, an edit prepared from the bytes read before the
+  save, and the control) is red with the check taken out (4 of 6) and green with it. The limits are declared in
+  docs/ROADMAP.md.
+- **The answer after an undo says whether anything of the call's own is left to look at** (P3 of the review of
+  1.36.1). A file the operation never wrote that another process changed is no longer a `SYS-018` ("the undo could
+  NOT put everything back"): nothing of the operation is in it, so the answer is the operation's own rollback with a
+  note that names it (`SYS-048`). `SYS-018` stays for what the operation did write. One composer for every
+  all-or-nothing writer (`TFotoDeFicheros.Deshaz`): it was written by hand in eleven places.
+- **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
+  the files the commit wrote are back to the version they had when it began (the auditor's wording); the same in
+  `EDIT-099`, `EDIT-074`, `RENAME-010` and `CFG-008`; `EDIT-073` said "the file has NOT changed" when another process
+  had changed it (K05); `SYS-047` said "what it had written is undone" also when the stopped file held a step of the
+  operation.
+
 ### Tests
+
+- `test_carreras_changeset_1361` (C1, C4, C8, C8c, C9), `test_carreras_edit_1362` (T1, T2) and
+  `test_deshacer_ajeno_136` (D1, D2) expect the note of what was left (`SYS-048`, `mc.dejado_nombra`) where the
+  operation never wrote the file; the cases where it did keep `SYS-018`. Measured: exactly those checks changed.
 
 - **The judges the race batteries share no longer accept what they should not** (K06-K09 of that audit, each one red
   against the 1.36.2 judges with the auditor's own inputs). A preview whose JSON carries an `error` that cites

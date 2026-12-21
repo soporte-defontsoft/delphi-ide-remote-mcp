@@ -9,9 +9,10 @@ El "otro proceso" es un hilo de esta bateria (para el servidor, otro proceso): s
 lectura (el preview lo lee; el renombre que lo sustituye rebota) y escribe cuando el commit ya escribio a.txt.
 
   D1 lote a/b/c; b sujeto; al escribirse a, otro anade una linea a c (cuyo paso nunca empieza): c CONSERVA la
-     linea y la respuesta es SYS-018 nombrando c (ROJO contra la 1.35.0: CHSET-026 y c vuelto a su foto)
+     linea y la respuesta lo dice (ROJO contra la 1.35.0: CHSET-026 y c vuelto a su foto). Desde la 1.37 (P3): el
+     lote nunca escribio c, asi que no es un SYS-018 sino CHSET-026 con la nota de lo dejado (SYS-048) nombrando c
   D2 el fichero del PASO QUE FALLA: el que sujeta b lo escribe (cierra, anade, vuelve a sujetar) y lo suelta
-     despues; b conserva su linea y SYS-018 lo nombra (ROJO contra la 1.35.0)
+     despues; b conserva su linea y la nota de lo dejado lo nombra (ROJO contra la 1.35.0; SYS-018 hasta la 1.37)
   D3 control: b sujeto y nadie escribe nada: lo PROPIO vuelve (a.txt a su foto) con CHSET-026, c intacto
   D4 F10 (decision del 20-dic: PARAR): lote a/x/b; x sujeto 150 ms (el paso 2 espera en sus reintentos) y, al
      escribirse a, otro anade una linea a b: el lote se PARA antes de escribir b (SYS-047), lo suyo se deshace y b
@@ -147,7 +148,6 @@ def lee(p):
         return f.read()
 
 
-NO_LO_ESCRIBIO = mc.catalogo()['SF_FOTO_NO_LO_ESCRIBIO']
 try:
     r = prepara('d1')
     cid, p = lote_previsto(r)
@@ -155,9 +155,9 @@ try:
     otro = Otro(r['b'], r['a'], escribe=r['c'])
     res = commit_con(cid, otro)
     c = lee(r['c'])
-    check('D1 lo que otro escribio en c (cuyo paso nunca empezo) se QUEDA y SYS-018 lo dice (ROJO contra la '
-          '1.35.0: CHSET-026 y c devuelto a su foto)',
-          otro.disparo and mc.abre(res, 'SR_FOTO_NO_VOLVIO_FMT') and NO_LO_ESCRIBIO in res
+    check('D1 lo que otro escribio en c (cuyo paso nunca empezo) se QUEDA y lo dice la nota de lo dejado: el lote nunca '
+          'lo escribio, CHSET-026 y no SYS-018 (P3; ROJO contra la 1.35.0: CHSET-026 y c devuelto a su foto)',
+          otro.disparo and mc.abre(res, 'SR_CHANGESET_ROLLED_BACK_FMT') and mc.dejado_nombra(res, r['c'])
           and c.endswith(b'GUARDADO EXTERNO\r\n') and lee(r['a']) == antes_a, (res[:500], c, otro.disparo))
 
     r = prepara('d2')
@@ -165,8 +165,9 @@ try:
     otro = Otro(r['b'], r['a'], poke=50, suelta=650)
     res = commit_con(cid, otro)
     b = lee(r['b'])
-    check('D2 el fichero del paso QUE FALLA: lo que escribio quien lo tenia se queda y SYS-018 lo dice (ROJO '
-          'contra la 1.35.0)', otro.disparo and mc.abre(res, 'SR_FOTO_NO_VOLVIO_FMT') and NO_LO_ESCRIBIO in res
+    check('D2 el fichero del paso QUE FALLA: lo que escribio quien lo tenia se queda y lo dice la nota de lo dejado '
+          '(P3; ROJO contra la 1.35.0)', otro.disparo and mc.abre(res, 'SR_CHANGESET_ROLLED_BACK_FMT')
+          and mc.dejado_nombra(res, r['b'])
           and b.endswith(b'GUARDADO EXTERNO\r\n'), (res[:500], b, otro.disparo))
 
     r = prepara('d3')

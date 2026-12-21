@@ -307,6 +307,23 @@ procedure ApuntaQuitadoEnLaLlamada(const APath: string);
   origen se ancla de nuevo al ver que cambio (test_delphi_patch, "edit P / delete P / move Q->P /
   edit P": apuntado como escrito, P quedaba en la ANSI de antes y no en el UTF-8 de Q). }
 procedure ApuntaTraidoEnLaLlamada(const APath: string; const B: TArray<Byte>);
+{ ...y lo PRIMERO que la llamada supo de APath: su SELLO de Windows (ASello, Lsp.ShaCache.DiskStamp: la
+  fecha de ultima escritura y el tamano, sin leer el contenido; STAMP_GONE si no existia). Lo apuntan la
+  foto (TFotoDeFicheros.Toma, con el sello que ya toma) y las lecturas de la casa de la jaula dentro del
+  cerrojo de escritura (LeeTexto, LeeBytes), donde los escritores leen para modificar. Solo la PRIMERA
+  vez: una relectura posterior -componer el texto, elegir la codificacion, hacer la copia- NO la cambia,
+  o un cambio de otro pasaria por propio (H1 y D04; la referencia que acordo el auditor de la 1.36.2).
+  Lo que la llamada escribe, quita o trae lo apunta ella al hacerlo: el sello que deja. }
+procedure ApuntaSabidoEnLaLlamada(const APath, ASello: string);
+{ '' si APath tiene el sello que la llamada CONOCE - el de lo ultimo que dejo en ella o, si no la toco,
+  el de lo primero que supo (ApuntaSabidoEnLaLlamada) - o si la llamada no sabe nada de ella; si no,
+  SYS-047 con su ruta: otro la cambio desde entonces, y sustituirla, borrarla o moverla se llevaria su
+  trabajo. Una consulta de metadatos a Windows, de ESA ruta en ESA llamada: nada se recorre. LA
+  pregunta del escritor de la jaula justo antes de renombrar (AtomicWrite) y del delete y el origen del
+  move de un changeset (H1, D04, K01, K02). ACEPTADO y documentado (CLAUDE.md, regla 8): lo que queda
+  entre esta pregunta y la operacion fisica, y dos versiones del mismo tamano con la misma fecha al
+  100 ns. }
+function CambioDesdeLoConocido(const APath: string): string;
 { LA huella de un contenido: '' = el fichero no existe (uno vacio tiene la suya); si no, el
   SHA-256 de sus bytes (el de la casa, Lsp.ShaCache.Sha256DeBytes). La del origen y lo dejado
   por la llamada, y la de las rutas de un changeset (Lsp.Changeset: su preview y la foto del
@@ -595,6 +612,10 @@ const
   // EL cajon de lo que los escritores de la llamada dejaron en cada ruta: [la huella
   // (HuellaDeOrigen; '' = la quitaron), el numero de la escritura]
   CAJON_ESCRITO = 'escrito';
+  // ...y EL de lo que la llamada CONOCE de cada ruta: [su sello de Windows, DiskStamp]. Lo primero que
+  // supo (ApuntaSabidoEnLaLlamada) y, desde que la toca, lo que dejo (ApuntaDejadoEnLaLlamada). Lo
+  // pregunta CambioDesdeLoConocido antes de sustituir, borrar o mover (H1 y D04)
+  CAJON_CONOCIDO = 'conocido';
 
 threadvar
   // el numero de la ultima escritura apuntada en este hilo: solo crece (una foto
@@ -606,6 +627,9 @@ procedure ApuntaDejadoEnLaLlamada(const APath, AHuella: string);
 begin
   Inc(GUltimaEscritura);
   RecuerdaEnLaLlamada(CAJON_ESCRITO, ClaveDeRuta(APath), [AHuella, IntToStr(GUltimaEscritura)]);
+  // ...y el sello que dejo: lo que la llamada conoce desde ahora de la ruta (lo que sabe de SUS
+  // operaciones; una consulta de metadatos, tras el renombre)
+  RecuerdaEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), [DiskStamp(APath, ehSuyo)]);
 end;
 
 procedure ApuntaEscritoEnLaLlamada(const APath: string; const B: TArray<Byte>);
@@ -636,6 +660,38 @@ procedure ApuntaTraidoEnLaLlamada(const APath: string; const B: TArray<Byte>);
 begin
   if GEnLlamada then
     ApuntaDejadoEnLaLlamada(APath, HuellaDeOrigen(True, B));
+end;
+
+procedure ApuntaSabidoEnLaLlamada(const APath, ASello: string);
+var
+  Ya: TArray<string>;
+  Clave: string;
+begin
+  // un sello que Windows no supo dar no es una referencia: sin ella, como siempre (STAMP_GONE si lo es:
+  // la ruta no existia)
+  if not GEnLlamada or (ASello = STAMP_UNKNOWN) then
+    Exit;
+  Clave := ClaveDeRuta(APath);
+  // la primera vez: lo que la llamada ya sabia, o lo que dejo, manda
+  if RecordadoEnLaLlamada(CAJON_CONOCIDO, Clave, Ya) then
+    Exit;
+  RecuerdaEnLaLlamada(CAJON_CONOCIDO, Clave, [ASello]);
+end;
+
+function CambioDesdeLoConocido(const APath: string): string;
+var
+  Conocido: TArray<string>;
+begin
+  Result := '';
+  if not GEnLlamada or not RecordadoEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), Conocido) or
+     (Length(Conocido) = 0) then
+    Exit;
+  var Ahora := DiskStamp(APath, ehSuyo);
+  // lo que Windows no deja preguntar no se juzga aqui: lo dira la operacion al intentarlo (R1)
+  if Ahora = STAMP_UNKNOWN then
+    Exit;
+  if Ahora <> Conocido[0] then
+    Result := MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [APath]);
 end;
 
 function UltimaEscrituraDeLaLlamada: Int64;
@@ -862,11 +918,27 @@ begin
   Result := TPath.Combine(TPath.GetDirectoryName(APath), FD.cFileName);
 end;
 
-procedure SustituyePorRenombre(const ATmp, APath: string);
+procedure SustituyePorRenombre(const ATmp, APath: string; AConocido: Boolean = False);
 var
   Antes: TWin32FileAttributeData;
   Destino: string;
 begin
+  // ...nunca encima de lo que la llamada no conoce (AConocido: el escritor de la jaula): si el disco
+  // ya no es lo ultimo que la llamada escribio en la ruta, o lo primero que supo de ella, otro la
+  // cambio y el renombre se llevaria su trabajo (H1 y D04, CambioDesdeLoConocido). Con el temporal
+  // ya escrito y justo antes del primer intento: lo que queda hasta el renombre es el riesgo aceptado
+  if AConocido then
+  begin
+    var Cambio := CambioDesdeLoConocido(APath);
+    if Cambio <> '' then
+    begin
+      try
+        TFile.Delete(ATmp);
+      except
+      end;
+      raise Exception.Create(Cambio);
+    end;
+  end;
   // con el nombre como esta en el DISCO: MoveFileEx deja el que se le da, y
   // escribir Mcp.Tools.ADB.pas renombraba Mcp.Tools.Adb.pas (medido el
   // 23-oct-2026 con un delphi_edit; git, que no distingue, no lo ensena)
@@ -916,7 +988,7 @@ end;
   Eran dos copias, y la de AtomicWrite - el escritor de casi toda la jaula -
   no lo borraba si la escritura fallaba (disco lleno; revisor del paisaje de
   la 1.28, J8). }
-procedure SustituyePorBytes(const APath: string; const B: TBytes);
+procedure SustituyePorBytes(const APath: string; const B: TBytes; AConocido: Boolean = False);
 var
   Tmp: string;
 begin
@@ -927,7 +999,7 @@ begin
     System.SysUtils.DeleteFile(Tmp);
     raise;
   end;
-  SustituyePorRenombre(Tmp, APath); // si no puede, borra el temporal y lanza
+  SustituyePorRenombre(Tmp, APath, AConocido); // si no puede, borra el temporal y lanza
 end;
 
 procedure AtomicWrite(const APath: string; const B: TBytes);
@@ -947,7 +1019,7 @@ begin
     Motivo := RutaLargaDenegada(APath);
   if Motivo <> '' then
     raise Exception.Create(Motivo);
-  SustituyePorBytes(APath, B);
+  SustituyePorBytes(APath, B, True); // ...sin pisar lo que la llamada no conoce (H1/D04)
   ApuntaEscritoEnLaLlamada(APath, B); // lo que el origen espera encontrar
 end;
 
@@ -1474,16 +1546,26 @@ begin
     raise Exception.Create(Motivo);
 end;
 
+{ Lo leido de la jaula dentro del cerrojo de escritura, donde los escritores leen para modificar:
+  la base de lo que decidio la llamada, por su sello de Windows (ApuntaSabidoEnLaLlamada, la
+  primera vez). Fuera del cerrojo no se apunta: una busqueda no paga nada por esto. }
+procedure ApuntaLaLectura(const APath: string; ALugares: TLugaresDeTexto);
+begin
+  if (ltJaula in ALugares) and EnCerrojoDeEscritura then
+    ApuntaSabidoEnLaLlamada(APath, DiskStamp(APath, ehSuyo));
+end;
+
 function LeeTexto(const APath: string; ALugares: TLugaresDeTexto; out AEncName: string): string;
 begin
-  ExigeLugarDeLectura(APath, ALugares);
-  Result := TextoDeFichero(APath, AEncName);
+  // los bytes por LA puerta (la negativa y lo conocido), el texto por EL detector
+  Result := TextoDeBytes(LeeBytes(APath, ALugares), EsRutaDeDesigner(APath), AEncName);
 end;
 
 function LeeBytes(const APath: string; ALugares: TLugaresDeTexto): TArray<Byte>;
 begin
   ExigeLugarDeLectura(APath, ALugares);
   Result := TFile.ReadAllBytes(APath);
+  ApuntaLaLectura(APath, ALugares);
 end;
 
 function NoEsTextoParaEditar(const APath: string; ALugares: TLugaresDeTexto;

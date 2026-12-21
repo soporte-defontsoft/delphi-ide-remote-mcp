@@ -1313,12 +1313,11 @@ begin
   except
     on E: Exception do
     begin
-      var NoVolvioPar := FotoCrea.Restaura;
-      if NoVolvioPar <> '' then
-        Exit(MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvioPar, E.Message]));
-      if EsFallo(E.Message) then
-        Exit(E.Message); // la negativa de WriteNewFile, tal cual
-      Exit(MsgExcepcion(E.ClassName, E.Message));
+      // la negativa de WriteNewFile, tal cual; si no, la excepcion
+      var Causa := E.Message;
+      if not EsFallo(Causa) then
+        Causa := MsgExcepcion(E.ClassName, E.Message);
+      Exit(FotoCrea.Deshaz(Causa, E.Message));
     end;
   end;
 
@@ -1340,10 +1339,8 @@ begin
   end;
   if EsFallo(Result) then
   begin
-    var NoVolvio := FotoCrea.Restaura;
-    if NoVolvio <> '' then
-      Exit(MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, Result]));
-    Result := MsgConCausa(SR_CREATE_CREADOS_NO_REGISTRADOS_FMT, Result, [AUnitName, DesignerExt, Result]);
+    Result := FotoCrea.Deshaz(MsgConCausa(SR_CREATE_CREADOS_NO_REGISTRADOS_FMT, Result,
+      [AUnitName, DesignerExt, Result]), Result);
   end
   else
     Result := MsgFmt(SK_CREATE_CREADO_FORM_FMT,
@@ -1484,10 +1481,7 @@ begin
   end;
   if EsFallo(Result) then
   begin
-    var NoVolvio := FotoCrea.Restaura;
-    if NoVolvio <> '' then
-      Exit(MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, Result]));
-    Result := MsgConCausa(SR_CREATE_CREADA_NO_REGISTRADA_FMT, Result, [AUnitName, Result]);
+    Result := FotoCrea.Deshaz(MsgConCausa(SR_CREATE_CREADA_NO_REGISTRADA_FMT, Result, [AUnitName, Result]), Result);
   end
   else
   begin

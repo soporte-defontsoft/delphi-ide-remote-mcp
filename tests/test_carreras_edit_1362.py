@@ -13,10 +13,11 @@ Por LA costura de prueba (mc.Pausa): tanda-anota (AplicaTanda, entre una entrada
 delphi_edit y delphi_textedit) e insert-anota (insert=rutina-global visible e insert=metodo, antes de anotar).
 
   T1 tanda: entrada 1 sin cambio, entrada 2 en la linea 3, entrada 3 que falla. En la pausa tras la entrada 1 otro
-     guarda una marca en la linea 2: no dice ROLLBACK; lo dice (SYS-018) nombrando el fichero, y el fichero es el
-     que dejo el otro (ROJO contra la 1.36.1 con la costura: EDIT-099 y la marca perdida)
-  T2 lo mismo sin la entrada que falla: no acaba APPLIED con la mezcla; se para (SYS-018) y el fichero es el que
-     dejo el otro (ROJO: EDIT-028 con la mezcla)
+     guarda una marca en la linea 2: lo dice nombrando el fichero, y el fichero es el que dejo el otro (ROJO contra
+     la 1.36.1 con la costura: EDIT-099 y la marca perdida). Desde la 1.37 (P3): la tanda nunca lo escribio, asi que
+     es EDIT-099 con la nota de lo dejado (SYS-048) nombrandolo, no SYS-018
+  T2 lo mismo sin la entrada que falla: no acaba APPLIED con la mezcla; se para, lo dice la nota de lo dejado y el
+     fichero es el que dejo el otro (ROJO: EDIT-028 con la mezcla)
   T3 control: la entrada 1 ESCRIBE y otro guarda antes de anotarla: ya se paraba (ldOtroLoCambio)
   T4 control: sin pausa, la entrada sin cambio y la de la linea 3: EDIT-028 y la linea 3 cambiada
   T5 control: sin pausa, con la que falla: EDIT-099 y el fichero como estaba
@@ -81,6 +82,12 @@ def marca(p):
     return datos.replace(*MARCA)
 
 
+def dejado(r, p):
+    """Lo dice la nota de lo dejado (SYS-048) nombrando p, y no un SYS-018: la operacion nunca lo escribio y no queda
+    nada suyo en el (P3 de la 1.37)."""
+    return mc.dejado_nombra(r, p) and not mc.abre(r, 'SR_FOTO_NO_VOLVIO_FMT')
+
+
 def llama(nombre, fichero, original, punto, herramienta, args):
     """El fichero en su carpeta, la llamada y, con punto, el otro guardando en su pausa."""
     d = os.path.join(JAIL, nombre)
@@ -104,12 +111,13 @@ try:
         r, pausa, f, p = tanda('t1', 'tanda-anota', [SIN_CAMBIO, LINEA_3, FALLA])
         check('T1 %s: entrada sin cambio, otro guarda antes de anotarla y la tercera falla: lo dice (SYS-018) '
               'nombrando el fichero y queda lo del otro (ROJO contra la 1.36.1 con la costura: EDIT-099 y la marca '
-              'perdida)' % clave, pausa.cumplida() and mc.no_volvio_nombra(r, p) and f == TANDA.replace(*MARCA),
+              'perdida; P3: la nota de lo dejado, no SYS-018)' % clave, pausa.cumplida() and dejado(r, p)
+              and f == TANDA.replace(*MARCA),
               (f, pausa.llego, pausa.error, r[:700]))
         r, pausa, f, p = tanda('t2', 'tanda-anota', [SIN_CAMBIO, LINEA_3])
         check('T2 %s: lo mismo sin la que falla: no acaba APPLIED con la mezcla; se para (SYS-018) y queda lo del '
               'otro (ROJO: EDIT-028 con la mezcla)' % clave,
-              pausa.cumplida() and mc.no_volvio_nombra(r, p) and f == TANDA.replace(*MARCA), (f, pausa.llego, pausa.error, r[:700]))
+              pausa.cumplida() and dejado(r, p) and f == TANDA.replace(*MARCA), (f, pausa.llego, pausa.error, r[:700]))
         r, pausa, f, p = tanda('t3', 'tanda-anota', [ESCRIBE_1, LINEA_3])
         check('T3 %s control: la entrada 1 escribe y otro guarda antes de anotarla: se para (SYS-018) y queda lo '
               'del otro' % clave, pausa.cumplida() and mc.no_volvio_nombra(r, p)

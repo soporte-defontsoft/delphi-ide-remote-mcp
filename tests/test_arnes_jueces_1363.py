@@ -13,6 +13,9 @@ carreras, con las entradas sinteticas del auditor y SIN servidor. Contra los MIS
   N3 (K07) red.txt en la lista no es d.txt, ni otra\\d.txt (ROJO contra la 1.36.2: el nombre, por subcadena)
   N4 (K07) sin el separador del catalogo, la lista no se come la causa (ROJO contra la 1.36.2)
   N5 la bateria da la ruta entera: un nombre suelto es un fallo de la BATERIA (ValueError)
+  D1 (P3 de la 1.37) control: la nota SYS-048 de lo dejado nombra d (tambien con otra nota detras)
+  D2 un SYS-018 que lista d no es la nota de lo dejado, y la nota no es un SYS-018 (no_volvio_nombra)
+  D3 red.txt o otra\\d.txt en la nota no son d
   P1 (K08) control: el servidor llega y la accion acaba bien: cumplida, con lo que devolvio
   P2 la accion lanza: no cumplida, y el error dice que
   P3 el servidor no llega: no cumplida
@@ -90,6 +93,23 @@ except ValueError as e:
     suelto = e
 check('N5 un nombre suelto es un fallo de la bateria (ValueError), no un "no lo nombra"',
       isinstance(suelto, ValueError), suelto)
+
+# ---------------------------------------------------------------- D: la nota de lo dejado (mc.dejado_nombra)
+def con_dejados(*rutas):
+    """Un deshacer completo con la nota de lo dejado detras, como lo compone el servidor (TFotoDeFicheros.Deshaz)."""
+    filas = '\n'.join('  %s: %s' % (mc.virtual(mc.larga(r)), CAT['SF_FOTO_NO_LO_ESCRIBIO']) for r in rutas)
+    return CAT['SR_CHANGESET_ROLLED_BACK_FMT'] + '\n' + mc.trozo_de_formato('SN_FOTO_DEJADOS_FMT', 0, filas)
+
+
+NOTA_D = con_dejados(FD)
+OTRA_NOTA = NOTA_D + '\n[SYS-045] In the trash, the copies this call took before writing: x'
+check('D1 (P3) control: la nota de lo dejado nombra d, tambien con otra nota detras',
+      mc.dejado_nombra(NOTA_D, FD) and mc.dejado_nombra(OTRA_NOTA, FD) and mc.dejado_nombra(con_dejados(FB, FD), FD),
+      NOTA_D[-300:])
+check('D2 un SYS-018 que lista d no es la nota de lo dejado, y la nota no es un SYS-018',
+      not mc.dejado_nombra(R1, FD) and not mc.no_volvio_nombra(NOTA_D, FD) and not mc.dejado_nombra(con_dejados(FB), FD), '')
+check('D3 red.txt o otra\\d.txt en la nota no son d',
+      not mc.dejado_nombra(con_dejados(FRED), FD) and not mc.dejado_nombra(con_dejados(FOTRA), FD), '')
 
 # ---------------------------------------------------------------- P: la pausa (mc.Pausa)
 PAUSAS = os.path.join(BASE, 'pausas')

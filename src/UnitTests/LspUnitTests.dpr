@@ -38,7 +38,8 @@ uses
   LspTests.Huella in 'LspTests.Huella.pas',
   FormRender.Partes in '..\Render\FormRender.Partes.pas',
   LspTests.Teclas in 'LspTests.Teclas.pas',
-  Mld.Win in '..\DesktopNode\Mld.Win.pas';
+  Mld.Win in '..\DesktopNode\Mld.Win.pas',
+  LspTests.LoConocido in 'LspTests.LoConocido.pas';
 
 var
   Runner: ITestRunner;

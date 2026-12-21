@@ -144,7 +144,7 @@ reporting inherited members as missing. And the commonest edits do not go throug
 at all: `delphi_designer insert`, `set` and `delete` compose the lines the IDE would write, check
 them against the same tables first, and write the form (and its unit, when the edit touches it;
 every file that names it, when the form itself is renamed) all
-or nothing (on a failure the server puts back what it wrote, and names a file it cannot put back or that another process changed after the server wrote it: `SYS-018`; a save by another process just before the server writes a file is not checked yet, see the 1.36.2 entry of the CHANGELOG). `insert` places controls and non-visual components alike - a dataset, a menu, a timer, on
+or nothing (before it replaces a file the server checks, by its Windows stamp, that the file is still what the call read or last wrote, and does not write over another process's save: `SYS-047`; on a failure it puts back what it wrote, names a file of its own it cannot put back or that another process changed after it wrote it, `SYS-018`, and names apart the files it never wrote that another process changed, left as they are: `SYS-048`; the limits are in [ROADMAP.md](docs/ROADMAP.md#declared-limits)). `insert` places controls and non-visual components alike - a dataset, a menu, a timer, on
 the form itself - and does what dropping one does in the IDE: the component is created by its own
 class on the loaded form (a FireDAC query takes the form's connection, a main menu becomes the form's
 menu), and the units its selection editors add go into the `uses` with the class's own. `delete`

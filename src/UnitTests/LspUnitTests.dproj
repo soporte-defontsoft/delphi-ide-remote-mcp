@@ -200,6 +200,7 @@
         <DCCReference Include="..\Render\FormRender.Partes.pas"/>
         <DCCReference Include="LspTests.Teclas.pas"/>
         <DCCReference Include="..\DesktopNode\Mld.Win.pas"/>
+        <DCCReference Include="LspTests.LoConocido.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

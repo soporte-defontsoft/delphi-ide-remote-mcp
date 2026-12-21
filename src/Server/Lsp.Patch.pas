@@ -1879,13 +1879,10 @@ begin
       end;
       if Fallo > 0 then
       begin
-        var NoVolvio := Foto.Restaura; // todo o nada, byte a byte
-        Result := MsgConCausa(SR_PATCH_EDITS_ROLLED_FMT, Causa,
-          [Fallo, Arr.Count, Sb.ToString.TrimRight]);
-        // lo que no volvio MANDA: la cabecera decia "todo volvio" y el
-        // aviso iba detras (tercera revision)
-        if NoVolvio <> '' then
-          Result := MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, Sb.ToString.TrimRight]);
+        // todo o nada; lo que no volvio MANDA (la cabecera decia "todo volvio" y el aviso iba
+        // detras: tercera revision), y lo que se dejo de otro va en su nota (Deshaz)
+        Result := Foto.Deshaz(MsgConCausa(SR_PATCH_EDITS_ROLLED_FMT, Causa,
+          [Fallo, Arr.Count, Sb.ToString.TrimRight]), Sb.ToString.TrimRight);
         Exit;
       end;
       if (Length(DeEstructura) > 0) and (TextoAntes = '') then
@@ -1933,10 +1930,7 @@ begin
         end;
         if Rompe <> '' then
         begin
-          var NoVolvio := Foto.Restaura;
-          Result := Rompe;
-          if NoVolvio <> '' then
-            Result := MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, Rompe]);
+          Result := Foto.Deshaz(Rompe, Rompe);
           Exit;
         end;
       end;
@@ -2305,7 +2299,7 @@ begin
       if not TFile.Exists(A.Path) then
         Exit(NoEsFichero(A.Path, MsgFmt(SR_PATCH_EDITS_NOFILE_FMT, [A.Path])));
 
-      B := TFile.ReadAllBytes(A.Path);
+      B := LeeBytes(A.Path, [ltJaula]); // por la de la casa: apunta lo que la tanda supo (H1/D04)
       // (un designer binario ya lo nego la puerta, FicheroQueNoEditaDelphiEdit)
 
       // (un BOM de UTF-8 con el cuerpo roto se negaba AQUI, EDIT-038, solo para
@@ -2886,10 +2880,7 @@ begin
             end;
             if FalloTexto <> '' then
             begin
-              var NoVolvio := FotoVis.Restaura;
-              if NoVolvio <> '' then
-                Exit(MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, FalloTexto]));
-              Exit(MsgConCausa(SR_EDIT_VISIBLE_DESHECHO_FMT, FalloCausa, [FalloTexto]));
+              Exit(FotoVis.Deshaz(MsgConCausa(SR_EDIT_VISIBLE_DESHECHO_FMT, FalloCausa, [FalloTexto]), FalloTexto));
             end;
           end;
           Exit(MsgFmt(SK_EDIT_INSERT_RUTINA_ANTES_FMT,
@@ -3223,10 +3214,7 @@ begin
         begin
           if DeclNota <> '' then
             Exit(MsgConCausa(SR_EDIT_INSERT_FALLO_IMPLEMENTACION_FMT, R2, [R2]));
-          var NoVolvio := FotoMet.Restaura;
-          if NoVolvio <> '' then
-            Exit(MsgFmt(SR_FOTO_NO_VOLVIO_FMT, [NoVolvio, R2]));
-          Exit(MsgConCausa(SR_EDIT_INSERT_METODO_DESHECHO_FMT, R2, [R2]));
+          Exit(FotoMet.Deshaz(MsgConCausa(SR_EDIT_INSERT_METODO_DESHECHO_FMT, R2, [R2]), R2));
         end;
         if DeclNota <> '' then
           Exit(MsgFmt(SK_EDIT_INSERT_METODO_SOLO_IMPL_FMT,
@@ -3387,7 +3375,9 @@ var
   end;
 
 begin
-  B := TFile.ReadAllBytes(APath);
+  // por la lectura de la casa: dentro del cerrojo apunta la base de la edicion, la que el escritor
+  // compara antes de renombrar (D04 de la auditoria diferencial de la 1.36.0)
+  B := LeeBytes(APath, [ltJaula]);
   // la regla de ida y vuelta, en el escritor (David, 9-oct-2026): lo que no
   // vuelve igual por su codificacion no se reescribe - cambiaria bytes que
   // nadie toco (un UTF-32 mal formado, un BOM de UTF-8 con el cuerpo roto)

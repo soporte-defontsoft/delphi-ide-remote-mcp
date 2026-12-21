@@ -1556,8 +1556,8 @@ const
 
   SR_PATCH_EDITS_ROLLED_FMT =
     '[EDIT-099 INVALID_PARAM] ROLLBACK: edit %d of %d failed and the file went ' +
-    'back byte for byte to how it was. NOTHING was applied, not even the ' +
-    'earlier ones. This is what happened:'#10 +
+    'back to the version it had when the batch began: NOTHING of it was ' +
+    'applied, not even the earlier ones. This is what happened:'#10 +
     '%s'#10 +
     'Fix that entry (re-read the file with delphi_read and copy the ' +
     'literal anchor) and send them all again.';
@@ -2732,7 +2732,7 @@ const
   { add-platform con sdk/profile es UN gesto: si una parte se rechaza, el
     .dproj vuelve como estaba (Mcp.Tools.Config). }
   SN_CONFIG_ADDPLATFORM_NADA =
-    '[CFG-008] Nothing written: the platform has NOT been added EITHER ' +
+    '[CFG-008] Nothing of it was kept: the platform has NOT been added EITHER ' +
     '(platform, SDK and profile go in a single step; fix it and repeat ' +
     'the whole thing).';
   SR_CONFIG_SDK_NOEXISTE_FMT =
@@ -6008,7 +6008,8 @@ const
 
   SR_RENAME_APPLY_FAILED_FMT =
     '[RENAME-010 DENIED] NOT APPLIED: the changeset engine did not let ' +
-    'it through and everything is as it was (all or nothing). Reason: %s';
+    'it through, and what it wrote is back to the version it had when it ' +
+    'began (all or nothing). Reason: %s';
 
   SR_RENAME_LINE_GONE_FMT =
     '[RENAME-011 DENIED] line %d of %s no longer exists: the file ' +
@@ -11105,8 +11106,8 @@ const
 
   SR_CHANGESET_ROLLED_BACK_FMT =
     '[CHSET-026 DENIED] ROLLBACK COMPLETE: operation %d of %d failed and ' +
-    'ALL the files are back, byte for byte, to how they were before the ' +
-    'commit. Cause: %s -- The changeset stays closed; fix it and build ' +
+    'the files this commit wrote are back to the version they had when it ' +
+    'began. Cause: %s -- The changeset stays closed; fix it and build ' +
     'another one.';
 
   // CHSET-018 (un fichero de proyecto en un changeset) se retiro en la 1.26: era
@@ -13117,15 +13118,16 @@ const
     '%s';
 
   SR_EDIT_INSERT_FALLO_IMPLEMENTACION_FMT =
-    '[EDIT-073 DENIED] INSERT method - FAILED in the implementation (the ' +
-    'declaration already existed and was not touched; the file has NOT ' +
-    'changed).'#10 +
+    '[EDIT-073 DENIED] INSERT method - FAILED in the implementation. The ' +
+    'declaration already existed; this operation did not write the ' +
+    'implementation.'#10 +
     '%s';
 
   SR_EDIT_INSERT_METODO_DESHECHO_FMT =
     '[EDIT-074 DENIED] INSERT method - the declaration was written but the ' +
-    'implementation FAILED, so the declaration was UNDONE: the file has NOT ' +
-    'changed (a declaration without its body does not compile).'#10 +
+    'implementation FAILED, so the declaration was UNDONE: the file is back ' +
+    'to the version it had when the operation began (a declaration without ' +
+    'its body does not compile).'#10 +
     '%s';
 
   SR_EDIT_NEW_SIN_ANCLA =
@@ -16240,9 +16242,8 @@ const
   // tandas de delphi_edit. [la ruta]
   SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT =
     '[SYS-047 DENIED] %s changed while this operation was running (another process: the IDE ' +
-    'saving, another agent). It stopped BEFORE writing it, so nothing of yours mixes with that ' +
-    'work: what it had written is undone, and that file is left as the other one left it. Read it ' +
-    'again (a changeset: preview again) and repeat.';
+    'saving, another agent), so it stopped and did NOT write over it: that file is left as the ' +
+    'other one left it. Read it again (a changeset: preview again) and repeat.';
   SR_FOTO_NO_VOLVIO_FMT =
     '[SYS-018 DENIED] It failed halfway and the undo could NOT put ' +
     'everything back: these files are NOT as they were before (each line ' +
@@ -16264,6 +16265,14 @@ const
   SF_FOTO_NO_LO_ESCRIBIO =
     'another process changed it, and this operation had not written it; ' +
     'left as it is, so nothing of theirs was undone';
+  { ...y lo que se contesta de esas rutas tras deshacer (TFotoDeFicheros.Deshaz): una NOTA, no un
+    SYS-018 - la operacion nunca las escribio, asi que no queda nada suyo en ellas y el agente no
+    tiene que reparar nada, solo releer (P3 del revisor de la 1.36.1; el auditor de la 1.36.2:
+    "nombrar la ruta y decir que se dejo intacto"). Cada fila como las de SYS-018. }
+  SN_FOTO_DEJADOS_FMT =
+    '[SYS-048] Left as another process left them (this operation never wrote them, so nothing ' +
+    'of yours is in them; read them again before going on):'#10 +
+    '%s';
   { Los envoltorios de siempre, uno por forma: el motivo que trae otro
     sitio (una funcion que devuelve el porque, el mensaje de una excepcion)
     con la marca y el resultado de la respuesta. }
