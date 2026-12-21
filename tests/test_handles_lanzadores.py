@@ -68,8 +68,10 @@ try:
     # del 5-oct y del 7-oct-2026)
     direct.wait(60)
     # (revisor de baterias, 18-oct-2026) el que se ENTREGA (node\, el que copia
-    # install-runner), no el compilado de src\ (hoy iguales byte a byte)
-    origin=os.environ.get('MCP_RUNJOB_EXE',mc.binario_del_nodo('McpRunJob.exe'))
+    # install-runner), no el compilado de src\ (hoy iguales byte a byte). Sin
+    # sustituto por el entorno: la suite entera media otro exe que el de su
+    # inventario sin decirlo (E05 de la auditoria diferencial de la 1.36.1)
+    origin=mc.binario_del_nodo('McpRunJob.exe')
     launcher=os.path.join(remote,'run-1234.exe');shutil.copy(origin,launcher)
     # la salida y el pid, en la HERMANA de su carpeta (W16 de la 1.35: CarpetaDeLosTrabajos)
     jobs=remote+'.jobs';out=os.path.join(jobs,'1234.out');pidfile=os.path.join(jobs,'1234.pid')

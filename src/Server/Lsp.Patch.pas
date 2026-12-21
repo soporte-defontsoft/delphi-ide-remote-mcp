@@ -374,7 +374,8 @@ uses
   Lsp.Rutas,          // ClaveDeRuta: si el "from" de una entrada es el mismo fichero
   Lsp.AliasDeLaLlamada, // NotaDeAlias: el rango con el nombre que tecleo el agente (1.31.1)
   Lsp.JuicioDeForms,  // JuicioDeLoEscrito, NotaDeUtf8SinBom, AplazaJuicioDeForm: el juicio de un form
-  Lsp.ClausulaUses;
+  Lsp.ClausulaUses,
+  Lsp.Settings;       // PausaDePrueba: LA costura de las baterias de carreras
 
 const
   MAX_EDITS = 50; // entradas de una tanda
@@ -1831,6 +1832,7 @@ begin
           Sb.Append(FilaDeEntrada(N, Una)).Append(#10);
           Break;
         end;
+        PausaDePrueba('tanda-anota');
         Foto.Anota(APath); // lo que dejo esta entrada: lo unico que el deshacer da por suyo
         // Los avisos del motor (*** ... ***) no se pierden al resumir la
         // edicion en una linea: en una tanda no llegaban al agente. EL lector
@@ -2815,6 +2817,7 @@ begin
           var Extra := YaEsta;
           if A.Visible and EsMsg(R, SK_EDIT_ESCRITO_EN_FMT) then
           begin
+            PausaDePrueba('insert-anota');
             FotoVis.Anota(A.Path);
             // La segunda escritura puede LANZAR (otro proceso coge el fichero
             // tras la primera): sin este try el cuerpo quedaba escrito y la
@@ -3197,6 +3200,7 @@ begin
           Insert(ClaseCompleta + '.', FirmaCual, MQ.Index + MQ.Length); // TOuter.TInner si va anidada
         FirmaCual := FirmaCual.Trim;
         ImplLineas[IFirmaImpl] := FirmaCual;
+        PausaDePrueba('insert-anota');
         FotoMet.Anota(A.Path);
         // la frontera, en SU linea: la declaracion recien escrita la bajo
         // tantas lineas como tiene. Sin numero, un 'end.' dentro de un

@@ -5,14 +5,17 @@ Tee.Grid.Columns), set ClassName=Tee.Grid.Columns.TColumn sobre un FMX.Grid.TCol
 "[DSGN-259] Column1 is already a TColumn: nothing to change". Ahora se compara la identidad de las dos por la tabla.
 
 Necesita TeeGrid instalado (el "hecho X" de DSGN-056): sin el, la bateria lo dice y no mide. Y "sin el" lo dice
-info con DSGN-015 (la clase no esta en la tabla): un timeout o un INTERNAL de info no son eso (D11 de la auditoria
-diferencial de la 1.36.0: cualquier fallo de info saltaba la bateria como "TeeGrid no esta instalado").
+info con DSGN-015 (la clase no esta en la tabla) o DSGN-218 (la unidad de delante no la declara): un timeout o un
+INTERNAL de info no son eso (D11 de la auditoria diferencial de la 1.36.0: cualquier fallo de info saltaba la
+bateria como "TeeGrid no esta instalado").
 
-  H0 info de Tee.Grid.Columns.TColumn contesta: la clase, o DSGN-015 y se salta
+  H0b el juez del salto acepta lo que contesta una maquina sin TeeGrid (DSGN-218), medido aqui con una unidad que
+      no tiene nadie (ROJO contra la 1.36.1)
+  H0 info de Tee.Grid.Columns.TColumn contesta: la clase, o DSGN-015 / DSGN-218 y se salta
   H1 set ClassName=Tee.Grid.Columns.TColumn sobre un FMX.Grid.TColumn: el diagnostico de la instalacion (DSGN-268,
      o DSGN-276 si el form no dice cual de las dos es) y nada escrito (ROJO contra la 1.35.0: DSGN-259). Pedia solo
      "un fallo" y no DSGN-259: un timeout o un INTERNAL tambien pasaban (D11, medido por el auditor)
-  H1b (D11) el juez de H1 y el del salto no aceptan un timeout ni un INTERNAL
+  H1b (D11) el juez de H1 y el del salto no aceptan un timeout, un INTERNAL ni un error que cite su etiqueta
   H2 (guarda) la misma, con su unidad delante (FMX.Grid.TColumn): sigue siendo "ya lo era", nada escrito
   H3 (guarda) sin unidad (TColumn): "ya lo era"
 
@@ -52,27 +55,41 @@ def bytes_de():
 
 
 def no_instalado(i):
-    """La evidencia POSITIVA de que TeeGrid no esta: info dice que la clase no esta en la tabla (DSGN-015)."""
-    return mc.es(i, 'SR_DESIGNER_CLASS_FMT')
+    """La evidencia POSITIVA de que TeeGrid no esta: info CONTESTA que la clase no esta en la tabla - DSGN-015, o
+    DSGN-218 (Tee.Grid.Columns no declara TColumn, que esta en FMX.Grid), que es lo que contesta una maquina sin
+    TeeGrid: con solo DSGN-015, la bateria salia roja alli en vez de saltarse (H6 del revisor de la 1.36.2)."""
+    return mc.abre(i, 'SR_DESIGNER_CLASS_FMT') or mc.abre(i, 'SR_DESIGNER_CLASE_OTRA_UNIDAD_FMT')
 
 
 def diagnostico_de_h1(r):
     """Lo que promete el CHANGELOG de la 1.36.0 (F24): DSGN-268, o DSGN-276 cuando el form no dice cual es."""
-    return mc.es(r, 'SR_DESIGNER_CLASE_OTRA_LINEA_FMT') or mc.es(r, 'SR_DESIGNER_CLASE_DEL_OBJETO_AMBIGUA_FMT')
+    return mc.abre(r, 'SR_DESIGNER_CLASE_OTRA_LINEA_FMT') or mc.abre(r, 'SR_DESIGNER_CLASE_DEL_OBJETO_AMBIGUA_FMT')
 
 
-check('H1b (D11) el juez de H1 y el del salto no aceptan un timeout ni un INTERNAL (los casos del auditor)',
+# ...ni otro error que CITE su etiqueta en el detalle: el diagnostico tiene que ABRIR la respuesta (E02 de la auditoria
+# diferencial de la 1.36.1; ROJO contra la 1.36.1, que lo buscaba en cualquier parte con mc.es)
+CITAN = ['[SYS-001 INTERNAL] detalle: [%s] citado' % mc.id_de(n) for n in
+         ('SR_DESIGNER_CLASS_FMT', 'SR_DESIGNER_CLASE_OTRA_UNIDAD_FMT', 'SR_DESIGNER_CLASE_OTRA_LINEA_FMT',
+          'SR_DESIGNER_CLASE_DEL_OBJETO_AMBIGUA_FMT')]
+check('H1b (D11) el juez de H1 y el del salto no aceptan un timeout, un INTERNAL ni un error que cite su etiqueta '
+      '(los casos del auditor de la 1.36.0 y de la 1.36.1)',
       not any(diagnostico_de_h1(x) or no_instalado(x)
-              for x in (mc.SIN_TIMEOUT, '[SYS-001 INTERNAL] Access violation at address 0000000000000000')), '')
+              for x in [mc.SIN_TIMEOUT, '[SYS-001 INTERNAL] Access violation at address 0000000000000000'] + CITAN), '')
 
 
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='clase-homonima', t=300)
 try:
+    # lo que contesta una maquina SIN TeeGrid, medido aqui con una unidad que no tiene nadie: el mismo camino
+    # (Lsp.DesignerMeta, la unidad de delante no la declara y la clase esta en otra)
+    o = srv.call('delphi_designer', {'command': 'info', 'classname': 'Zzz.NoExiste.TColumn', 'framework': 'fmx'}, t=300)
+    check('H0b el juez del salto acepta lo que contesta una maquina sin TeeGrid: la unidad de delante no declara '
+          'TColumn, que esta en FMX.Grid (DSGN-218; ROJO contra la 1.36.1: solo DSGN-015 saltaba, y sin TeeGrid la '
+          'bateria salia roja en H0 - H6 del revisor del paisaje de la 1.36.2)', no_instalado(o), o[:300])
     i = srv.call('delphi_designer', {'command': 'info', 'classname': 'Tee.Grid.Columns.TColumn', 'framework': 'fmx'},
                  t=300)
     if no_instalado(i):
         mc.fin('clase homonima (F24)', sin_checks='TeeGrid no esta instalado: Tee.Grid.Columns.TColumn no esta en la '
-                                                  'tabla FMX de esta maquina (DSGN-015)')
+                                                  'tabla FMX de esta maquina (%s)' % i[:120])
         raise SystemExit
     check('H0 info de Tee.Grid.Columns.TColumn contesta con la clase', not mc.fallo(i), i[:300])
     antes = bytes_de()

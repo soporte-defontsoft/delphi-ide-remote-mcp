@@ -835,7 +835,9 @@ what the IDE's `convert.exe` writes.
 its unit together, all or nothing (the rename of the form itself, 1.34: every
 file that names it - the units that use it, the forms that embed it, its `.dpr`
 and `.dproj`); on a failure the server puts back what it wrote, and names a file
-it cannot put back or that another process changed meanwhile (`SYS-018`). Any
+it cannot put back or that another process changed after the server wrote it
+(`SYS-018`); a save by another process just before the server writes a file is
+not checked yet (1.37). Any
 other `set` writes the form only
 (`Lsp.DesignerEdit`). Since 1.32.0 `insert` also places a non-visual component
 (a dataset, a timer, a menu) on the form itself, at a free spot unless `props`
@@ -982,7 +984,7 @@ Upload a file TO the server in base64 chunks (mirror of delphi_fetch): binaries 
 
 A text form (`.dfm`/`.fmx`) is judged as `delphi_edit` judges what it writes - the IDE's form parser, the framework tables, the form against its class, and the IDE's own form reader for a value the tables cannot judge (`EDIT-127`) - once the file is whole: the parser reads it, or the chunk carries `sha256`. What it found comes back in `designer`. A chunk that leaves the form half-written is not judged (1.20). A BINARY form is refused (`UPLOAD-002`): upload it as text, or convert one already in the workspace with `delphi_designer command=to-text`.
 
-A chunk at `offset>0` continues the upload that the same caller started with `offset=0`, over the file as its previous chunk left it; otherwise it is refused and nothing is written (`UPLOAD-016`, 1.36). The limits of that check: the server keeps what it knows of an upload in memory, so after a restart of the server, or a day without a chunk, a continuation is checked only against the size of the file, as before 1.36; between two requests with no identity of their own (no client name and no session), only the file's stamp and the bytes of the previous chunk tell whether it is the same upload; a change elsewhere in the file that keeps its size and its timestamp is not seen; and a client that comes back in a new session (after its session expired) cannot continue the upload of the earlier one: upload it again from `offset=0`. A `sha256` on the last chunk checks the whole file - send it.
+A chunk at `offset>0` continues the upload that the same caller started with `offset=0`, over the file as its previous chunk left it; otherwise it is refused and nothing is written (`UPLOAD-016`, 1.36). The limits of that check: the server keeps what it knows of an upload in memory, so after a restart of the server, or once that record is gone, a continuation is checked only against the size of the file, as before 1.36 (an upload with no chunk for more than a day is forgotten the next time any upload records a chunk on this server; until then it is still checked); between two requests with no identity of their own (no client name and no session), only the file's stamp and the bytes of the previous chunk tell whether it is the same upload; a change elsewhere in the file that keeps its size and its timestamp is not seen; and the identity that counts is the client's name, not its session: a client that comes back with the same name continues its upload even in a new session, while a client without a name gets a new identity with each session, so from a new session its continuation is refused - upload it again from `offset=0`. A `sha256` on the last chunk checks the whole file - send it.
 
 ## Version control
 

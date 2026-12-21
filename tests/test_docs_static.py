@@ -211,6 +211,15 @@ dicha = subprocess.run([sys.executable, '-c',
 import mcp_cliente as _mc  # noqa: E402
 check('arnes: ...salvo que diga por que (sin_checks), y lo deja escrito',
       dicha.returncode == 0 and _mc.sin_checks_de(dicha.stdout), dicha.stdout[-200:])
+# ...y lo dice TAMBIEN con checks ya contados: un autocontrol antes del salto (test_clase_homonima_136, H1b antes
+# de saber si TeeGrid esta) se comia el motivo, y la bateria que salto lo que venia a medir salia verde sin decirlo
+# (E02 de la auditoria diferencial de la 1.36.1; ROJO contra el mcp_cliente de la 1.36.1)
+con_uno = subprocess.run([sys.executable, '-c', 'import mcp_cliente as mc; mc.check("uno", True); '
+                          'mc.fin("con uno", sin_checks="se salta el resto")'],
+                         cwd=HERE, capture_output=True, text=True, timeout=60)
+check('arnes: ...y con checks ya contados tambien dice por que salto (E02 de la 1.36.1)',
+      con_uno.returncode == 0 and _mc.sin_checks_de(con_uno.stdout) and 'se salta el resto' in con_uno.stdout,
+      con_uno.stdout[-200:])
 check('arnes: la marca se LEE como se escribe (una linea que empieza por ella), '
       'no en cualquier parte: una respuesta que la citase no vale',
       _mc.sin_checks_de('x\n' + _mc.SIN_CHECKS + ' motivo\n') and

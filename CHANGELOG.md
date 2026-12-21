@@ -6,10 +6,62 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
+## [1.36.2] - 2026-12-21
+
+A patch, from a differential audit of 1.36.1 by GPT Astra 6.3 (E01-E07), measured item by item on Windows. The fix of
+the product comes with batteries that are red without it: the changeset's against the 1.36.1 exe itself, which already
+had their test pauses, and those of `delphi_edit` against 1.36.1 built with the two pauses this version adds. E04 (a
+count after a DUnitX summary that is already complete) is left for 1.37, and so is the same gap in the other writes
+that undo themselves as a whole, which the review of this version found (below).
+
+### Fixed
+
+- **A changeset commit, a batch of `delphi_edit` or `delphi_textedit` and an `insert` no longer take another
+  process's save as their own when the call had not written that file yet** (E01). The undo already treated such a
+  file as foreign (1.36.0), but the record taken after each step did not: a save on the destination of a changeset
+  `move` right after the rename became the base of the next step, so a `delete` of it sent it to the trash and, if
+  the batch was undone, its copy was purged with `CHSET-026` "ALL the files are back"; an `edit` of it ended in
+  `COMMIT COMPLETE` with the two edits mixed. The same in `delphi_edit` and `delphi_textedit`: in a batch, a save
+  after an entry that changes nothing (`UNCHANGED`) was lost when a later entry failed (`EDIT-099`) or mixed with
+  the next entries (`EDIT-028`), and `insert=metodo` of a method the class already declared wrote its
+  implementation over it (`EDIT-104`). Now what a step finds changed, and the call did not write, is foreign, as the
+  undo sees it: the next step stops before writing that file, which is left as the other process left it and named
+  (`SYS-018`; for `insert=metodo`, `EDIT-073` with `SYS-047` as the cause). The other writes that undo themselves
+  as a whole (`add-unit` and the other project-file commands of `delphi_config`, `add-platform` with an SDK or a
+  profile, the designer's, `delphi_create`'s) do not check between their steps yet: another process's save between
+  their snapshot and one of their writes, followed by a failure, is undone with them and the answer says that
+  everything came back. Measured with a probe of the mechanism, it is left for 1.37, where the writer itself will
+  check before overwriting.
+- `docs/TOOLS.md`, `delphi_upload` (E06): what the server knows of an upload idle for more than a day is forgotten
+  only when another chunk is recorded, and the identity that may continue an upload is the client's name, not its
+  session.
+- The README, `tests/README.md` and the 1.36.1 entry of this changelog no longer call every battery end-to-end, nor
+  every fix red against 1.36.0 (E07).
+
+### Changed
+
+- The harness (E02, E03, E05): `mc.fin(sin_checks=)` says why a battery skipped even after some checks passed
+  (the auditor's case: `test_clase_homonima_136` counts a check before it skips), and that battery's judges require
+  the diagnostic to open the answer; it also skips on what `info` really answers without TeeGrid, `DSGN-218`
+  (measured with a unit no machine has): it skipped only on `DSGN-015`, which that name never gets, so without
+  TeeGrid it failed; `test_carreras_changeset_1361` checks whole files and whole answers, that the pause arrived
+  without an error, that a `SYS-018` names the file in its own list and not only in its cause (`mc.no_volvio`), and
+  that the batch was staged and previewed clean; `test_handles_lanzadores` no longer takes `McpRunJob.exe` from an
+  environment variable instead of the one the regression inventories. The client of the test pause is one
+  (`mc.Pausa`), shared by the two race batteries.
+- Two more test pauses (`tanda-anota` in a batch of `delphi_edit`/`delphi_textedit`, `insert-anota` in
+  `insert`), for `test_carreras_edit_1362`. Like the others, they do nothing without `DELPHI_MCP_TEST_PAUSES`.
+
 ## [1.36.1] - 2026-12-21
 
-A patch, from a differential audit of 1.36.0 by GPT Astra 6.3 (D01-D13), measured item by item on Windows; each fix
-comes with a battery that is red against 1.36.0.
+A patch, from a differential audit of 1.36.0 by GPT Astra 6.3 (D01-D13), measured item by item on Windows except
+D09, a hypothesis that was not measured. Each fix of the product's behaviour comes with a battery that is red
+against the 1.36.0 exe (D01, D05, D08) or, for the two races inside a changeset commit (D02, D03), against a copy of
+1.36.0 built with the same test pause, which the exe of the tag never reaches. The fixes of the harness (D06, D07,
+D11, D12) are checked on the auditor's cases and, for D12, on the 1.36.0 zip: a battery of the harness runs the
+Python of the revision it is imported from, so an older exe does not bring its old judges back. D01c (a change to
+an earlier chunk of an upload with the same size and time), D04 (`delphi_edit` losing a save made while it replaces
+the file) and D10 (two idle engines with `MaxEngines=1`) are left for 1.37.
 
 ### Fixed
 

@@ -814,6 +814,86 @@ def bloqueado(ruta, lectura=False):
         _k32.CloseHandle(h)
 
 
+def bytes_de(p):
+    """Los bytes de un fichero; None si no existe (borrado no es vacio). Lo escribian a mano mas de 150
+    baterias (lee / escribe / bytes_de, contado el 21-dic-2026): las de carreras
+    (test_carreras_changeset_1361, test_carreras_edit_1362) lo toman de aqui, las otras siguen con su copia."""
+    if not os.path.exists(p):
+        return None
+    with open(p, 'rb') as f:
+        return f.read()
+
+
+def escribe_bytes(p, datos):
+    """Esos bytes tal cual, sin traducir saltos: lo que guarda otro proceso (el IDE, otro agente)."""
+    with open(p, 'wb') as f:
+        f.write(datos)
+
+
+def lo_tiene_el_servidor(p):
+    """True si otro proceso tiene p abierto sin compartir: no se puede ni leer."""
+    try:
+        with open(p, 'rb'):
+            return False
+    except PermissionError:
+        return True
+    except FileNotFoundError:
+        return False
+
+
+class Pausa(threading.Thread):
+    """El cliente de LA costura de prueba (Lsp.Settings.PausaDePrueba): con DELPHI_MCP_TEST_PAUSES = carpeta en
+    el entorno del servidor, arma la pausa <punto> (el fichero <punto> en esa carpeta); cuando el servidor llega
+    (lo abre sin compartir), hace accion() y le dice que siga (<punto>.sigue). llego: si llego; error: lo que
+    lanzo accion(), o None. Vivia en test_carreras_changeset_1361; con la segunda bateria de carreras
+    (test_carreras_edit_1362, 1.36.2) vive aqui: el formato de la pausa tiene UN escritor y UN cliente."""
+
+    def __init__(self, carpeta, punto, accion):
+        super().__init__(daemon=True)
+        self.marca = os.path.join(carpeta, punto)
+        self.sigue = self.marca + '.sigue'
+        self.accion, self.llego, self.error, self.acabo = accion, False, None, threading.Event()
+        if os.path.exists(self.sigue):
+            os.remove(self.sigue)
+        open(self.marca, 'wb').close()
+        self.start()
+
+    def run(self):
+        lim = time.perf_counter() + 60
+        while time.perf_counter() < lim and not self.acabo.is_set():
+            if lo_tiene_el_servidor(self.marca):
+                self.llego = True
+                break
+            time.sleep(0.005)
+        try:
+            if self.llego:
+                self.accion()
+        except Exception as e:
+            self.error = repr(e)
+        finally:
+            open(self.sigue, 'wb').close()
+            lim = time.perf_counter() + 30
+            while time.perf_counter() < lim:
+                try:
+                    os.remove(self.marca)
+                    break
+                except FileNotFoundError:
+                    break
+                except PermissionError:
+                    time.sleep(0.01)
+            if os.path.exists(self.sigue):
+                os.remove(self.sigue)
+
+    def fin(self):
+        self.acabo.set()
+        self.join(60)
+
+    def cumplida(self):
+        """El servidor llego a la pausa y accion() se hizo sin error: lo que un check de carreras exige antes de
+        juzgar nada (estaba escrito en las dos baterias de carreras; H5 del revisor del paisaje de la 1.36.2)."""
+        return self.llego and self.error is None
+
+
 # donde busca el RTL de Delphi el idioma de un exe (System.pas,
 # GetLocaleOverride): un valor por exe, con su ruta LARGA
 LOCALES_RTL = r'Software\Embarcadero\Locales'
@@ -1680,13 +1760,15 @@ def fin(titulo, sin_checks=None):
                                                                      ' '.join(str(en_curso[1]).splitlines())[:300]))
         traceback.print_exception(*en_curso)
     recoge_huellas()
-    if P == 0 and F == 0:
-        if sin_checks:
-            print('%s %s' % (SIN_CHECKS, sin_checks))
-        else:
-            F += 1
-            print('  FAIL %s: 0 checks - una bateria que no mide nada no sale '
-                  'verde (si aqui no hay nada que medir, fin(sin_checks=motivo))' % titulo)
+    # el motivo de un salto se dice SIEMPRE que se da: con checks ya contados (un autocontrol antes de saber si hay
+    # algo que medir) se callaba, y la bateria que salto lo que venia a medir salia verde sin decirlo (E02 de la
+    # auditoria diferencial de la 1.36.1: test_clase_homonima_136 sin TeeGrid)
+    if sin_checks:
+        print('%s %s' % (SIN_CHECKS, sin_checks))
+    elif P == 0 and F == 0:
+        F += 1
+        print('  FAIL %s: 0 checks - una bateria que no mide nada no sale '
+              'verde (si aqui no hay nada que medir, fin(sin_checks=motivo))' % titulo)
     print()
     print('== %s: %d PASS / %d FAIL ==' % (titulo, P, F))
     sys.exit(1 if F else 0)
@@ -2505,17 +2587,40 @@ def es(t, nombre):
     return id_de(nombre) in ids(t)
 
 
+def _mensaje(t):
+    """El texto que lleva el mensaje de una respuesta: en una JSON, su campo "error"; si no, ella misma."""
+    t = t or ''
+    if t.lstrip().startswith('{'):
+        err = como_json(t).get('error')
+        t = err if isinstance(err, str) else ''
+    return t
+
+
 def abre(t, nombre):
     """True si el mensaje que ABRE el texto es el de esa constante: su
     etiqueta es lo primero (tras los blancos), como EsMsg del servidor. En
     una respuesta JSON, el que abre su campo "error". Antes valia la primera
     etiqueta EN CUALQUIER SITIO: un eco o un JSON que la citara abria."""
-    t = t or ''
-    if t.lstrip().startswith('{'):
-        err = como_json(t).get('error')
-        t = err if isinstance(err, str) else ''
-    m = ETIQUETA.match(t.lstrip())
+    m = ETIQUETA.match(_mensaje(t).lstrip())
     return bool(m) and m.group(1) == id_de(nombre)
+
+
+def no_volvio(t):
+    """(lista, causa) de un SYS-018 (SR_FOTO_NO_VOLVIO_FMT) que ABRE t: los ficheros que el deshacer no pudo
+    devolver, cada uno con su motivo, y lo que fallo, partido por su trozo fijo del catalogo; (None, None) si no
+    lo abre. Un fichero citado en la causa (SYS-047 nombra su ruta) no esta por eso en la lista: un check que
+    buscaba el nombre en toda la respuesta lo daba por dicho (E03 de la auditoria diferencial de la 1.36.1)."""
+    t = _mensaje(t)
+    if not abre(t, 'SR_FOTO_NO_VOLVIO_FMT'):
+        return None, None
+    lista, _, causa = t.partition(trozo_de_formato('SR_FOTO_NO_VOLVIO_FMT', 1))
+    return lista, causa
+
+
+def no_volvio_nombra(t, fichero):
+    """True si un SYS-018 ABRE t y fichero (por su nombre) esta en SU lista de lo que no volvio, no solo en la
+    causa. Estaba escrito en las dos baterias de carreras (H5 del revisor del paisaje de la 1.36.2)."""
+    return os.path.basename(fichero) in (no_volvio(t)[0] or '')
 
 
 def parte_por_nota(t, nombre):

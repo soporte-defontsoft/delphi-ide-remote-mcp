@@ -1,7 +1,8 @@
 # `tests/` — the regression batteries and the release gate
 
-Python end-to-end batteries that drive the **built server binary** exactly like
-an MCP client would (stdio JSON-RPC or HTTP), plus the release gate:
+Python regression batteries - most of them end-to-end, driving the **built server
+binary** exactly like an MCP client would (stdio JSON-RPC or HTTP), and some static
+checks of the docs, the sources and the harness itself - plus the release gate:
 
 - `run_all.py` — runs every `test_*.py` against a **copy** of the exe (so
   batteries that plant a `settings.ini` next to it never pollute the build)

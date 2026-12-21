@@ -81,9 +81,9 @@ try:
           and not mc.fallo(res.get('b', '')) and b'tres' in open(txt, 'rb').read(),
           (res.get('a', '')[:200], res.get('b', '')[:200]))
     if a_fin < MIN_A:
-        SKIP = 'A tardo %.2f s: el lector es demasiado rapido aqui para separar espera de no espera' % a_fin
-        # con los K0 ya contados fin(sin_checks=) no lo diria: lo dice la NOTA
-        print('NOTA: K1 y K2 no se miden: %s' % SKIP)
+        # con los K0 ya contados lo dice fin(sin_checks=) igual (E02 de la 1.36.1: antes se lo comia, y aqui iba una NOTA)
+        SKIP = ('K1 y K2 no se miden: A tardo %.2f s: el lector es demasiado rapido aqui para separar espera de no '
+                'espera' % a_fin)
     else:
         # lo que tarda B frente a lo que A pasa con su lector: con el lector
         # DENTRO del cerrojo B espera casi todo (mutante del 16-oct: 43,5 s de
