@@ -92,7 +92,8 @@ curl -H "Authorization: Bearer YOUR_TOKEN" -o C:/dest/file.zip "http://WINDOWS-H
 
 The base64 chunks inline in the tool result remain for small files, or for
 clients that have no shell to run `curl` from. Files over 1 MB answer with the
-link only, unless `maxbytes` from 1 to 1048576 is passed to force chunks.
+link only at `offset=0` (at a later offset without it, up to 1 MB inline), unless `maxbytes`
+from 1 to 1048576 is passed to force chunks from the start.
 
 Recommended flow for binaries: `delphi_build` (the result names the artifact
 in `output`) → `delphi_package` (zip, compressed, dcu excluded) →

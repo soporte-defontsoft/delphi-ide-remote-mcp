@@ -56,7 +56,7 @@ const
     constante para los dos lados: al traducir cambia en un sitio. }
   SL_MARCA_AVISO =
     'WARNING';
-  SERVER_VERSION = '1.36.0';
+  SERVER_VERSION = '1.36.1';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -3841,9 +3841,9 @@ const
     'Standard for any file, binaries included. (2) Inline base64 chunks ' +
     '(small files, no shell, stdio): loop offset until eof=true, join ' +
     'decoded chunks, check sha256 (whole file, given at offset=0). Over ' +
-    'HTTP, a file over 1 MB gets the download link only at offset=0 (at ' +
-    'offset>0, up to 1 MB inline); maxbytes 1..1048576 forces inline chunks ' +
-    'from the start. Only workspace roots and the read-only library zone.';
+    'HTTP, a file over 1 MB gets the download link only at offset=0 ' +
+    '(offset>0, no maxbytes: 1 MB inline); maxbytes 1..1048576 forces inline ' +
+    'chunks. Only workspace roots and the read-only library zone.';
 
   SN_FETCH_DOWNLOAD =
     '[FETCH-006] Download: GET <download> on the host:port of /mcp, with its same ' +
@@ -10264,7 +10264,8 @@ const
     'would mix two contents, so nothing was written. Upload it again from offset=0 (that replaces ' +
     'it, keeping a copy of what is there now).';
   SF_UPLOAD_LA_EMPEZO_OTRO =
-    'another upload started this name again from offset=0 after yours';
+    'whoever last started it from offset=0 is not you (another agent, or your own client in an ' +
+    'earlier session that is gone)';
   SF_UPLOAD_CAMBIO_DESDE_TU_TROZO =
     'it changed on disk after your previous chunk';
   { El fichero ENTERO en una sola llamada (offset=0 con su sha256): se

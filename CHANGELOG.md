@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
-## [Unreleased]
+## [1.36.1] - 2026-12-21
 
 A patch, from a differential audit of 1.36.0 by GPT Astra 6.3 (D01-D13), measured item by item on Windows; each fix
 comes with a battery that is red against 1.36.0.
@@ -20,7 +20,9 @@ comes with a battery that is red against 1.36.0.
 - **An upload started by a named agent cannot be continued by another one after a request with no identity redid it**
   (D01): the exemption for requests with no name and no session (1.36.0) looked only at who started the upload, so a
   named agent continued what such a request had uploaded and verified (`bbbbcccc` with `ok`). It now applies only
-  when both are such requests (`UPLOAD-016`). The limits that remain are in docs/TOOLS.md, `delphi_upload`.
+  when both are such requests (`UPLOAD-016`; its reason no longer claims that another upload started the name, since
+  it can be your own client in an earlier session that is gone). The limits that remain are in docs/TOOLS.md,
+  `delphi_upload`.
 - **The undo of a changeset no longer deletes what another process saved to the destination of a `move`** (D02): the
   destination was recorded by re-reading it after the rename, so a save in that window counted as the call's own work;
   when a later step failed, the undo deleted it without a copy and answered `CHSET-026` "ALL the files are back". What
@@ -31,12 +33,12 @@ comes with a battery that is red against 1.36.0.
 - **A changeset `delete` no longer removes a version nobody approved** (D03): between checking the preview's
   fingerprints and taking the commit's snapshot, a save by another process became the base, and the commit sent it to
   the trash with `COMMIT COMPLETE`. The snapshot is taken first and the fingerprints are checked against its bytes;
-  a change after that stops the commit (`SYS-047`).
+  a change after that stops the commit, which leaves the file and names it (`SYS-018`, with `SYS-047` as the cause).
 - **`add-resource` and `add-unit` of a `.rc` refuse a place inside a conditional** (D08): with no resource
   directive yet and `program X; {$IFDEF DEBUG}` on the header line, the new `{$R ...}` went inside the conditional
   and the release build came out without the resource. Now `CFG-178`, and nothing is written.
-- `delphi_fetch`'s description says that over HTTP a file over 1 MB gets the link only at `offset=0`, and up to
-  1 MB inline at a later offset (D13).
+- `delphi_fetch`'s description says that over HTTP a file over 1 MB gets the link only at `offset=0`, and, without
+  `maxbytes`, up to 1 MB inline at a later offset (D13).
 
 ### Changed
 
@@ -44,9 +46,10 @@ comes with a battery that is red against 1.36.0.
   of `node/` included and by their path in the zip, and fails if one changes during the run; `release_check` checks
   the zip's own members against those lines and refuses an executable that is not in the table;
   `--skip-regression` requires the last full run to have run today's batteries, by name and by bytes (theirs and
-  the shared test code); every relative link of the zip's `.md` files must reach a member of the zip (six reached
-  only the repository: they now link it); `test_clase_homonima_136` requires `DSGN-268`/`DSGN-276`, and skips only
-  when `info` says the class is not installed (`DSGN-015`), not on a timeout or an internal error.
+  those of the other `.py` files of `tests/`); every relative link of the zip's `.md` files must reach a member of
+  the zip (six reached only the repository: they now link it); `test_clase_homonima_136` requires
+  `DSGN-268`/`DSGN-276`, and skips only when `info` says the class is not installed (`DSGN-015`), not on a timeout
+  or an internal error.
 - A test seam for the batteries (`DELPHI_MCP_TEST_PAUSES`, an environment variable of the server process, never set
   in production): at a named point, if a file of that name is in that folder, the server waits there until the
   battery lets it go (two minutes at most). It writes nothing; without the variable it does nothing.

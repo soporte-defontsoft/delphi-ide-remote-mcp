@@ -1544,10 +1544,10 @@ begin
   Result := Pos(AEol, ATexto, ADesde);
   if Result = 0 then
     Exit(Length(ATexto) + 1);
-    Inc(Result, Length(AEol));
-    var Q := Pos(AEol, ATexto, Result);
-    if (Q > 0) and (Trim(Copy(ATexto, Result, Q - Result)) = '') then
-      Result := Q + Length(AEol);
+  Inc(Result, Length(AEol));
+  var Q := Pos(AEol, ATexto, Result);
+  if (Q > 0) and (Trim(Copy(ATexto, Result, Q - Result)) = '') then
+    Result := Q + Length(AEol);
 end;
 
 { EL sitio de una directiva de recursos NUEVA en el .dpr ATexto (la del .dres, la de un .rc): tras

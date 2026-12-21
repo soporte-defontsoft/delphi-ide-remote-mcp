@@ -307,6 +307,11 @@ procedure ApuntaQuitadoEnLaLlamada(const APath: string);
   origen se ancla de nuevo al ver que cambio (test_delphi_patch, "edit P / delete P / move Q->P /
   edit P": apuntado como escrito, P quedaba en la ANSI de antes y no en el UTF-8 de Q). }
 procedure ApuntaTraidoEnLaLlamada(const APath: string; const B: TArray<Byte>);
+{ LA huella de un contenido: '' = el fichero no existe (uno vacio tiene la suya); si no, el
+  SHA-256 de sus bytes (el de la casa, Lsp.ShaCache.Sha256DeBytes). La del origen y lo dejado
+  por la llamada, y la de las rutas de un changeset (Lsp.Changeset: su preview y la foto del
+  commit); el changeset tenia su gemela (revisor del paisaje de la 1.36.1). }
+function HuellaDeOrigen(AExiste: Boolean; const B: TArray<Byte>): string;
 type
   { Lo que una ruta tiene frente a lo que le hicieron los escritores de la llamada. }
   TLoDeLaLlamada = (
@@ -528,8 +533,6 @@ begin
   OlvidaCopiasDeLaLlamada(AEnLlamada);
 end;
 
-{ La huella de un contenido para el origen: '' = el fichero no existe (uno
-  vacio tiene la suya). Con el sha de la casa (Lsp.ShaCache.Sha256DeBytes). }
 function HuellaDeOrigen(AExiste: Boolean; const B: TArray<Byte>): string;
 begin
   if AExiste then

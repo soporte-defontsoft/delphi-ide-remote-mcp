@@ -90,7 +90,8 @@ answers your client did not get go to THAT name's mailbox.
   header:
   `curl -H "Authorization: Bearer $TOKEN" -o file "http://host:port/files?path=..."`.
   Verify with `sha256sum` against the `X-File-SHA256` header. This is the
-  standard way for any size; files over 1 MB answer with the link only.
+  standard way for any size; files over 1 MB answer with the link only at
+  `offset=0` (at a later offset without `maxbytes`, up to 1 MB inline).
   Inline base64 chunks (`maxbytes` from 1 to 1048576, loop `offset` until `eof`)
   are for clients without a shell.
 
@@ -765,4 +766,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.36.0 -->
+<!-- contract reviewed: v1.36.1 -->

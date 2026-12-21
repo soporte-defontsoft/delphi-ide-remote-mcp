@@ -1112,13 +1112,15 @@ def nodo_junto(dest_dir, nodos=LANZADORES):
     return os.path.join(node, 'McpRunJob.exe')
 
 
-# Los BINARIOS que viajan en el zip, por su ruta DENTRO del zip -> donde se compilan. UNA tabla para el zip de
-# release_check y para las lineas BINARIO de run_all: la comparacion de --skip-regression recorria el exe y los
-# AYUDANTES, 4 de los 8, y los cuatro de node\ entraban en el zip sin linea ninguna (D06 de la auditoria diferencial
-# de la 1.36.0, GPT Astra 6.3, medido)
+# Los BINARIOS que viajan en el zip, por su ruta DENTRO del zip -> donde se compilan. UNA tabla para las filas de
+# binarios del zip de release_check (CONTENT) y para las lineas BINARIO de run_all: la comparacion de
+# --skip-regression recorria el exe y los AYUDANTES, 4 de los 8, y los cuatro de node\ entraban en el zip sin linea
+# ninguna (D06 de la auditoria diferencial de la 1.36.0, GPT Astra 6.3, medido). El zip los escribia de su propia
+# lista (revisor del paisaje de la 1.36.1). La ruta de uno de node\ en el zip, UNA vez: EN_NODE
+EN_NODE = 'node/'
 BINARIOS_DEL_ZIP = {'DelphiLspMcp.exe': EXE_COMPILADO}
 BINARIOS_DEL_ZIP.update(AYUDANTES)
-BINARIOS_DEL_ZIP.update({'node/' + n: os.path.join(REPO, 'node', n) for n in NODOS})
+BINARIOS_DEL_ZIP.update({EN_NODE + n: os.path.join(REPO, 'node', n) for n in NODOS})
 
 
 def binarios_de_la_pasada(exe):
@@ -1126,9 +1128,12 @@ def binarios_de_la_pasada(exe):
     de su lado (run_all los copia junto a su copia limpia; copia_exe los toma de ahi) y los de node\\ como los
     resuelve binario_del_nodo. Solo los que existen: el que falta no tiene linea y release_check lo echa en falta."""
     junto = os.path.dirname(os.path.abspath(exe))
-    rutas = {'DelphiLspMcp.exe': exe}
-    rutas.update({n: os.path.join(junto, n) for n in AYUDANTES})
-    rutas.update({'node/' + n: binario_del_nodo(n, exe) for n in NODOS})
+    rutas = {}
+    for arc in BINARIOS_DEL_ZIP:
+        if arc.startswith(EN_NODE):
+            rutas[arc] = binario_del_nodo(arc[len(EN_NODE):], exe)
+        else:
+            rutas[arc] = exe if arc == 'DelphiLspMcp.exe' else os.path.join(junto, arc)
     return [(arc, rutas[arc]) for arc in BINARIOS_DEL_ZIP if os.path.exists(rutas[arc])]
 
 
@@ -1576,7 +1581,10 @@ def binarios_sin_probar(miembros, salida):
 
 
 # Un enlace RELATIVO de un .md: [texto](destino), sin esquema (http:, mailto:) ni solo ancla. Gramatica propia, y no
-# hay juez a mano (el parser de Markdown de GitHub): solo enlaces en linea, fuera de los bloques de codigo
+# hay juez a mano (el parser de Markdown de GitHub): solo enlaces en linea, fuera de los bloques de codigo con valla.
+# Sus limites, declarados (revisor del paisaje de la 1.36.1): un enlace con titulo [a](x "t") o entre <x> no se
+# comprueba, el codigo SANGRADO no se excluye y una valla se cierra con cualquiera de las dos (``` o ~~~); lo
+# que no reconoce lo deja pasar, lo que reconoce de mas lo niega
 _ENLACE_MD = re.compile(r'\]\(([^)\s]+)\)')
 _VALLA_MD = re.compile(r'^\s*(```|~~~)')
 

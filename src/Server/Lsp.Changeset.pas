@@ -168,24 +168,16 @@ begin
   inherited;
 end;
 
-{ LA huella de una ruta del lote: '' si no existe; si no, el SHA-256 de sus bytes (el de la
-  casa, Lsp.ShaCache; V84 de la 1.23.1). La de un fichero y la de la foto del commit
-  (D03), del mismo escritor. }
-function HuellaDe(AExiste: Boolean; const ABytes: TArray<Byte>): string;
-begin
-  if not AExiste then
-    Exit('');
-  Result := Sha256DeBytes(ABytes);
-end;
-
+{ LA huella de una ruta del lote, por LA de un contenido (Lsp.Puertas.HuellaDeOrigen; el sha de
+  la casa, V84 de la 1.23.1): la de un fichero y la de la foto del commit (D03), del mismo escritor. }
 function FingerprintBytes(const APath: string): string;
 begin
   // SIN la cache de fichero de Lsp.ShaCache: esta huella es la que ve un cambio entre
   // preparar y confirmar, y la cache por (fecha, tamano) se tragaria uno del mismo
   // tamano en el mismo tic
   if not TFile.Exists(APath) then
-    Exit(HuellaDe(False, nil));
-  Result := HuellaDe(True, TFile.ReadAllBytes(APath));
+    Exit(HuellaDeOrigen(False, nil));
+  Result := HuellaDeOrigen(True, TFile.ReadAllBytes(APath));
 end;
 
 procedure Prune;
@@ -1287,7 +1279,7 @@ begin
         // medido; la papelera lo guardaba). Lo que cambie despues de la foto lo ve Vigila
         Foto.Toma(TouchedPaths(C));
         for P in C.Fingerprints.Keys do
-          if HuellaDe(Foto.Existia(P), Foto.Antes(P)) <> C.Fingerprints[P] then
+          if HuellaDeOrigen(Foto.Existia(P), Foto.Antes(P)) <> C.Fingerprints[P] then
             Changed.Add(P);
         if Changed.Count > 0 then
           Exit(MsgFmt(SR_CHANGESET_FILE_CHANGED_FMT,

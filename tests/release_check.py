@@ -213,19 +213,12 @@ zip_path = os.path.join(OUT, zip_name)
 if os.path.exists(zip_path):
     os.remove(zip_path)
 rel = os.path.join(REPO, 'src', 'Server', 'Compiled', 'Win64', 'Release')
-CONTENT = [
-    (os.path.join(rel, 'DelphiLspMcp.exe'), 'DelphiLspMcp.exe'),
-    # DelphiLspMcpTray.exe SALIO del zip el 2026-09-21: era un fosil. La
-    # bandeja es un MODO del exe (-gui) desde hace semanas, el proyecto ya no
-    # existe (test_workspace_tools lo afirma), y aqui se seguia publicando el
-    # binario del 20 de agosto - un servidor de hace un mes, con los agujeros
-    # de jaula de entonces dentro. Nadie lo recompilaba y nadie lo miraba.
-    (os.path.join(REPO, 'src', 'StyleConvert', 'Compiled', 'Win32', 'Release', 'DelphiStyleConvert.exe'), 'DelphiStyleConvert.exe'),
-    # 1.17.0: los dos renderizadores de forms de delphi_designer preview
-    # (src/Render, Win32), junto al exe como el conversor. Entran en la lista
-    # el dia que nacen.
-    (os.path.join(REPO, 'src', 'Render', 'Win32', 'Release', 'DelphiFormRenderVcl.exe'), 'DelphiFormRenderVcl.exe'),
-    (os.path.join(REPO, 'src', 'Render', 'Win32', 'Release', 'DelphiFormRenderFmx.exe'), 'DelphiFormRenderFmx.exe'),
+# Los BINARIOS, de LA tabla de mc (BINARIOS_DEL_ZIP: ruta en el zip -> donde se compila), la misma de las lineas
+# BINARIO de run_all; esta lista los escribia otra vez a mano (revisor del paisaje de la 1.36.1). Su historia:
+# DelphiLspMcpTray.exe SALIO del zip el 2026-09-21 (un fosil: la bandeja es un MODO del exe, -gui, y aqui se seguia
+# publicando el binario del 20 de agosto); los dos renderizadores de forms (1.17.0, src/Render, Win32) y los cuatro
+# de node\ (abajo) entraron el dia que nacieron. Uno nuevo entra en LA tabla de mc el dia que nace
+CONTENT = [(_ruta, _arc) for _arc, _ruta in mc.BINARIOS_DEL_ZIP.items()] + [
     (os.path.join(REPO, 'settings.example.ini'), 'settings.example.ini'),
     # 1.29: los ejemplos de los ficheros de conexiones de delphi_db y delphi_api, donde el servidor busca
     # los de verdad (el operador copia uno a su lado sin ".example"); test_ejemplos_conexiones_129 los
@@ -235,23 +228,14 @@ CONTENT = [
     (os.path.join(REPO, 'connections', 'apis', 'api-connections.example.json'),
      'connections/apis/api-connections.example.json'),
     (os.path.join(REPO, 'QUICKSTART.md'), 'QUICKSTART.md'),  # en la raiz del repo y del zip (David, 25-sep)
-    # runner/mcp-runner.py salio del zip en v0.98: el destino ya no necesita
-    # NADA instalado (PAServer ejecuta por flag 5). En su lugar viaja el
-    # NODO de escritorio ya compilado, EN SUS DOS SABORES (v0.99): el ELF va
-    # a un Linux por delphi_adb_linux (que lo despliega y actualiza solo por
-    # sello node.ver) y el .exe se queda aqui, que es lo que ejecuta
-    # delphi_desktop en la maquina del propio servidor.
-    (os.path.join(REPO, 'node', 'McpDesktopNode'), 'node/McpDesktopNode'),
-    (os.path.join(REPO, 'node', 'McpDesktopNode.exe'), 'node/McpDesktopNode.exe'),
-    # 1.0.16: el LANZADOR nativo (src/RunJob), en sus dos sabores. Es lo que
-    # PAServer arranca en el destino por cada remote-run y cada gesto de
-    # escritorio; el servidor lo busca en node\ junto a su exe y sin el no hay
-    # ejecucion remota ninguna. Se quedo fuera del primer zip de la 1.0.16
-    # (David lo pregunto antes de publicar, 2026-09-22): un ejecutable nuevo
-    # entra en ESTA lista el dia que nace, no el dia que alguien lo echa en
+    # Los cuatro de node\ van en LA tabla de mc (arriba). Su historia: runner/mcp-runner.py salio del zip en
+    # v0.98 (el destino ya no necesita NADA instalado: PAServer ejecuta por flag 5) y en su lugar viaja el NODO de
+    # escritorio ya compilado, EN SUS DOS SABORES (v0.99: el ELF va a un Linux por delphi_adb_linux, que lo
+    # despliega y actualiza solo por sello node.ver; el .exe lo ejecuta delphi_desktop en la maquina del propio
+    # servidor). 1.0.16: el LANZADOR nativo (src/RunJob), en sus dos sabores, lo que PAServer arranca en el destino
+    # por cada remote-run y cada gesto de escritorio; se quedo fuera del primer zip de la 1.0.16 (David lo pregunto
+    # antes de publicar, 2026-09-22): un ejecutable nuevo entra el dia que nace, no el dia que alguien lo echa en
     # falta en una instalacion limpia.
-    (os.path.join(REPO, 'node', 'McpRunJob'), 'node/McpRunJob'),
-    (os.path.join(REPO, 'node', 'McpRunJob.exe'), 'node/McpRunJob.exe'),
     (os.path.join(REPO, 'node', 'README.md'), 'node/README.md'),
     (os.path.join(REPO, 'README.md'), 'README.md'),
     (os.path.join(REPO, 'CHANGELOG.md'), 'CHANGELOG.md'),
