@@ -2465,12 +2465,21 @@ begin
   Result := '';
 end;
 
+{ Una letra, cifra o marca de fuera de ASCII, de cualquier alfabeto: no inyecta nada en el XML, en msbuild
+  ni en una linea de ordenes. La regla de una carpeta de salida (ValidOutputFolder) y la del nombre de una
+  configuracion, que se habia quedado en ASCII: "Produccion" con su acento se negaba (C7, medido). }
+function EsLetraFueraDeAscii(C: Char): Boolean;
+begin
+  Result := (Ord(C) >= $80) and (C.IsLetterOrDigit or (C.GetUnicodeCategory in
+    [TUnicodeCategory.ucNonSpacingMark, TUnicodeCategory.ucCombiningMark]));
+end;
+
 function NombreDeConfigNoValido(const AConfig: string): Boolean;
 var
   C: Char;
 begin
   for C in AConfig do
-    if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '_', '-', '.', ' ']) then
+    if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '_', '-', '.', ' ']) and not EsLetraFueraDeAscii(C) then
       Exit(True);
   Result := False;
 end;
@@ -2979,9 +2988,7 @@ begin
   // para nuestros escritores". "Modulos" con su acento se negaba (revisor del
   // paisaje de la 1.29, B6)
   for C in AClean do
-    if not (CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '_', '-', '.', ' ', '\']) or
-       ((Ord(C) >= $80) and (C.IsLetterOrDigit or (C.GetUnicodeCategory in
-         [TUnicodeCategory.ucNonSpacingMark, TUnicodeCategory.ucCombiningMark])))) then
+    if not (CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '_', '-', '.', ' ', '\']) or EsLetraFueraDeAscii(C)) then
       Exit;
   for Seg in AClean.Split(['\']) do
     if Seg.Trim = '' then Exit; // no empty segments (\\ , trailing, etc.)
@@ -4112,8 +4119,41 @@ end;
 
 function RutasDeBusqueda(const ADprojPath, AXml: string): TArray<TRutaDeBusqueda>;
 var
-  R: TRutaDeBusqueda;
   Carpeta: string;
+
+  { ARuta con las propiedades del propio proyecto que use, por cada valor que el .dproj les da (aqui se
+    pregunta quien PODRIA compilar contra una carpeta, no que build), desescapada como msbuild. AProf corta
+    una que se nombra a si misma. Un hermano con <SharedLib> y $(SharedLib) de ruta compilaba contra la
+    carpeta y aqui no se le veia: un rename en ella lo rompia (C2 de cierre-1-37-0, medido). }
+  procedure Apunta(const AEscrita, ARuta: string; AProf: Integer);
+  var
+    R: TRutaDeBusqueda;
+  begin
+    // el primer $(Nombre), por EL recorrido de los macros
+    var Nombre := '';
+    var Parado: Boolean;
+    RecorreMacros(ARuta,
+      function(const ANombre: string; out AValor: string): TAccionDeMacro
+      begin
+        Nombre := ANombre;
+        Result := amPara;
+      end, Parado);
+    if not Parado then
+    begin
+      R.Escrita := AEscrita;
+      R.Carpeta := RutaDesde(Carpeta, DesescapaDeMsbuild(ARuta)); // '' si no se resuelve
+      for var Ya in Result do
+        if (Ya.Escrita = R.Escrita) and SameFileName(Ya.Carpeta, R.Carpeta) then
+          Exit;
+      Result := Result + [R];
+      Exit;
+    end;
+    if (AProf < 4) and EsNombreDeMacro(Nombre) and not SameText(Nombre, 'DCC_UnitSearchPath') then
+      for var V in AllTagValues(AXml, Nombre) do
+        for var Trozo in TrozosDeLista(V) do
+          Apunta(AEscrita, ExpandeMacros(ARuta, [Nombre + '=' + Trozo]), AProf + 1);
+  end;
+
 begin
   Result := [];
   // la carpeta en la que corre msbuild: desde ella se lee cada trozo
@@ -4131,7 +4171,6 @@ begin
   for var V in AllTagValues(AXml, 'DCC_UnitSearchPath') do
     for var Seg in TrozosDeLista(V) do
     begin
-      R.Escrita := Seg;
       var Ruta := Seg;
       if Ruta.Contains('$(') then
       begin
@@ -4158,11 +4197,8 @@ begin
           end;
         end;
         Ruta := ExpandeMacros(Ruta, Tabla);
-        if Ruta.Contains('$(') then
-          Continue;
       end;
-      R.Carpeta := RutaDesde(Carpeta, Ruta); // '' si no se resuelve
-      Result := Result + [R];
+      Apunta(Seg, Ruta, 0);
     end;
 end;
 

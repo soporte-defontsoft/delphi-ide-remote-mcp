@@ -632,10 +632,7 @@ begin
     var Inicio := Res.Count;
     // el "y N mas", por EL compositor de las listas con tope (Lsp.Texts)
     Res.AddStrings(ConTopeEnLineas(Raw, 8, SF_EDIT_Y_MAS_FMT));
-    if EsDesignerFmx(APath) then
-      ExtName := '.fmx'
-    else
-      ExtName := '.dfm';
+    ExtName := SinMayusculas(TPath.GetExtension(APath)); // la suya: un .dfm puede ser de FMX
     Res.Insert(Inicio, MsgFmt(SN_EDIT_AVISO_DESIGNER_PROPIEDADES_FMT, [ExtName]));
     end;
     // lo que no se pudo comprobar, con su propia linea y fuera de EDIT-076:

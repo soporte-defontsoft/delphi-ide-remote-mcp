@@ -9208,7 +9208,8 @@ const
     '[CFG-059] sdk/profile per remote platform and where they come from. ' +
     'sdkSource: project (the .dproj sets it) | ide-default (the active ' +
     'SDK of the SDK Manager; set it with delphi_config command=set-sdk) ' +
-    '| none (there is no SDK: for Linux64, delphi_paserver command=get-sdk ' +
+    '| installed (no default: a build takes this one) ' +
+    '| none (no SDK, or several and none chosen: for Linux64, delphi_paserver command=get-sdk ' +
     'and then set-sdk; Android, macOS and iOS SDKs come from the IDE''s SDK ' +
     'Manager). profileSource: project (the .dproj sets it, what msbuild ' +
     'reads) | ide-default (the ONE profile the IDE keeps for the platform, ' +
@@ -11929,6 +11930,10 @@ const
     '(before: %s)%s  DCC_DcuOutput = %s (before: %s)%sBackup copy in ' +
     '__delphi-patch. Verify with delphi_build; the IDE honors it when it ' +
     'opens the project.';
+
+  { ...y una linea por cada carpeta de paquete que el proyecto declara: la propiedad, su valor, lo de antes }
+  SF_CFG_SALIDA_DE_PAQUETE_FMT =
+    '  %s = %s (before: %s)';
 
   SR_CFG_DELPHI_CONFIG_NECESITA_PROJECT =
     '[CFG-083 INVALID_PARAM] delphi_config needs "project" (path of the ' +

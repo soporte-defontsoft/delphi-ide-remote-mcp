@@ -129,8 +129,11 @@ const
   // la FORMA de una linea de evento - Prop = Metodo, y Prop = sin manejador -;
   // que Prop sea un evento lo dice EsEvento. Los nombres, con EL
   // identificador (Lsp.Pascal): un manejador con enye no casaba.
-  LINEA_DE_EVENTO_RE = '^(' + PATRON_IDENT + ')\s*=\s*(' + PATRON_IDENT + ')\s*$';
-  LINEA_SIN_VALOR_RE = '^(' + PATRON_IDENT + ')\s*=\s*$';
+  // Con puntos: el de un subobjeto tambien lo es (EditLabel.OnClick, DataSource.OnDataChange). Sin ellos,
+  // renombrar el componente dejaba esa linea atada al metodo viejo y el form no cargaba, y check-binding
+  // no lo veia (B1 de cierre-1-37-0, medido)
+  LINEA_DE_EVENTO_RE = '^(' + PATRON_IDENT_PUNTOS + ')\s*=\s*(' + PATRON_IDENT + ')\s*$';
+  LINEA_SIN_VALOR_RE = '^(' + PATRON_IDENT_PUNTOS + ')\s*=\s*$';
 
 { La hoja de la propiedad AProp de un objeto de clase AClase (su nombre o su
   identidad), si la tabla la sabe: False sin tabla, sin la clase o si no
@@ -162,7 +165,8 @@ begin
   // 'On' y detras un identificador, por EL de la casa (EsIdentificador, la misma regla que
   // PATRON_IDENT). Era '\AOn' + PATRON_IDENT + '\z' por la forma de clase de TRegEx, que lo compilaba
   // en cada llamada, y lo pregunta cada linea de un recorrido del form (D2 de la revision 3 de la 1.35)
-  Result := AProp.StartsWith('On') and EsIdentificador(AProp.Substring(2));
+  var Hoja1 := UltimoTrozo(AProp);
+  Result := Hoja1.StartsWith('On') and EsIdentificador(Hoja1.Substring(2));
 end;
 
 function RegexDeLineaDeEvento: TRegEx;
@@ -631,7 +635,11 @@ begin
         // an unnamed object has no field to check
         if Nm <> '' then
         begin
-          if Seen.IndexOf(Nm) >= 0 then
+          // un inherited nombra uno que YA existe, no crea otro: los Edit1 de dos frames heredados
+          // salian como nombre repetido en un form que el IDE escribe asi (B2 de cierre-1-37-0, medido)
+          if OClave = 'inherited' then
+            // nada que repetir
+          else if Seen.IndexOf(Nm) >= 0 then
             Dups.Add(MsgFmt(SF_DSGN_REPITE_UN_NOMBRE_FMT, [Nm, I + 1]))
           else
             Seen.Add(Nm);
@@ -718,7 +726,9 @@ begin
         Continue;
       // un evento es una propiedad, tambien la de un item de una coleccion
       // (el OnClick de un TButtonItem); un trozo de una cadena partida no
-      if (Form[I].Clase <> clfPropiedad) or (Duenos[I] = ddFrame) then
+      // (los de DENTRO de un frame en linea tambien: el lector los busca en la raiz, este form, y set los
+      // juzga asi; se saltaban y uno sin metodo decia clean: B10 de cierre-1-37-0, medido)
+      if Form[I].Clase <> clfPropiedad then
         Continue;
       if EventoSinValor(RSinValor, Tabla, Clases[I], L) then
       begin

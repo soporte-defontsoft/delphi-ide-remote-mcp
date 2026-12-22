@@ -1224,7 +1224,10 @@ REGLAS = [
      [('Lsp.DesignerBin.pas', 'EsValorDeBloque')],
      'EsValorDeBloque: una lista, un bloque binario o una coleccion (2.3 de la 1.18.0: tres a mano)'),
     ('la regex de una linea de propiedad', r"PATRON_IDENT_PUNTOS\s*\+\s*'\)\\s\*=",
-     [('Lsp.DesignerBin.pas', 'RegexDeLineaDePropiedad')],
+     [('Lsp.DesignerBin.pas', 'RegexDeLineaDePropiedad'),
+      # la linea de un EVENTO: otra pregunta (su valor es un identificador, o nada), sobre lineas que el
+      # recorrido ya dio por propiedades; con puntos desde la 1.37 (EditLabel.OnClick, B1)
+      ('Lsp.DesignerBinding.pas', '*')],
      'RegexDeLineaDePropiedad (de LineaDePropiedad): PropRaw de layout tenia su copia literal y tomaba un '
      'item de una coleccion por una propiedad del objeto (P2 de la segunda revision de la 1.17.0); desde la '
      '1.35 el literal vive en la fabrica que la compila (LineasDeForm la compila una vez por recorrido)'),

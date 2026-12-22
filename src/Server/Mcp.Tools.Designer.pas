@@ -178,7 +178,8 @@ uses
   Lsp.JuicioDeForms,
   Lsp.Deteccion, // EncDeFicheroNuevo: la de un form que nace entero (to-text, F9 de la 1.34)
   Lsp.Capturas,
-  Lsp.PascalDecl;
+  Lsp.PascalDecl,
+  Lsp.Extensiones;
 
 const
   MAX_PROPS = 400;
@@ -631,7 +632,11 @@ begin
         Result := ComponenteQueSeLee(Doc, APath, AComponente, Raiz);
         if Result <> '' then
           Exit;
-      end;
+      end
+      else
+        // cuales de sus inherited son frames, como get: sin ello el Edit1 de un frame heredado salia con
+        // el nombre del Edit1 del form (B3 de cierre-1-37-0, medido)
+        MarcaFramesSegunElIde(Doc, APath);
       if Raiz <> nil then
         Ret.AddPair('root', NodeJson(Raiz, 1))
       else
@@ -2030,7 +2035,9 @@ begin
   var Ancho := (Forma = dsText) and KindDeBom(B, K) and (K in ENC_ANCHAS);
   // un .fmx es texto siempre; uno ancho si se convierte, al texto que escribe
   // el IDE: es la salida que da DSGN-122, tambien para un .fmx
-  if EsDesignerFmx(Ruta) and not (AToText and Ancho) then
+  // (la EXTENSION, no el marco: el .dfm de un modulo de datos FMX si es binario o texto, y se negaba
+  // aqui mientras set mandaba a to-text; B5 de cierre-1-37-0, medido)
+  if SameText(TPath.GetExtension(Ruta), EXT_FMX) and not (AToText and Ancho) then
     Exit(MsgText(SR_DESIGNER_FMX_ALWAYS_TEXT));
   if AToText then
   begin

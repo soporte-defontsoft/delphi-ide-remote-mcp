@@ -1057,7 +1057,11 @@ begin
   // por el revisor del paisaje de la 1.29, B2, en dos .groupproj del IDE).
   // Dos con el mismo nombre en un grupo no caben: se dice, no se inventa un
   // sufijo.
-  Nombre := TPath.GetFileNameWithoutExtension(Proj).Replace('.', '_');
+  // (y los demas de esa lista igual: 'Ventas (copia).dproj' dejaba el grupo sin cargar, MSB5016; C8 de
+  // cierre-1-37-0, medido. Lo que el IDE escribe para ellos no se ha medido)
+  Nombre := TPath.GetFileNameWithoutExtension(Proj);
+  for var C in '$@()%*?.' do
+    Nombre := Nombre.Replace(C, '_');
   if TargetLlamado(Nombre, T) then
     Exit(MsgFmt(SR_GRUPO_TARGET_DUP_FMT, [Nombre, TPath.GetFileName(AGroup)]));
   Incl := IncludeFor(AGroup, Proj);

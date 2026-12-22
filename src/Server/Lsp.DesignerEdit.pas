@@ -4283,7 +4283,8 @@ begin
   // cadena, APropias, lo juzga set por su tipo escrito (HojaDelUsuario)
   if F.HayPas then
   begin
-    AClsId := ClaseDeJuezDeRaiz(F.Tabla, F.Pas, F.PasTexto, AObj.ClassName_, APropias);
+    // (la raiz de una vista FMX lleva una clase que su unidad no declara: la del maestro, B4 de la 1.37)
+    AClsId := ClaseDeJuezDeRaiz(F.Tabla, F.Pas, F.PasTexto, ClaseEnSuUnidad(F.Dfm, AObj.ClassName_), APropias);
     if AClsId <> '' then
       Exit;
   end;

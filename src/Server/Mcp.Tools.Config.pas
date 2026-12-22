@@ -348,10 +348,13 @@ var
       end
       else
       begin
-        V := SdkPorDefectoDelIde(Rad.Version, APlat);
+        var EsElDelIde: Boolean;
+        V := SdkQueTomaElBuild(Rad.Version, APlat, EsElDelIde);
         AObj.AddPair('sdk', V);
-        if V <> '' then
+        if EsElDelIde then
           AObj.AddPair('sdkSource', 'ide-default')
+        else if V <> '' then
+          AObj.AddPair('sdkSource', 'installed')
         else
           AObj.AddPair('sdkSource', 'none');
       end;
@@ -727,7 +730,7 @@ end;
 function SetOutput(const ADproj, ARawFolder: string): string;
 var
   Enc, Xml, Clean, ExeInner, DcuInner: string;
-  Exes, Dcus: TArray<TValorReescrito>;
+  Exes, Dcus, Otras: TArray<TValorReescrito>;
   Restore: Boolean;
 begin
   Restore := EsPalabraQueQuita(ARawFolder);
@@ -759,11 +762,22 @@ begin
   if not FijaPropiedadParaTodos(Xml, 'DCC_DcuOutput', DcuInner, Dcus) or
      not FijaPropiedadParaTodos(Xml, 'DCC_ExeOutput', ExeInner, Exes) then
     Exit(MsgText(SR_CFG_NO_ENCUENTRO_PROPERTYGROUP_BASE));
+  // el .bpl y el .dcp de un paquete van a SUS carpetas si el proyecto las declara (las plantillas de la
+  // casa si); se quedaban en la de antes contestando que los binarios se habian movido (C4 de
+  // cierre-1-37-0, medido). Sin declarar no se anaden: el build les da la del exe
+  var DePaquete := '';
+  for var Prop in TArray<string>.Create('DCC_BplOutput', 'DCC_DcpOutput') do
+    if Length(TramosDeEtiqueta(Xml, Prop)) > 0 then
+    begin
+      if not FijaPropiedadParaTodos(Xml, Prop, ExeInner, Otras) then
+        Exit(MsgText(SR_CFG_NO_ENCUENTRO_PROPERTYGROUP_BASE));
+      DePaquete := DePaquete + sLineBreak + MsgFmt(SF_CFG_SALIDA_DE_PAQUETE_FMT, [Prop, ExeInner, LoQueHabia(Otras)]);
+    end;
 
   PatchSaveConSuSalto(ADproj, Xml, Enc); // backs up the .dproj to __delphi-patch first
   Result := MsgFmt(SN_CFG_SALIDA_BINARIOS_FIJADA_AHORA_FMT,
     [Clean, sLineBreak, ExeInner, LoQueHabia(Exes),
-     sLineBreak, DcuInner, LoQueHabia(Dcus), sLineBreak]);
+     sLineBreak, DcuInner, LoQueHabia(Dcus) + DePaquete, sLineBreak]);
 end;
 
 { ---- unit search paths ---------------------------------------------------

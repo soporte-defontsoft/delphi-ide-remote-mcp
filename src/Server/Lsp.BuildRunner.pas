@@ -106,6 +106,11 @@ function CitaTrasElCodigo(const ALinea, ACodigo: string): string;
   MensajesSinClasificar, expuesto para sus tests. }
 function EsMensajeSinClasificar(const ALinea: string): Boolean;
 function SdkPorDefectoDelIde(const AVersion, APlat: string): string;
+{ El SDK que toma un build de APlat cuyo proyecto no fija ninguno: el de por defecto del IDE si su
+  fichero esta (AEsElDelIde), el de su nombre de siempre (Linux64.sdk) o el unico que hay; '' si ninguno,
+  o si hay varios y nadie eligio. EL de build y el que ensena view, que solo miraba el primero y decia
+  que no habia SDK con uno puesto (C3 de cierre-1-37-0). }
+function SdkQueTomaElBuild(const AVersion, APlat: string; out AEsElDelIde: Boolean): string;
 { ...y el perfil que el IDE tiene para esa plataforma: UNO para todos sus
   proyectos (el IDE no guarda un perfil por proyecto) }
 function PerfilPorDefectoDelIde(const AVersion, APlat: string): string;
@@ -1639,7 +1644,11 @@ begin
   // 1b) Android fallback version properties, only when the project has no
   //     Android version block at all (ours contains minSdkVersion too, so
   //     this also makes the insert idempotent). Placed before the anchor.
-  var TieneMinSdk := EsClaveDeVersion(Dproj, 'minSdkVersion');
+  // De ESTA plataforma: con la de Android ya puesta, Android64 no recibia ni sus claves ni sus jars y
+  // su Deploy caia en E8712 (C1 de cierre-1-37-0, medido); se preguntaba a todo el fichero
+  var MinSdk: string;
+  var TieneMinSdk := ClaveDeVersionDelBuild(Dproj, 'minSdkVersion', APlat,
+    IfThen(AConfig.Trim <> '', AConfig.Trim, InfoDeDproj(Dproj).ConfigPorDefecto), MinSdk);
   if (P > 0) and (SistemaDePlataforma(APlat) = spAndroid) and not TieneMinSdk then
   begin
     // The default system-jar list is exactly the product's pre-dexed jar
@@ -2368,6 +2377,19 @@ end;
 { El SDK que el SDK MANAGER de esa version tiene por defecto para la
   plataforma (Default_<Plataforma> de PlatformSDKs). Es la eleccion explicita
   del operador en el IDE, asi que manda sobre cualquier adivinanza nuestra. }
+function SdkQueTomaElBuild(const AVersion, APlat: string; out AEsElDelIde: Boolean): string;
+begin
+  Result := SdkPorDefectoDelIde(AVersion, APlat);
+  AEsElDelIde := (Result <> '') and TFile.Exists(RutaDeSdk(AVersion, Result));
+  if AEsElDelIde then
+    Exit;
+  Result := NombreDeSdk(CanonicalPlatform(APlat));
+  if (CanonicalPlatform(APlat) <> '') and TFile.Exists(RutaDeSdk(AVersion, Result)) then
+    Exit;
+  var Cand := SdksDePlataforma(AVersion, APlat);
+  Result := (if Length(Cand) = 1 then Cand[0] else '');
+end;
+
 function SdkPorDefectoDelIde(const AVersion, APlat: string): string;
 begin
   // por EL lector de la configuracion del IDE y EL nombre del valor (Lsp.Discovery):
@@ -4046,26 +4068,21 @@ begin
     else
     begin
       var Cand := SdksDePlataforma(Info.Version, Plat);
-      var Historico := NombreDeSdk(CanonicalPlatform(Plat));
       // El default del SDK Manager es la eleccion del operador EN EL IDE:
       // manda sobre el nombre historico y sobre cualquier adivinanza, y es lo
       // que evita negarse a compilar en una maquina que ya tenia respuesta a
       // esta pregunta (medido: al retirar el Linux64.sdk viejo, media bateria
       // se quedo sin poder compilar).
-      var PorDefecto := SdkPorDefectoDelIde(Info.Version, Plat);
-      if (PorDefecto <> '') and TFile.Exists(RutaDeSdk(Info.Version, PorDefecto)) then
+      // (EL elector, el que ensena view: SdkQueTomaElBuild)
+      var EsElDelIde: Boolean;
+      SdkUsado := SdkQueTomaElBuild(Info.Version, Plat, EsElDelIde);
+      if EsElDelIde then
       begin
-        SdkUsado := PorDefecto;
         if Length(Cand) > 1 then
           SdkNota := MsgFmt(SN_BUILD_SDK_DEFAULT_FMT,
             [SdkUsado, string.Join(', ', Cand)]);
       end
-      else if (CanonicalPlatform(Plat) <> '') and
-         TFile.Exists(RutaDeSdk(Info.Version, Historico)) then
-        SdkUsado := Historico
-      else if Length(Cand) = 1 then
-        SdkUsado := Cand[0]
-      else if Length(Cand) > 1 then
+      else if (SdkUsado = '') and (Length(Cand) > 1) then
         raise Exception.Create(MsgFmt(SR_BUILD_SDK_VARIOS_FMT,
           [Plat, string.Join(', ', Cand)]));
       if SdkUsado <> '' then

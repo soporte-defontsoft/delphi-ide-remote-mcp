@@ -44,8 +44,8 @@ server's own and are the first thing in 1.37.
   the jail (measured with a Deploy of Android64). No Android signature that worked is lost: PAClient cuts such a value at
   the comma. Like the rest of that gate, it is refused whatever the platform of the build. A blank opened nothing: with
   an option behind it was already refused.
-- **Found by the review of the whole source before this release** (each measured red against 1.36.2;
-  `test_paisaje_137`):
+- **Found by the review of the whole source before this release** (measured red against 1.36.2 unless it says so;
+  `test_paisaje_137`, `test_paisaje_137_forms`, `test_paisaje_137_build`):
   - `delphi_rename_symbol` changed the first 400 uses of a name and left the rest, saying `applicable`: the project
     stopped compiling. It now checks up to 4,000 and refuses beyond (`RENAME-034`); `delphi_references` says how many it
     did not check (`notChecked`, `LSP-058`).
@@ -57,7 +57,23 @@ server's own and are the first thing in 1.37.
     an `insert` was refused. A word after a dot is not the keyword `end`.
   - `add-resource` (and `add-unit` of a `.rc`) put its directive inside a comment of several lines that begins on the
     `program` line, and the `.dpr` stopped compiling.
-  - `switch`, `merge`, `stash` and `worktree add` get the ten minutes `clone` had: they download LFS objects too.
+  - `switch`, `merge`, `stash` and `worktree add` get the ten minutes `clone` had: they download LFS objects too
+    (read, not measured).
+  - The event of a sub-object (`EditLabel.OnClick`) is an event: renaming a component renamed its handler and left that
+    line with the old name, so the form no longer loaded, and `check-binding` did not see it.
+  - `check-binding` looks at the events inside an inline frame (one without its method answered `clean`), and no longer
+    calls the controls of two inherited frames a repeated name.
+  - `delphi_designer tree` names what is inside an inherited frame by its path (`Frame11.Edit1`), as `get` and `set`.
+  - `set` works on the root of an FMX view (`Unit1.LgXhdpiPh.fmx`), and `to-text`/`to-binary` on the `.dfm` of an FMX
+    data module, which was refused as "a .fmx".
+  - The second Android platform of a project gets its version keys and system jars: its Deploy failed with `E8712`.
+  - `delphi_references` and `delphi_rename_symbol` see a project that searches a folder through a property of its own or
+    with `%20` in the path: a rename in a shared unit broke it.
+  - `set-output` of a package moves its `.bpl` and `.dcp` too, when the project declares their folders.
+  - A configuration name may have letters outside ASCII, as an output folder already could.
+  - `add-project` of a project with parentheses in its name left the whole group unable to load in msbuild.
+  - `delphi_config view` shows the SDK a build takes when there is no default one (`sdkSource: installed`; read, not
+    measured).
 - **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
   the files the commit wrote are back to the version they had when it began (the auditor's wording); the same in
   `EDIT-099`, `EDIT-074`, `RENAME-010` and `CFG-008`; `EDIT-073` said "the file has NOT changed" when another process
