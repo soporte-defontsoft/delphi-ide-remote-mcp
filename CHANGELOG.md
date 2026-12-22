@@ -45,7 +45,7 @@ server's own and are the first thing in 1.37.
   the comma. Like the rest of that gate, it is refused whatever the platform of the build. A blank opened nothing: with
   an option behind it was already refused.
 - **Found by the review of the whole source before this release** (measured red against 1.36.2 unless it says so;
-  `test_paisaje_137`, `test_paisaje_137_forms`, `test_paisaje_137_build`):
+  `test_paisaje_137`, `test_paisaje_137_forms`, `test_paisaje_137_build`, `test_paisaje_137_resto`):
   - `delphi_rename_symbol` changed the first 400 uses of a name and left the rest, saying `applicable`: the project
     stopped compiling. It now checks up to 4,000 and refuses beyond (`RENAME-034`); `delphi_references` says how many it
     did not check (`notChecked`, `LSP-058`).
@@ -73,6 +73,18 @@ server's own and are the first thing in 1.37.
   - A configuration name may have letters outside ASCII, as an output folder already could.
   - `add-project` of a project with parentheses in its name left the whole group unable to load in msbuild.
   - `delphi_config view` shows the SDK a build takes when there is no default one (`sdkSource: installed`; read, not
+    measured).
+  - `delphi_adb devices` with an adb that failed listed its error message as a device; `devices` and `discover` answer
+    the failure.
+  - A program the server stops because its time ran out (msbuild, git, paclient, adb) says so (`SYS-049`): it came out
+    as one more "exit 1".
+  - `command=kill` of a remote job on Linux checks that the process runs a binary of that project, as on Windows: after
+    a restart of the target, its number could belong to another program, which was killed (measured on a Linux target);
+    one that no longer exists is a job that ended, not a failure.
+  - The undo of a changeset gives back its name to a file whose move only changed capitals.
+  - `delphi_list dirs=true` of a folder that cannot be listed answers `GUARD-040`, not zero folders.
+  - Purging a folder of the trash no longer counts copies behind a link inside it, which the purge does not touch (read,
+    not measured); and a connection profile that is removed or added again has its desktop node checked again (read, not
     measured).
 - **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
   the files the commit wrote are back to the version they had when it began (the auditor's wording); the same in

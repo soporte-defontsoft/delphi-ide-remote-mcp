@@ -80,6 +80,10 @@ function HayEmpaquetadoPara(const APlataforma: string): Boolean;
   los gestos siguientes no pagan el viaje. AAccion queda en '' (al dia),
   'deployed' o 'updated'. Devuelve '' si bien, o el motivo. }
 function EnsureNodeCurrent(const AProfile: string; out AAccion: string): string;
+{ ...y que se vuelva a comprobar: el perfil se quito o se dio otra vez (puede ser otra maquina). Sin ello,
+  el escritorio de la nueva contestaba que el nodo no existe hasta reiniciar el servidor (E6 de
+  cierre-1-37-0). }
+procedure OlvidaNodoComprobado(const AProfile: string);
 
 { La plataforma del perfil (Profile_platform de su .profile): Linux64, Win64...
   '' si el perfil no existe. Con ella la tool de escritorio sabe que nodo y
@@ -1756,6 +1760,18 @@ begin
   try
     if GNodoAlDia.IndexOf(ClaveDePerfilEnMemoria(AProfile)) < 0 then
       GNodoAlDia.Add(ClaveDePerfilEnMemoria(AProfile));
+  finally
+    GNodoLock.Leave;
+  end;
+end;
+
+procedure OlvidaNodoComprobado(const AProfile: string);
+begin
+  GNodoLock.Enter;
+  try
+    var I := GNodoAlDia.IndexOf(ClaveDePerfilEnMemoria(AProfile));
+    if I >= 0 then
+      GNodoAlDia.Delete(I);
   finally
     GNodoLock.Leave;
   end;

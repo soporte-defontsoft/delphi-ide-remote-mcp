@@ -71,6 +71,11 @@ try:
     r = d('check-binding', f)
     check('B10 control: con su metodo en el form, clean', limpio(r) is True, r[:500])
 
+    w('U2.dfm', F2.replace('= Frame11Button1Click', '= nil'))
+    r = d('check-binding', f)
+    check('B10 control: un evento quitado (OnClick = nil, como lo escribe el IDE) no es un metodo que falte',
+          limpio(r) is True, r[:500])
+
     # B2 y B3
     w('U3.dfm', 'object Form3: TForm3\n  Left = 0\n  ClientHeight = 300\n  ClientWidth = 400\n  inline Frame11: TFrame1\n    Left = 8\n  end\n'
       '  inline Frame12: TFrame1\n    Left = 8\n    Top = 120\n  end\nend\n')

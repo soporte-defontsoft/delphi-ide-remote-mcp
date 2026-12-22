@@ -735,7 +735,8 @@ begin
         Empty.Add(MsgFmt(SF_DSGN_QUEDADO_SIN_VALOR_FMT, [L, I + 1]));
         Continue;
       end;
-      if EventoDeObjeto(REvento, Tabla, Clases[I], L, Ev, Handler) then
+      // (OnClick = nil: el IDE lo escribe al quitar en un heredado el metodo de su ancestro)
+      if EventoDeObjeto(REvento, Tabla, Clases[I], L, Ev, Handler) and not SameText(Handler, 'nil') then
       begin
         // EL juez del set de un evento (FalloDeManejador): el primer metodo
         // publicado de su nombre, de instancia y con la firma del tipo del

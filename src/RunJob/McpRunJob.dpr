@@ -396,13 +396,34 @@ end;
 
 { Mata el proceso de un trabajo de ESTA carpeta: SIGTERM, tres segundos de
   gracia, y SIGKILL si sigue. Nada mas: el PID sale del .pid que escribio el
-  vigia, nunca de quien llama. ACarpeta la usa la version Windows para
-  comprobar el binario del pid; aqui el .pid lo borra el vigia al terminar,
-  asi que un pid reutilizado no llega. }
+  vigia, nunca de quien llama - y, como en Windows, antes de matar se
+  comprueba que ese proceso ejecuta un binario de ESTA carpeta. Se daba por
+  hecho que el vigia borraba siempre el .pid; un reinicio del destino los
+  mata a los dos sin borrarlo, y el pid es despues de otro (E1 de
+  cierre-1-37-0). }
 function MatarProceso(APid: Int64; const ACarpeta: string; out AComo: string): Boolean;
 var
-  I: Integer;
+  I, N: Integer;
+  Buf, Real: array [0 .. 8191] of AnsiChar;
+  Suyo: UTF8String;
 begin
+  // /proc/<pid>/exe: el binario que ejecuta, dicho por el nucleo. Sin el, no hay proceso con ese pid (o
+  // acabo y nadie lo ha recogido): un trabajo terminado, no un fallo al matar
+  AComo := COMO_YA_TERMINADO;
+  if kill(APid, 0) <> 0 then
+    Exit(False);
+  N := readlink(MarshaledAString(PAnsiChar(UTF8String('/proc/' + IntToStr(APid) + '/exe'))), MarshaledAString(@Buf[0]), Length(Buf));
+  if (N < 0) and not DirectoryExists('/proc/' + IntToStr(APid) + '/fd') then
+    Exit(False);
+  AComo := MsgText(SF_JOB_PID_DE_OTRO_PROGRAMA);
+  var Suya := ACarpeta;
+  if realpath(MarshaledAString(PAnsiChar(UTF8String(ACarpeta))), MarshaledAString(@Real[0])) <> nil then
+    Suya := UTF8ToString(PAnsiChar(@Real[0]));
+  if N <= 0 then
+    Exit(False); // de otro usuario: no se deja ni mirar
+  SetString(Suyo, PAnsiChar(@Buf[0]), N);
+  if not UTF8ToString(Suyo).StartsWith(IncludeTrailingPathDelimiter(Suya)) then
+    Exit(False);
   AComo := '';
   Result := kill(APid, SIGTERM) = 0;
   if not Result then

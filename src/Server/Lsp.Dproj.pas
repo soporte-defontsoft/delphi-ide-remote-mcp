@@ -4148,7 +4148,9 @@ var
       Result := Result + [R];
       Exit;
     end;
-    if (AProf < 4) and EsNombreDeMacro(Nombre) and not SameText(Nombre, 'DCC_UnitSearchPath') then
+    // Platform y Config las pone el build, no el proyecto: <Platform value="Win32">True</Platform> es la
+    // casilla del IDE, y salia ..\lib\True (revisor del 22-dic-2026)
+    if (AProf < 4) and EsNombreDeMacro(Nombre) and not MatchText(Nombre, ['DCC_UnitSearchPath', 'Platform', 'Config']) then
       for var V in AllTagValues(AXml, Nombre) do
         for var Trozo in TrozosDeLista(V) do
           Apunta(AEscrita, ExpandeMacros(ARuta, [Nombre + '=' + Trozo]), AProf + 1);

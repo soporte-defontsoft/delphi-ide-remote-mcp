@@ -201,6 +201,7 @@
         <DCCReference Include="LspTests.Teclas.pas"/>
         <DCCReference Include="..\DesktopNode\Mld.Win.pas"/>
         <DCCReference Include="LspTests.LoConocido.pas"/>
+        <DCCReference Include="LspTests.Procesos.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

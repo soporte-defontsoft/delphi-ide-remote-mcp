@@ -84,6 +84,17 @@ try:
     check('D4 add-resource con un comentario de dos lineas en la cabecera: la directiva, detras, y compila (ROJO)',
           antes and not mc.fallo(r) and x.index('version 2 }') < x.index('{$R *.dres}') and compila(p), (antes, r[:300], x[:200]))
 
+    # ...y con un LF suelto tras la cabecera en un .dpr de CRLF: la directiva en su linea, no dentro de la siguiente
+    d, p, _ = proyecto('PMix')
+    dpr = os.path.join(d, 'PMix.dpr')
+    cab, resto = mc.lee(dpr).replace('\r\n', '\n').split('program PMix;', 1)
+    mc.escribe_bytes(dpr, (cab.replace('\n', '\r\n') + 'program PMix;\n' + resto.lstrip().replace('\n', '\r\n')).encode())
+    mc.escribe_bytes(os.path.join(d, 'a.txt'), b'hola')
+    antes = compila(p)
+    r = s.call('delphi_config', {'command': 'add-resource', 'project': p, 'path': os.path.join(d, 'a.txt')})
+    check('D4 control: saltos de linea mezclados en la cabecera, y compila',
+          antes and not mc.fallo(r) and compila(p), (antes, r[:300], mc.lee(dpr)[:200]))
+
     # A2
     git('init', '-q', '-b', 'main')
     X, A = os.path.join(R, 'vendor', 'X.pas'), os.path.join(R, 'a.pas')

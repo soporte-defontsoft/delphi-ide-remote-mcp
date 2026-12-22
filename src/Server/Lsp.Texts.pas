@@ -16303,6 +16303,10 @@ const
     '[SYS-048] Left as another process left them (this operation has no record of writing them, ' +
     'so as far as it knows nothing of yours is in them; read them again before going on):'#10 +
     '%s';
+  { detras de la salida de un programa que el servidor mato por su plazo; %d los segundos }
+  SN_PROCESO_CORTADO_FMT =
+    '[SYS-049] CUT OFF by this server after %d s: the program had not finished, so its exit code is not ' +
+    'an error of its own and what it was doing may be half done.';
   { Los envoltorios de siempre, uno por forma: el motivo que trae otro
     sitio (una funcion que devuelve el porque, el mensaje de una excepcion)
     con la marca y el resultado de la respuesta. }

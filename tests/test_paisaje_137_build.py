@@ -82,6 +82,18 @@ try:
         check('C2 references de %s ve a sus consumidores: %s (ROJO: el de la propiedad y el del %%20, no)'
               % (os.path.basename(uni), ', '.join(quien)), all(q in r for q in quien), r[:700])
 
+    # ...y fix-references no da por perdida una ruta con $(Platform) y $(Config) que existe
+    d, p = crea('project-console', 'PRutas')
+    for pl in ('Win32', 'Win64'):
+        os.makedirs(os.path.join(J, 'libp', pl, 'Debug'))
+    t = lee(p)
+    i = t.index('<Import ')
+    pon(p, t[:i] + r'<PropertyGroup><LibP>..\libp\Win32;..\nohay</LibP><DCC_UnitSearchPath>..\libp\$(Platform)\$(Config);$(LibP);'
+        '..\\perdida;$(DCC_UnitSearchPath)</DCC_UnitSearchPath></PropertyGroup>\r\n    ' + t[i:])
+    r = cfg(command='fix-references', project=p)
+    check('C2 control: fix-references nombra solo la ruta que no existe',
+          mc.es(r, 'SN_ARREGLA_RUTAS_FMT') and 'perdida' in r and '$(Platform)' not in r and '$(LibP)' not in r, r[:500])
+
     # C4
     d, p = crea('project-package', 'PPaq')
     r = cfg(command='set-output', project=p, output='Compiled')
@@ -128,6 +140,18 @@ try:
         r = build(p, platform='Android64', target='Deploy')
         check('C1 el Deploy de la segunda plataforma Android sale, con sus jars (ROJO: E8712)',
               bien(r) and len(re.findall('<EnabledSysJars', lee(p))) == 2, r[:600])
+    # ...y con unas claves del proyecto sin minSdkVersion, un grupo nuestro, no uno por Deploy
+    d, p = crea('project-fmx', 'PClaves')
+    cfg(command='add-platform', project=p, platform='Android')
+    t = lee(p)
+    i = t.index('<Import ')
+    pon(p, t[:i] + "<PropertyGroup Condition=\"'$(Platform)'=='Android'\"><VerInfo_Keys>package=com.prueba.claves;apiKey=</VerInfo_Keys>"
+        '</PropertyGroup>\r\n    ' + t[i:])
+    grupos = []
+    for _ in range(2):
+        r = build(p, platform='Android', target='Deploy')
+        grupos.append(lee(p).count('<EnabledSysJars'))
+    check('C1 control: dos Deploy con claves propias sin minSdkVersion, un solo grupo', grupos == [1, 1], (grupos, r[:300]))
 finally:
     s.cierra()
 

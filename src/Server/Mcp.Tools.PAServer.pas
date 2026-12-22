@@ -1039,6 +1039,7 @@ begin
       on E: Exception do
         SinAsiento := E.Message;
     end;
+    OlvidaNodoComprobado(ProfName);
     Return := TJSONObject.Create;
     try
       Return.AddPair('profile', ProfName);
@@ -1198,6 +1199,7 @@ begin
     on E: Exception do
       Exit(MsgEnvuelve(SR_PAS_NO_PUDE_BORRAR_PERFIL_FMT, E.Message) + DeLaCopia);
   end;
+  OlvidaNodoComprobado(ProfName);
   Result := MsgFmt(SN_PASERVER_PROFILE_REMOVED_FMT, [ProfName]);
   if Copia <> '' then
     Result := Result + MsgFmt(SN_PAS_COPIA_DEL_IDE_FMT, [Copia]);

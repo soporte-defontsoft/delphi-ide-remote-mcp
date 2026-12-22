@@ -503,6 +503,9 @@ begin
     // mDNS: the devices ANNOUNCING wireless debugging, each with its ip:port.
     // "adb-XXXX  _adb-tls-connect._tcp  192.0.2.163:5556" (or _adb._tcp).
     Output := RunAdb(Adb, 'mdns services', 20000, ExitCode);
+    // un adb que fallo no es "no hay ninguno" (E5 de cierre-1-37-0), como en las demas ordenes
+    if ExitCode <> 0 then
+      Exit(FalloDeAdb(Output, ExitCode));
     Return := TJSONObject.Create;
     Devices := TJSONArray.Create;
     Return.AddPair('discovered', Devices);
@@ -519,6 +522,8 @@ begin
   else if (Cmd = '') or (Cmd = 'devices') then
   begin
     Output := RunAdb(Adb, 'devices -l', 30000, ExitCode);
+    if ExitCode <> 0 then
+      Exit(FalloDeAdb(Output, ExitCode));
     Return := TJSONObject.Create;
     Devices := TJSONArray.Create;
     Return.AddPair('devices', Devices);

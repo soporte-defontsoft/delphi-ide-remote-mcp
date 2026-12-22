@@ -998,9 +998,13 @@ end;
 function RunCapturedIn(const ACmdLine, AWorkDir: string; ATimeoutMs: Integer;
   out AExitCode: Cardinal; const AEntorno: string; APagina: TPaginaDelHijo): string;
 var
-  Ignored: Boolean;
+  Cortado: Boolean;
 begin
-  Result := RunCore(ACmdLine, AWorkDir, ATimeoutMs, nil, AExitCode, Ignored, AEntorno, APagina);
+  Result := RunCore(ACmdLine, AWorkDir, ATimeoutMs, nil, AExitCode, Cortado, AEntorno, APagina);
+  // matado por SU plazo: se dice, detras de lo que escribio. Salia como un "exit 1" mas, y un build de mas
+  // de diez minutos, un git o un paclient cortados no se distinguian de un error suyo (E3 de cierre-1-37-0)
+  if Cortado then
+    AnadeLinea(Result, MsgFmt(SN_PROCESO_CORTADO_FMT, [(ATimeoutMs + 999) div 1000]));
 end;
 
 function RunCapturedEnContenedor(const ACmdLine, AWorkDir: string;
@@ -1641,14 +1645,20 @@ begin
       DEPLOY_IMPORT + Copy(Dproj, Ancla.Cierra, MaxInt);
     Changed := True;
   end;
-  // 1b) Android fallback version properties, only when the project has no
-  //     Android version block at all (ours contains minSdkVersion too, so
-  //     this also makes the insert idempotent). Placed before the anchor.
+  // 1b) Android fallback version properties, only when the build of this
+  //     platform gets no minSdkVersion. Placed before the anchor.
   // De ESTA plataforma: con la de Android ya puesta, Android64 no recibia ni sus claves ni sus jars y
   // su Deploy caia en E8712 (C1 de cierre-1-37-0, medido); se preguntaba a todo el fichero
   var MinSdk: string;
   var TieneMinSdk := ClaveDeVersionDelBuild(Dproj, 'minSdkVersion', APlat,
     IfThen(AConfig.Trim <> '', AConfig.Trim, InfoDeDproj(Dproj).ConfigPorDefecto), MinSdk);
+  // ...ni el nuestro ya puesto: con unas claves del proyecto sin minSdkVersion las nuestras no entran, y
+  // cada Deploy metia otro grupo (revisor del 22-dic-2026)
+  if not TieneMinSdk then
+    for var G in GruposDePropiedades(Dproj) do
+      if (CondicionNormalizada(G.Condicion) = CondicionNormalizada(DeployGroupCondition(APlat))) and
+         Copy(Dproj, G.Ini, G.Fin - G.Ini).Contains('''$(VerInfo_Keys)''==''''') then
+        TieneMinSdk := True;
   if (P > 0) and (SistemaDePlataforma(APlat) = spAndroid) and not TieneMinSdk then
   begin
     // The default system-jar list is exactly the product's pre-dexed jar

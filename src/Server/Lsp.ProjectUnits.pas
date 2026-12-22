@@ -1546,7 +1546,8 @@ begin
   Result := FinDeLinea(ATexto, ADesde);
   if Result > Length(ATexto) then
     Exit(Length(ATexto) + 1);
-  Inc(Result, Length(AEol));
+  // el salto que HAY, no el del fichero: con un LF suelto en uno de CRLF caia dentro de la palabra siguiente
+  Inc(Result, (if Copy(ATexto, Result, 2) = #13#10 then 2 else 1));
   var Q := Pos(AEol, ATexto, Result);
   if (Q > 0) and (Trim(Copy(ATexto, Result, Q - Result)) = '') then
     Result := Q + Length(AEol);

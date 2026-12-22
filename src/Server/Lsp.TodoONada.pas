@@ -33,6 +33,9 @@ type
     // de una ruta que no existia: la primera carpeta que SI existia por
     // encima (lo que la operacion cree debajo, el deshacer lo quita si vacio)
     FAncestro: TArray<string>;
+    // su nombre como estaba en el disco: un move que solo cambia mayusculas deja los mismos bytes en la
+    // misma ruta, y el deshacer no lo veia (A4 de cierre-1-37-0)
+    FComoEstaba: TArray<string>;
     // sus atributos en la foto: el deshacer devuelve el +R (un fichero
     // reescrito o que vuelve de un move lo perdia; decima revision)
     FAtrib: TArray<Cardinal>;
@@ -130,6 +133,7 @@ begin
   SetLength(FSello, Length(ARutas));
   SetLength(FAncestro, Length(ARutas));
   SetLength(FAtrib, Length(ARutas));
+  SetLength(FComoEstaba, Length(ARutas));
   FDesde := UltimaEscrituraDeLaLlamada;
   // una foto a medias no es una foto: si una ruta no se deja leer (otro
   // proceso la tiene sin compartir), la foto queda VACIA y se lanza. Con la
@@ -148,6 +152,7 @@ begin
         // paisaje del punto 1 de la 1.37)
         FSello[I] := DiskStamp(ARutas[I], ehSuyo);
         FBytes[I] := TFile.ReadAllBytes(ARutas[I]);
+        FComoEstaba[I] := ComoEnDisco(ARutas[I]);
       end
       else
       begin
@@ -326,6 +331,13 @@ begin
       var Dejado := False;
       try
         Motivo := Devuelve(I, Dejado);
+        // ...y con el nombre que tenia, si solo cambiaron sus mayusculas
+        if (Motivo = '') and FExistian[I] then
+        begin
+          var Hoy := ComoEnDisco(FRutas[I]);
+          if (Hoy <> FComoEstaba[I]) and SameFileName(Hoy, FComoEstaba[I]) and (EscrituraDenegada(Hoy) = '') then
+            RenameFile(Hoy, FComoEstaba[I]);
+        end;
       except
         on E: Exception do
           Motivo := E.Message;

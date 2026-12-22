@@ -830,8 +830,13 @@ begin
       // A root already inside artifact territory was asked for by name:
       // hiding its Debug/Release children would recreate the trap.
       RootInArtifacts := SkipIdeArtifacts(IncludeTrailingPathDelimiter(Root));
-      for F in TDirectory.GetDirectories(Root) do
+      // por EL enumerador de un nivel: una carpeta que no se deja listar salia como vacia (total 0) y en el
+      // modo de ficheros se decia (GUARD-040; A6 de cierre-1-37-0)
+      for var Entrada in EntradasConDatos(Root, True) do
       begin
+        if not Entrada.EsCarpeta then
+          Continue;
+        F := Entrada.Ruta;
         if InVault(F) then
         begin
           Ocultos.Add(SKIP_VAULT); // contado, como lo demas (H6 de Fable)

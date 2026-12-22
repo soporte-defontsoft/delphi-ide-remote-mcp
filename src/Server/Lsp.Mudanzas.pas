@@ -1375,10 +1375,14 @@ begin
     begin
       var Enc: string;
       var Xml := PatchLoadText(Dproj, Enc);
-      for var R in RutasDeBusqueda(Dproj, Xml) do
-        if ((R.Carpeta = '') or ((ReadPathDenied(R.Carpeta) = '') and
-            not TDirectory.Exists(R.Carpeta))) and
-           not RutaEnLista(R.Escrita, RutasFaltan) then
+      // una escrita con una propiedad sale una vez por valor: falta si no existe NINGUNA de sus carpetas
+      var Rutas := RutasDeBusqueda(Dproj, Xml);
+      var Estan: TArray<string> := [];
+      for var R in Rutas do
+        if (R.Carpeta <> '') and ((ReadPathDenied(R.Carpeta) <> '') or TDirectory.Exists(R.Carpeta)) then
+          Estan := Estan + [R.Escrita];
+      for var R in Rutas do
+        if not RutaEnLista(R.Escrita, Estan) and not RutaEnLista(R.Escrita, RutasFaltan) then
           RutasFaltan := RutasFaltan + [R.Escrita];
     end;
   end;

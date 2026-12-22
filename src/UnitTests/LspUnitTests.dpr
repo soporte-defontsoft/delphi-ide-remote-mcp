@@ -39,7 +39,8 @@ uses
   FormRender.Partes in '..\Render\FormRender.Partes.pas',
   LspTests.Teclas in 'LspTests.Teclas.pas',
   Mld.Win in '..\DesktopNode\Mld.Win.pas',
-  LspTests.LoConocido in 'LspTests.LoConocido.pas';
+  LspTests.LoConocido in 'LspTests.LoConocido.pas',
+  LspTests.Procesos in 'LspTests.Procesos.pas';
 
 var
   Runner: ITestRunner;

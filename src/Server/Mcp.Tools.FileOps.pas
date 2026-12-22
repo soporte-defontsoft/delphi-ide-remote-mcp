@@ -445,7 +445,17 @@ begin
   try
     Others.Duplicates := dupIgnore;
     Others.Sorted := True;
-    for F in WalkFiles(APath, MascaraDeMarcas) do
+    // las de DENTRO, por el recorredor que nunca cruza un enlace, como las selladas de abajo y como la propia
+    // purga: lo de detras de un junction ni se borra ni da duenos (A5 de cierre-1-37-0)
+    var Marcas: TArray<string> := [];
+    if not EsEnlace(SinBarraFinal(APath)) then
+      RecorreSinEnlaces(APath,
+        procedure(const E: string)
+        begin
+          if EsMarcaDeDueno(E) then
+            Marcas := Marcas + [E];
+        end);
+    for F in Marcas do
     begin
       // A marker only OWNS the copy sitting next to it. An orphan .by (its copy
       // already restored or purged) or a file someone just renamed to .by marks
