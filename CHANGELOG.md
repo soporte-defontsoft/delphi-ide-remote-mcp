@@ -48,6 +48,14 @@ server's own and are the first thing in 1.37.
   (`OnClick = X`) without its unit writing it, when the forms are in another folder than the `.dproj`: the rename was applied
   and the form no longer loaded; it is refused now (`RENAME-019`). `delphi_references` finds them too, marks what
   is inside a string of a form (`inString`), and says how many of "unverified" it did not ask (`LSP-059`).
+- **What a rename finds through the search path is whole, or it is refused** (the review of the last candidate; each case
+  measured first, `test_rename_search_path_137`: 11 checks red against 1.36.2). It said `applied` and the project stopped
+  compiling, without a word, when the use was in a read-only folder (`ReadOnlyPaths`, `ReadOnlyRoots`: now the preview
+  names the file that cannot be written, `RENAME-028`; `delphi_references` lists it), in the `override` of a class that
+  descends through a unit that does not write the name (it is renamed too), or in an `.inc` (`RENAME-018`). A string with
+  the name in a unit that has nothing to do with it (`FieldByName('Name')` in a common folder) is a mention and no longer
+  refuses it. And renaming a data module, or a form, changes the forms that name it (`DataSource = DM.DS1`) also when
+  they come by the search path and nobody lists them: they kept the old name and nothing said so.
 - `delphi_upload` with a wrong `offset` in one's own upload says which one goes; it said that the file had changed on disk
   (`UPLOAD-016`), which was not true.
 - **The answer after an undo says whether anything of the call's own is left to look at** (P3 of the review of

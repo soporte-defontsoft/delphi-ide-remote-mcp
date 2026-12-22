@@ -6223,8 +6223,9 @@ const
 
   SN_RENAME_PREVIEW_NOTE =
     '[RENAME-008] Preview: NOTHING was written. applicable=true means ' +
-    'every occurrence is semantically confirmed and no ' +
-    'designer/string/collision hit exists; repeat the same call with ' +
+    'every occurrence of "changes" is semantically confirmed and nothing ' +
+    'blocks; what keeps the old name is named ("warnings", ' +
+    '"designerKept", "otherFiles"). Repeat the same call with ' +
     'mode=apply and it is applied all or nothing. applicable=false lists ' +
     'the blockers - fix them or do the rename by hand with the evidence ' +
     'given. Each change carries BOTH line numbers: "line" is 1-based ' +

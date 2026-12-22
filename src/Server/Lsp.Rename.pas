@@ -835,6 +835,16 @@ begin
     if (StringHits > 0) and not EsLocal then
       Blockers.Add(MsgFmt(SR_RENAME_STRINGS_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, StringHits), StringPlaces]));
 
+    // lo que cambia y no se escribe se dice YA, como en la raiz de un form (RENAME-028): el preview salia
+    // applicable y el apply se negaba. Los del llamador los juzga el (RenombraRaiz)
+    if not ADelLlamador then
+      for P in Touched do
+      begin
+        var Neg := PathDenied(P);
+        if Neg <> '' then
+          Blockers.Add(MsgFmt(SR_RENAME_RAIZ_NO_ESCRIBE_FMT, [P, Neg]));
+      end;
+
     // 4. collision: the new name already lives in an affected file - en su
     // CODIGO: nombrado en un comentario no choca con nada, y bloqueaba
     // (revision de la 1.10.0, medido)
@@ -1038,6 +1048,7 @@ var
   Sitios: TArray<TCandidate>; // las lineas de los designers que hay que mirar
   Dprojs: TArray<TFormDproj>;
   PrjsDeLaUnidad: TArray<string>; // los .dpr/.dpk que listan la unidad del form
+  Nuestro: TLoQueCompila;         // lo que compila el proyecto que se renombra (sin allroots)
 
   // un rechazo de la llamada misma: un nombre ilegal, una unidad sin form
   procedure Error(const AMsg: string);
@@ -1085,7 +1096,9 @@ var
       except
         // uno que no se deja leer no la lista (como References)
       end;
-    Result := False;
+    // ...o el nuestro la compila sin listarla (una carpeta de forms en su search path): se quedaba en el
+    // nombre viejo sin decirlo, y su DataSource vacio al ejecutar (revisor de la r3, 22-dic-2026, medido)
+    Result := (Nuestro.Dproj <> '') and not Nuestro.Duda and Nuestro.Compila(Pas);
   end;
 
   // lo que dice el motor de un nombre (un rename suyo, sin escribir): sus
@@ -1435,7 +1448,8 @@ begin
       else
       begin
         PrjsDeLaUnidad := [];
-        var Suyo := TLspSession.Instance.FindDproj(Info.PasPath);
+        Nuestro := LoQueCompila(Info.PasPath);
+        var Suyo := Nuestro.Dproj;
         if Suyo <> '' then
           Result.AddPair('project', Suyo);
         if (Suyo <> '') and ProyectoListaUnidad(Suyo, Info.PasPath) then

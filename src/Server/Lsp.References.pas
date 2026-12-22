@@ -950,6 +950,17 @@ begin
   Result := (AUso.Col < Length(Codigo)) and (Codigo[AUso.Col + 1] = ' ');
 end;
 
+{ ARuta (una carpeta o un fichero) es de lo NUESTRO: se lee y no es del IDE ni de su biblioteca, salvo que
+  este en una raiz donde se escribe. LA pregunta de donde se buscan los usos. Con la puerta de ESCRIBIR, una
+  carpeta de solo lectura del search path se saltaba sin decirlo y el rename se aplicaba con un uso alli
+  (revisor de la r3, 22-dic-2026, medido); con la de leer a secas entraba la RTL }
+function EsNuestro(const ARuta: string): Boolean;
+begin
+  Result := (PathDenied(ARuta) = '') or
+    ((LugarDeLecturaDenegado(ARuta, [ltJaula]) = '') and
+     (LugarDeLecturaDenegado(ARuta, [ltIde, ltBiblioteca]) <> ''));
+end;
+
 { Las rutas de lo que lista ADproj, desde la carpeta del .dproj: la del build, y dcc solo abre un in desde
   ella, tambien con un MainSource en otra (medido el 22-dic-2026). Lanza como ProjectUnits. }
 function RutasQueLista(const ADproj: string): TArray<string>;
@@ -1019,7 +1030,7 @@ begin
     // dcc las compila igual, y salian como ficheros que el proyecto no compila
     for var C in IdePlatformLibraryPaths(DiscoverRadStudio, Info.PlataformaPorDefecto, VALOR_SEARCH_PATH,
       Info.ConfigPorDefecto) do
-      if PathDenied(C) = '' then
+      if EsNuestro(C) then
         Result.Carpetas := Result.Carpetas + [C];
     for var I := 0 to High(Result.Carpetas) do
       Result.Carpetas[I] := SinBarraFinal(LongCanonical(Result.Carpetas[I]));
@@ -1292,6 +1303,9 @@ begin
       for var A in AllFiles do
         if SameFileName(A, AFile) then
           Exit(True);
+      // ...y una unidad nuestra que no escribe el nombre: el barrido no la guarda, y por ella pasa la herencia.
+      // El override de una hija suya salia de homonimo, y el rename se aplicaba sin el (E2137, medido)
+      Result := (Nuestro.Dproj <> '') and not Nuestro.Duda and Nuestro.Compila(AFile) and EsNuestro(AFile);
     end;
   // lo que abre en el motor se anota con lo de los candidatos, sin contar en
   // su presupuesto (acotado por clases)
@@ -1434,7 +1448,7 @@ begin
         Dirs.Add(Raiz);
       var Extra: TArray<string> := [TPath.GetDirectoryName(FullPath)];
       // ...y la de la unidad que lo declara: preguntado desde un uso, no se miraba
-      if PathDenied(TargetPath) = '' then
+      if EsNuestro(TargetPath) then
         Extra := Extra + [TPath.GetDirectoryName(TargetPath)];
       // ...y los ficheros mismos: una unidad del proyecto en una carpeta que se
       // llama como un artefacto (debug\, release\, win32\) se la saltaba el paseo
@@ -1474,7 +1488,7 @@ begin
       // de la carpeta del uso. Una local no sale de su rutina: ninguno
       var Declara := FullPath;
       // (solo una NUESTRA: con una de la RTL se miraba el disco de Delphi, no el suyo)
-      if TieneExtension(TargetPath, ['.pas']) and (PathDenied(TargetPath) = '') then
+      if TieneExtension(TargetPath, ['.pas']) and EsNuestro(TargetPath) then
         Declara := TargetPath;
       var Consumen: TArray<string> := nil;
       if (LocalIni < 0) and not ASoloSuProyecto then
@@ -1534,11 +1548,12 @@ begin
         // ...y los fuentes de las carpetas de su search path, sin entrar en las de debajo: dcc los compila
         // sin que nadie los liste. Los que escriben el nombre; y los que ademas no nombran la unidad del
         // simbolo, aparte (SinNombrarla): pueden usar un miembro suyo por una variable de otra unidad
-        // (Cliente.Nombre), pero lo suyo casi siempre es un homonimo
+        // (Cliente.Nombre), pero lo suyo casi siempre es un homonimo. Un .inc no: nunca la nombra, la nombra
+        // quien lo incluye (el rename se aplicaba y el proyecto no compilaba, medido)
         var SuUnidad := (if TieneExtension(TargetPath, ['.pas']) then
           PatronIdentEntero(UltimoTrozo(TPath.GetFileNameWithoutExtension(TargetPath))) else '');
         for var C in Nuestro.Carpetas do
-          if (PathDenied(C) = '') and TDirectory.Exists(C) then
+          if EsNuestro(C) and TDirectory.Exists(C) then
           begin
             var Alguno := False;
             for var E in EntradasConDatos(C, False) do
@@ -1549,7 +1564,8 @@ begin
                   var SuTexto := TLspClient.LoadSourceText(E.Ruta);
                   if not TRegEx.IsMatch(SuTexto, PatronIdentEntero(Ident), [roIgnoreCase]) then
                     Continue;
-                  if (SuUnidad <> '') and not TRegEx.IsMatch(SuTexto, SuUnidad, [roIgnoreCase]) then
+                  if (SuUnidad <> '') and not TieneExtension(E.Ruta, ['.inc']) and
+                     not TRegEx.IsMatch(SuTexto, SuUnidad, [roIgnoreCase]) then
                     SinNombrarla := SinNombrarla + [E.Ruta];
                 except
                   // uno que no se lee cuenta: abajo se dice
@@ -1665,7 +1681,9 @@ begin
                   // con su CONTEXTO: la linea de la vista de cadenas, no la cruda (D2 de
                   // los revisores de la 1.33: tras un comentario { de varias lineas con
                   // un apostrofo, FindComponent('Edit1') salia como codigo)
-                  if CadenaQueNombra(CadenaDeLaColumna(Cadenas[I], P), Ident) then
+                  // (la de uno que no nombra la unidad es una mencion: FieldByName('Nombre') en una carpeta
+                  // comun negaba el rename de una propiedad Nombre que no tiene que ver)
+                  if CadenaQueNombra(CadenaDeLaColumna(Cadenas[I], P), Ident) and not RutaEnLista(F, SinNombrarla) then
                     NombresEnCadena.Add(Cand);
                 end;
               end;
@@ -2098,7 +2116,7 @@ begin
     // sin cargar diciendo applied (revisor de la 1.37, medido)
     var Nuestro := LoQueCompila(TPath.GetFullPath(AFilePath));
     for var C in Nuestro.CarpetasConLoSuyo do
-      if (PathDenied(C) = '') and TDirectory.Exists(C) and ((Root = '') or not RutaDentroDe(Root, C)) then
+      if EsNuestro(C) and TDirectory.Exists(C) and ((Root = '') or not RutaDentroDe(Root, C)) then
         for var E in EntradasConDatos(C, False) do
           if E.EsFicheroLlano and EsRutaDeDesigner(E.Ruta) and (Lista.IndexOf(E.Ruta) < 0) and
              Nuestro.Compila(UnidadDeDesigner(E.Ruta)) then
