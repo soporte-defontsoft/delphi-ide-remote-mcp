@@ -1246,7 +1246,8 @@ var
   E: TEndPunto;
 begin
   Result := [];
-  for var M in TRegEx.Matches(ACodigo, PATRON_NO_IDENT_ANTES + '(?<!&)end\s*\.', [roIgnoreCase]) do
+  // (ni escapado ni detras de un punto: V.Range['A1'].End.Row no es el final de la unidad, D2 de la 1.37)
+  for var M in TRegEx.Matches(ACodigo, PATRON_NO_IDENT_ANTES + '(?<![&.])end\s*\.', [roIgnoreCase]) do
   begin
     E.Ini := M.Index;
     E.Fin := M.Index + M.Length;

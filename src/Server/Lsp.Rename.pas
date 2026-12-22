@@ -101,6 +101,10 @@ uses
   Lsp.ClausulaUses, // la entrada de un .dpr por EL lector y EL escritor de su clausula (D3 de la 1.34)
   Lsp.TodoONada; // FicherosTodoONada: el changeset y los .dproj, en un todo o nada
 
+const
+  // cuantos usos se le preguntan al motor en un rename; con mas, se niega (RENAME-034)
+  MAX_USOS_DE_UN_RENAME = 4000;
+
 type
   { un cambio de UNA linea de un fichero, de los que junta un rename: su texto
     nuevo dicho (Explicita; '' = el que tiene) y los identificadores que
@@ -440,7 +444,8 @@ begin
     LocalIni := 0;
     LocalFin := 0;
     RaizSinT := False;
-    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices);
+    // con su propio tope de usos: el de references (400) es para una lista que se lee
+    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices, 40, MAX_USOS_DE_UN_RENAME);
     try
       Ident := Refs.GetValue('identifier').Value;
       // una local: su rutina es todo su alcance (V40 de la 1.25)
@@ -632,6 +637,10 @@ begin
         Blockers.Add(MsgFmt(SR_RENAME_UNVERIFIED_FMT, [Arr.Count]));
       // la cuenta, aparte; 'unverified' es la LISTA, como en references
       Result.AddPair('unverifiedCount', TJSONNumber.Create(Arr.Count));
+      // ...y los que ni se preguntaron, por el tope: cambiar los demas dejaba el proyecto sin compilar
+      var SinPreguntar := Refs.GetValue<Integer>('notChecked', 0);
+      if SinPreguntar > 0 then
+        Blockers.Add(MsgFmt(SR_RENAME_SIN_JUZGAR_FMT, [SinPreguntar, MAX_USOS_DE_UN_RENAME]));
       // un fichero del alcance sin leer es peor que un candidato sin
       // confirmar: ni se sabe si hay alguno (references, LSP-040)
       if Refs.GetValue('unreadable') is TJSONArray then

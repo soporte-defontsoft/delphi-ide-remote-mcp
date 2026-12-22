@@ -1058,7 +1058,9 @@ var
   Codigo: Cardinal;
 begin
   ALineas := nil;
-  Salida := GitCorre(ARepo, AFijado, APregunta, 60000, Codigo);
+  // core.safecrlf=false: una pregunta no convierte nada, y el aviso de finales de linea de git ("LF will be
+  // replaced by CRLF") sale mezclado con la respuesta y se leia como un nombre de fichero (medido, 1.37)
+  Salida := GitCorre(ARepo, AFijado, APregunta, 60000, Codigo, ' -c core.safecrlf=false');
   Result := Codigo = 0;
   if Result then
     for Linea in LineasDelTexto(Salida) do
@@ -1717,11 +1719,11 @@ end;
   con tipo: la rama (ARama) y la accion (AAccion). merge action=abort no se
   juzga: deshace, y negarlo dejaria el repo a medio merge sin salida por
   esta tool. ARaiz vacia (bare) no tiene arbol. }
-function GitReescribeProtegido(const ARepo, AFijado, ARaiz, ACmd, AAccion, ARama: string;
+function GitReescribeProtegido(const ARepo, AFijado, ARaiz, ACmd, AAccion, ARama, ARutas: string;
   ACrear, AFetchHecho: Boolean): string;
 var
   Objetivo, Pregunta, Rel, Nombre, Abs, Dentro: string;
-  Reescribe, Legible, EsStashPop: Boolean;
+  Reescribe, Legible, EsStashPop, EsStashPush: Boolean;
   Ficheros, Malos: TArray<string>;
 begin
   Result := '';
@@ -1752,7 +1754,11 @@ begin
     Reescribe := True;
     EsStashPop := True;
   end;
-  Legible := EsStashPop or (Objetivo <> '');
+  // stash push devuelve a HEAD lo cambiado: se llevaba lo que una persona edito en un ReadOnlyPaths, y el
+  // pop se negaba a devolverlo (A2 de cierre-1-37-0, medido). GitTocaArbol ya sabia que escribe
+  EsStashPush := SameText(ACmd, 'stash') and MatchText(AAccion.Trim, ['', 'push']);
+  Reescribe := Reescribe or EsStashPush;
+  Legible := EsStashPop or EsStashPush or (Objetivo <> '');
   if not Reescribe then
     Exit;
   Dentro := ProtegidoDentroDe(ARaiz);
@@ -1762,6 +1768,9 @@ begin
     Exit(MsgFmt(SR_GIT_REESCRIBE_SIN_JUEZ_FMT, [ACmd, Dentro]));
   if EsStashPop then
     Pregunta := 'stash show --name-only'
+  else if EsStashPush then
+    // solo las rutas pedidas (ARutas: ' -- ...', las de RutasDeGit); sin ellas, todo lo cambiado
+    Pregunta := 'diff --name-only HEAD' + IfThen(ARutas <> '', ARutas, ' --')
   else
     // el -- final: Objetivo es una REVISION. Sin el, una rama que se llama
     // como un fichero del arbol (U.dfm) es ambigua y git no contesta (medido)
@@ -2503,8 +2512,10 @@ begin
       // un checkout que escribe el arbol dentro, y un ReadOnlyPaths que nombre
       // un fichero de ahi se escribia (2v de la 1.18.2, medido; el 3.er emisor
       // de la regla del 2r: el destino por la misma pregunta, MOVE-020)
-      if (Result = '') and (Sub = 'add') then
-        Result := ProtegidoDenegado(Destino, True);
+      // ...y al QUITARLA, que no SEA ni contenga uno, como delphi_delete: git borraba un arbol que
+      // delete niega, la raiz de otro workspace incluida (A1 de cierre-1-37-0, medido)
+      if Result = '' then
+        Result := ProtegidoDenegado(Destino, Sub = 'add');
       if Result <> '' then
         Exit;
       if Sub = 'add' then
@@ -2658,7 +2669,7 @@ begin
   // ReadOnlyRoots) se reescribia al cambiar de rama (2x de la 1.18.2, medido).
   // Para pull va DESPUES del fetch de arriba, con FETCH_HEAD ya bajado; sin
   // el (si fallo), en un repo con algo protegido se niega.
-  Result := GitReescribeProtegido(Repo, Fijado, Raiz, Cmd, Params.Action, Params.Branch,
+  Result := GitReescribeProtegido(Repo, Fijado, Raiz, Cmd, Params.Action, Params.Branch, Rutas,
     Params.Create, FetchHecho);
   if Result <> '' then
   begin
@@ -2689,7 +2700,9 @@ begin
         end;
         if not AddDelCommitFallo then
           Output := GitCorre(Repo, Fijado, GitArgs,
-            IfThen(EsOrdenDeRed(Cmd), 600000, 60000),
+            // (las que materializan el arbol pueden bajar objetos LFS, como clone: con 60 s, git moria a
+            // medio checkout; E4 de cierre-1-37-0)
+            IfThen(EsOrdenDeRed(Cmd) or GitMaterializaArbol(Cmd, Params.Action), 600000, 60000),
             ExitCode, OpcionesDeLaOrden);
         // su add preparo esas rutas y el commit fallo (sin identidad, un gancho): se
         // quedan preparadas, y se dice (D6)

@@ -1541,8 +1541,10 @@ end;
   donde va una directiva de un .rc (tras la cabecera o tras la ultima de otro .rc). }
 function TrasSuLineaYLaBlanca(const ATexto: string; ADesde: Integer; const AEol: string): Integer;
 begin
-  Result := Pos(AEol, ATexto, ADesde);
-  if Result = 0 then
+  // el fin de linea por EL de Lsp.Pascal, que no corta un comentario de varias lineas: 'program P; { mi
+  // app' + 'version 2 }' recibia la directiva dentro y el .dpr dejaba de compilar (D4 de la 1.37, medido)
+  Result := FinDeLinea(ATexto, ADesde);
+  if Result > Length(ATexto) then
     Exit(Length(ATexto) + 1);
   Inc(Result, Length(AEol));
   var Q := Pos(AEol, ATexto, Result);

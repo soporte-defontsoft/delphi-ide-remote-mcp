@@ -44,6 +44,20 @@ server's own and are the first thing in 1.37.
   the jail (measured with a Deploy of Android64). No Android signature that worked is lost: PAClient cuts such a value at
   the comma. Like the rest of that gate, it is refused whatever the platform of the build. A blank opened nothing: with
   an option behind it was already refused.
+- **Found by the review of the whole source before this release** (each measured red against 1.36.2;
+  `test_paisaje_137`):
+  - `delphi_rename_symbol` changed the first 400 uses of a name and left the rest, saying `applicable`: the project
+    stopped compiling. It now checks up to 4,000 and refuses beyond (`RENAME-034`); `delphi_references` says how many it
+    did not check (`notChecked`, `LSP-058`).
+  - `delphi_git stash` took a change a person had made in a `ReadOnlyPaths` place, and `stash pop` then refused to bring
+    it back. It is refused before (`GIT-065`), looking only at the paths asked for.
+  - `delphi_git worktree action=remove` deleted a tree that is, or contains, a protected place, which `delphi_delete`
+    refuses. It asks the same question now (`MOVE-001`).
+  - A unit that automates Office (`V.Range['A1'].End.Row`) read as broken: an edit below answered "BROKEN STRUCTURE" and
+    an `insert` was refused. A word after a dot is not the keyword `end`.
+  - `add-resource` (and `add-unit` of a `.rc`) put its directive inside a comment of several lines that begins on the
+    `program` line, and the `.dpr` stopped compiling.
+  - `switch`, `merge`, `stash` and `worktree add` get the ten minutes `clone` had: they download LFS objects too.
 - **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
   the files the commit wrote are back to the version they had when it began (the auditor's wording); the same in
   `EDIT-099`, `EDIT-074`, `RENAME-010` and `CFG-008`; `EDIT-073` said "the file has NOT changed" when another process

@@ -1391,11 +1391,12 @@ begin
       ScopeDirs := [TPath.GetDirectoryName(TargetPath)];
     end;
     Scanned := AllFiles.Count;
+    // los usos que pasan del tope de candidatos: ni se preguntan ni se callan. Se cortaba el paseo ahi
+    // sin decirlo, y un rename de 450 usos cambio 400 con applicable (D1 de cierre-1-37-0, medido)
+    var SinJuzgar := 0;
 
     for F in AllFiles do
     begin
-      if Candidates.Count >= AMaxCandidates then
-        Break;
       // uno que no se deje leer (cogido por otro proceso) tumbaba la llamada
       // entera: se salta y se DICE, que una referencia ahi no estaria
       try
@@ -1451,9 +1452,10 @@ begin
               // el mismo saco que lo que no se pudo comprobar.
               if (P <= Length(VistaLine)) and (VistaLine[P] <> ' ') then
               begin
-                Candidates.Add(Cand);
-                if Candidates.Count >= AMaxCandidates then
-                  Break;
+                if Candidates.Count < AMaxCandidates then
+                  Candidates.Add(Cand)
+                else
+                  Inc(SinJuzgar);
               end
               else
               begin
@@ -1480,8 +1482,6 @@ begin
             end;
             ScanCol := P + Length(Ident);
           until False;
-          if Candidates.Count >= AMaxCandidates then
-            Break;
         end;
       finally
         Lines.Free;
@@ -1793,6 +1793,11 @@ begin
         Result.AddPair('unreadableNote', MsgFmt(SN_REFS_ILEGIBLES_FMT, [Length(Distintos)]));
       end;
       Result.AddPair('candidates', TJSONNumber.Create(Candidates.Count));
+      if SinJuzgar > 0 then
+      begin
+        Result.AddPair('notChecked', TJSONNumber.Create(SinJuzgar));
+        Result.AddPair('notCheckedNote', MsgFmt(SN_REFS_SIN_JUZGAR_FMT, [SinJuzgar, Candidates.Count]));
+      end;
       if LocalIni >= 0 then
         Result.AddPair('localTo', TJSONObject.Create
           .AddPair('routine', LocalDe)

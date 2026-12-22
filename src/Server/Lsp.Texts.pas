@@ -1019,6 +1019,10 @@ const
     'holds them, or the gate refused): they are listed in "unreadable" and ' +
     'were NOT scanned, so a reference in them is not here. ' +
     'delphi_rename_symbol refuses while any is listed.';
+  { %0:d los que no se preguntaron, %1:d los que si }
+  SN_REFS_SIN_JUZGAR_FMT =
+    '[LSP-058] %0:d more use(s) of the name were found and NOT checked: only the first %1:d are asked ' +
+    'to the engine. The lists here are not complete. delphi_search shows every place by its text.';
   { R2 de la 1.35: los proyectos que compilan contra la carpeta de una unidad
     LOCAL no se buscan en las raices de RED (David, 17-dic-2026: "no comparto
     units de distintos proyectos entre unidades"). Medido ese dia con el NAS de
@@ -6076,6 +6080,11 @@ const
     '[RENAME-018 DENIED] %d candidate references NOT semantically ' +
     'confirmed. The rule is strict: a single unconfirmed one = not ' +
     'applicable (a renamed false positive is a homonym broken silently).';
+  { %0:d los que no se preguntaron, %1:d el tope }
+  SR_RENAME_SIN_JUZGAR_FMT =
+    '[RENAME-034 DENIED] %0:d use(s) of this name were left unchecked: a rename checks up to %1:d, and ' +
+    'changing only those would break the build. Not applicable: the IDE''s refactoring, or ' +
+    'delphi_search and edits by hand.';
   SR_RENAME_ILEGIBLES_FMT =
     '[RENAME-022 DENIED] %d file(s) of the scope could not be read ' +
     '("unreadable"), so a reference in them would be missed: not applicable ' +

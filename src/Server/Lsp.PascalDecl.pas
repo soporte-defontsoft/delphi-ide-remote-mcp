@@ -920,6 +920,10 @@ begin
   // &Object no es la palabra object: un campo &Object de un record cortaba
   // la unidad (uMakerAi.Chat.Mistral; revision de la 1.12.0)
   if FKind[K] = ttIdentEsc then
+    Result := '&' + Result
+  // ...ni detras de un punto lo es una reservada: Range['A1'].End.Row, de un OleVariant, compila (medido)
+  // y cerraba la rutina ahi (D2 de cierre-1-37-0)
+  else if (Result = 'end') and (K > 0) and (Copy(FLow, FIni[K - 1], FLen[K - 1]) = '.') then
     Result := '&' + Result;
 end;
 
