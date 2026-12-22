@@ -32,9 +32,10 @@ uses
 { ATodas: sin el tope de 100 filas en "changes" - lo que apply necesita, que
   edita cada aparicion y no puede quedarse con las cien primeras. El tope
   protege el transporte de un agente pequeno; apply lo vuelve a poner en la
-  RESPUESTA, no en el trabajo. ATodasLasRaices (allroots=true): los
-  proyectos que consumen la carpeta de una unidad LOCAL se buscan tambien en
-  las raices de RED (Lsp.References.FindDelphiReferences; R2 de la 1.35). }
+  RESPUESTA, no en el trabajo. ATodasLasRaices (allroots=true): se renombra
+  tambien en los demas proyectos que lo usan, en todas las raices; sin ella,
+  SOLO en el del fichero desde el que se pide, y los demas ni se buscan (David,
+  22-dic-2026; Lsp.References.FindDelphiReferences, ASoloSuProyecto). }
 function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
   const ANewName: string; ATodas: Boolean = False;
   ATodasLasRaices: Boolean = False): TJSONObject;
@@ -445,7 +446,8 @@ begin
     LocalFin := 0;
     RaizSinT := False;
     // con su propio tope de usos: el de references (400) es para una lista que se lee
-    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices, 40, MAX_USOS_DE_UN_RENAME);
+    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices, 40, MAX_USOS_DE_UN_RENAME,
+      not ATodasLasRaices);
     try
       Ident := Refs.GetValue('identifier').Value;
       // una local: su rutina es todo su alcance (V40 de la 1.25)
@@ -689,6 +691,11 @@ begin
       // (el proyecto de ese alcance, como lo dice references)
       if Refs.GetValue('project') <> nil then
         Result.AddPair('project', Refs.GetValue('project').Value);
+      // ...y que es el UNICO: los demas no se han buscado (una local no sale de su rutina)
+      if not ATodasLasRaices and not EsLocal then
+        Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
+      if Refs.GetValue('otherProjects') <> nil then
+        Result.AddPair('otherProjects', TJSONArray(Refs.GetValue('otherProjects').Clone));
       // A COUNT of unverified references blocks the rename and tells you
       // nothing about which ones they are, so there is no way to go and look
       // (measured 2026-08-25). Name them - that is the whole point of a
@@ -730,6 +737,12 @@ begin
     var EnForms: TArray<TCandidate> := nil;
     if not EsLocal then
       EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles);
+    // los forms de otro proyecto no son de este rename: ni se cambian ni lo niegan
+    var Nuestro := (if ATodasLasRaices then '' else TLspSession.Instance.FindDproj(AFilePath));
+    if Nuestro <> '' then
+      for var K := High(EnForms) downto 0 do
+        if not EsDelProyecto(UnidadDeDesigner(EnForms[K].Path), Nuestro) then
+          Delete(EnForms, K, 1);
     DesignerHits := Length(EnForms);
     if ADelLlamador then
     begin
@@ -810,6 +823,10 @@ begin
         for var V in TJSONArray(Result.GetValue('scope')) do
           Carpetas := Carpetas + [V.Value];
       var Cambian := UsosQueCambiariaDeDestino(AFilePath, DefPath, Ident, ANewName, Touched.ToArray, Carpetas);
+      if Nuestro <> '' then
+        for var K := Cambian.Count - 1 downto 0 do
+          if not EsDelProyecto(TJSONObject(Cambian.Items[K]).GetValue('path').Value, Nuestro) then
+            Cambian.Remove(K).Free;
       if Cambian.Count > 0 then
       begin
         Blockers.Add(MsgFmt(SR_RENAME_CAMBIA_DESTINO_FMT, [Cambian.Count, ANewName]));
@@ -847,6 +864,24 @@ begin
   end;
 end;
 
+{ El form cuya raiz se pide renombrar desde AFilePath, por el proyecto que lo sirve: si no es el
+  nuestro, renombrarlo alli dejaba el nuestro sin el. '' o la respuesta con la negativa }
+function RaizDeOtroProyecto(const AFilePath, AUnidad: string; AAplicar: Boolean): TJSONObject;
+begin
+  Result := nil;
+  var Nuestro := TLspSession.Instance.FindDproj(AFilePath);
+  var Suyo := TLspSession.Instance.FindDproj(AUnidad);
+  if (Nuestro = '') or (Suyo = '') or RutaEnLista(Suyo, [Nuestro]) then
+    Exit;
+  var Motivo := MsgFmt(SR_RENAME_RAIZ_DE_OTRO_FMT, [AUnidad, Suyo, Nuestro]);
+  Result := TJSONObject.Create;
+  Result.AddPair('error', Motivo);
+  Result.AddPair('applicable', TJSONBool.Create(False));
+  if AAplicar then
+    Result.AddPair('applied', TJSONBool.Create(False));
+  Result.AddPair('blockers', TJSONArray.Create.Add(Motivo));
+end;
+
 function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
   const ANewName: string; ATodas, ATodasLasRaices: Boolean): TJSONObject;
 var
@@ -857,7 +892,9 @@ begin
   if RU <> '' then
   begin
     Result.Free;
-    Result := RenombraRaiz(RU, RN, False, ATodasLasRaices);
+    Result := (if ATodasLasRaices then nil else RaizDeOtroProyecto(AFilePath, RU, False));
+    if Result = nil then
+      Result := RenombraRaiz(RU, RN, False, ATodasLasRaices);
   end;
 end;
 
@@ -893,7 +930,10 @@ begin
   if RU <> '' then
   begin
     Result.Free;
-    Exit(RenombraRaiz(RU, RN, True, ATodasLasRaices));
+    Result := (if ATodasLasRaices then nil else RaizDeOtroProyecto(AFilePath, RU, True));
+    if Result = nil then
+      Result := RenombraRaiz(RU, RN, True, ATodasLasRaices);
+    Exit;
   end;
   if not ((Result.GetValue('applicable') is TJSONBool) and
           TJSONBool(Result.GetValue('applicable')).AsBoolean) then
@@ -1347,7 +1387,19 @@ begin
         Ilegibles(IleN);
       end;
       // 5. los forms y los proyectos (los que listan la unidad: el alcance de los dos)
-      PrjsDeLaUnidad := ProjectsUsingUnit(Info.PasPath);
+      if ATodasLasRaices then
+        PrjsDeLaUnidad := ProjectsUsingUnit(Info.PasPath)
+      else
+      begin
+        PrjsDeLaUnidad := [];
+        var Suyo := TLspSession.Instance.FindDproj(Info.PasPath);
+        if (Suyo <> '') and ProyectoListaUnidad(Suyo, Info.PasPath) then
+        begin
+          PrjsDeLaUnidad := [FuentePrincipalDe(Suyo)];
+          Result.AddPair('project', Suyo);
+        end;
+        Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
+      end;
       Disenadores;
       Proyectos;
       // 6. lo que se escribe, cada fichero por la puerta de escritura

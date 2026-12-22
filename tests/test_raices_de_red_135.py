@@ -2,7 +2,8 @@
 r"""R2 de la 1.35 (David, 17-dic-2026: "no comparto units de distintos proyectos entre unidades"):
 delphi_references y delphi_rename_symbol de una unidad LOCAL no buscan en las raices de RED los
 proyectos que compilan contra su carpeta (ProjectsSearching, Lsp.References); la respuesta dice que
-raices no miro (skippedRoots, LSP-057) y allroots=true las mira. Una unidad de RED, en todas.
+raices no miro (skippedRoots, LSP-057) y allroots=true las mira. Desde la 1.37 la regla es la de la
+UNIDAD DE DISCO (David, 22-dic-2026): una unidad de RED se busca solo en las raices de la suya (N5).
 
 CAUSA MEDIDA el 17-dic con el build de c00ab268 (sonda_r2.py, proyecto de juguete en D:, el NAS de
 segunda raiz como en produccion): references en caliente 0,3 -> 69,5 s; preview de rename 0,6 -> 70 s,
@@ -20,13 +21,13 @@ Dos raices "que no son locales" (las mira igual el juez, LugarDeRedParaRutaLocal
      consumidor de la red NO esta en scope.
      ROJA contra el build sin el arreglo: sin skippedRoots (y el consumidor de red en scope).
   N2 references con allroots=true: sin skippedRoots ni nota; el consumidor de red, en scope.
-  N3 preview de rename sin allroots: el aviso LSP-057 (aplicable: es un aviso, no un bloqueo) y
-     skippedRoots; el consumidor local en scope.
+  N3 preview de rename sin allroots: desde la 1.37, SOLO el proyecto propio (RENAME-035): ni el consumidor de la
+     otra raiz local ni skippedRoots, que no se ha buscado en ninguna.
   N4 preview de rename con allroots=true: sin el aviso; el consumidor de red, en scope.
-  N5 (con la red) una unidad EN la raiz de red: la regla no se aplica (sin skippedRoots).
+  N5 (con la red) una unidad EN la raiz de red: las de los otros discos no se miran, y se dice.
   N6 la tercera puerta: delphi_designer set prop=Name sobre la raiz de un form (RenombraRaiz, sin
-     allroots): aplicado, skippedRoots y el aviso LSP-057 UNA vez (la clase y la variable pasan
-     cada una por el rename y traen el mismo aviso).
+     allroots): aplicado, y lo mismo que N3, dicho UNA vez (la clase y la variable pasan cada una
+     por el rename).
 
 Uso:  python tests/test_raices_de_red_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -130,10 +131,10 @@ try:
 
     r = srv.call('delphi_rename_symbol', dict(pos, newname='Sumar'))
     j = mc.como_json(r)
-    check('N3 rename preview: el aviso LSP-057, y aplicable (un aviso, no un bloqueo)',
-          mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT') and j.get('applicable') is True, r[:400])
-    check('N3 ...skippedRoots nombra las raices no locales', saltadas_son_las_no_locales(j), j.get('skippedRoots'))
-    check('N3 ...el consumidor local, mirado', en_scope(j, 'CLocal'), j.get('scope'))
+    check('N3 rename preview: aplicable, y dice que solo el proyecto propio (RENAME-035)',
+          mc.es(r, 'SN_RENAME_SOLO_SU_PROYECTO') and j.get('applicable') is True, r[:400])
+    check('N3 ...sin buscar en las demas raices: ni skippedRoots ni el consumidor local',
+          'skippedRoots' not in j and not en_scope(j, 'CLocal'), (j.get('skippedRoots'), j.get('scope')))
     if RED:
         check('N3 ...el de la red, no', not en_scope(j, 'CRed'), j.get('scope'))
 
@@ -145,7 +146,7 @@ try:
         check('N4 ...el consumidor de red, mirado', en_scope(j, 'CRed'), j.get('scope'))
 
     if RED:
-        # una unidad de la raiz de red: la regla es de las LOCALES
+        # una unidad de la raiz de red: la misma regla, desde el otro lado
         CR = os.path.join(RED, 'CRed')
         r = crea('unit', 'URed', CR, project=os.path.join(CR, 'CRed.dpr'), content=FUENTE_RED)
         check('fixture: la unidad URed en la raiz de red', not mc.rechazado(r), r[:200])
@@ -153,7 +154,9 @@ try:
         j = mc.como_json(r)
         check('N5 references de una unidad de RED: responde (identifier Resta)',
               j.get('identifier') == 'Resta', r[:300])
-        check('N5 ...sin skippedRoots: la regla no se aplica', 'skippedRoots' not in j, r[:300])
+        fuera = str(j.get('skippedRoots'))
+        check('N5 ...skippedRoots nombra las de los otros discos, y no la suya',
+              all(os.path.basename(x) in fuera for x in RAICES if x != RED) and os.path.basename(RED) not in fuera, fuera)
 
     # la raiz de un form, por el disenador: su clase y su variable, dos pasadas del rename
     r = crea('form-vcl', 'UVenta', P, formname='Venta', project=os.path.join(P, 'P.dpr'))
@@ -162,9 +165,9 @@ try:
                                      'prop': 'Name', 'value': 'Ventas'}, t=300)
     j = mc.como_json(r)
     check('N6 designer set prop=Name sobre la raiz: aplicado', j.get('applied') is True, r[:600])
-    check('N6 ...skippedRoots nombra las raices no locales', saltadas_son_las_no_locales(j), j.get('skippedRoots'))
-    check('N6 ...y el aviso LSP-057 una sola vez (clase y variable lo traen los dos)',
-          r.count('[LSP-057]') == 1, r.count('[LSP-057]'))
+    aviso = '[%s]' % mc.id_de('SN_RENAME_SOLO_SU_PROYECTO')
+    check('N6 ...sin skippedRoots, y el aviso una sola vez (clase y variable pasan las dos por el rename)',
+          'skippedRoots' not in j and r.count(aviso) == 1, (j.get('skippedRoots'), r.count(aviso)))
 finally:
     srv.cierra()
     mc.borra(BASE)

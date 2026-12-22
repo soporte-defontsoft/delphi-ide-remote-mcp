@@ -204,10 +204,15 @@ answers your client did not get go to THAT name's mailbox.
 - A local is looked for in its routine only, and the answer says so
   (`localTo`), so a common name like `I` can be renamed. A parameter is not
   a local: its header lives in two places.
-- For a unit on a LOCAL disk, the projects that compile against its folder
-  are not looked for in NETWORK roots: the answer names them
-  (`skippedRoots`, `LSP-057`), and `allroots=true` - here and in
-  `delphi_references` - looks there too.
+- A rename changes ONE project, the one of the file you point from, and does
+  not look for the others that use the symbol (`RENAME-035`): they may stop
+  compiling, as with the IDE. Want to know who they are? `delphi_references`,
+  before or after; it is your call, with the operator. For a unit several
+  projects share, point from a file of yours. `allroots=true` renames it in
+  all of them.
+- `delphi_references` shows every project that compiles the unit (they list
+  it, or search its folder), on the unit's OWN DRIVE: the answer names the
+  other roots (`skippedRoots`, `LSP-057`), and `allroots=true` looks there too.
 
 ## Forms (.dfm/.fmx)
 

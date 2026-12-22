@@ -48,7 +48,16 @@ server's own and are the first thing in 1.37.
   `test_paisaje_137`, `test_paisaje_137_forms`, `test_paisaje_137_build`, `test_paisaje_137_resto`):
   - `delphi_rename_symbol` changed the first 400 uses of a name and left the rest, saying `applicable`: the project
     stopped compiling. It now checks up to 4,000 and refuses beyond (`RENAME-034`); `delphi_references` says how many it
-    did not check (`notChecked`, `LSP-058`).
+    did not check (`notChecked`, `LSP-058`). It takes what the uses take: 26 s with 1,500 of them and 59 s with 3,900, in
+    a project made for it.
+  - `delphi_references` and `delphi_rename_symbol` did not see the other projects that LIST a unit (their `.dpr` names it,
+    what the IDE writes when a unit is added), only those that reach it by search path: with a unit listed by two
+    projects, the rename broke one of them saying `applicable`. `delphi_references` finds them now, with the units each
+    one lists, and from the unit that declares the symbol, not from the one asked on (`test_unidad_compartida_137`).
+  - With a big workspace on a network drive (560 projects, 31,000 files), `delphi_references` took 948 s: the project of a
+    unit was looked for again, in all of them, for each question of one call. It is remembered during the call, until it
+    writes. And `delphi_designer insert` of a frame of the project was always refused (`DSGN-185`, 78 s) after walking
+    the whole workspace: the projects are looked at from the nearest, until one has the frame.
   - `delphi_git stash` took a change a person had made in a `ReadOnlyPaths` place, and `stash pop` then refused to bring
     it back. It is refused before (`GIT-065`), looking only at the paths asked for.
   - `delphi_git worktree action=remove` deleted a tree that is, or contains, a protected place, which `delphi_delete`
@@ -57,8 +66,9 @@ server's own and are the first thing in 1.37.
     an `insert` was refused. A word after a dot is not the keyword `end`.
   - `add-resource` (and `add-unit` of a `.rc`) put its directive inside a comment of several lines that begins on the
     `program` line, and the `.dpr` stopped compiling.
-  - `switch`, `merge`, `stash` and `worktree add` get the ten minutes `clone` had: they download LFS objects too
-    (read, not measured).
+  - `switch`, `merge`, `stash` and `worktree add` get the ten minutes `clone` had: they download LFS objects too. With
+    a download of more than a minute git was killed half way: the branch not changed and an `index.lock` left behind
+    (measured by hand with an LFS server of 83 s). While one runs, the edits of the other agents wait.
   - The event of a sub-object (`EditLabel.OnClick`) is an event: renaming a component renamed its handler and left that
     line with the old name, so the form no longer loaded, and `check-binding` did not see it.
   - `check-binding` looks at the events inside an inline frame (one without its method answered `clean`), and no longer
@@ -72,8 +82,8 @@ server's own and are the first thing in 1.37.
   - `set-output` of a package moves its `.bpl` and `.dcp` too, when the project declares their folders.
   - A configuration name may have letters outside ASCII, as an output folder already could.
   - `add-project` of a project with parentheses in its name left the whole group unable to load in msbuild.
-  - `delphi_config view` shows the SDK a build takes when there is no default one (`sdkSource: installed`; read, not
-    measured).
+  - `delphi_config view` shows the SDK a build takes when there is no default one (`sdkSource: installed`); it said
+    `none`.
   - `delphi_adb devices` with an adb that failed listed its error message as a device; `devices` and `discover` answer
     the failure.
   - A program the server stops because its time ran out (msbuild, git, paclient, adb) says so (`SYS-049`): it came out
@@ -83,9 +93,9 @@ server's own and are the first thing in 1.37.
     one that no longer exists is a job that ended, not a failure.
   - The undo of a changeset gives back its name to a file whose move only changed capitals.
   - `delphi_list dirs=true` of a folder that cannot be listed answers `GUARD-040`, not zero folders.
-  - Purging a folder of the trash no longer counts copies behind a link inside it, which the purge does not touch (read,
-    not measured); and a connection profile that is removed or added again has its desktop node checked again (read, not
-    measured).
+  - Purging a folder of the trash no longer counts copies behind a link inside it, which the purge does not touch: it
+    was refused for the copies of another agent. And a connection profile that is removed or added again has its desktop
+    node checked again: on the new machine it was never deployed.
 - **Answers that promised more than they knew**: `CHSET-026` said "ALL the files are back, byte for byte", and now says
   the files the commit wrote are back to the version they had when it began (the auditor's wording); the same in
   `EDIT-099`, `EDIT-074`, `RENAME-010` and `CFG-008`; `EDIT-073` said "the file has NOT changed" when another process
@@ -102,6 +112,15 @@ server's own and are the first thing in 1.37.
   FMX, which indexes the parts of a style by name, finds only the last one). Two parts side by side with one name are
   still refused (`STYLE-076`, `STYLE-084`), and say why: `child=` could not tell them apart. `test_styles`: 5 checks
   red against 1.36.2.
+- **A rename changes one project, the one it is asked from** (`delphi_rename_symbol`, and `delphi_designer set
+  prop=Name` on the root of a form), and does not look for the others that use the symbol: as with the IDE, they are put
+  right when somebody works on them. The answer names the project and says so (`RENAME-035`); who the others are,
+  `delphi_references` tells. Until now it changed them too, one of them could refuse the whole rename, and looking for
+  them took minutes on a big network root. `allroots=true` renames it in all of them, as before. The class of a form
+  that another project serves is refused (`RENAME-036`).
+- **References look for the projects that compile a unit on its own drive only**, local or network (`skippedRoots`,
+  `LSP-057`). Since 1.35 only the network roots of a local unit were left out; a root on another local drive, or any root
+  for a unit on the network, was searched. `allroots=true` looks in all of them, as before.
 - **`delphi_changeset preview` answers `ready`** (`true` | `false`): whether the preview is clean and `commit` can be
   called. Two models asked whether `ok` meant that (it means the call was carried out).
 - **`delphi_styles view` gives the names of the parts** of each style (`partNames`), not only how many. And a `child=`

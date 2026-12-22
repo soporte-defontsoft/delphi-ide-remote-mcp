@@ -1023,14 +1023,14 @@ const
   SN_REFS_SIN_JUZGAR_FMT =
     '[LSP-058] %0:d more use(s) of the name were found and NOT checked: only the first %1:d are asked ' +
     'to the engine. The lists here are not complete. delphi_search shows every place by its text.';
-  { R2 de la 1.35: los proyectos que compilan contra la carpeta de una unidad
-    LOCAL no se buscan en las raices de RED (David, 17-dic-2026: "no comparto
-    units de distintos proyectos entre unidades"). Medido ese dia con el NAS de
-    segunda raiz: references 0,3 -> 69,5 s; la nota dice cuales no se miraron }
+  { R2 de la 1.35: los proyectos que compilan una unidad no se buscan en las
+    raices de otra unidad de DISCO, local o de red (David, 17 y 22-dic-2026).
+    Medido con el NAS de segunda raiz: references 0,3 -> 69,5 s; la nota dice
+    cuales no se miraron }
   SN_REFS_RAICES_DE_RED_FMT =
-    '[LSP-057] %d network root(s) were not searched for projects that compile ' +
-    'against this unit''s folder (a local unit''s consumers live on local disks): ' +
-    'listed in "skippedRoots". allroots=true searches them too.';
+    '[LSP-057] %d root(s) on another drive were not searched for projects that compile ' +
+    'this unit (only its own drive is): listed in "skippedRoots". A project there that ' +
+    'uses it is not seen here; allroots=true searches them too.';
   { B1 de la 1.28: una linea de OTRO proyecto la juzga el motor de su proyecto;
     si ese no contesta, el "es este" del motor del objetivo no basta (en vivo
     el 5-nov: AppTres compilaba su propia copia y se daba su llamada por nuestra) }
@@ -5974,20 +5974,34 @@ const
   SD_RENAME =
     'SEMANTIC RENAME of a Delphi symbol: point at the identifier (path + ' +
     '0-based line/character, like delphi_definition), give newname. ' +
-    'mode=preview (default, never writes): every CONFIRMED occurrence ' +
-    '(each re-resolved against the same definition), files touched, ' +
+    'mode=preview (default, never writes): every CONFIRMED occurrence, ' +
+    'files touched, ' +
     'APPLICABLE or not. mode=apply: same, and if applicable WRITES via ' +
-    'the changeset engine (all files or none, fingerprints, backup of ' +
-    'each in __delphi-patch); the answer carries the commit. Strict, ' +
-    'both modes: unverifiable or silently breaking (unverified ' +
+    'the changeset engine (all or none, backup in __delphi-patch). ' +
+    'Changes ONLY the project of path (a unit shared by several: ' +
+    'point from a file of yours). Strict: ' +
+    'unverifiable or silently breaking (unverified ' +
     'reference, unreadable file, hit in .dfm/.fmx (a form''s own class or ' +
     'variable renames the whole form instead) or in a string that IS ' +
     'a code name (''X'', ''Unit.TX''), ' +
     'symbol outside the workspace, new name already in the code of files ' +
     'it writes, a call elsewhere changing target) = applicable=false ' +
     'with reasons; apply writes nothing. Renames CODE only: comment ' +
-    'mentions keep the old name (on an occurrence''s line too), listed in ' +
-    'the answer as warnings. Rebuild afterwards.';
+    'mentions keep the old name (on an occurrence''s line too), listed ' +
+    'as warnings. Rebuild afterwards.';
+
+  SP_RENAME_ALLROOTS =
+    'true = rename it too in every other project that uses it, on all drives';
+  { David, 22-dic-2026: un rename se queda en nuestro proyecto y no busca los demas; quien los usa lo
+    dice delphi_references, si el agente quiere mirarlo }
+  SN_RENAME_SOLO_SU_PROYECTO =
+    '[RENAME-035] Only this project ("project") is renamed. Others that use the symbol were not looked ' +
+    'for and may stop compiling: delphi_references names them, allroots=true renames them too.';
+  { %0:s la unidad del form, %1:s su proyecto, %2:s el del fichero desde el que se pidio }
+  SR_RENAME_RAIZ_DE_OTRO_FMT =
+    '[RENAME-036 DENIED] The form of %0:s is served by another project (%1:s), not by the one you asked ' +
+    'from (%2:s): renaming it there would leave yours without it. allroots=true renames it in every ' +
+    'project that uses it.';
 
   SP_RENAME_PATH =
     '.pas/.dpr/.dpk/.inc holding the symbol (any occurrence)';
@@ -13777,7 +13791,7 @@ const
 
   // el de delphi_references y delphi_rename_symbol: UNO para las dos (R2 de la 1.35)
   SP_ALLROOTS =
-    'true = also search network roots for projects using a local unit (skipped: LSP-057)';
+    'true = also search the other drives for projects using the unit (skipped: LSP-057)';
 
   SP_BUILD_PROJECT =
     'Absolute path of the project .dproj (.dpr/.dpk resolve to it)';

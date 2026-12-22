@@ -122,6 +122,10 @@ function SoloLecturaDeclaradaEn(const APath: string): string;
   no es un artefacto (M1b del revisor de cierre de la 1.18.2). Nunca lanza. }
 function RaizQueContiene(const APath: string): string;
 
+{ ALugar esta en OTRA unidad que ARuta: otra letra, u otro recurso de red. Una
+  letra de red y su \\host\recurso son la misma (la tabla de unidades, sin salir a
+  la red). False si una de las dos no nombra unidad. }
+function EnOtraUnidad(const ARuta, ALugar: string): Boolean;
 { La forma DECLARADA de una ruta que llega RESUELTA. Un programa que el
   servidor lanza contesta con la ruta real (git: la raiz de un repo), y la
   real de un sitio declarado en una letra de red CONECTADA (L:\...) es su
@@ -636,6 +640,20 @@ begin
   if WNetGetConnection(PChar(Unidad), Buf, N) <> NO_ERROR then
     Exit;
   Result := PrefijoSinBarra(string(PChar(@Buf[0]))) + ASitio.Substring(2);
+end;
+
+function EnOtraUnidad(const ARuta, ALugar: string): Boolean;
+
+  function Unidad(const APath: string): string;
+  begin
+    var EnRed := RutaDeRedDe(APath);
+    Result := ExtractFileDrive(if EnRed <> '' then EnRed else APath);
+  end;
+
+begin
+  var A := Unidad(ARuta.Trim);
+  var B := Unidad(ALugar.Trim);
+  Result := (A <> '') and (B <> '') and not SameFileName(A, B);
 end;
 
 { Los sitios de la sesion (raices y referencias) que son de una letra de red,

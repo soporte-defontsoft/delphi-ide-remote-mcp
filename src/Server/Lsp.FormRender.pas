@@ -3222,14 +3222,20 @@ end;
   porque ahi dcc encuentra esas unidades; a cuales llega lo dice FormsDeLasClases.
   Nunca lanza: sin proyecto, el form sigue a medias y lo dice. }
 function FormsLejanos(const APeticion: TPeticionRender; const AClases: TArray<string>): TArray<string>;
+var
+  Lejanos, Halladas: TArray<string>;
 begin
   Result := [];
+  Lejanos := [];
+  Halladas := [];
   if Length(AClases) = 0 then
     Exit;
   try
     var Form := FormDeVerdad(APeticion);
     var Carpeta := TPath.GetDirectoryName(Form);
-    for var P in ProjectsUsingUnit(UnidadDeDesigner(Form)) do
+    // proyecto a proyecto, los de al lado primero, hasta tener las que pidio el ayudante
+    VisitaProyectosDeLaUnidad(UnidadDeDesigner(Form),
+    function(P: string): Boolean
     begin
       var Vistas: TArray<string> := [];
       var Pendientes := AClases;
@@ -3239,8 +3245,9 @@ begin
         var Siguientes: TArray<string> := [];
         for var F in FormsDeLasClases(P, Pendientes, ExtractFileExt(Form)) do
         begin
-          if not SameFileName(TPath.GetDirectoryName(F.Designer), Carpeta) and not RutaEnLista(F.Designer, Result) then
-            Result := Result + [F.Designer];
+          Halladas := Halladas + [F.Clase];
+          if not SameFileName(TPath.GetDirectoryName(F.Designer), Carpeta) and not RutaEnLista(F.Designer, Lejanos) then
+            Lejanos := Lejanos + [F.Designer];
           // tambien desde uno de la carpeta del form: su ancestro puede no estarlo
           var Ancestro := AncestroDelForm(F);
           if (Ancestro <> '') and (IndexText(Ancestro, Vistas) < 0) and (IndexText(Ancestro, Siguientes) < 0) then
@@ -3248,10 +3255,15 @@ begin
         end;
         Pendientes := Siguientes;
       end;
-    end;
+      Result := False;
+      for var C in AClases do
+        if IndexText(C, Halladas) < 0 then
+          Result := True;
+    end);
   except
     // lo que no se lee no se trae
   end;
+  Result := Lejanos;
 end;
 
 const

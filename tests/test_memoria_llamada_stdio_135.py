@@ -42,7 +42,10 @@ def posicion(fichero, texto):
 
 def renombra(viejo, nuevo):
     l, c = posicion(ULIB, viejo)
-    r = s.call('delphi_rename_symbol', {'path': ULIB, 'line': l, 'character': c, 'newname': nuevo, 'mode': 'apply'},
+    # allroots: desde la 1.37 sin ella un rename se queda en su proyecto, y lo que aqui se mide es lo recordado
+    # de los DEMAS que compilan contra lib\
+    r = s.call('delphi_rename_symbol', {'path': ULIB, 'line': l, 'character': c, 'newname': nuevo, 'mode': 'apply',
+                                        'allroots': True},
                t=300)
     return r
 

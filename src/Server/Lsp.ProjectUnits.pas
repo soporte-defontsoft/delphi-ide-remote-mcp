@@ -216,6 +216,11 @@ procedure AddUnitsView(const ADproj: string; AReturn: TJSONObject);
   RegistroDelIde (el <DCCReference> de un designer); hasta V19 tambien delete y
   move, para re-apuntarlos. }
 function ProjectsUsingUnit(const APasPath: string): TArray<string>;
+{ ...y uno a uno, los de la carpeta de la unidad primero, hasta que AVisita conteste False: quien se queda con
+  el primero que le sirve no recorre el resto de la jaula. Con una raiz de 31.000 ficheros en red, un insert
+  de un frame del proyecto de al lado la recorria entera en cada pregunta y no entraba nunca (78 s,
+  DSGN-185; Hermes sobre la 1.37, igual en la 1.36.2) }
+procedure VisitaProyectosDeLaUnidad(const APasPath: string; const AVisita: TFunc<string, Boolean>);
 
 type
   TFormDelProyecto = record
@@ -615,12 +620,14 @@ function RegistroDeOtros(const APasPath: string): string;
 begin
   Result := '';
   try
-    for var P in ProjectsUsingUnit(APasPath) do
-    begin
-      Result := RegistroEnDproj(APasPath, DprojDe(P));
-      if Result <> '' then
-        Exit;
-    end;
+    var Registro := '';
+    VisitaProyectosDeLaUnidad(APasPath,
+      function(P: string): Boolean
+      begin
+        Registro := RegistroEnDproj(APasPath, DprojDe(P));
+        Result := Registro = '';
+      end);
+    Result := Registro;
   except
     Result := ''; // un proyecto que no se deja leer: sin registro
   end;
@@ -3243,21 +3250,40 @@ end;
   carpetas a 3 niveles, 6 s; medido el 3-dic-2026), igual que la mudanza sin
   jaula se queda en la carpeta de encima. Cada proyecto una vez, y solo si esta
   sesion lo puede leer. }
-function ProyectosDeLaSubida(const ADirs: TArray<string>;
-  const AAcepta: TFunc<string, Boolean>): TArray<string>;
+procedure VisitaProyectosDeLaSubida(const ADirs: TArray<string>;
+  const AAcepta, AVisita: TFunc<string, Boolean>);
 var
   Niveles: Integer;
-  Saltadas: TArray<string>;
+  Saltadas, Vistos: TArray<string>;
 begin
-  Result := [];
+  Vistos := [];
   Saltadas := [];
   Niveles := NIVELES_BAJO_EL_COMUN;
   if not HayJaula then
     Niveles := 1;
   for var D in ADirs do
     for var F in FicherosBajo(D, AAcepta, 0, Saltadas, Niveles, ceSiSeLee) do
-      if not RutaEnLista(F, Result) and (ReadPathDenied(F) = '') then
-        Result := Result + [F];
+      if not RutaEnLista(F, Vistos) and (ReadPathDenied(F) = '') then
+      begin
+        Vistos := Vistos + [F];
+        if not AVisita(F) then
+          Exit;
+      end;
+end;
+
+function ProyectosDeLaSubida(const ADirs: TArray<string>;
+  const AAcepta: TFunc<string, Boolean>): TArray<string>;
+var
+  Lista: TArray<string>;
+begin
+  Lista := [];
+  VisitaProyectosDeLaSubida(ADirs, AAcepta,
+    function(F: string): Boolean
+    begin
+      Lista := Lista + [F];
+      Result := True;
+    end);
+  Result := Lista;
 end;
 
 function WorkspacePackagesWithUnit(const ADpkPath, AUnitName: string): TArray<string>;
@@ -3309,10 +3335,23 @@ end;
 
 function ProjectsUsingUnit(const APasPath: string): TArray<string>;
 var
-  Dir, F: string;
+  Lista: TArray<string>;
+begin
+  Lista := [];
+  VisitaProyectosDeLaUnidad(APasPath,
+    function(P: string): Boolean
+    begin
+      Lista := Lista + [P];
+      Result := True;
+    end);
+  Result := Lista;
+end;
+
+procedure VisitaProyectosDeLaUnidad(const APasPath: string; const AVisita: TFunc<string, Boolean>);
+var
+  Dir: string;
   Dirs: TArray<string>;
 begin
-  Result := [];
   Dir := TPath.GetDirectoryName(TPath.GetFullPath(APasPath));
   // Se sube desde la carpeta de la unit HASTA EL BORDE DE LA JAULA. Solo
   // miraba la carpeta y su madre, asi que en cuanto un proyecto tenia
@@ -3328,13 +3367,15 @@ begin
   SubeCarpetas(Dir, Dirs);
   // ...y lo de debajo de cada nivel (ProyectosDeLaSubida): el .dpr de app\
   // que lista ..\scratch\U.pas no esta en la subida desde scratch\
-  for F in ProyectosDeLaSubida(Dirs,
+  VisitaProyectosDeLaSubida(Dirs,
     function(P: string): Boolean
     begin
       Result := EsFuentePrincipal(P); // .dpr y .dpk; no .dproj
-    end) do
-    if ProyectoListaUnidad(F, APasPath) then // the .dpr decides; no .dproj read
-      Result := Result + [F];
+    end,
+    function(P: string): Boolean
+    begin
+      Result := not ProyectoListaUnidad(P, APasPath) or AVisita(P); // the .dpr decides; no .dproj read
+    end);
 end;
 
 function FormsDeLasClases(const AProyecto: string; const AClases: TArray<string>;

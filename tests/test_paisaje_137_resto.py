@@ -4,10 +4,14 @@
   E5 adb devices y discover con un adb que falla: su fallo, no una lista vacia
   A4 un changeset que falla tras un move que solo cambia mayusculas: el fichero vuelve con su nombre
   A6 delphi_list dirs=true de una carpeta que no se deja listar: GUARD-040, como en el modo de ficheros
+  C3 view ensena el SDK que toma el build cuando el IDE no tiene uno por defecto: el unico instalado; con dos, ninguno
+  A5 purgar lo mio con un enlace dentro que lleva a la papelera de otro: se purga, y lo de detras ni se toca
+  E6 un perfil quitado y vuelto a dar (otra maquina): el nodo de escritorio se vuelve a subir
+(E4, el plazo de git con LFS, se midio a mano: pide una descarga de mas de un minuto)
 
 Usage:  python tests/test_paisaje_137_resto.py [path-to-DelphiLspMcp.exe]
 """
-import os, socket, threading
+import os, re, shutil, socket, subprocess, threading
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -72,6 +76,95 @@ try:
 finally:
     s.cierra()
     falso.close()
+
+# C3: sin tocar el registro: ninguna plataforma de Apple tiene aqui un Default_ del IDE; si lo tuviera, NOTA
+C3 = os.path.join(BASE, 'c3')
+os.makedirs(C3)
+ad, host = mc.appdata_perfil(BASE, 'x', platform='OSXARM64')
+dv = os.path.join(ad, 'Embarcadero', 'BDS', mc.version_activa())
+SDK = ('<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003"><PropertyGroup><Profile_platform>OSXARM64'
+       '</Profile_platform></PropertyGroup></Project>\n')
+s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv3')), mc.entorno({
+    'DELPHI_MCP_ROOTS': C3, 'APPDATA': ad, 'DELPHI_MCP_REMOTE_HOSTS': host}), nombre='paisaje-137-sdk', t=300)
+try:
+    p = os.path.join(C3, 'PSdk', 'PSdk.dproj')
+    s.call('delphi_create', {'kind': 'project-console', 'name': 'PSdk', 'dir': os.path.dirname(p)}, t=120)
+    s.call('delphi_config', {'command': 'add-platform', 'project': p, 'platform': 'OSXARM64'})
+
+    def sdk():
+        m = re.search(r'\{[^{}]*OSXARM64[^{}]*\}', s.call('delphi_config', {'command': 'view', 'project': p}))
+        return re.findall(r'"sdk(?:Source)?":"([^"]*)"', m.group(0) if m else '')
+    antes = sdk()
+    if antes != ['', 'none']:
+        print('NOTA: C3 no se mide: esta maquina ya tiene un SDK para OSXARM64 (%s)' % antes)
+    else:
+        mc.escribe_bytes(os.path.join(dv, 'mcpvuno.sdk'), SDK.encode())
+        uno = sdk()
+        mc.escribe_bytes(os.path.join(dv, 'mcpvdos.sdk'), SDK.encode())
+        check('C3 view: el unico SDK instalado, el que toma el build (ROJO: none); con dos, ninguno',
+              uno == ['mcpvuno.sdk', 'installed'] and sdk() == ['', 'none'], (uno, sdk()))
+finally:
+    s.cierra()
+
+# A5
+A5, SRV5 = os.path.join(BASE, 'a5'), os.path.join(BASE, 'srv5')
+os.makedirs(A5)
+exe, puerto = mc.copia_exe(SRV5), mc.puerto_libre()
+with open(os.path.join(SRV5, 'settings.ini'), 'w') as f:
+    f.write('[Workspace.Bateria]\nToken=bateria-resto\nRoots=%s\n' % A5)
+proc = mc.lanza_http(exe, puerto, mc.entorno({'DELPHI_MCP_ROOTS': A5, 'DELPHI_MCP_BIND_IP': '127.0.0.1'}))
+try:
+    cli = mc.Http(puerto, 'bateria-resto')
+    alice, bob = cli.session('alice'), cli.session('bob')
+    de_bob, mia = os.path.join(A5, 'debob', 'z.txt'), os.path.join(A5, 'mia')
+    os.makedirs(os.path.dirname(de_bob))
+    os.makedirs(mia)
+    mc.escribe_bytes(de_bob, b'de bob')
+    cli.call('delphi_delete', {'path': de_bob}, sid=bob)
+    copia = mc.copias(os.path.dirname(de_bob), 'z.txt', 'CAJON_BORRADOS')[0]
+    subprocess.run(['cmd', '/c', 'mklink', '/J', os.path.join(mia, 'enlace'), os.path.dirname(copia)], capture_output=True)
+    cli.call('delphi_delete', {'path': mia}, sid=alice)
+    tirada = mc.copias(A5, 'mia', 'CAJON_BORRADOS')[0]
+    habia = os.path.lexists(os.path.join(tirada, 'enlace'))
+    r = cli.call('delphi_delete', {'path': tirada, 'purge': True}, sid=alice)
+    check('A5 purgar lo mio con un enlace a la papelera de bob: se purga, y lo de bob sigue (ROJO: FILE-008)',
+          habia and mc.abre(r, 'SN_FILE_PURGED_FMT') and not os.path.exists(tirada) and mc.bytes_de(copia) == b'de bob',
+          (habia, r[:300]))
+finally:
+    proc.kill()
+
+# E6: el nodo es un fichero cualquiera (el stub no arranca ninguno de escritorio): solo se mira si SUBE. remove-profile
+# borra el asiento del registro de ese nombre, que no existe: no se crea nada en el del IDE
+PERFIL, B6 = 'mcpvresto137', os.path.join(BASE, 'e6')
+SRV6, SCRATCH, LOG = os.path.join(B6, 'srv'), os.path.join(B6, 'scratch'), os.path.join(B6, 'paclient.log')
+exe = mc.copia_exe(SRV6)
+lanzador = mc.nodo_junto(SRV6)
+mc.escribe_bytes(os.path.join(SRV6, 'node', 'McpDesktopNode.exe'), b'no es un nodo')
+os.makedirs(SCRATCH)
+ad, host = mc.appdata_perfil(B6, PERFIL)
+perfil = os.path.join(ad, 'Embarcadero', 'BDS', mc.version_activa(), PERFIL + '.profile')
+xml = mc.bytes_de(perfil)
+s = mc.Stdio(exe, mc.entorno({
+    'DELPHI_MCP_ROOTS': B6, 'DELPHI_MCP_PACLIENT': mc.paclient_falso('paisaje_137_resto'), 'MCP_STUB_SCRATCH': SCRATCH,
+    'MCP_STUB_LOG': LOG, 'MCP_STUB_RUNJOB_EXE': lanzador, 'DELPHI_MCP_ALLOW_REMOTE_RUN': '1',
+    'DELPHI_MCP_REMOTE_RUN_PROJECTS': '*', 'DELPHI_MCP_DESKTOP_HOSTS': '*', 'APPDATA': ad,
+    'DELPHI_MCP_REMOTE_HOSTS': host}), nombre='paisaje-137-nodo', t=300)
+try:
+    def sube():
+        antes = len((mc.bytes_de(LOG) or b'').splitlines())
+        s.call('delphi_desktop', {'command': 'status', 'profile': PERFIL}, t=180)
+        return any(b'--put' in x and b'McpDesktopNode.exe' in x and b'.job' not in x
+                   for x in (mc.bytes_de(LOG) or b'').splitlines()[antes:])
+    primera, repetida = sube(), sube()
+    s.call('delphi_paserver', {'command': 'remove-profile', 'profile': PERFIL})
+    quitado = not os.path.exists(perfil)
+    for x in os.listdir(SCRATCH):
+        shutil.rmtree(os.path.join(SCRATCH, x), ignore_errors=True)
+    mc.escribe_bytes(perfil, xml)
+    check('E6 el perfil quitado y dado otra vez: el nodo se vuelve a subir (ROJO: se daba por puesto)',
+          (primera, repetida, quitado, sube()) == (True, False, True, True), (primera, repetida, quitado))
+finally:
+    s.cierra()
 
 mc.borra(BASE)
 mc.fin('1.37.0: lo demas de la pasada del paisaje sobre todo src')

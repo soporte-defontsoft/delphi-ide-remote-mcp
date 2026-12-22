@@ -161,6 +161,7 @@ type
     FSettingsCache: TDictionary<string, TSettingsEntry>;
     FSweeper: TThread; // calls Sweep every LspSweepMs
     function EnsureExe: string;
+    function ProyectoDeLaClave(const Key, AFilePath: string): string;
     function BuscaDproj(const AFilePath: string; out ADecidido: Boolean;
       out APartes: TArray<string>; out AHuella: string): string;
     function CreateClient(const ARootDir, ASettingsFile: string;
@@ -286,6 +287,7 @@ uses
   Lsp.Texts,
   Lsp.ShaCache, // DiskStamp: one composer of the disk fingerprint
   Lsp.Puertas, // LeeTexto: la puerta de leer
+  Lsp.MemoriaDeLaLlamada, // el proyecto de una unidad, una vez por llamada (FindDproj)
   Lsp.Settings,
   Lsp.Dproj,         // BuscaEnCarpeta: que proyecto sirve a una unidad
   Lsp.ProjectUnits,  // ProyectoListaUnidad, la otra mitad
@@ -1326,12 +1328,14 @@ begin
   end;
 end;
 
+const
+  // el cajon de la memoria de la llamada: [el proyecto de una unidad ('' = ninguno), la
+  // ultima escritura de la llamada al buscarlo]
+  CAJON_PROYECTO_DE_UNIDAD = 'Session.proyectoDeUnidad';
+
 function TLspSession.FindDproj(const AFilePath: string): string;
 var
-  Key, Huella: string;
-  Partes: TArray<string>;
-  E: TSettingsEntry;
-  Found, Decidido: Boolean;
+  Key: string;
 begin
   // La clave lleva la JAULA ademas del fichero: el veredicto de la escalada
   // (PuedoSubirA, via ReadPathDenied) depende de los roots del token que
@@ -1340,6 +1344,27 @@ begin
   // estrecho una raiz que su jaula le prohibe (auditoria 2026-09-21). The
   // stamps are asked of the disk with no lock held.
   Key := ClaveDeRuta(string.Join(';', WorkspaceRoots)) + '|' + ClaveDeRuta(TPath.GetFullPath(AFilePath));
+  // ...y UNA vez por llamada, mientras la llamada no escriba: una references lo pregunta por cada uso, y el
+  // 'ninguno' (y el que solo la alcanza) no se guarda entre llamadas, asi que cada vez se miraban otra vez
+  // todos los proyectos de la raiz. Con 560 en red, 948 s (medido el 22-dic-2026)
+  var Escritura := UltimaEscrituraDeLaLlamada;
+  var Recordado: TArray<string>;
+  if (Escritura >= 0) and RecordadoEnLaLlamada(CAJON_PROYECTO_DE_UNIDAD, Key, Recordado) and
+     (Recordado[1] = IntToStr(Escritura)) then
+    Exit(Recordado[0]);
+  Result := ProyectoDeLaClave(Key, AFilePath);
+  if Escritura >= 0 then
+    RecuerdaEnLaLlamada(CAJON_PROYECTO_DE_UNIDAD, Key, [Result, IntToStr(Escritura)]);
+end;
+
+{ ...lo guardado entre llamadas si su huella vale, o buscado: el resto de FindDproj. }
+function TLspSession.ProyectoDeLaClave(const Key, AFilePath: string): string;
+var
+  Huella: string;
+  Partes: TArray<string>;
+  E: TSettingsEntry;
+  Found, Decidido: Boolean;
+begin
   FTables.Enter;
   try
     Found := FSettingsCache.TryGetValue(Key, E);

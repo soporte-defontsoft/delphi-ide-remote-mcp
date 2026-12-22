@@ -3249,19 +3249,31 @@ end;
 { El frame de clase AClase que lista el proyecto del form F, otro que el propio: el
   .dpr que lista su unidad dice cual, y su raiz, por su cadena, que es un frame. }
 function FrameDelProyecto(const F: TFormEnEdicion; const AClase: string; out AFrame: TFormDelProyecto): Boolean;
+var
+  Frame: TFormDelProyecto;
+  Hallado: Boolean;
 begin
-  Result := False;
+  Hallado := False;
+  var Dfm := F.Dfm;
   try
-    for var P in ProjectsUsingUnit(F.Pas) do
-      for var C in FormsDeLasClases(P, [AClase], ExtractFileExt(F.Dfm)) do
-        if not SameFileName(C.Designer, F.Dfm) and (RaizDeDesigner(C.Designer) = rdFrame) then
-        begin
-          AFrame := C;
-          Exit(True);
-        end;
+    VisitaProyectosDeLaUnidad(F.Pas,
+      function(P: string): Boolean
+      begin
+        for var C in FormsDeLasClases(P, [AClase], ExtractFileExt(Dfm)) do
+          if not SameFileName(C.Designer, Dfm) and (RaizDeDesigner(C.Designer) = rdFrame) then
+          begin
+            Frame := C;
+            Hallado := True;
+            Exit(False);
+          end;
+        Result := True;
+      end);
   except
     // un proyecto que no se deja leer: como si no estuviera
   end;
+  if Hallado then
+    AFrame := Frame;
+  Result := Hallado;
 end;
 
 type

@@ -30,11 +30,19 @@ type
     Text: string;
   end;
 
-{ ATodasLasRaices (allroots=true): los proyectos que consumen la carpeta de
-  una unidad LOCAL se buscan tambien en las raices de RED (ProjectsSearching) }
+{ ATodasLasRaices (allroots=true): los proyectos que compilan la unidad se
+  buscan tambien en las raices de otras unidades de disco (ProjectsCompiling).
+  ASoloSuProyecto (rename; David, 22-dic-2026: "nos centramos en nuestro
+  proyecto"): ni se buscan los demas ni se miran sus ficheros - los que asoman en
+  las carpetas del nuestro van en otherProjects -, y juzga solo nuestro motor }
 function FindDelphiReferences(const AFilePath: string;
   ALine, ACharacter: Integer; ATodasLasRaices: Boolean = False;
-  AMaxFiles: Integer = 40; AMaxCandidates: Integer = 400): TJSONObject;
+  AMaxFiles: Integer = 40; AMaxCandidates: Integer = 400;
+  ASoloSuProyecto: Boolean = False): TJSONObject;
+
+{ AFichero es del proyecto ADproj ('' = de ninguno): es el suyo (FindDproj), lo
+  lista, o compila contra su carpeta. Una unidad compartida es de cada uno. }
+function EsDelProyecto(const AFichero, ADproj: string): Boolean;
 
 { Los usos de AIdent en los ficheros de diseno (.dfm/.fmx): los hermanos de
   AUnidades y todos los de la raiz del motor de AFilePath, uno por aparicion,
@@ -213,6 +221,7 @@ uses
   Lsp.ConfigFabricator, // MotorPuedeEnsenar: EL juez de "fuera" de lo que dice el motor
   Lsp.Settings,
   Lsp.Rutas,            // EsRutaAbsoluta: LA regla de ruta completa
+  Lsp.Lugares,          // EnOtraUnidad: que raices no se miran
   Lsp.Mascara,          // MaskDriveText: las carpetas de la nota, con su unidad virtual
   Lsp.Herencia,         // LA cadena de ancestros por el motor (TCadenaPorElMotor)
   Lsp.Listas,
@@ -259,16 +268,20 @@ const
   // ...y los de TODAS las raices (allroots=true): otro alcance, otro cajon
   CAJON_PROYECTOS_QUE_BUSCAN_TODAS = 'References.proyectosQueBuscanTodas';
 
-{ Folders of projects whose SEARCH PATH points at ADir - i.e. projects that
-  compile against the units living there, even though they do not list them.
-  A test project beside the code it exercises is the everyday case.
+{ The .dproj of the projects that compile AFichero: those that LIST it (their
+  .dpr names it by its path, what the IDE writes when a unit is added) and
+  those whose SEARCH PATH points at its folder. A test project beside the code
+  it exercises is the everyday case. Only the second was looked for: a unit
+  listed by two projects showed the uses of one, and a rename broke the other
+  saying applicable (asked by David, measured 2026-12-22, the same in 1.36.2).
   R2 de la 1.35 (David, 17-dic-2026: "no comparto units de distintos
-  proyectos entre unidades"): para una carpeta LOCAL no se miran las raices
-  de RED, salvo ATodas (allroots=true); ASaltadas dice cuales no se miraron.
-  El juez es el de B-10 (LugarDeRedParaRutaLocal): la tabla de unidades, sin
-  tocar la red. Medido ese dia con el NAS de segunda raiz: 69,5 s por
+  proyectos entre unidades"): solo se miran las raices de la UNIDAD DE DISCO del
+  fichero (EnOtraUnidad), salvo ATodas (allroots=true); ASaltadas dice cuales no
+  se miraron. Hasta la 1.37 solo se saltaban las de red para una unidad local
+  (David, 22-dic-2026: era "no buscar en unidades distintas a la del proyecto,
+  sean de red o no"). Medido el 17-dic con el NAS de segunda raiz: 69,5 s por
   references y por preview de rename, que eran 0,3 s sin el. }
-function ProjectsSearching(const ADir: string; ATodas: Boolean;
+function ProjectsCompiling(const AFichero: string; ATodas: Boolean;
   out ASaltadas: TArray<string>): TArray<string>;
 var
   L: TStringList;
@@ -276,13 +289,14 @@ var
 begin
   Result := nil;
   ASaltadas := nil;
+  var ADir := TPath.GetDirectoryName(AFichero);
   if ADir = '' then
     Exit;
   // las que no se miran, antes de la memoria: se dicen en cada respuesta
   var Miradas: TArray<string> := nil;
   for Root in WorkspaceRoots do
     if Root.Trim <> '' then
-      if not ATodas and LugarDeRedParaRutaLocal(ADir, Root.Trim) then
+      if not ATodas and EnOtraUnidad(ADir, Root.Trim) then
         ASaltadas := ASaltadas + [Root.Trim]
       else
         Miradas := Miradas + [Root.Trim];
@@ -290,7 +304,7 @@ begin
   // renombrado de una raiz pregunta por la misma carpeta en cada pasada (la clase,
   // la variable). Medido el 15-dic-2026 con N:\ de raiz (el NAS al otro lado de la
   // VPN, 26 ms por carpeta): 75 s por pasada, la raiz de un form 227-326 s
-  var Clave := ClaveDeRuta(TPath.GetFullPath(ADir));
+  var Clave := ClaveDeRuta(TPath.GetFullPath(AFichero));
   var Cajon := if ATodas then CAJON_PROYECTOS_QUE_BUSCAN_TODAS else CAJON_PROYECTOS_QUE_BUSCAN;
   if RecordadoEnLaLlamada(Cajon, Clave, Result) then
     Exit;
@@ -309,10 +323,17 @@ begin
         except
           Continue;
         end;
-        // EL juez de "compila contra esa carpeta" (Lsp.Dproj), el mismo que
-        // usa la sesion para saber que proyecto sirve a una unidad
-        if BuscaEnCarpeta(Dproj, Xml, ADir) then
-          L.Add(TPath.GetDirectoryName(Dproj));
+        // LOS jueces de la sesion para saber que proyecto sirve a una unidad: la
+        // lista (Lsp.ProjectUnits) o compila contra su carpeta (Lsp.Dproj)
+        var LaCompila := BuscaEnCarpeta(Dproj, Xml, ADir);
+        if not LaCompila then
+        try
+          LaCompila := ProyectoListaUnidad(Dproj, AFichero);
+        except
+          // un .dpr que no se deja leer no la lista
+        end;
+        if LaCompila then
+          L.Add(Dproj);
       end;
     end;
     Result := L.ToStringArray;
@@ -895,9 +916,26 @@ type
     Juez: string;
   end;
 
+function EsDelProyecto(const AFichero, ADproj: string): Boolean;
+begin
+  var Suyo := TLspSession.Instance.FindDproj(AFichero);
+  if (Suyo = '') or (ADproj = '') then
+    Result := Suyo = ADproj
+  else
+    Result := RutaEnLista(Suyo, [ADproj]);
+  if Result or (ADproj = '') then
+    Exit;
+  try
+    Result := ProyectoListaUnidad(ADproj, AFichero) or
+      BuscaEnCarpeta(ADproj, LeeTexto(ADproj, [ltJaula]), TPath.GetDirectoryName(AFichero));
+  except
+    // uno que no se deja leer no la lista
+  end;
+end;
+
 function FindDelphiReferences(const AFilePath: string;
   ALine, ACharacter: Integer; ATodasLasRaices: Boolean;
-  AMaxFiles, AMaxCandidates: Integer): TJSONObject;
+  AMaxFiles, AMaxCandidates: Integer; ASoloSuProyecto: Boolean): TJSONObject;
 var
   Session: TLspSession;
   Client: TLspClient;
@@ -927,7 +965,7 @@ var
   RejectedArr: TJSONArray;
   Juzgados: TList<TJuzgado>;     // los que resolvio un motor (B1 de la 1.28)
   ScopeDirs: TArray<string>;
-  RaicesSaltadas: TArray<string>; // las de red que no se miraron (LSP-057)
+  RaicesSaltadas: TArray<string>; // las de otra unidad de disco, que no se miraron (LSP-057)
   OpenedFiles: TDictionary<string, Boolean>;
   Entry: TJSONObject;
   Ilegibles: TArray<string>;      // del alcance, sin leer: se dicen, no se tiran
@@ -1291,10 +1329,16 @@ begin
       // publicando sus rutas. La causa se corto ademas en Lsp.Session
       // (PuedoSubirA); esto es el cinturon, porque el ambito del barrido es
       // cosa de aqui.
-      var Raiz := IncludeTrailingPathDelimiter(TPath.GetFullPath(RootDir));
+      // (todas por su forma LARGA, FormaLarga: la raiz llega como la declaro el
+      // operador y lo que lista un proyecto como cuelga de el; con un 8.3 en una de
+      // las dos, el mismo fichero se miraba dos veces y era homonimo de si mismo)
+      var Raiz := FormaLarga(RootDir);
       if ReadPathDenied(Raiz) = '' then
         Dirs.Add(Raiz);
       var Extra: TArray<string> := [TPath.GetDirectoryName(FullPath)];
+      // ...y la de la unidad que lo declara: preguntado desde un uso, no se miraba
+      if PathDenied(TargetPath) = '' then
+        Extra := Extra + [TPath.GetDirectoryName(TargetPath)];
       // ...y los ficheros mismos: una unidad del proyecto en una carpeta que se
       // llama como un artefacto (debug\, release\, win32\) se la saltaba el paseo
       // de la raiz que la cubre, y un rename dejaba alli la referencia vieja (EH3
@@ -1316,7 +1360,7 @@ begin
       begin
         if (D = '') or not TDirectory.Exists(D) then
           Continue;
-        var DD := IncludeTrailingPathDelimiter(TPath.GetFullPath(D));
+        var DD := FormaLarga(D);
         var Covered := False;
         for var K in Dirs do
           if RutaDentroDe(K, DD) then // EL juez de rutas (H1 de la 1.23)
@@ -1333,9 +1377,28 @@ begin
       // ignores it breaks its build. Measured 2026-08-25: the reference in
       // the sibling test WAS seen and then filed as a homonym, so the rename
       // came back applicable and the next build failed.
-      for var Sib in ProjectsSearching(TPath.GetDirectoryName(FullPath), ATodasLasRaices, RaicesSaltadas) do
+      // Los de la unidad que DECLARA el simbolo: preguntado desde un uso, eran los
+      // de la carpeta del uso. Una local no sale de su rutina: ninguno
+      var Declara := FullPath;
+      if TieneExtension(TargetPath, ['.pas']) and (ReadPathDenied(TargetPath) = '') then
+        Declara := TargetPath;
+      var Consumen: TArray<string> := nil;
+      if (LocalIni < 0) and not ASoloSuProyecto then
+        Consumen := ProjectsCompiling(Declara, ATodasLasRaices, RaicesSaltadas);
+      for var Sib in Consumen do
       begin
-        var SD := IncludeTrailingPathDelimiter(TPath.GetFullPath(Sib));
+        // ...y lo que cada uno lista, este donde este
+        try
+          for var PU in ProjectUnits(Sib, False) do
+          begin
+            var Suya := RutaDeInclude(Sib, PU.Include);
+            if Suya <> '' then
+              DelProyecto := DelProyecto + [Suya];
+          end;
+        except
+          // su lista no se deja leer: su carpeta si
+        end;
+        var SD := FormaLarga(TPath.GetDirectoryName(Sib));
         var Have := False;
         for var K in Dirs do
           if RutaDentroDe(K, SD) then
@@ -1371,7 +1434,7 @@ begin
           Vistas.Add(Vista);
         for var Suya in DelProyecto do
         begin
-          var Ruta := TPath.GetFullPath(Suya);
+          var Ruta := LongCanonical(Suya);
           if (Vistas.IndexOf(Ruta) < 0) and ExisteYSeLee(Ruta) then
           begin
             AllFiles.Add(Ruta);
@@ -1394,6 +1457,9 @@ begin
     // los usos que pasan del tope de candidatos: ni se preguntan ni se callan. Se cortaba el paseo ahi
     // sin decirlo, y un rename de 450 usos cambio 400 con applicable (D1 de cierre-1-37-0, medido)
     var SinJuzgar := 0;
+    // (ASoloSuProyecto) el nuestro, y los otros que asoman en sus carpetas
+    var Nuestro := Session.FindDproj(FullPath);
+    var Ajenos: TArray<string> := nil;
 
     for F in AllFiles do
     begin
@@ -1404,6 +1470,14 @@ begin
       except
         Ilegibles := Ilegibles + [F];
         Inc(SinLeer);
+        Continue;
+      end;
+      if ASoloSuProyecto and (Pos(SinMayusculas(Ident), SinMayusculas(Text)) > 0) and
+         not RutaEnLista(F, [TargetPath, FullPath]) and not EsDelProyecto(F, Nuestro) then
+      begin
+        var Ajeno := Session.FindDproj(F);
+        if (Ajeno <> '') and not RutaEnLista(Ajeno, Ajenos) then
+          Ajenos := Ajenos + [Ajeno];
         Continue;
       end;
       // lo que es codigo lo dice EL lexico (Lsp.Pascal): la vista del codigo
@@ -1540,7 +1614,7 @@ begin
         end;
         // su proyecto, cuando es OTRO: lo juzga ademas su motor, abajo
         J.Suyo := Session.FindDproj(Cand.Path);
-        if RutaEnLista(J.Suyo, [MiProyecto]) then
+        if ASoloSuProyecto or RutaEnLista(J.Suyo, [MiProyecto]) then
           J.Suyo := '';
         // ...salvo si el proyecto del objetivo LISTA ese fichero (su .dpr lo
         // nombra por su ruta, EL juez de FindDproj): una unidad compartida es
@@ -1810,7 +1884,7 @@ begin
       Result.AddPair('scope', ScopeArr);
       for var SD in ScopeDirs do
         ScopeArr.Add(SD);
-      // ...y donde NO: las raices de red de una unidad local (R2 de la 1.35)
+      // ...y donde NO: las raices de otra unidad de disco (R2 de la 1.35)
       if Length(RaicesSaltadas) > 0 then
       begin
         var SaltArr := TJSONArray.Create;
@@ -1825,6 +1899,13 @@ begin
       var Proyecto := ProyectoDeLosAjustes(Settings);
       if Proyecto <> '' then
         Result.AddPair('project', Proyecto);
+      if Length(Ajenos) > 0 then
+      begin
+        var AjenosArr := TJSONArray.Create;
+        Result.AddPair('otherProjects', AjenosArr);
+        for var A in Ajenos do
+          AjenosArr.Add(A);
+      end;
     finally
       OpenedFiles.Free;
       ListaMiProyecto.Free;

@@ -37,7 +37,7 @@ type
     property NewName: string read FNewName write FNewName;
     [SchemaDescription(SP_RENAME_MODE)]
     property Mode: string read FMode write FMode;
-    [SchemaDescription(SP_ALLROOTS)]
+    [SchemaDescription(SP_RENAME_ALLROOTS)]
     property AllRoots: Boolean read FAllRoots write FAllRoots;
   end;
 

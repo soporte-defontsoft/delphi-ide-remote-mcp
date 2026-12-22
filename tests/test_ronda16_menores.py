@@ -90,9 +90,11 @@ for prj, uso in (('Z', 'UsoZ'), ('B', 'UsoB')):  # B sale antes al buscar el .dp
 uso_z = os.path.join(BASE, 'r2', 'Z', 'UsoZ.pas')
 call('delphi_hover', {'path': uso_z, 'line': 7, 'character': 4}, 300)
 antes = motores()
-j = mc.como_json(call('delphi_references', {'path': uso_z, 'line': 7, 'character': 4}, 300))
-check('R2 references confirma la llamada y las dos lineas de la comun',
-      len(mc.aciertos(j, 'confirmed')) == 3, str(j)[:300])
+# (desde la 1.37 references ve tambien el uso del otro proyecto que lista la comun, y lo juzga su motor: la
+# guarda la mide el rename, que se queda en el nuestro)
+j = mc.como_json(call('delphi_rename_symbol', {'path': uso_z, 'line': 7, 'character': 4, 'newname': 'Hola'}, 300))
+check('R2 rename confirma la llamada y las dos lineas de la comun',
+      j.get('occurrences') == 3 and j.get('applicable') is True, str(j)[:300])
 check('R2 ...sin arrancar el motor del otro proyecto (%d -> %d)' % (antes, motores()),
       antes >= 1 and motores() == antes, (antes, motores()))
 

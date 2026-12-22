@@ -1607,7 +1607,7 @@ REGLAS = [
       # (RootItselfDenied salio el 8-nov-2026: pregunta RaizQueContiene, menores de A de la 1.29)
       ('Lsp.Mascara.pas', 'ServedDriveLetters'), ('Lsp.Guard.pas', 'UncFueraDeLugares'),
       ('Lsp.BuildRunner.pas', 'UnitSourceFolders'),
-      ('Lsp.References.pas', 'ProjectsSearching'), ('Lsp.Session.pas', 'TLspSession.FindDproj'),
+      ('Lsp.References.pas', 'ProjectsCompiling'), ('Lsp.Session.pas', 'TLspSession.FindDproj'),
       ('Mcp.Tools.Workspace.pas', 'TDelphiWorkspaceTool.ExecuteWithParams'),
       ('Mcp.Tools.Workspace.pas', 'TDelphiProjectsTool.ExecuteWithParams')],
      'Lsp.Settings lee las listas de los sitios y Lsp.Lugares las recorre: quien las recorre por su '

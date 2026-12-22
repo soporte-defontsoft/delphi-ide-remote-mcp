@@ -24,6 +24,9 @@ es lo que compila, al objetivo.
   T2 rename apply: el UCalc de Uno renombrado, la llamada de Tres intacta, y Tres compila (ROJA:
      la renombraba, y Tres no compilaria)
 
+Desde la 1.37 un rename se queda en su proyecto y no busca los demas (test_unidad_compartida_137): los de aqui, con
+allroots=true, que los sigue cambiando y juzgando cada uno por el suyo.
+
 Uso:  python tests/test_rename_su_proyecto_128.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
@@ -65,7 +68,7 @@ def preview(path):
     j = {}
     for _ in range(4):
         j = mc.como_json(call('delphi_rename_symbol', {'path': path, 'line': 4, 'character': 10,
-                                                       'newname': 'Duplica'}, 300))
+                                                       'newname': 'Duplica', 'allroots': True}, 300))
         if not j.get('unverifiedCount'):
             break
     return j
@@ -114,7 +117,8 @@ try:
           r.get('rejectedByTheirProject') == 2, str(r)[:900])
 
     j = mc.como_json(call('delphi_rename_symbol', {'path': PAS, 'line': 4, 'character': 10,
-                                                   'newname': 'Duplica', 'mode': 'apply'}, 300))
+                                                   'newname': 'Duplica', 'mode': 'apply',
+                                                   'allroots': True}, 300))
     uno_txt = open(PAS, encoding='utf-8-sig').read()
     dos_txt = open(PAS_DOS, encoding='utf-8-sig').read()
     check('P3 apply: el UCalc de Uno renombrado, el de Dos intacto, y los dos compilan',
@@ -167,7 +171,8 @@ try:
 
     preview(PAS_T)  # los motores calientes antes de escribir (preview ya repite)
     j = mc.como_json(call('delphi_rename_symbol', {'path': PAS_T, 'line': 4, 'character': 10,
-                                                   'newname': 'Duplica', 'mode': 'apply'}, 300))
+                                                   'newname': 'Duplica', 'mode': 'apply',
+                                                   'allroots': True}, 300))
     uno_txt = open(PAS_T, encoding='utf-8-sig').read()
     usa_txt = open(USA_T, encoding='utf-8-sig').read()
     check('T2 apply: el UCalc de Uno renombrado, la llamada de Tres intacta, y los dos compilan',

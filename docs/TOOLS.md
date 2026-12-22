@@ -131,7 +131,7 @@ References to the identifier at a 0-based line:character position, project-wide:
 | `path` | string | **yes** | Absolute path of the Delphi source (.pas/.dpr/.dpk/.inc) |
 | `line` | integer | **yes** | 0-based line (a hit's "line0") |
 | `character` | integer | **yes** | 0-based column inside the identifier (a hit's "character0") |
-| `allroots` | boolean | optional | true = also search network roots for projects using a local unit (skipped: LSP-057) |
+| `allroots` | boolean | optional | true = also search the other drives for projects using the unit (skipped: LSP-057) |
 <!-- /contract -->
 
 ### `delphi_diagnostics`
@@ -738,7 +738,7 @@ All the packages come in one answer, with no page: `filter` (part of a name) or 
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-SEMANTIC RENAME of a Delphi symbol: point at the identifier (path + 0-based line/character, like delphi_definition), give newname. mode=preview (default, never writes): every CONFIRMED occurrence (each re-resolved against the same definition), files touched, APPLICABLE or not. mode=apply: same, and if applicable WRITES via the changeset engine (all files or none, fingerprints, backup of each in __delphi-patch); the answer carries the commit. Strict, both modes: unverifiable or silently breaking (unverified reference, unreadable file, hit in .dfm/.fmx (a form's own class or variable renames the whole form instead) or in a string that IS a code name ('X', 'Unit.TX'), symbol outside the workspace, new name already in the code of files it writes, a call elsewhere changing target) = applicable=false with reasons; apply writes nothing. Renames CODE only: comment mentions keep the old name (on an occurrence's line too), listed in the answer as warnings. Rebuild afterwards.
+SEMANTIC RENAME of a Delphi symbol: point at the identifier (path + 0-based line/character, like delphi_definition), give newname. mode=preview (default, never writes): every CONFIRMED occurrence, files touched, APPLICABLE or not. mode=apply: same, and if applicable WRITES via the changeset engine (all or none, backup in __delphi-patch). Changes ONLY the project of path (a unit shared by several: point from a file of yours). Strict: unverifiable or silently breaking (unverified reference, unreadable file, hit in .dfm/.fmx (a form's own class or variable renames the whole form instead) or in a string that IS a code name ('X', 'Unit.TX'), symbol outside the workspace, new name already in the code of files it writes, a call elsewhere changing target) = applicable=false with reasons; apply writes nothing. Renames CODE only: comment mentions keep the old name (on an occurrence's line too), listed as warnings. Rebuild afterwards.
 
 *Access: mixed (`mode` preview read-only; every other mode read-write, refused to a read-only credential).*
 
@@ -749,7 +749,7 @@ SEMANTIC RENAME of a Delphi symbol: point at the identifier (path + 0-based line
 | `character` | integer | **yes** | 0-based column inside the identifier (a hit's "character0") |
 | `newname` | string | **yes** | New identifier (legal Delphi name, not reserved) |
 | `mode` | string | optional | preview (default; never writes) \| apply (writes when applicable, through the changeset engine; refused with the blockers otherwise) |
-| `allroots` | boolean | optional | true = also search network roots for projects using a local unit (skipped: LSP-057) |
+| `allroots` | boolean | optional | true = rename it too in every other project that uses it, on all drives |
 <!-- /contract -->
 
 **`mode=apply` (1.0.17) writes it - through the changeset engine, not on its own.** The same analysis runs first; when applicable, every touched line is staged as one edit (the identifier replaced as a WORD, so a qualified header `TClass.Method` keeps its class and two occurrences on one line change at once), the batch is previewed and committed: all files or none, fingerprints re-checked, a byte snapshot of each file taken first and a copy in `__delphi-patch` as with any edit. The answer is the preview's plus `applied`, `editsApplied` and the `commit` audit; not applicable = `applied:false`, nothing written, blockers given. It renames code only (1.10.0): a mention in a comment keeps the old name, also on the line of an occurrence, and comes back in `warnings`. Rebuild afterwards - the tool does not.
