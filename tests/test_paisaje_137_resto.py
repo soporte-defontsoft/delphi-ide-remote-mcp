@@ -65,7 +65,8 @@ try:
     os.makedirs(os.path.join(c, 'hija'))
     with mc.ilegible(c):
         r = s.call('delphi_list', {'root': c, 'dirs': True})
-    check('A6 dirs=true de una carpeta que no se deja listar: GUARD-040 (ROJO: total 0)', mc.fallo(r) and 'GUARD-040' in r, r[:300])
+    check('A6 dirs=true de una carpeta que no se deja listar: GUARD-040 (ROJO: total 0)',
+          mc.fallo(r) and mc.es(r, 'SR_GUARD_CARPETA_ILEGIBLE_FMT'), r[:300])
     r = s.call('delphi_list', {'root': c, 'dirs': True})
     check('A6 control: listable, su hija', 'hija' in r and not mc.fallo(r), r[:300])
 finally:

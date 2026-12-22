@@ -335,8 +335,10 @@ begin
         if (Motivo = '') and FExistian[I] then
         begin
           var Hoy := ComoEnDisco(FRutas[I]);
-          if (Hoy <> FComoEstaba[I]) and SameFileName(Hoy, FComoEstaba[I]) and (EscrituraDenegada(Hoy) = '') then
-            RenameFile(Hoy, FComoEstaba[I]);
+          var Codigo: Cardinal;
+          if (Hoy <> FComoEstaba[I]) and SameFileName(Hoy, FComoEstaba[I]) and (EscrituraDenegada(Hoy) = '') and
+             not RenombraConReintentos(Hoy, FComoEstaba[I], 0, Codigo) then
+            Motivo := SysErrorMessage(Codigo);
         end;
       except
         on E: Exception do

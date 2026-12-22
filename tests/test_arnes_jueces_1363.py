@@ -118,12 +118,18 @@ os.makedirs(PAUSAS)
 
 def servidor(p, suelta=20):
     """El lado del servidor de la costura, simulado como es: abre la marca sin compartir y la suelta al aparecer
-    <marca>.sigue (o a los suelta segundos)."""
+    <marca>.sigue (o a los suelta segundos). Como el, reintenta si coincide con el instante en que la pausa la mira
+    (sin ello, un rojo en la regresion del 22-dic-2026: nadie llegaba)."""
     def corre():
-        with mc.bloqueado(p.marca):
-            lim = time.perf_counter() + suelta
-            while time.perf_counter() < lim and not os.path.exists(p.sigue):
-                time.sleep(0.005)
+        for _ in range(100):
+            try:
+                with mc.bloqueado(p.marca):
+                    lim = time.perf_counter() + suelta
+                    while time.perf_counter() < lim and not os.path.exists(p.sigue):
+                        time.sleep(0.005)
+                return
+            except OSError:
+                time.sleep(0.01)
     threading.Thread(target=corre, daemon=True).start()
 
 
