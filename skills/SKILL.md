@@ -212,6 +212,12 @@ answers your client did not get go to THAT name's mailbox.
   BEFORE the rename (after it, `delphi_search` for the old name: `RENAME-037`);
   it is your call, with the operator. For a unit several projects share, point
   from a file of yours. `allroots=true` renames it in all of them.
+- Point from a unit of a project: in a loose one the engine resolves almost
+  nothing and the rename is refused. A use in a place you cannot write leaves
+  it not applicable too (`RENAME-028` names the file). And the engine does not
+  answer for a name written right before `<` or `<=` (`if Total < 10`): it
+  comes as `unverified` and refuses the rename (`RENAME-018`); between
+  parentheses, `if (Total < 10)`, it does.
 - `delphi_references` shows every project that compiles the unit (they list
   it, or search its folder), on the unit's OWN DRIVE: the answer names the
   other roots (`skippedRoots`, `LSP-057`), and `allroots=true` looks there too.
@@ -319,14 +325,18 @@ answers your client did not get go to THAT name's mailbox.
 
 - A project's look lives in text `.style` files (one master per theme, or a
   master plus a tokens `.ini`). Treat them BY NAME with `delphi_styles`,
-  never by line: `view` lists the StyleNames a `StyleLookup` can use, `get`
+  never by line: `view` lists the StyleNames a `StyleLookup` can use and the
+  names of each one's parts (`partNames`), `get`
   shows one, `set style=cardstyle child=background prop=Fill.Color
   value=xFF112233` changes one property (value exactly as the file writes
   it), `clone style=cardstyle name=cardstyle_alt` adds a variant and
   `delete style=cardstyle_alt` removes one; inside a style, `insert
   style=cardstyle classname=TRectangle name=fondo` adds a part (the last of
   `child`, or of the style) and `delete style=cardstyle child=<part>` removes
-  one with what it holds; WITHOUT `style`, `insert classname=TLayout
+  one with what it holds. A part may carry the name of a part elsewhere in
+  its style, and the answer says that FMX finds only the last one
+  (`STYLE-089`); two parts side by side may not (`STYLE-076`). WITHOUT
+  `style`, `insert classname=TLayout
   name=mystyle` creates a new top-level style. `set` refuses a change FMX
   would ignore when it loads the style (`STYLE-050`: a property the class
   does not publish, a value it cannot read - `delphi_designer command=prop`
@@ -728,7 +738,8 @@ name and repeat; `DENIED` - the same call will fail again: do what the
 reason says, or change course; `INTERNAL` - the server broke: report it.
 And `"ok": true` means the tool did its job and answered, not that what it
 found is good: a test run that fails is ok with `result` "fail", a changeset
-preview with operations it cannot apply is ok with `unresolved` above 0 -
+preview with operations it cannot apply is ok with `unresolved` above 0
+and `ready` false (`ready` true: you can commit) -
 read those fields.
 
 `delphi_report` files your report (bug / limitation / suggestion /

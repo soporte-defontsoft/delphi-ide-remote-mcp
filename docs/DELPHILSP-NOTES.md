@@ -142,6 +142,12 @@ Everything below was verified against **DelphiLSP 37.0.59082.6021** (RAD Studio 
   another occurrence** (measured 2026-09-30 on a 60-unit project: 9 of 10 `null` at one call inside
   an inline `var X := F(...)`, 0 of 10 at three other call sites, one of them another inline `var`).
   Position-specific, not tied to the construct; ask at another occurrence.
+- **An identifier written right before `<` or `<=` resolves to nothing** (measured 2026-12-22 on
+  13.1 and 13.2): `definition` and `hover` answer `null` in `if Total < 10`, `Total <= 10`,
+  `Self.Total < 10`, `while Total < 10 do`, `X := Total < 10` (10 of 10 with a field, the same with a
+  parameter), and answer in `(Total < 10)`, with `<>`, `>` and `=`, and for the operand on the
+  right. So such a use is `unverified` for `delphi_references`, and `delphi_rename_symbol` refuses.
+  Why is not measured (`X<` opens a generic, too).
 - **A position request works on a document that is NOT open** (measured 2026-09-30, engine launched
   by hand with only the `.dpr` open): `definition` and `hover` inside a unit never opened answer,
   from the disk. And after `didClose` a linter engine publishes nothing more for that uri (5 s

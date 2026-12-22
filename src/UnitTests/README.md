@@ -30,6 +30,8 @@ area:
 | `LspTests.RestauraEnlaceDuro` | The undo of a path too long for a temporary beside it: it refuses a hard link instead of writing in place. |
 | `LspTests.Huella` | The disk fingerprint of a file (size and write time), one reader and one composer: a link gives what is behind it, a broken link is not asked, a folder and a missing file; it plants a symbolic link, so it runs in the direct pass only. |
 | `LspTests.Teclas` | The keys `delphi_desktop` takes by name, written once in the catalog and judged by the Windows node's own function; and the numbers in the node's messages, with a dot in any regional setting. |
+| `LspTests.LoConocido` | The rule of the writer: before it replaces, deletes or moves a file, the disk has to hold the version the call knows; a save by another process between the snapshot and a write, or between two steps, is never written over, the undo leaves it and the answer names it. |
+| `LspTests.Procesos` | The programs the server starts: one stopped because its time ran out says so (`SYS-049`), and one that ends on its own does not. |
 
 It links the engine units from `../Server` (search path) and the vendored MCP
 plumbing from `../../vendor`. It does **not** ship. It runs in every regression:

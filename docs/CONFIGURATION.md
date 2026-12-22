@@ -624,13 +624,15 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   profiles, and the compiler quotes what it reads in its errors. It is judged whether the path
   exists or not (`BUILD-050` to `BUILD-053`; a hard link in the
   project's tree to a file outside is refused too). So has every unit the main source names
-  with `in` (`uses X in '...'`, `contains` in a package: `BUILD-061`), and the `{$I}`/`{$R}`
+  with `in` (`uses X in '...'`, `contains` in a package: `BUILD-061`), read in the source the
+  build really compiles and from the folder of the `.dproj`, where the compiler opens it; one
+  whose path is not written whole after its `in` is refused (`BUILD-062`). So have the `{$I}`/`{$R}`
   directives of every source the build reads from the workspace - the project's folder, a
   unit reached by such an `in`, the workspace folders of its search and include paths
   (`BUILD-028`). The fields of a deployment entry only take what a path takes, and in
   `RemoteDir` and `RemoteName` no macro but `$(PROJECTNAME)` (`BUILD-066`), and a project
   that goes to a PAServer target has a name of letters, digits, spaces and `_ - . ( ) +`
-  (`PAS-071`). Since 1.35 the gate also asks the IDE's own build targets which of the project's properties and items reach a command line they run or a path they write or delete: what chooses the program, its free options, which steps run or the GetIt packages a build installs is refused (`BUILD-093`), a value that would add to a command line too (`BUILD-094`, `BUILD-096`), a path written outside the writable roots or a piece of a file name that is not one (`BUILD-097`, `BUILD-098`), and a project target that runs or replaces one of the IDE's (`BUILD-099`); each refusal says how to undo it. Without `AllowBuildScripts`, a `resinator.exe` in the project's folder is refused too (`BUILD-065`): the
+  (`PAS-071`). Since 1.35 the gate also asks the IDE's own build targets which of the project's properties and items reach a command line they run or a path they write or delete: what chooses the program, its free options, which steps run or the GetIt packages a build installs is refused (`BUILD-093`), a value that would add to a command line too, or to a list one of its tools cuts at the comma, as the alias and the passwords of an Android signature (`BUILD-094`, `BUILD-096`), a path written outside the writable roots or a piece of a file name that is not one (`BUILD-097`, `BUILD-098`), and a project target that runs or replaces one of the IDE's (`BUILD-099`); each refusal says how to undo it. Without `AllowBuildScripts`, a `resinator.exe` in the project's folder is refused too (`BUILD-065`): the
   IDE's resource compiler would run it instead of its own. The server takes the current
   folder out of the library search of everything it starts. The project's **pre/post build events**
   (signing, copies, EurekaLog) are not
