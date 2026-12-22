@@ -384,6 +384,40 @@ const
   BINDING_EL_IDE_ANADE = 'unitsTheIdeAdds';
   BINDING_EL_IDE_REDECLARA = 'unitsTheIdeRedeclares';
 
+{ Las lineas de DENTRO de un 'inherited' que puede ser un frame heredado: su clase es un frame, o la tabla
+  no la conoce (o aun no hay tabla). Lo que un inherited nombra ahi es del frame, no del form. }
+function LineasEnFrameHeredado(const AForm: TArray<TLineaForm>; ATabla: TMetaTable): TArray<Boolean>;
+var
+  Prof, Frame: Integer; // Frame: la profundidad del primero abierto, -1 si ninguno
+
+  function PuedeSerFrame(const AClase: string): Boolean;
+  var
+    Id: string;
+  begin
+    Result := (ATabla = nil) or not ATabla.ClaseDeNombreEscrito(AClase, Id) or
+      ATabla.Desciende(Id, ID_VCL_CUSTOM_FRAME) or ATabla.Desciende(Id, ID_FMX_FRAME);
+  end;
+
+begin
+  SetLength(Result, Length(AForm));
+  Prof := 0;
+  Frame := -1;
+  for var I := 0 to High(AForm) do
+    if AForm[I].Clase = clfObjeto then
+    begin
+      Inc(Prof);
+      Result[I] := Frame >= 0;
+      if (Frame < 0) and (Prof > 1) and (AForm[I].Clave = 'inherited') and PuedeSerFrame(AForm[I].ClaseObj) then
+        Frame := Prof;
+    end
+    else if AForm[I].Clase = clfFin then
+    begin
+      if Prof = Frame then
+        Frame := -1;
+      Dec(Prof);
+    end;
+end;
+
 function BindingReport(const DfmLines: TArray<string>; const APasTexto, Pas: string;
   AIsFmx: Boolean; const ADfm: string): string;
 var
@@ -613,6 +647,7 @@ begin
     // de quien es cada linea: la raiz no se juzga, lo de dentro de un frame en linea tampoco
     // (EL recorrido de la profundidad, Lsp.DesignerBin.DuenosDeLineas)
     var Duenos := DuenosDeLineas(Form);
+    var EnFrameHeredado := LineasEnFrameHeredado(Form, Tabla);
     // las dos formas de una linea de evento, compiladas una vez para todo el form (Z3b#3)
     var REvento := RegexDeLineaDeEvento;
     var RSinValor := TRegEx.Create(LINEA_SIN_VALOR_RE);
@@ -635,10 +670,11 @@ begin
         // an unnamed object has no field to check
         if Nm <> '' then
         begin
-          // un inherited nombra uno que YA existe, no crea otro: los Edit1 de dos frames heredados
-          // salian como nombre repetido en un form que el IDE escribe asi (B2 de cierre-1-37-0, medido)
-          if OClave = 'inherited' then
-            // nada que repetir
+          // un inherited nombra uno que YA existe: los Edit1 de dos frames heredados salian como nombre
+          // repetido en un form que el IDE escribe asi (B2 de cierre-1-37-0, medido). El del propio form si
+          // cuenta: un object que lo repite no carga (se perdio con B2; revisor de la regla 8, medido)
+          if (OClave = 'inherited') and EnFrameHeredado[I] then
+            // es del frame, que tiene sus nombres
           else if Seen.IndexOf(Nm) >= 0 then
             Dups.Add(MsgFmt(SF_DSGN_REPITE_UN_NOMBRE_FMT, [Nm, I + 1]))
           else

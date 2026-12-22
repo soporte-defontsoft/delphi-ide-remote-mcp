@@ -1905,9 +1905,13 @@ begin
   if DiskStamp(APath) <> S.Sello then
     Exit(MsgText(SF_UPLOAD_CAMBIO_DESDE_TU_TROZO));
   // el ultimo trozo, releido por LA puerta de leer: lo que dejo, o lo cambio otro
-  if (AOffset > S.UltimoDesde) and (S.UltimoSha <> '') and
-     (Sha256DeBytes(LeeTrozoDeBytes(APath, [ltJaula], S.UltimoDesde, AOffset - S.UltimoDesde, Tam)) <> S.UltimoSha) then
-    Result := MsgText(SF_UPLOAD_CAMBIO_DESDE_TU_TROZO);
+  if (AOffset > S.UltimoDesde) and (S.UltimoSha <> '') then
+  begin
+    var Ultimo := LeeTrozoDeBytes(APath, [ltJaula], S.UltimoDesde, AOffset - S.UltimoDesde, Tam);
+    // (un offset que no es el final del fichero no es un cambio: lo niega quien llama, con el que toca)
+    if (AOffset = Tam) and (Sha256DeBytes(Ultimo) <> S.UltimoSha) then
+      Result := MsgText(SF_UPLOAD_CAMBIO_DESDE_TU_TROZO);
+  end;
 end;
 
 { Lo que acaba de dejar un trozo en APath: con AEmpieza (offset=0) la subida pasa a ser de quien llama;

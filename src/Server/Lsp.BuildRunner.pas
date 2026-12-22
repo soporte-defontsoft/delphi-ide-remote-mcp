@@ -1966,7 +1966,7 @@ type
 
 function DirectivasDenegadas(const AFichero, ACarpetaDelBuild: string; const ABusqueda: TArray<string>;
   APendientes: TList<TIncludeAplazado> = nil; const ABase: string = ''; ANivel: Integer = 0;
-  const ASolo: string = ''; AMemo: TDictionary<string, string> = nil): string;
+  const ASolo: string = ''; AMemo: TDictionary<string, string> = nil; AIns: TList<string> = nil): string;
 const
   // los {$I} dentro de {$I} que se siguen; mas hondo, no se aprueba
   MAX_NIVEL_DE_INCLUDES = 32;
@@ -2081,6 +2081,24 @@ var
     except
       Exit;
     end;
+    // (AIns: AFichero es la fuente principal, PrincipalDenegada) lo que nombra con IN, tambien el fichero que
+    // incluye. dcc lo abre desde la carpeta del BUILD, la del .dproj, y solo desde ella (medido el
+    // 22-dic-2026): se juzgaba desde la de la fuente, y con <MainSource>a\b\c\P.dpr un in '..\..\X.pas' que
+    // visto desde alli quedaba dentro metia en el exe uno de fuera de las raices. La ruta se juzga exista o
+    // no: decir "existe" de una de fuera seria un oraculo
+    if AIns <> nil then
+      for var U in InsDelTexto(Txt) do
+      begin
+        var Suya := RutaDesde(ACarpetaDelBuild, U.Ruta);
+        if Suya = '' then
+          Exit(MsgFmt(SR_BUILD_IN_NO_VERIFICABLE_FMT, [U.Unidad, U.Ruta, TPath.GetFileName(AFich)]));
+        var DelIde: string;
+        if LecturaDelBuildDenegada(Suya, DelIde) then
+          Exit(IfThen(DelIde <> '', DelIde,
+            MsgFmt(SR_BUILD_IN_FUERA_FMT, [U.Unidad, U.Ruta, TPath.GetFileName(AFich)])));
+        if not AIns.Contains(Suya) then
+          AIns.Add(Suya);
+      end;
     // EL lector de estas directivas es Lsp.ProjectUnits.DirectivasDeFichero:
     // lo comparte con la mudanza de delphi_move, que las re-apunta.
     for var D in DirectivasDeFichero(Txt) do
@@ -2175,12 +2193,41 @@ begin
   end;
 end;
 
+// EL juicio de una fuente que COMPILA este build (AFuente, un .dpr o un .dpk): su clausula se tiene que poder
+// leer (USES-026), todos los in '...' que nombra - en cualquier clausula, rama o fichero que incluya - tienen
+// que ser de lo que un build lee, y las directivas de cada una de esas unidades tambien. Lo piden las del
+// <MainSource> escrito (IncludeDirectivesDenied, lo primero que se dice) y las que msbuild resuelve
+// (LecturasDelBuildDenegadas): con <DelphiCompile Include="Otro.dpr">, un $(X) o un %2E en el nombre, dcc
+// compilaba otra fuente que la que se leia (medido el 22-dic-2026: un uses de fuera de las raices en el exe)
+function PrincipalDenegada(const ACarpetaDelBuild, AFuente: string; const ABusqueda: TArray<string>;
+  APendientes: TList<TIncludeAplazado> = nil): string;
+var
+  Unidades, Escritas, Rutas: TArray<string>;
+begin
+  // una que no se deja leer no la abre dcc tampoco
+  try
+    Result := LecturasDelIn(AFuente, Unidades, Escritas, Rutas);
+  except
+    Result := '';
+  end;
+  if Result <> '' then
+    Exit;
+  var Ins := TList<string>.Create;
+  try
+    Result := DirectivasDenegadas(AFuente, ACarpetaDelBuild, ABusqueda, APendientes, '', 0, '', nil, Ins);
+    for var U in Ins do
+      if Result = '' then
+        Result := DirectivasDenegadas(U, ACarpetaDelBuild, ABusqueda, APendientes);
+  finally
+    Ins.Free;
+  end;
+end;
+
 // APendientes: los {$I} relativos que no se encuentran sin el search path (DirectivasDenegadas)
 function IncludeDirectivesDenied(const ADprojPath: string; APendientes: TList<TIncludeAplazado>): string;
 var
   Base, CarpetaDelBuild: string;
   Files: TList<string>;
-  Unidades, Escritas, Rutas: TArray<string>;
 begin
   Result := '';
   // la carpeta en la que corre dcc (msbuild arranca en la del .dproj)
@@ -2204,30 +2251,9 @@ begin
       if EnlaceDuroIlegible(Dpr) <> '' then
         Exit(MsgFmt(SR_BUILD_ENLACE_DURO_FMT, [TPath.GetFileName(Dpr)]));
       Files.Add(Dpr);
-      // lo que nombra con IN, por EL lector de sus entradas y en todas sus
-      // ramas: la ruta se juzga exista o no (decir "existe" de una de fuera
-      // seria un oraculo), y la de dentro, ademas, por sus directivas. Una
-      // clausula que no se lee no se aprueba (USES-026). La que no se deja
-      // leer no la juzga nadie: tampoco el bucle de abajo, ni la abre dcc
-      try
-        Result := LecturasDelIn(Dpr, Unidades, Escritas, Rutas);
-      except
-        Result := '';
-        Rutas := nil;
-      end;
+      Result := PrincipalDenegada(CarpetaDelBuild, Dpr, [], APendientes);
       if Result <> '' then
         Exit;
-      for var I := 0 to High(Rutas) do
-      begin
-        if Rutas[I] = '' then
-          Exit(MsgFmt(SR_BUILD_IN_NO_VERIFICABLE_FMT, [Unidades[I], Escritas[I], TPath.GetFileName(Dpr)]));
-        var Dentro: string;
-        if LecturaDelBuildDenegada(Rutas[I], Dentro) then
-          Exit(IfThen(Dentro <> '', Dentro,
-            MsgFmt(SR_BUILD_IN_FUERA_FMT, [Unidades[I], Escritas[I], TPath.GetFileName(Dpr)])));
-        if not Files.Contains(Rutas[I]) then
-          Files.Add(Rutas[I]);
-      end;
     end;
     // Everything the compiler could reach from the project's own folder (and
     // from its main source's, Arboles). Not
@@ -2732,6 +2758,7 @@ var
   // carpeta del .vrc, BRCC_OutputDir (VrcDir; '' = la del proyecto)
   VrcDirs: TArray<string>; // todas las BRCC_OutputDir que puede aplicar msbuild (H7)
   Recursos: TArray<string>; // las carpetas donde dcc busca un {$R} relativo que escribe el proyecto (H8)
+  Principales: TArray<string>; // lo que compila dcc, como lo resuelve msbuild (PrincipalDenegada)
   VrcTrozos, VrcFicheros: TArray<string>;
   VrcValores: TArray<TValorDelProyecto>;
   Vars: TStringList;
@@ -2906,14 +2933,18 @@ var
         IfThen(Length(Iguales) > 0, MsgFmt(SF_BUILD_EQUIVALENTE_FMT, [string.Join(', ', Iguales)]), ''));
     end;
     // lo que dcc COMPILA: el <MainSource> y el Include de DelphiCompile (el IDE lo escribe con
-    // $(MainSource)) tienen que ser un .dpr o un .dpk. dcc compila igual otro fichero, y lo que ese
-    // nombra con IN no lo juzga LecturasDelIn, que lee los de FuentesDelProyecto (H3 de la ronda de
+    // $(MainSource)) tienen que ser un .dpr o un .dpk. dcc compila igual otro fichero (H3 de la ronda de
     // revisores de la 1.35, medido: MainSource=MainTst.pas con un uses U in '<fuera>' compilaba y el
     // error citaba lo de fuera). Aqui, por EL lector de lo que lee ESTE build: el <MainSource> de
     // metadato del item no es una propiedad y no llega
-    if MatchText(AValor.Elemento, ['MainSource', 'DelphiCompile']) and not EsFuentePrincipal(Cand) then
-      Exit(MsgFmt(SR_BUILD_MAINSOURCE_NO_PRINCIPAL_FMT,
-        [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo.Trim]));
+    if MatchText(AValor.Elemento, ['MainSource', 'DelphiCompile']) then
+    begin
+      if not EsFuentePrincipal(Cand) then
+        Exit(MsgFmt(SR_BUILD_MAINSOURCE_NO_PRINCIPAL_FMT,
+          [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo.Trim]));
+      if IndexStr(Cand, Principales) < 0 then // (exacta, como Busqueda)
+        Principales := Principales + [Cand];
+    end;
     // una carpeta de unidades o de includes de la JAULA (la biblioteca es la
     // instalacion): dcc lee sus fuentes, y sus directivas se juzgan como las
     // de la carpeta del proyecto. Una unidad de un search path de la jaula
@@ -3242,6 +3273,13 @@ begin
     for var B in Biblioteca do
       if IndexStr(B, BusquedaDeDcc) < 0 then
         BusquedaDeDcc := BusquedaDeDcc + [B];
+    // la fuente que compila ESTE build, con el search path ya sabido (tambien para un {$I} que trae la clausula)
+    for var P in Principales do
+    begin
+      Result := PrincipalDenegada(Dir, P, BusquedaDeDcc);
+      if Result <> '' then
+        Exit;
+    end;
     var MemoBusqueda := TDictionary<string, string>.Create;
     try
       for var C in Busqueda do

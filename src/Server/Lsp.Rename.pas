@@ -445,9 +445,10 @@ begin
     LocalIni := 0;
     LocalFin := 0;
     RaizSinT := False;
-    // con su propio tope de usos: el de references (400) es para una lista que se lee
-    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices, 40, MAX_USOS_DE_UN_RENAME,
-      not ATodasLasRaices);
+    // con su propio tope de usos, el UNICO: los de references (400 usos, 40 ficheros) son para una lista
+    // que se lee, y con el de ficheros un nombre usado en 41 se negaba por "sin confirmar" (medido)
+    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices, MAX_USOS_DE_UN_RENAME,
+      MAX_USOS_DE_UN_RENAME, not ATodasLasRaices);
     try
       Ident := Refs.GetValue('identifier').Value;
       // una local: su rutina es todo su alcance (V40 de la 1.25)
@@ -694,8 +695,11 @@ begin
       // ...y que es el UNICO: los demas no se han buscado (una local no sale de su rutina)
       if not ATodasLasRaices and not EsLocal then
         Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
-      if Refs.GetValue('otherProjects') <> nil then
-        Result.AddPair('otherProjects', TJSONArray(Refs.GetValue('otherProjects').Clone));
+      if Refs.GetValue('otherFiles') <> nil then
+      begin
+        Result.AddPair('otherFiles', TJSONArray(Refs.GetValue('otherFiles').Clone));
+        Result.AddPair('otherFilesCount', TJSONNumber(Refs.GetValue('otherFilesCount').Clone));
+      end;
       // A COUNT of unverified references blocks the rename and tells you
       // nothing about which ones they are, so there is no way to go and look
       // (measured 2026-08-25). Name them - that is the whole point of a
@@ -738,11 +742,50 @@ begin
     if not EsLocal then
       EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles);
     // los forms de otro proyecto no son de este rename: ni se cambian ni lo niegan
-    var Nuestro := (if ATodasLasRaices then '' else TLspSession.Instance.FindDproj(AFilePath));
-    if Nuestro <> '' then
+    // (el de una unidad que SI cambia es suyo siempre; van por fichero: se juzga una vez cada uno)
+    if not ATodasLasRaices and (Length(EnForms) > 0) then
+    begin
+      var Nuestro := LoQueCompila(TPath.GetFullPath(AFilePath));
+      var Juzgado := '';
+      var EsNuestro := True;
       for var K := High(EnForms) downto 0 do
-        if not EsDelProyecto(UnidadDeDesigner(EnForms[K].Path), Nuestro) then
+      begin
+        if EnForms[K].Path <> Juzgado then
+        begin
+          Juzgado := EnForms[K].Path;
+          EsNuestro := RutaEnLista(UnidadDeDesigner(Juzgado), Touched.ToArray) or
+            Nuestro.Compila(UnidadDeDesigner(Juzgado));
+        end;
+        if not EsNuestro then
           Delete(EnForms, K, 1);
+      end;
+    end;
+    // lo escrito en una CADENA (el Caption 'Guardar' de un boton) no ata nada: se queda y se dice, como al
+    // renombrar un form. Un metodo que se llamaba como el texto de un boton no se podia renombrar (medido)
+    if not ADelLlamador then
+    begin
+      var Guardadas: TJSONArray := nil;
+      var Atan: TArray<TCandidate> := nil;
+      for var C in EnForms do
+        if EnCadenaDeForm(C) then
+        begin
+          if Guardadas = nil then
+          begin
+            Guardadas := TJSONArray.Create;
+            Result.AddPair('designerKept', Guardadas);
+          end;
+          var G := TJSONObject.Create;
+          Guardadas.AddElement(G);
+          G.AddPair('path', C.Path);
+          PonPosicion(G, C.Line);
+          G.AddPair('text', C.Text);
+        end
+        else
+          Atan := Atan + [C];
+      EnForms := Atan;
+      if Guardadas <> nil then
+        Warnings.Add(MsgFmt(SN_RENAME_EN_CADENA_DE_FORM_FMT, [Guardadas.Count, Ident]));
+    end;
     DesignerHits := Length(EnForms);
     if ADelLlamador then
     begin
@@ -822,11 +865,8 @@ begin
       if Result.GetValue('scope') is TJSONArray then
         for var V in TJSONArray(Result.GetValue('scope')) do
           Carpetas := Carpetas + [V.Value];
-      var Cambian := UsosQueCambiariaDeDestino(AFilePath, DefPath, Ident, ANewName, Touched.ToArray, Carpetas);
-      if Nuestro <> '' then
-        for var K := Cambian.Count - 1 downto 0 do
-          if not EsDelProyecto(TJSONObject(Cambian.Items[K]).GetValue('path').Value, Nuestro) then
-            Cambian.Remove(K).Free;
+      var Cambian := UsosQueCambiariaDeDestino(AFilePath, DefPath, Ident, ANewName, Touched.ToArray, Carpetas,
+        not ATodasLasRaices);
       if Cambian.Count > 0 then
       begin
         Blockers.Add(MsgFmt(SR_RENAME_CAMBIA_DESTINO_FMT, [Cambian.Count, ANewName]));
@@ -971,6 +1011,8 @@ begin
   PonResultado('editsApplied', TJSONNumber.Create(Apiladas));
   PonResultado('commit', TJSONString.Create(Commit));
   PonResultado('note', TJSONString.Create(MsgText(SN_RENAME_APPLIED_NOTE)));
+  if Result.GetValue('otherProjectsNote') <> nil then
+    PonResultado('otherProjectsNote', TJSONString.Create(MsgText(SN_RENAME_SOLO_APLICADO)));
   { El tope de 100 filas vuelve a la RESPUESTA: lo aplicado esta en el
     disco, y un simbolo con cientos de usos no tiene que inundar el
     contexto de un cliente pequeno. }
@@ -1069,8 +1111,9 @@ var
         if not Ya then
           Warnings.Add(W.Value);
       end;
-    if (P.GetValue('skippedRoots') is TJSONArray) and (Result.GetValue('skippedRoots') = nil) then
-      Result.AddPair('skippedRoots', TJSONArray(P.GetValue('skippedRoots').Clone));
+    for var Una in TArray<string>.Create('skippedRoots', 'otherFiles', 'otherFilesCount') do
+      if (P.GetValue(Una) <> nil) and (Result.GetValue(Una) = nil) then
+        Result.AddPair(Una, TJSONValue(P.GetValue(Una).Clone));
     if P.GetValue('changes') is TJSONArray then
       for var V in TJSONArray(P.GetValue('changes')) do
         SumaCambio(Cambios, TJSONObject(V).GetValue('path').Value,
@@ -1393,11 +1436,10 @@ begin
       begin
         PrjsDeLaUnidad := [];
         var Suyo := TLspSession.Instance.FindDproj(Info.PasPath);
-        if (Suyo <> '') and ProyectoListaUnidad(Suyo, Info.PasPath) then
-        begin
-          PrjsDeLaUnidad := [FuentePrincipalDe(Suyo)];
+        if Suyo <> '' then
           Result.AddPair('project', Suyo);
-        end;
+        if (Suyo <> '') and ProyectoListaUnidad(Suyo, Info.PasPath) then
+          PrjsDeLaUnidad := [FuentePrincipalDe(Suyo)];
         Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
       end;
       Disenadores;
@@ -1516,6 +1558,11 @@ begin
           // el .dproj no lo escribe el changeset: la nota lo dice (RENAME-004
           // decia "todas las lineas, por el changeset")
           Result.AddPair('note', MsgText(SN_RENAME_RAIZ_APLICADA));
+          if Result.GetValue('otherProjectsNote') <> nil then
+          begin
+            Result.RemovePair('otherProjectsNote').Free;
+            Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_APLICADO));
+          end;
         end;
       end;
     finally

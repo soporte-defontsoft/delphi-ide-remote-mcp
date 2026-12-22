@@ -23,6 +23,11 @@ exista o no: si no, "existe / no existe" seria un bit de fuera.
   I10 (guarda) una DCCReference de fuera en el .dproj, exista o no -> BUILD-050
   I11 una unidad de un search path de la jaula (fuera de la carpeta del
       proyecto) con un {$I} de fuera -> BUILD-028
+  I12 (22-dic-2026) la fuente principal en una subcarpeta: dcc abre el in desde la carpeta del .dproj, y se juzgaba desde
+      la de la fuente; uno que visto desde alli quedaba dentro metia en el exe un fichero de fuera -> BUILD-061
+  I13 otra fuente que la del <MainSource> escrito: un DelphiCompile con su Include, un $(X) o un %2E en el nombre, un
+      .optset. dcc compilaba esa y se leia la otra
+  I14 un in que no esta en la primera clausula: la otra rama de un condicional, un {$I} de su carpeta o del search path
 
 Uso:  python tests/test_build_in_fuera_1230.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -111,6 +116,64 @@ try:
     j8, r8 = paso(con_uses("UOtraUnidad in '%sUOtraUnidad.pas'" % OTRA_UNIDAD))
     check('I8 "%sx" (la carpeta actual de otra unidad): BUILD-062' % OTRA_UNIDAD,
           mc.abre(r8, 'SR_BUILD_IN_NO_VERIFICABLE_FMT') and sin_compilar(j8), r8[:400])
+
+    # I12: la fuente principal en una subcarpeta. Visto desde ella, el mismo in quedaba DENTRO (y con un senuelo alli)
+    hondo = os.path.join(PDIR, 'a', 'b', 'c', 'PIn.dpr')
+    escribe(os.path.join(PDIR, 'a', 'fuera', 'UFuera.pas'), unidad('UFuera'))
+    escribe(hondo, con_uses("UFuera in '%s'" % rel)(DPR_0))
+    j12, r12 = paso(dproj=lambda s: s.replace('<MainSource>PIn.dpr', '<MainSource>a\\b\\c\\PIn.dpr'))
+    check('I12 un in relativo con la fuente principal en a\\b\\c: se juzga desde la carpeta del .dproj, como lo abre dcc: '
+          'BUILD-061 (ROJO en 1.36.2: compilaba el de fuera de las raices)',
+          mc.abre(r12, 'SR_BUILD_IN_FUERA_FMT') and sin_compilar(j12), r12[:400])
+    escribe(hondo, con_uses("UDentro in 'UDentro.pas'")(DPR_0))
+    j12, r12 = paso(dproj=lambda s: s.replace('<MainSource>PIn.dpr', '<MainSource>a\\b\\c\\PIn.dpr'))
+    check('I12 (control) ...y uno de la carpeta del .dproj compila', j12.get('success') is True, r12[:400])
+    mc.borra(os.path.join(PDIR, 'a'))
+
+    # I13: otra fuente que la que se leia; I14: el in donde no se miraba. Todas compilaban el de fuera
+    malo, OTRO = con_uses("UFuera in '%s'" % fuera), os.path.join(PDIR, 'Otro.dpr')
+    escribe(OTRO, malo(DPR_0).replace('program PIn', 'program Otro'))
+    OPT = os.path.join(PDIR, 'x.optset')
+    escribe(OPT, '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n <PropertyGroup><MainSource>Otro.dpr'
+            '</MainSource></PropertyGroup>\n</Project>\n')
+    for que, de, a_que in (('<DelphiCompile Include="Otro.dpr">', 'Include="$(MainSource)"', 'Include="Otro.dpr"'),
+                           ('un $(X) en el <MainSource>', '<MainSource>PIn.dpr', '<MainSource>$(NoExiste)Otro.dpr'),
+                           ('un %2E en el <MainSource>', '<MainSource>PIn.dpr', '<MainSource>Otro%2Edpr'),
+                           ('el <MainSource> en un .optset importado', '</MainSource>',
+                            '</MainSource></PropertyGroup><Import Project="x.optset"/><PropertyGroup>')):
+        j13, r13 = paso(dproj=lambda s: s.replace(de, a_que, 1))
+        check('I13 %s: lo que nombra Otro.dpr se juzga, sin compilar (ROJO en 1.36.2: el de fuera en el exe)' % que,
+              mc.rechazado(r13) and sin_compilar(j13) and de in DPROJ_0, r13[:300])
+    escribe(OTRO, DPR_0.replace('program PIn', 'program Otro').replace('{$R *.res}', ''))
+    j13, r13 = paso(dproj=lambda s: s.replace('Include="$(MainSource)"', 'Include="Otro.dpr"', 1))
+    check('I13 (control) ...y otra fuente sana compila', j13.get('success') is True, r13[:300])
+    os.remove(OTRO)
+    os.remove(OPT)
+
+    escribe(os.path.join(PDIR, 'usos.inc'), "uses UFuera in '%s';\n" % fuera)
+    escribe(os.path.join(LIB, 'usoslib.inc'), "uses UFuera in '%s';\n" % fuera)
+    escribe(os.path.join(PDIR, 'en.inc'), 'in\n')
+    escribe(os.path.join(PDIR, 'ruta.inc'), "'%s'\n" % fuera)
+    os.remove(os.path.join(LIB, 'ULib.pas'))
+    for que, texto, busca in (
+            ('en la otra rama de un condicional', "{$IFDEF NADA}\nuses System.SysUtils;\n{$ELSE}\nuses UFuera in '" + fuera + "';\n{$ENDIF}", ''),
+            ('en un {$I} de su carpeta', '{$I usos.inc}', ''),
+            ('en un {$I} del search path', '{$I usoslib.inc}', os.path.relpath(LIB, PDIR)),
+            ('detras de otra ruta, la de la rama activa',
+             "{$IFDEF NADA}\nuses System.SysUtils;\n{$ENDIF}\nuses UFuera in {$IFDEF NADA} 'UDentro.pas' {$ELSE} '" + fuera + "' {$ENDIF};", ''),
+            ('detras de un texto que acaba en "in"',
+             "{$IFDEF NADA} const S = 'X in '; {$ENDIF}\nuses UFuera in '" + fuera + "';", ''),
+            ('partido: la palabra en un {$I}', "uses UFuera {$I en.inc} '" + fuera + "';", ''),
+            ('partido: la ruta en un {$I}', "{$IFDEF NADA}\nuses System.SysUtils;\n{$ENDIF}\nuses UFuera in {$I ruta.inc};", '')):
+        j14, r14 = paso(lambda s: 'program PIn;\n' + texto + '\nbegin\nend.\n',
+                        lambda s: s.replace('<MainSource>', '<DCC_UnitSearchPath>%s</DCC_UnitSearchPath><MainSource>' % busca, 1))
+        check('I14 el in %s: negado (ROJO en 1.36.2)' % que, sin_compilar(j14) and
+              any(mc.abre(r14, n) for n in ('SR_BUILD_IN_FUERA_FMT', 'SR_BUILD_IN_NO_VERIFICABLE_FMT', 'SR_USES_ENTRADA_ILEGIBLE_FMT')), r14[:300])
+    escribe(os.path.join(LIB, 'ULib.pas'), unidad('ULib', '{$I %s}\n\n' % os.path.join(FUERA, 'secreto.inc')))
+    j14, r14 = paso(lambda s: "program PIn;\nuses System.SysUtils;\nbegin\n  // UVieja in 'C:\\Vieja\\UVieja.pas'\n"
+                    "  for var C in 'abc' do\n    Write(C);\n  Writeln('X in ''C:\\Temp\\a.pas''');\nend.\n")
+    check('I14 (control) un in de un comentario, de una cadena o de un for no es una unidad: compila',
+          j14.get('success') is True, r14[:300])
 
     # I9: la salida que dice la negativa
     open(DPR, 'w', encoding='utf-8').write(con_uses("UFuera in '%s'" % fuera)(DPR_0))

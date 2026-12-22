@@ -25,6 +25,8 @@ Dos raices "que no son locales" (las mira igual el juez, LugarDeRedParaRutaLocal
      otra raiz local ni skippedRoots, que no se ha buscado en ninguna.
   N4 preview de rename con allroots=true: sin el aviso; el consumidor de red, en scope.
   N5 (con la red) una unidad EN la raiz de red: las de los otros discos no se miran, y se dice.
+  N7 (con la red) crear un fichero nuevo donde hubo otro con ese nombre: Windows contesta un instante que ya esta, y se
+     negaba por "otro proceso" (medido el 22-dic-2026; la 1.36.2, no).
   N6 la tercera puerta: delphi_designer set prop=Name sobre la raiz de un form (RenombraRaiz, sin
      allroots): aplicado, y lo mismo que N3, dicho UNA vez (la clase y la variable pasan cada una
      por el rename).
@@ -32,6 +34,7 @@ Dos raices "que no son locales" (las mira igual el juez, LugarDeRedParaRutaLocal
 Uso:  python tests/test_raices_de_red_135.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
+import shutil
 import sys
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -158,6 +161,18 @@ try:
         check('N5 ...skippedRoots nombra las de los otros discos, y no la suya',
               all(os.path.basename(x) in fuera for x in RAICES if x != RED) and os.path.basename(RED) not in fuera, fuera)
 
+        # N7: crear una unidad donde hubo otra, en un proyecto recien creado en una carpeta que se borro entera
+        negadas = []
+        d = os.path.join(RED, 'Vuelve', 'Ev')
+        for k in range(5):
+            crea('project-console', 'Ev', d)
+            r = crea('unit', 'UComun', d, project=os.path.join(d, 'Ev.dproj'), content=FUENTE.replace('UCuenta', 'UComun'))
+            if mc.fallo(r) or not os.path.exists(os.path.join(d, 'UComun.pas')):
+                negadas.append(r[:200])
+            shutil.rmtree(os.path.dirname(d))
+        check('N7 delphi_create de una unidad en la red donde hubo otra: 5 de 5 (ROJO contra la segunda candidata de la 1.37: '
+              'SYS-047, "otro proceso", casi siempre)', not negadas, (len(negadas), negadas[:1]))
+
     # la raiz de un form, por el disenador: su clase y su variable, dos pasadas del rename
     r = crea('form-vcl', 'UVenta', P, formname='Venta', project=os.path.join(P, 'P.dpr'))
     check('fixture: el form UVenta (Venta)', not mc.rechazado(r), r[:200])
@@ -165,7 +180,7 @@ try:
                                      'prop': 'Name', 'value': 'Ventas'}, t=300)
     j = mc.como_json(r)
     check('N6 designer set prop=Name sobre la raiz: aplicado', j.get('applied') is True, r[:600])
-    aviso = '[%s]' % mc.id_de('SN_RENAME_SOLO_SU_PROYECTO')
+    aviso = '[%s]' % mc.id_de('SN_RENAME_SOLO_APLICADO')
     check('N6 ...sin skippedRoots, y el aviso una sola vez (clase y variable pasan las dos por el rename)',
           'skippedRoots' not in j and r.count(aviso) == 1, (j.get('skippedRoots'), r.count(aviso)))
 finally:

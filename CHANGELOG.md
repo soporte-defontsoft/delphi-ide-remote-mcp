@@ -29,6 +29,27 @@ server's own and are the first thing in 1.37.
   prepared from the bytes read before the save, the delete and the move, and the control) is red with the check taken
   out (4 of its 7 tests; the control, the note of the undo and a save before a moved file is noted do not depend on
   it) and green with it. The limits are declared in docs/ROADMAP.md.
+  A file the call knows did not exist is not asked for: Windows itself refuses to put it over another one. On a network
+  drive, with the temporary just written, Windows answered for an instant that the new file was already there, and
+  `delphi_create` was refused as "another process" (4 of 5 on a NAS, only in candidates of this version).
+- **The build gate reads an `in '...'` from the folder the compiler opens it from**, the one of the `.dproj`. It was judged
+  from the folder of the main source: with `<MainSource>a\b\c\P.dpr</MainSource>`, a relative path that looked inside from
+  there compiled a file from outside the roots, and its content went into the executable (measured, also in 1.36.2;
+  `BUILD-061` now). **And it reads all of them, in the source the build really compiles**: only the first `uses` of the
+  `<MainSource>` as written was read, so a `DelphiCompile` item with another `.dpr`, a `$(X)` or a `%2E` in the name, a second
+  `uses` in the other branch of an `$IFDEF`, or a clause brought by an `$I` got past it the same way. An `in` whose path is
+  not written whole after it (in pieces, or in an included file) is refused (`BUILD-062`). `test_build_in_fuera_1230`
+  I12-I14: 12 checks red against 1.36.2.
+- **`delphi_rename_symbol` no longer refuses what an agent does every day**: a name used in more than 40 files (it said "not
+  confirmed" of the uses it had not asked about; the only limit is now the 4,000 uses of `RENAME-034`), and a method that
+  is called like the text of a button (`Caption = 'Guardar'`): what is inside a string of a form stays and is listed
+  (`designerKept`, `RENAME-038`). It also finds the uses in the other folders of the project's search path, in units nobody
+  lists: they were left with the old name and the project stopped compiling. And an inherited form that binds the method
+  (`OnClick = X`) without its unit writing it, when the forms are in another folder than the `.dproj`: the rename was applied
+  and the form no longer loaded; it is refused now (`RENAME-019`). `delphi_references` finds them too, marks what
+  is inside a string of a form (`inString`), and says how many of "unverified" it did not ask (`LSP-059`).
+- `delphi_upload` with a wrong `offset` in one's own upload says which one goes; it said that the file had changed on disk
+  (`UPLOAD-016`), which was not true.
 - **The answer after an undo says whether anything of the call's own is left to look at** (P3 of the review of
   1.36.1). A file the operation has no record of writing that another process changed is no longer a `SYS-018` ("the
   undo could NOT put everything back"): as far as the server knows nothing of the operation is in it, so the answer is
@@ -115,9 +136,11 @@ server's own and are the first thing in 1.37.
 - **A rename changes one project, the one it is asked from** (`delphi_rename_symbol`, and `delphi_designer set
   prop=Name` on the root of a form), and does not look for the others that use the symbol: as with the IDE, they are put
   right when somebody works on them. The answer names the project and says so (`RENAME-035`); who the others are,
-  `delphi_references` tells. Until now it changed them too, one of them could refuse the whole rename, and looking for
-  them took minutes on a big network root. `allroots=true` renames it in all of them, as before. The class of a form
-  that another project serves is refused (`RENAME-036`).
+  `delphi_references` tells, before the rename; once applied, a `delphi_search` for the old name (`RENAME-037`). Files with
+  that name that the project does not compile are named and left alone (`otherFiles`). Until now it changed the other
+  projects too, one of them could refuse the whole rename, and looking for them took minutes on a big network root.
+  `allroots=true` renames it in all of them, as before. The class of a form that another project serves is refused
+  (`RENAME-036`).
 - **References look for the projects that compile a unit on its own drive only**, local or network (`skippedRoots`,
   `LSP-057`). Since 1.35 only the network roots of a local unit were left out; a root on another local drive, or any root
   for a unit on the network, was searched. `allroots=true` looks in all of them, as before.
@@ -131,33 +154,26 @@ server's own and are the first thing in 1.37.
   class FMX lacks is among what it ignores; `delphi_hover` that it does not show the source line; `LSP-016` names
   `delphi_symbols` for a folder, as the parameter does; and a refused `delphi_git tag action=delete` says why deleting
   a local tag asks the remotes.
-- **The all-or-nothing snapshot no longer watches between steps** (`TFotoDeFicheros.Vigila` and `Anota`, gone): each
-  step read the whole file twice to see what the writer now sees by itself with one question to Windows. Measured
-  before removing them: a build with both switched off passes the three batteries of races with another writer
-  (13, 16 and 5 checks), the move whose destination somebody else saves (E01) included. The retry of a rename that
+- **Less machinery for races with another process** (rule 8 of `CLAUDE.md`; no report from real use ever asked for it).
+  Gone: the snapshot's watching between steps (`TFotoDeFicheros.Vigila` and `Anota`: each step read the whole file twice to
+  see what the writer now sees with one question to Windows); the test pauses in the shipped server
+  (`DELPHI_MCP_TEST_PAUSES`), with the two batteries of races that used them and the one that tested those batteries; and
+  two checks of `delphi_changeset preview` that `commit` already makes (`CHSET-037`). The retry of a rename that
   bounces compares the file's Windows stamp, the writer's own check, instead of a hash of its bytes that fell back to
   a stamp when the file could not be read (two formats that never match).
 
 ### Documentation
 
-- What the verdict of `delphi_test` rests on, and two outputs it reads wrong; what `MaxEngines=1` leaves idle; the 2 GiB
-  limit of `delphi_fetch` and `delphi_upload`; and that `DELPHI_MCP_TEST_PAUSES` never goes on a production server.
+- What the verdict of `delphi_test` rests on, and two outputs it reads wrong; what `MaxEngines=1` leaves idle; and the 2 GiB
+  limit of `delphi_fetch` and `delphi_upload`.
 
 ### Tests
 
-- `test_carreras_changeset_1361` (C1, C4, C8, C8c, C9), `test_carreras_edit_1362` (T1, T2) and
-  `test_deshacer_ajeno_136` (D1, D2) expect the note of what was left (`SYS-048`, `mc.dejado_nombra`) where the
-  operation never wrote the file; the cases where it did keep `SYS-018`. Measured: exactly those checks changed.
-
-- **The judges the race batteries share no longer accept what they should not** (K06-K09 of that audit, each one red
-  against the 1.36.2 judges with the auditor's own inputs). A preview whose JSON carries an `error` that cites
-  CHSET-023 is not a clean preview (`mc.lote_preparado`). A `SYS-018` names a file only by the full path of a row of
-  its own list, with the header and separator of the catalogue (`mc.no_volvio_nombra`: `red.txt` and `otra\d.txt`
-  passed for `d.txt`). A test pause counts only once its action has FINISHED, and `fin()` says so when its wait runs
-  out (`mc.Pausa`). An `insert` that succeeds must keep everything that was there and add only its own lines
-  (`mc.solo_anade`), and the two with a pause compare the whole file with what the other process left. The
-  homonymous-class battery requires "already" to open the answer, and measures the DSGN-218 branch with a class whose
-  answer does not depend on what is installed. New static battery `test_arnes_jueces_1363`. No change in the server.
+- `test_deshacer_ajeno_136` (D1, D2) expects the note of what was left (`SYS-048`, `mc.dejado_nombra`, by the full path of a
+  row of its list) where the operation never wrote the file; a DUnitX unit (`LspTests.LoConocido`) holds the rule of the
+  writer without a second process.
+- The homonymous-class battery requires "already" to open the answer, and measures the DSGN-218 branch with a class whose
+  answer does not depend on what is installed (K06 of that audit).
 
 ## [1.36.2] - 2026-12-21
 

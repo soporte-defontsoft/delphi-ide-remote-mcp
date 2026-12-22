@@ -183,16 +183,18 @@ answers your client did not get go to THAT name's mailbox.
   rename not applicable (`RENAME-017`) instead of being renamed with it -
   unless it lives in ANOTHER project and that project's own engine says it
   is another definition: then it is only a warning (`RENAME-024`), and it
-  shows in `delphi_references` `rejected` with its `project`. Every line of
-  another project is judged by that project's engine, a confirmed one too
-  (one it cannot ask stays `unverified`, `LSP-054`).
+  shows in `delphi_references` `rejected` with its `project`. There, and in a
+  rename with `allroots=true`, every line of another project is judged by that
+  project's engine, a confirmed one too (one it cannot ask stays `unverified`,
+  `LSP-054`).
   `delphi_references` lists the lines of the form files that name it as
-  well (`designer`) - the ones a rename blocks on (`RENAME-019`); a
+  well (`designer`) - the ones a rename blocks on (`RENAME-019`), but not one
+  inside a string (`inString`, such as a Caption: it stays, `designerKept`); a
   component of the form is renamed with `delphi_designer command=set
   prop=Name`, and so is the form itself, or with this tool on its class or
   its global variable: the whole form - its Name, its class (T + Name, as
   the IDE), the variable that carries the Name, every use, the forms that
-  embed it and its projects. A Caption equal to the old Name stays
+  embed it and its project. A Caption equal to the old Name stays
   (`designerKept`).
 - If `applicable=true`, repeat the same call with `mode=apply`: the tool
   writes it through the changeset engine (all files or none, a backup of
@@ -206,10 +208,10 @@ answers your client did not get go to THAT name's mailbox.
   a local: its header lives in two places.
 - A rename changes ONE project, the one of the file you point from, and does
   not look for the others that use the symbol (`RENAME-035`): they may stop
-  compiling, as with the IDE. Want to know who they are? `delphi_references`,
-  before or after; it is your call, with the operator. For a unit several
-  projects share, point from a file of yours. `allroots=true` renames it in
-  all of them.
+  compiling, as with the IDE. Want to know who they are? `delphi_references`
+  BEFORE the rename (after it, `delphi_search` for the old name: `RENAME-037`);
+  it is your call, with the operator. For a unit several projects share, point
+  from a file of yours. `allroots=true` renames it in all of them.
 - `delphi_references` shows every project that compiles the unit (they list
   it, or search its folder), on the unit's OWN DRIVE: the answer names the
   other roots (`skippedRoots`, `LSP-057`), and `allroots=true` looks there too.

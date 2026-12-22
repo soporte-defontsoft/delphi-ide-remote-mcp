@@ -1023,6 +1023,10 @@ const
   SN_REFS_SIN_JUZGAR_FMT =
     '[LSP-058] %0:d more use(s) of the name were found and NOT checked: only the first %1:d are asked ' +
     'to the engine. The lists here are not complete. delphi_search shows every place by its text.';
+  { %0:d los que no se preguntaron, %1:d los ficheros que se abren }
+  SN_REFS_SIN_ABRIR_FMT =
+    '[LSP-059] %0:d of "unverified" were not asked to the engine: this answer opens up to %1:d files. ' +
+    'They are in more files than that, not doubtful; delphi_definition on one asks it.';
   { R2 de la 1.35: los proyectos que compilan una unidad no se buscan en las
     raices de otra unidad de DISCO, local o de red (David, 17 y 22-dic-2026).
     Medido con el NAS de segunda raiz: references 0,3 -> 69,5 s; la nota dice
@@ -1049,7 +1053,8 @@ const
     'by NAME (OnClick = Button1Click), which the compiler does not see and ' +
     'the form loader does at run time. Found by text, whole word: look at ' +
     'each one. A rename has to change them too - delphi_rename_symbol ' +
-    'refuses while they are there (RENAME-019); on a form''s own class or ' +
+    'refuses while they are there (RENAME-019), but not for one inside a string ' +
+    '("inString": a Caption); on a form''s own class or ' +
     'variable it renames the whole form.';
 
   SN_REFS_MENTIONS_FMT =
@@ -5993,15 +5998,22 @@ const
   SP_RENAME_ALLROOTS =
     'true = rename it too in every other project that uses it, on all drives';
   { David, 22-dic-2026: un rename se queda en nuestro proyecto y no busca los demas; quien los usa lo
-    dice delphi_references, si el agente quiere mirarlo }
+    dice delphi_references, si el agente quiere mirarlo. Antes de escribir (035) y despues (037): con
+    el nombre ya cambiado, references de el no los ve }
   SN_RENAME_SOLO_SU_PROYECTO =
     '[RENAME-035] Only this project ("project") is renamed. Others that use the symbol were not looked ' +
-    'for and may stop compiling: delphi_references names them, allroots=true renames them too.';
+    'for and may stop compiling: delphi_references names them now, before the rename; ' +
+    'delphi_rename_symbol allroots=true renames them too. "otherFiles", if there: files with the same ' +
+    'name written in them that this project does not compile, or where the engine could not tell; left alone.';
+  SN_RENAME_SOLO_APLICADO =
+    '[RENAME-037] Only this project ("project") was renamed. Others that use the old name were not ' +
+    'looked for and may stop compiling: delphi_search for the OLD name finds them. "otherFiles", if ' +
+    'there: files that carry it, not compiled by this project or not told by the engine; left alone.';
   { %0:s la unidad del form, %1:s su proyecto, %2:s el del fichero desde el que se pidio }
   SR_RENAME_RAIZ_DE_OTRO_FMT =
-    '[RENAME-036 DENIED] The form of %0:s is served by another project (%1:s), not by the one you asked ' +
-    'from (%2:s): renaming it there would leave yours without it. allroots=true renames it in every ' +
-    'project that uses it.';
+    '[RENAME-036 DENIED] The form of %0:s is renamed in the project it belongs to for this server ' +
+    '(%1:s), not in the one you asked from (%2:s), which uses it or lists it too and would stop ' +
+    'compiling. allroots=true renames it in every project that lists it.';
 
   SP_RENAME_PATH =
     '.pas/.dpr/.dpk/.inc holding the symbol (any occurrence)';
@@ -6080,7 +6092,7 @@ const
     'be THIS one, seen with another configuration: that is what happened ' +
     'in the field, and the rename said yes while it left a project that ' +
     'did not compile. Check them one by one before applying anything; ' +
-    '"scope" tells you where I searched. One in ANOTHER project is asked to ' +
+    '"scope" tells you where I searched. With allroots=true, one in ANOTHER project is asked to ' +
     'the engine of that project, and blocks nothing when it says it is ' +
     'another definition (RENAME-024).';
 
@@ -6150,8 +6162,9 @@ const
     '[RENAME-030] Preview: NOTHING was written. The form is renamed whole: its ' +
     'Name and its class (T + Name, as the IDE), its global variable when it ' +
     'carries the Name, every use of both in code, the forms that embed it ' +
-    '(inline, object, inherited) and its Name in each project that lists it ' +
-    '(.dpr and .dproj); "new" is each line as it will be. mode=apply writes ' +
+    '(inline, object, inherited) and its Name in its project ' +
+    '(.dpr and .dproj; allroots=true, in each one that lists it); ' +
+    '"new" is each line as it will be. mode=apply writes ' +
     'it all or nothing. Rebuild afterwards.';
   SN_RENAME_RAIZ_APLICADA =
     '[RENAME-032] APPLIED, all or nothing: the lines of "changes" by the ' +
@@ -6188,6 +6201,11 @@ const
 
   SN_RENAME_DESIGNER_HIT_FMT =
     '[RENAME-005] %s in %s';
+  { un metodo que se llama como el texto de un boton: lo que va en una cadena de un form no ata nada }
+  SN_RENAME_EN_CADENA_DE_FORM_FMT =
+    '[RENAME-038] %d line(s) of forms have "%s" inside a string ("designerKept"), such as a Caption: ' +
+    'they stay as they are. One that finds the symbol by its name at run time (a LiveBindings ' +
+    'expression) is yours to change.';
 
   SN_RENAME_QUALIFIED_FMT =
     '[RENAME-006] The definition is a QUALIFIED header ("%s"): renaming ' +
@@ -7166,7 +7184,7 @@ const
     '(othersWritten). parent=, before=, after= or index= alone: move or ' +
     'reorder it. prop=Name: renames component, its field, its ' +
     'default-named handlers, form lines naming it; on the form itself, ' +
-    'the whole form: class, variable, their uses in code, embedding forms, projects. ' +
+    'the whole form: class, variable, their uses in code, embedding forms, its project. ' +
     'prop=ClassName: a class of its own line (descendant or ancestor), its field and uses ' +
     'too, children stay; what it would lose: refused; another kind: insert, parent=, delete) | ' +
     'delete (component, ' +
@@ -7182,7 +7200,7 @@ const
     'included; insert, set, delete, flatten require text ' +
     '(command=to-text converts it). insert, delete, flatten, a rename, ' +
     'a class change also write its unit (same-name .pas); renaming the form itself, ' +
-    'every file naming it';
+    'every file of its project naming it';
 
   SP_DESIGNER_CLASS =
     'info/prop: component class (TButton, TEdit, TLayout). insert: new ' +
@@ -8851,11 +8869,11 @@ const
     'takes the entry as the project lists it, even one that points outside.';
 
   SR_BUILD_IN_NO_VERIFICABLE_FMT =
-    '[BUILD-062 DENIED] I will not build this. %s in ''%s'', in %s, names a ' +
-    'path relative to the current folder of another drive, and which file ' +
-    'the compiler opens depends on that folder, which nothing names: a path ' +
-    'the build reads that cannot be checked is not approved. Write it ' +
-    'relative to the project''s folder, or complete.';
+    '[BUILD-062 DENIED] I will not build this. %s in ''%s'', in %s: which file ' +
+    'the compiler opens cannot be told (a path relative to the current folder of ' +
+    'another drive, or one not written whole after its "in": in pieces, or in ' +
+    'an included file), and a path the build reads that cannot be checked is ' +
+    'not approved. Write it in one piece, relative to the project''s folder, or complete.';
 
   // Lo que dcc compila (el <MainSource> o el Include de DelphiCompile) no es un .dpr ni un .dpk:
   // lo compila igual, y lo que nombra con IN no lo juzgaba nadie (H3 de la ronda de revisores de
@@ -11209,12 +11227,8 @@ const
     'or a job of another tool (it names it). Take the failing one out with ' +
     'command=unstage n=<its number>: there is NO need to throw away the ' +
     'whole batch. commit stays blocked until a clean preview.';
-  { Lo que cambio mientras el preview lo leia (F02 de la auditoria externa de la 1.35):
-    lo que ensena puede ser de otra version. %s las rutas. }
-  SN_CHANGESET_CAMBIO_EN_PREVIEW_FMT =
-    '[CHSET-037] These files changed while the preview was reading them (the IDE ' +
-    'saving, another agent): %s. What it shows may belong to another version, so ' +
-    'the batch is not previewed: run preview again.';
+  // CHSET-037 (un fichero cambio mientras el preview lo leia) retirado en la 1.37: lo ve el
+  // commit, que compara las huellas tomadas ANTES de mirar (regla 8)
 
   { Un parametro que no es de ese kind: se ignoraba en silencio (kind=create
     con old/new, kind=edit con content; sexta revision). }

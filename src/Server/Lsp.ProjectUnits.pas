@@ -386,6 +386,20 @@ function LecturasDelIn(const AFuente: string; out AUnidades, AEscritas, ARutas: 
 function LecturasDelIn(const AFuente: string; out AUnidades, AEscritas, ARutas, ASinIn: TArray<string>): string; overload;
 
 type
+  { Un in '...' escrito en un texto: la unidad que nombra y su ruta como la lee dcc ('' = no se sabe: la
+    cadena no es una sola entre comillas, o la trae un include) }
+  TInEscrito = record
+    Unidad, Ruta: string;
+  end;
+
+{ TODOS los in '...' del CODIGO de un texto (ni comentarios ni directivas), sin leer clausulas: el de una
+  segunda clausula, el de otra rama de un condicional, el de un trozo de clausula que trae un include.
+  LecturasDelIn lee la clausula, la primera, para quien la edita; esta es la pregunta de la puerta del build,
+  que no puede dejarse ninguno: los tres compilaban uno de fuera de las raices (medido el 22-dic-2026). Un
+  for C in 'abc' tambien sale, y su cadena se juzga como una ruta: es una de dentro. }
+function InsDelTexto(const ATexto: string): TArray<TInEscrito>;
+
+type
   { Una directiva que mete un FICHERO en el build, con la posicion (1-based)
     y el largo de su ruta en el texto, para poder reescribirla en su sitio. }
   TDirectivaFichero = record
@@ -3432,6 +3446,68 @@ end;
 
 { ================================================ rutas que cruzan un borde }
 
+function InsDelTexto(const ATexto: string): TArray<TInEscrito>;
+var
+  Uno: TInEscrito;
+
+  { Hay un include entre AIni y AFin: lo que sigue al in viene de otro fichero }
+  function TraeUnInclude(const ADirectivas: TArray<TDirectivaPascal>; AIni, AFin: Integer): Boolean;
+  begin
+    for var X in ADirectivas do
+      if (X.Inicio >= AIni) and (X.Inicio < AFin) and (DirectivaDeFicheroDe(X.Nombre) = dfInclude) then
+        Exit(True);
+    Result := False;
+  end;
+
+begin
+  Result := nil;
+  // la palabra, en el CODIGO; su cadena, en la vista que ademas las tiene (las dos, del largo del texto)
+  var Codigo := CodigoPascal(ATexto);
+  var Lugares := TRegEx.Matches(Codigo, PatronIdentEntero('in'), [roIgnoreCase]);
+  if Lugares.Count = 0 then
+    Exit;
+  var ConCadenas := VistaPascal(ATexto, [cpCodigo, cpCadena]);
+  var Directivas := DirectivasPascal(ATexto);
+  for var M in Lugares do
+  begin
+    // (la unidad, para el mensaje: lo que el in tiene delante)
+    var Ini := (if M.Index > 300 then M.Index - 300 else 1);
+    var Antes := Copy(Codigo, Ini, M.Index - Ini);
+    Uno.Unidad := TRegEx.Match(Antes, '(' + PATRON_IDENT_PUNTOS + ')\s*$').Value.Trim;
+    // todas las cadenas que lo siguen: una por rama de un condicional
+    var J := M.Index + M.Length;
+    var Alguna := False;
+    repeat
+      var Desde := J;
+      while (J <= Length(ConCadenas)) and ConCadenas[J].IsWhiteSpace do
+        Inc(J);
+      var EsCadena := (J <= Length(ConCadenas)) and CharInSet(ConCadenas[J], ['''', '#']);
+      if not EsCadena then
+      begin
+        // el fichero acaba en el in, o detras va un include: la cadena esta en otro, y no se sabe cual
+        if not Alguna and ((J > Length(ConCadenas)) or TraeUnInclude(Directivas, Desde, J)) then
+        begin
+          Uno.Ruta := '';
+          Result := Result + [Uno];
+        end;
+        Break;
+      end;
+      Alguna := True;
+      Uno.Ruta := '';
+      var N := QuoteLen(ConCadenas, J);
+      if (N >= 2) and (ConCadenas[J + N - 1] = '''') then
+        Uno.Ruta := ContenidoDeCadena(Copy(ConCadenas, J, N));
+      Inc(J, (if N > 0 then N else 1));
+      // (con otro trozo pegado, '..'#92'x', no es una cadena sola: no se sabe la ruta)
+      while (J <= Length(ConCadenas)) and not ConCadenas[J].IsWhiteSpace and not CharInSet(ConCadenas[J], [',', ';', ')']) do
+      begin
+        Uno.Ruta := '';
+        Inc(J);
+      end;
+      Result := Result + [Uno];
+    until False;
+  end;
+end;
 function DirectivasDeFichero(const ATexto: string): TArray<TDirectivaFichero>;
 var
   D: TDirectivaFichero;

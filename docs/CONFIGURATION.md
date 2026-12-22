@@ -208,9 +208,6 @@ section is completely inert.
    per workspace token. (A locally launched process may declare a private
    jail with `DELPHI_MCP_ROOTS` and the other `DELPHI_MCP_*` variables —
    the harness/dev launch mode; they never touch a named workspace.)
-   `DELPHI_MCP_TEST_PAUSES` is for the test batteries only: it stops operations halfway
-   when a mark appears in its folder. Never set it on a production server; if you do, keep
-   its folder outside every root, or an agent could hold up the others' commits.
 3. **Capabilities** — what each workspace may *do* beyond compiling (run on a target, see its desktop,
    test, remote-run, build scripts, reach git hosts or PAServer machines).
    All off until that workspace declares them.

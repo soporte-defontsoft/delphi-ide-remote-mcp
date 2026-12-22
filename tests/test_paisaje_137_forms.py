@@ -94,6 +94,16 @@ try:
     unidad('U5', VCL, 'TForm5 = class(TForm)', '    Edit1: TEdit;\n')
     r = d('check-binding', f)
     check('B2 control: dos object con un nombre si es un repetido', limpio(r) is False and 'EComponentError' in r, r[:400])
+    # ...y un object que repite uno heredado, suelto o dentro de un panel (se perdio al arreglar B2)
+    w('U6.dfm', 'object Form6: TForm6\n  Left = 0\n  object Panel1: TPanel\n    Left = 8\n    object Edit1: TEdit\n      Left = 8\n    end\n  end\nend\n')
+    unidad('U6', VCL + ', Vcl.ExtCtrls', 'TForm6 = class(TForm)', '    Panel1: TPanel;\n    Edit1: TEdit;\n')
+    for n, cuerpo in (('U7', '  inherited Edit1: TEdit\n    Left = 9\n  end\n'),
+                      ('U8', '  inherited Panel1: TPanel\n    inherited Edit1: TEdit\n      Left = 9\n    end\n  end\n')):
+        f = w(n + '.dfm', 'inherited Form%s: TForm%s\n%s  object Edit1: TEdit\n    Left = 30\n  end\nend\n' % (n[1], n[1], cuerpo))
+        unidad(n, VCL + ', Vcl.ExtCtrls, U6', 'TForm%s = class(TForm6)' % n[1])
+        r = d('check-binding', f)
+        check('B2 %s: un object con el nombre de un heredado del form es un repetido (ROJO contra la segunda candidata)' % n,
+              limpio(r) is False and 'EComponentError' in r, r[:400])
 
     # B4
     w('UV.fmx', 'object FormV: TFormV\n  Left = 0\n  Top = 0\n  ClientHeight = 480\n  ClientWidth = 640\n  DesignerMasterStyle = 0\nend\n')

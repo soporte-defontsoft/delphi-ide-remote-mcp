@@ -155,6 +155,18 @@ batteries that cost more to keep than what they check, and fixes that touch
 many callers for purely theoretical cases are engineering defects. The rigour
 of the batteries, the regression and the release ritual does not change.
 
+**What a reviewer finds by reading becomes code only if it breaks a project,
+gives an untrue answer, or has happened to somebody** (David, 2026-12-22). The
+rest is written down (WHEN SEEN) and left there. And it is reproduced first: a
+reviewer's cause is a theory too (point 5). A hole in the jail is always ours,
+however unlikely. Measured the night before: a reading of the whole source gave
+about 50 findings and 25 became code, none from a real case; several needed a
+second fix, one of our own protections refused to create files on a network
+drive, and what agents do meet - a method that could not be renamed because a
+button carries that text - had stayed on the list. The same day a finding that
+blocked the release turned out false when the compiler was asked, and asking it
+found a real hole in the build gate.
+
 This is NOT a lower bar for quality. Inside the server's responsibilities -
 the jail, the integrity of its writes, its recovery, the truth of what it
 says - the bar stays exactly where it was, and a finding there is fixed;

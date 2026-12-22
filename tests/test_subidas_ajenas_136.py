@@ -19,6 +19,8 @@ Dos agentes: HTTP, dos sesiones con nombre distinto.
      sha y con el de aaaacccc (que ademas mandaba a la cuarentena el fichero verificado de B); lo mismo con B una
      sesion sin nombre, y con A una sesion sin nombre tras B suelta (ROJO contra la 1.36.0: bbbbcccc con ok).
      Limite que queda: entre dos peticiones sueltas solo deciden el sello y el ultimo trozo (no hay identidad)
+  U6 (repaso por la regla 8, 22-dic) A se equivoca de offset en su propia subida: se le dice el que toca; se le decia que el
+     fichero habia cambiado en disco, y no era verdad
 
 Uso:  python tests/test_subidas_ajenas_136.py [exe]
 """
@@ -81,6 +83,12 @@ try:
     r = sube(A, p, b'cccc', offset=4)
     check('U3 el fichero cambio por fuera entre dos trozos: UPLOAD-016 y lo de fuera se queda (ROJO contra la 1.35.0)',
           mc.abre(r, 'SR_UPLOAD_CONTINUACION_AJENA_FMT') and lee(p) == b'ZZZZ', (r[:300], lee(p)))
+
+    p = os.path.join(JAIL, 'u6.bin')
+    sube(A, p, b'aaaaaaaa')
+    r = sube(A, p, b'cccc', offset=6)
+    check('U6 A se equivoca de offset en SU subida: UPLOAD-001 con el que toca, no "ha cambiado en disco" (ROJO contra la '
+          '1.36.2)', mc.abre(r, 'SR_UPLOAD_OFFSET_INSIDE_FMT') and lee(p) == b'aaaaaaaa', (r[:300], lee(p)))
 
     C = mc.Http(PORT, TOKEN, t=120)
     for camino in ('moderno', 'clasico'):

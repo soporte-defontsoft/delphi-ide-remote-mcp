@@ -629,7 +629,8 @@ begin
   RecuerdaEnLaLlamada(CAJON_ESCRITO, ClaveDeRuta(APath), [AHuella, IntToStr(GUltimaEscritura)]);
   // ...y el sello que dejo: lo que la llamada conoce desde ahora de la ruta (lo que sabe de SUS
   // operaciones; una consulta de metadatos, tras el renombre)
-  RecuerdaEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), [DiskStamp(APath, ehSuyo)]);
+  // (lo que la llamada quito no esta: no se le pregunta a Windows)
+  RecuerdaEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), [(if AHuella = '' then STAMP_GONE else DiskStamp(APath, ehSuyo))]);
 end;
 
 procedure ApuntaEscritoEnLaLlamada(const APath: string; const B: TArray<Byte>);
@@ -680,6 +681,15 @@ begin
   if ConocidoEnLaLlamada(APath) then
     Exit;
   RecuerdaEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), [ASello]);
+end;
+
+{ La llamada sabe que APath NO estaba: lo que escriba en ella es un fichero nuevo. }
+function NoEstabaEnLaLlamada(const APath: string): Boolean;
+var
+  Conocido: TArray<string>;
+begin
+  Result := GEnLlamada and RecordadoEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), Conocido) and
+    (Length(Conocido) > 0) and (Conocido[0] = STAMP_GONE);
 end;
 
 function CambioDesdeLoConocido(const APath: string): string;
@@ -933,7 +943,12 @@ begin
   // ya no es lo ultimo que la llamada escribio en la ruta, o lo primero que supo de ella, otro la
   // cambio y el renombre se llevaria su trabajo (H1 y D04, CambioDesdeLoConocido). Con el temporal
   // ya escrito y justo antes del primer intento: lo que queda hasta el renombre es el riesgo aceptado
-  if AConocido then
+  // Un fichero NUEVO no pregunta su sello: el juez es Windows, que con MoveFileEx sin REPLACE_EXISTING no
+  // lo pone encima de otro. En una unidad de red, con nuestro temporal recien escrito, GetFileAttributesEx
+  // contesta que el nuevo YA esta, con la fecha y el tamano del temporal, y delphi_create se negaba por
+  // "otro proceso" (medido el 22-dic-2026 en un NAS: 9 de 10; la busqueda del nombre dice que no esta)
+  var Nuevo := AConocido and NoEstabaEnLaLlamada(APath);
+  if AConocido and not Nuevo then
   begin
     var Cambio := CambioDesdeLoConocido(APath);
     if Cambio <> '' then
@@ -953,7 +968,7 @@ begin
   // la del temporal (medido por el revisor de P3: no hay tunneling), y el
   // vault (file.ctime de Obsidian y Dataview) o quien ordene por ella veia
   // el fichero recien nacido en cada escritura
-  var TeniaFecha := GetFileAttributesEx(PChar(APath), GetFileExInfoStandard, @Antes);
+  var TeniaFecha := not Nuevo and GetFileAttributesEx(PChar(APath), GetFileExInfoStandard, @Antes);
   // Un lector de un instante (el preview de un changeset, una busqueda, el
   // antivirus) tiene el fichero abierto sin compartir el borrado y el rename
   // rebota: RenombraConReintentos (Lsp.Guard; tambien el de la caja de paquetes
@@ -966,18 +981,22 @@ begin
   // y el reintento se llevaba su trabajo (R1; RenombraConReintentos con su huella). La huella, su sello
   // de Windows, el mismo que mira CambioDesdeLoConocido: el SHA de sus bytes, o su sello si no se dejaba
   // leer, comparaba a veces dos formatos distintos (revisor del paisaje del punto 1 de la 1.37)
-  if not RenombraConReintentos(ATmp, Destino, MOVEFILE_REPLACE_EXISTING, Codigo,
-    function: string
-    begin
-      Result := DiskStamp(Destino, ehSuyo);
-    end) then
+  var Huella: THuellaDeFichero := nil;
+  if not Nuevo then
+    Huella :=
+      function: string
+      begin
+        Result := DiskStamp(Destino, ehSuyo);
+      end;
+  if not RenombraConReintentos(ATmp, Destino, (if Nuevo then 0 else MOVEFILE_REPLACE_EXISTING), Codigo, Huella) then
   begin
     // un temporal que no se deja borrar no cambia la causa que se dice
     try
       TFile.Delete(ATmp);
     except
     end;
-    if Codigo = CODIGO_OTRO_LO_ESCRIBIO then
+    if (Codigo = CODIGO_OTRO_LO_ESCRIBIO) or
+       (Nuevo and ((Codigo = ERROR_ALREADY_EXISTS) or (Codigo = ERROR_FILE_EXISTS))) then
       raise Exception.Create(MsgFmt(SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT, [APath]));
     raise Exception.Create(MotivoDeRenombre(APath, Codigo));
   end;

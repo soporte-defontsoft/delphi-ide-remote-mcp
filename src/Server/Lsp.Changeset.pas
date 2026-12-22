@@ -112,8 +112,7 @@ uses
   Lsp.Puertas,
   Lsp.JuicioDeForms,
   Lsp.EnCurso,
-  Lsp.Codificacion, // BytesIguales: lo traido por un move, contra lo que se movio
-  Lsp.Settings;     // PausaDePrueba: LA costura de las baterias de carreras
+  Lsp.Codificacion; // BytesIguales: lo traido por un move, contra lo que se movio
 
 type
   TOpKind = (opEdit, opCreate, opDelete, opDeleteLine, opMove);
@@ -227,31 +226,6 @@ begin
     Result := Result + [TPair<string, string>.Create(P, FingerprintBytes(P))];
 end;
 
-{ Las rutas de AHuellas que HOY tienen otra huella (o no se dejan leer): lo que cambio
-  mientras el preview miraba. }
-function RutasQueCambiaron(const AHuellas: TArray<TPair<string, string>>): TArray<string>;
-begin
-  Result := nil;
-  for var H in AHuellas do
-    try
-      if FingerprintBytes(H.Key) <> H.Value then
-        Result := Result + [H.Key];
-    except
-      Result := Result + [H.Key];
-    end;
-end;
-
-{ El lote tiene la huella de CADA una de sus rutas, y solo de ellas: el preview que las
-  publico acabo entero (F01). }
-function HuellasDeTodoElLote(const C: TChangeset): Boolean;
-begin
-  var Rutas := TouchedPaths(C);
-  Result := C.Fingerprints.Count = Length(Rutas);
-  if Result then
-    for var P in Rutas do
-      if not C.Fingerprints.ContainsKey(P) then
-        Exit(False);
-end;
 { Physical line count, '' when the file is gone (a delete op). }
 { The half of a changeset id that may be shown to anyone: everything before
   the random tail. Seeing it tells you a batch exists; it does not let you
@@ -648,7 +622,6 @@ begin
           AError := MotivoDeRenombre(Op.Path, Codigo);
           Exit;
         end;
-        PausaDePrueba('changeset-move-traido');
         // lo que el deshacer puede dar por suyo (Lsp.Puertas.LoDejadoPorLaLlamada): el
         // origen, quitado; el destino, con lo que se movio. Se apuntaba RELEYENDO el
         // destino: lo que otro guardaba en el entre el renombre y esa lectura pasaba por
@@ -1232,16 +1205,8 @@ begin
             Inc(N);
           end;
         end;
-        // lo que cambio mientras el preview miraba no queda aprobado: lo que ensena puede ser
-        // de otra version (F02)
-        var Movidas := RutasQueCambiaron(Huellas);
-        if Length(Movidas) > 0 then
-        begin
-          Ret.AddPair('changedDuringPreview', MsgFmt(SN_CHANGESET_CAMBIO_EN_PREVIEW_FMT,
-            [string.Join('; ', Movidas)]));
-          Inc(N);
-        end;
-        // ...y las huellas se publican ENTERAS: son las que el commit compara
+        // las huellas se tomaron ANTES de mirar (Huellas): lo que cambie desde entonces lo ve el
+        // commit, que las compara (F02); y se publican ENTERAS
         C.Fingerprints.Clear;
         for var H in Huellas do
           C.Fingerprints.AddOrSetValue(H.Key, H.Value);
@@ -1269,8 +1234,7 @@ begin
     begin
       if C.Ops.Count = 0 then
         Exit(MsgText(SR_CHANGESET_EMPTY));
-      // ...con las huellas de TODO el lote: segunda barrera de que el preview acabo entero (F01)
-      if not C.Previewed or not HuellasDeTodoElLote(C) then
+      if not C.Previewed then
         Exit(MsgText(SR_CHANGESET_NOT_PREVIEWED));
       // 1. nothing may have moved since the preview
       // Deltas2 is created further down, but the finally below frees it, and
@@ -1306,7 +1270,6 @@ begin
         Err := EscrituraEnCurso(TouchedPaths(C));
         if Err <> '' then
           Exit(Err);
-        PausaDePrueba('changeset-commit-foto');
         // 3. apply in order; any failure = restore every snapshot
         Applied := True;
         Err := '';
@@ -1383,7 +1346,6 @@ begin
               // salia sin deshacer nada (tercera revision, medido)
               if Ok then
               begin
-                PausaDePrueba('changeset-anota');
                 if Op.Kind = opMove then
                 begin
                   Movidos := Movidos + [Op.Path];

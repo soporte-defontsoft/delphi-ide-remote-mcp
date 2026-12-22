@@ -9,10 +9,21 @@ applicable. Rojo contra la 1.36.2.
   R4 rename_symbol allroots=true: los tres siguen compilando
   S1 rename_symbol, sin mas: SOLO nuestro proyecto (David, 22-dic-2026: "nos centramos en nuestro proyecto"): el del
      fichero desde el que se pide cambia y compila, los demas ni un byte, y se dice (project, RENAME-035)
-  S2 ...y uno AJENO metido en nuestra carpeta, con el nombre en una cadena de codigo, no lo niega: se nombra (otherProjects)
+  S2 ...y uno AJENO metido en nuestra carpeta, con el nombre en una cadena de codigo, no lo niega: se nombra (otherFiles)
   S3 el Name de un form, solo en el nuestro: otro que lista el mismo form no se toca, y uno con OTRO form del mismo
      nombre tampoco (va por la ruta)
   S4 rename de la clase de ese form pedido desde el otro proyecto: RENAME-036, sin tocar nada
+  S5 (revisor del 22-dic, rojo contra la segunda candidata) lo NUESTRO entra entero: el uso de un .inc de una unidad que
+     listamos, que no es de ningun proyecto; y una unidad sin listar de nuestra carpeta, con dos .dproj en ella. O cambia y
+     compila, o el rename se niega: nunca aplicado y el proyecto roto
+  S6 aplicado, el aviso manda buscar por el nombre VIEJO (RENAME-037): references ya no los ve por el nuevo
+  S7 guarda: el .dproj con su fuente principal en otra carpeta; dcc abre lo que lista desde la del .dproj
+  S8 un uso en OTRA carpeta del search path, que nadie lista: cambia (se quedaba con el nombre viejo, tambien en la 1.36.2);
+     un homonimo de al lado que no nombra la unidad no estorba
+  S9 un nombre usado en mas de 40 ficheros se renombra (se negaba por "sin confirmar"); references dice los que no pregunto
+  S10 un metodo que se llama como el texto de un boton se renombra; uno que un evento nombra, no
+  S11 los forms en otra carpeta que el .dproj: uno heredado que ata el metodo (OnClick = X) sin escribirlo en su unidad cuenta
+  S12 un miembro usado por una variable de otra unidad, en una del search path que no nombra la del simbolo, cambia
   R5 control: un proyecto con OTRA unidad del mismo nombre no se toca
   R6 una raiz de OTRA unidad de disco, tambien LOCAL, no se mira y se dice (skippedRoots, LSP-057); con allroots=true, si
      (David, 22-dic-2026: "no buscar en unidades distintas a la del proyecto, sean de red o no"). NOTA con un solo disco
@@ -111,7 +122,7 @@ try:
     check('S1 rename desde PListaB: cambian su uso y la unidad, y nada mas',
           j.get('applied') is True and cambiados(foto) == ['Comun\\UComun.pas', 'PListaB\\UUsaPListaB.pas'], (cambiados(foto), r[-600:]))
     check('S1 ...lo dice: project, y RENAME-035',
-          'PListaB.dproj' in j.get('project', '') and mc.es(j.get('otherProjectsNote', ''), 'SN_RENAME_SOLO_SU_PROYECTO'), r[-600:])
+          'PListaB.dproj' in j.get('project', '') and mc.es(j.get('otherProjectsNote', ''), 'SN_RENAME_SOLO_APLICADO'), r[-600:])
     c = compilan()
     check('S1 ...el nuestro compila', c['PListaB'] is True, c)
     r = s.call('delphi_rename_symbol', {'path': USO['PListaB'], 'line': 7, 'character': 13, 'newname': 'Suma',
@@ -129,7 +140,8 @@ try:
     r = s.call('delphi_rename_symbol', {'path': USO['PListaB'], 'line': 7, 'character': 13, 'newname': 'Total'}, t=900)
     j = mc.como_json(r) or {}
     check('S2 uno ajeno dentro de nuestra carpeta no niega el rename, y se nombra (ROJO: RENAME-020)',
-          j.get('applicable') is True and 'Dentro.dproj' in str(j.get('otherProjects')), (j.get('blockers'), j.get('otherProjects')))
+          j.get('applicable') is True and 'UDentro.pas' in str(j.get('otherFiles')) and j.get('otherFilesCount') == 1,
+          (j.get('blockers'), j.get('otherFiles')))
     mc.borra(dentro)  # con allroots=true si contaria, y su cadena lo niega (RENAME-020)
 
     r = s.call('delphi_rename_symbol', {'path': U, 'line': 4, 'character': 9, 'newname': 'Total', 'mode': 'apply',
@@ -139,6 +151,146 @@ try:
           (mc.como_json(r) or {}).get('applied') is True and all(despues.values()), (despues, r[-900:]))
     check('R5 control: la otra UComun y su uso, sin tocar',
           'Suma' in mc.lee(otra) and 'Suma(1, 2)' in mc.lee(USO['PAjena']) and 'Total(1, 2)' in mc.lee(USO['PRuta']), r[:400])
+
+    # S5: el .inc, y los dos proyectos en una carpeta
+    def renombra_lo_nuestro(que, proy, f, linea, col, nuevo):
+        antes_c = (mc.como_json(s.call('delphi_build', {'project': proy, 'platform': 'Win64'}, t=600)) or {}).get('success')
+        r = s.call('delphi_rename_symbol', {'path': f, 'line': linea, 'character': col, 'newname': nuevo, 'mode': 'apply'}, t=900)
+        j = mc.como_json(r) or {}
+        ya = (mc.como_json(s.call('delphi_build', {'project': proy, 'platform': 'Win64'}, t=600)) or {}).get('success')
+        check('S5 %s: nunca aplicado y roto' % que, antes_c is True and ya is True, (antes_c, j.get('applied'), ya, r[-700:]))
+        return j, r
+
+    d = os.path.join(J, 'ConInc')
+    s.call('delphi_create', {'kind': 'project-console', 'name': 'ConInc', 'dir': d}, t=180)
+    os.makedirs(os.path.join(J, 'ComunInc'))
+    f = os.path.join(J, 'ComunInc', 'UInc.pas')
+    mc.escribe_bytes(f, b'unit UInc;\r\ninterface\r\nfunction Resta(A, B: Integer): Integer;\r\nfunction Usa: Integer;\r\nimplementation\r\n'
+                     b'function Resta(A, B: Integer): Integer;\r\nbegin\r\n  Result := A - B;\r\nend;\r\n{$I UInc.inc}\r\nend.\r\n')
+    mc.escribe_bytes(os.path.join(J, 'ComunInc', 'UInc.inc'),
+                     b'function Usa: Integer;\r\nbegin\r\n  Result := Resta(3, 1);\r\nend;\r\n')
+    cfg(command='add-unit', project=os.path.join(d, 'ConInc.dproj'), path=f)
+    renombra_lo_nuestro('el .inc de una unidad que listamos', os.path.join(d, 'ConInc.dproj'), f, 2, 10, 'Menos')
+
+    d = os.path.join(J, 'Pareja')
+    for n in ('ParUno', 'ParZeta'):
+        s.call('delphi_create', {'kind': 'project-console', 'name': n, 'dir': d}, t=180)
+    f = os.path.join(d, 'UCalc.pas')
+    mc.escribe_bytes(f, COMUN.replace('UComun', 'UCalc').encode())
+    cfg(command='add-unit', project=os.path.join(d, 'ParZeta.dproj'), path=f)
+    mc.escribe_bytes(os.path.join(d, 'USuelta.pas'),
+                     b'unit USuelta;\r\ninterface\r\nfunction G: Integer;\r\nimplementation\r\nuses UCalc;\r\nfunction G: Integer;\r\nbegin\r\n'
+                     b'  Result := Suma(1, 2);\r\nend;\r\nend.\r\n')
+    vecino = os.path.join(d, 'ParUno.dpr')  # el otro programa de la carpeta la usa tambien: no es nuestro
+    mc.escribe_bytes(vecino, b'program ParUno;\r\n{$APPTYPE CONSOLE}\r\nuses UCalc;\r\nbegin\r\n  Writeln(Suma(1, 2));\r\nend.\r\n')
+    x = os.path.join(d, 'ParZeta.dpr')
+    t = mc.lee(x)
+    mc.escribe_bytes(x, t.replace("UCalc in 'UCalc.pas'", "UCalc in 'UCalc.pas', USuelta", 1).encode())
+    j, r = renombra_lo_nuestro('una unidad sin listar de nuestra carpeta, con dos .dproj', os.path.join(d, 'ParZeta.dproj'), f, 4, 10, 'Mas')
+    check('S5 ...y entra en el rename; el .dpr del otro programa de la carpeta, no',
+          j.get('applied') is True and 'Mas(1, 2)' in mc.lee(os.path.join(d, 'USuelta.pas')) and 'Suma(1, 2)' in mc.lee(vecino), r[-700:])
+    check('S6 aplicado: el aviso manda buscar por el nombre viejo (RENAME-037), no a references (RENAME-035)',
+          mc.es(r, 'SN_RENAME_SOLO_APLICADO') and not mc.es(r, 'SN_RENAME_SOLO_SU_PROYECTO'), r[-700:])
+
+    # S7: la fuente principal en otra carpeta que el .dproj; dcc abre lo que lista desde la del .dproj
+    def escribe(ruta, texto):
+        os.makedirs(os.path.dirname(ruta), exist_ok=True)
+        mc.escribe_bytes(ruta, texto.replace('\n', '\r\n').encode())
+        return ruta
+
+    def unidad(ruta, usa, cuerpo, funcion='G'):
+        n = os.path.splitext(os.path.basename(ruta))[0]
+        return escribe(ruta, 'unit %s;\ninterface\nfunction %s: Integer;\nimplementation\n%sfunction %s: Integer;\nbegin\n'
+                       '  Result := %s;\nend;\nend.\n' % (n, funcion, usa and 'uses %s;\n' % usa, funcion, cuerpo))
+
+    def consola(n, principal, cuerpo_dpr):
+        d = os.path.join(J, n)
+        s.call('delphi_create', {'kind': 'project-console', 'name': n, 'dir': d}, t=180)
+        proy = os.path.join(d, n + '.dproj')
+        if principal != n + '.dpr':
+            os.remove(os.path.join(d, n + '.dpr'))
+            mc.escribe_bytes(proy, mc.lee(proy).replace('<MainSource>%s.dpr' % n, '<MainSource>' + principal).encode())
+        return proy, escribe(os.path.join(d, principal), 'program %s;\n{$APPTYPE CONSOLE}\n%s' % (n, cuerpo_dpr))
+
+    f = escribe(os.path.join(J, 'LejosUno', 'UCal.pas'), COMUN.replace('UComun', 'UCal').replace('\r\n', '\n'))
+    unidad(os.path.join(J, 'LejosDos', 'UUso.pas'), 'UCal', 'Suma(1, 2)')
+    proy, _ = consola('Lejos', 'src\\Lejos.dpr', "uses UCal in '..\\LejosUno\\UCal.pas', UUso in '..\\LejosDos\\UUso.pas';\n"
+                      'begin\n  Writeln(G);\nend.\n')
+    renombra_lo_nuestro('la fuente principal en otra carpeta que el .dproj (S7)', proy, f, 4, 10, 'Mas')
+
+    # S8: un uso en OTRA carpeta del search path, que nadie lista; al lado, un homonimo que no nombra la unidad
+    f = escribe(os.path.join(J, 'BuscaUno', 'UBase.pas'), COMUN.replace('UComun', 'UBase').replace('\r\n', '\n'))
+    uso = unidad(os.path.join(J, 'BuscaDos', 'UExtra.pas'), 'UBase', 'Suma(1, 2)')
+    otro = unidad(os.path.join(J, 'BuscaDos', 'UHomonima.pas'), '', '1', 'Suma')
+    proy, dpr = consola('Busca', 'Busca.dpr', 'uses UBase, UExtra;\nbegin\n  Writeln(Suma(3, 4) + G);\nend.\n')
+    cfg(command='add-searchpath', project=proy, path='..\\BuscaUno')
+    cfg(command='add-searchpath', project=proy, path='..\\BuscaDos')
+    r = refs(dpr, 4, 11)
+    check('S8 references: el uso en otra carpeta del search path', 'UExtra.pas' in str((mc.como_json(r) or {}).get('confirmed')), r[:600])
+    j, r = renombra_lo_nuestro('un uso en otra carpeta del search path (S8)', proy, dpr, 4, 11, 'Mas')
+    check('S8 ...cambia, y el homonimo de al lado, que no nombra la unidad, ni lo niega ni cambia',
+          j.get('applied') is True and 'Mas(1, 2)' in mc.lee(uso) and 'Suma' in mc.lee(otro), r[-900:])
+
+    # S9: un nombre usado en mas de 40 ficheros
+    f = escribe(os.path.join(J, 'Muchas', 'UMuchos.pas'), COMUN.replace('UComun', 'UMuchos').replace('\r\n', '\n'))
+    usos = [unidad(os.path.join(J, 'Muchas', 'UM%d.pas' % k), 'UMuchos', 'Suma(1, 2)', 'G%d' % k) for k in range(43)]
+    proy, _ = consola('Muchas', 'Muchas.dpr', 'uses\n  %s;\nbegin\n  Writeln(G0);\nend.\n' % ',\n  '.join(
+        "%s in '%s.pas'" % (n, n) for n in ['UMuchos'] + ['UM%d' % k for k in range(43)]))
+    j = mc.como_json(refs(f, 4, 10)) or {}
+    check('S9 references de 44 ficheros: los que no se preguntaron por el tope de 40, dichos (LSP-059)',
+          len(j.get('unverified') or []) > 0 and mc.es(j.get('unverifiedNote', ''), 'SN_REFS_SIN_ABRIR_FMT'), str(j)[-500:])
+    j, r = renombra_lo_nuestro('un nombre usado en 44 ficheros (S9)', proy, f, 4, 10, 'Mas')
+    check('S9 ...y cambian todos (ROJO: RENAME-018, sin confirmar)',
+          j.get('applied') is True and all('Mas(1, 2)' in mc.lee(x) for x in usos), r[-700:])
+
+    # S10: un metodo que se llama como el texto de un boton, y uno que un evento SI nombra
+    d = os.path.join(J, 'Textos')
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Textos', 'dir': d}, t=180)
+    s.call('delphi_create', {'kind': 'form-vcl', 'name': 'UFicha', 'formname': 'Ficha', 'dir': d, 'project': os.path.join(d, 'Textos.dpr')}, t=180)
+    s.call('delphi_designer', {'command': 'insert', 'path': os.path.join(d, 'UFicha.dfm'), 'classname': 'TButton', 'component': 'Button1'}, t=300)
+    s.call('delphi_designer', {'command': 'set', 'path': os.path.join(d, 'UFicha.dfm'), 'component': 'Button1', 'prop': 'Caption', 'value': "'Guardar'"}, t=300)
+    f = os.path.join(d, 'UFicha.pas')
+    s.call('delphi_edit', {'path': f, 'insert': 'metodo', 'inclass': 'TFicha', 'visibility': 'public', 'code': 'procedure Guardar;\r\nbegin\r\nend;'})
+    linea = next(k for k, l in enumerate(mc.lee(f).splitlines()) if 'procedure Guardar;' in l)
+    j, r = renombra_lo_nuestro('un metodo que se llama como el texto de un boton (S10)', os.path.join(d, 'Textos.dproj'), f, linea,
+                               mc.lee(f).splitlines()[linea].index('Guardar') + 1, 'Salvar')
+    check('S10 ...se renombra, el Caption se queda y se dice (designerKept, RENAME-038; ROJO: RENAME-019)',
+          j.get('applied') is True and "Caption = 'Guardar'" in mc.lee(os.path.join(d, 'UFicha.dfm')) and
+          'TFicha.Salvar' in mc.lee(f) and len(j.get('designerKept') or []) == 1 and mc.es(r, 'SN_RENAME_EN_CADENA_DE_FORM_FMT'), r[-900:])
+    x = os.path.join(d, 'UFicha.dfm')
+    s.call('delphi_edit', {'path': f, 'old': '  procedure Salvar;', 'new': '  procedure Salvar(Sender: TObject);'})
+    mc.escribe_bytes(x, mc.lee(x).replace("Caption = 'Guardar'", "Caption = 'Guardar'\r\n    OnClick = Salvar", 1).encode())
+    j = mc.como_json(s.call('delphi_rename_symbol', {'path': f, 'line': linea, 'character': mc.lee(f).splitlines()[linea].find('Salvar') + 1,
+                                                     'newname': 'Grabar'}, t=600)) or {}
+    check('S10 guarda: el que nombra un evento del form sigue negado (RENAME-019)',
+          j.get('applicable') is False and mc.es(str(j.get('blockers')), 'SR_RENAME_DESIGNER_FMT'), str(j)[-600:])
+
+    # S11: el .dproj en una carpeta y los forms en otra; el heredado ata un metodo de su base sin escribirlo en su unidad
+    VCL = 'unit %s;\ninterface\nuses System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls%s;\ntype\n  %s\n%s  end;\nvar\n  %s;\nimplementation\n{$R *.dfm}\n%send.\n'
+    fb = escribe(os.path.join(J, 'FormsFuera', 'UPadre.pas'), VCL % (
+        'UPadre', '', 'TPadre = class(TForm)', '    procedure CerrarClick(Sender: TObject);\n', 'Padre: TPadre',
+        'procedure TPadre.CerrarClick(Sender: TObject);\nbegin\n  Close;\nend;\n'))
+    escribe(os.path.join(J, 'FormsFuera', 'UPadre.dfm'), 'object Padre: TPadre\n  Left = 0\nend\n')
+    fh = escribe(os.path.join(J, 'FormsFuera', 'UHijo.pas'), VCL % ('UHijo', ', UPadre', 'THijo = class(TPadre)', '    Button1: TButton;\n', 'Hijo: THijo', ''))
+    dh = escribe(os.path.join(J, 'FormsFuera', 'UHijo.dfm'), 'inherited Hijo: THijo\n  object Button1: TButton\n    Left = 8\n    OnClick = CerrarClick\n  end\nend\n')
+    d = os.path.join(J, 'AppAparte')
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'AppAparte', 'dir': d}, t=180)
+    for x in (fb, fh):
+        cfg(command='add-unit', project=os.path.join(d, 'AppAparte.dproj'), path=x)
+    j, r = renombra_lo_nuestro('un form heredado de otra carpeta que ata el metodo (S11)', os.path.join(d, 'AppAparte.dproj'), fb, 5, 15, 'SalirClick')
+    check('S11 ...nunca aplicado y el form con el nombre viejo, que no cargaria (ROJO: applied)',
+          ('SalirClick' in mc.lee(dh)) if j.get('applied') else mc.es(str(j.get('blockers')), 'SR_RENAME_DESIGNER_FMT'), r[-700:])
+
+    # S12: un miembro usado por una variable de otra unidad, en una que no nombra la del simbolo
+    escribe(os.path.join(J, 'BuscaA', 'UTipos.pas'), 'unit UTipos;\ninterface\ntype\n  TCliente = class\n    Nombre: string;\n  end;\nimplementation\nend.\n')
+    escribe(os.path.join(J, 'BuscaA', 'UDatos.pas'), 'unit UDatos;\ninterface\nuses UTipos;\nvar\n  Cliente: TCliente;\nimplementation\nend.\n')
+    uso = escribe(os.path.join(J, 'BuscaB', 'UInforme.pas'), 'unit UInforme;\ninterface\nfunction Pinta: string;\nimplementation\nuses UDatos;\n'
+                  'function Pinta: string;\nbegin\n  Result := Cliente.Nombre;\nend;\nend.\n')
+    proy, dpr = consola('Miembro', 'Miembro.dpr', 'uses UTipos, UInforme;\nvar\n  C: TCliente;\nbegin\n  C := TCliente.Create;\n  Writeln(C.Nombre + Pinta);\nend.\n')
+    cfg(command='add-searchpath', project=proy, path='..\\BuscaA')
+    cfg(command='add-searchpath', project=proy, path='..\\BuscaB')
+    j, r = renombra_lo_nuestro('un miembro usado por una variable de otra unidad (S12)', proy, dpr, 7, 13, 'Titulo')
+    check('S12 ...cambia tambien alli (ROJO: se quedaba con el nombre viejo)', j.get('applied') is True and 'Cliente.Titulo' in mc.lee(uso), r[-700:])
 
     # S3 y S4: Uno y Dos, cada uno SU UVenta; Tres lista la de Uno
     F = {}
@@ -163,7 +315,7 @@ try:
     check('S3 el Name del form de Uno: solo Uno, ni Tres (lo lista) ni Dos (otro form igual), y se dice (ROJO: Tres tambien)',
           (mc.como_json(r) or {}).get('applied') is True and
           cambiados(foto) == ['Uno\\UVenta.dfm', 'Uno\\UVenta.pas', 'Uno\\Uno.dpr', 'Uno\\Uno.dproj'] and
-          mc.es(r, 'SN_RENAME_SOLO_SU_PROYECTO'), (cambiados(foto), r[-700:]))
+          mc.es(r, 'SN_RENAME_SOLO_APLICADO'), (cambiados(foto), r[-700:]))
 finally:
     s.cierra()
 
@@ -211,6 +363,15 @@ else:
         r = s.call('delphi_references', {'path': U, 'line': 4, 'character': 9, 'allroots': True}, t=600)
         j = mc.como_json(r) or {}
         check('R6 ...con allroots=true, si', 'PLejos' in str(j.get('scope')) and 'skippedRoots' not in j, r[:400])
+        # un simbolo de la RTL, preguntado desde el otro disco: se mira en el del que pregunta, no en el de Delphi
+        f = os.path.join(d, 'ULejos.pas')
+        mc.escribe_bytes(f, b'unit ULejos;\r\ninterface\r\nuses System.SysUtils;\r\nprocedure Q;\r\nimplementation\r\nprocedure Q;\r\nvar\r\n'
+                         b'  O: TObject;\r\nbegin\r\n  FreeAndNil(O);\r\nend;\r\nend.\r\n')
+        cfg(command='add-unit', project=os.path.join(d, 'PLejos.dproj'), path=f)
+        r = s.call('delphi_references', {'path': f, 'line': 9, 'character': 4}, t=600)
+        j = mc.como_json(r) or {}
+        check('R6 ...references de FreeAndNil: la raiz saltada es la otra, no la nuestra',
+              j.get('identifier') == 'FreeAndNil' and 'mcp-otra-unidad' not in str(j.get('skippedRoots')), (j.get('skippedRoots'), r[:300]))
     finally:
         s.cierra()
         mc.borra(OTRO)
