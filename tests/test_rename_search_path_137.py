@@ -9,10 +9,14 @@ cada caso, medido antes de tocar). O cambia y compila, o se niega diciendo donde
   T4 un uso en un .inc de una carpeta del search path: se niega (el motor no lo confirma). ROJO: aplicado, E2003
   T5 la raiz de un modulo de datos, con un form que nadie lista atado a el (DataSource = DM.DS1): cambia tambien.
      ROJO: se quedaba en DM.DS1, sin decirlo
+  T6 un preview con el motor en marcha cuesta decimas. ROJO en la r4 (1,6 s en un proyecto de tres unidades, 0,2 en la
+     1.36.2): por cada carpeta de la Library del IDE se comparaban las ~60, en el disco. Lo vio la comparacion de
+     tiempos de la puerta, ninguna bateria: todas median que acertara
 
 Usage:  python tests/test_rename_search_path_137.py [path-to-DelphiLspMcp.exe]
 """
 import os
+import time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -131,6 +135,16 @@ try:
     check('T5 el Name de un modulo de datos: el form del search path que lo nombra cambia tambien (ROJO: DM.DS1, sin decirlo)',
           antes is True and j.get('applied') is True and 'DataSource = Datos.DS1' in mc.lee(vista) and 'UVista.dfm' in r and
           compila(proy) is True, (antes, r[:700]))
+
+    # T6 (el mejor de cuatro: la carga de la maquina suma, nunca resta)
+    proy, dpr = proyecto('AppSeis', 'uses UBase;\nbegin\n  Writeln(Suma(3, 4));\nend.\n', 'NucleoUno')
+    tardo = []
+    for _ in range(4):
+        t0 = time.time()
+        r = s.call('delphi_rename_symbol', {'path': dpr, 'line': 4, 'character': 11, 'newname': 'Mas'}, t=600)
+        tardo.append(time.time() - t0)
+    check('T6 un preview en caliente, por debajo de 1 s (ROJO en la r4: 1,6 el mejor; ahora, 0,2)',
+          (mc.como_json(r) or {}).get('applicable') is True and min(tardo) < 1.0, ([round(x, 2) for x in tardo], r[-400:]))
 finally:
     s.cierra()
 

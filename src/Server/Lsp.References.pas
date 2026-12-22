@@ -1027,10 +1027,12 @@ begin
       Dentro, Fuera);
     Result.Carpetas := Result.Carpetas + Dentro;
     // ...y las de la Library del IDE que estan en NUESTRAS raices (la fuente de un componente de la casa):
-    // dcc las compila igual, y salian como ficheros que el proyecto no compila
+    // dcc las compila igual, y salian como ficheros que el proyecto no compila. La puerta a secas y no
+    // EsNuestro: de estas ya se sabe que son de la biblioteca, asi que solo son nuestras donde se escribe; y
+    // EsNuestro las comparaba una a una con las ~60, por su ruta real: 1,6 s en CADA rename (22-dic-2026)
     for var C in IdePlatformLibraryPaths(DiscoverRadStudio, Info.PlataformaPorDefecto, VALOR_SEARCH_PATH,
       Info.ConfigPorDefecto) do
-      if EsNuestro(C) then
+      if PathDenied(C) = '' then
         Result.Carpetas := Result.Carpetas + [C];
     for var I := 0 to High(Result.Carpetas) do
       Result.Carpetas[I] := SinBarraFinal(LongCanonical(Result.Carpetas[I]));
