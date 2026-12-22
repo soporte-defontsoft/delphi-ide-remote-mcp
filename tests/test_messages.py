@@ -62,10 +62,15 @@ check('read entrega el suyo', 'MESSAGE 1/1' in t and 'Sigue con target=Deploy' i
       and 'Aviso general' not in t and mc.es(t, 'SN_MESSAGES_DELIVERED'), t)
 # (revisor de baterias, 18-oct-2026) "en ningun sitio" se mide en todo BASE
 # (buzones, la casa del servidor, la papelera): solo se miraba si existia una
-# carpeta _entregados, y una copia con otro nombre pasaba
+# carpeta _entregados, y una copia con otro nombre pasaba. Menos en logs\: el log
+# del operador guarda cada respuesta entera, a proposito (Lsp.LogSink), y se escribe
+# cada medio segundo: esto salia verde solo por mirar antes (roja una vez el
+# 22-dic-2026, y siempre esperando 1,5 s, tambien en la 1.36.2)
 def con_el_texto(raiz, texto):
     r = []
-    for d, _, fs in os.walk(raiz):
+    for d, ds, fs in os.walk(raiz):
+        if d == raiz:
+            ds[:] = [x for x in ds if x.lower() != 'logs']
         for f in fs:
             try:
                 if texto.encode('utf-8') in open(os.path.join(d, f), 'rb').read():
