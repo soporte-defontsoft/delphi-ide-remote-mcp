@@ -88,6 +88,9 @@ os.makedirs(CLEAN)
 # de la sesion tiene 16384 para todos; llena, Windows no arranca ningun proceso
 # (0xC0000142): el 18-oct-2026 cayeron 195 baterias y la maquina entera
 atomos_antes = mc.atomos_rtl_nombres()
+# ...y los que deja un programa de FUERA mientras corre (el IDE al cerrarse, las pruebas de otra sesion) no son
+# suyos: la puerta de la 1.37 salio roja dos veces con 0 fallos (22-dic-2026). Solo se perdona lo que se ve
+ajenos = mc.VigiaDeAjenos()
 EXE = os.path.join(CLEAN, 'DelphiLspMcp.exe')
 shutil.copy(SRC, EXE)
 # The helper executables travel WITH the server (delphi_styles needs the
@@ -145,7 +148,7 @@ for b in batteries:
         r = subprocess.CompletedProcess(e.cmd, 1, _txt(e.stdout),
                                         _txt(e.stderr) + '\nFAIL plazo: la bateria no acabo en %d s y se paro'
                                         % PLAZO_POR_BATERIA_S)
-    dejados_b = mc.atomos_rtl_dejados(atomos_b)
+    dejados_b = ajenos.solo_nuestros(mc.atomos_rtl_dejados(atomos_b))
     if dejados_b:
         atomos_de.append('%s (%s)' % (name, ', '.join(dejados_b[:3])))
     for n, vivo in mc.atomos_rtl():
@@ -300,7 +303,13 @@ if not failed:
     if n_caches:
         print('NOTA: %d caches .delphilsp.json de proyectos de baterias en el %%LOCALAPPDATA%% REAL '
               '(quitadas): alguna bateria no paso por mc.entorno' % n_caches)
-atomos_dejados = mc.atomos_rtl_dejados(atomos_antes)
+ajenos.para()
+atomos_todos = mc.atomos_rtl_dejados(atomos_antes)
+atomos_dejados = ajenos.solo_nuestros(atomos_todos)
+if len(atomos_todos) > len(atomos_dejados):
+    print('NOTA: %d atomos del RTL los dejaron programas de FUERA de la suite, vistos mientras vivian (no cuentan): %s'
+          % (len(atomos_todos) - len(atomos_dejados),
+             ', '.join(sorted({ajenos.de_fuera[n] for n in atomos_todos if n in ajenos.de_fuera}))))
 if atomos_dejados:
     print('\nFAIL atomos: las baterias dejaron %d atomos globales del RTL de procesos muertos sin finalizar '
           '(un servidor matado en vez de parado, un renderizador muerto por plazo sin limpiar): '

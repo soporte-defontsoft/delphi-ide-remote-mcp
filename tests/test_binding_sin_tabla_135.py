@@ -35,11 +35,13 @@ try:
     r = s.call('delphi_designer', {'command': 'check-binding', 'path': F})
     j = mc.como_json(r) or {}
     nota = str(j.get('partialNote', ''))
-    # que la tabla NO estaba, medido aparte y sin reintento (s.call repite DSGN-051): la tabla solo pasa de no
-    # estar a estar, asi que si DESPUES aun no esta, tampoco estaba para check-binding. Sin esto, un arreglo que
-    # no dijera nada sin tabla dejaba B1 sin medir y la bateria verde (revisor de la 1.35)
-    ri = mc.texto(s.call_msg('delphi_designer', {'command': 'info', 'classname': 'TButton'}))
-    if mc.abre(ri, 'SR_DESIGNER_GENERANDOSE_FMT'):
+    # que la tabla NO estaba, medido aparte y en el DISCO: la tabla solo pasa de no estar a estar, asi que si
+    # DESPUES aun no hay fichero, tampoco estaba para check-binding. Sin esto, un arreglo que no dijera nada sin
+    # tabla dejaba B1 sin medir y la bateria verde (revisor de la 1.35). Se preguntaba a info, que ESPERA la tabla
+    # hasta 30 s: con la maquina libre se genera en 28 y B1 no se media nunca (la puerta de la 1.37, 22-dic-2026)
+    version = (mc.como_json(s.call('delphi_workspace', {})) or {}).get('activeDelphi') or ''
+    patron = mc.patron_de_tablas(version, 'vcl')
+    if version and not [f for _d, _s, fs in os.walk(CACHE) for f in fs if patron.match(f)]:
         check('B1 sin tabla todavia, la herencia que para en TForm: DSGN-267 (no se sabe, y por que), no DSGN-033 '
               '(ROJO contra la 1.34)', mc.es(nota, 'SN_DESIGNER_BINDING_SIN_TABLA_FMT'), r[:500])
     else:

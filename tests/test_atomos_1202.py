@@ -22,13 +22,16 @@ dejan nada:
      conexion que se cruza con la parada tampoco: la del HTTP tiene un plazo
      de 3 s (V58 de la 1.23; Indy la esperaba sin limite).
 
+  D. el vigia de run_all (mc.VigiaDeAjenos) distingue el atomo que deja un programa de FUERA del que deja uno de
+     la suite: solo perdona el primero (1.37: la puerta, roja dos veces con 0 fallos por programas de otros)
+
 (El plazo del servidor sobre un renderizador colgado - 75 s - no se provoca
 aqui: lo cubren la prueba DUnitX de Lsp.AtomosRtl y la regla de test_paisaje
 "lo que matamos, lo limpiamos".)
 
 Uso:  python tests/test_atomos_1202.py [exe]
 """
-import ctypes, os, subprocess, sys, time
+import ctypes, os, signal, subprocess, sys, time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -92,6 +95,55 @@ recogidos = mc.atomos_rtl_recoge(p.pid, tid)
 check('A4 ...y la bateria recoge lo que dejo su control (mc.atomos_rtl_recoge)',
       recogidos > 0 and not mc.atomos_rtl_dejados(antes),
       (recogidos, dejados, mc.atomos_rtl_dejados(antes)))
+
+# ---- D. de quien es un atomo: de la suite (desciende de su raiz) o de fuera
+LANZA = ("import subprocess,sys\n"
+         "p = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+         "print(p.pid, flush=True)\nsys.stdin.read()\n")
+# (el servidor por stdio: con su entrada abierta se queda hasta que lo matan; un renderizador acaba solo en 1 s)
+ORDEN = [EXE]
+ENTORNO_D = mc.entorno({'DELPHI_MCP_ROOTS': JAIL})
+
+
+def deja_atomos(pid_de, mata):
+    """Un servidor vivo un momento y matado a pelo: (pid, hilo, lo que dejo)."""
+    antes_d = mc.atomos_rtl_nombres()
+    pid_d = pid_de()
+    tid_d, hasta = 0, time.time() + 15
+    while time.time() < hasta and not (tid_d and set(atomos_de(pid_d, tid_d)) - antes_d):
+        tid_d = mc.hilo_principal(pid_d)
+        time.sleep(0.02)
+    time.sleep(1.5)  # varias miradas del vigia, con el vivo
+    mata()
+    hasta = time.time() + 5
+    while time.time() < hasta and not mc.atomos_rtl_dejados(antes_d):
+        time.sleep(0.05)
+    return pid_d, tid_d, mc.atomos_rtl_dejados(antes_d)
+
+
+# la "suite" de mentira: un proceso aparte. Lo que lanza ESTE (que ya estaba y no desciende de el) es de fuera
+suite = subprocess.Popen([sys.executable, '-c', LANZA] + ORDEN, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                         env=ENTORNO_D)
+vigia = mc.VigiaDeAjenos(raiz=suite.pid)
+suyo = int(suite.stdout.readline())
+pid_n, tid_n, nuestros = deja_atomos(lambda: suyo, lambda: os.kill(suyo, signal.SIGTERM))
+check('D1 el atomo que deja un nieto de la suite, matado, es SUYO: cuenta',
+      nuestros and vigia.solo_nuestros(nuestros) == nuestros, (nuestros, vigia.de_fuera))
+mc.atomos_rtl_recoge(pid_n, tid_n)
+de_fuera = []
+pid_f, tid_f, ajenos = deja_atomos(
+    lambda: de_fuera.append(subprocess.Popen(ORDEN, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                             stderr=subprocess.DEVNULL, env=ENTORNO_D)) or de_fuera[0].pid,
+    lambda: (de_fuera[0].kill(), de_fuera[0].wait(10)))
+check('D2 el que deja un programa de fuera, visto vivo, no: y dice cual era (ROJO: la puerta de la 1.37)',
+      ajenos and vigia.solo_nuestros(ajenos) == [] and
+      {vigia.de_fuera.get(n, '').lower() for n in ajenos} == {os.path.basename(EXE).lower()}, (ajenos, vigia.de_fuera))
+mc.atomos_rtl_recoge(pid_f, tid_f)
+vigia.para()
+check('D3 uno que no se vio nunca vivo cuenta como de la suite (en la duda, nuestro)',
+      vigia.solo_nuestros(['Delphi0FFFFFF0']) == ['Delphi0FFFFFF0'], vigia.de_fuera)
+suite.stdin.close()
+suite.wait(10)
 
 # ---- B. un servidor de bateria se PARA, no se mata
 antes = mc.atomos_rtl_nombres()

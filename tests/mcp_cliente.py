@@ -656,13 +656,9 @@ def reanuda(pid):
     return rc == 0
 
 
-def renderizador_hijo_de(pid_padre, nombre='delphiformrendervcl.exe', excluir=()):
-    """El pid del renderizador que lanzo ESE servidor (0 si aun no hay), salvo los de
-    excluir. Sin powershell: un renderizador vive un segundo. Estaba en
-    test_hijo_sin_finalizar_1212. Desde el juez vivo (P3 de la 1.32.0) un ayudante de una
-    llamada ANTERIOR puede seguir vivo, libre: el que atiende ESTA llamada es uno que no
-    estaba al empezarla - excluir = renderizadores_hijos_de(...) tomados antes."""
-    import ctypes
+def foto_de_procesos():
+    """{pid: (pid del padre, nombre del exe)} de lo que corre AHORA (la foto de Toolhelp): sin powershell, en
+    milisegundos. Vivia dentro de renderizador_hijo_de; la segunda pregunta fue la de VigiaDeAjenos."""
     from ctypes import wintypes as w
 
     class PE32(ctypes.Structure):
@@ -678,15 +674,25 @@ def renderizador_hijo_de(pid_padre, nombre='delphiformrendervcl.exe', excluir=()
     snap = k32.CreateToolhelp32Snapshot(0x2, 0)                  # TH32CS_SNAPPROCESS
     pe = PE32()
     pe.dwSize = ctypes.sizeof(PE32)
-    hallado = 0
+    foto = {}
     ok = k32.Process32FirstW(snap, ctypes.byref(pe))
-    while ok and not hallado:
-        if (pe.th32ParentProcessID == pid_padre and pe.szExeFile.lower() == nombre
-                and pe.th32ProcessID not in excluir):
-            hallado = pe.th32ProcessID
+    while ok:
+        foto[pe.th32ProcessID] = (pe.th32ParentProcessID, pe.szExeFile)
         ok = k32.Process32NextW(snap, ctypes.byref(pe))
     k32.CloseHandle(snap)
-    return hallado
+    return foto
+
+
+def renderizador_hijo_de(pid_padre, nombre='delphiformrendervcl.exe', excluir=()):
+    """El pid del renderizador que lanzo ESE servidor (0 si aun no hay), salvo los de
+    excluir. Sin powershell: un renderizador vive un segundo. Estaba en
+    test_hijo_sin_finalizar_1212. Desde el juez vivo (P3 de la 1.32.0) un ayudante de una
+    llamada ANTERIOR puede seguir vivo, libre: el que atiende ESTA llamada es uno que no
+    estaba al empezarla - excluir = renderizadores_hijos_de(...) tomados antes."""
+    for pid, (padre, exe) in foto_de_procesos().items():
+        if padre == pid_padre and exe.lower() == nombre and pid not in excluir:
+            return pid
+    return 0
 
 
 def renderizadores_hijos_de(pid_padre, nombre='delphiformrendervcl.exe'):
@@ -3200,6 +3206,95 @@ def atomos_rtl_dejados(antes):
     era de un hilo vivo pasa a 'muerto' en cuanto ese hilo acaba, y la cuenta
     subia sin fuga ninguna (medido el 19-oct-2026, con restos en la tabla)."""
     return [n for n, vivo in atomos_rtl() if not vivo and n not in antes]
+
+
+class VigiaDeAjenos:
+    """QUIEN deja cada atomo del RTL mientras corre una suite: lo suyo (lo que desciende de RAIZ) o un programa de
+    FUERA. La tabla es de toda la sesion de Windows, y la puerta de la 1.37 salio roja dos veces con 0 fallos por
+    programas VCL de otros: el IDE al cerrarse (deja 5, tambien cerrado bien) y los de otra sesion que compilaba y
+    mataba pruebas suyas (22-dic-2026).
+
+    Se mira en VIVO, cada CADA segundos: el atomo, su proceso (por el pid de su nombre o el de su hilo) y de quien
+    desciende. Lo que habia al empezar y no es RAIZ es de fuera; uno nuevo, de quien sea su padre. En la DUDA es
+    nuestro: un padre que no se vio, o un proceso que nacio y murio entre dos miradas (con su atomo ya huerfano), se
+    cuenta como de la suite. Solo se perdona lo que se vio."""
+
+    def __init__(self, raiz=None, cada=0.3):
+        self.raiz = raiz or os.getpid()
+        self.cada = cada
+        self.ajeno = {}      # pid -> True | False (lo ultimo que se supo de ese pid)
+        self.de_fuera = {}   # atomo -> nombre del exe de fuera que lo tenia
+        self._foto = {}
+        self._fin = threading.Event()
+        self._mira(primera=True)
+        self._hilo = threading.Thread(target=self._corre, daemon=True)
+        self._hilo.start()
+
+    def _corre(self):
+        while not self._fin.wait(self.cada):
+            try:
+                self._mira()
+            except Exception:
+                pass  # una mirada perdida solo hace que se perdone menos
+
+    def _es_ajeno(self, pid, foto, primera):
+        if pid == self.raiz:
+            return False
+        padre = foto[pid][0]
+        if primera:
+            # la cadena hasta la raiz, en la misma foto (y sin dar vueltas: un ppid puede ser de otro)
+            vistos = set()
+            while padre in foto and padre not in vistos:
+                if padre == self.raiz:
+                    return False
+                vistos.add(padre)
+                padre = foto[padre][0]
+            return True
+        # (el padre, por lo ULTIMO que se supo de el, aunque haya muerto; sin saberlo, nuestro)
+        return False if padre == self.raiz else self.ajeno.get(padre, False)
+
+    def _mira(self, primera=False):
+        foto = foto_de_procesos()
+        # los padres antes que los hijos: en una mirada pueden haber nacido los dos
+        nuevos = [p for p in foto if p not in self._foto]
+        while nuevos:
+            listos = [p for p in nuevos if primera or foto[p][0] not in nuevos or foto[p][0] == p] or nuevos
+            for p in listos:
+                self.ajeno[p] = self._es_ajeno(p, foto, primera)
+            nuevos = [p for p in nuevos if p not in listos]
+        self._foto = foto
+        for n, vivo in atomos_rtl():
+            pid = vivo and _dueno_del_atomo(n)
+            if pid and pid in foto:
+                if self.ajeno.get(pid):
+                    self.de_fuera[n] = foto[pid][1]
+                else:
+                    self.de_fuera.pop(n, None)
+
+    def solo_nuestros(self, atomos):
+        """Los de ATOMOS que no se vio que fueran de fuera."""
+        return [n for n in atomos if n not in self.de_fuera]
+
+    def para(self):
+        self._fin.set()
+        self._hilo.join(5)
+
+
+def _dueno_del_atomo(nombre):
+    """El pid del proceso que tiene ese atomo del RTL: el de su nombre, o el de su hilo (0 si ya no hay)."""
+    m = _ATOMO_RTL.match(nombre)
+    if not m or m.group(3) or m.group(6):
+        return int((m.group(4) or m.group(7)), 16) if m else 0
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.OpenThread.restype = ctypes.c_void_p
+    k32.GetProcessIdOfThread.argtypes = k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    h = k32.OpenThread(0x0800, False, int(m.group(2), 16))  # THREAD_QUERY_LIMITED_INFORMATION
+    if not h:
+        return 0
+    try:
+        return k32.GetProcessIdOfThread(h)
+    finally:
+        k32.CloseHandle(h)
 
 
 def es_atomo_de(nombre, pid, tid):
