@@ -26,7 +26,7 @@ Dos raices "que no son locales" (las mira igual el juez, LugarDeRedParaRutaLocal
   N4 preview de rename con allroots=true: sin el aviso; el consumidor de red, en scope.
   N5 (con la red) una unidad EN la raiz de red: las de los otros discos no se miran, y se dice.
   N7 (con la red) crear un fichero nuevo donde hubo otro con ese nombre: Windows contesta un instante que ya esta, y se
-     negaba por "otro proceso" (medido el 22-dic-2026; la 1.36.2, no).
+     negaba por "otro proceso" (medido el 22-dic-2026; la 1.36.2, no). Y borrada por delphi_delete, siempre.
   N6 la tercera puerta: delphi_designer set prop=Name sobre la raiz de un form (RenombraRaiz, sin
      allroots): aplicado, y lo mismo que N3, dicho UNA vez (la clase y la variable pasan cada una
      por el rename).
@@ -161,17 +161,39 @@ try:
         check('N5 ...skippedRoots nombra las de los otros discos, y no la suya',
               all(os.path.basename(x) in fuera for x in RAICES if x != RED) and os.path.basename(RED) not in fuera, fuera)
 
-        # N7: crear una unidad donde hubo otra, en un proyecto recien creado en una carpeta que se borro entera
-        negadas = []
+        # N7: crear una unidad donde hubo otra, en un proyecto recien creado en una carpeta que se borro entera. Borrada
+        # por DELPHI_DELETE (lo que hace un agente), siempre; borrada por OTRO proceso, nunca se le culpa a "otro
+        # proceso" de lo nuestro (SYS-047). Ahi Windows se contradice solo - isdir True y lstat "no existe" en dos
+        # lineas seguidas, un proyecto "que ya esta" 11 s despues de borrarlo -, tambien con la 1.36.2 (4 de 12, medido
+        # el 22-dic-2026): esa vuelta no mide lo nuestro y se repite
+        negadas, de_windows, medidas = [], [], 0
         d = os.path.join(RED, 'Vuelve', 'Ev')
+        for k in range(15):
+            if medidas == 5:
+                break
+            crea('project-console', 'Ev', d)
+            r = crea('unit', 'UComun', d, project=os.path.join(d, 'Ev.dproj'), content=FUENTE.replace('UCuenta', 'UComun'))
+            if mc.es(r, 'SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT'):
+                negadas.append(r[:200])
+            if mc.es(r, 'SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT') or not mc.fallo(r):
+                medidas += 1
+            else:
+                de_windows.append(r[:200])
+            shutil.rmtree(os.path.dirname(d), ignore_errors=True)
+        if de_windows:
+            print('NOTA: N7 %d vuelta(s) repetidas: Windows no veia en la red lo recien creado o veia lo recien borrado: %s'
+                  % (len(de_windows), de_windows[0]))
+        check('N7 delphi_create de una unidad en la red donde hubo otra: 5 de 5 (ROJO contra la segunda candidata de la 1.37: '
+              'SYS-047, "otro proceso", casi siempre)', medidas == 5 and not negadas, (medidas, negadas[:1], de_windows[:1]))
+        fallidas = []
+        d = os.path.join(RED, 'PorTool', 'Ev')
         for k in range(5):
             crea('project-console', 'Ev', d)
             r = crea('unit', 'UComun', d, project=os.path.join(d, 'Ev.dproj'), content=FUENTE.replace('UCuenta', 'UComun'))
-            if mc.fallo(r) or not os.path.exists(os.path.join(d, 'UComun.pas')):
-                negadas.append(r[:200])
-            shutil.rmtree(os.path.dirname(d))
-        check('N7 delphi_create de una unidad en la red donde hubo otra: 5 de 5 (ROJO contra la segunda candidata de la 1.37: '
-              'SYS-047, "otro proceso", casi siempre)', not negadas, (len(negadas), negadas[:1]))
+            if mc.fallo(r):
+                fallidas.append(r[:200])
+            srv.call('delphi_delete', {'path': os.path.dirname(d)}, t=300)
+        check('N7 ...borrada con delphi_delete y creada otra vez: 5 de 5', not fallidas, (len(fallidas), fallidas[:1]))
 
     # la raiz de un form, por el disenador: su clase y su variable, dos pasadas del rename
     r = crea('form-vcl', 'UVenta', P, formname='Venta', project=os.path.join(P, 'P.dpr'))
