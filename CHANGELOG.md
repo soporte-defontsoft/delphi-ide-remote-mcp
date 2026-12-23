@@ -98,8 +98,15 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **A property name with its letters in another order gets its suggestion** (`RadiusX`: `XRadius`): it was as near to
   `YRadius`, and with a tie none was given.
 - **`delphi_references` and `delphi_rename_symbol` say why something is left unverified**: LSP-060 when the engine was
-  asked and has no answer there (an `asm` block, a routine inside an IFDEF this build skips, a `<` in a constant), and
-  LSP-021 when no project compiles the unit, which only `delphi_definition` said.
+  asked and has no answer there (an `asm` block, a routine inside an IFDEF this build skips, a parameter in the header of
+  its routine, a `<` in a constant), and LSP-021 when no project compiles the unit, which only `delphi_definition` said.
+  Asked AT that parameter, `delphi_references` says to point at a use of it in the body (LSP-003).
+- **`delphi_diagnostics` says when its `project` is only the nearest one** (LSP-062): it neither lists the unit nor
+  searches its folder, and lent its settings. It was taken for the project of the unit.
+- **`byFolder`, in a list that does not fit one page, says when it does not name every folder** (`byFolderNotShown`): it
+  has the ten with most entries, and with eleven the last one was missing with nothing to tell.
+- **The house rules (`delphi_help command=conventions`) say how to keep the trash out of a git repository that does not
+  ignore it**: a line in its `.git/info/exclude`. `delphi_git status` never lists it; another git does.
 - **The Pascal reader no longer loses every routine after a variable of a routine type with a calling convention**
   (`P: function(A: Integer): Integer; stdcall;` followed by another one): it took the second for a routine that never
   ended. In `System.SysUtils` it hid 667 methods from whoever looks for a routine's body.

@@ -280,6 +280,11 @@ type
     procedure Sweep;
   end;
 
+{ ADproj sirve a AFilePath solo por ser el mas cercano: ni lo lista ni llega a su carpeta por el search
+  path (los dos jueces de FindDproj). False si no se deja leer. Lo dice delphi_diagnostics junto a su
+  "project" (LSP-062). }
+function ProyectoSoloPorCercania(const ADproj, AFilePath: string): Boolean;
+
 implementation
 
 uses
@@ -1206,6 +1211,17 @@ begin
     Result.Sirve := BuscaEnCarpeta(ADproj, LeeTexto(ADproj, [ltJaula]), ACarpeta);
   except
     Result.NoLeido := True;
+  end;
+end;
+
+function ProyectoSoloPorCercania(const ADproj, AFilePath: string): Boolean;
+begin
+  var Lista := JuzgaProyecto(ADproj, AFilePath);
+  Result := Lista.SeLee and not Lista.NoLeido and not Lista.Sirve;
+  if Result then
+  begin
+    var Alcanza := JuzgaAlcance(ADproj, TPath.GetDirectoryName(TPath.GetFullPath(AFilePath)));
+    Result := not Alcanza.NoLeido and not Alcanza.Sirve;
   end;
 end;
 

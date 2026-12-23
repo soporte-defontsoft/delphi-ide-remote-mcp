@@ -84,6 +84,30 @@ try:
     r = s.call('delphi_references', en(f, 'function Medio', 'Medio'), t=300)
     j = mc.como_json(r) or {}
     check('P3 (guarda) sin nada sin verificar, ninguna nota', j.get('unverified') == [] and 'unresolvedNote' not in j, r[:400])
+    # ---- P4: un parametro senalado en la cabecera de su rutina (la corta de Hermes sobre la r4 de la 1.38)
+    n = next(i for i, l in enumerate(LINEAS) if l.startswith('function Medio(') and i > LINEAS.index('implementation'))
+    r = s.call('delphi_references', {'path': f, 'line': n, 'character': LINEAS[n].index('A: ')}, t=300)
+    check('P4 el motor no resuelve un parametro en su cabecera: LSP-003 lo dice y manda al cuerpo (ROJO: "in a comment, on a reserved word")',
+          mc.es(r, 'SR_REFS_NO_DEFINITION_FMT') and 'point at a use of it in the body' in r, r[:900])
+    n = LINEAS.index('  Result := A div 2;')
+    r = s.call('delphi_references', {'path': f, 'line': n, 'character': LINEAS[n].index('A div')}, t=300)
+    j = mc.como_json(r) or {}
+    sin = [h['text'].strip() for d in j.get('unverified') or [] for x in d['files'] for h in x['hits']]
+    check('P4 ...y en el cuerpo contesta: sin verificar solo quedan cabeceras con un A (las dos suyas y las dos de Doble), y dice por que',
+          len(mc.ficheros(j, 'confirmed', 'files')) == 1 and len(sin) == 4 and all('(A: Integer)' in x for x in sin)
+          and 'in the header of its routine' in j.get('unresolvedNote', ''), (sin, r[:900]))
+
+    # ---- P5: diagnostics de una unidad que su "project" ni lista ni busca (el completo de Hermes sobre la r4 de la 1.38)
+    for c in ('libre', 'buscada'):
+        os.makedirs(os.path.join(D, c))
+        mc.escribe_bytes(os.path.join(D, c, 'U%s.pas' % c), ('unit U%s;\r\ninterface\r\nimplementation\r\nend.\r\n' % c).encode())
+    s.call('delphi_config', {'command': 'add-searchpath', 'project': os.path.join(D, 'PM.dproj'), 'path': 'buscada'}, t=60)
+    jl, jb, jd = [mc.como_json(s.call('delphi_diagnostics', {'path': x}, t=200)) or {} for x in
+                  (os.path.join(D, 'libre', 'Ulibre.pas'), os.path.join(D, 'buscada', 'Ubuscada.pas'), f)]
+    check('P5 una unidad suelta bajo un proyecto: dice con cual se juzgo y que solo es el mas cercano (ROJO: sin decirlo)',
+          'PM.dproj' in str(jl.get('project')) and mc.es(jl.get('projectNote', ''), 'SN_DIAG_PROYECTO_CERCANO'), jl)
+    check('P5 (guarda) la que lista, y la que busca por su carpeta: sin nota', all('PM.dproj' in str(x.get('project')) and 'projectNote' not in x
+          for x in (jb, jd)), (jb, jd))
 finally:
     s.cierra()
 

@@ -228,7 +228,13 @@ begin
       // donde cuelga de el (H7 de la 1.19.1: Hermes no podia saberlo)
       var Proyecto := ProyectoDeLosAjustes(Settings);
       if Proyecto <> '' then
+      begin
         Return.AddPair('project', Proyecto);
+        // ...y que solo es el mas cercano, si no la lista ni llega a su carpeta: se tomaba por
+        // suya (Hermes en la 1.19.1 y sobre la r4 de la 1.38, dos modelos distintos)
+        if ProyectoSoloPorCercania(Proyecto, Params.Path) then
+          Return.AddPair('projectNote', MsgText(SN_DIAG_PROYECTO_CERCANO));
+      end;
       // unos ajustes recortados lo dicen (LSP-037): por eso hay units que el
       // motor no encuentra aqui y que delphi_build si compila
       var Nota := NotaDeRecorte(Settings);

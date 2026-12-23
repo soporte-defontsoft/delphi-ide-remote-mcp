@@ -157,6 +157,14 @@ try:
     bf = p1.get('byFolder', [])
     check('P7 ...byFolder dice DONDE estan, la carpeta de las copias primero',
           bf[:2] == ['backups\\Old = 600', 'src\\Live = 120'], bf)
+    check('P7 ...y con todas dentro no dice que falte ninguna', 'byFolderNotShown' not in p1, p1.get('byFolderNotShown'))
+    for n in range(12):
+        os.makedirs(os.path.join(LISTA, 'pocas', 'c%02d' % n))
+        mc.escribe_bytes(os.path.join(LISTA, 'pocas', 'c%02d' % n, 'U.pas'), b'unit U;\r\n')
+    pp = mc.como_json(llama('delphi_list', {'root': os.path.join(LISTA, 'pocas'), 'maxresults': 5}))
+    check('P7b doce carpetas: byFolder da diez y dice que faltan dos (ROJO: nada lo decia; Hermes, la r4 de la 1.38)',
+          len(pp.get('byFolder') or []) == 10 and pp.get('byFolderNotShown') == 2, {k: pp.get(k) for k in ('total', 'byFolder', 'byFolderNotShown')})
+    mc.borra(os.path.join(LISTA, 'pocas'))
     vistos, ofs, paginas = [], 0, 0
     while paginas < 10:
         pg = mc.como_json(llama('delphi_list', {'root': LISTA, 'offset': ofs}))

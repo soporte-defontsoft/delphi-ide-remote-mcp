@@ -516,7 +516,9 @@ const
     'position, so there is nothing to anchor the references to. It is ' +
     'almost always because you are pointing at text that is not a ' +
     'symbol: inside a string, in a comment, on a reserved word, or at an ' +
-    'identifier of another unit that this project does not compile. ' +
+    'identifier of another unit that this project does not compile. Nor ' +
+    'does it resolve a parameter in the header of its routine: point at a ' +
+    'use of it in the body. ' +
     'Point INSIDE the identifier on a real line of code: lines and ' +
     'columns are 0-BASED here and 1-based in delphi_read, so line N of a ' +
     'read is N-1 here (delphi_symbols filter=<name> gives both). It can ' +
@@ -1669,7 +1671,7 @@ const
     5-oct-2026: las 500 primeras eran copias de backups\). }
   SN_LIST_CAPPED_FMT =
     '[LIST-010] Here are %d of %d entries. The next page is offset=%d; ' +
-    'byFolder says where they are, and one of those folders as root (or a ' +
+    'byFolder says where most are, and one of those folders as root (or a ' +
     'pattern, *.pas) narrows it down.';
 
   { El tope de una pagina cuando ES el que corta: se pidio mas de lo que cabe
@@ -4938,6 +4940,11 @@ const
 
   // ---- delphi_diagnostics ----
 
+  { junto a su "project" cuando solo es el mas cercano (Lsp.Session.ProyectoSoloPorCercania) }
+  SN_DIAG_PROYECTO_CERCANO =
+    '[LSP-062] That project does not list this unit nor searches its folder: it is only the nearest one, and ' +
+    'its settings were used to judge the unit. A project that uses it may judge it differently.';
+
   { Todos los errores de un fichero son E2250 y ninguno mas (B de la 1.29.4,
     medido el 26-nov): es lo que dice el compilador de una llamada cuyo
     argumento no compila - un metodo anonimo dado a TThread.Queue, TTask.Run -,
@@ -6646,7 +6653,10 @@ const
     'is a rename: nothing is replaced, so no copy; moving it back undoes ' +
     'it. When you no longer need a copy, ' +
     'delphi_delete with purge=true really deletes it, but ONLY inside ' +
-    'the trash and only YOURS (see rule 12).'#10#10 +
+    'the trash and only YOURS (see rule 12). In a git repository, ' +
+    'delphi_git status never lists the trash; another git does if the ' +
+    'repository does not ignore it: the line __delphi-patch/ in its ' +
+    '.git/info/exclude hides it, with no versioned file touched.'#10#10 +
     '5. ENCODING AND LINE ENDINGS are kept as they are, each line its ' +
     'own (a form or a style that delphi_designer or delphi_styles writes ' +
     'comes out with one line ending, as the IDE writes it). Do not convert a ' +

@@ -52,7 +52,9 @@ type
     Cuentas: TArray<Integer>;
     Ultima: Integer; // un paseo da seguidas las de una carpeta
     procedure Add(const AFichero, ARaiz: string);
-    { byFolder: las ACuantas que mas, "carpeta = N", de mas a menos }
+    { byFolder: las ACuantas que mas, "carpeta = N", de mas a menos; y si no caben todas,
+      byFolderNotShown, cuantas faltan (el completo de Hermes sobre la r4 de la 1.38: 11
+      carpetas, 10 en la lista y nada que lo dijera) }
     procedure Report(AObj: TJSONObject; ACuantas: Integer = 10);
   end;
 
@@ -382,6 +384,8 @@ begin
     Arr.Add(Format('%s = %d', [Carpetas[Mejor], MejorN]));
     Quedan[Mejor] := 0;
   end;
+  if Length(Carpetas) > Arr.Count then
+    AObj.AddPair('byFolderNotShown', TJSONNumber.Create(Length(Carpetas) - Arr.Count));
 end;
 
 { TListaDeFicheros }
