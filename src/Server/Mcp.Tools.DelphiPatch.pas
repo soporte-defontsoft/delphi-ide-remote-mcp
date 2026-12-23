@@ -22,6 +22,7 @@ type
     FToLine: Integer;
     FLimit: Integer;
     FTail: Integer;
+    FRoutine: string;
   public
     [SchemaDescription(SP_EDIT_PATH)]
     [Required]
@@ -35,6 +36,8 @@ type
     property Limit: Integer read FLimit write FLimit;
     [SchemaDescription(SP_EDIT_TAIL)]
     property Tail: Integer read FTail write FTail;
+    [SchemaDescription(SP_EDIT_ROUTINE)]
+    property Routine: string read FRoutine write FRoutine;
   end;
 
   TDelphiPatchParams = class
@@ -150,6 +153,10 @@ function TDelphiReadTool.ExecuteWithParams(const Params: TDelphiReadParams): str
 var
   Hasta: Integer;
 begin
+  // una rutina entera, por su nombre (R7 de la 1.38): sola
+  if (Params.Routine.Trim <> '') and ((Params.Tail > 0) or (Params.FromLine > 0) or (Params.ToLine > 0) or
+     (Params.Limit > 0)) then
+    Exit(MsgText(SR_READ_RUTINA_SOLA) + NotaDeAlias(['routine', 'tail', 'fromline', 'toline', 'limit']));
   // tail, el final: solo (B de la 1.29.3); lo resuelve ReadNumbered, que sabe
   // cuantas lineas tiene el fichero
   if (Params.Tail > 0) and ((Params.FromLine > 0) or (Params.ToLine > 0) or (Params.Limit > 0)) then
@@ -164,7 +171,7 @@ begin
     // recorta ReadNumbered, con su nota (EDIT-064) si pasa del tope
     Hasta := UltimaDelTramo(Params.FromLine, Params.Limit); // EL de vault_read tambien (Lsp.Lineas)
   end;
-  Result := ReadNumbered(Params.Path, Params.FromLine, Hasta, Params.Tail);
+  Result := ReadNumbered(Params.Path, Params.FromLine, Hasta, Params.Tail, Params.Routine);
 end;
 
 { TDelphiPatchTool }

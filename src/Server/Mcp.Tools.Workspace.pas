@@ -37,6 +37,7 @@ type
     FRegex: Boolean;
     FContext: Integer;
     FExclude: string;
+    FRoutine: string;
   public
     [SchemaDescription(SP_WS_ROOT)]
     [Required]
@@ -63,6 +64,8 @@ type
     property Context: Integer read FContext write FContext;
     [SchemaDescription(SP_WS_EXCLUDE)]
     property Exclude: string read FExclude write FExclude;
+    [SchemaDescription(SP_WS_ROUTINE)]
+    property Routine: string read FRoutine write FRoutine;
   end;
 
   TDelphiListParams = class
@@ -266,6 +269,7 @@ function MascarasDelPatron(const APatron: string; out AMascaras: TArray<string>;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.RegularExpressions,
   System.DateUtils,
   Winapi.Windows,
@@ -285,6 +289,8 @@ uses
   Lsp.DesignerBin,
   Lsp.NetDrives, // SinBarraFinal
   Lsp.Pascal,
+  Lsp.PascalDecl,
+  Lsp.Rutinas, // las rutinas de un fuente (routine= de delphi_search)
   Lsp.Regex, // TExprDelAgente: la expresion de delphi_search regex=true
   Lsp.Rutas,
   Lsp.Casa,
@@ -387,6 +393,38 @@ const
   // la lista del 4-oct-2026)
   TOPE_BUSQUEDA_MB = 8;
 
+  // los ficheros de una carpeta de red que se leen de una vez (cada uno, hasta TOPE_BUSQUEDA_MB)
+  TANDA_DE_LECTURA = 16;
+
+type
+  TLeidoParaBuscar = record
+    Tam: Int64;
+    Texto: string; // '' si pasa del tope: no se lee
+    Fallo: string; // por que no se pudo leer
+  end;
+
+function LeeParaBuscar(const AFicheros: TArray<string>): TArray<TLeidoParaBuscar>;
+begin
+  var Leidos: TArray<TLeidoParaBuscar>;
+  SetLength(Leidos, Length(AFicheros));
+  if Length(AFicheros) > 0 then
+    VariasALaVez(AFicheros[0], Length(AFicheros),
+      procedure(I: Integer)
+      begin
+        var Fecha: UInt64;
+        try
+          if not HuellaDeFichero(AFicheros[I], Leidos[I].Tam, Fecha, ehDetras) then
+            Leidos[I].Fallo := MsgFmt(SN_SEARCH_ILEGIBLES_FMT, [1, MaskDriveText('', AFicheros[I])])
+          else if Leidos[I].Tam <= Int64(TOPE_BUSQUEDA_MB) * 1024 * 1024 then
+            Leidos[I].Texto := TLspClient.LoadSourceText(AFicheros[I]);
+        except
+          on E: Exception do
+            Leidos[I].Fallo := E.Message;
+        end;
+      end);
+  Result := Leidos;
+end;
+
 // (las carpetas que los recorridos de la llamada no miraron, skippedNote: las pone el filtro de
 // salida de TODAS las tools, Lsp.Host; aqui lo hacian search, list, projects y package, L4 de la 1.35)
 
@@ -485,6 +523,13 @@ begin
       Excluidos := WalkFiles(Params.Root, MasksFuera);
       TArray.Sort<string>(Excluidos);
     end;
+    // routine=: solo las lineas de las rutinas de ese nombre (R7 de la 1.38)
+    var EnRutina := Params.Routine.Trim;
+    if SingleFile and (EnRutina <> '') and not EsRutaDeFuente(Params.Root) then
+      Exit(MsgFmt(SR_READ_RUTINA_NO_ES_PASCAL_FMT, [TPath.GetFileName(Params.Root)]));
+    var HayEsaRutina := False;
+    // (el nombre como lo apunta el lector: 'procedure TBase.Guarda;' buscaba 'guarda;')
+    var UltimoTrozoPedido := SinMayusculas(UltimoTrozo(NombreDeRutina(EnRutina)));
     var FueraContados := 0;
     var Contexto := EnsureRange(Params.Context, 0, 10);
     var Targets: TArray<string> := [];
@@ -506,6 +551,13 @@ begin
     var Ocultos := Default(THiddenCount);
     var Ilegibles: TArray<string> := [];
     var Grandes: TArray<string> := [];
+    // lo que se mira de cada fichero ANTES de buscar en el (LeeParaBuscar), por tandas: varios a la
+    // vez si la carpeta es de red (Lsp.Busqueda.VariasALaVez), uno a uno si no
+    var Leidos: TArray<TLeidoParaBuscar>;
+    var DesdeLeido := 0;
+    var Elegidos: TArray<string>;
+    SetLength(Elegidos, Length(Targets)); // de una vez: anadir de uno en uno copia la lista cada vez
+    var CuantosElegidos := 0;
     for F in Targets do
       begin
         var EnFuera: Integer;
@@ -529,6 +581,18 @@ begin
             Continue;
           end;
         end;
+        Elegidos[CuantosElegidos] := F;
+        Inc(CuantosElegidos);
+      end;
+    SetLength(Elegidos, CuantosElegidos);
+    for var IndiceDeF := 0 to High(Elegidos) do
+      begin
+        F := Elegidos[IndiceDeF];
+        if IndiceDeF >= DesdeLeido + Length(Leidos) then
+        begin
+          DesdeLeido := IndiceDeF;
+          Leidos := LeeParaBuscar(Copy(Elegidos, IndiceDeF, (if LectoresPara(F) < 2 then 1 else TANDA_DE_LECTURA)));
+        end;
         // UN fichero que no se deja leer no tumba la busqueda de toda la
         // carpeta: se salta y se dice (sexta revision). En la de UN
         // fichero, el fallo es la respuesta.
@@ -541,19 +605,19 @@ begin
           // lee a ciegas: con el tamano en 0 se leia entero y el tope fallaba ABIERTO (revisor de
           // seguridad de la 1.35). En una carpeta es un ilegible mas (SEARCH-003); nombrado a
           // solas, el fallo es la respuesta
-          var Tam: Int64;
-          var Fecha: UInt64;
-          if not HuellaDeFichero(F, Tam, Fecha, ehDetras) then
-            raise EInOutError.Create(MsgFmt(SN_SEARCH_ILEGIBLES_FMT, [1, MaskDriveText('', F)]));
-          if Tam > Int64(TOPE_BUSQUEDA_MB) * 1024 * 1024 then
+          var Leido := Leidos[IndiceDeF - DesdeLeido];
+          Leidos[IndiceDeF - DesdeLeido] := Default(TLeidoParaBuscar); // su texto, una vez
+          if Leido.Fallo <> '' then
+            raise EInOutError.Create(Leido.Fallo);
+          if Leido.Tam > Int64(TOPE_BUSQUEDA_MB) * 1024 * 1024 then
           begin
             if SingleFile then
               Exit(MsgFmt(SR_SEARCH_FICHERO_GRANDE_FMT,
-                [MaskDriveText('', F), Tam div (1024 * 1024), TOPE_BUSQUEDA_MB]));
+                [MaskDriveText('', F), Leido.Tam div (1024 * 1024), TOPE_BUSQUEDA_MB]));
             Grandes := Grandes + [MaskDriveText('', F)];
             Continue;
           end;
-          Text := TLspClient.LoadSourceText(F);
+          Text := Leido.Texto;
         except
           if SingleFile then
             raise;
@@ -561,6 +625,22 @@ begin
           Continue;
         end;
         Inc(FilesScanned);
+        // las rutinas del fichero, leidas UNA vez y solo si hacen falta: para mirar solo en la que
+        // se pide, o para decir en cual cae un acierto
+        var Cuerpos: TArray<TCuerpoPas> := [];
+        var CuerposLeidos := False;
+        var Suyas: TArray<TCuerpoPas> := [];
+        if EnRutina <> '' then
+        begin
+          if not EsRutaDeFuente(F) or not SinMayusculas(Text).Contains(UltimoTrozoPedido) then
+            Continue;
+          Cuerpos := CuerposDelFuente(Text);
+          CuerposLeidos := True;
+          Suyas := RutinasDelNombre(Cuerpos, EnRutina);
+          if Length(Suyas) = 0 then
+            Continue;
+          HayEsaRutina := True;
+        end;
         if not Params.Regex and not SinMayusculas(Text).Contains(Q) then
           Continue;
         Lines := LineasDelTexto(Text); // numeradas como delphi_read (un CR suelto es salto)
@@ -571,6 +651,8 @@ begin
         for I := 0 to High(Lines) do
         begin
           LineText := Lines[I];
+          if (EnRutina <> '') and (RutinaDeLaLinea(Suyas, I) = '') then
+            Continue;
           // la linea plegada UNA vez: plegarla en cada vuelta era cuadratico en
           // una linea larga con wholeword, que rechaza y sigue (medido en la
           // 1.29: 7 s en 100.000 caracteres, x4 al doblarla)
@@ -625,6 +707,20 @@ begin
                 // count spaces (field 2026-08-25). Now the line travels
                 // VERBATIM and the position of the match comes with it.
                 PonPosicion(Entry, I, P - 1);
+                // en que rutina cae (R7 de la 1.38): con ese nombre la lee delphi_read routine=, sin un
+                // tramo a ojo. En CADA acierto: dicho solo al cambiar de rutina ahorraba un 5 % y un
+                // modelo pequeno no supo de quien eran los demas (prueba de cliente con Haiku)
+                if EsRutaDeFuente(F) then
+                begin
+                  if not CuerposLeidos then
+                  begin
+                    Cuerpos := CuerposDelFuente(Text);
+                    CuerposLeidos := True;
+                  end;
+                  var Donde := RutinaDeLaLinea(Cuerpos, I);
+                  if Donde <> '' then
+                    Entry.AddPair('in', Donde);
+                end;
                 Entry.AddPair('text', LineText);
                 if Contexto > 0 then
                 begin
@@ -659,6 +755,9 @@ begin
       end;
     Pag.Report(Return);
     Return.AddPair('filesScanned', TJSONNumber.Create(FilesScanned));
+    // "total 0" se leeria como que el texto no esta en esa rutina
+    if (EnRutina <> '') and not HayEsaRutina and (FilesScanned > 0) then
+      Return.AddPair('routineNote', MsgFmt(SN_SEARCH_RUTINA_NO_ESTA_FMT, [EnRutina]));
     if FueraContados > 0 then
       Return.AddPair('excluded', TJSONNumber.Create(FueraContados));
     if Length(Ilegibles) > 0 then

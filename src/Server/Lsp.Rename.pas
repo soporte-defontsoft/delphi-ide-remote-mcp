@@ -637,7 +637,11 @@ begin
       // one unverified candidate = not applicable, the adopted rule
       Arr := Refs.GetValue('unverified') as TJSONArray;
       if Arr.Count > 0 then
-        Blockers.Add(MsgFmt(SR_RENAME_UNVERIFIED_FMT, [Arr.Count]));
+      begin
+        // ...con el motivo, el de references (R2 y R6 de la 1.38)
+        var PorQue := Refs.GetValue<string>('unresolvedNote', '');
+        Blockers.Add(MsgFmt(SR_RENAME_UNVERIFIED_FMT, [Arr.Count]) + IfThen(PorQue <> '', ' ' + PorQue));
+      end;
       // la cuenta, aparte; 'unverified' es la LISTA, como en references
       Result.AddPair('unverifiedCount', TJSONNumber.Create(Arr.Count));
       // ...y los que ni se preguntaron, por el tope: cambiar los demas dejaba el proyecto sin compilar

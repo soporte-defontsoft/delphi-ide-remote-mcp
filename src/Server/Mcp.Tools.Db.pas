@@ -109,9 +109,11 @@ const
   LIMITE_TEXTO_CELDA_DB = PRESUPUESTO_FILAS_DB div 3;
   // las operaciones del agente: listas NUESTRAS (no hay juez; son el
   // contrato de la tool), cada una con lo que compone el servidor
-  OPS_DE_FILTRO: array [0 .. 9] of string = ('equals', 'not_equals', 'greater',
+  OPS_DE_FILTRO: array [0 .. 10] of string = ('equals', 'not_equals', 'greater',
     'less', 'greater_or_equal', 'less_or_equal', 'contains', 'starts_with', 'words',
-    'empty');
+    'empty', 'in');
+  // los valores de un op in: cada uno es un parametro, y SQL Server admite 2.100 en una consulta
+  TOPE_VALORES_IN_DB = 500;
   OPS_DE_VALOR: array [0 .. 4] of string = ('sum', 'avg', 'min', 'max', 'count');
   PARTES_DE_FECHA: array [0 .. 3] of string = ('year', 'month', 'day', 'hour');
   // la funcion de escape de FireDAC de cada parte: la traduce el a cada motor
@@ -617,6 +619,24 @@ begin
             Y := Como('%');
           AWhere := AWhere + '(' + Y + ')';
         end;
+        Continue;
+      end;
+      // in: igual a uno de una lista, para comprobar muchos en una llamada (R12 de la 1.38: 73
+      // textos eran 73). Vacia no es "ninguno": se dice, que un delete no la lleve a ciegas
+      if Op = 'in' then
+      begin
+        var Valores := Obj.GetValue('value');
+        if not (Valores is TJSONArray) or (TJSONArray(Valores).Count = 0) or
+           (TJSONArray(Valores).Count > TOPE_VALORES_IN_DB) then
+          Exit(MsgFmt(SR_DB_ENTRADA_FMT, ['filters', I + 1, MsgFmt(SF_DB_FILTRO_IN_FMT, [TOPE_VALORES_IN_DB])]));
+        var Pares: TArray<string> := [];
+        for var Uno in TJSONArray(Valores) do
+        begin
+          if not ValorParaCampo(Uno, C, V) then
+            Exit(MsgFmt(SR_DB_ENTRADA_FMT, ['filters', I + 1, MsgFmt(SF_DB_VALOR_NO_CABE_FMT, [C.Nombre, C.Tipo])]));
+          Pares := Pares + [':' + NuevoParametro(AParams, V, C.TipoDeCampo)];
+        end;
+        AWhere := AWhere + Q + ' IN (' + string.Join(', ', Pares) + ')';
         Continue;
       end;
       if not ValorParaCampo(Obj.GetValue('value'), C, V) then

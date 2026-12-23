@@ -34,6 +34,9 @@ type
   [TestFixture]
   TLexicoTests = class
   public
+    { R1 de la 1.38: el texto para el motor al que se le pregunta. Las comparaciones, como '>'; un
+      generico, una cadena, un comentario y una directiva, ni tocarlos; la misma longitud siempre. }
+    [Test] procedure ElMenorQueAlReves;
     [Test] procedure DosBarrasComentanHastaElFinalHayaLoQueHaya;
     [Test] procedure DentroDeUnaLlaveNoHayComentarioDeLinea;
     [Test] procedure UnaCadenaNoPasaDeSuLinea;
@@ -655,6 +658,47 @@ begin
   // la marca de DirectivasPascal, que miraba la apertura a mano
   Assert.IsTrue(AbreDirectiva('{%CLASSGROUP ''x''}', 1, '%'), 'llave-porcentaje');
   Assert.IsFalse(AbreDirectiva('{$R a}', 1, '%'), 'otra marca no es esta');
+end;
+
+procedure TLexicoTests.ElMenorQueAlReves;
+
+  procedure Es(const ADe, AEsperado: string);
+  begin
+    var Sale := ComparacionesAlReves(ADe);
+    Assert.AreEqual(AEsperado, Sale, ADe);
+    Assert.AreEqual(Length(ADe), Length(Sale), 'la longitud de ' + ADe);
+  end;
+
+begin
+  Es('if A < B then', 'if A > B then');
+  Es('if A <= B then', 'if A >= B then');
+  Es('if A<=B then', 'if A>=B then');
+  Es('while X.Y < 10 do', 'while X.Y > 10 do');
+  Es('if (A < B) and (C > D) then', 'if (A > B) and (C > D) then');
+  Es('R := A < B; S := C > D;', 'R := A > B; S := C > D;');
+  Es('if A <> B then', 'if A <> B then');
+  Es('const C = TOPE < 20;', 'const C = TOPE < 20;');
+  // lo que es, o puede ser, un generico
+  Es('L: TList<Integer>;', 'L: TList<Integer>;');
+  Es('D: TDictionary<string, TList<Integer>>;', 'D: TDictionary<string, TList<Integer>>;');
+  Es('TPar<K, V>=class', 'TPar<K, V>=class');
+  Es('TGen<T: class, constructor; U: record> = class', 'TGen<T: class, constructor; U: record> = class');
+  Es('if P.Dame<Integer>(X) < Y then', 'if P.Dame<Integer>(X) > Y then');
+  Es('F(A < B, C > D)', 'F(A < B, C > D)'); // la ambigua de siempre: en la duda, como esta
+  // lo que no es codigo
+  Es('S := ''a < b''; // c < d', 'S := ''a < b''; // c < d');
+  Es('{$IF CompilerVersion < 36} X { y < z }', '{$IF CompilerVersion < 36} X { y < z }');
+  Es('', '');
+  Es('A <', 'A >');
+  // donde el motor calcula el valor y hover lo ensena, tal cual (revisor de la 1.38)
+  Es('const M = CompilerVersion < 40; N = 5 <= 3; var X: Boolean; begin X := A < B; end;',
+    'const M = CompilerVersion < 40; N = 5 <= 3; var X: Boolean; begin X := A > B; end;');
+  Es('procedure P(A: Boolean = T < 20; const B: Integer = 3); begin if B < 2 then Exit; end;',
+    'procedure P(A: Boolean = T < 20; const B: Integer = 3); begin if B > 2 then Exit; end;');
+  Es('begin const K = A < B; if K and (C < D) then; X := C < D; end;',
+    'begin const K = A < B; if K and (C > D) then; X := C > D; end;');
+  Es('begin F(procedure(X: Integer) begin if X < 1 then Exit; end); Y := A < B; end;',
+    'begin F(procedure(X: Integer) begin if X > 1 then Exit; end); Y := A > B; end;');
 end;
 
 procedure TIdentificadorTests.LaPalabraDelNombre;

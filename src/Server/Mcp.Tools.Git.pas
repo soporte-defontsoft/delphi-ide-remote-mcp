@@ -127,6 +127,7 @@ function RamaDelRepo(const ARepo: string): string;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.SysUtils,
   System.Math,
   System.StrUtils,

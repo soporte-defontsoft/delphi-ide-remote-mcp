@@ -66,6 +66,7 @@ type
 implementation
 
 uses
+  Lsp.Busqueda,
   Winapi.Windows,
   System.Classes,
   System.IOUtils,

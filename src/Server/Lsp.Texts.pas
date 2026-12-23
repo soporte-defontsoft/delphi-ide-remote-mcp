@@ -1024,6 +1024,14 @@ const
     '[LSP-058] %0:d more use(s) of the name were found and NOT checked: only the first %1:d are asked ' +
     'to the engine. The lists here are not complete. delphi_search shows every place by its text.';
   { %0:d los que no se preguntaron, %1:d los ficheros que se abren }
+  { por que quedan sin verificar los que SI se preguntaron (R6 de la 1.38). Los dos sitios, medidos el
+    23-dic-2026 con 14 formas de uso: with, metodo anonimo, case, indice, @, codigo con errores antes y
+    una instruccion suelta dentro de un IFDEF que no se compila SI los contesta }
+  SN_REFS_SIN_RESOLVER_FMT =
+    '[LSP-060] %d of "unverified": the engine was asked and has no answer for that name there. ' +
+    'It has none inside an asm block, in a routine inside an IFDEF this build skips, nor right ' +
+    'before a < in a constant. ' +
+    'delphi_definition on one asks it again.';
   SN_REFS_SIN_ABRIR_FMT =
     '[LSP-059] %0:d of "unverified" were not asked to the engine: this answer opens up to %1:d files. ' +
     'They are in more files than that, not doubtful; delphi_definition on one asks it.';
@@ -3849,10 +3857,7 @@ const
     'a direct GET on this server; curl it with your same Bearer token. ' +
     'Standard for any file, binaries included. (2) Inline base64 chunks ' +
     '(small files, no shell, stdio): loop offset until eof=true, join ' +
-    'decoded chunks, check sha256 (whole file, given at offset=0). Over ' +
-    'HTTP, a file over 1 MB gets the download link only at offset=0 ' +
-    '(offset>0, no maxbytes: 1 MB inline); maxbytes 1..1048576 forces inline ' +
-    'chunks. Only workspace roots and the read-only library zone.';
+    'decoded chunks, check sha256 (whole file, given at offset=0). Only workspace roots and the read-only library zone.';
 
   SN_FETCH_DOWNLOAD =
     '[FETCH-006] Download: GET <download> on the host:port of /mcp, with its same ' +
@@ -4335,6 +4340,12 @@ const
     'does: its RcItem (name %1:s, type %2:s), {$R *.dres} in %4:s, and for %5:s/%6:s %8:s. ' +
     'msbuild compiles it into %7:s, inside the executable: the program reads it by ' +
     'its name and type (TResourceStream.Create(HInstance, ''%1:s'', RT_RCDATA) for RCDATA).';
+  { [la ruta, como quedo en el .dproj] }
+  SN_RECURSO_FUERA_POR_LA_RED_FMT =
+    '[CFG-179] The project is on a network drive, and there the IDE''s resource compiler (cgrc) does ' +
+    'not open a path that goes up (%s): the build will fail with BadPathName. Put the file inside ' +
+    'the project''s folder and add it from there (remove-resource this one), or name it with its ' +
+    'absolute path in a .rc of yours and add-unit that .rc.';
   { ...lo que se hizo con su despliegue (F23 de la auditoria externa de la 1.35: CFG-167 decia que
     lo anadia cuando ya habia uno de otra clase y no anadia nada). [la clase del que ya estaba] }
   SF_RECURSO_DESPLIEGUE_NUEVO =
@@ -4949,7 +4960,7 @@ const
     'add a variant). delete: whole style by StyleName, or with child one ' +
     'part and its content. insert: new part (classname, its StyleName in ' +
     'name, props), last inside the part named in child, or inside the ' +
-    'style without child, or a new style without style; refused like set. lint: duplicated StyleNames; ' +
+    'style without child, or a new style without style (starts the file too); refused like set. lint: duplicated StyleNames; ' +
     'StyleLookup values in the project''s .fmx/.pas that NO style ' +
     'defines; design tokens missing in a theme of a *Tokens.ini; .rc ' +
     'entries with missing file; what FMX ignores or cannot load (a class FMX lacks); colors ' +
@@ -4972,7 +4983,7 @@ const
 
   SR_STYLES_MISSING_FMT =
     '[STYLE-001 NOT_FOUND] %s does not exist. Locate the styles with ' +
-    'delphi_list pattern=*.style.';
+    'delphi_list pattern=*.style; command=insert without style= starts a new one.';
 
   SR_STYLES_NEED_FILE =
     '[STYLE-002 INVALID_PARAM] view/get/set/clone/delete/insert need ONE text ' +
@@ -5227,6 +5238,9 @@ const
   { %0:s el estilo nuevo, %1:s lo que dijo FMX }
   SR_STYLES_ESTILO_NO_CARGARIA_FMT =
     '[STYLE-088 DENIED] FMX could not load the new style %0:s: %1:s. Nothing was written.';
+  { insert sin style en un .style que no estaba: %s = el fichero (R4 de la 1.38) }
+  SN_STYLES_FICHERO_NUEVO_FMT =
+    '[STYLE-090] %s is a new file: a TStyleContainer with this style. ';
   { un estilo nuevo va dentro del TStyleContainer de la raiz: 68 de los 70 .style de texto de
     la maquina empiezan por el (los otros dos, Samples de C++ con un objeto con nombre); %0:s
     el fichero, %1:s la clase de su raiz }
@@ -5577,8 +5591,11 @@ const
   // %s = el op dado
   SF_DB_FILTRO_OP_FMT =
     '"%s" is not an op: equals, not_equals, contains, words, starts_with, ' +
-    'greater, less, greater_or_equal, less_or_equal, empty (value true or ' +
-    'false)';
+    'greater, less, greater_or_equal, less_or_equal, in (value: a list), empty ' +
+    '(value true or false)';
+  // %d = el tope de valores
+  SF_DB_FILTRO_IN_FMT =
+    'in takes a list of 1 to %d values: {"field": ..., "op": "in", "value": ["a", "b"]}';
   // %s = el campo, %s = su tipo en la base (filters y values)
   SF_DB_VALOR_NO_CABE_FMT =
     'the value does not fit field "%s" (%s; a date goes as ' +
@@ -5734,7 +5751,7 @@ const
   SP_DB_FILTERS =
     'rows, summary, update, delete: list of {"field", "op", "value"}, ' +
     'all must hold. op: equals, not_equals, greater, less, ' +
-    'greater_or_equal, less_or_equal, contains, starts_with, words ' +
+    'greater_or_equal, less_or_equal, in (value: a list), contains, starts_with, words ' +
     '(every word, any order), empty (value true/false). Dates: ' +
     'yyyy-mm-dd or yyyy-mm-ddThh:mm:ss.';
   SP_DB_ORDER =
@@ -6457,7 +6474,7 @@ const
     '  search text in the code ............ delphi_search'#10 +
     '  list the files of a folder ......... delphi_list'#10#10 +
     'READING AND UNDERSTANDING'#10 +
-    '  read a file (or a range) ........... delphi_read'#10 +
+    '  read a file, a range or a routine .. delphi_read'#10 +
     '  symbols of a unit .................. delphi_symbols'#10 +
     '  where it is defined / used ......... delphi_definition, ' +
     'delphi_references'#10 +
@@ -6489,7 +6506,8 @@ const
     '  know whether it WORKS .............. delphi_test'#10 +
     '  run the program .................... delphi_paserver remote-run ' +
     '(on the target: here only when its profile''s host is this machine)'#10 +
-    '  its databases, by name (no SQL) .... delphi_db'#10 +
+    // (no se pensaba en ella para "existen estos textos en la tabla?": informe de campo, R12 de la 1.38)
+    '  read, count rows of its databases .. delphi_db'#10 +
     '  its HTTP APIs, by name ............. delphi_api'#10#10 +
     'FORMS AND STYLES'#10 +
     '  what a class publishes ............. delphi_designer info / prop'#10 +
@@ -7142,8 +7160,9 @@ const
     'Draw: preview, as the IDE designer shows the form. Edit (form and ' +
     'unit, as the IDE''s writer stores them): insert, set, delete, ' +
     'flatten. Add a component: insert, never a hand-written block ' +
-    '(except a class not in the table: its refusal says how); one ' +
-    'property: set; remove one: delete; then preview. Edits of one form ' +
+    '(except a class not in the table: its refusal says how); ' +
+    'properties: set (several: props; several components at once: items); ' +
+    'remove one: delete; then preview. Edits of one form ' +
     'at the same time are not queued: one finding the form changed ' +
     'writes nothing (DSGN-144); repeat it.';
 
@@ -9429,6 +9448,13 @@ const
     'form: none of them changes anything but its own properties (nothing in others, nothing else ' +
     'in its block), so the result is the one of judging each on what the entry before it left; ' +
     'items lists them in order.';
+  { ...y la de una que toca a otros, puesta entera sobre el form ya cargado (R5 de la 1.38):
+    lo que movio va UNA vez, de la tanda. %0:d cuantos, %1:s el form }
+  SN_DESIGNER_SET_ITEMS_EN_ORDEN_FMT =
+    '[DSGN-277] Set %0:d component(s) in ONE write of %1:s, applied in this order on the form ' +
+    'loaded once, as the IDE''s Object Inspector does. othersWritten is what the whole batch ' +
+    'moved in other components; storedAs or alsoWritten in an entry is what the form says at ' +
+    'the end, which a later entry may have changed. Nothing else to do.';
   { set prop=ClassName (C1 de la 1.35): el componente con otra clase. %0:s el componente,
     %1:s la clase nueva, %2:s la vieja, %3:s la unidad }
   SN_DESIGNER_CLASE_CAMBIADA_FMT =
@@ -9543,6 +9569,24 @@ const
     ' One entry alone takes most of that time: something in the form waits when ' +
     'it loads (a connection with nothing to open, usually): change that with ' +
     'delphi_edit.';
+  { ...o por que cada entrada pidio su carga. %0:s el motivo (los tres de abajo) }
+  SF_DESIGNER_LOTE_DE_UNA_EN_UNA_FMT =
+    ' Each entry took a load of its own because %0:s: put that in another call, and the rest ' +
+    'goes in ONE load, however many they are.';
+  SF_DESIGNER_TANDA_NO_ES_DEL_FORM_FMT =
+    '%0:s is the root, or comes from an ancestor or from a frame';
+  SF_DESIGNER_TANDA_DOS_VECES =
+    'the same property of one component is set twice';
+  { [componente.Prop] }
+  SF_DESIGNER_TANDA_DEVUELTA_FMT =
+    '%0:s does not keep the value asked for (something else in the form decides it, its Align usually)';
+  SF_DESIGNER_TANDA_ALIGN_FMT =
+    '%0:s changes an Align, and a VCL form writes with each one the bounds that the one before left';
+  SF_DESIGNER_TANDA_MEZCLA_FMT =
+    '%0:s is a text or a block and other entries move components';
+  { una nota que ya salio ENTERA antes en la misma respuesta (Lsp.DesignerEdit.NotasUnaVez). %0:s
+    su codigo }
+  SF_NOTA_COMO_ARRIBA_FMT = '[%0:s] as above, in this answer.';
   { la nota de un insert items= escrito. %0:d cuantos, %1:s el form, %2:s su unidad }
   SN_DESIGNER_ITEMS_FMT =
     '[DSGN-197] Inserted %0:d components in ONE write of %1:s and %2:s, each as a single ' +
@@ -11107,9 +11151,8 @@ const
 
   SP_CHANGESET_ATLINE =
     'stage kind=edit optional: 1-based line pinning a repeated anchor. ' +
-    'REQUIRED for kind=delete-line. Numbered on the file as it was ' +
-    'BEFORE the changeset (unlike a delphi_edit batch), rebased ' +
-    'automatically.';
+    'REQUIRED for kind=delete-line. Numbered as before the changeset ' +
+    '(unlike a delphi_edit batch), rebased automatically.';
 
   SR_CHANGESET_CMD =
     '[CHSET-007 INVALID_PARAM] Command must be begin | stage | unstage | ' +
@@ -14047,6 +14090,40 @@ const
     '[READ-014] tail=%d: these are the last %d lines, as many as one call ' +
     'shows; the ones before them, with fromline/toline.';
 
+  { routine= (R7 de la 1.38): el agente sabe el nombre, no las lineas. En el state.db de Hermes, 889
+    de 4.845 busquedas iban seguidas de un read con un tramo a ojo, y 651 read de otro del mismo fichero }
+  SP_EDIT_ROUTINE =
+    'A Pascal routine, whole, by name: TForm1.SaveClick or SaveClick.';
+  SR_READ_RUTINA_SOLA =
+    '[READ-015 INVALID_PARAM] routine reads that routine whole: send it without ' +
+    'fromline, toline, limit or tail. Nothing was read.';
+  { %s = el fichero, %s = el nombre pedido, %s = SF_READ_RUTINA_QUIZA_FMT o nada }
+  SR_READ_RUTINA_NO_ESTA_FMT =
+    '[READ-016 INVALID_PARAM] %s has no routine with a body called "%s".%s ' +
+    'delphi_symbols lists what the file declares.';
+  { las lineas con una cabecera de ese nombre }
+  SF_READ_RUTINA_CABECERAS_FMT =
+    ' There is a header with that name at line %s: a declaration, a routine nested in another, or one in an ' +
+    'IFDEF branch; read there with fromline.';
+  { %d = la linea, %s = la rutina que la contiene }
+  SF_READ_RUTINA_DENTRO_DE_FMT =
+    '%d (inside %s)';
+  SF_READ_RUTINA_QUIZA_FMT =
+    ' Is it %s?';
+  { %s = el nombre pedido, %d = cuantas, %s = el fichero, %s = cada una con sus lineas }
+  SR_READ_RUTINA_VARIAS_FMT =
+    '[READ-017 INVALID_PARAM] "%s" is %d routines of %s: %s. Send the name with its ' +
+    'class, or those lines in fromline and toline. Nothing was read.';
+  SF_READ_RUTINA_CON_SUS_LINEAS_FMT =
+    '%s (lines %d-%d)';
+  { %d = la ultima linea de la rutina, %d y %d = el tramo que falta }
+  SN_READ_RUTINA_SIGUE_FMT =
+    '[READ-018] The routine goes on to line %d: the rest, with fromline=%d and ' +
+    'toline=%d.';
+  SR_READ_RUTINA_NO_ES_PASCAL_FMT =
+    '[READ-019 INVALID_PARAM] routine reads a routine of a Pascal source (.pas .dpr ' +
+    '.dpk .inc), and %s is not one. Nothing was read.';
+
   SP_EDIT_PATH_2 =
     'Absolute path of the Delphi file';
 
@@ -14173,9 +14250,7 @@ const
   SD_FILE_MOVE =
     'Move or rename files or folders inside the workspace, or COPY with ' +
     'copy=true (bring something in from a reference project), as an ' +
-    'operator: what you name goes, nothing rewritten. dest: the final ' +
-    'path; with a wildcard in the name of path (Form1.* for a unit and ' +
-    'its form), the folder they go into. Existing folder at dest: ' +
+    'operator: what you name goes, nothing rewritten. Existing folder at dest: ' +
     'entries merge in, one by one; a FILE is never overwritten: if ' +
     'anything would land on one, nothing is written and the answer lists ' +
     'them. A move to a dest that does not exist is a rename and takes no ' +
@@ -14452,6 +14527,12 @@ const
   SP_WS_EXCLUDE =
     'Mask(s) of files to leave out: *_test.pas;Old*.pas';
 
+  SP_WS_ROUTINE =
+    'Only inside the routine(s) of this name: TForm1.SaveClick or SaveClick.';
+  SN_SEARCH_RUTINA_NO_ESTA_FMT =
+    '[SEARCH-012] No routine with a body called "%s" was found in these files (one nested in ' +
+    'another is looked for by the name of the outer one): the query was not looked for anywhere.';
+
   SP_WS_WHOLEWORD =
     'true = whole identifiers only.';
 
@@ -14466,8 +14547,7 @@ const
     'project files)';
 
   SP_WS_DIRS =
-    'true = SUBDIRECTORIES of root, one level (explorer-style), not ' +
-    'files.';
+    'true = SUBDIRECTORIES of root, one level, not files.';
 
   SP_WS_INCLUDETRASH =
     'true = also show the recoverable trash.';
@@ -14670,8 +14750,8 @@ const
     'root (__history, Win32/Win64, dcu, .git...) unless one is named as ' +
     'root. Decodes the real encoding: accented text matches. Answer: ' +
     'folders = [{dir, files = [{name, hits = [{line (1-based, as ' +
-    'delphi_read), line0 and character0 (0-based, for LSP tools), ' +
-    'text}]}]}]. A file over 8 MB is not read; the answer names it.';
+    'delphi_read), line0 and character0 (0-based, for LSP tools), in ' +
+    '(its routine), text}]}]}]. A file over 8 MB is not read; the answer names it.';
 
   SD_WS_LIST =
     'Recursive list of Delphi source and project files (or a mask) under ' +

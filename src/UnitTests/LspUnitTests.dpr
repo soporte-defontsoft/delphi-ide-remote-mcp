@@ -40,7 +40,8 @@ uses
   LspTests.Teclas in 'LspTests.Teclas.pas',
   Mld.Win in '..\DesktopNode\Mld.Win.pas',
   LspTests.LoConocido in 'LspTests.LoConocido.pas',
-  LspTests.Procesos in 'LspTests.Procesos.pas';
+  LspTests.Procesos in 'LspTests.Procesos.pas',
+  LspTests.Busqueda in 'LspTests.Busqueda.pas';
 
 var
   Runner: ITestRunner;

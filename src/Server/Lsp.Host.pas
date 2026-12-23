@@ -85,6 +85,7 @@ type
 implementation
 
 uses
+  Lsp.Busqueda,
   Winapi.Windows, // SetErrorMode
   System.StrUtils,
   MCPServer.Logger,

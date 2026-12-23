@@ -72,6 +72,7 @@ type
 implementation
 
 uses
+  Lsp.Busqueda,
   System.Classes,
   System.IOUtils,
   System.StrUtils,
@@ -251,6 +252,13 @@ var
   Quedan: TList<string>;
   NoCargaba: string;
   Pisados: TArray<TPisadoPorFmx>;
+
+  // el fichero como estaba; uno que aun no esta (el primer estilo, R4 de la 1.38) no ignoraba nada
+  function ComoEstaba: Boolean;
+  begin
+    Result := not TFile.Exists(ADoc.Path) or IgnoradoPorFmx(ADoc.Path, Antes, NoCargaba);
+  end;
+
 begin
   Result := '';
   if not IgnoradoPorFmxDeTexto(ADoc.TextoDe(ADoc.Lines), ADoc.Encoding, Despues, ANoCarga, Pisados) then
@@ -261,11 +269,11 @@ begin
   if ANoCarga <> '' then
   begin
     if NoCargaDelParser(ANoCarga) or
-       not IgnoradoPorFmx(ADoc.Path, Antes, NoCargaba) or (NoCargaba <> '') then
+       not ComoEstaba or (NoCargaba <> '') then
       ANoCarga := '';
     Exit;
   end;
-  if (Length(Despues) = 0) or not IgnoradoPorFmx(ADoc.Path, Antes, NoCargaba) then
+  if (Length(Despues) = 0) or not ComoEstaba then
     Exit;
   Quedan := TList<string>.Create;
   try
@@ -826,7 +834,13 @@ begin
         Exit(MsgFmt(SR_STYLES_VALUE_GRAMMAR_FMT, [Valores[I].Trim]));
     end;
   end;
-  Result := TStyleDoc.Lee(APath, Doc);
+  // el PRIMER estilo de un proyecto: el fichero, con el (R4 de la 1.38; el completo de la 1.37
+  // gasto seis llamadas en sembrarlo con delphi_textedit)
+  var FicheroNuevo := EstiloNuevo and not TFile.Exists(APath);
+  if FicheroNuevo then
+    Doc := TStyleDoc.Nuevo(APath)
+  else
+    Result := TStyleDoc.Lee(APath, Doc);
   if Result <> '' then
     Exit;
   try
@@ -931,15 +945,18 @@ begin
       end;
       Exit('');
     end;
+    if FicheroNuevo then
+      CrearCarpeta(TPath.GetDirectoryName(Doc.Path));
     Result := Doc.Guarda;
     if Result <> '' then
       Exit;
     var Nueva := Doc.Resolve(DeEstilo, Ruta, Err);
+    var NotaNuevo := (if FicheroNuevo then MsgFmt(SN_STYLES_FICHERO_NUEVO_FMT, [TPath.GetFileName(Doc.Path)]) else '');
     if EstiloNuevo and AJuicio.Preguntado then
-      Exit(MsgFmt(SN_STYLES_ESTILO_INSERTADO_FMT, [Nombre, AClase.Trim, (if Nueva <> nil then Nueva.StartLine else 0),
+      Exit(NotaNuevo + MsgFmt(SN_STYLES_ESTILO_INSERTADO_FMT, [Nombre, AClase.Trim, (if Nueva <> nil then Nueva.StartLine else 0),
         (if Nueva <> nil then Nueva.EndLine else 0), TPath.GetFileName(Doc.Path)]));
     if EstiloNuevo then
-      Exit(MsgFmt(SN_STYLES_ESTILO_INSERTADO_SIN_FMX_FMT, [Nombre, AClase.Trim,
+      Exit(NotaNuevo + MsgFmt(SN_STYLES_ESTILO_INSERTADO_SIN_FMX_FMT, [Nombre, AClase.Trim,
         (if Nueva <> nil then Nueva.StartLine else 0), (if Nueva <> nil then Nueva.EndLine else 0),
         TPath.GetFileName(Doc.Path)]));
     // sin el escritor de FMX no se le pregunto: no se dice que la carga (C6 del revisor)
@@ -2063,7 +2080,11 @@ begin
     Denied := WriteTargetDenied(Params.Path);
   if Denied <> '' then
     Exit(Denied);
-  if not (TFile.Exists(Params.Path) or TDirectory.Exists(Params.Path)) then
+  // insert sin style en un .style que no esta lo crea, con su carpeta si tampoco esta, como los
+  // demas que crean un fichero (la prueba de cliente de la 1.38: Haiku pidio styles\Shop.style, la
+  // carpeta no estaba, y sembro el fichero a mano en cuatro intentos)
+  var LoCrea := (Cmd = 'insert') and (Params.Style.Trim = '') and EsRutaDeEstilo(Params.Path);
+  if not (TFile.Exists(Params.Path) or TDirectory.Exists(Params.Path) or LoCrea) then
     Exit(MsgFmt(SR_STYLES_MISSING_FMT, [Params.Path]));
   if MatchText(Cmd, ['view', 'get', 'set', 'clone', 'delete', 'insert']) then
   begin
@@ -2090,7 +2111,7 @@ begin
     Denied := ReadPathDenied(Params.Path);
     if Denied <> '' then
       Exit(Denied);
-    if IsBinaryStyle(Params.Path) then
+    if TFile.Exists(Params.Path) and IsBinaryStyle(Params.Path) then
       Exit(MsgFmt(SR_STYLES_BINARY_FMT, [TPath.GetFileName(Params.Path)]));
   end;
   // lint/build con un FICHERO: su carpeta, como en la 1.6.2, y DICHO (se

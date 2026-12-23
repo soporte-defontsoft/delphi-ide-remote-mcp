@@ -213,12 +213,20 @@ try:
                  # (TryISO8601ToDate con AReturnUTC=False; medido el 6-nov-2026: 04:05 se guardaba como 05:05)
                  ('alta equals 2025-02-01, sin mover la hora', [{'field': 'alta', 'op': 'equals',
                                                                  'value': '2025-02-01'}], [2]),
+                 # in: uno de una lista (1.38; un informe de campo: 73 textos eran 73 llamadas)
+                 ('in [2, 4, 99]', [{'field': 'id', 'op': 'in', 'value': [2, 4, 99]}], [2, 4]),
+                 ('in con el numero como texto, y otro filtro', [{'field': 'id', 'op': 'in', 'value': ['2', '3', '4']},
+                                                                 {'field': 'activo', 'op': 'equals', 'value': True}], [2, 4]),
                  ('empty foto false', [{'field': 'foto', 'op': 'empty', 'value': False}], [1]),
                  ('dos filtros (AND)', [{'field': 'activo', 'op': 'equals', 'value': 'yes'},
                                         {'field': 'importe', 'op': 'less', 'value': '7'}], [2, 4])]
         for nombre, filtros, esperado in casos:
             got, rr = ids(filtros)
             check('L4 %s %s' % (motor, nombre), got == esperado, (got, rr[:300]))
+        for que, valor in (('una lista vacia', []), ('un valor suelto', 3), ('un nulo dentro', [2, None]),
+                           ('uno que no cabe en el campo', [2, 'casa']), ('mas de 500', list(range(501)))):
+            rr = db({'command': 'rows', 'db': D, 'table': TABLA, 'filters': [{'field': 'id', 'op': 'in', 'value': valor}]})
+            check('L4 %s in con %s: se niega con DB-014' % (motor, que), mc.es(rr, 'SR_DB_ENTRADA_FMT') and '"rows"' not in rr, rr[:300])
         # una clave que nadie lee en un filtro se IGNORABA (en un update o un delete, tocaba mas filas de las
         # que se pedian): ahora se niega, con todas las que sobran (revisor del paisaje de la 1.30)
         rr = db({'command': 'rows', 'db': D, 'table': TABLA, 'fields': ['id'],

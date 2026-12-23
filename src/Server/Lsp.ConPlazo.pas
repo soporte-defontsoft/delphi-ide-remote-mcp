@@ -82,6 +82,7 @@ begin
         // lo que el trabajo recordo en ESTE hilo (un diccionario por hilo) no pasa por CallEnded
         // (revisor de correccion de la 1.35)
         OlvidaLaLlamada;
+        ClearThreadIdentity; // ...ni el nombre de quien llama, una cadena en un threadvar
         if TInterlocked.CompareExchange(C.Estado, 2, 0) = 1 then
         begin
           try

@@ -10,7 +10,7 @@ escribe ninguno.
   S2 todo o nada: la segunda entrada no vale y el fichero sigue como estaba, byte a byte (DSGN-196, entrada 2)
   S3 items con un component suelto: DSGN-219
   S4 entradas sin su forma: sin component, con prop y props a la vez, un Name: DSGN-220, sin escribir nada
-  S5 una entrada que no cambia nada y otra que si: se escribe la segunda; la primera lo dice (DSGN-110 / nota)
+  S5 una entrada que no cambia nada y otra que si: se escribe la segunda; la primera lo dice (nota, o previous = value)
   S6 (guarda, regla 7) set de una propiedad y set con props siguen como antes (sus respuestas, su escritura)
 """
 import glob
@@ -97,10 +97,19 @@ try:
     r = d(command='set', path=F, items=[{'component': 'Boton', 'prop': 'Caption', 'value': "'Aceptar'"},
                                         {'component': 'Boton', 'prop': 'Width', 'value': '90'}])
     j = mc.como_json(r) or {}
-    items = j.get('items') or []
-    check('S5 una entrada que no cambia nada y otra que si: se escribe la segunda, y la primera dice que no cambia',
-          not mc.fallo(r) and 'Width = 90' in bloque(F, 'Boton') and len(items) == 2
-          and mc.es(str(items[0].get('note', '')), 'SN_DESIGNER_NADA_CAMBIA_FMT'), r[:500])
+    # (desde la 1.38 las entradas del MISMO componente se juzgan y se contestan juntas: una por componente)
+    props = {p.get('prop'): p for i in j.get('items') or [] for p in i.get('props') or []}
+    check('S5 una entrada que no cambia nada y otra que si, del mismo: se escribe la segunda, y la primera dice que ya '
+          'estaba (previous = value)',
+          not mc.fallo(r) and 'Width = 90' in bloque(F, 'Boton') and len(j.get('items') or []) == 1
+          and props.get('Caption', {}).get('previous') == props.get('Caption', {}).get('value') == "'Aceptar'"
+          and props.get('Width', {}).get('previous') == '75', r[:500])
+    r = d(command='set', path=F, items=[{'component': 'Boton', 'prop': 'Caption', 'value': "'Aceptar'"},
+                                        {'component': 'Cabecera', 'prop': 'Caption', 'value': "'Cab2'"}])
+    items = (mc.como_json(r) or {}).get('items') or []
+    check('S5 ...de dos componentes: cada uno el suyo, y el que no cambia lo dice con su nota',
+          len(items) == 2 and mc.es(str(items[0].get('note', '')), 'SN_DESIGNER_NADA_CAMBIA_FMT') and
+          "Caption = 'Cab2'" in bloque(F, 'Cabecera'), r[:500])
 
     # S6 (guarda, regla 7): los dos sets de siempre
     r1 = d(command='set', path=F, component='Boton', prop='Hint', value="'h'")

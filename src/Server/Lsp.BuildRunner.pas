@@ -215,6 +215,7 @@ function FalloAlAzarDeAndroid(AErrors: TJSONArray; const ARootDir: string): Bool
 implementation
 
 uses
+  Lsp.Busqueda,
   System.Classes,
   System.IOUtils,
   System.Win.Registry,

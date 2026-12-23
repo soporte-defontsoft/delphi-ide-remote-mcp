@@ -1490,6 +1490,11 @@ begin
     if not EsIdent or not ((Mira(1) = ':') or (Mira(1) = ',')) then
       Exit;
     SaltaHastaPuntoYComa;
+    // la convencion de un tipo de rutina va detras de su ';': P: function(A: Integer): Integer; stdcall;
+    // Se tomaba por el final de la seccion, la variable siguiente ('Q: function(...)') por una rutina sin
+    // nombre, y todas las de detras por anidadas suyas (1.38: 667 metodos de System.SysUtils)
+    while EnLista(Mira, CONVENCIONES) and (Mira(1) = ';') do
+      SaltaHastaPuntoYComa;
   end;
 end;
 

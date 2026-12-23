@@ -192,7 +192,7 @@ const
   // tool, alias, real, y la pista de GUARD-045 cuando llegan con valores
   // distintos ('' = ninguna): lo que el agente quiso, medido (A3/A4 de la
   // 1.29.3); la pista vive con su alias y la siguiente es una celda
-  Aliases: array [0 .. 29, 0 .. 3] of string = (
+  Aliases: array [0 .. 31, 0 .. 3] of string = (
     // "path" is what almost every other tool calls it; delphi_list calls it
     // "root" and delphi_projects too. Each spelling cost a wasted call
     // (measured 2026-08-25), and the fix is free: accept both.
@@ -222,6 +222,9 @@ const
     ('delphi_read', 'offset', 'fromline', ''),
     ('delphi_read', 'maxlines', 'limit', ''),
     ('delphi_search', 'text', 'query', ''),
+    // como lo pidio el primero que quiso leer una rutina por su nombre (R7 de la 1.38)
+    ('delphi_read', 'symbol', 'routine', ''),
+    ('delphi_read', 'method', 'routine', ''),
     ('vault_read', 'linecount', 'limit', ''),
     ('delphi_designer', 'class', 'classname', ''),
     // El rango de delphi_edit / delphi_textedit se llama "toline" porque asi

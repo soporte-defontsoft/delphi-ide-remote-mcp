@@ -351,6 +351,10 @@ procedure PurgeOldBackups(const ADir: string);
   el subarbol confinado de otro agente y, sobre todo, una "papelera" que
   sea un junction hacia fuera de la jaula. }
 procedure PurgaAlPasar(const ATrashDir: string);
+{ PurgaAlPasar ya paso HOY por esa papelera en este proceso y la pudo purgar. Lo que caduca son DIAS
+  enteros: hasta manana no hay nada nuevo que quitar. Lo pregunta el paseo por una unidad de red,
+  donde cada purga son varias preguntas al NAS (Lsp.Busqueda) }
+function PurgadaHoy(const ATrashDir: string): Boolean;
 
 { LAS carpetas desechables del servidor, por nombre de segmento: lo UNICO
   dentro de lo que BorraArbol borra (hoy la temporal y la papelera). Una
@@ -461,164 +465,6 @@ function EnLugarSinEnlaces(const APath, ALugar: string): Boolean;
   (la purga de la papelera: un fichero nombrado a traves de un enlace que
   esta en la papelera es el vivo de detras). }
 function RutaDelEnlace(const AFull: string): string;
-
-type
-  TVisitaRuta = reference to procedure(const APath: string);
-
-{ Visita cada fichero y carpeta DEBAJO de ADir (no ADir) sin cruzar NUNCA un
-  enlace: un enlace ni se visita ni se entra - tocarlo seria tocar lo de
-  detras (SetFileSecurity sobre un junction etiqueta su destino). EL
-  recorrido de quien tiene que tocar cada entrada de un arbol y no es borrar
-  ni copiar (esos son BorraArbol y CopiaArbol): el etiquetado de integridad
-  de delphi_test cruzaba un junction con soAllDirectories y bajaba la
-  etiqueta de un fichero de FUERA de la jaula (medido en vivo, 25-sep-2026).
-  Una rama ilegible se salta; con AFallaSiIlegible, lanza (GUARD-040: lo
-  que no se puede revisar no se da por revisado).
-
-  AAlEnlace (opcional) recibe cada enlace que se encuentra, sin entrar
-  en el: para quien necesita SABER que hay uno antes de hacer algo que
-  si lo cruzaria (quitar un worktree: git lo atraviesa, medido el
-  26-sep-2026). Un parametro del recorredor, no otro recorredor.
-
-  AAlIlegible (opcional): ante una carpeta que no se deja listar, se llama con
-  ella y se reintenta el listado UNA vez - para quien, en SU casa, puede
-  reclamarla antes de seguir (ReclamaArbol, V9). Sin el, nada cambia: se salta
-  o lanza segun AFallaSiIlegible. }
-procedure RecorreSinEnlaces(const ADir: string; const AVisita: TVisitaRuta;
-  const AAlEnlace: TVisitaRuta = nil; const AOmite: TOmiteAlCopiar = nil;
-  AFallaSiIlegible: Boolean = False; const AAlIlegible: TVisitaRuta = nil);
-
-{ LAS entradas de una carpeta (un nivel), o la negativa si Windows no deja
-  listarla (GUARD-040, lanzada). TDirectory.GetFileSystemEntries devuelve
-  VACIO cuando FindFirst falla (System.IOUtils, WalkThroughDirectory): una
-  carpeta sin permiso de listar parecia vacia, la puerta de los metadatos la
-  pasaba sin mirar, la copia la copiaba vacia contestando COPIED y la purga
-  borraba a medias (2g de la 1.18.x, medido el 14-oct). El juez es Windows:
-  el error de FindFirstFile. }
-function EntradasDeCarpeta(const ADir: string): TArray<string>;
-{ Lo que se le pide a Windows para LISTAR ADir (FindFirstFile): la carpeta y
-  su comodin. UNA forma: la compone EntradasDeCarpeta y la mide quien tiene que
-  saber si una carpeta se podra listar (la copia de la papelera,
-  CopiaQueNoSeAbriria): una carpeta de 258 caracteres no se lista aunque su
-  ruta quepa (medido el 3-dic-2026: la purga del 14-nov se quedo atascada en
-  una de 258 de la papelera de N:, GUARD-040 "no se encuentra la ruta"). }
-function PatronDeListar(const ADir: string): string;
-{ La carpeta existe y no tiene nada. False si no se deja listar: lo que no
-  se sabe vacio no se trata como vacio. }
-function CarpetaVacia(const ADir: string): Boolean;
-
-{ Una entrada de una carpeta con lo que Windows dijo de ella al LISTARLA: su
-  ruta (la carpeta y su nombre, como los junta la RTL), su nombre, si es una
-  carpeta, si es un punto de reparse (su atributo, sin preguntar mas) y si es un
-  enlace. }
-type
-  TEntradaListada = record
-    Ruta: string;
-    Nombre: string;
-    EsCarpeta: Boolean;
-    EsPuntoDeReparse: Boolean;
-    EsEnlace: Boolean;
-    { Ni carpeta ni punto de reparse al listarla: un fichero llano, y preguntar si es
-      una carpeta (TDirectory.Exists) diria que no. Los recorredores que lo preguntaban
-      por cada entrada (RecorreSinEnlaces, CopiaArbol, MezclaArbol) se lo ahorran con
-      los ficheros: sobre un NAS cada pregunta es un viaje (R1b#5 de la revision de la
-      1.35). Lo que si se sigue preguntando en el momento de usarla es si es un ENLACE:
-      el listado es de antes, y un cambio entre medias solo puede hacer que se recorra
-      de MENOS (un fichero que paso a carpeta no se entra), nunca que se cruce un enlace. }
-    function EsFicheroLlano: Boolean;
-  end;
-
-{ LAS entradas de una carpeta (un nivel) en UNA enumeracion, con sus datos: si
-  es carpeta, de sus atributos; si es un enlace, sin punto de reparse no lo es y
-  con el lo decide su etiqueta (EsEnlace, el de siempre). Lo de cada entrada sale
-  de la misma lista y no de una pregunta por entrada: sobre un NAS cada pregunta
-  es un viaje de ida y vuelta (R1 de la 1.35: delphi_list sobre el NAS por la VPN
-  hacia 26,7 peticiones por carpeta). Vacia si la carpeta no tiene nada; lanza
-  (GUARD-040) si Windows no deja listarla. EL enumerador de un nivel:
-  EntradasDeCarpeta es su proyeccion (P2 de los revisores de la 1.35: eran dos,
-  cada uno con su GUARD-040). AConEnlaces False: quien no lo necesita no paga la
-  pregunta de cada punto de reparse (un fichero en la nube lo es), y EsEnlace va
-  False. }
-function EntradasConDatos(const ADir: string; AConEnlaces: Boolean = True): TArray<TEntradaListada>;
-
-{ Si AMascara es una mascara de nombre de fichero que GetFiles aceptaba: no vacia y con
-  los caracteres de un nombre, comodines incluidos (sin carpeta ni unidad, ni < > | ").
-  Gramatica de la casa DECLARADA (test_paisaje): imita CheckGetFilesParameters, que es
-  privado de la RTL y no se puede preguntar. EL juez de una mascara: lo escribian el
-  recorredor (WalkFiles) y el lector del pattern de list y search (MascarasDelPatron),
-  cada uno el suyo (P1 de los revisores de la 1.35) }
-function EsMascaraValida(const AMascara: string): Boolean;
-
-{ LA regla de enlaces de quien RECORRE un arbol: se sigue solo si lo de
-  detras se puede LEER en esta sesion. La usan el copiador, la decision de
-  la copia y el recorredor de ficheros (delphi_search, delphi_list,
-  delphi_projects, el zip de delphi_package): lo que se ensena, se busca o
-  se empaqueta es lo que se podia leer. }
-function EnlaceLegible(const P: string): Boolean;
-
-{ LO QUE un recorredor que LEE ya siguio: un enlace se sigue (Sigue) si lo de
-  detras se lee (EnlaceLegible) y su ruta REAL no se recorrio ya - un ciclo, u
-  otro enlace al mismo sitio -, y entonces se apunta; lo que no se deja juzgar
-  no se sigue. Apunta: una ruta que ya se recorre (la raiz). Por ClaveDeRuta
-  (NTFS separa ss de la eszett, V82). Estaba en WalkFiles y en FicherosBajo
-  (Lsp.Mudanzas), cada uno con su diccionario (J4 de los revisores de la 1.33). }
-type
-  TEnlacesSeguidos = class
-  private
-    // claves ya plegadas (ClaveDeRuta), comparadas EXACTAS: un TStringList compara con
-    // el idioma tambien con CaseSensitive (AnsiCompareStr) y daba por la misma la
-    // carpeta del signo Kelvin y la de la k (test_claves_ruta_1231 R1/R2, 10-dic-2026)
-    FVistos: TDictionary<string, Boolean>;
-  public
-    constructor Create;
-    destructor Destroy; override;
-    procedure Apunta(const ADir: string);
-    function Sigue(const P: string): Boolean;
-  end;
-
-{ EL enlace del arbol de ADir que esta sesion no puede seguir, o '' si no
-  hay ninguno: para LEER, uno cuyo destino no pasa la puerta de lectura
-  (EnlaceLegible, la regla de arriba); con AEscribe, uno cuyo destino REAL
-  no pasa la puerta del escritor (EscrituraDenegada). Mira a cualquier
-  profundidad y tambien DETRAS de cada enlace admitido -un enlace a una
-  carpeta de las raices que a su vez tiene uno hacia fuera-, con los ciclos
-  cortados por la ruta real; una carpeta que no se deja listar lanza
-  (GUARD-040: lo que no se revisa no se da por revisado). AOmite salta lo
-  que no es del arbol (los metadatos de git). Para quien va a dejar que
-  OTRO programa recorra o reescriba el arbol entero: git atraviesa un
-  junction como una carpeta -add mete lo de detras en el indice; switch,
-  merge, pull y stash lo reescriben o lo borran- y la puerta del repo solo
-  mira sus tres carpetas (medido el 14-oct-2026 contra la 1.18.3+, revision
-  A del cierre de la 1.19.0). }
-function EnlaceAjenoEn(const ADir: string; AEscribe: Boolean;
-  const AOmite: TOmiteAlCopiar = nil): string;
-
-{ Recorrido de lectura compartido: solo enlaces legibles, ciclos cortados y
-  carpetas ilegibles toleradas. Las tools deciden sus filtros de artefactos
-  (el de un arbol de codigo es WalkBajoLaRaiz, Lsp.References).
-  AAlEntrar, si va: cada carpeta del paseo, al ENTRAR en ella y antes de
-  listarla (quien sella lo que vio - el proyecto de una unidad, FindDproj -
-  sella antes de mirar: lo que cambie despues mueve el sello).
-  AOmite, si va: una carpeta de debajo por la que diga True no se recorre (ni
-  se lista ni se entra en ella, ni se sella); una papelera se purga al pasar
-  igual. Un parametro del recorredor, como el de CopiaArbol. }
-function WalkFiles(const ADir: string; const AMasks: TArray<string>;
-  AConPapelera: Boolean = False; ARecursivo: Boolean = True;
-  const AAlEntrar: TVisitaRuta = nil;
-  AIncluyeEnlacesFuera: Boolean = False;
-  const AOmite: TOmiteAlCopiar = nil): TArray<string>; overload;
-function WalkFiles(const ADir, AMask: string;
-  AConPapelera: Boolean = False): TArray<string>; overload;
-{ Las carpetas que los recorridos de ESTA llamada no pudieron mirar (WalkFiles las
-  tolera: una mala no esconde el resto), con su negativa: GUARD-040 (no se deja
-  listar) o GUARD-049 (distingue mayusculas). Lo que no se mira se dice, y lo que
-  no se pudo revisar no se compila (la puerta del build). W18 de la 1.35. Una
-  entrada CADA vez que se salta (dos recorridos, dos): la cuenta de un recorrido
-  es lo que crece mientras dura. }
-function CarpetasSaltadas: TArray<string>;
-{ ...como nota para una respuesta, las de ADesde en adelante (ADesde: cuantas habia
-  antes del recorrido que se cuenta), cada carpeta una vez; '' si ninguna. }
-function NotaDeCarpetasSaltadas(ADesde: Integer = 0): string;
 
 { EL mudador de carpetas: AOrigen pasa a ser ADestino RENOMBRANDOLA (MoveFile
   en la misma unidad) o NADA. No abre la carpeta ni toca sus ficheros: un
@@ -1155,6 +1001,7 @@ var
 implementation
 
 uses
+  Lsp.Busqueda,
   Winapi.Windows,
   System.SysUtils,
   System.StrUtils,
@@ -1190,6 +1037,8 @@ var
   // los dias de la papelera que ya dijeron en el log que se quedan: UNA vez
   // por dia mientras viva el servidor (la purga corre en cada copia)
   GDiasQueSeQuedan: TDictionary<string, Boolean>;
+  // cada papelera purgada al pasar y que dia fue (PurgadaHoy)
+  GPurgadas: TDictionary<string, TDateTime>;
 
 function RutaQueWindowsNoAbre(const APath: string): string;
 begin
@@ -2401,548 +2250,6 @@ begin
   end;
 end;
 
-function EntradasDeCarpeta(const ADir: string): TArray<string>;
-begin
-  // la proyeccion de EL enumerador de un nivel: sus rutas, sin preguntar por los
-  // enlaces (la RTL tampoco lo hacia). Era TDirectory.GetFileSystemEntries y, si
-  // salia vacio, otra pregunta a Windows para saber si era vacia de verdad: dos
-  // viajes en una carpeta vacia de un NAS, y un GUARD-040 escrito dos veces
-  var Es := EntradasConDatos(ADir, False);
-  SetLength(Result, Length(Es));
-  for var I := 0 to High(Es) do
-    Result[I] := Es[I].Ruta;
-end;
-
-function PatronDeListar(const ADir: string): string;
-begin
-  Result := IncludeTrailingPathDelimiter(ADir) + '*';
-end;
-
-function TEntradaListada.EsFicheroLlano: Boolean;
-begin
-  Result := not EsCarpeta and not EsPuntoDeReparse;
-end;
-
-function EntradasConDatos(const ADir: string; AConEnlaces: Boolean): TArray<TEntradaListada>;
-const
-  // winbase.h: pide al sistema de ficheros listas mas grandes por viaje
-  FIND_FIRST_EX_LARGE_FETCH = 2;
-var
-  FD: TWin32FindData;
-  H: THandle;
-  Err: Cardinal;
-  E: TEntradaListada;
-  Lista: TList<TEntradaListada>;
-begin
-  // sin carpeta no hay nada que listar: PatronDeListar('') es '\*', la raiz de la unidad
-  // del proceso (GetFiles('') lanzaba; revisor de correccion de la 1.35)
-  if ADir = '' then
-    Exit(nil);
-  // una carpeta que distingue mayusculas no se lista (W18 de la 1.35, David: "la a"): dentro, dos
-  // nombres pueden diferir solo en ellas y el servidor compara sin ellas. Como GUARD-040, un
-  // recorrido no la cruza a ciegas: quien escribe niega el arbol entero. La pregunta se recuerda
-  // en la llamada, y por red no cuesta: una ruta que no es local no distingue. Solo cuando Windows
-  // lo DICE: la que no se deja abrir tiene su causa, la de abajo (GUARD-040)
-  if MayusculasDeCarpeta(ADir) = mcDistingue then
-    raise EInOutError.Create(MsgFmt(SR_GUARD_DISTINGUE_MAYUSCULAS_FMT, [ADir, SinBarraFinal(ADir)]));
-  // el MISMO patron que EntradasDeCarpeta y que FindFirst de la RTL; FindExInfoBasic:
-  // sin el nombre corto 8.3, que nadie de aqui usa y que un NAS tiene que fabricar
-  H := FindFirstFileEx(PChar(PatronDeListar(ADir)), FindExInfoBasic, @FD,
-    FindExSearchNameMatch, nil, FIND_FIRST_EX_LARGE_FETCH);
-  if H = INVALID_HANDLE_VALUE then
-  begin
-    Err := GetLastError;
-    if (Err = ERROR_FILE_NOT_FOUND) or (Err = ERROR_NO_MORE_FILES) then
-      Exit(nil);
-    raise EInOutError.Create(MsgFmt(SR_GUARD_CARPETA_ILEGIBLE_FMT,
-      [ADir, SysErrorMessage(Err).Trim]));
-  end;
-  Err := ERROR_NO_MORE_FILES;
-  Lista := TList<TEntradaListada>.Create;
-  try
-    try
-      repeat
-        E.Nombre := FD.cFileName;
-        if (E.Nombre = '.') or (E.Nombre = '..') then
-          Continue;
-        // la ruta como la compone GetFiles (TPath.DoCombine): la misma cadena de antes
-        E.Ruta := TPath.Combine(ADir, E.Nombre, False);
-        E.EsCarpeta := (FD.dwFileAttributes and FILE_ATTRIBUTE_DIRECTORY) <> 0;
-        E.EsPuntoDeReparse := (FD.dwFileAttributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0;
-        // sin punto de reparse no es un enlace (lo primero que mira EsEnlace, aqui
-        // sin preguntar otra vez); con el, su ETIQUETA, la que trae el propio listado
-        // (dwReserved0; medido el 17-dic-2026 con FindExInfoBasic: junction A0000003,
-        // symlink A000000C, alias de WindowsApps 8000001B) por EL juez de la etiqueta
-        // (EtiquetaDeEnlace, el de EsEnlace). EsEnlace la volvia a pedir al disco por cada
-        // uno, case o no la mascara, y en OneDrive cada fichero es un punto de reparse
-        // (R1b#7 de la revision de la 1.35). Si el listado no la trae (0), al disco, como antes
-        if AConEnlaces and E.EsPuntoDeReparse then
-          E.EsEnlace := (if FD.dwReserved0 <> 0 then EtiquetaDeEnlace(FD.dwReserved0) else EsEnlace(E.Ruta))
-        else
-          E.EsEnlace := False;
-        Lista.Add(E);
-      until not FindNextFile(H, FD);
-      // por que se acabo, al momento: solo ERROR_NO_MORE_FILES es el final. Otro (un NAS que se
-      // corta a mitad) daba un listado A MEDIAS como entero, y las puertas que lo recorren pasaban
-      // (S9 de la revision 3 de la 1.35)
-      Err := GetLastError;
-    finally
-      Winapi.Windows.FindClose(H);
-    end;
-    if Err <> ERROR_NO_MORE_FILES then
-      raise EInOutError.Create(MsgFmt(SR_GUARD_CARPETA_ILEGIBLE_FMT,
-        [ADir, SysErrorMessage(Err).Trim]));
-    Result := Lista.ToArray;
-  finally
-    Lista.Free;
-  end;
-end;
-
-function EsMascaraValida(const AMascara: string): Boolean;
-begin
-  Result := (Trim(AMascara) <> '') and TPath.HasValidFileNameChars(AMascara, True);
-end;
-
-function CarpetaVacia(const ADir: string): Boolean;
-begin
-  try
-    Result := TDirectory.Exists(ADir) and (Length(EntradasDeCarpeta(ADir)) = 0);
-  except
-    Result := False;
-  end;
-end;
-
-procedure RecorreSinEnlaces(const ADir: string; const AVisita: TVisitaRuta;
-  const AAlEnlace: TVisitaRuta; const AOmite: TOmiteAlCopiar;
-  AFallaSiIlegible: Boolean; const AAlIlegible: TVisitaRuta);
-var
-  Entradas: TArray<TEntradaListada>;
-  E: string;
-begin
-  try
-    Entradas := EntradasConDatos(ADir, False);
-  except
-    // una carpeta que no se deja listar: quien puede reclamarla (en su casa)
-    // lo hace aqui y se reintenta UNA vez; si no, se salta o se lanza
-    if Assigned(AAlIlegible) then
-    begin
-      try
-        AAlIlegible(ADir);
-      except
-      end;
-      try
-        Entradas := EntradasConDatos(ADir, False);
-      except
-        if AFallaSiIlegible then
-          raise;
-        Exit;
-      end;
-    end
-    else
-    begin
-      if AFallaSiIlegible then
-        raise;
-      Exit; // quien no pide cierre tolera ramas ilegibles
-    end;
-  end;
-  for var Entrada in Entradas do
-  begin
-    E := Entrada.Ruta;
-    if Assigned(AOmite) and AOmite(E) then
-      Continue;
-    // el enlace, en el momento de usarla (TEntradaListada.EsFicheroLlano)
-    if EsEnlace(E) then
-    begin
-      // ni se visita ni se entra: lo de detras no es de este arbol. Quien
-      // necesita saber que esta aqui, lo recibe.
-      if Assigned(AAlEnlace) then
-        try
-          AAlEnlace(E);
-        except
-        end;
-      Continue;
-    end;
-    try
-      AVisita(E);
-    except
-      // una entrada que no se deja tocar no para las demas
-    end;
-    if not Entrada.EsFicheroLlano and TDirectory.Exists(E) and (not Assigned(AOmite) or not AOmite(E)) then
-      RecorreSinEnlaces(E, AVisita, AAlEnlace, AOmite, AFallaSiIlegible, AAlIlegible);
-  end;
-end;
-
-{ LA regla de enlaces de la copia: se sigue solo si lo de detras se puede
-  LEER en esta sesion. Dos veredictos de la MISMA puerta de lectura: el
-  destino real (una referencia, la zona de biblioteca) o el camino por el
-  enlace (un enlace a tus propias raices). Ninguno abre nada que no se lea
-  ya. La usan CopiaArbol y CopiaDenegada: lo que se mira es lo que se copia. }
-function EnlaceLegible(const P: string): Boolean;
-begin
-  Result := (ReadPathDenied(RealPath(P)) = '') or (ReadPathDenied(P) = '');
-end;
-
-constructor TEnlacesSeguidos.Create;
-begin
-  inherited Create;
-  FVistos := TDictionary<string, Boolean>.Create;
-end;
-
-destructor TEnlacesSeguidos.Destroy;
-begin
-  FVistos.Free;
-  inherited;
-end;
-
-procedure TEnlacesSeguidos.Apunta(const ADir: string);
-begin
-  try
-    FVistos.AddOrSetValue(ClaveDeRutaReal(ADir), True);
-  except
-    // sin ruta real que apuntar: los enlaces de debajo se cortan por los suyos
-  end;
-end;
-
-function TEnlacesSeguidos.Sigue(const P: string): Boolean;
-begin
-  Result := False;
-  try
-    if not EnlaceLegible(P) then
-      Exit;
-    var Clave := ClaveDeRutaReal(P);
-    if FVistos.ContainsKey(Clave) then
-      Exit; // un ciclo, o un destino que ya se recorrio por otro enlace
-    FVistos.Add(Clave, True);
-    Result := True;
-  except
-    Result := False;
-  end;
-end;
-
-function EnlaceAjenoEn(const ADir: string; AEscribe: Boolean;
-  const AOmite: TOmiteAlCopiar): string;
-var
-  // rutas REALES ya recorridas, por ClaveDeRuta: corta los ciclos de enlaces
-  Vistos: TDictionary<string, Boolean>;
-  Ajeno, Fallo: string;
-  // una variable, no una rutina anidada: la captura el aviso de enlace del
-  // recorredor (E2555) y por ella se llama a si misma detras de un enlace
-  Recorre: TProc<string>;
-begin
-  Ajeno := '';
-  Fallo := '';
-  Vistos := TDictionary<string, Boolean>.Create;
-  try
-    Vistos.Add(ClaveDeRutaReal(ADir), True);
-    Recorre :=
-      procedure(D: string)
-      begin
-        RecorreSinEnlaces(D,
-          procedure(const APath: string)
-          begin
-          end,
-          procedure(const APath: string)
-          var
-            Real: string;
-            Sigue: Boolean;
-          begin
-            if (Ajeno <> '') or (Fallo <> '') then
-              Exit;
-            // lo de detras del enlace, por la puerta que toca: la del
-            // escritor sobre su ruta real, o la regla de lectura del copiador.
-            // Lo que no se deja juzgar (una ruta que no parsea) NO se sigue:
-            // el recorredor se traga lo que lance este aviso, y tragado
-            // seria admitido
-            try
-              if AEscribe then
-                Sigue := EscrituraDenegada(RealPath(APath)) = ''
-              else
-                Sigue := EnlaceLegible(APath);
-            except
-              Sigue := False;
-            end;
-            if not Sigue then
-            begin
-              Ajeno := APath;
-              Exit;
-            end;
-            // detras de un enlace admitido puede haber otro: se mira tambien.
-            // El recorredor se traga lo que lance este aviso: un GUARD-040 de
-            // ahi dentro se guarda y se relanza al final
-            Real := SinBarraFinal(RealPath(APath));
-            if TDirectory.Exists(Real) and not Vistos.ContainsKey(ClaveDeRuta(Real)) then
-            begin
-              Vistos.Add(ClaveDeRuta(Real), True);
-              try
-                Recorre(Real);
-              except
-                on E: Exception do
-                  Fallo := E.Message;
-              end;
-            end;
-          end,
-          AOmite, True);
-      end;
-    Recorre(ADir);
-  finally
-    Vistos.Free;
-  end;
-  if Fallo <> '' then
-    raise EInOutError.Create(Fallo);
-  Result := Ajeno;
-end;
-
-const
-  CAJON_CARPETAS_SALTADAS = 'Guard.carpetasSaltadas';
-  // ...y la de cada una para la NOTA: la carpeta con su causa, ya en palabras (NotaDeCarpetasSaltadas)
-  CAJON_SALTADAS_PARA_LA_NOTA = 'Guard.saltadasParaLaNota';
-
-// la negativa de una carpeta que un recorrido salto, CADA vez (CarpetasSaltadas): quien cuenta
-// las de su recorrido (la puerta del build) no puede perder una que otro recorrido de la misma
-// llamada ya apunto (revisor de correccion de la 1.35); las repetidas las quita la nota
-// AMotivo: la negativa entera (la de la puerta del build); ACarpeta y ADistingue, lo que dice la nota
-procedure ApuntaCarpetaSaltada(const AMotivo, ACarpeta: string; ADistingue: Boolean);
-var
-  Ya: TArray<string>;
-begin
-  RecordadoEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya);
-  RecuerdaEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Ya + [AMotivo]);
-  RecordadoEnLaLlamada(CAJON_SALTADAS_PARA_LA_NOTA, '', Ya);
-  // (el id de la negativa, por EL lector de etiquetas: MsgIds; como texto, no como etiqueta)
-  var Ids := MsgIds(AMotivo);
-  RecuerdaEnLaLlamada(CAJON_SALTADAS_PARA_LA_NOTA, '', Ya + [MsgFmt(
-    (if ADistingue then SF_RECORRIDO_SALTADA_DISTINGUE_FMT else SF_RECORRIDO_SALTADA_ILEGIBLE_FMT),
-    [ACarpeta, (if Length(Ids) > 0 then Ids[0] else '')])]);
-end;
-
-function CarpetasSaltadas: TArray<string>;
-begin
-  RecordadoEnLaLlamada(CAJON_CARPETAS_SALTADAS, '', Result);
-end;
-
-function NotaDeCarpetasSaltadas(ADesde: Integer): string;
-const
-  // las primeras: cada negativa ya es larga
-  CUANTAS_SE_NOMBRAN = 5;
-begin
-  var Todas: TArray<string>;
-  RecordadoEnLaLlamada(CAJON_SALTADAS_PARA_LA_NOTA, '', Todas);
-  if ADesde >= Length(Todas) then
-    Exit('');
-  // cada carpeta una vez, aunque la saltaran dos recorridos (ApuntaCarpetaSaltada)
-  var Estas: TArray<string> := [];
-  for var I := ADesde to High(Todas) do
-    if IndexStr(Todas[I], Estas) < 0 then
-      Estas := Estas + [Todas[I]];
-  Result := MsgFmt(SN_RECORRIDO_CARPETAS_SALTADAS_FMT, [Length(Estas),
-    string.Join(' | ', Copy(Estas, 0, CUANTAS_SE_NOMBRAN))]);
-end;
-
-{ Recursive file walk that TOLERATES unreadable subdirectories. Delphi's
-  TDirectory.GetFiles(soAllDirectories) aborts the WHOLE enumeration on the
-  first failure - measured on the Android NDK, whose deep paths exceed the
-  classic limit and killed an entire delphi_list. One bad folder must never
-  hide the rest of the tree - but it is SAID (CarpetasSaltadas, W18 de la 1.35). }
-function WalkFiles(const ADir: string; const AMasks: TArray<string>;
-  AConPapelera, ARecursivo: Boolean; const AAlEntrar: TVisitaRuta;
-  AIncluyeEnlacesFuera: Boolean; const AOmite: TOmiteAlCopiar): TArray<string>;
-var
-  Acc: TStringList;
-  // los enlaces ya seguidos, por su ruta REAL: corta ciclos (TEnlacesSeguidos; V82:
-  // ss y la eszett son dos carpetas para NTFS)
-  Seguidos: TEnlacesSeguidos;
-  // Cada fichero UNA vez: dos mascaras que se solapan ("*;*.pas") o la
-  // pasada de la papelera (mascara + '-*', que "*" ya cubre) lo contaban dos
-  // veces - total 7 para 3 ficheros (quinta revision). Acc guarda el orden
-  // del paseo; esto solo responde "ya esta", en O(1): un arbol como el NDK
-  // tiene decenas de miles de ficheros.
-  Unicos: TDictionary<string, Boolean>;
-
-  // por la ruta EXACTA, como la da el disco: el mismo fichero llega escrito igual por las dos
-  // mascaras. Con su clave (sin mayusculas), en una carpeta que las distingue B.pas tapaba a
-  // b.pas, un enlace a fuera, y la puerta del build no lo juzgaba (H2 de la ronda de revisores
-  // de la 1.35, medido)
-  procedure Anade(const F: string);
-  begin
-    if not Unicos.ContainsKey(F) then
-    begin
-      Unicos.Add(F, True);
-      Acc.Add(F);
-    end;
-  end;
-
-  // si Nombre casa con Mascara como lo decide GetFiles: EL juez de la RTL, publico
-  // (TPath.MatchesPattern: la de GetFiles, DoMatchesPattern, con una pregunta mas, el
-  // nombre; ya la preguntan FileOps, FormRender y BuildRunner); se reescribia a mano
-  // (revisor del paisaje de la 1.35)
-  function CasaConMascara(const ANombre, AMascara: string): Boolean;
-  begin
-    try
-      Result := TPath.MatchesPattern(ANombre, AMascara, False);
-    except
-      // un nombre con caracteres que la publica no admite (HasValidFileNameChars:
-      // #1-#31, "<>|...): ESE no casa. Lanzaba, y el except del recorrido tiraba los
-      // ficheros de la carpeta entera; GetFiles, que usa la privada sin esa pregunta
-      // (DoMatchesPattern, leido en la RTL 37.0), si los listaba (revisor de la 1.35)
-      Result := False;
-    end;
-  end;
-
-  // la mascara que GetFiles aceptaba (CheckGetFilesParameters): con otra lanzaba, y se
-  // saltaban los ficheros de esa carpeta
-  procedure CompruebaMascara(const AMascara: string);
-  begin
-    if not EsMascaraValida(AMascara) then
-      raise EInOutError.Create(AMascara);
-  end;
-
-  // D se LISTA UNA vez (EntradasConDatos): sus ficheros, por cada mascara en el orden
-  // de antes, y sus carpetas salen de esa lista, con lo que es cada entrada. Antes,
-  // un GetFiles por mascara y otro GetDirectories (una comprobacion de la carpeta y
-  // un listado entero cada uno) y una pregunta por entrada (EsEnlace; y por carpeta,
-  // la ruta real para el vault): sobre un NAS, 26,7 peticiones por carpeta (R1 de la
-  // 1.35). DReal: la ruta REAL de D, solo si hay vaults (la de debajo, sin preguntar)
-  procedure Recurse(const D, DReal: string);
-  var
-    Entradas: TArray<TEntradaListada>;
-    E: TEntradaListada;
-    SubReal: string;
-  begin
-    if Assigned(AAlEntrar) then
-      AAlEntrar(D);
-    try
-      Entradas := EntradasConDatos(D);
-    except
-      // carpeta ilegible (o que distingue mayusculas): ni sus ficheros ni sus hijas, como cuando
-      // se listaba dos veces; y se apunta, con su negativa (CarpetasSaltadas)
-      on E: Exception do
-      begin
-        ApuntaCarpetaSaltada(E.Message, D, EsMsg(E.Message, SR_GUARD_DISTINGUE_MAYUSCULAS_FMT));
-        Exit;
-      end;
-    end;
-    try
-      // Un enlace (de fichero o de carpeta) se sigue solo si lo de detras se
-      // puede LEER: EnlaceLegible, la regla del copiador. Un junction a
-      // cualquier sitio ensenaba, buscaba y empaquetaba lo que la puerta de
-      // lectura no deja leer (auditoria 25-sep-2026).
-      for var Mascara in AMasks do
-      begin
-        CompruebaMascara(Mascara);
-        for E in Entradas do
-          // AIncluyeEnlacesFuera: la puerta del build quiere VER un fichero que
-          // es un enlace cuyo destino sale (dcc lo seguiria), no saltarlo como
-          // el copiador; lo juzga quien llama (ReadPathDenied). V3 de la 1.23
-          if not E.EsCarpeta and CasaConMascara(E.Nombre, Mascara) and
-            (not E.EsEnlace or EnlaceLegible(E.Ruta) or AIncluyeEnlacesFuera) then
-            Anade(E.Ruta);
-      end;
-    except
-      // una mascara que no vale: sin los ficheros de aqui; las hijas, si
-    end;
-    // Dentro de la papelera cada copia lleva el sello de hora DETRAS de la
-    // extension ("UFicha.pas-215825250"), asi que la mascara "*.pas" no casa
-    // con ella. Resultado medido el 2026-09-20: includetrash=true ensenaba
-    // las copias de seguridad -que SI conservan su nombre- y escondia justo
-    // lo BORRADO, que es lo unico que ese flag promete. La mascara se abre
-    // solo aqui y solo cuando lo piden: los demas que llaman no se enteran.
-    if AConPapelera and EnPapelera(D) then
-    try
-      for var Mascara in AMasks do
-      begin
-        CompruebaMascara(MascaraDeCopias(Mascara));
-        for E in Entradas do
-          if not E.EsCarpeta and CasaConMascara(E.Nombre, MascaraDeCopias(Mascara)) and
-            not EsMarcaDeDueno(E.Ruta) and (not E.EsEnlace or EnlaceLegible(E.Ruta)) then
-            Anade(E.Ruta);
-      end;
-    except
-      // idem
-    end;
-    // El renderizador solo indexa hermanos; los otros lectores recorren.
-    if not ARecursivo then
-      Exit;
-    try
-      for E in Entradas do
-      begin
-        if not E.EsCarpeta then
-          Continue;
-        // si es un enlace, JUSTO antes de entrar: lo que dijo el listado de la madre
-        // puede tener lo que tardan las hermanas de antes, y una carpeta cambiada por
-        // una union entre medias se recorreria sin la regla de enlaces (revisor de la
-        // jaula de la 1.35; antes del listado unico se preguntaba aqui). Una pregunta
-        // por CARPETA, no por entrada
-        var Enlace := EsEnlace(E.Ruta);
-        if Enlace and not Seguidos.Sigue(E.Ruta) then
-          Continue; // lo de detras no se lee, o un ciclo de enlaces
-        // Un vault alcanzado por un camino que no lo nombra (detras de un
-        // enlace que se sigue) no se recorre: delphi_list ensenaba sus notas
-        // (revisor del paisaje de la 1.27, medido). El que el texto nombra lo
-        // cuenta como oculto quien llama, por InVault. La ruta real de una
-        // carpeta que no es un enlace es la de su madre y su nombre; la de un
-        // enlace, la que dice Windows (lo que comparaba EnUnVault, sin preguntar
-        // por cada carpeta)
-        SubReal := '';
-        if DReal <> '' then
-        begin
-          if Enlace then
-            SubReal := RealPath(E.Ruta)
-          else
-            SubReal := TPath.Combine(DReal, E.Nombre, False);
-          if not InVault(E.Ruta) and InVault(IncludeTrailingPathDelimiter(SubReal)) then
-            Continue;
-        end;
-        // La papelera se purga solo despues de admitir la lectura del enlace.
-        if EsNombreDePapelera(E.Nombre) then
-          PurgaAlPasar(E.Ruta);
-        // ...y lo que quien llama omite no se recorre (despues de la purga:
-        // la papelera se purga al pasar aunque no se entre en ella)
-        if Assigned(AOmite) and AOmite(E.Ruta) then
-          Continue;
-        Recurse(E.Ruta, SubReal);
-      end;
-    except
-      // cannot enumerate children: nothing else to do here
-    end;
-  end;
-
-begin
-  if ReadPathDenied(ADir) <> '' then
-    Exit(nil);
-  Acc := TStringList.Create;
-  Seguidos := TEnlacesSeguidos.Create;
-  Unicos := TDictionary<string, Boolean>.Create;
-  try
-    Seguidos.Apunta(ADir);
-    // la ruta real de la raiz del paseo, una vez y solo si hay vaults que comparar; si
-    // no se puede saber, no se recorre (sin ella no se distingue un vault alcanzado por
-    // un enlace; WalkFiles nunca lanzaba: revisor de correccion de la 1.35)
-    if HayVaults then
-    begin
-      var RaizReal := '';
-      try
-        RaizReal := RealPath(ADir);
-      except
-        Exit(nil);
-      end;
-      Recurse(ADir, RaizReal);
-    end
-    else
-      Recurse(ADir, '');
-    Result := Acc.ToStringArray;
-  finally
-    Unicos.Free;
-    Seguidos.Free;
-    Acc.Free;
-  end;
-end;
-
-function WalkFiles(const ADir, AMask: string;
-  AConPapelera: Boolean): TArray<string>;
-begin
-  Result := WalkFiles(ADir, [AMask], AConPapelera);
-end;
-
 { ADestino cae DENTRO de AOrigen (o es el), por las rutas REALES. Con
   AOrigenEsElEnlace, el origen por SU ruta (RutaDelEnlace), no la de detras:
   un MOVE renombra el enlace mismo, y por su destino una junction a un
@@ -3200,8 +2507,26 @@ begin
     if EscrituraDenegada(ATrashDir) <> '' then
       Exit;
     PurgeOldBackups(ATrashDir);
+    TMonitor.Enter(GPurgadas);
+    try
+      GPurgadas.AddOrSetValue(ClaveDeRuta(ATrashDir), Date);
+    finally
+      TMonitor.Exit(GPurgadas);
+    end;
   except
     // purgar al pasar nunca rompe el listado que pasaba
+  end;
+end;
+
+function PurgadaHoy(const ATrashDir: string): Boolean;
+var
+  Dia: TDateTime;
+begin
+  TMonitor.Enter(GPurgadas);
+  try
+    Result := GPurgadas.TryGetValue(ClaveDeRuta(ATrashDir), Dia) and (Dia = Date);
+  finally
+    TMonitor.Exit(GPurgadas);
   end;
 end;
 
@@ -4426,8 +3751,10 @@ end;
 
 initialization
   GDiasQueSeQuedan := TDictionary<string, Boolean>.Create;
+  GPurgadas := TDictionary<string, TDateTime>.Create;
 
 finalization
   GDiasQueSeQuedan.Free;
+  GPurgadas.Free;
 
 end.

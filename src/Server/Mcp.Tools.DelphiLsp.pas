@@ -152,6 +152,7 @@ type
 implementation
 
 uses
+  Lsp.Busqueda,
   System.Math,
   System.RegularExpressions,
   System.StrUtils,
@@ -165,6 +166,7 @@ uses
   Lsp.NetDrives,
   Lsp.Pascal,
   Lsp.PascalDecl, // EL lector de clases: de quien es cada declaracion
+  Lsp.Rutinas, // CuerposDelFuente
   Lsp.ConfigFabricator, // NotaDeRecorte, UnitsDeFueraDelProyecto
   Lsp.Mascara,
   Lsp.Rutas,
@@ -293,22 +295,17 @@ end;
   cuerpo, del implementation o de un programa: por EL lector de cuerpos
   (Lsp.PascalDecl, TUnidadPas.Cuerpos). False si no se deja leer. }
 function EsCabeceraDeCuerpo(const APath: string; ALine: Integer): Boolean;
-var
-  U: TUnidadPas;
 begin
   Result := False;
+  var Fuente: string;
   try
-    U := LeeFuentePascal(TLspClient.LoadSourceText(APath)); // EL texto del motor (P3 de la 1.33)
+    Fuente := TLspClient.LoadSourceText(APath); // EL texto del motor (P3 de la 1.33)
   except
     Exit;
   end;
-  try
-    for var C in U.Cuerpos do
-      if C.Linea = ALine then
-        Exit(True);
-  finally
-    U.Free;
-  end;
+  for var C in CuerposDelFuente(Fuente) do
+    if C.Linea = ALine then
+      Exit(True);
 end;
 
 { Shared helpers }

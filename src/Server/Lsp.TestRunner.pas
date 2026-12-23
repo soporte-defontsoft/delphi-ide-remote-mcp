@@ -45,6 +45,7 @@ function TestRun(const AProject, AConfig, AFilter, APlatform: string;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.SysUtils,
   System.Classes,
   System.IOUtils,

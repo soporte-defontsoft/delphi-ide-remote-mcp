@@ -98,87 +98,6 @@ const
   // D11 del cierre de la 1.34)
   CONTENIDO_DE_UN_USO: array [0 .. 1] of string = ('text', 'new');
 
-{ True for IDE artifacts that must never be scanned/edited/reasoned about. }
-function SkipIdeArtifacts(const APath: string): Boolean; overload;
-
-{ WHY a path is skipped: 'artifacts' (build output, __history), 'temp' (the
-  server's own __delphi-temp), 'git' (the repository's own plumbing),
-  'trash' (this tool's recoverable copies) or '' when it is not skipped at
-  all - the SKIP_* constants below. delphi_list used to count every one of them
-  as "IDE build/artifact folders", so a listing that hid 42 files of .git
-  sent the reader looking for build output that did not exist (2026-08-25). }
-function SkipReason(const APath: string; AAllowTrash: Boolean): string;
-
-{ Same, but when AAllowTrash the recoverable trash (__delphi-patch, the
-  server's own) is NOT treated as a skip reason - so delphi_list can, on
-  explicit request, show what was deleted for a restore (field round 6, R6-B).
-  Every other artifact (__history, Win32/Win64, .git...) is still skipped. }
-function SkipIdeArtifacts(const APath: string; AAllowTrash: Boolean): Boolean; overload;
-
-{ AFull relativo a ARoot en la forma '\seg\...' que mira SkipReason (AFull tal
-  cual si no cuelga de ARoot). Estaba dentro de Mcp.Tools.Workspace, solo para
-  delphi_list. }
-function RelToRoot(const AFull, ARoot: string): string;
-
-{ SkipIdeArtifacts juzgado en lo que hay DEBAJO de ARaiz, la carpeta que se
-  recorre: una de ENCIMA que se llame Debug, Release, Win32... no es un
-  artefacto. Por la ruta absoluta, un proyecto en ...\Release\ no recorria
-  nada y adduses en un .dpr de jail\Debug\ metia su unidad como de biblioteca
-  (M1 del revisor de cierre de la 1.18.2, medido). Nombrar una carpeta de
-  artefactos como raiz es pedir ver dentro, como en delphi_list. }
-function SkipBajoLaRaiz(const APath, ARaiz: string; AAllowTrash: Boolean = False): Boolean;
-
-{ EL paseo de un arbol de CODIGO: WalkFiles sin ENTRAR en lo que
-  SkipBajoLaRaiz salta bajo ARaiz (artefactos, temporales, .git y la
-  papelera). Para quien lee el arbol; quien cuenta lo escondido (delphi_list,
-  delphi_search, delphi_projects) recorre y juzga cada fichero. Cada lector
-  escribia el paseo y luego el filtro, nueve veces, y dos lo olvidaron: el
-  proyecto de una unidad era la copia del dia de la papelera tras un
-  remove-unit, y discover no veia nada bajo un antepasado llamado Release
-  (V114 de la 1.23.1, medido). AAlEntrar, el de WalkFiles. AOmiteAdemas, si va:
-  otra carpeta de debajo que no se recorre (la que quien llama ya recorrio). }
-function WalkBajoLaRaiz(const ARaiz: string; const AMasks: TArray<string>;
-  const AAlEntrar: TVisitaRuta = nil; const AOmiteAdemas: TOmiteAlCopiar = nil): TArray<string>;
-
-const
-  SKIP_ARTIFACTS = 'artifacts';
-  SKIP_TEMP = 'temp';
-  SKIP_GIT = 'git';
-  SKIP_TRASH = 'trash';
-  { No sale de SkipReason: son las carpetas de otras herramientas (.vs,
-    .github) que solo esconde el modo dirs de delphi_list. }
-  SKIP_FOLDERS = 'folders';
-  { No sale de SkipReason: el vault dentro de una raiz es de las tools vault_*
-    (InVault); delphi_list y delphi_search lo escondian SIN contarlo, y la
-    descripcion de list promete contar lo escondido (revision del paisaje de
-    Fable, H6, 26-oct-2026). }
-  SKIP_VAULT = 'vault';
-
-type
-  { Lo que un recorrido NO ensena, contado POR MOTIVO (los SKIP_*), y UNA
-    cosa que lo cuenta y se lo dice al lector. delphi_list llevaba dos
-    cuentas a mano (dirs y ficheros) y ninguna acertaba del todo:
-    __delphi-temp salia como "carpeta de compilacion" con el consejo de
-    pasarla como root, __history como papelera, .vs como git y Win64 en
-    ningun cajon; y delphi_search escondia lo mismo sin decirlo (revision
-    de baterias, 26-sep-2026). Se empieza con Default(THiddenCount). }
-  THiddenCount = record
-    Artifacts, Temp, Git, Trash, Folders, Vault: Integer;
-    { las carpetas de compilacion que escondio (tres como mucho), para que
-      LIST-003 las NOMBRE: decia "pasa esa carpeta como root" sin decir cual,
-      y Hermes probo dos que no eran antes de recompilar para verla (A10 de
-      cierre-final-1-29-1, 10-nov-2026). ACarpeta: LA carpeta que se nombra - la
-      de un fichero escondido, o la carpeta escondida misma (el modo dirs de
-      delphi_list: con ExtractFileDir aqui nombraba a su padre, la raiz; revisor
-      del paisaje de la 1.29.1) }
-    CarpetasDeArtefactos: TArray<string>;
-    procedure Add(const AReason: string; const ACarpeta: string = '');
-    function Total: Integer;
-    { hidden, un campo por cada motivo que no sea cero y la nota que dice
-      que es cada cosa y como verla. Si no se escondio nada, nada. }
-    procedure Report(AObj: TJSONObject);
-  end;
-
 { El identificador que contiene la columna ACol (0-based, la del LSP) de
   una linea, con EL identificador de Lsp.Pascal; '' si no hay ninguno ahi.
   Lo usan references y las negativas de las tools del motor (LSP-038). }
@@ -230,6 +149,7 @@ function UriSinCarpeta(const AUri: string): Boolean;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.SysUtils,
   System.Classes,
   System.IOUtils,
@@ -295,6 +215,23 @@ const
   // ...y los de TODAS las raices (allroots=true): otro alcance, otro cajon
   CAJON_PROYECTOS_QUE_BUSCAN_TODAS = 'References.proyectosQueBuscanTodas';
 
+{ LOS jueces de la sesion para saber que proyecto sirve a una unidad: compila contra su carpeta
+  (Lsp.Dproj) o la lista (Lsp.ProjectUnits). Uno que no se deja leer, no. }
+function LaCompila(const ADproj, AFichero, ACarpeta: string): Boolean;
+begin
+  try
+    Result := BuscaEnCarpeta(ADproj, LeeTexto(ADproj, [ltJaula]), ACarpeta);
+  except
+    Exit(False);
+  end;
+  if not Result then
+    try
+      Result := ProyectoListaUnidad(ADproj, AFichero);
+    except
+      Result := False; // un .dpr que no se deja leer no la lista
+    end;
+end;
+
 { The .dproj of the projects that compile AFichero: those that LIST it (their
   .dpr names it by its path, what the IDE writes when a unit is added) and
   those whose SEARCH PATH points at its folder. A test project beside the code
@@ -312,7 +249,7 @@ function ProjectsCompiling(const AFichero: string; ATodas: Boolean;
   out ASaltadas: TArray<string>): TArray<string>;
 var
   L: TStringList;
-  Root, Xml: string;
+  Root: string;
 begin
   Result := nil;
   ASaltadas := nil;
@@ -343,25 +280,18 @@ begin
     begin
       if not TDirectory.Exists(Root) then
         Continue;
-      for var Dproj in WalkBajoLaRaiz(Root, ['*.dproj']) do
-      begin
-        try
-          Xml := LeeTexto(Dproj, [ltJaula]);
-        except
-          Continue;
-        end;
-        // LOS jueces de la sesion para saber que proyecto sirve a una unidad: la
-        // lista (Lsp.ProjectUnits) o compila contra su carpeta (Lsp.Dproj)
-        var LaCompila := BuscaEnCarpeta(Dproj, Xml, ADir);
-        if not LaCompila then
-        try
-          LaCompila := ProyectoListaUnidad(Dproj, AFichero);
-        except
-          // un .dpr que no se deja leer no la lista
-        end;
-        if LaCompila then
-          L.Add(Dproj);
-      end;
+      // varios a la vez si la raiz es de red (Lsp.Busqueda.VariasALaVez): eran 560 seguidos
+      var Dprojs := WalkBajoLaRaiz(Root, ['*.dproj']);
+      var LaCompilan: TArray<Boolean>;
+      SetLength(LaCompilan, Length(Dprojs));
+      VariasALaVez(Root, Length(Dprojs),
+        procedure(I: Integer)
+        begin
+          LaCompilan[I] := LaCompila(Dprojs[I], AFichero, ADir);
+        end);
+      for var I := 0 to High(Dprojs) do
+        if LaCompilan[I] then
+          L.Add(Dprojs[I]);
     end;
     Result := L.ToStringArray;
   finally
@@ -369,196 +299,6 @@ begin
   end;
   RecuerdaEnLaLlamada(Cajon, Clave, Result);
 end;
-
-{ LAS CARPETAS QUE NO SON CODIGO, en UN solo sitio.
-
-  Estaban escritas dos veces, identicas, en las dos funciones de aqui abajo:
-  el mismo olor que todo lo demas de este repo una talla mas pequena. Anadir
-  una carpeta nueva obligaba a acordarse de las dos, y la que se olvidase
-  haria que delphi_list la ocultase y delphi_search la ensenase (o al reves).
-
-  Y no son una lista, porque no se tratan igual:
-
-    ARTEFACTO  se salta SIEMPRE. Compilacion, historicos del IDE...
-    TEMPORAL   tambien SIEMPRE: los temporales del servidor cuando caen
-               dentro de un workspace (una captura que el agente tiene que
-               poder bajarse con delphi_fetch). De un temporal no se
-               restaura nada, asi que ni con includeTrash tiene sentido
-               ensenarlo. Va APARTE de los artefactos porque quien lee el
-               recuento tiene que saber cual de los dos es: la nota lo
-               llamaba carpeta de compilacion (26-sep-2026).
-    PAPELERA   se salta salvo que te lo pidan (includeTrash=true), porque de
-               ahi SI se restaura.
-
-  Los nombres de la temporal y de la papelera los ponen sus nombradores
-  (TempFolderName y TrashFolderName, Lsp.Casa) y SkipReason compone con
-  ellos. Eran literales aqui, que test_round44 (T6c, T6f) comparaba con los
-  nombradores, y la papelera llevaba al lado otro nombre: las copias de una
-  tool que no es del servidor, escondidas como papelera sin serlo para nadie
-  mas (forma 9 de la 1.26). }
-const
-  // __pycache__ es compilado (el de Python): el modo ficheros de delphi_list
-  // lo ensenaba entero con pattern=* y solo el modo dirs lo escondia
-  // (en vivo, 6-oct-2026)
-  // (las copias muertas del IDE por sus nombres, los de Lsp.Guard)
-  // (las de cada PLATAFORMA, la salida del IDE por defecto ($(Platform)\$(Config)),
-  // salen de su lista en SkipReason: aqui solo estaban Win32 y Win64, y
-  // Linux64\Prod se recorria como fuente; F1-5 de la 1.29. Medido: ni en D: ni
-  // en los Samples del IDE hay una carpeta de fuentes con nombre de plataforma)
-  CARPETAS_ARTEFACTO: array [0 .. 5] of string = (
-    '\' + CARPETA_HISTORIA_DEL_IDE + '\', '\' + CARPETA_RECUPERACION_DEL_IDE + '\',
-    '\debug\', '\release\', '\dcu\', '\__pycache__\');
-
-{ Saltar y el motivo de saltar son UNA decision: la toma SkipReason. }
-function SkipIdeArtifacts(const APath: string; AAllowTrash: Boolean): Boolean;
-begin
-  Result := SkipReason(APath, AAllowTrash) <> '';
-end;
-
-function SkipIdeArtifacts(const APath: string): Boolean;
-begin
-  Result := SkipIdeArtifacts(APath, False);
-end;
-
-function RelToRoot(const AFull, ARoot: string): string;
-var
-  R, Trozo: string;
-begin
-  R := IncludeTrailingPathDelimiter(ARoot);
-  // "dentro de" por EL juez de rutas (Lsp.Rutas, el del disco): con
-  // .ToLower.StartsWith un P<Kelvin> se daba por la raiz Pk, que es otra
-  // carpeta (V81 de la 1.23.1, medido)
-  if (ARoot <> '') and TrozoBajo(ARoot, AFull, Trozo) and (Length(AFull) >= Length(R)) then
-    Result := '\' + Trozo
-  else
-    Result := AFull;
-end;
-
-function SkipBajoLaRaiz(const APath, ARaiz: string; AAllowTrash: Boolean): Boolean;
-begin
-  Result := SkipIdeArtifacts(RelToRoot(APath, ARaiz), AAllowTrash);
-end;
-
-function WalkBajoLaRaiz(const ARaiz: string; const AMasks: TArray<string>;
-  const AAlEntrar: TVisitaRuta; const AOmiteAdemas: TOmiteAlCopiar): TArray<string>;
-var
-  Raiz: string;
-begin
-  Raiz := ARaiz;
-  // la carpeta con su barra: SkipReason busca SEGMENTOS ('\win64\'), y sin
-  // ella el ultimo no lo es
-  Result := WalkFiles(ARaiz, AMasks, False, True, AAlEntrar, False,
-    function(const ACarpeta: string): Boolean
-    begin
-      Result := SkipBajoLaRaiz(IncludeTrailingPathDelimiter(ACarpeta), Raiz) or
-        (Assigned(AOmiteAdemas) and AOmiteAdemas(ACarpeta));
-    end);
-end;
-
-function SkipReason(const APath: string; AAllowTrash: Boolean): string;
-var
-  B, Low: string;
-begin
-  Result := '';
-  // las carpetas por su nombre, con la clave del disco en los dos lados
-  // (ClaveDeRuta): con .ToLower y el turco, \WIN32\ no era Win32 (V105)
-  Low := ClaveDeRuta(APath);
-  if Low.Contains(ClaveDeRuta('\' + NOMBRE_DE_GIT + '\')) then
-    Exit(SKIP_GIT);
-  if Low.Contains(ClaveDeRuta('\' + TempFolderName + '\')) then
-    Exit(SKIP_TEMP);
-  for B in CARPETAS_ARTEFACTO do
-    if Low.Contains(ClaveDeRuta(B)) then
-      Exit(SKIP_ARTIFACTS);
-  for B in PlataformasConocidas do
-    if Low.Contains(ClaveDeRuta('\' + B + '\')) then
-      Exit(SKIP_ARTIFACTS);
-  if not AAllowTrash and Low.Contains(ClaveDeRuta('\' + TrashFolderName + '\')) then
-    Exit(SKIP_TRASH);
-end;
-
-{ THiddenCount }
-
-procedure THiddenCount.Add(const AReason, ACarpeta: string);
-begin
-  if AReason = SKIP_ARTIFACTS then
-  begin
-    Inc(Artifacts);
-    if (ACarpeta <> '') and (Length(CarpetasDeArtefactos) < 3) then
-    begin
-      var Dir := ACarpeta;
-      for var C in CarpetasDeArtefactos do
-        if SameFileName(C, Dir) then
-          Exit;
-      CarpetasDeArtefactos := CarpetasDeArtefactos + [Dir];
-    end;
-  end
-  else if AReason = SKIP_TEMP then
-    Inc(Temp)
-  else if AReason = SKIP_GIT then
-    Inc(Git)
-  else if AReason = SKIP_TRASH then
-    Inc(Trash)
-  else if AReason = SKIP_FOLDERS then
-    Inc(Folders)
-  else if AReason = SKIP_VAULT then
-    Inc(Vault)
-  else
-    // Un motivo nuevo en SkipReason sin su cajon aqui se perderia de la
-    // cuenta en silencio: mejor que se vea en la primera bateria.
-    raise Exception.Create(MsgFmt(SE_LSP_THIDDENCOUNT_MOTIVO_SIN_CAJON_FMT, [AReason]));
-end;
-
-function THiddenCount.Total: Integer;
-begin
-  Result := Artifacts + Temp + Git + Trash + Folders + Vault;
-end;
-
-procedure THiddenCount.Report(AObj: TJSONObject);
-var
-  Partes: TArray<string>;
-
-  procedure Motivo(ACuantos: Integer; const ACampo, AFmt: string);
-  begin
-    if ACuantos = 0 then
-      Exit;
-    AObj.AddPair(ACampo, TJSONNumber.Create(ACuantos));
-    Partes := Partes + [Format(AFmt, [ACuantos])];
-  end;
-
-begin
-  if Total = 0 then
-    Exit;
-  AObj.AddPair('hidden', TJSONNumber.Create(Total));
-  Motivo(Artifacts, 'hiddenBuildArtifacts', MsgText(SN_HIDDEN_ARTIFACTS_FMT));
-  // ...y cuales: la carpeta que hay que pasar como root, dicha (A10). Con su
-  // unidad virtual AQUI, donde se compone: delphi_search es de TOOLS_ECO y el
-  // filtro de salida no la toca, y salia la letra REAL del disco (D6 de la
-  // 1.29.3, 16-nov). delphi_list pasa ademas por el filtro: enmascarar dos
-  // veces no cambia nada (srvd: lleva una letra delante de la d y el barrido
-  // no la toma por unidad)
-  if (Artifacts > 0) and (Length(CarpetasDeArtefactos) > 0) then
-  begin
-    var Vistas: TArray<string> := nil;
-    for var C in CarpetasDeArtefactos do
-      Vistas := Vistas + [MaskDriveText('', C)];
-    Partes[High(Partes)] := Partes[High(Partes)] +
-      MsgFmt(SF_HIDDEN_ARTIFACTS_EN_FMT, [string.Join(', ', Vistas)]);
-  end;
-  Motivo(Temp, 'hiddenServerTemp', MsgText(SN_HIDDEN_TEMP_FMT));
-  Motivo(Git, 'hiddenGitInternals', MsgText(SN_HIDDEN_GIT_FMT));
-  Motivo(Trash, 'hiddenTrash', MsgText(SN_HIDDEN_TRASH_FMT));
-  Motivo(Folders, 'hiddenToolFolders', MsgText(SN_HIDDEN_FOLDERS_FMT));
-  Motivo(Vault, 'hiddenVault', MsgText(SN_HIDDEN_VAULT_FMT));
-  // un solo motivo: su parte sola, que ya dice cuantas son y como verlas; la
-  // cabecera LIST-012 repetia la cifra (fila 16 de la revision de mensajes, 1.29.4)
-  if Length(Partes) = 1 then
-    AObj.AddPair('note', Partes[0] + '.')
-  else
-    AObj.AddPair('note', MsgFmt(SN_HIDDEN_HEAD_FMT, [Total]) + ' ' +
-      string.Join('; ', Partes) + '.');
-end;
-
 
 { ------------------------------------------------- codigo, o solo prosa - }
 
@@ -1208,6 +948,16 @@ var
       Result.AddPair('header', TJSONBool.Create(True));
   end;
 
+  { Sin un proyecto que la compile, el motor no resuelve casi nada de una unidad: LSP-021, el aviso
+    que ya daba delphi_definition (R2 de la 1.38, medido: 6 de 6 simbolos de una unidad suelta sin
+    renombrar, y ni references ni rename decian por que) }
+  function SinProyecto: string;
+  begin
+    Result := '';
+    if Settings = '' then
+      Result := MsgText(SN_LSP_NO_SETTINGS_WARNING);
+  end;
+
 begin
   Session := TLspSession.Instance;
   FullPath := TPath.GetFullPath(AFilePath);
@@ -1253,7 +1003,7 @@ begin
       // and it used to blame "project settings" and quote the name of an
       // internal function, which sent the reader looking in the wrong place
       // (measured 2026-08-25).
-      raise Exception.CreateFmt(MsgText(SR_REFS_NO_DEFINITION_FMT), [Ident]);
+      raise Exception.Create(MsgFmt(SR_REFS_NO_DEFINITION_FMT, [Ident]) + SinProyecto);
     end;
   finally
     Resp.Free;
@@ -1710,6 +1460,7 @@ begin
     OpenedFiles := TDictionary<string, Boolean>.Create;
     var ListaMiProyecto := TDictionary<string, Boolean>.Create; // fichero -> lo lista el proyecto del objetivo
     var SinAbrir := 0; // los de "unverified" que no se preguntaron: su fichero paso del tope
+    var SinResolver := 0; // ...y los que si, y el motor no contesto nada (R6 de la 1.38: no se decia por que)
     try
       // el proyecto del objetivo: con el se compara el de cada candidato
       var MiProyecto := Session.FindDproj(FullPath);
@@ -1744,7 +1495,9 @@ begin
         end;
         var J: TJuzgado;
         J.C := Cand;
-        J.Veredicto := Juzga(Client, Cand, False, J.Uri, J.Linea);
+        // (esperando a que resuelva: un fichero recien abierto contesta null mientras se indexa, y una
+        // llamada que el motor confirma medio segundo despues salia en "unverified"; R6 de la 1.38)
+        J.Veredicto := Juzga(Client, Cand, True, J.Uri, J.Linea);
         // en uno que no nombra la unidad, un homonimo no estorba (no niega un rename); y lo que el motor no
         // sabe decir no lo niega: el fichero se nombra
         if (J.Veredicto in [vOtro, vSinResolver]) and RutaEnLista(Cand.Path, SinNombrarla) and
@@ -1757,6 +1510,7 @@ begin
         if J.Veredicto = vSinResolver then
         begin
           Unverified.Add(CandidateJson(Cand));
+          Inc(SinResolver);
           Continue;
         end;
         // su proyecto, cuando es OTRO: lo juzga ademas su motor, abajo
@@ -2021,6 +1775,8 @@ begin
       Result.AddPair('candidates', TJSONNumber.Create(Candidates.Count));
       if SinAbrir > 0 then
         Result.AddPair('unverifiedNote', MsgFmt(SN_REFS_SIN_ABRIR_FMT, [SinAbrir, AMaxFiles]));
+      if SinResolver > 0 then
+        Result.AddPair('unresolvedNote', MsgFmt(SN_REFS_SIN_RESOLVER_FMT, [SinResolver]) + SinProyecto);
       if SinJuzgar > 0 then
       begin
         Result.AddPair('notChecked', TJSONNumber.Create(SinJuzgar));

@@ -40,17 +40,6 @@ FUERA = ('__delphi-patch', '__history', '__recovery', 'Compiled', 'UnitTests', '
 LANZA = r'\b(?:RunCaptured(?:In|EnContenedor)?|RunDetached|CreateProcess\w*|ShellExecute\w*)\s*\('
 
 
-def textos_y_mas():
-    """Los textos de Lsp.Texts que son el "y N mas" de una lista con tope (llevan 'and %d more'): la familia
-    la dice el catalogo, no una lista de esta bateria (K3 del paisaje de la 1.32.0)."""
-    texto = open(os.path.join(SRC, 'Server', 'Lsp.Texts.pas'), encoding='utf-8-sig', errors='replace').read()
-    return sorted({m.group(1) for m in
-                   re.finditer(r"(?m)^\s+(S[A-Z]_\w+)\s*=((?:\s*'(?:[^']|'')*'\s*\+?)+)\s*;", texto)
-                   if 'and %d more' in m.group(2)})
-
-
-Y_MAS = textos_y_mas()
-
 # (nombre, formato, casas: [(fichero, funcion o '*' = todo el fichero)], por que)
 REGLAS = [
     # seccion 6 de la 1.25, revisor del paisaje del 31-oct: formatos que estaban a mano en dos o mas sitios
@@ -59,9 +48,6 @@ REGLAS = [
       # otra pregunta: anadir a una nota del vault, no nacer
       ('Mcp.Tools.Vault.pas', 'TVaultAppendTool.ExecuteWithParams')],
      'TextoQueNace (Lsp.Lineas, V215): delphi_create y el create de un changeset'),
-    # ...y el texto del catalogo puesto a mano tras un "si esta vacio" (cuatro sitios, dos de ellos nuevos en el cierre
-    # de la 1.26 con DijoOtraVersion: revisor del paisaje del cierre)
-    ('una lista vacia dicha a mano', r"'\(none\)'|MsgText\(\s*SF_NINGUNO\s*\)", [], 'ONinguno (Lsp.Texts)'),
     # revisores del paisaje de la 1.30: once fechas para el agente con el separador de hora (y de fecha) de la
     # region, y un DateTimeToStr con su orden; el nodo escribia "scale 1,25" en un Fedora en espanol
     ('una fecha con los separadores de la region',
@@ -87,14 +73,10 @@ REGLAS = [
       # otra pregunta: todos los comandos que existen, los que escriben tambien
       ('Mcp.Tools.Git.pas', 'TDelphiGitTool.ExecuteWithParams')],
      'ConsultasDeGit (Lsp.Args): los que anuncia tools/list y los que deja pasar la puerta'),
-    ('una linea de respuesta a mano', r"IfThen\(\s*\w+\s*<>\s*''\s*,\s*#10\s*(?:,\s*''\s*)?\)", [],
-     'AnadeLinea y AnadeLineaDeRuta (Lsp.Texts, V220)'),
     ('los alias de siempre copiados', r"WinTypes=|Generics\.Collections=", [],
      'los dice el UnitAliases de CodeGear.Common.Targets (AliasDelProyecto, V160i)'),
     ('los numeros del SDK de Android a mano', r"SdkVersion=\d", [('Lsp.BuildRunner.pas', 'SdkDeAndroidDelIde')],
      'los dice el paquete de Android del IDE (SdkDeAndroidDelIde, V220)'),
-    ('una unit vacia compuesta a mano', r"'unit %s;'#",
-     [('Lsp.Lineas.pas', 'EsqueletoDeUnit')], 'EsqueletoDeUnit (Lsp.Lineas, P9)'),
     ('la carpeta bin del IDE a mano', r"(?:\+\s*|,\s*)'\\?bin(?:\\[^']*)?'",
      [('Lsp.Rutas.pas', 'BinDelIde'),
       # el ayudante del render no compila Lsp.Rutas; el bin del apk es otra carpeta
@@ -215,7 +197,7 @@ REGLAS = [
      'autorizacion de X la dice el juez de la sesion, Mld.Sesion)'),
     ('listar ficheros o carpetas sin saber si se dejo', r"TDirectory\.(?:GetFiles|GetDirectories)\s*\(",
      [(u, '*') for u in ('Lsp.BuildRunner.pas', 'Lsp.Casa.pas', 'Lsp.DesignerMetaGen.pas',
-                         'Lsp.Discovery.pas', 'Lsp.Guard.pas', 'Lsp.LogSink.pas', 'Lsp.Mudanzas.pas',
+                         'Lsp.Discovery.pas', 'Lsp.Guard.pas', 'Lsp.LogSink.pas',
                          'Lsp.PackageMap.pas',
                          'Lsp.Session.pas', 'Lsp.Styles.pas',
                          'Mcp.Tools.Messages.pas', 'Mcp.Tools.PAServer.pas',
@@ -225,8 +207,19 @@ REGLAS = [
      'GetFiles y GetDirectories pasan por el MISMO WalkThroughDirectory que GetFileSystemEntries (VACIO si '
      'Windows no deja listar): unos 50 sitios en 24 unidades el 14-oct-2026, todos detras del recorrido '
      'cerrado de la puerta o fuera de la jaula (B2 del cierre de la 1.19.0, medido por el revisor). La lista '
-     'SOLO ENCOGE: un sitio nuevo lista por EntradasDeCarpeta o recorre con el guard (RecorreSinEnlaces, '
-     'WalkFiles)'),
+     'SOLO ENCOGE: un sitio nuevo lista por EntradasDeCarpeta o recorre con Lsp.Busqueda (WalkFiles, '
+     'RecorreSinEnlaces)'),
+    # la busqueda de ficheros vive en UNA unit, con sus normas de uso (David, 22-dic-2026: "centralizar una
+    # manera de buscar por la carpeta y que todas las herramientas lo usen"): eran tres recorredores en tres
+    # units. Quien recorre un arbol del agente llama a los suyos; el listador crudo, solo ella
+    ('un arbol recorrido por la RTL', r"\bsoAllDirectories\b",
+     [('Mcp.Tools.PAServer.pas', '*'), ('Mcp.Vault.Seed.pas', '*')],
+     'WalkFiles, WalkBajoLaRaiz, FicherosBajo o RecorreSinEnlaces (Lsp.Busqueda): la RTL cruza cualquier union, '
+     'aborta entera en la primera carpeta que no se deja y va de una en una por la red. Las dos casas preguntan '
+     'si hay ALGO en una carpeta nuestra (un SDK recien bajado, la semilla del vault)'),
+    ('una carpeta listada con FindFirstFileEx', r"\bFindFirstFileEx\s*\(",
+     [('Lsp.Busqueda.pas', 'EntradasConDatos')],
+     'EntradasConDatos (Lsp.Busqueda): EL enumerador de un nivel'),
     ('nombre de un .sdk', r"\+\s*'\.sdk'",
      [('Lsp.Discovery.pas', 'NombreDeSdk')],
      'NombreDeSdk (fichero, clave del IDE, SDKName, sysroot: el mismo nombre; 1.16.0: 16 a mano)'),
@@ -498,12 +491,6 @@ REGLAS = [
     ('una linea del conversor de estilos a mano', r"\bSC_(?:SHADOWED|IGNORED)\s*\+",
      [('DelphiStyleConvert.dpr', 'Pisados'), ('DelphiStyleConvert.dpr', 'Check')],
      'Pisados y Check (DelphiStyleConvert, F9 de la 1.33)'),
-    # 'Clase: mensaje' de una excepcion compuesto a mano: en el servidor viaja la clase en su campo
-    # (TFalloDePeticion.Clase) y la compone MsgExcepcion; en el ayudante, RespondeExcepcion (F2 de los revisores
-    # de la 1.33: delphi_api lo partia por ': ' y el ayudante lo escribia en tres sitios)
-    ('una excepcion como texto Clase: mensaje a mano', r"ClassName\s*\+\s*': '",
-     [('FormRender.Comun.pas', 'RespondeExcepcion')],
-     'MsgExcepcion (Lsp.Texts) y RespondeExcepcion (FormRender.Comun, 1.33)'),
     # el texto de un fuente con los lugares del motor, leido a mano: su casa es TLspClient.LoadSourceText (P3 de
     # los revisores de la 1.33: delphi_definition lo leia en tres sitios). El generador de la tabla del disenador
     # lee las fuentes de la biblioteca del IDE y no es del motor
@@ -528,10 +515,6 @@ REGLAS = [
     ('una identidad que podria ser la del operador, a mano', r":=\s*IdentidadPropia\b",
      [('Lsp.Identidad.pas', 'NuncaElOperador')],
      'NuncaElOperador (Lsp.Identidad, 1.33): el suyo o su identidad propia, nunca el vacio'),
-    # el tamano 'WxH': su pareja vivia privada en delphi_desktop y tres lo componian a mano (J6 de la 1.33)
-    ('un tamano WxH a mano', r"'%dx%d'",
-     [('Lsp.InlineImages.pas', 'TamanoEnTexto')],
-     'TamanoEnTexto / LeeTamanoEnTexto (Lsp.InlineImages, 1.33)'),
     ('lo que compila un proyecto, por su nombre a mano', r"(?<!function )\bDprDe\(",
      [('Lsp.Dproj.pas', 'FuentesDelProyecto'), ('Lsp.ConfigFabricator.pas', 'FabricateSettings')],
      'FuentesDelProyecto / FuentePrincipalDe (Lsp.Dproj, 1.33): su <MainSource>, como lo compila msbuild'),
@@ -642,8 +625,8 @@ REGLAS = [
      'corren en todo build); COMO va cada argumento lo dice su juez, el TaskMetadata (ronda 6: la lista a '
      'mano de los crudos ya no esta)'),
     ('una mascara de fichero juzgada a mano', r'\bHasValidFileNameChars\s*\(',
-     [('Lsp.Guard.pas', 'EsMascaraValida')],
-     'EsMascaraValida (Lsp.Guard): imita CheckGetFilesParameters, privado de la RTL; estaba en el recorredor y '
+     [('Lsp.Busqueda.pas', 'EsMascaraValida')],
+     'EsMascaraValida (Lsp.Busqueda): imita CheckGetFilesParameters, privado de la RTL; estaba en el recorredor y '
      'en el lector del pattern de list y search (P1 de los revisores de la 1.35)'),
     ('las extensiones que se leen en ANSI sin BOM', r"'\.rc'\s*,\s*'\.ini'|'\.ini'\s*,\s*'\.rc'",
      [('Lsp.Extensiones.pas', 'EsDeLectorAnsi')],
@@ -759,9 +742,6 @@ REGLAS = [
      # (el filtro de ficheros del lint de estilos fue casa hasta C5 del cierre de la 1.26: TieneExtension)
      [('Lsp.DesignerForma.pas', 'EsDesignerFmx')],
      'EsDesignerFmx (2.3 de la 1.18.0: siete a mano, de tres formas)'),
-    ('la sangria de un nivel de un designer', r"StringOfChar\s*\(\s*' '\s*,.*\*\s*2\s*\)",
-     [('Lsp.DesignerBin.pas', 'SangriaDeNivel')],
-     'SangriaDeNivel: dos espacios por nivel, como el IDE (2.3 de la 1.18.0: cuatro a mano)'),
     ('el .dpr de un .dproj', r"(?:ChangeExtension|ChangeFileExt)\s*\([^;]*'\.dp[rk]'\)",
      [('Lsp.Dproj.pas', 'DprDe')],
      'DprDe, la inversa de DprojDe (2.2 de la 1.18.0: a mano en el build, delphi_test y el scaffold; '
@@ -1079,10 +1059,10 @@ REGLAS = [
     # paseo de codigo, quien CUENTA lo escondido (delphi_projects) y quien juzga UN fichero (upload)
     ('el filtro de lo que no es codigo de un paseo a mano',
      r'\bSkipBajoLaRaiz\(|\bSkipIdeArtifacts\(\s*\w+\s*\)',
-     [('Lsp.References.pas', 'WalkBajoLaRaiz'),
+     [('Lsp.Busqueda.pas', 'WalkBajoLaRaiz'),
       ('Mcp.Tools.Workspace.pas', 'TDelphiProjectsTool.ExecuteWithParams'),
       ('Mcp.Tools.Workspace.pas', 'SubirNucleo')],
-     'WalkBajoLaRaiz (Lsp.References): WalkFiles sin ENTRAR en lo que SkipBajoLaRaiz salta bajo la raiz; '
+     'WalkBajoLaRaiz (Lsp.Busqueda): WalkFiles sin ENTRAR en lo que SkipBajoLaRaiz salta bajo la raiz; '
      'tras un remove-unit, el proyecto de una unidad era la copia del dia de la papelera (V114, medido)'),
     # ...y los StyleLookup de un form (V123 de la 1.23.1): la nota del disenador y delphi_styles lint
     # los leian cada uno por su lado y solo la nota sabia de un StyleBook: el lint daba por falta un
@@ -1359,7 +1339,8 @@ REGLAS = [
      'JOB_RC y JOB_ENV (NodeProtocolo.inc, src\\DesktopNode)'),
     # un texto como lo escribe el codificador JSON: JsonEsc (Lsp.RemoteRun) estaba muerto y la peticion de
     # completion lo hacia en linea
-    ('un texto a JSON a mano', r"\b(?!Result\b)\w+\s*:=\s*TJSONString\.Create\(",
+    # (el valor de un par, P.JsonValue :=, no es eso: cambia un campo de un objeto)
+    ('un texto a JSON a mano', r"(?<!\.)\b(?!Result\b)\w+\s*:=\s*TJSONString\.Create\(",
      [('Lsp.Json.pas', 'TextoEnJson')],
      'TextoEnJson (Lsp.Json): un texto como lo escribe el codificador JSON de la casa'),
     ('el SID del proceso a mano', r"\bGetTokenInformation\s*\(",
@@ -1382,7 +1363,7 @@ REGLAS = [
     # (EnCarpetaLlamada, sobre la ruta canonica); SkipReason es el atajo de los recorredores, que juzgan el texto
     # de lo que recorren sin ir al disco por cada fichero
     ('una carpeta del servidor en una ruta por su texto', r"'\\'\s*\+\s*(?:TrashFolderName|TempFolderName)\b",
-     [('Lsp.References.pas', 'SkipReason')],
+     [('Lsp.Busqueda.pas', 'SkipReason')],
      'EnPapelera y EnTemporal (Lsp.Guard, EnCarpetaLlamada); SkipReason, el de los recorredores'),
     ('la orden del renderizador de forms', r"'[^']*--(?:path|state|component|nonvisual|root|style|bds)\b",
      # (R6 de la 1.27: los dos lados, por los FR_ARG_* de FormRenderProtocolo.inc; queda el uso)
@@ -2059,11 +2040,6 @@ REGLAS = [
      [('Lsp.Pascal.pas', 'TrozosDeDirectiva')],
      'TrozosDeDirectiva (Lsp.Pascal), junto a DirectivasPascal: lo usan la mudanza, la puerta '
      'del build y la vista FMX de los renderizadores'),
-    # el resultado de un Split indexado a secas: con '' Delphi devuelve un array VACIO y [0]
-    # lee fuera (EAccessViolation: 25-ago en delphi_edit, 26-sep en delphi_textedit, 18-oct en
-    # la vista FMX; quedaban nueve en el servidor, cambiados por PrimerTrozo ese dia)
-    ('indexar un Split a secas', r"\.Split\s*\([^;]*\)\s*\[", [],
-     'PrimerTrozo (Lsp.Args), o el array en una variable con su Length mirado antes'),
     # la marca del grupo de clases que el IDE escribe en un modulo de datos: la
     # componia Lsp.Scaffold a mano y nadie la leia - un modulo de datos .dfm de
     # FMX se juzgaba con la VCL (corpus, 18-oct-2026)
@@ -2166,17 +2142,6 @@ REGLAS = [
      r"'@'\s*\+\s*ClaveDeRuta\b|ClaveDeRuta\([^;]*\)\s*\+\s*'[|@]'\s*\+\s*(?:IntToStr\(|\w+\.ToString\b)",
      [('Lsp.Rutas.pas', 'ClaveDeLinea')],
      'ClaveDeLinea (Lsp.Rutas, B9 de la 1.28)'),
-    # el "y N mas" de una lista con tope compuesto a mano: seis sitios con cuatro textos, ademas de ConTope (K3
-    # del paisaje de la 1.32.0). La familia, los textos del catalogo con 'and %d more' (Y_MAS)
-    ('un "y N mas" de una lista con tope a mano', r"\bMsg\w*\(\s*(?:%s)\b" % '|'.join(Y_MAS),
-     # su "y N mas" nombra las occurrence de las que no caben: otro dato que los elementos de la lista
-     [('Lsp.Patch.pas', 'GuardaDeSangria')],
-     'ConTope y ConTopeEnLineas (Lsp.Texts, K3 de la 1.32.0): cada uno con su texto'),
-    # la re-sangria de un bloque por su cabecera escrita a mano: tres copias en Lsp.DesignerEdit (K12 del paisaje
-    # de la 1.32.0). set parent= (MueveComponente) lleva el bloque a la sangria de su NIVEL, a proposito
-    ('la re-sangria de un bloque a mano', r"\bResangra\s*\(",
-     [('Lsp.DesignerEdit.pas', 'Resangradas'), ('Lsp.DesignerEdit.pas', 'MueveComponente')],
-     'Resangradas (Lsp.DesignerEdit, K12 de la 1.32.0): de la sangria de su cabecera a la del fichero'),
     # el documento de un form "o nil" leido a mano: cinco copias del try / Lee <> '' / nil (B1 del paisaje de la
     # 1.32.0)
     ('el documento de un form o nil, leido a mano', r"\bLee\([^()]*\)\s*<>\s*''",
@@ -2302,14 +2267,12 @@ PLANTADO = {
     'una lista de las operaciones largas': "  L := ['delphi_move', 'delphi_delete'];",
     'una lista de las que se ponen en fila solas': "  L := ['delphi_build', 'delphi_test'];",
     'un fichero que nace acabado en salto a mano': "  if not Body.EndsWith(CRLF) then X := 1;",
-    'una lista vacia dicha a mano': "  L := IfThen(X = '', '(none)', X);",
     'una fecha con los separadores de la region': "  S := FormatDateTime('yyyy-mm-dd hh:nn', Now);",
     'un numero con la coma de la region': "  S := FormatFloat('0.00', Escala);",
     'un contenedor creado o borrado a mano': "  CreaContenedor('x', AC);",
     'una posicion escrita a mano': "  O.AddPair('line0', TJSONNumber.Create(I));",
     'lo que ya estaba, comparado a mano': "  Estaban := Estaban + [L.Prop];",
     'los comandos de consulta de git, en otra lista': "  X := MatchText(C, ['status', 'diff', 'log']);",
-    'una unit vacia compuesta a mano': "  S := Format('unit %s;'#13#10, [N]);",
     'la carpeta bin del IDE a mano': "  P := TPath.Combine(Raiz, 'bin');",
     'donde vive la libc de un sysroot a mano': "  F := TPath.Combine(Raiz, 'lib\\x86_64-linux-gnu');",
     'LocalSystem por el nombre de la cuenta': "  if SameText(Cuenta, 'SYSTEM') then X := 1;",
@@ -2399,9 +2362,7 @@ PLANTADO = {
     'el nombre de un componente comparado con SameText': "    if SameText(C.Ruta, ANombre) then",
     'una etiqueta charset leida a mano': "  P := Pos('charset=', SinMayusculas(ATipo));",
     'el texto de un fuente del motor leido a mano': "    L := LeeTexto(APath, LUGARES_DEL_MOTOR);",
-    'una excepcion como texto Clase: mensaje a mano': "          P.Detalle := E.ClassName + ': ' + E.Message;",
     'el borde de un identificador entero a mano': "      if ((P = 1) or not EsCaracterDeIdent(L[P - 1])) then",
-    'un tamano WxH a mano': "  Return.AddPair('image', Format('%dx%d', [W, H]));",
     'la negativa de que no es un proyecto a mano': "    Exit(MsgFmt(SR_UNIT_PROJECT_EXT_FMT, [N]));",
     'las comillas dobles de un literal Pascal a mano': "  S := StringReplace(S, '''''', '''', [rfReplaceAll]);",
     'lo que abre una directiva de Pascal a mano': "  if Copy(T, P, 2).Equals('{$') then",
@@ -2504,7 +2465,6 @@ PLANTADO = {
     'la clave del nombre de un estilo': "  if SameText(O.StyleName, AStyleName) then",
     'convertir un designer con la RTL': "  ObjectBinaryToText(Bin, Texto);",
     'el conversor de forms fuera del ayudante de 32 bits': "  AText := DesignerBinarioATexto(ABytes);",
-    'la sangria de un nivel de un designer': "  I := StringOfChar(' ', (Obj.Depth + 1) * 2);",
     'de que marco es un designer': "  if APath.EndsWith('.fmx', True) then",
     'el designer de una unidad': "  F := ChangeFileExt(Pas, '.dfm');",
     'la unidad de un form': "  P := ChangeFileExt(Dfm, '.pas');",
@@ -2524,6 +2484,8 @@ PLANTADO = {
     'el texto del nodo codificado a mano': "  T := T.Replace('\"', '%22');",
     'las lineas del lanzador a mano': "  if L.StartsWith('___RC=') then",
     'un texto a JSON a mano': "  Q := TJSONString.Create(S);",
+    'un arbol recorrido por la RTL': "  L := TDirectory.GetFiles(D, '*', TSearchOption.soAllDirectories);",
+    'una carpeta listada con FindFirstFileEx': "  H := FindFirstFileEx(PChar(P), FindExInfoBasic, @FD, FindExSearchNameMatch, nil, 0);",
     'el SID del proceso a mano': "  GetTokenInformation(Tok, TokenUser, @B[0], N, N);",
     'un JSON leido a mano': "  O := TJSONObject.ParseJSONValue(T) as TJSONObject;",
     'una carpeta del servidor en una ruta por su texto': "  if P.Contains('\\' + TrashFolderName + '\\') then",
@@ -2549,7 +2511,6 @@ PLANTADO = {
     'fijar la pagina ANSI': "  UsaPaginaAnsi(1251);",
     'las listas crudas de los sitios': "  for R in WorkspaceRoots do",
     'la zona de biblioteca cruda': "  for R in LibraryRoots do",
-    'una linea de respuesta a mano': "  Result := Result + IfThen(Result <> '', #10, '') + Linea;",
     'los alias de siempre copiados': "  ALIAS = 'WinTypes=Winapi.Windows';",
     'los numeros del SDK de Android a mano': "  SDK = 'targetSdkVersion=35';",
     'leer sin la puerta': "  Xml := TFile.ReadAllText(Dproj);",
@@ -2576,8 +2537,6 @@ PLANTADO = {
         "  M := TRegEx.Match(Xml, '(?i)<VerInfo_MajorVer>([^<]*)</VerInfo_MajorVer>');",
     # el de MaestroDeVista hasta el 18-oct-2026
     'trocear el argumento de una directiva a mano': "  V := D.Argumento.Trim.Split([' ', #9])[0];",
-    # el de PonFalloDelLanzador hasta el 18-oct-2026
-    'indexar un Split a secas': "  AObj.AddPair('error', ASalida.TrimLeft.Split([#10])[0].Trim);",
     # la de Lsp.Scaffold hasta el 18-oct-2026
     'la marca CLASSGROUP del IDE a mano': "  S := '{%CLASSGROUP ''FMX.Controls.TControl''}';",
     # la de Lsp.ProjectUnits.RaizDeLaCadena hasta el 18-oct-2026
@@ -2622,14 +2581,8 @@ PLANTADO = {
         "  if StartsText('$(BDS)\\', R) and (Pos('$(', R, 2) = 0) then Exit;",
     # una segunda lectura de la carpeta como espacio de nombres (revisor del paisaje de la 1.31.1)
     'el fuente que el agente quiso decir, adivinado a mano': "  U := TPath.GetFileName(TPath.GetDirectoryName(P)) + '.' + N;",
-    # las del paisaje de la 1.32.0 (K3, K12, B1)
-    'un "y N mas" de una lista con tope a mano': '  Res.Add(MsgFmt(SF_EDIT_Y_MAS_FMT, [N - 8]));',
-    'la re-sangria de un bloque a mano': '  B := B + [Resangra(L, Delta)];',
     'el documento de un form o nil, leido a mano': "  if TStyleDoc.Lee(P, Doc) <> '' then Doc := nil;",
 }
-# la familia del "y N mas" se lee del catalogo: sin ella la regla no mide nada (seis el 7-dic-2026)
-check('los textos del "y N mas" se leen de Lsp.Texts (al menos 6: %s)' % ', '.join(Y_MAS),
-      len(Y_MAS) >= 6 and 'SF_FILE_Y_MAS_FMT' in Y_MAS and 'SF_EDIT_Y_MAS_FMT' in Y_MAS, Y_MAS)
 for regla in REGLAS:
     nombre = regla[0]
     planta = ('unit Plantado;\nimplementation\nprocedure CopiaAMano;\nbegin\n  // ' + PLANTADO[nombre] +
@@ -3264,83 +3217,16 @@ FUERA_PY = ('test_paisaje.py',)
 # las areas de los ids del catalogo (CFG, GIT, DSGN...): la regla de los ids a mano
 # mira solo esas; una marca de un fixture ('ROTA-000', 'DENTRO-1211') no es un id
 AREAS_PY = '|'.join(sorted({i.split('-')[0] for tx in mc.catalogo().values() for i in mc.ids(tx)[:1]}))
+# (22-dic-2026, David: "adelante") las que solo vigilaban como escribe una bateria sus literales - la papelera, los
+# temporales, las capturas, un formato cortado... - y nueve de las de Pascal que vigilaban redaccion se quitaron por la
+# regla 8 de CLAUDE.md: costaban mas de lo que protegian. Quedan las que hacen MENTIR a una bateria o tocan la maquina
 REGLAS_PY = [
-    # (B8 del revisor de baterias de la 1.34: tambien al principio de una ruta y en mayusculas, '__DELPHI-PATCH')
-    ('el nombre de la papelera a mano', r"""(?i)(['"])__delphi-patch(?:\1|\\)""",
-     # (la casa de test_round44, que leia el fuente, salio con su T6f: 1.27)
-     [],
-     'mc.PAPELERA, leido de BACKUP_SUB (Lsp.Casa)'),
-    # (run_all del 14-dic-2026: tres baterias lo escribian LITERAL junto a mc.PAPELERA - '20261126', '20261023',
-    # '20261004' -; a los 15 dias, RETENTION_DAYS, el recorredor lo purga al pasar: una cuenta salio roja y una
-    # AUSENCIA pasaba en verde por la purga. Los dos dias a proposito no son una bomba: '20200101' ya caducado,
-    # para medir la purga, y '20990101', que no caduca)
-    # (B7 del revisor de baterias de la 1.34: tambien el dia por una variable, os.path.join(pap, '2026...'))
-    ('el dia de la papelera a mano',
-     r"""strftime\(\s*['"]%Y%m%d['"]|(?:mc\.PAPELERA|os\.path\.join\([^)]*)\s*,\s*['"](?!20200101['"]|20990101['"])20\d{6}['"]""",
-     [('mcp_cliente.py', 'def dia_de_papelera')],
-     'mc.dia_de_papelera, como NombreDeDia del servidor'),
-    ('el cajon de lo borrado a mano', r"""os\.path\.join\([^)]*['"]deleted['"]""", [],
-     'mc.CAJON_BORRADOS, leido de Lsp.Papelera'),
-    # (las dos de abajo, del revisor de version de la 1.18.0; __delphi-temp y reports
-    # tenian sus comprobaciones de ausencia por mc, y el barrido de sus ~45 lineas
-    # restantes, apuntado para la 1.19.0, se hizo el 18-oct-2026: las dos ultimas)
-    ('el intermedio del escritor atomico a mano', r"delphi-patch-tmp", [],
-     'mc.TEMPORAL_SUSTITUCION_EXT, leido de TEMPORAL_DE_SUSTITUCION_EXT (Lsp.Puertas)'),
-    ('la carpeta de las copias del IDE a mano', r"""(['"])ide-copias\1""", [],
-     'mc.IDE_COPIAS, leido de IDE_COPIAS_SUB (Lsp.Casa)'),
-    # (revisor del 2af de la 1.18.2: seis baterias componian la casa de capturas)
-    ('la casa de capturas a mano', r"""(['"])captures\1""", [],
-     'mc.casa_de_capturas, leido de CAPTURAS_SUB (Lsp.Casa)'),
-    # (revisor del paisaje de la 1.29.3: cuatro baterias componian lo recordado del escritorio con el perfil a secas)
-    ('lo recordado del escritorio a mano', r"""(['"])desktops\1""", [],
-     'mc.escritorio_visto, leido de FicheroDeEscritorioVisto (Lsp.Casa) y con el nombre sin choques del perfil'),
-    # (revisor de baterias, 18-oct-2026: 40 lineas en 17 baterias, y 4 de reports)
-    # (B8 de la 1.34: tambien al principio de una ruta, '__delphi-temp\\desktop\\cap.png')
-    ('la carpeta de los temporales a mano', r"""(?i)(['"])__delphi-temp(?:\1|\\)""",
-     # (la casa de test_round44, que leia el fuente, salio con su T6c: 1.27)
-     [],
-     'mc.TEMPORALES, leido de TempFolderName'),
-    ('la carpeta de los informes a mano', r"""(['"])reports\1""", [],
-     'mc.INFORMES, leido de CarpetaDeInformes'),
-    # (B8 del revisor de baterias de la 1.34: dos comprobaciones de AUSENCIA lo escribian a mano)
-    ('el proyecto del lint a mano', r"""(['"])__delphi-lint""", [],
-     'mc.PROYECTO_DE_LINT, leido de PROYECTO_DE_LINT (Lsp.ConfigFabricator)'),
-    # (V22, 25-oct-2026: cinco comprobaciones de que no queda, en tres baterias)
-    ('el prefijo de la carpeta de descarga a mano', r"""(['"])__tmp-""", [],
-     'mc.DESCARGA_PREFIJO, leido de DESCARGA_PREFIJO (Lsp.Casa)'),
-    # (revisor de baterias, 18-oct-2026: siete baterias con su lector, cada una
-    # con su ceguera) quitar la mascara a mano para buscar letras, o mirar
-    # solo lo que no va tras 'srv'
-    ('la fuga de una letra real leida a mano', r"srv\[a-z\]:|\(\?<!srv\)",
-     [('mcp_cliente.py', 'def fuga_de_letra')],
-     'mc.fuga_de_letra: crudo o escapado en JSON, tras un \\n escapado, en URL, con o sin barra'),
-    # (r5-L4, 24-oct-2026: tres baterias preguntaban la pagina, cada una a su manera)
-    ('la pagina ANSI de la maquina leida a mano', r"\bGetACP\b",
-     [('mcp_cliente.py', 'ANSI =')],
-     'mc.ANSI, y en_la_1252 / check_1252 / bateria_de_la_1252 para lo que es de la 1252'),
-    # (r5-L4: seis baterias buscaban la instalacion activa a mano, y seis
-    # componian Program Files o Public Documents con su version)
-    # (A7 de la 1.27: la carpeta de SDKs donde paclient deja la de cada perfil. El servidor la
-    # toma de la tabla del IDE (BDSPLATFORMSDKSDIR, IdeSdksDir) y mc.carpeta_sdks, en el mismo
-    # orden, de la BDSPLATFORMSDKSDIR que el operador redefine en las Environment Variables del
-    # IDE y si no, del default de Windows (4-nov-2026: solo leia el default). Su juez es paclient,
-    # y test_sdks_perfil_127 S1 la mide contra el; revisor de baterias de la 1.27)
-    ('la carpeta del IDE compuesta a mano', r"""Embarcadero(?:[\\/]+|['"]\s*,\s*['"])Studio""",
-     [('mcp_cliente.py', 'def carpeta_sdks')],
-     'mc.raiz_ide (delphi_installs) o mc.variable_de_rsvars (BDSCOMMONDIR...); la de SDKs, mc.carpeta_sdks'),
-    ('la instalacion activa buscada a mano', r"""get\(\s*['"]active['"]\s*\)""",
-     [('mcp_cliente.py', 'def instalacion_activa')],
-     'mc.instalacion_activa'),
     # (V56, 25-oct-2026: 67 en 40 baterias y espera_info) una AUSENCIA con el id del mensaje a
     # mano pasa en verde si el id cambia o el mensaje se retira
     ('la ausencia de un mensaje por su id a mano',
      r"""(['"])\[?(?:%s)-\d{3}(?: [A-Z_]+)?\]?\1\s+not\s+in\b|\bnot\s+(?:mc\.)?tiene\(\s*[^,()]+,\s*(['"])(?:%s)-\d{3}\2"""
      % (AREAS_PY, AREAS_PY), [],
      'not mc.es(r, CONSTANTE) o mc.tabla_lista: el id sale del catalogo y revienta si la constante desaparece'),
-    # (revisor de baterias de la 1.27: el helper decia "cinco baterias" y quedaban tres copias a mano)
-    ('el paclient de mentira compuesto a mano', r"""['"]paclient_stub\.py['"]""",
-     [('mcp_cliente.py', 'def paclient_falso')],
-     'mc.paclient_falso: su .cmd fuera de la jaula, donde el servidor si lo lanza'),
     # (1.27: una bateria no toca el registro real; las que lo hacen, aqui y con su motivo.
     # idioma_rtl: el RTL elige el idioma de un exe SOLO por esa clave (GetLocaleOverride), un
     # valor con la ruta de la copia de la bateria, quitado al salir y sus huerfanos al entrar.
@@ -3350,17 +3236,6 @@ REGLAS_PY = [
      [('mcp_cliente.py', 'def idioma_rtl'), ('test_get_sdk_1230.py', 'def recoge'),
       ('test_get_sdk_1230.py', 'def pon_asiento'), ('test_paserver.py', 'def cleanup_profile')],
      'mc.idioma_rtl, y la deuda declarada de los asientos del IDE'),
-    # (4-nov-2026: ~40 cortes en 32 baterias - por su '%s' o su '%d', o el texto del catalogo partido
-    # a mano -, cada uno a su manera y el mismo trozo en tres, y tres regex o instancias compuestas con
-    # un replace('%s', ...)). La gramatica de un especificador de Format es UNA, la de su casa: no hay
-    # juez desde una bateria (Format vive en el RTL compilado)
-    ('un formato del catalogo cortado a mano',
-     r"""\b(?:re\.)?r?split\(\s*r?(['"])[^'"\n]*%[^'"\n]*\1\s*[,)]|\.replace\(\s*(['"])%[^'"\n]*\2\s*,"""
-     r"""|\bcatalogo\(\)\[[^\]]+\]\s*\.\s*r?(?:split|partition)\("""
-     r"""|\bre\.(?:compile|findall|finditer|sub|search|match|fullmatch)\(\s*r?(['"])%[(\[]""",
-     [('mcp_cliente.py', '_ESPECIFICADOR =')],
-     'mc.trozos_de_formato / mc.trozo_de_formato / mc.patron_de_formato, por la gramatica de '
-     'mc._ESPECIFICADOR (formato= para uno que no es del catalogo)'),
 ]
 
 
@@ -3414,44 +3289,9 @@ TEXTOS_PY = [(f, open(f, encoding='utf-8', errors='replace').read())
              for f in glob.glob(os.path.join(REPO, 'tests', '*.py')) if os.path.basename(f) not in FUERA_PY]
 check('las baterias se leen (al menos 100 .py)', len(TEXTOS_PY) >= 100, len(TEXTOS_PY))
 PLANTADO_PY = {
-    'el nombre de la papelera a mano': "    d = os.path.join(base, '__delphi-patch')",
-    'el dia de la papelera a mano': "    hoy = time.strftime('%Y%m%d')",
-    'el cajon de lo borrado a mano': "    c = os.path.join(pap, dia, 'deleted', 'x')",
-    'el intermedio del escritor atomico a mano': "    t = glob.glob(os.path.join(d, '*.delphi-patch-tmp'))",
-    'la carpeta de las copias del IDE a mano': "    c = os.path.join(cache, 'ide-copias', '37.0')",
-    'la casa de capturas a mano': "    c = os.path.join(srv, mc.TEMPORALES, 'captures', '_local')",
-    'lo recordado del escritorio a mano': "    r = mc.cache_servidor(os.path.join('desktops', '_local', 'p.txt'))",
-    'la carpeta de los temporales a mano': "    t = os.path.join(raiz, '__delphi-temp', 'agente')",
-    'la carpeta de los informes a mano': "    r = mc.buzon(os.path.join(srv, 'reports'))",
-    'el proyecto del lint a mano': "    ok = '__delphi-lint' not in r",
-    'el prefijo de la carpeta de descarga a mano': "    q = glob.glob(os.path.join(tmp, '**', '__tmp-*'))",
-    'la fuga de una letra real leida a mano': "    low = re.sub('srv[a-z]:', '', raw.lower())",
-    'la pagina ANSI de la maquina leida a mano': "    acp = ctypes.windll.kernel32.GetACP()",
-    'la carpeta del IDE compuesta a mano': "    rtl = r'C:\\Program Files (x86)\\Embarcadero\\Studio\\37.0\\source'",
-    'la instalacion activa buscada a mano': "    act = next(i for i in inst['installs'] if i.get('active'))",
     'la ausencia de un mensaje por su id a mano': "    ok = 'CFG-043' not in r",
-    'el paclient de mentira compuesto a mano': "    s = os.path.join(HERE, 'paclient_stub.py')",
     'una escritura en el registro': "    winreg.SetValueEx(k, 'x', 0, winreg.REG_SZ, 'y')",
-    'un formato del catalogo cortado a mano': "    f = mc.catalogo()['SR_X_FMT'].split('%s')[1]",
 }
-# (14-dic-2026) la otra forma del dia a mano, el literal, con su mutante; y los dos dias a proposito no se cazan
-_DIA = next(r for r in REGLAS_PY if r[0] == 'el dia de la papelera a mano')
-_lit = "    d = os.path.join(pro, mc.PAPELERA, '20261126', 'a.pas')"
-_cazado = fuera_de_casa_py(_DIA, [('plantado.py', 'def copia_a_mano():\n    # ' + _lit + '\n' + _lit + '\n')])
-check('mutante py "el dia de la papelera a mano" (el literal): se caza (y el comentario no)',
-      len(_cazado) == 1 and ':3 ' in _cazado[0], _cazado)
-_aposta = ("    v = os.path.join(pro, mc.PAPELERA, '20200101', mc.CAJON_BORRADOS)\n"
-           "    f = os.path.join(pro, mc.PAPELERA, '20990101', 'x')\n")
-check('"el dia de la papelera a mano": los dos dias a proposito (caducado y futuro) no se cazan',
-      not fuera_de_casa_py(_DIA, [('plantado.py', 'def a_proposito():\n' + _aposta)]))
-# (B8 de la 1.34) las formas nuevas de la papelera y de los temporales: en mayusculas y al principio de una ruta
-for _nombre, _linea in (('el nombre de la papelera a mano', "    p = os.path.join(R1, '__DELPHI-PATCH', 'x')"),
-                        ('la carpeta de los temporales a mano', "    p = VQ + '__delphi-temp\\\\desktop\\\\cap.png'")):
-    _regla = next(r for r in REGLAS_PY if r[0] == _nombre)
-    _cazado = fuera_de_casa_py(_regla, [('plantado.py', 'def copia_a_mano():\n    # ' + _linea.strip() + '\n' +
-                                                        _linea + '\n')])
-    check('mutante py "%s" (B8 de la 1.34): %s se caza' % (_nombre, _linea.strip()),
-          len(_cazado) == 1 and ':3 ' in _cazado[0], _cazado)
 for regla in REGLAS_PY:
     nombre = regla[0]
     planta = ('def copia_a_mano():\n    # ' + PLANTADO_PY[nombre] + '\n' + PLANTADO_PY[nombre] + '\n')
@@ -3471,19 +3311,6 @@ _c = fuera_de_casa_py(_IDS, [('plantado.py', "a = not mc.tiene(r, 'GIT-067')\nb 
                                               "c = '[GIT-051 DENIED]' not in r\n")])
 check('mutante py de los ids: not mc.tiene con el id a mano se caza, y una marca de fixture no',
       [x.split(' ')[0] for x in _c] == ['plantado.py:1', 'plantado.py:3'], _c)
-# la regla de los formatos: el corte por su especificador se caza en sus formas (rsplit, el replace
-# de una regex, re.split, el texto del catalogo partido), y un split por un texto que se compone
-# con % (test_round36: ' [%s]' % id) o una regex compuesta con % no
-_FMTS = next(r for r in REGLAS_PY if r[0] == 'un formato del catalogo cortado a mano')
-_c = fuera_de_casa_py(_FMTS, [('plantado.py', "a = s.split(' [%s]' % mc.id_de('X'))[0]\n"
-                                               "b = mc.catalogo()['Y_FMT'].rsplit('%s', 1)[1]\n"
-                                               "c = re.compile(re.escape(t).replace('%d', r'(\\d+)'))\n"
-                                               "d = re.split(r'%[sd]', t)\n"
-                                               "e = mc.catalogo()['W_FMT'].split(' (')[0]\n"
-                                               "f = re.fullmatch(r\"%s in 'x'\" % y, z)\n")])
-check('mutante py de los formatos: los cortes plantados se cazan, y el split de round36 y una regex '
-      'compuesta con % no',
-      [x.split(' ')[0] for x in _c] == ['plantado.py:2', 'plantado.py:3', 'plantado.py:4', 'plantado.py:5'], _c)
 POSITIVOS = re.compile(r"""(['"])\[?(?:%s)-\d{3}(?: [A-Z_]+)?\]?\1\s+in\b|(?<!not )(?<![\w.])(?:mc\.)?tiene\(\s*[^,()]+,\s*(['"])(?:%s)-\d{3}\2"""
                        % (AREAS_PY, AREAS_PY))
 check('mutante de los ids positivos: se cuentan las dos formas, y las negativas no',

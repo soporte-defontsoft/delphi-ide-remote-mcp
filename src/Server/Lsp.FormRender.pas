@@ -742,6 +742,7 @@ function ConversionDelIde(const ABytes: TArray<Byte>; AATexto: Boolean; out ASal
 implementation
 
 uses
+  Lsp.Busqueda,
   System.SysUtils,
   System.Math,      // Max y Min; antes que System.StrUtils, cuyo IfThen es el de texto
   System.IOUtils,

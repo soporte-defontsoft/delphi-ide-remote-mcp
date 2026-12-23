@@ -127,6 +127,7 @@ function CaptureTargetYTrabajo(const AOut, ASub, APrefix, AExt, AExtTrabajo: str
 implementation
 
 uses
+  Lsp.Busqueda,
   System.Classes,
   Winapi.Windows,
   System.SysUtils,

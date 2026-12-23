@@ -42,6 +42,7 @@ type
 implementation
 
 uses
+  Lsp.Busqueda,
   System.SysUtils,
   System.IOUtils,
   System.StrUtils,     // StartsText, SameText (los lingueisticos que se miden)

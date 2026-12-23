@@ -77,6 +77,9 @@ type
     // la forma que se compara (UriCanonica): con ellas se pasa una columna a
     // la cuenta del motor y de vuelta (ColumnaAlMotor). Bajo FLock
     FLineas: TDictionary<string, TArray<string>>;
+    // el TURNO de preguntar (PideAlMotor): el motor no admite dos preguntas de documento a la
+    // vez. Aparte de FLock, que se suelta mientras se espera la respuesta
+    FTurno: TCriticalSection;
     procedure BeginWait;
     procedure EndWait;
     procedure HandleRawMessage(const AJson: string);
@@ -107,7 +110,14 @@ type
     { LA peticion de un documento al motor: con reintentos (RequestWithRetry) y lo
       que contesta en la columna del agente (PosicionesDelMotor), siempre. Las seis
       lo escribian a mano, con el plazo repetido (P10 del revisor del paisaje de la
-      1.35: una que olvidase convertir daria columnas UTF-8 con acentos). }
+      1.35: una que olvidase convertir daria columnas UTF-8 con acentos).
+      POR TURNO (R6 de la 1.38): de dos preguntas a la vez al mismo motor, casi la mitad
+      volvian con null y alguna con -32603, en ficheros distintos y en el mismo; de una en
+      una, 40 de 40 (medido el 23-dic-2026 en un proyecto de 314 unidades). Dos
+      delphi_references juntas dejaban "unverified" 13 de 15 llamadas que el motor
+      resuelve, y contestaban LSP-003 en una posicion buena. El plazo cuenta desde que
+      toca, no desde que se espera; quien espera cuenta como en uso (Reserva), y si el
+      motor se para, el siguiente lo sabe al pedir. }
     function PideAlMotor(const AMetodo, AUri, AParams: string;
       APlazoMs: Integer = PLAZO_PETICION_DEL_MOTOR_MS): TJSONObject;
   public
@@ -199,7 +209,6 @@ type
 
     { Document sync }
     procedure DidOpenText(const AUri, AText: string; AVersion: Integer = 1);
-    procedure DidOpenFile(const AFilePath: string);
     { Full-document change (DelphiLSP announces textDocumentSync=1 = full). }
     procedure DidChangeText(const AUri, AText: string; AVersion: Integer);
     procedure DidClose(const AUri: string);
@@ -373,6 +382,7 @@ begin
   FNotifications := TObjectList<TJSONObject>.Create(True);
   FNotifyEvent := TEvent.Create(nil, False, False, '');
   FLineas := TDictionary<string, TArray<string>>.Create;
+  FTurno := TCriticalSection.Create;
   FTransport.OnMessage := HandleRawMessage;
 end;
 
@@ -395,6 +405,7 @@ begin
   FNotifications.Free;
   FPending.Free;
   FLineas.Free;
+  FTurno.Free;
   FLock.Free;
   inherited;
 end;
@@ -965,11 +976,6 @@ begin
   end;
 end;
 
-procedure TLspClient.DidOpenFile(const AFilePath: string);
-begin
-  DidOpenText(PathToUri(AFilePath), LoadSourceText(AFilePath));
-end;
-
 // EL TextDocumentIdentifier del protocolo (con AVersion >= 0, el
 // VersionedTextDocumentIdentifier), con la uri por el codificador de la casa.
 // Se componia a mano en cuatro sitios y sin escapar la uri (WHEN SEEN de F1 de
@@ -1434,7 +1440,17 @@ end;
 
 function TLspClient.PideAlMotor(const AMetodo, AUri, AParams: string; APlazoMs: Integer): TJSONObject;
 begin
-  Result := RequestWithRetry(AMetodo, AParams, APlazoMs);
+  Reserva;
+  try
+    FTurno.Enter;
+    try
+      Result := RequestWithRetry(AMetodo, AParams, APlazoMs);
+    finally
+      FTurno.Leave;
+    end;
+  finally
+    Suelta;
+  end;
   PosicionesDelMotor(Result, AUri);
 end;
 

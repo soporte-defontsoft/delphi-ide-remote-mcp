@@ -55,33 +55,10 @@ function NotaDeMudanza(const AViejos, ANuevos: TArray<string>;
 
 { ---- quien referencia algo: EL recorredor de la mudanza ---- }
 
-type
-  { Que hace FicherosBajo con un enlace (un junction, un symlink), la raiz
-    del recorrido incluida. ceNoCruza: no lo cruza nunca - quien recorre para
-    ESCRIBIR (la mudanza, fix-references): lo de detras de un junction no es
-    parte de lo que se reescribe -. ceSiSeLee: lo cruza si lo de detras se
-    puede LEER en esta sesion (Lsp.Guard.EnlaceLegible, la regla de quien
-    recorre un arbol para leer), con los ciclos cortados por la ruta real -
-    quien solo LEE: los proyectos que listan una unidad (K5 de la 1.31.1: la
-    1.30 los buscaba en las subcarpetas que se leian, junctions de la jaula
-    incluidos, y al pasar por este recorredor dejo de verlos). }
-  TCruceDeEnlaces = (ceNoCruza, ceSiSeLee);
-
-{ LOS ficheros bajo ARaiz que AAcepta admite, hasta ANiveles por debajo (0 =
-  todos), sin cruzar enlaces (AEnlaces) ni entrar en artefactos del IDE,
-  papelera, temporales o .git (el detalle, en la implementacion). Lo pide
-  tambien quien busca los proyectos que listan una unidad (Lsp.ProjectUnits),
-  que bajaba UN nivel con su propio listado mientras la mudanza bajaba tres
-  (NIVELES_BAJO_EL_COMUN): dos recorredores con alcances distintos (Hermes,
-  test completo de la 1.30.1; medido el 2-dic-2026). El filtro lo pone quien
-  llama, con el juez de su casa (EsFuentePrincipal para .dpr/.dpk). }
-function FicherosBajo(const ARaiz: string; const AAcepta: TFunc<string, Boolean>;
-  ATope: Integer; var ASaltadas: TArray<string>; ANiveles: Integer = 0;
-  AEnlaces: TCruceDeEnlaces = ceNoCruza): TArray<string>;
-
 implementation
 
 uses
+  Lsp.Busqueda,
   System.IOUtils,
   System.StrUtils,
   System.Generics.Collections,
@@ -377,111 +354,6 @@ begin
     end;
 end;
 
-{ Los fuentes, proyectos y grupos de un arbol, SIN cruzar un enlace (un
-  junction dentro de lo movido no hace de lo de detras parte de la mudanza)
-  y sin artefactos, papelera ni temporales. Un fichero suelto es el mismo. }
-{ LOS ficheros bajo ARaiz que AAcepta admite, sin entrar en artefactos del
-  IDE, papelera, temporales o .git (SkipIdeArtifacts). Para en ATope (0 = sin
-  tope). Una carpeta que se salta por su NOMBRE de artefacto (Win32,
-  Debug...) y tiene fuentes dentro va a ASaltadas, para decirlo: se saltaba en
-  silencio (una vez cada una, aunque dos recorridos la vean). El recorredor de
-  la mudanza y de fix-references (eran dos casi iguales, revision 26-sep).
-  ANiveles: cuantos niveles baja por debajo de ARaiz (0 = todos; la banda de
-  quien referencia, NIVELES_BAJO_EL_COMUN). AEnlaces: con ceNoCruza (quien
-  escribe) no cruza un enlace, tampoco si ARaiz lo es: lo de detras de un
-  junction no se recorre ni se reescribe. Con ceSiSeLee (quien solo lee) lo
-  cruza si lo de detras se lee (EnlaceLegible), y cada destino REAL una vez:
-  la raiz y los enlaces cruzados se apuntan por su ruta real (como WalkFiles),
-  y un enlace que vuelve a uno de ellos - un ciclo - no se recorre. }
-function FicherosBajo(const ARaiz: string; const AAcepta: TFunc<string, Boolean>;
-  ATope: Integer; var ASaltadas: TArray<string>; ANiveles: Integer;
-  AEnlaces: TCruceDeEnlaces): TArray<string>;
-var
-  Acc, Saltadas: TArray<string>;
-  // con ceSiSeLee: la raiz y los enlaces ya cruzados, por su ruta REAL (EL de
-  // WalkFiles, Lsp.Guard.TEnlacesSeguidos; aqui habia una copia, J4 de la 1.33)
-  Seguidos: TEnlacesSeguidos;
-
-  // un enlace se cruza solo si quien recorre LEE, lo de detras se lee y no se
-  // cruzo ya (Seguidos)
-  function CruzaEnlace(const P: string): Boolean;
-  begin
-    Result := (AEnlaces = ceSiSeLee) and Seguidos.Sigue(P);
-  end;
-
-  procedure Recorre(const D: string; ANivel: Integer);
-  begin
-    if (ATope > 0) and (Length(Acc) >= ATope) then
-      Exit;
-    // por EL enumerador de un nivel (Lsp.Guard.EntradasConDatos): GetFiles y GetDirectories
-    // daban por entero un listado que un NAS cortaba a mitad (S9: solo NO_MORE_FILES es el
-    // final), y cada entrada preguntaba despues al disco si era un enlace, que la lista ya dice
-    // (A9 del revisor del paisaje de la 1.35)
-    var Entradas: TArray<TEntradaListada>;
-    try
-      Entradas := EntradasConDatos(D, True);
-    except
-      // una carpeta que no se deja listar: se sigue con lo demas
-      Exit;
-    end;
-    try
-      // AAcepta (el nombre) antes que nada: por SMB eran 8.152 preguntas en N:\ para 2.372
-      for var E in Entradas do
-        if not E.EsCarpeta and AAcepta(E.Ruta) and (not E.EsEnlace or CruzaEnlace(E.Ruta)) and
-           ((ATope = 0) or (Length(Acc) < ATope)) then
-          Acc := Acc + [E.Ruta];
-      if (ANiveles > 0) and (ANivel >= ANiveles) then
-        Exit;
-      for var E in Entradas do
-        if not E.EsCarpeta then
-          Continue
-        else if E.EsEnlace and not CruzaEnlace(E.Ruta) then
-          Continue
-        // un vault alcanzado por un camino que no lo nombra (detras de un enlace
-        // cruzado) no se recorre, como en WalkFiles (J4 de la 1.33)
-        else if not InVault(E.Ruta) and EnUnVault(E.Ruta) then
-          Continue
-        else if SkipIdeArtifacts('\' + E.Nombre + '\') then
-        begin
-          if (SkipReason('\' + E.Nombre + '\', False) = SKIP_ARTIFACTS) and
-             (Length(TDirectory.GetFiles(E.Ruta, '*.pas')) > 0) then
-            Saltadas := Saltadas + [E.Ruta];
-        end
-        else
-          Recorre(E.Ruta, ANivel + 1);
-    except
-      // una subcarpeta que no se deja listar: se sigue con lo demas
-    end;
-  end;
-
-begin
-  Acc := [];
-  Saltadas := [];
-  Seguidos := TEnlacesSeguidos.Create;
-  try
-    if not EsEnlace(ARaiz) or CruzaEnlace(ARaiz) then
-      if TFile.Exists(ARaiz) then
-      begin
-        if AAcepta(ARaiz) then
-          Acc := [ARaiz];
-      end
-      else if TDirectory.Exists(ARaiz) then
-      begin
-        // la raiz, por su ruta real: un enlace de debajo que vuelve a ella es un
-        // ciclo (si ARaiz es un enlace, CruzaEnlace ya la apunto)
-        if AEnlaces = ceSiSeLee then
-          Seguidos.Apunta(ARaiz);
-        Recorre(ARaiz, 0);
-      end;
-  finally
-    Seguidos.Free;
-  end;
-  Result := Acc;
-  for var S in Saltadas do
-    if not RutaEnLista(S, ASaltadas) then
-      ASaltadas := ASaltadas + [S];
-end;
-
 { Desde donde se busca FUERA lo que apuntaba a lo movido: ADir y las de encima.
   Con jaula: se sube mientras la carpeta de encima se pueda ESCRIBIR (lo que no
   se puede escribir tampoco se puede re-apuntar, y no se recorre). Sin jaula,
@@ -690,6 +562,68 @@ begin
     end;
 end;
 
+type
+  { Lo que se vio en un fichero (MiraLoQueCruza) }
+  TMirado = record
+    Linea: string;            // la suya de la nota; '' si nada cruza
+    Ilegible: string;         // su motivo, si no se deja leer
+    NoLlegan: TArray<string>; // las rutas que su build ya no encuentra
+  end;
+
+{ Lo que cruza en UN fichero, contado por formato, a su linea de la nota
+  ("<ruta> (2 units, 1 path)"); y lo que su build lee por una propiedad o
+  absoluto, del par AIndice (-1: de todos). Una nota, no una operacion: lo
+  que no se deja leer no se cuenta: se NOMBRA con su motivo (un .dpr que
+  otro proceso tiene abierto no es "ninguno lo lista", E131). }
+function MiraLoQueCruza(const AFichero, ABase: string; const AMapa: TFunc<string, string>;
+  AIndice: Integer; AMudanza: TMudanza; const AViejos, ANuevos: TArray<string>): TMirado;
+var
+  NUnits, NRutas, NDirect, NGrupos: Integer;
+  Partes: TArray<string>;
+  Enc, Ext: string;
+begin
+  Result := Default(TMirado);
+  NUnits := 0; NRutas := 0; NDirect := 0; NGrupos := 0;
+  Ext := LowerCase(TPath.GetExtension(AFichero));
+  try
+    if EsFuentePrincipal(AFichero) then // EL predicado (octava pasada de Fable)
+      NUnits := UnitsQueCruzan(AFichero, ABase, AMapa);
+    if Ext = '.dproj' then
+    begin
+      NRutas := ReapuntaSitios(AFichero, ABase, SitiosDeDproj, AMapa, True);
+      if AMudanza = mzMueve then
+        for var I := 0 to High(AViejos) do
+          if (AIndice < 0) or (AIndice = I) then
+            for var N in RutasQueYaNoLlegan(AFichero, PatchLoadText(AFichero, Enc), ABase,
+              AViejos[I], ANuevos[I]) do
+              if not RutaEnLista(N, Result.NoLlegan) then
+                Result.NoLlegan := Result.NoLlegan + [N];
+    end;
+    if EsManifiesto(AFichero) then
+      Inc(NRutas, ReapuntaSitios(AFichero, ABase, [Sitio('DeployFile', 'Include')], AMapa, True));
+    if EsRutaDeFuente(AFichero) then // EL predicado (era SOURCE_EXTS a mano)
+      NDirect := DirectivasQueCruzan(AFichero, ABase, AMapa);
+    if Ext = '.groupproj' then
+      NGrupos := ReapuntaGrupo(AFichero, ABase, AMapa, True);
+  except
+    on E: Exception do
+      Result.Ilegible := MsgFmt(SF_CRUZA_FICHERO_FMT, [AFichero, PrimerTrozo(E.Message, [#10])]);
+  end;
+  Partes := [];
+  if NUnits > 0 then
+    Partes := Partes + [MsgFmt(SF_CRUZA_CUENTA_FMT, [NUnits, MsgText(SF_CRUZA_UNITS)])];
+  if NRutas > 0 then
+    Partes := Partes + [MsgFmt(SF_CRUZA_CUENTA_FMT, [NRutas, MsgText(SF_CRUZA_RUTAS)])];
+  if NDirect > 0 then
+    Partes := Partes + [MsgFmt(SF_CRUZA_CUENTA_FMT, [NDirect, MsgText(SF_CRUZA_DIRECTIVAS)])];
+  if NGrupos > 0 then
+    Partes := Partes + [MsgFmt(SF_CRUZA_CUENTA_FMT, [NGrupos, MsgText(SF_CRUZA_GRUPOS)])];
+  // por la ruta entera: dos App.dproj de carpetas distintas son dos
+  if Length(Partes) > 0 then
+    Result.Linea := MsgFmt(SF_CRUZA_FICHERO_FMT, [AFichero, string.Join(', ', Partes)]);
+end;
+
+
 { Lo que cruza el borde, para NotaDeMudanza: DENTRO de lo movido o copiado,
   las rutas RELATIVAS que cruzan su borde y ahora llevan a otro sitio (una
   copia a la misma altura no avisa de nada); FUERA, en un move o un borrado,
@@ -722,56 +656,30 @@ var
       end;
   end;
 
-  { Lo que cruza en UN fichero, contado por formato, a su linea de la nota
-    ("<ruta> (2 units, 1 path)"); y lo que su build lee por una propiedad o
-    absoluto, del par AIndice (-1: de todos). Una nota, no una operacion: lo
-    que no se deja leer no se cuenta: se NOMBRA con su motivo (un .dpr que
-    otro proceso tiene abierto no es "ninguno lo lista", E131). }
-  procedure Mira(const AFichero, ABase: string; const AMapa: TFunc<string, string>;
-    AIndice: Integer);
-  var
-    NUnits, NRutas, NDirect, NGrupos: Integer;
-    Partes: TArray<string>;
-    Enc, Ext: string;
+  { Lo que cruza en cada uno de AFicheros (MiraLoQueCruza), varios a la vez si son de una unidad de red,
+    y apuntado en su orden. ABases: la carpeta desde la que se leen sus rutas }
+  procedure MiraTodos(const AFicheros, ABases: TArray<string>; const AMapa: TFunc<string, string>;
+    AIndice: Integer; ADe: TMudanza; const AV, AN: TArray<string>);
   begin
-    NUnits := 0; NRutas := 0; NDirect := 0; NGrupos := 0;
-    Ext := LowerCase(TPath.GetExtension(AFichero));
-    try
-      if EsFuentePrincipal(AFichero) then // EL predicado (octava pasada de Fable)
-        NUnits := UnitsQueCruzan(AFichero, ABase, AMapa);
-      if Ext = '.dproj' then
+    if Length(AFicheros) = 0 then
+      Exit;
+    var Mirados: TArray<TMirado>;
+    SetLength(Mirados, Length(AFicheros));
+    VariasALaVez(AFicheros[0], Length(AFicheros),
+      procedure(I: Integer)
       begin
-        NRutas := ReapuntaSitios(AFichero, ABase, SitiosDeDproj, AMapa, True);
-        if AMudanza = mzMueve then
-          for var I := 0 to High(Viejos) do
-            if (AIndice < 0) or (AIndice = I) then
-              for var N in RutasQueYaNoLlegan(AFichero, PatchLoadText(AFichero, Enc), ABase,
-                Viejos[I], Nuevos[I]) do
-                if not RutaEnLista(N, NoLlegan) then
-                  NoLlegan := NoLlegan + [N];
-      end;
-      if EsManifiesto(AFichero) then
-        Inc(NRutas, ReapuntaSitios(AFichero, ABase, [Sitio('DeployFile', 'Include')], AMapa, True));
-      if EsRutaDeFuente(AFichero) then // EL predicado (era SOURCE_EXTS a mano)
-        NDirect := DirectivasQueCruzan(AFichero, ABase, AMapa);
-      if Ext = '.groupproj' then
-        NGrupos := ReapuntaGrupo(AFichero, ABase, AMapa, True);
-    except
-      on E: Exception do
-        Ilegibles := Ilegibles + [MsgFmt(SF_CRUZA_FICHERO_FMT, [AFichero, PrimerTrozo(E.Message, [#10])])];
+        Mirados[I] := MiraLoQueCruza(AFicheros[I], ABases[I], AMapa, AIndice, ADe, AV, AN);
+      end);
+    for var M in Mirados do
+    begin
+      if M.Linea <> '' then
+        Lineas := Lineas + [M.Linea];
+      if M.Ilegible <> '' then
+        Ilegibles := Ilegibles + [M.Ilegible];
+      for var N in M.NoLlegan do
+        if not RutaEnLista(N, NoLlegan) then
+          NoLlegan := NoLlegan + [N];
     end;
-    Partes := [];
-    if NUnits > 0 then
-      Partes := Partes + [MsgFmt(SF_CRUZA_CUENTA_FMT, [NUnits, MsgText(SF_CRUZA_UNITS)])];
-    if NRutas > 0 then
-      Partes := Partes + [MsgFmt(SF_CRUZA_CUENTA_FMT, [NRutas, MsgText(SF_CRUZA_RUTAS)])];
-    if NDirect > 0 then
-      Partes := Partes + [MsgFmt(SF_CRUZA_CUENTA_FMT, [NDirect, MsgText(SF_CRUZA_DIRECTIVAS)])];
-    if NGrupos > 0 then
-      Partes := Partes + [MsgFmt(SF_CRUZA_CUENTA_FMT, [NGrupos, MsgText(SF_CRUZA_GRUPOS)])];
-    // por la ruta entera: dos App.dproj de carpetas distintas son dos
-    if Length(Partes) > 0 then
-      Lineas := Lineas + [MsgFmt(SF_CRUZA_FICHERO_FMT, [AFichero, string.Join(', ', Partes)])];
   end;
 
   function DentroDeAlguno(const F: string; const ALista: TArray<string>): Boolean;
@@ -816,8 +724,14 @@ begin
   // DENTRO de lo movido o copiado: lo que sale de su borde
   if AMudanza in [mzMueve, mzCopia] then
     for var I := 0 to High(Nuevos) do
-      for var F in FicherosBajo(Nuevos[I], EsDeMudanza, 0, Saltadas) do
-        Mira(F, TPath.GetDirectoryName(RutaTrasladada(F, Nuevos[I], Viejos[I])), FueraDe(Viejos[I]), I);
+    begin
+      var Fs := FicherosBajo(Nuevos[I], EsDeMudanza, 0, Saltadas);
+      var Bases: TArray<string>;
+      SetLength(Bases, Length(Fs));
+      for var K := 0 to High(Fs) do
+        Bases[K] := TPath.GetDirectoryName(RutaTrasladada(Fs[K], Nuevos[I], Viejos[I]));
+      MiraTodos(Fs, Bases, FueraDe(Viejos[I]), I, AMudanza, Viejos, Nuevos);
+    end;
   // ...y FUERA, en un move o un borrado, lo que apuntaba dentro: desde cada
   // carpeta de la subida escribible (SubidaDeMudanza), una vez cada una, hasta
   // NIVELES_BAJO_EL_COMUN por debajo - donde estan los que referencian, medido -,
@@ -833,12 +747,21 @@ begin
     var Mirados := TDictionary<string, Boolean>.Create;
     try
       for var B in Bordes do
-        for var F in FicherosBajo(B, EsDeMudanza, 0, Saltadas, NIVELES_BAJO_EL_COMUN) do
+      begin
+        var Fs := FicherosBajo(B, EsDeMudanza, 0, Saltadas, NIVELES_BAJO_EL_COMUN);
+        var Bases: TArray<string>;
+        SetLength(Bases, Length(Fs));
+        var N := 0;
+        for var F in Fs do
           if not DentroDeAlguno(F, Nuevos) and not Mirados.ContainsKey(ClaveDeRuta(F)) then
           begin
             Mirados.Add(ClaveDeRuta(F), True);
-            Mira(F, TPath.GetDirectoryName(F), Traslada, -1);
+            Fs[N] := F;
+            Bases[N] := TPath.GetDirectoryName(F);
+            Inc(N);
           end;
+        MiraTodos(Copy(Fs, 0, N), Copy(Bases, 0, N), Traslada, -1, AMudanza, Viejos, Nuevos);
+      end;
     finally
       Mirados.Free;
     end;

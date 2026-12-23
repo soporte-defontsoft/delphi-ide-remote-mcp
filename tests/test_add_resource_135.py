@@ -18,6 +18,10 @@ borra). Los bloques del IDE van aqui literales.
   A8 remove-resource del ultimo: se van su RcItem y su DeployFile y la linea de la directiva queda VACIA, como el IDE
   A9 otra vez: CFG-170
   A10 (ronda 7) un .dproj en LF se queda en LF tras add-resource (ROJO: su DeployFile en CRLF)
+  A11 (1.38) un fichero de una subcarpeta y uno de FUERA de la carpeta del proyecto (..\\): el build los mete en el exe
+  A12 (1.38, con DELPHI_MCP_TEST_NETDIR, una carpeta de una unidad de red) alli cgrc no abre una ruta que sube: el
+      build falla, y add-resource lo dice (CFG-179; ROJO en la 1.37: solo CFG-167, "msbuild lo compila"); el de la
+      subcarpeta si se compila, y no lleva la nota
 
 Uso:  python tests/test_add_resource_135.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -29,7 +33,11 @@ BASE = mc.carpeta('add_resource_135')
 JAIL = os.path.join(BASE, 'jail')
 os.makedirs(JAIL)
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=sys.argv[1] if len(sys.argv) > 1 else None)
-srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='res135', t=300)
+NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
+RED = os.path.join(NETDIR, 'add_resource_135_%d' % os.getpid()) if NETDIR and os.path.isdir(NETDIR) else ''
+if RED:
+    os.makedirs(RED)
+srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': ';'.join(x for x in (JAIL, RED) if x)}), nombre='res135', t=300)
 NOMBRE = 'ConRecurso'
 P = os.path.join(JAIL, NOMBRE)
 DPR = os.path.join(P, NOMBRE + '.dpr')
@@ -131,7 +139,38 @@ try:
     x = lee(D2)
     check('A10 un .dproj en LF se queda en LF tras add-resource (ROJO: el bloque del DeployFile en CRLF)',
           mc.abre(r, 'SN_RECURSO_ADDED_FMT') and '\r\n' not in x and deployfile_de(x, 'datos.txt'), (r[:200], x.count('\r\n')))
+
+    def con_los_dos(raiz, donde):
+        """Un proyecto en RAIZ con un recurso de una subcarpeta y otro de fuera: [(respuesta, exe)] de cada uno."""
+        salen = []
+        for n, trozo in (('Dentro', 'datos\\dentro.txt'), ('Fuera', '..\\%s_comunes\\fuera.txt' % donde)):
+            p = os.path.join(raiz, donde + n)
+            srv.call('delphi_create', {'kind': 'project-console', 'name': n, 'dir': p}, t=120)
+            f = os.path.normpath(os.path.join(p, trozo))
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            mc.escribe_bytes(f, (DATOS + n).encode())
+            d = os.path.join(p, n + '.dproj')
+            r = cfg(project=d, command='add-resource', path=trozo)
+            b = srv.call('delphi_build', {'project': d}, t=300)
+            exe = mc.real((mc.como_json(b) or {}).get('output', '')) if (mc.como_json(b) or {}).get('success') else ''
+            salen.append((r, bool(exe) and (DATOS + n).encode() in open(exe, 'rb').read(), b))
+        return salen
+
+    dentro, fuera = con_los_dos(JAIL, 'local')
+    check('A11 un fichero de una subcarpeta y uno de fuera (..\\): los dos en el exe, sin nota',
+          dentro[1] and fuera[1] and not mc.es(dentro[0] + fuera[0], 'SN_RECURSO_FUERA_POR_LA_RED_FMT'),
+          (dentro[0][:200], fuera[0][:200], fuera[2][:300]))
+    if RED:
+        dentro, fuera = con_los_dos(RED, 'red')
+        check('A12 por la red, el de la subcarpeta se compila y no lleva la nota',
+              dentro[1] and not mc.es(dentro[0], 'SN_RECURSO_FUERA_POR_LA_RED_FMT'), (dentro[0][-300:], dentro[2][:300]))
+        check('A12 ...y el de fuera no se compila, y add-resource lo dice (ROJO en la 1.37)',
+              not fuera[1] and mc.es(fuera[0], 'SN_RECURSO_FUERA_POR_LA_RED_FMT'), (fuera[0][-400:], fuera[2][:400]))
+    else:
+        print('NOTA: sin DELPHI_MCP_TEST_NETDIR no se mide el recurso por la red (A12)')
 finally:
     srv.cierra()
+    if RED:
+        mc.borra(RED)
 mc.borra(BASE)
 mc.fin('1.35 (W24): add-resource y remove-resource, como Resources and Images del IDE')

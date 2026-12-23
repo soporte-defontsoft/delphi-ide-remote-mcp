@@ -112,6 +112,22 @@ function BlankComments(const S: string): string;
 // uses X;' comentado se tomaba por la cabecera (sonda del 2-oct-2026)
 function CodigoPascal(const S: string): string;
 
+{ S con cada '<' de COMPARACION como '>', y cada '<=' como '>=': la misma longitud y las mismas
+  columnas. Para el texto que se le da al motor al que se le PREGUNTA (Lsp.Session): DelphiLSP
+  contesta null por el nombre escrito justo antes de un '<' o un '<=' sin parentesis (if Total <
+  10), y contesta con '=', con '>' y con '<>' (medido el 22-dic-2026 en 13.1 y en 13.2, 10 de 10):
+  ese uso quedaba "unverified" y un rename se negaba. A quien se refiere un nombre no depende de
+  cual de las dos comparaciones lleve detras. Con '>' y no con '=': quien define como se compara con
+  '<' lo define tambien con '>', y si eso no da un Boolean (un criterio de consulta) el tipo de lo que
+  sigue sale del operador (revisor de la 1.38). NUNCA para el que lee errores (el lint).
+  Tampoco donde el motor CALCULA el valor y lo ensena: en una constante (const X = 5 < 20) y en el
+  valor por defecto de un parametro. Hover decia False de una que es True (revisor de la 1.38); alli
+  el nombre de delante de un '<' sigue sin respuesta, como antes.
+  GRAMATICA PROPIA, declarada: no hay juez a quien preguntar -el motor es quien no contesta-. Lo que
+  PUEDE ser un generico (TList<Integer>, Foo<T>(X)) se deja como esta, y en la duda tambien
+  (AbreGenerico): lo que se pierde es lo de antes }
+function ComparacionesAlReves(const S: string): string;
+
 // Donde empieza, 1-based en su linea, el comentario // de cada una de
 // ALineas (0 si no lleva), con el estado que traen las de antes: un // dentro
 // de una llave o de una cadena no es un comentario de linea. Las lineas, sin
@@ -447,6 +463,7 @@ implementation
 
 uses
   System.SysUtils,
+  System.StrUtils,
   System.Math,
   System.Character,
   System.RegularExpressions;
@@ -924,6 +941,127 @@ end;
 function CodigoPascal(const S: string): string;
 begin
   Result := VistaPascal(S, [cpCodigo]);
+end;
+
+{ El '<' de AVista (codigo, sin cadenas ni comentarios) en AEn puede abrir los parametros de un
+  generico: hasta su '>' solo hay lo que cabe en ellos - nombres con sus puntos, comas, otros <...>,
+  y las restricciones de una declaracion (T: class, constructor; U: record) -. Un numero, un
+  parentesis, un operador o una palabra como then o and dicen que es una comparacion }
+function AbreGenerico(const AVista: string; AEn: Integer): Boolean;
+begin
+  var Dentro := 0;
+  var I := AEn;
+  while I <= Length(AVista) do
+  begin
+    var C := AVista[I];
+    if (C = '&') or EsLetraDeIdent(C) then
+    begin
+      var Desde := I;
+      Inc(I);
+      while (I <= Length(AVista)) and EsCaracterDeIdent(AVista[I]) do
+        Inc(I);
+      var Palabra := Copy(AVista, Desde, I - Desde);
+      if EsPalabraReservada(Palabra) and
+         not MatchText(Palabra, ['class', 'record', 'constructor', 'string', 'interface']) then
+        Exit(False);
+      Continue;
+    end;
+    case C of
+      '<': Inc(Dentro);
+      '>': // (tambien el de TFoo<T>=class, sin blanco)
+        begin
+          Dec(Dentro);
+          if Dentro = 0 then
+            Exit(True);
+        end;
+      '.', ',', ';', ' ', #9, #10, #13: ;
+      ':':
+        if (I < Length(AVista)) and (AVista[I + 1] = '=') then
+          Exit(False);
+    else
+      Exit(False);
+    end;
+    Inc(I);
+  end;
+  Result := False;
+end;
+
+function ComparacionesAlReves(const S: string): string;
+var
+  // donde esta I: en una seccion const (o en un const de dentro de un begin, hasta su ';'), en la
+  // cabecera de una rutina (hasta su ';' de fuera de los parentesis), y cuantos begin hay abiertos
+  EnConst, EnCabecera: Boolean;
+  Bloques, Parentesis: Integer;
+
+  procedure Palabra(const P: string);
+  begin
+    if MatchText(P, ['begin', 'try', 'case', 'asm']) then
+      Inc(Bloques)
+    else if SameText(P, 'end') then
+      Bloques := Max(0, Bloques - 1);
+    // (el const de un parametro es de la cabecera, no abre una seccion)
+    if SameText(P, 'const') and not EnCabecera then
+      EnConst := True
+    else if MatchText(P, ['procedure', 'function', 'constructor', 'destructor', 'operator']) then
+    begin
+      EnCabecera := True;
+      EnConst := False;
+      Parentesis := 0;
+    end
+    else if MatchText(P, ['begin', 'asm', 'var', 'threadvar', 'type', 'label', 'property', 'implementation',
+      'initialization', 'finalization', 'if', 'while', 'until', 'for', 'case', 'repeat', 'try', 'with', 'raise',
+      'exit', 'end']) and
+      not (EnCabecera and (Parentesis > 0)) then
+    begin
+      EnConst := False;
+      EnCabecera := False;
+    end;
+  end;
+
+begin
+  Result := S;
+  if Pos('<', S) = 0 then
+    Exit;
+  var Vista := CodigoPascal(S);
+  EnConst := False;
+  EnCabecera := False;
+  Bloques := 0;
+  Parentesis := 0;
+  var I := 1;
+  while I <= Length(Vista) do
+  begin
+    var C := Vista[I];
+    if EsLetraDeIdent(C) then
+    begin
+      var Desde := I;
+      while (I <= Length(Vista)) and EsCaracterDeIdent(Vista[I]) do
+        Inc(I);
+      // (&begin es un nombre)
+      if (Desde = 1) or (Vista[Desde - 1] <> '&') then
+        Palabra(Copy(Vista, Desde, I - Desde));
+      Continue;
+    end;
+    case C of
+      '(': Inc(Parentesis);
+      ')': Dec(Parentesis);
+      ';':
+        begin
+          if Parentesis <= 0 then
+            EnCabecera := False;
+          if Bloques > 0 then
+            EnConst := False;
+        end;
+      '<':
+        begin
+          var Detras: Char := (if I < Length(Vista) then Vista[I + 1] else #0);
+          if Detras = '>' then
+            Inc(I) // <>: el motor contesta
+          else if not EnConst and not EnCabecera and ((Detras = '=') or not AbreGenerico(Vista, I)) then
+            Result[I] := '>';
+        end;
+    end;
+    Inc(I);
+  end;
 end;
 
 function ComentariosDeLinea(const ALineas: TArray<string>): TArray<Integer>;

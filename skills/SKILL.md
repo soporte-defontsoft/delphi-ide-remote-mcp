@@ -48,6 +48,8 @@ answers your client did not get go to THAT name's mailbox.
 
 ## Reading files and logs
 
+- You know the routine's NAME: `delphi_read routine=TForm1.SaveClick` reads it whole, no line numbers
+  needed. `delphi_search` says in which routine each hit is (`in`), and with `routine=` looks only inside it.
 - `delphi_read` pages at 400 lines per call - read in RANGES: `fromline` with
   `toline`, or with `limit` (how many lines); the end of a log is `tail=N`
   (in `vault_read` too).

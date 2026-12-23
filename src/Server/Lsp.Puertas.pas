@@ -480,6 +480,7 @@ function ComoEnDisco(const APath: string): string;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.SysUtils,
   System.IOUtils,
   System.SyncObjs,

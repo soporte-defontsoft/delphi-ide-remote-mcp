@@ -283,6 +283,7 @@ type
 implementation
 
 uses
+  Lsp.Busqueda,
   MCPServer.Logger,
   Lsp.Texts,
   Lsp.ShaCache, // DiskStamp: one composer of the disk fingerprint
@@ -357,6 +358,13 @@ type
     // el 5-nov -, asi que si el mapa cambia GetClient lo rehace. Bajo FTables de
     // la sesion; '' = no se mira
     FFuente, FSelloFuente, FMapa: string;
+    // al que se le PREGUNTA (el del agente, no el que linta): su texto va con las comparaciones
+    // como el motor las contesta (TextoParaEl)
+    FDePreguntar: Boolean;
+    { El texto del disco de APath como se le da a ESTE motor: tal cual al que lee errores; al que se
+      le pregunta, con cada '<' de comparacion como '>' (Lsp.Pascal.ComparacionesAlReves, R1 de la
+      1.38): las mismas columnas, y contesta por el nombre de delante, que con '<' es null }
+    function TextoParaEl(const APath: string): string;
     function Refresh(const AExceptKey, AStrictKey: string): Boolean;
     { The engine with the settings of NOW: when their file changed since it
       was last given (its stamp), it is given again -
@@ -387,6 +395,13 @@ begin
   FDocs := TDictionary<string, TDocState>.Create;
   FLintText := TDictionary<string, string>.Create;
   FPublicados := TDictionary<string, TLintPublicado>.Create;
+end;
+
+function TSessionClient.TextoParaEl(const APath: string): string;
+begin
+  Result := LoadSourceText(APath);
+  if FDePreguntar then
+    Result := ComparacionesAlReves(Result);
 end;
 
 destructor TSessionClient.Destroy;
@@ -750,7 +765,7 @@ begin
     try
       Inc(D.Version);
       D.Stamp := Stamp;
-      DidChangeText(PathToUri(D.Path), LoadSourceText(D.Path), D.Version);
+      DidChangeText(PathToUri(D.Path), TextoParaEl(D.Path), D.Version);
       FDocs[Key] := D;
       FLintText.Remove(Key);
       Result := True;
@@ -1134,9 +1149,79 @@ end;
   pedir al disco para saber si lo guardado sigue valiendo. }
 function HuellaDe(const APartes: TArray<string>): string;
 begin
-  Result := '';
-  for var P in APartes do
-    Result := Result + SelloDeParte(P) + #10;
+  if Length(APartes) = 0 then
+    Exit('');
+  // por la red, varios a la vez: con un proyecto elegido tras recorrer un arbol son miles de carpetas,
+  // una pregunta por cada una y en cada llamada
+  var Partes := APartes;
+  var Sellos: TArray<string>;
+  SetLength(Sellos, Length(Partes));
+  VariasALaVez(Partes[0].Substring(Length(PARTE_CARPETA)), Length(Partes),
+    procedure(I: Integer)
+    begin
+      Sellos[I] := SelloDeParte(Partes[I]);
+    end);
+  Result := string.Join(#10, Sellos) + #10;
+end;
+
+type
+  { Lo que BuscaDproj sabe de un candidato tras mirarlo }
+  TJuicioDeProyecto = record
+    SeLee: Boolean;    // la puerta de leer lo admite: uno que no, no es de este workspace
+    Sello: string;     // SelloDeParte, de ANTES de mirarlo
+    Sirve: Boolean;    // lo que se le pregunto: que la LISTA (JuzgaProyecto) o que la ALCANZA (JuzgaAlcance)
+    NoLeido: Boolean;  // no se dejo leer: no sirve, y lo que se decida sin el no se guarda
+  end;
+  TJuezDeProyecto = reference to function(const ADproj: string): TJuicioDeProyecto;
+
+const
+  // los que se juzgan de una vez en una raiz de red (Lsp.Busqueda.VariasALaVez)
+  TANDA_DE_PROYECTOS = 32;
+
+{ Si la fuente principal de ADproj LISTA AFilePath (o es ella), sin tocar nada de quien pregunta: puede correr en otro hilo
+  (Lsp.Busqueda.VariasALaVez) }
+function JuzgaProyecto(const ADproj, AFilePath: string): TJuicioDeProyecto;
+begin
+  Result := Default(TJuicioDeProyecto);
+  Result.SeLee := LugarDeLecturaDenegado(ADproj, [ltJaula]) = '';
+  if not Result.SeLee then
+    Exit;
+  try
+    Result.Sello := SelloDeParte(PARTE_PROYECTO + ClaveDeRuta(ADproj));
+    Result.Sirve := ProyectoListaUnidad(ADproj, AFilePath, True);
+  except
+    Result.NoLeido := True;
+  end;
+end;
+
+{ ...y si ADproj ALCANZA la carpeta ACarpeta por su search path, igual }
+function JuzgaAlcance(const ADproj, ACarpeta: string): TJuicioDeProyecto;
+begin
+  Result := Default(TJuicioDeProyecto);
+  Result.SeLee := LugarDeLecturaDenegado(ADproj, [ltJaula]) = '';
+  if not Result.SeLee then
+    Exit;
+  try
+    Result.Sello := SelloDeParte(PARTE_PROYECTO + ClaveDeRuta(ADproj));
+    Result.Sirve := BuscaEnCarpeta(ADproj, LeeTexto(ADproj, [ltJaula]), ACarpeta);
+  except
+    Result.NoLeido := True;
+  end;
+end;
+
+{ El juicio de AJuez de cada uno de ALos, varios a la vez si son de una unidad de red }
+function JuzgaTanda(const ALos: TArray<string>; const AJuez: TJuezDeProyecto): TArray<TJuicioDeProyecto>;
+begin
+  var Los := ALos;
+  var Juez: TJuezDeProyecto := AJuez;
+  var Juicios: TArray<TJuicioDeProyecto>;
+  SetLength(Juicios, Length(Los));
+  VariasALaVez(Los[0], Length(Los),
+    procedure(I: Integer)
+    begin
+      Juicios[I] := Juez(Los[I]);
+    end);
+  Result := Juicios;
 end;
 
 function TLspSession.BuscaDproj(const AFilePath: string; out ADecidido: Boolean;
@@ -1167,11 +1252,54 @@ var
     end;
   end;
 
+  procedure AnotaSello(const ADproj: string; const AJuicio: TJuicioDeProyecto);
+  begin
+    var K := PARTE_PROYECTO + ClaveDeRuta(ADproj);
+    if AJuicio.SeLee and not Sellos.ContainsKey(K) then
+    begin
+      Sellos.Add(K, AJuicio.Sello);
+      Orden.Add(K);
+    end;
+    NoLeido := NoLeido or AJuicio.NoLeido;
+  end;
+
+  procedure Anota(const ADproj: string; const AJuicio: TJuicioDeProyecto);
+  begin
+    AnotaSello(ADproj, AJuicio);
+    Juzgados.AddOrSetValue(ClaveDeRuta(ADproj), AJuicio.Sirve);
+  end;
+
   procedure Sella(const ADproj: string);
   begin
     // por la clave del disco (ClaveDeRuta), como todas las de esta busqueda:
     // .ToLower junta lo que NTFS separa (V105 de la 1.23.1)
     Marca(PARTE_PROYECTO + ClaveDeRuta(ADproj));
+  end;
+
+  { El primero de ALos al que AJuez dice que si, o ''. En una raiz de red cada uno son unas diez
+    preguntas al NAS y eran 560 seguidos: se juzgan por tandas (JuzgaTanda). Se anotan en su orden y
+    SOLO hasta ese, como de uno en uno: uno de detras que no se deja leer, o que cambia, no decide si
+    la respuesta se guarda ni con que huella (revisor de la 1.38, medido). ADeLista: AJuez dice si la
+    LISTA, y eso se recuerda (Juzgados) }
+  function ElPrimero(const ALos: TArray<string>; const AJuez: TJuezDeProyecto; ADeLista: Boolean): string;
+  begin
+    Result := '';
+    var Desde := 0;
+    while Desde < Length(ALos) do
+    begin
+      var Tanda := Copy(ALos, Desde, (if LectoresPara(ALos[Desde]) < 2 then 1 else TANDA_DE_PROYECTOS));
+      var Juicios := JuzgaTanda(Tanda, AJuez);
+      for var I := 0 to High(Tanda) do
+      begin
+        if ADeLista then
+          Anota(Tanda[I], Juicios[I])
+        else
+          AnotaSello(Tanda[I], Juicios[I]);
+        if Juicios[I].Sirve then
+          Exit(Tanda[I]);
+      end;
+      Inc(Desde, Length(Tanda));
+    end;
   end;
 
   // Los dos jueces de que un proyecto sirve a la unidad. LA LISTA: su .dpr/.dpk
@@ -1184,15 +1312,9 @@ var
   begin
     if Juzgados.TryGetValue(ClaveDeRuta(ADproj), Result) then
       Exit;
-    Result := False;
-    if LugarDeLecturaDenegado(ADproj, [ltJaula]) = '' then
-    try
-      Sella(ADproj);
-      Result := ProyectoListaUnidad(ADproj, AFilePath, True);
-    except
-      NoLeido := True;
-    end;
-    Juzgados.Add(ClaveDeRuta(ADproj), Result);
+    var Juicio := JuzgaProyecto(ADproj, AFilePath);
+    Anota(ADproj, Juicio);
+    Result := Juicio.Sirve;
   end;
 
   // ...y LA ALCANZA: su search path es la carpeta de la unidad (Lsp.Dproj).
@@ -1200,14 +1322,9 @@ var
   // le ganaba al proyecto de arriba que la lista (revision del 18-oct-2026).
   function Alcanza(const ADproj: string): Boolean;
   begin
-    Result := False;
-    if LugarDeLecturaDenegado(ADproj, [ltJaula]) = '' then
-    try
-      Sella(ADproj);
-      Result := BuscaEnCarpeta(ADproj, LeeTexto(ADproj, [ltJaula]), Carpeta);
-    except
-      NoLeido := True;
-    end;
+    var Juicio := JuzgaAlcance(ADproj, Carpeta);
+    AnotaSello(ADproj, Juicio);
+    Result := Juicio.Sirve;
   end;
 
   // los candidatos que la puerta deja leer: uno que no, no es de este
@@ -1251,6 +1368,19 @@ begin
   Juzgados := TDictionary<string, Boolean>.Create;
   Sellos := TDictionary<string, string>.Create;
   Orden := TList<string>.Create;
+  // los dos jueces, para juzgar una tanda (los parametros y la carpeta, copiados: van a otros hilos)
+  var DeQuien := AFilePath;
+  var EnCual := Carpeta;
+  var DeLista: TJuezDeProyecto :=
+    function(const ADproj: string): TJuicioDeProyecto
+    begin
+      Result := JuzgaProyecto(ADproj, DeQuien);
+    end;
+  var DeAlcance: TJuezDeProyecto :=
+    function(const ADproj: string): TJuicioDeProyecto
+    begin
+      Result := JuzgaAlcance(ADproj, EnCual);
+    end;
   try
     for Depth := 1 to Length(Subida) do
     begin
@@ -1290,13 +1420,13 @@ begin
         // (WalkBajoLaRaiz): en la papelera la copia del dia conserva su nombre,
         // y tras un remove-unit la que aun la listaba era el proyecto de la
         // unidad (V114 de la 1.23.1, medido)
-        for C in WalkBajoLaRaiz(Dir, ['*.dproj'],
-          procedure(const ACarpeta: string)
+        var Debajo := WalkBajoLaRaiz(Dir, ['*.dproj'],
+          procedure(const ACarpeta, ASello: string)
           begin
             var K := PARTE_CARPETA + ClaveDeRuta(ACarpeta);
             if not Sellos.ContainsKey(K) then
             begin
-              Sellos.Add(K, SelloDeParte(K));
+              Sellos.Add(K, ASello);
               Orden.Add(K);
             end;
           end,
@@ -1304,22 +1434,25 @@ begin
           begin
             Result := (YaRecorrida <> '') and (ClaveDeRuta(PrefijoSinBarra(ACarpeta)) =
               ClaveDeRuta(PrefijoSinBarra(YaRecorrida)));
-          end) do
+          end);
+        // los de un nivel anterior ya estan juzgados, y no la listaban
+        var Nuevos: TArray<string> := [];
+        for C in Debajo do
           if not Juzgados.ContainsKey(ClaveDeRuta(C)) then
-          begin
-            if Lista(C) then
-              Exit(Elige(C, True));
-            Abajo.Add(C);
-          end;
+            Nuevos := Nuevos + [C];
+        C := ElPrimero(Nuevos, DeLista, True);
+        if C <> '' then
+          Exit(Elige(C, True));
+        Abajo.AddRange(Nuevos);
         YaRecorrida := Dir;
       end;
     end;
     // nadie la lista, ni hay un .dproj en su carpeta o encima: el primero de
     // debajo, del nivel mas cercano, que la alcanza por search path. No se
     // guarda: uno que la liste podria aparecer en cualquier carpeta de abajo
-    for C in Abajo do
-      if Alcanza(C) then
-        Exit(Elige(C, False));
+    C := ElPrimero(Abajo.ToArray, DeAlcance, False);
+    if C <> '' then
+      Exit(Elige(C, False));
   finally
     Orden.Free;
     Sellos.Free;
@@ -1427,6 +1560,7 @@ begin
   Transport := TLspProcessTransport.Create(EnsureExe);
   Transport.Start;
   Result := TSessionClient.Create(Transport);
+  (Result as TSessionClient).FDePreguntar := AServerType = lstAgent;
   try
     Resp := Result.Initialize(TLspClient.PathToUri(ARootDir), AServerType);
     Resp.Free;
@@ -1820,7 +1954,7 @@ begin
     begin
       // the stamp BEFORE the text: a write between the two is seen next time
       var Stamp := DiskStamp(AFullPath);
-      AClient.DidOpenFile(AFullPath);
+      AClient.DidOpenText(TLspClient.PathToUri(AFullPath), Mine.TextoParaEl(AFullPath));
       Mine.FDocs.Add(DocKey, DocState(AFullPath, 1, Stamp));
       Nuevo := True;
     end

@@ -122,6 +122,10 @@ type
     { A document from a TEXT with no file behind it (the DUnitX tests of
       Lsp.DesignerEdit): it reads like any other; Guarda has nowhere to go. }
     class function DeTexto(const AText: string): TStyleDoc;
+    { ...y el de un .style que aun NO esta en el disco, con su TStyleContainer vacio: Guarda lo
+      crea (insert sin style, R4 de la 1.38). El contenedor, como empiezan los de texto de la
+      maquina (68 de 70) }
+    class function Nuevo(const APath: string): TStyleDoc;
     { EL abridor de quien lee o escribe un fichero por sus lineas: el
       documento de APath, como Create, SOLO si el parser del IDE lee sus
       lineas como las lee este (FormaDistinta); si no, ADoc nil y la
@@ -635,6 +639,7 @@ function RcCompuesto(const ALectura: TLecturaRc): string;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.IOUtils,
   System.StrUtils,
   System.Math,
@@ -647,6 +652,7 @@ uses
   Lsp.Casa,
   Lsp.Mascara,
   Lsp.Codificacion,
+  Lsp.Deteccion, // EncDeFicheroNuevo: la codificacion de un .style que no estaba
   Lsp.Args, // PrimerTrozo: el nombre de una macro del .rc
   Lsp.Rutas, // RutaDesde: EL resolutor de una ruta leida de un fichero
   Lsp.DesignerMeta, // TRaizDeDiseno: un frame (LookupsDeDesigner)
@@ -748,6 +754,13 @@ end;
 constructor TStyleDoc.CreateVacio;
 begin
   inherited Create;
+end;
+
+class function TStyleDoc.Nuevo(const APath: string): TStyleDoc;
+begin
+  Result := DeTexto('object TStyleContainer'#13#10'end'#13#10);
+  Result.FPath := TPath.GetFullPath(APath);
+  Result.FEnc := EncDeFicheroNuevo(APath);
 end;
 
 class function TStyleDoc.DeTexto(const AText: string): TStyleDoc;

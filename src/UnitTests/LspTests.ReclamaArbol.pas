@@ -81,6 +81,7 @@ type
 implementation
 
 uses
+  Lsp.Busqueda,
   System.SysUtils,
   System.IOUtils,
   Winapi.Windows,

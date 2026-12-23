@@ -21,6 +21,8 @@ unit Lsp.Patch;
 interface
 
 uses
+  Lsp.PascalDecl, // TCuerpoPas; y EL lector de clases (insert=metodo)
+  Lsp.Rutinas,    // ...y las rutinas por su nombre (routine=)
   Lsp.Codificacion;
 
 type
@@ -123,7 +125,9 @@ function FragmentoALinea(const APath, AFrag, ANew: string; AAtLine: Integer;
 { Encoding-correct numbered read (also serves the remote file toolset).
   ATail > 0: las ATail ultimas lineas (delphi_read tail, B de la 1.29.3), en
   vez de AFrom..ATo; como mucho las de una llamada, y lo dice READ-014. }
-function ReadNumbered(const APath: string; AFrom, ATo: Integer; ATail: Integer = 0): string;
+// ARutina: el tramo es el de esa rutina (routine= de delphi_read), y no el de AFrom y ATo
+function ReadNumbered(const APath: string; AFrom, ATo: Integer; ATail: Integer = 0;
+  const ARutina: string = ''): string;
 
 { Una posicion a la que nadie podria apuntar: linea o columna negativa, linea
   mas alla del final, columna mas alla de la linea, o fichero que no esta.
@@ -354,7 +358,6 @@ uses
   Lsp.DesignerBinding,
   Lsp.ProjectUnits,
   Lsp.Pascal, // LlavesAnidadas, VistaPascal: el lexico Pascal de la casa
-  Lsp.PascalDecl, // EL lector de clases (insert=metodo)
   Lsp.Regex,
   Lsp.Scaffold,
   Lsp.Casa,
@@ -2034,7 +2037,69 @@ begin
   Result := Result + #10;
 end;
 
-function ReadNumbered(const APath: string; AFrom, ATo: Integer; ATail: Integer): string;
+{ Que APath (AText) no tiene ninguna rutina con cuerpo llamada ANombre entre ACuerpos (READ-016): con
+  las lineas donde hay una cabecera de ese nombre, que lo que no se supo delimitar no se niega; y si
+  no hay ninguna, con la que se le parece }
+function NoHayEsaRutina(const APath, AText, ANombre: string; const ACuerpos: TArray<TCuerpoPas>): string;
+const
+  TOPE_DE_LINEAS = 10;
+begin
+  var Donde: TArray<string> := [];
+  for var L in CabecerasDelNombre(AText, ANombre) do
+  begin
+    var Dentro := RutinaDeLaLinea(ACuerpos, L);
+    Donde := Donde + [(if Dentro = '' then IntToStr(L + 1)
+      else MsgFmt(SF_READ_RUTINA_DENTRO_DE_FMT, [L + 1, Dentro]))];
+  end;
+  if Length(Donde) > 0 then
+    Exit(MsgFmt(SR_READ_RUTINA_NO_ESTA_FMT, [TPath.GetFileName(APath), ANombre.Trim,
+      MsgFmt(SF_READ_RUTINA_CABECERAS_FMT, [string.Join(', ', Copy(Donde, 0, TOPE_DE_LINEAS))])]));
+  var Nombres: TArray<string> := [];
+  var Simples: TArray<string> := [];
+  for var C in ACuerpos do
+  begin
+    Nombres := Nombres + [C.Nombre];
+    Simples := Simples + [UltimoTrozo(C.Nombre)];
+  end;
+  var Quiza := NombreParecido(ANombre.Trim, Nombres);
+  if Quiza = '' then
+    Quiza := NombreParecido(UltimoTrozo(ANombre.Trim), Simples);
+  if Quiza <> '' then
+    Quiza := MsgFmt(SF_READ_RUTINA_QUIZA_FMT, [Quiza]);
+  Result := MsgFmt(SR_READ_RUTINA_NO_ESTA_FMT, [TPath.GetFileName(APath), ANombre.Trim, Quiza]);
+end;
+
+{ Las lineas (1-based) de la rutina ANombre de AText, el texto de APath; la respuesta si no es UNA:
+  no la hay, o son varias y se dice cada una con sus lineas. '' = AFrom y ATo son las suyas }
+function TramoDeRutina(const APath, AText, ANombre: string; out AFrom, ATo: Integer): string;
+const
+  TOPE_DE_NOMBRADAS = 20;
+begin
+  Result := '';
+  AFrom := 0;
+  ATo := 0;
+  if not EsRutaDeFuente(APath) then
+    Exit(MsgFmt(SR_READ_RUTINA_NO_ES_PASCAL_FMT, [TPath.GetFileName(APath)]));
+  var Cuerpos := CuerposDelFuente(AText);
+  var Suyas := RutinasDelNombre(Cuerpos, ANombre);
+  if Length(Suyas) = 0 then
+    Exit(NoHayEsaRutina(APath, AText, ANombre, Cuerpos));
+  if Length(Suyas) > 1 then
+  begin
+    var Cuales: TArray<string> := [];
+    for var C in Copy(Suyas, 0, TOPE_DE_NOMBRADAS) do
+      Cuales := Cuales + [MsgFmt(SF_READ_RUTINA_CON_SUS_LINEAS_FMT, [C.Nombre, C.Linea + 1, C.LineaFin + 1])];
+    if Length(Suyas) > TOPE_DE_NOMBRADAS then
+      Cuales := Cuales + ['...'];
+    Exit(MsgFmt(SR_READ_RUTINA_VARIAS_FMT, [ANombre.Trim, Length(Suyas), TPath.GetFileName(APath),
+      string.Join('; ', Cuales)]));
+  end;
+  AFrom := Suyas[0].Linea + 1;
+  ATo := Suyas[0].LineaFin + 1;
+end;
+
+function ReadNumbered(const APath: string; AFrom, ATo: Integer; ATail: Integer;
+  const ARutina: string): string;
 var
   B: TBytes;
   K: TEncKind;
@@ -2097,6 +2162,12 @@ begin
   // El salto final CIERRA la ultima linea, no abre otra: "a\nb\n" son 2
   // lineas, y se ensenaba una tercera vacia que no existe (quinta revision)
   Lines := LineasDelTexto(Text);
+  if ARutina.Trim <> '' then
+  begin
+    var NoEsUna := TramoDeRutina(APath, Text, ARutina, AFrom, ATo);
+    if NoEsUna <> '' then
+      Exit(NoEsUna);
+  end;
   // el final (tail): las ATail ultimas, como mucho las de una llamada - las
   // ULTIMAS, no las primeras de ese tramo, que es lo que el recorte de abajo
   // dejaria -, y READ-014 lo dice
@@ -2137,7 +2208,10 @@ begin
   if FinL - IniL + 1 > MAX_READ_LINES then
   begin
     FinL := IniL + MAX_READ_LINES - 1;
-    Cut := #10 + MsgFmt(SN_EDIT_RECORTADO_EN_LINEA_FMT, [FinL, Length(Lines)]);
+    if ARutina.Trim <> '' then
+      Cut := #10 + MsgFmt(SN_READ_RUTINA_SIGUE_FMT, [ATo, FinL + 1, ATo])
+    else
+      Cut := #10 + MsgFmt(SN_EDIT_RECORTADO_EN_LINEA_FMT, [FinL, Length(Lines)]);
   end;
   Sb := TStringBuilder.Create;
   try

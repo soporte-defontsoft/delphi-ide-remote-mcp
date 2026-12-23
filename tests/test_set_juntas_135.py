@@ -12,15 +12,22 @@ fichero, deja el fichero IDENTICO byte a byte.
 
   J1 tanda de componentes independientes: DSGN-255 (juntas), 2 pasadas del ayudante como mucho (los sueltos, 2 cada
      uno), y el fichero igual que con los sueltos (ROJO contra la 1.34: DSGN-221 y 2 pasadas por entrada)
-  J2 tanda en la que una mueve a otro (el alto de un alTop realinea al alClient): la de siempre (DSGN-221), el vecino
-     en othersWritten, y el fichero igual que con los sueltos
+  J2 (1.38, R5: cuatro informes de campo en un dia) tanda de tamanos en la que una mueve a otro (el alto de un alTop
+     realinea al alClient): tambien en UNA carga (DSGN-277), el vecino en othersWritten de la TANDA, y el fichero igual
+     que con los sueltos (ROJO contra la 1.37: DSGN-221 y 2 pasadas por entrada)
   J3 una entrada que no cambia nada y otra que si: juntas, la primera dice que no cambia, y el fichero igual
-  J4 el mismo componente dos veces: la de siempre (DSGN-221), el segundo sobre lo que dejo el primero
+  J4 (1.38) el mismo componente en dos entradas, como lo mandan los modelos locales: en UNA carga (DSGN-255), y el
+     fichero igual que con los sueltos. La MISMA propiedad dos veces, no: una detras de otra, y dice por que
   J5 una negada por la tabla: la negativa de siempre (entrada 2 de 2) y el fichero byte a byte
   J6 (guarda, regla 7) set de una y una tanda de UNA entrada, como antes (DSGN-221 en la de una)
   J7 una cuyo setter escribe MAS en su propio bloque (el Caption largo de un TLabel con AutoSize le cambia el Width):
      la de siempre (DSGN-221), nada en otros, y el fichero igual que con los sueltos - el paso 7 de PoneJuntos, que
      ninguna recorria (en J1 el Caption del rotulo no cambiaba nada; revisor de baterias de la 1.35)
+  J8 (1.38) una con texto y algo que mueve a otros: una detras de otra, y la nota dice por que y como evitarlo
+  J9 (1.38) una nota que se repite va ENTERA la primera vez y despues solo su codigo
+  J10 (1.38, revisor) un valor que el form no se queda (el Width de un panel alTop) y que al ponerse mueve a otro (su boton
+      de la derecha): el fichero de los sueltos, con el boton en su sitio (la primera version lo dejaba fuera del panel)
+  J11 (1.38, revisor) dos Align de la VCL: el fichero de los sueltos, con sus Explicit*
 """
 import atexit
 import glob
@@ -96,16 +103,19 @@ try:
 
     # J2
     r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Cabecera', 'prop': 'Height', 'value': '80'},
-                                            {'component': 'Uno', 'prop': 'Text', 'value': "'otro'"}])
+                                            {'component': 'Uno', 'props': 'Left=110;Top=9'},
+                                            {'component': 'Dos', 'prop': 'Width', 'value': '90'}])
     j = mc.como_json(r) or {}
-    otros = ((j.get('items') or [{}])[0].get('othersWritten') or [])
-    check('J2 una mueve a otro (el alto del alTop realinea al alClient): la de siempre (DSGN-221), el vecino en '
-          'othersWritten, y el fichero IDENTICO al de los sueltos',
-          not mc.fallo(r) and mc.es(r, 'SN_DESIGNER_SET_ITEMS_FMT') and any(x.startswith('Cuerpo:') for x in otros)
-          and ft == fs and b'Height = 80' in ft, (r[:500], ft == fs))
+    otros = j.get('othersWritten') or []
+    check('J2 una mueve a otro (el alto del alTop realinea al alClient): en UNA carga (DSGN-277, 2 pasadas como mucho), '
+          'el vecino en othersWritten de la tanda, y el fichero IDENTICO al de los sueltos (ROJO contra la 1.37)',
+          not mc.fallo(r) and mc.es(str(j.get('note')), 'SN_DESIGNER_SET_ITEMS_EN_ORDEN_FMT') and 1 <= pt <= 2
+          and any(x.startswith('Cuerpo:') for x in otros) and mc.es(str(j.get('othersNote')), 'SN_DESIGNER_EN_OTROS')
+          and not any('othersWritten' in it for it in j.get('items') or [])
+          and ft == fs and b'Height = 80' in ft, (r[:700], pt, ps, ft == fs))
 
     # J3
-    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Uno', 'prop': 'Text', 'value': "'otro'"},
+    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Uno', 'prop': 'Text', 'value': "'uno'"},
                                             {'component': 'Dos', 'prop': 'Text', 'value': "'tres'"}])
     j = mc.como_json(r) or {}
     items = j.get('items') or []
@@ -117,9 +127,18 @@ try:
     # J4
     r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Uno', 'prop': 'Hint', 'value': "'a'"},
                                             {'component': 'Uno', 'prop': 'Text', 'value': "'b'"}])
-    check('J4 el mismo componente dos veces: la de siempre (DSGN-221) y el fichero IDENTICO al de los sueltos',
-          not mc.fallo(r) and mc.es(r, 'SN_DESIGNER_SET_ITEMS_FMT') and ft == fs and b"Text = 'b'" in ft,
-          (r[:400], ft == fs))
+    j = mc.como_json(r) or {}
+    check('J4 el mismo componente en dos entradas: en UNA carga (DSGN-255), UNA vez en items con las dos propiedades, y '
+          'el fichero IDENTICO al de los sueltos (ROJO contra la 1.37: DSGN-221)',
+          not mc.fallo(r) and mc.es(str(j.get('note')), 'SN_DESIGNER_SET_ITEMS_JUNTAS_FMT') and j.get('set') == ['Uno']
+          and [p['prop'] for p in j['items'][0]['props']] == ['Hint', 'Text'] and ft == fs and b"Text = 'b'" in ft,
+          (r[:500], ft == fs))
+    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Dos', 'prop': 'Width', 'value': '95'},
+                                            {'component': 'Dos', 'prop': 'Width', 'value': '97'}])
+    j = mc.como_json(r) or {}
+    check('J4 ...y la MISMA propiedad dos veces: una detras de otra (DSGN-221), diciendo por que, y queda la segunda',
+          not mc.fallo(r) and mc.es(str(j.get('note')), 'SN_DESIGNER_SET_ITEMS_FMT')
+          and mc.trozos_de_formato('SF_DESIGNER_TANDA_DOS_VECES')[0] in r and ft == fs and b'Width = 97' in ft, (r[:700], ft == fs))
 
     # J5
     antes = open(F, 'rb').read()
@@ -141,6 +160,48 @@ try:
           '(DSGN-221), nada en otros, y el fichero IDENTICO al de los sueltos',
           not mc.fallo(r) and mc.es(r, 'SN_DESIGNER_SET_ITEMS_FMT') and not otros and ft == fs
           and b'Un rotulo bastante' in ft, (r[:600], ft == fs))
+
+    # J8
+    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Uno', 'prop': 'Text', 'value': "'mezcla'"},
+                                            {'component': 'Cabecera', 'prop': 'Height', 'value': '70'}])
+    j = mc.como_json(r) or {}
+    check('J8 un texto y algo que mueve a otros: una detras de otra (DSGN-221), la nota dice cual es el texto y que lo '
+          'demas va en una carga, y el fichero IDENTICO al de los sueltos',
+          not mc.fallo(r) and mc.es(str(j.get('note')), 'SN_DESIGNER_SET_ITEMS_FMT') and 'Uno.Text' in str(j.get('note'))
+          and ft == fs and b"Text = 'mezcla'" in ft, (r[-700:], ft == fs))
+
+    # J9
+    r = d(command='set', path=F, items=[{'component': 'Uno', 'prop': 'TabStop', 'value': 'True'},
+                                        {'component': 'Dos', 'prop': 'TabStop', 'value': 'True'},
+                                        {'component': 'Boton', 'prop': 'TabStop', 'value': 'True'},
+                                        {'component': 'Boton', 'prop': 'Width', 'value': '81'}])
+    notas = [p.get('notStored', '') for it in (mc.como_json(r) or {}).get('items') or [] for p in it.get('props') or []
+             if p.get('notStored')]
+    check('J9 la misma nota en tres entradas: entera la primera vez y despues solo su codigo (ROJO contra la 1.37: tres)',
+          len(notas) == 3 and all(mc.es(n, 'SN_DESIGNER_IDE_NO_GUARDA_FMT') for n in notas)
+          and len(notas[0]) > 100 and all(len(n) < 60 for n in notas[1:]), (notas, r[:300]))
+
+    # J10
+    r = d(command='insert', path=F, classname='TButton', component='Derecha', parent='Cabecera',
+          props='Left=300;Top=8;Width=60;Height=22;Anchors=[akTop, akRight]')
+    check('J10 (fixture) un boton pegado a la derecha del panel alTop', not mc.fallo(r), r[:300])
+    antes = open(F, 'rb').read()
+    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Cabecera', 'prop': 'Width', 'value': '900'},
+                                            {'component': 'Uno', 'prop': 'Tag', 'value': '2'}])
+    j = mc.como_json(r) or {}
+    check('J10 un valor que el form no se queda y que mueve a otro: como los sueltos, con el boton en su sitio, y la nota '
+          'dice cual', ft == fs and b'Left = 300' in ft and mc.es(str(j.get('note')), 'SN_DESIGNER_SET_ITEMS_FMT')
+          and 'Cabecera.Width' in str(j.get('note')), (r[-600:], ft == fs, ft.decode('latin-1')[-1200:]))
+    with open(F, 'wb') as h:
+        h.write(antes)
+
+    # J11
+    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Cuerpo', 'prop': 'Align', 'value': 'alLeft'},
+                                            {'component': 'Uno', 'prop': 'Align', 'value': 'alBottom'}])
+    check('J11 dos Align de la VCL: el fichero de los sueltos', not mc.fallo(r) and ft == fs and ft != antes, (r[-600:], ft == fs))
+    time.sleep(1.1)
+    with open(F, 'wb') as h:
+        h.write(antes)
 
     # J6 (guarda, regla 7)
     r1 = d(command='set', path=F, component='Uno', prop='Hint', value="'g'")

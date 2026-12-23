@@ -175,7 +175,9 @@ uses
   Lsp.EnCurso in 'Lsp.EnCurso.pas',
   Lsp.AliasDeLaLlamada in 'Lsp.AliasDeLaLlamada.pas',
   Lsp.MemoriaDeLaLlamada in 'Lsp.MemoriaDeLaLlamada.pas',
-  Lsp.Cerrojos in 'Lsp.Cerrojos.pas';
+  Lsp.Cerrojos in 'Lsp.Cerrojos.pas',
+  Lsp.Busqueda in 'Lsp.Busqueda.pas',
+  Lsp.Rutinas in 'Lsp.Rutinas.pas';
 
 {$R *.res}
 

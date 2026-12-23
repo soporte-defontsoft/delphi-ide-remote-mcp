@@ -122,6 +122,7 @@ function CarpetaDebajoDelProyecto(const ASettingsFile, AFile: string): string;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.StrUtils,
   System.IOUtils,
   System.JSON,

@@ -171,6 +171,7 @@ function CopiasSelladasBajo(const APath: string): TArray<string>;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.SysUtils,
   System.IOUtils,
   System.RegularExpressions,

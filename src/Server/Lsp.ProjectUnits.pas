@@ -422,6 +422,7 @@ function DirectivasDeFichero(const ATexto: string): TArray<TDirectivaFichero>;
 implementation
 
 uses
+  Lsp.Busqueda,
   System.IOUtils,
   System.StrUtils,
   System.RegularExpressions,
@@ -1884,6 +1885,11 @@ begin
     TPath.GetFileName(Dpr), Cfg, Plat, TPath.GetFileNameWithoutExtension(Dproj) + '.dres',
     (if YaSeDespliega then MsgFmt(SF_RECURSO_DESPLIEGUE_YA_FMT, [ClaseQueYa])
      else MsgText(SF_RECURSO_DESPLIEGUE_NUEVO))]);
+  // por la red, cgrc (el compilador de recursos del IDE) no abre una ruta que sube: el build falla con
+  // BadPathName, y CFG-167 acababa de decir que lo compila (R3 de la 1.38; medido a mano con cgrc en
+  // 13.1 y 13.2: en un disco local si, y por la red si con una subcarpeta o la ruta absoluta)
+  if Incluido.StartsWith('..') and EsRutaDeRed(Dproj) then
+    AnadeLinea(Result, MsgFmt(SN_RECURSO_FUERA_POR_LA_RED_FMT, [Incluido]));
 end;
 
 function RemoveProjectResourceNucleo(const AProject, AFile: string): string;
