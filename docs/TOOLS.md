@@ -851,7 +851,8 @@ the call read or last wrote, and does not write over another process's save
 (`SYS-047`); on a failure it puts back what it wrote, names a file of its own it
 cannot put back or that another process changed after it wrote it (`SYS-018`),
 and names apart the files it never wrote that another process changed
-(`SYS-048`). Any
+(`SYS-048`). A write of a file that a person has half edited in the IDE of this
+machine is done and says so (`SYS-050`, 1.38). Any
 other `set` writes the form only
 (`Lsp.DesignerEdit`). Since 1.32.0 `insert` also places a non-visual component
 (a dataset, a timer, a menu) on the form itself, at a free spot unless `props`

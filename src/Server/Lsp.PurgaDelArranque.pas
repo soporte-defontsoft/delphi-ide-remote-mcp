@@ -32,7 +32,7 @@ implementation
 
 uses
   Winapi.Windows,
-  Winapi.TlHelp32,      // HayOtraInstanciaViva: los procesos por su nombre, sin abrirlos
+  Lsp.AtomosRtl,        // ProcesosLlamados: los procesos por su nombre, sin abrirlos
   System.SysUtils,
   System.IOUtils,
   Lsp.Sandbox,          // PurgaContenedoresHuerfanos: la otra mitad de la casa
@@ -106,29 +106,19 @@ end;
   que no rompe nada. }
 function HayOtraInstanciaViva: Boolean;
 var
-  Snap, H: THandle;
-  E: TProcessEntry32;
-  Mio: string;
+  H: THandle;
+  Pids: TArray<DWORD>;
 begin
   Result := False;
-  Mio := TPath.GetFileName(ParamStr(0));
-  Snap := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if Snap = INVALID_HANDLE_VALUE then
+  if not ProcesosLlamados(TPath.GetFileName(ParamStr(0)), Pids) then
     Exit(True);
-  try
-    E.dwSize := SizeOf(E);
-    if Process32First(Snap, E) then
-      repeat
-        if (E.th32ProcessID <> GetCurrentProcessId) and SameFileName(string(E.szExeFile), Mio) then
-        begin
-          if not ReclamaNombre(ClaveDePresencia(E.th32ProcessID), H) then
-            Exit(True);
-          CloseHandle(H);
-        end;
-      until not Process32Next(Snap, E);
-  finally
-    CloseHandle(Snap);
-  end;
+  for var Pid in Pids do
+    if Pid <> GetCurrentProcessId then
+    begin
+      if not ReclamaNombre(ClaveDePresencia(Pid), H) then
+        Exit(True);
+      CloseHandle(H);
+    end;
 end;
 
 procedure PurgeServerTemp;

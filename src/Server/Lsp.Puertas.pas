@@ -295,6 +295,17 @@ function EncAlEscribir(const APath: string; AK: TEncKind;
   Lsp.Host) o acaba (el filtro de salida), como los adjuntos de
   Lsp.InlineImages; fuera de una llamada no se apunta nada. }
 procedure OlvidaOrigenes(AEnLlamada: Boolean);
+{ La nota SYS-050: lo que ESCRIBIO la llamada y el IDE tiene con cambios SIN GUARDAR. '' si nada.
+  La senal es del IDE, no nuestra (R10 de la 1.38, medido con David en el 13.1 el 23-dic-2026): cada varios
+  minutos (10, esa vez) deja en <carpeta del fichero>\__recovery una copia de lo que hay sin guardar, el .pas
+  y su form juntos, y al guardar la quita en el mismo segundo; la carpeta vacia se queda. Que NO este no dice
+  nada: el cambio puede tener menos minutos, y un fichero abierto sin cambios no la tiene nunca. Por eso es
+  una nota, nunca una negativa. Y una copia HUERFANA, la de un IDE que se cayo, no cuenta (David, ese dia):
+  tiene que haber en esta maquina un IDE que ya estuviera en marcha cuando se hizo. Las fechas de los dos
+  ficheros no lo dicen: la huerfana tambien es mas nueva que el suyo, y tras la primera escritura del agente
+  la buena es mas vieja. Un borrado o un move no la llevan: lo suyo queda en la papelera. Antes de
+  OlvidaOrigenes(False), que la vacia. }
+function NotaDeSinGuardarEnElIde: string;
 { Lo que la llamada acaba de dejar en APath: la huella que el origen espera
   encontrar la proxima vez. La llama AtomicWrite; publica para que la suite
   DUnitX pruebe la cadena de escrituras de una llamada sin tocar el disco. }
@@ -505,6 +516,7 @@ uses
   Lsp.Deteccion,      // DetectEnc, EncDeFicheroNuevo: EL detector de codificacion
   Lsp.Capturas,
   Lsp.MemoriaDeLaLlamada, // el cajon de lo que la llamada escribio (LoDejadoPorLaLlamada)
+  Lsp.AtomosRtl, // HayProcesoDesdeAntesDe: el IDE que dejo una copia sin guardar
   Lsp.NetDrives;
 
 var
@@ -541,11 +553,14 @@ threadvar
   // escritura, como antes
   GOrigenes: TArray<TOrigenDeLlamada>;
   GEnLlamada: Boolean;
+  // lo que la llamada toco y el IDE tenia sin guardar en ese momento (NotaDeSinGuardarEnElIde)
+  GSinGuardar: TArray<string>;
 
 procedure OlvidaOrigenes(AEnLlamada: Boolean);
 begin
   GOrigenes := nil;
   GEnLlamada := AEnLlamada;
+  GSinGuardar := nil;
   // ...y las copias que hizo la llamada: empiezan y acaban con ella, por la
   // misma puerta (R6 del revisor del paisaje del 10-nov-2026)
   OlvidaCopiasDeLaLlamada(AEnLlamada);
@@ -624,6 +639,37 @@ threadvar
   GUltimaEscritura: Int64;
 
 { LA alta en el cajon: lo que la llamada deja en APath, con su numero. }
+{ La copia que el IDE deja de APath mientras tiene cambios sin guardar: EL nombre }
+function CopiaDeRecuperacionDe(const APath: string): string;
+begin
+  Result := TPath.Combine(TPath.Combine(TPath.GetDirectoryName(APath), CARPETA_RECUPERACION_DEL_IDE),
+    TPath.GetFileName(APath));
+end;
+
+{ Si esa copia es de un IDE que sigue en marcha, y de cuando es }
+function LaTieneSinGuardarElIde(const APath: string; out ADesde: TDateTime): Boolean;
+begin
+  var Copia := CopiaDeRecuperacionDe(APath);
+  // por la puerta de leer: un __recovery que fuese un enlace a otro sitio no se mira
+  Result := ExisteYSeLee(Copia) and HayProcesoDesdeAntesDe('bds.exe', TFile.GetLastWriteTimeUtc(Copia));
+  if Result then
+    ADesde := TFile.GetLastWriteTime(Copia);
+end;
+
+function NotaDeSinGuardarEnElIde: string;
+begin
+  Result := '';
+  for var Ruta in GSinGuardar do
+  begin
+    var Desde: TDateTime;
+    if LaTieneSinGuardarElIde(Ruta, Desde) then
+      Result := Result + (if Result = '' then '' else ', ') +
+        MsgFmt(SF_SIN_GUARDAR_DESDE_FMT, [MaskDriveText('', Ruta), FechaParaAgente(Desde, FORMATO_FECHA_HORA_MINUTO)]);
+  end;
+  if Result <> '' then
+    Result := MsgFmt(SN_SIN_GUARDAR_EN_EL_IDE_FMT, [Result]);
+end;
+
 procedure ApuntaDejadoEnLaLlamada(const APath, AHuella: string);
 begin
   Inc(GUltimaEscritura);
@@ -632,6 +678,10 @@ begin
   // operaciones; una consulta de metadatos, tras el renombre)
   // (lo que la llamada quito no esta: no se le pregunta a Windows)
   RecuerdaEnLaLlamada(CAJON_CONOCIDO, ClaveDeRuta(APath), [(if AHuella = '' then STAMP_GONE else DiskStamp(APath, ehSuyo))]);
+  // ...y si hay junto a ella una copia de lo que el IDE no ha guardado (de quien es, al contarlo: una
+  // consulta por escritura)
+  if (AHuella <> '') and ExisteYSeLee(CopiaDeRecuperacionDe(APath)) and not RutaEnLista(APath, GSinGuardar) then
+    GSinGuardar := GSinGuardar + [APath];
 end;
 
 procedure ApuntaEscritoEnLaLlamada(const APath: string; const B: TArray<Byte>);

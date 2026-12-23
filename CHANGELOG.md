@@ -23,6 +23,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   not exist yet, it creates it with its `TStyleContainer` and the new style inside, through the same judge as always
   (FMX loads it, or nothing is written). A model had to read a `.style` of the IDE and write the root by hand.
 - **`delphi_db`: `op` `in`**, equal to one of a list (up to 500 values), to check many in one call.
+- **Writing a file that somebody has half edited in the Delphi IDE says so** (SYS-050, `unsavedInIde` in a JSON answer).
+  The IDE keeps a copy of what is not saved in `__recovery`, next to the file, and takes it away on save. The write is
+  done as always; the agent knows it has to tell the person before they reload or save. A copy left by an IDE that
+  crashed does not count: an IDE has to be running on this machine since before the copy was made. No note does not mean
+  nobody is editing: the IDE takes some minutes to leave that copy (ten, measured in 13.1).
 
 ### Fixed
 
@@ -138,6 +143,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 
 ### Changed
 
+- **`delphi_db` says that the connection it could not open is hidden in the message** (DB-009). The engine's own words come
+  with the name of the connection in place of its server, port, user and database, and an agent took that for the error.
 - **The search for files has a unit of its own, `Lsp.Busqueda`, with its rules of use.** The walk that reads, the one that
   never crosses a link, the one of a move and what is always skipped lived in three units.
 - **A note that several entries of one `delphi_designer` batch repeat goes whole once**, and after that as

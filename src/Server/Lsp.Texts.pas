@@ -5551,8 +5551,8 @@ const
     'can fix it. Nothing was done.';
   // %s = el nombre, %s = lo que dijo la base (enmascarado)
   SR_DB_NO_ABRE_FMT =
-    '[DB-009 DENIED] The database "%s" could not be opened: %s. Nothing ' +
-    'was done.';
+    '[DB-009 DENIED] The database "%s" could not be opened: %s. Its server, port, user and database are ' +
+    'hidden here, each shown as that name; only the operator can change them. Nothing was done.';
   // %s = el nombre, %s = el fichero que FireDAC intento cargar, relativo a
   // la carpeta del servidor (LibreriaQueBuscoFireDAC: para PostgreSQL,
   // drivers\PG\lib\libpq.dll - el lib lo pone FireDAC, no nosotros). Lo
@@ -16463,6 +16463,13 @@ const
   SN_PROCESO_CORTADO_FMT =
     '[SYS-049] CUT OFF by this server after %d s: the program had not finished, so its exit code is not ' +
     'an error of its own and what it was doing may be half done.';
+  { %s = los ficheros que escribio la llamada y el IDE tiene con cambios sin guardar, separados por comas
+    (Lsp.Puertas.NotaDeSinGuardarEnElIde, la pone el filtro de salida): cada uno, con la hora de su copia }
+  SF_SIN_GUARDAR_DESDE_FMT = '%s (its copy of %s)';
+  SN_SIN_GUARDAR_EN_EL_IDE_FMT =
+    #10#10'[SYS-050] The Delphi IDE, open on this machine, keeps unsaved changes of %s: a person has it half ' +
+    'edited. What this call wrote is on disk, and their editor does not show it yet. Tell the person before ' +
+    'they reload or save there: a reload loses their changes, a save loses yours.';
   { Los envoltorios de siempre, uno por forma: el motivo que trae otro
     sitio (una funcion que devuelve el porque, el mensaje de una excepcion)
     con la marca y el resultado de la respuesta. }

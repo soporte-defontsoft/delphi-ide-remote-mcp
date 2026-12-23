@@ -277,6 +277,9 @@ begin
       // Lsp.Papelera): antes de que OlvidaOrigenes las vacie. Una nota para
       // todas las tools que escriben (R6 del revisor del paisaje del 10-nov)
       var Copias := NotaDeLasCopias(AText);
+      // ...y lo que toco y el IDE tiene con cambios sin guardar (SYS-050, Lsp.Puertas). Un fallo no
+      // dejo nada escrito que el editor no ensene
+      var SinGuardar := (if EsFallo(AText) then '' else NotaDeSinGuardarEnElIde);
       // la llamada acaba: sus bytes de antes no se quedan en el hilo
       OlvidaOrigenes(False);
       // ...y si lo que nombra lo esta cambiando otra llamada larga, lo dice
@@ -289,6 +292,7 @@ begin
       // verdad (revisores de la jaula y del motor de la 1.35)
       Result := ConNota(ConNota(MaskDriveText(ToolName, AText), 'backups', Copias), 'inProgressNote',
         NotaDeLaLlamada);
+      Result := ConNota(Result, 'unsavedInIde', SinGuardar);
       // ...y las carpetas que los recorridos de la llamada no miraron (Lsp.Guard.CarpetasSaltadas:
       // GUARD-040, GUARD-049), en skippedNote: lo que no se mira se dice, en TODAS las tools (L4 del
       // revisor del paisaje de la 1.35: solo lo decian search, list, projects y package, cada una

@@ -29,6 +29,14 @@ interface
 uses
   Winapi.Windows;
 
+{ Los procesos que se llaman AExe (el nombre del fichero, sin ruta), por Toolhelp y sin abrirlos: los de
+  todas las sesiones. False si Windows no da la foto. EL recorrido de procesos por nombre: lo preguntan la
+  purga del arranque y HayProcesoDesdeAntesDe. }
+function ProcesosLlamados(const AExe: string; out APids: TArray<DWORD>): Boolean;
+{ Si hay uno en marcha que ya lo estaba en AMomento (UTC). Uno que no se deja abrir esta en marcha y no
+  dice desde cuando: cuenta como que si. }
+function HayProcesoDesdeAntesDe(const AExe: string; AMomento: TDateTime): Boolean;
+
 { Los atomos del RTL que dejo el proceso APid (hilo principal ATidPrincipal)
   al morir sin finalizar. Cuantos borro; 0 si el proceso o el hilo siguen
   vivos (aun no ha terminado, o el id ya es de otro). Para llamar tras el
@@ -141,6 +149,55 @@ begin
     Exit;
   end;
   Result := GetLastError <> ERROR_INVALID_PARAMETER;
+end;
+
+function ProcesosLlamados(const AExe: string; out APids: TArray<DWORD>): Boolean;
+var
+  E: TProcessEntry32;
+begin
+  APids := nil;
+  var Foto := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  Result := Foto <> INVALID_HANDLE_VALUE;
+  if not Result then
+    Exit;
+  try
+    E.dwSize := SizeOf(E);
+    if Process32First(Foto, E) then
+      repeat
+        if SameText(string(E.szExeFile), AExe) then
+          APids := APids + [E.th32ProcessID];
+      until not Process32Next(Foto, E);
+  finally
+    CloseHandle(Foto);
+  end;
+end;
+
+function HayProcesoDesdeAntesDe(const AExe: string; AMomento: TDateTime): Boolean;
+var
+  Pids: TArray<DWORD>;
+  Nacio, Murio, Nucleo, Usuario: TFileTime;
+  Fecha: TSystemTime;
+begin
+  Result := False;
+  ProcesosLlamados(AExe, Pids);
+  for var Pid in Pids do
+  begin
+    var H := OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, Pid);
+    if H = 0 then
+    begin
+      // 87 = se fue entre la foto y la pregunta
+      if GetLastError <> ERROR_INVALID_PARAMETER then
+        Exit(True);
+      Continue;
+    end;
+    try
+      if GetProcessTimes(H, Nacio, Murio, Nucleo, Usuario) and FileTimeToSystemTime(Nacio, Fecha) and
+         (SystemTimeToDateTime(Fecha) <= AMomento) then
+        Exit(True);
+    finally
+      CloseHandle(H);
+    end;
+  end;
 end;
 
 function BorraTodasLas(const ANombre: string): Integer;

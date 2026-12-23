@@ -385,6 +385,10 @@ answers your client did not get go to THAT name's mailbox.
   runs, the same call is refused (`SYS-042`), a write where it works is
   refused (`SYS-043`) and a read there says what it shows may be half
   done (`SYS-044`).
+- `SYS-050` in the answer of a write: a person has that file half edited in
+  the Delphi IDE. Your change is on disk; tell them before they reload
+  (their changes would be lost) or save (yours would). Without that note
+  they may still have it open: the IDE takes minutes to show it.
 
 ## The operator's databases and HTTP APIs (`delphi_db`, `delphi_api`)
 
