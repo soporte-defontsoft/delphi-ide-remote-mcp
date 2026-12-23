@@ -250,7 +250,8 @@ try:
     r = dsg({'command': 'set', 'path': WEB, 'component': 'WebModule1', 'prop': 'Actions[1].PathInfo', 'value': "'/b'"})
     # (no se reproduce aqui contra la 1.34 sin el arreglo: el juez de la raiz no llega a
     # comparar; queda de guardian del camino, y el arreglo es de lectura del codigo)
-    check('I7 la clave de un item en la RAIZ, con el mismo valor que otro item: su linea se queda',
+    check('I7 (guardian, sin rojo que lo dispare) la clave de un item en la RAIZ, con el mismo valor que otro item: su '
+          'linea se queda',
           not mc.fallo(r) and mc.lee(WEB).count("PathInfo = '/b'") == 2, r[:400])
 
     # ---- C6 ----

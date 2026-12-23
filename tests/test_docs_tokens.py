@@ -57,8 +57,9 @@ from mcp_cliente import check
 
 BASE = mc.carpeta('docs_tokens')
 EXE = mc.copia_exe(BASE)
-# la superficie ENTERA, la que carga un cliente que tiene a donde ir con delphi_adb y delphi_desktop
-# (B10 de la 1.28): sin destinos no se anuncian y T1 media ~10 KB menos que el peor caso
+# lo que carga un cliente que tiene a donde ir con delphi_adb y delphi_desktop (B10 de la 1.28): sin destinos no se
+# anuncian y T1 media ~10 KB menos. NO es la superficie entera: un workspace con vault recibe ademas las cinco vault_*
+# (T1b, abajo; revisor de baterias de la 1.38)
 ENTORNO = dict({'DELPHI_MCP_ROOTS': BASE}, **mc.DESTINOS_DECLARADOS)
 srv = mc.Stdio(EXE, mc.entorno(ENTORNO), nombre='tokens', t=180)
 call = srv.call
@@ -66,6 +67,16 @@ call = srv.call
 TOOLS = srv.request('tools/list', {})['result']['tools']
 TAM = len(json.dumps(TOOLS, ensure_ascii=False))
 check('T1 tools/list por debajo de su presupuesto (100.000 caracteres)', TAM < 100000, TAM)
+con_vault = mc.Stdio(EXE, mc.entorno(mc.superficie_entera(BASE, {'DELPHI_MCP_ROOTS': BASE})), nombre='tokens-vault', t=180)
+try:
+    ENTERA = con_vault.request('tools/list', {})['result']['tools']
+finally:
+    con_vault.cierra()
+TAM_ENTERA = len(json.dumps(ENTERA, ensure_ascii=False))
+print('NOTA: con un vault, la superficie entera son %d caracteres (%d tools); su tope lo decide David' % (TAM_ENTERA, len(ENTERA)))
+check('T1b ...y con vault, las mismas mas las vault_*', len(ENTERA) == len(TOOLS) + 5
+      and {t['name'] for t in ENTERA} - {t['name'] for t in TOOLS} == {t['name'] for t in ENTERA if t['name'].startswith('vault_')},
+      (len(TOOLS), len(ENTERA)))
 
 
 def prop(tool, p):

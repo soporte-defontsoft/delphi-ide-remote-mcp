@@ -80,7 +80,7 @@ try:
             if not mc.es(r, 'SR_LSP_ENGINE_STOPPED'):  # el motor, parado a medias: repetir
                 break
         check('C2 references de %s ve a sus consumidores: %s (ROJO: el de la propiedad y el del %%20, no)'
-              % (os.path.basename(uni), ', '.join(quien)), all(q in r for q in quien), r[:700])
+              % (os.path.basename(uni), ', '.join(quien)), all(q in str(mc.como_json(r).get('confirmed')) for q in quien), r[:700])
 
     # ...y fix-references no da por perdida una ruta con $(Platform) y $(Config) que existe
     d, p = crea('project-console', 'PRutas')
@@ -133,8 +133,12 @@ try:
     d, p = crea('project-fmx', 'PAnd')
     cfg(command='add-platform', project=p, platform='Android')
     r = build(p, platform='Android', target='Deploy')
-    if not bien(r):
-        print('NOTA: C1 no se mide: esta maquina no despliega para Android (%s)' % r[:160].replace('\n', ' '))
+    # si no hay SDK de Android, no se mide; con el, el primer Deploy tiene que salir: "esta maquina no despliega" lo decia
+    # el propio servidor que se prueba (revisor de baterias de la 1.38)
+    if not mc.sdk_por_defecto(s.call, 'Android'):
+        print('NOTA: C1 no se mide: esta maquina no tiene un SDK de Android')
+    elif not bien(r):
+        check('C1 (preparacion) el Deploy de Android sale', False, r[:400])
     else:
         cfg(command='add-platform', project=p, platform='Android64')
         r = build(p, platform='Android64', target='Deploy')

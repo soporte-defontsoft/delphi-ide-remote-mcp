@@ -247,7 +247,7 @@ check('gate build: deviceid limpio pero fuera de AdbAllowedDevices, negado (ADB-
       mc.rechazado(out) and mc.es(out, 'SR_ADB_ALLOWLIST_FMT'), out[:250])
 out = srv.call('delphi_build', {"project": "x.dproj", "platform": "Win64", "deviceid": "ZZZ-NO-EXISTE"})
 check('gate build: control - un deviceid de la lista pasa la puerta (lo que diga despues es del build)',
-      not mc.es(out, 'SR_ADB_ALLOWLIST_FMT') and not mc.es(out, 'SR_ADB_TARGET_FMT'), out[:250])
+      mc.no_es(out, 'SR_ADB_ALLOWLIST_FMT') and not mc.es(out, 'SR_ADB_TARGET_FMT') and 'x.dproj' in out, out[:250])
 
 out = srv.call('delphi_build', {"project": "x.dproj", "platform": "Win64",
                                 "target": "Deploy;Evil"})

@@ -42,7 +42,9 @@ def con_text(r):
 
 srv = mc.Stdio(EXE, env, nombre='tabla-de-antes-1311', t=300)
 try:
+    t0 = time.time()
     r = mc.espera_info(srv.call, INFO, con_text)
+    generarla = time.time() - t0
     version = str((mc.como_json(srv.call('delphi_workspace', {})) or {}).get('activeDelphi') or '')
     patron = mc.patron_de_tablas(version, 'vcl')  # EL lector del nombre de una tabla
     ms = [m for m in (patron.match(os.path.basename(f)) for f in glob.glob(os.path.join(CACHE, '*'))) if m]
@@ -65,9 +67,10 @@ try:
     # la de ahora se genero hace un momento: la pausa esta en curso
     de_antes()
     rb = srv.call('delphi_designer', {'command': 'info', 'classname': 'TButton', 'framework': 'vcl', 'filter': 'Caption'})
-    time.sleep(20)
-    check('T2a una respuesta positiva de la de antes (info TButton) no pide la de ahora, y 20 s despues no esta: la '
-          'pausa esta en curso', not mc.fallo(rb) and 'Caption' in rb
+    # lo que tarda en generarse y un tercio mas: a los 20 s fijos no estaria tampoco si la hubiera pedido (tarda unos 32)
+    time.sleep(max(20, generarla * 1.33))
+    check('T2a una respuesta positiva de la de antes (info TButton) no pide la de ahora, y pasado de sobra lo que tarda en '
+          'generarse (%d s) no esta: la pausa esta en curso' % generarla, not mc.fallo(rb) and 'Caption' in rb
           and not os.path.exists(os.path.join(CACHE, AHORA)), (rb[:300], os.listdir(CACHE)))
     r = srv.call('delphi_designer', INFO)
     check('T2 dentro de la pausa, con la de antes: DSGN-015 con la nota DSGN-205',

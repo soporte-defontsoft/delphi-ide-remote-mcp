@@ -59,8 +59,8 @@ try:
     check('P1b ...y seguir la pista (root=<el fichero>, solo) busca dentro de el',
           not mc.fallo(r) and 'UA.pas' in r and 'MARCA_A' in r, r[:400])
     r = srv.call('delphi_build', {'command': 'build', 'target': 'Deploy', 'project': DPROJ})
-    check('P2 delphi_build command=build target=Deploy: GUARD-045 y la pista de target (ROJO sin el arreglo)',
-          mc.abre(r, 'SR_ARG_ALIAS_OTRO_VALOR_FMT') and acaba_en(r, 'SF_ALIAS_PISTA_BUILD_TARGET'), r[:500])
+    check('P2 delphi_build command=build target=Deploy: GUARD-045 y la pista de target (ROJO sin el arreglo), y nada compilado',
+          not os.path.exists(DPROJ) and mc.abre(r, 'SR_ARG_ALIAS_OTRO_VALOR_FMT') and acaba_en(r, 'SF_ALIAS_PISTA_BUILD_TARGET'), r[:500])
     r = srv.call('delphi_list', {'path': '*.pas', 'root': A})
     check('P3 delphi_list path=*.pas root=<carpeta>: GUARD-045 y la pista de pattern (ROJO sin el arreglo)',
           mc.abre(r, 'SR_ARG_ALIAS_OTRO_VALOR_FMT') and acaba_en(r, 'SF_ALIAS_PISTA_LIST_ROOT'), r[:500])

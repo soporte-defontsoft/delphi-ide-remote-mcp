@@ -225,7 +225,8 @@ try:
                                                     'replace': [['TOld.', 'TNew.']]}]})
     esperado = UB_L[:5] + [l.replace('TOld.', 'TNew.') for l in UA_L[6:15]] + UB_L[5:]
     check('F2 dos metodos de UA (CP1252) a UB (UTF-8): las lineas tal cual, con su acento y el replace',
-          not mc.fallo(t) and lineas_de(UBF, 'utf-8-sig') == esperado, (t[:300], lineas_de(UBF, 'utf-8-sig')))
+          not mc.fallo(t) and mc.bytes_de(UBF) == ('\r\n'.join(esperado) + '\r\n').encode('utf-8-sig'),
+          (t[:300], mc.bytes_de(UBF)[:60], lineas_de(UBF, 'utf-8-sig')))
     check('F2 ...la respuesta dice lo que tomo y cuantas sustituciones', mc.es(t, 'SN_PATCH_FROM_TOMADAS_FMT')
           and 'lines 7-15' in t and '(9 lines)' in t and '"TOld." with "TNew." 2 times' in t, t[-400:])
     # (en vivo por produccion, 27-nov: delphi_edit es una tool de eco, su respuesta de exito no

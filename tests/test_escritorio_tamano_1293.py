@@ -217,7 +217,7 @@ try:
     r = srv.call('delphi_desktop', {'command': 'tap', 'profile': PROFILE, 'project': DPROJ, 'x': '10', 'y': '10',
                                     'frame': '1280x536@3440x1440+0+0/3440x1440'}, t=240)
     check('F10 un escritorio que el operador no deja: su negativa, no DESK-031 (ROJO sin el arreglo: DESK-031)',
-          mc.rechazado(r) and not mc.abre(r, 'SR_DESKTOP_FRAME_OTRO_ESCRITORIO_FMT') and '"ran"' not in r, r[:300])
+          mc.abre(r, 'SR_DESKTOP_HOST_DENIED_FMT') and '"ran"' not in r, r[:300])
 finally:
     srv.cierra()
 sin_recuerdos_de_choque()

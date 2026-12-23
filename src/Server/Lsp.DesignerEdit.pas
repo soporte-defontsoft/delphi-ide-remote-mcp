@@ -2415,9 +2415,12 @@ var
   // su ancestro, y sus lineas son las mas tocadas (Caption, el tamano). Se le pregunta
   // solo lo de lo PUESTO (APuestas): si su escritor lo guarda. Lo que no guarda - el
   // valor que la clase ya da - se quita y va en ANoGuarda (DSGN-165), como en un hijo; el
-  // resto del bloque no se toca. Y solo si lo que el escritor escribe de la raiz ya esta
-  // en el nuestro: una que guarda por otra (Width por Size.Width) traeria una linea
-  // nueva y se perderia. Lo que su lector se salto (de la clase del proyecto, que el
+  // resto del bloque no se toca. La que guarda por OTRA (el Width de un form, en su
+  // ClientWidth), esa otra, con su valor, y va en AOtras (DSGN-167, storedIn): lo que el
+  // escritor escribe distinto con y sin lo puesto. Se quedaba el Width = 800 delante de
+  // un ClientWidth = 620, que es el que gana al cargar: "ok" y el form igual (1.38, lo
+  // destapo una bateria que miraba la respuesta y no el fichero).
+  // Lo que su lector se salto (de la clase del proyecto, que el
   // ancestro no publica) o sin respuesta: tal cual, lo de antes. delphi_report de un
   // proyecto FMX (7-dic-2026): set Quality=SystemDefault la dejaba escrita.
   function QuitaLoQueLaRaizNoGuarda(ADoc: TStyleDoc; AObj: TStyleObj): TArray<string>;
@@ -2427,6 +2430,20 @@ var
     Quitada: TArray<Boolean>; // por linea de ALineas: la de lo puesto que no se guarda
     Quitadas: Integer;
     De, A, DeR, AR: Integer;
+    PorOtra: TArray<string>;      // las lineas que el escritor guarda en su lugar
+    EnSuSitio: TArray<TArray<string>>; // por linea de ALineas: lo que va ahi en vez de ella
+    DondeVan: string;
+
+    // las lineas de AProp en ADe, juntas ('' si no la escribe)
+    function DiceDe(ADe: TStyleDoc; const AProp: string): string;
+    var
+      D0, D1: Integer;
+    begin
+      Result := '';
+      if (ADe.Root <> nil) and ADe.PropLines(ADe.Root, AProp, D0, D1) then
+        for var K := D0 to D1 do
+          Result := Result + ADe.Lines[K].Trim + #10;
+    end;
 
     // EL juicio de la raiz que vale, para el CON y para el SIN (D4 de la revision 3 de la 1.35: el
     // SIN no miraba las dos ultimas): contesto entero, con lo que lee; juzgada con SU clase (la del
@@ -2540,8 +2557,11 @@ var
       end;
       if Quitadas = 0 then
         Exit;
-      // lo que el escritor escribe de la raiz, todo en el nuestro (sin lo que se quita)
+      // lo que el escritor escribe de la raiz y no esta en el nuestro (sin lo que se quita)
+      var Nuevas: TArray<TRangoDeLineas> := [];
       for var S in Suyas do
+      begin
+        var Estan := True;
         for var K := S.Ini to S.Fin do
         begin
           var Esta := False;
@@ -2549,20 +2569,77 @@ var
             for var J := N.Ini to N.Fin do
               if not Quitada[J] and (ADoc.Lines[J].Trim = DocR.Lines[K].Trim) then
                 Esta := True;
-          if not Esta then
-            Exit; // trae algo que no tenemos: no se toca
+          Estan := Estan and Esta;
         end;
+        if not Estan then
+          Nuevas := Nuevas + [S];
+      end;
+      SetLength(EnSuSitio, Length(ALineas));
+      if Length(Nuevas) > 0 then
+      begin
+        // las del cambio, contra el mismo form sin el: lo que sale igual es de la carga (el
+        // ayudante la carga oculta, y su Top no es el del IDE), y no se toca
+        var Antes := (if F.AntesDelGesto <> '' then F.AntesDelGesto else F.TextoAntes);
+        var RS := PropiedadesComoLasEscribeElIde(F.Dfm, Antes, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
+          False, '', AUnidad);
+        F.LeidoPorElJuez := F.LeidoPorElJuez + RS.Leidos;
+        if not JuicioDeLaRaizVale(RS) then
+          Exit;
+        var DocS := TStyleDoc.DeTexto(string.Join(#13#10, RS.Escrito));
+        try
+          if DocS.Root = nil then
+            Exit;
+          for var S in Nuevas do
+            if DiceDe(DocR, S.Prop) <> DiceDe(DocS, S.Prop) then
+            begin
+              // en el sitio de la nuestra; si no la hay, en el de la primera que se quita
+              var J0, J1: Integer;
+              var En := -1;
+              if ADoc.PropLines(AObj, S.Prop, J0, J1) then
+              begin
+                En := J0;
+                for var J := J0 to J1 do
+                  Quitada[J] := True;
+              end
+              else
+                for var J := High(Quitada) downto 0 do
+                  if Quitada[J] then
+                    En := J;
+              EnSuSitio[En] := EnSuSitio[En] + Resangradas(DocR.Lines, S.Ini, S.Fin, DocR.Lines[DocR.Root.StartLine - 1],
+                ADoc.Lines[AObj.StartLine - 1]);
+              for var K := S.Ini to S.Fin do
+                PorOtra := PorOtra + [DocR.Lines[K].Trim];
+              if DondeVan = '' then
+                DondeVan := S.Prop;
+            end;
+        finally
+          DocS.Free;
+        end;
+      end;
     finally
       DocR.Free;
     end;
     Result := [];
     for var K := 0 to High(ALineas) do
+    begin
+      Result := Result + EnSuSitio[K];
       if not Quitada[K] then
         Result := Result + [ALineas[K]];
+    end;
     for var P in APuestas do
       for var N in ADoc.Propiedades(AObj, De, A) do
         if SameText(N.Prop, P) and Quitada[N.Ini] then
-          ANoGuarda := ANoGuarda + [P];
+          if DondeVan = '' then
+            ANoGuarda := ANoGuarda + [P]
+          else if not SameText(N.Prop, DondeVan) then
+          begin
+            var Otra := Default(TGuardadaComo);
+            Otra.Prop := P;
+            Otra.EnOtras := True;
+            Otra.Donde := DondeVan;
+            Otra.Valor := string.Join('; ', PorOtra);
+            AOtras := AOtras + [Otra];
+          end;
   end;
 
 var

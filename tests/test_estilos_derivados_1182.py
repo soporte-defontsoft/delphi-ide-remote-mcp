@@ -173,11 +173,12 @@ try:
     # EscribeBytes, MismosBytes, ahora tambien en Coloca); sellaba una copia identica de cada derivado en CADA build
     # (medido el 6-nov en el sandbox: mismo SHA-256). ROJA contra 416271b
     papelera = lambda: sorted(glob.glob(os.path.join(STY, mc.PAPELERA, '**', '*'), recursive=True))
-    antes, bin_antes = papelera(), bytes_de(BIN)
+    antes, bin_antes, cuando = papelera(), bytes_de(BIN), os.stat(BIN).st_mtime_ns
     r = build(srv)
     nuevos = [p for p in papelera() if p not in antes]
     check('I5 un build que da lo que ya hay no sella copias en la papelera ni reescribe el derivado',
-          mc.como_json(r).get('ok') is True and not nuevos and bytes_de(BIN) == bin_antes, (r[:300], nuevos))
+          mc.como_json(r).get('ok') is True and not nuevos and bytes_de(BIN) == bin_antes
+          and os.stat(BIN).st_mtime_ns == cuando, (r[:300], nuevos))
 
     # --------------------------- S5: el +R
     limpia()

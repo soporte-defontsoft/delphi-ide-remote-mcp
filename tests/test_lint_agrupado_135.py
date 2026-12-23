@@ -52,7 +52,10 @@ def lineas_con(ruta, texto):
 
 
 def sueltas_con(r, texto):
-    """Las entradas del lint con una sola linea citada ('  line N: ...') que llevan el texto."""
+    """Las entradas del lint con una sola linea citada ('  line N: ...') que llevan el texto. De un set, las de su
+    campo lint: su respuesta es un JSON de una linea, y de el no salia ninguna (revisor de baterias de la 1.38)."""
+    if r.lstrip().startswith('{'):
+        r = '\n'.join(str(l) for l in mc.como_json(r)['lint'])
     return [l for l in r.replace('\r\n', '\n').split('\n') if l.lstrip().startswith('line ') and texto in l]
 
 

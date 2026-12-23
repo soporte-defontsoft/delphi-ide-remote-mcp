@@ -154,19 +154,20 @@ try:
           not mc.rechazado(r) and 'UAliasLarga' not in lee(DPR) and 'UAliasLarga' not in lee(DPROJ), r[:400])
 
     # --- U2: la barrera de P3/A3 sigue: un UNC ajeno con '~' no se alarga (seria SMB hacia ese host) ---
-    unc = r'\\192.0.2.1\s\ABCDEF~1\UOtraUnc.pas'
+    # un host que ninguna bateria ha usado, y la tabla TCP en vez del reloj: Windows recuerda uno que fallo y contesta al
+    # momento, sin red (revisor de baterias de la 1.38)
+    host = mc.host_testnet_nuevo()
+    unc = r'\\%s\s\ABCDEF~1\UOtraUnc.pas' % host
     src = lee(DPR)
     src2 = re.sub(r'(\buses\s*\r?\n)', lambda m: m.group(1) + "  UOtraUnc in '%s',\r\n" % unc, src, count=1)
     assert src2 != src, src[:300]
     escribe(DPR, src2)
     escribe(DPROJ, lee(DPROJ).replace('<ItemGroup>', '<ItemGroup>\r\n        <DCCReference Include="%s"/>' % unc, 1))
-    t0 = time.time()
-    r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': unc})
-    dura = time.time() - t0
+    r, red = mc.red_durante(host, lambda: srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': unc}))
     check('U2 remove-unit de una entrada UNC ajena con "~", tal como la escribe el proyecto: quitada (CFG-125) '
-          'y sin esperar a SMB (%.1f s)' % dura,
+          'y sin conectar con su host',
           mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT') and 'UOtraUnc' not in lee(DPR) and 'UOtraUnc' not in lee(DPROJ)
-          and dura < 10, r[:400])
+          and not red, (red, r[:400]))
 finally:
     srv.cierra()
     mc.borra(BASE)

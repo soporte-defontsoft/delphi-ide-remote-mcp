@@ -85,7 +85,7 @@ try:
     unidad('U4', VCL + ', U3', 'TForm4 = class(TForm3)')
     r = d('check-binding', f)
     check('B2 el Edit1 de dos frames heredados no es un nombre repetido (ROJO: duplicateNames, clean false)',
-          'EComponentError' not in r and not (mc.como_json(r) or {}).get('duplicateNames'), r[:500])
+          limpio(r) is True and 'EComponentError' not in r and not mc.como_json(r).get('duplicateNames'), r[:500])
     r = d('tree', f)
     nombres = re.findall(r'"name":"([^"]+)"', r)
     check('B3 tree: Frame11.Edit1 y Frame12.Edit1, como get y set (ROJO: Edit1 dos veces)',

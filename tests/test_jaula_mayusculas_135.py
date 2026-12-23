@@ -105,8 +105,9 @@ try:
             f.write(texto)
     assert sorted(n for n in os.listdir(RAIZ) if n.lower() == 'a.txt') == ['A.txt', 'a.txt'], os.listdir(RAIZ)
     r = srv.call('delphi_move', {'path': os.path.join(RAIZ, 'a.txt'), 'dest': os.path.join(RAIZ, 'A.txt')})
-    check('J6 en Root (distingue), move a.txt -> A.txt con los dos: una negativa, no un INTERNAL ni el 183 '
-          'de Windows', mc.rechazado(r) and '183' not in r, r[:300])
+    # (desde W18 la niega la carpeta que distingue, antes de preguntar si es la misma entrada)
+    check('J6 en Root (distingue), move a.txt -> A.txt con los dos: GUARD-049, no un INTERNAL ni el 183 de Windows',
+          mc.abre(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT') and '183' not in r, r[:300])
     check('J6 ...y los dos siguen como estaban',
           mc.lee(os.path.join(RAIZ, 'a.txt')) == 'minuscula' and mc.lee(os.path.join(RAIZ, 'A.txt')) == 'MAYUSCULA',
           sorted(os.listdir(RAIZ)))

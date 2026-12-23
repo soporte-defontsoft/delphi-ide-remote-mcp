@@ -68,14 +68,16 @@ def d(**kw):
 
 
 def a_la_vista(path, nombres, eje):
-    """Los nombres, ordenados por su sitio en el layout (eje 'x' o 'y')."""
+    """Los nombres, ordenados por su sitio en el layout (eje 'x' o 'y'); None si alguno no esta (un layout que falla
+    devolvia la lista tal como se le pasa, que en A6 y A10 es la esperada: revisor de baterias de la 1.38)."""
     cajas = {b.get('name'): b for b in (mc.como_json(d(command='layout', path=path)) or {}).get('boxes', [])}
-    return [n for n in sorted(nombres, key=lambda n: cajas.get(n, {}).get(eje, 10 ** 6))]
+    return sorted(nombres, key=lambda n: cajas[n][eje]) if all(eje in cajas.get(n, {}) for n in nombres) else None
 
 
 def en_fichero(path, nombres):
     t = mc.lee(path)
-    return sorted(nombres, key=lambda n: t.find('object %s:' % n))
+    sitios = {n: t.find('object %s:' % n) for n in nombres}
+    return sorted(nombres, key=sitios.get) if min(sitios.values()) >= 0 else None
 
 
 try:

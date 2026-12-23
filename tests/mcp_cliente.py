@@ -195,7 +195,7 @@ def dia_de_papelera(t=None):
 
 # EL nombre de la carpeta de la papelera y el del cajon de lo borrado, leidos
 # de sus nombradores en el servidor: las baterias no los escriben a mano
-# (test_paisaje lo vigila tambien en tests/*.py; 2.3 de la 1.18.0). Con el
+# (2.3 de la 1.18.0). Con el
 # nombre a mano, una comprobacion de AUSENCIA pasaria en verde si cambiara.
 PAPELERA = _papelera()['BACKUP_SUB']
 CAJON_BORRADOS = _papelera()['CAJON_BORRADOS']
@@ -1042,11 +1042,11 @@ FUENTES_DE = {
     EXE_COMPILADO: (('src', 'Server'), ('vendor', 'src'), ('src', 'Render', '*.inc'),
                     ('src', 'DesktopNode', '*.inc'), ('src', 'StyleConvert', '*.inc')),
     CONVERSOR_COMPILADO: (('src', 'StyleConvert'),) + _de_otra_carpeta('src', 'StyleConvert', 'DelphiStyleConvert.dpr'),
-    os.path.join(REPO, 'node', 'McpDesktopNode'): (('src', 'DesktopNode'),),
-    os.path.join(REPO, 'node', 'McpDesktopNode.exe'): (('src', 'DesktopNode'),),
-    os.path.join(REPO, 'node', 'McpRunJob'): (('src', 'RunJob'),),
-    os.path.join(REPO, 'node', 'McpRunJob.exe'): (('src', 'RunJob'),),
 }
+# ...y los cuatro de node\\, tambien lo que su .dpr compila de otra carpeta: llevaban solo la suya, y el lanzador
+# compila Lsp.NombresDeTrabajo, Lsp.ProcessLaunch y cuatro unidades del nodo (revisor de baterias de la 1.38)
+FUENTES_DE.update({os.path.join(REPO, 'node', n + ext): (('src', c),) + _de_otra_carpeta('src', c, n + '.dpr')
+                   for n, c in (('McpDesktopNode', 'DesktopNode'), ('McpRunJob', 'RunJob')) for ext in ('', '.exe')})
 FUENTES_DE.update({AYUDANTES[r]: (('src', 'Render'),) + _de_otra_carpeta('src', 'Render', os.path.splitext(r)[0] + '.dpr')
                    for r in RENDERIZADORES})
 
@@ -1251,6 +1251,40 @@ def cable_del_deploy(name, args, r):
             check('W26 un Deploy de bateria no llega al paclient del IDE (mc.no_compila): %s'
                   % os.path.basename(str(a.get('project', ''))), False, (r or '')[:300])
     return r
+
+
+def trabajos_del_stub(log):
+    """Cuantos trabajos se le han subido al paclient de mentira (los --put de un .job de su registro, MCP_STUB_LOG): lo
+    que un gesto o un remote-run manda al destino."""
+    try:
+        with open(log, encoding='utf-8', errors='replace') as f:
+            return sum(1 for l in f if '--put=' in l and '.job' in l)
+    except OSError:
+        return 0
+
+
+def corrio_negada(args, r, trabajos):
+    """El cable de los gestos: una llamada de delphi_desktop que el servidor NIEGA no manda nada al destino. "Y el nodo no
+    corre" lo miraban unos cincuenta checks en la propia negativa, que nunca lo diria: un gesto hecho y despues negado
+    pasaba (revisor de baterias de la 1.38). Lo que contesta el nodo ([NODE-...) ya corrio, y no cuenta."""
+    if trabajos > 0 and resultado(r) in ('DENIED', 'INVALID_PARAM') and '[NODE-' not in r:
+        check('una llamada de delphi_desktop que se niega no manda nada al destino: %s'
+              % (args if isinstance(args, dict) else {}).get('command', ''), False, (trabajos, r[:300]))
+
+
+# las llamadas de esta bateria que se quedaron sin respuesta o acabaron en un error interno del servidor
+_ROTAS = []
+
+
+def tras_la_llamada(name, args, r):
+    """Lo que se mira de CADA respuesta de una tool, en las dos call: el cable del deploy, y las que no son ni un si
+    ni una negativa (sin respuesta, INTERNAL). `not rechazado(r)`, `not es(r, X)` y `'x' not in r` las dan por buenas,
+    y un servidor que revienta contaba como "aceptado" (revisores de baterias de la 1.38: 236 checks solo niegan). fin
+    las dice. Devuelve r tal cual."""
+    que = resultado(r) if isinstance(r, str) or r is None else ''
+    if que in (NO_ANSWER, 'INTERNAL'):
+        _ROTAS.append('%s %s: %s' % (name, que, ' '.join(str(r or '').split())[:120]))
+    return cable_del_deploy(name, args, r)
 
 
 # ---------------------------------------------------------------- arranque
@@ -1570,6 +1604,8 @@ MIDIERON_MENOS = '--- VERDES QUE MIDIERON MUCHO MENOS'
 # auditoria externa de la 1.35, GPT Astra 6.3). run_all la escribe y conserva su linea en la base; release_check no
 # publica con ella. Una baja legitima se acepta quitando su linea de .tiempos_run_all.json, como una bajada
 NO_CORRIERON = '--- BATERIAS DE LA SUITE ANTERIOR QUE NO CORRIERON'
+# ...y que no hay con que comparar: las dos de arriba callaban igual que con todo bien (revisor de la 1.38)
+SIN_SUITE_ANTERIOR = '--- SIN LA SUITE ENTERA ANTERIOR CON QUE COMPARAR'
 # Los BYTES que probo una regresion (A16 de la auditoria externa de la 1.35): el vinculo entre el log y el zip era
 # la fecha del exe. run_all escribe una linea por binario que copia y release_check --skip-regression la compara
 # con lo que empaqueta. EL formato, con su escritor y su lector
@@ -1702,6 +1738,8 @@ def fin(titulo, sin_checks=None):
                                                                      ' '.join(str(en_curso[1]).splitlines())[:300]))
         traceback.print_exception(*en_curso)
     recoge_huellas()
+    if _ROTAS:
+        imprime('NOTA %d llamada(s) sin respuesta o con un error interno: %s' % (len(_ROTAS), ' || '.join(_ROTAS[:3])))
     # el motivo de un salto se dice SIEMPRE que se da: con checks ya contados (un autocontrol antes de saber si hay
     # algo que medir) se callaba, y la bateria que salto lo que venia a medir salia verde sin decirlo (E02 de la
     # auditoria diferencial de la 1.36.1: test_clase_homonima_136 sin TeeGrid)
@@ -1761,6 +1799,13 @@ SIN_CONTENIDO = '(no content)'
 NO_ANSWER = 'NO_ANSWER'
 
 
+def imagenes(msg):
+    """Las imagenes de una respuesta entera (la de call_msg): los bytes de cada bloque type=image de su content, que
+    es lo que ve el agente. texto() da solo el primero de texto (revisor de baterias de la 1.38)."""
+    return [base64.b64decode(b.get('data') or '') for b in ((msg or {}).get('result') or {}).get('content') or []
+            if b.get('type') == 'image' and b.get('mimeType', '').startswith('image/')]
+
+
 def texto(msg, respaldo_json=False):
     """El texto de una respuesta de tools/call: content[0].text; 'MCPERROR
     <error>' si el JSON-RPC trae error; '(timeout)' si no llego. Sin texto:
@@ -1772,6 +1817,10 @@ def texto(msg, respaldo_json=False):
         return SIN_RPC + json.dumps(msg['error'])[:300]
     c = (msg.get('result') or {}).get('content') or []
     if c and 'text' in c[0]:
+        # el cable de las capturas: una respuesta que dice que su imagen viaja (inlineScale) la lleva. Ninguna
+        # bateria miraba el bloque, solo lo que la respuesta dice de el: es el fallo del 20-sep, "ok" sin el contenido
+        if '"inlineScale"' in c[0]['text'] and not imagenes(msg):
+            check('una respuesta que dice que la imagen viaja en ella la lleva', False, c[0]['text'])
         return c[0]['text']
     # con respaldo_json el detalle va DETRAS de la marca: sin_respuesta la
     # sigue reconociendo (era una cuarta forma que nadie leia)
@@ -1789,6 +1838,17 @@ def sin_respuesta(t):
 # ellos). En el entorno del modo local, y en la seccion [Workspace.*] de un settings.ini (lineas del ini)
 # (y delphi_db y delphi_api, desde la 1.29, solo donde se nombra un proyecto: DbAllowedProjects,
 # ApiAllowedProjects)
+def superficie_entera(base, entorno):
+    """ENTORNO mas lo que hace que el servidor anuncie TODAS sus tools: los destinos (delphi_adb, delphi_desktop) y un
+    vault que se escribe (las vault_*), en una carpeta de BASE. Cada bateria que mide "la superficie entera" la
+    componia a mano y sin el vault (revisor de baterias de la 1.38)."""
+    v = os.path.join(base, 'vault-entera')
+    os.makedirs(v, exist_ok=True)
+    with open(os.path.join(v, 'MEMORY.md'), 'w', encoding='utf-8') as f:
+        f.write('# Indice\n')
+    return dict(entorno, DELPHI_MCP_VAULT_PATH=v, DELPHI_MCP_VAULT_READONLY='0', **DESTINOS_DECLARADOS)
+
+
 DESTINOS_DECLARADOS = {'DELPHI_MCP_ADB_DEVICES': 'baterias-sin-dispositivo',
                        'DELPHI_MCP_DESKTOP_VIEW_HOSTS': 'baterias-sin-host',
                        'DELPHI_MCP_DB_PROJECTS': 'baterias-sin-proyecto',
@@ -2740,6 +2800,19 @@ def fallo(t):
     return resultado(t) != ''
 
 
+def no_es(r, nombre):
+    """La respuesta r es una respuesta de verdad y NO trae ese mensaje: `not es(r, X)` a secas lo cumple una vacia, un
+    timeout o un error interno (revisores de baterias de la 1.38). Para un control, mejor aun lo que SI sale."""
+    return resultado(r) not in (NO_ANSWER, 'INTERNAL') and not es(r, nombre)
+
+
+def compila(r):
+    """La respuesta de un delphi_build que COMPILO: success=true. Uno que no compila contesta success=false con sus
+    errors y sin "error", y `not fallo(r)` lo daba por bueno (revisor de baterias de la 1.38; habia unas 38 copias de
+    esta pregunta, cada una a su manera)."""
+    return como_json(r).get('success') is True
+
+
 def como_json(t):
     """El texto de una tool como objeto; {} si no lo es."""
     try:
@@ -2882,6 +2955,10 @@ class Stdio:
         self.protocolo = protocolo or PROTOCOLO
         self.respaldo_json = respaldo_json
         self.errores = []
+        # con un paclient de mentira, su registro (MCP_STUB_LOG): lo que se le pidio de verdad (corrio_negada)
+        if env and env.get('DELPHI_MCP_PACLIENT') and not env.get('MCP_STUB_LOG'):
+            env = dict(env, MCP_STUB_LOG=os.path.join(os.path.dirname(os.path.abspath(exe)), 'paclient-stub.log'))
+        self.stub_log = (env or {}).get('MCP_STUB_LOG')
         self.p = subprocess.Popen([exe] + list(args), env=env, cwd=cwd, stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE,
                                   stderr=subprocess.PIPE if lee_stderr else stderr,
@@ -2958,7 +3035,12 @@ class Stdio:
     def call(self, name, args, t=None):
         """El texto de la tool (ver texto()); si la nego porque la tabla del
         disenador se esta generando, otra vez (mientras_se_genera)."""
-        return cable_del_deploy(name, args, mientras_se_genera(lambda: texto(self.call_msg(name, args, t),
+        if name == 'delphi_desktop' and self.stub_log:
+            antes = trabajos_del_stub(self.stub_log)
+            r = tras_la_llamada(name, args, texto(self.call_msg(name, args, t), self.respaldo_json))
+            corrio_negada(args, r, trabajos_del_stub(self.stub_log) - antes)
+            return r
+        return tras_la_llamada(name, args, mientras_se_genera(lambda: texto(self.call_msg(name, args, t),
                                                                              self.respaldo_json)))
 
     def cierra(self, t=20):
@@ -3137,7 +3219,7 @@ class Http:
         return self.request('tools/call', {"name": name, "arguments": args}, t, sid)
 
     def call(self, name, args, t=None, sid=PROPIA):
-        return cable_del_deploy(name, args, mientras_se_genera(lambda: texto(self.call_msg(name, args, t, sid),
+        return tras_la_llamada(name, args, mientras_se_genera(lambda: texto(self.call_msg(name, args, t, sid),
                                                                              self.respaldo_json)))
 
     def toolnames(self, sid=PROPIA):

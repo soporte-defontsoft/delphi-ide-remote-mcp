@@ -207,7 +207,7 @@ try:
             f.write(b'\r\n'.join(lineas).replace(b'..\\..\\solo6', b'Kc Viejo'))
         r = S6.call('delphi_build', {'project': D6, 'platform': 'Win64'}, 600)
         check('A6b control: un <ProjectName> que es un nombre (un .dproj renombrado) no se niega',
-              not mc.es(r, 'SR_BUILD_HAZARD_FMT'), r[:300])
+              mc.compila(r), r[:300])
     finally:
         S6.cierra()
 

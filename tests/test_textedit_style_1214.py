@@ -57,7 +57,7 @@ try:
           mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[-600:])
     txt = os.path.join(BASE, 'Roto.txt')
     r = srv.call('delphi_textedit', {'path': txt, 'create': True, 'content': MALO})
-    check('T4 control: un .txt con lo mismo no pregunta a FMX', not mc.rechazado(r) and not mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:200])
+    check('T4 control: un .txt con lo mismo no pregunta a FMX', not mc.fallo(r) and os.path.isfile(txt) and not mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:200])
 finally:
     srv.cierra()
     mc.borra(BASE)

@@ -114,7 +114,7 @@ try:
           mc.rechazado(r) and mc.es(r, 'SR_PASERVER_ACTIVE_NO_ES_SINO_FMT'), r[:300])
     r = s.call('delphi_paserver', {'command': 'get-sdk', 'name': 'NoExiste', 'active': 'on'})
     check('R6b active=on es de la gramatica: sigue hasta el perfil (no PAS-073)',
-          not mc.es(r, 'SR_PASERVER_ACTIVE_NO_ES_SINO_FMT'), r[:300])
+          mc.rechazado(r) and mc.no_es(r, 'SR_PASERVER_ACTIVE_NO_ES_SINO_FMT') and 'NoExiste' in r, r[:300])
 finally:
     s.cierra()
 

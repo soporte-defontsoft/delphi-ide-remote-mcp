@@ -429,8 +429,13 @@ if CAT:
         out = call('delphi_list', {"root": pkg, "pattern": "*.pas"})
         check('lib: fuentes de un paquete GetIt (FmxLinux) legibles',
               not denied(out) and '.pas' in out, out[:150])
+        assert not os.path.exists(os.path.join(pkg, 'x.pas')), 'ya hay un x.pas en %s' % pkg
         out = call('delphi_create', {"kind": "unit", "name": "x", "dir": pkg})
-        check('lib: ESCRIBIR en un paquete GetIt vetado', denied(out), out[:150])
+        # en el disco, y si la puerta fallase, fuera: es una instalacion de verdad
+        colado = [os.path.join(pkg, x) for x in ('x.pas', 'X.pas') if os.path.exists(os.path.join(pkg, x))]
+        check('lib: ESCRIBIR en un paquete GetIt vetado', denied(out) and not colado, (out[:150], colado))
+        for _x in colado[:1]:
+            os.remove(_x)
     else:
         print('SKIP - lib: FmxLinux no instalado en esta maquina')
 else:

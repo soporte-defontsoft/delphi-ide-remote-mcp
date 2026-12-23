@@ -115,7 +115,9 @@ try:
     login_rapida = [t for t, e, ruta in LLEGADAS if e == 'rapida' and ruta.endswith('/login')]
     rapida = [x for x in res if x[0] == 'rapida']
     check('L1 el login de "rapida", lanzado 1 s despues del lento de "lenta", llega sin esperarlo',
-          login_rapida and login_rapida[0] < LENTO / 2, LLEGADAS)
+          login_rapida and login_rapida[0] < LENTO / 2
+          # ...con el de lenta en curso de verdad: sin el no habia a quien esperar
+          and any(e == 'lenta' and ruta.endswith('/login') and t < login_rapida[0] for t, e, ruta in LLEGADAS), LLEGADAS)
     check('L1 ...y su llamada acaba antes que el login lento (y bien)',
           rapida and rapida[0][1] < LENTO / 2 and '"entrada":"rapida"' in rapida[0][2].replace(' ', ''),
           [(x[0], x[1], x[2][:160]) for x in res])

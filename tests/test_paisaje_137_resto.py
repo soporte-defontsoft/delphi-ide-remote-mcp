@@ -47,7 +47,11 @@ try:
         print('NOTA: E5 no se mide: sin adb en esta maquina')
     else:
         check('E5 adb devices con un adb que no llega a su servidor: el fallo de adb (ROJO: devices [])',
-              mc.fallo(r) and '"devices":[]' not in r.replace(' ', ''), r[:500])
+              (mc.abre(r, 'SR_ADB_FALLO_FMT') or mc.abre(r, 'SR_ADB_FALLO_SIN_TEXTO_FMT'))
+              and '"devices":[]' not in r.replace(' ', ''), r[:500])
+        r = s.call('delphi_adb', {'command': 'discover'}, t=120)
+        check('E5 ...y discover, que tiene su rama', mc.abre(r, 'SR_ADB_FALLO_FMT') or mc.abre(r, 'SR_ADB_FALLO_SIN_TEXTO_FMT'),
+              r[:500])
 
     # A4
     f = os.path.join(J, 'ufoo.pas')
@@ -95,7 +99,9 @@ try:
         m = re.search(r'\{[^{}]*OSXARM64[^{}]*\}', s.call('delphi_config', {'command': 'view', 'project': p}))
         return re.findall(r'"sdk(?:Source)?":"([^"]*)"', m.group(0) if m else '')
     antes = sdk()
-    if antes != ['', 'none']:
+    # (si la vista falla o cambia de forma, [] : no es "ya tiene uno", es que no se ve)
+    check('C3 fixture: la vista dice el SDK de OSXARM64 y de donde sale', len(antes) == 2, antes)
+    if len(antes) == 2 and antes != ['', 'none']:
         print('NOTA: C3 no se mide: esta maquina ya tiene un SDK para OSXARM64 (%s)' % antes)
     else:
         mc.escribe_bytes(os.path.join(dv, 'mcpvuno.sdk'), SDK.encode())

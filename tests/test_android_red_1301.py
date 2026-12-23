@@ -170,6 +170,8 @@ try:
             continue
         errores = j.get('errors', [])
         print('  B3 vuelta %d fallo: %s' % (vuelta + 1, ' | '.join(e[-160:] for e in errores[:2])))
+        if not del_azar(j):
+            check('B3 vuelta %d: sale, o cae en la cadena; no con otra cosa' % (vuelta + 1), False, str(j)[:600])
         if del_azar(j):
             AZAR[0] += 1
             check('B3 vuelta %d: el fallo de la cadena (los codigos de K2) lleva BUILD-083. ROJO contra produccion de antes'
@@ -203,6 +205,8 @@ try:
         otros = [j for j in res if j.get('success') is False and not del_azar(j)]
         print('B4: %d de %d Deploys a la vez cayeron en la cadena rota; %d fallaron con otra cosa'
               % (len(rotos), len(res), len(otros)))
+        check('B4 ninguno falla con otra cosa ni se queda sin respuesta', not otros and all('success' in j for j in res),
+              [str(j)[:200] for j in otros] or res)
         check('B4 dos Deploys de Android a la vez en el mismo recurso rompen la cadena: alguno cae (medido 19 de 20)',
               bool(rotos), [j.get('errors', [])[:1] for j in res])
         check('B4 ...y CADA uno que cae (E0009/E0018/E2312/MSB4018) lleva BUILD-083. ROJO contra la 1.30.1 (E0009 y '

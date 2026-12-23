@@ -419,8 +419,10 @@ try:
         time.sleep(1)
         check('C8 sin sesion: el cancelled de un agente deja SU respuesta y no la del otro con el mismo id '
               '(ROJO: la de los dos)',
-              st8 == 202 and len(buzon_de('agente-c8a')) == 1 and not buzon_de('agente-c8b'),
-              (st8, buzon_de('agente-c8a'), buzon_de('agente-c8b')))
+              st8 == 202 and len(buzon_de('agente-c8a')) == 1 and not buzon_de('agente-c8b')
+              # ...y la del otro le llega a el, entera: negada al momento, su buzon tambien estaria vacio
+              and negativa_de_siempre(str(res8.get('agente-c8b'))),
+              (st8, buzon_de('agente-c8a'), buzon_de('agente-c8b'), str(res8.get('agente-c8b'))[:300]))
     finally:
         proc.kill()
 finally:

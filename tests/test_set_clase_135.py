@@ -70,7 +70,7 @@ def ambos(f):
 
 def limpio(f):
     cb = mc.como_json(d(command='check-binding', path=f)) or {}
-    vacio = all(not cb.get(k) for k in ('componentsWithoutField', 'eventsWithoutMethod', 'fieldsWithoutComponent',
+    vacio = cb.get('clean') is True and all(not cb.get(k) for k in ('componentsWithoutField', 'eventsWithoutMethod', 'fieldsWithoutComponent',
                                          'duplicateNames'))
     lint = d(command='lint', path=f)
     return vacio and mc.es(lint, 'SN_DESIGNER_LINT_OK_FMT'), (str(cb)[:300], lint[:200])
@@ -151,13 +151,14 @@ try:
                                         {'component': 'Tercero', 'prop': 'ClassName', 'value': 'TSearchBox'}])
     pk6 = mc.pasadas_del_ayudante(SRV) - p0
     j = mc.como_json(r) or {}
+    antes6 = ambos(F)
     r2 = d(command='set', path=F, items=[{'component': 'Entrada', 'prop': 'ClassName', 'value': 'TEdit'},
                                          {'component': 'Entrada', 'prop': 'Hint', 'value': "'h'"}])
     check('K6 tanda solo de ClassName: las dos en UNA carga (DSGN-266; sus pasadas del ayudante, no mas que las de '
-          'un cambio suelto); mezclada con otra propiedad: DSGN-265',
+          'un cambio suelto); mezclada con otra propiedad: DSGN-265 y nada escrito',
           not mc.fallo(r) and mc.es(r, 'SN_DESIGNER_CLASES_TANDA_FMT') and j.get('set') == ['Otro', 'Tercero']
           and 'object Otro: TSearchBox' in mc.lee(F) and 'object Tercero: TSearchBox' in mc.lee(F)
-          and 1 <= pk6 <= pk1 and mc.abre(r2, 'SR_DESIGNER_SET_ITEMS_CLASES'), (r[:500], pk6, pk1, r2[:300]))
+          and 1 <= pk6 <= pk1 and mc.abre(r2, 'SR_DESIGNER_SET_ITEMS_CLASES') and ambos(F) == antes6, (r[:500], pk6, pk1, r2[:300]))
 
     # K7
     pas = mc.lee(P)

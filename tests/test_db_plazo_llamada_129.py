@@ -182,7 +182,7 @@ try:
             r, dt = llama({'command': 'insert', 'db': DW, 'table': TABLA,
                            'values': [{'field': 'id', 'value': 70}, {'field': 'nombre', 'value': 'espera'}]})
             check('P7 un insert que espera a un bloqueo: el plazo de la orden lo cancela y contesta la base, sin DB-022',
-                  dt < 45 and mc.fallo(r) and not mc.abre(r, 'SR_DB_CALLA_FMT'), '%.1f s: %s' % (dt, r[:300]))
+                  25 <= dt < 45 and mc.abre(r, 'SR_DB_RESPONDE_FMT'), '%.1f s: %s' % (dt, r[:300]))
             r, dt = llama({'command': 'tables', 'db': DW}, 30)
             check('P7 ...y la base sigue sirviendo al momento', TABLA in (mc.como_json(r) or {}).get('tables', []) and dt < 10,
                   '%.1f s: %s' % (dt, r[:200]))

@@ -948,6 +948,11 @@ end
           'inlineScale' in j and j.get('consumed') is True and 'screenshot' not in j and
           mc.es(j.get('inlineNote', ''), 'SN_DESIGNER_INLINE_NOTE_FMT') and
           mc.es(j.get('frameNote', ''), 'SN_DESIGNER_FRAME_NOTE'), r[:600])
+    # ...y viaja de verdad: el bloque de imagen que ve el agente, no lo que el JSON dice de ella (y mc.texto lo mira en
+    # cada respuesta que lo dice)
+    fotos = mc.imagenes(srv.call_msg('delphi_designer', {'command': 'preview', 'path': PRUEBA}, 300))
+    check('P9 ...en su bloque de imagen: un PNG de 400 de ancho', len(fotos) == 1 and fotos[0][:8] == b'\x89PNG\r\n\x1a\n'
+          and int.from_bytes(fotos[0][16:20], 'big') == 400, [f[:24] for f in fotos])
     # 1.20.1: la cola de la nota dice que pasa con EL fichero (con out= decia
     # "Its temp file was consumed" de uno que se quedaba: Hermes lo volvio a
     # pedir por fetch y curl, informe 20261016-234036)

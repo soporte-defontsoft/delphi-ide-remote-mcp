@@ -121,7 +121,9 @@ try:
     mismo_disco = os.path.splitdrive(raiz)[0].lower() == os.path.splitdrive(FUERA)[0].lower()
     open(os.path.join(FUERA, 'lib7.res'), 'wb').write(res_con(MARCA))
     open(os.path.join(FUERA, 'inc7.inc'), 'w').write('const SecretoR6 = 7;\r\n')
-    for caso, fichero, forma in (('R5', 'lib7.res', '{$R %s}'), ('R6', 'inc7.inc', '{$I %s}')):
+    if not mismo_disco:
+        print('NOTA: R5 y R6 no se miden: el IDE y la carpeta temporal estan en discos distintos')
+    for caso, fichero, forma in (('R5', 'lib7.res', '{$R %s}'), ('R6', 'inc7.inc', '{$I %s}')) if mismo_disco else ():
         sub = os.path.join(JAIL, caso.lower(), *['n%d' % k for k in range(subidas - 2)])
         os.makedirs(sub)
         d = os.path.join(sub, caso)
@@ -133,7 +135,7 @@ try:
         r = srv.call('delphi_build', {'project': p, 'platform': 'Win64'}, t=600)
         check('%s (ronda 7) un %s relativo que dcc encuentra por la BIBLIOTECA de la plataforma, fuera de toda raiz: '
               'negado (BUILD-028) (ROJO: la marca en el exe / dcc abrio el .inc de fuera)' % (caso, forma[:4] + '}'),
-              not mismo_disco or (mc.abre(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT') and not marca_en(d)), (r[:300], marca_en(d)))
+              mc.abre(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT') and not marca_en(d), (r[:300], marca_en(d)))
 finally:
     srv.cierra()
 mc.borra(BASE)

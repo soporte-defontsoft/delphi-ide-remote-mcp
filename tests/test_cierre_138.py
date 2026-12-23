@@ -111,8 +111,9 @@ try:
                                         {'component': 'Arriba', 'prop': 'Size.Height', 'value': '60'}])
     n = mc.pasadas_del_ayudante(SRV) - p0
     j = mc.como_json(r) or {}
-    check('L3 una tanda de set con un evento y algo que mueve a otros: junta, y lo movido dicho una vez',
-          not mc.fallo(r) and mc.es(j.get('note', ''), 'SN_DESIGNER_SET_ITEMS_EN_ORDEN_FMT') and
+    # las pasadas del ayudante, no lo que el servidor dice de si mismo: con el evento y sin el, y el form de antes
+    check('L3 una tanda de set con un evento y algo que mueve a otros: junta (%d pasadas), y lo movido dicho una vez' % n,
+          not mc.fallo(r) and 0 < n <= 3 and mc.es(j.get('note', ''), 'SN_DESIGNER_SET_ITEMS_EN_ORDEN_FMT') and
           any(x.startswith('Resto: ') for x in j.get('othersWritten') or []), (n, r[:700]))
     check('L3 ...con las dos escritas', 'OnClick = Clic' in bloque(T, 'Bot') and 'Tag = 3' in bloque(T, 'Bot') and
           'Size.Height = 60.000000000000000000' in bloque(T, 'Arriba'), (bloque(T, 'Bot'), bloque(T, 'Arriba')))
@@ -153,7 +154,10 @@ try:
     check('fixture: el form que hereda, en el proyecto', not mc.fallo(r), r[:300])
     r = d(command='insert', path=hijo, classname='TEdit', component='Propio')
     check('fixture: uno propio, con otro nombre, si', not mc.fallo(r), r[:300])
-    antes = open(hijo, 'rb').read()
+    def dos():
+        return open(hijo, 'rb').read(), open(os.path.join(carpeta, 'UHijo.pas'), 'rb').read()
+
+    antes = dos()
     for nombre in ('ConCampo', 'SinCampo'):
         for que, kw in (('insert', {'command': 'insert', 'classname': 'TEdit', 'component': nombre}),
                         ('items', {'command': 'insert', 'items': [{'classname': 'TEdit', 'component': nombre.upper()},
@@ -161,7 +165,7 @@ try:
                         ('set Name', {'command': 'set', 'component': 'Propio', 'prop': 'Name', 'value': nombre})):
             r = d(path=hijo, **kw)
             check('L5 %s con el nombre %s, de un componente del ancestro: negado, nada escrito' % (que, nombre),
-                  mc.es(r, 'SR_DESIGNER_NOMBRE_OCUPADO_FMT') and open(hijo, 'rb').read() == antes, r[:300])
+                  mc.es(r, 'SR_DESIGNER_NOMBRE_OCUPADO_FMT') and dos() == antes, r[:300])
 
     # ---------------------------------------------------------------------------------- L6
     for marco, kind, ext, marcado, juego in (('VCL', 'project-vcl', '.dfm', 'Checked', ''),
@@ -192,7 +196,8 @@ try:
             {'classname': 'TPanel', 'component': 'P1', 'props': 'Align=%s;Width=50' % ('alTop' if marco == 'VCL' else 'Top')},
             {'classname': 'TPanel', 'component': 'P2', 'props': 'Align=%s' % ('alTop' if marco == 'VCL' else 'Top')}])
         check('L6 %s ...y el ancho de un alineado arriba, por su Align y no por otro' % marco,
-              not mc.fallo(r) and not mc.es(r, 'SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT'), r[:900])
+              not mc.fallo(r) and mc.es(r, 'SN_DESIGNER_IDE_GUARDA_OTRO_FMT') == (marco == 'VCL')
+              and mc.no_es(r, 'SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT'), r[:900])
 finally:
     s.cierra()
 mc.fin('1.38: la lista de cierre')

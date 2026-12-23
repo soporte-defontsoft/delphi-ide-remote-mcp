@@ -16,8 +16,11 @@ from mcp_cliente import check
 BASE = mc.carpeta('unc_sin_tocar_129')
 JAIL = os.path.join(BASE, 'jail')
 # un host DISTINTO por tool: Windows recuerda un host que no contesto, y la segunda tool contra el mismo salia
-# rapida tambien con el fallo (medido: diagnostics paso con el build de antes tras los 21 s de projects)
-for d, v in (('unc1', '\\\\192.0.2.1\\s'), ('unc2', '\\\\192.0.2.2\\s'), ('local', 'D:\\NoExisteNada129\\s')):
+# rapida tambien con el fallo (medido: diagnostics paso con el build de antes tras los 21 s de projects). Y ninguno que
+# haya usado otra bateria, y la tabla TCP en vez del reloj: con los dos fijos y un tope de 8 s, la segunda pasada
+# salia verde tambien con el fallo (revisor de baterias de la 1.38)
+HOSTS = {'unc1': mc.host_testnet_nuevo(), 'unc2': mc.host_testnet_nuevo()}
+for d, v in (('unc1', '\\\\%s\\s' % HOSTS['unc1']), ('unc2', '\\\\%s\\s' % HOSTS['unc2']), ('local', 'D:\\NoExisteNada129\\s')):
     os.makedirs(os.path.join(JAIL, d))
     with open(os.path.join(JAIL, d, 'P.dproj'), 'w', newline='\r\n') as f:
         f.write('<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n  <PropertyGroup>\n'
@@ -27,18 +30,13 @@ for d, v in (('unc1', '\\\\192.0.2.1\\s'), ('unc2', '\\\\192.0.2.2\\s'), ('local
         f.write('program P;\nbegin\nend.\n')
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=sys.argv[1] if len(sys.argv) > 1 else None)
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='unc129', t=120)
-TOPE = 8.0  # sin intento SMB, menos de un segundo (el motor, la primera vez, un par)
 try:
     for tool, unc, args in (('delphi_projects', 'unc1', lambda d: {'root': os.path.join(JAIL, d)}),
                             ('delphi_diagnostics', 'unc2', lambda d: {'path': os.path.join(JAIL, d, 'P.dpr')})):
-        tiempos = {}
-        r = ''
-        for d in ('local', unc):
-            t0 = time.time()
-            r = srv.call(tool, args(d), 120)
-            tiempos['unc' if d == unc else d] = time.time() - t0
-        check('%s con un UNC en el search path del .dproj: no conecta antes de negar (%.1f s, local %.1f s)'
-              % (tool, tiempos['unc'], tiempos['local']), tiempos['unc'] < TOPE, r[:200])
+        control = srv.call(tool, args('local'), 120)
+        r, red = mc.red_durante(HOSTS[unc], lambda: srv.call(tool, args(unc), 120))
+        check('%s con un UNC en el search path del .dproj: contesta, y no conecta con ese host' % tool,
+              not mc.fallo(control) and not mc.fallo(r) and not red, (red, control[:200], r[:200]))
 finally:
     srv.cierra()
 mc.borra(BASE)

@@ -71,9 +71,10 @@ try:
     reescribe(DPK, '{$IMPLICITBUILD ON}', '{$IMPLICITBUILD ON}\r\n{$LIBSUFFIX AUTO}')
     PDPROJ = os.path.join(PAQ, 'Paq.dproj')
     nombre, ok, r = salida(PDPROJ, 'Win64')
-    hay_370 = os.path.isfile(os.path.join(PAQ, 'Win64', 'Debug', 'Paq370.bpl'))
-    check('N4 paquete Win64 con LIBSUFFIX AUTO da Paq370.bpl, el que deja dcc. ROJO contra 166bea8b: sin output',
-          ok and hay_370 and nombre == 'Paq370.bpl', (nombre, hay_370, r[:200]))
+    SUF = mc.sufijo_del_ide()  # el del IDE activo (370 en la 13.1): a mano, con otra version salia roja sin fallar nada
+    hay_suyo = os.path.isfile(os.path.join(PAQ, 'Win64', 'Debug', 'Paq%s.bpl' % SUF))
+    check('N4 paquete Win64 con LIBSUFFIX AUTO da Paq%s.bpl, el que deja dcc. ROJO contra 166bea8b: sin output' % SUF,
+          bool(SUF) and ok and hay_suyo and nombre == 'Paq%s.bpl' % SUF, (nombre, hay_suyo, r[:200]))
 
     if not SDK:
         print('NOTA N3 y N5 no se miden: el IDE de esta maquina no tiene SDK por defecto para Linux64')
@@ -84,8 +85,8 @@ try:
               ok and nombre == 'libLib.so', (nombre, r[:200]))
         srv.call('delphi_config', {'command': 'add-platform', 'project': PDPROJ, 'platform': 'Linux64'})
         nombre, ok, r = salida(PDPROJ, 'Linux64', SDK)
-        check('N5 paquete Linux64 da bplPaq370.so. ROJO contra 166bea8b: sin output',
-              ok and nombre == 'bplPaq370.so', (nombre, r[:200]))
+        check('N5 paquete Linux64 da bplPaq%s.so. ROJO contra 166bea8b: sin output' % SUF,
+              ok and nombre == 'bplPaq%s.so' % SUF, (nombre, r[:200]))
 
     # N6: un sufijo literal, por EL lector de literales
     reescribe(DPK, '{$LIBSUFFIX AUTO}', "{$LIBSUFFIX 'abc'}")

@@ -55,7 +55,7 @@ try:
 
     r = call('delphi_edit', {'path': pas, 'adduses': 'System.Classes', 'section': 'interface'})
     check('U3 control: una unidad SIN condicional (System.Classes) ya estaba, como siempre',
-          not mc.rechazado(r) and not mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT') and open(pas, 'rb').read() == antes,
+          mc.abre(r, 'SN_ADDUSES_PRESENT_FMT') and open(pas, 'rb').read() == antes,
           r[:400])
 
     r = call('delphi_edit', {'path': pas, 'adduses': 'Data.DB'})
@@ -86,7 +86,7 @@ try:
     open(pas, 'wb').write(otro)
     r = call('delphi_edit', {'path': pas, 'adduses': 'Vcl.Graphics', 'section': 'interface'})
     check('U4 control: la unidad detras del {$ENDIF} no es condicional: ya estaba',
-          not mc.rechazado(r) and not mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT') and open(pas, 'rb').read() == otro,
+          mc.abre(r, 'SN_ADDUSES_PRESENT_FMT') and open(pas, 'rb').read() == otro,
           r[:400])
 finally:
     srv.cierra()

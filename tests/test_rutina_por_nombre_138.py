@@ -220,7 +220,8 @@ try:
     h, j, r = busca(root=JAIL, routine='NoEsta')
     check('S3 una que no esta en ninguno: SEARCH-012', h == [] and mc.es(str(j.get('routineNote')), 'SN_SEARCH_RUTINA_NO_ESTA_FMT'), r[:400])
     h, j, r = busca(routine='TCaso.Guarda', query='nadaQueVer')
-    check('S3 (guarda) la rutina esta y el texto no: total 0 sin esa nota', h == [] and 'routineNote' not in j, r[:300])
+    check('S3 (guarda) la rutina esta y el texto no: total 0 sin esa nota', j.get('total') == 0 and h == []
+          and 'routineNote' not in j, r[:300])
 finally:
     s.cierra()
 

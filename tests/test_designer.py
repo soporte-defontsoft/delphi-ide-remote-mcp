@@ -187,12 +187,15 @@ r = call('delphi_designer', {'command': 'tree', 'path': 'C:\\Windows\\win.ini'})
 # la puerta que para esta ruta es la JAULA (win.ini esta fuera de las raices)
 check('fuera de jaula / no designer rechazado',
       mc.rechazado(r) and mc.es(r, 'SR_JAIL_FMT'), r[:150])
+# los de la tabla que los juzga, del fuente: se miraban cuatro
+COMANDOS = re.findall(r"'([\w-]+)', '", re.search(r'COMANDOS_DEL_DISENADOR: .*?= \((.*?)\);', open(
+    os.path.join(mc.REPO, 'src', 'Server', 'Mcp.Tools.Designer.pas'), encoding='utf-8-sig').read(), re.S).group(1))[:14]
 r = call('delphi_designer', {'command': 'volar'})
 check('comando invalido', mc.es(r, 'SR_DESIGNER_CMD_FMT') and not mc.sin_respuesta(r), r[:120])
 # la lista sale de la tabla de comandos (ComandosDeLaTabla): la de a mano no tenia flatten (report de
 # Mistral 5 Nano en el completo de la 1.35, 19-dic)
 check('comando invalido: la lista nombra TODOS los comandos, flatten tambien (ROJO: faltaba)',
-      all(c in r for c in ('flatten', 'check-binding', 'layout', 'to-binary')), r[:300])
+      len(COMANDOS) == 14 and all(re.search(r'(?<![\w-])%s(?![\w-])' % re.escape(c), r) for c in COMANDOS), (COMANDOS, r[:300]))
 
 # ---- eventos por nombre contra el .pas pareja, en lint, al ESCRIBIR y en insert=metodo ----
 # hermes 25-sep-2026: OnClick = btnHelpClick con el handler en public (insert=metodo

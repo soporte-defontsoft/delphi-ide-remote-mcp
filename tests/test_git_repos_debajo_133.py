@@ -47,7 +47,7 @@ try:
           'repo=' in r and r.index('Almacen') < r.index('Ventas') and 'NEW repository here' in r and
           INIT not in r, r[:500])
     check('G1 ...con las rutas como las ve el agente (srvX:), nunca la letra real',
-          'srv' in r and (real + '\\') not in r, r[:500])
+          'srv%s:' % real[0].lower() in r and not mc.fuga_de_letra(r), r[:500])
     check('G2 ...y nada se creo: la carpeta padre sigue sin .git',
           not os.path.exists(os.path.join(PADRE, '.git')), os.listdir(PADRE))
     check('G4 el junction a un repo no se nombra (no se cruza)', 'enlace' not in r, r[:500])

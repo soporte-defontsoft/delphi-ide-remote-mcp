@@ -127,7 +127,7 @@ try:
     r = srv.call('delphi_references', dict(pos, allroots=True))
     j = mc.como_json(r)
     check('N2 references allroots=true: sin skippedRoots ni nota',
-          'skippedRoots' not in j and not mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT'), r[:300])
+          j.get('identifier') == 'Suma' and 'skippedRoots' not in j and not mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT'), r[:300])
     check('N2 ...el consumidor local, mirado', en_scope(j, 'CLocal'), j.get('scope'))
     if RED:
         check('N2 ...y el de la raiz de RED tambien', en_scope(j, 'CRed'), j.get('scope'))
@@ -143,8 +143,9 @@ try:
 
     r = srv.call('delphi_rename_symbol', dict(pos, newname='Sumar', allroots=True))
     j = mc.como_json(r)
-    check('N4 rename preview allroots=true: sin el aviso ni skippedRoots',
-          not mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT') and 'skippedRoots' not in j, r[:400])
+    check('N4 rename preview allroots=true: aplicable, con el consumidor de la otra raiz mirado, y sin los avisos ni '
+          'skippedRoots', j.get('applicable') is True and en_scope(j, 'CLocal') and not mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT')
+          and not mc.es(r, 'SN_RENAME_SOLO_SU_PROYECTO') and 'skippedRoots' not in j, r[:400])
     if RED:
         check('N4 ...el consumidor de red, mirado', en_scope(j, 'CRed'), j.get('scope'))
 

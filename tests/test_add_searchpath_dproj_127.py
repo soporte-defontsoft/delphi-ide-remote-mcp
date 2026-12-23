@@ -70,8 +70,7 @@ try:
     check('fixture: set-property MiLib=libs para Win64', mc.es(r, 'SN_CFG_PROPERTY_PUESTA_FMT'), r[:300])
 
     r = config(proyecto, 'add-searchpath', path=r'$(MiLib)\comun', platform='Win64')
-    check('P1 add-searchpath $(MiLib)\\comun (Win64): aceptado, no CFG-148',
-          not mc.rechazado(r) and not mc.es(r, 'SR_CONFIG_PATH_MACRO_DESCONOCIDA_FMT'), r[:300])
+    check('P1 add-searchpath $(MiLib)\\comun (Win64): aceptado, no CFG-148', mc.es(r, 'SN_CONFIG_PATH_ADDED_FMT'), r[:300])
     check('P1 ...y el .dproj lleva el valor crudo $(MiLib)\\comun (la macro, que el build resuelve)',
           r'$(MiLib)\comun' in lee(proyecto), lee(proyecto)[:1500])
 
@@ -92,7 +91,7 @@ try:
     # un search path con $(MSBuildProjectFullPath), que el build expande y compila, se negaba con CFG-148
     r = config(proyecto, 'add-searchpath', path=r'$(MSBuildProjectFullPath)\..\libs\comun', platform='Win32')
     check('C3 add-searchpath $(MSBuildProjectFullPath)\\..\\libs\\comun: aceptado, no CFG-148 (ROJA contra 78a0b9d2)',
-          not mc.rechazado(r) and not mc.es(r, 'SR_CONFIG_PATH_MACRO_DESCONOCIDA_FMT'), r[:300])
+          mc.es(r, 'SN_CONFIG_PATH_ADDED_FMT') and r'$(MSBuildProjectFullPath)\..\libs\comun' in lee(proyecto), r[:300])
     # C2 del revisor del paisaje de la 1.35: el lector de las carpetas del search path de delphi_projects, de
     # fix-references y de "que proyectos compilan contra esta carpeta" saltaba toda entrada con $( sin
     # expandirla con la tabla del proyecto: $(MSBuildProjectDirectory)\libs\comun, que el build compila, no

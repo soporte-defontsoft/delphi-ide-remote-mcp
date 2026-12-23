@@ -66,7 +66,7 @@ try:
     check('P1 references dice que ningun proyecto la compila: LSP-021 (ROJO en la 1.37)', all(mc.es(x, 'SN_LSP_NO_SETTINGS_WARNING') for x in sin),
           [x[-500:] for x in sin])
     r = s.call('delphi_rename_symbol', dict(en(suelta, 'function Doble', 'Doble'), newname='Duplo'), t=200)
-    check('P1 ...y el rename negado tambien (ROJO)', '"applied":true' not in r and mc.es(r, 'SN_LSP_NO_SETTINGS_WARNING'), r[:700])
+    check('P1 ...y el rename negado tambien (ROJO)', mc.como_json(r).get('applicable') is False and mc.es(r, 'SN_LSP_NO_SETTINGS_WARNING'), r[:700])
 
     s.call('delphi_create', {'kind': 'project-console', 'name': 'PM', 'dir': D}, t=120)
     f = os.path.join(D, 'UDentro.pas')

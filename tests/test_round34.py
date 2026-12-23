@@ -171,13 +171,14 @@ try:
     # cierra: el end. queda dentro), la tanda NO se escribe y vuelve entera
     # (EDIT-133 desde la 1.29: se escribia y lo decia despues EDIT-085)
     open(f, 'w', newline='\r\n').write(unidad())
+    de_antes = open(f, 'rb').read()
     r = call('delphi_edit', {'path': f, 'edits': json.dumps([
         {'old': 'procedure Uno;', 'new': '(* apartado un rato\nprocedure Uno;'},
         {'old': 'interface', 'new': 'interface\n// nada'},
     ])})
     check('B6b ...y si el fichero FINAL queda sin su end. (el (* no se cierra), la tanda se niega '
           '(EDIT-133) y el fichero vuelve como estaba',
-          mc.rechazado(r) and mc.es(r, 'SR_EDIT_SIN_END_FINAL_FMT') and open(f).read() == unidad(), r[:400])
+          mc.rechazado(r) and mc.es(r, 'SR_EDIT_SIN_END_FINAL_FMT') and open(f, 'rb').read() == de_antes, r[:400])
 
     # B7 (medido el 9-oct-2026): anclas que solo difieren en la SANGRIA. La
     # descripcion promete que la sangria no cuenta; delphi_edit casaba "la

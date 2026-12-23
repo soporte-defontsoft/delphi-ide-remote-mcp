@@ -20,7 +20,10 @@ under another name would bring a new line and be lost).
      an event (no code there) and the root's first version took it out (D1 of the 1.33 reviewers; RED against the
      build of 10-dec 14:12, which had the root judge without LaConservaDelFichero)
   R8 VCL root with ClientWidth written: set Width=800 is not a false DSGN-165 - the judge reads what was set LAST
-     (D4; RED against that build)
+     (D4; RED against that build) - and it is what the IDE stores for it: ClientWidth, changed, with no Width line, said
+     in storedIn (1.38; RED against 1.37: "ok" with Width = 800 in front of a ClientWidth = 620, the one the form loads)
+  R9 the same with Width and Height in one call, and with an anchored child that moves
+  R10 FMX root: Width and Height too
 
 Usage:  python tests/test_designer_raiz_defecto_133.py [path-to-DelphiLspMcp.exe]
 """
@@ -128,9 +131,35 @@ try:
           j.get('ok') and linea(vcl2, 'OnCreate') and 'notStored' not in j,
           str(j)[:400] + ' | ' + str(bloque_raiz(vcl2)))
     check('R8 preparacion: la raiz VCL trae ClientWidth escrito', linea(vcl2, 'ClientWidth'), bloque_raiz(vcl2))
+    ancho = [l for l in bloque_raiz(vcl2) if 'ClientWidth' in l]
     j = pon(vcl2, rv2, 'Width', '800')
     check('R8 VCL raiz: Width=800 con ClientWidth escrito no es un DSGN-165 falso (ROJO contra el build de las 14:12)',
-          j.get('ok') and 'notStored' not in j, str(j)[:400] + ' | ' + str(bloque_raiz(vcl2)))
+          j.get('ok') and 'notStored' not in j and [l for l in bloque_raiz(vcl2) if 'ClientWidth' in l] != ancho,
+          str(j)[:400] + ' | ' + str(bloque_raiz(vcl2)))
+
+    def medida(f, prop):
+        return next((float(l.split('=')[1]) for l in bloque_raiz(f) if l.strip().startswith(prop + ' = ')), None)
+
+    cw = medida(vcl2, 'ClientWidth')
+    check('R8 ...en su ClientWidth (800 menos el marco), sin linea Width, y storedIn lo dice (ROJO contra la 1.37)',
+          cw is not None and 760 <= cw < 800 and medida(vcl2, 'Width') is None
+          and str(j.get('storedIn', '')).strip() == 'ClientWidth = %d' % cw, str(j)[:500] + ' | ' + str(bloque_raiz(vcl2)))
+    r = call('delphi_designer', {'command': 'insert', 'path': vcl2, 'classname': 'TButton', 'component': 'Der',
+                                 'props': 'Left=500;Top=8;Anchors=[akTop, akRight]'})
+    check('R9 preparacion: un boton anclado a la derecha', not mc.fallo(r), r[:200])
+    r = call('delphi_designer', {'command': 'set', 'path': vcl2, 'component': rv2, 'props': 'Width=900;Height=600'})
+    cw2, ch2 = medida(vcl2, 'ClientWidth'), medida(vcl2, 'ClientHeight')
+    check('R9 VCL raiz: Width y Height en la misma llamada, en ClientWidth y ClientHeight, y el anclado se mueve con ella',
+          not mc.fallo(r) and cw2 == cw + 100 and 540 <= (ch2 or 0) < 600 and medida(vcl2, 'Width') is None
+          and medida(vcl2, 'Height') is None and 'Left = %d' % (500 + 100) in mc.lee(vcl2), (cw, cw2, ch2, r[:600]))
+
+    fmx2 = form_de('project-fmx', 'PFmx2', 'fmx')
+    t3 = mc.como_json(call('delphi_designer', {'command': 'tree', 'path': fmx2, 'maxdepth': 1}))
+    rf2 = (t3.get('root') or {}).get('name', '')
+    antes_fmx2 = (medida(fmx2, 'ClientWidth'), medida(fmx2, 'ClientHeight'))
+    r = call('delphi_designer', {'command': 'set', 'path': fmx2, 'component': rf2, 'props': 'Width=900;Height=600'})
+    check('R10 FMX raiz: Width y Height, en lo que guarda el IDE, y dicho', not mc.fallo(r)
+          and medida(fmx2, 'ClientWidth') != antes_fmx2[0] and medida(fmx2, 'Width') is None, (antes_fmx2, r[:500], bloque_raiz(fmx2)))
 finally:
     srv.cierra()
 

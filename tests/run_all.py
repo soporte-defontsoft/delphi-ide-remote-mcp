@@ -106,9 +106,17 @@ shutil.copy(SRC, EXE)
 # text<->binary converter beside it, delphi_designer preview the two form
 # renderers); settings.ini deliberately does not. La tabla es UNA, en
 # mcp_cliente (el Tray.exe era un fosil de agosto).
+# Con OTRO exe, los de su lado si los trae, tambien los de node\ (como mc.copia_exe): un mutante de un renderizador
+# o del lanzador puesto junto al exe no se probaba, y "sobrevivia" (revisor de baterias de la 1.38)
+_al_lado = os.path.dirname(os.path.abspath(SRC)) if args else ''
 for helper, _h in mc.AYUDANTES.items():
+    _suyo = os.path.join(_al_lado, helper)
+    if _al_lado and os.path.exists(_suyo):
+        _h = _suyo
     if os.path.exists(_h):
         shutil.copy(_h, os.path.join(CLEAN, helper))
+if _al_lado and os.path.isdir(os.path.join(_al_lado, 'node')):
+    shutil.copytree(os.path.join(_al_lado, 'node'), os.path.join(CLEAN, 'node'))
 
 batteries = mc.baterias_de_la_suite()
 if only:
@@ -169,6 +177,10 @@ def corre(b):
                                         _txt(e.stderr) + '\nFAIL plazo: la bateria no acabo en %d s y se paro'
                                         % PLAZO_POR_BATERIA_S)
     # con varias a la vez no se sabe de cual son: la cuenta es la del final, la de toda la suite
+    # una bateria de bases de datos lleva en su carpeta la credencial de las de pruebas, y la quita al acabar; matada por
+    # su plazo no llega, y con una roja la carpeta se conserva (revisor de baterias de la 1.38)
+    if name.startswith('test_db_'):
+        mc.borra(os.path.join(RAIZ, name[len('test_'):], 'srv', 'connections'))
     dejados_b = ajenos.solo_nuestros(mc.atomos_rtl_dejados(atomos_b)) if TANDAS == 1 else []
     if dejados_b:
         atomos_de.append('%s (%s)' % (name, ', '.join(dejados_b[:3])))
@@ -184,6 +196,10 @@ def corre(b):
     bad = sum(1 for line in out.splitlines() if line.lstrip().startswith('FAIL'))
     las_notas = ['%s: %s' % (name, line.strip()[:200]) for line in out.splitlines()
               if line.lstrip().startswith(('NOTA', 'SKIP', mc.SIN_CHECKS))]
+    # una excepcion en un HILO de la bateria deja rc 0 y su traza solo en stderr: verde, y nadie la veia
+    if 'Exception in thread' in out:
+        las_notas.append('%s: NOTA una excepcion en un hilo suyo: %s' % (name, next(
+            (x.strip()[:160] for x in reversed(out[out.index('Exception in thread'):].splitlines()) if 'Error' in x), '?')))
     roja = None
     # batteries print their own tally; trust rc for the verdict... y una con lineas
     # FAIL es roja aunque salga con 0 (revisor de baterias de la 1.27)
@@ -204,6 +220,12 @@ def corre(b):
         total_bad += bad
         rows.append((verdict, name, ok, bad, time.time() - t0))
         print('%-6s %-26s %4d ok  %3d fail  %5.1fs' % (verdict, name, ok, bad, time.time() - t0), flush=True)
+        # ...y de una roja, sus FAIL ya: con el detalle solo en el resumen habia que esperar a que acabara la suite
+        # para saber cual era
+        if roja:
+            suyas = [x.strip() for x in out.splitlines() if x.lstrip().startswith('FAIL')] or out.splitlines()[-3:]
+            for x in suyas[:5]:
+                print('       %s' % x[:400], flush=True)
 
 
 def corre_y_no_se_pierde(b):
@@ -273,6 +295,9 @@ try:
         antes = json.load(_f)
 except (OSError, ValueError):
     antes = {}
+if not antes:
+    print('\n%s (no hay .tiempos_run_all.json, o no se lee): no se sabe si alguna midio menos o no corrio ---'
+          % mc.SIN_SUITE_ANTERIOR)
 
 
 def de_antes(nombre):
@@ -296,6 +321,12 @@ if menos:
     print('\n%s que en la suite entera anterior (miralas) ---' % mc.MIDIERON_MENOS)
     for n, a, o in menos:
         print('    %s: %d checks -> %d' % (n, a, o))
+# ...y las que midieron ALGO menos, a la vista y sin mas: una que perdia hasta un cuarto no salia en ningun sitio, y
+# su cuenta baja pasaba a ser la base (revisor de baterias de la 1.38)
+algo_menos = ['%s %d -> %d' % (n, de_antes(n)[1], ok) for v, n, ok, _b, _s in rows
+              if v.strip() == 'OK' and isinstance(de_antes(n)[1], int) and de_antes(n)[1] * 0.75 < ok < de_antes(n)[1]]
+if algo_menos:
+    print('\n--- midieron algun check menos que en la suite entera anterior: %s ---' % ', '.join(algo_menos))
 # ...y las de la suite entera anterior que ESTA no corrio: se olvidaban sin aviso, aunque el borrado tuviera su
 # commit (F18 de la auditoria externa de la 1.35). Solo en una suite entera: un -k no las corre a proposito
 no_corrieron = [] if only else sorted(set(antes) - {n for _v, n, _o, _b, _s in rows})
@@ -321,7 +352,8 @@ if saltos:
     for n, a, s in saltos:
         print('    %s: %.0f s -> %.0f s (+%d %%)' % (n, a, s, round((s / a - 1) * 100)))
 if not only:
-    with open(TIEMPOS, 'w', encoding='utf-8') as _f:
+    # (por renombre: uno a medias se leia como "no hay")
+    with open(TIEMPOS + '.nuevo', 'w', encoding='utf-8') as _f:
         # los checks de una ROJA no son la base de nada: se queda la de antes (una roja que murio a medias
         # bajaba la base y la siguiente verde no avisaba; L7 de la revision 3 de la 1.35)
         # ...ni los de una verde que midio mucho menos (la de arriba): con ellos de base, la siguiente pasada no
@@ -334,6 +366,7 @@ if not only:
         for _n in no_corrieron:
             _base[_n] = antes[_n]
         json.dump(_base, _f, indent=0, sort_keys=True)
+    os.replace(TIEMPOS + '.nuevo', TIEMPOS)
 for name, out, rc in failed:
     print('\n--- %s (rc=%d) ---' % (name, rc))
     motivo = [line for line in out.splitlines()

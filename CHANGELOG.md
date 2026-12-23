@@ -60,6 +60,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   stay (`storedAs` says so), but the button anchored to its right had already moved with it, out of the panel.
 - **A form that inherits refuses the name of a component of its ancestor also when that one has no field in the unit**
   (DSGN-096). It was written, and from then on the form did not open: "A component named ... already exists".
+- **`delphi_designer set` of the `Width` or the `Height` of a form changes it.** The IDE keeps the size of a form in its
+  `ClientWidth` and `ClientHeight`; the answer was `ok`, `Width = 800` was written in front of the `ClientWidth` that was
+  there, and the form loads with that one. Now what the IDE stores is what is written, and `storedIn` says it (VCL and FMX).
 - **A value that something else in the same call changed says so** (DSGN-278). Of two radio buttons checked in one batch the
   form was right, and the answer said of the first that `True` is the value its class already gives. The helper compares
   what each property held right after it was set with what it holds at the end.

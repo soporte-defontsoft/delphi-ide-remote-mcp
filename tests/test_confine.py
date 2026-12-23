@@ -167,7 +167,10 @@ try:
     except OSError as e:
         hay = False
         print('NOTA: C11 sin medir: no se pudo crear el symlink (%s): el modo de desarrollador de Windows' % e)
-    if hay and mc.junction(J1, BK):
+    union = hay and mc.junction(J1, BK)
+    if hay and not union:
+        check('C11 fixture: la union a la carpeta de bob', False)
+    if union:
         try:
             r = a.call('delphi_textedit', {'path': os.path.join(J1, 'f.txt'), 'old': 'uno', 'new': 'dos'})
             check('C11 ON: por una union a la carpeta de bob con un symlink de vuelta a la suya, alice no sustituye '

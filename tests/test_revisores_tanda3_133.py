@@ -71,7 +71,7 @@ j = mc.como_json(S.call('delphi_designer', {'command': 'check-binding', 'path': 
 check('P8 check-binding de la vista: la clase del maestro (TFormMain)',
       j.get('class') == 'TFormMain', str(j)[:300])
 check('P8 ...y el campo del boton del maestro no sale como un campo sin objeto; limpia',
-      'Boton1' not in str(j.get('fieldsWithoutObject', '')) and j.get('clean') is True, str(j)[:400])
+      j.get('clean') is True and 'Boton1' not in str(j), str(j)[:400])
 
 # ---------------------------------------------------------------- P7
 D7 = os.path.join(BASE, 'p7')

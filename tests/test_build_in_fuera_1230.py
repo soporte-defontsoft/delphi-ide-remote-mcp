@@ -143,7 +143,7 @@ try:
                             '</MainSource></PropertyGroup><Import Project="x.optset"/><PropertyGroup>')):
         j13, r13 = paso(dproj=lambda s: s.replace(de, a_que, 1))
         check('I13 %s: lo que nombra Otro.dpr se juzga, sin compilar (ROJO en 1.36.2: el de fuera en el exe)' % que,
-              mc.rechazado(r13) and sin_compilar(j13) and de in DPROJ_0, r13[:300])
+              mc.abre(r13, 'SR_BUILD_IN_FUERA_FMT') and sin_compilar(j13) and de in DPROJ_0, r13[:300])
     escribe(OTRO, DPR_0.replace('program PIn', 'program Otro').replace('{$R *.res}', ''))
     j13, r13 = paso(dproj=lambda s: s.replace('Include="$(MainSource)"', 'Include="Otro.dpr"', 1))
     check('I13 (control) ...y otra fuente sana compila', j13.get('success') is True, r13[:300])

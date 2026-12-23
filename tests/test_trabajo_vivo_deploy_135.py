@@ -40,7 +40,7 @@ ROJO contra b3855afd (con SU lanzador, el de produccion): T2, T3 (.pid), T4, T5,
 
 Uso:  python tests/test_trabajo_vivo_deploy_135.py [exe]
 """
-import json, os, shutil, subprocess, sys, time
+import atexit, json, os, shutil, subprocess, sys, time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -49,6 +49,7 @@ PERFIL = 'w16-%d' % os.getpid()        # FALSO, solo en el APPDATA de prueba
 HOST = '192.0.2.1'                     # TEST-NET-1: nada contesta
 
 BASE = mc.carpeta('trabajovivo135')
+atexit.register(mc.borra, BASE)
 JAIL = os.path.join(BASE, 'jail'); os.makedirs(JAIL)
 SERVERDIR = os.path.join(BASE, 'server')
 EXE = mc.copia_exe(SERVERDIR)

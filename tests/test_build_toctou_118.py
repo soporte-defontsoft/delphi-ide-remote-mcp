@@ -153,6 +153,14 @@ try:
         r_iny = call('delphi_upload', {'path': B_PROJ, 'offset': 0,
                                        'chunkbase64': base64.b64encode(envenenado).decode()})
         iny1 = time.monotonic()
+        negado_por_el_registro = mc.es(str(r_iny), 'SR_SYS_OPERACION_EN_CURSO_FMT')
+        sin_tocar = open(B_PROJ, 'rb').read() != envenenado
+        # ...y como la escritura de una tool ya no llega (SYS-043), el veneno, a pelo, con B aun en la cola: la segunda
+        # barrera es el escaneo DENTRO del cerrojo, y sin esto nada la media (revisor de baterias de la 1.38: el marcador
+        # no salia porque no habia veneno, y el control positivo no corria)
+        if negado_por_el_registro:
+            with open(B_PROJ, 'wb') as f:
+                f.write(envenenado)
         ta.join()
         tb.join()
 
@@ -192,8 +200,9 @@ try:
                   'A=%.1fs B=%.1fs inyeccion=[+%.1f,+%.1f]s' % (a_dur, b1 - b0, iny0 - a0, iny1 - a0))
             if r3_niega:
                 check('TOCTOU build (1.29.1): la edicion del .dproj de un build en curso la niega el registro de '
-                      'las operaciones en curso (SYS-043) y el .dproj sigue limpio', not poison_en_disco,
-                      str(r_iny)[:200])
+                      'las operaciones en curso (SYS-043) y el .dproj sigue limpio', sin_tocar, str(r_iny)[:200])
+                check('TOCTOU build: escrito a pelo con B en la cola, B lo ve al escanear dentro de su turno y no compila',
+                      mc.rechazado(br) and mc.es(br, 'SR_BUILD_HAZARD_FMT'), str(br)[:300])
             # Serializacion: con el arreglo, la edicion del .dproj ESPERA a que A suelte
             # el cerrojo de escritura (GLock); en f0557ab no espera y acaba enseguida.
             else:

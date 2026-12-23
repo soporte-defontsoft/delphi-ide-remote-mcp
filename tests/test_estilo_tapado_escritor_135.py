@@ -53,7 +53,8 @@ RENOMBRA = estilo('Renombra', [capa('uno'), capa('dos', interno('fondo'))])
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='tapado', t=300)
 try:
     r = srv.call('delphi_styles', {'command': 'lint', 'path': os.path.dirname(CONTROL)}, t=300)
-    check('(preparacion) el fichero de partida esta limpio: nada tapado', 'shadowedByInnerName' not in r, r[:300])
+    check('(preparacion) el fichero de partida esta limpio: nada tapado', mc.como_json(r).get('clean') is True
+          and 'shadowedByInnerName' not in r, r[:300])
 
     r = srv.call('delphi_styles', {'command': 'insert', 'path': INSERTA, 'style': 'editbuscar',
                                    'classname': 'TRectangle', 'name': 'lupa'}, t=300)

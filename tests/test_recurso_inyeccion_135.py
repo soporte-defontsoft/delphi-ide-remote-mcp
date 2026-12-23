@@ -123,6 +123,11 @@ try:
            (mc.abre(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT') and '<RcItem.ResourceId>' in r)) and
           MARCA not in r and not marca_en(d), (r[:300], marca_en(d)))
 
+    # ...y uno que la puerta de las ordenes (BUILD-094) deja pasar: BUILD-087 a solas, que nada media
+    d, dproj = proyecto('Inyec1b', id_='Dos Nombres')
+    r = build(dproj)
+    check('I1b un ResourceId con un blanco: BUILD-087', mc.abre(r, 'SR_BUILD_RECURSO_NOMBRE_FMT'), r[:300])
+
     d, dproj = proyecto('Inyec2', tipo='RCDATA &quot;%s&quot;&#13;&#10;Resource_9 RCDATA' % VIC)
     r = build(dproj)
     check('I2 ...lo mismo por el ResourceType: BUILD-087 y la marca no sale',
@@ -223,7 +228,7 @@ try:
     OUT14 = os.path.join(JAIL, 'a', 'out')
     print('NOTA I14: la marca en lo que salio del build: %s' % (marca_en(OUT14) or marca_en(d) or 'en nada'))
     check('I14 un estilo relativo que sale desde BRCC_OutputDir (donde vive el .vrc) y no desde el proyecto: negado y '
-          'la marca no sale (ROJO: en el .res)', mc.rechazado(r) and not marca_en(d)
+          'la marca no sale (ROJO: en el .res)', mc.abre(r, 'SR_BUILD_LECTURA_FUERA_FMT') and not marca_en(d)
           and not marca_en(OUT14), (r[:300], marca_en(d)))
 
     I1 = os.path.join(JAIL, 'i1', 'i2')
@@ -236,7 +241,7 @@ try:
     r = build(dproj)
     check('I15 un .rc con un relativo que desde su carpeta queda dentro y desde una carpeta del search path sale (y '
           'existe): negado y la marca no sale (ROJO: en el exe)',
-          not mc.fallo(ra) and mc.rechazado(r) and not marca_en(d), (ra[:200], r[:300], marca_en(d)))
+          not mc.fallo(ra) and mc.abre(r, 'SR_BUILD_RC_FMT') and not marca_en(d), (ra[:200], r[:300], marca_en(d)))
 
     d, dproj = proyecto('Inyec16')
     pon_propiedad(dproj, 'Debugger_Launcher', '/usr/bin/xterm -e &quot;%debuggee%&quot;')

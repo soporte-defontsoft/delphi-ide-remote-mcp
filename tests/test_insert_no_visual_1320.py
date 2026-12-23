@@ -120,8 +120,8 @@ try:
     r, j = ins(W, 'TDBGrid')
     # (1.35, W12: Data.DB ya la puso N4, la de la cadena del TClientDataSet -su TDataSet-, que el IDE pone al guardar
     # el form; lo que pide el editor de un control con Data.DB aun fuera lo mide V9 de test_designer_edit)
-    check('N5 un CONTROL tambien recibe lo que pide su editor: TDBGrid, Data.DB en el uses, ya puesta por la cadena '
-          'del TClientDataSet de N4 (ROJO contra 1.31.x)',
+    check('N5 un CONTROL, detras: su unidad en usesAdded, y Data.DB sigue en el uses, la que puso la cadena del '
+          'TClientDataSet de N4',
           not mc.fallo(r) and 'Data.DB' in mc.lee(P) and 'Vcl.DBGrids' in (j.get('usesAdded') or ''), r[:600])
 
     antes = mc.lee(W)

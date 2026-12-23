@@ -56,7 +56,7 @@ srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='defines', t=
 try:
     P = os.path.join(JAIL, 'Defs')
     srv.call('delphi_create', {'kind': 'project-console', 'name': 'Defs', 'dir': P})
-    todos = sorted(set(CANDIDATOS) | SIEMPRE | W64 | W32 | {'VER370', 'VER360', 'VER380'})
+    todos = sorted(set(CANDIDATOS) | SIEMPRE | W64 | W32 | {'VER' + str(n) for n in range(360, 420, 10)})
     with open(os.path.join(P, 'Defs.dpr'), 'w', encoding='utf-8-sig', newline='\r\n') as f:
         f.write('program Defs;\n\n{$APPTYPE CONSOLE}\n\n' +
                 ''.join("{$IFDEF %s}{$MESSAGE WARN 'DEF=%s'}{$ENDIF}\n" % (s, s) for s in todos) +
@@ -76,8 +76,8 @@ try:
               'dcc y no la tabla: %s | la tabla y no dcc: %s | %s' % (sorted(dcc_sin - tabla_p),
                                                                        sorted(tabla_p - dcc_sin), r[:160]))
         if plat == 'Win64':
-            check('D3 el VER que define dcc es VER370, el que la tabla deriva de CompilerVersion 37.0',
-                  {s for s in dcc if s.startswith('VER')} == {'VER370'}, sorted(dcc))
+            check('D3 el VER que define dcc es VER%s, el que la tabla deriva de CompilerVersion' % mc.sufijo_del_ide(),
+                  {s for s in dcc if s.startswith('VER')} == {'VER' + mc.sufijo_del_ide()}, sorted(dcc))
 finally:
     srv.cierra()
     mc.borra(BASE)

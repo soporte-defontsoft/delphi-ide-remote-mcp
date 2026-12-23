@@ -28,6 +28,7 @@ DROP ni ALTER: un nombre que ya existe se niega.
 Uso:  python tests/test_db_estructura_129.py [ruta-a-DelphiLspMcp.exe]
 """
 import json
+import time
 import db_arnes as arnes
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -50,7 +51,9 @@ arnes.escribe_conexiones(SRV, {
     'pg_sin': arnes.entrada(PG, access='write'),
     'mssql_ro': arnes.entrada(MS, access='read'),
     'pg_ro': arnes.entrada(PG, access='read'),
-    'mala': arnes.entrada(MS, access='si')})
+    'mala': arnes.entrada(MS, access='si'),
+    # S5: una que no contesta (TEST-NET): lo que se niega por su forma se niega sin abrirla
+    'caida': {'server': '192.0.2.1', 'database': 'x', 'user': 'x', 'password': 'x', 'engine': 'MSSQL', 'access': 'create'}})
 LIMPIA_MS = ''.join("IF OBJECT_ID('dbo.%s') IS NOT NULL DROP VIEW dbo.%s; " % (v, v)
                     for v in (VISTA, VISTA_TODA, VISTA_MIXTA)) + \
     ''.join("IF OBJECT_ID('dbo.%s') IS NOT NULL DROP TABLE dbo.%s; " % (t, t) for t in (TABLA, RARA, MIXTA, FORMA))
@@ -185,8 +188,9 @@ try:
               (t1, t2) == esperado, (r1[:300], r2[:300]))
 
     # ---------------------------------------------------------------------- S5 (sin abrir la base)
-    D = P + 'mssql'
+    D = P + 'caida'
     cat = mc.catalogo()
+    t5 = time.time()
     formas = [
         ({'table': 't x', 'columns': [{'name': 'id', 'type': 'dtInt32'}]}, 'SR_DB_NOMBRE_NUEVO_FMT', ''),
         ({'table': 't;drop', 'columns': [{'name': 'id', 'type': 'dtInt32'}]}, 'SR_DB_NOMBRE_NUEVO_FMT', ''),
@@ -200,7 +204,7 @@ try:
         ({'table': 't_db129c_f', 'columns': [{'name': 'id', 'type': 'dtInt32', 'key': 'yes'}]}, 'SR_DB_ENTRADA_FMT',
          'key'),
         ({'table': 't_db129c_f', 'columns': [{'name': 'id', 'type': 'dtInt32'}, {'name': 'ID', 'type': 'dtInt64'}]},
-         'SR_DB_ENTRADA_FMT', 'ID'),
+         'SR_DB_ENTRADA_FMT', '"ID"'),
         ({'table': 't_db129c_f', 'columns': [{'type': 'dtInt32'}]}, 'SR_DB_ENTRADA_FMT', ''),
         ({'table': 't_db129c_f', 'columns': [{'name': 'importe', 'type': 'dtFmtBCD'}]}, 'SR_DB_ENTRADA_FMT',
          cat['SF_DB_COLUMNA_DECIMAL_FMT'] % 'dtFmtBCD'),
@@ -220,6 +224,9 @@ try:
           r[:300])
     r = db({'command': 'create-view', 'db': D, 'table': TABLA})
     check('S5 create-view sin view: DB-011', mc.abre(r, 'SR_DB_FALTA_FMT'), r[:300])
+    dt5 = time.time() - t5
+    check('S5 ...y todas sin abrir la base, que no contesta y tardaria su plazo en cada una (%.1f s las %d)'
+          % (dt5, len(formas) + 2), dt5 < 12, dt5)
 
     srv.cierra()
     srv = None

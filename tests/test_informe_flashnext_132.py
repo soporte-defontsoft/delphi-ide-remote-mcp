@@ -149,7 +149,7 @@ finally:
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='informe-flashnext-132-sin-vault', t=120)
 try:
     w = mc.como_json(srv.call('delphi_workspace', {}))
-    check('F10b control: sin vault, delphi_workspace no lo menciona', 'vault' not in w, list(w.keys()))
+    check('F10b control: sin vault, delphi_workspace no lo menciona', bool(w.get('roots')) and 'vault' not in w, list(w.keys()))
 finally:
     srv.cierra()
     mc.borra(BASE)

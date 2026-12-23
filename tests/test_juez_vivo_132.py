@@ -138,7 +138,9 @@ escribe(HIJA_SOLA,
 
 
 def renders_de(nombre):
-    """Las lineas de render del registro del servidor de esta bateria que nombran ese form."""
+    """Las lineas de render del registro del servidor de esta bateria que nombran ese form, cuando el registro ya no
+    crece (mc.pasadas_del_ayudante): con un sleep fijo, una linea tardia caia en la cuenta de al lado."""
+    mc.pasadas_del_ayudante(os.path.join(BASE, 'srv'))
     n = 0
     for raiz, _, fich in os.walk(os.path.join(BASE, 'srv', 'logs')):
         for f in fich:
@@ -264,10 +266,8 @@ try:
     cuenta = {}
     # un insert: varios juicios en la misma llamada (el del orden, el de propiedades...)
     for etiqueta, form in (('solo', HIJA_SOLA), ('cerca', HIJA_CERCA), ('lej', HIJA_LEJ)):
-        time.sleep(1)
         antes = renders_de('UHija.dfm')
         r = d(command='insert', path=form, classname='TButton', component='Nuevo')
-        time.sleep(1)
         cuenta[etiqueta] = (renders_de('UHija.dfm') - antes, mc.fallo(r), r[:200])
     check('L1 un insert en un form con su frame en otra carpeta, o al lado (D4 de la 1.35), cuesta UN render mas que '
           'en uno sin frame (solo el primer juicio de la llamada lo busca; ROJO contra la candidata del 7-dic: el doble)',

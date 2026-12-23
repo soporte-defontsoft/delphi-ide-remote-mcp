@@ -17,11 +17,12 @@ jaula.
 
 Uso:  python tests/test_unidades_servidas_135.py [exe]
 """
-import os, re
+import atexit, os, re
 import mcp_cliente as mc
 from mcp_cliente import check
 
 BASE = mc.carpeta('unidades135')
+atexit.register(mc.borra, BASE)
 JAIL = os.path.join(BASE, 'jail'); os.makedirs(JAIL)
 SUYA = mc.virtual(os.path.splitdrive(JAIL)[0]).lower()      # la unidad virtual de la jaula: srvc:
 INSTR = re.compile(mc.patron_de_formato('SD_SERVER_INSTRUCTIONS_FMT'), re.S)

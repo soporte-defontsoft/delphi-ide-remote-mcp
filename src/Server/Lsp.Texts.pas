@@ -8417,10 +8417,10 @@ const
     clase define por codigo sin escritor (Font.Size de un TLabel FMX; C9 de la
     1.28: decia "stored False" de lo que no lo es). }
   SN_DESIGNER_IDE_GUARDA_EN_OTRAS_FMT =
-    '[DSGN-167] The IDE never stores %s of %s by that name (%s): the form ' +
+    '[DSGN-167] The IDE does not store %s of %s by that name (%s): the form ' +
     'keeps it in the properties the IDE writes for it - here: %s.';
   SF_DESIGNER_IDE_STORED_FALSE =
-    'its class declares it stored False';
+    'its class declares it not stored';
   SF_DESIGNER_IDE_SOLO_SE_LEE =
     'its class only reads it, by code, for older forms, and has nothing to ' +
     'write it with';

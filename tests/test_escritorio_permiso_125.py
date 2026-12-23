@@ -98,11 +98,13 @@ try:
         ta = pide_contando(s, cmd, 'mira', args)
         check('un host de DesktopViewHosts: %s pasa la puerta' % cmd, pasa(ta), ta[0][:300])
     for cmd, args in GESTOS.items():
-        t = pide(s, cmd, 'mira', args)
-        check('un host de DesktopViewHosts: %s se niega' % cmd, mc.es(t, NIEGA) and 'act on' in t and HOSTS['mira'] in t, t[:300])
+        t, antes = pide_contando(s, cmd, 'mira', args)
+        check('un host de DesktopViewHosts: %s se niega, sin una sola llamada al destino' % cmd, mc.es(t, NIEGA) and 'act on' in t
+              and HOSTS['mira'] in t and llamadas_al_stub() == antes, t[:300])
     for cmd, args in list(VER.items()) + list(GESTOS.items()):
-        t = pide(s, cmd, 'nada', args)
-        check('un host de ninguna lista: %s se niega' % cmd, mc.es(t, NIEGA), t[:300])
+        t, antes = pide_contando(s, cmd, 'nada', args)
+        check('un host de ninguna lista: %s se niega, sin una sola llamada al destino' % cmd,
+              mc.es(t, NIEGA) and llamadas_al_stub() == antes, t[:300])
     t = pide(s, 'status', 'nada')
     check('la negativa dice que escribir y donde', all(x in t for x in ('DesktopAllowedHosts', 'DesktopViewHosts', 'settings.ini', 'see')), t[:400])
 finally:
@@ -122,7 +124,8 @@ s = servidor({'DELPHI_MCP_DESKTOP_VIEW_HOSTS': '*'})
 try:
     ta = pide_contando(s, 'status', 'nada')
     check('DesktopViewHosts=*: mira en cualquiera', pasa(ta), ta[0][:300])
-    check('...y sigue sin actuar', mc.es(pide(s, 'tap', 'nada', GESTOS['tap']), NIEGA))
+    t, antes = pide_contando(s, 'tap', 'nada', GESTOS['tap'])
+    check('...y sigue sin actuar', mc.es(t, NIEGA) and llamadas_al_stub() == antes, t[:300])
 finally:
     s.cierra()
 s = servidor({'DELPHI_MCP_DESKTOP_HOSTS': '*'})

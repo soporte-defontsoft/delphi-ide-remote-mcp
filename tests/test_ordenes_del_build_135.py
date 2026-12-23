@@ -414,9 +414,10 @@ try:
     r = build(p)
     check('C1 control: <PF_AliasKeyDebug> como los reales y una salida con espacios: compila', compila(r), r[:300])
 
-    d, p = proyecto('C2', '<PropertyGroup><PostBuildEvent>echo hola</PostBuildEvent></PropertyGroup>')
+    d, p = proyecto('C2', '<PropertyGroup><PostBuildEvent>echo hola&gt; corrio.txt</PostBuildEvent></PropertyGroup>')
     r = build(p)
-    check('C2 control: un <PostBuildEvent> sigue vaciado como antes: compila', compila(r), r[:300])
+    check('C2 control: un <PostBuildEvent> sigue vaciado como antes: compila, y no corrio', compila(r)
+          and not any('corrio.txt' in fs for _r, _d, fs in os.walk(JAIL)), r[:300])
 
     rd = os.path.join(JAIL, 'R&D'); os.makedirs(rd)
     d, p = proyecto('C3', carpeta=rd)

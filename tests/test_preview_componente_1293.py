@@ -68,6 +68,7 @@ def preview(comp, estado=None, n=[0]):
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='preview-componente', t=300)
 try:
     r, j, png = preview('pnlOculto')
+    oculto = png
     nota = j.get('componentNote', '')
     check('T1 component=pnlOculto (Visible = False): componentNote DSGN-200 con su linea y el state= que lo pinta,'
           ' y el recorte sale (ROJO: sin nota)',
@@ -83,8 +84,9 @@ try:
     check('T3 control: component=pnlLibre, ni nota y el recorte sale', 'componentNote' not in j and os.path.isfile(png),
           r[:400])
     r, j, png = preview('pnlOculto', 'pnlOculto.Visible=True')
-    check('T4 control: state=pnlOculto.Visible=True lo pinta: sin nota', 'componentNote' not in j and os.path.isfile(png),
-          r[:400])
+    # lo pinta: la imagen de T1, con el panel oculto, no es la misma
+    check('T4 control: state=pnlOculto.Visible=True lo pinta (otra imagen que oculto): sin nota',
+          'componentNote' not in j and os.path.isfile(png) and open(png, 'rb').read() != open(oculto, 'rb').read(), r[:400])
     r, j, png = preview('lblDentro')
     nota = j.get('componentNote', '')
     check('T6 un nieto de un oculto: la nota nombra al PADRE oculto, pnlOculto',

@@ -22,10 +22,11 @@ EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 JAIL = os.path.join(BASE, 'jail')
 os.makedirs(JAIL)
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='enlace-falta', t=900)
+NADA = None
 try:
     SDK = mc.sdk_por_defecto(srv.call, 'Linux64')
     if not SDK:
-        print('NOTA E1-E3 no se miden: el IDE de esta maquina no tiene SDK por defecto para Linux64')
+        NADA = 'el IDE de esta maquina no tiene SDK por defecto para Linux64'
     else:
         r = srv.call('delphi_create', {'kind': 'project-console', 'name': 'Falta', 'dir': os.path.join(JAIL, 'Falta')})
         DPR = os.path.join(JAIL, 'Falta', 'Falta.dpr')
@@ -72,4 +73,4 @@ try:
 finally:
     srv.cierra()
 mc.borra(BASE)
-mc.fin('enlace Linux con una libreria que no esta 1.28 (C10)')
+mc.fin('enlace Linux con una libreria que no esta 1.28 (C10)', sin_checks=NADA)

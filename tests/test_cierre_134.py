@@ -109,7 +109,9 @@ try:
     lin = next(i for i, l in enumerate(mc.lee(PAS).split('\r\n')) if l.startswith('function Resta'))
     r = call('delphi_rename_symbol', {'path': PAS, 'line': lin, 'character': 9, 'newname': 'Sumar'})
     check('P2 renombrar UCalc.Resta a Sumar cambia el destino del Sumar del .dpr (con un IFoo = interface): no '
-          'aplicable (ROJO: lo daba aplicable)', J(r).get('applicable') is False, r[:700])
+          'aplicable, por eso (RENAME-023) y nombrando el .dpr (ROJO: lo daba aplicable)',
+          J(r).get('applicable') is False and mc.es(r, 'SR_RENAME_CAMBIA_DESTINO_FMT')
+          and 'P2App.dpr' in str(J(r).get('retargeted')), r[:700])
 
     # ---- P3: insert=metodo con la cabecera de una clase generica ----
     P3 = os.path.join(JAIL, 'P3')

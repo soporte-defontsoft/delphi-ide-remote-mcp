@@ -209,7 +209,7 @@ try:
     r = call('delphi_build', {'project': dep_proj, 'platform': 'Win64'}, t=300)
     # (1.29: un build que no despliega no juzga a que carpeta del destino iria cada entrada, BUILD-070)
     check('D9 control: $(PROJECTNAME), .., ~ y @ no los niega BUILD-066, y un build sin Deploy no juzga su carpeta',
-          not mc.es(r, 'SR_BUILD_CAMPO_DE_DESPLIEGUE_FMT') and not mc.es(r, 'SR_BUILD_CARPETA_REMOTA_FMT'), r[:240])
+          mc.compila(r), r[:240])
     # ...pero $(PROJECTNAME) con un valor que el proyecto redefine mal, si
     texto = open(dep_proj, encoding='utf-8-sig').read()
     i = texto.index('<PropertyGroup')
@@ -304,16 +304,20 @@ try:
     # R1j: el nombre reservado es para lo que nombra el AGENTE: el nodo del propio servidor (delphi_desktop sin
     # project) se despliega y corre. La 1.29 en desarrollo lo nego con PAS-074 en todo perfil remoto y dejo sin
     # escritorio a un agente (informe del 7-nov-2026): ninguna bateria pasaba delphi_desktop por un perfil
-    # El stub solo arranca el nodo de escritorio si se le pide (_nodo_de_escritorio: corre en el escritorio REAL
-    # de esta maquina). status es MIRAR (Lsp.Settings: ver, no actuar), no mueve ni teclea nada
-    PIDE_NODO = os.path.join(SCRATCH, '_nodo_de_escritorio')
-    open(PIDE_NODO, 'w').close()
+    # Sin correrlo: el nodo de verdad captura la pantalla de quien lanza la suite. Se mira lo que se le sube al destino
+    # (el nodo y su trabajo) con un destino donde nada arranca (_sin_trabajos; revisor de baterias de la 1.38)
+    NADA_ARRANCA = os.path.join(SCRATCH, '_sin_trabajos')
+    open(NADA_ARRANCA, 'w').close()
+    antes = mc.trabajos_del_stub(srv.stub_log)
     try:
         r = call('delphi_desktop', {'command': 'status', 'profile': PROF}, t=90)
     finally:
-        os.remove(PIDE_NODO)
-    check('R1j el nodo del servidor (delphi_desktop status sin project) se despliega y corre: sin PAS-074',
-          not mc.es(r, 'SR_PACLIENT_NOMBRE_RESERVADO_FMT') and mc.como_json(r).get('ran') is True, r[:240])
+        os.remove(NADA_ARRANCA)
+    with open(srv.stub_log, encoding='utf-8', errors='replace') as f:
+        subido = [l for l in f if '--put=' in l and 'McpDesktopNode.exe' in l]
+    check('R1j el nodo del servidor (delphi_desktop status sin project) se sube y se le manda su trabajo: sin PAS-074',
+          not mc.es(r, 'SR_PACLIENT_NOMBRE_RESERVADO_FMT') and not mc.sin_respuesta(r) and subido
+          and mc.trabajos_del_stub(srv.stub_log) > antes, (len(subido), r[:240]))
 
     # R1m: <proyecto>.jobs es la carpeta de los trabajos de otro proyecto en el destino (W16 de la 1.35): un
     # proyecto con ese nombre plantaria alli su .out o su .pid (revisor de confinamiento de la 1.35)
@@ -324,6 +328,7 @@ try:
               mc.es(r, 'SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT'), r[:200])
     r = call('delphi_paserver', {'command': 'remote-run', 'name': PROF, 'project': dproj('Otro.job'),
                                  'timeoutms': 3000}, t=60)
+    print('R1n', r[:200])
     check('R1n control: Otro.job (sin la s) no se niega por el nombre',
           not mc.es(r, 'SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT') and not mc.es(r, 'SR_PACLIENT_NOMBRE_RESERVADO_FMT')
           and not mc.es(r, 'SR_PACLIENT_NOMBRE_FMT'), r[:200])

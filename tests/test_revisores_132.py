@@ -125,7 +125,7 @@ try:
     r = d(path=HIJO, component='Panel2', prop='Height', value='60')
     m = bloque(HIJO, 'inherited Memo1: TMemo') or []
     check('R1 (B1) el vecino heredado realineado recibe solo lo que cambia, no lo del ancestro (ROJO)',
-          not mc.fallo(r) and 'Color = clYellow' in m and not any(x.startswith(('Align', 'Lines.Strings', 'TabOrder',
+          not mc.fallo(r) and 'Top = 110' in m and 'Height = 290' in m and 'Color = clYellow' in m and not any(x.startswith(('Align', 'Lines.Strings', 'TabOrder',
                                                                                  "'uno'")) for x in m),
           (r[:300], m))
 
@@ -169,7 +169,7 @@ try:
     # R7
     r = d(path=VAR, component='StatusBar1', prop='Panels', value='<\n  item\n    Width = 50\n  end>')
     check('R7 (B6) set de una coleccion entera: sus items no son "lo que el IDE escribio ademas" (ROJO)',
-          not mc.fallo(r) and 'Panels[' not in r and 'Width = 50' in mc.lee(VAR), r[:400])
+          not mc.fallo(r) and 'Panels[' not in r and 'Panels = <' in lineas(VAR) and 'Width = 50' in lineas(VAR), r[:400])
 
     # R8
     r = s.call('delphi_styles', {'command': 'insert', 'path': ESTILO, 'style': 'b', 'child': 'f',

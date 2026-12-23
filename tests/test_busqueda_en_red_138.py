@@ -27,9 +27,7 @@ NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
 if not (NETDIR and os.path.isdir(NETDIR)):
     print('NOTA: sin DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada) no se mide; el paseo con y '
           'sin hilos, en LspTests.Busqueda')
-    check('sin una unidad de red, esta bateria solo comprueba que lo dice', True)
-    mc.fin(TITULO)
-    sys.exit(0)
+    mc.fin(TITULO, sin_checks='sin una unidad de red')
 BASE = mc.carpeta('busqueda_en_red_138')
 LOCAL = os.path.join(BASE, 'raiz')
 RED = os.path.join(NETDIR, 'busqueda_en_red_138_%d' % os.getpid())
@@ -82,7 +80,7 @@ try:
         a, b = [s.call(tool, dict((k, v(r) if callable(v) else v) for k, v in args.items()), t=300) for r in (LOCAL, RED)]
         x, y = mira(sin_raiz(a)), mira(sin_raiz(b))
         k = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
-        check(que, x == y and (hay is None or hay in a), ('red: ' + y[max(0, k - 60):k + 160],
+        check(que, x == y and not mc.fallo(a) and (hay is None or hay in a), ('red: ' + y[max(0, k - 60):k + 160],
                                                           'local: ' + x[max(0, k - 60):k + 160]))
         return a, b
 
@@ -101,11 +99,15 @@ try:
                    lambda t: '%s' % [(k, v) for k, v in mc.como_json(t).items() if not k.startswith('skippedRoots')])
     check('R4 ...con el uso de los dos', 'Dos.dpr' in a and 'Dos.dpr' in b and 'Tres.dpr' not in b, b[:600])
 
-    for r in (LOCAL, RED):
-        mc.junction(os.path.join(r, 'mod2', 'sale'), FUERA)
+    # en la red Windows no crea una union a un disco local: ahi se dice, y se mide en la local
+    unidas = [r for r in (LOCAL, RED) if mc.junction(os.path.join(r, 'mod2', 'sale'), FUERA)]
+    check('R5 fixture: la union que sale de la raiz local', LOCAL in unidas, unidas)
+    if RED not in unidas:
+        print('NOTA: R5 no se mide en la red: no se dejo crear la union')
     a = s.call('delphi_search', {'root': LOCAL, 'query': 'aguja de fuera'}, t=120)
     b = s.call('delphi_search', {'root': RED, 'query': 'aguja de fuera'}, t=120)
-    check('R5 lo de detras de un enlace que sale de la raiz no se busca', 'Secreta' not in a and 'Secreta' not in b, (a[:200], b[:200]))
+    check('R5 lo de detras de un enlace que sale de la raiz no se busca', not mc.fallo(a) and not mc.fallo(b)
+          and 'Secreta' not in a and 'Secreta' not in b, (a[:200], b[:200]))
     for r in (LOCAL, RED):
         if os.path.lexists(os.path.join(r, 'mod2', 'sale')):
             os.rmdir(os.path.join(r, 'mod2', 'sale'))

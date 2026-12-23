@@ -126,7 +126,9 @@ try:
                     'unit U2;\r\ninterface\r\nimplementation\r\n{$I ..\\lib\\a.inc}\r\nend.\r\n')
             r = build(dproj)
             if nombre == 'B1Ctl':
-                check('B1c control: ..\\lib\\a.inc con un {$I} de fuera, sin nada delante: negado (GUARD-049)',
+                # (desde W18 la carpeta que distingue se niega entera, lleve lo que lleve: los dos arreglos que dieron
+                # nombre a estos casos, H1 y H2, quedan detras de esa puerta y aqui no se llega a ellos)
+                check('B1c ..\\lib\\a.inc con un {$I} de fuera, sin nada delante: negado (GUARD-049)',
                       negado_sin_secreto(r) and mc.es(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT'), r[:400])
             else:
                 check('B1 (H1) A.inc inocente delante de a.inc en una carpeta que distingue: negado '
@@ -228,7 +230,7 @@ try:
     P, dproj = consola(JAIL_N, 'Ok')
     r = build(dproj)
     check('B5 control (regla 7): un proyecto de consola como lo crea delphi_create compila (su <MainSource> '
-          'de metadato dentro de DelphiCompile no cuenta)', not mc.fallo(r) and os.path.isdir(P), r[:400])
+          'de metadato dentro de DelphiCompile no cuenta)', mc.compila(r), r[:400])
 
     P, dproj = consola(JAIL_N, 'B7Ile')
     priv = os.path.join(P, 'privada')

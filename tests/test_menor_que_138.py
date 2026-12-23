@@ -142,12 +142,14 @@ try:
           (j.get('errors') or 0) >= 1 and any(x.get('line') == 7 for x in j.get('diagnostics') or []), r[:500])
     os.remove(mala)
 
+    inicio = b'\xef\xbb\xbf' if open(F, 'rb').read(3) == b'\xef\xbb\xbf' else b''
     r = s.call('delphi_rename_symbol', dict(en('FNum: Integer', 'FNum'), newname='FCuenta', mode='apply'), t=300)
     j = mc.como_json(r) or {}
     t = mc.lee(F).replace('\r\n', '\n')
     esperado = UNIDAD.replace('{ FNum < 3 }', '{ @ < 3 }').replace('FNum', 'FCuenta').replace('{ @ < 3 }', '{ FNum < 3 }')
     check('M5 el rename se aplica, y el fichero es el de antes con el nombre nuevo: ni un < ni un <= cambiado, y el '
-          'comentario con el viejo (ROJO: RENAME-018)', j.get('applied') is True and t == esperado, (r[:500], t[-700:]))
+          'comentario con el viejo (ROJO: RENAME-018)', j.get('applied') is True
+          and open(F, 'rb').read() == inicio + esperado.replace('\n', '\r\n').encode(), (r[:500], t[-700:]))
     r = s.call('delphi_build', {'project': DPROJ, 'platform': 'Win64'}, t=300)
     check('M5 ...y compila', (mc.como_json(r) or {}).get('success') is True, r[:400])
 finally:

@@ -119,17 +119,19 @@ try:
               mc.es(r9, 'SR_SYS_OPERACION_EN_CURSO_FMT') and os.path.isfile(DPROJ) and not os.path.exists(movido),
               (rs[:120], rp[:120], r9[:300]))
         llama('agente-b', 'delphi_changeset', {'command': 'rollback', 'id': cid})
+        # (antes que E4, que corre el mismo test de 15 s y espera a que acabe: detras, la larga ya habia acabado y no
+        # habia ninguna operacion en curso delante; revisor de baterias de la 1.38)
+        r5 = llama('agente-b', 'delphi_textedit', {'path': os.path.join(JAIL, 'otro.txt'), 'create': True,
+                                                   'content': 'hola'})
+        check('E5 una escritura en otro sitio: como siempre, sin nota',
+              hilo.is_alive() and os.path.isfile(os.path.join(JAIL, 'otro.txt')) and not mc.es(r5, 'SN_SYS_OPERACION_EN_CURSO_FMT')
+              and not mc.es(r5, 'SR_SYS_OPERACION_EN_CURSO_FMT'), r5[:300])
         # sin compilar, como test_delphi_test_servicio: su build pisaria el .exe que el de agente-a esta
         # ejecutando (eso es cosa del build, F2039), y aqui se mide que el registro no lo niega
         r4 = llama('agente-b', 'delphi_test', dict(RUN, nobuild=True))
         check('E4 un test de otro agente sobre el mismo proyecto no se niega: corre y pasa',
               not mc.es(r4, 'SR_SYS_OPERACION_EN_CURSO_FMT') and not mc.es(r4, 'SR_SYS_OPERACION_REPETIDA_FMT')
               and '"result":"pass"' in r4.replace(' ', ''), r4[:400])
-        r5 = llama('agente-b', 'delphi_textedit', {'path': os.path.join(JAIL, 'otro.txt'), 'create': True,
-                                                   'content': 'hola'})
-        check('E5 una escritura en otro sitio: como siempre, sin nota',
-              os.path.isfile(os.path.join(JAIL, 'otro.txt')) and not mc.es(r5, 'SN_SYS_OPERACION_EN_CURSO_FMT')
-              and not mc.es(r5, 'SR_SYS_OPERACION_EN_CURSO_FMT'), r5[:300])
 
         hilo.join(240)
         r7 = largo.get('r', '')

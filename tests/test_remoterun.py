@@ -727,7 +727,7 @@ try:
                                   'timeoutms': 20000}, t=180)
     check('C1 con OutputExt=bin en Linux64, exe=%s (no es su binario ni se despliega): PAS-063; exe=%s.bin (su binario): '
           'pasa el juez (ROJA contra 78a0b9d2: al reves)' % (PROJNAME, PROJNAME),
-          mc.es(r1, 'SR_PASERVER_RUN_EXE_NO_DESPLEGADO_FMT') and not mc.es(r2, 'SR_PASERVER_RUN_EXE_NO_DESPLEGADO_FMT'),
+          mc.es(r1, 'SR_PASERVER_RUN_EXE_NO_DESPLEGADO_FMT') and mc.no_es(r2, 'SR_PASERVER_RUN_EXE_NO_DESPLEGADO_FMT'),
           (r1[:300], r2[:300]))
 finally:
     open(DPROJ, 'w', encoding='utf-8').write('<Project/>')

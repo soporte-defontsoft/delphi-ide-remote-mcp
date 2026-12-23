@@ -61,7 +61,7 @@ try:
     r = srv.call('delphi_styles', {'command': 'insert', 'path': NUEVO, 'style': 'miboton', 'classname': 'TRectangle',
                                    'name': 'background'}, t=300)
     check('N2 ...y se le anaden partes con insert style=miboton (STYLE-079)',
-          mc.abre(r, 'SN_STYLES_PARTE_INSERTADA_FMT') and 'background' in r, r[:400])
+          mc.abre(r, 'SN_STYLES_PARTE_INSERTADA_FMT') and "StyleName = 'background'" in mc.lee(NUEVO), r[:400])
 
     antes = bytes_de(NUEVO)
     r = srv.call('delphi_styles', {'command': 'insert', 'path': NUEVO, 'classname': 'TLayout', 'name': 'uno'}, t=300)
@@ -82,11 +82,12 @@ try:
     r = srv.call('delphi_styles', {'command': 'insert', 'path': NUEVO, 'classname': 'TLayout', 'name': 'malo',
                                    'props': 'NoExisteEstaProp=1'}, t=300)
     check('N6 una propiedad que la clase no tiene: negada como set y nada escrito',
-          mc.fallo(r) and bytes_de(NUEVO) == antes, r[:400])
+          mc.rechazado(r) and bytes_de(NUEVO) == antes, r[:400])
 
     r = srv.call('delphi_styles', {'command': 'lint', 'path': NUEVO}, t=300)
     j = mc.como_json(r) or {}
-    check('N7 lint del fichero como queda: limpio', j.get('clean') is True, r[:500])
+    check('N7 lint del fichero como queda: limpio, y el style nuevo contado', j.get('clean') is True
+          and j.get('styleNames') == 3, r[:500])
 finally:
     srv.mata()
 mc.borra(BASE)

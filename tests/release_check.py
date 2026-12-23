@@ -122,6 +122,10 @@ check('skills/SKILL.md reviewed for v%s' % ver, bool(marca) and marca.group(1) =
 # "0 fallos" como CAMPO del resumen: como subcadena casaba con 10, 20 o 100 fallos
 # (revisor de baterias de la 1.27)
 LIMPIA = re.compile(r'\|\s*0 fallos\s*\|')
+# ...y lo que run_all dice de una pasada que no vale para publicar aunque salga verde
+PEGAS = (mc.MIDIERON_MENOS, mc.NO_CORRIERON, mc.SIN_SUITE_ANTERIOR)
+# las que leen los documentos que viajan en el zip
+DE_LOS_DOCUMENTOS = ('test_docs_static', 'test_docs_consistency', 'test_docs_tokens', 'test_ejemplos_conexiones_129')
 if '--skip-regression' in sys.argv:
     # saltarla solo vale si la ULTIMA regresion completa (su regression.log) salio
     # limpia y es posterior al exe: un salto a ciegas acababa en "OK - listo para
@@ -144,15 +148,24 @@ if '--skip-regression' in sys.argv:
     # ...y sin verdes que midieron mucho menos que la suite anterior: una con su nucleo saltado no es verde
     check('regression skipped: the last full run is green and newer than the exe (%s)' % (previa or 'none'),
           fresca and bool(LIMPIA.search(previa)) and bool(rc_previa) and rc_previa[-1] == '0'
-          and mc.MIDIERON_MENOS not in salida and mc.NO_CORRIERON not in salida,
+          and not any(m in salida for m in PEGAS),
           'run the full release_check first (no regression.log of this build, or not green, or a green that '
-          'measured much less than the previous full run, or batteries of the previous full run that did not run)')
+          'measured much less than the previous full run, or batteries of the previous full run that did not run, '
+          'or no previous full run to compare with)')
     # ...y corrio LAS BATERIAS de hoy: su inventario (nombres y bytes de tests\*.py) se imprimia y no se miraba; una
     # cambiada por otra, o editada despues de la pasada, reutilizaba el log (D07 de la auditoria diferencial de la
     # 1.36.0, medido). Los BYTES que prueba se cotejan con el zip, abajo (6d)
     _inventario = mc.inventario_sin_reutilizar(salida)
     check('regression skipped: the last full run ran the very batteries of today (names and bytes)',
           not _inventario, _inventario + ' - run the full release_check')
+    # ...y los documentos, que viajan en el zip y se escriben DESPUES de la pasada entera (el README lleva su cuenta):
+    # las baterias que los leen, otra vez. Un README que test_docs_static niega se publicaba sin medir (revisor de
+    # baterias de la 1.38)
+    for _b in DE_LOS_DOCUMENTOS:
+        _r = subprocess.run([sys.executable, os.path.join(HERE, _b + '.py')], capture_output=True, text=True,
+                            encoding='utf-8', errors='replace')
+        check('documents: %s' % _b, _r.returncode == 0,
+              '; '.join(l.strip()[:300] for l in (_r.stdout or '').splitlines() if l.lstrip().startswith('FAIL')))
     reg_line = 'SKIPPED (last full run: %s)' % (previa or 'none')
 else:
     _tandas = sys.argv[sys.argv.index('-j'):][:2] if '-j' in sys.argv else []
@@ -175,12 +188,14 @@ else:
         if _l.lstrip().startswith('FAIL') or _l.startswith('FALLA') or _l.startswith('--- '):
             print('   ', _l[:240])
     check('regression green (%s)' % reg_line, r.returncode == 0 and bool(LIMPIA.search(reg_line))
-          and mc.MIDIERON_MENOS not in (r.stdout or '') and mc.NO_CORRIERON not in (r.stdout or ''),
+          and not any(m in salida for m in PEGAS),
           (reg_line or r.stderr[-200:] if r.stderr else '') +
           (' - and greens that measured much less than the previous full run: look at them'
            if mc.MIDIERON_MENOS in (r.stdout or '') else '') +
           (' - and batteries of the previous full run that did not run: look at them (F18)'
-           if mc.NO_CORRIERON in (r.stdout or '') else ''))
+           if mc.NO_CORRIERON in (r.stdout or '') else '') +
+          (' - and there is no previous full run to compare with (tests/.tiempos_run_all.json): run it again'
+           if mc.SIN_SUITE_ANTERIOR in (r.stdout or '') else ''))
 
 # 6) package + sha256
 commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=REPO, capture_output=True,

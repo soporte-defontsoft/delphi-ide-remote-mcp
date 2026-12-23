@@ -16,6 +16,7 @@ import ctypes.wintypes as wt
 import os
 import sys
 import threading
+import time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -37,6 +38,13 @@ INVALIDO = wt.HANDLE(-1).value
 
 try:
     call('delphi_workspace', {})  # el servidor despierto: el borrado llega en milisegundos
+    # cuanto tarda uno sin nadie delante: si con carga pasa de lo que se retiene, al llegar ya estaria suelta y no
+    # habria reintento que medir (revisor de baterias de la 1.38)
+    libre = os.path.join(JAIL, 'Libre')
+    os.makedirs(libre)
+    t0 = time.time()
+    call('delphi_delete', {'path': libre})
+    tarda = time.time() - t0
     d = os.path.join(JAIL, 'Vacia')
     os.makedirs(d)
     # el lector de un instante: la carpeta abierta SIN compartir el borrado, soltada a los 250 ms
@@ -49,6 +57,8 @@ try:
     suelta.join()
     check('Q1 delphi_delete de una carpeta vacia retenida un instante: se quita y lo dice',
           mc.es(r, 'SN_FILE_DELETE_EMPTY_OK_FMT') and not os.path.exists(d), r[:400])
+    if tarda > 0.2:
+        print('NOTA: Q1 no midio el reintento: un borrado sin nadie delante tardo %.2f s, y la carpeta se retiene 0,25' % tarda)
 finally:
     srv.cierra()
 

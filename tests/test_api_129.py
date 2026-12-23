@@ -381,7 +381,7 @@ try:
     n = len(LOG)
     r = pide('eco', path='binario', out=fuera)
     check('A11 ...un out= fuera de la jaula se niega antes de llamar',
-          mc.fallo(r) and not os.path.exists(fuera) and not llegaron(n), r[:300])
+          mc.rechazado(r) and not os.path.exists(fuera) and not llegaron(n), r[:300])
 
     r = pide('eco', path='grande')
     j = mc.como_json(r)

@@ -35,7 +35,9 @@ open(os.path.join(JAIL, 'Uno.pas'), 'w', encoding='utf-8', newline='\r\n').write
     'unit Uno;\n\ninterface\n\nconst MARCA_ALIAS = 1;\n\nimplementation\n\nend.\n')
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=sys.argv[1] if len(sys.argv) > 1 else None)
 
-srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='alias-1294', t=120)
+# la superficie ENTERA, con vault y con destinos: las tools que un servidor no anuncia se saltaban en silencio, y
+# vault_search y vault_read tienen alias (revisor de baterias de la 1.38)
+srv = mc.Stdio(EXE, mc.entorno(mc.superficie_entera(BASE, {'DELPHI_MCP_ROOTS': JAIL})), nombre='alias-1294', t=120)
 try:
     m = srv.request('tools/list', {})
     esquemas = {x['name']: x.get('inputSchema') or {} for x in ((m or {}).get('result') or {}).get('tools', [])}
@@ -44,6 +46,8 @@ try:
                     if tool in esquemas and real in (esquemas[tool].get('required') or [])})
     check('A1 ninguna tool publica como obligatorio un parametro que puede llegar por un alias (%d alias leidos)'
           % len(alias), len(alias) >= 30 and malos == [], (len(alias), malos))
+    faltan = sorted({tool for tool, _al, _real in alias if tool not in esquemas})
+    check('A1 ...y esas tools estan todas en la lista (nada se salta)', not faltan, faltan)
 
     r = srv.call('delphi_search', {'path': JAIL, 'query': 'MARCA_ALIAS'})
     check('A2 delphi_search con path y sin root: busca', not mc.rechazado(r) and 'MARCA_ALIAS' in r, r[:300])

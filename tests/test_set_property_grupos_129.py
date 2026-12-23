@@ -41,7 +41,7 @@ try:
     check('G2 ...y es verdad: Win64 Release sigue leyendo PerMonitorV2', '= PerMonitorV2' in g, g[:300])
     r = srv.call('delphi_config', {'command': 'set-property', 'project': DPROJ, 'name': 'AppDPIAwarenessMode',
                                    'value': 'none', 'platform': 'Win64', 'config': 'Release'})
-    check('G3 control: con platform y config no sale esa nota', OTROS not in r,
+    check('G3 control: con platform y config no sale esa nota', mc.es(r, 'SN_CFG_PROPERTY_PUESTA_FMT') and OTROS not in r,
           r[:300])
 finally:
     srv.cierra()

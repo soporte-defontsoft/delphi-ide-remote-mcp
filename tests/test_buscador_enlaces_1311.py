@@ -92,11 +92,12 @@ try:
                                      'classname': 'TFrame1'}, t=240)
     # lo que se mide es la BUSQUEDA: la clase del frame la da el .dpr de al lado (FrameDelProyecto) y no sale
     # DSGN-015. Que el insert ademas ESCRIBA el form por el junction es otra cosa: la 1.30.1 y esta contestan
-    # "Este archivo ya existe" (SYS-006) al escribirlo, y se dice aparte (NOTA), no aqui
+    # "Este archivo ya existe" (SYS-006) al escribirlo, y se dice aparte (NOTA), no aqui. Solo valen esas dos: con
+    # "no es DSGN-015" pasaba tambien un timeout o una negativa de la jaula (revisor de baterias de la 1.38)
     check('E2 insert del frame en un form alcanzado por un junction de la jaula: el .dpr de al lado lo encuentra, '
           'sin DSGN-015 (ROJO contra 1.31.0)',
-          r != '' and not mc.es(r, 'SR_DESIGNER_CLASS_FMT'), r[:400])
-    if not mc.es(r, 'SR_DESIGNER_CLASS_FMT') and 'inline Frame11: TFrame1' not in lee(APP, 'UEnlace.dfm'):
+          'inline Frame11: TFrame1' in lee(APP, 'UEnlace.dfm') or mc.es(r, 'SR_SYS_TOOL_FAILED_FMT'), r[:400])
+    if 'inline Frame11: TFrame1' not in lee(APP, 'UEnlace.dfm'):
         print('NOTA: E2 encontro el frame pero no escribio el form por el junction: %s' % r[:200])
 
     # ---- E3/M1/C1: la sugerencia de paquetes de un build (WorkspacePackagesWithUnit)

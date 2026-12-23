@@ -113,11 +113,12 @@ try:
           mc.abre(r, 'SR_CONFIG_PATH_MACRO_FMT') and mc.lee(DPR) == antes and mc.lee(DPROJ) == antes_dproj, r[:300])
 
     pon_shared()
+    antes, antes_dproj = mc.lee(DPR), mc.lee(DPROJ)
     rara = 'srv' + os.path.splitdrive(MINE)[0][0].lower() + ':..\\Shared\\UShared.pas'
     r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': rara})
     check('U9 una ruta rara (%s): la negativa del catalogo (CFG-017), como U8, y nada se escribe (1.31.0: CFG-125, '
           '"the path given ... lies outside", del Include; hasta la ronda 4 de la 1.35 se quitaba por su nombre)' % rara,
-          mc.abre(r, 'SR_CONFIG_PATH_MACRO_FMT') and 'UShared' in mc.lee(DPR), r[:300])
+          mc.abre(r, 'SR_CONFIG_PATH_MACRO_FMT') and mc.lee(DPR) == antes and mc.lee(DPROJ) == antes_dproj, r[:300])
 
     pon_shared()
     r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': 'UShared.pas'})

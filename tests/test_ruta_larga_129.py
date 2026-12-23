@@ -75,7 +75,7 @@ try:
           mc.rechazado(r) and mc.es(r, 'SR_GUARD_RUTA_LARGA_FMT') and not os.path.exists(n240), r[:200])
     r = srv.call('delphi_list', {'path': os.path.dirname(p260)})
     check('L6 (guarda) delphi_list de la carpeta del de 260 contesta, no niega',
-          not mc.rechazado(r), r[:200])
+          not mc.fallo(r) and mc.como_json(r).get('ok') is True, r[:200])
     print('L6 dijo: ' + r[:300].replace('\n', ' '))
 finally:
     srv.cierra()

@@ -90,7 +90,7 @@ try:
     d = donde()
     r = rehechos(2, 4)
     check('M4 un cambio del .dpr que no toca el mapa no rehace el motor: la misma respuesta, ninguna linea mas',
-          d == 'tres' and len(r) == 1, (d, r))
+          '// sin tocar el mapa' in open(DPR, encoding='utf-8-sig').read() and d == 'tres' and len(r) == 1, (d, r))
 finally:
     srv.cierra()
 

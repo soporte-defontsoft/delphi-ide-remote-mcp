@@ -159,7 +159,8 @@ DFM = os.path.join(F1, 'UF.dfm')
 escribe(DFM, "object UF: TUF\n  Left = 0\n  Top = 0\n  ClientHeight = 60\n  ClientWidth = 80\nend\n")
 LISTA = os.path.join(F1, 'paquetes.lst')
 with open(LISTA, 'w', encoding='utf-8-sig') as f:
-    f.write('\\\\192.0.2.1\\nada\\Nada370.bpl\n')
+    # un host nuevo: uno que otra bateria ya probo falla al momento (Windows lo recuerda), y no hay carga lenta que cortar
+    f.write('\\\\%s\\nada\\Nada370.bpl\n' % mc.host_testnet_nuevo())
 t0 = time.time()
 u = subprocess.run([os.path.join(os.path.dirname(EXE), 'DelphiFormRenderVcl.exe'), '--path', DFM,
                     '--out', os.path.join(F1, 'o.png'), '--packages', 'all', '--knownfile', LISTA,

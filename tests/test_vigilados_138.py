@@ -49,13 +49,12 @@ try:
     # ---------------------------------------------------------------------------------- USES
     DOS = unidad('UDos', 'uses\r\n  System.SysUtils{$IFDEF DEBUG}, System.Math{$ELSE}, System.StrUtils, System.Math{$ENDIF};')
     r, igual = pide(DOS, 'System.Math')
-    check('U1 una unidad en las DOS ramas: ya estaba, y sin tocar (ROJO: USES-027)', not mc.rechazado(r) and igual
-          and not mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT'), r[:400])
+    check('U1 una unidad en las DOS ramas: ya estaba, y sin tocar (ROJO: USES-027)', mc.abre(r, 'SN_ADDUSES_PRESENT_FMT')
+          and igual, r[:400])
     TRES = unidad('UTres', 'uses\r\n  System.SysUtils{$IF defined(A)}{$IFDEF B}, System.Math{$ELSE}, System.Math{$ENDIF}'
                   '{$ELSEIF defined(C)}, System.Math{$ELSE}, System.Math, System.Types{$IFEND};')
     r, igual = pide(TRES, 'System.Math')
-    check('U1 ...con {$ELSEIF} y otro condicional dentro de una rama', not mc.rechazado(r) and igual
-          and not mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT'), r[:400])
+    check('U1 ...con {$ELSEIF} y otro condicional dentro de una rama', mc.abre(r, 'SN_ADDUSES_PRESENT_FMT') and igual, r[:400])
     r, igual = pide(DOS, 'System.StrUtils')
     check('U2 la que falta en una rama: USES-027 y sin tocar', mc.rechazado(r) and igual
           and mc.es(r, 'SR_USES_EN_CONDICIONAL_FMT'), r[:400])

@@ -112,6 +112,7 @@ try:
              # la toma antes ParametroQueNoVa (EDIT-115); la de Lsp.TextEdit (RANGE_WRONG_MODE) es la segunda barrera
              ('delphi_textedit create con toline', 'delphi_textedit',
               {'path': NUEVO, 'create': True, 'content': 'x'}, 'toline', 'endline', 2, 'SR_EDIT_NO_VA_CON_MODO_FMT')]
+    como_estaban = open(UNO, 'rb').read(), open(TXT, 'rb').read()
     for nombre, tool, args, real, alias, valor, clave in casos:
         con = srv.call(tool, dict(args, **{alias: valor}))
         sin = srv.call(tool, dict(args, **{real: valor}))
@@ -120,8 +121,8 @@ try:
         check('T10 control %s con %s: la misma negativa, sin nota' % (nombre, real),
               mc.abre(sin, clave) and LEIDO not in sin, sin[:300])
     check('T9 control: nada se escribio (el create negado no creo nada; Uno.pas y tres.txt como estaban)',
-          not os.path.exists(NUEVO) and mc.lee(UNO).replace('\r\n', '\n') == 'unit Uno;\n\ninterface\n\nimplementation\n\nend.\n'
-          and mc.lee(TXT).replace('\r\n', '\n') == 'a\nb\nc\n', (NUEVO, mc.lee(UNO)[:100]))
+          not os.path.exists(NUEVO) and (open(UNO, 'rb').read(), open(TXT, 'rb').read()) == como_estaban,
+          (NUEVO, mc.lee(UNO)[:100]))
 
     r = srv.call('delphi_read', {'path': UNO, 'zzparam': 1})
     check('T11 SYS-015 lista cada valido con sus alias, de la tabla de la puerta (fromline, toline, limit)',

@@ -170,7 +170,12 @@ try:
     mc.escribe_bytes(os.path.join(J, 'ComunInc', 'UInc.inc'),
                      b'function Usa: Integer;\r\nbegin\r\n  Result := Resta(3, 1);\r\nend;\r\n')
     cfg(command='add-unit', project=os.path.join(d, 'ConInc.dproj'), path=f)
-    renombra_lo_nuestro('el .inc de una unidad que listamos', os.path.join(d, 'ConInc.dproj'), f, 2, 10, 'Menos')
+    j, r = renombra_lo_nuestro('el .inc de una unidad que listamos', os.path.join(d, 'ConInc.dproj'), f, 2, 10, 'Menos')
+    print('S5 inc applied', j.get('applied'), r[:300])
+    check('S5 ...o entra entero, con el uso del .inc, o no se escribe nada',
+          (j.get('applied') is True and 'Menos(3, 1)' in mc.lee(os.path.join(J, 'ComunInc', 'UInc.inc')))
+          or (j.get('applied') is not True and 'Resta' in mc.lee(f) and 'Menos' not in mc.lee(f) and not mc.sin_respuesta(r)
+              and mc.resultado(r) != 'INTERNAL'), r[-700:])
 
     d = os.path.join(J, 'Pareja')
     for n in ('ParUno', 'ParZeta'):
@@ -216,7 +221,9 @@ try:
     unidad(os.path.join(J, 'LejosDos', 'UUso.pas'), 'UCal', 'Suma(1, 2)')
     proy, _ = consola('Lejos', 'src\\Lejos.dpr', "uses UCal in '..\\LejosUno\\UCal.pas', UUso in '..\\LejosDos\\UUso.pas';\n"
                       'begin\n  Writeln(G);\nend.\n')
-    renombra_lo_nuestro('la fuente principal en otra carpeta que el .dproj (S7)', proy, f, 4, 10, 'Mas')
+    j, r = renombra_lo_nuestro('la fuente principal en otra carpeta que el .dproj (S7)', proy, f, 4, 10, 'Mas')
+    check('S7 ...aplicado, y el uso de la otra carpeta, dentro', j.get('applied') is True
+          and 'Mas(1, 2)' in mc.lee(os.path.join(J, 'LejosDos', 'UUso.pas')), r[-700:])
 
     # S8: un uso en OTRA carpeta del search path, que nadie lista; al lado, un homonimo que no nombra la unidad
     f = escribe(os.path.join(J, 'BuscaUno', 'UBase.pas'), COMUN.replace('UComun', 'UBase').replace('\r\n', '\n'))
