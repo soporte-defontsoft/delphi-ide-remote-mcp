@@ -82,6 +82,7 @@ type
     // clase no hacia lo suyo: FMX no sacaba de StyledSettings lo que se cambiaba
     // y el estilo lo tapaba (B2 de la 1.28, medido)
     Puestas: TArray<string>;
+    PorQueFalto: string; // el motivo de la primera que no se dejo poner (PonLasPuestas)
     // --convert text|binary: EL conversor del IDE, sin cargar el form (V71):
     // los bytes de --path en la otra forma, escritos en --out
     Convierte: string;
@@ -297,12 +298,17 @@ procedure RehazElSoltadoNoVisual(ACargador: TCargador; ARaiz: TComponent; AClase
 { --new repetido: un insert de VARIOS juzgado en UNA carga del form (insert items=, 1.38). Por
   cada uno, en el orden en que se piden: AEntra (su sitio en GPeticion.Nuevos y si se suelta,
   --dropped), SUS propiedades puestas (--set) y ATrasLoSuyo; es la secuencia de quien los suelta
-  en el IDE uno detras de otro, el primero ya colocado cuando llega el segundo. Las que no se
-  dejan poner (un evento, que aqui no tiene codigo; una referencia a otro modulo) no paran a las
-  demas: se dicen TODAS (NOTSET=) y entonces falla, y el servidor repite con esas en el texto.
-  False si no hay varios, y entonces lo de siempre }
+  en el IDE uno detras de otro, el primero ya colocado cuando llega el segundo. False si no hay
+  varios, y entonces lo de siempre }
 function CadaNuevo(ACargador: TCargador; ARaiz: TComponent; const AEntra: TProc<Integer, Boolean>;
   const ATrasLoSuyo: TProc): Boolean;
+{ Las puestas de --set, sobre el form ya cargado, en su orden. Una que no se deja poner (un evento,
+  que aqui no tiene codigo; una referencia a otro modulo) no para a las demas: se dicen TODAS
+  (NOTSET=) y NiegaSiFalto falla al final, con el motivo de la primera; el servidor repite con
+  SOLO esas en el texto. Se paraba en la primera y todo iba al texto: un insert con un OnClick
+  perdia el TabOrder y los Anchors pedidos con el (LC1 de la 1.38) }
+procedure PonLasPuestas(ACargador: TCargador; ARaiz: TComponent; const APuestas: TArray<string>);
+procedure NiegaSiFalto;
 { --unplaced: si ANuevo va a quedar alineado arriba o a la izquierda - por su --set de Align o, sin
   el, por AAhora, el que ya tiene - y ese eje no tiene sitio pedido, FR_EJE_Y o FR_EJE_X, y AAlign
   el suyo: el renderizador lo pone detras de los que ya hay en ese lado. Los dos marcos ordenan a
@@ -3041,29 +3047,41 @@ begin
   Result := Length(GPeticion.Nuevos) > 1;
   if not Result then
     Exit;
-  var PorQueNo := '';
   for var I := 0 to High(GPeticion.Nuevos) do
   begin
     AEntra(I, MatchText(GPeticion.Nuevos[I], GPeticion.Soltados));
+    var Suyas: TArray<string> := [];
     for var P in GPeticion.Puestas do
       if StartsText(GPeticion.Nuevos[I] + '.', P) then
-        try
-          AplicaEstado(ACargador, ARaiz, P);
-        except
-          on E: Exception do
-          begin
-            var Ruta, Valor: string;
-            LeePuestaDeRuta(P, Ruta, Valor);
-            Responde(FR_NOT_SET, Ruta);
-            if PorQueNo = '' then
-              PorQueNo := E.Message;
-          end;
-        end;
+        Suyas := Suyas + [P];
+    PonLasPuestas(ACargador, ARaiz, Suyas);
     if Assigned(ATrasLoSuyo) then
       ATrasLoSuyo();
   end;
-  if PorQueNo <> '' then
-    raise ERender.Create(PorQueNo);
+  NiegaSiFalto;
+end;
+
+procedure PonLasPuestas(ACargador: TCargador; ARaiz: TComponent; const APuestas: TArray<string>);
+begin
+  for var P in APuestas do
+    try
+      AplicaEstado(ACargador, ARaiz, P);
+    except
+      on E: Exception do
+      begin
+        var Ruta, Valor: string;
+        LeePuestaDeRuta(P, Ruta, Valor);
+        Responde(FR_NOT_SET, Ruta);
+        if GPeticion.PorQueFalto = '' then
+          GPeticion.PorQueFalto := E.Message;
+      end;
+    end;
+end;
+
+procedure NiegaSiFalto;
+begin
+  if GPeticion.PorQueFalto <> '' then
+    raise ERender.Create(GPeticion.PorQueFalto);
 end;
 
 function EjeDetras(const ANuevo, AAhora: string; out AAlign: string): Char;

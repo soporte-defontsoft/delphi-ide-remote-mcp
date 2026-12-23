@@ -697,8 +697,8 @@ begin
         begin
           SueltaComoElDisenador(Raiz, GPeticion.Soltado);
           PonDetrasDeLosSuyos(Raiz, ElUnicoSinSitio);
-          for var S in GPeticion.Puestas do
-            AplicaEstado(Cargador, Raiz, S);
+          PonLasPuestas(Cargador, Raiz, GPeticion.Puestas);
+          NiegaSiFalto;
         end;
         ComoLoTieneElDisenador(F, Raiz);
         EscribeComoElIde(Raiz);

@@ -778,8 +778,8 @@ begin
         // IDE: su clase hace lo suyo fuera de la lectura (B2 de la 1.28, como FMX).
         // DESPUES del escalado del nuevo: su Width esta en unidades del fichero y gana
         // tal cual, como en el IDE, que lo pone en el control ya soltado
-        for var S in GPeticion.Puestas do
-          AplicaEstado(Cargador, Raiz, S);
+        PonLasPuestas(Cargador, Raiz, GPeticion.Puestas);
+        NiegaSiFalto;
         EscribeComoElIde(Raiz);
         Exit;
       end;

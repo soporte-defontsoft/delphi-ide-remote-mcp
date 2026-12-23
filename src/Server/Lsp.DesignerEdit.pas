@@ -2236,6 +2236,10 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
   out ANoGuarda: TArray<string>; out AOtras: TArray<TGuardadaComo>;
   ANuevo: Boolean = False; const ASoltado: string = ''; const AUnidad: string = '';
   APreguntaEditores: Boolean = False; ATanda: PJuicioDeLaTanda = nil): TArray<string>;
+var
+  // las de una linea que no van sueltas (Componente.Prop): las que el ayudante no pudo poner
+  // sobre el form cargado, un evento o una referencia a otro modulo (NoPuestas; LC1 de la 1.38)
+  EnElTexto: TArray<string>;
 
   // el valor de AProp en el nivel propio de AObj, por EL lector de ADoc: de
   // un literal, su texto (cada escritor parte una cadena larga por su sitio)
@@ -2318,7 +2322,7 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     begin
       if (Rg.Ini <> Rg.Fin) or not MatchText(Rg.Prop, APuestas) then
         Continue;
-      if (ATanda <> nil) and MatchText(ANomObj + '.' + Rg.Prop, ATanda.EnElTexto) then
+      if MatchText(ANomObj + '.' + Rg.Prop, EnElTexto) then
         Continue;
       // lo que su clase guarda por codigo sin publicarlo (el Left/Top de uno no visual:
       // su DesignInfo) no se pone por RTTI: se queda en el texto y lo lee su lector. Suelto
@@ -2614,6 +2618,7 @@ begin
     else
     begin
       var Sueltas: TArray<string>;
+      EnElTexto := (if ATanda <> nil then ATanda.EnElTexto else nil);
       var AlJuez := AlObjetoCargado(Doc, O, Sueltas);
       // una tanda que se compone: lo de ESTE componente, sin preguntar (F2 de la 1.35)
       if (ATanda <> nil) and ATanda.Componer then
@@ -2682,7 +2687,24 @@ begin
           R := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
             ANuevo, Soltado, AUnidad, Pregunta, PorTexto, nil, SinSitio);
           // una que su ayudante no pudo poner sobre el objeto cargado (un evento, una
-          // referencia de otro modulo): el juicio de siempre, leida con el form. Sin
+          // referencia de otro modulo): SOLO esas, leidas con el form, y las demas como antes
+          // (LC1 de la 1.38: con todo en el texto, el TabOrder pedido perdia contra el soltado y
+          // los Anchors contra el Align)
+          if (R.Error <> '') and (Length(R.NoPuestas) > 0) then
+          begin
+            EnElTexto := R.NoPuestas;
+            var LasDemas: TArray<string>;
+            var SinEsas := AlObjetoCargado(Doc, O, LasDemas);
+            if SinEsas = '' then
+              SinEsas := Texto;
+            var ConEsas := PorTexto;
+            if SeRehace then
+              for var N in R.NoPuestas do
+                ConEsas := ConEsas + [N.Substring(Length(ANomObj) + 1)];
+            R := PropiedadesComoLasEscribeElIde(F.Dfm, SinEsas, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, LasDemas,
+              ANuevo, Soltado, AUnidad, Pregunta, ConEsas, nil, SinSitio);
+          end;
+          // ...y si aun asi no, el juicio de siempre, todo leido con el form. Sin
           // tiempo, JuezDelIde contesta sin lanzar nada
           if R.Error <> '' then
             // (aqui lo puesto viaja en el texto y se leeria antes del escalado: escalado
@@ -4542,6 +4564,31 @@ end;
 
 { ---- set ---- }
 
+{ Los componentes que escribe el form ADesigner (RecogeNombres: sin lo de dentro de un frame), sin
+  la raiz; [] si no se deja leer, y entonces no se sabe: el lector del IDE lo dira al cargar }
+function ComponentesDelForm(const ADesigner: string): TArray<string>;
+begin
+  Result := [];
+  var L := TStringList.Create;
+  try
+    try
+      var Doc := TStyleDoc.DeTexto(LeeTexto(ADesigner, [ltJaula]));
+      try
+        if Doc.Root <> nil then
+          for var H in Doc.Root.Children do
+            RecogeNombres(H, L);
+      finally
+        Doc.Free;
+      end;
+    except
+      L.Clear;
+    end;
+    Result := L.ToStringArray;
+  finally
+    L.Free;
+  end;
+end;
+
 function NombresHeredados(const F: TFormEnEdicion; AClase: TTipoPas): TArray<string>;
 var
   Cadena: TCadenaPorElMotor;
@@ -4596,6 +4643,13 @@ begin
       for var Campo in T.Campos do
         if not Campo.DeClase and (Campo.Visibilidad in [vpDefecto, vpPublicada]) then
           Result := Result + [Campo.Nombre + '=' + T.Nombre];
+      // ...y los de su FORM, tengan o no campo: uno sin campo tambien es suyo, y con el nombre
+      // repetido el form que hereda ya no se abre ("A component named X already exists", LC4 de
+      // la 1.38, medido)
+      var SuForm := DesignerDeUnidad(Fichero, F.EsFmx);
+      if (SuForm <> '') and not SameFileName(SuForm, F.Dfm) then
+        for var N in ComponentesDelForm(SuForm) do
+          Result := Result + [N + '=' + T.Nombre];
     end;
   finally
     Cadena.Free;
@@ -5775,6 +5829,13 @@ type
     HayDespues: Boolean;
   end;
 
+{ Si lo puesto no se quedo y volvio ENTERO al valor de antes (el Width de un panel alTop): se guarda
+  con otro valor (GuardadaComo), y es el que tenia }
+function VolvioALoDeAntes(const AInfo: TValorPuesto): Boolean;
+begin
+  Result := (AInfo.GuardadaComo <> '') and AInfo.HabiaAntes and SameText(AInfo.GuardadaComo.Trim, AInfo.Antes.Trim);
+end;
+
 { set de AProps (con sus AValores) de AComponente sobre el form ABIERTO, sin guardar:
   cada una juzgada como set juzga una (PonEnMemoria), lo que guarda de ellas el
   escritor del IDE (ConLasPropiedadesDelIde) y lo que hacen en otros componentes
@@ -5855,6 +5916,40 @@ begin
     F.Doc.SetLines(LoQueHizoEnOtros(F, F.Doc.Lines, EscritoCon, EscritoSinUnaVez(@F, AP.SinLoPuesto),
       [AP.Nombre], AP.EnOtros, AP.QuitadasEnOtros));
   F.Doc.Reparsea;
+  // ...y si de lo pedido algo no se quedo - volvio entero a lo de antes: el Width de un panel
+  // alTop - y el cambio movio a otros, otra vez SIN ello: en modo diseno la VCL devuelve el panel
+  // a su ancho y deja fuera de el al boton que estaba pegado a su derecha (LC2 de la 1.38, medido
+  // con una ventana de verdad: 500 -> 696). Lo demas se queda, y su respuesta dice que esa no
+  if not AP.NadaCambia and (Length(AP.EnOtros) + Length(AP.QuitadasEnOtros) > 0) then
+  begin
+    var Quedan, SusValores: TArray<string>;
+    Quedan := [];
+    SusValores := [];
+    for var I := 0 to High(AP.Infos) do
+      if not VolvioALoDeAntes(AP.Infos[I]) then
+      begin
+        Quedan := Quedan + [AProps[I]];
+        SusValores := SusValores + [AValores[I]];
+      end;
+    if (Length(Quedan) > 0) and (Length(Quedan) < Length(AProps)) then
+    begin
+      var Todas := AP.Infos;
+      F.Doc.SetLines(LineasDelPrincipio);
+      F.Doc.Reparsea;
+      Result := PoneEnMemoria(F, AComponente, Quedan, SusValores, AP, AFallida);
+      if Result <> '' then
+        Exit;
+      var K := 0;
+      for var I := 0 to High(Todas) do
+        if not VolvioALoDeAntes(Todas[I]) then
+        begin
+          Todas[I] := AP.Infos[K];
+          Inc(K);
+        end;
+      AP.Infos := Todas;
+      Exit;
+    end;
+  end;
   if not AP.NadaCambia then
   begin
     Obj := ObjetoPorNombre(F.Doc, AP.Nombre);
@@ -6953,9 +7048,11 @@ end;
 { La primera propiedad de APuestas (las puestas en AObj, AComponente) que NO va en ASueltas -las que
   el ayudante pone sobre el objeto ya cargado, compuestas por PuestaDeRuta-, como "Componente.Prop":
   se lee con el form. '' si van todas. La que su clase guarda por codigo sin publicarla (el Left y el
-  Top de uno no visual: el sitio de su icono) no cuenta: ni mueve a nadie ni nadie la mueve }
+  Top de uno no visual: el sitio de su icono) no cuenta: ni mueve a nadie ni nadie la mueve.
+  Ni las de ASinEfecto (Componente.Prop), las que el ayudante no pudo poner: un evento no hace
+  nada en el form, se lea cuando se lea }
 function LaQueNoVaSuelta(const F: TFormEnEdicion; AObj: TStyleObj; const AComponente: string;
-  const APuestas, ASueltas: TArray<string>): string;
+  const APuestas, ASueltas, ASinEfecto: TArray<string>): string;
 begin
   Result := '';
   var IdC := '';
@@ -6963,8 +7060,8 @@ begin
     IdC := '';
   for var P in APuestas do
   begin
-    var Va := (IdC <> '') and F.Tabla.DefinidaPorCodigo(IdC, P) and
-      not Publica(F.Tabla, IdC, PrimerTrozo(P, ['.']));
+    var Va := ((IdC <> '') and F.Tabla.DefinidaPorCodigo(IdC, P) and
+      not Publica(F.Tabla, IdC, PrimerTrozo(P, ['.']))) or MatchText(AComponente + '.' + P, ASinEfecto);
     var Ruta, Valor: string;
     for var S in ASueltas do
       if LeePuestaDeRuta(S, Ruta, Valor) and SameText(Ruta, AComponente + '.' + P) then
@@ -7109,26 +7206,38 @@ begin
     Exit;
   // la primera propiedad que se lee CON el form, y no sobre el objeto cargado ('' = ninguna)
   var LeidaConElForm := '';
-  for var I := 0 to N - 1 do
-    if LeidaConElForm = '' then
-      LeidaConElForm := LaQueNoVaSuelta(F, ObjetoPorNombre(F.Doc, Nombres[I]), Nombres[I], Puestas[I], DeCadaUno[I]);
-  // en el orden de la tanda, no por componentes
-  var EnSuOrden: TArray<string> := [];
-  for var P in AOrden do
-  begin
-    var Punto := Pos('.', P);
-    var DeQuien := Nombres[StrToInt(Copy(P, 1, Punto - 1))] + Copy(P, Punto, MaxInt);
-    var Ruta, Valor: string;
-    for var S in Sueltas do
-      if LeePuestaDeRuta(S, Ruta, Valor) and SameText(Ruta, DeQuien) then
-        EnSuOrden := EnSuOrden + [S];
-  end;
-  if Length(EnSuOrden) = Length(Sueltas) then
-    Sueltas := EnSuOrden;
   var Otros := Copy(Nombres, 1, MaxInt);
-  if Length(Sueltas) > 0 then
-    Tanda.Juicio := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(AlJuez), F.Doc.Encoding, Nombres[0],
-      F.JuzgandoDesde, Sueltas, False, '', '', False, nil, Otros);
+  var SinEfecto: TArray<string> := [];
+  for var Vez := 1 to 2 do
+  begin
+    LeidaConElForm := '';
+    for var I := 0 to N - 1 do
+      if LeidaConElForm = '' then
+        LeidaConElForm := LaQueNoVaSuelta(F, ObjetoPorNombre(F.Doc, Nombres[I]), Nombres[I], Puestas[I], DeCadaUno[I],
+          SinEfecto);
+    // en el orden de la tanda, no por componentes
+    var EnSuOrden: TArray<string> := [];
+    for var P in AOrden do
+    begin
+      var Punto := Pos('.', P);
+      var DeQuien := Nombres[StrToInt(Copy(P, 1, Punto - 1))] + Copy(P, Punto, MaxInt);
+      var Ruta, Valor: string;
+      for var S in Sueltas do
+        if LeePuestaDeRuta(S, Ruta, Valor) and SameText(Ruta, DeQuien) then
+          EnSuOrden := EnSuOrden + [S];
+    end;
+    if Length(EnSuOrden) = Length(Sueltas) then
+      Sueltas := EnSuOrden;
+    if Length(Sueltas) > 0 then
+      Tanda.Juicio := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(AlJuez), F.Doc.Encoding, Nombres[0],
+        F.JuzgandoDesde, Sueltas, False, '', '', False, nil, Otros);
+    // las que el ayudante no pudo poner (un evento), al texto, y otra vez con las demas (LC1)
+    if (Vez = 2) or (Tanda.Juicio.Error = '') or (Length(Tanda.Juicio.NoPuestas) = 0) then
+      Break;
+    SinEfecto := Tanda.Juicio.NoPuestas;
+    if not ComponeLaTanda(F, Nombres, Puestas, EnTexto, AlJuez, Sueltas, DeCadaUno, SinEfecto) then
+      Exit;
+  end;
   // una que el ayudante no pudo poner sobre el objeto cargado: todo leido con el form, como en uno
   if (Length(Sueltas) > 0) and (Tanda.Juicio.Error <> '') then
     LeidaConElForm := Nombres[0];
