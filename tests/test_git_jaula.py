@@ -726,8 +726,17 @@ else:
           unidad in pasos[0][1].lower() and host not in pasos[0][1].lower(), corto(pasos[0][1], 300))
     WT = os.path.join(DENTRO_R, 'wt')
     r = g(REPO_R, command='worktree', action='add', path=WT, ref='HEAD')
-    lista = g(REPO_R, command='worktree', action='list')
-    listada = [l.split()[0] for l in lista.splitlines() if l.strip() and l.split()[0].rstrip('/').endswith('/wt')]
+    # en la red Windows tarda a ratos en ensenar lo recien creado (su memoria de carpetas, 10 s): el propio git no veia
+    # su worktree y a la segunda si, tambien con la 1.37.0 (medido el 23-dic-2026: 4 de 6 en un mal rato, 0 de 5 en otro)
+    listada, veces = [], 0
+    while not listada and veces < 6:
+        if veces:
+            time.sleep(3)
+        veces += 1
+        lista = g(REPO_R, command='worktree', action='list')
+        listada = [l.split()[0] for l in lista.splitlines() if l.strip() and l.split()[0].rstrip('/').endswith('/wt')]
+    if veces > 1:
+        print('NOTA: J17 el worktree recien creado en la red no se veia hasta la vez %d: %s' % (veces, corto(lista, 120)))
     check('J17 worktree list ensena el worktree con la unidad virtual, sin el nombre de la maquina',
           not mc.fallo(r) and len(listada) == 1 and listada[0].lower().startswith(unidad)
           and host not in lista.lower(), '%s | %s' % (corto(r), corto(lista, 300)))
