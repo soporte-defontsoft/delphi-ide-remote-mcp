@@ -6,6 +6,62 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
+## [Unreleased]
+
+Work towards 1.38: what the agents that use the server every day asked for in their reports.
+
+### Added
+
+- **A routine is read by its name**: `delphi_read routine=TForm1.SaveClick` (or just `SaveClick`; `symbol=` and
+  `method=` work too) returns that routine whole, from its header to its `end`. A name that several routines have
+  is answered with each one and its lines (READ-017), and a misspelled one with the nearest (READ-016). An agent
+  knows the name of what it wants to read, not its lines: `delphi_symbols` gave where it starts and not where it ends.
+- **`delphi_search` says in which routine each hit is** (`in`), and with `routine=` looks only inside the routines of
+  that name (SEARCH-012 when none of the files has it, instead of a bare "0 hits").
+- **`delphi_styles insert` starts the first `.style` of a project** (STYLE-090): without `style=`, in a file that does
+  not exist yet, it creates it with its `TStyleContainer` and the new style inside, through the same judge as always
+  (FMX loads it, or nothing is written). A model had to read a `.style` of the IDE and write the root by hand.
+- **`delphi_db`: `op` `in`**, equal to one of a list (up to 500 values), to check many in one call.
+
+### Fixed
+
+- **A name written right before `<` or `<=` is a reference like any other.** The engine answers nothing for it
+  (`if Total < 10`; with `=`, `>` and `<>` it does; measured in 13.1 and 13.2), so `delphi_references` left it
+  "unverified", `delphi_definition` answered null and `delphi_rename_symbol` refused (RENAME-018). The text the engine is
+  asked about now carries those comparisons as `>`, same columns; the file, and what `delphi_diagnostics` reads, do not
+  change. In the declaration of a constant it stays as it was: there the engine works out the value and hover shows it.
+- **Two questions at once to the same engine no longer come back empty.** DelphiLSP does not take two document requests at
+  the same time: of two simultaneous ones, nearly half came back null and a few as an error, so two `delphi_references`
+  sent together answered LSP-003 at a good position and left calls "unverified" that the engine resolves. They take turns
+  now, and are not slower.
+- **A `delphi_designer set items=` whose entries move other components is judged in one load of the form** when the
+  result is the same as one by one, also when what moves is not in the batch: 2 to 16 times faster on the sample forms
+  of the IDE (18 s to 1.1 s the biggest). Several entries of the same component are judged and answered as one. When
+  it still goes one by one, DSGN-221 and DSGN-254 say why.
+- **`delphi_references` and `delphi_rename_symbol` say why something is left unverified**: LSP-060 when the engine was
+  asked and has no answer there (an `asm` block, a routine inside an IFDEF this build skips, a `<` in a constant), and
+  LSP-021 when no project compiles the unit, which only `delphi_definition` said.
+- **The Pascal reader no longer loses every routine after a variable of a routine type with a calling convention**
+  (`P: function(A: Integer): Integer; stdcall;` followed by another one): it took the second for a routine that never
+  ended. In `System.SysUtils` it hid 667 methods from whoever looks for a routine's body.
+- **On a network drive what walks a tree no longer takes minutes.** Folders and files were asked one after another, and
+  each question is a trip to the NAS; now several at a time, with the same answer in the same order. Measured on a root of
+  4,861 folders and 562 projects: `delphi_list` 138 s -> 15, `delphi_projects` 128 -> 15, `delphi_references` of a
+  unit no project lists 279 -> 39 (948 in 1.36.2), `delphi_delete` of a folder 104 -> 22. The threads only read, and they
+  carry the call - its workspace, its read-only mode -, so the read gate decides there what it decides here. A local
+  disk is read as before (sharing out the work cost more than doing it: measured).
+  A folder that cannot be listed is now said by a move or a delete too, which skipped it in silence.
+- **`delphi_config add-resource` of a file outside the project's folder, with the project on a network drive, says that the
+  build will fail** (CFG-179) and what does work. There the IDE's resource compiler does not open a path that goes up
+  (`..\`); on a local disk it does.
+
+### Changed
+
+- **The search for files has a unit of its own, `Lsp.Busqueda`, with its rules of use.** The walk that reads, the one that
+  never crosses a link, the one of a move and what is always skipped lived in three units.
+- **A note that several entries of one `delphi_designer` batch repeat goes whole once**, and after that as
+  `[CODE] as above, in this answer.`: the answer of a 10-entry batch is 40 to 50 % shorter.
+
 ## [1.37.0] - 2026-12-23
 
 A minor version, from the differential audits of 1.36 by GPT Astra 6.3, a reading of the whole source and the field. What
