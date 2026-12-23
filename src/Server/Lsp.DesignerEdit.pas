@@ -285,6 +285,11 @@ type
     // (ComoLoCargaSinLoPuesto) y con el soltado como lo suelta el disenador
     // (DondeLoDejaElIde: --dropped si tiene pestana); vacio si el juez no contesto
     EscritoConLoPuesto, EscritoSinLoPuesto, EscritoDelSoltado: TEscritoPorElJuez;
+    // EL juez de "es la misma unidad" con los ambitos de su proyecto (ResolutorDeUnidades), UNO
+    // para toda una tanda de insert (InsertaVarios): lee el .dproj y lista sus carpetas, y por la
+    // red, tres veces por pieza, era mas que las cargas del form (6 de 12 s con 21 piezas, 1.38)
+    Resolutor: TResolutorDeUnidades;
+    HayResolutor: Boolean;
     // del componente que suelta un insert, lo que dice de el el juez de propiedades
     // (sus editores de seleccion, si vive dentro de otro; 1.32.0)
     DelSoltado: TDelSoltado;
@@ -3390,7 +3395,7 @@ begin
   EnLaImpl := [];
   var PasAntes := APas;
   var AHAntes := AH;
-  var Resolutor := ResolutorDeUnidades(F.Pas);
+  var Resolutor := (if F.HayResolutor then F.Resolutor else ResolutorDeUnidades(F.Pas));
   UPas := LeeFuentePascal(APas);
   try
     // la que esta en el de la interfaz SOLO dentro de un condicional tampoco esta: el
@@ -4452,6 +4457,8 @@ begin
     // o nada: una negativa, o el plazo del cliente agotado, y no se escribe
     var LineasDeAntes := Copy(F.Doc.Lines);
     var PasDeAntes := F.PasTexto;
+    F.Resolutor := ResolutorDeUnidades(F.Pas);
+    F.HayResolutor := True;
     var Juntas := (Length(Entradas) > 1) and InsertaJuntos(F, Entradas, Hechos, EnOtros, QuitadasEnOtros, PorQueNo);
     if not Juntas then
     begin
