@@ -931,6 +931,15 @@ var
     Result.AddPair('text', C.Text.TrimRight([#13, #10]));
   end;
 
+  { ...y el de uno que es OTRO simbolo, con el que es }
+  function DeOtroJson(const J: TJuzgado): TJSONObject;
+  begin
+    Result := CandidateJson(J.C);
+    Result.AddPair('resolvedTo', TLspClient.UriToPath(J.Uri));
+    Result.AddPair('resolvedLine', TJSONNumber.Create(J.Linea + 1));
+    Result.AddPair('resolvedLine0', TJSONNumber.Create(J.Linea));
+  end;
+
   { true si una de las dos clases desciende de la otra, subiendo por los
     ancestros que contesta el motor (EL recorredor, Lsp.Herencia.Siguiente,
     con su tope de saltos). Una clase NO es pariente
@@ -1470,8 +1479,9 @@ begin
     var SinJuzgar := 0;
     // (ASoloSuProyecto) los ficheros con ese nombre que no son nuestros
     var Ajenos: TArray<string> := nil;
-    // ...y los sitios de los nuestros que el motor no supo decir, en uno que no nombra la unidad del simbolo
-    var SinSaber: TArray<TCandidate> := nil;
+    // ...y (al renombrar) los sitios con ese nombre de los nuestros que no nombran la unidad del simbolo: los que
+    // el motor no supo decir y los que son otro
+    var Aparte: TArray<TJuzgado> := nil;
 
     for F in AllFiles do
     begin
@@ -1640,8 +1650,8 @@ begin
         if (J.Veredicto in [vOtro, vSinResolver]) and RutaEnLista(Cand.Path, SinNombrarla) and
            (ASoloSuProyecto or (J.Veredicto = vOtro)) then
         begin
-          if J.Veredicto = vSinResolver then
-            SinSaber := SinSaber + [Cand];
+          if ANuevo <> '' then
+            Aparte := Aparte + [J];
           Continue;
         end;
         if J.Veredicto = vSinResolver then
@@ -1869,10 +1879,7 @@ begin
               Inc(PorSuProyecto);
             if RejectedArr.Count < 25 then
             begin
-              var RObj := CandidateJson(J.C);
-              RObj.AddPair('resolvedTo', TLspClient.UriToPath(J.Uri));
-              RObj.AddPair('resolvedLine', TJSONNumber.Create(J.Linea + 1));
-              RObj.AddPair('resolvedLine0', TJSONNumber.Create(J.Linea));
+              var RObj := DeOtroJson(J);
               if J.Juez <> '' then
                 RObj.AddPair('project', J.Juez);
               RejectedArr.AddElement(RObj);
@@ -1974,15 +1981,20 @@ begin
         Result.AddPair('project', Proyecto);
       // de uno que SI lleva usos confirmados se dice el sitio, no el fichero: otherFiles es lo que no se toca, y
       // el fichero salia ahi y en changes a la vez (dirigido de Hermes de la r2 de la 1.38: Pon(Saldo: Integer)
-      // en el interface, con Cliente.Saldo := Saldo debajo)
+      // en el interface, con Cliente.Saldo := Saldo debajo). Y TODOS los de ese fichero: primero los que no se
+      // saben, luego los que son otro, con el que son (la r3: el segundo Saldo de esa linea, que es el parametro,
+      // no salia, y RENAME-039 decia que quedaban dos)
       var Quedan := TJSONArray.Create;
       Result.AddPair('keptPlaces', Quedan);
       var Cuantos := 0;
-      for var C in SinSaber do
+      for var Vuelta in [vSinResolver, vOtro] do
+      for var A in Aparte do
       begin
+        if A.Veredicto <> Vuelta then
+          Continue;
         var SeEscribe := False;
         for var J in Juzgados do
-          if (J.Veredicto in [vMismo, vPariente]) and SameFileName(J.C.Path, C.Path) then
+          if (J.Veredicto in [vMismo, vPariente]) and SameFileName(J.C.Path, A.C.Path) then
           begin
             SeEscribe := True;
             Break;
@@ -1991,10 +2003,10 @@ begin
         begin
           Inc(Cuantos);
           if Quedan.Count < 25 then
-            Quedan.AddElement(CandidateJson(C));
+            Quedan.AddElement(if Vuelta = vOtro then DeOtroJson(A) else CandidateJson(A.C));
         end
-        else if not RutaEnLista(C.Path, Ajenos) then
-          Ajenos := Ajenos + [C.Path];
+        else if (Vuelta = vSinResolver) and not RutaEnLista(A.C.Path, Ajenos) then
+          Ajenos := Ajenos + [A.C.Path];
       end;
       if Cuantos = 0 then
         Result.RemovePair('keptPlaces').Free

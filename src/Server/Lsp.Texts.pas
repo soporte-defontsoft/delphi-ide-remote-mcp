@@ -1036,8 +1036,8 @@ const
     una instruccion suelta dentro de un IFDEF que no se compila SI los contesta }
   SN_REFS_SIN_RESOLVER_FMT =
     '[LSP-060] %d of "unverified": the engine was asked and has no answer for that name there. ' +
-    'It has none inside an asm block, in a routine inside an IFDEF this build skips, nor right ' +
-    'before a < in a constant. ' +
+    'It has none inside an asm block, in a routine inside an IFDEF this build skips, for a parameter ' +
+    'in the header of its routine, nor right before a < in a constant. ' +
     'delphi_definition on one asks it again.';
   SN_REFS_SIN_ABRIR_FMT =
     '[LSP-059] %0:d of "unverified" were not asked to the engine: this answer opens up to %1:d files. ' +
@@ -6038,12 +6038,13 @@ const
     '[RENAME-037] Only this project ("project") was renamed. Others that use the old name were not ' +
     'looked for and may stop compiling: delphi_search for the OLD name finds them. "otherFiles", if ' +
     'there: files that carry it, not compiled by this project or not told by the engine; left alone.';
-  { un sitio de un fichero que SI se escribe, con el nombre viejo, que el motor no sabe decir: el
-    parametro de una cabecera, por ejemplo. %d, cuantos }
+  { los sitios que se quedan con el nombre viejo en un fichero que SI se escribe: los que son otro (con su
+    resolvedLine) y los que el motor no sabe decir, el parametro de una cabecera por ejemplo. %d, cuantos }
   SN_RENAME_SITIOS_QUE_QUEDAN_FMT =
-    '[RENAME-039] %d place(s) with the old name in files this rename writes are left as they are: the engine ' +
-    'could not tell what they are (a parameter in a routine header, for one, is its own name). "keptPlaces" ' +
-    'has them: look at them, and the build tells if one was the symbol.';
+    '[RENAME-039] %d place(s) with the old name in files this rename writes are left as they are: "keptPlaces". ' +
+    'One with "resolvedLine" is another symbol, the one declared there. One without it the engine could not ' +
+    'tell (a parameter in a routine header, for one, is its own name): look at it, and the build tells if it ' +
+    'was the symbol.';
   { %0:s la unidad del form, %1:s su proyecto, %2:s el del fichero desde el que se pidio }
   SR_RENAME_RAIZ_DE_OTRO_FMT =
     '[RENAME-036 DENIED] The form of %0:s is renamed in the project it belongs to for this server ' +

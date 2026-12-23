@@ -113,8 +113,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
     which came later in their `uses`. The same in 1.36.2.
   - In a line with the symbol and something else of the same name (`Client.Balance := Balance`) only the symbol changes,
     in the column the engine confirmed. Both were changed: the project stopped compiling or, with another global of the
-    new name in sight, compiled with its value. A place the engine cannot tell (that parameter in the header) is named,
-    in `keptPlaces` (RENAME-039).
+    new name in sight, compiled with its value. The places that keep the old name in a file the rename writes are named,
+    in `keptPlaces` (RENAME-039): what is another symbol, with the line that declares it, and what the engine cannot tell
+    (that parameter in the header).
   - `allroots=true` changes also the uses another project has in the folders of ITS search path, which nobody lists, and
     `delphi_references` lists them. That project was said to be in the scope and stopped compiling. What only another
     project compiles is judged by its own engine (LSP-061 when it does not answer), the overrides that reach it through a
