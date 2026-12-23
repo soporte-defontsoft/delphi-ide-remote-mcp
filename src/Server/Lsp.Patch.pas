@@ -454,11 +454,16 @@ begin
   // unit por su nombre y un end. comentado pasaba por el final (revision de
   // la 1.10.0, medido con delphi_create kind=unit content=)
   if not CabeceraDeUnit(AContent, Nombre, Ini, Largo) then
-    Exit(MsgText(SR_CREATE_CONTENT_NOUNIT));
-  if not MismoIdentificador(Nombre, AUnitName) then // (Lsp.Pascal: tambien la caja de un acento)
-    Exit(MsgFmt(SR_CREATE_CONTENT_NAME_FMT, [Nombre, AUnitName]));
-  if not TieneEndFinal(AContent) then
-    Exit(MsgText(SR_CREATE_CONTENT_NOEND));
+    Result := MsgText(SR_CREATE_CONTENT_NOUNIT)
+  else if not MismoIdentificador(Nombre, AUnitName) then // (Lsp.Pascal: tambien la caja de un acento)
+    Result := MsgFmt(SR_CREATE_CONTENT_NAME_FMT, [Nombre, AUnitName])
+  else if not TieneEndFinal(AContent) then
+    Result := MsgText(SR_CREATE_CONTENT_NOEND);
+  // ni un salto de verdad y si '\n' escritos: el que llama escapo dos veces, y
+  // esa es la causa de lo de arriba (solo si no vale: una unit de una linea con
+  // un '\n' en una cadena es una unit)
+  if (Result <> '') and (Pos('\n', AContent) > 0) and (AContent.IndexOfAny([#10, #13]) < 0) then
+    Result := MsgText(SR_CREATE_CONTENT_SALTOS_ESCRITOS);
 end;
 
 function ModosQueNoCombinan(const AModos: array of string): string;
@@ -2429,13 +2434,17 @@ begin
             // su trabajo. Decision de David (24-sep-2026): no se hace una copia
             // por agente; se dice la hora de la copia y se avisa de los demas.
             // Deshacer con precision es cosa de git (delphi_git).
-            // Hora de CREACION de la copia: la de modificacion la hereda del
-            // original (TFile.Copy) y puede ser de dias antes.
-            var Sello := TFile.GetCreationTime(Src);
+            // Un disco que no guarda cuando se hizo: se dice el dia, que si se sabe.
+            var ConHora: Boolean;
+            var Sello := CuandoSeHizoLaCopia(Src, ConHora);
+            var Cuando := if ConHora then
+                MsgFmt(SF_EDIT_COPIA_HECHA_HACE_FMT,
+                  [FechaParaAgente(Sello, FORMATO_FECHA_HORA_MINUTO), EdadLegible(Now - Sello)])
+              else
+                MsgFmt(SF_EDIT_COPIA_HECHA_EL_DIA_FMT, [FechaParaAgente(Sello, FORMATO_FECHA)]);
             Exit(MsgFmt(SN_EDIT_RESTAURAR_NADA_HECHO_FMT,
               [TPath.GetFileName(A.Path), MaskDriveText('', Src),
-               FechaParaAgente(Sello, FORMATO_FECHA_HORA_MINUTO), EdadLegible(Now - Sello),
-               Losses.Count, Lista]));
+               Cuando, Losses.Count, Lista]));
           end;
 
           // Antes se componia aqui a mano, con OTRA forma de sello

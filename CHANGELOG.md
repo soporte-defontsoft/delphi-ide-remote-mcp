@@ -101,6 +101,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   carry the call - its workspace, its read-only mode -, so the read gate decides there what it decides here. A local
   disk is read as before (sharing out the work cost more than doing it: measured).
   A folder that cannot be listed is now said by a move or a delete too, which skipped it in silence.
+- **`delphi_edit restore=true` says when its copy was made also on a network drive.** A disk that does not keep the
+  creation date gives the one of the original instead, and the preview said "104 days ago" of a copy of that afternoon.
+  There it says the day, the one of the copy's folder; where the disk knows the hour, the hour as before.
+- **`delphi_create kind=unit` with the line breaks of `content` escaped twice says so** (CREATE-042). They arrive as a
+  backslash and an n written in one line, and "it looks cut off" (CREATE-020) sent a local model to try the same three times.
 - **`delphi_config add-resource` of a file outside the project's folder, with the project on a network drive, says that the
   build will fail** (CFG-179) and what does work. There the IDE's resource compiler does not open a path that goes up
   (`..\`); on a local disk it does.

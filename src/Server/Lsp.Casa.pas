@@ -268,6 +268,9 @@ function TrashDayDir(const APath, ASub: string): string;
   componia el limite con su propio FormatDateTime. }
 function NombreDeDia(AFecha: TDateTime): string;
 function EsCarpetaDeDia(const ANombre: string): Boolean;
+{ ...y el dia que dice ese nombre (la inversa de NombreDeDia); 0 si no es una
+  fecha ('12345678'). }
+function DiaDeCarpeta(const ANombre: string): TDateTime;
 
 { La marca de dueno: su nombrador, su inversa y quien la reconoce. Estaba
   escrita a mano en catorce sitios. }
@@ -629,6 +632,13 @@ end;
 function EsCarpetaDeDia(const ANombre: string): Boolean;
 begin
   Result := TRegEx.IsMatch(ANombre, '^\d{8}$');
+end;
+
+function DiaDeCarpeta(const ANombre: string): TDateTime;
+begin
+  if not EsCarpetaDeDia(ANombre) or not TryEncodeDate(StrToInt(Copy(ANombre, 1, 4)),
+       StrToInt(Copy(ANombre, 5, 2)), StrToInt(Copy(ANombre, 7, 2)), Result) then
+    Result := 0;
 end;
 
 function MarcaDeDueno(const ACopia: string): string;

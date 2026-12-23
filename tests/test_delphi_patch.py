@@ -7,7 +7,7 @@ results at BYTE level: encoding preservation is the whole point.
 Usage:  python tests/test_delphi_edit.py [path-to-DelphiLspMcp.exe]
 Exit code 0 = all green.
 """
-import json, os, re
+import ctypes, datetime, glob, json, os, re, time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -1217,6 +1217,30 @@ out = call('delphi_edit', {"path": PAS, "restore": True})
 # el byte a byte de despues del paso 2 seguia verde; revisor de baterias)
 check('restore: paso 1 solo avisa, y no toca el fichero',
       mc.es(out, 'SN_EDIT_RESTAURAR_NADA_HECHO_FMT') and open(PAS, 'rb').read() != ORIG, out)
+# cuando se hizo la copia: hoy, aunque el original sea viejo (el completo de Hermes de la 1.38: en el NAS
+# decia "104 days ago" de una copia de esa tarde, porque ese disco no guarda la fecha de creacion y da la de
+# modificacion, que se hereda). Aqui se le pone a la copia lo que alli da el disco
+_copia = sorted(glob.glob(os.path.join(DIR, '__delphi-patch', '2*', os.path.basename(PAS))))[-1]
+_dia = datetime.datetime.strptime(os.path.basename(os.path.dirname(_copia)), '%Y%m%d').strftime('%Y-%m-%d')
+check('restore: dice la hora de la copia y hace cuanto',
+      re.search(r'taken on %s \d\d:\d\d \(.+ ago\)' % _dia, out) is not None, out[:400])
+
+
+def _fechas_del_original(ruta, cuando):
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    h = ctypes.c_void_p(k.CreateFileW(ruta, 0x100, 7, None, 3, 0, None))  # FILE_WRITE_ATTRIBUTES
+    t = ctypes.c_int64(int((cuando - datetime.datetime(1601, 1, 1)).total_seconds()) * 10 ** 7)
+    ok = k.SetFileTime(h, ctypes.byref(t), None, ctypes.byref(t))
+    k.CloseHandle(h)
+    return bool(ok)
+
+
+check('fixture: la copia, con la creacion igual que la modificacion, vieja',
+      _fechas_del_original(_copia, datetime.datetime(2026, 3, 6, 12)) and os.stat(_copia).st_mtime < time.time() - 86400)
+out = call('delphi_edit', {"path": PAS, "restore": True})
+check('restore: ...y donde el disco no la guarda, el dia de su carpeta y no la fecha del original (ROJO)',
+      ('taken on %s (its disk' % _dia) in out and '2026-03-06' not in out, out[:400])
 out = call('delphi_edit', {"path": PAS, "restore": True, "confirm": True})
 check('restore: paso 2 ejecuta', mc.abre(out, 'SK_EDIT_RESTAURADO_DESDE_FMT'), out)
 check('restore: bytes identicos al original', open(PAS, 'rb').read() == ORIG)

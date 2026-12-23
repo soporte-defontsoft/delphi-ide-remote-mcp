@@ -253,6 +253,18 @@ check('#C1 content cuyo "unit" no casa con el nombre: RECHAZADO',
 r = A.call('delphi_create', {'kind': 'unit', 'name': 'UCorta', 'content': 'unit UCorta;\ninterface\n',
                               'project': os.path.join(PROJ, 'FugaTest.dproj')})
 check('#C1 content cortado (sin end.): RECHAZADO', mc.rechazado(r) and mc.es(r, 'SR_CREATE_CONTENT_NOEND'), r[:200])
+# (completo de Hermes de la 1.38) los saltos escapados dos veces llegan como texto: "looks cut off" no
+# era verdad, y el modelo repitio tres veces. Con un comentario delante, todo el fichero es comentario
+for nombre, texto in (('USaltos', 'unit USaltos;\\n\\ninterface\\n\\nimplementation\\n\\nend.\\n'),
+                      ('USaltosN', '// una nota\\r\\nunit USaltosN;\\r\\n\\r\\ninterface\\r\\nimplementation\\r\\nend.')):
+    r = A.call('delphi_create', {'kind': 'unit', 'name': nombre, 'content': texto, 'project': SANODPROJ})
+    check('#C1 %s, con los saltos escritos como texto: RECHAZADO por eso y no por cortado (ROJO)' % nombre,
+          mc.rechazado(r) and mc.es(r, 'SR_CREATE_CONTENT_SALTOS_ESCRITOS')
+          and not os.path.exists(os.path.join(SANO, nombre + '.pas')), r[:300])
+r = A.call('delphi_create', {'kind': 'unit', 'name': 'UUnaLinea', 'project': SANODPROJ,
+                             'content': "unit UUnaLinea; interface const S = 'a\\nb'; implementation end."})
+check('#C1 una unit de una linea con un \\n en una cadena es una unit: creada',
+      not mc.fallo(r) and os.path.exists(os.path.join(SANO, 'UUnaLinea.pas')), r[:300])
 # la cabecera y el end. se leen en el CODIGO (revisor de codigo de la 1.10.0,
 # medido con una sonda): un 'unit Vieja;' comentado encima negaba la unit por
 # su nombre, y un end. comentado pasaba por el final

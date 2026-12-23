@@ -38,7 +38,11 @@ def proyecto(nombre, unidad='', texto=''):
 
 
 def compila(p):
-    return (mc.como_json(s.call('delphi_build', {'project': p, 'platform': 'Win64'}, t=300)) or {}).get('success')
+    r = s.call('delphi_build', {'project': p, 'platform': 'Win64'}, t=300)
+    bien = (mc.como_json(r) or {}).get('success')
+    if not bien:  # un rojo de aqui sin lo que dijo el compilador no se podia explicar (23-dic-2026)
+        print('     delphi_build de %s: %s' % (os.path.basename(p), r[:1500]))
+    return bien
 
 
 def git(*a):

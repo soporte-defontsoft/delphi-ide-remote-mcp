@@ -10257,6 +10257,15 @@ const
     '[CREATE-019 INVALID_PARAM] The source says "unit %s" but the file would be ' +
     'named %s.pas. Delphi requires them to match. Fix one of the two.';
 
+  { (Hermes completo de la 1.38) un modelo que escapa dos veces manda los saltos
+    como texto: "looks cut off" no era verdad, y lo repitio tres veces. Sin
+    barras en el aviso: dentro de otro JSON se leen dobladas }
+  SR_CREATE_CONTENT_SALTOS_ESCRITOS =
+    '[CREATE-042 INVALID_PARAM] The "content" arrived as ONE line: its line ' +
+    'breaks came escaped twice, as a backslash and an n written in the text. ' +
+    'Send the same content with real line breaks (escaped once in the JSON ' +
+    'of the call). Nothing was written.';
+
   SR_CREATE_CONTENT_NOEND =
     '[CREATE-020 INVALID_PARAM] The "content" does not end with "end." - it ' +
     'looks cut off. Send the whole unit; if it is long, use ' +
@@ -13199,7 +13208,7 @@ const
 
   SN_EDIT_RESTAURAR_NADA_HECHO_FMT =
     '[EDIT-068] RESTORE %s from %s: NOTHING done yet.'#10 +
-    'The copy was taken on %s (%s ago): it is the FIRST copy of this ' +
+    'The copy was taken on %s: it is the FIRST copy of this ' +
     'file that day, and it does not know who has edited the file since. ' +
     'If another agent touched it after that time, restoring takes away ' +
     'THEIR work TOO; to undo precisely use delphi_git (diff, stash). ' +
@@ -13209,6 +13218,10 @@ const
     'LOST:'#10 +
     '%s'#10 +
     'If you really want to restore, repeat with confirm: true.';
+
+  { cuando se hizo la copia, lo de despues de "taken on" de EDIT-068 }
+  SF_EDIT_COPIA_HECHA_HACE_FMT = '%s (%s ago)';
+  SF_EDIT_COPIA_HECHA_EL_DIA_FMT = '%s (its disk does not keep the hour)';
 
   SK_EDIT_RESTAURADO_DESDE_FMT =
     '[EDIT-069] RESTORED %s from %s'#10 +
@@ -16709,10 +16722,11 @@ function ListaDeLineas(const AIdx: TArray<Integer>): string;
   vuelve a leerse), con los separadores FIJOS: en FormatDateTime ":" es el separador
   de hora de Windows y "/" el de fecha, y en otro idioma salian otros; DateTimeToStr
   ponia ademas el orden de la region (revisores del paisaje de la 1.30: once sitios).
-  AFormato, uno de FORMATO_FECHA_HORA / _MINUTO / FORMATO_HORA. }
+  AFormato, uno de FORMATO_FECHA_HORA / _MINUTO / FORMATO_FECHA / FORMATO_HORA. }
 const
   FORMATO_FECHA_HORA = 'yyyy-mm-dd hh:nn:ss';
   FORMATO_FECHA_HORA_MINUTO = 'yyyy-mm-dd hh:nn';
+  FORMATO_FECHA = 'yyyy-mm-dd';
   FORMATO_HORA = 'hh:nn:ss';
 function FechaParaAgente(AFecha: TDateTime; const AFormato: string = FORMATO_FECHA_HORA): string;
 { EL paso de una CAUSA por un envoltorio del catalogo (RECHAZADO: %s,

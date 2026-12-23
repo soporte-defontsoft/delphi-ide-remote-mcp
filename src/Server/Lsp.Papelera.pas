@@ -21,6 +21,13 @@ function CopiaDiariaDe(const APath: string): string;
   restore, que componia el nombre a mano (B6 del revisor del paisaje de la
   1.28). }
 function UltimaCopiaDiariaDe(const APath: string): string;
+{ Cuando se hizo la copia diaria ACopia. AConHora: el disco lo sabe, por la
+  fecha de CREACION de la copia (la de modificacion la hereda del original).
+  Un disco de red que no la guarda da ahi la de modificacion, y ninguna otra de
+  las suyas dice cuando se copio (medido en el NAS, 23-dic-2026: una copia de
+  esa tarde, "104 days ago"): entonces lo cierto es el dia, el de la carpeta
+  que puso el nombrador. }
+function CuandoSeHizoLaCopia(const ACopia: string; out AConHora: Boolean): TDateTime;
 { El nombre ORIGINAL de una copia de la papelera, o '' si ese nombre no lleva
   sello. Solo tiene sentido DENTRO de __delphi-patch.
 
@@ -289,6 +296,15 @@ begin
   for var I := High(Dias) downto 0 do
     if EsCarpetaDeDia(TPath.GetFileName(Dias[I])) and TFile.Exists(CopiaDiariaEn(Dias[I], APath)) then
       Exit(CopiaDiariaEn(Dias[I], APath));
+end;
+
+function CuandoSeHizoLaCopia(const ACopia: string; out AConHora: Boolean): TDateTime;
+begin
+  var Dia := DiaDeCarpeta(TPath.GetFileName(TPath.GetDirectoryName(ACopia)));
+  Result := TFile.GetCreationTime(ACopia);
+  AConHora := (Result <> TFile.GetLastWriteTime(ACopia)) and (Trunc(Result) = Trunc(Dia));
+  if not AConHora then
+    Result := Dia;
 end;
 
 { LA pregunta de un destino de la papelera (la copia del dia, la de antes de
