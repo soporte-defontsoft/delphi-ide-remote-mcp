@@ -71,6 +71,13 @@ type
       (STYLE-089), no una negativa: quien recorre las partes las ve todas (informe de campo de fable,
       20-dic-2026; se negaba desde la 1.35). Lo que se niega es la HERMANA (Child) }
     function ParteConNombre(const AName: string; AExcepto: TStyleObj = nil): TStyleObj;
+    { Los nombres (claves, ClaveDeEstilo) por los que FMX encuentra lo que hay dentro de este, el
+      contenedor de un .style: ese mismo indice - el StyleName de cada uno, a cualquier profundidad, y
+      'padre.hijo' con el del que lo contiene -. Un StyleLookup a una parte se daba por no definido, y FMX
+      la encuentra (Z3b#5 de la 1.35, medido con un TRectangle dentro de un TLayout; LC5 de la 1.38). Una
+      diferencia, dicha: FMX no entra en un control con estilo (TStyledControl.SearchInto), y saber cual lo
+      es pide sus clases; en el estilo de Windows, 0 de las 576 partes estan en uno }
+    function NombresParaFmx: TArray<string>;
     { Su nombre como lo toma TStyleDoc.ObjetoDeNombre, la inversa: el suyo,
       o su RUTA si esta dentro de un frame en linea (Frame11.Edit1: los frames
       en linea que lo contienen, de fuera a dentro). EL compositor de esa ruta
@@ -704,6 +711,36 @@ begin
       Exit;
   end;
   Result := nil;
+end;
+
+function TStyleObj.NombresParaFmx: TArray<string>;
+var
+  L: TList<string>;
+
+  // TStyleIndexer.Rebuild (FMX.Types): uno sin nombre no presta prefijo a los suyos
+  procedure Recorre(O: TStyleObj; const APadre: string);
+  begin
+    for var C in O.Children do
+    begin
+      var Suyo := ClaveDeEstilo(C.StyleName);
+      if Suyo <> '' then
+      begin
+        L.Add(Suyo);
+        if APadre <> '' then
+          L.Add(APadre + '.' + Suyo);
+      end;
+      Recorre(C, Suyo);
+    end;
+  end;
+
+begin
+  L := TList<string>.Create;
+  try
+    Recorre(Self, '');
+    Result := L.ToArray;
+  finally
+    L.Free;
+  end;
 end;
 
 function TStyleObj.Nombrado: string;
@@ -2217,7 +2254,6 @@ var
   Cache: string;
   Code: Cardinal;
   Producido: TArray<Byte>;
-  L: TList<string>;
 begin
   Result := [];
   AMotivo := '';
@@ -2240,22 +2276,13 @@ begin
     EscribeBytes(Cache, Producido, ltCasa);
     PurgaOtrasCachesDelEstilo(Cache);
   end;
-  L := TList<string>.Create;
+  // por EL lector de un .style: tambien las partes, y 'padre.hijo' (NombresParaFmx)
+  var Doc := TStyleDoc.DeTexto(LeeTexto(Cache, [ltCasa]));
   try
-    // EL lector de una linea de propiedad y EL de un literal de form (#N y
-    // trozos incluidos): la regex de antes no leia ni lo uno ni lo otro (2.2
-    // de la 1.18.0); su regex, compilada una vez para todo el estilo (Z3b#2 de la 1.35)
-    var RProp := RegexDeLineaDePropiedad;
-    for var Linea in SplitToLines(LeeTexto(Cache, [ltCasa])) do
-    begin
-      var Prop, Valor, Texto: string;
-      if LineaDePropiedadCon(RProp, Linea, Prop, Valor) and SameText(Prop, 'StyleName') and
-         LeeLiteralDeForm(Valor, Texto) then
-        L.Add(ClaveDeEstilo(Texto));
-    end;
-    Result := L.ToArray;
+    if Doc.Root <> nil then
+      Result := Doc.Root.NombresParaFmx;
   finally
-    L.Free;
+    Doc.Free;
   end;
   if Length(Result) = 0 then
     AMotivo := MsgText(SF_ESTILO_DEFECTO_SIN_NOMBRES);
@@ -2413,9 +2440,8 @@ begin
       Continue;
     end;
     try
-      for var O in Doc.Styles do
-        if O.StyleName <> '' then
-          ANombres := ANombres + [ClaveDeEstilo(O.StyleName)];
+      if Doc.Root <> nil then
+        ANombres := ANombres + Doc.Root.NombresParaFmx;
     finally
       Doc.Free;
     end;

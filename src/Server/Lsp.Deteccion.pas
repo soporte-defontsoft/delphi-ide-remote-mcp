@@ -283,14 +283,19 @@ begin
     Result := MsgFmt(SF_EDIT_ANTES_DESPUES_FMT, [Summary(AAntes), Summary(ADespues)]);
 end;
 
-{ Lines (1-based) carrying a mojibake signature: a UTF-8 lead byte followed
-  by a continuation byte, "read" as ANSI chars (e.g. 'A-tilde+3' for 'o
-  acute'). Measured: models IMITATE corrupt context in their new text. }
+{ Lines (1-based) carrying a mojibake signature: a WHOLE UTF-8 sequence
+  "read" as ANSI chars (e.g. 'A-tilde+3' for 'o acute'). Measured: models
+  IMITATE corrupt context in their new text.
+  La secuencia ENTERA, por su juez (ValidUtf8), y no solo sus dos primeros bytes: una minuscula
+  acentuada es, en 1252, el primer byte de una de tres o cuatro, y pegada a un cierre de comillas, a
+  unos puntos suspensivos tipograficos o a un signo de abrir daba el aviso en espanol correcto (LC5 de
+  la 1.38, medido). La excepcion, E2 80 sin el tercero: la comilla de cerrar rota, que 1252 no tiene
+  (9D) y muchos lectores tiran }
 function MojibakeLines(const T: string): TArray<Integer>;
 var
   L: TList<Integer>;
   Lines: TArray<string>;
-  I, J, B1, B2: Integer;
+  I, J: Integer;
 
   // De que byte pudo salir C al leer mal UTF-8: su byte ANSI (la regla
   // del codificador, ByteCp) y, si no tiene, el de la lectura Latin-1, que
@@ -307,21 +312,35 @@ var
       Result := Ord(C);
   end;
 
+  function EmpiezaUna(const ALinea: string; AEn: Integer): Boolean;
+  begin
+    var B1 := ByteLeido(ALinea[AEn]);
+    if (B1 < $C2) or (B1 > $F4) then
+      Exit(False);
+    var Largo := (if B1 < $E0 then 2 else if B1 < $F0 then 3 else 4);
+    var Bytes: TArray<Byte> := [Byte(B1)];
+    for var K := AEn + 1 to Min(AEn + Largo - 1, Length(ALinea)) do
+    begin
+      var B := ByteLeido(ALinea[K]);
+      if (B < $80) or (B > $BF) then
+        Break;
+      Bytes := Bytes + [Byte(B)];
+    end;
+    Result := ((Length(Bytes) = Largo) and ValidUtf8(Bytes, 0)) or
+      ((B1 = $E2) and (Length(Bytes) > 1) and (Bytes[1] = $80));
+  end;
+
 begin
   L := TList<Integer>.Create;
   try
     Lines := SplitToLines(T); // el troceador de todos (el CR suelto es salto)
     for I := 0 to High(Lines) do
       for J := 1 to Length(Lines[I]) - 1 do
-      begin
-        B1 := ByteLeido(Lines[I][J]);
-        B2 := ByteLeido(Lines[I][J + 1]);
-        if (B1 >= $C2) and (B1 <= $F4) and (B2 >= $80) and (B2 <= $BF) then
+        if EmpiezaUna(Lines[I], J) then
         begin
           L.Add(I + 1);
           Break;
         end;
-      end;
     Result := L.ToArray;
   finally
     L.Free;

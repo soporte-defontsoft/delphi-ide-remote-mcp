@@ -2141,16 +2141,19 @@ end;
 
 // EL juicio de una entrada de una clausula ya leida, la AIndice de U: esta SOLO dentro de un
 // condicional si lo de delante de su nombre (las entradas de antes y su prefijo) deja uno
-// abierto, o si la clausula entera esta dentro de uno (EnCondicional, Z2#2 de la 1.35). Quien
+// abierto y no esta tambien en las demas ramas (EstaEnCadaRama), o si la clausula entera esta
+// dentro de uno (EnCondicional, Z2#2 de la 1.35). Quien
 // busca la entrada (su identidad: el resolutor de dcc, un nombre exacto) es de cada escritor
 function EntradaSoloEnCondicional(const U: TUsesClause; AIndice: Integer): Boolean;
 begin
   var Antes := '';
   for var I := 0 to AIndice - 1 do
     Antes := Antes + ',' + U.Entries[I];
+  // su prefijo por EL lector de la entrada: buscando el nombre en el texto, uno que un comentario de
+  // delante tambien lleva ('{ FastMM4 va la primera } {$IFDEF Memoria} FastMM4') salia fuera del condicional
   var E := U.Entries[AIndice];
-  var Nombre := EntryUnitName(E);
-  Result := U.EnCondicional or (PrimerCondicionalAbierto(Antes + ',' + Copy(E, 1, Pos(Nombre, E) - 1)) > 0); // (Copy de -1: '')
+  Result := U.EnCondicional or ((PrimerCondicionalAbierto(Antes + ',' + LeeEntradaDeUses(E).Prefijo) > 0) and
+    not EstaEnCadaRama(U, EntryUnitName(E)));
 end;
 
 // la de UnidadSoloEnCondicional sobre una clausula ya leida, la unidad por EL resolutor de dcc

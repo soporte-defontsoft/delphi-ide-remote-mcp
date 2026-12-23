@@ -333,31 +333,31 @@ var
     // lo que lee el build por defecto de esa plataforma (la config que el
     // proyecto compila por defecto), con el lector del build
     Cfg := InfoDeDproj(Xml).ConfigPorDefecto;
-    // el SDK, solo de las que no se compilan aqui (una de Windows no tiene; el
-    // perfil si, abajo: tambien despliega por PAServer)
-    if not IsLocalPlatform(APlat) then
+    // el SDK que declara el proyecto, con el nombre que manda el build: el de la lista del IDE
+    // que elige EL elector (SdkDelIde), y si no hay tal, dicho - el build lo niega, tambien en
+    // una de Windows (BUILD-020; 5L9 de la revision de la 1.35, LC5 de la 1.38: salia el texto del
+    // .dproj como si valiera, y de una de Windows nada). Sin declarar, solo de las que no se
+    // compilan aqui (una de Windows no tiene; el perfil si, abajo: tambien despliega por PAServer)
+    // valores CORTOS (project | ide-default | none): cinco destinos con la explicacion repetida
+    // en cada uno hacian del resumen un tocho; va UNA vez, en remoteTargetsNote
+    V := EffectiveProperty(Xml, 'PlatformSDK', APlat, Cfg);
+    if V <> '' then
     begin
-      V := EffectiveProperty(Xml, 'PlatformSDK', APlat, Cfg);
-      // valores CORTOS (project | ide-default | none): cinco destinos con la
-      // explicacion repetida en cada uno hacian del resumen un tocho; la
-      // explicacion va UNA vez, en remoteTargetsNote
-      if V <> '' then
-      begin
-        AObj.AddPair('sdk', V);
-        AObj.AddPair('sdkSource', 'project');
-      end
+      var Suyo := SdkDelIde(Rad.Version, APlat, V);
+      AObj.AddPair('sdk', (if Suyo <> '' then Suyo else V));
+      AObj.AddPair('sdkSource', (if Suyo <> '' then 'project' else 'project-not-installed'));
+    end
+    else if not IsLocalPlatform(APlat) then
+    begin
+      var EsElDelIde: Boolean;
+      V := SdkQueTomaElBuild(Rad.Version, APlat, EsElDelIde);
+      AObj.AddPair('sdk', V);
+      if EsElDelIde then
+        AObj.AddPair('sdkSource', 'ide-default')
+      else if V <> '' then
+        AObj.AddPair('sdkSource', 'installed')
       else
-      begin
-        var EsElDelIde: Boolean;
-        V := SdkQueTomaElBuild(Rad.Version, APlat, EsElDelIde);
-        AObj.AddPair('sdk', V);
-        if EsElDelIde then
-          AObj.AddPair('sdkSource', 'ide-default')
-        else if V <> '' then
-          AObj.AddPair('sdkSource', 'installed')
-        else
-          AObj.AddPair('sdkSource', 'none');
-      end;
+        AObj.AddPair('sdkSource', 'none');
     end;
     // el PAServer solo existe en las plataformas que despliegan por el:
     // Android va por adb y no tiene perfil que fijar

@@ -105,6 +105,10 @@ function ClausulaQueNoAdmiteNuevas(const U: TUsesClause; const ASec, AFichero: s
   programa o un paquete) y su palabra (uses, contains, requires), como lo dicen USES-027 y
   USES-028: "implementation uses", "requires". Estaba escrito dos veces (ronda 5 de la 1.35) }
 function NombreDeClausula(const U: TUsesClause; const ASec: string): string;
+// AUnidad esta en U se compile como se compile: fuera de todo condicional, o en CADA rama de uno que
+// tiene {$ELSE} ('{$IFDEF DEBUG} A, X {$ELSE} B, X {$ENDIF}'). De esa, USES-027 decia "en unas
+// compilaciones y en otras no" (5D2, medido el 18-dic-2026; LC5 de la 1.38)
+function EstaEnCadaRama(const U: TUsesClause; const AUnidad: string): Boolean;
 function ComentarioTrasElCierre(const ATexto: string; AFin: Integer; AUnaLinea: Boolean;
   out AIni, ALargo: Integer): Boolean;
 function EntradaReescrita(const AEntrada, ANueva: string): string;
@@ -684,6 +688,61 @@ begin
     if Result <> '' then
       Exit;
   end;
+end;
+
+function EstaEnCadaRama(const U: TUsesClause; const AUnidad: string): Boolean;
+type
+  // un condicional abierto (el primero, la clausula misma): si la unidad esta en la rama en curso, y si
+  // estuvo en todas las de antes; sin {$ELSE} cabe "ninguna"
+  TAbierto = record
+    EnEsta, EnLasDeAntes, ConElse: Boolean;
+  end;
+var
+  Pila: TArray<TAbierto>;
+
+  procedure Pasa(const ATexto: string);
+  begin
+    for var D in DirectivasPascal(ATexto) do
+    begin
+      var U_ := High(Pila);
+      case CondicionalDe(D.Nombre) of
+        cdAbre:
+          begin
+            var Nuevo := Default(TAbierto);
+            Nuevo.EnLasDeAntes := True;
+            Pila := Pila + [Nuevo];
+          end;
+        cdRama, cdSiNo:
+          begin
+            Pila[U_].EnLasDeAntes := Pila[U_].EnLasDeAntes and Pila[U_].EnEsta;
+            Pila[U_].EnEsta := False;
+            if CondicionalDe(D.Nombre) = cdSiNo then
+              Pila[U_].ConElse := True;
+          end;
+        cdCierra:
+          if U_ > 0 then
+          begin
+            var EnTodas := Pila[U_].ConElse and Pila[U_].EnLasDeAntes and Pila[U_].EnEsta;
+            SetLength(Pila, U_);
+            if EnTodas then
+              Pila[U_ - 1].EnEsta := True;
+          end;
+      end;
+    end;
+  end;
+
+begin
+  SetLength(Pila, 1);
+  Pila[0] := Default(TAbierto);
+  for var E in U.Entries do
+  begin
+    var Leida := LeeEntradaDeUses(E);
+    Pasa(Leida.Prefijo);
+    if MismoIdentificador(EntryUnitName(E), AUnidad) then
+      Pila[High(Pila)].EnEsta := True;
+    Pasa(Leida.Resto);
+  end;
+  Result := (Length(Pila) = 1) and Pila[0].EnEsta;
 end;
 
 function ClausulaQueNoAdmiteNuevas(const U: TUsesClause; const ASec, AFichero: string;

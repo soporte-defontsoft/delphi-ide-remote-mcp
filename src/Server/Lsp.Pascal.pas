@@ -384,7 +384,8 @@ function EsNombreSueltoEn(const ACarpeta, ANombre: string): Boolean;
 function EditDistance(const A, B: string): Integer;
 // El candidato MAS parecido a A, sin mayusculas: el UNICO a la menor
 // distancia, si esa distancia no pasa de ATope; '' si no lo hay (empate,
-// demasiado lejos, o A ya esta entre ellos)
+// demasiado lejos, o A ya esta entre ellos). En un empate, el unico con las
+// mismas letras en otro orden: RadiusX, XRadius y no YRadius (LC5 de la 1.38)
 function ElMasParecido(const A: string; const ACandidatos: array of string;
   ATope: Integer): string;
 // El candidato casi bien escrito de un NOMBRE (una propiedad, una constante, un
@@ -466,6 +467,7 @@ uses
   System.StrUtils,
   System.Math,
   System.Character,
+  System.Generics.Collections,
   System.RegularExpressions;
 
 function PatronPalabraDeRutina: string;
@@ -712,11 +714,21 @@ end;
 function ElMasParecido(const A: string; const ACandidatos: array of string;
   ATope: Integer): string;
 var
-  Mejor, Empates, D: Integer;
+  Mejor, D: Integer;
+  Empatados: TArray<string>;
+
+  // las letras de un nombre, ordenadas: RadiusX y XRadius son las mismas en otro sitio
+  function Letras(const ANombre: string): string;
+  begin
+    var L := ClaveDeIdentificador(ANombre).ToCharArray;
+    TArray.Sort<Char>(L);
+    Result := string.Create(L);
+  end;
+
 begin
   Result := '';
   Mejor := MaxInt;
-  Empates := 0;
+  Empatados := [];
   for var C in ACandidatos do
   begin
     D := EditDistance(ClaveDeIdentificador(A), ClaveDeIdentificador(C));
@@ -724,12 +736,24 @@ begin
     begin
       Mejor := D;
       Result := C;
-      Empates := 0;
+      Empatados := [C];
     end
-    else if (D = Mejor) and not MismoIdentificador(C, Result) then
-      Inc(Empates);
+    else if (D = Mejor) and not IdentificadorEnLista(C, Empatados) then
+      Empatados := Empatados + [C];
   end;
-  if (Mejor = 0) or (Mejor > ATope) or (Empates > 0) then
+  // empatados, el UNICO con las mismas letras (RadiusX: XRadius y no YRadius); si no, ninguno
+  if (Length(Empatados) > 1) and (Mejor <= ATope) then
+  begin
+    Result := '';
+    var Suyas := Letras(A);
+    for var C in Empatados do
+      if Letras(C) = Suyas then
+        if Result = '' then
+          Result := C
+        else
+          Exit('');
+  end;
+  if (Mejor = 0) or (Mejor > ATope) then
     Result := '';
 end;
 

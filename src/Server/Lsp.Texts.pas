@@ -421,19 +421,19 @@ const
     poner fuera sin duplicarla en las otras. %s = las unidades, la clausula (su seccion, si la
     hay, y su palabra: Lsp.ProjectUnits.NegativaEnCondicional), el fichero }
   SR_USES_EN_CONDICIONAL_FMT =
-    '[USES-027 DENIED] %s is in the %s clause of %s only inside a conditional ' +
-    '({$IFDEF}...{$ENDIF}): it is there in some builds and missing in the ' +
-    'others, and adding it outside would duplicate it in those. Move it out ' +
-    'of the conditional, or add it to the other branches, with delphi_edit. ' +
-    'Nothing was changed.';
+    '[USES-027 DENIED] In the %1:s clause of %2:s, only inside a conditional ' +
+    '({$IFDEF}, {$IFNDEF}, {$IF}...): %0:s. Each is in some builds and missing in ' +
+    'the others, and adding it outside would duplicate it where it is. Move ' +
+    'each out of the conditional, or add it to the other branches, with ' +
+    'delphi_edit. Nothing was changed.';
   // la clausula ENTERA dentro de un condicional (un IFDEF delante de su uses y su ENDIF
   // detras) y unidades que anadirle (Z2#2 de la revision de la 1.35). %s = la clausula (su
   // seccion, si la hay, y su palabra: ClausulaQueNoAdmiteNuevas), el fichero, las unidades
   SR_USES_CLAUSULA_EN_CONDICIONAL_FMT =
     '[USES-028 DENIED] The %s clause of %s is entirely inside a conditional ' +
-    '({$IFDEF}...{$ENDIF}): %s added there would be in some builds and ' +
-    'missing in the others. Add it with delphi_edit, inside the conditional ' +
-    'or in its other branch. Nothing was changed.';
+    '({$IFDEF}, {$IFNDEF}, {$IF}...), so what is added to it is in some builds ' +
+    'and missing in the others: %s. Write it with delphi_edit, inside the ' +
+    'conditional or, if that has an {$ELSE}, in that branch. Nothing was changed.';
   SR_USES_EN_RAMAS_FMT =
     '[USES-001 DENIED] The %s clause of %s is split into {$IFDEF} ' +
     'branches (each branch ends with its own ";") and I do not know ' +
@@ -9266,7 +9266,8 @@ const
   // ---- delphi_config view: SDK y perfil por plataforma remota ----
   SN_CONFIG_REMOTE_NOTE =
     '[CFG-059] sdk/profile per remote platform and where they come from. ' +
-    'sdkSource: project (the .dproj sets it) | ide-default (the active ' +
+    'sdkSource: project (the .dproj sets it) | project-not-installed (it names one that is not ' +
+    'registered for the platform: a build refuses it, BUILD-020; set-sdk) | ide-default (the active ' +
     'SDK of the SDK Manager; set it with delphi_config command=set-sdk) ' +
     '| installed (no default: a build takes this one) ' +
     '| none (no SDK, or several and none chosen: for Linux64, delphi_paserver command=get-sdk ' +

@@ -3043,27 +3043,27 @@ function LoQueHizoEnOtros(const F: TFormEnEdicion; const ALineas: TArray<string>
   const ASin: TFunc<TArray<string>>; const AExcepto: TArray<string>;
   out AEscritas, AQuitadas: TArray<string>; AConLaRaiz: Boolean = False): TArray<string>;
 
-  function TextoDeProp(ADoc: TStyleDoc; const ARangos: TArray<TRangoDeLineas>; const AProp: string): string;
-  begin
-    Result := '';
-    for var R in ARangos do
-      if SameText(R.Prop, AProp) then
-      begin
-        for var K := R.Ini to R.Fin do
-          Result := Result + ADoc.Lines[K].Trim + #10;
-        Exit;
-      end;
-  end;
-
+  // la ULTIMA copia, si un fichero escrito a mano la repite: el lector del form las lee en orden y es la
+  // que vale. Se cambiaba la primera, y el form seguia cargando la de despues (L2 de la 1.35, LC5 de la 1.38)
   function RangoDe(const ARangos: TArray<TRangoDeLineas>; const AProp: string; out AR: TRangoDeLineas): Boolean;
   begin
-    for var R in ARangos do
-      if SameText(R.Prop, AProp) then
+    for var I := High(ARangos) downto 0 do
+      if SameText(ARangos[I].Prop, AProp) then
       begin
-        AR := R;
+        AR := ARangos[I];
         Exit(True);
       end;
     Result := False;
+  end;
+
+  function TextoDeProp(ADoc: TStyleDoc; const ARangos: TArray<TRangoDeLineas>; const AProp: string): string;
+  var
+    R: TRangoDeLineas;
+  begin
+    Result := '';
+    if RangoDe(ARangos, AProp, R) then
+      for var K := R.Ini to R.Fin do
+        Result := Result + ADoc.Lines[K].Trim + #10;
   end;
 
 var

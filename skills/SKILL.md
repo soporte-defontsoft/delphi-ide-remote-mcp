@@ -253,7 +253,9 @@ answers your client did not get go to THAT name's mailbox.
   saved at another `PixelsPerInch`, scaled to it as the IDE drops it), the
   companions it adds (`Size.PlatformDefault`, `ParentFont`) - and the answer
   says when that is not the value you gave: `notStored` (the class already
-  gives it), `storedAs` (the component turns it into another when it loads)
+  gives it, or something else in the same call changed it back: checking a
+  radio button unchecks the others), `storedAs` (the component turns it into
+  another when it loads)
   or `storedIn` (its class keeps it in other properties: in FMX, `Width` and
   `Height` go in `Size`). What the change makes the IDE write in OTHER
   components - an anchored child that grows with its parent, the tab that

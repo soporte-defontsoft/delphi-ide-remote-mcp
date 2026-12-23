@@ -1053,6 +1053,7 @@ var
   Doc: TStyleDoc;
   O: TStyleObj;
   Names, Defaults: TDictionary<string, string>;
+  Partes: TArray<string>; // los de dentro de cada style, por los que FMX tambien encuentra (NombresParaFmx)
   MotivoDefecto: string; // sin el estilo por defecto, por que (STYLE-017)
   Seen: TDictionary<string, Integer>;
   Ret, Issue: TJSONObject;
@@ -1194,6 +1195,7 @@ begin
             Seen.Add(N, O.StartLine);
           Names.AddOrSetValue(N, TPath.GetFileName(F));
         end;
+        Partes := Partes + Doc.Root.NombresParaFmx;
       finally
         Doc.Free;
       end;
@@ -1364,7 +1366,7 @@ begin
         begin
           Inc(Used);
           N := ClaveDeEstilo(L.Lookup);
-          if Names.ContainsKey(N) then
+          if Names.ContainsKey(N) or (IndexStr(N, Partes) >= 0) then
             Continue;
           if Defaults.ContainsKey(N) then
           begin

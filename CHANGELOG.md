@@ -52,6 +52,32 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   second (1 5 4 3 2), one by one or in a batch, and nothing said so. Without a position of its own, a new control now goes
   after the ones already aligned to that side; one that gives its position goes where it says. A client model found it:
   it took eight more calls to put five rows in order.
+- **An `insert` or a `set` with an event keeps everything else asked with it.** An event cannot be set on the loaded form
+  (the helper has no code), and one was enough to send the whole request through the text of the form, where a `TabOrder`
+  lost to the one of the drop and the `Anchors` to the `Align`. Now the helper names what it could not set and only that
+  goes in the text.
+- **VCL: a `set` of the height and the width of an `alTop` panel leaves its children where they were.** The width does not
+  stay (`storedAs` says so), but the button anchored to its right had already moved with it, out of the panel.
+- **A form that inherits refuses the name of a component of its ancestor also when that one has no field in the unit**
+  (DSGN-096). It was written, and from then on the form did not open: "A component named ... already exists".
+- **A value that something else in the same call changed says so** (DSGN-278). Of two radio buttons checked in one batch the
+  form was right, and the answer said of the first that `True` is the value its class already gives. The helper compares
+  what each property held right after it was set with what it holds at the end.
+- **A property repeated by hand in a form is changed where it counts.** When a `set` moved a neighbour that had one twice,
+  the first copy was changed and the form went on loading the second.
+- **`adduses` and `add-unit` of a unit that every branch of a conditional already has** (`{$IFDEF X} A, U {$ELSE} B, U
+  {$ENDIF}`) say that it is there; USES-027 said that some builds did not have it. USES-027 and USES-028 read right with
+  several units and do not send to a branch that may not exist.
+- **The warning of broken accents (EDIT-083) no longer fires on correct text**: an accented lowercase letter next to a
+  typographic quote, an ellipsis, a dash or an opening mark is also how a sequence of three or four UTF-8 bytes begins, and
+  two of them were enough. Now the whole sequence has to be there.
+- **A `StyleLookup` to a part of a style** (`fondo`, or `tarjeta.fondo` for the one inside `tarjeta`) is no longer reported
+  as undefined by `delphi_designer lint` and `delphi_styles lint`: FMX finds it.
+- **`delphi_config view` shows the SDK a build takes**: the declared one by the name the IDE has it registered with, or
+  `sdkSource: project-not-installed` when this machine does not have it and the build refuses it; also on a Windows
+  platform, where nothing was shown.
+- **A property name with its letters in another order gets its suggestion** (`RadiusX`: `XRadius`): it was as near to
+  `YRadius`, and with a tie none was given.
 - **`delphi_references` and `delphi_rename_symbol` say why something is left unverified**: LSP-060 when the engine was
   asked and has no answer there (an `asm` block, a routine inside an IFDEF this build skips, a `<` in a constant), and
   LSP-021 when no project compiles the unit, which only `delphi_definition` said.
