@@ -6,12 +6,18 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
-## [Unreleased]
+## [1.37.0] - 2026-12-23
 
-Work towards 1.37. There is no 1.36.3: the findings left from the differential audit of 1.36.2 by GPT Astra 6.3
-(K01-K10, H1, D04) were weighed against a new rule of the project, rule 8 of `CLAUDE.md` ("Is it worth it?": what
-is the server's responsibility and what is the operator's), with the auditor in agreement. H1 and D04 are the
-server's own and are the first thing in 1.37.
+A minor version, from the differential audits of 1.36 by GPT Astra 6.3, a reading of the whole source and the field. What
+they found was weighed against a new rule of the project, rule 8 of `CLAUDE.md` ("Is it worth it?": what is the server's
+responsibility and what is the operator's), with the auditor in agreement; there was no 1.36.3. A rename changes the
+project it is asked from, as in the IDE, finds everything that project compiles through its search path and is refused
+when it cannot be whole (`RENAME-035`, `RENAME-028`, `RENAME-019`); before it replaces a file, the writer checks with
+Windows that it is still what the call knows (`SYS-047`); the build gate reads every `in '...'` of the source that is
+really compiled, from the folder the compiler opens it from (`BUILD-061`, `BUILD-062`: a hole in the jail, also in
+1.36.2 and earlier); a style part may be named like a part elsewhere in its style (`STYLE-089`), and a changeset preview
+says whether it is `ready`. Validated before the release through Hermes on a second machine by Qwen4 35B-A3B NVFP4 (a
+directed test of the new behaviour and a full test of every tool).
 
 ### Fixed
 
@@ -185,6 +191,10 @@ server's own and are the first thing in 1.37.
   writer without a second process.
 - The homonymous-class battery requires "already" to open the answer, and measures the DSGN-218 branch with a class whose
   answer does not depend on what is installed (K06 of that audit).
+- The regression tells the Windows atoms its own programs leave from those of a program outside it (`mc.VigiaDeAjenos`):
+  the gate of this version came out red twice with no failure, because of an IDE being closed and of another session's
+  test programs. Only what is seen alive and outside is left out; in doubt it counts. And `test_binding_sin_tabla_135`
+  no longer depends on how fast the machine is to measure its first case.
 
 ## Earlier versions
 
