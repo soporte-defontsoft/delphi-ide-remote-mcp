@@ -22,7 +22,9 @@ Verifies, in order:
 Writes release-check.json next to the zip with everything a publisher (or a
 verifying agent) needs: version, commit, checks, artifact, sha256.
 
-Usage:  python tests/release_check.py [--skip-regression]
+Usage:  python tests/release_check.py [--skip-regression] [-j N]
+
+-j N: the regression N batteries at a time (tests/run_all.py -j)
 """
 import ctypes, hashlib, json, os, re, subprocess, sys, zipfile, time
 import mcp_cliente as mc  # FUENTES_DE / binario_rancio, los nombradores de la papelera y del temporal
@@ -153,7 +155,8 @@ if '--skip-regression' in sys.argv:
           not _inventario, _inventario + ' - run the full release_check')
     reg_line = 'SKIPPED (last full run: %s)' % (previa or 'none')
 else:
-    r = subprocess.run([sys.executable, os.path.join(HERE, 'run_all.py')],
+    _tandas = sys.argv[sys.argv.index('-j'):][:2] if '-j' in sys.argv else []
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'run_all.py')] + _tandas,
                        capture_output=True, text=True, encoding='utf-8', errors='replace')
     # La linea de RESUMEN, no la ultima: con rojas la suite imprime detras el
     # detalle de cada fallo, y "la ultima linea" era entonces UNO de los FAIL -

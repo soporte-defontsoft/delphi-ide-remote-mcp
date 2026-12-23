@@ -9,9 +9,13 @@ red batteries, zero real bugs. The exe is copied to a scratch folder, alone,
 and every battery is pointed at that copy.
 
 Usage:
-    python tests/run_all.py [path-to-DelphiLspMcp.exe] [-k substring]
+    python tests/run_all.py [path-to-DelphiLspMcp.exe] [-k substring] [-j N]
+
+-j N runs N batteries at a time (default 1), the longest first, and then, alone and one by one, the ones that share
+something of the machine (A_SOLAS). Measured 22-dic-2026: the whole suite takes about two hours in one line and 41-48
+minutes in three; it is the same suite and the same verdict - a red one is red, nothing is retried.
 """
-import os, sys, glob, hashlib, json, shutil, tempfile, subprocess, time
+import os, sys, glob, hashlib, json, shutil, tempfile, threading, subprocess, time
 import mcp_cliente as mc  # borra(): el barrido que puede con lo de solo lectura
 
 # La consola es cp1252, y el error de una bateria puede traer un mensaje de
@@ -29,6 +33,11 @@ only = None
 if '-k' in args:
     i = args.index('-k')
     only = args[i + 1]
+    del args[i:i + 2]
+TANDAS = 1
+if '-j' in args:
+    i = args.index('-j')
+    TANDAS = max(1, int(args[i + 1]))
     del args[i:i + 2]
 SRC = args[0] if args else os.path.join(
     REPO, 'src', 'Server', 'Compiled', 'Win64', 'Release', 'DelphiLspMcp.exe')
@@ -132,7 +141,18 @@ atomos_de = []
 # 26-nov-2026: 5 atomos de un VCL con paquetes (dos copias de Vcl.Controls) y "ninguna
 # bateria". La primera que los dejo vivos, por nombre
 vivos_de = {}
-for b in batteries:
+# Las que comparten algo de la MAQUINA con las demas, o miden cuanto tarda algo: con -j van al final, a solas. La
+# tabla de atomos y los procesos vivos; el adb y su servidor; los asientos del IDE en el registro (los perfiles y los
+# SDK) y el paclient; el reloj
+A_SOLAS = ('test_atomos', 'test_deploy_adb', 'test_android', 'test_deploy_android', 'test_paquete_android',
+           'test_paserver', 'test_get_sdk', 'test_sdks', 'test_db_plazo', 'test_juez_plazo', 'test_lsp_paralelo',
+           'test_concurrencia', 'test_r9_concurrency')
+_cerrojo = threading.Lock()
+
+
+def corre(b):
+    """Una bateria: su linea, sus notas y lo que dejo."""
+    global total_ok, total_bad
     name = os.path.basename(b)[:-3]
     t0 = time.time()
     atomos_b = mc.atomos_rtl_nombres()
@@ -148,7 +168,8 @@ for b in batteries:
         r = subprocess.CompletedProcess(e.cmd, 1, _txt(e.stdout),
                                         _txt(e.stderr) + '\nFAIL plazo: la bateria no acabo en %d s y se paro'
                                         % PLAZO_POR_BATERIA_S)
-    dejados_b = ajenos.solo_nuestros(mc.atomos_rtl_dejados(atomos_b))
+    # con varias a la vez no se sabe de cual son: la cuenta es la del final, la de toda la suite
+    dejados_b = ajenos.solo_nuestros(mc.atomos_rtl_dejados(atomos_b)) if TANDAS == 1 else []
     if dejados_b:
         atomos_de.append('%s (%s)' % (name, ', '.join(dejados_b[:3])))
     for n, vivo in mc.atomos_rtl():
@@ -161,8 +182,9 @@ for b in batteries:
     # dijera por que (medido 2026-09-20, y es justo el pecado que este
     # release se dedica a arreglar en el servidor).
     bad = sum(1 for line in out.splitlines() if line.lstrip().startswith('FAIL'))
-    notas += ['%s: %s' % (name, line.strip()[:200]) for line in out.splitlines()
+    las_notas = ['%s: %s' % (name, line.strip()[:200]) for line in out.splitlines()
               if line.lstrip().startswith(('NOTA', 'SKIP', mc.SIN_CHECKS))]
+    roja = None
     # batteries print their own tally; trust rc for the verdict... y una con lineas
     # FAIL es roja aunque salga con 0 (revisor de baterias de la 1.27)
     verdict = 'OK  ' if r.returncode == 0 and bad == 0 else 'FALLA'
@@ -173,12 +195,73 @@ for b in batteries:
         bad = 1
         out += '\nFAIL 0 checks: la bateria no midio nada y no dijo por que'
     if verdict == 'FALLA':
-        failed.append((name, out, r.returncode))
-    total_ok += ok
-    total_bad += bad
-    rows.append((verdict, name, ok, bad, time.time() - t0))
-    print('%-6s %-26s %4d ok  %3d fail  %5.1fs' % (
-        verdict, name, ok, bad, time.time() - t0))
+        roja = (name, out, r.returncode)
+    with _cerrojo:
+        if roja:
+            failed.append(roja)
+        notas.extend(las_notas)
+        total_ok += ok
+        total_bad += bad
+        rows.append((verdict, name, ok, bad, time.time() - t0))
+        print('%-6s %-26s %4d ok  %3d fail  %5.1fs' % (verdict, name, ok, bad, time.time() - t0), flush=True)
+
+
+def corre_y_no_se_pierde(b):
+    """corre, y si es el ARNES el que falla (Windows no arranca el proceso...) la bateria es roja: en un hilo la
+    excepcion lo mataba, la bateria no tenia linea y la suite salia con 0 (revisor de la 1.38, reproducido)."""
+    global total_bad
+    try:
+        corre(b)
+    except Exception as e:  # noqa: BLE001 - la que sea es de esta bateria
+        name = os.path.basename(b)[:-3]
+        with _cerrojo:
+            total_bad += 1
+            failed.append((name, 'FAIL arnes: la bateria no llego a correr: %r' % e, 1))
+            rows.append(('FALLA', name, 0, 1, 0.0))
+            print('%-6s %-26s %4d ok  %3d fail  %5.1fs' % ('FALLA', name, 0, 1, 0.0), flush=True)
+
+
+def en_tandas(cuales):
+    """CUALES, TANDAS a la vez, las mas largas primero (lo que tardaron la ultima vez): la ultima en acabar no
+    deja a las demas tandas paradas."""
+    try:
+        with open(os.path.join(HERE, '.tiempos_run_all.json'), encoding='utf-8') as f:
+            tardaron = json.load(f)
+    except (OSError, ValueError):
+        tardaron = {}
+
+    def cuanto(b):
+        v = tardaron.get(os.path.basename(b)[:-3])
+        return (v.get('s') if isinstance(v, dict) else v) or 60
+    cola = sorted(cuales, key=cuanto, reverse=True)
+
+    def hilo():
+        while True:
+            with _cerrojo:
+                if not cola:
+                    return
+                b = cola.pop(0)
+            corre_y_no_se_pierde(b)
+    hilos = [threading.Thread(target=hilo) for _ in range(TANDAS)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+
+
+solas = [b for b in batteries if TANDAS == 1 or os.path.basename(b).startswith(A_SOLAS)]
+if TANDAS > 1:
+    en_tandas([b for b in batteries if b not in solas])
+for b in solas:
+    corre_y_no_se_pierde(b)
+# ...y cada una del inventario tiene su linea
+_sin_linea = sorted({os.path.basename(b)[:-3] for b in batteries} - {r[1] for r in rows})
+if _sin_linea:
+    total_bad += len(_sin_linea)
+    failed.append(('inventario', 'FAIL sin correr: %s' % ', '.join(_sin_linea), 1))
+rows.sort(key=lambda x: x[1])
+failed.sort(key=lambda x: x[0])
+notas.sort()
 
 print('\n== %d baterias | %d checks OK | %d fallos | %d baterias rojas | %d notas ==' % (
     len(rows), total_ok, total_bad, len(failed), len(notas)))
