@@ -138,13 +138,13 @@ try:
 
     # T6 (el mejor de cuatro: la carga de la maquina suma, nunca resta)
     proy, dpr = proyecto('AppSeis', 'uses UBase;\nbegin\n  Writeln(Suma(3, 4));\nend.\n', 'NucleoUno')
-    tardo = []
+    tardo = []  # (segundos, applicable) de cada uno: solo cuenta el tiempo de uno que contesto bien (M07, auditoria de la 1.37)
     for _ in range(4):
         t0 = time.time()
         r = s.call('delphi_rename_symbol', {'path': dpr, 'line': 4, 'character': 11, 'newname': 'Mas'}, t=600)
-        tardo.append(time.time() - t0)
+        tardo.append((round(time.time() - t0, 2), (mc.como_json(r) or {}).get('applicable') is True))
     check('T6 un preview en caliente, por debajo de 1 s (ROJO en la r4: 1,6 el mejor; ahora, 0,2)',
-          (mc.como_json(r) or {}).get('applicable') is True and min(tardo) < 1.0, ([round(x, 2) for x in tardo], r[-400:]))
+          min((x for x, bien in tardo if bien), default=99) < 1.0, (tardo, r[-400:]))
 finally:
     s.cierra()
 

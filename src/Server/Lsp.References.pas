@@ -17,6 +17,7 @@ unit Lsp.References;
 interface
 
 uses
+  System.Classes, // TStrings: AConElNuevo
   System.JSON,
   Lsp.Client, // TLspClient: el motor al que DefinicionCorregida pregunta sus simbolos
   Lsp.Guard; // TVisitaRuta: el AAlEntrar de WalkBajoLaRaiz
@@ -35,11 +36,15 @@ type
   ASoloSuProyecto (rename; David, 22-dic-2026: "nos centramos en nuestro
   proyecto"): ni se buscan los demas ni se miran sus ficheros - los que asoman en
   las carpetas del nuestro con ese nombre van en otherFiles -, y juzga solo nuestro
-  motor }
+  motor.
+  AConElNuevo (rename): recibe los fuentes de las carpetas de busqueda que
+  escriben ANuevo, para UsosQueCambiariaDeDestino: ya se leen aqui, y en una
+  carpeta de red cada fichero es un viaje }
 function FindDelphiReferences(const AFilePath: string;
   ALine, ACharacter: Integer; ATodasLasRaices: Boolean = False;
   AMaxFiles: Integer = 40; AMaxCandidates: Integer = 400;
-  ASoloSuProyecto: Boolean = False): TJSONObject;
+  ASoloSuProyecto: Boolean = False; const ANuevo: string = '';
+  AConElNuevo: TStrings = nil): TJSONObject;
 
 type
   { Lo que compila UN proyecto, leido una vez: su fuente principal, lo que lista, su
@@ -63,6 +68,8 @@ type
 
 { ...el del fichero AFichero (FindDproj) }
 function LoQueCompila(const AFichero: string): TLoQueCompila;
+{ ...y el de un .dproj; '' = una unidad de ningun proyecto }
+function LoQueCompilaElProyecto(const ADproj: string): TLoQueCompila;
 
 { Un uso en un form (UsosEnDisenadores) que cae dentro de una CADENA: texto, como un Caption igual a un
   metodo. Un form ata por un nombre suelto (OnClick = X), nunca por una cadena. }
@@ -85,9 +92,14 @@ function UsosEnDisenadores(const AFilePath, AIdent: string;
   de ADefPath va DESPUES en lo que ese codigo ve de sus uses: compila, y llama a
   otra cosa. Lista de usos (path, line, line0, character0, text, resolvedTo); vacia si
   AIdent no es una global de su interface. Lo que el motor no sabe resolver
-  cuenta (rename es estricto a proposito). }
+  cuenta (rename es estricto a proposito).
+  AFicheros: ademas de los de ACarpetas, los de las carpetas de busqueda que
+  escriben ANuevo (FindDelphiReferences, AConElNuevo): ACarpetas solo lleva las
+  que escriben el nombre VIEJO, y una que solo llama al nuevo se quedaba sin
+  mirar - el programa compilaba y llamaba a otra funcion (M01 de la auditoria de
+  la 1.37, medido: imprimia 19 7 y paso a 19 19) }
 function UsosQueCambiariaDeDestino(const AFilePath, ADefPath, AIdent, ANuevo: string;
-  const AEscritos, ACarpetas: TArray<string>; ASoloSuProyecto: Boolean = False): TJSONArray;
+  const AEscritos, ACarpetas, AFicheros: TArray<string>; ASoloSuProyecto: Boolean = False): TJSONArray;
 
 const
   // los campos de un uso (references, rename_symbol) que son la LINEA del
@@ -151,7 +163,6 @@ implementation
 uses
   Lsp.Busqueda,
   System.SysUtils,
-  System.Classes,
   System.IOUtils,
   System.StrUtils,
   System.Generics.Collections,
@@ -744,8 +755,13 @@ end;
 
 function LoQueCompila(const AFichero: string): TLoQueCompila;
 begin
+  Result := LoQueCompilaElProyecto(TLspSession.Instance.FindDproj(AFichero));
+end;
+
+function LoQueCompilaElProyecto(const ADproj: string): TLoQueCompila;
+begin
   Result := Default(TLoQueCompila);
-  Result.Dproj := TLspSession.Instance.FindDproj(AFichero);
+  Result.Dproj := ADproj;
   if Result.Dproj = '' then
     Exit;
   Result.Carpetas := [CarpetaDelDproj(Result.Dproj)];
@@ -781,9 +797,34 @@ begin
   end;
 end;
 
+type
+  TTextoLeido = record
+    Leido: Boolean; // False: otro proceso lo tiene cogido
+    Texto: string;
+  end;
+
+{ Los textos de unos ficheros de ACarpeta: varios a la vez si es de red }
+function TextosDe(const ACarpeta: string; const AFicheros: TArray<string>): TArray<TTextoLeido>;
+begin
+  var Textos: TArray<TTextoLeido>;
+  SetLength(Textos, Length(AFicheros));
+  VariasALaVez(ACarpeta, Length(AFicheros),
+    procedure(N: Integer)
+    begin
+      try
+        Textos[N].Texto := TLspClient.LoadSourceText(AFicheros[N]);
+        Textos[N].Leido := True;
+      except
+        // Leido se queda en False
+      end;
+    end);
+  Result := Textos;
+end;
+
 function FindDelphiReferences(const AFilePath: string;
   ALine, ACharacter: Integer; ATodasLasRaices: Boolean;
-  AMaxFiles, AMaxCandidates: Integer; ASoloSuProyecto: Boolean): TJSONObject;
+  AMaxFiles, AMaxCandidates: Integer; ASoloSuProyecto: Boolean; const ANuevo: string;
+  AConElNuevo: TStrings): TJSONObject;
 var
   Session: TLspSession;
   Client: TLspClient;
@@ -826,6 +867,28 @@ var
   Cadena: TCadenaPorElMotor;      // la cadena de ancestros por el motor (Lsp.Herencia): sus textos, clases y saltos
   Nuestro: TLoQueCompila;         // lo que compila el proyecto desde el que se pregunta
   SinNombrarla: TArray<string>;   // de su search path, con el nombre pero sin nombrar la unidad del simbolo
+  Consumidores: TArray<TLoQueCompila>; // ...y los demas que usan la unidad
+  DeQuienEs: TDictionary<string, Integer>; // fichero -> cual de ellos lo compila (DelConsumidor)
+
+  { Cual de Consumidores compila AFichero, que el nuestro no; -1 = ninguno, o el nuestro tambien. Lo juzga SU
+    motor: el nuestro no tiene con que resolverlo, y un uso de su .dpr por una variable de una unidad suya se
+    quedaba sin confirmar y negaba el rename. Y no se pregunta de quien es (FindDproj): eso recorre todos los
+    proyectos de la raiz }
+  function DelConsumidor(const AFichero: string): Integer;
+  begin
+    var Clave := ClaveDeRuta(AFichero);
+    if DeQuienEs.TryGetValue(Clave, Result) then
+      Exit;
+    Result := -1;
+    if (Length(Consumidores) > 0) and not Nuestro.Compila(AFichero) then
+      for var N := 0 to High(Consumidores) do
+        if (Consumidores[N].Principal <> '') and not Consumidores[N].Duda and Consumidores[N].Compila(AFichero) then
+        begin
+          Result := N;
+          Break;
+        end;
+    DeQuienEs.Add(Clave, Result);
+  end;
 
   function CandidateJson(const C: TCandidate): TJSONObject;
   begin
@@ -1174,6 +1237,7 @@ begin
   MencionesEnCadena := 0;
   NombresEnCadena := TList<TCandidate>.Create;
   AllFiles := TList<string>.Create;
+  DeQuienEs := TDictionary<string, Integer>.Create;
   try
     // The project folder is not the whole project: units living in sibling
     // folders (SharedSource\ next to codigofuente\, measured 2026-08-23 on a
@@ -1283,9 +1347,12 @@ begin
       // recorrido de todo lo visto
       Nuestro := LoQueCompila(FullPath);
       var Vistas := TListaDeRutas.Create;
+      var CarpetasVistas := TListaDeRutas.Create; // las de un proyecto suelen ser tambien las del otro
       try
         Vistas.Sorted := True;
         Vistas.Duplicates := dupIgnore;
+        CarpetasVistas.Sorted := True;
+        CarpetasVistas.Duplicates := dupIgnore;
         for var Vista in AllFiles do
           Vistas.Add(Vista);
         for var Suya in DelProyecto do
@@ -1301,35 +1368,58 @@ begin
         // sin que nadie los liste. Los que escriben el nombre; y los que ademas no nombran la unidad del
         // simbolo, aparte (SinNombrarla): pueden usar un miembro suyo por una variable de otra unidad
         // (Cliente.Nombre), pero lo suyo casi siempre es un homonimo. Un .inc no: nunca la nombra, la nombra
-        // quien lo incluye (el rename se aplicaba y el proyecto no compilaba, medido)
+        // quien lo incluye (el rename se aplicaba y el proyecto no compilaba, medido).
+        // Las del nuestro y las de cada proyecto que usa la unidad: el search path de los otros no se miraba, y
+        // un rename con allroots=true decia applicable, con su carpeta en scope, y lo dejaba sin compilar (M02
+        // de la auditoria de la 1.37, medido). Una local no sale de su rutina: ninguna
         var SuUnidad := (if TieneExtension(TargetPath, ['.pas']) then
           PatronIdentEntero(UltimoTrozo(TPath.GetFileNameWithoutExtension(TargetPath))) else '');
-        for var C in Nuestro.Carpetas do
-          if EsNuestro(C) and TDirectory.Exists(C) then
+        for var K := -1 to (if LocalIni < 0 then High(Consumen) else -2) do
+        begin
+          if (K >= 0) and RutaEnLista(Consumen[K], [Nuestro.Dproj]) then
+            Continue;
+          var Quien := (if K < 0 then Nuestro else LoQueCompilaElProyecto(Consumen[K]));
+          if K >= 0 then
+            Consumidores := Consumidores + [Quien];
+          for var C in Quien.Carpetas do
           begin
-            var Alguno := False;
+            if CarpetasVistas.IndexOf(C) >= 0 then
+              Continue;
+            CarpetasVistas.Add(C);
+            if not EsNuestro(C) or not TDirectory.Exists(C) then
+              Continue;
+            var Suyos: TArray<string> := [];
             for var E in EntradasConDatos(C, False) do
               if E.EsFicheroLlano and EsRutaDeFuente(E.Ruta) and (Vistas.IndexOf(E.Ruta) < 0) then
               begin
                 Vistas.Add(E.Ruta);
-                try
-                  var SuTexto := TLspClient.LoadSourceText(E.Ruta);
-                  if not TRegEx.IsMatch(SuTexto, PatronIdentEntero(Ident), [roIgnoreCase]) then
-                    Continue;
-                  if (SuUnidad <> '') and not TieneExtension(E.Ruta, ['.inc']) and
-                     not TRegEx.IsMatch(SuTexto, SuUnidad, [roIgnoreCase]) then
-                    SinNombrarla := SinNombrarla + [E.Ruta];
-                except
-                  // uno que no se lee cuenta: abajo se dice
-                end;
-                AllFiles.Add(E.Ruta);
-                Alguno := True;
+                Suyos := Suyos + [E.Ruta];
               end;
+            var Textos := TextosDe(C, Suyos);
+            var Alguno := False;
+            for var N := 0 to High(Suyos) do
+            begin
+              // (uno que no se lee cuenta: abajo se dice)
+              if Textos[N].Leido then
+              begin
+                if (AConElNuevo <> nil) and TRegEx.IsMatch(Textos[N].Texto, PatronIdentEntero(ANuevo), [roIgnoreCase]) then
+                  AConElNuevo.Add(Suyos[N]);
+                if not TRegEx.IsMatch(Textos[N].Texto, PatronIdentEntero(Ident), [roIgnoreCase]) then
+                  Continue;
+                if (SuUnidad <> '') and not TieneExtension(Suyos[N], ['.inc']) and
+                   not TRegEx.IsMatch(Textos[N].Texto, SuUnidad, [roIgnoreCase]) then
+                  SinNombrarla := SinNombrarla + [Suyos[N]];
+              end;
+              AllFiles.Add(Suyos[N]);
+              Alguno := True;
+            end;
             if Alguno then
               ScopeDirs := ScopeDirs + [C];
           end;
+        end;
       finally
         Vistas.Free;
+        CarpetasVistas.Free;
       end;
     finally
       Dirs.Free;
@@ -1478,6 +1568,17 @@ begin
           Unverified.Add(UObj);
           Continue;
         end;
+        // el que solo compila otro proyecto lo juzga el motor del suyo, abajo
+        var DeOtro := DelConsumidor(Cand.Path);
+        if DeOtro >= 0 then
+        begin
+          var Suya := Default(TJuzgado);
+          Suya.C := Cand;
+          Suya.Veredicto := vSinResolver;
+          Suya.Suyo := Consumidores[DeOtro].Dproj;
+          Juzgados.Add(Suya);
+          Continue;
+        end;
         if not OpenedFiles.ContainsKey(ClaveDeRuta(Cand.Path)) then
         begin
           if FilesOpened >= AMaxFiles then
@@ -1572,8 +1673,15 @@ begin
         end;
         var Ajustes: string;
         var Motor: TLspClient := nil;
+        var DeOtro := DelConsumidor(J.C.Path);
         try
-          Motor := Session.AcquireFor(J.C.Path, Ajustes);
+          if DeOtro >= 0 then
+          begin
+            Motor := Session.AcquireFor(Consumidores[DeOtro].Principal, Ajustes);
+            Session.AbreEn(Motor, J.C.Path);
+          end
+          else
+            Motor := Session.AcquireFor(J.C.Path, Ajustes);
         except
           // el motor de su proyecto no se pudo tener (no arranca, su carpeta
           // se va): sin juez, y no se le vuelve a pedir
@@ -1582,7 +1690,7 @@ begin
         end;
         // el MISMO motor es el mismo proyecto, se escriba como se escriba su
         // ruta: su respuesta es la de arriba
-        if Motor = Client then
+        if (Motor = Client) and (DeOtro < 0) then
         begin
           J.Suyo := '';
           Juzgados[I] := J;
@@ -1634,6 +1742,13 @@ begin
           if J.Juez <> '' then
             CObj.AddPair('project', J.Juez);
           Confirmed.Add(CObj);
+        end
+        else if J.Veredicto = vSinResolver then
+        begin
+          // (solo los de un consumidor llegan aqui sin veredicto: su motor no contesto)
+          var SObj := CandidateJson(J.C);
+          SObj.AddPair('note', MsgFmt(SN_REFS_SOLO_DE_OTRO_SIN_JUZGAR_FMT, [J.Suyo]));
+          Unverified.Add(SObj);
         end;
 
       Result := TJSONObject.Create;
@@ -1828,6 +1943,7 @@ begin
     Menciones.Free;
     NombresEnCadena.Free;
     AllFiles.Free;
+    DeQuienEs.Free;
     Cadena.Free;
   end;
   finally
@@ -1947,7 +2063,7 @@ begin
 end;
 
 function UsosQueCambiariaDeDestino(const AFilePath, ADefPath, AIdent, ANuevo: string;
-  const AEscritos, ACarpetas: TArray<string>; ASoloSuProyecto: Boolean): TJSONArray;
+  const AEscritos, ACarpetas, AFicheros: TArray<string>; ASoloSuProyecto: Boolean): TJSONArray;
 const
   TOPE_FICHEROS = 20;
   TOPE_POR_FICHERO = 5;
@@ -2031,8 +2147,9 @@ begin
     // compilada UNA vez por llamada, no en cada linea de cada fuente (como UsosEnDisenadores)
     var RNuevo := TRegEx.Create(Patron);
     Vistos := nil;
-    for var D in ACarpetas do
-      for var F in WalkBajoLaRaiz(D, MascarasDe(SOURCE_EXTS)) do
+    // (AFicheros, lo ultimo: casi todos estan ya en las carpetas)
+    for var K := 0 to Length(ACarpetas) do
+      for var F in (if K < Length(ACarpetas) then WalkBajoLaRaiz(ACarpetas[K], MascarasDe(SOURCE_EXTS)) else AFicheros) do
       begin
         if Salida.Count >= TOPE_FICHEROS then
           Exit;

@@ -10,7 +10,7 @@ real; la mudanza y fix-references siguen sin cruzar ninguno.
 
   E1 (guarda) insert de un frame del proyecto en un form nombrado por su ruta real: entra
   E2 insert del frame en un form alcanzado por un junction de la jaula: la carpeta del form ES el enlace y el .dpr
-     esta a su lado; el frame solo lo encuentra el .dpr (FrameDelProyecto). ROJO contra 1.31.0
+     esta a su lado; el frame solo lo encuentra el .dpr (FrameDelProyecto), y el form queda escrito. ROJO contra 1.31.0
   E3 la sugerencia de paquetes de un build (W1033): el .dpk detras de un junction de la jaula se sugiere. ROJO contra
      1.31.0
   M1 (control) ...y el de detras de un junction a FUERA de las raices ni se sugiere ni se nombra (medida M1)
@@ -21,6 +21,7 @@ real; la mudanza y fix-references siguen sin cruzar ninguno.
 
 Uso:  python tests/test_buscador_enlaces_1311.py [ruta-a-DelphiLspMcp.exe]
 """
+import ctypes
 import os
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -64,6 +65,20 @@ def crea(**a):
     return srv.call('delphi_create', a, t=120)
 
 
+def copia_por(enl):
+    """Windows, sin servidor: un fichero copiado por el junction enl."""
+    a, b = os.path.join(enl, 'sonda_a.txt'), os.path.join(enl, 'sonda_b.txt')
+    try:
+        open(a, 'w').close()
+        return bool(ctypes.windll.kernel32.CopyFileW(a, b, True))
+    except OSError:
+        return False
+    finally:
+        for f in (a, b):
+            if os.path.exists(f):
+                os.remove(f)
+
+
 try:
     # ---- E1/E2: el frame que solo conoce el .dpr, desde un form alcanzado por un junction
     APP = os.path.join(OTRA, 'app')
@@ -90,15 +105,21 @@ try:
           not mc.fallo(r) and 'inline Frame11: TFrame1' in lee(APP, 'UReal.dfm'), r[:400])
     r = srv.call('delphi_designer', {'command': 'insert', 'path': os.path.join(ENL, 'UEnlace.dfm'),
                                      'classname': 'TFrame1'}, t=240)
-    # lo que se mide es la BUSQUEDA: la clase del frame la da el .dpr de al lado (FrameDelProyecto) y no sale
-    # DSGN-015. Que el insert ademas ESCRIBA el form por el junction es otra cosa: la 1.30.1 y esta contestan
-    # "Este archivo ya existe" (SYS-006) al escribirlo, y se dice aparte (NOTA), no aqui. Solo valen esas dos: con
-    # "no es DSGN-015" pasaba tambien un timeout o una negativa de la jaula (revisor de baterias de la 1.38)
-    check('E2 insert del frame en un form alcanzado por un junction de la jaula: el .dpr de al lado lo encuentra, '
-          'sin DSGN-015 (ROJO contra 1.31.0)',
-          'inline Frame11: TFrame1' in lee(APP, 'UEnlace.dfm') or mc.es(r, 'SR_SYS_TOOL_FAILED_FMT'), r[:400])
-    if 'inline Frame11: TFrame1' not in lee(APP, 'UEnlace.dfm'):
-        print('NOTA: E2 encontro el frame pero no escribio el form por el junction: %s' % r[:200])
+    # la clase del frame la da el .dpr de al lado (FrameDelProyecto) y no sale DSGN-015; y el form queda ESCRITO por
+    # el junction. "Este archivo ya existe" (SYS-006) salia aqui desde la 1.34 y se tomaba por un limite del servidor:
+    # es de Windows. A lo que cuelga de la aplicacion de escritorio de Claude (un paquete MSIX), CopyFile por un
+    # junction de dentro de AppData le contesta ERROR_FILE_EXISTS de un destino que no existe; el mismo guion, lanzado
+    # desde fuera de ella, copia (M06 de la auditoria de la 1.37, medido el 23-dic-2026). Donde Windows no copia no se
+    # mide, y se dice
+    if copia_por(ENL):
+        check('E2 insert del frame en un form alcanzado por un junction de la jaula: el .dpr de al lado lo encuentra '
+              '(sin DSGN-015: ROJO contra 1.31.0) y el form queda escrito',
+              not mc.fallo(r) and 'inline Frame11: TFrame1' in lee(APP, 'UEnlace.dfm'), r[:400])
+    else:
+        check('E2 insert del frame en un form alcanzado por un junction de la jaula: el .dpr de al lado lo encuentra, '
+              'sin DSGN-015 (ROJO contra 1.31.0)', mc.es(r, 'SR_SYS_TOOL_FAILED_FMT'), r[:400])
+        print('NOTA: E2 no mide que el form se escriba por el junction: aqui Windows no deja ni copiar un fichero por el '
+              '(TEMP dentro de AppData y un proceso de la aplicacion de escritorio)')
 
     # ---- E3/M1/C1: la sugerencia de paquetes de un build (WorkspacePackagesWithUnit)
     PKA = os.path.join(MINE, 'pkgA')

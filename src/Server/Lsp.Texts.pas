@@ -1053,6 +1053,11 @@ const
   { B1 de la 1.28: una linea de OTRO proyecto la juzga el motor de su proyecto;
     si ese no contesta, el "es este" del motor del objetivo no basta (en vivo
     el 5-nov: AppTres compilaba su propia copia y se daba su llamada por nuestra) }
+  { un uso que solo compila otro proyecto (M02 de la auditoria de la 1.37); %s, ese proyecto }
+  SN_REFS_SOLO_DE_OTRO_SIN_JUZGAR_FMT =
+    '[LSP-061] Only another project compiles this line (%s), by its search path, and the engine of that ' +
+    'project could not be asked or did not answer: it may use the symbol. delphi_definition on it, asked ' +
+    'again in a moment, usually tells.';
   SN_REFS_SU_PROYECTO_NO_CONTESTA_FMT =
     '[LSP-054] This line belongs to another project (%s), and the engine of ' +
     'that project could not be asked or did not answer (it did not start, or ' +
@@ -6028,11 +6033,13 @@ const
     '[RENAME-035] Only this project ("project") is renamed. Others that use the symbol were not looked ' +
     'for and may stop compiling: delphi_references names them now, before the rename; ' +
     'delphi_rename_symbol allroots=true renames them too. "otherFiles", if there: files with the same ' +
-    'name written in them that this project does not compile, or where the engine could not tell; left alone.';
+    'name written in them that this project does not compile, or with a place where the engine could ' +
+    'not tell what it is; those places are left alone.';
   SN_RENAME_SOLO_APLICADO =
     '[RENAME-037] Only this project ("project") was renamed. Others that use the old name were not ' +
     'looked for and may stop compiling: delphi_search for the OLD name finds them. "otherFiles", if ' +
-    'there: files that carry it, not compiled by this project or not told by the engine; left alone.';
+    'there: files that carry it, not compiled by this project, or with a place where the engine could ' +
+    'not tell what it is; left alone there.';
   { %0:s la unidad del form, %1:s su proyecto, %2:s el del fichero desde el que se pidio }
   SR_RENAME_RAIZ_DE_OTRO_FMT =
     '[RENAME-036 DENIED] The form of %0:s is renamed in the project it belongs to for this server ' +
@@ -6069,10 +6076,11 @@ const
     'nothing was written. The "blockers" say why; fix them (or rename by ' +
     'hand with the evidence in "changes") and repeat.';
 
+  { no dice como quedo el disco: eso lo sabe la causa (CHSET-026, todo volvio; SYS-018, algo no).
+    Decia siempre que todo habia vuelto (M04 de la auditoria de la 1.37, medido) }
   SR_RENAME_APPLY_FAILED_FMT =
     '[RENAME-010 DENIED] NOT APPLIED: the changeset engine did not let ' +
-    'it through, and what it wrote is back to the version it had when it ' +
-    'began (all or nothing). Reason: %s';
+    'it through. How it left the files is in the reason: %s';
 
   SR_RENAME_LINE_GONE_FMT =
     '[RENAME-011 DENIED] line %d of %s no longer exists: the file ' +
@@ -16419,7 +16427,7 @@ const
   SR_CAMBIADO_DURANTE_LA_ESCRITURA_FMT =
     '[SYS-047 DENIED] %s changed while this operation was running (another process: the IDE ' +
     'saving, another agent), so it stopped and did NOT write over it: that file is left as the ' +
-    'other one left it. Read it again (a changeset: preview again) and repeat.';
+    'other one left it. Read it again and repeat.';
   SR_FOTO_NO_VOLVIO_FMT =
     '[SYS-018 DENIED] It failed halfway and the undo could NOT put ' +
     'everything back: these files are NOT as they were before (each line ' +

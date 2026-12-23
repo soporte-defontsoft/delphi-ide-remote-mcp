@@ -111,11 +111,19 @@ type
     nuevo dicho (Explicita; '' = el que tiene) y los identificadores que
     cambian como PALABRA de su codigo (Renombres: viejo -> nuevo). Dos
     renombres en una linea (CreateForm(TForm2, Form2)) son UNA edicion }
+  TRenombre = record
+    Viejo, Nuevo: string;
+    { Donde, en la linea (0-based): las que confirmo el motor. Vacia = todas sus
+      apariciones (una columna que no se sabe). Se cambiaban todas siempre, y en
+      Cliente.Saldo := Saldo la segunda es otra cosa: el proyecto no compilaba, o
+      compilaba con otro valor (M03 de la auditoria de la 1.37, medido) }
+    Columnas: TArray<Integer>;
+  end;
   TCambioDeLinea = record
     Path: string;
     L0: Integer;
     Explicita: string;
-    Renombres: TArray<TPair<string, string>>;
+    Renombres: TArray<TRenombre>;
   end;
   // ...y lo que se apila de cada uno: la linea como esta y como queda
   TFilaCambio = record
@@ -133,21 +141,32 @@ type
 
 { Suma a ACambios el de APath:AL0, juntandolo con el que ya hubiera de esa
   linea (la misma clave de ruta): una linea, una edicion. Un renombre que ya
-  estaba no se repite (dos filas de un rename en la misma linea: se cambiaria
-  dos veces). }
+  estaba suma su columna (dos filas de un rename en la misma linea). AColumna
+  -1: no se sabe, y son todas las de la linea. }
 procedure SumaCambio(var ACambios: TArray<TCambioDeLinea>; const APath: string; AL0: Integer;
-  const AExplicita, AViejo, ANuevo: string);
+  const AExplicita, AViejo, ANuevo: string; AColumna: Integer = -1);
 var
   P: string;
 
-  procedure SumaRenombre(var AR: TArray<TPair<string, string>>);
+  procedure SumaRenombre(var AR: TArray<TRenombre>);
   begin
     if AViejo = '' then
       Exit;
-    for var Par in AR do
-      if MismoIdentificador(Par.Key, AViejo) then
+    for var K := 0 to High(AR) do
+      if MismoIdentificador(AR[K].Viejo, AViejo) then
+      begin
+        if AColumna < 0 then
+          AR[K].Columnas := nil
+        else if (Length(AR[K].Columnas) > 0) and (TArray.IndexOf<Integer>(AR[K].Columnas, AColumna) < 0) then
+          AR[K].Columnas := AR[K].Columnas + [AColumna];
         Exit;
-    AR := AR + [TPair<string, string>.Create(AViejo, ANuevo)];
+      end;
+    var R := Default(TRenombre);
+    R.Viejo := AViejo;
+    R.Nuevo := ANuevo;
+    if AColumna >= 0 then
+      R.Columnas := [AColumna];
+    AR := AR + [R];
   end;
 
 begin
@@ -166,6 +185,16 @@ begin
   C.Explicita := AExplicita;
   SumaRenombre(C.Renombres);
   ACambios := ACambios + [C];
+end;
+
+{ La columna de una fila de "changes", si en su linea hay ahi un AIdent; -1 si no
+  (la de la definicion la da el motor, y en una cabecera cualificada puede ser la
+  de su clase): entonces, todas las de la linea. }
+function ColumnaDeLaFila(AFila: TJSONObject; const AIdent: string): Integer;
+begin
+  Result := AFila.GetValue<Integer>('character0', -1);
+  if (Result >= 0) and not MismoIdentificador(IdentifierAt(AFila.GetValue<string>('text', ''), Result), AIdent) then
+    Result := -1;
 end;
 
 { El texto nuevo de cada cambio, leyendo cada fichero UNA vez: el explicito,
@@ -207,20 +236,33 @@ begin
       if Length(C.Renombres) > 0 then
       begin
         var VistaL := IfThen(C.Explicita <> '', CodigoPascal(Fila.Nueva), Vista[C.L0]);
-        // todas las apariciones de todos, de la ultima a la primera
+        // las apariciones de todos, de la ultima a la primera (las de sus columnas; en una linea
+        // explicita, que ya no es la del disco, todas)
         var Inis: TArray<Integer> := [];
         var Lons: TArray<Integer> := [];
         var Noms: TArray<string> := [];
         for var R in C.Renombres do
-          for var M in TRegEx.Matches(VistaL, '(?i)' + PatronIdentEntero(R.Key)) do
+        begin
+          var Suyas := 0;
+          for var M in TRegEx.Matches(VistaL, '(?i)' + PatronIdentEntero(R.Viejo)) do
           begin
+            var Es := (C.Explicita <> '') or (Length(R.Columnas) = 0);
+            for var Col in R.Columnas do
+              Es := Es or ((Col >= M.Index - 1) and (Col < M.Index - 1 + M.Length));
+            if not Es then
+              Continue;
+            Inc(Suyas);
             var Q := 0;
             while (Q < Length(Inis)) and (Inis[Q] > M.Index) do
               Inc(Q);
             Insert(M.Index, Inis, Q);
             Insert(M.Length, Lons, Q);
-            Insert(R.Value, Noms, Q);
+            Insert(R.Nuevo, Noms, Q);
           end;
+          // una columna que ya no lo lleva: la linea cambio entre el analisis y la escritura
+          if (C.Explicita = '') and (Suyas < Length(R.Columnas)) then
+            Exit(MsgFmt(SR_RENAME_LINE_GONE_FMT, [C.L0 + 1, C.Path]));
+        end;
         for var Q := 0 to High(Inis) do
           Fila.Nueva := Copy(Fila.Nueva, 1, Inis[Q] - 1) + Noms[Q] +
             Copy(Fila.Nueva, Inis[Q] + Lons[Q], MaxInt);
@@ -404,6 +446,7 @@ var
   EsLocal: Boolean;
   LocalIni, LocalFin: Integer;
   RaizSinT: Boolean; // ya se dijo RENAME-025: la clase de una raiz sin T
+  ConElNuevo: TListaDeRutas; // los de sus carpetas de busqueda que escriben el nombre nuevo (paso 5)
 begin
   ARaizUnidad := '';
   ARaizNombre := '';
@@ -413,6 +456,7 @@ begin
   Warnings := TJSONArray.Create;
   Changes := TJSONArray.Create;
   Touched := TList<string>.Create;
+  ConElNuevo := TListaDeRutas.Create;
   try
     // 1. the new name must be legal before any work
     // EL identificador (Lsp.Pascal): un nombre con una enye o un acento es
@@ -448,7 +492,7 @@ begin
     // con su propio tope de usos, el UNICO: los de references (400 usos, 40 ficheros) son para una lista
     // que se lee, y con el de ficheros un nombre usado en 41 se negaba por "sin confirmar" (medido)
     Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices, MAX_USOS_DE_UN_RENAME,
-      MAX_USOS_DE_UN_RENAME, not ATodasLasRaices);
+      MAX_USOS_DE_UN_RENAME, not ATodasLasRaices, ANewName, ConElNuevo);
     try
       Ident := Refs.GetValue('identifier').Value;
       // una local: su rutina es todo su alcance (V40 de la 1.25)
@@ -880,7 +924,7 @@ begin
         for var V in TJSONArray(Result.GetValue('scope')) do
           Carpetas := Carpetas + [V.Value];
       var Cambian := UsosQueCambiariaDeDestino(AFilePath, DefPath, Ident, ANewName, Touched.ToArray, Carpetas,
-        not ATodasLasRaices);
+        ConElNuevo.ToStringArray, not ATodasLasRaices);
       if Cambian.Count > 0 then
       begin
         Blockers.Add(MsgFmt(SR_RENAME_CAMBIA_DESTINO_FMT, [Cambian.Count, ANewName]));
@@ -904,6 +948,7 @@ begin
     Result.AddPair('note', MsgText(SN_RENAME_PREVIEW_NOTE));
   finally
     Touched.Free;
+    ConElNuevo.Free;
     Changes.Free;
     Warnings.Free;
     Blockers.Free;
@@ -1006,13 +1051,13 @@ begin
     CODIGO (TextosDeLosCambios): la cabecera cualificada (TClase.Metodo)
     conserva la clase, dos apariciones en una linea son UNA edicion y un
     comentario no se toca (revision de la 1.10.0, medido; la regla del rename
-    de una unit, David 2-oct-2026). Todo lo que hay en el codigo de esa linea
-    con ese nombre es el simbolo: una sola referencia sin confirmar ya ha hecho
-    el rename no aplicable. }
+    de una unit, David 2-oct-2026). Y en su COLUMNA: en una linea puede haber
+    otro con ese nombre, que references descarto por homonimo (SinNombrarla,
+    o el de otro proyecto). }
   Cambios := [];
   for var V in Changes do
     SumaCambio(Cambios, TJSONObject(V).GetValue('path').Value,
-      TJSONObject(V).GetValue<Integer>('line0'), '', Ident, ANewName);
+      TJSONObject(V).GetValue<Integer>('line0'), '', Ident, ANewName, ColumnaDeLaFila(TJSONObject(V), Ident));
   R := TextosDeLosCambios(Cambios, Filas);
   if R = '' then
     R := ApilaFilas(Filas, Apiladas, Commit);
@@ -1134,7 +1179,7 @@ var
     if P.GetValue('changes') is TJSONArray then
       for var V in TJSONArray(P.GetValue('changes')) do
         SumaCambio(Cambios, TJSONObject(V).GetValue('path').Value,
-          TJSONObject(V).GetValue<Integer>('line0'), '', AViejo, ANuevoId);
+          TJSONObject(V).GetValue<Integer>('line0'), '', AViejo, ANuevoId, ColumnaDeLaFila(TJSONObject(V), AViejo));
     for var Clave in TArray<string>.Create('unverified', 'lookalikes', 'retargeted', 'unreadable') do
       if P.GetValue(Clave) is TJSONArray then
       begin

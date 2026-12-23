@@ -216,10 +216,8 @@ answers your client did not get go to THAT name's mailbox.
   from a file of yours. `allroots=true` renames it in all of them.
 - Point from a unit of a project: in a loose one the engine resolves almost
   nothing and the rename is refused. A use in a place you cannot write leaves
-  it not applicable too (`RENAME-028` names the file). And the engine does not
-  answer for a name written right before `<` or `<=` (`if Total < 10`): it
-  comes as `unverified` and refuses the rename (`RENAME-018`); between
-  parentheses, `if (Total < 10)`, it does.
+  it not applicable too (`RENAME-028` names the file), and so does a use the
+  engine cannot tell (`unverified`, `RENAME-018`).
 - `delphi_references` shows every project that compiles the unit (they list
   it, or search its folder), on the unit's OWN DRIVE: the answer names the
   other roots (`skippedRoots`, `LSP-057`), and `allroots=true` looks there too.

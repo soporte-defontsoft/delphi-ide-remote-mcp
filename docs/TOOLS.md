@@ -134,7 +134,7 @@ References to the identifier at a 0-based line:character position, project-wide:
 | `allroots` | boolean | optional | true = also search the other drives for projects using the unit (skipped: LSP-057) |
 <!-- /contract -->
 
-Something in `unverified` says why (1.38): `LSP-060`, the engine was asked and has no answer for the name there (an `asm` block, a routine inside an IFDEF this build skips), with `LSP-021` when no project compiles the unit - outside a project the engine resolves almost nothing -; `LSP-059`, it was not asked. `delphi_rename_symbol` repeats it with its `RENAME-018`. A name written right before `<` or `<=` is resolved like any other since 1.38 (the engine answers nothing for it), except in the declaration of a constant and in the default value of a parameter.
+Something in `unverified` says why (1.38): `LSP-060`, the engine was asked and has no answer for the name there (an `asm` block, a routine inside an IFDEF this build skips), with `LSP-021` when no project compiles the unit; `LSP-061`, only another project compiles that line and its own engine did not answer - outside a project the engine resolves almost nothing -; `LSP-059`, it was not asked. `delphi_rename_symbol` repeats it with its `RENAME-018`. A name written right before `<` or `<=` is resolved like any other since 1.38 (the engine answers nothing for it), except in the declaration of a constant and in the default value of a parameter.
 
 ### `delphi_diagnostics`
 
@@ -975,7 +975,7 @@ Download a file FROM the server - the "get the deploy" tool: after delphi_build,
 | `maxbytes` | integer | optional | NOTE: maxbytes 1..1048576 (1 MB) FORCES inline base64 chunks - wrong for a large file. Large download: OMIT it; above 1 MB, at offset=0, the answer carries the download LINK, no chunk (over HTTP; at offset>0, up to 1 MB inline). Else maxbytes only sets the inline chunk size (max 8388608; omitted: 8388608 over stdio, 1048576 over HTTP). |
 <!-- /contract -->
 
-**Size limit.** Offsets are 32-bit: a file is transferred up to 2 GiB (2,147,483,647 bytes). A bigger one needs another way (the build's Deploy, a shared folder).
+**Size limit.** Each chunk must start at an offset between 0 and 2,147,483,647 bytes; the file may be bigger. A large file over HTTP: ask for its direct link instead (offset 0, without `maxbytes`), which has no such limit.
 
 **Answer fields** (HTTP hosts): `path`, `size`, `offset`, `bytes`, `eof`, `sha256` (offset=0), `chunkBase64` (omitted on the link-only answer), **`download`** (relative URL, e.g. `/files?path=srvd%3A%5C...`), `downloadNote` (the exact `curl`), `note` (on the link-only answer).
 
@@ -1005,7 +1005,7 @@ Upload a file TO the server in base64 chunks (mirror of delphi_fetch): binaries 
 | `chunksha256` | string | optional | Optional: SHA-256 of THIS chunk's decoded bytes, checked BEFORE writing; a bad chunk leaves nothing on disk. |
 <!-- /contract -->
 
-**Size limit.** Offsets are 32-bit: a file is transferred up to 2 GiB (2,147,483,647 bytes). A bigger one needs another way (the build's Deploy, a shared folder).
+**Size limit.** Each chunk must start at an offset between 0 and 2,147,483,647 bytes: if another chunk would have to start beyond that, the file needs another way (the build's Deploy, a shared folder).
 
 A text form (`.dfm`/`.fmx`) is judged as `delphi_edit` judges what it writes - the IDE's form parser, the framework tables, the form against its class, and the IDE's own form reader for a value the tables cannot judge (`EDIT-127`) - once the file is whole: the parser reads it, or the chunk carries `sha256`. What it found comes back in `designer`. A chunk that leaves the form half-written is not judged (1.20). A BINARY form is refused (`UPLOAD-002`): upload it as text, or convert one already in the workspace with `delphi_designer command=to-text`.
 

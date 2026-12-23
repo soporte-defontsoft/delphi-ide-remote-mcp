@@ -101,6 +101,21 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   carry the call - its workspace, its read-only mode -, so the read gate decides there what it decides here. A local
   disk is read as before (sharing out the work cost more than doing it: measured).
   A folder that cannot be listed is now said by a move or a delete too, which skipped it in silence.
+- **Three renames that broke a project, or changed what it does and still compiled.** From the external audit of 1.37
+  (GPT Astra 6.3), measured by running the program before and after.
+  - A new name that is already a function of another unit is refused (RENAME-023) also when who calls it is in a folder of
+    the search path where nobody writes the old name. That folder was not looked at: the calls went to the renamed one,
+    which came later in their `uses`. The same in 1.36.2.
+  - In a line with the symbol and something else of the same name (`Client.Balance := Balance`) only the symbol changes,
+    in the column the engine confirmed. Both were changed: the project stopped compiling or, with another global of the
+    new name in sight, compiled with its value.
+  - `allroots=true` changes also the uses another project has in the folders of ITS search path, which nobody lists, and
+    `delphi_references` lists them. That project was said to be in the scope and stopped compiling. What only another
+    project compiles is judged by its own engine (LSP-061 when it does not answer).
+- **A rename that could not be applied no longer says that everything is back** (RENAME-010): the reason it carries says how
+  each file was left, and it can be the opposite (SYS-018).
+- The size limit of `delphi_fetch` and `delphi_upload` in the manual was wrong: 2,147,483,647 is where a chunk can start, not
+  how big the file can be, and a download by its direct link has no such limit (measured with 3 GiB).
 - **`delphi_edit restore=true` says when its copy was made also on a network drive.** A disk that does not keep the
   creation date gives the one of the original instead, and the preview said "104 days ago" of a copy of that afternoon.
   There it says the day, the one of the copy's folder; where the disk knows the hour, the hour as before.
