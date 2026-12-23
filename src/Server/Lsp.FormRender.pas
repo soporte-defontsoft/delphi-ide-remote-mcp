@@ -277,9 +277,11 @@ type
     // ...y los de CADA componente pedido, por su nombre (DelComponente): el cambio de clase de
     // una tanda pregunta a los editores de todas sus clases nuevas en UNA carga (D8 de la 1.35)
     UnidadesQuePideDe, EditoresSinPreguntarDe: TArray<TOrdenDelEscritor>;
-    // en un insert de varios (JuicioDeVariosNuevos), con Error: las Componente.Prop de APuestas
-    // que no se dejaron poner sobre el form cargado (NOTSET=; un evento, una de otro modulo)
+    // con Error: las Componente.Prop de APuestas que no se dejaron poner sobre el form cargado
+    // (NOTSET=; un evento, una de otro modulo)
     NoPuestas: TArray<string>;
+    // UNDONE=: las Componente.Prop de APuestas que otra puesta de despues dejo con otro valor
+    Deshechas: TArray<string>;
     // PARENTOF=: del componente pedido, si SU clase dice que vive dentro de otro
     // (HasParent) y en cual quedo ('' = en ninguno); sin la clave, no vive en otro
     ViveDentro: Boolean;
@@ -1394,6 +1396,8 @@ begin
       Result.NoAplicados := Result.NoAplicados + [V]
     else if Es(FR_NOT_SET) then
       Result.NoPuestas := Result.NoPuestas + [V]
+    else if Es(FR_UNDONE) then
+      Result.Deshechas := Result.Deshechas + [V]
     else if Es(FR_PARTIAL) then
       Result.SinLeer := Result.SinLeer + [V]
     else if Es(FR_READ) then

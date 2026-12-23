@@ -238,6 +238,7 @@ type
   TEscritoPorElJuez = record
     Lineas: TArray<string>;
     NoAplicado: TNoAplicadoPorElJuez;
+    Deshechas: TArray<string>; // Componente.Prop que otra puesta de la misma llamada cambio despues (UNDONE=)
   end;
 
   { Los documentos leidos de un texto en UNA escritura del form (W27 de la 1.35): el mismo
@@ -307,6 +308,9 @@ type
     // lo cambia al cargarse
     NoGuardada: Boolean;
     GuardadaComo: string;
+    // ...porque lo cambio otra cosa que puso la misma llamada, no el componente ni su clase
+    // (DSGN-278, LC3 de la 1.38)
+    Deshecha: Boolean;
     // una stored False de su clase: lo que el IDE escribe por ella (DSGN-167)
     // y la primera de esas propiedades, para su linea
     GuardadaEnOtras: Boolean;
@@ -2778,6 +2782,7 @@ begin
       // el form entero, para lo que el cambio hizo en OTROS (LoQueHizoEnOtros)
       F.EscritoConLoPuesto.Lineas := R.Escrito;
       F.EscritoConLoPuesto.NoAplicado := NoAplicadoPor(R);
+      F.EscritoConLoPuesto.Deshechas := R.Deshechas;
       // en una tanda, el juicio de todos: el mismo en cada entrada, leido una vez (DocLeido, W27)
       var PropioE: Boolean;
       DocE := DocLeido(F, string.Join(#13#10, R.Escrito), PropioE);
@@ -2953,10 +2958,10 @@ begin
   end;
 end;
 
-// lo que guarda el IDE de una propiedad que puso el agente (ANoGuarda y
-// AOtras de ConLasPropiedadesDelIde): la respuesta lo dice (PonValorPuesto)
-procedure MarcaLoQueGuarda(var AInfo: TValorPuesto; const ANoGuarda: TArray<string>;
-  const AOtras: TArray<TGuardadaComo>);
+// lo que guarda el IDE de una propiedad que puso el agente en ANombre (ANoGuarda y
+// AOtras de la ConLasPropiedadesDelIde que acaba de hacer F): la respuesta lo dice (PonValorPuesto)
+procedure MarcaLoQueGuarda(const F: TFormEnEdicion; const ANombre: string; var AInfo: TValorPuesto;
+  const ANoGuarda: TArray<string>; const AOtras: TArray<TGuardadaComo>);
 begin
   if AInfo.Quitada or AInfo.NadaQueQuitar then
     Exit;
@@ -2974,6 +2979,7 @@ begin
       end
       else
         AInfo.GuardadaComo := O.Valor;
+  AInfo.Deshecha := MatchText(ANombre + '.' + AInfo.Prop, F.EscritoConLoPuesto.Deshechas);
 end;
 
 // las propiedades que puso el agente (las APuestas de ConLasPropiedadesDelIde)
@@ -3947,7 +3953,7 @@ begin
   // ...y las de su cadena, que el IDE pone al guardar el form (W12 de la 1.35)
   ConLasUnidadesDeSuCadena(F, C.ClsId, PasNuevo, AH);
   for var I := 0 to High(AH.Infos) do
-    MarcaLoQueGuarda(AH.Infos[I], NoGuarda, Otras);
+    MarcaLoQueGuarda(F, AH.Nombre, AH.Infos[I], NoGuarda, Otras);
   // ...y lo que soltarlo hizo en OTROS componentes, como en el IDE: un TTabItem
   // en un TTabControl pasa a ser su pestana activa (1.31), el vecino alClient de
   // un alTop se realinea (1.32). CON: el juez de propiedades de arriba, que lo
@@ -4240,6 +4246,7 @@ var
   function SinDatoPropio(const ANota: string): Boolean;
   begin
     Result := EsMsg(ANota, SN_DESIGNER_IDE_NO_GUARDA_FMT) or EsMsg(ANota, SN_DESIGNER_IDE_GUARDA_OTRO_FMT) or
+      EsMsg(ANota, SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT) or
       EsMsg(ANota, SN_DESIGNER_IDE_TAMBIEN_ESCRIBE_FMT) or EsMsg(ANota, SN_DESIGNER_CARGA_TAMBIEN_ESCRIBE_FMT) or
       EsMsg(ANota, SN_DESIGNER_EN_OTROS);
   end;
@@ -4454,7 +4461,7 @@ begin
     DelSoltado[I] := F.DelSoltado;
     DelSoltado[I].EditoresPreguntados := ConEditores;
     for var K := 0 to High(Cs[I].H.Infos) do
-      MarcaLoQueGuarda(Cs[I].H.Infos[K], NoGuarda, Otras);
+      MarcaLoQueGuarda(F, Nombres[I], Cs[I].H.Infos[K], NoGuarda, Otras);
   end;
   // 5. lo que la tanda hizo en OTROS, contra el form de antes
   F.Doc.SetLines(LoQueHizoEnOtros(F, F.Doc.Lines, F.EscritoConLoPuesto,
@@ -5372,7 +5379,8 @@ begin
     AObj.AddPair('warning', AInfo.Aviso);
   // lo que guarda el escritor del IDE, si no es lo que se dio (1.22.1)
   if AInfo.NoGuardada then
-    AObj.AddPair('notStored', MsgFmt(SN_DESIGNER_IDE_NO_GUARDA_FMT, [AInfo.Prop, ANombre]))
+    AObj.AddPair('notStored', MsgFmt((if AInfo.Deshecha then SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT
+      else SN_DESIGNER_IDE_NO_GUARDA_FMT), [AInfo.Prop, ANombre]))
   else if AInfo.GuardadaEnOtras then
   begin
     // una stored False: lo que el IDE escribe por ella (DSGN-167)
@@ -5386,7 +5394,8 @@ begin
   else if AInfo.GuardadaComo <> '' then
   begin
     AObj.AddPair('storedAs', ContenidoTalCual(AInfo.GuardadaComo));
-    AObj.AddPair('storedNote', MsgFmt(SN_DESIGNER_IDE_GUARDA_OTRO_FMT, [AInfo.Prop, ANombre]));
+    AObj.AddPair('storedNote', MsgFmt((if AInfo.Deshecha then SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT
+      else SN_DESIGNER_IDE_GUARDA_OTRO_FMT), [AInfo.Prop, ANombre]));
   end;
 end;
 
@@ -5898,7 +5907,7 @@ begin
   F.Doc.SetLines(ConLasPropiedadesDelIde(F, F.Doc.Lines, AP.Nombre, PropsDe(AP.Infos), AP.NotaIde, NoGuarda, Otras));
   var EscritoCon := F.EscritoConLoPuesto;
   for var I := 0 to High(AP.Infos) do
-    MarcaLoQueGuarda(AP.Infos[I], NoGuarda, Otras);
+    MarcaLoQueGuarda(F, AP.Nombre, AP.Infos[I], NoGuarda, Otras);
   // lo pedido no cambia nada: no se escribe (D28 de la 1.29.3), y en una tanda el form
   // se queda como estaba (lo que solo reescribe la carga no es de nadie)
   AP.SinLoPuesto := SinLoPuestoUnaVez(@F, LineasAntes, AP.Nombre);
@@ -7254,7 +7263,7 @@ begin
     if APuestos[I].NotaIde <> '' then
       Exit;
     for var K := 0 to High(APuestos[I].Infos) do
-      MarcaLoQueGuarda(APuestos[I].Infos[K], NoGuarda, Otras);
+      MarcaLoQueGuarda(F, Nombres[I], APuestos[I].Infos[K], NoGuarda, Otras);
   end;
   var EscritoCon := F.EscritoConLoPuesto;
   F.Doc.Reparsea;

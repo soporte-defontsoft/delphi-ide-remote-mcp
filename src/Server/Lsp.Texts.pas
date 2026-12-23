@@ -8333,6 +8333,14 @@ const
     'it, a date without its time, the name of the same color...), so that is ' +
     'what is written and what the form loads with.';
 
+  { ...y el de esos dos cuando no fue ni la clase ni el componente, sino otra propiedad que puso la
+    MISMA llamada despues (UNDONE= del ayudante, medido; LC3 de la 1.38): de dos TRadioButton
+    marcados en una tanda, el primero decia DSGN-165. Lleva [prop, nombre] }
+  SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT =
+    '[DSGN-278] %s of %s did not keep the value asked: something this same call set after it changed ' +
+    'it (checking a radio button unchecks the others of its group). It has what storedAs says; ' +
+    'without storedAs, the value its class gives, which has no line in the file.';
+
   { Lo que el escritor del IDE cambio en el componente ADEMAS de lo puesto
     (alsoWritten / alsoRemoved, Lsp.DesignerEdit.PonLoQueTambienEscribio): el
     StyledSettings que FMX quita al poner un TextSettings no salia en la

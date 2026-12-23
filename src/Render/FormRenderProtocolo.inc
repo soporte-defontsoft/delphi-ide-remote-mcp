@@ -25,7 +25,8 @@
                             // la 22: --component repetido, ORDER=, UNSTORED=, BYCODE= y PARENTOF= de CADA uno (el
                             // juicio de una tanda de set en UNA carga, F2 de la 1.35): uno de la 21 se quedaba con
                             // el ultimo; la 23: --new y --dropped repetidos, un insert de varios en UNA carga
-                            // (insert items=, 1.38), NOTSET= y --unplaced: uno de la 22 se quedaba con el ultimo
+                            // (insert items=, 1.38), NOTSET=, UNDONE= y --unplaced: uno de la 22 se quedaba con
+                            // el ultimo
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -212,7 +213,9 @@
                                  // LiveBindings en su TBindingsList, un objeto FMX en el form. insert no pone en la
                                  // raiz un no visual cuyo padre no es ella (1.32.0)
   FR_NOT_SET = 'NOTSET=';        // NOTSET=<Componente.Prop> (repetible), con ERROR=: la de un --set que no se dejo
-                                 // poner sobre el form cargado, en un insert de varios (--new repetido, 1.38)
+                                 // poner sobre el form cargado, un evento o una referencia a otro modulo (1.38)
+  FR_UNDONE = 'UNDONE=';         // UNDONE=<Componente.Prop> (repetible): la de un --set que OTRO --set de despues
+                                 // dejo con otro valor (dos TRadioButton marcados, 1.38)
   FR_UNAPPLIED = 'UNAPPLIED=';   // UNAPPLIED=<valor> (repetible): lo que el lector leyo y NO pudo aplicar, el
                                  // nombre del metodo de un evento (no hay codigo) o una referencia a un
                                  // componente que no resolvio en el form (la de otro modulo). El escritor no

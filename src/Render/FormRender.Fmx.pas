@@ -698,7 +698,7 @@ begin
           SueltaComoElDisenador(Raiz, GPeticion.Soltado);
           PonDetrasDeLosSuyos(Raiz, ElUnicoSinSitio);
           PonLasPuestas(Cargador, Raiz, GPeticion.Puestas);
-          NiegaSiFalto;
+          RemataLasPuestas(Cargador, Raiz);
         end;
         ComoLoTieneElDisenador(F, Raiz);
         EscribeComoElIde(Raiz);

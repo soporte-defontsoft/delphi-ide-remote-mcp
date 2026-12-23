@@ -83,6 +83,7 @@ type
     // y el estilo lo tapaba (B2 de la 1.28, medido)
     Puestas: TArray<string>;
     PorQueFalto: string; // el motivo de la primera que no se dejo poner (PonLasPuestas)
+    Dejadas: TArray<string>; // cada una con el valor que tenia recien puesta (ApuntaComoQueda)
     // --convert text|binary: EL conversor del IDE, sin cargar el form (V71):
     // los bytes de --path en la otra forma, escritos en --out
     Convierte: string;
@@ -304,11 +305,14 @@ function CadaNuevo(ACargador: TCargador; ARaiz: TComponent; const AEntra: TProc<
   const ATrasLoSuyo: TProc): Boolean;
 { Las puestas de --set, sobre el form ya cargado, en su orden. Una que no se deja poner (un evento,
   que aqui no tiene codigo; una referencia a otro modulo) no para a las demas: se dicen TODAS
-  (NOTSET=) y NiegaSiFalto falla al final, con el motivo de la primera; el servidor repite con
+  (NOTSET=) y RemataLasPuestas falla al final, con el motivo de la primera; el servidor repite con
   SOLO esas en el texto. Se paraba en la primera y todo iba al texto: un insert con un OnClick
   perdia el TabOrder y los Anchors pedidos con el (LC1 de la 1.38) }
 procedure PonLasPuestas(ACargador: TCargador; ARaiz: TComponent; const APuestas: TArray<string>);
-procedure NiegaSiFalto;
+{ Tras la ultima: falla si alguna no se dejo poner, y dice las que cambio OTRA puesta despues
+  (UNDONE=): dos TRadioButton marcados en la misma tanda, y el segundo desmarca al primero. Se mide,
+  el valor de recien puesta contra el de ahora, sin saber que clases lo hacen (LC3 de la 1.38) }
+procedure RemataLasPuestas(ACargador: TCargador; ARaiz: TComponent);
 { --unplaced: si ANuevo va a quedar alineado arriba o a la izquierda - por su --set de Align o, sin
   el, por AAhora, el que ya tiene - y ese eje no tiene sitio pedido, FR_EJE_Y o FR_EJE_X, y AAlign
   el suyo: el renderizador lo pone detras de los que ya hay en ese lado. Los dos marcos ordenan a
@@ -2261,26 +2265,20 @@ begin
   AHoja := Tramos[High(Tramos)].Trim;
 end;
 
-procedure AplicaEstado(ACargador: TCargador; ARoot: TComponent; const AEspec: string);
+{ El objeto y la propiedad que nombra una puesta ("Comp.Prop=Valor", AEspec), AComp su ruta - que
+  sale sin la propiedad si no hay tal componente - y AHoja la ultima propiedad. Lanza si no existe }
+function PropiedadDePuesta(ACargador: TCargador; ARoot: TComponent; const AEspec: string; var AComp: string;
+  out AHoja: string; out API: PPropInfo): TPersistent;
 var
-  Comp, Valor, Prop, Hoja: string;
+  Prop: string;
   Partes: TArray<string>;
-  C, Ref: TComponent;
-  Obj: TPersistent;
-  PI: PPropInfo;
-  N64: Int64;
-  Entero: Longint;
-  Flotante: Extended;
+  C: TComponent;
 begin
-  // por EL lector de la forma: las de --state ya las juzgo ParseaArgumentos, y
-  // las de --set las compone el servidor (PuestaDeRuta); sin propiedad, la
-  // segunda barrera de abajo
-  LeePuestaDeRuta(AEspec, Comp, Valor);
   // el componente es el prefijo MAS LARGO que nombra uno, como lee la RTL una
   // referencia: Marco1.LblAviso.Caption, dentro de un frame inline; lo que
   // sigue es la propiedad (revision de la 1.17.0: no se llegaba a los hijos
   // de un frame)
-  Partes := Comp.Split(['.']);
+  Partes := AComp.Split(['.']);
   C := nil;
   for var N := High(Partes) downto 1 do
   begin
@@ -2293,17 +2291,34 @@ begin
   end;
   if C = nil then
   begin
-    if Comp.Contains('.') then
-      Comp := Comp.Substring(0, Comp.LastIndexOf('.')).Trim;
-    raise ERender.Create(MsgFmt(SR_RENDER_ESTADO_SIN_COMPONENTE_FMT, [Comp]));
+    if AComp.Contains('.') then
+      AComp := AComp.Substring(0, AComp.LastIndexOf('.')).Trim;
+    raise ERender.Create(MsgFmt(SR_RENDER_ESTADO_SIN_COMPONENTE_FMT, [AComp]));
   end;
   // la segunda barrera, donde nace: sin propiedad no hay ruta que seguir
   if Prop = '' then
     raise ERender.Create(MsgFmt(SR_RENDER_ESTADO_FORMA_FMT, [AEspec]));
-  Obj := ObjetoDeRuta(ACargador, ARoot, C, Prop, Hoja);
-  PI := GetPropInfo(Obj, Hoja);
-  if PI = nil then
-    raise ERender.Create(MsgFmt(SR_RENDER_ESTADO_NO_PUBLICA_FMT, [ACargador.ClaseEscrita(Obj, ARoot), Hoja]));
+  Result := ObjetoDeRuta(ACargador, ARoot, C, Prop, AHoja);
+  API := GetPropInfo(Result, AHoja);
+  if API = nil then
+    raise ERender.Create(MsgFmt(SR_RENDER_ESTADO_NO_PUBLICA_FMT, [ACargador.ClaseEscrita(Result, ARoot), AHoja]));
+end;
+
+procedure AplicaEstado(ACargador: TCargador; ARoot: TComponent; const AEspec: string);
+var
+  Comp, Valor, Hoja: string;
+  Ref: TComponent;
+  Obj: TPersistent;
+  PI: PPropInfo;
+  N64: Int64;
+  Entero: Longint;
+  Flotante: Extended;
+begin
+  // por EL lector de la forma: las de --state ya las juzgo ParseaArgumentos, y
+  // las de --set las compone el servidor (PuestaDeRuta); sin propiedad, la
+  // segunda barrera de PropiedadDePuesta
+  LeePuestaDeRuta(AEspec, Comp, Valor);
+  Obj := PropiedadDePuesta(ACargador, ARoot, AEspec, Comp, Hoja, PI);
   if PI.PropType^.Kind = tkClass then
   begin
     Ref := ComponenteDeRuta(ARoot, Valor);
@@ -3041,6 +3056,47 @@ begin
     TComponenteAvisable(Dueno).Notification(Viejo, opInsert);
 end;
 
+{ La puesta APuesta con el valor que su propiedad tiene AHORA (PuestaDeRuta), para compararla: una
+  referencia, por el nombre de su componente; un objeto, un evento o una que no se deja leer, sin
+  valor: esa no se compara, y ni aqui ni en ApuntaComoQueda falla la peticion }
+function ComoQueda(ACargador: TCargador; ARaiz: TComponent; const APuesta: string): string;
+var
+  Ruta, Valor, Hoja: string;
+  PI: PPropInfo;
+begin
+  LeePuestaDeRuta(APuesta, Ruta, Valor);
+  Valor := '';
+  try
+    var Comp := Ruta;
+    var Obj := PropiedadDePuesta(ACargador, ARaiz, APuesta, Comp, Hoja, PI);
+    if PI.PropType^.Kind = tkClass then
+    begin
+      if GetObjectProp(Obj, PI) is TComponent then
+        Valor := TComponent(GetObjectProp(Obj, PI)).Name;
+    end
+    else if PI.PropType^.Kind <> tkMethod then
+      Valor := VarToStr(GetPropValue(Obj, PI));
+  except
+    Valor := '';
+  end;
+  Result := PuestaDeRuta(Ruta, Valor);
+end;
+
+procedure ApuntaComoQueda(ACargador: TCargador; ARaiz: TComponent; const APuesta: string);
+var
+  Ruta, Otra, Valor: string;
+begin
+  LeePuestaDeRuta(APuesta, Ruta, Valor);
+  var Queda := ComoQueda(ACargador, ARaiz, APuesta);
+  for var I := 0 to High(GPeticion.Dejadas) do
+    if LeePuestaDeRuta(GPeticion.Dejadas[I], Otra, Valor) and SameText(Otra, Ruta) then
+    begin
+      GPeticion.Dejadas[I] := Queda;
+      Exit;
+    end;
+  GPeticion.Dejadas := GPeticion.Dejadas + [Queda];
+end;
+
 function CadaNuevo(ACargador: TCargador; ARaiz: TComponent; const AEntra: TProc<Integer, Boolean>;
   const ATrasLoSuyo: TProc): Boolean;
 begin
@@ -3057,8 +3113,12 @@ begin
     PonLasPuestas(ACargador, ARaiz, Suyas);
     if Assigned(ATrasLoSuyo) then
       ATrasLoSuyo();
+    // lo que hicieron en ella su clase y su propio Align (el ancho de una barra que nace arriba) es
+    // suyo, no de otra: cuenta lo que tiene cuando le toca a la siguiente
+    for var P in Suyas do
+      ApuntaComoQueda(ACargador, ARaiz, P);
   end;
-  NiegaSiFalto;
+  RemataLasPuestas(ACargador, ARaiz);
 end;
 
 procedure PonLasPuestas(ACargador: TCargador; ARaiz: TComponent; const APuestas: TArray<string>);
@@ -3066,6 +3126,7 @@ begin
   for var P in APuestas do
     try
       AplicaEstado(ACargador, ARaiz, P);
+      ApuntaComoQueda(ACargador, ARaiz, P);
     except
       on E: Exception do
       begin
@@ -3078,10 +3139,17 @@ begin
     end;
 end;
 
-procedure NiegaSiFalto;
+procedure RemataLasPuestas(ACargador: TCargador; ARaiz: TComponent);
 begin
   if GPeticion.PorQueFalto <> '' then
     raise ERender.Create(GPeticion.PorQueFalto);
+  for var D in GPeticion.Dejadas do
+    if ComoQueda(ACargador, ARaiz, D) <> D then
+    begin
+      var Ruta, Valor: string;
+      LeePuestaDeRuta(D, Ruta, Valor);
+      Responde(FR_UNDONE, Ruta);
+    end;
 end;
 
 function EjeDetras(const ANuevo, AAhora: string; out AAlign: string): Char;

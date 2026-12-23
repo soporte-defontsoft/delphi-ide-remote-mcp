@@ -11,6 +11,9 @@ la 1.38 ya libres de agujeros conocidos y de cosas conocidas").
      boton sigue en su sitio (ROJO contra la 1.37: fuera del panel; lo hace la propia VCL en modo diseno)
   L5 un form heredado y el nombre de un componente de su ancestro que NO tiene campo en la unidad: negado (DSGN-096), con
      insert, con items y con set Name (ROJO contra la 1.37: escrito, y el form ya no se abria)
+  L6 dos botones de radio marcados en la misma llamada: del primero se dice que otro lo cambio despues (DSGN-278), no que
+     Checked=True es "el valor que ya da su clase" (ROJO antes: DSGN-165). En insert y set items=, y en los dos marcos; lo
+     que de verdad es el valor de la clase, y lo que coloca su propio Align, como siempre
 
 Uso:  python tests/test_cierre_138.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -159,6 +162,37 @@ try:
             r = d(path=hijo, **kw)
             check('L5 %s con el nombre %s, de un componente del ancestro: negado, nada escrito' % (que, nombre),
                   mc.es(r, 'SR_DESIGNER_NOMBRE_OCUPADO_FMT') and open(hijo, 'rb').read() == antes, r[:300])
+
+    # ---------------------------------------------------------------------------------- L6
+    for marco, kind, ext, marcado, juego in (('VCL', 'project-vcl', '.dfm', 'Checked', ''),
+                                             ('FMX', 'project-fmx', '.fmx', 'IsChecked', 'GroupName=g;')):
+        R = proyecto('Radio' + marco, kind, ext)
+        r = d(command='insert', path=R, items=[
+            {'classname': 'TRadioButton', 'component': 'Uno', 'props': juego + '%s=True;Visible=True' % marcado},
+            {'classname': 'TRadioButton', 'component': 'Dos', 'props': juego + '%s=True' % marcado}])
+        de = {i['inserted']: {p['prop']: p for p in i.get('props') or []} for i in (mc.como_json(r) or {}).get('items') or []}
+        uno, dos = de.get('Uno', {}), de.get('Dos', {})
+        linea = '%s = True' % marcado
+        check('L6 %s insert items=: marcado queda solo el segundo' % marco, not mc.fallo(r) and
+              linea not in bloque(R, 'Uno') and linea in bloque(R, 'Dos'), (bloque(R, 'Uno'), bloque(R, 'Dos'), r[:400]))
+        check('L6 %s ...y del primero se dice que otro lo cambio despues' % marco,
+              mc.es(uno.get(marcado, {}).get('notStored', ''), 'SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT'), r[:900])
+        check('L6 %s ...del Visible=True, que es el valor de su clase' % marco,
+              mc.es(uno.get('Visible', {}).get('notStored', ''), 'SN_DESIGNER_IDE_NO_GUARDA_FMT'), uno)
+        check('L6 %s ...y del segundo, nada' % marco, marcado in dos and 'notStored' not in dos[marcado], dos)
+        r = d(command='set', path=R, items=[{'component': 'Dos', 'prop': marcado, 'value': 'True'},
+                                            {'component': 'Uno', 'prop': marcado, 'value': 'True'},
+                                            {'component': 'Dos', 'prop': 'Tag', 'value': '4'}])
+        check('L6 %s set items=: el que ya estaba marcado, y otro despues: queda el ultimo, y se dice' % marco,
+              not mc.fallo(r) and linea in bloque(R, 'Uno') and linea not in bloque(R, 'Dos') and 'Tag = 4' in bloque(R, 'Dos')
+              and mc.es(r, 'SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT') and not mc.es(r, 'SN_DESIGNER_IDE_NO_GUARDA_FMT'),
+              (bloque(R, 'Uno'), bloque(R, 'Dos'), r[:900]))
+        # el ancho de uno que coloca su propio Align no lo cambia otro
+        r = d(command='insert', path=R, items=[
+            {'classname': 'TPanel', 'component': 'P1', 'props': 'Align=%s;Width=50' % ('alTop' if marco == 'VCL' else 'Top')},
+            {'classname': 'TPanel', 'component': 'P2', 'props': 'Align=%s' % ('alTop' if marco == 'VCL' else 'Top')}])
+        check('L6 %s ...y el ancho de un alineado arriba, por su Align y no por otro' % marco,
+              not mc.fallo(r) and not mc.es(r, 'SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT'), r[:900])
 finally:
     s.cierra()
 mc.fin('1.38: la lista de cierre')

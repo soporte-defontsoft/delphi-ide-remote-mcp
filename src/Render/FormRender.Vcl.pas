@@ -779,7 +779,7 @@ begin
         // DESPUES del escalado del nuevo: su Width esta en unidades del fichero y gana
         // tal cual, como en el IDE, que lo pone en el control ya soltado
         PonLasPuestas(Cargador, Raiz, GPeticion.Puestas);
-        NiegaSiFalto;
+        RemataLasPuestas(Cargador, Raiz);
         EscribeComoElIde(Raiz);
         Exit;
       end;
