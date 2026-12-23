@@ -1446,7 +1446,10 @@ REGLAS = [
       # la salida de un HIJO por su tuberia: UTF-8 o la pagina de la consola (TPaginaDelHijo), otra
       # pregunta que la del detector de ficheros (UTF-8 o ANSI). Tenia su juez propio (LooksUtf8),
       # que esta regla no veia; desde V106 de la 1.23.1 pregunta a este
-      ('Lsp.BuildRunner.pas', 'DecodificaHijo')],
+      ('Lsp.BuildRunner.pas', 'DecodificaHijo'),
+      # si unos CARACTERES ya leidos salieron de una secuencia UTF-8 entera (el aviso de acentos rotos,
+      # EDIT-083): no decide ninguna codificacion, y sin preguntarlo saltaba con espanol correcto (1.38)
+      ('Lsp.Deteccion.pas', 'MojibakeLines')],
      'si unos bytes son UTF-8 lo contesta el juez de la RTL, TEncoding.UTF8.IsBufferValid (norma 6: '
      'habia una copia a mano, la de la 1.17 aceptaba formas largas), y lo pregunta el detector: '
      'otro que lo pregunte esta decidiendo una codificacion por su cuenta'),
@@ -3373,7 +3376,7 @@ check('mutante de los eventos: un /p:PreBuildEvent= escrito a mano se caza',
 # 1.27-, y uno que ParseaArgumentos leyera a mano). Si cambia uno sin
 # subirlo, un ayudante viejo y un servidor nuevo se creen iguales. Cambia: sube FR_PROTOCOLO_VERSION y
 # pon aqui el numero y la firma que dice el fallo
-FIRMA_DEL_PROTOCOLO = (23, 'bad5bf160163c2ac')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+FIRMA_DEL_PROTOCOLO = (23, '84c54c01a2c63be0')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
 # la 9: los valores de los argumentos y las claves como constantes del .inc (C2-3 de la 1.28); la 10: --scale y SCALE= (C2
 # de la 1.29); la 11: el estilo none/windows y la fidelidad canvas como constantes (DH4 de la 1.29); la 12: los
 # separadores de NONVISUALS= como constantes (B-I18 de la 1.29); la 13: --bplsuffix, el sufijo medido (F1-2 de la 1.29);
