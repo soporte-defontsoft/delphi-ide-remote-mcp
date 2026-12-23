@@ -23,7 +23,7 @@ guardar y lo que salio, exacto. El informe: lint CLEAN y, tras guardar en el IDE
   U8 (guarda, regla 7: el nucleo de removeuses es ahora compartido) removeuses de dos, una que no esta: quita la que
      esta y dice la otra
   U9 (revisor de correccion de la 1.35) adduses SIN section que mezcla una que el form pide y otra que no, con el
-     uses de la implementacion partido por un {$IFDEF} (USES-026): TODO O NADA, la llamada falla con USES-026 al
+     uses de la implementacion partido por un {$IFDEF} (USES-030, una unidad por rama): TODO O NADA, la llamada falla al
      principio y la unidad queda byte a byte como estaba (ROJO: la interfaz se quedaba escrita y la respuesta, que
      empezaba por USES-029, no era un fallo)
 """
@@ -183,10 +183,10 @@ try:
     antes = open(P9, 'rb').read()
     r = e(path=P9, adduses='Vcl.StdCtrls;System.Hash')
     check('U9 adduses sin section que mezcla (Vcl.StdCtrls la pide el form, System.Hash no) con un {$IFDEF} en el uses '
-          'de la implementacion: falla con USES-026 al principio y la unidad queda como estaba (ROJO: la interfaz se '
+          'de la implementacion: falla (USES-030 desde la 1.38) y la unidad queda como estaba (ROJO: la interfaz se '
           'quedaba escrita y la respuesta no era un fallo)',
           not mc.fallo(r0) and not mc.fallo(r1) and not mc.fallo(r2) and mc.fallo(r)
-          and mc.abre(r, 'SR_USES_ENTRADA_ILEGIBLE_FMT') and open(P9, 'rb').read() == antes,
+          and mc.abre(r, 'SR_USES_ENTRADA_EN_RAMAS_FMT') and open(P9, 'rb').read() == antes,
           (r0[:150], r1[:150], r2[:150], r[:400]))
 finally:
     s.cierra()
