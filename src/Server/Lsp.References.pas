@@ -1470,6 +1470,8 @@ begin
     var SinJuzgar := 0;
     // (ASoloSuProyecto) los ficheros con ese nombre que no son nuestros
     var Ajenos: TArray<string> := nil;
+    // ...y los sitios de los nuestros que el motor no supo decir, en uno que no nombra la unidad del simbolo
+    var SinSaber: TArray<TCandidate> := nil;
 
     for F in AllFiles do
     begin
@@ -1638,8 +1640,8 @@ begin
         if (J.Veredicto in [vOtro, vSinResolver]) and RutaEnLista(Cand.Path, SinNombrarla) and
            (ASoloSuProyecto or (J.Veredicto = vOtro)) then
         begin
-          if (J.Veredicto = vSinResolver) and not RutaEnLista(Cand.Path, Ajenos) then
-            Ajenos := Ajenos + [Cand.Path];
+          if J.Veredicto = vSinResolver then
+            SinSaber := SinSaber + [Cand];
           Continue;
         end;
         if J.Veredicto = vSinResolver then
@@ -1970,6 +1972,34 @@ begin
       var Proyecto := ProyectoDeLosAjustes(Settings);
       if Proyecto <> '' then
         Result.AddPair('project', Proyecto);
+      // de uno que SI lleva usos confirmados se dice el sitio, no el fichero: otherFiles es lo que no se toca, y
+      // el fichero salia ahi y en changes a la vez (dirigido de Hermes de la r2 de la 1.38: Pon(Saldo: Integer)
+      // en el interface, con Cliente.Saldo := Saldo debajo)
+      var Quedan := TJSONArray.Create;
+      Result.AddPair('keptPlaces', Quedan);
+      var Cuantos := 0;
+      for var C in SinSaber do
+      begin
+        var SeEscribe := False;
+        for var J in Juzgados do
+          if (J.Veredicto in [vMismo, vPariente]) and SameFileName(J.C.Path, C.Path) then
+          begin
+            SeEscribe := True;
+            Break;
+          end;
+        if SeEscribe then
+        begin
+          Inc(Cuantos);
+          if Quedan.Count < 25 then
+            Quedan.AddElement(CandidateJson(C));
+        end
+        else if not RutaEnLista(C.Path, Ajenos) then
+          Ajenos := Ajenos + [C.Path];
+      end;
+      if Cuantos = 0 then
+        Result.RemovePair('keptPlaces').Free
+      else
+        Result.AddPair('keptPlacesNote', MsgFmt(SN_RENAME_SITIOS_QUE_QUEDAN_FMT, [Cuantos]));
       if Length(Ajenos) > 0 then
       begin
         var AjenosArr := TJSONArray.Create;

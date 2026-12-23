@@ -164,6 +164,11 @@ try:
           'procedure Pon(Saldo: Integer);' in texto and 'const Saldo = 7;' in texto, (texto, r[:900]))
     ahora = imprime('Clientes')
     check('M03 ...y el programa imprime lo mismo (ROJO)', ahora == antes, ahora)
+    sitios = [(f['name'], h['text'].strip()) for g in j.get('keptPlaces') or [] for f in g['files'] for h in f['hits']]
+    check('M03 ...y el parametro de la cabecera, que el motor no sabe decir, va por su sitio (RENAME-039) y no su fichero en '
+          'otherFiles, "left alone", que si se escribe (ROJO: en changes y en otherFiles a la vez)',
+          sitios == [('UReporte.pas', 'procedure Pon(Saldo: Integer);')] * 2 and not j.get('otherFiles')
+          and mc.es(str(j.get('warnings')), 'SN_RENAME_SITIOS_QUE_QUEDAN_FMT'), (sitios, j.get('otherFiles'), r[:700]))
 
     # ---- F1
     unidad('Base/UBase1.pas', 'type\n  TBase = class\n    procedure Pinta; virtual;\n  end;', 'procedure TBase.Pinta;\nbegin\n  Write(1);\nend;')

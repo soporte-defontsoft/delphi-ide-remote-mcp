@@ -6033,13 +6033,17 @@ const
     '[RENAME-035] Only this project ("project") is renamed. Others that use the symbol were not looked ' +
     'for and may stop compiling: delphi_references names them now, before the rename; ' +
     'delphi_rename_symbol allroots=true renames them too. "otherFiles", if there: files with the same ' +
-    'name written in them that this project does not compile, or with a place where the engine could ' +
-    'not tell what it is; those places are left alone.';
+    'name written in them that this project does not compile, or where the engine could not tell; left alone.';
   SN_RENAME_SOLO_APLICADO =
     '[RENAME-037] Only this project ("project") was renamed. Others that use the old name were not ' +
     'looked for and may stop compiling: delphi_search for the OLD name finds them. "otherFiles", if ' +
-    'there: files that carry it, not compiled by this project, or with a place where the engine could ' +
-    'not tell what it is; left alone there.';
+    'there: files that carry it, not compiled by this project or not told by the engine; left alone.';
+  { un sitio de un fichero que SI se escribe, con el nombre viejo, que el motor no sabe decir: el
+    parametro de una cabecera, por ejemplo. %d, cuantos }
+  SN_RENAME_SITIOS_QUE_QUEDAN_FMT =
+    '[RENAME-039] %d place(s) with the old name in files this rename writes are left as they are: the engine ' +
+    'could not tell what they are (a parameter in a routine header, for one, is its own name). "keptPlaces" ' +
+    'has them: look at them, and the build tells if one was the symbol.';
   { %0:s la unidad del form, %1:s su proyecto, %2:s el del fichero desde el que se pidio }
   SR_RENAME_RAIZ_DE_OTRO_FMT =
     '[RENAME-036 DENIED] The form of %0:s is renamed in the project it belongs to for this server ' +

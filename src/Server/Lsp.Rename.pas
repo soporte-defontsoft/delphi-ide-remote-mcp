@@ -748,6 +748,11 @@ begin
         Result.AddPair('otherFiles', TJSONArray(Refs.GetValue('otherFiles').Clone));
         Result.AddPair('otherFilesCount', TJSONNumber(Refs.GetValue('otherFilesCount').Clone));
       end;
+      if Refs.GetValue('keptPlaces') <> nil then
+      begin
+        Result.AddPair('keptPlaces', TJSONArray(Refs.GetValue('keptPlaces').Clone));
+        Warnings.Add(Refs.GetValue('keptPlacesNote').Value);
+      end;
       // A COUNT of unverified references blocks the rename and tells you
       // nothing about which ones they are, so there is no way to go and look
       // (measured 2026-08-25). Name them - that is the whole point of a
@@ -1175,7 +1180,7 @@ var
         if not Ya then
           Warnings.Add(W.Value);
       end;
-    for var Una in TArray<string>.Create('skippedRoots', 'otherFiles', 'otherFilesCount') do
+    for var Una in TArray<string>.Create('skippedRoots', 'otherFiles', 'otherFilesCount', 'keptPlaces') do
       if (P.GetValue(Una) <> nil) and (Result.GetValue(Una) = nil) then
         Result.AddPair(Una, TJSONValue(P.GetValue(Una).Clone));
     if P.GetValue('changes') is TJSONArray then
@@ -1647,7 +1652,7 @@ end;
 function RespuestaDeRename(ARet: TJSONObject): string;
 begin
   try
-    for var Campo in TArray<string>.Create('changes', 'unverified', 'lookalikes', 'designerKept') do
+    for var Campo in TArray<string>.Create('changes', 'unverified', 'lookalikes', 'designerKept', 'keptPlaces') do
       AgrupaPorFichero(ARet, Campo);
     Result := EnmascaraJsonSalvo(ARet.ToJSON, CONTENIDO_DE_UN_USO);
   finally
