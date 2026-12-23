@@ -7,7 +7,7 @@
   FR_PROTOCOL = 'PROTOCOL=';     // PROTOCOL=<FR_PROTOCOLO_VERSION>, lo primero que escribe: un ayudante y un servidor
                                  // de versiones distintas no se entienden, y sin decirlo se leerian mal (V25)
   // Se sube al cambiar una clave de aqui o un argumento del ayudante (test_paisaje lo vigila)
-  FR_PROTOCOLO_VERSION = 22; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+  FR_PROTOCOLO_VERSION = 23; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
                             // la 9: los VALORES de abajo como constantes (C2-3 de la 1.28; en el cable, los mismos);
                             // la 10: --scale y SCALE= (C2 de la 1.29); la 11: el estilo none y windows
                             // y la fidelidad canvas como constantes (DH4 de la 1.29; en el cable, los mismos);
@@ -24,7 +24,8 @@
                             // ALIGNED= dice en la VCL si es de ventana o grafico (revisor del diff de la 1.32.0, P4);
                             // la 22: --component repetido, ORDER=, UNSTORED=, BYCODE= y PARENTOF= de CADA uno (el
                             // juicio de una tanda de set en UNA carga, F2 de la 1.35): uno de la 21 se quedaba con
-                            // el ultimo
+                            // el ultimo; la 23: --new y --dropped repetidos, un insert de varios en UNA carga
+                            // (insert items=, 1.38), y NOTSET=: uno de la 22 se quedaba con el ultimo
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -50,6 +51,9 @@
   FR_ARG_SET = '--set';
   FR_ARG_NONVISUAL = '--nonvisual';
   FR_ARG_WRITEBACK = '--writeback';
+  // --dropped <Nombre>, con --writeback: el que se acaba de soltar. --new y --dropped, repetidos,
+  // son un insert de varios (1.38): --new en el orden en que se piden, y cada uno se suelta
+  // (--dropped) y recibe lo suyo (--set) antes del siguiente
   FR_ARG_DROPPED = '--dropped';
   // --new <Nombre>, con --writeback: el que acaba de crear su constructor (insert, no
   // set parent=): lo que el texto no trae lo dio el, a 96 PPI, y el disenador lo
@@ -199,6 +203,8 @@
                                  // fichero), vacio si no quedo en ninguno - un TField en un dataset, un enlace de
                                  // LiveBindings en su TBindingsList, un objeto FMX en el form. insert no pone en la
                                  // raiz un no visual cuyo padre no es ella (1.32.0)
+  FR_NOT_SET = 'NOTSET=';        // NOTSET=<Componente.Prop> (repetible), con ERROR=: la de un --set que no se dejo
+                                 // poner sobre el form cargado, en un insert de varios (--new repetido, 1.38)
   FR_UNAPPLIED = 'UNAPPLIED=';   // UNAPPLIED=<valor> (repetible): lo que el lector leyo y NO pudo aplicar, el
                                  // nombre del metodo de un evento (no hay codigo) o una referencia a un
                                  // componente que no resolvio en el form (la de otro modulo). El escritor no

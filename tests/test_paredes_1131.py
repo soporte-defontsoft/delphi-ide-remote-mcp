@@ -218,8 +218,9 @@ try:
           mc.id_de('SR_RENAME_STRINGS_FMT') in desc('delphi_references') and 'listed but harmless' not in desc('delphi_references'),
           desc('delphi_references')[:400])
     fetch = desc('delphi_fetch') + ' | ' + prop('delphi_fetch', 'maxbytes') + ' | ' + cat['SN_WS_DOWNLOAD_WITH_FETCH']
-    check('W9 WS-020, delphi_fetch y su maxbytes dicen el umbral de 1 MB, y ninguno los 4 MB de antes',
-          'over 1 MB' in desc('delphi_fetch') and 'above 1 MB' in prop('delphi_fetch', 'maxbytes')
+    # (la descripcion de la tool ya no lo repite: lo dice su maxbytes, que es donde se decide; 1.38)
+    check('W9 WS-020 y el maxbytes de delphi_fetch dicen el umbral de 1 MB, y ninguno los 4 MB de antes',
+          'above 1 MB' in prop('delphi_fetch', 'maxbytes')
           and '1 MB' in cat['SN_WS_DOWNLOAD_WITH_FETCH'] and '4 MB' not in fetch, fetch[:600])
     # del tools/list VIVO, no de las constantes del catalogo; y solo
     # delphi_desktop tiene region y window (revision del 6-oct-2026)

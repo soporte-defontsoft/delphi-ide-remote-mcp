@@ -203,9 +203,7 @@ uses
 
 const
   // (las identidades de la tabla, ID_VCL_CONTROL y las demas: Lsp.DesignerMeta)
-  // donde cae un control nuevo (David, 4-oct-2026)
-  INSERT_X = 10;
-  INSERT_Y = 10;
+  // (donde cae un control nuevo, INSERT_X e INSERT_Y: Lsp.DesignerForma, con el ayudante)
   MAX_USOS = 30;
   MAX_NOMBRES = 40;
   // (lo que espera un cliente, su plazo y su reloj: Lsp.FormRender.PlazoDelCliente)
@@ -334,6 +332,9 @@ type
     Componer: Boolean;
     Texto, AlJuez: string;
     Sueltas: TArray<string>;
+    // con Componer, las que no van sueltas aunque sean de una linea (Componente.Prop): las que el
+    // ayudante dijo que no se dejan poner sobre el form cargado (InsertaJuntos, 1.38)
+    EnElTexto: TArray<string>;
     Juicio: TRespuestaRender;
   end;
   PJuicioDeLaTanda = ^TJuicioDeLaTanda;
@@ -1361,6 +1362,16 @@ function EscribeLoJuzgado(const F: TFormEnEdicion; const AAntes, AAntesPas: TArr
 function DondeLoDejaElIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj, ANomPadre: string; var AIni: Integer; ALargo: Integer; ASinTabOrder: Boolean;
   out ANota: string; out ATabOrder: Integer; const AUnidad: string = ''): TArray<string>; forward;
+// ...sus dos mitades, para una tanda de insert juzgada en UNA carga (InsertaJuntos, 1.38): el
+// orden de los hijos en lo que escribio un juez, y el bloque puesto en su sitio
+function OrdenDeLosHijos(const R: TRespuestaRender; const ATexto, AEscrito, ANomObj, ANomPadre: string;
+  out ANuestro, ASuyo: TArray<string>): string; forward;
+function ColocaComoElIde(const F: TFormEnEdicion; const ALineas: TArray<string>; const ANomObj, ANomPadre: string;
+  const ASuyo, AAunNo: TArray<string>; var AIni: Integer; ALargo: Integer; out ANota: string): TArray<string>; forward;
+// lo que se le da al juez de una tanda (set items= e insert items=), compuesto por componentes
+function ComponeLaTanda(var F: TFormEnEdicion; const ANombres: TArray<string>; const APuestas: TArray<TArray<string>>;
+  out AEnTexto, AAlJuez, ASueltas: TArray<string>; out ADeCadaUno: TArray<TArray<string>>;
+  const AEnElTexto: TArray<string> = nil): Boolean; forward;
 // la mezcla con lo que guarda el escritor del IDE (1.22.1) la usa
 function Resangra(const S: string; ADelta: Integer): string; forward;
 function Resangradas(const ALineas: TArray<string>; ADesde, AHasta: Integer;
@@ -2285,6 +2296,8 @@ function ConLasPropiedadesDelIde(var F: TFormEnEdicion; const ALineas: TArray<st
     begin
       if (Rg.Ini <> Rg.Fin) or not MatchText(Rg.Prop, APuestas) then
         Continue;
+      if (ATanda <> nil) and MatchText(ANomObj + '.' + Rg.Prop, ATanda.EnElTexto) then
+        Continue;
       // lo que su clase guarda por codigo sin publicarlo (el Left/Top de uno no visual:
       // su DesignInfo) no se pone por RTTI: se queda en el texto y lo lee su lector. Suelto
       // fallaba, el juicio se repetia con todo en el texto y el no visual no se rehacia
@@ -2675,6 +2688,13 @@ begin
         F.DelSoltado.ViveDentro := R.ViveDentro;
         F.DelSoltado.SuPadre := R.SuPadre;
         F.DelSoltado.ConocioLaClase := Length(R.Orden) > 0;
+        // ...en el juicio de una tanda, lo de ESTE (InsertaJuntos: todos controles, 1.38)
+        if ATanda <> nil then
+        begin
+          F.DelSoltado.UnidadesQuePide := DelComponente(R.UnidadesQuePideDe, ANomObj);
+          F.DelSoltado.EditoresSinPreguntar := DelComponente(R.EditoresSinPreguntarDe, ANomObj);
+          F.DelSoltado.ConocioLaClase := Length(OrdenDelEscritorDe(R, ANomObj)) > 0;
+        end;
         for var S in R.Sustituidas do
           if MismoIdentificador(S, O.ClassName_) then
             F.DelSoltado.ConocioLaClase := False;
@@ -3550,6 +3570,48 @@ begin
     AUnidades := [Frame.Unidad];
 end;
 
+type
+  { Un insert COMPUESTO (ComponeInsert) y sin preguntar aun al IDE: con lo que lo juzgan
+    InsertaEnMemoria (uno) e InsertaJuntos (una tanda en UNA carga, 1.38) }
+  TInsertCompuesto = record
+    H: TInsertado;                 // su Nombre, su Clase, su Padre y lo del uses
+    ClsId: string;                 // la identidad de su clase en la tabla
+    Pedida: string;                // ...y como la escribio el agente (puede llevar su unidad)
+    EsFrame, ConTab: Boolean;      // un frame del proyecto; una clase que publica TabOrder
+    TabDelAgente: Boolean;         // el TabOrder lo dio el agente (props)
+    Lineas: TArray<string>;        // el form con su bloque, ultimo hijo de su padre...
+    Ini, Largo: Integer;           // ...y donde esta en el
+    PasNuevo: string;              // la unidad con su campo y la unidad de su clase
+    FormDeAntes, PasDeAntes: string; // el form y la unidad sin el
+  end;
+
+{ El campo de ANombre, de clase AClase, en la clase del form de APas, donde lo pone el IDE, y en
+  el uses de su interfaz la unidad de su clase (APedida, como la escribio el agente: el nombre
+  corto de una que declaran dos unidades no dice cual) y las que registran su presentacion estilada:
+  sin ellas el campo no compila o FMX no lo pinta (un TStringGrid sin FMX.Grid.Style: V69), y la
+  clausula que no las deja poner niega el insert. "Ya esta", por EL juez de dcc, con los ambitos
+  de SU proyecto (V79), en EL compositor del uses de un insert (PonEnElUses) }
+function PonSuCampo(const F: TFormEnEdicion; const ANombre, AClase, APedida: string; var APas: string;
+  var AH: TInsertado): string;
+var
+  Detras: Integer;
+  Sangria: string;
+  Unidades, Pendientes: TArray<string>;
+begin
+  var UPas := LeeFuentePascal(APas);
+  try
+    SitioDelCampo(UPas.Clase(ClaseEnSuUnidad(F.Dfm, F.Doc.Root.ClassName_)), SplitToLines(APas), Detras, Sangria);
+  finally
+    UPas.Free;
+  end;
+  // la linea del campo, por el compositor de todos: las demas con su salto, la nueva con el dominante
+  APas := CambiaLineasEnSuTexto(APas, Detras + 1, 0, [Sangria + LineaDeCampo(ANombre, AClase)], SaltoDominante(APas));
+  UnidadesDeLaClase(F, APedida, Unidades);
+  Result := PonEnElUses(F, APas, Unidades, AH, Pendientes);
+  if Result <> '' then
+    Result := Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pendientes)]);
+end;
+
 { UN insert sobre el form ABIERTO F (AbreFormParaJuzgar), EN MEMORIA y con
   todos sus jueces: la clase, el padre (un heredado sin bloque recibe el suyo),
   el nombre, el campo y el uses de la unidad, el bloque como lo deja el IDE (sus
@@ -3559,21 +3621,25 @@ end;
   escritura sale de ellos. '' y AH, o la negativa (y entonces F no vale para
   escribir). Era el cuerpo de InsertaComponente (C4 de la 1.29) }
 function InsertaEnMemoria(var F: TFormEnEdicion; const AClase, AComponente, AParent, AProps: string;
-  out AH: TInsertado): string;
+  out AH: TInsertado): string; forward;
+
+{ ...hasta donde se le pregunta al IDE: sus jueces de aqui (la clase, el padre, el nombre, cada
+  propiedad por la tabla y, lo que ella no juzga, por el cargador), su bloque y su campo. Lo
+  de uno y lo de una tanda (InsertaJuntos) se compone aqui }
+function ComponeInsert(var F: TFormEnEdicion; const AClase, AComponente, AParent, AProps: string;
+  out AC: TInsertCompuesto): string;
 var
   Padre: TStyleObj;
-  ClsId, Clase, Nombre, Ind, Texto, PasNuevo, Sangria: string;
-  Bloque, DfmLineas, PasLineas: TArray<string>;
+  ClsId, Clase, Nombre, Ind, Texto: string;
+  Bloque, DfmLineas: TArray<string>;
   UPas: TUnidadPas;
   Cls: TTipoPas;
-  Detras, Ini, FinBloque: Integer;
+  Ini, FinBloque: Integer;
   Props, Valores: TArray<string>;
   Infos: TArray<TValorPuesto>;
-  NotaOrden, NotaLector: string;
+  NotaLector: string;
 begin
-  AH := Default(TInsertado);
-  // el de la entrada anterior de una tanda no vale para esta (LoQueHizoEnOtros)
-  F.EscritoDelSoltado := Default(TEscritoPorElJuez);
+  AC := Default(TInsertCompuesto);
   if AClase.Trim = '' then
     Exit(MsgText(SR_DESIGNER_NEED_CLASS));
   // las propiedades iniciales, lo que se mira sin abrir nada (3.10)
@@ -3636,8 +3702,6 @@ begin
       Exit;
   end;
   // la unidad: el nombre libre, el campo y el uses
-  AH.UsesAnadida := '';
-  AH.UsesNota := '';
   UPas := LeeFuentePascal(F.PasTexto);
   try
     Cls := UPas.Clase(ClaseEnSuUnidad(F.Dfm, F.Doc.Root.ClassName_));
@@ -3655,27 +3719,15 @@ begin
       if Result <> '' then
         Exit;
     end;
-    PasLineas := SplitToLines(F.PasTexto);
-    SitioDelCampo(Cls, PasLineas, Detras, Sangria);
-    // la linea del campo, por el compositor de todos (era su gemelo a mano):
-    // las demas con su salto, la nueva con el dominante
-    PasNuevo := CambiaLineasEnSuTexto(F.PasTexto, Detras + 1, 0,
-      [Sangria + LineaDeCampo(Nombre, Clase)], SaltoDominante(F.PasTexto));
-    // la de su clase y las que registran su presentacion estilada si la suya
-    // no las arrastra, como al soltarlo en el IDE: sin FMX.Grid.Style un
-    // TStringGrid compila y FMX pinta su aviso en su lugar (V69)
-    var Unidades: TArray<string>;
-    UnidadesDeLaClase(F, AClase.Trim, Unidades);
-    // "ya esta" por EL juez de dcc, con los ambitos de SU proyecto (V79), en EL
-    // compositor de las unidades de un insert (PonEnElUses); sin la suya no hay campo
-    // que compile: la clausula que no la deja poner niega el insert
-    var Pendientes: TArray<string>;
-    Result := PonEnElUses(F, PasNuevo, Unidades, AH, Pendientes);
-    if Result <> '' then
-      Exit(Result + MsgFmt(SF_DESIGNER_INSERT_TRAS_USES_FMT, [string.Join(', ', Pendientes)]));
   finally
     UPas.Free;
   end;
+  // su campo y la unidad de su clase: sin ella no hay campo que compile, y se niega
+  AC.PasNuevo := F.PasTexto;
+  AC.Pedida := AClase.Trim;
+  Result := PonSuCampo(F, Nombre, Clase, AC.Pedida, AC.PasNuevo, AC.H);
+  if Result <> '' then
+    Exit;
   // el bloque, con lo minimo que escribe el IDE, ultimo hijo de su padre (su
   // sitio entre los hermanos lo dice el juez del orden, abajo)
   Ind := SangriaDeNivel(Padre.Depth + 1);
@@ -3720,8 +3772,8 @@ begin
   Bloque := Bloque + [Ind + 'end'];
   // el form y la unidad de ANTES de este insert, el SIN de LoQueHizoEnOtros (abajo):
   // con props, PonEnMemoria deja F.Doc con el bloque ya dentro
-  var FormDeAntes := F.Doc.TextoDe(F.Doc.Lines);
-  var PasDeAntes := F.PasTexto;
+  AC.FormDeAntes := F.Doc.TextoDe(F.Doc.Lines);
+  AC.PasDeAntes := F.PasTexto;
   DfmLineas := Copy(F.Doc.Lines);
   Ini := Padre.EndLine - 1;
   Insert(Bloque, DfmLineas, Ini);
@@ -3750,15 +3802,45 @@ begin
     if Nuevo <> nil then
       FinBloque := Nuevo.EndLine - 1;
   end;
-  // donde lo deja el IDE entre sus hermanos, no siempre el ultimo (3.11: el
-  // juez del orden; la VCL escribe un TLabel delante de los TButton)
-  var Largo := FinBloque - Ini + 1;
-  var TabDelIde: Integer;
   // un TabOrder que puso el agente (props) es suyo: el juez lo ve y se queda
-  var TabDelAgente := False;
   for var P in Props do
     if SameText(P.Trim, 'TabOrder') then
-      TabDelAgente := True;
+      AC.TabDelAgente := True;
+  AC.ClsId := ClsId;
+  AC.EsFrame := EsFrame;
+  AC.ConTab := ConTab;
+  AC.Lineas := DfmLineas;
+  AC.Ini := Ini;
+  AC.Largo := FinBloque - Ini + 1;
+  AC.H.Nombre := Nombre;
+  AC.H.Clase := Clase;
+  AC.H.NoVisual := NoVisual;
+  AC.H.Padre := NombrePadre;
+  AC.H.Props := Props;
+  AC.H.Infos := Infos;
+  AC.H.NotaHeredado := NotaHeredado;
+  AC.H.NotaLector := NotaLector;
+  AC.H.SitioX := SitioX;
+  AC.H.EsPagina := not F.EsFmx and F.Tabla.Desciende(ClsId, ID_VCL_TABSHEET);
+end;
+
+function InsertaEnMemoria(var F: TFormEnEdicion; const AClase, AComponente, AParent, AProps: string;
+  out AH: TInsertado): string;
+var
+  C: TInsertCompuesto;
+begin
+  AH := Default(TInsertado);
+  // el de la entrada anterior de una tanda no vale para esta (LoQueHizoEnOtros)
+  F.EscritoDelSoltado := Default(TEscritoPorElJuez);
+  Result := ComponeInsert(F, AClase, AComponente, AParent, AProps, C);
+  if Result <> '' then
+    Exit;
+  AH := C.H;
+  var PasNuevo := C.PasNuevo;
+  var DfmLineas := C.Lineas;
+  // donde lo deja el IDE entre sus hermanos, no siempre el ultimo (3.11: el
+  // juez del orden; la VCL escribe un TLabel delante de los TButton)
+  var TabDelIde: Integer;
   // ...y con la unidad como quedara: un frame del proyecto solo se toma si el uses
   // lo nombra, y en un insert lo nombra la propuesta, no el disco (dirigido de
   // Hermes de la 1.24, punto 2: DSGN-145 en cada frame). Uno no visual tambien: la
@@ -3767,21 +3849,19 @@ begin
   // padre (TCommonCustomForm.GetChildren): el nuevo no siempre es el ultimo
   // (revisor de la 1.32.0)
   TabDelIde := -1;
-  NotaOrden := '';
-  DfmLineas := DondeLoDejaElIde(F, DfmLineas, Nombre, NombrePadre, Ini, Largo, ConTab and not TabDelAgente,
-    NotaOrden, TabDelIde, PasNuevo);
+  DfmLineas := DondeLoDejaElIde(F, DfmLineas, AH.Nombre, AH.Padre, C.Ini, C.Largo, C.ConTab and not C.TabDelAgente,
+    AH.NotaOrden, TabDelIde, PasNuevo);
   // solo un frame cierra un ciclo: un control en un form que ya lo tenia no es culpable
-  if EsFrame and (F.FrameCiclico <> '') then
-    Exit(MsgFmt(SR_DESIGNER_INSERT_FRAME_CICLICO_FMT, [Clase, F.FrameCiclico]));
+  if C.EsFrame and (F.FrameCiclico <> '') then
+    Exit(MsgFmt(SR_DESIGNER_INSERT_FRAME_CICLICO_FMT, [AH.Clase, F.FrameCiclico]));
   // el segundo juez, abajo, puede tardar otro tanto: si ya no se va a escribir, ahora
   Result := JuezQueTardo(F);
   if Result <> '' then
     Exit;
-  if ConTab and not TabDelAgente and (TabDelIde >= 0) then
-    PonSuTabOrder(F, DfmLineas, Nombre, TabDelIde);
+  if C.ConTab and not C.TabDelAgente and (TabDelIde >= 0) then
+    PonSuTabOrder(F, DfmLineas, AH.Nombre, TabDelIde);
   // sus propiedades como las guarda el escritor del IDE (1.22.1: el tamano
   // del constructor, su orden); el bloque cambia de largo y se vuelve a medir
-  var NotaIde: string;
   var NoGuarda: TArray<string>;
   var Otras: TArray<TGuardadaComo>;
   // ...soltado como el disenador si tiene TabOrder, como el juez del orden
@@ -3792,37 +3872,37 @@ begin
   // juez repite con el form cargado el aviso de su creacion (Notification), y el form
   // hace lo suyo - el Menu de un TMainMenu (1.32.0)
   // Y a sus editores de seleccion, lo que piden (insert es quien suelta)
-  DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, Nombre, PropsDe(Infos), NotaIde, NoGuarda, Otras, not NoVisual,
-    (if NoVisual or ConTab then Nombre else ''), PasNuevo, True);
+  DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, AH.Nombre, PropsDe(AH.Infos), AH.NotaIde, NoGuarda, Otras,
+    not AH.NoVisual, (if AH.NoVisual or C.ConTab then AH.Nombre else ''), PasNuevo, True);
   // uno no visual, donde vive segun SU clase (PARENTOF=): el que vive DENTRO de otro y
   // leido en el form no queda en el no es de los que el IDE suelta en el form - un
   // TField, un enlace de LiveBindings, una accion - (revisor de la 1.32.0); sin el
   // juez no se sabe, y no se pone
   // (el juicio que no llego a tiempo se dice como tal: en una tanda, su nota de cuantos
   // cupieron; DSGN-211 lo tapaba - revisor de la 1.32.0)
-  if NoVisual then
+  if AH.NoVisual then
   begin
     Result := JuezQueTardo(F);
     if Result <> '' then
       Exit;
   end;
-  if NoVisual then
+  if AH.NoVisual then
     if not F.DelSoltado.ConocioLaClase then
-      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_SIN_JUEZ_FMT, [Clase, MsgText(SF_DESIGNER_A_MANO),
+      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_SIN_JUEZ_FMT, [AH.Clase, MsgText(SF_DESIGNER_A_MANO),
         (if F.DelSoltado.PorQueNo <> '' then F.DelSoltado.PorQueNo else MsgText(SF_DESIGNER_IDE_SIN_ORDEN))]))
     else if F.DelSoltado.ViveDentro and not MismoIdentificador(F.DelSoltado.SuPadre, NombreDe(F.Doc.Root)) then
-      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_DENTRO_FMT, [Clase, MsgText(SF_DESIGNER_A_MANO)]));
+      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_DENTRO_FMT, [AH.Clase, MsgText(SF_DESIGNER_A_MANO)]));
   // las unidades que piden los editores de seleccion de su clase, como las pone el IDE
   // al soltarlo (RequiresUnits: los tipos de sus eventos; un TDBGrid pide Data.DB), en
   // todo insert; lo que no se pudo, en su nota (1.32.0). Un frame del proyecto no: el
   // juez de propiedades no lo juzga (su bloque inline es del frame) ni se le pregunta,
   // y DSGN-214 diria que no contesto (revisor de la 1.32.0)
-  if not EsFrame then
-    ConLasUnidadesQuePide(F, F.DelSoltado, Clase, PasNuevo, AH);
+  if not C.EsFrame then
+    ConLasUnidadesQuePide(F, F.DelSoltado, AH.Clase, PasNuevo, AH);
   // ...y las de su cadena, que el IDE pone al guardar el form (W12 de la 1.35)
-  ConLasUnidadesDeSuCadena(F, ClsId, PasNuevo, AH);
-  for var I := 0 to High(Infos) do
-    MarcaLoQueGuarda(Infos[I], NoGuarda, Otras);
+  ConLasUnidadesDeSuCadena(F, C.ClsId, PasNuevo, AH);
+  for var I := 0 to High(AH.Infos) do
+    MarcaLoQueGuarda(AH.Infos[I], NoGuarda, Otras);
   // ...y lo que soltarlo hizo en OTROS componentes, como en el IDE: un TTabItem
   // en un TTabControl pasa a ser su pestana activa (1.31), el vecino alClient de
   // un alTop se realinea (1.32). CON: el juez de propiedades de arriba, que lo
@@ -3839,29 +3919,14 @@ begin
   // ya lleva el bloque y realineaba en los dos lados (sonda_orden) -. Medido el
   // 6-dic-2026 a 120 PPI (sonda_ppi): el del orden carga el nuevo sin escalar y
   // dejaba al vecino alClient en 41 con el panel escrito a 51; este, en 51
-  var EnOtros, QuitadasEnOtros: TArray<string>;
-  DfmLineas := LoQueHizoEnOtros(F, DfmLineas, (if EsFrame then F.EscritoDelSoltado else F.EscritoConLoPuesto),
-    SinSoltarlo(F.Dfm, FormDeAntes, F.Doc.Encoding, PasDeAntes, F.JuzgandoDesde),
-    [Nombre], EnOtros, QuitadasEnOtros, NoVisual and (RaizDeDesigner(F.Dfm) = rdForm));
+  DfmLineas := LoQueHizoEnOtros(F, DfmLineas, (if C.EsFrame then F.EscritoDelSoltado else F.EscritoConLoPuesto),
+    SinSoltarlo(F.Dfm, C.FormDeAntes, F.Doc.Encoding, C.PasDeAntes, F.JuzgandoDesde),
+    [AH.Nombre], AH.EnOtros, AH.QuitadasEnOtros, AH.NoVisual and (RaizDeDesigner(F.Dfm) = rdForm));
   // el form y la unidad como quedarian: de ellos sale la escritura, y sobre
   // ellos se aplica el siguiente de una tanda
   F.Doc.SetLines(DfmLineas);
   F.Doc.Reparsea;
   F.PasTexto := PasNuevo;
-  AH.Nombre := Nombre;
-  AH.Clase := Clase;
-  AH.NoVisual := NoVisual;
-  AH.Padre := NombrePadre;
-  AH.Props := Props;
-  AH.Infos := Infos;
-  AH.NotaOrden := NotaOrden;
-  AH.NotaHeredado := NotaHeredado;
-  AH.NotaLector := NotaLector;
-  AH.NotaIde := NotaIde;
-  AH.EnOtros := EnOtros;
-  AH.QuitadasEnOtros := QuitadasEnOtros;
-  AH.SitioX := SitioX;
-  AH.EsPagina := not F.EsFmx and F.Tabla.Desciende(ClsId, ID_VCL_TABSHEET);
 end;
 
 { La respuesta de UN insert ya escrito (AH) con el form como quedo (F.Doc) y la
@@ -4124,11 +4189,15 @@ end;
   dato que el nombre, que ya va en los campos de al lado; las demas dicen algo distinto cada vez y
   no se tocan. En la MISMA respuesta, no en la sesion: quien la lee tiene la entera delante }
 procedure NotasUnaVez(AItems: TJSONValue);
-const
-  SIN_DATO_PROPIO: array [0 .. 4] of string = (SN_DESIGNER_IDE_NO_GUARDA_FMT, SN_DESIGNER_IDE_GUARDA_OTRO_FMT,
-    SN_DESIGNER_IDE_TAMBIEN_ESCRIBE_FMT, SN_DESIGNER_CARGA_TAMBIEN_ESCRIBE_FMT, SN_DESIGNER_EN_OTROS);
 var
-  Dichas: array [0 .. High(SIN_DATO_PROPIO)] of Boolean;
+  Dichas: TArray<string>; // los codigos de las que ya salieron enteras
+
+  function SinDatoPropio(const ANota: string): Boolean;
+  begin
+    Result := EsMsg(ANota, SN_DESIGNER_IDE_NO_GUARDA_FMT) or EsMsg(ANota, SN_DESIGNER_IDE_GUARDA_OTRO_FMT) or
+      EsMsg(ANota, SN_DESIGNER_IDE_TAMBIEN_ESCRIBE_FMT) or EsMsg(ANota, SN_DESIGNER_CARGA_TAMBIEN_ESCRIBE_FMT) or
+      EsMsg(ANota, SN_DESIGNER_EN_OTROS);
+  end;
 
   procedure Recorre(V: TJSONValue);
   begin
@@ -4137,24 +4206,20 @@ var
         Recorre(E)
     else if V is TJSONObject then
       for var P in TJSONObject(V) do
-        if P.JsonValue is TJSONString then
+        if not (P.JsonValue is TJSONString) then
+          Recorre(P.JsonValue)
+        else if SinDatoPropio(P.JsonValue.Value) then
         begin
-          for var K := 0 to High(SIN_DATO_PROPIO) do
-            if EsMsg(P.JsonValue.Value, SIN_DATO_PROPIO[K]) then
-            begin
-              if Dichas[K] then
-                P.JsonValue := TJSONString.Create(MsgFmt(SF_NOTA_COMO_ARRIBA_FMT, [MsgTag(SIN_DATO_PROPIO[K])]));
-              Dichas[K] := True;
-              Break;
-            end;
-        end
-        else
-          Recorre(P.JsonValue);
+          var Codigo := MsgTag(P.JsonValue.Value);
+          if IndexStr(Codigo, Dichas) >= 0 then
+            P.JsonValue := TJSONString.Create(MsgFmt(SF_NOTA_COMO_ARRIBA_FMT, [Codigo]))
+          else
+            Dichas := Dichas + [Codigo];
+        end;
   end;
 
 begin
-  for var K := 0 to High(Dichas) do
-    Dichas[K] := False;
+  Dichas := [];
   Recorre(AItems);
 end;
 
@@ -4186,12 +4251,192 @@ begin
     Result := Result + MsgText(SF_DESIGNER_LOTE_UNA_YA_TARDA);
 end;
 
+{ Una tanda de insert (AEntradas) juzgada en UNA carga del form y no en tres por pieza (1.38:
+  informe de campo, 217 piezas de una ficha FMX en 1.346 s, y tandas de 4 con el form ya en
+  240). Cada pieza se compone como la de un insert suelto (ComponeInsert) sobre lo que dejan
+  las anteriores, y a cada juez del IDE - el del orden, el de las propiedades con sus editores,
+  el form sin nada - se le pregunta UNA vez por todas. El ayudante las suelta en su orden, cada
+  una con lo suyo antes de la siguiente (CadaNuevo): lo que hace quien las pone en el IDE.
+  AHechos y AEnOtros (lo que la tanda movio fuera de ella) con F como los deja la de siempre;
+  False si no vale y quien llama vuelve al form de antes y las juzga una detras de otra, que es
+  quien dice las negativas: una pieza que no pasa sus jueces, un frame o uno no visual (cada
+  uno con su juicio), un padre heredado que hay que escribir, o un juez que no contesta por
+  todas. APorQueNo, el motivo que el agente puede quitar, para el DSGN-254 }
+function InsertaJuntos(var F: TFormEnEdicion; const AEntradas: TArray<TEntradaDeInsert>;
+  out AHechos: TArray<TInsertado>; out AEnOtros, AQuitadasEnOtros: TArray<string>; out APorQueNo: string): Boolean;
+var
+  Cs: TArray<TInsertCompuesto>;
+  Nombres, Sueltan, Lineas, EnTexto, AlJuez, Sueltas, NoGuarda: TArray<string>;
+  Puestas, DeCadaUno, Ordenes: TArray<TArray<string>>;
+  Otras: TArray<TGuardadaComo>;
+  DelSoltado: TArray<TDelSoltado>;
+
+  // los que se sueltan: los que publican TabOrder; al juez del orden, sin los que ya lo traen
+  function LosQueSeSueltan(AConElDelAgente: Boolean): TArray<string>;
+  begin
+    Result := [];
+    for var C in Cs do
+      if C.ConTab and (AConElDelAgente or not C.TabDelAgente) then
+        Result := Result + [C.H.Nombre];
+  end;
+
+begin
+  Result := False;
+  AHechos := nil;
+  AEnOtros := [];
+  AQuitadasEnOtros := [];
+  APorQueNo := '';
+  var N := Length(AEntradas);
+  var FormDeAntes := F.Doc.TextoDe(F.Doc.Lines);
+  var PasDeAntes := F.PasTexto;
+  if F.Leidos = nil then
+    F.Leidos := TLeidosDelForm.Create;
+  // 1. cada una por sus jueces de aqui, sobre lo que dejan las anteriores
+  SetLength(Cs, N);
+  Nombres := [];
+  SetLength(Puestas, N);
+  for var I := 0 to N - 1 do
+  begin
+    if ComponeInsert(F, AEntradas[I].Clase, AEntradas[I].Componente, AEntradas[I].Padre, AEntradas[I].Props,
+       Cs[I]) <> '' then
+      Exit;
+    if Cs[I].EsFrame or Cs[I].H.NoVisual or (Cs[I].H.NotaHeredado <> '') then
+    begin
+      APorQueNo := MsgFmt(SF_DESIGNER_TANDA_PIEZA_APARTE_FMT, [Cs[I].H.Nombre]);
+      Exit;
+    end;
+    Nombres := Nombres + [Cs[I].H.Nombre];
+    Puestas[I] := PropsDe(Cs[I].H.Infos);
+    F.Doc.SetLines(Cs[I].Lineas);
+    F.Doc.Reparsea;
+    F.PasTexto := Cs[I].PasNuevo;
+  end;
+  // 2. el juez del orden, una vez: donde queda cada una entre sus hermanos y su TabOrder, sin
+  // la linea de las que se sueltan (DondeLoDejaElIde, para muchas)
+  Lineas := Copy(F.Doc.Lines);
+  Sueltan := LosQueSeSueltan(False);
+  var Texto := F.Doc.TextoDe(Lineas);
+  for var S in Sueltan do
+    Texto := SinSuTabOrder(Texto, S);
+  var R := JuicioDeVariosNuevos(F.Dfm, Texto, F.Doc.Encoding, Nombres, Sueltan, F.PasTexto, F.JuzgandoDesde, nil,
+    False);
+  if (R.Fallo <> '') or (R.Error <> '') then
+    Exit;
+  F.LeidoPorElJuez := F.LeidoPorElJuez + R.Leidos;
+  var Escrito := string.Join(#13#10, R.Escrito);
+  SetLength(Ordenes, N);
+  for var I := 0 to N - 1 do
+  begin
+    var Nuestro: TArray<string>;
+    if OrdenDeLosHijos(R, Texto, Escrito, Nombres[I], Cs[I].H.Padre, Nuestro, Ordenes[I]) <> '' then
+      Exit;
+  end;
+  var PropioE: Boolean;
+  var DocE := DocLeido(F, Escrito, PropioE);
+  try
+    for var I := 0 to N - 1 do
+    begin
+      // su bloque, donde esta AHORA (las anteriores ya se colocaron)
+      var Doc := TStyleDoc.DeTexto(F.Doc.TextoDe(Lineas));
+      try
+        var O := ObjetoPorNombre(Doc, Nombres[I]);
+        if O = nil then
+          Exit;
+        Cs[I].Ini := O.StartLine - 1;
+        Cs[I].Largo := O.EndLine - O.StartLine + 1;
+      finally
+        Doc.Free;
+      end;
+      Lineas := ColocaComoElIde(F, Lineas, Nombres[I], Cs[I].H.Padre, Ordenes[I], Copy(Nombres, I + 1, MaxInt),
+        Cs[I].Ini, Cs[I].Largo, Cs[I].H.NotaOrden);
+      if Cs[I].H.NotaOrden <> '' then
+        Exit;
+      if Cs[I].ConTab and not Cs[I].TabDelAgente then
+      begin
+        var OE := ObjetoPorNombre(DocE, Nombres[I]);
+        if (OE = nil) or (TabOrderDe(DocE, OE) < 0) then
+          Exit;
+        PonSuTabOrder(F, Lineas, Nombres[I], TabOrderDe(DocE, OE));
+      end;
+    end;
+  finally
+    if PropioE then
+      DocE.Free;
+  end;
+  F.Doc.SetLines(Lineas);
+  F.Doc.Reparsea;
+  // 3. el de las propiedades (y los editores de sus clases), una vez, con lo puesto de todas;
+  // tampoco con la linea TabOrder de las que se sueltan: leida, deja un hueco en el tabulador
+  // de FMX cuando la pieza se aparta para meterla en su turno (medido: con un TRectangle por
+  // medio y un TabOrder del agente, 4 y 6 donde van 3 y 4)
+  // Las que no se dejan poner sobre el form cargado (un evento, una referencia a otro modulo), en
+  // el texto y otra vez: las nombra el ayudante, todas en una (NoPuestas); sin eso, un OnClick
+  // mandaba 60 botones de uno en uno (revisor de la 1.38). Y si con los editores no contesta, sin
+  // ellos, como uno suelto: se pierden sus unidades, y su nota lo dice
+  var Tanda := Default(TJuicioDeLaTanda);
+  var EnElTexto: TArray<string> := [];
+  var ConEditores := True;
+  while True do
+  begin
+    if not ComponeLaTanda(F, Nombres, Puestas, EnTexto, AlJuez, Sueltas, DeCadaUno, EnElTexto) then
+      Exit;
+    Texto := F.Doc.TextoDe((if Length(Sueltas) > 0 then AlJuez else EnTexto));
+    for var S in Sueltan do
+      Texto := SinSuTabOrder(Texto, S);
+    Tanda.Juicio := JuicioDeVariosNuevos(F.Dfm, Texto, F.Doc.Encoding, Nombres, LosQueSeSueltan(True), F.PasTexto,
+      F.JuzgandoDesde, Sueltas, True, ConEditores);
+    if (Tanda.Juicio.Fallo = '') and (Tanda.Juicio.Error = '') then
+      Break;
+    if (Length(Tanda.Juicio.NoPuestas) > 0) and (Length(EnElTexto) = 0) then
+      EnElTexto := Tanda.Juicio.NoPuestas
+    else if (Tanda.Juicio.Error = '') and ConEditores then
+      ConEditores := False
+    else
+      Exit;
+  end;
+  F.LeidoPorElJuez := F.LeidoPorElJuez + Tanda.Juicio.Leidos;
+  // 4. el bloque de cada una como lo guarda el IDE, de ese juicio
+  SetLength(DelSoltado, N);
+  for var I := 0 to N - 1 do
+  begin
+    F.Doc.SetLines(ConLasPropiedadesDelIde(F, F.Doc.Lines, Nombres[I], Puestas[I], Cs[I].H.NotaIde, NoGuarda, Otras,
+      True, (if Cs[I].ConTab then Nombres[I] else ''), F.PasTexto, True, @Tanda));
+    if Cs[I].H.NotaIde <> '' then
+      Exit;
+    DelSoltado[I] := F.DelSoltado;
+    DelSoltado[I].EditoresPreguntados := ConEditores;
+    for var K := 0 to High(Cs[I].H.Infos) do
+      MarcaLoQueGuarda(Cs[I].H.Infos[K], NoGuarda, Otras);
+  end;
+  // 5. lo que la tanda hizo en OTROS, contra el form de antes
+  F.Doc.SetLines(LoQueHizoEnOtros(F, F.Doc.Lines, F.EscritoConLoPuesto,
+    SinSoltarlo(F.Dfm, FormDeAntes, F.Doc.Encoding, PasDeAntes, F.JuzgandoDesde), Nombres, AEnOtros, AQuitadasEnOtros));
+  F.Doc.Reparsea;
+  // 6. la unidad, en el orden de una detras de otra: el campo de cada una, la unidad de su clase,
+  // las de sus editores y las de su cadena
+  F.PasTexto := PasDeAntes;
+  SetLength(AHechos, N);
+  for var I := 0 to N - 1 do
+  begin
+    AHechos[I] := Cs[I].H;
+    AHechos[I].UsesAnadida := '';
+    AHechos[I].UsesNota := '';
+    if PonSuCampo(F, Nombres[I], AHechos[I].Clase, Cs[I].Pedida, F.PasTexto, AHechos[I]) <> '' then
+      Exit;
+    ConLasUnidadesQuePide(F, DelSoltado[I], AHechos[I].Clase, F.PasTexto, AHechos[I]);
+    ConLasUnidadesDeSuCadena(F, Cs[I].ClsId, F.PasTexto, AHechos[I]);
+  end;
+  Result := True;
+end;
+
 function InsertaVarios(const APath, AItems: string): string;
 var
   F: TFormEnEdicion;
   Antes, AntesPas: TArray<Byte>;
   Entradas: TArray<TEntradaDeInsert>;
   Hechos: TArray<TInsertado>;
+  EnOtros, QuitadasEnOtros: TArray<string>; // de la tanda entera, si van juntas
+  PorQueNo: string;
 begin
   // la forma de la lista, antes de abrir nada
   Result := EntradasDeInsert(AItems, Entradas);
@@ -4201,10 +4446,23 @@ begin
   if Result <> '' then
     Exit;
   try
+    // juntas en UNA carga (InsertaJuntos, 1.38); si no vale, el form vuelve a como se abrio y
     // uno detras de otro sobre el form y la unidad como los deja el anterior
     // (el padre de uno puede ser uno de antes), cada uno con sus jueces, y todo
     // o nada: una negativa, o el plazo del cliente agotado, y no se escribe
-    SetLength(Hechos, Length(Entradas));
+    var LineasDeAntes := Copy(F.Doc.Lines);
+    var PasDeAntes := F.PasTexto;
+    var Juntas := (Length(Entradas) > 1) and InsertaJuntos(F, Entradas, Hechos, EnOtros, QuitadasEnOtros, PorQueNo);
+    if not Juntas then
+    begin
+      F.Doc.SetLines(LineasDeAntes);
+      F.Doc.Reparsea;
+      F.PasTexto := PasDeAntes;
+      F.EscritoConLoPuesto := Default(TEscritoPorElJuez);
+      Hechos := nil;
+      SetLength(Hechos, Length(Entradas));
+    end;
+    if not Juntas then
     for var I := 0 to High(Entradas) do
     begin
       Result := InsertaEnMemoria(F, Entradas[I].Clase, Entradas[I].Componente, Entradas[I].Padre,
@@ -4214,7 +4472,7 @@ begin
         // sin tiempo: cuantos cupieron, para partir la lista
         // (un lote de una: su DSGN-196 de siempre, abajo)
         if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) and (Length(Entradas) > 1) then
-          Exit(LoteSinTiempo(F, Result, Length(Entradas), I));
+          Exit(LoteSinTiempo(F, Result, Length(Entradas), I, PorQueNo));
         Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Entradas), Entradas[I].Clase,
           Result]));
       end;
@@ -4242,6 +4500,8 @@ begin
       NotasUnaVez(Lista);
       Ret.AddPair('file', F.DfmNombre);
       PonAvisosDespues(Ret, F, Texto);
+      if Juntas then
+        PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
       Ret.AddPair('note', MsgFmt(SN_DESIGNER_ITEMS_FMT, [Length(Hechos), F.DfmNombre, F.PasNombre]));
       Result := Ret.ToJSON;
     finally
@@ -6686,6 +6946,50 @@ begin
   end;
 end;
 
+{ Lo puesto de TODOS los de una tanda para un juez solo, compuesto como lo compone para uno
+  (ConLasPropiedadesDelIde con Componer, uno tras otro): AEnTexto, el form con lo de cada uno lo
+  ultimo que lee su cargador; AAlJuez y ASueltas, lo de una linea sobre el objeto ya cargado, y
+  ADeCadaUno, las sueltas de cada uno. AEnElTexto: Componente.Prop que no van sueltas
+  (TJuicioDeLaTanda.EnElTexto). La de set items= y la de insert items= (1.38) }
+function ComponeLaTanda(var F: TFormEnEdicion; const ANombres: TArray<string>; const APuestas: TArray<TArray<string>>;
+  out AEnTexto, AAlJuez, ASueltas: TArray<string>; out ADeCadaUno: TArray<TArray<string>>;
+  const AEnElTexto: TArray<string>): Boolean;
+var
+  Nota: string;
+  NoGuarda: TArray<string>;
+  Otras: TArray<TGuardadaComo>;
+begin
+  Result := False;
+  var Tanda := Default(TJuicioDeLaTanda);
+  Tanda.Componer := True;
+  Tanda.EnElTexto := AEnElTexto;
+  AEnTexto := Copy(F.Doc.Lines);
+  AAlJuez := Copy(F.Doc.Lines);
+  ASueltas := [];
+  SetLength(ADeCadaUno, Length(ANombres));
+  for var I := 0 to High(ANombres) do
+  begin
+    Tanda.Texto := '';
+    ConLasPropiedadesDelIde(F, AEnTexto, ANombres[I], APuestas[I], Nota, NoGuarda, Otras, False, '', '', False, @Tanda);
+    if Tanda.Texto = '' then
+      Exit;
+    AEnTexto := SplitToLines(Tanda.Texto);
+    Tanda.Texto := '';
+    ConLasPropiedadesDelIde(F, AAlJuez, ANombres[I], APuestas[I], Nota, NoGuarda, Otras, False, '', '', False, @Tanda);
+    if Tanda.Texto = '' then
+      Exit;
+    if Tanda.AlJuez <> '' then
+    begin
+      AAlJuez := SplitToLines(Tanda.AlJuez);
+      ASueltas := ASueltas + Tanda.Sueltas;
+      ADeCadaUno[I] := Tanda.Sueltas;
+    end
+    else
+      AAlJuez := SplitToLines(Tanda.Texto);
+  end;
+  Result := True;
+end;
+
 { Una tanda de set (ANombres, con sus AProps y AValores) juzgada en UNA carga del form (F2 de la
   1.35): cada entrada por su tabla como un set suelto, y el juez del IDE UNA vez con lo puesto de
   todas y otra sin nada (el form de antes), no dos por entrada - medido en un frame de 747
@@ -6769,41 +7073,17 @@ begin
   for var I := 0 to N - 1 do
     if CargaLoPuesto(F, Nombres[I], APuestos[I].Infos, APuestos[I].NotaLector) <> '' then
       Exit;
-  // 3. el juez UNA vez, con lo puesto de todos, compuesto como lo compone para uno
-  // (ConLasPropiedadesDelIde con Componer, uno tras otro): lo de cada uno lo ultimo que lee su
-  // cargador (EnTexto) y, ademas, lo de una linea sobre el objeto ya cargado (AlJuez, Sueltas)
+  // 3. el juez UNA vez, con lo puesto de todos (ComponeLaTanda)
   var Tanda := Default(TJuicioDeLaTanda);
-  var EnTexto := Copy(F.Doc.Lines);
-  var AlJuez := Copy(F.Doc.Lines);
-  var Sueltas: TArray<string> := [];
+  var EnTexto, AlJuez, Sueltas: TArray<string>;
+  var DeCadaUno: TArray<TArray<string>>;
+  if not ComponeLaTanda(F, Nombres, Puestas, EnTexto, AlJuez, Sueltas, DeCadaUno) then
+    Exit;
   // la primera propiedad que se lee CON el form, y no sobre el objeto cargado ('' = ninguna)
   var LeidaConElForm := '';
-  Tanda.Componer := True;
   for var I := 0 to N - 1 do
-  begin
-    Tanda.Texto := '';
-    ConLasPropiedadesDelIde(F, EnTexto, Nombres[I], Puestas[I], Nota, NoGuarda, Otras, False, '', '', False, @Tanda);
-    if Tanda.Texto = '' then
-      Exit;
-    EnTexto := SplitToLines(Tanda.Texto);
-    Tanda.Texto := '';
-    ConLasPropiedadesDelIde(F, AlJuez, Nombres[I], Puestas[I], Nota, NoGuarda, Otras, False, '', '', False, @Tanda);
-    if Tanda.Texto = '' then
-      Exit;
-    if Tanda.AlJuez <> '' then
-    begin
-      AlJuez := SplitToLines(Tanda.AlJuez);
-      Sueltas := Sueltas + Tanda.Sueltas;
-    end
-    else
-    begin
-      AlJuez := SplitToLines(Tanda.Texto);
-      Tanda.Sueltas := nil;
-    end;
     if LeidaConElForm = '' then
-      LeidaConElForm := LaQueNoVaSuelta(F, ObjetoPorNombre(F.Doc, Nombres[I]), Nombres[I], Puestas[I], Tanda.Sueltas);
-  end;
-  Tanda.Componer := False;
+      LeidaConElForm := LaQueNoVaSuelta(F, ObjetoPorNombre(F.Doc, Nombres[I]), Nombres[I], Puestas[I], DeCadaUno[I]);
   // en el orden de la tanda, no por componentes
   var EnSuOrden: TArray<string> := [];
   for var P in AOrden do
@@ -8093,10 +8373,6 @@ end;
 function JuezDelOrden(var F: TFormEnEdicion; const ATexto, ANomObj, ANomPadre: string;
   out ANuestro, ASuyo: TArray<string>; out AEscrito: string; out ANoAplicado: TNoAplicadoPorElJuez;
   const ASoltado: string = ''; const AUnidad: string = ''): string;
-var
-  Sustituidas, Avisos, SinLeer, Faltan: TArray<string>;
-  Doc: TStyleDoc;
-  P: TStyleObj;
 begin
   ANuestro := [];
   ASuyo := [];
@@ -8117,6 +8393,21 @@ begin
   // ...y el Align cargado de cada control, para el orden a la vista (B4 del revisor)
   F.AlineadosCargados := R.Alineados;
   F.DijoAlineados := R.DijoAlineados;
+  Result := OrdenDeLosHijos(R, ATexto, AEscrito, ANomObj, ANomPadre, ANuestro, ASuyo);
+end;
+
+{ ...lo que ese juicio dice de los hijos de ANomPadre: su orden en ATexto y en AEscrito (lo que
+  escribio el IDE), o por que no se sabe. Aparte, para una tanda: un juicio, muchos padres (1.38) }
+function OrdenDeLosHijos(const R: TRespuestaRender; const ATexto, AEscrito, ANomObj, ANomPadre: string;
+  out ANuestro, ASuyo: TArray<string>): string;
+var
+  Sustituidas, Avisos, SinLeer, Faltan: TArray<string>;
+  Doc: TStyleDoc;
+  P: TStyleObj;
+begin
+  Result := '';
+  ANuestro := [];
+  ASuyo := [];
   Sustituidas := R.Sustituidas;
   Avisos := R.Avisos;
   SinLeer := R.SinLeer;
@@ -8215,6 +8506,19 @@ begin
   finally
     Doc.Free;
   end;
+  Result := ColocaComoElIde(F, ALineas, ANomObj, ANomPadre, Suyo, nil, AIni, ALargo, ANota);
+end;
+
+{ ...y su mitad: el bloque de ANomObj en su sitio de ASuyo, el orden de los hijos de ANomPadre como
+  los escribe el IDE. AAunNo: los de una tanda que van despues, que aun no estan en el suyo y no
+  valen de ancla (InsertaJuntos, 1.38) }
+function ColocaComoElIde(const F: TFormEnEdicion; const ALineas: TArray<string>; const ANomObj, ANomPadre: string;
+  const ASuyo, AAunNo: TArray<string>; var AIni: Integer; ALargo: Integer; out ANota: string): TArray<string>;
+var
+  Doc: TStyleDoc;
+begin
+  Result := ALineas;
+  ANota := '';
   // DETRAS del que el IDE escribe justo delante (delante del de detras si es
   // el primero): en un fichero que ya no estaba en el orden del IDE, anclar
   // delante del siguiente lo cambiaba de sitio respecto a los graficos de
@@ -8235,9 +8539,9 @@ begin
     // un ancla de esas daba DSGN-145 con el bloque ya en su sitio (revisor de
     // version de la 1.18.0)
     var SuyoP: TArray<string> := [];
-    for var N in Suyo do
+    for var N in ASuyo do
       for var H in P.Children do
-        if MismoIdentificador(ClaveDeHijo(P, H), N) then
+        if MismoIdentificador(ClaveDeHijo(P, H), N) and (IndiceDeIdentificador(N, AAunNo) < 0) then
         begin
           SuyoP := SuyoP + [N];
           Break;

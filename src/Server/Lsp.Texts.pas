@@ -9584,6 +9584,9 @@ const
     '%0:s changes an Align, and a VCL form writes with each one the bounds that the one before left';
   SF_DESIGNER_TANDA_MEZCLA_FMT =
     '%0:s is a text or a block and other entries move components';
+  { la de una tanda de insert. [componente] }
+  SF_DESIGNER_TANDA_PIEZA_APARTE_FMT =
+    '%0:s is not visual, or a frame, or its parent comes from an ancestor';
   { una nota que ya salio ENTERA antes en la misma respuesta (Lsp.DesignerEdit.NotasUnaVez). %0:s
     su codigo }
   SF_NOTA_COMO_ARRIBA_FMT = '[%0:s] as above, in this answer.';

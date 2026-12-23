@@ -1,0 +1,239 @@
+# -*- coding: utf-8 -*-
+"""1.38: un insert items= se juzga en UNA carga del form, no en tres por pieza. Informe de campo (22 y 23-dic-2026): una
+ficha FMX de 620 piezas, y con 240 ya puestas solo cabian 4 por llamada (217 piezas en 1.346 s; DSGN-254 con mas, sin
+escribir nada). Medido aqui en un .fmx de 240 piezas: 3 pasadas del ayudante por pieza, y la que pregunta a los editores
+del IDE pesa como las otras dos. Ahora 4 o 5 por tanda, tenga las piezas que tenga, y el resultado es el de los sueltos.
+
+  T1 FMX, una ficha de 11 piezas - un contenedor nuevo con los suyos dentro, Align, textos, un TTabControl con dos
+     pestanas, un TRectangle (sin tabulador) por medio y un TabOrder del agente -: 5 pasadas como mucho, y el .fmx y el
+     .pas IGUALES, byte a byte, que los de los mismos insert sueltos (ROJO contra la 1.37: 3 por pieza). La primera
+     version dejaba seleccionada la primera pestana y corria el tabulador: los de despues ya estaban dentro
+  T2 VCL, en un form a 120 PPI: cada pieza nueva, tambien la de dentro de otra, con el tamano escalado del disenador, y
+     los ficheros iguales que los de los sueltos (la primera version no escalaba la de dentro)
+  T3 una que mueve a otros de FUERA de la tanda (un alTop junto a un alClient): en una carga, el vecino recolocado como
+     con los sueltos, y la respuesta lo dice una vez, de la tanda (othersWritten)
+  T4 con una no visual en la tanda: de una en una, como siempre, y el resultado el de los sueltos
+  T5 los nombres que pone el IDE (sin component=), como los de los sueltos
+  T6 una entrada negada en una tanda que iba junta: la negativa de siempre dice cual, y nada escrito
+  Del revisor independiente de esto mismo (23-dic-2026), y de repetir sus casos:
+  T7 VCL, las clases que NACEN alineadas (TToolBar, TStatusBar, TSplitter) entre las que reciben su Align: el splitter
+     entre el arbol y las paginas, y las barras y el tabulador como con los sueltos (la primera version dejaba el
+     splitter en el borde del form)
+  T8 VCL, dos barras nuevas bajo un panel: el orden de los sueltos, que sale de su Top al entrar
+  T9 VCL, dos paginas nuevas con algo anclado a la derecha en cada una: la que no se ve guarda tambien su DesignSize (con
+     0,0, su contenido crece de mas al ejecutarse)
+  T10 un evento en la tanda: sigue yendo junta (el ayudante dice cual no pudo poner y va en el texto); mandaba 60
+     botones de uno en uno, y DSGN-254 no decia por que
+  T11 un insert SUELTO de una clase que declaran dos unidades, con el uses en ramas: negado como siempre (USES-001), no
+     un campo sin su unidad
+
+Uso:  python tests/test_insert_juntas_138.py [ruta-a-DelphiLspMcp.exe]
+"""
+import atexit
+import os
+import re
+import mcp_cliente as mc
+from mcp_cliente import check
+
+BASE = mc.carpeta('insert_juntas_138')
+JAIL = os.path.join(BASE, 'jail')
+SRV = os.path.join(BASE, 'srv')
+os.makedirs(JAIL)
+atexit.register(mc.borra, BASE)
+EXE = mc.copia_exe(SRV, con_render=True)
+s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='insert-juntas-138', t=300)
+MAX_PASADAS = 5
+
+
+def insert(form, **kw):
+    return s.call('delphi_designer', dict(kw, command='insert', path=form), t=300)
+
+
+def gemelos(nombre, kind, ext, base=()):
+    """Dos proyectos iguales, con lo de BASE ya puesto: (form de los sueltos, form de la tanda)."""
+    fs = []
+    for k in ('S', 'T'):
+        d = os.path.join(JAIL, nombre + k)
+        s.call('delphi_create', {'kind': kind, 'name': 'App', 'dir': d})
+        f = os.path.join(d, 'UMain' + ext)
+        for it in base:
+            r = insert(f, **it)
+            check('fixture: %s en %s' % (it['component'], nombre + k), not mc.fallo(r), r[:200])
+        fs.append(f)
+    return fs
+
+
+def lee(f):
+    return open(f, 'rb').read(), open(os.path.splitext(f)[0] + '.pas', 'rb').read()
+
+
+def pasadas():
+    return mc.pasadas_del_ayudante(SRV)
+
+
+def primera(a, b):
+    """La primera linea distinta de dos ficheros, con las de alrededor."""
+    A, B = a.splitlines(), b.splitlines()
+    i = next((k for k in range(min(len(A), len(B))) if A[k] != B[k]), min(len(A), len(B)))
+    return A[max(0, i - 3):i + 3], B[max(0, i - 3):i + 3]
+
+
+def sin_explicit(b):
+    """Sin las Explicit* de la VCL: los limites que tenia uno antes de alinearse, que cada carga recalcula."""
+    return re.sub(rb'\r?\n *Explicit\w+ = [^\r\n]*', b'', b)
+
+
+def compara(que, sueltos, tanda, items, juntas=True, limpia=lambda b: b):
+    """Los sueltos en SUELTOS y la tanda en TANDA: la respuesta de la tanda, y las dos comprobaciones de siempre."""
+    for it in items:
+        r = insert(sueltos, **it)
+        check('fixture: %s, suelto' % it.get('component', it['classname']), not mc.fallo(r), r[:200])
+    p0 = pasadas()
+    r = insert(tanda, items=items)
+    n = pasadas() - p0
+    if juntas:
+        check('%s: %d piezas en %d pasadas del ayudante como mucho (ROJO contra la 1.37: 3 por pieza)'
+              % (que, len(items), MAX_PASADAS), not mc.fallo(r) and 0 < n <= MAX_PASADAS, (n, r[:300]))
+    else:
+        check('%s: de una en una, como siempre (mas de %d pasadas)' % (que, MAX_PASADAS),
+              not mc.fallo(r) and n > MAX_PASADAS, (n, r[:300]))
+    a, b = lee(sueltos), lee(tanda)
+    check('%s: el form IGUAL que el de los sueltos%s' % (que, '' if limpia is sin_explicit else ', byte a byte'),
+          limpia(a[0]) == limpia(b[0]), primera(limpia(a[0]), limpia(b[0])))
+    check('%s: ...y su .pas (los campos y las unidades, en su orden)' % que, a[1] == b[1], (len(a[1]), len(b[1])))
+    return r
+
+
+try:
+    for _fw, _r in mc.espera_tablas(lambda tool, args, t=120: s.call(tool, args, t=t)):
+        check('fixture: tabla del disenador %s lista' % _fw, mc.tabla_lista(_r), _r[:200])
+
+    # ---------------------------------------------------------------------------------- T1
+    F1, F2 = gemelos('Ficha', 'project-fmx', '.fmx', [{'classname': 'TButton', 'component': 'Viejo'}])
+    r = compara('T1 FMX', F1, F2, [
+        {'classname': 'TRectangle', 'component': 'Ficha', 'props': 'Position.X=20;Position.Y=60;Size.Width=320;'
+                                                                   'Size.Height=240;Fill.Color=xFFF0F0F0'},
+        {'classname': 'TLayout', 'component': 'Cabecera', 'parent': 'Ficha', 'props': 'Align=Top;Size.Height=32'},
+        {'classname': 'TLabel', 'component': 'Titulo', 'parent': 'Cabecera', 'props': "Align=Client;Text='Titulo'"},
+        {'classname': 'TButton', 'component': 'Cerrar', 'parent': 'Cabecera', 'props': "Align=Right;Text='X'"},
+        {'classname': 'TTabControl', 'component': 'Hojas', 'parent': 'Ficha', 'props': 'Align=Client'},
+        {'classname': 'TTabItem', 'component': 'HojaUno', 'parent': 'Hojas', 'props': "Text='Uno'"},
+        {'classname': 'TTabItem', 'component': 'HojaDos', 'parent': 'Hojas', 'props': "Text='Dos'"},
+        {'classname': 'TEdit', 'component': 'Nombre', 'parent': 'HojaUno', 'props': 'Position.X=16;Position.Y=16'},
+        {'classname': 'TRectangle', 'component': 'Raya', 'props': 'Align=Bottom;Size.Height=4'},
+        {'classname': 'TEdit', 'component': 'Primero', 'props': "TabOrder=0;Text='p'"},
+        {'classname': 'TSwitch', 'component': 'Ultimo'}])
+    t = lee(F2)[0].decode('utf-8-sig', 'replace')
+    dos = t[t.find('object HojaDos'):]
+    check('T1 ...con la ultima pestana soltada seleccionada, como en el IDE',
+          re.search(r'IsSelected = True', dos[:dos.find('\n    end') if '\n    end' in dos else 900]) is not None, dos[:500])
+
+    # ---------------------------------------------------------------------------------- T2
+    V1, V2 = gemelos('Ppi', 'project-vcl', '.dfm')
+    for f in (V1, V2):
+        b = open(f, 'rb').read()
+        n = re.sub(rb'PixelsPerInch = \d+', b'PixelsPerInch = 120', b)
+        if b'PixelsPerInch' not in b:
+            n = re.sub(rb'(\r\n)(  TextHeight = \d+)', rb'\1  PixelsPerInch = 120\1\2', b, count=1)
+        open(f, 'wb').write(n)
+    check('fixture: los dos forms a 120 PPI', b'PixelsPerInch = 120' in lee(V1)[0] and b'PixelsPerInch = 120' in lee(V2)[0])
+    compara('T2 VCL a 120 PPI', V1, V2, [
+        {'classname': 'TPanel', 'component': 'Panel', 'props': 'Left=20;Top=30;Width=400;Height=200'},
+        {'classname': 'TBevel', 'component': 'Marco', 'parent': 'Panel', 'props': 'Left=10;Top=10'},
+        {'classname': 'TButton', 'component': 'Aceptar', 'parent': 'Panel', 'props': "Caption='Aceptar'"},
+        {'classname': 'TLabel', 'component': 'Rotulo', 'parent': 'Panel', 'props': "Left=30;Caption='Rotulo'"},
+        {'classname': 'TEdit', 'component': 'Dato'}])
+    check('T2 ...y el boton de dentro del panel nuevo, a la escala del form (94 de ancho, no 75)',
+          re.search(rb'object Aceptar: TButton(?:(?!object ).)*?Width = 94', lee(V2)[0], re.S) is not None,
+          lee(V2)[0].decode('latin-1')[-900:])
+
+    # ---------------------------------------------------------------------------------- T3
+    W1, W2 = gemelos('Vecino', 'project-vcl', '.dfm', [
+        {'classname': 'TMemo', 'component': 'Cuerpo', 'props': 'Align=alClient'}])
+    r = compara('T3 una que mueve a otro de fuera', W1, W2, [
+        {'classname': 'TPanel', 'component': 'Arriba', 'props': 'Align=alTop;Height=41'},
+        {'classname': 'TButton', 'component': 'Buscar', 'parent': 'Arriba', 'props': "Left=8;Top=8;Caption='Buscar'"}])
+    j = mc.como_json(r) or {}
+    check('T3 ...la respuesta lo dice UNA vez, de la tanda (othersWritten con Cuerpo)',
+          any('Cuerpo' in x for x in j.get('othersWritten') or []) and
+          not any('othersWritten' in x for x in j.get('items') or []), r[:700])
+
+    # ---------------------------------------------------------------------------------- T4
+    X1, X2 = gemelos('NoVisual', 'project-vcl', '.dfm')
+    compara('T4 con una no visual', X1, X2, [
+        {'classname': 'TButton', 'component': 'Uno'},
+        {'classname': 'TTimer', 'component': 'Reloj'},
+        {'classname': 'TEdit', 'component': 'Dos'}], juntas=False)
+
+    # ---------------------------------------------------------------------------------- T5
+    Y1, Y2 = gemelos('SinNombre', 'project-fmx', '.fmx')
+    r = compara('T5 sin component=', Y1, Y2, [
+        {'classname': 'TButton'}, {'classname': 'TButton'}, {'classname': 'TLabel'}])
+    check('T5 ...con los nombres del IDE', (mc.como_json(r) or {}).get('inserted') == ['Button1', 'Button2', 'Label1'], r[:300])
+
+    # ---------------------------------------------------------------------------------- T6
+    antes = lee(Y2)
+    r = insert(Y2, items=[{'classname': 'TButton', 'component': 'Bueno'},
+                          {'classname': 'TLabel', 'component': 'Malo', 'props': 'Align=NoExiste'}])
+    check('T6 una entrada negada: dice cual, y nada escrito',
+          mc.es(r, 'SR_DESIGNER_ITEMS_ENTRADA_FMT') and 'entry 2 of 2' in r and lee(Y2) == antes, r[:400])
+
+    # ---------------------------------------------------------------------------------- T7, T8, T9
+    A1, A2 = gemelos('Alineadas', 'project-vcl', '.dfm')
+    compara('T7 clases que nacen alineadas', A1, A2, [
+        {'classname': 'TToolBar', 'component': 'Barra'},
+        {'classname': 'TStatusBar', 'component': 'Estado'},
+        {'classname': 'TTreeView', 'component': 'Arbol', 'props': 'Align=alLeft;Width=150'},
+        {'classname': 'TSplitter', 'component': 'Separa'},
+        {'classname': 'TPageControl', 'component': 'Hojas', 'props': 'Align=alClient'},
+        {'classname': 'TButton', 'component': 'Uno', 'props': 'Left=200;Top=60'}], limpia=sin_explicit)
+    B1, B2 = gemelos('Barras', 'project-vcl', '.dfm', [
+        {'classname': 'TPanel', 'component': 'Arriba', 'props': 'Align=alTop;Height=26'}])
+    compara('T8 dos barras nuevas bajo un panel', B1, B2, [
+        {'classname': 'TToolBar', 'component': 'Barra1', 'props': 'Height=50'},
+        {'classname': 'TToolBar', 'component': 'Barra2', 'props': 'Height=86'}], limpia=sin_explicit)
+    P1, P2 = gemelos('Paginas', 'project-vcl', '.dfm')
+    compara('T9 dos paginas con algo anclado', P1, P2, [
+        {'classname': 'TPageControl', 'component': 'Hojas', 'props': 'Align=alClient'},
+        {'classname': 'TTabSheet', 'component': 'Hoja1', 'parent': 'Hojas', 'props': "Caption='Uno'"},
+        {'classname': 'TEdit', 'component': 'Dato', 'parent': 'Hoja1',
+         'props': 'Left=8;Top=8;Width=200;Anchors=[akLeft, akTop, akRight]'},
+        {'classname': 'TTabSheet', 'component': 'Hoja2', 'parent': 'Hojas', 'props': "Caption='Dos'"},
+        {'classname': 'TMemo', 'component': 'Notas', 'parent': 'Hoja2',
+         'props': 'Left=8;Top=8;Width=200;Height=90;Anchors=[akLeft, akTop, akRight, akBottom]'}])
+
+    # ---------------------------------------------------------------------------------- T10
+    for nombre, kind, ext, clase in (('EventosVcl', 'project-vcl', '.dfm', 'TButton'),
+                                     ('EventosFmx', 'project-fmx', '.fmx', 'TButton')):
+        E1, E2 = gemelos(nombre, kind, ext)
+        for f in (E1, E2):
+            r = s.call('delphi_edit', {'path': os.path.splitext(f)[0] + '.pas', 'insert': 'metodo', 'inclass': 'TFormMain',
+                                       'visibility': 'published', 'code': 'procedure Clic(Sender: TObject);\nbegin\n  Tag := 1;\nend;'})
+            check('fixture: el metodo Clic en %s' % nombre, not mc.fallo(r), r[:300])
+        MAX_PASADAS += 1  # la del evento: el juicio, y otra vez con el en el texto
+        compara('T10 con un evento, %s' % nombre, E1, E2, [
+            {'classname': clase, 'component': 'Bot'},
+            {'classname': clase, 'component': 'Bot1', 'props': "OnClick=Clic"},
+            {'classname': clase, 'component': 'Bot2'},
+            {'classname': clase, 'component': 'Bot3', 'props': "OnClick=Clic"},
+            {'classname': 'TEdit', 'component': 'Dato'}])
+        MAX_PASADAS -= 1
+        check('T10 ...con su linea escrita (%s)' % nombre, lee(E2)[0].count(b'OnClick = Clic') == 2)
+
+    # ---------------------------------------------------------------------------------- T11
+    U1, _ = gemelos('Ramas', 'project-vcl', '.dfm')
+    pas = os.path.splitext(U1)[0] + '.pas'
+    t = open(pas, 'rb').read()
+    n = re.sub(rb'(interface\s+)uses\s+[^;]*;', rb'\1uses\r\n{$IFDEF RARO}\r\n  Winapi.Windows, System.Classes, Vcl.Controls, '
+               rb'Vcl.Forms, Vcl.StdCtrls;\r\n{$ELSE}\r\n  Winapi.Windows, System.Classes, Vcl.Controls, Vcl.Forms;\r\n{$ENDIF}',
+               t, count=1)
+    open(pas, 'wb').write(n)
+    check('fixture: el uses de la interfaz, en ramas', n != t and b'{$ELSE}' in n)
+    antes = lee(U1)
+    r = insert(U1, classname='Vcl.ComCtrls.TMonthCalendar', component='Mes')
+    check('T11 insert suelto de una clase que declaran dos unidades, con el uses en ramas: negado, nada escrito (con el '
+          'nombre corto escribia el campo sin su unidad)', mc.fallo(r) and mc.es(r, 'SR_USES_EN_RAMAS_FMT') and lee(U1) == antes,
+          r[:400])
+finally:
+    s.cierra()
+mc.fin('insert juntas 1.38')

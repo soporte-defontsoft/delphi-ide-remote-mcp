@@ -186,6 +186,10 @@ const
     (B12 de la 1.29); en mayusculas es como se ensena (UpperCase). }
   MARCO_VCL = 'vcl';
   MARCO_FMX = 'fmx';
+  { Donde cae un control nuevo de un insert (David, 4-oct-2026): lo compone el servidor y, en una
+    tanda, el ayudante de la VCL lo devuelve ahi (FormRender.Vcl.DesalineaLosNuevos) }
+  INSERT_X = 10;
+  INSERT_Y = 10;
 { MARCO_FMX o MARCO_VCL }
 function MarcoDe(AEsFmx: Boolean): string;
 { El marco de un designer por su juez (EsDesignerFmx / EsDesignerVcl): MARCO_FMX,

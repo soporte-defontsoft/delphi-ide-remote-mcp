@@ -38,6 +38,15 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   result is the same as one by one, also when what moves is not in the batch: 2 to 16 times faster on the sample forms
   of the IDE (18 s to 1.1 s the biggest). Several entries of the same component are judged and answered as one. When
   it still goes one by one, DSGN-221 and DSGN-254 say why.
+- **A `delphi_designer insert items=` is judged in one load of the form too, however many entries it has.** Each piece
+  took three loads: in a form of 240 components an agent could insert 4 per call (217 pieces in 22 minutes), and larger
+  batches ran out of time with nothing written. The helper now drops them one after another in the same loaded form, each
+  with its own properties before the next, which is what a person does in the IDE: 4 or 5 loads for the whole batch.
+  Checked against the inserts one by one with random batches on the sample forms of the IDE: the same `.fmx`/`.dfm` and
+  `.pas`, but for the `Explicit*` lines of a VCL form, a label with `AutoSize` that is given a size, and a few where one
+  load is the coherent one (a `TabOrder` or `Anchors` asked together with an event, which one by one were lost). A piece
+  that is not visual, a frame, or one whose parent comes from an ancestor still makes its batch go one by one, and
+  `DSGN-254` names it. What the batch moves outside it is said once, in its `othersWritten`.
 - **`delphi_references` and `delphi_rename_symbol` say why something is left unverified**: LSP-060 when the engine was
   asked and has no answer there (an `asm` block, a routine inside an IFDEF this build skips, a `<` in a constant), and
   LSP-021 when no project compiles the unit, which only `delphi_definition` said.

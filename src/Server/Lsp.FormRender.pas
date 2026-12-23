@@ -87,6 +87,9 @@ type
     // en un .dfm a otro PPI, la VCL lo escala del de su constructor al del
     // fichero, como al soltarlo en el disenador (A16 de cierre-final-1-29-1)
     Nuevo: string;
+    // ...y un insert de VARIOS juzgado en UNA carga (insert items=, 1.38), en vez de Nuevo y
+    // Soltado: todos los nuevos en el orden en que se piden, y los que ademas se sueltan
+    Nuevos, Soltados: TArray<string>;
     // con Escribe y Componente, lo que piden los editores de seleccion de su clase
     // (--askeditors, REQUIRES=): insert (1.32.0) y el cambio de clase (D8 de la 1.35), que
     // ponen una clase nueva en el form; un set de una propiedad, no
@@ -271,6 +274,9 @@ type
     // ...y los de CADA componente pedido, por su nombre (DelComponente): el cambio de clase de
     // una tanda pregunta a los editores de todas sus clases nuevas en UNA carga (D8 de la 1.35)
     UnidadesQuePideDe, EditoresSinPreguntarDe: TArray<TOrdenDelEscritor>;
+    // en un insert de varios (JuicioDeVariosNuevos), con Error: las Componente.Prop de APuestas
+    // que no se dejaron poner sobre el form cargado (NOTSET=; un evento, una de otro modulo)
+    NoPuestas: TArray<string>;
     // PARENTOF=: del componente pedido, si SU clase dice que vive dentro de otro
     // (HasParent) y en cual quedo ('' = en ninguno); sin la clave, no vive en otro
     ViveDentro: Boolean;
@@ -671,6 +677,16 @@ function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: 
   ADesde: UInt64 = 0; const APuestas: TArray<string> = nil; ANuevo: Boolean = False;
   const ASoltado: string = ''; const AUnidad: string = ''; APreguntaEditores: Boolean = False;
   const APropsDelTexto: TArray<string> = nil; const AOtros: TArray<string> = nil): TRespuestaRender;
+{ Un insert de VARIOS juzgado en UNA carga (insert items=, 1.38): el form PROPUESTO, con todos
+  ANuevos dentro, como lo guarda el IDE tras ponerlos uno detras de otro en ese orden - los de
+  ASoltados, soltados como el disenador - y cada uno con lo suyo de APuestas antes del
+  siguiente (FormRender.Comun.CadaNuevo). ASusPropiedades: ademas, de cada uno, lo de
+  PropiedadesComoLasEscribeElIde (Ordenes, NuncaGuardadasDe, PorCodigoDe) y, con AConEditores,
+  UnidadesQuePideDe (DelComponente los busca); sin el, solo el form escrito: el orden. Con
+  Error y NoPuestas, las que han de ir en ATexto en vez de en APuestas }
+function JuicioDeVariosNuevos(const APath, ATexto, AEnc: string; const ANuevos, ASoltados: TArray<string>;
+  const AUnidad: string; ADesde: UInt64; const APuestas: TArray<string>; ASusPropiedades: Boolean;
+  AConEditores: Boolean = True): TRespuestaRender;
 
 { Los colores sin alfa del form FMX APath con el texto ATexto (en AEnc): los
   candidatos de la gramatica (Lsp.Styles.CandidatosSinAlfa) que no estaban
@@ -940,7 +956,8 @@ begin
   // juez de los nuestros (ValorDeLaCasaLlega); --dropped no estaba (A4 de la 1.27)
   for var V in TArray<string>.Create(APeticion.Path, APeticion.Salida,
     APeticion.Componente, APeticion.Estilo, APeticion.Bds, APeticion.RaizBds, APeticion.SufijoBpl,
-    APeticion.FicheroPaquetes, APeticion.Soltado, APeticion.Nuevo) + APeticion.Estados + APeticion.Puestas do
+    APeticion.FicheroPaquetes, APeticion.Soltado, APeticion.Nuevo) + APeticion.Estados + APeticion.Puestas +
+    APeticion.Nuevos + APeticion.Soltados do
     if not ValorDeLaCasaLlega(V) then
       Exit(MsgFmt(SR_DESIGNER_VALOR_CON_COMILLAS_FMT, [V, CaracterQueNoLlega(V)])); // y CUAL, como TEST-037 (B7)
   Arg(FR_ARG_PATH, APeticion.Path);
@@ -1008,6 +1025,13 @@ begin
   end;
   if APeticion.Escribe and (APeticion.Nuevo <> '') then
     Arg(FR_ARG_NEW, APeticion.Nuevo);
+  if APeticion.Escribe then
+  begin
+    for var N in APeticion.Nuevos do
+      Arg(FR_ARG_NEW, N);
+    for var N in APeticion.Soltados do
+      Arg(FR_ARG_DROPPED, N);
+  end;
   if APeticion.Escribe and (APeticion.Quitado <> '') then
     Arg(FR_ARG_REMOVED, APeticion.Quitado);
   // el orden del escritor de cada componente (el aplanado, P5 de la 1.32.0)
@@ -1357,6 +1381,8 @@ begin
     end
     else if Es(FR_UNAPPLIED) then
       Result.NoAplicados := Result.NoAplicados + [V]
+    else if Es(FR_NOT_SET) then
+      Result.NoPuestas := Result.NoPuestas + [V]
     else if Es(FR_PARTIAL) then
       Result.SinLeer := Result.SinLeer + [V]
     else if Es(FR_READ) then
@@ -3647,7 +3673,8 @@ function JuezDelIde(const APath, ATexto, AEnc: string; const AComponente: string
   AYaEscrito: Boolean = False; const APuestas: TArray<string> = nil;
   const ANuevo: string = ''; APreguntaEditores: Boolean = False;
   const APropsDelTexto: TArray<string> = nil; const AQuitado: string = '';
-  ACajas: Boolean = False; AOrdenes: Boolean = False; const AOtros: TArray<string> = nil): TRespuestaRender;
+  ACajas: Boolean = False; AOrdenes: Boolean = False; const AOtros: TArray<string> = nil;
+  const ANuevos: TArray<string> = nil; const ASoltados: TArray<string> = nil): TRespuestaRender;
 var
   Pet: TPeticionRender;
   Dir, Cand: string;
@@ -3713,6 +3740,8 @@ begin
     Pet.OtrosComponentes := AOtros; // ...y el de estos (una tanda de set: F2 de la 1.35)
     Pet.Soltado := ASoltado;
     Pet.Nuevo := ANuevo;
+    Pet.Nuevos := ANuevos; // ...o los de una tanda de insert, con los que se sueltan (1.38)
+    Pet.Soltados := ASoltados;
     Pet.PreguntaEditores := APreguntaEditores;
     Pet.PropsDelTexto := APropsDelTexto;
     Pet.Quitado := AQuitado;
@@ -3818,6 +3847,18 @@ function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: 
 begin
   Result := JuezDelIde(APath, ATexto, AEnc, AComponente, ASoltado, AUnidad, ADesde, False, APuestas,
     (if ANuevo then AComponente else ''), APreguntaEditores, APropsDelTexto, '', False, False, AOtros);
+end;
+
+function JuicioDeVariosNuevos(const APath, ATexto, AEnc: string; const ANuevos, ASoltados: TArray<string>;
+  const AUnidad: string; ADesde: UInt64; const APuestas: TArray<string>; ASusPropiedades: Boolean;
+  AConEditores: Boolean): TRespuestaRender;
+begin
+  if ASusPropiedades then
+    Result := JuezDelIde(APath, ATexto, AEnc, ANuevos[0], '', AUnidad, ADesde, False, APuestas, '', AConEditores, nil, '',
+      False, False, Copy(ANuevos, 1, MaxInt), ANuevos, ASoltados)
+  else
+    Result := JuezDelIde(APath, ATexto, AEnc, '', '', AUnidad, ADesde, False, APuestas, '', False, nil, '',
+      False, False, nil, ANuevos, ASoltados);
 end;
 
 function ColoresSinAlfaDeForm(const APath, ATexto, AEnc, AAntes: string;

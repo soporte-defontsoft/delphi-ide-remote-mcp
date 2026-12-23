@@ -77,7 +77,9 @@ try:
     primero = items[0] if items else {}
     check('Q4 set con items de dos entradas del mismo componente: el alsoWritten de la primera no trae el Tag de la '
           'segunda, y la nota cuenta un componente (ROJO: "Tag = 2" y "Set 2 components")',
-          not mc.fallo(r0) and not mc.fallo(r) and len(items) == 2
+          # (desde la 1.38 van en UNA respuesta, la del componente, con sus dos propiedades)
+          not mc.fallo(r0) and not mc.fallo(r)
+          and [x.get('prop') for i in items for x in i.get('props') or []] == ['Text', 'Tag']
           and 'Tag = 2' not in str(primero.get('alsoWritten') or '') and 'Set 1 component(s)' in (j.get('note') or ''),
           r[:700])
     r = d(command='set', path=F, items=[{'component': 'Boton', 'prop': 'Text', 'value': 'F1c'},

@@ -42,7 +42,8 @@ Cuatro informes de campo del 3-dic-2026 (un agente FMX, tres pantallas enteras c
   V9 (revisor 1.31.1) set del alTop junto a un alClient escrito a mano sin Top/Height: recibe los suyos
   V10 (revisor 1.31.1) tanda con un frame del proyecto y un alTop: el alClient se realinea, el frame no recibe nada
   T1 insert items de un TTabControl con dos TTabItem: queda activa la ultima soltada, como en el IDE (ROJO)
-  T2 ...y la respuesta del item lo dice en othersWritten (ROJO)
+  T2 ...y el TTabControl, que es de la misma tanda, no sale como otro componente tocado (desde la 1.38 la tanda va en
+     una carga, y othersWritten es lo de FUERA de ella; antes lo decia el item de la segunda pestana)
   T3 insert de uno mas en el mismo TTabControl: pasa a ser la activa (ROJO)
   T4 set parent= de un TTabItem a otro TTabControl: pasa a ser la activa de su padre nuevo (ROJO)
   T5 (P9) el bloque de la pestana activa lleva IsSelected = True, y la de antes False (ROJO contra 1.31.0)
@@ -369,10 +370,10 @@ try:
     check('T1 insert items de un TTabControl con dos TTabItem: activa la ultima soltada, como el IDE (ROJO)',
           not mc.fallo(r) and any(l.strip() == 'TabIndex = 1' for l in bloque(F, 'Pest')),
           (r[:300], bloque(F, 'Pest')[:12]))
-    items = (mc.como_json(r) or {}).get('items') or []
-    check('T2 ...y la respuesta del item lo dice en othersWritten (ROJO)',
-          len(items) == 3 and any(x.startswith('Pest: TabIndex') for x in items[2].get('othersWritten') or []),
-          [i.get('othersWritten') for i in items])
+    j = mc.como_json(r) or {}
+    items = j.get('items') or []
+    check('T2 ...y el TTabControl, que es de la misma tanda, no sale como otro componente tocado',
+          len(items) == 3 and not any('othersWritten' in x for x in items + [j]), r[:600])
     r = d(command='insert', path=F, classname='TTabItem', component='TabC', parent='Pest')
     check('T3 insert de uno mas en el mismo TTabControl: pasa a ser la activa (ROJO)',
           not mc.fallo(r) and any(l.strip() == 'TabIndex = 2' for l in bloque(F, 'Pest'))

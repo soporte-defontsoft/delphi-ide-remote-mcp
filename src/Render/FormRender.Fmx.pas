@@ -491,13 +491,13 @@ end;
     ANTES de lo puesto (--set): el IDE suelta y despues el Inspector pone el
     valor; detras, un TabOrder del agente perdia contra el soltado (K11 del
     cierre de la 1.32.0). Lo de aqui, el alineado y la raiz, despues de todo. }
-procedure SueltaComoElDisenador(ARaiz: TComponent);
+procedure SueltaComoElDisenador(ARaiz: TComponent; const ASoltado: string);
 var
   Controlador: ITabStopController;
 begin
-  if GPeticion.Soltado = '' then
+  if ASoltado = '' then
     Exit;
-  var C := ComponenteDeRuta(ARaiz, GPeticion.Soltado);
+  var C := ComponenteDeRuta(ARaiz, ASoltado);
   if not (C is TControl) then
     Exit;
   var Padre := C.GetParentComponent;
@@ -509,6 +509,53 @@ begin
   Controlador := TControlCrack(C).GetTabStopController;
   if (Controlador <> nil) and (Controlador.TabList.GetTabOrder(TControl(C)) < 0) then
     Controlador.TabList.Add(TControl(C));
+end;
+
+type
+  { Uno de un insert de varios, fuera de su padre hasta que le toca (ApartaLosNuevos) }
+  TApartado = record
+    Control: TControl;
+    Padre: TFmxObject;     // su padre logico (GetParentComponent), donde lo mete AddObject
+    EnElTabulador: Boolean; // la carga lo dejo en el tabulador de su padre
+  end;
+
+{ Los de un insert de varios (--new repetido), fuera de su padre: cada uno entra cuando le toca,
+  con los de despues sin estar aun, que es lo que pasa en el IDE. Leidos todos de una vez, el
+  primero se soltaba con los otros ya dentro: el tabulador contaba a los de despues, y un
+  TTabControl daba por seleccionada la primera pestana y no la ultima (medido, 1.38). Del ultimo
+  al primero: uno de dentro de otro nuevo sale antes que el }
+function ApartaLosNuevos(ARaiz: TComponent): TArray<TApartado>;
+begin
+  Result := [];
+  if Length(GPeticion.Nuevos) < 2 then
+    Exit;
+  SetLength(Result, Length(GPeticion.Nuevos));
+  for var I := 0 to High(Result) do
+  begin
+    var C := ComponenteDeRuta(ARaiz, GPeticion.Nuevos[I]);
+    if not (C is TControl) or not (C.GetParentComponent is TFmxObject) then
+      raise ERender.Create(MsgFmt(SR_RENDER_ESTADO_SIN_COMPONENTE_FMT, [GPeticion.Nuevos[I]]));
+    Result[I].Control := TControl(C);
+    Result[I].Padre := TFmxObject(C.GetParentComponent);
+    var Tabulador := TControlCrack(C).GetTabStopController;
+    Result[I].EnElTabulador := (Tabulador <> nil) and (Tabulador.TabList.GetTabOrder(TControl(C)) >= 0);
+  end;
+  for var I := High(Result) downto 0 do
+    Result[I].Control.Parent := nil;
+end;
+
+{ ...y dentro el que toca. Uno que no se suelta (sin TabOrder que publicar: un TRectangle, un
+  TLayout), en el tabulador solo si la carga lo dejaba alli, como el de un insert suelto }
+procedure MeteElApartado(const A: TApartado; ASeSuelta: Boolean);
+begin
+  A.Padre.AddObject(A.Control);
+  var Tabulador := TControlCrack(A.Control).GetTabStopController;
+  if Tabulador = nil then
+    Exit;
+  if not ASeSuelta and not A.EnElTabulador then
+    Tabulador.TabList.Remove(A.Control)
+  else if ASeSuelta and (Tabulador.TabList.GetTabOrder(A.Control) < 0) then
+    Tabulador.TabList.Add(A.Control);
 end;
 
 procedure ComoLoTieneElDisenador(AForm: TForm; ARaiz: TComponent);
@@ -605,9 +652,23 @@ begin
         // el que se borra (--removed), liberado: lo que eso hace en los demas (K15)
         QuitaElBorrado(Raiz);
         RehazElSoltadoNoVisual(Cargador, Raiz, TControl);
-        SueltaComoElDisenador(Raiz);
-        for var S in GPeticion.Puestas do
-          AplicaEstado(Cargador, Raiz, S);
+        // un insert de varios: cada uno como si se soltara solo, con el form realineado antes
+        // del siguiente (en FMX lo que cuelga del form no se alinea hasta que algo lo realinea)
+        var Apartados := ApartaLosNuevos(Raiz);
+        if not CadaNuevo(Cargador, Raiz,
+          procedure(AIndice: Integer; ASeSuelta: Boolean)
+          begin
+            MeteElApartado(Apartados[AIndice], ASeSuelta);
+          end,
+          procedure
+          begin
+            TFormCrack(F).Realign;
+          end) then
+        begin
+          SueltaComoElDisenador(Raiz, GPeticion.Soltado);
+          for var S in GPeticion.Puestas do
+            AplicaEstado(Cargador, Raiz, S);
+        end;
         ComoLoTieneElDisenador(F, Raiz);
         EscribeComoElIde(Raiz);
         Exit;

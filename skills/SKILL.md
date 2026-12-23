@@ -304,7 +304,8 @@ answers your client did not get go to THAT name's mailbox.
 - `RENDER-027` (the IDE's design packages still loading) or `DSGN-185` (an
   edit judged too slowly, nothing written): repeat the same call. A batch of
   `items` out of that time answers `DSGN-254` instead: repeated whole it
-  takes as long - send the entries in calls of at most the number it gives. A write
+  takes as long - put the entry it names in another call or, if it names
+  none, send at most the number it gives. A write
   that ends with `EDIT-131` (or a `lint` with `DSGN-154`) is on disk, but
   the IDE's reader did not confirm the form loads - `DSGN-188` when the
   call had used up the client's time: run `delphi_designer lint` on it. An

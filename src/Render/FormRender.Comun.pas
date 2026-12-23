@@ -56,10 +56,15 @@ type
     // --dropped <Nombre>: el que se acaba de soltar (insert, set parent=): el
     // juez lo deja como lo deja el disenador al soltarlo (FMX: el ultimo de
     // la lista de tabulacion de su padre, V72)
+    // Repetido (un insert items=, 1.38), todos en Soltados; Soltado, el primero
     Soltado: string;
+    Soltados: TArray<string>;
     // --new <Nombre>: el que acaba de crear su constructor (insert): la VCL lo
     // escala del PPI del constructor al del fichero, como SetParent al soltarlo
+    // Repetido, un insert de VARIOS en UNA carga (1.38): todos en Nuevos, en el orden en que se
+    // piden; cada renderizador hace con cada uno lo de uno suelto (CadaNuevo). Nuevo, el primero
     Nuevo: string;
+    Nuevos: TArray<string>;
     // --askeditors on: los editores de seleccion de --component, preguntados (insert)
     PreguntaEditores: Boolean;
     // --classgroup <grupo>: el %CLASSGROUP de la unidad del form, el que el IDE da por
@@ -287,6 +292,15 @@ procedure EscribeComoElIde(ARaiz: TComponent);
   aviso de su creacion. Un control no: sus avisos ya llegan al leerlo y lo suyo es
   el tabulador (cada renderizador) }
 procedure RehazElSoltadoNoVisual(ACargador: TCargador; ARaiz: TComponent; AClaseControl: TClass);
+{ --new repetido: un insert de VARIOS juzgado en UNA carga del form (insert items=, 1.38). Por
+  cada uno, en el orden en que se piden: AEntra (su sitio en GPeticion.Nuevos y si se suelta,
+  --dropped), SUS propiedades puestas (--set) y ATrasLoSuyo; es la secuencia de quien los suelta
+  en el IDE uno detras de otro, el primero ya colocado cuando llega el segundo. Las que no se
+  dejan poner (un evento, que aqui no tiene codigo; una referencia a otro modulo) no paran a las
+  demas: se dicen TODAS (NOTSET=) y entonces falla, y el servidor repite con esas en el texto.
+  False si no hay varios, y entonces lo de siempre }
+function CadaNuevo(ACargador: TCargador; ARaiz: TComponent; const AEntra: TProc<Integer, Boolean>;
+  const ATrasLoSuyo: TProc): Boolean;
 { --removed: el que el agente borra, liberado en el form ya cargado como lo quita el
   disenador. Su destructor avisa al dueno y a los suyos (Notification opRemove) y
   cada clase hace lo suyo - un control cuya Action se va se queda su Caption, que ya
@@ -738,8 +752,16 @@ begin
       else if P = FR_ARG_STATE then GPeticion.Estados := GPeticion.Estados + [Valor]
       else if P = FR_ARG_NONVISUAL then GPeticion.NoVisuales := Interruptor
       else if P = FR_ARG_WRITEBACK then GPeticion.Escribe := Interruptor
-      else if P = FR_ARG_DROPPED then GPeticion.Soltado := Valor
-      else if P = FR_ARG_NEW then GPeticion.Nuevo := Valor
+      else if P = FR_ARG_DROPPED then
+      begin
+        GPeticion.Soltados := GPeticion.Soltados + [Valor];
+        GPeticion.Soltado := GPeticion.Soltados[0];
+      end
+      else if P = FR_ARG_NEW then
+      begin
+        GPeticion.Nuevos := GPeticion.Nuevos + [Valor];
+        GPeticion.Nuevo := GPeticion.Nuevos[0];
+      end
       else if P = FR_ARG_ASK_EDITORS then GPeticion.PreguntaEditores := Interruptor
       else if P = FR_ARG_CLASS_GROUP then GPeticion.GrupoDeClases := Valor
       else if P = FR_ARG_TEXT_PROPS then GPeticion.PropsDelTexto := Valor.Split([FR_LISTA_SEP], TStringSplitOptions.ExcludeEmpty)
@@ -2997,6 +3019,37 @@ begin
   end;
   if not Rehecho then
     TComponenteAvisable(Dueno).Notification(Viejo, opInsert);
+end;
+
+function CadaNuevo(ACargador: TCargador; ARaiz: TComponent; const AEntra: TProc<Integer, Boolean>;
+  const ATrasLoSuyo: TProc): Boolean;
+begin
+  Result := Length(GPeticion.Nuevos) > 1;
+  if not Result then
+    Exit;
+  var PorQueNo := '';
+  for var I := 0 to High(GPeticion.Nuevos) do
+  begin
+    AEntra(I, MatchText(GPeticion.Nuevos[I], GPeticion.Soltados));
+    for var P in GPeticion.Puestas do
+      if StartsText(GPeticion.Nuevos[I] + '.', P) then
+        try
+          AplicaEstado(ACargador, ARaiz, P);
+        except
+          on E: Exception do
+          begin
+            var Ruta, Valor: string;
+            LeePuestaDeRuta(P, Ruta, Valor);
+            Responde(FR_NOT_SET, Ruta);
+            if PorQueNo = '' then
+              PorQueNo := E.Message;
+          end;
+        end;
+    if Assigned(ATrasLoSuyo) then
+      ATrasLoSuyo();
+  end;
+  if PorQueNo <> '' then
+    raise ERender.Create(PorQueNo);
 end;
 
 procedure QuitaElBorrado(ARaiz: TComponent);

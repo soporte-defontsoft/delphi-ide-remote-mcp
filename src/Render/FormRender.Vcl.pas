@@ -26,6 +26,7 @@ implementation
 
 uses
   FormRender.Comun, FormRender.Textos,
+  Lsp.DesignerForma, // INSERT_X, INSERT_Y: donde cae un control nuevo
   Winapi.Windows, Winapi.Messages, Winapi.CommCtrl, Winapi.DwmApi,
   System.SysUtils, System.Classes, System.Diagnostics, System.IOUtils, System.Types,
   Vcl.Forms, Vcl.Controls, Vcl.Graphics, Vcl.Themes, Vcl.Styles,
@@ -580,6 +581,67 @@ begin
   GPreparado := True;
 end;
 
+{ --new en un form a otro PPI que 96 (el porque, donde se llama). De varios (--new repetido,
+  1.38), cada uno el suyo: con isDpiChange la VCL no escala a los de dentro }
+procedure EscalaLosNuevos(AForm: TForm; ARaiz: TComponent);
+begin
+  var Ppi := TFormOculta(AForm).PpiDeLasUnidades;
+  if Ppi = Screen.DefaultPixelsPerInch then
+    Exit;
+  for var N in GPeticion.Nuevos do
+  begin
+    var C := ComponenteDeRuta(ARaiz, N);
+    if not (C is TControl) or (C is TCustomFrame) then
+      Continue;
+    var Sitio := TControl(C).BoundsRect.TopLeft;
+    TControl(C).SetBounds(0, 0, TControl(C).Width, TControl(C).Height);
+    TCrackControl(C).ChangeScale(Ppi, Screen.DefaultPixelsPerInch, True);
+    TControl(C).SetBounds(Sitio.X, Sitio.Y, TControl(C).Width, TControl(C).Height);
+  end;
+end;
+
+{ Los de un insert de varios (--new repetido) cuya clase nace alineada (un TSplitter, un TToolBar,
+  un TStatusBar), sin alinear hasta que les toca: el Align de cada uno, en su orden; [] si no hay
+  varios. Leidos todos de una vez se alineaban en la carga, delante de los que reciben el suyo
+  por --set, y el splitter de [panel alLeft, splitter, panel alClient] quedaba en el borde del
+  form (revisor de la 1.38, medido). Y en su sitio de recien puesto: alNone los deja donde los
+  alineo la carga, y entre dos barras el orden sale de ahi (medido: la segunda, debajo de la
+  primera y no encima, como suelta).
+  Uno que nace alClient (un TTabSheet, una TCard) no compite por un borde y se queda: oculto, no
+  volvia a coger su tamano, y la segunda pestana de una tanda se guardaba con DesignSize 0,0
+  (medido). Del ultimo al primero, como se deshace }
+function DesalineaLosNuevos(ARaiz: TComponent): TArray<TAlign>;
+begin
+  Result := [];
+  if Length(GPeticion.Nuevos) < 2 then
+    Exit;
+  SetLength(Result, Length(GPeticion.Nuevos));
+  for var I := High(Result) downto 0 do
+  begin
+    var C := ComponenteDeRuta(ARaiz, GPeticion.Nuevos[I]);
+    if not (C is TControl) then
+      raise ERender.Create(MsgFmt(SR_RENDER_ESTADO_SIN_COMPONENTE_FMT, [GPeticion.Nuevos[I]]));
+    Result[I] := TControl(C).Align;
+    if Result[I] = alClient then
+      Result[I] := alNone;
+    if Result[I] <> alNone then
+    begin
+      TControl(C).Align := alNone;
+      TControl(C).SetBounds(INSERT_X, INSERT_Y, TControl(C).Width, TControl(C).Height);
+    end;
+  end;
+end;
+
+{ --dropped de un control: el ultimo del tabulador de su padre (el porque, donde se llama) }
+procedure SueltaEnElTabulador(ARaiz: TComponent; const ASoltado: string);
+begin
+  if ASoltado = '' then
+    Exit;
+  var C := ComponenteDeRuta(ARaiz, ASoltado);
+  if C is TWinControl then
+    TWinControl(C).TabOrder := High(TTabOrder);
+end;
+
 { UNA peticion: la de la linea de ordenes o, con --serve, la de una linea de la
   entrada. Lo que carga se libera aqui; los paquetes del IDE se quedan }
 function Atiende(const AArgs: TArray<string>): Integer;
@@ -653,19 +715,8 @@ begin
         // en 0,0, donde lo deja su constructor al soltarlo, y luego a su sitio: ChangeScale
         // escala los bordes, y en 10,10 el ancho salia 93 y no 94 (106-13; medido). Su sitio
         // se queda donde lo puso el insert. Un frame no: lo suyo viene de su .dfm
-        if (GPeticion.Nuevo <> '') and
-           (TFormOculta(F).PpiDeLasUnidades <> Screen.DefaultPixelsPerInch) then
-        begin
-          var Nuevo := ComponenteDeRuta(Raiz, GPeticion.Nuevo);
-          if (Nuevo is TControl) and not (Nuevo is TCustomFrame) then
-          begin
-            var Sitio := TControl(Nuevo).BoundsRect.TopLeft;
-            TControl(Nuevo).SetBounds(0, 0, TControl(Nuevo).Width, TControl(Nuevo).Height);
-            TCrackControl(Nuevo).ChangeScale(TFormOculta(F).PpiDeLasUnidades,
-              Screen.DefaultPixelsPerInch, True);
-            TControl(Nuevo).SetBounds(Sitio.X, Sitio.Y, TControl(Nuevo).Width, TControl(Nuevo).Height);
-          end;
-        end;
+        var ConQueNacen := DesalineaLosNuevos(Raiz);
+        EscalaLosNuevos(F, Raiz);
         // el que se borra (--removed), liberado: lo que eso hace en los demas (K15)
         QuitaElBorrado(Raiz);
         // uno no visual soltado, rehecho por su constructor como lo crea el IDE (el
@@ -676,12 +727,21 @@ begin
         // salia con 0, repetido, porque se crea antes de tener padre (1-nov-2026).
         // ANTES de lo puesto: el IDE suelta y despues el Inspector pone el valor, y un
         // TabOrder del agente perdia contra el soltado (K11 del cierre de la 1.32.0)
-        if GPeticion.Soltado <> '' then
+        // un insert de varios (--new repetido): cada uno, soltado y con lo suyo, antes del siguiente
+        // - con el Align con el que nace, y el ultimo del tabulador lo publique o no: leidos todos
+        // de una vez, un TStatusBar ocupaba el sitio de los que van delante (revisor, 1.38)
+        if CadaNuevo(Cargador, Raiz,
+          procedure(AIndice: Integer; ASeSuelta: Boolean)
+          begin
+            if ConQueNacen[AIndice] <> alNone then
+              TControl(ComponenteDeRuta(Raiz, GPeticion.Nuevos[AIndice])).Align := ConQueNacen[AIndice];
+            SueltaEnElTabulador(Raiz, GPeticion.Nuevos[AIndice]);
+          end, nil) then
         begin
-          var Soltado := ComponenteDeRuta(Raiz, GPeticion.Soltado);
-          if Soltado is TWinControl then
-            TWinControl(Soltado).TabOrder := High(TTabOrder);
+          EscribeComoElIde(Raiz);
+          Exit;
         end;
+        SueltaEnElTabulador(Raiz, GPeticion.Soltado);
         // lo que puso el agente, sobre el form YA cargado, como el Inspector del
         // IDE: su clase hace lo suyo fuera de la lectura (B2 de la 1.28, como FMX).
         // DESPUES del escalado del nuevo: su Width esta en unidades del fichero y gana
