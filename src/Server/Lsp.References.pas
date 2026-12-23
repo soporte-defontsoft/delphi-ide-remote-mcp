@@ -705,6 +705,26 @@ type
     Juez: string;
   end;
 
+{ Donde se declara lo que hay en un sitio (ARuta, la linea ALinea 0-based; -1 = sin ella), en su JSON. De una
+  unit que esta sesion no puede leer (el .dpr la nombra con su ruta: el motor la resuelve igual) se dice que es
+  de fuera, ni donde ni que linea: EL juez de LSP-038 (revisor de la r3 de la 1.38: "rejected" y "keptPlaces"
+  daban la ruta; eran tres a mano) }
+procedure PonResuelto(O: TJSONObject; const ARuta: string; ALinea: Integer);
+begin
+  if not MotorPuedeEnsenar(ARuta) then
+  begin
+    O.AddPair('resolvedTo', MsgText(SF_REFS_DE_FUERA));
+    Exit;
+  end;
+  O.AddPair('resolvedTo', ARuta);
+  // las dos de la casa, como line/line0 (1.15.0)
+  if ALinea >= 0 then
+  begin
+    O.AddPair('resolvedLine', TJSONNumber.Create(ALinea + 1));
+    O.AddPair('resolvedLine0', TJSONNumber.Create(ALinea));
+  end;
+end;
+
 function EnCadenaDeForm(const AUso: TCandidate): Boolean;
 begin
   // (EL lexico: las cadenas de un form son las de Pascal, y no tiene comentarios)
@@ -935,9 +955,7 @@ var
   function DeOtroJson(const J: TJuzgado): TJSONObject;
   begin
     Result := CandidateJson(J.C);
-    Result.AddPair('resolvedTo', TLspClient.UriToPath(J.Uri));
-    Result.AddPair('resolvedLine', TJSONNumber.Create(J.Linea + 1));
-    Result.AddPair('resolvedLine0', TJSONNumber.Create(J.Linea));
+    PonResuelto(Result, TLspClient.UriToPath(J.Uri), J.Linea);
   end;
 
   { true si una de las dos clases desciende de la otra, subiendo por los
@@ -1036,11 +1054,7 @@ var
   begin
     Result := CandidateJson(C);
     Result.AddPair('via', 'override');
-    Result.AddPair('resolvedTo', TLspClient.UriToPath(AUri));
-    // las dos de la casa, como line/line0 (1.15.0: aqui iba solo la
-    // 0-based y en los rechazados la 0-based y resolvedLine1)
-    Result.AddPair('resolvedLine', TJSONNumber.Create(ALinea + 1));
-    Result.AddPair('resolvedLine0', TJSONNumber.Create(ALinea));
+    PonResuelto(Result, TLspClient.UriToPath(AUri), ALinea);
     // la CABECERA de ese pariente (su declaracion o su implementacion,
     // por EL lector de cabeceras), no una llamada: la nota las contaba
     // a todas como usos (medido: procedure Q; override; y
@@ -2011,7 +2025,7 @@ begin
       if Cuantos = 0 then
         Result.RemovePair('keptPlaces').Free
       else
-        Result.AddPair('keptPlacesNote', MsgFmt(SN_RENAME_SITIOS_QUE_QUEDAN_FMT, [Cuantos]));
+        Result.AddPair('keptPlacesNote', MsgFmt(SN_RENAME_SITIOS_QUE_QUEDAN_FMT, [Cuantos, Quedan.Count]));
       if Length(Ajenos) > 0 then
       begin
         var AjenosArr := TJSONArray.Create;
@@ -2218,7 +2232,7 @@ var
     PonPosicion(Uso, ALine, ACol);
     Uso.AddPair('text', ALinea);
     if Destino <> '' then
-      Uso.AddPair('resolvedTo', Destino);
+      PonResuelto(Uso, Destino, -1);
     Result := True;
   end;
 

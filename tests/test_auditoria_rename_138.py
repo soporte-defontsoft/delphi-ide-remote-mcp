@@ -239,6 +239,27 @@ try:
     check('F2 allroots=true: su .dfm cambia con el modulo (ROJO: se quedaba en DM.DS1, sin decirlo)',
           j.get('applied') is True and 'object Datos: TDatos' in mc.lee(dm) and 'DataSource = Datos.DS1' in mc.lee(vista), r[:900])
 
+    # ---- J1: una unit de fuera de la jaula, que el .dpr nombra con su ruta (el motor la resuelve igual)
+    os.makedirs(os.path.join(BASE, 'fuera'))
+    mc.escribe_bytes(os.path.join(BASE, 'fuera', 'UExtZz.pas'), b'unit UExtZz;\r\ninterface\r\nvar\r\n  Nivel: Integer;\r\nimplementation\r\nend.\r\n')
+    unidad('TipJ/UTipJ.pas', 'type\n  TCaja = class\n  public\n    Nivel: Integer;\n  end;', '')
+    unidad('TipJ/UDatJ.pas', 'uses UTipJ;\nvar\n  Caja: TCaja;', '')
+    unidad('RepJ/UIndirecta.pas', 'procedure Pasa;', 'procedure Pasa;\nbegin\n  Caja.Nivel := Nivel;\nend;', 'UDatJ, UExtZz')
+    unidad('RepK/UDirecta.pas', 'procedure Suelta;', 'procedure Suelta;\nbegin\n  Nivel := 3;\nend;', 'UTipJ, UExtZz')
+    dpr = consola('Nueve', "UTipJ, UDatJ, UExtZz in '..\\..\\fuera\\UExtZz.pas', UIndirecta",
+                  '  Caja := TCaja.Create;\n  Pasa;\n  Writeln(Caja.Nivel);', ['TipJ', 'RepJ'])
+    r = s.call('delphi_rename_symbol', dict(donde(dpr, 'Caja.Nivel', 'Nivel'), newname='Altura'), t=600)
+    kept = [h for g in (mc.como_json(r) or {}).get('keptPlaces') or [] for f in g['files'] for h in f['hits'] if 'Caja.Nivel' in h['text']]
+    check('J1 rename: lo que se declara fuera de la jaula es "de fuera", sin su ruta ni su linea (ROJO: las daba)',
+          [(h.get('resolvedTo'), 'resolvedLine' in h) for h in kept] == [(mc.catalogo()['SF_REFS_DE_FUERA'], False)]
+          and 'UExtZz.pas' not in r, (kept, r[:1200]))
+    dpr = consola('Diez', "UTipJ, UExtZz in '..\\..\\fuera\\UExtZz.pas', UDirecta",
+                  '  Suelta;\n  with TCaja.Create do Writeln(Nivel);', ['TipJ', 'RepK'])
+    r = s.call('delphi_references', donde(os.path.join(J, 'TipJ', 'UTipJ.pas'), 'Nivel: Integer', 'Nivel'), t=600)
+    r2 = s.call('delphi_references', donde(dpr, 'Writeln(Nivel)', 'Nivel'), t=600)
+    check('J1 references: el homonimo de fuera, tampoco (ROJO, tambien en la 1.37)',
+          mc.catalogo()['SF_REFS_DE_FUERA'] in r2 and 'UExtZz.pas' not in r + r2, (r2[:1500]))
+
     # ---- M04
     check('M04 RENAME-010 no dice como quedo el disco: SYS-018, dentro, puede decir lo contrario (ROJO: "is back to...")',
           'back' not in mc.catalogo()['SR_RENAME_APPLY_FAILED_FMT'] and '%s' in mc.catalogo()['SR_RENAME_APPLY_FAILED_FMT'],

@@ -84,6 +84,10 @@ type
     class var CallEnded: TProc;
   end;
 
+{ [local change 2026-12-23] Publica: la pregunta tambien el filtro de salida (Lsp.Host), para no decir "esta en
+  el disco" de una operacion que lo deshizo todo. }
+function OutcomeDeLaRespuesta(const AText: string): string;
+
 implementation
 
 uses

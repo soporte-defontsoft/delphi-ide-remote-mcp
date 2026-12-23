@@ -6038,13 +6038,16 @@ const
     '[RENAME-037] Only this project ("project") was renamed. Others that use the old name were not ' +
     'looked for and may stop compiling: delphi_search for the OLD name finds them. "otherFiles", if ' +
     'there: files that carry it, not compiled by this project or not told by the engine; left alone.';
+  { el "resolvedTo" de lo que se declara en una unit que esta sesion no puede leer (PonResuelto) }
+  SF_REFS_DE_FUERA = 'outside this workspace';
   { los sitios que se quedan con el nombre viejo en un fichero que SI se escribe: los que son otro (con su
-    resolvedLine) y los que el motor no sabe decir, el parametro de una cabecera por ejemplo. %d, cuantos }
+    resolvedTo) y los que el motor no sabe decir, el parametro de una cabecera por ejemplo. %0:d cuantos,
+    %1:d los que se listan }
   SN_RENAME_SITIOS_QUE_QUEDAN_FMT =
-    '[RENAME-039] %d place(s) with the old name in files this rename writes are left as they are: "keptPlaces". ' +
-    'One with "resolvedLine" is another symbol, the one declared there. One without it the engine could not ' +
-    'tell (a parameter in a routine header, for one, is its own name): look at it, and the build tells if it ' +
-    'was the symbol.';
+    '[RENAME-039] %0:d place(s) with the old name in files this rename writes are left as they are: ' +
+    '"keptPlaces" (%1:d listed, with their text and column of before the rename). One with "resolvedTo" is ' +
+    'another symbol, declared there. One without it the engine could not tell (a parameter in a routine ' +
+    'header, for one, is its own name): look at it, and the build tells if it was the symbol.';
   { %0:s la unidad del form, %1:s su proyecto, %2:s el del fichero desde el que se pidio }
   SR_RENAME_RAIZ_DE_OTRO_FMT =
     '[RENAME-036 DENIED] The form of %0:s is renamed in the project it belongs to for this server ' +
@@ -16468,9 +16471,9 @@ const
     (Lsp.Puertas.NotaDeSinGuardarEnElIde, la pone el filtro de salida): cada uno, con la hora de su copia }
   SF_SIN_GUARDAR_DESDE_FMT = '%s (its copy of %s)';
   SN_SIN_GUARDAR_EN_EL_IDE_FMT =
-    #10#10'[SYS-050] The Delphi IDE, open on this machine, keeps unsaved changes of %s: a person has it half ' +
-    'edited. What this call wrote is on disk, and their editor does not show it yet. Tell the person before ' +
-    'they reload or save there: a reload loses their changes, a save loses yours.';
+    #10#10'[SYS-050] The Delphi IDE keeps unsaved changes of %s: a person seems to have it half edited. What ' +
+    'this call wrote is on disk, and their editor does not show it yet. Tell the person before they reload ' +
+    'or save there: a reload loses their changes, a save loses yours.';
   { Los envoltorios de siempre, uno por forma: el motivo que trae otro
     sitio (una funcion que devuelve el porque, el mensaje de una excepcion)
     con la marca y el resultado de la respuesta. }

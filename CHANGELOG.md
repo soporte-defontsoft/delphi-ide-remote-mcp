@@ -31,6 +31,10 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 
 ### Fixed
 
+- Security: **`delphi_references` no longer says where a namesake declared OUTSIDE the workspace is.** A unit that the
+  `.dpr` names with a path outside the roots is resolved by the engine all the same, and `rejected` gave its path and the
+  line of the declaration (also in 1.37). `resolvedTo` is now `outside this workspace`, with no line, in every list that
+  carries it.
 - **A name written right before `<` or `<=` is a reference like any other.** The engine answers nothing for it
   (`if Total < 10`; with `=`, `>` and `<>` it does; measured in 13.1 and 13.2), so `delphi_references` left it
   "unverified", `delphi_definition` answered null and `delphi_rename_symbol` refused (RENAME-018). The text the engine is

@@ -277,9 +277,10 @@ begin
       // Lsp.Papelera): antes de que OlvidaOrigenes las vacie. Una nota para
       // todas las tools que escriben (R6 del revisor del paisaje del 10-nov)
       var Copias := NotaDeLasCopias(AText);
-      // ...y lo que toco y el IDE tiene con cambios sin guardar (SYS-050, Lsp.Puertas). Un fallo no
-      // dejo nada escrito que el editor no ensene
-      var SinGuardar := (if EsFallo(AText) then '' else NotaDeSinGuardarEnElIde);
+      // ...y lo que escribio y el IDE tiene con cambios sin guardar (SYS-050, Lsp.Puertas). Un fallo no dejo
+      // nada escrito que el editor no ensene: lo dice EL lector del resultado, que mira tambien el "error" de
+      // un JSON (un rename deshecho entero decia "is on disk"; revisor de la r3 de la 1.38)
+      var SinGuardar := (if OutcomeDeLaRespuesta(AText) <> '' then '' else NotaDeSinGuardarEnElIde);
       // la llamada acaba: sus bytes de antes no se quedan en el hilo
       OlvidaOrigenes(False);
       // ...y si lo que nombra lo esta cambiando otra llamada larga, lo dice

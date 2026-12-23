@@ -16,10 +16,14 @@ copiado como bds.exe, sin ventana, que se acaba solo; si el de verdad esta abier
   I7 tras guardar (la carpeta, vacia): sin nota
   I8 un __recovery que es un enlace a una carpeta de fuera de la jaula: sin nota, no se mira
   I10 la copia de antes de que arrancara ningun IDE en marcha, huerfana: sin nota, aunque sea mas nueva que el fichero
+  I11 un rename que escribe la unit a medias, falla en otra y lo deshace todo: sin nota, que nada quedo en el disco (ROJO en
+     la r3: "What this call wrote is on disk"; la respuesta es un JSON con su "error", y solo se miraba la prosa)
+  I12 delphi_upload encima de una unit asi: tambien lo dice (ROJO en la r3)
   I9 un borrado: sin nota (lo borrado esta en la papelera), y la copia del IDE sigue donde estaba
 
 Uso:  python tests/test_sin_guardar_en_el_ide_138.py [ruta-a-DelphiLspMcp.exe]
 """
+import base64
 import os
 import shutil
 import subprocess
@@ -35,7 +39,7 @@ for d in (J, FUERA):
 s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv')), mc.entorno({'DELPHI_MCP_ROOTS': J}), nombre='sin-guardar-138', t=120)
 IDE = os.path.join(BASE, 'bds.exe')
 shutil.copyfile(os.path.join(os.environ['SystemRoot'], 'System32', 'PING.EXE'), IDE)
-ide = subprocess.Popen([IDE, '-n', '170', '127.0.0.1'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+ide = subprocess.Popen([IDE, '-n', '240', '127.0.0.1'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
 time.sleep(1.5)
 NOTA = 'SN_SIN_GUARDAR_EN_EL_IDE_FMT'
@@ -140,6 +144,27 @@ try:
     r = cambia('UMain.pas', 6, 7)
     check('I10 ...y la del IDE en marcha vuelve a decirse, aunque el fichero que escribio el agente sea mas nuevo (ROJO)',
           'UMain.pas' in nombra(r), r[-400:])
+    # ---- I11, I12
+    s.call('delphi_create', {'kind': 'project-console', 'name': 'Ap', 'dir': en('Ap')}, t=180)
+    mc.escribe_bytes(en('Ap', 'UUno.pas'), b'unit UUno;\r\ninterface\r\nconst\r\n  TRES = 3;\r\nimplementation\r\nend.\r\n')
+    mc.escribe_bytes(en('Ap', 'UZeta.pas'), b'unit UZeta;\r\ninterface\r\nuses UUno;\r\nconst\r\n  SEIS = TRES * 2;\r\nimplementation\r\nend.\r\n')
+    mc.escribe_bytes(en('Ap', 'Ap.dpr'), b"program Ap;\r\n{$APPTYPE CONSOLE}\r\nuses\r\n  UUno in 'UUno.pas',\r\n  UZeta in 'UZeta.pas';\r\nbegin\r\n  Writeln(SEIS);\r\nend.\r\n")
+    os.makedirs(en('Ap', '__recovery'))
+    mc.escribe_bytes(en('Ap', '__recovery', 'UUno.pas'), b'unit UUno; // a medias\r\n')
+    cambio = {'path': en('Ap', 'UUno.pas'), 'line': 3, 'character': 2, 'newname': 'CUATRO', 'mode': 'apply'}
+    with mc.bloqueado(en('Ap', 'UZeta.pas'), lectura=True):
+        r = s.call('delphi_rename_symbol', cambio, t=300)
+    j = mc.como_json(r) or {}
+    check('I11 fixture: el rename falla al escribir la otra y lo devuelve todo', j.get('applied') is False and mc.es(r, 'SR_RENAME_APPLY_FAILED_FMT')
+          and 'TRES = 3' in mc.lee(en('Ap', 'UUno.pas')) and 'TRES * 2' in mc.lee(en('Ap', 'UZeta.pas')), r[:900])
+    check('I11 ...y no dice que lo suyo este en el disco (ROJO en la r3)', 'unsavedInIde' not in j and mc.no_es(r, NOTA), r[-500:])
+    r = s.call('delphi_rename_symbol', cambio, t=300)
+    check('I11 ...y cuando si se aplica, lo dice, y solo de la que esta a medias', 'CUATRO = 3' in mc.lee(en('Ap', 'UUno.pas')) and
+          'UUno.pas' in nombra(r) and 'UZeta.pas' not in nombra(r), r[-500:])
+    r = s.call('delphi_upload', {'path': en('Ap', 'UUno.pas'), 'chunkbase64': base64.b64encode(b'unit UUno;\r\ninterface\r\nimplementation\r\nend.\r\n').decode()}, t=60)
+    check('I12 una subida encima: hecha, y lo dice (ROJO en la r3)', not mc.fallo(r) and 'CUATRO' not in mc.lee(en('Ap', 'UUno.pas'))
+          and 'UUno.pas' in nombra(r), r[-600:])
+
     a_medias()
     r = s.call('delphi_delete', {'path': en('UMain.pas')})
     check('I9 un borrado: hecho, a la papelera, y sin nota', not mc.fallo(r) and not os.path.exists(en('UMain.pas')) and mc.no_es(r, NOTA), r[-500:])

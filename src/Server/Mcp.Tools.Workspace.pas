@@ -2235,6 +2235,7 @@ begin
     Stream.Free;
   end;
   ApuntaTrozoSubido(FullPath, Params.Offset = 0, Params.Offset, Bytes); // de quien es y como quedo (F06)
+  ApuntaParaElIde(FullPath); // ...y si alguien lo tiene a medias en el IDE (SYS-050)
 
   Return := TJSONObject.Create;
   try
