@@ -62,7 +62,7 @@ try:
           refs(d1) == ['rtl.dcp'] and tras_compile(d1, 'rtl.dcp'), refs(d1))
 
     r = srv.call('delphi_create', {'kind': 'unit', 'name': 'UQ1', 'project': os.path.join(JAIL, 'PaqQ1', 'PaqQ1.dpk')})
-    assert not mc.rechazado(r), r[:300]
+    assert not mc.fallo(r), r[:300]
     r = srv.call('delphi_config', {'command': 'add-requires', 'project': d1, 'requires': 'vcl;dbrtl'})
     t = lee(d1)
     check('Q2 add-requires vcl;dbrtl: en el .dproj tras rtl.dcp y delante de la unit, en la forma del IDE',
@@ -124,7 +124,7 @@ try:
     r = srv.call('delphi_config', {'command': 'add-unit', 'project': k8, 'path': u9})
     nota = [l for l in r.replace('. [', '.\n[').splitlines() if mc.id_de('SN_UNIT_NO_DPROJ_FMT') in l]
     check('Q9 add-unit en el paquete sin .dproj: la nota CFG-048 tambien nombra el .dpk',
-          not mc.rechazado(r) and len(nota) == 1 and 'PaqQ8.dpk' in nota[0] and 'UQ9' in lee(k8)
+          not mc.fallo(r) and len(nota) == 1 and 'PaqQ8.dpk' in nota[0] and 'UQ9' in lee(k8)
           and not os.path.exists(d8), r[:400])
 finally:
     srv.cierra()

@@ -111,14 +111,14 @@ try:
     srv.call('delphi_changeset', {'command': 'preview', 'id': cid})
     r = srv.call('delphi_changeset', {'command': 'commit', 'id': cid}, t=240)
     check('J3 changeset que solo le quita el campo al .pas: DSGN-021 (el enlace roto desde la unidad)',
-          not mc.rechazado(r) and dsgn021(r) == 1, r[:600])
+          not mc.fallo(r) and dsgn021(r) == 1, r[:600])
     check('J6 ...y no dice EDIT-084 ("edited") del .dfm, que el lote no toco',
-          not mc.rechazado(r) and not mc.es(r, 'SN_EDIT_DESIGNER_FORMATO_TEXTO'), r[:600])
+          not mc.fallo(r) and not mc.es(r, 'SN_EDIT_DESIGNER_FORMATO_TEXTO'), r[:600])
 
     pas, dfm = par('j7')
     r = srv.call('delphi_edit', {'path': pas, 'old': '    Panel1: TPanel;', 'new': '    // sin campo'}, t=240)
     check('J7 un delphi_edit SUELTO del .pas que quita el campo: DSGN-021 del form de su unidad',
-          not mc.rechazado(r) and dsgn021(r) == 1 and 'Unit1.dfm' in r, r[:600])
+          not mc.fallo(r) and dsgn021(r) == 1 and 'Unit1.dfm' in r, r[:600])
 
     pas, dfm = par('j8')
     r = srv.call('delphi_edit', {'path': pas, 'edits': [
@@ -159,7 +159,7 @@ try:
     rb = srv.call('delphi_designer', {'command': 'to-binary', 'path': dfm}, t=240)
     r = srv.call('delphi_edit', {'path': pas, 'old': '    Panel1: TPanel;', 'new': '    // sin campo'}, t=240)
     check('J12 con el form en BINARIO, quitarle el campo en el .pas: DSGN-021 del form',
-          not mc.rechazado(rb) and open(dfm, 'rb').read()[:1] == b'\xff' and not mc.rechazado(r) and
+          not mc.fallo(rb) and open(dfm, 'rb').read()[:1] == b'\xff' and not mc.fallo(r) and
           dsgn021(r) == 1, (rb[:200], r[:600]))
 
     pas, dfm = par('j4')
@@ -167,7 +167,7 @@ try:
         {'old': BLOQUE_P, 'new': ''},
         {'old': "  Caption = 'Form1'", 'new': "  Caption = 'Form1b'"}]}, t=240)
     check('J4 control: una tanda que deja el form roto dice DSGN-021, una vez',
-          not mc.rechazado(r) and dsgn021(r) == 1, r[:500])
+          not mc.fallo(r) and dsgn021(r) == 1, r[:500])
 
     # W12 del revisor de cierre: el caso .dfm + .pas que DEJA el enlace roto (el
     # .pas se escribe, pero no su campo): el form lo juzga su propia vuelta y el
@@ -181,19 +181,19 @@ try:
     srv.call('delphi_changeset', {'command': 'preview', 'id': cid})
     r = srv.call('delphi_changeset', {'command': 'commit', 'id': cid}, t=240)
     check('J13 changeset que renombra Panel1 solo en el .dfm y toca otra cosa del .pas: DSGN-021 UNA vez',
-          not mc.rechazado(r) and dsgn021(r) == 1, r[:700])
+          not mc.fallo(r) and dsgn021(r) == 1, r[:700])
     # W7 del revisor de cierre: insert=metodo y rutina-global visible=true hacen
     # DOS DoEdit en el .pas, y con el form ya roto cada uno juzgaba: DSGN-021 x2
     pas, dfm = par_roto('j14')
     r = srv.call('delphi_edit', {'path': pas, 'insert': 'metodo', 'inclass': 'TForm1',
                                  'code': 'procedure Hola;\nbegin\nend;'}, t=240)
     check('J14 insert=metodo (dos mitades) en una unidad con el form ya roto: DSGN-021 UNA vez',
-          not mc.rechazado(r) and dsgn021(r) == 1, r[:700])
+          not mc.fallo(r) and dsgn021(r) == 1, r[:700])
     pas, dfm = par_roto('j15')
     r = srv.call('delphi_edit', {'path': pas, 'insert': 'rutina-global', 'visible': True,
                                  'code': 'procedure Fuera;\nbegin\nend;'}, t=240)
     check('J15 insert=rutina-global visible=true (cuerpo + declaracion) con el form ya roto: DSGN-021 UNA vez',
-          not mc.rechazado(r) and dsgn021(r) == 1, r[:700])
+          not mc.fallo(r) and dsgn021(r) == 1, r[:700])
     # W6 del revisor de cierre: un changeset que CREA un form que el parser del
     # IDE no lee decia DSGN-123 en el paso y otra vez en el juicio final
     d16 = os.path.join(JAIL, 'j16')
@@ -223,14 +223,14 @@ try:
     srv.call('delphi_changeset', {'command': 'preview', 'id': cid})
     r = srv.call('delphi_changeset', {'command': 'commit', 'id': cid}, t=240)
     check('J17 changeset que MUEVE un form ilegible: movido, y se juzga el DESTINO (DSGN-123 una vez, Otro.dfm)',
-          not mc.rechazado(r) and os.path.exists(otro) and not os.path.exists(dfm) and
+          not mc.fallo(r) and os.path.exists(otro) and not os.path.exists(dfm) and
           mc.ids(r).count(mc.id_de('SN_DSGN_PARSER_FMT')) == 1 and
           any(mc.es(l, 'SN_DSGN_PARSER_FMT') and 'Otro.dfm' in l for l in r.replace('\\n', '\n').split('\n')), r[:700])
     pas, dfm = par('j5')
     r = srv.call('delphi_edit', {'path': dfm, 'old': '  object Panel1: TPanel', 'new': '  object Panel9: TPanel'},
                  t=240)
     check('J5 control: un delphi_edit suelto del .dfm lo sigue juzgando (DSGN-021)',
-          not mc.rechazado(r) and dsgn021(r) == 1, r[:500])
+          not mc.fallo(r) and dsgn021(r) == 1, r[:500])
 finally:
     srv.cierra()
 

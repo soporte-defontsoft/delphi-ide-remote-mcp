@@ -526,7 +526,7 @@ try:
         # entorno de quien lanza (delphi_workspace contesta igual cerrado, asi
         # que se mide LEYENDO; revisor propio, 9-oct-2026)
         check('U11f ...un stdio SIN token sigue en su modo local: lee lo de DELPHI_MCP_ROOTS',
-              not mc.rechazado(r11f_sin) and 'unit U11f;' in r11f_sin, r11f_sin[:300])
+              not mc.fallo(r11f_sin) and 'unit U11f;' in r11f_sin, r11f_sin[:300])
         check('U11f ...y delphi_workspace tambien (server.settingsUnreadable, con el motivo del sistema)',
               all(p in srv11f.get('settingsUnreadable', '') for p in partes), json.dumps(srv11f)[:400])
         check('U11f ...sin decir que el ini se toco despues de arrancar (no settingsChangedNote: no lo esta)',

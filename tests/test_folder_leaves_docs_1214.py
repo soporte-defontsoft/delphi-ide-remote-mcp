@@ -30,7 +30,7 @@ try:
     check('fixture: proyecto Arriba', mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r[:200])
     r = srv.call('delphi_create', {'kind': 'unit', 'name': 'USuelta', 'project': os.path.join(P, 'Arriba.dpr'),
                                    'dir': 'x\\Units'})
-    check('fixture: unidad en x\\Units, gobernada por el .dproj de arriba', not mc.rechazado(r), r[:200])
+    check('fixture: unidad en x\\Units, gobernada por el .dproj de arriba', not mc.fallo(r), r[:200])
     unidad = os.path.join(P, 'x', 'Units', 'USuelta.pas')
     Q = os.path.join(BASE, 'Q')
     r = srv.call('delphi_create', {'kind': 'project-console', 'name': 'Otro', 'dir': Q})

@@ -74,13 +74,13 @@ try:
     r = call('delphi_edit', {'path': pas, 'removeuses': 'System.Types', 'section': 'implementation'})
     t = open(pas, 'rb').read()
     check('C3 guarda: removeuses de una de sus entradas sigue, y la otra se queda dentro del condicional',
-          not mc.rechazado(r) and b'System.Types' not in t and b'{$IFDEF MSWINDOWS}\r\nuses\r\n  System.Classes;'
+          not mc.fallo(r) and b'System.Types' not in t and b'{$IFDEF MSWINDOWS}\r\nuses\r\n  System.Classes;'
           in t and b'{$ENDIF}' in t, (r[:300], t[-300:]))
 
     r = call('delphi_edit', {'path': pas, 'adduses': 'System.SysUtils', 'section': 'interface'})
     t = open(pas, 'rb').read()
     check('C4 guarda: adduses a la interfaz, sin uses: la estrena, como siempre',
-          not mc.rechazado(r) and t.index(b'System.SysUtils') < t.index(b'implementation'), (r[:300], t[:300]))
+          not mc.fallo(r) and t.index(b'System.SysUtils') < t.index(b'implementation'), (r[:300], t[:300]))
 
     antes = open(pas, 'rb').read()
     r = call('delphi_edit', {'path': pas, 'adduses': 'System.SysUtils', 'section': 'implementation'})

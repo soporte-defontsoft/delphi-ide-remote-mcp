@@ -70,7 +70,7 @@ try:
     r = srv.call('delphi_config', {'project': dproj, 'command': 'add-searchpath', 'paths': [A, B, C]})
     sp = base_paths(lee(dproj))
     check('L1 paths=[A,B,C]: ADDED 3 (CFG-128)',
-          not mc.rechazado(r) and mc.es(r, 'SN_CONFIG_PATHS_ADDED_FMT') and 'ADDED 3' in r, r[:300])
+          not mc.fallo(r) and mc.es(r, 'SN_CONFIG_PATHS_ADDED_FMT') and 'ADDED 3' in r, r[:300])
     check('L1 ...las tres delante en UN DCC_UnitSearchPath del grupo base',
           sp == ['%s;%s;%s;$(DCC_UnitSearchPath)' % (A, B, C)], sp)
 
@@ -100,7 +100,7 @@ try:
     r = srv.call('delphi_config', {'project': dproj, 'command': 'remove-searchpath', 'paths': [A, D, 'LibZ']})
     sp = base_paths(lee(dproj))
     check('L6 remove-searchpath paths=[A,D,Z]: REMOVED 2 (CFG-129) y "Not in it: LibZ"',
-          not mc.rechazado(r) and mc.es(r, 'SN_CONFIG_PATHS_REMOVED_FMT') and 'REMOVED 2' in r
+          not mc.fallo(r) and mc.es(r, 'SN_CONFIG_PATHS_REMOVED_FMT') and 'REMOVED 2' in r
           and 'Not in it' in r and 'LibZ' in r.split('Not in it')[-1], r[:300])
     check('L6 ...A y D fuera, el resto como estaba', sp == ['%s;%s;%s;%s;$(DCC_UnitSearchPath)' % (G, H, B, C)], sp)
 

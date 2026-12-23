@@ -59,10 +59,10 @@ try:
 
     nuevo = os.path.join(ps, 'up.txt')
     r = sube(srv, nuevo, b'uno\n')
-    check('A3 upload de un fichero nuevo: se sube', not mc.rechazado(r) and os.path.exists(nuevo), r[:300])
+    check('A3 upload de un fichero nuevo: se sube', not mc.fallo(r) and os.path.exists(nuevo), r[:300])
     r = sube(srv, nuevo, b'dos\n')
     check('A4 ...y al sobrescribirlo, con su copia antes',
-          not mc.rechazado(r) and 'backup' in r.lower() and open(nuevo).read() == 'dos\n', r[:400])
+          not mc.fallo(r) and 'backup' in r.lower() and open(nuevo).read() == 'dos\n', r[:400])
     dentro = os.path.join(ps, 'Win32', 'x.txt')
     r = sube(srv, dentro, b'x\n')
     # por SU negativa (WS-007): cualquier rechazo, la jaula o un parametro, la daba por artefacto (revisor

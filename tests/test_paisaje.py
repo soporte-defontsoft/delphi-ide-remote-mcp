@@ -25,7 +25,7 @@ La config local/worktree de Git y los hosts de todos sus remotos son listas blan
 
 Uso:  python tests/test_paisaje.py
 """
-import hashlib, os, re, glob
+import ast, hashlib, os, re, glob
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -3323,6 +3323,54 @@ IDS_POSITIVOS_TOPE = 0  # medido el 25-oct-2026 (V56; 201 tras V19, que paso los
 _n = sum(len(POSITIVOS.findall(l)) for _, t in TEXTOS_PY for l in codigo_py(t))
 check('los ids positivos a mano: %d, el tope declarado (solo puede encoger: si baja, se baja el tope)' % _n,
       _n == IDS_POSITIVOS_TOPE, IDS_POSITIVOS_TOPE)
+# ---- LO QUE UN CHECK NO MIDE (revisores de baterias de la 1.38: 47 de sus 103 hallazgos eran checks que no podian
+# fallar). Una condicion que es un literal cierto pasa siempre; `not rechazado(r)` da por aceptada una respuesta que no
+# llego o un error interno (es `not mc.fallo(r)`); y una que solo NIEGA (`not es(r, X)`, `'x' not in r`) la cumple
+# cualquier otra respuesta: se acompana de lo que SI sale. Las que ya habia son deuda declarada, que solo encoge
+def condiciones(texto):
+    """[(linea, condicion)] de cada check(nombre, condicion...) de una bateria."""
+    return [(n.lineno, n.args[1]) for n in ast.walk(ast.parse(texto)) if isinstance(n, ast.Call) and len(n.args) > 1
+            and getattr(n.func, 'id', getattr(n.func, 'attr', '')) == 'check']
+
+
+def negada(n, funciones):
+    """n es `not f(...)`, con f una de las funciones."""
+    return (isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not) and isinstance(n.operand, ast.Call)
+            and getattr(n.operand.func, 'id', getattr(n.operand.func, 'attr', '')) in funciones)
+
+
+def solo_niega(n):
+    if isinstance(n, ast.BoolOp):
+        return all(solo_niega(v) for v in n.values)
+    return (negada(n, ('es', 'abre', 'rechazado', 'lleva', 'search', 'findall', 'match', 'any'))
+            or isinstance(n, ast.Compare) and len(n.ops) == 1 and isinstance(n.ops[0], ast.NotIn))
+
+
+def flojas(ficheros_texto):
+    """(literales, aceptadas por no negadas, las que solo niegan): 'fichero:linea' de cada una."""
+    listas = [], [], []
+    for f, texto in ficheros_texto:
+        for linea, c in condiciones(texto):
+            sitio = '%s:%d' % (os.path.basename(f), linea)
+            if isinstance(c, ast.Constant) and c.value:
+                listas[0].append(sitio)
+            if any(negada(n, ('rechazado',)) for n in ast.walk(c)):
+                listas[1].append(sitio)
+            if solo_niega(c):
+                listas[2].append(sitio)
+    return listas
+
+
+_f = flojas([('p.py', "check('a', True)\ncheck('b', not mc.rechazado(r) and x)\ncheck('c', 'x' not in r and not mc.es(r, 'X'))\n"
+                      "check('d', 'y' in r and 'x' not in r)\ncheck('e', False, r)\ncheck('f', not mc.fallo(r))\n")])
+check('mutante de los checks que no miden: se cazan los tres, y no el que dice lo que si sale, el False ni el not fallo',
+      _f == (['p.py:1'], ['p.py:2'], ['p.py:3']), _f)
+LITERALES, NO_NEGADAS, SOLO_NIEGAN = flojas(TEXTOS_PY)
+check('ningun check con una condicion cierta escrita', not LITERALES, LITERALES)
+check('"aceptado" es not mc.fallo(r), no not mc.rechazado(r)', not NO_NEGADAS, NO_NEGADAS)
+SOLO_NIEGAN_TOPE = 192  # 23-dic-2026 (236 antes de la revision de baterias de la 1.38)
+check('los checks que solo niegan: %d, el tope declarado (solo puede encoger: si baja, se baja el tope)' % len(SOLO_NIEGAN),
+      len(SOLO_NIEGAN) == SOLO_NIEGAN_TOPE, (SOLO_NIEGAN_TOPE, SOLO_NIEGAN))
 # ---- LAS GLOBALES DEL BUILD (revisor E, 21-oct-2026): cada /p:Nombre que la orden de
 # msbuild lleva (Lsp.BuildRunner) esta en GLOBALES_DE_LA_ORDEN, lo que la puerta da por
 # dudoso al evaluar las Condition del .dproj: una global gana a lo escrito aun definida

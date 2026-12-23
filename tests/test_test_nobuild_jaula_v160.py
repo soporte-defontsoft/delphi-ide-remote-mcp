@@ -71,7 +71,7 @@ try:
     r2 = S.call('delphi_test', {'project': pok, 'platform': 'Win32', 'config': 'Debug', 'nobuild': True}, 300)
     j2 = mc.como_json(r2)
     check('A2 control: nobuild de un binario DENTRO de las raices se corre (no lo frena el juez)',
-          not mc.rechazado(r2) and bool(j2.get('binary')) and j2.get('sandboxed') is True
+          not mc.fallo(r2) and bool(j2.get('binary')) and j2.get('sandboxed') is True
           and mc.real(j2.get('binary', '')).lower().startswith((J + os.sep).lower()),
           r2[:300])
 

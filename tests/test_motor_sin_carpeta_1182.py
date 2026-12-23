@@ -78,7 +78,7 @@ try:
     dpr, lin, col = proyecto(srv, 'SinEmo')
     r = srv.call('delphi_definition', {'path': dpr, 'line': lin, 'character': col}, t=240)
     check('E3 control: sin emoji la definicion sale (UEmo.pas, linea 9)',
-          not mc.rechazado(r) and 'UEmo.pas' in r and 'LSP-04' not in r, r[:300])
+          not mc.fallo(r) and 'UEmo.pas' in r and 'LSP-04' not in r, r[:300])
     r = diagnostics_con_error(srv, dpr)
     check('E5 control: el mismo E2003 sin emoji se lintea (errors=1, E2003)',
           '"errors":1' in r and 'E2003' in r and not mc.es(r, 'SR_LSP_LINT_MOTOR_PIERDE_FMT'), r[:300])

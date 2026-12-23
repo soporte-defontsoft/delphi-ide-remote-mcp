@@ -38,14 +38,14 @@ srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='ansi', t=300
 def crea(nombre, contenido):
     ruta = os.path.join(JAIL, nombre)
     r = srv.call('delphi_textedit', {'path': ruta, 'create': True, 'content': contenido})
-    assert not mc.rechazado(r), r[:300]
+    assert not mc.fallo(r), r[:300]
     return ruta
 
 
 def primer_acento(nombre, antes, despues):
     ruta = os.path.join(JAIL, nombre)
     r = srv.call('delphi_textedit', {'path': ruta, 'old': antes, 'new': despues})
-    assert not mc.rechazado(r), r[:300]
+    assert not mc.fallo(r), r[:300]
     return open(ruta, 'rb').read()
 
 

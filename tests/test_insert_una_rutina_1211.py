@@ -53,12 +53,12 @@ try:
                                'function Suma3: Integer;\n\n  function Uno: Integer;\n  begin\n    Result := 1;\n  end;\n\n'
                                'begin\n  Result := Uno + 2;\nend;'})
     check('I3 una rutina con una local anidada se inserta (es UNA)',
-          not mc.rechazado(r) and 'function Suma3' in texto() and 'function Uno' in texto(), r[:300])
+          not mc.fallo(r) and 'function Suma3' in texto() and 'function Uno' in texto(), r[:300])
 
     r = S.call('delphi_edit', {'path': U, 'insert': 'metodo', 'inclass': 'TCuenta', 'visibility': 'public',
                                'code': 'procedure CountUp;\nbegin\n  FCounter := FCounter + 1;\nend;'})
     check('I4 un metodo solo, como siempre: declaracion e implementacion',
-          not mc.rechazado(r) and 'procedure CountUp;' in texto() and 'procedure TCuenta.CountUp;' in texto(), r[:300])
+          not mc.fallo(r) and 'procedure CountUp;' in texto() and 'procedure TCuenta.CountUp;' in texto(), r[:300])
 finally:
     S.cierra()
 

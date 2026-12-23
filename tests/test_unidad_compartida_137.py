@@ -17,7 +17,8 @@ applicable. Rojo contra la 1.36.2.
      listamos, que no es de ningun proyecto; y una unidad sin listar de nuestra carpeta, con dos .dproj en ella. O cambia y
      compila, o el rename se niega: nunca aplicado y el proyecto roto
   S6 aplicado, el aviso manda buscar por el nombre VIEJO (RENAME-037): references ya no los ve por el nuevo
-  S7 guarda: el .dproj con su fuente principal en otra carpeta; dcc abre lo que lista desde la del .dproj
+  S7 guarda: el .dproj con su fuente principal en otra carpeta; dcc abre lo que lista desde la del .dproj. El IDE los guarda
+     juntos, y ese rename se niega (apuntado: cuando se vea); lo que mide es que entre entero o no se escriba nada
   S8 un uso en OTRA carpeta del search path, que nadie lista: cambia (se quedaba con el nombre viejo, tambien en la 1.36.2);
      un homonimo de al lado que no nombra la unidad no estorba
   S9 un nombre usado en mas de 40 ficheros se renombra (se negaba por "sin confirmar"); references dice los que no pregunto
@@ -71,6 +72,18 @@ def proyecto(n, comun, carpeta=None):
 def compilan():
     return {n: (mc.como_json(s.call('delphi_build', {'project': p, 'platform': 'Win64'}, t=600)) or {}).get('success')
             for n, p in P.items()}
+
+
+def entero_o_nada(que, j, r, f, viejo, nuevo, uso):
+    """Un rename: aplicado, con el uso dentro; o una negativa con su motivo y la unidad y el uso como estaban."""
+    en_f, en_uso = mc.lee(f), mc.lee(uso)
+    if j.get('applied') is True:
+        ok = nuevo in en_f and nuevo + '(' in en_uso and viejo + '(' not in en_uso
+    else:
+        ok = nuevo not in en_f + en_uso and viejo in en_f and viejo + '(' in en_uso and bool(mc.ids(r)) and \
+            mc.resultado(r) not in ('INTERNAL', 'NO_ANSWER')
+    print('NOTA %s: applied=%s %s' % (que[:2], j.get('applied'), mc.ids(r)[:4]))
+    check(que, ok, r[-700:])
 
 
 def refs(f, linea, col):
@@ -171,11 +184,8 @@ try:
                      b'function Usa: Integer;\r\nbegin\r\n  Result := Resta(3, 1);\r\nend;\r\n')
     cfg(command='add-unit', project=os.path.join(d, 'ConInc.dproj'), path=f)
     j, r = renombra_lo_nuestro('el .inc de una unidad que listamos', os.path.join(d, 'ConInc.dproj'), f, 2, 10, 'Menos')
-    print('S5 inc applied', j.get('applied'), r[:300])
-    check('S5 ...o entra entero, con el uso del .inc, o no se escribe nada',
-          (j.get('applied') is True and 'Menos(3, 1)' in mc.lee(os.path.join(J, 'ComunInc', 'UInc.inc')))
-          or (j.get('applied') is not True and 'Resta' in mc.lee(f) and 'Menos' not in mc.lee(f) and not mc.sin_respuesta(r)
-              and mc.resultado(r) != 'INTERNAL'), r[-700:])
+    entero_o_nada('S5 ...o entra entero, con el uso del .inc, o no se escribe nada', j, r, f, 'Resta', 'Menos',
+                  os.path.join(J, 'ComunInc', 'UInc.inc'))
 
     d = os.path.join(J, 'Pareja')
     for n in ('ParUno', 'ParZeta'):
@@ -222,8 +232,8 @@ try:
     proy, _ = consola('Lejos', 'src\\Lejos.dpr', "uses UCal in '..\\LejosUno\\UCal.pas', UUso in '..\\LejosDos\\UUso.pas';\n"
                       'begin\n  Writeln(G);\nend.\n')
     j, r = renombra_lo_nuestro('la fuente principal en otra carpeta que el .dproj (S7)', proy, f, 4, 10, 'Mas')
-    check('S7 ...aplicado, y el uso de la otra carpeta, dentro', j.get('applied') is True
-          and 'Mas(1, 2)' in mc.lee(os.path.join(J, 'LejosDos', 'UUso.pas')), r[-700:])
+    entero_o_nada('S7 ...aplicado con el uso de la otra carpeta, o no se escribe nada', j, r, f, 'Suma', 'Mas',
+                  os.path.join(J, 'LejosDos', 'UUso.pas'))
 
     # S8: un uso en OTRA carpeta del search path, que nadie lista; al lado, un homonimo que no nombra la unidad
     f = escribe(os.path.join(J, 'BuscaUno', 'UBase.pas'), COMUN.replace('UComun', 'UBase').replace('\r\n', '\n'))

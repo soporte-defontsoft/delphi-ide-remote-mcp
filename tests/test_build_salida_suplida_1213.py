@@ -56,7 +56,7 @@ def fixture(nombre, kind='project-console', unidad='UUno'):
     proyecto = os.path.join(carpeta, 'Fixture.dproj')
     if unidad:
         r = srv.call('delphi_create', {'kind': 'unit', 'name': unidad, 'project': proyecto, 'content': UNIDAD % unidad})
-        check(nombre + ': unidad registrada', not mc.rechazado(r), r[:200])
+        check(nombre + ': unidad registrada', not mc.fallo(r), r[:200])
     with open(proyecto, encoding='utf-8-sig') as f:
         xml = f.read()
     return carpeta, proyecto, xml
@@ -141,11 +141,11 @@ try:
     antes_ref = sorted(os.listdir(lib))
     carpeta, proyecto, xml = fixture('s3', unidad='')
     r = srv.call('delphi_edit', {'path': os.path.join(carpeta, 'Fixture.dpr'), 'adduses': 'ULib'})
-    check('S3 fixture: el .dpr usa ULib', not mc.rechazado(r), r[:200])
+    check('S3 fixture: el .dpr usa ULib', not mc.fallo(r), r[:200])
     # el search path por la tool (escribe DCC_UnitSearchPath en el grupo base, antes
     # de los Import: un PropertyGroup al final del .dproj ya no llega a dcc)
     r = srv.call('delphi_config', {'project': proyecto, 'command': 'add-searchpath', 'path': lib})
-    check('S3 fixture: la referencia en el search path', not mc.rechazado(r), r[:300])
+    check('S3 fixture: la referencia en el search path', not mc.fallo(r), r[:300])
     with open(proyecto, encoding='utf-8-sig') as f:
         xml = f.read()
     escribe(proyecto, sin(xml, 'DCC_DcuOutput'))

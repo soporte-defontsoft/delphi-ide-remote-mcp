@@ -53,14 +53,14 @@ try:
           mc.abre(r, 'SR_MOVE_DEST_ES_CARPETA_FMT') and 'a.txt' in r and 'delphi_list' not in r and
           os.path.exists(F) and not os.listdir(CARPETA), r[:300])
     r = srv.call('delphi_move', {'path': F, 'dest': os.path.join(CARPETA, 'a.txt')})
-    check('T1b ...y la ruta que propone es la que vale', not mc.rechazado(r) and os.path.exists(os.path.join(CARPETA, 'a.txt')), r[:300])
+    check('T1b ...y la ruta que propone es la que vale', not mc.fallo(r) and os.path.exists(os.path.join(CARPETA, 'a.txt')), r[:300])
 
     # ---- T7
     LARGA = 'const X = ' + "'" + 'z' * 120 + "'" + ';'
     P7 = escribe('eco\\U7.pas', 'unit U7;\ninterface\n// una\n// dos\nimplementation\nend.\n')
     r = srv.call('delphi_edit', {'path': P7, 'edits': [{'old': '// una', 'new': LARGA}, {'old': '// dos', 'new': '// corta'}]})
     check('T7 V189 el eco de una linea larga dice que la corta, y una corta sale entera',
-          not mc.rechazado(r) and 'z' * 60 + '...' in r and '|// corta' in r and 'z' * 120 not in r, r[:500])
+          not mc.fallo(r) and 'z' * 60 + '...' in r and '|// corta' in r and 'z' * 120 not in r, r[:500])
 
     # ---- T8
     P8 = escribe('firma\\U8.pas', 'unit U8;\ninterface\nimplementation\nend.\n')

@@ -391,7 +391,7 @@ check('O la salida dentro de una referencia de solo lectura: RECHAZADO', rechaza
 out = build(proyecto_con('sindcu', lambda x, d: re.sub(r'\s*<DCC_DcuOutput>[^<]*</DCC_DcuOutput>', '', x)))
 check('O sin DCC_DcuOutput: el build la SUPLE dentro (outputSupplied) y compila', compila(out) and 'DCC_DcuOutput' in suplidas(out), out[:300])
 out = build(proyecto_con('paquete', lambda x, d: re.sub(r'<AppType>[^<]*</AppType>', '<AppType>Package</AppType>', x)))
-check('O un paquete sin DCC_BplOutput/DCC_DcpOutput: las SUPLE dentro, no se rechaza', not rechazado(out) and {'DCC_BplOutput', 'DCC_DcpOutput'} <= suplidas(out), out[:300])
+check('O un paquete sin DCC_BplOutput/DCC_DcpOutput: las SUPLE dentro, no se rechaza', not mc.fallo(out) and {'DCC_BplOutput', 'DCC_DcpOutput'} <= suplidas(out), out[:300])
 
 
 def grupo(cond, cuerpo):

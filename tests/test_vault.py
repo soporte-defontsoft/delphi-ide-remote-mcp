@@ -735,7 +735,7 @@ Z = os.path.join(WORK, 'proy.zip')
 out = s7.call('delphi_package', {"dir": PROY, "outfile": Z})
 nombres = zipfile.ZipFile(Z).namelist() if os.path.exists(Z) else []
 check('junction-al-vault: delphi_package mete a.txt y NO el vault',
-      not mc.rechazado(out) and any(n.endswith('a.txt') for n in nombres)
+      not mc.fallo(out) and any(n.endswith('a.txt') for n in nombres)
       and not any(('MEMORY.md' in n) or ('idea.md' in n) for n in nombres), (out[:200], nombres))
 mc.borra(ATAJO)  # el enlace, nunca lo de detras
 out = s7.call('delphi_read', {"path": os.path.join(WORK, 'Codigo.pas')})

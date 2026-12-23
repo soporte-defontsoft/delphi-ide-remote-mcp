@@ -131,7 +131,7 @@ try:
     antes = open(PH, 'rb').read()
     r = setp(PH, 'Edit1', 'FontColor', 'claRed')
     check('O2 ancestro roto: set del Edit1 de la hija no se niega por el valor del ancestro (DSGN-149)',
-          not mc.rechazado(r) and not mc.es(r, 'SR_DESIGNER_SET_NO_CARGA_FMT') and open(PH, 'rb').read() != antes,
+          not mc.fallo(r) and not mc.es(r, 'SR_DESIGNER_SET_NO_CARGA_FMT') and open(PH, 'rb').read() != antes,
           r[:400])
     nota = mc.como_json(r).get('readerNote') or ''
     check('O3 ...y la respuesta dice que Edit1.FontColor = claRed no se juzgo (readerNote DSGN-159)',
@@ -141,7 +141,7 @@ try:
     r = setp(PHL, 'Edit1', 'FontColor', 'claRed')
     nota = mc.como_json(r).get('readerNote') or ''
     check('O3b ancestro roto en OTRA carpeta del proyecto: el set se escribe y dice que no se juzgo (DSGN-159)',
-          not mc.rechazado(r) and open(PHL, 'rb').read() != antes and
+          not mc.fallo(r) and open(PHL, 'rb').read() != antes and
           mc.abre(nota, 'SN_DESIGNER_SET_SIN_JUZGAR_FMT') and 'Edit1.FontColor = claRed' in nota, r[:500])
 
     antes = open(PG, 'rb').read()

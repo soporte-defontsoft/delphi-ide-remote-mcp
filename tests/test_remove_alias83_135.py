@@ -79,7 +79,7 @@ EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=exe_src)
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': APP}), nombre='alias83-135', t=300)
 try:
     r = srv.call('delphi_create', {'kind': 'project-vcl', 'name': 'Pa', 'dir': APP})
-    assert not mc.rechazado(r), r[:400]
+    assert not mc.fallo(r), r[:400]
     DPROJ = os.path.join(APP, 'Pa.dproj')
     DPR = os.path.join(APP, 'Pa.dpr')
     MANI = os.path.join(APP, 'Pa.deployproj')
@@ -147,11 +147,11 @@ try:
 
     # --- U1: control, remove-unit ya comparaba por la forma larga (MismoInclude) ---
     r = srv.call('delphi_config', {'project': DPROJ, 'command': 'add-unit', 'path': UPAS})
-    assert not mc.rechazado(r) and 'UAliasLarga' in lee(DPR), r[:400]
+    assert not mc.fallo(r) and 'UAliasLarga' in lee(DPR), r[:400]
     r = srv.call('delphi_config', {'project': DPROJ, 'command': 'remove-unit', 'path': CORTAS[UPAS]})
     check('U1 remove-unit con el alias 8.3 de una unidad listada en largo: fuera del .dpr y del .dproj (ROJA '
           'contra 023be608: "REMOVED unit UALIAS~1" y seguia listada)',
-          not mc.rechazado(r) and 'UAliasLarga' not in lee(DPR) and 'UAliasLarga' not in lee(DPROJ), r[:400])
+          not mc.fallo(r) and 'UAliasLarga' not in lee(DPR) and 'UAliasLarga' not in lee(DPROJ), r[:400])
 
     # --- U2: la barrera de P3/A3 sigue: un UNC ajeno con '~' no se alarga (seria SMB hacia ese host) ---
     # un host que ninguna bateria ha usado, y la tabla TCP en vez del reloj: Windows recuerda uno que fallo y contesta al

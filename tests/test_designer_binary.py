@@ -194,7 +194,7 @@ open(FUERA, 'wb').write(FUERA_B)
 r = call('delphi_designer', {'command': 'to-binary', 'path': FUERA})
 bin_f = open(FUERA, 'rb').read()
 check('UTF-8 con BOM con un caracter fuera de ANSI: to-binary convierte, como dcc, con el texto entero',
-      not mc.rechazado(r) and bin_f[:3] == b'\xff\x0a\x00' and 'ok ✔'.encode('utf-8') in bin_f, (r[:200], bin_f[:40]))
+      not mc.fallo(r) and bin_f[:3] == b'\xff\x0a\x00' and 'ok ✔'.encode('utf-8') in bin_f, (r[:200], bin_f[:40]))
 # un NOMBRE no ASCII (4.1 de la 1.18.0, medido) en un form ANSI: el parser de
 # la RTL no lo lee (su EParserError 'Identifier expected on line 3') y dcc si,
 # en UTF-8: se dice cual, en que linea y que hacer, y no se escribe. Solo en
@@ -218,7 +218,7 @@ open(NOASCII_U, 'wb').write(NOASCII_U_B)
 r = call('delphi_designer', {'command': 'to-binary', 'path': NOASCII_U})
 bin_n = open(NOASCII_U, 'rb').read()
 check('el mismo nombre no ASCII CON BOM: to-binary convierte, con el nombre en UTF-8 como dcc',
-      not mc.rechazado(r) and bin_n[:3] == b'\xff\x0a\x00' and 'BotónÑ'.encode('utf-8') in bin_n, (r[:200], bin_n[:40]))
+      not mc.fallo(r) and bin_n[:3] == b'\xff\x0a\x00' and 'BotónÑ'.encode('utf-8') in bin_n, (r[:200], bin_n[:40]))
 
 # ---- the IDE can save a TEXT form in UTF-16 (editor encoding menu): it
 # starts with FF FE, and "starts with $FF" used to mean binary. The real

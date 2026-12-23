@@ -86,16 +86,16 @@ try:
     r = srv.call('delphi_delete', {'path': top1})
     copia1 = mc.copias(JAIL, 'c259', 'CAJON_BORRADOS')
     check('P1 (guarda) 259: la carpeta se borra a la papelera',
-          not mc.rechazado(r) and not os.path.exists(top1) and len(copia1) == 1, r[:200])
+          not mc.fallo(r) and not os.path.exists(top1) and len(copia1) == 1, r[:200])
     if copia1:
         r = srv.call('delphi_move', {'path': copia1[0], 'dest': top1})
         check('P1 (guarda) 259: su copia se restaura con delphi_move',
-              not mc.rechazado(r) and os.path.isfile(f1), r[:200])
+              not mc.fallo(r) and os.path.isfile(f1), r[:200])
         r = srv.call('delphi_delete', {'path': top1})
         copia1 = mc.copias(JAIL, 'c259', 'CAJON_BORRADOS')
         r = srv.call('delphi_delete', {'path': copia1[0], 'purge': True}) if copia1 else 'sin copia'
         check('P1 (guarda) 259: y su copia se purga',
-              not mc.rechazado(r) and not mc.copias(JAIL, 'c259', 'CAJON_BORRADOS'), r[:200])
+              not mc.fallo(r) and not mc.copias(JAIL, 'c259', 'CAJON_BORRADOS'), r[:200])
 
     # P2: 260
     top2, f2 = carpeta_honda(JAIL, 'c260', TOPE + 1)
@@ -117,7 +117,7 @@ try:
     copia4 = mc.copias(JAIL, os.path.basename(p259), 'CAJON_BORRADOS')
     r2 = srv.call('delphi_delete', {'path': copia4[0], 'purge': True}) if copia4 else 'sin copia'
     check('P4 (guarda) 259: se borra a la papelera',
-          not mc.rechazado(r) and not os.path.exists(p259) and len(copia4) == 1, r[:160])
+          not mc.fallo(r) and not os.path.exists(p259) and len(copia4) == 1, r[:160])
     check('P4 su copia de 259 va sin marca de dueno (K4): el agente no la purga (FILE-054) y sigue',
           len(copia4) == 1 and not os.path.exists(mc.marca_dueno(copia4[0])) and mc.rechazado(r2) and
           mc.es(r2, 'SR_FILE_PURGE_SIN_DUENO_FMT') and os.path.isfile(copia4[0]), r2[:200])

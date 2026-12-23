@@ -46,7 +46,7 @@ try:
     r = srv.call('delphi_styles', {'command': 'lint', 'path': JAIL}, t=300)
     j = mc.como_json(r)
     check('S1 lint de la carpeta con b.style cogido: contesta (no SYS-027), y con lo de a.style',
-          not mc.rechazado(r) and j.get('styleNames') == 1, r[:400])
+          not mc.fallo(r) and j.get('styleNames') == 1, r[:400])
     ile = j.get('unreadable') or []
     check('S2 ...b.style en "unreadable" con su error, y la nota STYLE-081',
           len(ile) == 1 and ile[0].get('file') == 'b.style' and bool(ile[0].get('error'))

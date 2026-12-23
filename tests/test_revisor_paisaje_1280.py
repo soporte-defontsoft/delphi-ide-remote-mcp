@@ -81,7 +81,7 @@ try:
     r = s.call('delphi_create', {'kind': 'form-vcl', 'name': 'UHija', 'project': DPROJ3, 'ancestor': 'TBaseForm'})
     hija = os.path.join(D3, 'UHija.pas')
     check('R3 un form de clase TBaseForm llamado FormMain: create ancestor=TBaseForm lo hereda (era CREATE-038)',
-          not mc.rechazado(r) and os.path.exists(hija) and '(TBaseForm)' in mc.lee(hija), r[:300])
+          not mc.fallo(r) and os.path.exists(hija) and '(TBaseForm)' in mc.lee(hija), r[:300])
 
     # --- R4 (J5) ----------------------------------------------------------------
     D4, _, DPROJ4 = proyecto('PRef')

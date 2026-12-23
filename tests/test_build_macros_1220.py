@@ -253,7 +253,7 @@ try:
     # y no compila POR ESO: dcc no encuentra Ajena (F2613), no una negativa de la puerta ni otro error (revisor
     # del paisaje del parche 1.26.1: not compila lo cumplia cualquier fallo)
     check('X18 $(BDSLIB)\\<FUERA sin unidad> en un search path del cuerpo: no compila con la unidad de FUERA',
-          not compila(r) and not mc.rechazado(r) and 'F2613' in r and 'Ajena' in r, r[:300])
+          not compila(r) and not mc.fallo(r) and 'F2613' in r and 'Ajena' in r, r[:300])
 
     # X19 una variable que rsvars.bat deja VACIA (SET FrameworkSDKDir=): msbuild la recibe quitada y en el cuerpo
     # vale vacio. La tabla de la puerta la BORRABA al ponerla vacia y caia al entorno del servidor, que aqui la

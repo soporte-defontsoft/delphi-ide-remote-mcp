@@ -47,7 +47,7 @@ srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='insert-tras-
 try:
     r = srv.call('delphi_edit', {'path': U1, 'insert': 'rutina-global', 'code': CODE})
     check('I1 prosa con "end." detras del end. final: la rutina entra (no EDIT-049)',
-          not mc.rechazado(r) and 'procedure Nueva;' in open(U1, encoding='utf-8').read(), r[:300])
+          not mc.fallo(r) and 'procedure Nueva;' in open(U1, encoding='utf-8').read(), r[:300])
     t = open(U1, encoding='utf-8', newline='').read()
     check('I2 ...delante del end. final, y la prosa sigue igual',
           0 <= t.find('procedure Nueva;') < t.find('end.\r\n' + PROSA) and t.endswith(PROSA + '\r\n'), t)
@@ -57,12 +57,12 @@ try:
     r = srv.call('delphi_edit', {'path': U3, 'insert': 'rutina-global', 'code': CODE})
     t = open(U3, encoding='utf-8', newline='').read()
     check('I4 initialization dentro de {$IFDEF DEBUG}: la rutina va DELANTE del IFDEF, fuera del bloque',
-          not mc.rechazado(r) and 0 <= t.find('procedure Nueva;') < t.find('{$IFDEF DEBUG}'), (r[:300], t))
+          not mc.fallo(r) and 0 <= t.find('procedure Nueva;') < t.find('{$IFDEF DEBUG}'), (r[:300], t))
     r = srv.call('delphi_edit', {'path': U3, 'insert': 'metodo', 'inclass': 'TCosa',
                                  'code': 'procedure Hace;\nbegin\nend;'})
     t = open(U3, encoding='utf-8', newline='').read()
     check('I5 ...y la implementacion de un metodo, tambien delante del IFDEF',
-          not mc.rechazado(r) and 0 <= t.find('procedure TCosa.Hace;') < t.find('{$IFDEF DEBUG}'), (r[:300], t))
+          not mc.fallo(r) and 0 <= t.find('procedure TCosa.Hace;') < t.find('{$IFDEF DEBUG}'), (r[:300], t))
 finally:
     srv.cierra()
 

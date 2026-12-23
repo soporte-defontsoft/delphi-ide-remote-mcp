@@ -50,10 +50,10 @@ try:
     check('A1 ...y esas tools estan todas en la lista (nada se salta)', not faltan, faltan)
 
     r = srv.call('delphi_search', {'path': JAIL, 'query': 'MARCA_ALIAS'})
-    check('A2 delphi_search con path y sin root: busca', not mc.rechazado(r) and 'MARCA_ALIAS' in r, r[:300])
+    check('A2 delphi_search con path y sin root: busca', not mc.fallo(r) and 'MARCA_ALIAS' in r, r[:300])
 
     r = srv.call('delphi_list', {'path': JAIL})
-    check('A3 delphi_list con path y sin root: lista', not mc.rechazado(r) and 'Uno.pas' in r, r[:300])
+    check('A3 delphi_list con path y sin root: lista', not mc.fallo(r) and 'Uno.pas' in r, r[:300])
 
     r = srv.call('delphi_search', {'query': 'MARCA_ALIAS'})
     check('A4 delphi_search sin root ni path: el servidor lo sigue exigiendo y nombra root',

@@ -78,7 +78,7 @@ try:
     check('C3 ...y no se crea nada', sorted(os.listdir(SUB)) == antes, (antes, sorted(os.listdir(SUB))))
 
     r = srv.call('delphi_read', {'path': PAS})
-    check('C4 control: la misma ruta sin los controles se lee', not mc.rechazado(r) and 'unit _dos;' in r, r[:300])
+    check('C4 control: la misma ruta sin los controles se lee', not mc.fallo(r) and 'unit _dos;' in r, r[:300])
 finally:
     srv.cierra()
     mc.borra(BASE)

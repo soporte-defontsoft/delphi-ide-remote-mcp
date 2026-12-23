@@ -56,19 +56,19 @@ try:
                              'new': "begin\n  Writeln('gestoría moderna');\n  X := 2;"})
     b = open(p, 'rb').read()
     check('B1 delphi_edit con un ancla de 3 lineas: aplicado, CP1252 intacto',
-          not mc.rechazado(r) and b"Writeln('gestor\xeda moderna');\r\n  X := 2;" in b
+          not mc.fallo(r) and b"Writeln('gestor\xeda moderna');\r\n  X := 2;" in b
           and b.count(b'X := 1;') == 2, r[:400])
 
     md = os.path.join(JAIL, 'notas.md')
     open(md, 'wb').write(b'uno\r\ndos\r\ntres\r\ncuatro\r\n')
     r = call('delphi_textedit', {'path': md, 'old': 'dos\ntres', 'new': 'DOS'})
     check('B2 delphi_textedit con un ancla de 2 lineas: aplicado, CRLF intacto',
-          not mc.rechazado(r) and open(md, 'rb').read() == b'uno\r\nDOS\r\ncuatro\r\n', r[:400])
+          not mc.fallo(r) and open(md, 'rb').read() == b'uno\r\nDOS\r\ncuatro\r\n', r[:400])
 
     p = pas('UB3')
     r = call('delphi_edit', {'path': p, 'old': "procedure Dos;\nbegin\n  X := 1;\nend;", 'delete': True})
     check('B3 delete:true con un bloque: el bloque se quita',
-          not mc.rechazado(r) and 'procedure Dos;' not in texto(p) and 'procedure Tres;' in texto(p), r[:400])
+          not mc.fallo(r) and 'procedure Dos;' not in texto(p) and 'procedure Tres;' in texto(p), r[:400])
 
     p = pas('UB4')
     antes = open(p, 'rb').read()
@@ -83,7 +83,7 @@ try:
                              'atline': n})
     t = texto(p)
     check('B4b ...con atline (la linea donde empieza) cambia ESE y solo ese',
-          not mc.rechazado(r) and t.count('X := 9;') == 1 and t.index('X := 9;') > t.index('procedure Tres;'), r[:400])
+          not mc.fallo(r) and t.count('X := 9;') == 1 and t.index('X := 9;') > t.index('procedure Tres;'), r[:400])
 
     p = pas('UB5')
     antes = open(p, 'rb').read()

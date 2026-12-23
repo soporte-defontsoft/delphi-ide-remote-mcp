@@ -114,7 +114,7 @@ try:
     # X3 el control, sobre el MISMO servidor: una rama que cambia solo src/ pasa
     r = srv.call('delphi_git', {'repo': repo, 'command': 'switch', 'branch': 'solosrc'})
     check('X3 el control: switch a una rama que cambia solo src/ (nada protegido) se permite y cambia src',
-          not mc.rechazado(r) and lee(repo, 'src/S.txt') == 'SRC_SOLO', (r[:200], lee(repo, 'src/S.txt')))
+          not mc.fallo(r) and lee(repo, 'src/S.txt') == 'SRC_SOLO', (r[:200], lee(repo, 'src/S.txt')))
 finally:
     srv.cierra()
 

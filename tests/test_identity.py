@@ -157,7 +157,7 @@ try:
     cl = mc.copias(K4, os.path.basename(larga), 'CAJON_BORRADOS')
     cm = mc.copias(K4, 'mio.txt', 'CAJON_BORRADOS')
     check('I8 (la medida de K4) la copia sellada de 245 caracteres se hace SIN su marca de dueno',
-          not mc.rechazado(r) and len(cl) == 1 and len(cl[0]) == 245 and not os.path.exists(mc.marca_dueno(cl[0])),
+          not mc.fallo(r) and len(cl) == 1 and len(cl[0]) == 245 and not os.path.exists(mc.marca_dueno(cl[0])),
           (r[:160], [len(c) for c in cl]))
     sl = cl[0] if cl else os.path.join(K4, 'no-hay')
     cajon = os.path.dirname(sl)
@@ -187,7 +187,7 @@ try:
     dentro_f = os.path.join(ccf[0], 'a') if ccf else os.path.join(K4, 'no-hay')
     r2 = cli.call('delphi_delete', {'path': dentro_f, 'purge': True}, sid=alice)
     check('I8 lo de DENTRO de una carpeta sellada sin marca tampoco se purga (FILE-054)',
-          not mc.rechazado(r) and len(ccf) == 1 and not os.path.exists(mc.marca_dueno(ccf[0])) and
+          not mc.fallo(r) and len(ccf) == 1 and not os.path.exists(mc.marca_dueno(ccf[0])) and
           mc.rechazado(r2) and mc.es(r2, 'SR_FILE_PURGE_SIN_DUENO_FMT') and os.path.exists(dentro_f),
           (r[:120], r2[:200]))
     # guardas: la copia DIARIA (la de antes del primer cambio del dia) no lleva marca nunca, y la purga cualquiera

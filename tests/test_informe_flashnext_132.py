@@ -94,7 +94,7 @@ try:
     check('F4 control: lo que no hay y lo de la jaula sin WS-025; la ruta buena busca',
           mc.abre(a, 'SR_WS_DIR_NOT_FOUND_FMT') and not mc.es(a, 'SN_WS_FUENTE_PARECIDA_FMT')
           and mc.abre(b, 'SR_WS_DIR_NOT_FOUND_FMT') and not mc.es(b, 'SN_WS_FUENTE_PARECIDA_FMT')
-          and not mc.rechazado(c) and 'TryStrToInt' in c, (a[:200], b[:200], c[:200]))
+          and not mc.fallo(c) and 'TryStrToInt' in c, (a[:200], b[:200], c[:200]))
 
     PROY = os.path.join(JAIL, 'chk')
     srv.call('delphi_create', {'kind': 'project-console', 'name': 'SearchUrlCheck', 'dir': PROY})
@@ -108,8 +108,8 @@ try:
                                     'dir': os.path.join(PROY, 'Dominio')})
     dpr = open(DPR, encoding='utf-8-sig').read()
     check('F6 create kind=unit con dir ABSOLUTO = la carpeta del proyecto, o dentro: se crea ahi y se registra',
-          not mc.rechazado(u1) and os.path.isfile(os.path.join(PROY, 'UnoAbs.pas'))
-          and not mc.rechazado(u2) and os.path.isfile(os.path.join(PROY, 'Dominio', 'DosAbs.pas'))
+          not mc.fallo(u1) and os.path.isfile(os.path.join(PROY, 'UnoAbs.pas'))
+          and not mc.fallo(u2) and os.path.isfile(os.path.join(PROY, 'Dominio', 'DosAbs.pas'))
           and "UnoAbs in 'UnoAbs.pas'" in dpr and "DosAbs in 'Dominio\\DosAbs.pas'" in dpr,
           (u1[:200], u2[:200], dpr[-300:]))
 

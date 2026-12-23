@@ -81,7 +81,7 @@ try:
     r = plano(srv.call('delphi_designer', {'path': pf, 'command': 'set', 'component': 'Edit1',
                                            'prop': 'TextSettings.FontColor', 'value': 'xFF00A152'}))
     check('T2 lo que propone entra: xFF00A152 se escribe',
-          not mc.rechazado(r) and 'TextSettings.FontColor = xFF00A152' in open(pf, 'rb').read().decode('utf-8-sig'),
+          not mc.fallo(r) and 'TextSettings.FontColor = xFF00A152' in open(pf, 'rb').read().decode('utf-8-sig'),
           r[:600])
 
     r = plano(srv.call('delphi_designer', {'path': pv, 'command': 'set', 'component': 'Label1',

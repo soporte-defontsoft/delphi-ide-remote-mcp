@@ -63,9 +63,9 @@ def excluida(r):
 
 try:
     r = lee('x.bakery.md')
-    check('E1 x.bakery.md se lee: no es una copia .bak', 'marcaE1' in r and not mc.rechazado(r), r[:200])
+    check('E1 x.bakery.md se lee: no es una copia .bak', 'marcaE1' in r and not mc.fallo(r), r[:200])
     r = lee('projects/nas/backups/estrategia.md')
-    check('E2 una carpeta backups que no es la de la raiz se lee', 'marcaE2' in r and not mc.rechazado(r), r[:200])
+    check('E2 una carpeta backups que no es la de la raiz se lee', 'marcaE2' in r and not mc.fallo(r), r[:200])
     def nombres(q):
         # target=files busca con mascara, no con subcadena
         return srv.call('vault_search', {'pattern': '*%s*' % q, 'target': 'files'})

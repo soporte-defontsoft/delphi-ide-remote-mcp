@@ -131,7 +131,7 @@ for clave, nombre_srv, nombre_raiz in (('C6', 'srvv', 'srvv x'), ('C7', 'srvd', 
         check('%s una raiz %s de la casa (%s): sale con su unidad virtual y el agente la puede devolver'
               % (clave, 'VECINA con un espacio' if clave == 'C6' else 'DENTRO', nombre_raiz),
               len(rs) == 1 and mc.es_virtual_de(rs[0], raiz) and '<server>' not in rs[0] and
-              'a.pas' in r and not mc.rechazado(r), (rs, r[:300]))
+              'a.pas' in r and not mc.fallo(r), (rs, r[:300]))
     finally:
         cli.cierra()
 

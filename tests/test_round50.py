@@ -126,7 +126,7 @@ try:
     r = call('delphi_create', {'kind': 'unit', 'name': 'UAbsDentro',
                                'project': DPR, 'dir': os.path.join(PROY, 'Abs')})
     check('D3b una "dir" absoluta DENTRO del proyecto se toma por su parte relativa: Abs\\UAbsDentro.pas',
-          not mc.rechazado(r) and os.path.isfile(os.path.join(PROY, 'Abs', 'UAbsDentro.pas'))
+          not mc.fallo(r) and os.path.isfile(os.path.join(PROY, 'Abs', 'UAbsDentro.pas'))
           and ("in 'Abs%sUAbsDentro.pas'" % SEP) in proyecto()[0], r[:160])
     r = call('delphi_create', {'kind': 'unit', 'name': 'UAbsMala',
                                'project': DPR, 'dir': os.path.join(PROY, 'a+b')})

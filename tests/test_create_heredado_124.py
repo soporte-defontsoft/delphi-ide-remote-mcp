@@ -48,28 +48,28 @@ try:
     # ---- VCL
     DIR = os.path.join(JAIL, 'App')
     r = crea(kind='project-vcl', name='App', dir=DIR)
-    check('fixture: proyecto VCL', not mc.rechazado(r), r[:200])
+    check('fixture: proyecto VCL', not mc.fallo(r), r[:200])
     DPR = os.path.join(DIR, 'App.dpr')
     DPROJ = os.path.join(DIR, 'App.dproj')
     r = crea(kind='form-vcl', name='UBase', project=DPROJ, formname='FormBase', dir='base')
-    check('fixture: el ancestro, en otra carpeta', not mc.rechazado(r), r[:200])
+    check('fixture: el ancestro, en otra carpeta', not mc.fallo(r), r[:200])
     r = srv.call('delphi_designer', {'command': 'insert', 'path': os.path.join(DIR, 'base', 'UBase.dfm'), 'classname': 'TButton', 'component': 'ButtonBase'}, t=240)
-    check('fixture: un boton en el ancestro', not mc.rechazado(r), r[:300])
+    check('fixture: un boton en el ancestro', not mc.fallo(r), r[:300])
 
     r = crea(kind='form-vcl', name='UHija', project=DPROJ, formname='FormHija', ancestor='TFormBase', dir='forms')
     dfm = lee(DIR, 'forms', 'UHija.dfm')
     pas = lee(DIR, 'forms', 'UHija.pas')
     check('H1 form heredado: inherited, class(TFormBase) y su unidad en el uses',
-          not mc.rechazado(r) and dfm.startswith('inherited FormHija: TFormHija') and 'TFormHija = class(TFormBase)' in pas and
+          not mc.fallo(r) and dfm.startswith('inherited FormHija: TFormHija') and 'TFormHija = class(TFormBase)' in pas and
           'UBase;' in pas.split('type')[0], (r[:300], dfm, pas[:300]))
     HIJA = os.path.join(DIR, 'forms', 'UHija.dfm')
     r = srv.call('delphi_designer', {'command': 'preview', 'path': HIJA, 'component': 'ButtonBase', 'out': os.path.join(JAIL, 'h.png')}, t=240)
     check('H2 se dibuja con lo del ancestro', len(J(r).get('componentRect', '').split(',')) == 4, r[:400])
 
     r = crea(kind='frame-vcl', name='UFr', project=DPROJ, formname='Frame1', dir='frames')
-    check('fixture: un frame', not mc.rechazado(r), r[:200])
+    check('fixture: un frame', not mc.fallo(r), r[:200])
     r = crea(kind='frame-vcl', name='UFrHijo', project=DPROJ, formname='FrameHijo', ancestor='TFrame1', dir='frames2')
-    check('H3 un frame heredado de otro frame', not mc.rechazado(r) and lee(DIR, 'frames2', 'UFrHijo.dfm').startswith('inherited FrameHijo: TFrameHijo') and
+    check('H3 un frame heredado de otro frame', not mc.fallo(r) and lee(DIR, 'frames2', 'UFrHijo.dfm').startswith('inherited FrameHijo: TFrameHijo') and
           'Caption' not in lee(DIR, 'frames2', 'UFrHijo.dfm') and 'class(TFrame1)' in lee(DIR, 'frames2', 'UFrHijo.pas'), r[:300])
 
     r = crea(kind='form-vcl', name='UNada', project=DPROJ, ancestor='TNoEsta')
@@ -79,7 +79,7 @@ try:
     check('H6 un frame de ancestro de una form: CREATE-039, nada creado',
           mc.abre(r, 'SR_CREATE_ANCESTRO_OTRA_RAIZ_FMT') and not os.path.exists(os.path.join(DIR, 'UNada.pas')), r[:300])
     r = crea(kind='datamodule', name='UDatos', project=DPROJ, formname='Datos1', dir='datos')
-    check('fixture: un data module', not mc.rechazado(r), r[:200])
+    check('fixture: un data module', not mc.fallo(r), r[:200])
     r = crea(kind='form-vcl', name='UNada', project=DPROJ, ancestor='TDatos1')
     check('H6b un data module de ancestro de una form: CREATE-039 (su form llevaria un Caption que no publica), nada creado',
           mc.abre(r, 'SR_CREATE_ANCESTRO_OTRA_RAIZ_FMT') and not os.path.exists(os.path.join(DIR, 'UNada.pas')), r[:300])
@@ -89,7 +89,7 @@ try:
     # ---- V77: el frame dentro del heredado, en otra carpeta las dos cosas
     r = srv.call('delphi_designer', {'command': 'insert', 'path': HIJA, 'classname': 'TFrame1'}, t=240)
     check('I1 insert del frame en el heredado: inline, campo y unidad',
-          not mc.rechazado(r) and 'inline Frame11: TFrame1' in lee(DIR, 'forms', 'UHija.dfm') and
+          not mc.fallo(r) and 'inline Frame11: TFrame1' in lee(DIR, 'forms', 'UHija.dfm') and
           'Frame11: TFrame1;' in lee(DIR, 'forms', 'UHija.pas') and 'UFr' in lee(DIR, 'forms', 'UHija.pas').split('type')[0], r[:600])
 
     r = srv.call('delphi_build', {'project': DPROJ, 'platform': 'Win64', 'config': 'Debug'}, t=300)
@@ -108,7 +108,7 @@ try:
     DPROJF = os.path.join(DIRF, 'AppF.dproj')
     crea(kind='form-fmx', name='UBaseF', project=DPROJF, formname='FormBaseF', dir='base')
     r = crea(kind='form-fmx', name='UHijaF', project=DPROJF, formname='FormHijaF', ancestor='TFormBaseF', dir='forms')
-    check('H4 FMX: form heredado', not mc.rechazado(r) and lee(DIRF, 'forms', 'UHijaF.fmx').startswith('inherited FormHijaF: TFormHijaF') and
+    check('H4 FMX: form heredado', not mc.fallo(r) and lee(DIRF, 'forms', 'UHijaF.fmx').startswith('inherited FormHijaF: TFormHijaF') and
           'class(TFormBaseF)' in lee(DIRF, 'forms', 'UHijaF.pas'), r[:300])
     r = srv.call('delphi_build', {'project': DPROJF, 'platform': 'Win64', 'config': 'Debug'}, t=300)
     check('H4b FMX compila', J(r).get('success') is True, r[:500])

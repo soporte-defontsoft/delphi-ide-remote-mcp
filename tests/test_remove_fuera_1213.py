@@ -106,7 +106,7 @@ try:
           mc.rechazado(r) and mc.es(r, 'SR_BUILD_IN_FUERA_FMT') and 'UFuera' in r, r[:300])
     r = srv.call('delphi_config', {'project': dproj, 'command': 'remove-unit', 'path': victima})
     check('R1 remove-unit con la ruta de fuera: QUITADA (CFG-125), no GUARD-002',
-          not mc.rechazado(r) and mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT'), r[:300])
+          not mc.fallo(r) and mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT'), r[:300])
     check('R1 ...fuera del .dpr y del .dproj', 'UFuera' not in lee(dpr) and 'UFuera' not in lee(dproj),
           lee(dpr)[:300])
     check('R1 ...el fichero de fuera intacto y su contenido sin citar',
@@ -120,7 +120,7 @@ try:
     lista_unidad(dpr, dproj, 'UOtra', fantasma)
     r = srv.call('delphi_config', {'project': dproj, 'command': 'remove-unit', 'path': fantasma})
     check('R3 remove-unit con una ruta de fuera que no existe: quitada por su nombre (CFG-125)',
-          not mc.rechazado(r) and mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT') and 'UOtra' not in lee(dpr) and
+          not mc.fallo(r) and mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT') and 'UOtra' not in lee(dpr) and
           'UOtra' not in lee(dproj), r[:300])
 
     # --- R3b: la entrada UNC, tal como la escribe el proyecto (P3/A3 del revisor del paisaje de la 1.35) ---
@@ -130,7 +130,7 @@ try:
     r = srv.call('delphi_config', {'project': dproj, 'command': 'remove-unit', 'path': unc})
     check('R3b remove-unit con la entrada UNC tal como la escribe el proyecto: quitada (CFG-125), no la negativa de '
           'UNC ajeno de la entrada (ROJA contra 78a0b9d2: GUARD-002, y el suelo no la juzga)',
-          not mc.rechazado(r) and mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT') and 'UOtraUnc' not in lee(dpr)
+          not mc.fallo(r) and mc.es(r, 'SN_UNIT_REMOVED_FUERA_FMT') and 'UOtraUnc' not in lee(dpr)
           and 'UOtraUnc' not in lee(dproj), r[:300])
 
     # --- R4: un search path de fuera ---

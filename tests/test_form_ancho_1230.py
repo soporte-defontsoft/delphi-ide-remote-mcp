@@ -131,7 +131,7 @@ try:
         sin_bom_ancho = not (b.startswith(b'\xff\xfe') or b.startswith(b'\xfe\xff') or b.startswith(b'\x00\x00\xfe\xff'))
         texto = b.decode('utf-8-sig', 'replace')
         check('T %s: to-text lo deja como lo escribe el IDE (sin BOM ancho, el acento como #243, Button1 dentro)' % enc,
-              not mc.rechazado(r) and sin_bom_ancho and "Caption = 'Configuraci'#243'n'" in texto and
+              not mc.fallo(r) and sin_bom_ancho and "Caption = 'Configuraci'#243'n'" in texto and
               'object Button1: TButton' in texto and texto.count('\r\n') == texto.count('\n'), (r[:300], b[:80]))
         r2 = dsg(command='lint', path=p)
         check('T %s: ...y lint lo da por CLEAN despues' % enc, mc.es(r2, 'SN_DESIGNER_LINT_OK_FMT'), r2[:300])
@@ -162,7 +162,7 @@ try:
     r = dsg(command='to-text', path=FMX)
     b = bytes_de(FMX)
     check('T4 to-text de un .fmx en UTF-16: se convierte al texto del IDE (sin BOM ancho, el acento como #243)',
-          not mc.rechazado(r) and not b.startswith(b'\xff\xfe') and b"Text = 'Bot'#243'n'" in b and
+          not mc.fallo(r) and not b.startswith(b'\xff\xfe') and b"Text = 'Bot'#243'n'" in b and
           b'object Button1: TButton' in b, (r[:300], b[:60]))
     r = dsg(command='to-binary', path=FMX)
     check('T4 ...y to-binary de un .fmx sigue negado: FireMonkey no tiene binario (DSGN-013)',
@@ -174,7 +174,7 @@ try:
     r = srv.call('delphi_edit', {'path': p, 'old': "    Caption = 'Button1'", 'new': "    Caption = 'Boton1'"})
     b = bytes_de(p)
     check('E delphi_edit en un form UTF-16 LE: escribe en UTF-16 LE y la nota dice la salida, no "The IDE opens it"',
-          not mc.rechazado(r) and b.startswith(b'\xff\xfe') and "'Boton1'" in b[2:].decode('utf-16-le') and
+          not mc.fallo(r) and b.startswith(b'\xff\xfe') and "'Boton1'" in b[2:].decode('utf-16-le') and
           SALIDA in r and 'The IDE opens it' not in r, r[:500])
 
     # A: una hija en UTF-8 cuyo ANCESTRO esta en un form ancho
@@ -223,11 +223,11 @@ try:
         out = os.path.join(d, 'png')
         os.makedirs(out)
         r = dsg(command='preview', path=p, out=out + '\\')
-        check('G %s: preview dibuja' % etiqueta, not mc.rechazado(r) and len(pngs(out)) == 1, r[:300])
+        check('G %s: preview dibuja' % etiqueta, not mc.fallo(r) and len(pngs(out)) == 1, r[:300])
         r = dsg(command='set', path=p, component='Button1', prop='Left', value='20')
-        check('G %s: set escribe' % etiqueta, not mc.rechazado(r) and b'Left = 20' in bytes_de(p), r[:300])
+        check('G %s: set escribe' % etiqueta, not mc.fallo(r) and b'Left = 20' in bytes_de(p), r[:300])
         r = dsg(command='to-binary', path=p)
-        check('G %s: to-binary convierte' % etiqueta, not mc.rechazado(r) and bytes_de(p)[:1] == b'\xff', r[:300])
+        check('G %s: to-binary convierte' % etiqueta, not mc.fallo(r) and bytes_de(p)[:1] == b'\xff', r[:300])
 finally:
     srv.cierra()
 

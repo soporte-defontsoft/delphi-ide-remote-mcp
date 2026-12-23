@@ -123,7 +123,7 @@ try:
     n = linea_de(p, 'FontColor = -65536')
     LECTOR = dijo_el_lector(p, 'FontColor')
     check('L1 delphi_edit escribe FontColor = -65536: EDIT-127 con su linea (%d) y lo que dijo el lector' % n,
-          not mc.rechazado(r) and mc.es(r, 'SN_EDIT_AVISO_LECTOR_FMT') and en_la_linea(n) in r and lo_lleva(r, LECTOR),
+          not mc.fallo(r) and mc.es(r, 'SN_EDIT_AVISO_LECTOR_FMT') and en_la_linea(n) in r and lo_lleva(r, LECTOR),
           (LECTOR, r[-700:]))
 
     r = srv.call('delphi_designer', {'path': p, 'command': 'lint'}, t=240)
@@ -154,7 +154,7 @@ try:
     srv.call('delphi_changeset', {'command': 'preview', 'id': cid}, t=240)
     r = srv.call('delphi_changeset', {'command': 'commit', 'id': cid}, t=240)
     check('L5 un changeset que escribe FontColor = -65536: EDIT-127 en sus avisos',
-          bool(cid) and not mc.rechazado(r) and mc.es(r, 'SN_EDIT_AVISO_LECTOR_FMT') and lo_lleva(r, LECTOR), r[-700:])
+          bool(cid) and not mc.fallo(r) and mc.es(r, 'SN_EDIT_AVISO_LECTOR_FMT') and lo_lleva(r, LECTOR), r[-700:])
 
     malo = b'\xef\xbb\xbf' + texto(MALO + '\r\n').encode('utf-8')
     open(os.path.join(JAIL, 'UL6.pas'), 'wb').write(PAS.replace('{u}', 'UL6').encode('utf-8'))

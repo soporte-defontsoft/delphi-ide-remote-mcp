@@ -258,7 +258,7 @@ check('M7g textedit create: el contenido con la unidad virtual, TAL CUAL',
 # la puerta alargaba ese par y el fallo no se veia; sin el, GUARD-023)
 r = call('delphi_list', {'root': '', 'path': mc.virtual(mc.larga(PRJ))})
 check('M11 root="" + path=srvX:... (apodo): una clave, la expandida - lista la carpeta, sin GUARD-023',
-      'P.dpr' in r and not mc.rechazado(r), r[:300])
+      'P.dpr' in r and not mc.fallo(r), r[:300])
 LARGA = os.path.join(BASE, 'CarpetaConNombreLargo')
 os.makedirs(LARGA)
 open(os.path.join(LARGA, 'ULarga.pas'), 'w').write('unit ULarga;\ninterface\nimplementation\nend.\n')

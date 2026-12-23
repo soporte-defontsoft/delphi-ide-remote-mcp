@@ -40,7 +40,7 @@ try:
         abierto.close()
     r = srv.call('delphi_delete', {'path': copia, 'purge': True})
     check('Q3 cerrado el fichero, la purga termina y la copia desaparece',
-          not mc.rechazado(r) and not os.path.exists(copia), r[:200])
+          not mc.fallo(r) and not os.path.exists(copia), r[:200])
 finally:
     srv.cierra()
     mc.borra(BASE)

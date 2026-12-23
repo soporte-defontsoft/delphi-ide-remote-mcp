@@ -74,17 +74,17 @@ try:
     CTL = os.path.join(d, 'ctl.txt')
     st, cm = apila(kind='move', path=CTL, dest=os.path.join(d, 'ctl2.txt'))
     check('C1 control: move de un .txt: commit y movido',
-          not mc.rechazado(st) and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and os.path.exists(os.path.join(d, 'ctl2.txt'))
+          not mc.fallo(st) and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and os.path.exists(os.path.join(d, 'ctl2.txt'))
           and not os.path.exists(CTL), (st[:200], cm[:200]))
     st, cm = apila(kind='delete', path=os.path.join(d, 'ctl2.txt'))
     check('C2 control: delete de un .txt: commit y borrado',
-          not mc.rechazado(st) and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and not os.path.exists(os.path.join(d, 'ctl2.txt')),
+          not mc.fallo(st) and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and not os.path.exists(os.path.join(d, 'ctl2.txt')),
           (st[:200], cm[:200]))
     EDITA = os.path.join(d, 'UEdita.pas')
     linea = next(l for l in mc.lee(EDITA).splitlines() if l.strip().startswith('TFormUEdita = class'))
     st, cm = apila(kind='edit', path=EDITA, old=linea, new=linea + '  // editada')
     check('C3 control: editar un .pas por changeset sigue valiendo',
-          not mc.rechazado(st) and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and '// editada' in mc.lee(EDITA), (st[:200], cm[:200]))
+          not mc.fallo(st) and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and '// editada' in mc.lee(EDITA), (st[:200], cm[:200]))
 
     # C4: borrar y volver a crear el MISMO .pas es reescribirlo en su sitio: vale
     EDITA2 = os.path.join(d, 'UEdita2.pas')
@@ -103,7 +103,7 @@ try:
     NUEVA = os.path.join(d, 'UFichaNueva.pas')
     st, cm = apila(kind='move', path=PAS, dest=NUEVA)
     check('U1 move de una unidad con form: commit, movida SOLA (cabecera igual), el .dpr y el .dfm igual',
-          not mc.rechazado(st) and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and mc.lee(NUEVA) == pas_antes and not os.path.exists(PAS)
+          not mc.fallo(st) and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and mc.lee(NUEVA) == pas_antes and not os.path.exists(PAS)
           and mc.lee(DFM) == dfm_antes and mc.lee(DPR) == dpr_antes, (st[:300], cm[:300]))
     check('U1 ...y la nota de delphi_move: el .dpr que aun la lista (MOVE-023) y el par partido (FILE-051)',
           mc.es(cm, 'SN_REFERENCIAS_CRUZAN_FMT') and nombra(cm, DPR) and
@@ -114,7 +114,7 @@ try:
     pv = cs(command='preview', id=i)
     cm = cs(command='commit', id=i)
     check('U2 delete de una unidad: preview limpio, commit y borrada',
-          not mc.rechazado(st) and '"unresolved":0' in pv and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and not os.path.exists(PAS2),
+          not mc.fallo(st) and '"unresolved":0' in pv and mc.es(cm, 'SN_CHANGESET_COMMITTED_FMT') and not os.path.exists(PAS2),
           (pv[:300], cm[:300]))
     check('U2 ...FILE-046 nombra el .dpr que aun la lista y FILE-051 el form que se queda',
           mc.es(cm, 'SN_REFERENCIAS_A_LO_BORRADO_FMT') and nombra(cm, DPR) and

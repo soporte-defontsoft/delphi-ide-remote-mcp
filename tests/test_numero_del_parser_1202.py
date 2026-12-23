@@ -65,7 +65,7 @@ try:
     r = call('delphi_designer', {'command': 'set', 'path': DFM, 'component': 'OAuth2',
                                  'prop': 'AccessTokenExpiryDate', 'value': '41500.5d'})
     check('N1 set de una fecha que la clase escribe por codigo (41500.5d): escrita',
-          not mc.rechazado(r) and b'AccessTokenExpiryDate = 41500.5d' in lee(DFM), r[:250])
+          not mc.fallo(r) and b'AccessTokenExpiryDate = 41500.5d' in lee(DFM), r[:250])
     r = call('delphi_designer', {'command': 'lint', 'path': DFM})
     check('N1 ...y el form carga', mc.abre(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:250])
 
@@ -88,7 +88,7 @@ try:
     # (1.22.1) el TDateTimePicker guarda su Date sin la hora: se escribe lo que
     # guarda el IDE y storedAs lo dice
     check('N3 control: sin sufijo se escribe, como lo guarda el IDE (el Date sin la hora, storedAs)',
-          not mc.rechazado(r) and b'Date = 45200.000000000000000000' in lee(DFM) and
+          not mc.fallo(r) and b'Date = 45200.000000000000000000' in lee(DFM) and
           (mc.como_json(r) or {}).get('storedAs') == '45200.000000000000000000', r[:250])
 finally:
     srv.cierra()

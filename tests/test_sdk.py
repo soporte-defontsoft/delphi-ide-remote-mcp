@@ -364,7 +364,7 @@ try:
     with open(dproj, encoding='utf-8', errors='replace') as f:
         fijado = '<Profile>zzwin</Profile>' in f.read()
     check('set-profile Win64 con un perfil de Windows: se fija (ROJO antes: CFG-012)',
-          not mc.rechazado(out) and mc.es(out, 'SN_CONFIG_PROFILE_PUESTO_FMT') and fijado,
+          not mc.fallo(out) and mc.es(out, 'SN_CONFIG_PROFILE_PUESTO_FMT') and fijado,
           out[:200] + ('' if fijado else ' | NO fijado en el .dproj'))
     j = mc.como_json(srv.call('delphi_config', {"project": dproj, "section": "platforms"})) or {}
     w64 = next((p for p in j.get('platforms', []) if p.get('name') == 'Win64'), {})
@@ -375,7 +375,7 @@ try:
                                      "platform": "Win64", "profile": "none"})
     with open(dproj, encoding='utf-8', errors='replace') as f:
         sigue = 'zzwin' in f.read()
-    check('...y none lo quita, sin dejar rastro en el .dproj', not mc.rechazado(out) and not sigue, out[:200])
+    check('...y none lo quita, sin dejar rastro en el .dproj', not mc.fallo(out) and not sigue, out[:200])
     os.remove(perfil_win)
     out = srv.call('delphi_config', {"project": dproj, "command": "set-profile",
                                      "platform": "Linux64", "profile": "no-existe-este"})
@@ -405,7 +405,7 @@ try:
     with open(dproj, encoding='utf-8', errors='replace') as f:
         fijado = '<Profile>con.punto</Profile>' in f.read()
     check('set-profile con un punto DENTRO del nombre: se fija, como lo toma el build (1.30.0)',
-          not mc.rechazado(out) and mc.es(out, 'SN_CONFIG_PROFILE_PUESTO_FMT') and fijado,
+          not mc.fallo(out) and mc.es(out, 'SN_CONFIG_PROFILE_PUESTO_FMT') and fijado,
           out[:200] + ('' if fijado else ' | NO fijado en el .dproj'))
     out = srv.call('delphi_config', {"project": dproj, "command": "set-profile",
                                      "platform": "Linux64", "profile": "none"})
@@ -413,7 +413,7 @@ try:
     with open(dproj, encoding='utf-8', errors='replace') as f:
         sigue = 'con.punto' in f.read()
     check('...y se quita con none, sin dejar rastro en el .dproj',
-          not mc.rechazado(out) and not sigue, out[:200])
+          not mc.fallo(out) and not sigue, out[:200])
     # en los extremos, no: Windows quita el punto final de un nombre de carpeta
     # (la del SDK de "x." seria la de "x"); el .profile existe igual
     for malo in ('con.punto.', '.con.punto'):

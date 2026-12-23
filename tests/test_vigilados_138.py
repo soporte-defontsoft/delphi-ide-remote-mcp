@@ -11,7 +11,7 @@
   U5 (LC7) una entrada con una unidad por rama, sin coma ({$IFDEF X} A {$ELSE} B {$ENDIF}; la llevan EurekaLog, FMX.Maps y
      DUnitX): un .dpr con ella se compila (ROJO: USES-026, "arregla esa linea"), view units ensena las dos, la de otra rama
      que esta FUERA de lo que se puede leer se niega igual, y lo que no son dos unidades sigue siendo USES-026
-  U6 ...y anadir una unidad a esa clausula: USES-029, que dice que la linea esta bien, y nada escrito
+  U6 ...y anadir una unidad a esa clausula: USES-030, que dice que la linea esta bien, y nada escrito
   M1 una minuscula acentuada pegada a un cierre de comillas, unos puntos suspensivos o un signo de abrir: sin aviso de
      acentos rotos (ROJO: EDIT-083 en espanol correcto)
   M2 lo roto de verdad, con dos, tres y cuatro bytes, y la comilla de cerrar que perdio su tercer byte: el aviso
@@ -106,7 +106,7 @@ try:
           and mc.es(r, 'SR_USES_ENTRADA_ILEGIBLE_FMT'), r[:400])
     RAMA = unidad('URama', 'uses\r\n  {$IFDEF NS} Vcl.Graphics {$ELSE} Graphics {$ENDIF}, System.SysUtils;')
     r, igual = pide(RAMA, 'System.Math')
-    check('U6 anadir a esa clausula: USES-029, que la linea esta bien, y sin tocar (ROJO: USES-026)', mc.rechazado(r) and igual
+    check('U6 anadir a esa clausula: USES-030, que la linea esta bien, y sin tocar (ROJO: USES-026)', mc.rechazado(r) and igual
           and mc.es(r, 'SR_USES_ENTRADA_EN_RAMAS_FMT') and 'Vcl.Graphics {$ELSE} Graphics' in r, r[:500])
 
     # ---------------------------------------------------------------------------------- EDIT-083
@@ -116,7 +116,7 @@ try:
         mc.escribe_bytes(F, "unit UTexto;\r\n\r\ninterface\r\n\r\nconst\r\n  A = 'Ca\u00f1a';\r\n\r\nimplementation\r\n\r\nend.\r\n"
                          .encode('utf-8-sig'))
         r = s.call('delphi_edit', {'path': F, 'old': "  A = 'Ca\u00f1a';", 'new': "  A = '%s';" % texto})
-        check('fixture: escrito %s' % ascii(texto), not mc.rechazado(r) and texto in open(F, encoding='utf-8-sig').read(), r[:300])
+        check('fixture: escrito %s' % ascii(texto), not mc.fallo(r) and texto in open(F, encoding='utf-8-sig').read(), r[:300])
         return mc.es(r, 'SN_EDIT_FIRMA_MOJIBAKE_NUEVO')
 
     for que, texto in (('comillas latinas', '\u00abas\u00ed\u00bb'), ('comillas tipograficas', '\u201cest\u00e1\u201d'),

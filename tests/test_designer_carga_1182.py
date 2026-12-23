@@ -134,7 +134,7 @@ try:
     r = srv.call('delphi_designer', {'path': p, 'command': 'set', 'component': 'Edit1', 'prop': 'FontColor',
                                      'value': 'claRed'}, t=240)
     check('C5 un form que ya no cargaba por OTRO componente (Edit2): el set de Edit1 no se niega por eso',
-          not mc.rechazado(r) and b'FontColor = claRed' in open(p, 'rb').read(), r[:300])
+          not mc.fallo(r) and b'FontColor = claRed' in open(p, 'rb').read(), r[:300])
     nota = mc.como_json(r).get('readerNote') or ''
     check('C6 ...y la respuesta dice que Edit1.FontColor = claRed se escribio sin juzgar, por Edit2 (readerNote)',
           mc.abre(nota, 'SN_DESIGNER_SET_SIN_JUZGAR_FMT') and 'Edit1.FontColor = claRed' in nota and
@@ -166,7 +166,7 @@ try:
                                      'value': 'claRed'}, t=240)
     nota = mc.como_json(r).get('readerNote') or ''
     check('C9 el lector no se pudo preguntar (un literal fuera de la jaula): se escribe y readerNote lo dice',
-          not mc.rechazado(r) and b'FontColor = claRed' in open(p, 'rb').read() and
+          not mc.fallo(r) and b'FontColor = claRed' in open(p, 'rb').read() and
           mc.abre(nota, 'SN_DESIGNER_SET_SIN_JUZGAR_FMT'), r[:400])
 finally:
     srv.cierra()

@@ -100,7 +100,7 @@ try:
     check('fixture: el proyecto de la unidad (delphi_create)', mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r[:200])
     unidad = os.path.join(P, 'UCuenta.pas')
     r = crea('unit', 'UCuenta', P, project=os.path.join(P, 'P.dpr'), content=FUENTE)
-    check('fixture: la unidad UCuenta', os.path.isfile(unidad) and not mc.rechazado(r), r[:200])
+    check('fixture: la unidad UCuenta', os.path.isfile(unidad) and not mc.fallo(r), r[:200])
     consumidores = [('CLocal', os.path.join(OTRA, 'CLocal'))] + ([('CRed', os.path.join(RED, 'CRed'))] if RED else [])
     for nombre, carpeta in consumidores:
         r = crea('project-console', nombre, carpeta)
@@ -109,7 +109,7 @@ try:
         r = srv.call('delphi_config', {'project': os.path.join(carpeta, nombre + '.dproj'),
                                        'command': 'add-searchpath', 'path': P})
         check('fixture: %s compila contra la carpeta de la unidad (add-searchpath)' % nombre,
-              not mc.rechazado(r), r[:300])
+              not mc.fallo(r), r[:300])
 
     pos = {'path': unidad, 'line': 4, 'character': 9}
 
@@ -153,7 +153,7 @@ try:
         # una unidad de la raiz de red: la misma regla, desde el otro lado
         CR = os.path.join(RED, 'CRed')
         r = crea('unit', 'URed', CR, project=os.path.join(CR, 'CRed.dpr'), content=FUENTE_RED)
-        check('fixture: la unidad URed en la raiz de red', not mc.rechazado(r), r[:200])
+        check('fixture: la unidad URed en la raiz de red', not mc.fallo(r), r[:200])
         r = srv.call('delphi_references', {'path': os.path.join(CR, 'URed.pas'), 'line': 4, 'character': 9})
         j = mc.como_json(r)
         check('N5 references de una unidad de RED: responde (identifier Resta)',
@@ -198,7 +198,7 @@ try:
 
     # la raiz de un form, por el disenador: su clase y su variable, dos pasadas del rename
     r = crea('form-vcl', 'UVenta', P, formname='Venta', project=os.path.join(P, 'P.dpr'))
-    check('fixture: el form UVenta (Venta)', not mc.rechazado(r), r[:200])
+    check('fixture: el form UVenta (Venta)', not mc.fallo(r), r[:200])
     r = srv.call('delphi_designer', {'command': 'set', 'path': os.path.join(P, 'UVenta.dfm'), 'component': 'Venta',
                                      'prop': 'Name', 'value': 'Ventas'}, t=300)
     j = mc.como_json(r)

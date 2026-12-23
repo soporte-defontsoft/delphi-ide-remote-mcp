@@ -1,7 +1,10 @@
 """E2E battery for v1.13.0 - what an agent pays in tokens (the token reviewer
 of 4-oct-2026: ~27K fixed per session, tools/list 26.9K of it).
 
-  T1  tools/list stays under its budget: 100.000 characters since 1.33 (David, 10-dic-2026: "bajalo para estar
+  T1  tools/list stays under its budget: 110.000 characters since 1.38, measured on the WHOLE surface - every
+      destination declared and a vault, whose five vault_* used to come on top without anybody counting them (99.995
+      without, 105.217 with; David, 23-dic-2026: some agents load every tool, the lazy ones or not, "vamos a hacerlo
+      bien y a subirlo a 110"). Before: 100.000 without the vault since 1.33 (David, 10-dic-2026: "bajalo para estar
       alerta"), when a bench of the descriptions against a small local model took it to 96.514 with no loss.
       Before: 120.000 since 1.32.0 (David, 7-dic-2026, when flatten took
       it to 116.219 even written short: "subelo a 120"). Before: 116.000 since 1.32.0 (David, 7-dic-2026, on the
@@ -57,26 +60,22 @@ from mcp_cliente import check
 
 BASE = mc.carpeta('docs_tokens')
 EXE = mc.copia_exe(BASE)
-# lo que carga un cliente que tiene a donde ir con delphi_adb y delphi_desktop (B10 de la 1.28): sin destinos no se
-# anuncian y T1 media ~10 KB menos. NO es la superficie entera: un workspace con vault recibe ademas las cinco vault_*
-# (T1b, abajo; revisor de baterias de la 1.38)
-ENTORNO = dict({'DELPHI_MCP_ROOTS': BASE}, **mc.DESTINOS_DECLARADOS)
+# la superficie ENTERA, lo mas que puede cargar un cliente: a donde ir con delphi_adb y delphi_desktop (B10 de la 1.28)
+# y un vault que se escribe (revisor de baterias de la 1.38). Sin una de las dos, T1 mediria de menos
+ENTORNO = mc.superficie_entera(BASE, {'DELPHI_MCP_ROOTS': BASE})
 srv = mc.Stdio(EXE, mc.entorno(ENTORNO), nombre='tokens', t=180)
 call = srv.call
 
 TOOLS = srv.request('tools/list', {})['result']['tools']
 TAM = len(json.dumps(TOOLS, ensure_ascii=False))
-check('T1 tools/list por debajo de su presupuesto (100.000 caracteres)', TAM < 100000, TAM)
-con_vault = mc.Stdio(EXE, mc.entorno(mc.superficie_entera(BASE, {'DELPHI_MCP_ROOTS': BASE})), nombre='tokens-vault', t=180)
-try:
-    ENTERA = con_vault.request('tools/list', {})['result']['tools']
-finally:
-    con_vault.cierra()
-TAM_ENTERA = len(json.dumps(ENTERA, ensure_ascii=False))
-print('NOTA: con un vault, la superficie entera son %d caracteres (%d tools); su tope lo decide David' % (TAM_ENTERA, len(ENTERA)))
-check('T1b ...y con vault, las mismas mas las vault_*', len(ENTERA) == len(TOOLS) + 5
-      and {t['name'] for t in ENTERA} - {t['name'] for t in TOOLS} == {t['name'] for t in ENTERA if t['name'].startswith('vault_')},
-      (len(TOOLS), len(ENTERA)))
+PRESUPUESTO = 110000
+print('NOTA: tools/list son %d caracteres (%d tools); quedan %d' % (TAM, len(TOOLS), PRESUPUESTO - TAM))
+check('T1 tools/list por debajo de su presupuesto (110.000 caracteres)', TAM < PRESUPUESTO, TAM)
+# ...y es la entera: sin una tool, el tope se cumpliria solo
+NOMBRES = {t['name'] for t in TOOLS}
+check('T1b ...medido con todas: las vault_*, las de escritorio y las de datos',
+      sum(n.startswith('vault_') for n in NOMBRES) == 5
+      and {'delphi_adb', 'delphi_desktop', 'delphi_db', 'delphi_api'} <= NOMBRES, sorted(NOMBRES))
 
 
 def prop(tool, p):

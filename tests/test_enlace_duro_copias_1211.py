@@ -125,13 +125,13 @@ try:
     MOVIDO = os.path.join(JAIL, 'movido.bin')
     r = srv.call('delphi_move', {'path': MOV, 'dest': MOVIDO})
     check('C4 delphi_move del enlace: se mueve este nombre, sin copia de los bytes de fuera',
-          not mc.rechazado(r) and os.path.exists(MOVIDO) and not os.path.exists(MOV) and
+          not mc.fallo(r) and os.path.exists(MOVIDO) and not os.path.exists(MOV) and
           os.stat(MOVIDO).st_nlink > 1 and intacto() and not copias_del_secreto(),
           (r[:300], copias_del_secreto()))
     COPIA = os.path.join(JAIL, 'copia')
     r = srv.call('delphi_move', {'path': CARPETA, 'dest': COPIA, 'copy': True})
     check('C5 copy=true de la carpeta: lo demas se copia, el enlace no (FILE-032) y sin sus bytes',
-          not mc.rechazado(r) and mc.es(r, 'SN_COPY_LINKS_NOT_FOLLOWED_FMT') and 'enlazado.bin' in r and
+          not mc.fallo(r) and mc.es(r, 'SN_COPY_LINKS_NOT_FOLLOWED_FMT') and 'enlazado.bin' in r and
           os.path.exists(os.path.join(COPIA, 'otro.txt')) and
           not os.path.exists(os.path.join(COPIA, 'enlazado.bin')) and not copias_del_secreto(),
           (r[:400], copias_del_secreto()))

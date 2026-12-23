@@ -328,10 +328,10 @@ try:
               mc.es(r, 'SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT'), r[:200])
     r = call('delphi_paserver', {'command': 'remote-run', 'name': PROF, 'project': dproj('Otro.job'),
                                  'timeoutms': 3000}, t=60)
-    print('R1n', r[:200])
-    check('R1n control: Otro.job (sin la s) no se niega por el nombre',
-          not mc.es(r, 'SR_PACLIENT_NOMBRE_DE_TRABAJOS_FMT') and not mc.es(r, 'SR_PACLIENT_NOMBRE_RESERVADO_FMT')
-          and not mc.es(r, 'SR_PACLIENT_NOMBRE_FMT'), r[:200])
+    check('R1n control: Otro.job (sin la s) se manda y corre, como cualquier otro',
+          # (127: el exe de este proyecto es de mentira, y es lo que contesta el lanzador del destino)
+          mc.como_json(r).get('remoteExe') == 'Otro.job/Otro.job.exe' and bool(mc.como_json(r).get('jobId'))
+          and mc.como_json(r).get('exitCode') == 127, r[:400])
 finally:
     srv.mata()
 

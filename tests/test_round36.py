@@ -262,7 +262,7 @@ try:
     MD = os.path.join(JAIL, 'u', 'x.md')
     r = call('delphi_textedit', {'path': MD, 'old': 'a\nb', 'new': 'z'})
     check('S10 un ancla de varias lineas es un bloque: se aplica',
-          not mc.rechazado(r) and open(MD, 'rb').read().replace(b'\r\n', b'\n') == b'z\nc\n',
+          not mc.fallo(r) and open(MD, 'rb').read().replace(b'\r\n', b'\n') == b'z\nc\n',
           r[:240])
     antes = open(PAS, 'rb').read()
     r2 = call('delphi_edit', {'path': PAS, 'old': 'begin\nend;', 'new': 'x'})

@@ -68,14 +68,14 @@ try:
     # ---- E1/E2: el frame que solo conoce el .dpr, desde un form alcanzado por un junction
     APP = os.path.join(OTRA, 'app')
     r = crea(kind='project-vcl', name='App', dir=APP)
-    check('fixture: proyecto VCL en la otra raiz', not mc.rechazado(r), r[:200])
+    check('fixture: proyecto VCL en la otra raiz', not mc.fallo(r), r[:200])
     DPROJ = os.path.join(APP, 'App.dproj')
     r = crea(kind='frame-vcl', name='UFr', project=DPROJ, formname='Frame1', dir='frames')
-    check('fixture: un frame en su subcarpeta', not mc.rechazado(r), r[:200])
+    check('fixture: un frame en su subcarpeta', not mc.fallo(r), r[:200])
     r = crea(kind='form-vcl', name='UReal', project=DPROJ, formname='FormReal')
-    check('fixture: un form junto al .dpr', not mc.rechazado(r), r[:200])
+    check('fixture: un form junto al .dpr', not mc.fallo(r), r[:200])
     r = crea(kind='form-vcl', name='UEnlace', project=DPROJ, formname='FormEnlace')
-    check('fixture: otro form junto al .dpr', not mc.rechazado(r), r[:200])
+    check('fixture: otro form junto al .dpr', not mc.fallo(r), r[:200])
     ENL = os.path.join(MINE, 'enlace')
     check('fixture: junction de la jaula (mio\\enlace) a la carpeta del proyecto', enlace(ENL, APP))
     # el insert necesita la tabla VCL del disenador, y la cache de las baterias empieza vacia (run_all la barre):
@@ -87,7 +87,7 @@ try:
     r = srv.call('delphi_designer', {'command': 'insert', 'path': os.path.join(APP, 'UReal.dfm'),
                                      'classname': 'TFrame1'}, t=240)
     check('E1 (guarda) insert del frame en un form por su ruta real: entra',
-          not mc.rechazado(r) and 'inline Frame11: TFrame1' in lee(APP, 'UReal.dfm'), r[:400])
+          not mc.fallo(r) and 'inline Frame11: TFrame1' in lee(APP, 'UReal.dfm'), r[:400])
     r = srv.call('delphi_designer', {'command': 'insert', 'path': os.path.join(ENL, 'UEnlace.dfm'),
                                      'classname': 'TFrame1'}, t=240)
     # lo que se mide es la BUSQUEDA: la clase del frame la da el .dpr de al lado (FrameDelProyecto) y no sale

@@ -47,10 +47,10 @@ try:
     r = s.call('delphi_delete', {'path': os.path.join(DIR, 'UMain.*')})
     pat, dest = patron_de(r) if mc.es(r, 'SN_FILE_RECUPERA_LOTE_FMT') else ('', '')
     check('L1 tres con UMain.*: FILE-052 con un path de la papelera que acaba en UMain.*-* (ROJO contra 1.23.x)',
-          not mc.rechazado(r) and pat.endswith('UMain.*-*') and mc.PAPELERA in pat, r[-700:])
+          not mc.fallo(r) and pat.endswith('UMain.*-*') and mc.PAPELERA in pat, r[-700:])
     m = s.call('delphi_move', {'path': pat, 'dest': dest}) if pat else ''
     vuelven = all(os.path.isfile(os.path.join(DIR, n)) for n in NOMBRES)
-    check('L2 ...ese move los devuelve los tres con su nombre', bool(pat) and vuelven and not mc.rechazado(m),
+    check('L2 ...ese move los devuelve los tres con su nombre', bool(pat) and vuelven and not mc.fallo(m),
           (m[:400], os.listdir(DIR)))
 
     # una copia ANTERIOR del dia que casa con la mascara: el patron recogeria de mas
@@ -60,13 +60,13 @@ try:
     open(os.path.join(DIR, 'UMain.txt'), 'w', encoding='utf-8').write('otra vez\n')
     r = s.call('delphi_delete', {'path': os.path.join(DIR, 'UMain.*')})
     check('L3 con una copia anterior del dia que casa con la mascara: sin FILE-052 (recogeria de mas)',
-          not mc.rechazado(r) and not mc.es(r, 'SN_FILE_RECUPERA_LOTE_FMT')
+          not mc.fallo(r) and not mc.es(r, 'SN_FILE_RECUPERA_LOTE_FMT')
           and r.count(mc.id_de('SK_FILE_BORRADO_PAPELERA_FMT')) == 3, r[-600:])
 
     open(os.path.join(DIR, 'Suelto.pas'), 'w', encoding='utf-8').write('x\n')
     r = s.call('delphi_delete', {'path': os.path.join(DIR, 'Suelto.pas')})
     check('C1 control: UN fichero, sin FILE-052 (su "To recover it" basta)',
-          not mc.rechazado(r) and not mc.es(r, 'SN_FILE_RECUPERA_LOTE_FMT') and mc.es(r, 'SK_FILE_BORRADO_PAPELERA_FMT'),
+          not mc.fallo(r) and not mc.es(r, 'SN_FILE_RECUPERA_LOTE_FMT') and mc.es(r, 'SK_FILE_BORRADO_PAPELERA_FMT'),
           r[:400])
 finally:
     s.cierra()

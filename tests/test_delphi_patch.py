@@ -1384,7 +1384,7 @@ _out = call('delphi_textedit', {'path': _md, 'old': 'nada', 'new': 'Omega\u03a9'
 # lo que no lee dcc sigue la preferencia del IDE para un ASCII: con UTF-8
 # se escribe UTF-8 SIN BOM; con ANSI la Omega no cabe y se niega - y entonces
 # esto no mide la regla (un fichero sin tocar tampoco tiene BOM)
-_IDE_PREFIERE_UTF8 = not mc.rechazado(_out)
+_IDE_PREFIERE_UTF8 = not mc.fallo(_out)
 # NOTA solo si la negativa es la de la pagina (EDIT-078): cualquier otra
 # (un parametro, otra puerta) dejaba la regla sin medir y en verde (revisor de
 # baterias, 18-oct-2026)

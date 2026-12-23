@@ -11,17 +11,20 @@ fills its window early.
 
 ## The budget
 
-`tests/test_docs_tokens.py` (T1) keeps `tools/list` under **100,000
-characters** (measured without a vault - the five `vault_*` tools come on top -
-and with every destination declared, so `delphi_adb`, `delphi_desktop` and
-`delphi_db` are in it). It was 105,000 until 1.29, which raised it to 110,000
+`tests/test_docs_tokens.py` (T1) keeps `tools/list` under **110,000
+characters**, measured on everything a client can be served: every destination
+declared (so `delphi_adb`, `delphi_desktop`, `delphi_db` and `delphi_api` are in
+it) and a vault (the five `vault_*` tools). Not every client loads its tools on
+demand, and one that does not pays for all of them. It was 105,000 until 1.29, which raised it to 110,000
 for the new database and API tools, and 1.29.3 raised it again for three small
 capabilities agents kept asking for, and 1.32.0 to 120,000 for the commands the
 field asked of the designer and the styles: the details of the descriptions are what a
 small model needs to get a call right the first time, so a capability that does
 not fit raises the budget rather than cutting them. 1.33.0 brought it down to
 100,000 once the fourth pass (below) left the list at 96,514: the budget is a
-watch, set close to what is served, so that growth is seen.
+watch, set close to what is served, so that growth is seen. Until 1.38 it was
+measured without the vault, whose tools came on top of it unseen (99,995 without
+them, 105,217 with them): 110,000 is the first figure that counts them.
 Going over it is a decision, not an accident: the battery fails and names the
 size. The same battery watches the answers too (one audit line in a clean edit,
 the backup path once a day...), because what accumulates round after round is

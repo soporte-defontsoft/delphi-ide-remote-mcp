@@ -58,26 +58,26 @@ try:
     p = fichero('a1.pas', PAS)
     r = srv.call('delphi_edit', {'path': p, 'old': 'foo := 1;', 'new': 'foo := 10;'})
     check('A1 delphi_edit: un ancla sin los blancos de detras de su linea casa y escribe',
-          not mc.rechazado(r) and lineas(p)[5] == '  foo := 10;', (r[:300], lineas(p)[5]))
+          not mc.fallo(r) and lineas(p)[5] == '  foo := 10;', (r[:300], lineas(p)[5]))
 
     p = fichero('a2.txt', PAS)
     r = srv.call('delphi_textedit', {'path': p, 'old': 'foo := 1;', 'new': 'foo := 10;'})
     p2 = fichero('a2.pas', PAS)
     r2 = srv.call('delphi_edit', {'path': p2, 'old': 'foo := 1;\nbar := 2;', 'new': 'foo := 10;\nbar := 20;'})
     check('A2 (guarda) la misma linea en textedit y como bloque de delphi_edit: casa',
-          not mc.rechazado(r) and lineas(p)[5] == '  foo := 10;' and not mc.rechazado(r2) and
+          not mc.fallo(r) and lineas(p)[5] == '  foo := 10;' and not mc.fallo(r2) and
           lineas(p2)[5:7] == ['foo := 10;', 'bar := 20;'], (r[:200], r2[:200], lineas(p2)[5:7]))
 
     p = fichero('a3.pas', ['unit U;', 'implementation', 'procedure X;', 'begin', '  foo;  ', '  foo;',
                            'end;', 'end.'])
     r = srv.call('delphi_edit', {'path': p, 'edits': json.dumps([{'old': 'foo;', 'new': 'bar;', 'occurrence': 1}])})
     check('A3 occurrence cuenta con esa regla: "  foo;  " es la ocurrencia 1 de "foo;"',
-          not mc.rechazado(r) and lineas(p)[4:6] == ['  bar;', '  foo;'], (r[:300], lineas(p)[4:6]))
+          not mc.fallo(r) and lineas(p)[4:6] == ['  bar;', '  foo;'], (r[:300], lineas(p)[4:6]))
 
     p = fichero('a4.pas', ['unit U;', 'interface', '// a�b', 'implementation', 'end.'])
     r = srv.call('delphi_edit', {'path': p, 'old': '// a�b', 'new': '// ab'})
     check('A4 delphi_edit sobre una linea que LLEVA U+FFFD de verdad: escribe',
-          not mc.rechazado(r) and lineas(p)[2] == '// ab', (r[:300], lineas(p)[2]))
+          not mc.fallo(r) and lineas(p)[2] == '// ab', (r[:300], lineas(p)[2]))
 
     p = fichero('a5.pas', ['unit U;', 'interface', '// Gestión', 'implementation', 'end.'])
     r = srv.call('delphi_edit', {'path': p, 'old': '// Gesti�n', 'new': 'x'})
@@ -90,7 +90,7 @@ try:
     p = fichero('a6.pas', ['unit U;', 'interface', "const S = 'a�b';", 'implementation', 'end.'])
     r = srv.call('delphi_edit', {'path': p, 'edits': json.dumps([{'fragment': 'a�b', 'new': 'ab', 'atline': 3}])})
     check('A6 un fragment con U+FFFD que su linea lleva: escribe',
-          not mc.rechazado(r) and lineas(p)[2] == "const S = 'ab';", (r[:300], lineas(p)[2]))
+          not mc.fallo(r) and lineas(p)[2] == "const S = 'ab';", (r[:300], lineas(p)[2]))
 
     p = fichero('a7.txt', DUP)
     r = srv.call('delphi_textedit', {'path': p, 'old': 'x := 1;', 'new': 'x := 3;'})
@@ -112,13 +112,13 @@ try:
             {'old': 'x := 1;', 'new': 'x := 2;', 'occurrence': 2},
             {'old': 'x := 1;', 'new': 'x := 9;', 'occurrence': 1}])})
         check('A9 (guarda) %s: la misma tanda con occurrence en la 2 escribe las dos' % tool,
-              not mc.rechazado(r) and lineas(p)[3] == '  x := 9;' and lineas(p)[5] == '  x := 2;', (r[:300], lineas(p)))
+              not mc.fallo(r) and lineas(p)[3] == '  x := 9;' and lineas(p)[5] == '  x := 2;', (r[:300], lineas(p)))
         p = fichero('a10.' + ext, DUP)
         r = srv.call(tool, {'path': p, 'edits': json.dumps([
             {'old': 'y := 2;', 'new': 'z := 5;'},
             {'old': 'z := 5;', 'new': 'z := 6;'}])})
         check('A10 (guarda) %s: el ancla de la entrada 2 la crea la 1: escribe' % tool,
-              not mc.rechazado(r) and lineas(p)[4] == '  z := 6;', (r[:300], lineas(p)))
+              not mc.fallo(r) and lineas(p)[4] == '  z := 6;', (r[:300], lineas(p)))
 finally:
     srv.cierra()
 

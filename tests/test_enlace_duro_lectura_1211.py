@@ -149,7 +149,7 @@ try:
     # el juez es de LEER: quitar ESTE nombre no toca el otro (va a la papelera)
     r = srv.call('delphi_delete', {'path': ENL})
     check('H10 delphi_delete del enlace: se puede (es solo este nombre) y el de fuera sigue',
-          not mc.rechazado(r) and not os.path.exists(ENL) and open(SEC, 'rb').read() == antes, r[:300])
+          not mc.fallo(r) and not os.path.exists(ENL) and open(SEC, 'rb').read() == antes, r[:300])
 finally:
     srv.cierra()
 

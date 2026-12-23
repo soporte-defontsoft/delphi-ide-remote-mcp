@@ -102,32 +102,32 @@ try:
     r = srv.call('delphi_designer', {'command': 'insert', 'path': HIJA, 'classname': 'TButton',
                                      'component': 'Button3', 'parent': 'Panel1'}, t=240)
     check('T1 insert en un panel HEREDADO con dos botones: TabOrder = 2 (el ultimo, con los del ancestro)',
-          not mc.rechazado(r) and taborder(HIJA, 'Button3') == 2, (r[:300], taborder(HIJA, 'Button3')))
+          not mc.fallo(r) and taborder(HIJA, 'Button3') == 2, (r[:300], taborder(HIJA, 'Button3')))
     r = srv.call('delphi_designer', {'command': 'insert', 'path': SOLA, 'classname': 'TButton',
                                      'component': 'Button2', 'parent': 'Panel1'}, t=240)
     check('T2 control: sin herencia, en un panel con un boton: TabOrder = 1',
-          not mc.rechazado(r) and taborder(SOLA, 'Button2') == 1, (r[:300], taborder(SOLA, 'Button2')))
+          not mc.fallo(r) and taborder(SOLA, 'Button2') == 1, (r[:300], taborder(SOLA, 'Button2')))
 
     def ins(args):
         return srv.call('delphi_designer', dict({'command': 'insert', 'path': UF}, **args), t=240)
 
     r = ins({'classname': 'TButton', 'component': 'Button9'})
     check('F1 FMX: insert en la raiz (Button1 0, Panel1 1): TabOrder = 2, no 32767',
-          not mc.rechazado(r) and taborder(UF, 'Button9') == 2, (r[:300], taborder(UF, 'Button9')))
+          not mc.fallo(r) and taborder(UF, 'Button9') == 2, (r[:300], taborder(UF, 'Button9')))
     r = ins({'classname': 'TButton', 'component': 'Button8'})
     check('F2 FMX: un segundo insert: 3, no 32768 (fuera de TTabOrder)',
-          not mc.rechazado(r) and taborder(UF, 'Button8') == 3, (r[:300], taborder(UF, 'Button8')))
+          not mc.fallo(r) and taborder(UF, 'Button8') == 3, (r[:300], taborder(UF, 'Button8')))
     r = ins({'classname': 'TEdit', 'component': 'Edit9', 'parent': 'Panel1'})
     check('F3 FMX: un TEdit en el panel (su escritor no le da TabOrder): la cuenta propia, 1',
-          not mc.rechazado(r) and taborder(UF, 'Edit9') == 1, (r[:300], taborder(UF, 'Edit9')))
+          not mc.fallo(r) and taborder(UF, 'Edit9') == 1, (r[:300], taborder(UF, 'Edit9')))
     r = srv.call('delphi_designer', {'command': 'set', 'path': UF, 'component': 'Button8', 'parent': 'Panel1'},
                  t=240)
     check('F4 FMX: set parent= de Button8 al panel: tabOrder 2 en la respuesta y en el fichero',
-          not mc.rechazado(r) and '"tabOrder":2' in r and taborder(UF, 'Button8') == 2,
+          not mc.fallo(r) and '"tabOrder":2' in r and taborder(UF, 'Button8') == 2,
           (r[:300], taborder(UF, 'Button8')))
     r = ins({'classname': 'TButton', 'component': 'Button7', 'props': 'TabOrder=0'})
     check('F5 FMX: insert con props TabOrder=0: se respeta y no dice previous 32767 (D2)',
-          not mc.rechazado(r) and taborder(UF, 'Button7') == 0 and '32767' not in r,
+          not mc.fallo(r) and taborder(UF, 'Button7') == 0 and '32767' not in r,
           (r[:400], taborder(UF, 'Button7')))
     valores = [int(x) for x in re.findall(r'TabOrder = (\d+)', open(UF, encoding='utf-8').read())]
     check('F6 FMX: ningun TabOrder de 32767 o mas en el fichero', valores and max(valores) < 32767, valores)

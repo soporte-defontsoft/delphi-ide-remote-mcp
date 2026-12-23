@@ -9,7 +9,9 @@ no sirve (PideLaTablaDeAhora).
 
   T1 fixture: el servidor genera las suyas (cache propia: el LOCALAPPDATA de la bateria) y queda dentro de la pausa
   T2a sin la de ahora y con una de antes plantada (solo TButton): una respuesta POSITIVA de la de antes (info TButton)
-      no pide nada, y 20 s despues la de ahora sigue sin estar: la pausa esta en curso
+      no pide nada: la de ahora se empezo a generar despues de la NEGATIVA de T2, 20 s mas tarde. Cuando empezo lo dice
+      ella (su hora menos los ms de su cabecera): esperar a que no estuviera pasaba, con la maquina cargada, contra un
+      servidor sin la pausa (medido el 23-dic-2026: PAUSA_REGENERAR_MS = 0 y verde)
   T2 dentro de la pausa: info TEdit, DSGN-015 con DSGN-205
   T3 esa negativa pidio la de ahora: info TEdit contesta en un rato (ROJO contra la r3: la pausa, diez minutos)
   T4 control: con la de ahora, sin la nota DSGN-205
@@ -42,9 +44,7 @@ def con_text(r):
 
 srv = mc.Stdio(EXE, env, nombre='tabla-de-antes-1311', t=300)
 try:
-    t0 = time.time()
     r = mc.espera_info(srv.call, INFO, con_text)
-    generarla = time.time() - t0
     version = str((mc.como_json(srv.call('delphi_workspace', {})) or {}).get('activeDelphi') or '')
     patron = mc.patron_de_tablas(version, 'vcl')  # EL lector del nombre de una tabla
     ms = [m for m in (patron.match(os.path.basename(f)) for f in glob.glob(os.path.join(CACHE, '*'))) if m]
@@ -67,11 +67,8 @@ try:
     # la de ahora se genero hace un momento: la pausa esta en curso
     de_antes()
     rb = srv.call('delphi_designer', {'command': 'info', 'classname': 'TButton', 'framework': 'vcl', 'filter': 'Caption'})
-    # lo que tarda en generarse y un tercio mas: a los 20 s fijos no estaria tampoco si la hubiera pedido (tarda unos 32)
-    time.sleep(max(20, generarla * 1.33))
-    check('T2a una respuesta positiva de la de antes (info TButton) no pide la de ahora, y pasado de sobra lo que tarda en '
-          'generarse (%d s) no esta: la pausa esta en curso' % generarla, not mc.fallo(rb) and 'Caption' in rb
-          and not os.path.exists(os.path.join(CACHE, AHORA)), (rb[:300], os.listdir(CACHE)))
+    time.sleep(20)
+    negada = time.time()
     r = srv.call('delphi_designer', INFO)
     check('T2 dentro de la pausa, con la de antes: DSGN-015 con la nota DSGN-205',
           mc.abre(r, 'SR_DESIGNER_CLASS_FMT') and mc.es(r, 'SN_DSGN_TABLA_ANTERIOR_FMT'), r[:400])
@@ -81,6 +78,13 @@ try:
         r = srv.call('delphi_designer', INFO)
     check('T3 esa negativa pidio la de ahora: info TEdit contesta en %d s (ROJO contra la r3: la pausa, 10 min)'
           % (time.time() - t0), con_text(r), r[:300])
+    ahora = os.path.join(CACHE, AHORA)
+    cab = mc.lee(ahora).split('\n')[0] if os.path.isfile(ahora) else ''
+    ms = re.search(r' source folders in (\d+) ms ', cab)
+    antes_de_la_negativa = negada - (os.path.getmtime(ahora) - int(ms.group(1)) / 1000.0) if ms else None
+    check('T2a la respuesta positiva de la de antes (info TButton), 20 s antes, no la habia pedido: empezo tras la negativa',
+          not mc.fallo(rb) and 'Caption' in rb and antes_de_la_negativa is not None and antes_de_la_negativa < 5,
+          (antes_de_la_negativa, cab[:200], rb[:300]))
     check('T4 control: con la de ahora, sin la nota DSGN-205', con_text(r) and not mc.es(r, 'SN_DSGN_TABLA_ANTERIOR_FMT'),
           r[:300])
 

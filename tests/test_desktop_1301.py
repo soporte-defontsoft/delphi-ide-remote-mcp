@@ -130,9 +130,7 @@ try:
     check('F4 type a Linux de %d caracteres (tope %d): DESK-038, y el nodo no corre' % (TOPE_TYPE + 1, TOPE_TYPE),
           mc.abre(r, 'SR_DESKTOP_TYPE_LARGO_FMT') and not corrio(r), corto(r))
     r = gesto(srv, 'type', profile=PROFILE_LINUX, text='b' * TOPE_TYPE)
-    check('F4c control: a Linux con el tope justo (%d), no es DESK-038' % TOPE_TYPE,
-          mc.no_es(r, 'SR_DESKTOP_TYPE_LARGO_FMT'), corto(r))
-    print('F4c', corto(r))
+    check('F4c control: a Linux con el tope justo (%d), el nodo corre' % TOPE_TYPE, corrio(r) and not mc.fallo(r), corto(r))
     r = gesto(srv, 'type', text='a' * (TOPE_TYPE + 1), x='7', y='7')
     check('F4w el mismo texto (%d caracteres) a Windows: el nodo corre, sin tope' % (TOPE_TYPE + 1),
           corrio(r) and not mc.fallo(r) and not mc.abre(r, 'SR_DESKTOP_TYPE_LARGO_FMT'), corto(r))

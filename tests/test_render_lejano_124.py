@@ -204,7 +204,7 @@ try:
 
     r = srv.call('delphi_designer', {'command': 'set', 'path': HIJA, 'component': 'ButtonB', 'before': 'ButtonA'}, t=240)
     check('L3 el juez del orden lo juzga y escribe (era DSGN-143); lo leido vuelve con su ruta real',
-          not mc.rechazado(r) and orden(HIJA) == ['ButtonB', 'ButtonA', 'Frame11'], (orden(HIJA), r[:500]))
+          not mc.fallo(r) and orden(HIJA) == ['ButtonB', 'ButtonA', 'Frame11'], (orden(HIJA), r[:500]))
     check('L5 nada se escribe en la carpeta del ancestro ni en la del frame',
           open(os.path.join(APP, 'base', 'UBase.dfm'), 'rb').read() == BASE_BYTES and
           open(os.path.join(APP, 'frames', 'UFr.dfm'), 'rb').read() == FR_BYTES and

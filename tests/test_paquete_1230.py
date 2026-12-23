@@ -53,7 +53,7 @@ try:
 
     r1 = srv.call('delphi_config', {'command': 'add-requires', 'project': paq_dpr, 'requires': 'vcl'})
     check('K1 add-requires en un paquete escrito en un .dpr: anade el requires',
-          not mc.rechazado(r1) and 'vcl' in open(paq_dpr, encoding='utf-8-sig').read(), r1[:300])
+          not mc.fallo(r1) and 'vcl' in open(paq_dpr, encoding='utf-8-sig').read(), r1[:300])
     antes = open(prog_dpk, 'rb').read()
     r2 = srv.call('delphi_config', {'command': 'add-requires', 'project': prog_dpk, 'requires': 'vcl'})
     check('K2 add-requires en un programa escrito en un .dpk: se niega, sin tocarlo',
@@ -63,7 +63,7 @@ try:
     r4 = srv.call('delphi_config', {'command': 'add-requires',
                                      'project': os.path.join(JAIL, 'ProgDpr', 'ProgDpr.dpr'), 'requires': 'vcl'})
     check('K3 (guarda) un .dpk de siempre lo admite y un programa .dpr se niega',
-          not mc.rechazado(r3) and 'vcl' in open(dpk, encoding='utf-8-sig').read() and no_es_paquete(r4),
+          not mc.fallo(r3) and 'vcl' in open(dpk, encoding='utf-8-sig').read() and no_es_paquete(r4),
           (r3[:200], r4[:200]))
 finally:
     srv.cierra()

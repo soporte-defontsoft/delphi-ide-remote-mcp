@@ -1266,8 +1266,9 @@ def trabajos_del_stub(log):
 def corrio_negada(args, r, trabajos):
     """El cable de los gestos: una llamada de delphi_desktop que el servidor NIEGA no manda nada al destino. "Y el nodo no
     corre" lo miraban unos cincuenta checks en la propia negativa, que nunca lo diria: un gesto hecho y despues negado
-    pasaba (revisor de baterias de la 1.38). Lo que contesta el nodo ([NODE-...) ya corrio, y no cuenta."""
-    if trabajos > 0 and resultado(r) in ('DENIED', 'INVALID_PARAM') and '[NODE-' not in r:
+    pasaba (revisor de baterias de la 1.38). Lo que contesta el nodo ([NODE-...) ya corrio, y no cuenta; ni lo que no
+    llego al destino (RUN-010): el servidor lo dejo pasar y lo pidio."""
+    if trabajos > 0 and resultado(r) in ('DENIED', 'INVALID_PARAM') and '[NODE-' not in r and not es(r, 'SR_REMOTERUN_PUT_FMT'):
         check('una llamada de delphi_desktop que se niega no manda nada al destino: %s'
               % (args if isinstance(args, dict) else {}).get('command', ''), False, (trabajos, r[:300]))
 

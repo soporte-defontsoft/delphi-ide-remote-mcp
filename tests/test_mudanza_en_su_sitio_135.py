@@ -42,15 +42,15 @@ def nombra(r, fichero):
 
 try:
     r = srv.call('delphi_create', {'kind': 'project-vcl', 'name': 'P', 'dir': APP})
-    assert not mc.rechazado(r), r[:400]
+    assert not mc.fallo(r), r[:400]
     with open(os.path.join(APP, 'P.dproj'), encoding='utf-8-sig') as f:
         assert '.\\$(Platform)\\$(Config)' in f.read(), 'el .dproj nuevo ya no escribe .\\$(Platform)'
     r = srv.call('delphi_create', {'kind': 'include', 'name': 'Defs', 'dir': APP, 'content': '{ nada }'})
-    assert not mc.rechazado(r), r[:400]
+    assert not mc.fallo(r), r[:400]
     r = srv.call('delphi_create', {'kind': 'unit', 'name': 'UDef', 'dir': APP,
                                    'content': 'unit UDef;\r\n\r\ninterface\r\n\r\n{$I .\\Defs.inc}\r\n\r\n'
                                               'implementation\r\n\r\nend.\r\n'})
-    assert not mc.rechazado(r), r[:400]
+    assert not mc.fallo(r), r[:400]
 
     r = srv.call('delphi_move', {'path': os.path.join(APP, 'P.dproj'), 'dest': os.path.join(APP, 'Q.dproj')})
     check('R1 P.dproj -> Q.dproj en su carpeta: renombrado y SIN MOVE-023 (sus .\\$(Platform) llevan al '

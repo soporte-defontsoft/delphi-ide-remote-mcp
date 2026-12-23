@@ -145,7 +145,7 @@ DIR5 = os.path.dirname(P5)
 PAS = os.path.join(DIR5, 'UDatosD8.pas')
 open(PAS, 'w', newline='\r\n').write('unit UDatosD8;\n\ninterface\n\nimplementation\n\nend.\n')
 r = S.call('delphi_config', {'project': P5, 'command': 'add-unit', 'path': PAS})
-check('D8b add-unit UDatosD8', not mc.rechazado(r) and 'UDatosD8' in mc.lee(DPR5), r[:300])
+check('D8b add-unit UDatosD8', not mc.fallo(r) and 'UDatosD8' in mc.lee(DPR5), r[:300])
 d5 = open(DPR5, 'rb').read()
 r = S.call('delphi_edit', {'path': DPR5, 'removeuses': 'UDatosD8'})
 check('D8b removeuses de una unidad del proyecto: USES-025',
@@ -307,7 +307,7 @@ reescribe(P9, lambda x: x.replace(
     '        <ProjectVersion>',
     '        <Profile Condition="\'$(Platform)\'==\'Win32\'">win_desktop</Profile>\r\n        <ProjectVersion>', 1))
 r = S.call('delphi_config', {'project': P9, 'command': 'add-platform', 'platform': 'OSX64'})
-check('D4g OSX64 declarada (la vista solo ensena las declaradas)', not mc.rechazado(r), r[:200])
+check('D4g OSX64 declarada (la vista solo ensena las declaradas)', not mc.fallo(r), r[:200])
 r = S.call('delphi_config', {'project': P9, 'command': 'view', 'section': 'platforms'})
 plats = {p.get('name'): p for p in (mc.como_json(r).get('platforms') or [])}
 check('D4g el perfil con la condicion de Win32 NO es el de OSX64',

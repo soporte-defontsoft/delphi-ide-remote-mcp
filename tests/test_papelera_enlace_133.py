@@ -64,7 +64,7 @@ try:
     open(U, 'wb').write(FUENTE)
     r = edita()
     check('C1 control: sin enlace, la edicion se hace y deja su copia del dia',
-          not mc.rechazado(r) and b'const A = 2;' in open(U, 'rb').read() and os.path.isfile(COPIA) and
+          not mc.fallo(r) and b'const A = 2;' in open(U, 'rb').read() and os.path.isfile(COPIA) and
           open(COPIA, 'rb').read() == FUENTE, r[:400])
 finally:
     s.cierra()

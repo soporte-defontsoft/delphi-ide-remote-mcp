@@ -71,7 +71,7 @@ try:
     cid = begin()
     r = cs({'command': 'stage', 'id': cid, 'kind': 'create', 'path': malo, 'content': DPROJ_MALO})
     check('fixture: el create del manifiesto se apila (no es la negativa de un proyecto)',
-          not mc.rechazado(r), r[:300])
+          not mc.fallo(r), r[:300])
     r = cs({'command': 'preview', 'id': cid})
     check('X1 el preview de crear un .deployproj que MSXML no carga dice CFG-142, con la linea',
           mc.es(r, 'SR_PATCH_XML_MAL_FORMADO_FMT') and 'line 4' in r, r[:400])

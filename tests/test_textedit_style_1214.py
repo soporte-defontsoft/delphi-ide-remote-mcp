@@ -37,13 +37,13 @@ try:
     sty = os.path.join(BASE, 'Roto.style')
     r = srv.call('delphi_textedit', {'path': sty, 'create': True, 'content': MALO})
     check('T1 create de un .style que FMX no carga: escrito y la nota STYLE-055',
-          not mc.rechazado(r) and os.path.isfile(sty) and mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:400])
+          not mc.fallo(r) and os.path.isfile(sty) and mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:400])
     r = srv.call('delphi_textedit', {'path': sty, 'old': "    TextSettings.FontColor = $FFFF0000",
                                      'new': "    TextSettings.FontColor = xFFFF0000"})
-    check('T2 edit que lo arregla: escrito y sin la nota', not mc.rechazado(r) and not mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:300])
+    check('T2 edit que lo arregla: escrito y sin la nota', not mc.fallo(r) and not mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:300])
     r = srv.call('delphi_textedit', {'path': sty, 'edits': [{'old': "    TextSettings.FontColor = xFFFF0000",
                                                              'new': "    TextSettings.FontColor = $FFFF0000"}]})
-    check('T3 edits (la tanda) que lo rompe otra vez: la nota', not mc.rechazado(r) and mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:300])
+    check('T3 edits (la tanda) que lo rompe otra vez: la nota', not mc.fallo(r) and mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:300])
     srv.call('delphi_textedit', {'path': sty, 'old': "    TextSettings.FontColor = $FFFF0000",
                                  'new': "    TextSettings.FontColor = xFFFF0000"})
     i = mc.id_changeset(srv.call('delphi_changeset', {'command': 'begin'}))
@@ -53,7 +53,7 @@ try:
     srv.call('delphi_changeset', {'command': 'preview', 'id': i}, 120)
     r = srv.call('delphi_changeset', {'command': 'commit', 'id': i}, 120)
     check('T5 el commit de un changeset que lo rompe: escrito y la nota STYLE-055',
-          not mc.rechazado(r) and b'$FFFF0000' in open(sty, 'rb').read() and
+          not mc.fallo(r) and b'$FFFF0000' in open(sty, 'rb').read() and
           mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[-600:])
     txt = os.path.join(BASE, 'Roto.txt')
     r = srv.call('delphi_textedit', {'path': txt, 'create': True, 'content': MALO})

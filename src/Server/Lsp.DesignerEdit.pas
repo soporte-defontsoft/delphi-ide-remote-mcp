@@ -2099,7 +2099,9 @@ begin
   end;
   for var Ig in ANoAplicado.Ignoradas do
     if LeidoEnElForm(Ig.Fichero, ADfm) and MismoIdentificador(Ig.Componente, AComp) and
-       (MismoIdentificador(Ig.Propiedad, AProp) or MismoIdentificador(Ig.Propiedad, PrimerTrozo(AProp, ['.']))) then
+       (MismoIdentificador(Ig.Propiedad, AProp) or MismoIdentificador(Ig.Propiedad, PrimerTrozo(AProp, ['.'])) or
+        // ...o la coleccion entera de un item: se salto Actions y lo puesto es Actions[1].PathInfo
+        EsDeLaColeccion(AProp, Ig.Propiedad)) then
       Exit(True);
   Result := False;
 end;
@@ -2410,6 +2412,41 @@ var
     Result := F.Doc.TextoDe(Lineas);
   end;
 
+  // por que el juicio AJ no vale para las lineas de AObj, de ADoc ('' si vale). EL de un hijo y
+  // el de la raiz, el CON y el SIN: contesto entero; con SU clase; y sin un salto sin dueno, que
+  // podria ser de AObj: su linea se daria por no guardada y se perderia. La raiz tenia el suyo,
+  // que callaba y que ademas no valia si la clase de CUALQUIER hijo no estaba instalada: 12 de los
+  // 138 forms VCL de los ejemplos contestaban ok a un set Width que no hacia nada (1.38)
+  function PorQueNoVale(const AJ: TRespuestaRender; ADoc: TStyleDoc; AObj: TStyleObj): string;
+  begin
+    Result := '';
+    if AJ.Fallo <> '' then
+      Exit(MsgFmt(SF_DESIGNER_IDE_SIN_RESPUESTA_FMT, [MsgCuerpo(AJ.Fallo)]));
+    if Length(AJ.SinLeer) > 0 then
+      Exit(MsgFmt(SF_DESIGNER_IDE_SIN_ANCESTRO_FMT, [string.Join(', ', AJ.SinLeer)]));
+    // la clase de la raiz es la del proyecto, y leerla en la de su marco es lo de siempre; una
+    // que no es de nadie en el form es una base suya, solo de codigo, que puede redeclarar un
+    // default (D5 de la revision 3 de la 1.35)
+    for var S in AJ.Sustituidas do
+    begin
+      var Suya := False; // de AObj, y no de otro componente
+      if AObj.Parent <> nil then
+        Suya := MismoIdentificador(S, AObj.ClassName_)
+      else
+      begin
+        Suya := True;
+        for var X in ObjetosEnPreorden(ADoc) do
+          if MismoIdentificador(S, X.ClassName_) then
+            Suya := False;
+      end;
+      if Suya then
+        Exit(MsgFmt(SF_DESIGNER_IDE_SUSTITUIDA_FMT, [S]));
+    end;
+    for var Ig in AJ.Ignoradas do
+      if Ig.Componente = '' then
+        Exit(MsgFmt(SF_DESIGNER_IDE_SALTO_SIN_DUENO_FMT, [Ig.Texto]));
+  end;
+
   // LA RAIZ (el form mismo) no pasa por el juicio de un componente - su bloque entero
   // como lo escribe el IDE -: su clase es la del proyecto, que el ayudante sustituye por
   // su ancestro, y sus lineas son las mas tocadas (Caption, el tamano). Se le pregunta
@@ -2421,9 +2458,9 @@ var
   // un ClientWidth = 620, que es el que gana al cargar: "ok" y el form igual (1.38, lo
   // destapo una bateria que miraba la respuesta y no el fichero).
   // Lo que su lector se salto (de la clase del proyecto, que el
-  // ancestro no publica) o sin respuesta: tal cual, lo de antes. delphi_report de un
-  // proyecto FMX (7-dic-2026): set Quality=SystemDefault la dejaba escrita.
-  function QuitaLoQueLaRaizNoGuarda(ADoc: TStyleDoc; AObj: TStyleObj): TArray<string>;
+  // ancestro no publica): tal cual. Sin un juicio que valga, tambien, y AMotivo dice por que.
+  // delphi_report de un proyecto FMX (7-dic-2026): set Quality=SystemDefault la dejaba escrita.
+  function QuitaLoQueLaRaizNoGuarda(ADoc: TStyleDoc; AObj: TStyleObj; out AMotivo: string): TArray<string>;
   var
     RR: TRespuestaRender;
     DocR: TStyleDoc;
@@ -2445,26 +2482,9 @@ var
           Result := Result + ADe.Lines[K].Trim + #10;
     end;
 
-    // EL juicio de la raiz que vale, para el CON y para el SIN (D4 de la revision 3 de la 1.35: el
-    // SIN no miraba las dos ultimas): contesto entero, con lo que lee; juzgada con SU clase (la del
-    // proyecto sustituida por su ancestro es lo de siempre en la raiz; con OTRA - una base del
-    // proyecto, solo de codigo, puede redeclarar un default -, tal cual, D5); y sin un salto sin dueno,
-    // que podria ser de la raiz
-    function JuicioDeLaRaizVale(const AJ: TRespuestaRender): Boolean;
-    begin
-      if (AJ.Fallo <> '') or (Length(AJ.SinLeer) > 0) then
-        Exit(False);
-      for var S in AJ.Sustituidas do
-        if not MismoIdentificador(S, AObj.ClassName_) then
-          Exit(False);
-      for var Ig in AJ.Ignoradas do
-        if Ig.Componente = '' then
-          Exit(False);
-      Result := True;
-    end;
-
   begin
     Result := ALineas;
+    AMotivo := '';
     if not SameText(AObj.Clave, 'object') then
       Exit;
     // SIN nada puesto es el juicio de ComoLoCargaSinLoPuesto, el SIN de LoQueHizoEnOtros: el
@@ -2477,7 +2497,7 @@ var
       RR := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(ALineas), F.Doc.Encoding, ANomObj,
         F.JuzgandoDesde, nil, False, '', AUnidad);
       F.LeidoPorElJuez := F.LeidoPorElJuez + RR.Leidos;
-      if JuicioDeLaRaizVale(RR) then
+      if PorQueNoVale(RR, ADoc, AObj) = '' then
       begin
         F.EscritoConLoPuesto.Lineas := RR.Escrito;
         F.EscritoConLoPuesto.NoAplicado := NoAplicadoPor(RR);
@@ -2513,7 +2533,8 @@ var
     // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6), como todo juicio
     // (D5 de los revisores de la 1.33)
     F.LeidoPorElJuez := F.LeidoPorElJuez + RR.Leidos;
-    if not JuicioDeLaRaizVale(RR) then
+    AMotivo := PorQueNoVale(RR, ADoc, AObj);
+    if AMotivo <> '' then
       Exit;
     // el form entero, para lo que el cambio hizo en OTROS (LoQueHizoEnOtros), como el de un hijo:
     // el tamano de la raiz puesto en el form cargado mueve a sus anclados y ensancha a sus
@@ -2522,6 +2543,7 @@ var
     // estaban, porque la raiz no lo apuntaba (Z3a#1 de la revision de la 1.35)
     F.EscritoConLoPuesto.Lineas := RR.Escrito;
     F.EscritoConLoPuesto.NoAplicado := NoAplicadoPor(RR);
+    F.EscritoConLoPuesto.Deshechas := RR.Deshechas;
     SetLength(Quitada, Length(ALineas));
     Quitadas := 0;
     DocR := TStyleDoc.DeTexto(string.Join(#13#10, RR.Escrito));
@@ -2532,12 +2554,10 @@ var
       var Nuestras := ADoc.Propiedades(AObj, De, A);
       for var P in APuestas do
       begin
-        var LaEscribe := False;
-        for var S in Suyas do
-          if SameText(S.Prop, P) then
-            LaEscribe := True;
+        // (por el lector de las lineas de una propiedad, que entra en los items: comparada con los
+        // nombres del nivel propio, Actions[1].PathInfo no la escribia nunca nadie)
         var I0, I1: Integer;
-        if LaEscribe or not ADoc.PropLines(AObj, P, I0, I1) then
+        if DocR.PropLines(DocR.Root, P, I0, I1) or not ADoc.PropLines(AObj, P, I0, I1) then
           Continue;
         // lo que su cargador no pudo aplicar o su lector se salto (un evento: alli no hay
         // codigo; una referencia de otro modulo) lo guarda el IDE y su juez no lo ve: se
@@ -2556,6 +2576,12 @@ var
           end;
       end;
       if Quitadas = 0 then
+        Exit;
+      // el ayudante lee un modulo de datos en una form oculta: lo que su escritor dice de la raiz
+      // es de esa form (el modulo guarda su Height; ella, un ClientHeight que el no tiene y con el
+      // que no carga: 1.38, lo cazo la ultima comprobacion de test_campo_134)
+      var Raiz := RaizDeDesigner(F.Dfm);
+      if Raiz = rdModulo then
         Exit;
       // lo que el escritor escribe de la raiz y no esta en el nuestro (sin lo que se quita)
       var Nuevas: TArray<TRangoDeLineas> := [];
@@ -2577,13 +2603,20 @@ var
       SetLength(EnSuSitio, Length(ALineas));
       if Length(Nuevas) > 0 then
       begin
+        // una raiz que no se sabe que es (un TQuickRep) tampoco es la form en la que se lee
+        if Raiz = rdDesconocida then
+        begin
+          AMotivo := MsgFmt(SF_DESIGNER_IDE_SUSTITUIDA_FMT, [AObj.ClassName_]);
+          Exit;
+        end;
         // las del cambio, contra el mismo form sin el: lo que sale igual es de la carga (el
         // ayudante la carga oculta, y su Top no es el del IDE), y no se toca
         var Antes := (if F.AntesDelGesto <> '' then F.AntesDelGesto else F.TextoAntes);
         var RS := PropiedadesComoLasEscribeElIde(F.Dfm, Antes, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
           False, '', AUnidad);
         F.LeidoPorElJuez := F.LeidoPorElJuez + RS.Leidos;
-        if not JuicioDeLaRaizVale(RS) then
+        AMotivo := PorQueNoVale(RS, ADoc, AObj);
+        if AMotivo <> '' then
           Exit;
         var DocS := TStyleDoc.DeTexto(string.Join(#13#10, RS.Escrito));
         try
@@ -2607,6 +2640,16 @@ var
                     En := J;
               EnSuSitio[En] := EnSuSitio[En] + Resangradas(DocR.Lines, S.Ini, S.Fin, DocR.Lines[DocR.Root.StartLine - 1],
                 ADoc.Lines[AObj.StartLine - 1]);
+              // ...una que tambien se puso, y la cambio otra de la llamada (ClientWidth=700 y
+              // despues Width=800): como queda
+              if MatchText(S.Prop, APuestas) then
+              begin
+                var ComoQueda := Default(TGuardadaComo);
+                var HayR: Boolean;
+                ComoQueda.Prop := S.Prop;
+                ComoQueda.Valor := DocR.ValorDe(DocR.Root, S.Prop, HayR);
+                AOtras := AOtras + [ComoQueda];
+              end;
               for var K := S.Ini to S.Fin do
                 PorOtra := PorOtra + [DocR.Lines[K].Trim];
               if DondeVan = '' then
@@ -2626,20 +2669,30 @@ var
       if not Quitada[K] then
         Result := Result + [ALineas[K]];
     end;
+    // ...y se dice de cada una, la de un item tambien
     for var P in APuestas do
-      for var N in ADoc.Propiedades(AObj, De, A) do
-        if SameText(N.Prop, P) and Quitada[N.Ini] then
-          if DondeVan = '' then
-            ANoGuarda := ANoGuarda + [P]
-          else if not SameText(N.Prop, DondeVan) then
-          begin
-            var Otra := Default(TGuardadaComo);
-            Otra.Prop := P;
-            Otra.EnOtras := True;
-            Otra.Donde := DondeVan;
-            Otra.Valor := string.Join('; ', PorOtra);
-            AOtras := AOtras + [Otra];
-          end;
+    begin
+      var I0, I1: Integer;
+      if not ADoc.PropLines(AObj, P, I0, I1) or not Quitada[I0] then
+        Continue;
+      var YaDicha := False;
+      for var X in AOtras do
+        YaDicha := YaDicha or SameText(X.Prop, P);
+      if YaDicha then
+        Continue;
+      // (la que otra de la llamada deshizo no queda en ninguna: DSGN-278 dice por que)
+      if (DondeVan = '') or MatchText(ANomObj + '.' + P, RR.Deshechas) then
+        ANoGuarda := ANoGuarda + [P]
+      else
+      begin
+        var Otra := Default(TGuardadaComo);
+        Otra.Prop := P;
+        Otra.EnOtras := True;
+        Otra.Donde := DondeVan;
+        Otra.Valor := string.Join('; ', PorOtra);
+        AOtras := AOtras + [Otra];
+      end;
+    end;
   end;
 
 var
@@ -2674,7 +2727,13 @@ begin
       Exit;
     // la raiz: solo lo puesto que su escritor no guarda (ver QuitaLoQueLaRaizNoGuarda)
     if O.Parent = nil then
-      Exit(QuitaLoQueLaRaizNoGuarda(Doc, O));
+    begin
+      Result := QuitaLoQueLaRaizNoGuarda(Doc, O, Motivo);
+      // (se dice como la de un hijo: callaba, y era un ok a algo que podia no hacer nada)
+      if Motivo <> '' then
+        ANota := MsgFmt(SN_DESIGNER_PROPIEDADES_SIN_JUEZ_FMT, [ANomObj, Motivo]);
+      Exit;
+    end;
     // lo que puso el agente, lo ULTIMO que lee su cargador: el IDE pone el valor
     // en el componente ya cargado y gana a lo que el fichero decia. Leido
     // arriba, lo de detras lo pisaba: un Width en FMX (stored False, va en Size)
@@ -2839,20 +2898,9 @@ begin
         PorCodigoSuyo := DelComponente(R.PorCodigoDe, ANomObj);
         NuncaSuyas := DelComponente(R.NuncaGuardadasDe, ANomObj);
       end;
-      if R.Fallo <> '' then
-        Motivo := MsgFmt(SF_DESIGNER_IDE_SIN_RESPUESTA_FMT, [MsgCuerpo(R.Fallo)])
-      else if Length(R.SinLeer) > 0 then
-        Motivo := MsgFmt(SF_DESIGNER_IDE_SIN_ANCESTRO_FMT, [string.Join(', ', R.SinLeer)])
-      else if Length(OrdenSuyo) = 0 then
+      Motivo := PorQueNoVale(R, Doc, O);
+      if (Motivo = '') and (Length(OrdenSuyo) = 0) then
         Motivo := MsgText(SF_DESIGNER_IDE_SIN_ORDEN);
-      for var S in R.Sustituidas do
-        if (Motivo = '') and MismoIdentificador(S, O.ClassName_) then
-          Motivo := MsgFmt(SF_DESIGNER_IDE_SUSTITUIDA_FMT, [O.ClassName_]);
-      // un salto de su lector sin dueno (el error del codigo de un componente)
-      // podria ser de ANomObj: su linea se daria por no guardada y se perderia
-      for var Ig in R.Ignoradas do
-        if (Motivo = '') and (Ig.Componente = '') then
-          Motivo := MsgFmt(SF_DESIGNER_IDE_SALTO_SIN_DUENO_FMT, [Ig.Texto]);
     end;
     if Motivo = '' then
     begin
@@ -5456,8 +5504,8 @@ begin
     AObj.AddPair('warning', AInfo.Aviso);
   // lo que guarda el escritor del IDE, si no es lo que se dio (1.22.1)
   if AInfo.NoGuardada then
-    AObj.AddPair('notStored', MsgFmt((if AInfo.Deshecha then SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT
-      else SN_DESIGNER_IDE_NO_GUARDA_FMT), [AInfo.Prop, ANombre]))
+    AObj.AddPair('notStored', (if AInfo.Deshecha then MsgFmt(SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT, [AInfo.Prop, ANombre])
+      else MsgFmt(SN_DESIGNER_IDE_NO_GUARDA_FMT, [AInfo.Prop, ANombre])))
   else if AInfo.GuardadaEnOtras then
   begin
     // una stored False: lo que el IDE escribe por ella (DSGN-167)
@@ -5471,8 +5519,8 @@ begin
   else if AInfo.GuardadaComo <> '' then
   begin
     AObj.AddPair('storedAs', ContenidoTalCual(AInfo.GuardadaComo));
-    AObj.AddPair('storedNote', MsgFmt((if AInfo.Deshecha then SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT
-      else SN_DESIGNER_IDE_GUARDA_OTRO_FMT), [AInfo.Prop, ANombre]));
+    AObj.AddPair('storedNote', (if AInfo.Deshecha then MsgFmt(SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT, [AInfo.Prop, ANombre])
+      else MsgFmt(SN_DESIGNER_IDE_GUARDA_OTRO_FMT, [AInfo.Prop, ANombre])));
   end;
 end;
 

@@ -128,7 +128,7 @@ try:
     r = git(command='add', paths=['t.bak'])
     st = git(command='status')
     check('C2 control: add de un rastreado que casa con un patron: bien, sin GIT-078',
-          not mc.rechazado(r) and not mc.es(r, 'SN_GIT_ADD_IGNORADO_FMT') and 'M  t.bak' in st, (r[:300], st[:300]))
+          not mc.fallo(r) and not mc.es(r, 'SN_GIT_ADD_IGNORADO_FMT') and 'M  t.bak' in st, (r[:300], st[:300]))
 finally:
     s.cierra()
 

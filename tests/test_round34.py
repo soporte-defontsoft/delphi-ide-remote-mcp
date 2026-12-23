@@ -321,7 +321,7 @@ try:
     open(f, 'wb').write(b'a\r\n  foo;  \r\nb\r\n')
     r = call('delphi_edit', {'path': f, 'old': '      foo;', 'new': 'bar;'})
     check('B10 delphi_edit: los blancos de los dos extremos no cuentan - casa y escribe',
-          not mc.rechazado(r) and open(f, 'rb').read() == b'a\r\nbar;\r\nb\r\n',
+          not mc.fallo(r) and open(f, 'rb').read() == b'a\r\nbar;\r\nb\r\n',
           (r[:400], open(f, 'rb').read()))
 finally:
     try:

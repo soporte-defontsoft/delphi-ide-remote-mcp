@@ -104,7 +104,7 @@ try:
         r = dsg(command='insert', path=form, items=[
             {'classname': 'TPanel', 'component': 'Panel1', 'props': 'Align=alTop;Height=41'},
             {'classname': 'TMemo', 'component': 'Memo1', 'props': 'Align=alClient'}])
-        assert not mc.rechazado(r), r[:300]
+        assert not mc.fallo(r), r[:300]
         memo_a_mano(form, orden)
         r = dsg(command='set', path=form, component='Panel1', prop='Height', value='80')
         j = mc.como_json(r)
@@ -114,13 +114,13 @@ try:
         dichas = [w.split(': ', 1)[1] for w in (j.get('othersWritten') or []) if w.startswith('Memo1: ')]
         if etiqueta == 'D1':
             check('D1 un bloque escrito a mano (Align antes que Top) y set Panel1 Height=80: ninguna propiedad '
-                  'repetida en el memo realineado', not mc.rechazado(r) and not repetidas, (repetidas, props))
+                  'repetida en el memo realineado', not mc.fallo(r) and not repetidas, (repetidas, props))
             check('D1 ...y othersWritten dice algo del memo, y cada propiedad que dice escrita esta en su '
                   'bloque, Top = 80 entre ellas', len(dichas) > 0 and all(d in props for d in dichas)
                   and 'Top = 80' in props, (dichas, props))
         else:
             check('D3 control: el bloque en el orden del IDE, igual que siempre: sin repetidas y Top = 80',
-                  not mc.rechazado(r) and not repetidas and 'Top = 80' in props, props)
+                  not mc.fallo(r) and not repetidas and 'Top = 80' in props, props)
 
     form = proyecto('d2')
     r = dsg(command='insert', path=form, items=[
@@ -128,13 +128,13 @@ try:
         {'classname': 'TPanel', 'component': 'PanelB', 'props': 'Left=0;Top=150;Width=400;Height=300'},
         {'classname': 'TPanel', 'component': 'PanelC', 'parent': 'PanelA', 'props': 'Align=alClient'},
         {'classname': 'TMemo', 'component': 'Memo1', 'parent': 'PanelC', 'props': 'Align=alClient'}])
-    assert not mc.rechazado(r), r[:300]
+    assert not mc.fallo(r), r[:300]
     r = dsg(command='set', path=form, component='PanelC', parent='PanelB')
     texto = mc.lee(form)
     movido = propias(bloque(texto, 'PanelC'))
     hijo = propias(bloque(texto, 'Memo1'))
     check('D2 set PanelC parent=PanelB (alClient, de 200x100 a 400x300): el movido con el tamano del padre '
-          'nuevo, 398x298 como lo escribe el IDE', not mc.rechazado(r) and 'Width = 398' in movido
+          'nuevo, 398x298 como lo escribe el IDE', not mc.fallo(r) and 'Width = 398' in movido
           and 'Height = 298' in movido, (r[:300], movido))
     check('D2 ...sin sus Explicit* viejos, y su hijo 396x296',
           not any(p.startswith('Explicit') for p in movido) and 'Width = 396' in hijo and 'Height = 296' in hijo,

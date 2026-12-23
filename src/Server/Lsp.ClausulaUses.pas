@@ -113,7 +113,7 @@ type
 function EstaEnCadaRama(const U: TUsesClause; const AEs: TEsEsaUnidad): Boolean;
 // Las entradas AEntradas con UNA unidad cada una: '{$IFDEF X} A {$ELSE} B in ''b.pas'' {$ENDIF}', que entre
 // dos comas lleva una por rama y dcc compila, son dos (medido: 150 clausulas de EurekaLog, FMX.Maps, DUnitX).
-// La que no se lee ni asi queda como esta. Para LEER (quien reescribe la clausula la niega, USES-029): sin
+// La que no se lee ni asi queda como esta. Para LEER (quien reescribe la clausula la niega, USES-030): sin
 // ella, un .dpr que la lleva no se dejaba compilar, USES-026 (LC7 de la 1.38)
 function UnaAUna(const AEntradas: TArray<string>): TArray<string>;
 // ...y las de la clausula ENTERA, con las de sus otras ramas: lo que mira quien no sabe cual compila dcc

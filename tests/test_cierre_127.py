@@ -80,7 +80,7 @@ try:
     check('fixture: compila en la carpeta del IDE (Win64\\Debug)', compila(r), r[:300])
     viejo = os.path.join(carpeta, 'Win64', 'Debug', 'Limpia.exe')
     r = srv.call('delphi_config', {'project': proyecto, 'command': 'set-output', 'output': 'Compiled'})
-    check('fixture: set-output Compiled', not mc.rechazado(r), r[:300])
+    check('fixture: set-output Compiled', not mc.fallo(r), r[:300])
     r = srv.call('delphi_build', {'project': proyecto, 'platform': 'Win64', 'config': 'Debug'}, 600)
     nuevo = os.path.join(carpeta, 'Compiled', 'Win64', 'Debug', 'Limpia.exe')
     check('fixture: compila en la carpeta declarada (Compiled) y la de antes sigue',

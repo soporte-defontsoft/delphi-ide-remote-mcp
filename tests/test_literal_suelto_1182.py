@@ -75,7 +75,7 @@ try:
     r = srv.call('delphi_designer', {'path': d, 'command': 'set', 'component': 'Label1', 'prop': 'Caption',
                                      'value': "'a" + PAR + "b'"})
     check('L3 el control: un par valido se escribe como el IDE (#55357#56832)',
-          not mc.rechazado(r) and b"'a'#55357#56832'b'" in open(d, 'rb').read(), (r[:200], open(d, 'rb').read()))
+          not mc.fallo(r) and b"'a'#55357#56832'b'" in open(d, 'rb').read(), (r[:200], open(d, 'rb').read()))
 
     p = estilo('L4')
     antes = open(p, 'rb').read()
@@ -88,7 +88,7 @@ try:
     r = srv.call('delphi_styles', {'path': p, 'command': 'set', 'style': 'cardstyle', 'prop': 'Hint',
                                    'value': "'a" + PAR + "b'"})
     check('L5 el control de styles: el par valido se escribe (#55357#56832)',
-          not mc.rechazado(r) and b"#55357#56832" in open(p, 'rb').read(), (r[:200], open(p, 'rb').read()))
+          not mc.fallo(r) and b"#55357#56832" in open(p, 'rb').read(), (r[:200], open(p, 'rb').read()))
 
     # ---- los NOMBRES: su validacion los niega (SU negativa, no una cualquiera:
     # revisor de baterias, 18-oct-2026); que no se escriban
@@ -116,7 +116,7 @@ try:
     r = srv.call('delphi_designer', {'path': d, 'command': 'set', 'component': 'Label1', 'prop': 'Caption',
                                      'value': "'a'#55296'bc'"})
     check('R1 designer set de un valor que YA tenia el suelto, cambiando otra letra: se escribe',
-          not mc.rechazado(r) and b"'a'#55296'bc'" in open(d, 'rb').read(), (r[:300], open(d, 'rb').read()))
+          not mc.fallo(r) and b"'a'#55296'bc'" in open(d, 'rb').read(), (r[:300], open(d, 'rb').read()))
     open(d, 'wb').write(con_suelto)
     r = srv.call('delphi_designer', {'path': d, 'command': 'set', 'component': 'Label1', 'prop': 'Caption',
                                      'value': "'a'#55296#55296'b'"})
@@ -127,7 +127,7 @@ try:
     r = srv.call('delphi_styles', {'path': p, 'command': 'set', 'style': 'cardstyle', 'prop': 'Hint',
                                    'value': "'a'#55296'bc'"})
     check('R3 styles set de un valor que YA tenia el suelto: se escribe',
-          not mc.rechazado(r) and b"'a'#55296'bc'" in open(p, 'rb').read(), (r[:300], open(p, 'rb').read()))
+          not mc.fallo(r) and b"'a'#55296'bc'" in open(p, 'rb').read(), (r[:300], open(p, 'rb').read()))
 
     p = estilo('N4')
     antes = open(p, 'rb').read()

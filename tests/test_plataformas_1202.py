@@ -55,7 +55,7 @@ try:
     check('fixture: el proyecto FMX', not mc.fallo(r) and os.path.isfile(DPROJ), r[:200])
     for plat in ('Android64', 'Linux64'):
         r = call('delphi_config', {'project': DPROJ, 'command': 'add-platform', 'platform': plat})
-        check('fixture: add-platform %s' % plat, not mc.rechazado(r), r[:200])
+        check('fixture: add-platform %s' % plat, not mc.fallo(r), r[:200])
 
     # ------------------------------------------------------------------ P1
     r = call('delphi_config', {'project': DPROJ, 'command': 'view', 'section': 'platforms'})
@@ -123,7 +123,7 @@ try:
     r = call('delphi_create', {'kind': 'project-test', 'name': 'PArm', 'dir': TEST}, t=120)
     check('fixture: el proyecto de tests', not mc.fallo(r) and os.path.isfile(TDPROJ), r[:200])
     r = call('delphi_config', {'project': TDPROJ, 'command': 'add-platform', 'platform': 'WinARM64EC'})
-    check('fixture: add-platform WinARM64EC', not mc.rechazado(r), r[:200])
+    check('fixture: add-platform WinARM64EC', not mc.fallo(r), r[:200])
     # lo que dice Windows de ARM64 en esta maquina (GetMachineTypeAttributes,
     # el juez del servidor; 1 = UserEnabled)
     attrs = ctypes.c_uint(0)

@@ -479,6 +479,9 @@ function ObjetosEmparejados(ADoc, AEscrito: TStyleDoc; out AObjs, AObjsE: TArray
   ADe; nil si no cuadran o AObj no esta. "Su objeto en lo escrito" se buscaba a
   mano tres veces en delphi_styles (B10 del revisor del paisaje de la 1.35). }
 function ObjetoEmparejado(ADe, AA: TStyleDoc; AObj: TStyleObj): TStyleObj;
+{ Los objetos de ADoc en preorden: el indice con el que un candidato se
+  empareja con lo escrito (CandidatosSinAlfa, ColoresSinAlfaEntre) }
+function ObjetosEnPreorden(ADoc: TStyleDoc): TArray<TStyleObj>;
 { ALineas de ADoc como las escribe el escritor de FMX (ComoLoEscribeFmxDeTexto),
   leidas; nil si no hay escritor o no contesto. Quien lo recibe lo libera. Eran
   cuatro copias de escribir y leer (B10 de la 1.35). }
@@ -1991,8 +1994,6 @@ begin
     end, ANombre, 2 * CONVERSOR_TIEMPO_MS, ABinario, ACodigo);
 end;
 
-{ Los objetos de ADoc en preorden: el indice con el que un candidato se
-  empareja con lo escrito (CandidatosSinAlfa, ColoresSinAlfaEntre) }
 function ObjetosEnPreorden(ADoc: TStyleDoc): TArray<TStyleObj>;
 var
   L: TList<TStyleObj>;

@@ -56,7 +56,7 @@ try:
     r = s.call('delphi_move', {'path': PASEO, 'dest': COPIA, 'copy': True})
     copiados = sorted(f for j, _, f in PARES if os.path.isfile(os.path.join(COPIA, j, f)))
     check('R3 ...y copy=true los copia los cuatro (ROJO contra 1.23.x: COPIED sin dos)',
-          not mc.rechazado(r) and copiados == TODOS, (copiados, r[:300]))
+          not mc.fallo(r) and copiados == TODOS, (copiados, r[:300]))
 
     # el corte de ciclos sigue: dos enlaces a la MISMA carpeta, una sola vez
     DOBLE = os.path.join(JAIL, 'doble')

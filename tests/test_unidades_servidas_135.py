@@ -10,7 +10,8 @@ no se sirve): la bateria no escribe ninguna letra de esta maquina, salvo la de s
 jaula.
 
   U1  una sesion con su jaula en la unidad del TEMP, sin zona de biblioteca ni vault:
-      las instrucciones nombran esa unidad y ninguna otra (ROJO contra b3855afd: srvd:)
+      las instrucciones nombran esa unidad y ninguna otra (ROJO contra b3855afd: srvd:). La de RAD Studio va tambien
+      si es otra: activeDelphiRoot y las rutas del compilador viajan con ella (medido con el TEMP en D:, 1.38)
   U2  la nota WS-002 de esa sesion, igual (ROJO: "srvd:, srvc:, ...")
   U3  las dos listas son la de CFG-006 (un compositor)
   U4  con la zona de biblioteca (lo de siempre): las tres listas, la misma
@@ -35,7 +36,11 @@ def listas(srv, etiqueta):
     instr = ((srv.init or {}).get('result') or {}).get('instructions', '')
     m = INSTR.match(instr)
     l_instr = m.group(1) if m else None
-    nota = mc.como_json(srv.call('delphi_workspace', {})).get('note', '')
+    ws = mc.como_json(srv.call('delphi_workspace', {}))
+    nota = ws.get('note', '')
+    # la de la jaula y, si es otra, la de RAD Studio
+    global SUYAS
+    SUYAS = ', '.join(dict.fromkeys([SUYA] + [u for u in [ws.get('activeDelphiRoot', '').split('\\')[0]] if u]))
     m = NOTA.search(nota)
     l_nota = m.group(1) if m else None
     # una unidad que ninguna sesion sirve: srv0: es el centinela del nombrador
@@ -53,9 +58,9 @@ try:
     check('(preparacion) sin vault: las instrucciones no traen el suyo', 'vault_read' not in instr, instr[:200])
     check('U1 sin biblioteca ni vault, las instrucciones nombran la unidad de su jaula y ninguna otra '
           '(ROJO contra b3855afd: "srvd: paths are its disks")',
-          l_instr == SUYA, (l_instr, instr[:200]))
+          l_instr == SUYAS, (l_instr, SUYAS, instr[:200]))
     check('U2 ...y la nota WS-002 tambien (ROJO contra b3855afd: "srvd:, srvc:, ...")',
-          l_nota == SUYA, (l_nota, nota[:300]))
+          l_nota == SUYAS, (l_nota, SUYAS, nota[:300]))
     check('U3 las dos son la lista de CFG-006: un compositor', l_instr == l_nota == l_cfg and l_cfg is not None,
           (l_instr, l_nota, l_cfg))
 finally:

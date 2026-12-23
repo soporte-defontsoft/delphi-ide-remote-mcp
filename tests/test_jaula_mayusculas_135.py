@@ -97,7 +97,7 @@ try:
     en_minusculas = en_minusculas[0].lower() + en_minusculas[1:]
     r = srv.call('delphi_textedit', {'path': en_minusculas, 'create': True, 'content': 'z'})
     check('J5 control: en una carpeta normal, root\\minusculas.txt (y la unidad en minuscula) escribe',
-          not mc.rechazado(r), r[:300])
+          not mc.fallo(r), r[:300])
     check('J5 ...y cae en Root, la raiz', 'minusculas.txt' in os.listdir(RAIZ_NORMAL), os.listdir(NORMAL))
 
     for nombre, texto in (('a.txt', 'minuscula'), ('A.txt', 'MAYUSCULA')):

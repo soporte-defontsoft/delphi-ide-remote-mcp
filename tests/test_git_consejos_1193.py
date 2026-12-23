@@ -72,7 +72,7 @@ try:
     r = git(command='restore', paths=['c01.txt'])
     st = git(command='status')
     check('A5 restore: GIT-077 nombra command=stash, y el arbol sigue " M c01.txt"',
-          not mc.rechazado(r) and mc.es(r, 'SN_GIT_RESTORE_SOLO_INDICE') and 'command=stash' in r and ' M c01.txt' in st,
+          not mc.fallo(r) and mc.es(r, 'SN_GIT_RESTORE_SOLO_INDICE') and 'command=stash' in r and ' M c01.txt' in st,
           (r[:400], st[:200]))
 
     r = git(command='commit', message='nada preparado')
@@ -86,7 +86,7 @@ try:
           'c01.txt' not in st and open(os.path.join(REPO, 'c01.txt'), 'rb').read() == b'base\r\n', st[:200])
     p = git(command='stash', action='pop')
     check('A1 stash pop: nombra el fichero modificado, sin \'(use "git\'',
-          not mc.rechazado(p) and 'c01.txt' in p and '(use "git' not in p, p[:600])
+          not mc.fallo(p) and 'c01.txt' in p and '(use "git' not in p, p[:600])
 
     git(command='stash', paths=['c01.txt'], message='aparca otra vez')
     git(command='switch', branch='rama', create=True)

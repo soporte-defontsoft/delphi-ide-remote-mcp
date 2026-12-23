@@ -93,13 +93,13 @@ check('T1 un juez que tarda: nada escrito tarde (DSGN-185) y el form como estaba
 if escrito == antes:
     r = d(command='insert', path=DFM1, classname='TButton')
 cuerpo = open(DFM1, encoding='utf-8', errors='replace').read()
-check('T1b repetir escribe, y una sola vez', 'Button1' in cuerpo and 'Button2' not in cuerpo and not mc.rechazado(r), r[:200])
+check('T1b repetir escribe, y una sola vez', 'Button1' in cuerpo and 'Button2' not in cuerpo and not mc.fallo(r), r[:200])
 
 F2 = carpeta('normal')
 s.call('delphi_create', {'kind': 'project-vcl', 'dir': F2, 'name': 'Normal'})
 DFM2 = os.path.join(F2, 'UMain.dfm')
 r = d(command='insert', path=DFM2, classname='TButton')
-check('T2 control: un insert normal escribe', 'Button1' in open(DFM2, encoding='utf-8', errors='replace').read() and not mc.rechazado(r), r[:200])
+check('T2 control: un insert normal escribe', 'Button1' in open(DFM2, encoding='utf-8', errors='replace').read() and not mc.fallo(r), r[:200])
 
 # ---- O: el TabOrder de lo que se suelta
 r = d(command='insert', path=DFM2, classname='TButton')
@@ -161,7 +161,7 @@ check('I1 un frame en si mismo: DSGN-186, sin la receta a mano, y nada escrito',
       mc.rechazado(r) and mc.es(r, 'SR_DESIGNER_INSERT_FRAME_CICLICO_FMT') and not mc.es(r, 'SR_DESIGNER_CLASS_FMT') and
       bytes_de(UNO, os.path.join(F6, 'UUno.pas')) == antes, r[:300])
 r = d(command='insert', path=UNO, classname='TFrameUDos')
-check('I3 control: UDos en UUno, sin ciclo, se escribe', 'FrameUDos1' in open(UNO, encoding='utf-8', errors='replace').read() and not mc.rechazado(r), r[:220])
+check('I3 control: UDos en UUno, sin ciclo, se escribe', 'FrameUDos1' in open(UNO, encoding='utf-8', errors='replace').read() and not mc.fallo(r), r[:220])
 antes = bytes_de(DOS, os.path.join(F6, 'UDos.pas'))
 r = d(command='insert', path=DOS, classname='TFrameUUno')
 check('I2 UUno en UDos cerraria el ciclo: DSGN-186 con la cadena y nada escrito',
@@ -170,7 +170,7 @@ check('I2 UUno en UDos cerraria el ciclo: DSGN-186 con la cadena y nada escrito'
 
 r = d(command='insert', path=AUTO, classname='TButton')
 check('I4 un control en un form que ya tiene el ciclo se inserta, sin DSGN-186',
-      not mc.es(r, 'SR_DESIGNER_INSERT_FRAME_CICLICO_FMT') and not mc.rechazado(r) and 'Button1' in open(AUTO, encoding='utf-8', errors='replace').read(), r[:300])
+      not mc.es(r, 'SR_DESIGNER_INSERT_FRAME_CICLICO_FMT') and not mc.fallo(r) and 'Button1' in open(AUTO, encoding='utf-8', errors='replace').read(), r[:300])
 # su DSGN-145, y sin la frase de "nada escrito" del catalogo: 'Nothing was written' not in r, a mano, pasaba
 # tambien sin la nota (revisor de baterias de la 1.27)
 NADA_ESCRITO = mc.catalogo()['SF_DESIGNER_ORDEN_NADA_ESCRITO'].strip()[:40]
@@ -187,7 +187,7 @@ check('N2 set index= sin poder preguntar el orden niega y lo dice', mc.rechazado
 r = s.call('delphi_edit', {'path': AUTO, 'old': '  inline Dentro: TAuto\r\n    Left = 0\r\n    Top = 0\r\n  end', 'new': ''})
 r2 = d(command='lint', path=AUTO)
 check('I5 el ciclo se quita con delphi_edit y lint ya no lo ve',
-      not mc.rechazado(r) and 'inline Dentro' not in open(AUTO, encoding='utf-8', errors='replace').read() and not mc.es(r2, 'SR_RENDER_FRAME_CICLICO_FMT'), (r[:220], r2[:220]))
+      not mc.fallo(r) and 'inline Dentro' not in open(AUTO, encoding='utf-8', errors='replace').read() and not mc.es(r2, 'SR_RENDER_FRAME_CICLICO_FMT'), (r[:220], r2[:220]))
 
 # ---- E: el propio enlace dentro de un __delphi-temp
 F5 = carpeta('enlace')

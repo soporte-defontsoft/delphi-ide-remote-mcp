@@ -456,7 +456,7 @@ const
     se lee y se compila, pero los escritores de la clausula no saben tocarla (LC7 de la 1.38: decia
     USES-026, "arregla esa linea"). %s = lo mismo }
   SR_USES_ENTRADA_EN_RAMAS_FMT =
-    '[USES-029 DENIED] The %s clause of %s has an entry with a unit per branch of a conditional, with ' +
+    '[USES-030 DENIED] The %s clause of %s has an entry with a unit per branch of a conditional, with ' +
     'no comma between them: "%s". It is right and it compiles, but this operation only rewrites ' +
     'clauses with one unit per entry. Nothing was changed: write the line with delphi_edit (old/new).';
 

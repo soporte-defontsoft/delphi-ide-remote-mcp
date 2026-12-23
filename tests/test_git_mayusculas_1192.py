@@ -64,7 +64,7 @@ try:
     apartado = open(os.path.join(REPO, 'Sub', 'Dos.txt'), 'rb').read()
     p = git(command='stash', action='pop')
     check('K5 stash push paths=["SUB"] aparta Sub/Dos.txt y pop lo devuelve',
-          not mc.rechazado(r) and apartado == b'dos\r\n' and
+          not mc.fallo(r) and apartado == b'dos\r\n' and
           open(os.path.join(REPO, 'Sub', 'Dos.txt'), 'rb').read() == b'otro\r\n', (r[:300], p[:200]))
 finally:
     s.cierra()

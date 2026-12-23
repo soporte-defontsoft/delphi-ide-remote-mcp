@@ -755,7 +755,7 @@ try:
     # ("se aplica" no se ve en la imagen: FocusControl no pinta nada; lo que se
     # mide es que el referido se ENCUENTRA, frente a la negativa de abajo)
     check('P5 state con una referencia por su ruta (FrameX1.EditFrame): se encuentra (sin negativa, se dibuja)',
-          not mc.fallo(r) and not mc.rechazado(r) and J(r).get('root'), r[:300])
+          not mc.fallo(r) and not mc.fallo(r) and J(r).get('root'), r[:300])
     r = preview(path=CONFRAME, state='FrameX1.LabelFrame.FocusControl=FrameX1.NoHayTal')
     check('P5 ...y una ruta que no nombra nada: RENDER, con el valor',
           mc.abre(r, 'SR_RENDER_ESTADO_SIN_REFERIDO_FMT') and 'FrameX1.NoHayTal' in r, r[:300])

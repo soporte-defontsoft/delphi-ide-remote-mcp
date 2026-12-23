@@ -71,7 +71,7 @@ try:
     os.remove(FMX)
     check('J0 preparacion: los dos enlaces duros a fuera se pudieron crear', ok_sin and ok_con)
     check('J3 el lint del proyecto contesta: un designer que la puerta niega no lo tumba entero',
-          not mc.rechazado(r_sin) and not mc.rechazado(r_con) and 'stylesDir' in r_sin, (r_sin[:300], r_con[:300]))
+          not mc.fallo(r_sin) and not mc.fallo(r_con) and 'stylesDir' in r_sin, (r_sin[:300], r_con[:300]))
     check('J1 la respuesta para UMain no depende de lo que hay en el form de fuera',
           v_sin == v_con, (v_sin, v_con, r_sin[:400], r_con[:400]))
     check('J2 ...y es la de un form que no se lee: nada no es una falta, la form va aparte',

@@ -62,7 +62,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   (DSGN-096). It was written, and from then on the form did not open: "A component named ... already exists".
 - **`delphi_designer set` of the `Width` or the `Height` of a form changes it.** The IDE keeps the size of a form in its
   `ClientWidth` and `ClientHeight`; the answer was `ok`, `Width = 800` was written in front of the `ClientWidth` that was
-  there, and the form loads with that one. Now what the IDE stores is what is written, and `storedIn` says it (VCL and FMX).
+  there, and the form loads with that one. Now what the IDE stores is what is written, with what the new size moves inside,
+  and `storedIn` says it (VCL and FMX; a component that is not installed does not get in the way). When the IDE's writer
+  cannot answer for the form itself, the answer says so as it does for any component (DSGN-164): it was silent.
 - **A value that something else in the same call changed says so** (DSGN-278). Of two radio buttons checked in one batch the
   form was right, and the answer said of the first that `True` is the value its class already gives. The helper compares
   what each property held right after it was set with what it holds at the end.
@@ -74,7 +76,7 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **A project whose `.dpr` has a unit per branch in one entry builds** (`{$IFDEF X} A {$ELSE} B {$ENDIF},`, valid Pascal and
   common in libraries): USES-026 refused the build and asked to fix a line that was right. Every branch is read, by the build
   gate too, and `view section=units` lists all of them. `adduses` and the others still do not rewrite such a clause, and say
-  so (USES-029).
+  so (USES-030).
 - **The warning of broken accents (EDIT-083) no longer fires on correct text**: an accented lowercase letter next to a
   typographic quote, an ellipsis, a dash or an opening mark is also how a sequence of three or four UTF-8 bytes begins, and
   two of them were enough. Now the whole sequence has to be there.
@@ -108,6 +110,16 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   never crosses a link, the one of a move and what is always skipped lived in three units.
 - **A note that several entries of one `delphi_designer` batch repeat goes whole once**, and after that as
   `[CODE] as above, in this answer.`: the answer of a 10-entry batch is 40 to 50 % shorter.
+
+### Tests
+
+- **The batteries were reviewed as the code is**, for the first time: do they measure what their names say? 103 findings, all
+  applied. The harness now says every answer that broke (a timeout, an internal error), which many checks took for a yes;
+  checks that a gesture that is refused reached no target, and that an image an answer announces travels in it; and
+  `test_paisaje` keeps out a condition that is always true and counts, so that they only shrink, the checks that only deny.
+  The real faults it uncovered in the server are above.
+- `tools/list` has one budget, 110,000 characters, measured with everything a client can be served, the vault tools
+  included (docs/TOOL-DESCRIPTIONS.md).
 
 ## [1.37.0] - 2026-12-23
 

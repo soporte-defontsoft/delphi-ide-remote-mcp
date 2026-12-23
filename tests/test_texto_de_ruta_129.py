@@ -93,7 +93,7 @@ try:
           mc.rechazado(r) and mc.es(r, 'SR_CONFIG_REMOTEDIR_CHARS') and igual(DPROJ, a), r[:300])
     r = config(command='add-deployfile', platform='Win64', path=DEP, remotedir='r\\' * 100)
     check('R2 ...de 200: se anade',
-          not mc.rechazado(r) and not mc.es(r, 'SR_CONFIG_REMOTEDIR_CHARS') and not igual(DPROJ, a), r[:300])
+          not mc.fallo(r) and not mc.es(r, 'SR_CONFIG_REMOTEDIR_CHARS') and not igual(DPROJ, a), r[:300])
 
     # ---- K8: lo que ENTRA (add-unit, add-project) pasa este juez; lo que se QUITA, no ----
     DPR = os.path.join(PDIR, 'Tr.dpr')

@@ -99,7 +99,7 @@ try:
     with open(dato, 'w', encoding='utf-8') as f:
         f.write('datos\n')
     r = srv.call('delphi_config', {'project': dproj, 'command': 'add-deployfile', 'platform': 'Win64', 'path': dato})
-    check('E4 add-deployfile crea el manifiesto', not mc.rechazado(r), r[:300])
+    check('E4 add-deployfile crea el manifiesto', not mc.fallo(r), r[:300])
     manifiesto = os.path.join(carpeta, 'Fixture.deployproj')
     texto = lee(manifiesto) if os.path.isfile(manifiesto) else ''
     check('E4 el DeployFile del proyecto nombra Fixture.Mio.exe en Debug y Fixture.exe en Release (por config)',

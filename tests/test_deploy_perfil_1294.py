@@ -51,7 +51,7 @@ try:
         mc.no_compila(P)
     t = srv.call('delphi_config', {'command': 'set-profile', 'platform': 'Linux64', 'profile': PERFIL,
                                    'project': P})
-    check('fixture: el proyecto lleva su perfil (set-profile)', not mc.rechazado(t), t[:300])
+    check('fixture: el proyecto lleva su perfil (set-profile)', not mc.fallo(t), t[:300])
 
     t, r = build(target='Deploy')
     check('P1 fixture: el Deploy sin profile= llega a msbuild y falla en la conexion (E0003)', fallo_de_conexion(r),

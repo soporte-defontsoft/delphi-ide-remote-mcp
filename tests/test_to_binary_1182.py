@@ -78,7 +78,7 @@ try:
         p = form(nombre, contenido)
         rl = srv.call('delphi_designer', {'path': p, 'command': 'lint'})
         rb = srv.call('delphi_designer', {'path': p, 'command': 'to-binary'})
-        casos.append((nombre, not mc.rechazado(rl) and mc.es(rl, 'SN_DESIGNER_LINT_OK_FMT'), not mc.rechazado(rb)))
+        casos.append((nombre, not mc.fallo(rl) and mc.es(rl, 'SN_DESIGNER_LINT_OK_FMT'), not mc.fallo(rb)))
         return p, rl, rb
 
     # B1 UTF-8 con BOM, fuera de la ANSI
@@ -86,7 +86,7 @@ try:
     p, rl, rb = prueba('B1.dfm', b'\xef\xbb\xbf' + txt.encode('utf-8'))
     t, c = caption_del_binario(p)
     check('B1 UTF-8 con BOM fuera de la ANSI: lint limpio y to-binary convierte, Caption = el de dcc',
-          mc.es(rl, 'SN_DESIGNER_LINT_OK_FMT') and not mc.rechazado(rb) and t == 0x14 and c == 'ok ✔ Ж'.encode('utf-8'),
+          mc.es(rl, 'SN_DESIGNER_LINT_OK_FMT') and not mc.fallo(rb) and t == 0x14 and c == 'ok ✔ Ж'.encode('utf-8'),
           (rl[:120], rb[:200], t, c))
 
     # B2 UTF-8 SIN BOM: como dcc, en la ANSI de la maquina
@@ -95,7 +95,7 @@ try:
     t, c = caption_del_binario(p)
     if ACP == 1252:
         check('B2 UTF-8 SIN BOM: el Caption es el de dcc (C3 B3 leidos en 1252: C3 83 C2 B3)',
-              not mc.rechazado(rb) and c == 'ConfiguraciÃ³n'.encode('utf-8'), (rb[:200], t, c))
+              not mc.fallo(rb) and c == 'ConfiguraciÃ³n'.encode('utf-8'), (rb[:200], t, c))
     else:
         print('NOTA B2: la ANSI de esta maquina es %d, no 1252: el Caption de dcc es otro y no se mide' % ACP)
 
@@ -104,7 +104,7 @@ try:
     p, rl, rb = prueba('B3.dfm', txt.encode('cp1252') if ACP == 1252 else txt.replace('ó', "'#243'").encode('ascii'))
     t, c = caption_del_binario(p)
     check('B3 ANSI con la o con tilde: el Caption sale entero',
-          not mc.rechazado(rb) and c == 'Configuración'.encode('utf-8'), (rb[:200], t, c))
+          not mc.fallo(rb) and c == 'Configuración'.encode('utf-8'), (rb[:200], t, c))
 
     # B4 UTF-16 LE con BOM
     txt = CABEZA + "  Caption = 'ok ✔ Ж'\r\n" + PIE

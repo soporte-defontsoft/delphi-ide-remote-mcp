@@ -49,7 +49,7 @@ S = mc.Stdio(mc.copia_exe(os.path.join(BASE, 's')),
 try:
     r = S.call('vault_read', {'path': 'log/diario.md', 'tail': 3})
     check('T1 tail=3: las tres ultimas lineas, numeradas, y ninguna antes',
-          not mc.rechazado(r) and numeros(r) == [8, 9, 10], r[:300])
+          not mc.fallo(r) and numeros(r) == [8, 9, 10], r[:300])
     r = S.call('vault_read', {'path': 'log/diario.md', 'tail': 50})
     check('T2 tail mayor que la nota: la nota entera', numeros(r) == list(range(1, 11)), r[:300])
     r1 = S.call('vault_read', {'path': 'log/diario.md', 'tail': 3, 'offset': 2})

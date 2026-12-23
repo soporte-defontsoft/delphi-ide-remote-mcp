@@ -94,6 +94,10 @@ check('H1 un frame que se contiene a si mismo: su entrada en ignored, con el fic
       len(ciclo) == 1 and (ciclo[0].get('file') or '').endswith('UDos.dfm')
       and not mc.es(nota, 'SN_DESIGNER_PREVIEW_IGNORADAS'), (ciclo, nota[:300]))
 
+# el lint de H2 pide la tabla del disenador: con la maquina cargada aun se estaba generando (DSGN-051, 23-dic-2026)
+for marco, r in mc.espera_tablas(s.call):
+    check('fixture: la tabla %s del disenador, lista' % marco, mc.tabla_lista(r), r[:200])
+
 # H2 una propiedad mala en el fichero de un frame en linea: el lector la salta leyendo el form; la entrada dice el
 # fichero del frame y su linea alli (el ayudante dice que fichero leia: protocolo 4), y lint lo mismo
 H2 = os.path.join(JAIL, 'marcov')
@@ -332,7 +336,7 @@ finally:
     otro.cierra()
 nota = mc.como_json(r).get('readerNote') or ''
 check('P4 el juez que se paro por tiempo no juzgo: el valor se escribe sin juzgar (DSGN-159), no DSGN-158',
-      not mc.rechazado(r) and not mc.es(r, 'SR_DESIGNER_SET_ROMPE_CARGA_FMT') and mc.abre(nota, 'SN_DESIGNER_SET_SIN_JUZGAR_FMT')
+      not mc.fallo(r) and not mc.es(r, 'SR_DESIGNER_SET_ROMPE_CARGA_FMT') and mc.abre(nota, 'SN_DESIGNER_SET_SIN_JUZGAR_FMT')
       and b'FontColor = claRed' in open(os.path.join(J4, 'UC.fmx'), 'rb').read(), r[:400])
 
 # P5 una conversion que su vigia para (RENDER-007) no culpa al form: es el tiempo del conversor (V102)

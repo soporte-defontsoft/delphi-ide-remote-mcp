@@ -562,8 +562,11 @@ var
 
 begin
   // la clave lleva tambien las dos casas: la cache lee LOCALAPPDATA en cada
-  // llamada, y quien la redirige (una prueba) no debe recibir las de antes
-  Clave := ServerDir + #0 + ServerCacheDir + #0 + FirmaDeLasRaices;
+  // llamada, y quien la redirige (una prueba) no debe recibir las de antes. Y si estan: la
+  // forma 8.3 de una carpeta solo la da Windows cuando existe, y calculada antes de crearla
+  // (el primer arranque en una maquina) se quedaba sin tapar (1.38, una prueba con el TEMP nuevo)
+  Clave := ServerDir + #0 + ServerCacheDir + #0 + BoolToStr(DirectoryExists(ServerCacheDir)) +
+    BoolToStr(DirectoryExists(ServerTempDir)) + #0 + FirmaDeLasRaices;
   GCasasLock.Enter;
   try
     if GCasas.TryGetValue(Clave, Result) then
