@@ -105,10 +105,19 @@ function ClausulaQueNoAdmiteNuevas(const U: TUsesClause; const ASec, AFichero: s
   programa o un paquete) y su palabra (uses, contains, requires), como lo dicen USES-027 y
   USES-028: "implementation uses", "requires". Estaba escrito dos veces (ronda 5 de la 1.35) }
 function NombreDeClausula(const U: TUsesClause; const ASec: string): string;
-// AUnidad esta en U se compile como se compile: fuera de todo condicional, o en CADA rama de uno que
-// tiene {$ELSE} ('{$IFDEF DEBUG} A, X {$ELSE} B, X {$ENDIF}'). De esa, USES-027 decia "en unas
-// compilaciones y en otras no" (5D2, medido el 18-dic-2026; LC5 de la 1.38)
-function EstaEnCadaRama(const U: TUsesClause; const AUnidad: string): Boolean;
+// La unidad que AEs reconoce esta en U se compile como se compile: fuera de todo condicional, o en CADA
+// rama de uno que tiene {$ELSE} ('{$IFDEF DEBUG} A, X {$ELSE} B, X {$ENDIF}'). De esa, USES-027 decia
+// "en unas compilaciones y en otras no" (5D2, medido el 18-dic-2026; LC5 de la 1.38)
+type
+  TEsEsaUnidad = reference to function(ANombre: string): Boolean;
+function EstaEnCadaRama(const U: TUsesClause; const AEs: TEsEsaUnidad): Boolean;
+// Las entradas AEntradas con UNA unidad cada una: '{$IFDEF X} A {$ELSE} B in ''b.pas'' {$ENDIF}', que entre
+// dos comas lleva una por rama y dcc compila, son dos (medido: 150 clausulas de EurekaLog, FMX.Maps, DUnitX).
+// La que no se lee ni asi queda como esta. Para LEER (quien reescribe la clausula la niega, USES-029): sin
+// ella, un .dpr que la lleva no se dejaba compilar, USES-026 (LC7 de la 1.38)
+function UnaAUna(const AEntradas: TArray<string>): TArray<string>;
+// ...y las de la clausula ENTERA, con las de sus otras ramas: lo que mira quien no sabe cual compila dcc
+function TodasLasEntradas(const U: TUsesClause): TArray<string>;
 function ComentarioTrasElCierre(const ATexto: string; AFin: Integer; AUnaLinea: Boolean;
   out AIni, ALargo: Integer): Boolean;
 function EntradaReescrita(const AEntrada, ANueva: string): string;
@@ -666,6 +675,9 @@ begin
   Result := '';
   if LeeEntradaDeUses(AEntrada).Legible then
     Exit;
+  // una unidad por rama en la misma entrada: se compila, y no se reescribe
+  if Length(UnaAUna([AEntrada])) > 1 then
+    Exit(MsgFmt(SR_USES_ENTRADA_EN_RAMAS_FMT, [AKeyword, AFichero, SplitToLines(AEntrada.Trim)[0].Trim]));
   SplitEntryPrefix(AEntrada, Prefijo, Core);
   Result := MsgFmt(SR_USES_ENTRADA_ILEGIBLE_FMT, [AKeyword, AFichero, SplitToLines(Core)[0].Trim]);
 end;
@@ -690,7 +702,47 @@ begin
   end;
 end;
 
-function EstaEnCadaRama(const U: TUsesClause; const AUnidad: string): Boolean;
+function UnaAUna(const AEntradas: TArray<string>): TArray<string>;
+
+  // las de AEntrada; [] si no es una lista de unidades con un condicional entre cada dos
+  function Desdobla(const AEntrada: string): TArray<string>;
+  begin
+    Result := nil;
+    var L := LeeEntradaDeUses(AEntrada);
+    if (L.Nombre = '') or SameText(L.Nombre, 'in') then
+      Exit;
+    if L.Legible then
+    begin
+      Result := [AEntrada];
+      Exit;
+    end;
+    // lo que separa a su codigo del de la siguiente: con un condicional, o no son dos
+    var Codigo := CodigoPascal(L.Resto);
+    var Hasta := Length(Codigo) - Length(Codigo.TrimLeft);
+    if not LlevaCondicional(Copy(L.Resto, 1, Hasta)) then
+      Exit;
+    Result := Desdobla(L.Resto);
+    if Length(Result) > 0 then
+      Result := [Copy(AEntrada.TrimRight, 1, Length(AEntrada.TrimRight) - Length(L.Resto))] + Result;
+  end;
+
+begin
+  Result := [];
+  for var E in AEntradas do
+  begin
+    var Suyas := Desdobla(E);
+    if Length(Suyas) = 0 then
+      Suyas := [E];
+    Result := Result + Suyas;
+  end;
+end;
+
+function TodasLasEntradas(const U: TUsesClause): TArray<string>;
+begin
+  Result := UnaAUna(U.Entries + U.OtrasRamas);
+end;
+
+function EstaEnCadaRama(const U: TUsesClause; const AEs: TEsEsaUnidad): Boolean;
 type
   // un condicional abierto (el primero, la clausula misma): si la unidad esta en la rama en curso, y si
   // estuvo en todas las de antes; sin {$ELSE} cabe "ninguna"
@@ -734,15 +786,15 @@ var
 begin
   SetLength(Pila, 1);
   Pila[0] := Default(TAbierto);
-  for var E in U.Entries do
+  for var E in UnaAUna(U.Entries) do
   begin
     var Leida := LeeEntradaDeUses(E);
     Pasa(Leida.Prefijo);
-    if MismoIdentificador(EntryUnitName(E), AUnidad) then
+    if AEs(EntryUnitName(E)) then
       Pila[High(Pila)].EnEsta := True;
     Pasa(Leida.Resto);
   end;
-  Result := (Length(Pila) = 1) and Pila[0].EnEsta;
+  Result := Pila[0].EnEsta;
 end;
 
 function ClausulaQueNoAdmiteNuevas(const U: TUsesClause; const ASec, AFichero: string;
@@ -1775,7 +1827,7 @@ function UsesEnOrden(const AText: string; ASoloInterface: Boolean): TArray<strin
   begin
     Result := nil;
     if U.Found then
-      for var E in U.Entries do
+      for var E in UnaAUna(U.Entries) do
         Result := Result + [EntryUnitName(E)];
   end;
 

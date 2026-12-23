@@ -452,6 +452,13 @@ const
     'units: "%s" is not an entry (a quote left open, or code after a ' +
     'unit), so where the clause ends cannot be told. Nothing was changed: ' +
     'fix that line with delphi_edit.';
+  { ...y la que lleva una unidad por rama, sin coma entre ellas (Lsp.ClausulaUses.UnaAUna): esta bien,
+    se lee y se compila, pero los escritores de la clausula no saben tocarla (LC7 de la 1.38: decia
+    USES-026, "arregla esa linea"). %s = lo mismo }
+  SR_USES_ENTRADA_EN_RAMAS_FMT =
+    '[USES-029 DENIED] The %s clause of %s has an entry with a unit per branch of a conditional, with ' +
+    'no comma between them: "%s". It is right and it compiles, but this operation only rewrites ' +
+    'clauses with one unit per entry. Nothing was changed: write the line with delphi_edit (old/new).';
 
   { Un parametro que no va con el modo (Lsp.Guard.ParametroQueNoVa, como las
     hermanas; era una nota y la tool contestaba igual, 1.22.2) }

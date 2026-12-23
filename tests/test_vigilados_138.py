@@ -8,6 +8,10 @@
   U3 una dentro de un condicional, con su nombre antes en un comentario: USES-027 (ROJO: "ya estaba", el nombre se buscaba
      en el texto y el primero era el del comentario); y con el simbolo del condicional llamado como ella
   U4 los textos: con dos unidades concuerdan, y USES-028 no manda a una rama que no hay
+  U5 (LC7) una entrada con una unidad por rama, sin coma ({$IFDEF X} A {$ELSE} B {$ENDIF}; la llevan EurekaLog, FMX.Maps y
+     DUnitX): un .dpr con ella se compila (ROJO: USES-026, "arregla esa linea"), view units ensena las dos, la de otra rama
+     que esta FUERA de lo que se puede leer se niega igual, y lo que no son dos unidades sigue siendo USES-026
+  U6 ...y anadir una unidad a esa clausula: USES-029, que dice que la linea esta bien, y nada escrito
   M1 una minuscula acentuada pegada a un cierre de comillas, unos puntos suspensivos o un signo de abrir: sin aviso de
      acentos rotos (ROJO: EDIT-083 en espanol correcto)
   M2 lo roto de verdad, con dos, tres y cuatro bytes, y la comilla de cerrar que perdio su tercer byte: el aviso
@@ -74,6 +78,37 @@ try:
     r, igual = pide(TODA, 'System.Math')
     check('U4 USES-028: a la otra rama, solo si la hay', mc.rechazado(r) and igual
           and mc.es(r, 'SR_USES_CLAUSULA_EN_CONDICIONAL_FMT') and 'if that has an {$ELSE}' in r, r[:500])
+
+    d = os.path.join(JAIL, 'Consola')
+    r = s.call('delphi_create', {'kind': 'project-console', 'name': 'App', 'dir': d})
+    check('fixture: un proyecto de consola', not mc.fallo(r), r[:300])
+    dpr, dproj = os.path.join(d, 'App.dpr'), os.path.join(d, 'App.dproj')
+    de_antes = open(dpr, encoding='utf-8-sig').read()
+    for u in ('UNueva', 'UVieja'):
+        mc.escribe_bytes(os.path.join(d, u + '.pas'), ('unit %s;\r\n\r\ninterface\r\n\r\nimplementation\r\n\r\nend.\r\n' % u).encode())
+
+    def compila(usa):
+        nuevo = de_antes.replace('System.SysUtils', usa, 1)
+        check('fixture: el .dpr con %s' % usa[:40], nuevo != de_antes)
+        mc.escribe_bytes(dpr, nuevo.encode())
+        r = s.call('delphi_build', {'project': dproj, 'config': 'Debug'}, t=300)
+        return r, (mc.como_json(r) or {}).get('success') is True
+
+    r, bien = compila('{$IFDEF VIEJO} SysUtils {$ELSE} System.SysUtils {$ENDIF}')
+    check('U5 un .dpr con una unidad por rama en la misma entrada: compila (ROJO: USES-026)', bien, r[:400])
+    r, bien = compila("{$IFDEF VIEJO} UVieja in 'UVieja.pas' {$ELSE} UNueva in 'UNueva.pas' {$ENDIF}, System.SysUtils")
+    v = s.call('delphi_config', {'project': dproj, 'command': 'view', 'section': 'units'})
+    check('U5 ...con su in cada una: compila, y view units ensena las dos (ROJO: la primera)', bien and
+          [u.get('unit') for u in (mc.como_json(v) or {}).get('units') or []] == ['UVieja', 'UNueva'], (r[:300], v[:400]))
+    r, bien = compila("{$IFDEF VIEJO} UNueva in 'UNueva.pas' {$ELSE} UVieja in '..\\..\\..\\fuera\\UVieja.pas' {$ENDIF}, System.SysUtils")
+    check('U5 ...la de la segunda rama, FUERA: no se compila (BUILD-061)', not bien and mc.es(r, 'SR_BUILD_IN_FUERA_FMT'), r[:400])
+    r, bien = compila("UNueva {$IFDEF VIEJO} in '..\\..\\..\\fuera\\UVieja.pas' {$ENDIF}, System.SysUtils")
+    check('U5 control: un in partido por el condicional no son dos unidades: USES-026', not bien
+          and mc.es(r, 'SR_USES_ENTRADA_ILEGIBLE_FMT'), r[:400])
+    RAMA = unidad('URama', 'uses\r\n  {$IFDEF NS} Vcl.Graphics {$ELSE} Graphics {$ENDIF}, System.SysUtils;')
+    r, igual = pide(RAMA, 'System.Math')
+    check('U6 anadir a esa clausula: USES-029, que la linea esta bien, y sin tocar (ROJO: USES-026)', mc.rechazado(r) and igual
+          and mc.es(r, 'SR_USES_ENTRADA_EN_RAMAS_FMT') and 'Vcl.Graphics {$ELSE} Graphics' in r, r[:500])
 
     # ---------------------------------------------------------------------------------- EDIT-083
     F = os.path.join(JAIL, 'UTexto.pas')

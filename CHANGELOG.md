@@ -68,6 +68,10 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **`adduses` and `add-unit` of a unit that every branch of a conditional already has** (`{$IFDEF X} A, U {$ELSE} B, U
   {$ENDIF}`) say that it is there; USES-027 said that some builds did not have it. USES-027 and USES-028 read right with
   several units and do not send to a branch that may not exist.
+- **A project whose `.dpr` has a unit per branch in one entry builds** (`{$IFDEF X} A {$ELSE} B {$ENDIF},`, valid Pascal and
+  common in libraries): USES-026 refused the build and asked to fix a line that was right. Every branch is read, by the build
+  gate too, and `view section=units` lists all of them. `adduses` and the others still do not rewrite such a clause, and say
+  so (USES-029).
 - **The warning of broken accents (EDIT-083) no longer fires on correct text**: an accented lowercase letter next to a
   typographic quote, an ellipsis, a dash or an opening mark is also how a sequence of three or four UTF-8 bytes begins, and
   two of them were enough. Now the whole sequence has to be there.

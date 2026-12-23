@@ -1039,7 +1039,7 @@ begin
     Exit;
   // las de todas las ramas: dcc lee la que este activa, y la puerta no sabe
   // cual sera (una rama partida no se reescribe, pero se compila)
-  for var E in U.Entries + U.OtrasRamas do
+  for var E in TodasLasEntradas(U) do
   begin
     Result := NegativaDeEntradaIlegible(U.Keyword, TPath.GetFileName(AFuente), E);
     if Result <> '' then
@@ -2140,30 +2140,32 @@ begin
 end;
 
 // EL juicio de una entrada de una clausula ya leida, la AIndice de U: esta SOLO dentro de un
-// condicional si lo de delante de su nombre (las entradas de antes y su prefijo) deja uno
-// abierto y no esta tambien en las demas ramas (EstaEnCadaRama), o si la clausula entera esta
-// dentro de uno (EnCondicional, Z2#2 de la 1.35). Quien
+// condicional si no esta fuera de todos ni en cada rama de uno (EstaEnCadaRama), o si la clausula
+// entera esta dentro de uno (EnCondicional, Z2#2 de la 1.35). Quien
 // busca la entrada (su identidad: el resolutor de dcc, un nombre exacto) es de cada escritor
 function EntradaSoloEnCondicional(const U: TUsesClause; AIndice: Integer): Boolean;
 begin
-  var Antes := '';
-  for var I := 0 to AIndice - 1 do
-    Antes := Antes + ',' + U.Entries[I];
-  // su prefijo por EL lector de la entrada: buscando el nombre en el texto, uno que un comentario de
-  // delante tambien lleva ('{ FastMM4 va la primera } {$IFDEF Memoria} FastMM4') salia fuera del condicional
-  var E := U.Entries[AIndice];
-  Result := U.EnCondicional or ((PrimerCondicionalAbierto(Antes + ',' + LeeEntradaDeUses(E).Prefijo) > 0) and
-    not EstaEnCadaRama(U, EntryUnitName(E)));
+  var Nombre := EntryUnitName(U.Entries[AIndice]);
+  Result := U.EnCondicional or not EstaEnCadaRama(U,
+    function(AOtra: string): Boolean
+    begin
+      Result := MismoIdentificador(AOtra, Nombre);
+    end);
 end;
 
 // la de UnidadSoloEnCondicional sobre una clausula ya leida, la unidad por EL resolutor de dcc
 function SoloEnUnCondicional(const U: TUsesClause; const AUnitName: string;
   const AResolutor: TResolutorDeUnidades): Boolean;
 begin
+  var EsElla: TEsEsaUnidad :=
+    function(AOtra: string): Boolean
+    begin
+      Result := AResolutor.MismaUnidad(AOtra, AUnitName);
+    end;
   Result := False;
-  for var I := 0 to High(U.Entries) do
-    if AResolutor.MismaUnidad(EntryUnitName(U.Entries[I]), AUnitName) then
-      Exit(EntradaSoloEnCondicional(U, I));
+  for var E in UnaAUna(U.Entries) do
+    if EsElla(EntryUnitName(E)) then
+      Exit(U.EnCondicional or not EstaEnCadaRama(U, EsElla));
 end;
 
 // LA negativa USES-027 de ANombres, que la clausula U de AFichero lleva SOLO dentro de un
@@ -2594,7 +2596,7 @@ begin
     Exit;
   AIni := U.StartPos;
   ALargo := U.EndPos - U.StartPos + 1;
-  for var E in U.Entries + U.OtrasRamas do
+  for var E in TodasLasEntradas(U) do
     if EntryUnitName(E) <> '' then
       ANombres := ANombres + [EntryUnitName(E)];
 end;
@@ -2622,7 +2624,7 @@ begin
           Includes.AddOrSetValue(ClaveDeIncludeDe(Dproj, Incl), True);
       // las de TODAS las ramas de un uses partido: la vista, fix-references
       // y la mudanza veian solo la primera
-      for E in U.Entries + U.OtrasRamas do
+      for E in TodasLasEntradas(U) do
       begin
         P.Include := EntryInclude(E);
         if P.Include = '' then
