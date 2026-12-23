@@ -636,7 +636,7 @@ begin
             Continue;
           Cuerpos := CuerposDelFuente(Text);
           CuerposLeidos := True;
-          Suyas := RutinasDelNombre(Cuerpos, EnRutina);
+          Suyas := RutinasDelNombre(Cuerpos, EnRutina, True);
           if Length(Suyas) = 0 then
             Continue;
           HayEsaRutina := True;

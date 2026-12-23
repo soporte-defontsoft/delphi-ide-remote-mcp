@@ -191,6 +191,14 @@ try:
               not mc.fallo(r) and linea in bloque(R, 'Uno') and linea not in bloque(R, 'Dos') and 'Tag = 4' in bloque(R, 'Dos')
               and mc.es(r, 'SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT') and not mc.es(r, 'SN_DESIGNER_IDE_NO_GUARDA_FMT'),
               (bloque(R, 'Uno'), bloque(R, 'Dos'), r[:900]))
+        # (dirigido de Hermes de la 1.38: el primero decia tambien "Nothing was written: already loads with what was asked")
+        r = d(command='set', path=R, items=[{'component': 'Dos', 'prop': marcado, 'value': 'True'},
+                                            {'component': 'Uno', 'prop': marcado, 'value': 'True'}])
+        de = {i.get('set'): i for i in (mc.como_json(r) or {}).get('items') or []}
+        check('L6 %s ...y el que otro deshace, que queda como estaba: lo cambio otro, y no ademas "ya estaba" (ROJO)' % marco,
+              not mc.fallo(r) and mc.es(str(de.get('Dos')), 'SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT')
+              and not mc.es(str(de.get('Dos')), 'SN_DESIGNER_NADA_CAMBIA_FMT')
+              and mc.es(str(de.get('Uno')), 'SN_DESIGNER_NADA_CAMBIA_FMT'), r[:1200])
         # el ancho de uno que coloca su propio Align no lo cambia otro
         r = d(command='insert', path=R, items=[
             {'classname': 'TPanel', 'component': 'P1', 'props': 'Align=%s;Width=50' % ('alTop' if marco == 'VCL' else 'Top')},

@@ -13,9 +13,12 @@ Un agente sabe el nombre de lo que quiere leer, no sus lineas: lo pedia a ojo co
   L8 con IFDEF: dos cabeceras con un cuerpo comun, un begin en cada rama, y una rutina entera en la que no se compila; las
      de detras, en su sitio (revisor de la 1.38: en Vcl.Forms se perdian 629)
   L9 un .inc sin cabecera; una anidada en otra: dice su linea y en cual esta; una que solo se declara: su linea
+  L10 una global que se llama como un metodo (dirigido de Hermes de la 1.38): se lee la global y se dicen los otros, con sus
+     lineas (ROJO: no los decia); con su clase, el metodo, sin nota
   S1 search: in en cada acierto que cae en una rutina, y ninguno en la interfaz, entre dos ni en un .dfm
   S2 search routine=: solo dentro de la rutina, en un fichero y en una carpeta
   S3 search routine= de una que no esta: SEARCH-012 y no un "total 0" a secas
+  S4 search routine= de una global que se llama como un metodo: los aciertos de las dos (ROJO: solo los de la global)
 
 Uso:  python tests/test_rutina_por_nombre_138.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -222,6 +225,22 @@ try:
     h, j, r = busca(routine='TCaso.Guarda', query='nadaQueVer')
     check('S3 (guarda) la rutina esta y el texto no: total 0 sin esa nota', j.get('total') == 0 and h == []
           and 'routineNote' not in j, r[:300])
+
+    # L10 y S4
+    G = os.path.join(JAIL, 'UGlobal.pas')
+    LG = ['unit UGlobal;', 'interface', 'type', '  TFicha = class', '    procedure Limpiar;', '  end;', 'procedure Limpiar;', 'implementation',
+          'procedure TFicha.Limpiar;', 'begin', '  // aguja de la clase', 'end;', 'procedure Limpiar;', 'begin', '  // aguja global', 'end;', 'end.']
+    mc.escribe_bytes(G, '\r\n'.join(LG + ['']).encode())
+    r = lee(path=G, routine='Limpiar')
+    check('L10 la global, y el metodo que se llama igual, dicho con sus lineas (ROJO)', tramo(r) == (13, 16, 4)
+          and mc.es(r, 'SN_READ_RUTINA_OTRAS_FMT') and 'TFicha.Limpiar (lines 9-12)' in r, r[:500])
+    r = lee(path=G, routine='TFicha.Limpiar')
+    check('L10 ...y con su clase, el metodo, sin esa nota', tramo(r) == (9, 12, 4) and mc.no_es(r, 'SN_READ_RUTINA_OTRAS_FMT'), r[:400])
+    r = lee(routine='Suelta')
+    check('L10 (guarda) una global sin otra de su nombre, sin la nota', tramo(r) is not None and mc.no_es(r, 'SN_READ_RUTINA_OTRAS_FMT'), r[:300])
+    h, j, r = busca(root=G, routine='Limpiar', query='aguja')
+    check('S4 search routine=Limpiar: en la global y en el metodo, cada uno con su in (ROJO)',
+          h == [(11, 'TFicha.Limpiar'), (15, 'Limpiar')], (h, r[:400]))
 finally:
     s.cierra()
 

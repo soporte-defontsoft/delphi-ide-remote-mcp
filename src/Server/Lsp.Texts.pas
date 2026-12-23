@@ -8345,7 +8345,7 @@ const
     marcados en una tanda, el primero decia DSGN-165. Lleva [prop, nombre] }
   SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT =
     '[DSGN-278] %s of %s did not keep the value asked: something this same call set after it changed ' +
-    'it (checking a radio button unchecks the others of its group). It has what storedAs says; ' +
+    'it (a ClientWidth after a Width; a radio button, which unchecks the others of its group). It has what storedAs says; ' +
     'without storedAs, the value its class gives, which has no line in the file.';
 
   { Lo que el escritor del IDE cambio en el componente ADEMAS de lo puesto
@@ -14139,6 +14139,9 @@ const
   SN_READ_RUTINA_SIGUE_FMT =
     '[READ-018] The routine goes on to line %d: the rest, with fromline=%d and ' +
     'toline=%d.';
+  { la leida es la global; %s = su nombre, %s = los metodos que se llaman igual, con sus lineas }
+  SN_READ_RUTINA_OTRAS_FMT =
+    '[READ-020] This is the global %s. The same name, in a class: %s.';
   SR_READ_RUTINA_NO_ES_PASCAL_FMT =
     '[READ-019 INVALID_PARAM] routine reads a routine of a Pascal source (.pas .dpr ' +
     '.dpk .inc), and %s is not one. Nothing was read.';

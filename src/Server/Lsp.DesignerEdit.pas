@@ -5963,6 +5963,17 @@ type
     HayDespues: Boolean;
   end;
 
+{ La nota de que lo pedido en AP ya estaba (DSGN-202); no si otra de la misma llamada lo deshizo, que
+  ya lo dice (DSGN-278): de dos TRadioButton marcados en una tanda, el primero decia las dos cosas, y
+  se contradicen (dirigido de Hermes de la 1.38) }
+procedure PonNadaCambia(AObj: TJSONObject; const AP: TPuestoEnUno);
+begin
+  for var I in AP.Infos do
+    if I.Deshecha then
+      Exit;
+  AObj.AddPair('note', MsgFmt(SN_DESIGNER_NADA_CAMBIA_FMT, [AP.Nombre]));
+end;
+
 { Si lo puesto no se quedo y volvio ENTERO al valor de antes (el Width de un panel alTop): se guarda
   con otro valor (GuardadaComo), y es el que tenia }
 function VolvioALoDeAntes(const AInfo: TValorPuesto): Boolean;
@@ -6116,7 +6127,7 @@ begin
   if AP.NotaIde <> '' then
     Result.AddPair('ideNote', AP.NotaIde);
   if AP.NadaCambia then
-    Result.AddPair('note', MsgFmt(SN_DESIGNER_NADA_CAMBIA_FMT, [AP.Nombre]))
+    PonNadaCambia(Result, AP)
   else
   begin
     // lo de despues de SU entrada (HayDespues); sin el, el form de ahora
@@ -6273,7 +6284,7 @@ begin
       if P.NotaIde <> '' then
         Ret.AddPair('ideNote', P.NotaIde);
       if P.NadaCambia then
-        Ret.AddPair('note', MsgFmt(SN_DESIGNER_NADA_CAMBIA_FMT, [P.Nombre]))
+        PonNadaCambia(Ret, P)
       else
       begin
         if Obj <> nil then

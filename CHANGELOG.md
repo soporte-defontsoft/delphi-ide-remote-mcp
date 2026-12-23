@@ -14,7 +14,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 
 - **A routine is read by its name**: `delphi_read routine=TForm1.SaveClick` (or just `SaveClick`; `symbol=` and
   `method=` work too) returns that routine whole, from its header to its `end`. A name that several routines have
-  is answered with each one and its lines (READ-017), and a misspelled one with the nearest (READ-016). An agent
+  is answered with each one and its lines (READ-017), a global one that a class has too is read and the others named
+  (READ-020), and a misspelled one with the nearest (READ-016). An agent
   knows the name of what it wants to read, not its lines: `delphi_symbols` gave where it starts and not where it ends.
 - **`delphi_search` says in which routine each hit is** (`in`), and with `routine=` looks only inside the routines of
   that name (SEARCH-012 when none of the files has it, instead of a bare "0 hits").

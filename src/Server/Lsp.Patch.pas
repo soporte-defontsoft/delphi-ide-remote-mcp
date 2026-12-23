@@ -2069,13 +2069,26 @@ begin
   Result := MsgFmt(SR_READ_RUTINA_NO_ESTA_FMT, [TPath.GetFileName(APath), ANombre.Trim, Quiza]);
 end;
 
-{ Las lineas (1-based) de la rutina ANombre de AText, el texto de APath; la respuesta si no es UNA:
-  no la hay, o son varias y se dice cada una con sus lineas. '' = AFrom y ATo son las suyas }
-function TramoDeRutina(const APath, AText, ANombre: string; out AFrom, ATo: Integer): string;
+// cada una con sus lineas, como se dicen: las de un nombre de varias y las demas de una leida
+function ConSusLineas(const ARutinas: TArray<TCuerpoPas>): string;
 const
   TOPE_DE_NOMBRADAS = 20;
 begin
+  var Cuales: TArray<string> := [];
+  for var C in Copy(ARutinas, 0, TOPE_DE_NOMBRADAS) do
+    Cuales := Cuales + [MsgFmt(SF_READ_RUTINA_CON_SUS_LINEAS_FMT, [C.Nombre, C.Linea + 1, C.LineaFin + 1])];
+  if Length(ARutinas) > TOPE_DE_NOMBRADAS then
+    Cuales := Cuales + ['...'];
+  Result := string.Join('; ', Cuales);
+end;
+
+{ Las lineas (1-based) de la rutina ANombre de AText, el texto de APath; la respuesta si no es UNA:
+  no la hay, o son varias y se dice cada una con sus lineas. '' = AFrom y ATo son las suyas, y
+  AOtras la nota de los metodos que se llaman igual que la global leida }
+function TramoDeRutina(const APath, AText, ANombre: string; out AFrom, ATo: Integer; out AOtras: string): string;
+begin
   Result := '';
+  AOtras := '';
   AFrom := 0;
   ATo := 0;
   if not EsRutaDeFuente(APath) then
@@ -2085,17 +2098,17 @@ begin
   if Length(Suyas) = 0 then
     Exit(NoHayEsaRutina(APath, AText, ANombre, Cuerpos));
   if Length(Suyas) > 1 then
-  begin
-    var Cuales: TArray<string> := [];
-    for var C in Copy(Suyas, 0, TOPE_DE_NOMBRADAS) do
-      Cuales := Cuales + [MsgFmt(SF_READ_RUTINA_CON_SUS_LINEAS_FMT, [C.Nombre, C.Linea + 1, C.LineaFin + 1])];
-    if Length(Suyas) > TOPE_DE_NOMBRADAS then
-      Cuales := Cuales + ['...'];
     Exit(MsgFmt(SR_READ_RUTINA_VARIAS_FMT, [ANombre.Trim, Length(Suyas), TPath.GetFileName(APath),
-      string.Join('; ', Cuales)]));
-  end;
+      ConSusLineas(Suyas)]));
   AFrom := Suyas[0].Linea + 1;
   ATo := Suyas[0].LineaFin + 1;
+  // sin punto, la global: va la primera de todas las de su nombre
+  if not Suyas[0].Nombre.Contains('.') then
+  begin
+    var Todas := RutinasDelNombre(Cuerpos, ANombre, True);
+    if Length(Todas) > 1 then
+      AOtras := #10 + MsgFmt(SN_READ_RUTINA_OTRAS_FMT, [Suyas[0].Nombre, ConSusLineas(Copy(Todas, 1, MaxInt))]);
+  end;
 end;
 
 function ReadNumbered(const APath: string; AFrom, ATo: Integer; ATail: Integer;
@@ -2162,16 +2175,16 @@ begin
   // El salto final CIERRA la ultima linea, no abre otra: "a\nb\n" son 2
   // lineas, y se ensenaba una tercera vacia que no existe (quinta revision)
   Lines := LineasDelTexto(Text);
+  NotaCola := '';
   if ARutina.Trim <> '' then
   begin
-    var NoEsUna := TramoDeRutina(APath, Text, ARutina, AFrom, ATo);
+    var NoEsUna := TramoDeRutina(APath, Text, ARutina, AFrom, ATo, NotaCola);
     if NoEsUna <> '' then
       Exit(NoEsUna);
   end;
   // el final (tail): las ATail ultimas, como mucho las de una llamada - las
   // ULTIMAS, no las primeras de ese tramo, que es lo que el recorte de abajo
   // dejaria -, y READ-014 lo dice
-  NotaCola := '';
   if ATail > 0 then
   begin
     AFrom := PrimeraDelFinal(Length(Lines), Min(ATail, MAX_READ_LINES));

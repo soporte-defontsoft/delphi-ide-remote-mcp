@@ -27,8 +27,11 @@ function NombreDeRutina(const ANombre: string): string;
 { Las de ACuerpos que ANombre nombra (routine= de delphi_read y delphi_search, R7 de la 1.38): la que
   se llama asi entera (TForm1.Guarda; Guarda, una global) y, si no hay ninguna, las que acaban en ese
   nombre (Guarda de cualquier clase, TInner.Guarda). Como lo escriba quien pide (NombreDeRutina).
-  Varias: una sobrecarga, dos clases, o las dos ramas de un IFDEF. }
-function RutinasDelNombre(const ACuerpos: TArray<TCuerpoPas>; const ANombre: string): TArray<TCuerpoPas>;
+  Varias: una sobrecarga, dos clases, o las dos ramas de un IFDEF. ATodas: tambien las que acaban en
+  el, aunque haya una global que se llame asi - buscar en Limpiar es buscar en todas, y leer la
+  global dice las otras (dirigido de Hermes de la 1.38: habia un TFormMain.Limpiar y nadie lo decia) }
+function RutinasDelNombre(const ACuerpos: TArray<TCuerpoPas>; const ANombre: string;
+  ATodas: Boolean = False): TArray<TCuerpoPas>;
 
 { El nombre de la de ACuerpos donde cae ALinea (0-based); '' si en ninguna. }
 function RutinaDeLaLinea(const ACuerpos: TArray<TCuerpoPas>; ALinea: Integer): string;
@@ -199,7 +202,8 @@ begin
   Result := string.Join('', Trozos);
 end;
 
-function RutinasDelNombre(const ACuerpos: TArray<TCuerpoPas>; const ANombre: string): TArray<TCuerpoPas>;
+function RutinasDelNombre(const ACuerpos: TArray<TCuerpoPas>; const ANombre: string;
+  ATodas: Boolean): TArray<TCuerpoPas>;
 begin
   Result := [];
   var N := NombreDeRutina(ANombre);
@@ -208,7 +212,7 @@ begin
   for var C in ACuerpos do
     if MismoIdentificador(C.Nombre, N) then
       Result := Result + [C];
-  if Length(Result) = 0 then
+  if ATodas or (Length(Result) = 0) then
     for var C in ACuerpos do
       if MismoIdentificador(Copy(C.Nombre, Length(C.Nombre) - Length(N), MaxInt), '.' + N) then
         Result := Result + [C];
