@@ -25,7 +25,7 @@
                             // la 22: --component repetido, ORDER=, UNSTORED=, BYCODE= y PARENTOF= de CADA uno (el
                             // juicio de una tanda de set en UNA carga, F2 de la 1.35): uno de la 21 se quedaba con
                             // el ultimo; la 23: --new y --dropped repetidos, un insert de varios en UNA carga
-                            // (insert items=, 1.38), y NOTSET=: uno de la 22 se quedaba con el ultimo
+                            // (insert items=, 1.38), NOTSET= y --unplaced: uno de la 22 se quedaba con el ultimo
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -59,6 +59,14 @@
   // set parent=): lo que el texto no trae lo dio el, a 96 PPI, y el disenador lo
   // escala al soltarlo (A16 de cierre-final-1-29-1)
   FR_ARG_NEW = '--new';
+  // --unplaced <Nombre>.place=<ejes> (repetible), con --new: los ejes (FR_EJE_X, FR_EJE_Y) en los que
+  // el agente no pidio sitio para uno nuevo; alineado a ese lado, va detras de los que ya hay (1.38).
+  // La forma de un --set (PuestaDeRuta)
+  FR_ARG_UNPLACED = '--unplaced';
+  FR_SIN_SITIO = 'place';
+  FR_EJE_X = 'X';
+  FR_EJE_Y = 'Y';
+  FR_EJE_NINGUNO = '-';
   // --askeditors on, con --writeback y --component: pregunta a los editores de seleccion de su
   // clase lo que piden (REQUIRES=, NOTASKED=), y de la de cada otro --component, con su nombre.
   // Lo componen insert y el cambio de clase (D8 de la 1.35), que ponen una clase nueva en el form:

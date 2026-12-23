@@ -90,6 +90,9 @@ type
     // ...y un insert de VARIOS juzgado en UNA carga (insert items=, 1.38), en vez de Nuevo y
     // Soltado: todos los nuevos en el orden en que se piden, y los que ademas se sueltan
     Nuevos, Soltados: TArray<string>;
+    // ...y los ejes de los nuevos sin sitio pedido (SinSitioPedido, --unplaced): alineado arriba o
+    // a la izquierda, va detras de los que ya hay en ese lado (1.38)
+    SinSitio: TArray<string>;
     // con Escribe y Componente, lo que piden los editores de seleccion de su clase
     // (--askeditors, REQUIRES=): insert (1.32.0) y el cambio de clase (D8 de la 1.35), que
     // ponen una clase nueva en el form; un set de una propiedad, no
@@ -676,7 +679,12 @@ function CajasDeLaPropuesta(const APath, ATexto, AEnc: string; ADesde: UInt64): 
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
   ADesde: UInt64 = 0; const APuestas: TArray<string> = nil; ANuevo: Boolean = False;
   const ASoltado: string = ''; const AUnidad: string = ''; APreguntaEditores: Boolean = False;
-  const APropsDelTexto: TArray<string> = nil; const AOtros: TArray<string> = nil): TRespuestaRender;
+  const APropsDelTexto: TArray<string> = nil; const AOtros: TArray<string> = nil;
+  const ASinSitio: string = ''): TRespuestaRender;
+{ Lo que se le dice al ayudante de uno nuevo sin sitio pedido en X o en Y: alineado a ese lado, va
+  detras de los que ya hay (--unplaced; el porque, en FormRender.Comun.EjeDetras). '' si lo tiene
+  en los dos. El ASinSitio de este juicio y el de JuicioDeVariosNuevos }
+function SinSitioPedido(const ANuevo: string; AEnX, AEnY: Boolean): string;
 { Un insert de VARIOS juzgado en UNA carga (insert items=, 1.38): el form PROPUESTO, con todos
   ANuevos dentro, como lo guarda el IDE tras ponerlos uno detras de otro en ese orden - los de
   ASoltados, soltados como el disenador - y cada uno con lo suyo de APuestas antes del
@@ -686,7 +694,7 @@ function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: 
   Error y NoPuestas, las que han de ir en ATexto en vez de en APuestas }
 function JuicioDeVariosNuevos(const APath, ATexto, AEnc: string; const ANuevos, ASoltados: TArray<string>;
   const AUnidad: string; ADesde: UInt64; const APuestas: TArray<string>; ASusPropiedades: Boolean;
-  AConEditores: Boolean = True): TRespuestaRender;
+  AConEditores: Boolean = True; const ASinSitio: TArray<string> = nil): TRespuestaRender;
 
 { Los colores sin alfa del form FMX APath con el texto ATexto (en AEnc): los
   candidatos de la gramatica (Lsp.Styles.CandidatosSinAlfa) que no estaban
@@ -957,7 +965,7 @@ begin
   for var V in TArray<string>.Create(APeticion.Path, APeticion.Salida,
     APeticion.Componente, APeticion.Estilo, APeticion.Bds, APeticion.RaizBds, APeticion.SufijoBpl,
     APeticion.FicheroPaquetes, APeticion.Soltado, APeticion.Nuevo) + APeticion.Estados + APeticion.Puestas +
-    APeticion.Nuevos + APeticion.Soltados do
+    APeticion.Nuevos + APeticion.Soltados + APeticion.SinSitio do
     if not ValorDeLaCasaLlega(V) then
       Exit(MsgFmt(SR_DESIGNER_VALOR_CON_COMILLAS_FMT, [V, CaracterQueNoLlega(V)])); // y CUAL, como TEST-037 (B7)
   Arg(FR_ARG_PATH, APeticion.Path);
@@ -1031,6 +1039,9 @@ begin
       Arg(FR_ARG_NEW, N);
     for var N in APeticion.Soltados do
       Arg(FR_ARG_DROPPED, N);
+    for var N in APeticion.SinSitio do
+      if N <> '' then
+        Arg(FR_ARG_UNPLACED, N);
   end;
   if APeticion.Escribe and (APeticion.Quitado <> '') then
     Arg(FR_ARG_REMOVED, APeticion.Quitado);
@@ -3674,7 +3685,8 @@ function JuezDelIde(const APath, ATexto, AEnc: string; const AComponente: string
   const ANuevo: string = ''; APreguntaEditores: Boolean = False;
   const APropsDelTexto: TArray<string> = nil; const AQuitado: string = '';
   ACajas: Boolean = False; AOrdenes: Boolean = False; const AOtros: TArray<string> = nil;
-  const ANuevos: TArray<string> = nil; const ASoltados: TArray<string> = nil): TRespuestaRender;
+  const ANuevos: TArray<string> = nil; const ASoltados: TArray<string> = nil;
+  const ASinSitio: TArray<string> = nil): TRespuestaRender;
 var
   Pet: TPeticionRender;
   Dir, Cand: string;
@@ -3742,6 +3754,7 @@ begin
     Pet.Nuevo := ANuevo;
     Pet.Nuevos := ANuevos; // ...o los de una tanda de insert, con los que se sueltan (1.38)
     Pet.Soltados := ASoltados;
+    Pet.SinSitio := ASinSitio;
     Pet.PreguntaEditores := APreguntaEditores;
     Pet.PropsDelTexto := APropsDelTexto;
     Pet.Quitado := AQuitado;
@@ -3843,19 +3856,27 @@ end;
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
   ADesde: UInt64; const APuestas: TArray<string>; ANuevo: Boolean; const ASoltado: string;
   const AUnidad: string; APreguntaEditores: Boolean; const APropsDelTexto: TArray<string>;
-  const AOtros: TArray<string>): TRespuestaRender;
+  const AOtros: TArray<string>; const ASinSitio: string): TRespuestaRender;
 begin
   Result := JuezDelIde(APath, ATexto, AEnc, AComponente, ASoltado, AUnidad, ADesde, False, APuestas,
-    (if ANuevo then AComponente else ''), APreguntaEditores, APropsDelTexto, '', False, False, AOtros);
+    (if ANuevo then AComponente else ''), APreguntaEditores, APropsDelTexto, '', False, False, AOtros, nil, nil,
+    [ASinSitio]);
+end;
+
+function SinSitioPedido(const ANuevo: string; AEnX, AEnY: Boolean): string;
+begin
+  Result := '';
+  if AEnX or AEnY then
+    Result := PuestaDeRuta(ANuevo + '.' + FR_SIN_SITIO, (if AEnX then FR_EJE_X else '') + (if AEnY then FR_EJE_Y else ''));
 end;
 
 function JuicioDeVariosNuevos(const APath, ATexto, AEnc: string; const ANuevos, ASoltados: TArray<string>;
   const AUnidad: string; ADesde: UInt64; const APuestas: TArray<string>; ASusPropiedades: Boolean;
-  AConEditores: Boolean): TRespuestaRender;
+  AConEditores: Boolean; const ASinSitio: TArray<string>): TRespuestaRender;
 begin
   if ASusPropiedades then
     Result := JuezDelIde(APath, ATexto, AEnc, ANuevos[0], '', AUnidad, ADesde, False, APuestas, '', AConEditores, nil, '',
-      False, False, Copy(ANuevos, 1, MaxInt), ANuevos, ASoltados)
+      False, False, Copy(ANuevos, 1, MaxInt), ANuevos, ASoltados, ASinSitio)
   else
     Result := JuezDelIde(APath, ATexto, AEnc, '', '', AUnidad, ADesde, False, APuestas, '', False, nil, '',
       False, False, nil, ANuevos, ASoltados);

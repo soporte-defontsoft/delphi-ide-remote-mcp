@@ -2172,6 +2172,23 @@ begin
     Result := F.Leidos.Doc(ATexto);
 end;
 
+{ Lo que se le dice al juez de uno nuevo al que APuestas (los nombres de lo que puso el agente) no
+  da sitio en X o en Y (Lsp.FormRender.SinSitioPedido; las del sitio, PropsDeSitio de los dos
+  marcos y la Position entera de FMX): alineado a ese lado, va detras de los que ya hay (1.38) }
+function SinSitioEn(const ANuevo: string; const APuestas: TArray<string>): string;
+begin
+  var EnX := True;
+  var EnY := True;
+  for var P in APuestas do
+  begin
+    if MatchText(P, [PropsDeSitio(False).X, PropsDeSitio(True).X, PrimerTrozo(PropsDeSitio(True).X, ['.'])]) then
+      EnX := False;
+    if MatchText(P, [PropsDeSitio(False).Y, PropsDeSitio(True).Y, PrimerTrozo(PropsDeSitio(True).Y, ['.'])]) then
+      EnY := False;
+  end;
+  Result := SinSitioPedido(ANuevo, EnX, EnY);
+end;
+
 { ALineas -un form con el bloque de ANomObj ya compuesto- con las propiedades
   de ANomObj como las guarda el escritor del IDE (1.22.1, David: "el juez da
   tambien el orden"). Se le pregunta a el (PropiedadesComoLasEscribeElIde: lo
@@ -2650,6 +2667,7 @@ begin
       // el juicio, con las preguntas a sus editores si se piden; si con ellas no contesta
       // (un paquete que no carga, un editor que se cuelga), otra vez sin ellas: se pierden
       // sus unidades, no el bloque como lo guarda el IDE (revisor de la 1.32.0)
+      var SinSitio := (if ANuevo then SinSitioEn(ANomObj, APuestas) else '');
       var Pregunta := APreguntaEditores;
       if APreguntaEditores then
         F.DelSoltado.SePregunto := True;
@@ -2662,7 +2680,7 @@ begin
         if Length(Sueltas) > 0 then
         begin
           R := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
-            ANuevo, Soltado, AUnidad, Pregunta, PorTexto);
+            ANuevo, Soltado, AUnidad, Pregunta, PorTexto, nil, SinSitio);
           // una que su ayudante no pudo poner sobre el objeto cargado (un evento, una
           // referencia de otro modulo): el juicio de siempre, leida con el form. Sin
           // tiempo, JuezDelIde contesta sin lanzar nada
@@ -2671,11 +2689,11 @@ begin
             // con el, un Width del agente saldria x1,25; sin --new, el tamano a 96; uno no
             // visual rehecho se lleva del leido TODO lo puesto, que va en el texto)
             R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-              ANuevo and (Length(APuestas) = 0), Soltado, AUnidad, Pregunta, PorTextoTodas);
+              ANuevo and (Length(APuestas) = 0), Soltado, AUnidad, Pregunta, PorTextoTodas, nil, SinSitio);
         end
         else
           R := PropiedadesComoLasEscribeElIde(F.Dfm, Texto, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-            ANuevo, Soltado, AUnidad, Pregunta, PorTextoTodas);
+            ANuevo, Soltado, AUnidad, Pregunta, PorTextoTodas, nil, SinSitio);
         // lo que leyo, para mirarlo otra vez antes de escribir (B5 rev6)
         F.LeidoPorElJuez := F.LeidoPorElJuez + R.Leidos;
         if (R.Fallo = '') or not Pregunta then
@@ -4388,8 +4406,11 @@ begin
     Texto := F.Doc.TextoDe((if Length(Sueltas) > 0 then AlJuez else EnTexto));
     for var S in Sueltan do
       Texto := SinSuTabOrder(Texto, S);
+    var SinSitio: TArray<string> := [];
+    for var I := 0 to N - 1 do
+      SinSitio := SinSitio + [SinSitioEn(Nombres[I], Puestas[I])];
     Tanda.Juicio := JuicioDeVariosNuevos(F.Dfm, Texto, F.Doc.Encoding, Nombres, LosQueSeSueltan(True), F.PasTexto,
-      F.JuzgandoDesde, Sueltas, True, ConEditores);
+      F.JuzgandoDesde, Sueltas, True, ConEditores, SinSitio);
     if (Tanda.Juicio.Fallo = '') and (Tanda.Juicio.Error = '') then
       Break;
     if (Length(Tanda.Juicio.NoPuestas) > 0) and (Length(EnElTexto) = 0) then

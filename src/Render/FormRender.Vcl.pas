@@ -28,6 +28,7 @@ uses
   FormRender.Comun, FormRender.Textos,
   Lsp.DesignerForma, // INSERT_X, INSERT_Y: donde cae un control nuevo
   Winapi.Windows, Winapi.Messages, Winapi.CommCtrl, Winapi.DwmApi,
+  System.Math, System.TypInfo,
   System.SysUtils, System.Classes, System.Diagnostics, System.IOUtils, System.Types,
   Vcl.Forms, Vcl.Controls, Vcl.Graphics, Vcl.Themes, Vcl.Styles,
   Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.StdCtrls, Vcl.Buttons, Vcl.Mask, Vcl.Grids, Vcl.Menus,
@@ -632,6 +633,35 @@ begin
   end;
 end;
 
+{ Uno nuevo sin sitio pedido que va alineado arriba o a la izquierda, detras de los que ya hay en
+  ese lado (el porque, en EjeDetras). AAlign: el que tiene o el que se le va a devolver }
+procedure PonDetrasDeLosSuyos(ARaiz: TComponent; const ANuevo: string; AAlign: TAlign);
+var
+  Cual: string;
+begin
+  var C := ComponenteDeRuta(ARaiz, ANuevo);
+  if (ANuevo = '') or not (C is TControl) or (TControl(C).Parent = nil) then
+    Exit;
+  var Nuevo := TControl(C);
+  var Eje := EjeDetras(ANuevo, GetEnumName(TypeInfo(TAlign), Ord((if AAlign <> alNone then AAlign else Nuevo.Align))),
+    Cual);
+  if Eje = FR_EJE_NINGUNO then
+    Exit;
+  var Donde := -1;
+  for var I := 0 to Nuevo.Parent.ControlCount - 1 do
+  begin
+    var Otro := Nuevo.Parent.Controls[I];
+    if (Otro <> Nuevo) and SameText(GetEnumName(TypeInfo(TAlign), Ord(Otro.Align)), Cual) then
+      Donde := Max(Donde, (if Eje = FR_EJE_Y then Otro.Top + Otro.Height else Otro.Left + Otro.Width));
+  end;
+  if Donde < 0 then
+    Exit;
+  if Eje = FR_EJE_Y then
+    Nuevo.Top := Donde
+  else
+    Nuevo.Left := Donde;
+end;
+
 { --dropped de un control: el ultimo del tabulador de su padre (el porque, donde se llama) }
 procedure SueltaEnElTabulador(ARaiz: TComponent; const ASoltado: string);
 begin
@@ -733,6 +763,7 @@ begin
         if CadaNuevo(Cargador, Raiz,
           procedure(AIndice: Integer; ASeSuelta: Boolean)
           begin
+            PonDetrasDeLosSuyos(Raiz, GPeticion.Nuevos[AIndice], ConQueNacen[AIndice]);
             if ConQueNacen[AIndice] <> alNone then
               TControl(ComponenteDeRuta(Raiz, GPeticion.Nuevos[AIndice])).Align := ConQueNacen[AIndice];
             SueltaEnElTabulador(Raiz, GPeticion.Nuevos[AIndice]);
@@ -742,6 +773,7 @@ begin
           Exit;
         end;
         SueltaEnElTabulador(Raiz, GPeticion.Soltado);
+        PonDetrasDeLosSuyos(Raiz, ElUnicoSinSitio, alNone);
         // lo que puso el agente, sobre el form YA cargado, como el Inspector del
         // IDE: su clase hace lo suyo fuera de la lectura (B2 de la 1.28, como FMX).
         // DESPUES del escalado del nuevo: su Width esta en unidades del fichero y gana

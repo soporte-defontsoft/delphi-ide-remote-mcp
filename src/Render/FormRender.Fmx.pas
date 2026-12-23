@@ -28,7 +28,7 @@ implementation
 uses
   FormRender.Comun, FormRender.Textos,
   Winapi.Windows, System.SysUtils, System.Classes, System.Types, System.UITypes,
-  System.Diagnostics, System.IOUtils,
+  System.Diagnostics, System.IOUtils, System.Math, System.TypInfo,
   FMX.Types, FMX.Forms, FMX.Controls, FMX.Graphics, FMX.Styles, FMX.Objects,
   FMX.StdCtrls, FMX.Layouts, FMX.Edit, FMX.Memo, FMX.ListBox, FMX.ComboEdit,
   FMX.TabControl, FMX.ListView, FMX.Grid, FMX.ImgList, FMX.Ani, FMX.Effects,
@@ -558,6 +558,35 @@ begin
     Tabulador.TabList.Add(A.Control);
 end;
 
+{ Uno nuevo sin sitio pedido que va alineado arriba o a la izquierda, detras de los que ya hay en
+  ese lado (el porque, en EjeDetras) }
+procedure PonDetrasDeLosSuyos(ARaiz: TComponent; const ANuevo: string);
+var
+  Cual: string;
+begin
+  var C := ComponenteDeRuta(ARaiz, ANuevo);
+  if (ANuevo = '') or not (C is TControl) or (TControl(C).Parent = nil) then
+    Exit;
+  var Nuevo := TControl(C);
+  var Eje := EjeDetras(ANuevo, GetEnumName(TypeInfo(TAlignLayout), Ord(Nuevo.Align)), Cual);
+  if Eje = FR_EJE_NINGUNO then
+    Exit;
+  var Donde: Single := -1;
+  for var I := 0 to Nuevo.Parent.ChildrenCount - 1 do
+    if (Nuevo.Parent.Children[I] <> Nuevo) and (Nuevo.Parent.Children[I] is TControl) then
+    begin
+      var Otro := TControl(Nuevo.Parent.Children[I]);
+      if SameText(GetEnumName(TypeInfo(TAlignLayout), Ord(Otro.Align)), Cual) then
+        Donde := Max(Donde, (if Eje = FR_EJE_Y then Otro.Position.Y + Otro.Height else Otro.Position.X + Otro.Width));
+    end;
+  if Donde < 0 then
+    Exit;
+  if Eje = FR_EJE_Y then
+    Nuevo.Position.Y := Donde
+  else
+    Nuevo.Position.X := Donde;
+end;
+
 procedure ComoLoTieneElDisenador(AForm: TForm; ARaiz: TComponent);
 begin
   // la raiz donde la tiene el disenador: en diseno, el Top de una form es el de su
@@ -659,6 +688,7 @@ begin
           procedure(AIndice: Integer; ASeSuelta: Boolean)
           begin
             MeteElApartado(Apartados[AIndice], ASeSuelta);
+            PonDetrasDeLosSuyos(Raiz, GPeticion.Nuevos[AIndice]);
           end,
           procedure
           begin
@@ -666,6 +696,7 @@ begin
           end) then
         begin
           SueltaComoElDisenador(Raiz, GPeticion.Soltado);
+          PonDetrasDeLosSuyos(Raiz, ElUnicoSinSitio);
           for var S in GPeticion.Puestas do
             AplicaEstado(Cargador, Raiz, S);
         end;

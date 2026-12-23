@@ -47,6 +47,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   load is the coherent one (a `TabOrder` or `Anchors` asked together with an event, which one by one were lost). A piece
   that is not visual, a frame, or one whose parent comes from an ancestor still makes its batch go one by one, and
   `DSGN-254` names it. What the batch moves outside it is said once, in its `othersWritten`.
+- **Rows and columns come out in the order they are inserted.** Both frameworks order aligned controls by their position,
+  and a new one enters at 10,10: of five inserted with `Align=Top` (`alTop`) or `Left`, the last ones went before the
+  second (1 5 4 3 2), one by one or in a batch, and nothing said so. Without a position of its own, a new control now goes
+  after the ones already aligned to that side; one that gives its position goes where it says. A client model found it:
+  it took eight more calls to put five rows in order.
 - **`delphi_references` and `delphi_rename_symbol` say why something is left unverified**: LSP-060 when the engine was
   asked and has no answer there (an `asm` block, a routine inside an IFDEF this build skips, a `<` in a constant), and
   LSP-021 when no project compiles the unit, which only `delphi_definition` said.

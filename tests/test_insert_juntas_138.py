@@ -26,6 +26,9 @@ del IDE pesa como las otras dos. Ahora 4 o 5 por tanda, tenga las piezas que ten
      botones de uno en uno, y DSGN-254 no decia por que
   T11 un insert SUELTO de una clase que declaran dos unidades, con el uses en ramas: negado como siempre (USES-001), no
      un campo sin su unidad
+  T12 (prueba de cliente con Haiku) cinco filas alineadas arriba o a la izquierda, sin dar su posicion: a la vista, en el
+     orden en que se piden, sueltas y en tanda, en los dos marcos, tambien con un evento. Quedaban 1 5 4 3 2: cada una
+     entraba en 10,10, delante de todas menos la primera (ROJO contra la 1.37). La que da su posicion va donde dice
 
 Uso:  python tests/test_insert_juntas_138.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -234,6 +237,37 @@ try:
     check('T11 insert suelto de una clase que declaran dos unidades, con el uses en ramas: negado, nada escrito (con el '
           'nombre corto escribia el campo sin su unidad)', mc.fallo(r) and mc.es(r, 'SR_USES_EN_RAMAS_FMT') and lee(U1) == antes,
           r[:400])
+
+    # ---------------------------------------------------------------------------------- T12
+    def a_la_vista(form, eje):
+        cajas = (mc.como_json(s.call('delphi_designer', {'command': 'layout', 'path': form}, t=300)) or {}).get('boxes') or []
+        return [q['name'] for q in sorted(cajas, key=lambda q: q[eje]) if q['name'].startswith('Fila')]
+
+    for marco, kind, ext, lados in (('Fmx', 'project-fmx', '.fmx', (('Top', 'y', 'Size.Height=30'), ('Left', 'x', 'Size.Width=30'))),
+                                    ('Vcl', 'project-vcl', '.dfm', (('alTop', 'y', 'Height=30'), ('alLeft', 'x', 'Width=30')))):
+        for lado, eje, tamano in lados:
+            O1, O2 = gemelos('Orden' + marco + eje, kind, ext)
+            filas = [{'classname': 'TPanel', 'component': 'Fila%d' % i, 'props': 'Align=%s;%s' % (lado, tamano)}
+                     for i in range(1, 6)]
+            quiere = ['Fila%d' % i for i in range(1, 6)]
+            for it in filas:
+                insert(O1, **it)
+            r = insert(O2, items=filas)
+            check('T12 %s %s: cinco sueltas, en su orden (ROJO contra la 1.37: 1 5 4 3 2)' % (marco, lado),
+                  a_la_vista(O1, eje) == quiere, a_la_vista(O1, eje))
+            check('T12 %s %s: ...y en tanda' % (marco, lado), not mc.fallo(r) and a_la_vista(O2, eje) == quiere, r[:300])
+        donde = ('Position.Y=1' if ext == '.fmx' else 'Top=1') + ';Align=' + ('Top' if ext == '.fmx' else 'alTop')
+        O1, _ = gemelos('Sitio' + marco, kind, ext, [
+            {'classname': 'TPanel', 'component': 'Fila1', 'props': donde.split(';')[1]},
+            {'classname': 'TPanel', 'component': 'Fila2', 'props': donde.split(';')[1]}])
+        insert(O1, classname='TPanel', component='Fila3', props=donde)
+        check('T12 %s: la que da su posicion, donde dice (tras la primera)' % marco,
+              a_la_vista(O1, 'y') == ['Fila1', 'Fila3', 'Fila2'], a_la_vista(O1, 'y'))
+        s.call('delphi_edit', {'path': os.path.splitext(O1)[0] + '.pas', 'insert': 'metodo', 'inclass': 'TFormMain',
+                               'visibility': 'published', 'code': 'procedure Clic(Sender: TObject);\nbegin\n  Tag := 1;\nend;'})
+        r = insert(O1, classname='TPanel', component='Fila4', props=donde.split(';')[1] + ';OnClick=Clic')
+        check('T12 %s: una suelta con un evento, tambien la ultima' % marco,
+              not mc.fallo(r) and a_la_vista(O1, 'y') == ['Fila1', 'Fila3', 'Fila2', 'Fila4'], (a_la_vista(O1, 'y'), r[:200]))
 finally:
     s.cierra()
 mc.fin('insert juntas 1.38')

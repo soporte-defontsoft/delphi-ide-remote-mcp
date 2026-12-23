@@ -884,7 +884,8 @@ of `insert` or of `set`, is judged in one load of the form however many entries 
 or whose parent comes from an ancestor): put that one in another call. The entries of an `insert` are
 dropped one after another in the same form, as in one session of the IDE: in a VCL form the
 `Explicit*` lines can differ from those of the same inserts in separate calls, each on the form saved
-by the previous one. A frame that would end up containing itself, directly or through another
+by the previous one. Without a position of its own, a component aligned to the top or to the left goes
+after the ones already aligned there (1.38): rows come out in the order they are asked for. A frame that would end up containing itself, directly or through another
 frame, is refused with nothing written (`DSGN-186`, 1.25.1), since it could never
 finish loading. A name, given by `insert component=` or by
 `set prop=Name`, is judged by one rule: an identifier, not a reserved word, taken

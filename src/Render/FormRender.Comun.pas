@@ -65,6 +65,8 @@ type
     // piden; cada renderizador hace con cada uno lo de uno suelto (CadaNuevo). Nuevo, el primero
     Nuevo: string;
     Nuevos: TArray<string>;
+    // --unplaced <Nombre>=<ejes> (repetible): los ejes de uno nuevo sin sitio pedido (EjeDetras)
+    SinSitio: TArray<string>;
     // --askeditors on: los editores de seleccion de --component, preguntados (insert)
     PreguntaEditores: Boolean;
     // --classgroup <grupo>: el %CLASSGROUP de la unidad del form, el que el IDE da por
@@ -301,6 +303,17 @@ procedure RehazElSoltadoNoVisual(ACargador: TCargador; ARaiz: TComponent; AClase
   False si no hay varios, y entonces lo de siempre }
 function CadaNuevo(ACargador: TCargador; ARaiz: TComponent; const AEntra: TProc<Integer, Boolean>;
   const ATrasLoSuyo: TProc): Boolean;
+{ --unplaced: si ANuevo va a quedar alineado arriba o a la izquierda - por su --set de Align o, sin
+  el, por AAhora, el que ya tiene - y ese eje no tiene sitio pedido, FR_EJE_Y o FR_EJE_X, y AAlign
+  el suyo: el renderizador lo pone detras de los que ya hay en ese lado. Los dos marcos ordenan a
+  los alineados por su posicion, y en su sitio de recien puesto (10,10) el nuevo se colaba delante
+  de todos menos el primero: cinco filas Align=Top quedaban 1 5 4 3 2 (prueba de cliente de la
+  1.38; medido igual en la 1.37, sueltas y en tanda). Abajo y a la derecha no: el primero, pegado
+  al borde, y los demas hacia dentro. FR_EJE_NINGUNO si no toca }
+function EjeDetras(const ANuevo, AAhora: string; out AAlign: string): Char;
+{ El de un insert de uno que se pide sin sitio (--unplaced), venga o no como --new: con un evento
+  va sin el, y sus propiedades en el texto. '' si no hay }
+function ElUnicoSinSitio: string;
 { --removed: el que el agente borra, liberado en el form ya cargado como lo quita el
   disenador. Su destructor avisa al dueno y a los suyos (Notification opRemove) y
   cada clase hace lo suyo - un control cuya Action se va se queda su Caption, que ya
@@ -762,6 +775,7 @@ begin
         GPeticion.Nuevos := GPeticion.Nuevos + [Valor];
         GPeticion.Nuevo := GPeticion.Nuevos[0];
       end
+      else if P = FR_ARG_UNPLACED then GPeticion.SinSitio := GPeticion.SinSitio + [Valor]
       else if P = FR_ARG_ASK_EDITORS then GPeticion.PreguntaEditores := Interruptor
       else if P = FR_ARG_CLASS_GROUP then GPeticion.GrupoDeClases := Valor
       else if P = FR_ARG_TEXT_PROPS then GPeticion.PropsDelTexto := Valor.Split([FR_LISTA_SEP], TStringSplitOptions.ExcludeEmpty)
@@ -3050,6 +3064,35 @@ begin
   end;
   if PorQueNo <> '' then
     raise ERender.Create(PorQueNo);
+end;
+
+function EjeDetras(const ANuevo, AAhora: string; out AAlign: string): Char;
+var
+  Ruta, Valor: string;
+begin
+  Result := FR_EJE_NINGUNO;
+  AAlign := AAhora;
+  for var P in GPeticion.Puestas do
+    if LeePuestaDeRuta(P, Ruta, Valor) and SameText(Ruta, ANuevo + '.Align') then
+      AAlign := Valor.Trim;
+  if MatchText(AAlign, ['alTop', 'Top', 'MostTop']) then
+    Result := FR_EJE_Y
+  else if MatchText(AAlign, ['alLeft', 'Left', 'MostLeft']) then
+    Result := FR_EJE_X;
+  for var S in GPeticion.SinSitio do
+    if LeePuestaDeRuta(S, Ruta, Valor) and SameText(Ruta, ANuevo + '.' + FR_SIN_SITIO) and
+       (Valor.IndexOf(Result) >= 0) then
+      Exit;
+  Result := FR_EJE_NINGUNO;
+end;
+
+function ElUnicoSinSitio: string;
+var
+  Ruta, Valor: string;
+begin
+  Result := '';
+  if (Length(GPeticion.SinSitio) = 1) and LeePuestaDeRuta(GPeticion.SinSitio[0], Ruta, Valor) then
+    Result := Ruta.Substring(0, Ruta.LastIndexOf('.'));
 end;
 
 procedure QuitaElBorrado(ARaiz: TComponent);

@@ -118,7 +118,7 @@ try:
     s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Av', 'dir': VCL})
     V = (glob.glob(os.path.join(VCL, '*.dfm')) or [''])[0]
     P = ['P1', 'P2', 'P3']
-    r = d(command='insert', path=V, items=[{'classname': 'TPanel', 'component': n, 'props': 'Align=alLeft;Width=60'}
+    r = d(command='insert', path=V, items=[{'classname': 'TPanel', 'component': n, 'props': 'Left=10;Align=alLeft;Width=60'}
                                            for n in P])
     antes_vista = a_la_vista(V, P, 'x')
     r = d(command='set', path=V, component='P1', after='P3')
@@ -161,7 +161,7 @@ try:
     os.makedirs(VM)
     s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Am', 'dir': VM})
     M = (glob.glob(os.path.join(VM, '*.dfm')) or [''])[0]
-    r = d(command='insert', path=M, items=[{'classname': 'TPanel', 'component': n, 'props': 'Align=alLeft;Width=60'}
+    r = d(command='insert', path=M, items=[{'classname': 'TPanel', 'component': n, 'props': 'Left=10;Align=alLeft;Width=60'}
                                            for n in ('P1', 'P2', 'P3')])
     r2 = d(command='insert', path=M, classname='TSplitter', component='S', props='Left=90')
     G = ['P1', 'P2', 'P3', 'S']
@@ -244,7 +244,7 @@ try:
     os.makedirs(VX)
     s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Ax', 'dir': VX})
     MX = (glob.glob(os.path.join(VX, '*.dfm')) or [''])[0]
-    r = d(command='insert', path=MX, items=[{'classname': 'TPanel', 'component': n, 'props': 'Align=alLeft;Width=60'}
+    r = d(command='insert', path=MX, items=[{'classname': 'TPanel', 'component': n, 'props': 'Left=10;Align=alLeft;Width=60'}
                                             for n in ('P1', 'P2', 'P3')])
     r2 = d(command='insert', path=MX, classname='TSplitter', component='S', props='Left=90')
     G = ['P1', 'P2', 'P3', 'S']
