@@ -98,9 +98,16 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **A property name with its letters in another order gets its suggestion** (`RadiusX`: `XRadius`): it was as near to
   `YRadius`, and with a tie none was given.
 - **`delphi_references` and `delphi_rename_symbol` say why something is left unverified**: LSP-060 when the engine was
-  asked and has no answer there (an `asm` block, a routine inside an IFDEF this build skips, a parameter in the header of
-  its routine, a `<` in a constant), and LSP-021 when no project compiles the unit, which only `delphi_definition` said.
-  Asked AT that parameter, `delphi_references` says to point at a use of it in the body (LSP-003).
+  asked and has no answer there (an `asm` block, a routine inside an IFDEF this build skips, a `<` in a constant), and
+  LSP-021 when no project compiles the unit, which only `delphi_definition` said.
+- **A parameter in the header of its routine is that parameter.** On it the engine answered the field of the class with
+  the same name (a private one), or nothing: `delphi_references` gave the header as a use of the field, `delphi_definition`
+  pointed at the field, and asked at that parameter, `delphi_references` answered LSP-003. The engine's own list of
+  symbols says which parameters each routine has, and the place is now the declaration of the parameter: in a header
+  that only declares (the interface, the class), the one of the implementation, which the engine gives for the routine.
+  References of a parameter, from either header or from a use, give both headers and its uses, and
+  `delphi_rename_symbol` renames it (it could not before) when no other symbol of the project has its name; one that
+  does, as the parameter of another routine, still refuses it (RENAME-017).
 - **`delphi_diagnostics` says when its `project` is only the nearest one** (LSP-062): it neither lists the unit nor
   searches its folder, and lent its settings. It was taken for the project of the unit.
 - **`byFolder`, in a list that does not fit one page, says when it does not name every folder** (`byFolderNotShown`): it
@@ -126,7 +133,7 @@ Work towards 1.38: what the agents that use the server every day asked for in th
     in the column the engine confirmed. Both were changed: the project stopped compiling or, with another global of the
     new name in sight, compiled with its value. The places that keep the old name in a file the rename writes are named,
     in `keptPlaces` (RENAME-039): what is another symbol, with the line that declares it, and what the engine cannot tell
-    (that parameter in the header).
+    (that parameter in the header, with the line that declares it).
   - `allroots=true` changes also the uses another project has in the folders of ITS search path, which nobody lists, and
     `delphi_references` lists them. That project was said to be in the scope and stopped compiling. What only another
     project compiles is judged by its own engine (LSP-061 when it does not answer), the overrides that reach it through a

@@ -84,18 +84,47 @@ try:
     r = s.call('delphi_references', en(f, 'function Medio', 'Medio'), t=300)
     j = mc.como_json(r) or {}
     check('P3 (guarda) sin nada sin verificar, ninguna nota', j.get('unverified') == [] and 'unresolvedNote' not in j, r[:400])
-    # ---- P4: un parametro senalado en la cabecera de su rutina (la corta de Hermes sobre la r4 de la 1.38)
-    n = next(i for i, l in enumerate(LINEAS) if l.startswith('function Medio(') and i > LINEAS.index('implementation'))
-    r = s.call('delphi_references', {'path': f, 'line': n, 'character': LINEAS[n].index('A: ')}, t=300)
-    check('P4 el motor no resuelve un parametro en su cabecera: LSP-003 lo dice y manda al cuerpo (ROJO: "in a comment, on a reserved word")',
-          mc.es(r, 'SR_REFS_NO_DEFINITION_FMT') and 'point at a use of it in the body' in r, r[:900])
-    n = LINEAS.index('  Result := A div 2;')
-    r = s.call('delphi_references', {'path': f, 'line': n, 'character': LINEAS[n].index('A div')}, t=300)
+    # ---- P4: un parametro senalado en la cabecera de su rutina (la corta de Hermes sobre la r4 de la 1.38): desde su
+    # implementacion, desde su declaracion y desde un uso, la misma respuesta: las dos cabeceras y el uso
+    medio = [i for i, l in enumerate(LINEAS) if l.startswith('function Medio(')]
+    esperado = [LINEAS[medio[0]].strip(), LINEAS[medio[1]].strip(), 'Result := A div 2;']
+    def del_parametro(n, c):
+        j = mc.como_json(s.call('delphi_references', {'path': f, 'line': n, 'character': c}, t=300)) or {}
+        return j, [h['text'].strip() for d in j.get('confirmed') or [] for x in d['files'] for h in x['hits']]
+    for donde, n, c in (('su implementacion', medio[1], LINEAS[medio[1]].index('A: ')),
+                        ('su declaracion', medio[0], LINEAS[medio[0]].index('A: ')),
+                        ('un uso', LINEAS.index('  Result := A div 2;'), LINEAS[LINEAS.index('  Result := A div 2;')].index('A div'))):
+        j, conf = del_parametro(n, c)
+        check('P4 references de un parametro desde %s: las dos cabeceras y su uso (ROJO: LSP-003, o la declaracion "otra")' % donde,
+              conf == esperado and j.get('unverified') == [], (conf, str(j)[:900]))
+    otros = sorted(h['text'].strip() for d in j.get('rejected') or [] for x in d['files'] for h in x['hits'] if h['text'].strip().startswith('function '))
+    check('P4 ...y las cabeceras de otra rutina con un A son su parametro, no este', len(otros) == 2 and all(x.startswith('function Doble(A') for x in otros), otros)
+    r = s.call('delphi_rename_symbol', {'path': f, 'line': medio[0], 'character': LINEAS[medio[0]].index('A: '), 'newname': 'Cuanto'}, t=300)
     j = mc.como_json(r) or {}
-    sin = [h['text'].strip() for d in j.get('unverified') or [] for x in d['files'] for h in x['hits']]
-    check('P4 ...y en el cuerpo contesta: sin verificar solo quedan cabeceras con un A (las dos suyas y las dos de Doble), y dice por que',
-          len(mc.ficheros(j, 'confirmed', 'files')) == 1 and len(sin) == 4 and all('(A: Integer)' in x for x in sin)
-          and 'in the header of its routine' in j.get('unresolvedNote', ''), (sin, r[:900]))
+    check('P4c renombrar un parametro que otra rutina del proyecto tambien tiene: se niega (RENAME-017) y no escribe nada (un limite, apuntado)',
+          j.get('applicable') is False and mc.es(str(j.get('blockers')), 'SR_RENAME_HOMONYMS_FMT') and mc.lee(f).count('(A: Integer)') == 4, r[:600])
+    u = os.path.join(D, 'UUnico.pas')
+    mc.escribe_bytes(u, b'unit UUnico;\r\ninterface\r\nfunction Triple(Cantidad: Integer): Integer;\r\nimplementation\r\nfunction Triple(Cantidad: Integer): Integer;\r\nbegin\r\n  Result := Cantidad * 3;\r\nend;\r\nend.\r\n')
+    s.call('delphi_config', {'command': 'add-unit', 'project': os.path.join(D, 'PM.dproj'), 'path': 'UUnico.pas'}, t=60)
+    r = s.call('delphi_rename_symbol', {'path': u, 'line': 2, 'character': 16, 'newname': 'Veces', 'mode': 'apply'}, t=300)
+    j = mc.como_json(r) or {}
+    hoy = mc.lee(u)
+    check('P4c ...y uno con un nombre suyo, desde su declaracion: las dos cabeceras y el uso, y compila (ROJO: LSP-003, no se podia)',
+          j.get('applied') is True and hoy.count('function Triple(Veces: Integer): Integer;') == 2 and 'Result := Veces * 3;' in hoy
+          and mc.build_ok(s.call, os.path.join(D, 'PM.dproj'))[0], r[:900])
+    # ---- P4b: el campo privado de una clase y el parametro de un metodo suyo con su nombre (Haiku sobre la r5 de la 1.38)
+    g = os.path.join(D, 'UPriv.pas')
+    PRIV = 'unit UPriv;\ninterface\ntype\n  TP = class\n  private\n    Nivel: Integer;\n  public\n    function Calc(Nivel: Integer): Integer;\n  end;\nimplementation\nfunction TP.Calc(Nivel: Integer): Integer;\nbegin\n  Result := Nivel * 2;\nend;\nend.\n'
+    mc.escribe_bytes(g, PRIV.replace('\n', '\r\n').encode())
+    s.call('delphi_config', {'command': 'add-unit', 'project': os.path.join(D, 'PM.dproj'), 'path': 'UPriv.pas'}, t=60)
+    LP = PRIV.split('\n')
+    r = s.call('delphi_references', {'path': g, 'line': 5, 'character': 4}, t=300)
+    j = mc.como_json(r) or {}
+    conf = [h['text'].strip() for d in j.get('confirmed') or [] for x in d['files'] for h in x['hits']]
+    check('P4b references del campo: solo su declaracion; las cabeceras con su parametro, aparte (ROJO: "confirmed" las dos cabeceras)',
+          conf == ['Nivel: Integer;'], (conf, r[:1200]))
+    d = mc.como_json(s.call('delphi_definition', {'path': g, 'line': 10, 'character': LP[10].index('Nivel')}, t=120)) or {}
+    check('P4b ...y delphi_definition del parametro en su cabecera es ella, no el campo (ROJO: la linea del campo)', d.get('line') == 11, d)
 
     # ---- P5: diagnostics de una unidad que su "project" ni lista ni busca (el completo de Hermes sobre la r4 de la 1.38)
     for c in ('libre', 'buscada'):

@@ -516,9 +516,7 @@ const
     'position, so there is nothing to anchor the references to. It is ' +
     'almost always because you are pointing at text that is not a ' +
     'symbol: inside a string, in a comment, on a reserved word, or at an ' +
-    'identifier of another unit that this project does not compile. Nor ' +
-    'does it resolve a parameter in the header of its routine: point at a ' +
-    'use of it in the body. ' +
+    'identifier of another unit that this project does not compile. ' +
     'Point INSIDE the identifier on a real line of code: lines and ' +
     'columns are 0-BASED here and 1-based in delphi_read, so line N of a ' +
     'read is N-1 here (delphi_symbols filter=<name> gives both). It can ' +
@@ -1038,8 +1036,8 @@ const
     una instruccion suelta dentro de un IFDEF que no se compila SI los contesta }
   SN_REFS_SIN_RESOLVER_FMT =
     '[LSP-060] %d of "unverified": the engine was asked and has no answer for that name there. ' +
-    'It has none inside an asm block, in a routine inside an IFDEF this build skips, for a parameter ' +
-    'in the header of its routine, nor right before a < in a constant. ' +
+    'It has none inside an asm block, in a routine inside an IFDEF this build skips, nor right ' +
+    'before a < in a constant. ' +
     'delphi_definition on one asks it again.';
   SN_REFS_SIN_ABRIR_FMT =
     '[LSP-059] %0:d of "unverified" were not asked to the engine: this answer opens up to %1:d files. ' +
@@ -2242,8 +2240,8 @@ const
   // file - and it mirrors how the vault is read locally, one file per read.
   SN_VAULT_BOOTSTRAP_NEXT_FMT =
     #10 +
-    '[VAULT-007] --- Missing %s (it does not fit together with the above ' +
-    'in a single answer). Ask for it whole with vault_read {path: "%s"}.';
+    '[VAULT-007] --- Not here: %s, which exists but does not fit together with the above ' +
+    'in a single answer. Ask for it whole with vault_read {path: "%s"}.';
 
   // Decia "en este servidor ([Vault] ReadOnly=1)" y otra vez las dos mitades
   // estaban caducadas: el ajuste es del WORKSPACE y la clave se llama
@@ -6053,8 +6051,8 @@ const
   SN_RENAME_SITIOS_QUE_QUEDAN_FMT =
     '[RENAME-039] %0:d place(s) with the old name in files this rename writes are left as they are: ' +
     '"keptPlaces" (%1:d listed, with their text and column of before the rename). One with "resolvedTo" is ' +
-    'another symbol, declared there. One without it the engine could not tell (a parameter in a routine ' +
-    'header, for one, is its own name): look at it, and the build tells if it was the symbol.';
+    'another symbol, declared there (a parameter, in the header of its routine). One without it the engine ' +
+    'could not tell: look at it, and the build tells if it was the symbol.';
   { %0:s la unidad del form, %1:s su proyecto, %2:s el del fichero desde el que se pidio }
   SR_RENAME_RAIZ_DE_OTRO_FMT =
     '[RENAME-036 DENIED] The form of %0:s is renamed in the project it belongs to for this server ' +
@@ -6272,7 +6270,7 @@ const
     '[RENAME-008] Preview: NOTHING was written. applicable=true means ' +
     'every occurrence of "changes" is semantically confirmed and nothing ' +
     'blocks; what keeps the old name is named ("warnings", ' +
-    '"designerKept", "otherFiles"). Repeat the same call with ' +
+    '"keptPlaces", "designerKept", "otherFiles"). Repeat the same call with ' +
     'mode=apply and it is applied all or nothing. applicable=false lists ' +
     'the blockers - fix them or do the rename by hand with the evidence ' +
     'given. Each change carries BOTH line numbers: "line" is 1-based ' +
@@ -8862,10 +8860,12 @@ const
     'Raise maxdepth, or ask for the subtree of one of them with ' +
     'component=<name> (command=get gives its block).';
 
+  { %0:s el form, %1:s lo de su .pas (SF_DESIGNER_LINT_CON_PAS o _SIN_PAS) }
   SN_DESIGNER_LINT_OK_FMT =
-    '[DSGN-020] LINT CLEAN: %s - no unknown class, unpublished property or bad ' +
-    'enum value; the IDE''s form reader loads it; a paired .pas matches ' +
-    '(check-binding).';
+    '[DSGN-020] LINT CLEAN: %0:s - no unknown class, unpublished property or bad ' +
+    'enum value; the IDE''s form reader loads it; %1:s';
+  SF_DESIGNER_LINT_CON_PAS = 'its .pas matches it (check-binding).';
+  SF_DESIGNER_LINT_SIN_PAS = 'it has no .pas of its name beside it, so it was not checked against a class.';
 
   SN_DESIGNER_LOOKUPS_SIN_JUZGAR_FMT =
     '[DSGN-178] Not judged: its %d StyleLookup value(s). They come from a StyleBook ' +

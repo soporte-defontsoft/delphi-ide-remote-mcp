@@ -1937,7 +1937,10 @@ begin
   // de terceros no es un error (revision de la 1.12.0)
   if (Length(Warns) = 0) and (Length(Notas) = 0) and (L.SinLector = '') and (Length(L.Lookups) = 0) and
      (Length(L.Colores) = 0) and (Length(L.Literales) = 0) then
-    Result := MsgFmt(SN_DESIGNER_LINT_OK_FMT, [TPath.GetFileName(APath)])
+    // ...con su .pas, el de la comprobacion de enlace (UnidadDeDesigner); sin el, nada se comparo con una
+    // clase y no se dice (Haiku sobre la r5 de la 1.38: "a paired .pas matches" de un form sin .pas)
+    Result := MsgFmt(SN_DESIGNER_LINT_OK_FMT, [TPath.GetFileName(APath),
+      MsgText(if TFile.Exists(UnidadDeDesigner(APath)) then SF_DESIGNER_LINT_CON_PAS else SF_DESIGNER_LINT_SIN_PAS)])
   else
   begin
     Result := '';

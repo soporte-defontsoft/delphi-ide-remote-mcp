@@ -169,9 +169,10 @@ try:
     lineas = mc.lee(rep).splitlines()  # ya renombrado
     pon = [i + 1 for i, x in enumerate(lineas) if x.startswith('procedure Pon(')]
     quedan = sum(len(re.findall(r'\bSaldo\b', x)) for x in lineas)
-    check('M03 ...y el parametro de la cabecera, que el motor no sabe decir, va por su sitio (RENAME-039) y no su fichero en '
-          'otherFiles, "left alone", que si se escribe (ROJO: en changes y en otherFiles a la vez)',
-          [x for x in sitios if x[2] is None] == [('UReporte.pas', 'procedure Pon(Saldo: Integer);', None)] * 2 and not j.get('otherFiles')
+    check('M03 ...y el parametro de la cabecera va por su sitio (RENAME-039), declarado en ella misma, y no su fichero en '
+          'otherFiles, "left alone", que si se escribe (ROJO: en changes y en otherFiles a la vez; y hasta la r5, sin decir que es)',
+          [(x[0], x[1], x[2] in pon) for x in sitios if x[1].startswith('procedure Pon(')] == [('UReporte.pas', 'procedure Pon(Saldo: Integer);', True)] * 2
+          and not j.get('otherFiles')
           and mc.es(str(j.get('warnings')), 'SN_RENAME_SITIOS_QUE_QUEDAN_FMT'), (sitios, j.get('otherFiles'), r[:700]))
     check('M03 ...y el Saldo de la derecha, que ES el parametro, sale con la linea que lo declara (ROJO en la r3: no salia, Hermes)',
           [x[2] in pon for x in sitios if x[1].endswith(':= Saldo;') and x[1].startswith('Cliente.')] == [True], (sitios, pon))

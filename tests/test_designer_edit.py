@@ -150,7 +150,7 @@ def compila_y_cuadra(etiqueta, dproj, form):
     r = dsg(command='check-binding', path=form)
     check(etiqueta + ' ...check-binding limpio', J(r).get('clean') is True, r[:400])
     r = dsg(command='lint', path=form)
-    check(etiqueta + ' ...lint limpio', mc.es(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:400])
+    check(etiqueta + ' ...lint limpio, comparado con su .pas', mc.es(r, 'SN_DESIGNER_LINT_OK_FMT') and mc.catalogo()['SF_DESIGNER_LINT_CON_PAS'] in r, r[:400])
 
 
 try:

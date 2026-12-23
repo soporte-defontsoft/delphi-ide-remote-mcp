@@ -497,6 +497,82 @@ begin
   end;
 end;
 
+{ Si el nombre de una rutina como lo da el motor en su documentSymbol ('Calc(A, Nivel: Integer; B: Integer): Integer',
+  'TP.Pon(const Nivel: Integer)') declara entre sus parametros a AIdent. Lo de delante de cada ':' de su lista, sin
+  const/var/out/constref, partido por comas. }
+function NombraParametro(const ANombre, AIdent: string): Boolean;
+begin
+  Result := False;
+  var Ini := ANombre.IndexOf('(');
+  if Ini < 0 then
+    Exit;
+  var Prof := 0;
+  var Fin := -1;
+  for var I := Ini to ANombre.Length - 1 do
+  begin
+    if ANombre.Chars[I] = '(' then
+      Inc(Prof)
+    else if ANombre.Chars[I] = ')' then
+    begin
+      Dec(Prof);
+      if Prof = 0 then
+      begin
+        Fin := I;
+        Break;
+      end;
+    end;
+  end;
+  if Fin < 0 then
+    Exit;
+  for var Grupo in ANombre.Substring(Ini + 1, Fin - Ini - 1).Split([';']) do
+  begin
+    var Nombres := Grupo;
+    if Nombres.IndexOf(':') >= 0 then
+      Nombres := Nombres.Substring(0, Nombres.IndexOf(':'));
+    for var Nombre in Nombres.Split([',']) do
+    begin
+      var N := Nombre.Trim;
+      for var Modo in ['const ', 'var ', 'out ', 'constref '] do
+        if N.StartsWith(Modo, True) then
+          N := N.Substring(Length(Modo)).Trim;
+      if SameText(N, AIdent) then
+        Exit(True);
+    end;
+  end;
+end;
+
+{ ...y la de un PARAMETRO en la cabecera de su rutina: un nodo del arbol de documentSymbol del motor que empieza en
+  ALinea y lleva AIdent entre los parametros de su nombre (NombraParametro), a cualquier profundidad. Sobre ese nombre
+  el motor contesta a veces el campo de la clase que se llama igual (medido el 23-dic-2026 con definition y hover, un
+  campo private: "var TP.Nivel"), y references daba la cabecera por un uso del campo (Haiku sobre la r5 de la 1.38);
+  con uno public no contestaba nada. Un parametro se declara ahi: su definicion es esa. }
+function DeclaraUnParametro(ASimbolos: TJSONValue; ALinea: Integer; const AIdent: string;
+  out ADeclaracion: Boolean): Boolean;
+var
+  V, Rango: TJSONValue;
+  N: TJSONObject;
+begin
+  Result := False;
+  ADeclaracion := False;
+  if not (ASimbolos is TJSONArray) then
+    Exit;
+  for V in TJSONArray(ASimbolos) do
+    if V is TJSONObject then
+    begin
+      N := TJSONObject(V);
+      Rango := N.GetValue('range');
+      if (Rango <> nil) and (Rango.GetValue<Integer>('start.line', -1) = ALinea) and
+         NombraParametro(N.GetValue<string>('name', ''), AIdent) then
+      begin
+        // la cabecera de una DECLARACION (el interface, la clase, un forward): lo dice el motor en su detail
+        ADeclaracion := SameText(N.GetValue<string>('detail', ''), 'declaration');
+        Exit(True);
+      end;
+      if DeclaraUnParametro(SymChildren(N), ALinea, AIdent, ADeclaracion) then
+        Exit(True);
+    end;
+end;
+
 { La DECLARACION de un campo en el arbol de documentSymbol del motor
   (ASimbolos, su result): un nodo de kind Field cuyo rango empieza en
   (ALinea, ACol), a cualquier profundidad (V181 de la 1.23.1). }
@@ -530,7 +606,7 @@ var
   Texto, Ident, Uri: string;
   Col, ColRutina, Linea: Integer;
   Vista: TStringList;
-  Cabecera, Campo: Boolean;
+  Cabecera, Campo, Parametro, DeDeclaracion: Boolean;
   VistaDestino: TArray<string>;
   DestinoPedido, DestinoLeido: Boolean;
 
@@ -629,11 +705,16 @@ begin
     end;
   end;
   ColRutina := ColumnaDelNombreDeRutina(Texto);
-  Cabecera := (ColRutina >= 0) and (ACharacter >= ColRutina) and (ACharacter < ColRutina + Length(Ident));
-  Campo := not Cabecera and (AClient <> nil) and SigueUnTipo(Texto) and
+  // sobre su nombre: el identificador del cursor EMPIEZA donde el nombre. Con la longitud del del cursor, un
+  // parametro largo tras un nombre corto ('procedure Pon(Saldo') caia dentro y pasaba por el nombre (la r6 de la 1.38)
+  Cabecera := (ColRutina >= 0) and (Col = ColRutina);
+  // ...o un parametro en la cabecera de su rutina, detras de su nombre: un nombre con su tipo, como el campo
+  Parametro := not Cabecera and (AClient <> nil) and (ColRutina >= 0) and (ACharacter > ColRutina) and
+    SigueUnTipo(Texto);
+  Campo := not Cabecera and not Parametro and (AClient <> nil) and SigueUnTipo(Texto) and
     not (DefinitionLocation(AResp, Uri, Linea) and (Linea = ALine) and
          SameFileName(TLspClient.UriToPath(Uri), TPath.GetFullPath(APath)));
-  if not Cabecera and not Campo then
+  if not Cabecera and not Campo and not Parametro then
     Exit;
   // ...que lo sea en la vista del CODIGO (no una linea de un comentario largo)
   Vista := TStringList.Create;
@@ -647,6 +728,8 @@ begin
       Exit;
     if Cabecera then
       Cabecera := ColumnaDelNombreDeRutina(Vista[ALine]) = ColRutina
+    else if Parametro then
+      Parametro := (ColumnaDelNombreDeRutina(Vista[ALine]) = ColRutina) and SigueUnTipo(Vista[ALine])
     else
       Campo := SigueUnTipo(Vista[ALine]);
   finally
@@ -665,14 +748,17 @@ begin
       Exit;
     Col := ColRutina;
   end
-  else if Campo then
+  else if Campo or Parametro then
   begin
     // EL juez: el arbol de simbolos del motor dice si esa posicion declara un
-    // campo; si no contesta, nada se corrige
+    // campo, o si la rutina que empieza en esa linea tiene un parametro de ese
+    // nombre; si no contesta, nada se corrige
     try
       var Simbolos := AClient.DocumentSymbols(TLspClient.PathToUri(TPath.GetFullPath(APath)));
       try
-        if (Simbolos = nil) or not DeclaraUnCampo(Simbolos.GetValue('result'), ALine, Col) then
+        if (Simbolos = nil) or
+           (Campo and not DeclaraUnCampo(Simbolos.GetValue('result'), ALine, Col)) or
+           (Parametro and not DeclaraUnParametro(Simbolos.GetValue('result'), ALine, Ident, DeDeclaracion)) then
           Exit;
       finally
         Simbolos.Free;
@@ -683,6 +769,45 @@ begin
   end
   else
     Exit;
+  // el parametro de una DECLARACION es el de su implementacion, donde el cuerpo lo usa: la que el motor da del
+  // nombre de la rutina, y en esa cabecera el parametro de ese nombre. Desde el interface, references daba sus
+  // usos por otros (la r7 de la 1.38). Si el motor no la da o el parametro no esta en esa linea, la declaracion
+  if Parametro and DeDeclaracion then
+  begin
+    var Imp := AClient.Definition(TLspClient.PathToUri(TPath.GetFullPath(APath)), ALine, ColRutina + 1);
+    try
+      var UriImp: string;
+      var LineaImp: Integer;
+      if DefinitionLocation(Imp, UriImp, LineaImp) and (LineaImp <> ALine) and
+         SameFileName(TLspClient.UriToPath(UriImp), TPath.GetFullPath(APath)) then
+      begin
+        Vista := TStringList.Create;
+        try
+          try
+            Vista.Text := TLspClient.LoadSourceCode(APath);
+          except
+            Vista.Clear;
+          end;
+          if (LineaImp >= 0) and (LineaImp < Vista.Count) then
+          begin
+            var ColImp := ColumnaDelNombreDeRutina(Vista[LineaImp]);
+            var M := TRegEx.Match(Vista[LineaImp].Substring(if ColImp > 0 then ColImp else 0), PatronIdentEntero(Ident), [roIgnoreCase]);
+            if (ColImp >= 0) and M.Success and (Vista[LineaImp].IndexOf('(', ColImp) >= 0) and
+               (M.Index - 1 + ColImp > Vista[LineaImp].IndexOf('(', ColImp)) then
+            begin
+              Result := Respuesta(UriImp, LineaImp, M.Index - 1 + ColImp);
+              AResp.Free;
+              Exit;
+            end;
+          end;
+        finally
+          Vista.Free;
+        end;
+      end;
+    finally
+      Imp.Free;
+    end;
+  end;
   Result := Respuesta(TLspClient.PathToUri(TPath.GetFullPath(APath)), ALine, Col);
   AResp.Free;
 end;

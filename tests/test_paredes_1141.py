@@ -157,7 +157,7 @@ try:
     bf = p1.get('byFolder', [])
     check('P7 ...byFolder dice DONDE estan, la carpeta de las copias primero',
           bf[:2] == ['backups\\Old = 600', 'src\\Live = 120'], bf)
-    check('P7 ...y con todas dentro no dice que falte ninguna', 'byFolderNotShown' not in p1, p1.get('byFolderNotShown'))
+    check('P7 ...y con las dos dentro no dice que falte ninguna', len(bf) == 2 and 'byFolderNotShown' not in p1, (bf, p1.get('byFolderNotShown')))
     for n in range(12):
         os.makedirs(os.path.join(LISTA, 'pocas', 'c%02d' % n))
         mc.escribe_bytes(os.path.join(LISTA, 'pocas', 'c%02d' % n, 'U.pas'), b'unit U;\r\n')

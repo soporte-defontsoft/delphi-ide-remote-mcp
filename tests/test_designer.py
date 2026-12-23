@@ -153,7 +153,7 @@ check('get: componente inexistente',
 
 # ---- lint ----
 r = call('delphi_designer', {'command': 'lint', 'path': DFM})
-check('lint limpio en el form bueno', mc.abre(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:200])
+check('lint limpio en el form bueno, que no tiene .pas: lo dice', mc.abre(r, 'SN_DESIGNER_LINT_OK_FMT') and mc.catalogo()['SF_DESIGNER_LINT_SIN_PAS'] in r, r[:300])
 r = call('delphi_designer', {'command': 'lint', 'path': BAD})
 # una clase DESCONOCIDA no es aviso: los componentes de terceros no estan en
 # las tablas y son legitimos; sus propiedades simplemente no se comprueban
@@ -267,7 +267,8 @@ check('insert=metodo sin visibility + evento cableado en el designer -> publishe
 r = call('delphi_designer', {'command': 'lint', 'path': EV})
 check('tras el insert, el lint ya no avisa de btnNadaClick (y sigue avisando de btnHelpClick)', 'btnNadaClick' not in r and 'btnHelpClick' in r, r[:500])
 r = call('delphi_designer', {'command': 'lint', 'path': DFM})
-check('lint de un designer SIN .pas pareja sigue limpio (no hay contra que comparar)', mc.abre(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:200])
+check('lint de un designer SIN .pas pareja sigue limpio, y dice que no se comparo con una clase (ROJO: "a paired .pas matches"; Haiku, la r5 de la 1.38)',
+      mc.abre(r, 'SN_DESIGNER_LINT_OK_FMT') and mc.catalogo()['SF_DESIGNER_LINT_SIN_PAS'] in r, r[:300])
 
 # 1.12.1 (prueba en vivo de la 1.12.0): la linea 'object Nombre: TClase' la
 # leian seis regex con \w ASCII. Un objeto sin nombre o un nombre con acento
