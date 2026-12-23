@@ -771,8 +771,9 @@ begin
             PonPosicion(Chg, Item.GetValue<Integer>('line0'), Item.GetValue<Integer>('character0', -1));
           if Item.GetValue('text') <> nil then
             Chg.AddPair('text', Item.GetValue('text').Value);
-          if Item.GetValue('why') <> nil then
-            Chg.AddPair('why', Item.GetValue('why').Value);
+          // ...y por que no se sabe, como lo dice references (se copiaba un campo que nadie escribe)
+          if Item.GetValue('note') <> nil then
+            Chg.AddPair('note', Item.GetValue('note').Value);
         end;
       end;
       Result.AddPair('filesScanned', Refs.GetValue('filesScanned').Clone as TJSONNumber);
@@ -788,7 +789,8 @@ begin
     // (un form enlaza por nombre lo de la clase, nunca una local)
     var EnForms: TArray<TCandidate> := nil;
     if not EsLocal then
-      EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles);
+      EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles,
+        (if ATodasLasRaices then LosQueLaUsan(DefPath, True) else nil));
     // los forms de otro proyecto no son de este rename: ni se cambian ni lo niegan
     // (el de una unidad que SI cambia es suyo siempre; van por fichero: se juzga una vez cada uno)
     if not ATodasLasRaices and (Length(EnForms) > 0) then
@@ -1487,7 +1489,8 @@ begin
       if not RenombraVar then
       begin
         var IleN: TArray<string>;
-        for var C in UsosEnDisenadores(Info.PasPath, Info.FormName, [Info.PasPath], IleN) do
+        for var C in UsosEnDisenadores(Info.PasPath, Info.FormName, [Info.PasPath], IleN,
+          (if ATodasLasRaices then LosQueLaUsan(Info.PasPath, True) else nil)) do
           Sitios := Sitios + [C];
         Ilegibles(IleN);
       end;

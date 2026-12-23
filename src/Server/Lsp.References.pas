@@ -82,9 +82,14 @@ function EnCadenaDeForm(const AUso: TCandidate): Boolean;
   no lo ve y el cargador del form si, al ejecutar. EL paseo de rename (que
   bloquea con ellos, RENAME-019) y de references (que los lista). AIlegibles:
   los que no se pudieron leer (cogidos por otro proceso: no se sabe si lo
-  nombran). }
-function UsosEnDisenadores(const AFilePath, AIdent: string;
-  const AUnidades: TArray<string>; out AIlegibles: TArray<string>): TArray<TCandidate>;
+  nombran). ALosDemas: los .dproj de los otros proyectos que usan la unidad
+  (LosQueLaUsan), si tambien cuentan los suyos. }
+function UsosEnDisenadores(const AFilePath, AIdent: string; const AUnidades: TArray<string>;
+  out AIlegibles: TArray<string>; const ALosDemas: TArray<string> = nil): TArray<TCandidate>;
+
+{ Los .dproj que compilan AUnidad (la listan, o su search path la alcanza), en
+  las raices de su unidad de disco o en todas. UNA vez por llamada }
+function LosQueLaUsan(const AUnidad: string; ATodas: Boolean): TArray<string>;
 
 { Los usos de ANuevo que cambiarian de destino si AIdent, de ADefPath, pasara a
   llamarse asi: en una unidad que no se escribe (AEscritos) de ACarpetas, un
@@ -309,6 +314,12 @@ begin
     L.Free;
   end;
   RecuerdaEnLaLlamada(Cajon, Clave, Result);
+end;
+
+function LosQueLaUsan(const AUnidad: string; ATodas: Boolean): TArray<string>;
+begin
+  var Saltadas: TArray<string>;
+  Result := ProjectsCompiling(AUnidad, ATodas, Saltadas);
 end;
 
 { ------------------------------------------------- codigo, o solo prosa - }
@@ -797,6 +808,19 @@ begin
   end;
 end;
 
+{ Los ficheros que valen como destino de un salto de la cadena de ancestros de
+  un proyecto: los nuestros que el compila (nunca la RTL: leer System.pas para
+  saberlo cuesta segundos) }
+function AlcanceDelProyecto(const AQuien: TLoQueCompila): TFunc<string, Boolean>;
+begin
+  var Quien := AQuien;
+  Result :=
+    function(AFile: string): Boolean
+    begin
+      Result := Quien.Compila(AFile) and EsNuestro(AFile);
+    end;
+end;
+
 type
   TTextoLeido = record
     Leido: Boolean; // False: otro proceso lo tiene cogido
@@ -869,6 +893,7 @@ var
   SinNombrarla: TArray<string>;   // de su search path, con el nombre pero sin nombrar la unidad del simbolo
   Consumidores: TArray<TLoQueCompila>; // ...y los demas que usan la unidad
   DeQuienEs: TDictionary<string, Integer>; // fichero -> cual de ellos lo compila (DelConsumidor)
+  CadenasDeOtros: TObjectDictionary<Integer, TCadenaPorElMotor>; // ...y la cadena de ancestros por SU motor
 
   { Cual de Consumidores compila AFichero, que el nuestro no; -1 = ninguno, o el nuestro tambien. Lo juzga SU
     motor: el nuestro no tiene con que resolverlo, y un uso de su .dpr por una variable de una unidad suya se
@@ -910,8 +935,9 @@ var
     ancestros que contesta el motor (EL recorredor, Lsp.Herencia.Siguiente,
     con su tope de saltos). Una clase NO es pariente
     de si misma (una sobrecarga no es un override), y dos clases son la misma
-    por su fichero y su linea, nunca por su nombre. }
-  function EsPariente(const AFile1: string; ALinea1: Integer; const AFile2: string;
+    por su fichero y su linea, nunca por su nombre. ACadena: la del motor que
+    juzga. }
+  function EsPariente(ACadena: TCadenaPorElMotor; const AFile1: string; ALinea1: Integer; const AFile2: string;
     ALinea2: Integer): Boolean;
 
     function Desciende(const AHijo: string; ALinea: Integer; const AAbuelo: string;
@@ -923,7 +949,7 @@ var
       F := AHijo;
       L := ALinea;
       Salto := 0;
-      while Cadena.Siguiente(F, L, Salto) do
+      while ACadena.Siguiente(F, L, Salto) do
         if SameText(F, AAbuelo) and (L = ALineaAbuelo) then
           Exit(True);
       Result := False;
@@ -941,8 +967,11 @@ var
     proyecto de un parecido que es de OTRO proyecto (B1 de la 1.28).
     ACalentando: un motor recien llegado contesta null mientras indexa, y
     DefinitionResolved espera a que resuelva (su "todavia no" queda en sin
-    resolver) }
-  function Juzga(AMotor: TLspClient; const C: TCandidate; ACalentando: Boolean;
+    resolver). ACadena: la de ESE motor. Con la del nuestro, el override de otro
+    proyecto a traves de una clase que solo compila el salia de homonimo: el
+    rename lo dejaba, diciendo que era otro simbolo, y ese proyecto no compilaba
+    (E2137; revisor de la 1.38, medido) }
+  function Juzga(AMotor: TLspClient; ACadena: TCadenaPorElMotor; const C: TCandidate; ACalentando: Boolean;
     out AUri: string; out ALinea: Integer): TVeredicto;
   var
     R: TJSONObject;
@@ -968,7 +997,7 @@ var
       // fuera del rename de la clase)
       if Resuelto and TLspClient.MismaUri(AUri, TargetUri) then
       begin
-        var Propia := Cadena.TipoEn(TargetPath, TargetLine);
+        var Propia := ACadena.TipoEn(TargetPath, TargetLine);
         if (Propia <> nil) and Propia.Contiene(ALinea) then
           Exit(vMismo);
       end;
@@ -980,9 +1009,9 @@ var
       if Resuelto and (ClaseObjetivoLinea >= 0) then
       begin
         var CandPath := TLspClient.UriToPath(AUri);
-        var ClaseCand := ClaseDeMetodo(Cadena.LineasDe(CandPath), Cadena.UnidadDe(CandPath), ALinea, Ident);
+        var ClaseCand := ClaseDeMetodo(ACadena.LineasDe(CandPath), ACadena.UnidadDe(CandPath), ALinea, Ident);
         if (ClaseCand <> nil) and
-           EsPariente(TargetPath, ClaseObjetivoLinea, CandPath, ClaseCand.Linea) then
+           EsPariente(ACadena, TargetPath, ClaseObjetivoLinea, CandPath, ClaseCand.Linea) then
           Exit(vPariente);
       end;
       if AUri = '' then
@@ -1238,6 +1267,7 @@ begin
   NombresEnCadena := TList<TCandidate>.Create;
   AllFiles := TList<string>.Create;
   DeQuienEs := TDictionary<string, Integer>.Create;
+  CadenasDeOtros := TObjectDictionary<Integer, TCadenaPorElMotor>.Create([doOwnsValues]);
   try
     // The project folder is not the whole project: units living in sibling
     // folders (SharedSource\ next to codigofuente\, measured 2026-08-23 on a
@@ -1362,6 +1392,10 @@ begin
           begin
             AllFiles.Add(Ruta);
             Vistas.Add(Ruta);
+            // su carpeta no va en el alcance: UsosQueCambiariaDeDestino no lo miraba (M01 con la unidad LISTADA
+            // por el otro proyecto; revisor de la 1.38, medido: imprimia 19 7 y paso a 19 19)
+            if AConElNuevo <> nil then
+              AConElNuevo.Add(Ruta);
           end;
         end;
         // ...y los fuentes de las carpetas de su search path, sin entrar en las de debajo: dcc los compila
@@ -1598,7 +1632,7 @@ begin
         J.C := Cand;
         // (esperando a que resuelva: un fichero recien abierto contesta null mientras se indexa, y una
         // llamada que el motor confirma medio segundo despues salia en "unverified"; R6 de la 1.38)
-        J.Veredicto := Juzga(Client, Cand, True, J.Uri, J.Linea);
+        J.Veredicto := Juzga(Client, Cadena, Cand, True, J.Uri, J.Linea);
         // en uno que no nombra la unidad, un homonimo no estorba (no niega un rename); y lo que el motor no
         // sabe decir no lo niega: el fichero se nombra
         if (J.Veredicto in [vOtro, vSinResolver]) and RutaEnLista(Cand.Path, SinNombrarla) and
@@ -1696,11 +1730,20 @@ begin
           Juzgados[I] := J;
           Continue;
         end;
+        var SuCadena := Cadena;
+        if DeOtro >= 0 then
+          // (el motor de un proyecto se puede retirar y volver: la cadena es de UNO)
+          if not CadenasDeOtros.TryGetValue(DeOtro, SuCadena) or (SuCadena.Client <> Motor) then
+          begin
+            SuCadena := TCadenaPorElMotor.Create(Motor);
+            SuCadena.Alcance := AlcanceDelProyecto(Consumidores[DeOtro]);
+            CadenasDeOtros.AddOrSetValue(DeOtro, SuCadena);
+          end;
         var Uri: string;
         var Linea: Integer;
         var Veredicto := vSinResolver;
         try
-          Veredicto := Juzga(Motor, J.C, True, Uri, Linea);
+          Veredicto := Juzga(Motor, SuCadena, J.C, True, Uri, Linea);
         except
           // un motor parado a medias: con un tope de motores ([Server]
           // MaxEngines) tener el suyo puede retirar el del objetivo, que es el
@@ -1854,7 +1897,10 @@ begin
            not RutaEnLista(TJSONObject(V).GetValue('path').Value, UnidadesConUsos) then
           UnidadesConUsos := UnidadesConUsos + [TJSONObject(V).GetValue('path').Value];
       var IlegiblesDeForms: TArray<string>;
-      var EnForms := UsosEnDisenadores(FullPath, Ident, UnidadesConUsos, IlegiblesDeForms);
+      var LosDemas: TArray<string> := nil;
+      for var Otro in Consumidores do
+        LosDemas := LosDemas + [Otro.Dproj];
+      var EnForms := UsosEnDisenadores(FullPath, Ident, UnidadesConUsos, IlegiblesDeForms, LosDemas);
       Ilegibles := Ilegibles + IlegiblesDeForms;
       if Length(EnForms) > 0 then
       begin
@@ -1944,6 +1990,7 @@ begin
     NombresEnCadena.Free;
     AllFiles.Free;
     DeQuienEs.Free;
+    CadenasDeOtros.Free;
     Cadena.Free;
   end;
   finally
@@ -1951,8 +1998,8 @@ begin
   end;
 end;
 
-function UsosEnDisenadores(const AFilePath, AIdent: string;
-  const AUnidades: TArray<string>; out AIlegibles: TArray<string>): TArray<TCandidate>;
+function UsosEnDisenadores(const AFilePath, AIdent: string; const AUnidades: TArray<string>;
+  out AIlegibles: TArray<string>; const ALosDemas: TArray<string>): TArray<TCandidate>;
 var
   Lista, Lineas: TStringList;
   Texto, Enc, Root, Patron: string;
@@ -1988,13 +2035,19 @@ begin
     // ...y los de las otras carpetas del proyecto (App\ con el .dproj y sus forms en ..\Source\): un form
     // HEREDADO ata un metodo de su base (OnClick = X) sin que su unidad lo escriba, y el rename lo dejaba
     // sin cargar diciendo applied (revisor de la 1.37, medido)
-    var Nuestro := LoQueCompila(TPath.GetFullPath(AFilePath));
-    for var C in Nuestro.CarpetasConLoSuyo do
-      if EsNuestro(C) and TDirectory.Exists(C) and ((Root = '') or not RutaDentroDe(Root, C)) then
-        for var E in EntradasConDatos(C, False) do
-          if E.EsFicheroLlano and EsRutaDeDesigner(E.Ruta) and (Lista.IndexOf(E.Ruta) < 0) and
-             Nuestro.Compila(UnidadDeDesigner(E.Ruta)) then
-            Lista.Add(E.Ruta);
+    // (y los de los demas proyectos que la usan: con allroots=true se quedaba en su form el DataSource = DM.DS1
+    // de un modulo de datos compartido, sin decirlo, y la rejilla salia vacia al ejecutar; revisor de la 1.38)
+    var Quienes: TArray<TLoQueCompila> := [LoQueCompila(TPath.GetFullPath(AFilePath))];
+    for var Otro in ALosDemas do
+      if not RutaEnLista(Otro, [Quienes[0].Dproj]) then
+        Quienes := Quienes + [LoQueCompilaElProyecto(Otro)];
+    for var Quien in Quienes do
+      for var C in Quien.CarpetasConLoSuyo do
+        if EsNuestro(C) and TDirectory.Exists(C) and ((Root = '') or not RutaDentroDe(Root, C)) then
+          for var E in EntradasConDatos(C, False) do
+            if E.EsFicheroLlano and EsRutaDeDesigner(E.Ruta) and (Lista.IndexOf(E.Ruta) < 0) and
+               Quien.Compila(UnidadDeDesigner(E.Ruta)) then
+              Lista.Add(E.Ruta);
     for var P in Lista do
     begin
       // un designer cogido por otro proceso tumbaba el rename: no se sabe si

@@ -11,6 +11,13 @@ y hacian otra cosa.
   M02m ...y uno que solo puede resolver el motor de ese proyecto: un miembro, por una variable de una unidad suya
   M03 en una linea con el campo y otra cosa que se llama igual (Cliente.Saldo + Saldo, Cliente.Saldo := Saldo) cambia solo
       el campo (ROJO: las dos; no compilaba o, con otro Credito a la vista, compilaba e imprimia otro valor)
+  Con allroots=true, lo que quedaba a medias (revisor de la 1.38, 23-dic-2026; rojos contra el commit del M01-M03):
+  F1 el override de otro proyecto a traves de una clase que solo compila el (que no escribe el metodo) cambia, y compila
+     (ROJO: applied, "es otro simbolo" y E2137)
+  F2 el form de otro proyecto que nombra un modulo de datos compartido solo en su .dfm (DataSource = DM.DS1) cambia con el, y
+     references lo lista (ROJO: se quedaba en DM.DS1, compilaba, y la rejilla salia vacia)
+  F3 M01 con la unidad LISTADA por el otro proyecto (ROJO: 19 7 -> 19 19)
+  F4 un uso que el motor del otro proyecto no sabe decir va con su motivo (LSP-061; ROJO: sin el)
   M04 el encabezado de un rename que no se pudo aplicar no dice como quedaron los ficheros: lo dice la causa
 
 Usage:  python tests/test_auditoria_rename_138.py [path-to-DelphiLspMcp.exe]
@@ -23,7 +30,7 @@ from mcp_cliente import check
 BASE = mc.larga(mc.carpeta('auditoria_rename_138'))
 J = os.path.join(BASE, 'jail')
 os.makedirs(J)
-s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv')), mc.entorno({'DELPHI_MCP_ROOTS': J}), nombre='auditoria-138', t=600)
+s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv'), con_render=True), mc.entorno({'DELPHI_MCP_ROOTS': J}), nombre='auditoria-138', t=600)
 
 
 def escribe(ruta, texto):
@@ -157,6 +164,66 @@ try:
           'procedure Pon(Saldo: Integer);' in texto and 'const Saldo = 7;' in texto, (texto, r[:900]))
     ahora = imprime('Clientes')
     check('M03 ...y el programa imprime lo mismo (ROJO)', ahora == antes, ahora)
+
+    # ---- F1
+    unidad('Base/UBase1.pas', 'type\n  TBase = class\n    procedure Pinta; virtual;\n  end;', 'procedure TBase.Pinta;\nbegin\n  Write(1);\nend;')
+    unidad('SoloF/UMedio.pas', 'uses UBase1;\ntype\n  TMedio = class(TBase)\n  end;', '')
+    hija = unidad('SoloF/UHija.pas', 'uses UMedio;\ntype\n  THija = class(TMedio)\n    procedure Pinta; override;\n  end;',
+                  'procedure THija.Pinta;\nbegin\n  Write(2);\nend;')
+    dpr = consola('FamUno', 'UBase1', '  TBase.Create.Pinta;', ['Base'])
+    consola('FamDos', 'UBase1, UMedio, UHija', '  THija.Create.Pinta;', ['Base', 'SoloF'])
+    antes = imprime('FamUno'), imprime('FamDos')
+    check('fixture: los dos de la familia compilan', antes == ('1', '2'), antes)
+    j, r = renombra(donde(dpr, 'Create.Pinta', 'Pinta'), 'Dibuja', allroots=True)
+    ahora = imprime('FamUno'), imprime('FamDos')
+    check('F1 el override de otro proyecto por una clase intermedia suya cambia, y compila (ROJO: E2137)',
+          j.get('applied') is True and 'THija.Dibuja' in mc.lee(hija) and ahora == antes, (ahora, r[:900]))
+
+    # ---- F3
+    funcion('ListaUno/UImp.pas', 'ImporteViejo', '19')
+    funcion('ListaUno/UTar.pas', 'ImporteNeto', '7')
+    funcion('ListaDos/UInf.pas', 'Publica', 'ImporteNeto', 'UTar, UImp')
+    dpr = consola('Tres', 'UImp', '  Writeln(ImporteViejo);', ['ListaUno'])
+    consola('Cuatro', "UImp, UInf in '..\\ListaDos\\UInf.pas'", '  Writeln(ImporteViejo, #32, Publica);', ['ListaUno'])
+    antes = imprime('Tres'), imprime('Cuatro')
+    check('fixture: Tres y Cuatro compilan', antes == ('19', '19 7'), antes)
+    j, r = renombra(donde(dpr, 'ImporteViejo', 'ImporteViejo'), 'ImporteNeto', allroots=True)
+    ahora = imprime('Tres'), imprime('Cuatro')
+    check('F3 una unidad que LISTA el otro proyecto y llama al nombre nuevo: RENAME-023 (ROJO: 19 19)',
+          j.get('applied') is False and mc.es(str(j.get('blockers')), 'SR_RENAME_CAMBIA_DESTINO_FMT') and
+          'UInf.pas' in str(j.get('retargeted')) and ahora == antes, (ahora, r[:900]))
+
+    # ---- F4
+    unidad('Cond/UCuenta.pas', 'var\n  Contador: Integer;', '')
+    unidad('CondDos/UCond.pas', 'procedure Suma;', 'procedure Suma;\nbegin\nend;\n{$IFDEF NUNCA}\nprocedure Otra;\nbegin\n  Inc(Contador);\nend;\n{$ENDIF}',
+           'UCuenta')
+    dpr = consola('Cinco', 'UCuenta', '  Writeln(Contador);', ['Cond'])
+    consola('Seis', 'UCuenta, UCond', '  Suma;\n  Writeln(Contador);', ['Cond', 'CondDos'])
+    r = s.call('delphi_rename_symbol', dict(donde(dpr, 'Contador', 'Contador'), newname='Cuantos', allroots=True), t=600)
+    j = mc.como_json(r) or {}
+    check('F4 un uso del otro proyecto que su motor no sabe: niega (RENAME-018) y dice de quien es y por que (ROJO: sin motivo)',
+          j.get('applicable') is False and mc.es(str(j.get('unverified')), 'SN_REFS_SOLO_DE_OTRO_SIN_JUZGAR_FMT')
+          and 'Seis.dproj' in str(j.get('unverified')), r[:1200])
+
+    # ---- F2
+    for n in ('Siete', 'Ocho'):
+        s.call('delphi_create', {'kind': 'project-vcl', 'name': n, 'dir': os.path.join(J, n)}, t=180)
+    s.call('delphi_create', {'kind': 'datamodule', 'name': 'UDM', 'project': os.path.join(J, 'Siete', 'Siete.dproj'), 'formname': 'DM'}, t=180)
+    dm, vista = os.path.join(J, 'Siete', 'UDM.dfm'), os.path.join(J, 'Ocho', 'UMain.dfm')
+    s.call('delphi_config', {'command': 'add-unit', 'project': os.path.join(J, 'Ocho', 'Ocho.dproj'), 'path': dm[:-4] + '.pas'}, t=120)
+    s.call('delphi_edit', {'path': vista[:-4] + '.pas', 'adduses': 'UDM', 'section': 'interface'}, t=60)
+    for f, bloque in ((dm, '  object DS1: TDataSource\r\n    Left = 8\r\n    Top = 8\r\n  end\r\nend'),
+                      (vista, '  object Rejilla: TDBGrid\r\n    Left = 8\r\n    Top = 8\r\n    DataSource = DM.DS1\r\n    TabOrder = 0\r\n  end\r\nend')):
+        t = mc.lee(f).rstrip()
+        mc.escribe_bytes(f, (t[:t.rindex('end')] + bloque + '\r\n').encode())
+    check('fixture: el form de Ocho nombra el modulo de Siete solo en su .dfm',
+          'DM.DS1' in mc.lee(vista) and 'DM.' not in mc.lee(vista[:-4] + '.pas'))
+    aqui = donde(dm[:-4] + '.pas', '  DM: TDM', 'DM')
+    r = s.call('delphi_references', aqui, t=600)
+    check('F2 references lista el form del otro proyecto (ROJO)', 'UMain.dfm' in str((mc.como_json(r) or {}).get('designer')), r[:900])
+    j, r = renombra(aqui, 'Datos', allroots=True)
+    check('F2 allroots=true: su .dfm cambia con el modulo (ROJO: se quedaba en DM.DS1, sin decirlo)',
+          j.get('applied') is True and 'object Datos: TDatos' in mc.lee(dm) and 'DataSource = Datos.DS1' in mc.lee(vista), r[:900])
 
     # ---- M04
     check('M04 RENAME-010 no dice como quedo el disco: SYS-018, dentro, puede decir lo contrario (ROJO: "is back to...")',

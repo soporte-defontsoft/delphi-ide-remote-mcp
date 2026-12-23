@@ -51,6 +51,7 @@ type
     FPpiDeLasUnidades: Integer;
   protected
     procedure CMShowingChanged(var Message: TMessage); message CM_SHOWINGCHANGED;
+    procedure WMGetMinMaxInfo(var Message: TWMGetMinMaxInfo); message WM_GETMINMAXINFO;
     procedure Loaded; override;
   public
     { El PPI en el que lo leido esta en unidades del fichero: el PixelsPerInch que
@@ -80,6 +81,16 @@ type
 procedure TFormOculta.CMShowingChanged(var Message: TMessage);
 begin
   // a proposito: ni ShowWindow ni activacion
+end;
+
+procedure TFormOculta.WMGetMinMaxInfo(var Message: TWMGetMinMaxInfo);
+begin
+  // Windows recorta una ventana de primer nivel al escritorio de su sesion, y el del servicio (la sesion
+  // 0) es de 1024 x 768: un form de 1600 se cargaba con 1028, y asi se escribian sus alineados y se movian
+  // sus anclados (medido en produccion, 23-dic-2026). Un form del disenador es del tamano que dice; los
+  // Constraints del suyo, detras: los pone la VCL
+  Message.MinMaxInfo^.ptMaxTrackSize := Point(High(SmallInt), High(SmallInt));
+  inherited;
 end;
 
 procedure TFormOculta.Loaded;

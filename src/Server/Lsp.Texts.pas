@@ -8334,9 +8334,9 @@ const
   { Lo que el agente puso y el IDE no guarda: es el valor que la clase da
     (su escritor no lo escribe; 1.22.1). }
   SN_DESIGNER_IDE_NO_GUARDA_FMT =
-    '[DSGN-165] notStored: the IDE does not write %s of %s, the value its class ' +
-    'already gives: the file has no line for it (one that was there is taken ' +
-    'out); the form loads with it.';
+    '[DSGN-165] notStored: the IDE does not write %s of %s: the form loads with ' +
+    'that value without a line for it (its class gives it, or its ancestor, or ' +
+    'another line that was already there); one it had is taken out.';
 
   { Lo que el agente puso y el IDE guarda con OTRO valor: el componente lo
     cambia al cargarse (1.22.1). Lleva [prop, nombre]: los dos valores van en
@@ -8435,7 +8435,7 @@ const
   SF_DESIGNER_IDE_NADA_CAMBIA =
     'nothing it stores changed';
   SF_DESIGNER_IDE_VER_STOREDIN =
-    'the ones storedIn shows';
+    'the ones storedIn shows, of all that was set in this call (what already had its value changes no line)';
 
   SN_DESIGNER_YA_ESTA_FMT =
     '[DSGN-101] %s is already inside %s: nothing to move.';

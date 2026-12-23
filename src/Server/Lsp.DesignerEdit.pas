@@ -2482,10 +2482,27 @@ var
           Result := Result + ADe.Lines[K].Trim + #10;
     end;
 
+    // el mismo form SIN el cambio, como lo escribe el escritor del IDE; nil si no vale, y APorQue lo dice
+    function SinElCambio(out APorQue: string): TStyleDoc;
+    begin
+      Result := nil;
+      var Antes := (if F.AntesDelGesto <> '' then F.AntesDelGesto else F.TextoAntes);
+      var RS := PropiedadesComoLasEscribeElIde(F.Dfm, Antes, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
+        False, '', AUnidad);
+      F.LeidoPorElJuez := F.LeidoPorElJuez + RS.Leidos;
+      APorQue := PorQueNoVale(RS, ADoc, AObj);
+      if APorQue = '' then
+        Result := TStyleDoc.DeTexto(string.Join(#13#10, RS.Escrito));
+    end;
+
   begin
     Result := ALineas;
     AMotivo := '';
-    if not SameText(AObj.Clave, 'object') then
+    // (la de un form HEREDADO, tambien: el ayudante la carga tras sus ancestros. Salia sin juzgar y sin
+    // decirlo, y set Width=800 dejaba un Width que pierde contra el ClientWidth del ancestro: "ok" y el
+    // form igual; revisor de la 1.38, medido)
+    var Heredada := SameText(AObj.Clave, 'inherited');
+    if not Heredada and not SameText(AObj.Clave, 'object') then
       Exit;
     // SIN nada puesto es el juicio de ComoLoCargaSinLoPuesto, el SIN de LoQueHizoEnOtros: el
     // form como lo escribe el escritor del IDE, tal cual, y nada que quitar. Salia sin juzgar, el
@@ -2514,19 +2531,29 @@ var
     if AJuzgar = nil then
       AJuzgar := ALineas;
     var Sueltas: TArray<string> := [];
-    var AlJuez := '';
+    RR := Default(TRespuestaRender);
     var DocJ := TStyleDoc.DeTexto(F.Doc.TextoDe(AJuzgar));
     try
       var OJ := ObjetoPorNombre(DocJ, ANomObj);
+      // la que no se deja poner (un evento: alli no hay codigo), SOLO esa leida con el form, como en un hijo
+      // (LC1 de la 1.38): con todo en el texto, el ClientWidth del fichero ganaba al Width pedido junto a un
+      // OnCreate, y se decia que era el valor de su clase (revisor de la 1.38, medido)
+      EnElTexto := nil;
       if OJ <> nil then
-        AlJuez := AlObjetoCargado(DocJ, OJ, Sueltas);
+        for var Vez := 1 to 2 do
+        begin
+          var AlJuez := AlObjetoCargado(DocJ, OJ, Sueltas);
+          if Length(Sueltas) = 0 then
+            Break;
+          RR := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
+            False, '', AUnidad);
+          if (RR.Error = '') or (Length(RR.NoPuestas) = 0) then
+            Break;
+          EnElTexto := RR.NoPuestas;
+        end;
     finally
       DocJ.Free;
     end;
-    RR := Default(TRespuestaRender);
-    if Length(Sueltas) > 0 then
-      RR := PropiedadesComoLasEscribeElIde(F.Dfm, AlJuez, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, Sueltas,
-        False, '', AUnidad);
     if (Length(Sueltas) = 0) or (RR.Error <> '') then
       RR := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(AJuzgar), F.Doc.Encoding, ANomObj,
         F.JuzgandoDesde, nil, False, '', AUnidad);
@@ -2547,6 +2574,7 @@ var
     SetLength(Quitada, Length(ALineas));
     Quitadas := 0;
     DocR := TStyleDoc.DeTexto(string.Join(#13#10, RR.Escrito));
+    var DocS: TStyleDoc := nil; // SinElCambio, si hace falta
     try
       if DocR.Root = nil then
         Exit;
@@ -2583,6 +2611,28 @@ var
       var Raiz := RaizDeDesigner(F.Dfm);
       if Raiz = rdModulo then
         Exit;
+      // en una heredada, lo que no se guarda por ser el valor de la CLASE puede tapar el del ancestro (Color =
+      // clBtnFace sobre uno rojo): sin el cambio su escritor escribe esa propiedad, y su linea se queda
+      if Heredada then
+      begin
+        DocS := SinElCambio(AMotivo);
+        if (DocS = nil) or (DocS.Root = nil) then
+          Exit;
+        for var P in APuestas do
+        begin
+          var I0, I1: Integer;
+          if (DiceDe(DocS, P) = '') or not ADoc.PropLines(AObj, P, I0, I1) then
+            Continue;
+          for var K := I0 to I1 do
+            if Quitada[K] then
+            begin
+              Quitada[K] := False;
+              Dec(Quitadas);
+            end;
+        end;
+        if Quitadas = 0 then
+          Exit;
+      end;
       // lo que el escritor escribe de la raiz y no esta en el nuestro (sin lo que se quita)
       var Nuevas: TArray<TRangoDeLineas> := [];
       for var S in Suyas do
@@ -2611,56 +2661,47 @@ var
         end;
         // las del cambio, contra el mismo form sin el: lo que sale igual es de la carga (el
         // ayudante la carga oculta, y su Top no es el del IDE), y no se toca
-        var Antes := (if F.AntesDelGesto <> '' then F.AntesDelGesto else F.TextoAntes);
-        var RS := PropiedadesComoLasEscribeElIde(F.Dfm, Antes, F.Doc.Encoding, ANomObj, F.JuzgandoDesde, nil,
-          False, '', AUnidad);
-        F.LeidoPorElJuez := F.LeidoPorElJuez + RS.Leidos;
-        AMotivo := PorQueNoVale(RS, ADoc, AObj);
-        if AMotivo <> '' then
+        if DocS = nil then
+          DocS := SinElCambio(AMotivo);
+        if (DocS = nil) or (DocS.Root = nil) then
           Exit;
-        var DocS := TStyleDoc.DeTexto(string.Join(#13#10, RS.Escrito));
-        try
-          if DocS.Root = nil then
-            Exit;
-          for var S in Nuevas do
-            if DiceDe(DocR, S.Prop) <> DiceDe(DocS, S.Prop) then
+        for var S in Nuevas do
+          if DiceDe(DocR, S.Prop) <> DiceDe(DocS, S.Prop) then
+          begin
+            // en el sitio de la nuestra; si no la hay, en el de la primera que se quita
+            var J0, J1: Integer;
+            var En := -1;
+            if ADoc.PropLines(AObj, S.Prop, J0, J1) then
             begin
-              // en el sitio de la nuestra; si no la hay, en el de la primera que se quita
-              var J0, J1: Integer;
-              var En := -1;
-              if ADoc.PropLines(AObj, S.Prop, J0, J1) then
-              begin
-                En := J0;
-                for var J := J0 to J1 do
-                  Quitada[J] := True;
-              end
-              else
-                for var J := High(Quitada) downto 0 do
-                  if Quitada[J] then
-                    En := J;
-              EnSuSitio[En] := EnSuSitio[En] + Resangradas(DocR.Lines, S.Ini, S.Fin, DocR.Lines[DocR.Root.StartLine - 1],
-                ADoc.Lines[AObj.StartLine - 1]);
-              // ...una que tambien se puso, y la cambio otra de la llamada (ClientWidth=700 y
-              // despues Width=800): como queda
-              if MatchText(S.Prop, APuestas) then
-              begin
-                var ComoQueda := Default(TGuardadaComo);
-                var HayR: Boolean;
-                ComoQueda.Prop := S.Prop;
-                ComoQueda.Valor := DocR.ValorDe(DocR.Root, S.Prop, HayR);
-                AOtras := AOtras + [ComoQueda];
-              end;
-              for var K := S.Ini to S.Fin do
-                PorOtra := PorOtra + [DocR.Lines[K].Trim];
-              if DondeVan = '' then
-                DondeVan := S.Prop;
+              En := J0;
+              for var J := J0 to J1 do
+                Quitada[J] := True;
+            end
+            else
+              for var J := High(Quitada) downto 0 do
+                if Quitada[J] then
+                  En := J;
+            EnSuSitio[En] := EnSuSitio[En] + Resangradas(DocR.Lines, S.Ini, S.Fin, DocR.Lines[DocR.Root.StartLine - 1],
+              ADoc.Lines[AObj.StartLine - 1]);
+            // ...una que tambien se puso, y la cambio otra de la llamada (ClientWidth=700 y
+            // despues Width=800): como queda
+            if MatchText(S.Prop, APuestas) then
+            begin
+              var ComoQueda := Default(TGuardadaComo);
+              var HayR: Boolean;
+              ComoQueda.Prop := S.Prop;
+              ComoQueda.Valor := DocR.ValorDe(DocR.Root, S.Prop, HayR);
+              AOtras := AOtras + [ComoQueda];
             end;
-        finally
-          DocS.Free;
-        end;
+            for var K := S.Ini to S.Fin do
+              PorOtra := PorOtra + [DocR.Lines[K].Trim];
+            if DondeVan = '' then
+              DondeVan := S.Prop;
+          end;
       end;
     finally
       DocR.Free;
+      DocS.Free;
     end;
     Result := [];
     for var K := 0 to High(ALineas) do

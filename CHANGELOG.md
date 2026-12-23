@@ -111,7 +111,17 @@ Work towards 1.38: what the agents that use the server every day asked for in th
     new name in sight, compiled with its value.
   - `allroots=true` changes also the uses another project has in the folders of ITS search path, which nobody lists, and
     `delphi_references` lists them. That project was said to be in the scope and stopped compiling. What only another
-    project compiles is judged by its own engine (LSP-061 when it does not answer).
+    project compiles is judged by its own engine (LSP-061 when it does not answer), the overrides that reach it through a
+    class of its own too, and its forms count: a `DataSource = DM.DS1` stayed there with the old name of a shared data
+    module, which compiles and leaves the grid empty.
+- **A VCL form bigger than the desktop of the server is sized as asked.** Windows cuts a window to the desktop of its
+  session, and that of a service is 1024 x 768: in a form of 1600, a panel aligned to its top was written with
+  `Width = 1028`, and what is anchored to its right moved by that. Measured in production, 1.37.0; a server started from
+  the tray cuts at its own screen.
+- **`set Width` or `Height` on a form that INHERITS changes it**: the `ClientWidth` it needs is written, as the IDE does. A
+  `Width` was left that loses against the one of its ancestor, and the answer said ok. A value that is the one of the class
+  but covers the one of the ancestor (`Color = clBtnFace` over a red one) stays.
+- **The size and an event of a form in one call are both set**: with `OnCreate` beside it, the `Width` was lost.
 - **A rename that could not be applied no longer says that everything is back** (RENAME-010): the reason it carries says how
   each file was left, and it can be the opposite (SYS-018).
 - The size limit of `delphi_fetch` and `delphi_upload` in the manual was wrong: 2,147,483,647 is where a chunk can start, not
