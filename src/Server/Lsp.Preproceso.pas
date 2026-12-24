@@ -75,6 +75,10 @@ function TextoActivo(const ATexto: string; ASimbolos: TSimbolosPascal;
   xor not y parentesis. Lo que no se entiende vale 0 (falso). }
 function EvaluaCondicion(const AExpresion: string; ASimbolos: TSimbolosPascal): Boolean;
 
+{ El fichero que nombra un I / INCLUDE, por su argumento: lo de detras, sin comillas. '' si es el
+  interruptor de E/S (I+ / I-) o una macro de FPC (I %DATE%) }
+function NombreDeInclude(const AArgumento: string): string;
+
 implementation
 
 uses
@@ -583,8 +587,6 @@ begin
   Result := Copy(S, 1, I - 1);
 end;
 
-// El fichero de un $I/$INCLUDE: lo de detras, sin comillas. '' si es el
-// interruptor de E/S ($I+ / $I-) o una macro de FPC ($I %DATE%)
 function NombreDeInclude(const AArgumento: string): string;
 begin
   Result := AArgumento.Trim;
@@ -643,6 +645,11 @@ begin
       Copia(D.Inicio);
       Desde := D.Inicio + D.Largo;
       Sb.Append(' '); // la directiva separa lo de antes de lo de despues
+      // ...y sus saltos se quedan: una partida en cinco lineas corria todo lo de detras, y read routine= daba OTRA
+      // rutina (revisor de la 1.38; System.pas, por sus RTTI INHERIT)
+      for var K := D.Inicio to Desde - 1 do
+        if CharInSet(ATexto[K], [#10, #13]) then
+          Sb.Append(ATexto[K]);
       Arg := D.Argumento.Trim;
       // que hace con su bloque lo dice LA gramatica (Lsp.Pascal); como se
       // evalua la condicion que lo abre es de este evaluador

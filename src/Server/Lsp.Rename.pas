@@ -187,6 +187,53 @@ begin
   ACambios := ACambios + [C];
 end;
 
+{ Si AIdent, en la linea ALinea de ARuta, es el nombre de la unidad (o un trozo de el) en su cabecera. Una unidad es su
+  fichero: cambiado solo el texto, el .pas se quedaba con el viejo y el proyecto no compilaba (F2613; revisor de la
+  1.38: se negaba porque el motor callaba ahi) }
+function EsLaCabeceraDeSuUnidad(const ARuta: string; ALinea: Integer; const AIdent: string): Boolean;
+var
+  Enc: string;
+  Cab: TCabeceraFuente;
+begin
+  var Codigo := CodigoPascal(PatchLoadText(ARuta, Enc));
+  Result := CabeceraDeFuente(Codigo, Cab) and (High(LineasDelTexto(Copy(Codigo, 1, Cab.NombreIni))) = ALinea) and
+    TRegEx.IsMatch(Cab.Nombre, '(?i)(^|\.)' + TRegEx.Escape(AIdent) + '(\.|$)');
+end;
+
+{ Si la rutina AIdent, cuya cabecera empieza en la linea ALinea de AVista, se importa por SU nombre: external sin name
+  ni index. Renombrada compila, y el programa busca el nombre nuevo en la dll y no arranca (revisor de la 1.38,
+  medido). Las directivas de detras de la cabecera, hasta la que no lo sea }
+function SeImportaPorSuNombre(const AVista: TArray<string>; ALinea: Integer; const AIdent: string): Boolean;
+const
+  TOPE_DE_CABECERA = 60;
+begin
+  Result := False;
+  if (ALinea < 0) or (ALinea > High(AVista)) or (ColumnaDelNombreDeRutina(AVista[ALinea]) < 0) or
+     not MismoIdentificador(IdentifierAt(AVista[ALinea], ColumnaDelNombreDeRutina(AVista[ALinea])), AIdent) then
+    Exit;
+  var Texto := string.Join(' ', Copy(AVista, ALinea, TOPE_DE_CABECERA));
+  // su ';', fuera de los parentesis
+  var Hondo := 0;
+  var P := 1;
+  while (P <= Length(Texto)) and ((Hondo > 0) or (Texto[P] <> ';')) do
+  begin
+    if Texto[P] = '(' then
+      Inc(Hondo)
+    else if Texto[P] = ')' then
+      Dec(Hondo);
+    Inc(P);
+  end;
+  while P <= Length(Texto) do
+  begin
+    var M := TRegEx.Match(Copy(Texto, P + 1, MaxInt), '^\s*([A-Za-z]+)\b([^;]*);');
+    if not M.Success or not MatchText(M.Groups[1].Value, DIRECTIVAS_DE_RUTINA) then
+      Exit;
+    if SameText(M.Groups[1].Value, 'external') then
+      Exit(not TRegEx.IsMatch(M.Groups[2].Value, '(?i)\b(name|index)\b'));
+    Inc(P, M.Length);
+  end;
+end;
+
 { La columna de una fila de "changes", si en su linea hay ahi un AIdent; -1 si no
   (la de la definicion la da el motor, y en una cabecera cualificada puede ser la
   de su clase): entonces, todas las de la linea. }
@@ -521,9 +568,10 @@ begin
         Touched.Add(DefPath);
       // sin proyecto solo se ha mirado su carpeta (con allroots=true, tambien: medido): vale para una local, y de lo
       // demas no se sabe quien lo usa (test_unidad_compartida_137, S7: aplicado y el proyecto sin compilar)
-      if not EsLocal and (PathDenied(DefPath) = '') and
-         (TLspSession.Instance.FindDproj(DefPath) = '') then
+      if not EsLocal and (PathDenied(DefPath) = '') and NingunoLaCompila(DefPath) then
         Blockers.Add(MsgFmt(SR_RENAME_SIN_PROYECTO_FMT, [TPath.GetFileName(DefPath)]));
+      if (PathDenied(DefPath) = '') and EsLaCabeceraDeSuUnidad(DefPath, DefLine, Ident) then
+        Blockers.Add(MsgFmt(SR_RENAME_UNIDAD_FMT, [Ident]));
       // la clase o la variable global de la RAIZ de un form: se renombra el
       // form entero con su Name (RenombraRaiz, 1.34; era RENAME-019 por su
       // cabecera en el designer). La clase es T + Name, como la escribe el IDE
@@ -643,6 +691,19 @@ begin
               '(?i)' + PATRON_NIVEL_DE_CABECERA + '\s*\.\s*' + PatronIdentEntero(Ident)) then
               Warnings.Add(MsgFmt(SN_RENAME_QUALIFIED_FMT, [ExtractoDeLinea(Lines, DefLine + 1)]));
           end;
+        end;
+      end;
+
+      // una que se importa de una dll por su nombre
+      for var V in Changes do
+      begin
+        var EncDeEsa: string;
+        if (ColumnaDelNombreDeRutina(V.GetValue<string>('text', '')) >= 0) and SeImportaPorSuNombre(
+           LineasDelTexto(CodigoPascal(PatchLoadText(V.GetValue<string>('path', ''), EncDeEsa))),
+           V.GetValue<Integer>('line0', -1), Ident) then
+        begin
+          Blockers.Add(MsgFmt(SR_RENAME_IMPORTADA_FMT, [Ident]));
+          Break;
         end;
       end;
 

@@ -276,6 +276,22 @@ try:
         r = insert(O1, classname='TPanel', component='Fila4', props=donde.split(';')[1] + ';OnClick=Clic')
         check('T12 %s: una suelta con un evento, tambien la ultima' % marco,
               not mc.fallo(r) and a_la_vista(O1, 'y') == ['Fila1', 'Fila3', 'Fila2', 'Fila4'], (a_la_vista(O1, 'y'), r[:200]))
+
+    # T13 VCL, una tanda con un TabOrder pedido: el que se pidio, como en los sueltos (revisor de la 1.38: regresion
+    # contra la 1.37, en tanda el tercero se quedaba con el 0)
+    V1, V2 = gemelos('Orden', 'project-vcl', '.dfm')
+    its = [{'classname': 'TEdit', 'component': 'E1'}, {'classname': 'TEdit', 'component': 'E2'},
+           {'classname': 'TEdit', 'component': 'E3', 'props': 'TabOrder=1'}, {'classname': 'TButton', 'component': 'B4'}]
+    for it in its:
+        insert(V1, **it)
+    r = insert(V2, items=its)
+
+    def orden(f):
+        t = open(f, encoding='utf-8-sig', errors='replace').read()
+        return {n: (re.search(r'object %s: \w+\r?\n(?:(?!  object |  end\b).*\r?\n)*?\s*TabOrder = (\d+)' % n, t) or
+                    [None, None])[1] for n in ('E1', 'E2', 'E3', 'B4')}
+    check('T13 Vcl: el TabOrder pedido en una tanda es el de los sueltos, y el suyo (ROJO sin el arreglo: a 0)',
+          not mc.fallo(r) and orden(V2) == orden(V1) and orden(V2)['E3'] == '1', (orden(V1), orden(V2), r[:200]))
 finally:
     s.cierra()
 mc.fin('insert juntas 1.38')

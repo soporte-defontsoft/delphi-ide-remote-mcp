@@ -127,11 +127,51 @@ uses
   Lsp.Guard,      // ReadPathDenied: la guarda antes que nada (ruta vacia)
   Lsp.ConfigFabricator, // NotaDeRecorte, ProyectoDeLosAjustes
   Lsp.Pascal,           // SinMayusculas: EL pliegue de lo que no es una ruta
+  Lsp.Preproceso,       // NombreDeInclude
+  Lsp.Dproj,            // RutasDeBusqueda
+  Lsp.Puertas,          // LeeTexto
   Lsp.Mascara,
   Mcp.Tools.Workspace;  // MascarasDelPatron: EL lector de las mascaras (files=)
 
 const
   DIAG_WAIT_MS = 40000; // under the 60 s most MCP clients allow per call
+
+{ Los includes de AUnidad que traen CODIGO, por como los escribe: de su carpeta o del search path de AProyecto, que se
+  dejen leer. Uno de solo directivas no cuenta, y uno que no esta lo dice el motor en la propia unidad (F1026) }
+function IncludesConCodigo(const AUnidad, AProyecto: string): TArray<string>;
+begin
+  Result := nil;
+  try
+    var Carpetas: TArray<string> := nil;
+    for var D in DirectivasPascal(LeeTexto(AUnidad, [ltJaula])) do
+    begin
+      if DirectivaDeFicheroDe(D.Nombre) <> dfInclude then
+        Continue;
+      var Nombre := NombreDeInclude(D.Argumento);
+      if (Nombre = '') or MatchText(Nombre, Result) then
+        Continue;
+      if Carpetas = nil then
+      begin
+        Carpetas := [TPath.GetDirectoryName(TPath.GetFullPath(AUnidad))];
+        if AProyecto <> '' then
+          for var R in RutasDeBusqueda(AProyecto, LeeTexto(AProyecto, [ltJaula])) do
+            if R.Carpeta <> '' then
+              Carpetas := Carpetas + [R.Carpeta];
+      end;
+      for var C in Carpetas do
+      begin
+        var F := TPath.GetFullPath(TPath.Combine(C, Nombre));
+        if (ReadPathDenied(F) <> '') or not FileExists(F) then
+          Continue;
+        if CodigoPascal(LeeTexto(F, [ltJaula])).Trim <> '' then
+          Result := Result + [Nombre];
+        Break;
+      end;
+    end;
+  except
+    // (es un aviso: lo que no se deja leer no estropea el lint)
+  end;
+end;
 
 { TDelphiDiagnosticsTool }
 
@@ -235,6 +275,10 @@ begin
         if ProyectoSoloPorCercania(Proyecto, Params.Path) then
           Return.AddPair('projectNote', MsgText(SN_DIAG_PROYECTO_CERCANO));
       end;
+      // ...y lo que el motor no publica: un error dentro de un include suyo
+      var ConCodigo := IncludesConCodigo(Params.Path, Proyecto);
+      if Length(ConCodigo) > 0 then
+        Return.AddPair('includesNote', MsgFmt(SN_DIAG_INCLUDES_FMT, [string.Join(', ', ConCodigo)]));
       // unos ajustes recortados lo dicen (LSP-037): por eso hay units que el
       // motor no encuentra aqui y que delphi_build si compila
       var Nota := NotaDeRecorte(Settings);

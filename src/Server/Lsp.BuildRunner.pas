@@ -212,6 +212,13 @@ type
   ya no mide un error de la cadena con OTRO codigo (revisor de baterias de la 1.35) }
 function FalloAlAzarDeAndroid(AErrors: TJSONArray; const ARootDir: string): Boolean;
 
+// La negativa (LSP-065, a nombre de ATool) si uno de AFicheros mete, por un {$I}, un fichero que esta sesion no puede
+// leer; '' si no. El motor lo abre como dcc, y completion, signature y symbols contestan nombres y VALORES sin decir
+// de donde: un {$I ..\..\fuera\x.ini} de una unidad del agente daba el valor de sus claves (revisor de la 1.38,
+// medido, tambien en la 1.37). EL juez es el de la puerta del build (DirectivasDenegadas), con sus anidados y su
+// search path (ABusqueda); solo los {$I}: un recurso no lo abre el motor.
+function IncludeDeFuera(const AFicheros, ABusqueda: TArray<string>; const ACarpetaDelBuild, ATool: string): string;
+
 implementation
 
 uses
@@ -1967,13 +1974,24 @@ type
 
 function DirectivasDenegadas(const AFichero, ACarpetaDelBuild: string; const ABusqueda: TArray<string>;
   APendientes: TList<TIncludeAplazado> = nil; const ABase: string = ''; ANivel: Integer = 0;
-  const ASolo: string = ''; AMemo: TDictionary<string, string> = nil; AIns: TList<string> = nil): string;
+  const ASolo: string = ''; AMemo: TDictionary<string, string> = nil; AIns: TList<string> = nil;
+  const AToolDelMotor: string = ''): string;
 const
   // los {$I} dentro de {$I} que se siguen; mas hondo, no se aprueba
   MAX_NIVEL_DE_INCLUDES = 32;
 var
   Vistos: TArray<string>;
   Base, Solo: string;
+
+  // la negativa de una directiva: la del build (ADelBuild, ya compuesta donde se decide: cada mensaje sale por
+  // su helper, test_catalogo), o la de una tool del motor (IncludeDeFuera)
+  function Niega(const ADelBuild: string; const AD: TDirectivaFichero; const AFich: string): string;
+  begin
+    if AToolDelMotor <> '' then
+      Result := MsgFmt(SR_LSP_INCLUDE_FUERA_FMT, [LineaCitada(AD.Texto), TPath.GetFileName(AFich), AToolDelMotor])
+    else
+      Result := ADelBuild;
+  end;
 
   // el {$I} de AFich que no esta ni junto al fuente (ACand, donde se busco) ni en la carpeta del
   // build, para despues: una vez por carpeta y fichero buscado (todas las unidades de una carpeta
@@ -2104,6 +2122,8 @@ var
     // lo comparte con la mudanza de delphi_move, que las re-apunta.
     for var D in DirectivasDeFichero(Txt) do
     begin
+      if (AToolDelMotor <> '') and not D.DeInclude then
+        Continue;
       // como la abre dcc (EL resolutor): lo relativo desde la carpeta del
       // fuente, "\x" y "X:y" desde la suya. Se juzgaban en la unidad del
       // PROCESO del servidor (A9b de la 1.23, medido). Una "X:y" de otra
@@ -2115,8 +2135,7 @@ var
       if Cand = '' then
       begin
         if EsRutaAMedias(D.Ruta) then
-          Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
-            [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+          Exit(Niega(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT, [LineaCitada(D.Texto), TPath.GetFileName(AFich)]), D, AFich));
         Continue; // no es una ruta: dcc tampoco la abre
       end;
       // por EL juez de lo que el build lee (Lsp.Puertas.LUGARES_DEL_BUILD): el
@@ -2124,8 +2143,8 @@ var
       // dejaba leer con un $I suelto (A9 de la 1.27)
       var Dentro: string;
       if LecturaDelBuildDenegada(Cand, Dentro) then
-        Exit(IfThen(Dentro <> '', Dentro, MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
-          [LineaCitada(D.Texto), TPath.GetFileName(AFich)])));
+        Exit(IfThen(Dentro <> '', Dentro,
+          Niega(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT, [LineaCitada(D.Texto), TPath.GetFileName(AFich)]), D, AFich)));
       // ...y lo que ESE trae: dcc lee un $I como fuente, con sus propias
       // directivas. Se juzgaba un nivel: un .inc de la jaula con un $I de
       // C:\Windows\win.ini compilaba y dcc citaba lo de fuera en su error
@@ -2151,14 +2170,13 @@ var
         Aplaza(Cand, AFich, ANivel);
       for var A in Abiertos do
         if LecturaDelBuildDenegada(A, Dentro) then
-          Exit(IfThen(Dentro <> '', Dentro, MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT,
-            [LineaCitada(D.Texto), TPath.GetFileName(AFich)])));
+          Exit(IfThen(Dentro <> '', Dentro,
+            Niega(MsgFmt(SR_BUILD_INCLUDE_OUTSIDE_FMT, [LineaCitada(D.Texto), TPath.GetFileName(AFich)]), D, AFich)));
       // un recurso no se lee como fuente: sus directivas, no
       if not D.DeInclude then
         Continue;
       if (Length(Abiertos) > 0) and (ANivel >= MAX_NIVEL_DE_INCLUDES) then
-        Exit(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT,
-          [LineaCitada(D.Texto), TPath.GetFileName(AFich)]));
+        Exit(Niega(MsgFmt(SR_BUILD_INCLUDE_NO_VERIFICABLE_FMT, [LineaCitada(D.Texto), TPath.GetFileName(AFich)]), D, AFich));
       for var A in Abiertos do
       begin
         Result := Juzga(A, ANivel + 1);
@@ -2173,6 +2191,54 @@ begin
   Base := (if ABase <> '' then ABase else TPath.GetDirectoryName(AFichero));
   Solo := ASolo;
   Result := Juzga(AFichero, ANivel);
+end;
+
+function IncludeDeFuera(const AFicheros, ABusqueda: TArray<string>; const ACarpetaDelBuild, ATool: string): string;
+begin
+  Result := '';
+  var Unicos: TArray<string> := [];
+  var Hechos := TDictionary<string, Boolean>.Create; // cada uno, una vez; por su ruta EXACTA (H1 de la 1.35)
+  try
+    for var F in AFicheros do
+      if not Hechos.ContainsKey(F) then
+      begin
+        Hechos.Add(F, True);
+        Unicos := Unicos + [F];
+      end;
+  finally
+    Hechos.Free;
+  end;
+  if Length(Unicos) = 0 then
+    Exit;
+  // Antes de juzgar ninguno, cuales PUEDEN llevar un include, por sus bytes (Lsp.Pascal.PuedeLlevarUnInclude) y,
+  // por la red, varios a la vez: se leian, se decodificaban y se analizaban TODOS en cada completion y en cada
+  // signature, y casi ninguno lleva uno (medido el 24-dic-2026 con 115 unidades en el NAS: 3,7 s mas por llamada
+  // juzgandolos todos, 2,6 asi; lo que queda es la puerta de leer, fichero a fichero). SIN memoria entre llamadas,
+  // a proposito: seria una decision de la jaula guardada por un sello, para dos tools que casi nadie llama (3 de
+  // 5.194 llamadas de produccion). El que no se deja leer va al juez, que dice lo suyo
+  var Puede: TArray<Boolean>;
+  SetLength(Puede, Length(Unicos));
+  VariasALaVez(Unicos[0], Length(Unicos),
+    procedure(N: Integer)
+    begin
+      try
+        Puede[N] := PuedeLlevarUnInclude(LeeBytes(Unicos[N], [ltJaula]));
+      except
+        Puede[N] := True;
+      end;
+    end);
+  var Memo := TDictionary<string, string>.Create;
+  try
+    for var N := 0 to High(Unicos) do
+      if Puede[N] then
+      begin
+        Result := DirectivasDenegadas(Unicos[N], ACarpetaDelBuild, ABusqueda, nil, '', 0, '', Memo, nil, ATool);
+        if Result <> '' then
+          Exit;
+      end;
+  finally
+    Memo.Free;
+  end;
 end;
 
 // Los {$I} que la primera pasada apunto en APendientes, ahora con el search path de la jaula

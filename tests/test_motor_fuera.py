@@ -29,12 +29,20 @@ coherente con LSP-014 de references:
          de la Library Path fuera de la instalacion; F8c, kind=declaration de
          una rutina de la RTL (lo que abre el motor, con los lugares del motor);
          F8d, references de esa rutina (el juez de "fuera" es el de LSP-038)
+  F9     lo que trae un include de FUERA (revisor de la 1.38; tambien en la 1.37):
+         completion daba el VALOR de su constante, desde la unidad que incluye y
+         desde la que la USA. completion, signature y symbols se niegan (LSP-065),
+         en cada forma de escribir la directiva y en un fuente UTF-16; hover,
+         definition y diagnostics no sueltan nada; F9z, un include de DENTRO
+         sigue contestando
 
 Mutantes: los ajustes sin recortar (F1-F5 rojos), los del IDE tomados
 igual (F6), sin la negativa por ubicacion o por proyecto (F7), sin la zona
 de biblioteca en los lugares del IDE para leer (F8, hover de Length), AbreEn con
 la jaula (F8c), references juzgando con la jaula (F8d: el binario de antes lo
-negaba con LSP-014). RoutineIdentCol leyendo por la jaula es GUARDA: con la columna 0
+negaba con LSP-014), sin la puerta de includes (F9: el binario de antes de la 1.38
+da el valor), un filtro previo que solo mire la I mayuscula tras la llave (F9 de las
+formas en minuscula, con parentesis y UTF-16). RoutineIdentCol leyendo por la jaula es GUARDA: con la columna 0
 el motor da la misma declaracion (medido con IntToStr y con TStringList.Add).
 
 Uso:  python tests/test_motor_fuera.py [exe]
@@ -141,6 +149,46 @@ P4 = proyecto('Proy4', '11111111-2222-3333-4444-555555555504', '', 'UDentro4', U
               "  UMala in 'a|b.pas',\n  UFuera2 in '..\\..\\fuera\\UFuera2.pas',\n  UDentro4 in 'UDentro4.pas'",
               '<DCCReference Include="..\\..\\fuera\\UFuera2.pas"/>\n    <DCCReference Include="UDentro4.pas"/>')
 
+# F9: un include de FUERA, una forma de escribirlo por proyecto (la negativa sale antes de arrancar el motor)
+escribe(os.path.join(FUERA, 'secreto.inc'), "  CLAVE_DE_FUERA = 'valor de include que no deberia salir';\n")
+UUSAINC = ("unit UUsaInc;\ninterface\nuses UInc;\nprocedure Pon;\nimplementation\nprocedure Pon;\nbegin\n"
+           "  Writeln(CLA);\n  Writeln(CLAVE_DE_FUERA);\nend;\nend.\n")
+SECRETO = '..\\..\\fuera\\secreto.inc'
+FORMAS_DE_INCLUDE = [('llave', '{$I %s}' % SECRETO), ('minuscula', '{$i %s}' % SECRETO),
+                     ('parentesis', '(*$i %s*)' % SECRETO), ('INCLUDE', '{$INCLUDE %s}' % SECRETO),
+                     ('IncLuDe', '{$IncLuDe %s}' % SECRETO), ('comillas', "{$I '%s'}" % SECRETO),
+                     ('utf-16', '{$I %s}' % SECRETO), ('anidado', '{$I puente.inc}')]
+PINC = {}
+for n, (forma, directiva) in enumerate(FORMAS_DE_INCLUDE):
+    PINC[forma] = proyecto('ProyInc%d' % n, '11111111-2222-3333-4444-5555555555%02d' % (10 + n), '', 'UInc',
+                           "unit UInc;\ninterface\nconst\n  %s\nimplementation\nend.\n" % directiva,
+                           "  UInc in 'UInc.pas',\n  UUsaInc in 'UUsaInc.pas'",
+                           '<DCCReference Include="UInc.pas"/>\n    <DCCReference Include="UUsaInc.pas"/>')
+    escribe(os.path.join(PINC[forma], 'UUsaInc.pas'), UUSAINC)
+# (en UTF-16 los bytes de la directiva no van seguidos: no se puede descartar sin leerlo)
+with open(os.path.join(PINC['utf-16'], 'UInc.pas'), 'w', encoding='utf-16', newline='') as f:
+    f.write("unit UInc;\r\ninterface\r\nconst\r\n  {$I %s}\r\nimplementation\r\nend.\r\n" % SECRETO)
+# (el include de dentro que trae el de fuera)
+escribe(os.path.join(PINC['anidado'], 'puente.inc'), '  {$I %s}\n' % SECRETO)
+# F9z, el control: un include de DENTRO
+PDENTRO = proyecto('ProyIncDentro', '11111111-2222-3333-4444-555555555530', '', 'UInc',
+                   "unit UInc;\ninterface\nconst\n  {$I dentro.inc}\nimplementation\nend.\n",
+                   "  UInc in 'UInc.pas',\n  UUsaInc in 'UUsaInc.pas'",
+                   '<DCCReference Include="UInc.pas"/>\n    <DCCReference Include="UUsaInc.pas"/>')
+escribe(os.path.join(PDENTRO, 'dentro.inc'), "  CLAVE_DE_DENTRO = 'valor de dentro';\n")
+escribe(os.path.join(PDENTRO, 'UUsaInc.pas'), UUSAINC.replace('CLAVE_DE_FUERA', 'CLAVE_DE_DENTRO'))
+
+# F10: el campo de una clase GENERICA de fuera, por una instancia: definition calla (el motor no lo resuelve) y hover
+# daba su firma (revisor de la 1.38; la r12, igual)
+escribe(os.path.join(FUERA, 'UFueraG.pas'),
+        "unit UFueraG;\ninterface\ntype\n  TPilaF<T> = class\n  public\n    FCampoSecreto: Integer;\n    FTope: T;\n  end;\n"
+        "implementation\nend.\n")
+PGEN = proyecto('ProyGen', '11111111-2222-3333-4444-555555555540', '', 'UDentroG2',
+                "unit UDentroG2;\ninterface\nuses UFueraG;\nprocedure Mira;\nimplementation\nprocedure Mira;\nvar\n"
+                "  P: TPilaF<Integer>;\nbegin\n  P := nil;\n  if P.FTope = 0 then\n    Exit;\nend;\nend.\n",
+                "  UFueraG in '..\\..\\fuera\\UFueraG.pas',\n  UDentroG2 in 'UDentroG2.pas'",
+                '<DCCReference Include="..\\..\\fuera\\UFueraG.pas"/>\n    <DCCReference Include="UDentroG2.pas"/>')
+
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 # un intermedio de un escritor de ajustes que murio a medias y uno de uno vivo:
 # la purga de los ajustes no los veia (empiezan por '.'; V17 de la 1.23)
@@ -172,7 +220,7 @@ def motor(tool, args, tope=180):
 
 FUGAS = ('UFuera.pas', 'UFuera2.pas', 'texto que no deberia salir', 'tampoco deberia salir',
          'DesdeFuera(A', 'DesdeFuera2(A', 'UFuera.DesdeFuera', 'UFuera2.DesdeFuera2',
-         'ValorDeFuera', 'MetodoDeFuera')
+         'ValorDeFuera', 'MetodoDeFuera', 'valor de include que no deberia salir')
 
 # F3b: G declarada DENTRO (UDentroG usa UFuera) y `G.` en UUsaG, que solo usa UDentroG
 escribe(os.path.join(P1, 'UDentroG.pas'),
@@ -329,6 +377,38 @@ try:
     # (lo niega LSP-014 antes de leer: la puerta de LoadSourceText, que no dejaria
     # leer el fichero de la definicion, es aqui una GUARDA)
     check('F7 references: LSP-014, sin nada de la unit de fuera', mc.es(r, 'SR_REFS_TARGET_OUTSIDE_FMT') and not fugas(r), r[:300])
+
+    # F9: el include de fuera, en cada forma de escribirlo
+    for forma, _ in FORMAS_DE_INCLUDE:
+        UU = os.path.join(PINC[forma], 'UUsaInc.pas')
+        r = motor('delphi_completion', {'path': UU, 'line': 7, 'character': 13})
+        check('F9 completion en la unidad que USA a la que incluye algo de FUERA (%s): LSP-065, sin su valor' % forma,
+              mc.es(r, 'SR_LSP_INCLUDE_FUERA_FMT') and not fugas(r), r[:300])
+    PI = PINC['llave']
+    UI, UU = os.path.join(PI, 'UInc.pas'), os.path.join(PI, 'UUsaInc.pas')
+    r = motor('delphi_completion', {'path': UI, 'line': 3, 'character': 2})
+    check('F9 completion en la unidad que incluye: LSP-065', mc.es(r, 'SR_LSP_INCLUDE_FUERA_FMT') and not fugas(r), r[:300])
+    r = motor('delphi_signature', {'path': UU, 'line': 8, 'character': 10})
+    check('F9 signature: LSP-065', mc.es(r, 'SR_LSP_INCLUDE_FUERA_FMT') and not fugas(r), r[:300])
+    r = motor('delphi_symbols', {'path': UI, 'mode': 'full'})
+    check('F9 symbols de la unidad que incluye: LSP-065 (lo del include sale en el arbol como suyo)',
+          mc.es(r, 'SR_LSP_INCLUDE_FUERA_FMT') and not fugas(r) and 'CLAVE_DE_FUERA' not in r, r[:300])
+    r = motor('delphi_symbols', {'path': UU, 'mode': 'full'})
+    check('F9 symbols de la que solo la USA: su arbol (Pon), sin nada del include',
+          contesta(r) and not mc.fallo(r) and '"Pon"' in r and not fugas(r), r[:300])
+    for tool in ('delphi_hover', 'delphi_definition'):
+        r = motor(tool, {'path': UU, 'line': 8, 'character': 12})
+        check('F9 %s de la constante del include: se niega por su sitio (LSP-038), sin su valor' % tool[7:],
+              mc.es(r, 'SR_LSP_DEF_FUERA_FMT') and not fugas(r), r[:300])
+    r = call('delphi_diagnostics', {'path': UI}, t=120) or ''
+    check('F9 diagnostics de la unidad que incluye: contesta, sin nada del include', contesta(r) and not fugas(r), r[:300])
+    r = motor('delphi_hover', {'path': os.path.join(PGEN, 'UDentroG2.pas'), 'line': 10, 'character': 9})
+    check('F10 hover del campo de tipo T de una generica de FUERA por una instancia (definition calla): se niega, '
+          'sin su firma', contesta(r) and mc.es(r, 'SR_LSP_NOMBRES_FUERA_FMT') and 'TPilaF<' not in r, r[:300])
+    UZ = os.path.join(PDENTRO, 'UUsaInc.pas')
+    r = motor('delphi_completion', {'path': UZ, 'line': 7, 'character': 13})
+    check('F9z completion con un include de DENTRO: contesta, con la constante que trae',
+          contesta(r) and not mc.fallo(r) and 'CLAVE_DE_DENTRO' in r, r[:300])
 finally:
     srv.mata()
 

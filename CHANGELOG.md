@@ -240,6 +240,25 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **`delphi_config add-resource` of a file outside the project's folder, with the project on a network drive, says that the
   build will fail** (CFG-179) and what does work. There the IDE's resource compiler does not open a path that goes up
   (`..\`); on a local disk it does.
+- Security: **`delphi_completion`, `delphi_signature` and `delphi_symbols` no longer show what an include from OUTSIDE
+  the workspace brings in.** With a `{$I ..\..\outside\x.inc}` in a unit, or in a unit that the asked one uses, the
+  engine reads that file, and completion gave the names and the VALUES of its constants (also in 1.37). They refuse it
+  (LSP-065) by the judge of the build's gate, with its nested includes and its search path, in every way of writing the
+  directive. `delphi_hover` refuses too when the engine gives no definition for the name and the project brings in
+  something from outside: it gave the signature of a field of a generic class declared there. Only the sources that can
+  carry an include are judged, and over a network drive they are read several at a time.
+- **`delphi_rename_symbol` and `delphi_references` do not take the nearest `.dproj` for the project of a unit.** A unit
+  that a project only has next to it - it neither lists it nor reaches its folder - was renamed inside that folder, and
+  the project that does compile it, elsewhere, kept the old name and stopped compiling. It is refused as a unit that no
+  project compiles (RENAME-040), `delphi_references` says so (LSP-064), and for a program, which no other source uses,
+  neither says anything.
+- **`delphi_diagnostics` says that an error inside an include is not in its answer** (LSP-066): the engine does not
+  publish it, and a unit whose `{$I}` did not compile came back with 0 errors. The lint of the include itself (LSP-051)
+  no longer sends to lint the unit, which does not show them either: `delphi_build` does.
+- **`delphi_config add-unit` of a form does not write an `Application.CreateForm` that will not compile.** It wrote it
+  with the Name of the designer's root, and a unit that does not declare that global variable left the project with
+  `E2003 Undeclared identifier`. The line carries the variable of that class that the unit declares, and with none it is
+  not written and the answer says so (CFG-180).
 
 ### Changed
 
@@ -259,13 +278,21 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   The real faults it uncovered in the server are above.
 - `tools/list` has one budget, 110,000 characters, measured with everything a client can be served, the vault tools
   included (docs/TOOL-DESCRIPTIONS.md).
-- **`test_matriz_del_motor_138` asks for every occurrence of every name** in 77 ways of declaring and using one
-  (`formas_pascal.py`; the compiler checked which occurrences are of which name): `delphi_definition` in 841 places,
-  `delphi_references` and `delphi_rename_symbol` from 345 declarations, and the first call of a server that has just
+- **`test_matriz_del_motor_138` asks for every occurrence of every name** in 78 ways of declaring and using one
+  (`formas_pascal.py`; the compiler checked which occurrences are of which name): `delphi_definition` in 846 places,
+  `delphi_references` and `delphi_rename_symbol` from 347 declarations, and the first call of a server that has just
   started. What the engine does not answer is a list that can only shrink.
 - `test_clase_en_cabecera_138` asks for a class from the header of its methods.
 - `test_dunit_138` runs the IDE's DUnit project template through `delphi_test`: green, red, a program that writes
-  nothing, and the console define that TEST-041 advises.
+  nothing, the console define that TEST-041 advises, and a runner written by hand that is not DUnit.
+- **`test_banco_del_rename_138` judges a rename with the compiler.** 148 small projects made to break one
+  (`tests/banco_rename/`): each is compiled and run before, renamed, and compiled and run after. A rename that is
+  applied must leave a program that compiles and writes the same; a DLL, one that exports the same. The ones that
+  break today are a list that can only shrink, and the ones that go well may not come to be refused. Measured with it:
+  1.37.0 applied and broke 41 of them, and no battery saw it - they looked at the answer, not at the program.
+- `test_motor_fuera` asks for what an include from outside brings in, in eight ways of writing it;
+  `test_rutina_por_nombre_138`, for a routine after a directive of several lines and for the ones of a branch that is
+  not compiled, with directives inside.
 
 ## [1.37.0] - 2026-12-23
 

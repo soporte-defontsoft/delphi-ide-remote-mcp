@@ -81,44 +81,115 @@ begin
   end;
 end;
 
-{ Lo de las ramas que no se leen (en blanco en AActivo), trozo a trozo: cada una por su lado, que
-  juntas no son un fuente }
+{ Si C comparte alguna linea con una de AOtros }
+function Pisa(const C: TCuerpoPas; const AOtros: TArray<TCuerpoPas>): Boolean;
+begin
+  Result := False;
+  for var O in AOtros do
+    if (C.Linea <= O.LineaFin) and (O.Linea <= C.LineaFin) then
+      Exit(True);
+end;
+
+{ Si entre las lineas ADesde y AHasta (sin ella) de la vista puede haber una rutina con cuerpo: una de sus palabras
+  y un begin o un asm. Leer un trozo cuesta, y Winapi.Windows tiene miles de cabeceras sin cuerpo en las otras ramas }
+function PuedeTenerRutina(const AVista: TArray<string>; ADesde, AHasta: Integer): Boolean;
+begin
+  var HayCabecera := False;
+  var HayCuerpo := False;
+  for var I := ADesde to AHasta - 1 do
+    if AVista[I].Trim <> '' then
+    begin
+      var Plegada := SinMayusculas(AVista[I]);
+      // (la palabra antes que EL lector de la cabecera: es una expresion regular, 0,45 ms por linea)
+      for var P in PALABRAS_DE_RUTINA do
+        HayCabecera := HayCabecera or Plegada.Contains(P);
+      HayCuerpo := HayCuerpo or Plegada.Contains('begin') or Plegada.Contains('asm');
+    end;
+  Result := HayCabecera and HayCuerpo;
+end;
+
+{ Lo de las ramas que no se leen (en blanco en AActivo), cada una por su lado, que juntas no son un fuente. Una rama
+  se lee de DOS maneras, y la segunda solo pone lo que la primera no da:
+  - ENTERA, con las directivas que lleve dentro, como cualquier fuente (CuerposDelFuente): cortada en la primera, una
+    rutina de Android con un IFDEF DEBUG salia hasta el, como si acabara ahi (revisor de la 1.38).
+  - TROZO A TROZO, entre cada dos de sus directivas: leida entera, una rutina con el cuerpo repartido en ramas que
+    aqui no se leen se queda en su cabecera, y las de detras pasan por anidadas en ella y no salen (medido el
+    24-dic-2026 en System.SysUtils: cuatro de TCharSetEncoding, tras GetEncodingName).
+  De las dos, la que no acaba donde se lee (su end esta fuera) no se da: no se sabe hasta donde llega.
+  GRAMATICA PROPIA: el compilador no lee lo que no compila, y no hay a quien preguntar que rutinas tiene }
 function CuerposDeLasOtrasRamas(const AFuente, AVista, AActivo: string): TArray<TCuerpoPas>;
 begin
   Result := [];
-  // las lineas con una directiva: ahi acaba cada trozo
-  var ConDirectiva := TDictionary<Integer, Boolean>.Create;
+  // las lineas con una directiva, y cuanto abren o cierran las que empiezan en ella
+  var ConDirectiva := TDictionary<Integer, TArray<TCondicional>>.Create;
   try
     var Inicios := IniciosDeLinea(AFuente);
     for var D in DirectivasPascal(AFuente) do
-      ConDirectiva.AddOrSetValue(LineaEnTabla(Inicios, D.Inicio) - 1, True);
+      for var L := LineaEnTabla(Inicios, D.Inicio) - 1 to LineaEnTabla(Inicios, D.Inicio + D.Largo - 1) - 1 do
+      begin
+        var Suyas: TArray<TCondicional>;
+        if not ConDirectiva.TryGetValue(L, Suyas) then
+          Suyas := [];
+        if L = LineaEnTabla(Inicios, D.Inicio) - 1 then
+          Suyas := Suyas + [CondicionalDe(D.Nombre)];
+        ConDirectiva.AddOrSetValue(L, Suyas);
+      end;
+    var F := LineasDelTexto(AFuente);
     var V := LineasDelTexto(AVista);
     var A := LineasDelTexto(AActivo);
     var I := 0;
     while I <= High(V) do
     begin
-      // un trozo: seguidas en blanco en la rama leida, hasta la directiva que lo cierra
-      var Desde := I;
-      var HayCabecera := False;
-      var HayCuerpo := False;
-      while (I <= High(V)) and ((I > High(A)) or (A[I].Trim = '')) and
-            not ConDirectiva.ContainsKey(I) do
+      // una rama empieza en codigo que la rama leida no tiene...
+      if ConDirectiva.ContainsKey(I) or (V[I].Trim = '') or ((I <= High(A)) and (A[I].Trim <> '')) then
       begin
-        if V[I].Trim <> '' then
+        Inc(I);
+        Continue;
+      end;
+      // ...y acaba en la directiva que la cierra
+      var Desde := I;
+      var Hondo := 0;
+      while (I <= High(V)) and (Hondo >= 0) do
+      begin
+        var Suyas: TArray<TCondicional>;
+        if ConDirectiva.TryGetValue(I, Suyas) then
         begin
-          var Plegada := SinMayusculas(V[I]);
-          // (la palabra antes que EL lector de la cabecera: es una expresion regular, 0,45 ms por linea)
-          for var P in PALABRAS_DE_RUTINA do
-            HayCabecera := HayCabecera or Plegada.Contains(P);
-          HayCuerpo := HayCuerpo or Plegada.Contains('begin') or Plegada.Contains('asm');
-        end;
+          for var C in Suyas do
+            if C = cdAbre then
+              Inc(Hondo)
+            else if (C = cdCierra) or ((C in [cdRama, cdSiNo]) and (Hondo = 0)) then
+              Dec(Hondo);
+          if Hondo < 0 then
+            Break;
+        end
+        else if (I <= High(A)) and (A[I].Trim <> '') then
+          Break;
         Inc(I);
       end;
-      // (leer un trozo cuesta: Winapi.Windows tiene miles de cabeceras sin cuerpo en las otras ramas)
-      if HayCabecera and HayCuerpo then
-        Result := Result + CuerposDeLaVista(string.Join(sLineBreak, Copy(V, Desde, I - Desde)), Desde);
-      if I = Desde then
-        Inc(I);
+      if not PuedeTenerRutina(V, Desde, I) then
+        Continue;
+      var DeLaRama: TArray<TCuerpoPas> := [];
+      for var C in CuerposDelFuente(string.Join(sLineBreak, Copy(F, Desde, I - Desde))) do
+        if C.LineaFin < I - Desde then
+        begin
+          var Suyo := C;
+          Inc(Suyo.Linea, Desde);
+          Inc(Suyo.LineaFin, Desde);
+          DeLaRama := DeLaRama + [Suyo];
+        end;
+      var K := Desde;
+      while K < I do
+      begin
+        var Ini := K;
+        while (K < I) and not ConDirectiva.ContainsKey(K) do
+          Inc(K);
+        if PuedeTenerRutina(V, Ini, K) then
+          for var C in CuerposDeLaVista(string.Join(sLineBreak, Copy(V, Ini, K - Ini)), Ini) do
+            if (C.LineaFin < K) and not Pisa(C, DeLaRama) then
+              DeLaRama := DeLaRama + [C];
+        Inc(K);
+      end;
+      Result := Result + DeLaRama;
     end;
   finally
     ConDirectiva.Free;
@@ -126,15 +197,6 @@ begin
 end;
 
 function CuerposDelFuente(const AFuente: string): TArray<TCuerpoPas>;
-
-  function Pisa(const C: TCuerpoPas; const AOtros: TArray<TCuerpoPas>): Boolean;
-  begin
-    Result := False;
-    for var O in AOtros do
-      if (C.Linea <= O.LineaFin) and (O.Linea <= C.LineaFin) then
-        Exit(True);
-  end;
-
 begin
   var Vista := CodigoPascal(AFuente);
   if not SinMayusculas(AFuente).Contains('$if') then

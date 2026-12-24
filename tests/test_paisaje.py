@@ -463,6 +463,13 @@ REGLAS = [
     ('la forma de una cadena que nombra codigo, a mano', r"Split\(\[\s*',',\s*';',\s*'\|'\s*\]\)",
      [('Lsp.Pascal.pas', 'CadenaQueNombra')],
      'CadenaQueNombra (Lsp.Pascal, 1.33): una cadena que ES un nombre de codigo frente a la prosa que lo nombra'),
+    # QUE 'on E:' declara su nombre y que manejador de un except contiene un uso (la revision de los jueces de la
+    # 1.38): el motor da el 'on E:' anterior y su arbol de simbolos no los lleva (52 de los 903 de este servidor son
+    # un segundo con el mismo nombre). No hay juez que acierte: gramatica PROPIA, UNA
+    ("el 'on E:' de un except leido a mano", r"'[^'\n]*\bon\\s\+",
+     [('Lsp.References.pas', 'DeclaraSuForma'), ('Lsp.References.pas', 'ManejadorQueContiene')],
+     'DeclaraSuForma y ManejadorQueContiene (Lsp.References, 1.38): donde se declara el nombre de un on E: y que '
+     'manejador contiene un uso'),
     # LO QUE COMPILA un proyecto es su <MainSource>, no el fuente de su nombre: cinco lectores preguntaban a DprDe
     # (el NOMBRE del .dproj) y un .dproj con <MainSource>Otro.dpk</MainSource> sin AppType dejaba su .bpl y su .dcp
     # en las carpetas globales del IDE (R1 de los revisores de la 1.33, medido con dcc64). DprDe es el respaldo de
@@ -2358,6 +2365,7 @@ PLANTADO = {
     'los nombres de las directivas de fichero a mano': "    if MatchText(X.Nombre, ['R', 'RESOURCE']) then",
     'las palabras de visibilidad de una clase a mano': "    if Vis = 'published' then",
     'la forma de una cadena que nombra codigo, a mano': "    for var T in S.Split([',', ';', '|']) do",
+    "el 'on E:' de un except leido a mano": "    if TRegEx.IsMatch(Linea, '(?i)^\\s*on\\s+E\\s*:') then",
     'lo que compila un proyecto, por su nombre a mano': "  Fuente := DprDe(ADprojPath);",
     'una identidad que podria ser la del operador, a mano': "    TCurrentAgent := IdentidadPropia;",
     'una linea del juez del orden del ayudante a mano': "      Responde(FR_ORDER, ListaDelComponente(P + C.Name, O));",

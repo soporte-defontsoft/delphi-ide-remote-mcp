@@ -173,6 +173,21 @@ try:
     check('D4 con CONSOLE_TESTRUNNER (el consejo de TEST-041) el mismo proyecto cuenta sus 3',
           j.get('result') == 'pass' and j.get('total') == 3 and j.get('passed') == 3,
           {k: j.get(k) for k in ('result', 'total', 'passed', 'exitCode', 'noTestsNote')} or r[:400])
+
+    # D5 un runner hecho a mano, en ROJO, que escribe "OK: 1 tests": no es DUnit y no pasa por el (revisor de la
+    # 1.38: regresion contra la 1.37, salia VERDE). El resumen de DUnit solo cuenta si salio su primera linea
+    MANO = os.path.join(BASE, 'ManoTests')
+    r = srv.call('delphi_create', {'kind': 'project-console', 'name': 'ManoTests', 'dir': MANO})
+    assert mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r
+    open(os.path.join(MANO, 'ManoTests.dpr'), 'w', encoding='utf-8-sig', newline='\r\n').write(
+        "program ManoTests;\n\n{$APPTYPE CONSOLE}\n\nbegin\n  Writeln('PASS suma');\n"
+        "  Writeln('FAIL resta: esperaba 3 y dio 4');\n  Writeln('OK: 1 tests');\n  Writeln('FAILED: 1 tests');\nend.\n")
+    r = srv.call('delphi_test', {'command': 'run', 'project': os.path.join(MANO, 'ManoTests.dproj'),
+                                 'timeoutms': 120000}, 600)
+    j = J(r)
+    check('D5 un runner a mano en rojo que escribe "OK: 1 tests": ni verde ni DUnit',
+          j.get('result') != 'pass' and 'dunit' not in str(j.get('framework')).lower(),
+          {k: j.get(k) for k in ('framework', 'result', 'total', 'passed', 'failed', 'noTestsNote')} or r[:400])
 finally:
     srv.cierra()
     mc.borra(BASE)

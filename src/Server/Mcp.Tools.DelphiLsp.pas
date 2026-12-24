@@ -173,6 +173,7 @@ uses
   Lsp.ClausulaUses,
   Lsp.Lineas,
   Lsp.Puertas,
+  Lsp.BuildRunner, // IncludeDeFuera: el juez de la puerta del build
   Lsp.DesignerMetaGen, // NoExisteConFuenteParecida: LSP-011 con lo que el IDE tiene (WS-025)
   Lsp.Regex;
 
@@ -497,13 +498,15 @@ end;
   fuera; '' si no (o si no la da). El juez de DONDE esta un simbolo es su
   definicion: hover trae su firma y un enlace a su fichero. }
 function DefinicionDeFueraEn(AClient: TLspClient; const APath: string;
-  ALine, AChar: Integer): string;
+  ALine, AChar: Integer; out AHaySitio: Boolean): string;
 var
   Pending: Boolean;
   Resp: TJSONObject;
+  Sitio: TLoc;
 begin
   Resp := AClient.DefinitionResolved(TLspClient.PathToUri(APath), ALine, AChar, Pending);
   try
+    AHaySitio := ParseLoc(Resp.GetValue('result'), Sitio);
     Result := NegativaDeFuera(Resp, APath, ALine, AChar);
   finally
     Resp.Free;
@@ -521,11 +524,28 @@ var
 begin
   Result := '';
   Dproj := TLspSession.Instance.FindDproj(APath);
-  if Dproj = '' then
-    Exit;
-  Units := UnitsDeFueraDelProyecto(Dproj);
-  if Length(Units) > 0 then
-    Result := MsgFmt(SR_LSP_NOMBRES_FUERA_FMT, [string.Join(', ', Units), ATool]);
+  if Dproj <> '' then
+  begin
+    Units := UnitsDeFueraDelProyecto(Dproj);
+    if Length(Units) > 0 then
+      Exit(MsgFmt(SR_LSP_NOMBRES_FUERA_FMT, [string.Join(', ', Units), ATool]));
+  end;
+  // ...ni una directiva de include, suya o de otra unidad que el motor compile (IncludeDeFuera): lo que lista su .dpr
+  // y las fuentes de las carpetas donde dcc busca; sin proyecto, las de su carpeta
+  var Suyo := LoQueCompilaElProyecto(Dproj);
+  // (la carpeta del fuente, desde la que se resuelve lo relativo: va la primera si se puede ensenar, y si no,
+  // no se lista pero sigue siendo la suya - con Carpetas[0] reventaba el dia que no entrase en la lista)
+  var SuCarpeta := TPath.GetDirectoryName(TPath.GetFullPath(APath));
+  var Carpetas: TArray<string> := [];
+  for var C in [SuCarpeta] + Suyo.Carpetas do
+    if not RutaEnLista(C, Carpetas) and TDirectory.Exists(C) and MotorPuedeEnsenar(C) then
+      Carpetas := Carpetas + [C];
+  var Ficheros: TArray<string> := [TPath.GetFullPath(APath)] + Suyo.Listadas;
+  if Suyo.Principal <> '' then
+    Ficheros := Ficheros + [Suyo.Principal];
+  for var C in Carpetas do
+    Ficheros := Ficheros + WalkFiles(C, ['*.pas'], False, False);
+  Result := IncludeDeFuera(Ficheros, Carpetas, SuCarpeta, ATool);
 end;
 
 { Every object carrying a "uri" also gets the path in the format the rest of
@@ -1441,6 +1461,11 @@ begin
   var Mode := SinMayusculas(Params.Mode.Trim);
   if (Mode <> '') and (Mode <> 'summary') and (Mode <> 'full') then
     Exit(MsgText(SR_LSP_MODE_DEBE_SER_SUMMARY));
+  // lo que trae un include de fuera sale en el arbol como suyo
+  Result := IncludeDeFuera([TPath.GetFullPath(Params.Path)], [], TPath.GetDirectoryName(TPath.GetFullPath(Params.Path)),
+    'delphi_symbols');
+  if Result <> '' then
+    Exit;
   Client := TLspSession.Instance.AcquireFor(Params.Path, Settings);
   var Resp := Client.DocumentSymbols(TLspClient.PathToUri(Params.Path));
   var Note := NoSettingsNote(Settings);
@@ -1774,10 +1799,22 @@ begin
     Exit;
   Client := TLspSession.Instance.AcquireFor(Params.Path, Settings);
   // la firma y la ruta de un simbolo de FUERA salian (medido el 9-oct-2026)
-  Result := DefinicionDeFueraEn(Client, Params.Path, Params.Line, Params.Character);
+  var HaySitio: Boolean;
+  Result := DefinicionDeFueraEn(Client, Params.Path, Params.Line, Params.Character, HaySitio);
   if Result <> '' then
     Exit;
   Resp := Client.Hover(TLspClient.PathToUri(Params.Path), Params.Line, Params.Character);
+  // lo que hover sabe y definition calla (el campo T de una clase generica) no se sabe de donde es: si el
+  // proyecto trae algo de fuera, se niega (revisor de la 1.38: daba la firma de un campo de una unidad de fuera)
+  if not HaySitio and (Resp.FindValue('result.contents.value') <> nil) then
+  begin
+    Result := NombresDeFuera(Params.Path, 'delphi_hover');
+    if Result <> '' then
+    begin
+      Resp.Free;
+      Exit;
+    end;
+  end;
   // Prefer the markdown payload alone: it is what an agent wants to read.
   V := Resp.FindValue('result.contents.value');
   if V <> nil then

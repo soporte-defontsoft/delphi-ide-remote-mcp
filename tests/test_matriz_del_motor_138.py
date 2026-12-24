@@ -31,9 +31,11 @@ D = os.path.join(JAIL, 'p')
 RUTINA = ('function ', 'procedure ', 'constructor ', 'operator ')
 # los simbolos de los que el motor no da la definicion en alguna aparicion, preguntado tambien desde las demas: un parametro
 # de un tipo de rutina o de una propiedad, uno de tipo (TT), la clausula de resolucion de
-# una interfaz, el accesor de una propiedad de su interfaz, el tipo de un puntero escrito antes que el, la etiqueta en su sitio
+# una interfaz, el accesor de una propiedad de su interfaz, el tipo de un puntero escrito antes que el, la etiqueta en su sitio,
+# y el campo de una generica por una INSTANCIA (L.FIt de un TG<Integer>: hover dice 'TG<System.Integer>.FIt', que no es el
+# nombre de ninguna clase de la unidad; dentro de la clase si se sabe, y la matriz lo mide en 'clase_generica')
 SIN_RESPUESTA = {
-    'anonima/AN1', 'etiqueta/Et1', 'etiquetas/Et:a', 'etiquetas/Et:b', 'interfaces_iguales/Lee:a', 'interfaces_iguales/Lee:b',
+    'anonima/AN1', 'etiqueta/Et1', 'etiquetas/Et:a', 'etiquetas/Et:b', 'generica_usada/FIt1', 'interfaces_iguales/Lee:a', 'interfaces_iguales/Lee:b',
     'interfaz/Lee1', 'interfaz/Pon1', 'metodo_generico/TT', 'propiedad_indexada/APar2', 'resolucion_de_metodo/IC1',
     'resolucion_de_metodo/Lee1', 'resolucion_de_metodo/Otro1', 'tipo_funcion/APar1', 'tipo_metodo/APar1', 'tipo_puntero/TC1',
     'tipo_referencia/APar1'}

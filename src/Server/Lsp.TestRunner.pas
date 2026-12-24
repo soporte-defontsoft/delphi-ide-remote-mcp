@@ -387,6 +387,9 @@ end;
   IDE; lo vio la sesion de otro proyecto con Fable 5.2). }
 function ResumenDeDUnit(const ALineas: TArray<string>; AFails: TJSONArray): TResumenDUnitX;
 const
+  // lo primero que escribe SIEMPRE su runner (sDUnitTesting, DUnitConsts.pas): sin ello, un "OK: 1 tests" es de
+  // otro - un runner a mano con sus FAIL salia verde (revisor de la 1.38)
+  ES_DUNIT = 'DUnit / Testing';
   TODO_BIEN = '^\s*OK:\s*(\d+)\s+tests?\s*$';
   CUENTA = '^\s*(Run|Failures|Errors):\s*(\d+)\s*$';
   DETALLE = '^\s*\d+\)\s+\[([^\]]*)\]\s+(\S+):\s*(.*?)\s*$';
@@ -400,15 +403,17 @@ begin
   Result.Failed := -1;
   Result.Errored := -1;
   Result.Fin := -1;
+  var EsDUnit := False;
   for I := 0 to High(ALineas) do
   begin
+    EsDUnit := EsDUnit or (ALineas[I].Trim = ES_DUNIT);
     // detras de un resumen ROJO van sus errores y fallos, con el mensaje de cada test: un
     // "OK: 9 tests" en una linea de un mensaje no es otro resumen (daba verde una suite roja)
     if (Result.Fin >= 0) and (Result.Failed + Result.Errored > 0) and
       TRegEx.IsMatch(ALineas[I], CABECERA_DE_DETALLES) then
       Break;
     M := TRegEx.Match(ALineas[I], TODO_BIEN);
-    if M.Success then
+    if M.Success and EsDUnit then
     begin
       Result.Found := StrToInt(M.Groups[1].Value);
       Result.Passed := Result.Found;

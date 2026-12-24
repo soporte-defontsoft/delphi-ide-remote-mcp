@@ -272,10 +272,11 @@ rule repeated in 13.2 with the same answers). It is what
   that interface reads or writes (without the property, it does), a parameter of
   a procedural type, a method resolution clause, the type of a pointer written
   before that type.
-- **Makes a declaration up**, in the source of a program only: a name it cannot find
-  (its unit is missing) is taken as declared at its first use, and the other uses
-  point at that line. It says so itself: `hover` answers `var Duplica: <error>` and
-  `documentSymbol` does not have it. In a unit it answers nothing.
+- **Makes a declaration up**: a name it cannot find (its unit is missing, or nothing
+  declares it) is taken as declared at its first use, and the other uses point at
+  that line. In the source of a program, and in a unit too when that first use is an
+  argument of a compiler routine (`Writeln`, `Inc`, `SizeOf`...). It says so itself:
+  `hover` answers `var Duplica: <error>` and `documentSymbol` does not have it.
 - **Takes a namesake for the one asked**: a variable of the unit with the name of
   a *private* field (visibility is not looked at; with a public one it is right),
   and the second `on E:` of an `except`, for which it gives the first.

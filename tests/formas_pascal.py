@@ -142,6 +142,9 @@ F = [
   "procedure «TC1».«@Pon1»(«AV:a»: Integer;\n  const «AW:a»: string);\nbegin\n  Writeln(«AV:a», «AW:a»);\nend;\n\nprocedure «TC1».«@Usa1»(«AV:b»: Integer;\n  const «AW:b»: string);\nbegin\n  «Pon1»(\n    «AV:b»,\n    «AW:b»);\n  if («AV:b» > 1) or\n    («AW:b» = '') then\n    «Pon1»(«AV:b»,\n      «AW:b»);\nend;"),
  ('excepciones_anidadas', 'procedure «=Usa1»;',
   "procedure «@Usa1»;\nbegin\n  try\n    Writeln('x');\n  except\n    on «=E:a»: EConvertError do\n      Writeln(«E:a».Message);\n    on «=E:b»: Exception do\n    begin\n      try\n        Writeln(«E:b».Message);\n      except\n        on «=E:c»: EAbort do\n          Writeln(«E:c».Message);\n        on «=E:d»: Exception do begin Writeln(«E:d».Message); end;\n      end;\n      if «E:b».Message = '' then\n        Writeln(«E:b».ClassName);\n    end;\n  end;\nend;"),
+ # el 'on EClase do' SIN variable nombra la clase: no declara nada (revisor de la 1.38: se tomaba por una declaracion)
+ ('on_sin_variable', 'type\n  «=EMio1» = class(Exception);\nprocedure «=Usa1»;',
+  "procedure «@Usa1»;\nbegin\n  try\n    raise «EMio1».Create('x');\n  except\n    on «EMio1» do\n      Writeln('mio');\n    on EConvertError do\n      Writeln('rtl');\n  end;\nend;"),
 ]
 MARCA = re.compile('«([=@~]?)([A-Za-z_]\\w*)(?::(\\w+))?»')
 

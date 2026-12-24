@@ -1591,7 +1591,7 @@ begin
     begin
       // sin proyecto, los de sin proyecto: sin ningunos el motor revienta con unidades que asi lee. ASettingsFile
       // sigue vacio: que nadie la compila se dice igual (LSP-021)
-      var Sueltos := AjustesSinProyecto(DiscoverRadStudio);
+      var Sueltos := AjustesSinProyecto(DiscoverRadStudio, ARootDir);
       if Sueltos <> '' then
         Result.SetSettingsFile(Sueltos);
     end;

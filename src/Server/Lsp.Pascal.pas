@@ -160,6 +160,14 @@ function CondicionalDe(const ANombre: string): TCondicional;
 // C12 del revisor del paisaje del cierre de la 1.26.
 function DirectivaDeFicheroDe(const ANombre: string): TDirectivaDeFichero;
 
+// Si los bytes de un fuente PUEDEN llevar una directiva de include: el dolar y, pegado a el, su nombre (I a
+// secas, o INCLUDE; en mayusculas o no), que toda directiva de include lleva escrito tal cual en ANSI y en
+// UTF-8. Con un byte a cero (UTF-16, UTF-32) no se sabe, y es que si. NO lee directivas ni decide nada: solo
+// descarta, sin decodificar ni analizar, el fuente que no puede llevar ninguna (el nombre de una directiva es
+// lo que DirectivasPascal lee tras el dolar: letras, cifras y _); lo que no descarta lo lee EL lector. Para
+// quien mira muchos fuentes por si alguno incluye algo (Lsp.BuildRunner.IncludeDeFuera).
+function PuedeLlevarUnInclude(const ABytes: TArray<Byte>): Boolean;
+
 // Si en ATexto[I] empieza una directiva, llave-dolar o parentesis-asterisco-
 // dolar: LA forma de abrir una, la de ClasesPascal y DirectivasPascal. Un
 // comentario que empieza asi no es un comentario de nadie (Lsp.ProjectUnits lo
@@ -1190,6 +1198,32 @@ begin
     Result := dfObjeto
   else
     Result := dfNinguna;
+end;
+
+function PuedeLlevarUnInclude(const ABytes: TArray<Byte>): Boolean;
+const
+  // lo que sigue a la I en INCLUDE
+  RESTO: array[0..5] of Byte = (Ord('N'), Ord('C'), Ord('L'), Ord('U'), Ord('D'), Ord('E'));
+begin
+  var N := Length(ABytes);
+  for var I := 0 to N - 1 do
+  begin
+    if ABytes[I] = 0 then
+      Exit(True);
+    // (con el bit $20 puesto, la I mayuscula es la minuscula; sin el, al reves)
+    if (ABytes[I] <> Ord('$')) or (I + 1 >= N) or ((ABytes[I + 1] or $20) <> Ord('i')) then
+      Continue;
+    // I a secas: detras, algo que no sigue un nombre, o nada
+    if (I + 2 >= N) or
+       not (ABytes[I + 2] in [Ord('A')..Ord('Z'), Ord('a')..Ord('z'), Ord('0')..Ord('9'), Ord('_')]) then
+      Exit(True);
+    var K := 0;
+    while (K <= High(RESTO)) and (I + 2 + K < N) and ((ABytes[I + 2 + K] and $DF) = RESTO[K]) do
+      Inc(K);
+    if K > High(RESTO) then
+      Exit(True);
+  end;
+  Result := False;
 end;
 
 function AbreDirectiva(const ATexto: string; I: Integer; AMarca: Char): Boolean;

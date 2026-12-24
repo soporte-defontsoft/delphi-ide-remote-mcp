@@ -483,15 +483,14 @@ const
 
   { Calentamiento del motor: definition vacia con hover lleno (medido por
     Hermes, 2026-09-22). Es "todavia no", asi que va como error: (corrige y
-    repite) y no como RECHAZADO (cambia de rumbo). Y la otra causa, la que no
-    se calienta nunca: un metodo cuyo cuerpo es solo ";" no lo indexa el motor
-    como definicion (medido el 31-oct-2026 en 13.1 y 13.2; el completo de
-    Hermes de la 1.24 repitio dos minutos). No hay juez que las separe: se
-    dicen las dos. }
+    repite) y no como RECHAZADO (cambia de rumbo). Y la otra causa, lo que no
+    contesta nunca (LO_QUE_EL_MOTOR_NO_DICE). No hay juez que las separe: se
+    dicen las dos. (Decia tambien un metodo cuyo cuerpo es solo ";", del 31-oct:
+    desde que se le dan los ajustes enteros lo contesta, 96 de 96, 24-dic-2026.) }
   { Lo que DelphiLSP no resuelve nunca, preguntado tambien desde las demas apariciones: medido con el motor a
     pelo el 24-dic-2026 (test_matriz_del_motor_138, SIN_RESPUESTA). UNA lista para los mensajes que lo dicen }
-  LO_QUE_EL_MOTOR_NO_DICE = 'a type parameter (T), a field of a generic class of another unit, an interface method ' +
-    'that a property of that interface reads or writes';
+  LO_QUE_EL_MOTOR_NO_DICE = 'the type parameter (T) of a generic method, a field of type T of a generic class seen ' +
+    'through an instance of it (or from another unit), an interface method that a property of that interface reads or writes';
   // (no se sabe si aun indexa o si no lo dira nunca, y se dicen las dos)
   SR_LSP_WARMING =
     '[LSP-025 DENIED] The engine recognizes the symbol at that ' +
@@ -499,16 +498,14 @@ const
     'project has just been opened it may still be indexing: repeat the ' +
     'same call once, the position is correct. If the ' +
     'answer is the same, the engine never gives it: ' + LO_QUE_EL_MOTOR_NO_DICE +
-    ', a method whose body is only ";" (give it a statement). Its ' +
-    'declaration, by name: delphi_symbols filter=<name>.';
+    '. Its declaration, by name: delphi_symbols filter=<name>.';
   SR_REFS_WARMING_FMT =
     '[LSP-002 DENIED] The engine recognizes "%s" (hover answers) ' +
     'and gives no definition for it. If the project has ' +
     'just been opened it may still be indexing: repeat the same call ' +
     'once, with the same arguments. If the answer is the same, ask at ' +
     'its declaration (delphi_symbols filter=<name>). The engine never ' +
-    'gives it for ' + LO_QUE_EL_MOTOR_NO_DICE + ', nor a method whose body is ' +
-    'only ";" (give it a statement).';
+    'gives it for ' + LO_QUE_EL_MOTOR_NO_DICE + '.';
   SN_DEF_DEL_COMPILADOR_FMT =
     ' [LSP-063] [note: "%s" is built into the compiler and no source declares it: the ' +
     'engine points at the top of System.pas.]';
@@ -521,7 +518,8 @@ const
     'identifier of another unit that this project does not compile. ' +
     'Point INSIDE the identifier on a real line of code: lines and ' +
     'columns are 0-BASED here and 1-based in delphi_read, so line N of a ' +
-    'read is N-1 here (delphi_symbols filter=<name> gives both). It can ' +
+    'read is N-1 here (delphi_symbols filter=<name> gives both). The engine ' +
+    'never gives it either for ' + LO_QUE_EL_MOTOR_NO_DICE + '. It can ' +
     'also happen if the project has no usable configuration: ' +
     'delphi_config command=view tells you whether it has one.';
 
@@ -831,8 +829,8 @@ const
   SR_LSP_LINT_INCLUDE_FMT =
     '[LSP-051 INVALID_PARAM] %s is an include file: the engine compiles it ' +
     'inside the unit that includes it ({$I}), and on its own it never ' +
-    'publishes a lint - nothing was linted. Lint that unit (delphi_search ' +
-    'finds which one includes it), or build the project.';
+    'publishes a lint - nothing was linted. The lint of that unit does not ' +
+    'show its errors either: build the project (delphi_build).';
 
   { La ruta existe, pero es de otro tipo - que no es lo mismo que no existir.
     Medido 2026-09-20: delphi_read sobre la raiz del repo contestaba "no
@@ -1037,13 +1035,14 @@ const
   SN_REFS_SIN_RESOLVER_FMT =
     '[LSP-060] %d of "unverified": the engine was asked and has no answer for that name there. ' +
     'It has none inside an asm block, in a routine inside an IFDEF this build skips, right ' +
-    'before a < in a constant, nor for ' + LO_QUE_EL_MOTOR_NO_DICE + '. ' +
+    'before a < in a constant, in a unit its project does not compile, for a name whose unit it ' +
+    'does not see, nor for ' + LO_QUE_EL_MOTOR_NO_DICE + '. ' +
     'delphi_definition on one asks it again.';
   { ...y una unidad que ningun proyecto compila: "scope" es su carpeta. Iba pegado a los que quedaban sin verificar;
     sin ninguno (1.38), la respuesta decia "dos usos, sin dudas" con otro en la carpeta de al lado }
   SN_REFS_SIN_PROYECTO =
-    '[LSP-064] No project compiles this unit, so only its own folder was searched ("scope"): a use in a unit of ' +
-    'another folder is not here. Put it in its project (delphi_config add-unit, or add-searchpath to its folder) ' +
+    '[LSP-064] No project compiles this unit ("project", if there, is only the nearest one), so only "scope" was ' +
+    'searched: a use elsewhere is not here. Put it in its project (delphi_config add-unit, or add-searchpath to its folder) ' +
     'and ask again; delphi_search finds the name as text anywhere.';
   SN_REFS_SIN_ABRIR_FMT =
     '[LSP-059] %0:d of "unverified" were not asked to the engine: this answer opens up to %1:d files. ' +
@@ -4395,8 +4394,7 @@ const
   SN_RECURSO_FUERA_POR_LA_RED_FMT =
     '[CFG-179] The project is on a network drive, and there the IDE''s resource compiler (cgrc) does ' +
     'not open a path that goes up (%s): the build will fail with BadPathName. Put the file inside ' +
-    'the project''s folder and add it from there (remove-resource this one), or name it with its ' +
-    'absolute path in a .rc of yours and add-unit that .rc.';
+    'the project''s folder and add it from there (remove-resource this one).';
   { ...lo que se hizo con su despliegue (F23 de la auditoria externa de la 1.35: CFG-167 decia que
     lo anadia cuando ya habia uno de otra clase y no anadia nada). [la clase del que ya estaba] }
   SF_RECURSO_DESPLIEGUE_NUEVO =
@@ -4696,6 +4694,11 @@ const
     'find a unit in another folder (F2613). It is now "%s in ''%s''" + ' +
     'DCCReference in the .dproj. Backup in __delphi-patch.';
 
+  { Un form cuya unidad no declara la variable global de su clase (revisor de la 1.38: se escribia el CreateForm
+    con el Name del designer y el proyecto dejaba de compilar, E2003). [la unidad, la clase] }
+  SN_UNIT_SIN_VARIABLE_FMT =
+    '[CFG-180] Application.CreateForm was NOT written: %s declares no variable of %s in its interface, ' +
+    'and the line would not compile. Your code creates the form, or declare the variable and add the unit again.';
   SN_UNIT_NO_RUN_ANCHOR =
     '[CFG-046] There is no Application.Run nor any other CreateForm in ' +
     'the .dpr: create the form instance where it belongs (delphi_edit).';
@@ -4981,6 +4984,13 @@ const
   SN_DIAG_PROYECTO_CERCANO =
     '[LSP-062] That project does not list this unit nor searches its folder: it is only the nearest one, and ' +
     'its settings were used to judge the unit. A project that uses it may judge it differently.';
+
+  { Lo que el motor no publica al mirar una unidad: el error de dentro de un include suyo (Fable, medido el
+    24-dic-2026: cuerpo.inc con un nombre sin declarar, 0 errores en la unidad y E2003 en el build). Solo los
+    que traen codigo: los de solo directivas (jvcl.inc) estan en todas las unidades de una libreria. [los ficheros] }
+  SN_DIAG_INCLUDES_FMT =
+    '[LSP-066] An error inside an include is not here: the engine does not publish it (%s). delphi_build ' +
+    'does give it.';
 
   { Todos los errores de un fichero son E2250 y ninguno mas (B de la 1.29.4,
     medido el 26-nov): es lo que dice el compilador de una llamada cuyo
@@ -6199,10 +6209,19 @@ const
   { Una unidad que ningun proyecto compila: su alcance es su carpeta. Hasta la 1.38 el motor, sin ajustes, no
     resolvia nada en ella y el rename se negaba por eso; con ellos se aplicaba sin ver los usos de otra carpeta }
   SR_RENAME_SIN_PROYECTO_FMT =
-    '[RENAME-040 DENIED] No project compiles %s, so only its own folder was searched, with allroots=true too: a unit ' +
-    'elsewhere that uses the symbol would keep the old name and stop compiling. Put the unit in its project ' +
-    '(delphi_config add-unit, or add-searchpath to its folder) and rename then. A .dproj whose main source is in ' +
-    'another folder does not serve its units here: keep the .dpr next to it, as the IDE does.';
+    '[RENAME-040 DENIED] No project compiles %s (one that is only the nearest .dproj does not), so its uses in other ' +
+    'folders were not looked for, with allroots=true either: a unit there would keep the old name and stop compiling. ' +
+    'Put the unit in its project (delphi_config add-unit, or add-searchpath to its folder) and rename then. If a ' +
+    '.dproj with its main source in another folder compiles it, keep the .dpr next to the .dproj, as the IDE does.';
+  SR_RENAME_UNIDAD_FMT =
+    '[RENAME-041 DENIED] "%s" is in the name of a unit, and a unit is its file: with only the text changed, its .pas ' +
+    'would keep the old name and the project would stop compiling. delphi_move the .pas (and its form) to the new ' +
+    'name, change its "unit" line with delphi_edit, re-point the projects with delphi_config command=fix-references, ' +
+    'and edit the uses of the other units (delphi_search names them).';
+  SR_RENAME_IMPORTADA_FMT =
+    '[RENAME-042 DENIED] %0:s is imported from a library by its own name (external, without "name"): renamed, the ' +
+    'program would look for the new one there and not start. Add name ''%0:s'' to its external (delphi_edit), ' +
+    'then rename.';
   SR_RENAME_ILEGIBLES_FMT =
     '[RENAME-022 DENIED] %d file(s) of the scope could not be read ' +
     '("unreadable"), so a reference in them would be missed: not applicable ' +
@@ -8435,7 +8454,8 @@ const
   SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT =
     '[DSGN-278] %s of %s did not keep the value asked: something this same call set after it changed ' +
     'it (a ClientWidth after a Width; a radio button, which unchecks the others of its group). It has what storedAs says; ' +
-    'without storedAs, the value its class gives, which has no line in the file.';
+    'without storedAs it has no line of its own in the file, and its value is the one that other setting leaves ' +
+    '(or, with none, the one its class gives).';
 
   { Lo que el escritor del IDE cambio en el componente ADEMAS de lo puesto
     (alsoWritten / alsoRemoved, Lsp.DesignerEdit.PonLoQueTambienEscribio): el
@@ -12800,6 +12820,13 @@ const
     'list what those units declare, and I do not answer it for this project - ' +
     'the same rule as delphi_references (LSP-014). Bring those units into the ' +
     'workspace or take them out of the project.';
+
+  { %0:s la directiva, %1:s el fichero que la lleva, %2:s la tool }
+  SR_LSP_INCLUDE_FUERA_FMT =
+    '[LSP-065 DENIED] The %0:s directive of %1:s brings in a file OUTSIDE what this session may read, and %2:s ' +
+    'answers names and values without saying where they come from: it could show what that file has, so I do not ' +
+    'answer it here (delphi_build refuses it too, BUILD-028). Bring that file into the workspace, or take the ' +
+    'directive out.';
 
   SR_LSP_ERROR_FMT =
     '[LSP-022 INTERNAL] LSP error: %s';

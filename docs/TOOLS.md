@@ -134,7 +134,7 @@ References to the identifier at a 0-based line:character position, project-wide:
 | `allroots` | boolean | optional | true = also search the other drives for projects using the unit (skipped: LSP-057) |
 <!-- /contract -->
 
-Something in `unverified` says why (1.38): `LSP-060`, the engine was asked and has no answer for the name there (an `asm` block, a routine inside an IFDEF this build skips), with `LSP-021` when no project compiles the unit; `LSP-061`, only another project compiles that line and its own engine did not answer - outside a project the engine resolves almost nothing -; `LSP-059`, it was not asked. `delphi_rename_symbol` repeats it with its `RENAME-018`. A name written right before `<` or `<=` is resolved like any other since 1.38 (the engine answers nothing for it), except in the declaration of a constant and in the default value of a parameter.
+Something in `unverified` says why (1.38): `LSP-060`, the engine was asked and has no answer for the name there (an `asm` block, a routine inside an IFDEF this build skips), with `LSP-021` when no project compiles the unit; `LSP-061`, only another project compiles that line and its own engine did not answer - outside a project the engine sees the library and the unit's own folder, not the rest of the workspace -; `LSP-059`, it was not asked. `delphi_rename_symbol` repeats it with its `RENAME-018`. A name written right before `<` or `<=` is resolved like any other since 1.38 (the engine answers nothing for it), except in the declaration of a constant and in the default value of a parameter.
 
 ### `delphi_diagnostics`
 

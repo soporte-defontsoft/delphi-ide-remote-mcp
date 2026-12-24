@@ -15,6 +15,11 @@ Un agente sabe el nombre de lo que quiere leer, no sus lineas: lo pedia a ojo co
   L9 un .inc sin cabecera; una anidada en otra: dice su linea y en cual esta; una que solo se declara: su linea
   L10 una global que se llama como un metodo (dirigido de Hermes de la 1.38): se lee la global y se dicen los otros, con sus
      lineas (ROJO: no los decia); con su clase, el metodo, sin nota
+  L11 tras una directiva partida en varias lineas, cada rutina sigue en SU linea (revisor de la 1.38: se leia OTRA; en
+     System.pas, 217 lineas en la rutina de al lado)
+  L12 una rutina de la rama que no se compila con una directiva DENTRO: entera (ROJO: cortada en la directiva y dada por
+     entera); y las que van detras de una con el cuerpo repartido en ramas (ROJO con la primera forma del arreglo: se
+     perdian cuatro de System.SysUtils)
   S1 search: in en cada acierto que cae en una rutina, y ninguno en la interfaz, entre dos ni en un .dfm
   S2 search routine=: solo dentro de la rutina, en un fichero y en una carpeta
   S3 search routine= de una que no esta: SEARCH-012 y no un "total 0" a secas
@@ -201,6 +206,36 @@ try:
     check('L9 una que solo se declara: la linea de su declaracion', 'at line %d:' % (LINEAS.index(
         '    procedure SinCuerpo; virtual; abstract;') + 1) in r, r[:400])
     check('(guarda) sin routine, como siempre', tramo(lee(fromline=2, toline=4)) == (2, 4, 3), lee(fromline=2, toline=4)[:200])
+
+    def otra(nombre, lineas):
+        p = os.path.join(JAIL, nombre)
+        mc.escribe_bytes(p, '\r\n'.join(lineas).encode())
+        return p
+
+    def en(p, n):
+        return tramo(s.call('delphi_read', {'path': p, 'routine': n}, t=60))
+
+    def aciertos(p, q):
+        return [x[1] for x in busca(root=p, query=q)[0]]
+    fm = otra('UMul.pas', ['unit UMul;', '', 'interface', '', '{$IF Defined(ANDROID) or', '     Defined(IOS) or', '     Defined(MACOS) or',
+                           '     Defined(LINUX) or', '     Defined(MSWINDOWS)}', 'const', '  X = 1;', '{$ENDIF}', '', 'implementation', '',
+                           'procedure Lee;', 'begin', "  Writeln('lee');", 'end;', '', 'procedure BorraTodo;', 'begin',
+                           "  Writeln('borra');", 'end;', '', 'end.'])
+    check('L11 tras una directiva de cinco lineas: cada rutina en su linea', en(fm, 'Lee') == (16, 19, 4) and
+          en(fm, 'BorraTodo') == (21, 24, 4), (en(fm, 'Lee'), en(fm, 'BorraTodo')))
+    check('L11 ...y cada acierto, en la suya', aciertos(fm, 'Writeln') == ['Lee', 'BorraTodo'], aciertos(fm, 'Writeln'))
+    fa = otra('UAnd.pas', ['unit UAnd;', 'interface', 'implementation', '{$IFDEF ANDROID}', 'procedure Pide(const A: string);', 'begin',
+                           "  if A = '' then", '    Exit;', '  {$IFDEF DEBUG}', "  Writeln('pide');", '  {$ENDIF}',
+                           "  Writeln('concede');", 'end;', '{$ENDIF}', 'procedure Otra;', 'begin', "  Writeln('otra');", 'end;', 'end.'])
+    check('L12 una de la otra rama con una directiva dentro: entera, hasta su end', en(fa, 'Pide') == (5, 13, 9), en(fa, 'Pide'))
+    check('L12 ...y sus aciertos, todos suyos', aciertos(fa, 'Writeln') == ['Pide', 'Pide', 'Otra'], aciertos(fa, 'Writeln'))
+    fp = otra('UPos.pas', ['unit UPos;', 'interface', 'implementation', '{$IFDEF POSIX}', 'function Nombre: string;',
+                           '{$IF defined(USE_LIBICU)}', 'begin', "  Result := 'icu';", 'end;', '{$ELSEIF defined(MACOS)}', 'begin',
+                           "  Result := 'mac';", 'end;', '{$ENDIF}', '', 'function Despues: Integer;', 'begin', '  Result := 1;',
+                           'end;', '{$ENDIF POSIX}', 'procedure Activa;', 'begin', 'end;', 'end.'])
+    check('L12 la de detras de una con el cuerpo repartido en ramas, en la otra rama: sale, y en su sitio',
+          en(fp, 'Despues') == (16, 19, 4) and en(fp, 'Activa') == (21, 23, 3), (en(fp, 'Despues'), en(fp, 'Activa')))
+    check('L12 ...y el acierto de dentro es suyo', aciertos(fp, 'Result := 1') == ['Despues'], aciertos(fp, 'Result := 1'))
 
     h, j, r = busca()
     n = [i + 1 for i, l in enumerate(LINEAS) if 'Total' in l]

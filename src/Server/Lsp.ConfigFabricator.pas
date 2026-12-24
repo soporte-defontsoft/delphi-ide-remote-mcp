@@ -93,8 +93,10 @@ function FabricateSettings(const ADprojPath: string;
 { Los ajustes de una unidad que ningun proyecto compila: la biblioteca del IDE para Win32 y los ambitos por
   defecto. Sin NINGUNOS, el motor revienta (-32603) con System.SysUtils, System.Classes o una que diga
   TArray<string>, y a la segunda pregunta se cae; con estos las lee todas (medido con el motor a pelo el
-  24-dic-2026: 4 de 8 unidades, y ninguna respuesta falsa en 290 posiciones). '' sin RAD Studio. }
-function AjustesSinProyecto(const AInfo: TRadStudioInfo): string;
+  24-dic-2026: 4 de 8 unidades, y ninguna respuesta falsa en 290 posiciones). ACarpeta, la suya, delante, como la busca
+  dcc: sin ella el motor no veia a las vecinas, y en 'with F do Total := 3' el Total de F era una local que se llamaba
+  igual (revisor de la 1.38: el rename cambiaba lo que hacia, compilando). '' sin RAD Studio. }
+function AjustesSinProyecto(const AInfo: TRadStudioInfo; const ACarpeta: string): string;
 { Si el motor puede ENSENAR lo que dice de APath: es de lo que esta sesion
   puede leer (la jaula), de los lugares del IDE o de su zona de biblioteca,
   este o no encendida para los agentes (la firma de un metodo de la VCL sale
@@ -739,7 +741,7 @@ begin
     CarpetasDeNavegacion(AInfo, Plat, Fuentes));
 end;
 
-function AjustesSinProyecto(const AInfo: TRadStudioInfo): string;
+function AjustesSinProyecto(const AInfo: TRadStudioInfo; const ACarpeta: string): string;
 const
   PREFIJO = '_sin-proyecto-';
   PLATAFORMA = 'Win32';
@@ -747,12 +749,15 @@ begin
   if not AInfo.Found then
     Exit('');
   var Ide := CarpetasDelIde(AInfo, PLATAFORMA, 'Release');
-  var Carpetas: TArray<string> := [LibDelIde(AInfo, PLATAFORMA)];
-  for var P in Ide do
+  var Carpetas: TArray<string> := [];
+  if MotorPuedeEnsenar(ACarpeta) then
+    Carpetas := [ACarpeta];
+  for var P in [LibDelIde(AInfo, PLATAFORMA)] + Ide do
     if not RutaEnLista(P, Carpetas) then
       Carpetas := Carpetas + [P];
-  Result := EscribeAjustes(TPath.Combine(ServerCacheDir(AJUSTES_SUB), PREFIJO + Format('%s-g%d.delphilsp.json',
-    [AInfo.Version.Replace('.', '_'), FABRICATOR_GEN])), PREFIJO, '', '', 'dcc32' + AInfo.SufijoCompilador + '.dll',
+  Result := EscribeAjustes(TPath.Combine(ServerCacheDir(AJUSTES_SUB), PREFIJO + Format('%s-%.8x-g%d.delphilsp.json',
+    [AInfo.Version.Replace('.', '_'), THashFNV1a32.GetHashValue(ClaveDeRuta(ACarpeta)), FABRICATOR_GEN])), PREFIJO,
+    '', '', 'dcc32' + AInfo.SufijoCompilador + '.dll',
     OpcionesDelMotor(AliasDelProyecto('', PLATAFORMA, 'Release', AInfo.RootDir), '',
     AmbitosDelProyecto('', PLATAFORMA, 'Release'), Carpetas, ''), CarpetasDeNavegacion(AInfo, PLATAFORMA, Ide));
 end;

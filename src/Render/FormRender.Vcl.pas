@@ -685,14 +685,24 @@ begin
     Nuevo.Left := Donde;
 end;
 
-{ --dropped de un control: el ultimo del tabulador de su padre (el porque, donde se llama) }
-procedure SueltaEnElTabulador(ARaiz: TComponent; const ASoltado: string);
+{ --dropped de un control: el ultimo del tabulador de su padre (el porque, donde se llama). APendientes, los de
+  una tanda que aun no han entrado: se quedan detras de el. Contaban como si ya estuvieran, y el TabOrder=1 que
+  pedia el agente para el tercero acababa en 0 al irse al final los de delante (revisor de la 1.38; FMX los aparta,
+  ApartaLosNuevos) }
+procedure SueltaEnElTabulador(ARaiz: TComponent; const ASoltado: string; const APendientes: TArray<string> = nil);
 begin
   if ASoltado = '' then
     Exit;
   var C := ComponenteDeRuta(ARaiz, ASoltado);
-  if C is TWinControl then
-    TWinControl(C).TabOrder := High(TTabOrder);
+  if not (C is TWinControl) then
+    Exit;
+  TWinControl(C).TabOrder := High(TTabOrder);
+  for var P in APendientes do
+  begin
+    var Otro := ComponenteDeRuta(ARaiz, P);
+    if (Otro is TWinControl) and (TWinControl(Otro).Parent = TWinControl(C).Parent) then
+      TWinControl(Otro).TabOrder := High(TTabOrder);
+  end;
 end;
 
 { UNA peticion: la de la linea de ordenes o, con --serve, la de una linea de la
@@ -789,7 +799,8 @@ begin
             PonDetrasDeLosSuyos(Raiz, GPeticion.Nuevos[AIndice], ConQueNacen[AIndice]);
             if ConQueNacen[AIndice] <> alNone then
               TControl(ComponenteDeRuta(Raiz, GPeticion.Nuevos[AIndice])).Align := ConQueNacen[AIndice];
-            SueltaEnElTabulador(Raiz, GPeticion.Nuevos[AIndice]);
+            SueltaEnElTabulador(Raiz, GPeticion.Nuevos[AIndice],
+              Copy(GPeticion.Nuevos, AIndice + 1, Length(GPeticion.Nuevos)));
           end, nil) then
         begin
           EscribeComoElIde(Raiz);

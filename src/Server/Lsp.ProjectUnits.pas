@@ -27,6 +27,9 @@ type
     PasPath: string;     // absolute
     Designer: string;    // '' | absolute path of the .dfm/.fmx
     FormName: string;    // variable name (Form1), '' for plain units
+    // la variable global de su clase raiz que la unidad DECLARA (la de ese nombre, o la que haya); '' si
+    // ninguna: entonces no hay a quien dar el CreateForm (InspectUnit)
+    Variable: string;
     ClassName: string;   // TForm1
     Ancestor: string;    // TForm / TDataModule / TFrame / ...
     FormType: string;    // 'dfm' | 'fmx' | ''
@@ -953,6 +956,8 @@ begin
     begin
       AInfo.FormName := DName;
       AInfo.ClassName := DClass;
+      var VL, VC: Integer;
+      VariableDeLaClase(Src, DClass, AInfo.Variable, VL, VC, DName);
       var T := U.Clase(DClass);
       if T <> nil then
         AInfo.Ancestor := T.Ancestro;
@@ -979,6 +984,7 @@ begin
       begin
         var VLinea, VCol: Integer;
         VariableDeLaClase(Src, AInfo.ClassName, AInfo.FormName, VLinea, VCol);
+        AInfo.Variable := AInfo.FormName;
       end;
     end;
   finally
@@ -1063,7 +1069,8 @@ end;
 
 function CreateFormLine(const AInfo: TUnitInfo): string;
 begin
-  Result := LineaCreateForm(AInfo.ClassName, AInfo.FormName);
+  // (con la variable que la unidad declara: casi siempre la del Name de su designer)
+  Result := LineaCreateForm(AInfo.ClassName, AInfo.Variable);
 end;
 
 type
@@ -1418,9 +1425,15 @@ begin
   ConCreateForm := False;
   if Info.NeedsCreateForm and not EsPaquete and AAutoCreate then
   begin
-    ConCreateForm := InsertCreateForm(Text, Info);
-    if not ConCreateForm then
-      Note := MsgText(SN_UNIT_NO_RUN_ANCHOR);
+    // sin una variable de su clase no hay a quien crearlo: la linea no compilaria (revisor de la 1.38)
+    if Info.Variable = '' then
+      Note := MsgFmt(SN_UNIT_SIN_VARIABLE_FMT, [Info.UnitName, Info.ClassName])
+    else
+    begin
+      ConCreateForm := InsertCreateForm(Text, Info);
+      if not ConCreateForm then
+        Note := MsgText(SN_UNIT_NO_RUN_ANCHOR);
+    end;
   end
   else if Info.NeedsCreateForm and not EsPaquete then
     // sin crear al arrancar, como "Available forms" en las opciones del
