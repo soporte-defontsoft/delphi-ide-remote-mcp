@@ -234,14 +234,13 @@ begin
   end;
 end;
 
-{ Cada ubicacion de AResp (result: un Location o una lista) cuyo start es la
-  columna 0, con la columna del NOMBRE de esa linea por EL lector de la casa
-  (RoutineIdentCol: el de la rutina en una cabecera, si no el primer
-  identificador): definition contesta asi el cuerpo de una rutina, y
-  declaration ya lo corregia para encadenar. Solo sobre lo que ya paso por
-  NegativaDeFuera: leer el destino antes de juzgarlo es la lectura escondida
-  (medida M1). }
-procedure ColumnaEnElNombre(AResp: TJSONObject);
+{ Cada ubicacion de AResp (result: un Location o una lista), con la columna de
+  AIdent, lo preguntado, en esa linea (ColumnaDelNombrado): el motor da la 0, o la
+  del nombre de la rutina si es una cabecera. Si no lo nombra (un nombre del
+  compilador, System.pas), la 0 pasa al primer identificador (RoutineIdentCol). Solo
+  sobre lo que ya paso por NegativaDeFuera: leer el destino antes de juzgarlo es la
+  lectura escondida (medida M1). }
+procedure ColumnaEnElNombre(AResp: TJSONObject; const AIdent: string);
 
   procedure Una(AV: TJSONValue);
   begin
@@ -256,9 +255,20 @@ procedure ColumnaEnElNombre(AResp: TJSONObject);
       Exit;
     var L := TJSONObject(Start).GetValue('line');
     var C := TJSONObject(Start).GetValue('character');
-    if (L = nil) or (C = nil) or (C.GetValue<Integer> <> 0) then
+    if (L = nil) or (C = nil) then
       Exit;
-    var Col := RoutineIdentCol(TLspClient.UriToPath(Uri.Value), L.GetValue<Integer>);
+    var Ruta := TLspClient.UriToPath(Uri.Value);
+    var Col := -1;
+    try
+      var Lineas := LineasDelTexto(TLspClient.LoadSourceCode(Ruta));
+      if (L.GetValue<Integer> >= 0) and (L.GetValue<Integer> <= High(Lineas)) and (AIdent <> '') and
+         not MismoIdentificador(IdentifierAt(Lineas[L.GetValue<Integer>], C.GetValue<Integer>), AIdent) then
+        Col := ColumnaDelNombrado(Lineas[L.GetValue<Integer>], AIdent);
+    except
+      // sin leerlo no hay columna que poner
+    end;
+    if (Col < 0) and (C.GetValue<Integer> = 0) then
+      Col := RoutineIdentCol(Ruta, L.GetValue<Integer>);
     if Col > 0 then
     begin
       TJSONObject(Start).RemovePair('character').Free;
@@ -351,6 +361,45 @@ begin
   end
   else
     DelCuerpo.Free;
+end;
+
+{ kind=declaration de una rutina o de un parametro es la OTRA cabecera: desde la de
+  su cuerpo (ADesde), el motor da la del interface o la de la clase. Es lo unico que
+  sabe hacer su peticion declaration: en cualquier otro sitio contesta la rutina que lo
+  contiene, y pedirsela siempre daba una linea falsa en 1 de cada 3 respuestas en codigo
+  real (medido el 24-dic-2026). Asi que se pide solo sobre una cabecera, y vale solo si
+  contesta otra que nombra AIdent. nil = no hay otra: la definicion es la declaracion. }
+function LaOtraCabecera(AClient: TLspClient; const ADesde: TLoc; const AIdent: string): TJSONObject;
+
+  // la columna de AIdent si esa linea es una cabecera que lo nombra; -1 si no
+  function EnCabecera(const ALoc: TLoc): Integer;
+  begin
+    Result := -1;
+    try
+      var Lineas := LineasDelTexto(TLspClient.LoadSourceCode(TLspClient.UriToPath(ALoc.Uri)));
+      if (ALoc.Line >= 0) and (ALoc.Line <= High(Lineas)) and
+         (ColumnaDelNombreDeRutina(Lineas[ALoc.Line]) >= 0) then
+        Result := ColumnaDelNombrado(Lineas[ALoc.Line], AIdent);
+    except
+      // la que no se deja leer no se juzga
+    end;
+  end;
+
+begin
+  var Col := EnCabecera(ADesde);
+  if Col < 0 then
+    Exit(nil);
+  // al MISMO motor, que es el que ha llevado hasta ahi (Lsp.Session.AbreEn): con AcquireFor, una
+  // unidad de la RTL o de otro proyecto arrancaba el suyo (revision de la 1.13.0)
+  TLspSession.Instance.AbreEn(AClient, TLspClient.UriToPath(ADesde.Uri));
+  Result := AClient.Declaration(ADesde.Uri, ADesde.Line, Col);
+  var Otra: TLoc;
+  if (Result <> nil) and ParseLoc(Result.GetValue('result'), Otra) and
+     MotorPuedeEnsenar(TLspClient.UriToPath(Otra.Uri)) and
+     not ((Otra.Line = ADesde.Line) and TLspClient.MismaUri(Otra.Uri, ADesde.Uri)) and
+     (EnCabecera(Otra) >= 0) then
+    Exit;
+  FreeAndNil(Result);
 end;
 
 { Shared helpers }
@@ -1501,6 +1550,29 @@ begin
     Result := MsgFmt(SN_DEF_DEL_COMPILADOR_FMT, [Ident]);
 end;
 
+{ El nombre de la unidad (o del programa, la libreria, el paquete) en su propia cabecera, tambien cada nivel de
+  uno con puntos: el motor no lo contesta, y se declara ahi. Solo aqui: references y rename no lo toman por ancla,
+  que renombrar una unidad es renombrar su fichero. nil = no es eso. }
+function ElNombreDeLaUnidad(const APath: string; ALine, AChar: Integer): TJSONObject;
+begin
+  Result := nil;
+  try
+    var Codigo := TLspClient.LoadSourceCode(APath);
+    var Lineas := LineasDelTexto(Codigo);
+    var Cab: TCabeceraFuente;
+    if (ALine < 0) or (ALine > High(Lineas)) or not CabeceraDeFuente(Codigo, Cab) then
+      Exit;
+    var Col: Integer;
+    var Ident := IdentifierAt(Lineas[ALine], AChar, Col);
+    var Antes := LineasDelTexto(Copy(Codigo, 1, Cab.NombreIni - 1));
+    if (Ident <> '') and (ALine = High(Antes)) and (Col >= Length(Antes[ALine])) and
+       (Col < Length(Antes[ALine]) + Cab.NombreLen) then
+      Result := RespuestaEn(TLspClient.PathToUri(TPath.GetFullPath(APath)), ALine, Col, Ident);
+  except
+    // la que no se deja leer se queda con lo que dijo el motor
+  end;
+end;
+
 function TDelphiDefinitionTool.ExecuteWithParams(const Params: TDelphiDefinitionParams): string;
 var
   Client: TLspClient;
@@ -1515,128 +1587,78 @@ begin
      (Kind <> 'implementation') then
     Exit(MsgText(SR_LSP_KIND_DEBE_SER_DEFINITION));
   Client := TLspSession.Instance.AcquireFor(Params.Path, Settings);
-  if Kind = 'declaration' then
+  // justo detras de un nombre es ese nombre, como en el editor: el motor lo contesta asi, y sin saber cual era
+  // salia el primero de la linea (24-dic-2026: 'var' por la L de 'L.Text')
+  var Caracter := Params.Character;
+  var Ident := IdentificadorEn(Params.Path, Params.Line, Caracter);
+  if (Ident = '') and (Caracter > 0) then
   begin
-    // Measured (field rounds 2-3, B5): declaration straight on a CALL SITE
-    // answers with the ENCLOSING method's declaration, not the target's, and
-    // definition answers a bare Location object with column 0. Chain: run
-    // definition (correct at a call site) to reach the body, then declaration
-    // AT the body's identifier column to reach the interface declaration.
-    var Pending: Boolean;
-    var Crudo := Client.DefinitionResolved(TLspClient.PathToUri(Params.Path), Params.Line, Params.Character, Pending);
-    // LA correccion de references ANTES de la cadena: sobre la declaracion de
-    // un campo el motor contesta una var o una const homonima, o nada, y la
-    // cadena seguia desde ahi; la declaracion de un campo es el campo (V181 de
-    // la 1.23.1). Si corrige, devuelve otra respuesta y Crudo ya no existe
-    var DefResp := DefinicionCorregida(Crudo, Params.Path, Params.Line, Params.Character, '', Client, True);
-    // ...y solo si la respuesta es el propio cursor la cadena se acaba: la
-    // cabecera de una rutina en varias lineas (V224) es el CUERPO, y de ahi sigue
-    // a su declaracion (test_workspace_tools, cazado el 31-oct-2026)
-    var DefLoc: TLoc;
-    var HayDef := ParseLoc(DefResp.GetValue('result'), DefLoc);
-    var Corregida := (DefResp <> Crudo) and HayDef and (DefLoc.Line = Params.Line) and
-      SameFileName(TLspClient.UriToPath(DefLoc.Uri), TPath.GetFullPath(Params.Path));
-    if HayDef then
-    begin
-      var TgtPath := TLspClient.UriToPath(DefLoc.Uri);
-      // FUERA de lo que esta sesion puede leer: ni se lee (RoutineIdentCol
-      // lo leia ANTES de que nadie preguntase: medida M1), ni se abre en el
-      // motor, ni se dice donde (LSP-038)
-      Result := NegativaDeFuera(DefResp, Params.Path, Params.Line, Params.Character);
-      if Result <> '' then
-      begin
-        DefResp.Free;
-        Exit;
-      end;
-      // sobre la CABECERA de un cuerpo, definition ya contesta su declaracion
-      // (la de la interfaz, la de la clase: medido el 22-oct-2026 con una
-      // global y con un metodo), y seguir la cadena llevaba de ahi al CUERPO
-      // (test completo de Opus de la 1.22.0); en la de una anidada el motor
-      // contesta la que la contiene: LA correccion de references
-      if EsCabeceraDeCuerpo(Params.Path, Params.Line) or Corregida then
-        Resp := DefResp
-      else
-      begin
-        var Col := RoutineIdentCol(TgtPath, DefLoc.Line);
-        // al MISMO motor, que es el que ha llevado hasta ahi (Lsp.Session.AbreEn):
-        // con AcquireFor, una unidad de la RTL o de otro proyecto arrancaba su
-        // propio motor y pisaba Settings con el suyo (una nota LSP-021 falsa).
-        // El gemelo del arreglo de references (revision de la 1.13.0)
-        TLspSession.Instance.AbreEn(Client, TgtPath);
-        var DeclResp := Client.Declaration(DefLoc.Uri, DefLoc.Line, Col);
-        var DeclLoc: TLoc;
-        if ParseLoc(DeclResp.GetValue('result'), DeclLoc) and
-           not ((DeclLoc.Line = DefLoc.Line) and TLspClient.MismaUri(DeclLoc.Uri, DefLoc.Uri)) then
-        begin
-          // declaration moved elsewhere = the interface declaration we want
-          DefResp.Free;
-          Resp := DeclResp;
-        end
-        else
-        begin
-          // declaration stayed on the body (or failed): return the body - far
-          // more useful than the enclosing-scope answer of a direct call
-          DeclResp.Free;
-          Resp := DefResp;
-        end;
-      end;
-    end
-    else if Pending then
-    begin
-      // hover knows the symbol, definition is not indexed yet: say "not yet",
-      // never the enclosing routine (measured by Hermes, 2026-09-22)
-      DefResp.Free;
-      Exit(MsgText(SR_LSP_WARMING) + NoSettingsNote(Settings));
-    end
-    else
-    begin
-      // no definition to chain from: fall back to a direct declaration, and
-      // SAY that on a call site this is the enclosing routine's
-      DefResp.Free;
-      Resp := Client.Declaration(TLspClient.PathToUri(Params.Path), Params.Line, Params.Character);
-      Result := NegativaDeFuera(Resp, Params.Path, Params.Line, Params.Character);
-      if Result <> '' then
-      begin
-        Resp.Free;
-        Exit;
-      end;
-      ConLoQueHayEnElDestino(Resp);
-      Exit(RenderResult(Resp, MsgText(SN_DEF_DECL_FALLBACK) + NoSettingsNote(Settings)));
-    end;
-  end
-  else
+    Ident := IdentificadorEn(Params.Path, Params.Line, Caracter - 1);
+    if Ident <> '' then
+      Dec(Caracter);
+  end;
+  var Pending: Boolean;
+  Resp := DefinicionDeLoPreguntado(Client, Params.Path, Params.Line, Caracter, Pending);
+  // (antes que el "todavia no": de un nombre con puntos, 'unit A.B;', hover conoce el A)
+  var Cabecera: TLoc;
+  if not ParseLoc(Resp.GetValue('result'), Cabecera) then
   begin
-    // kind=implementation es definition: la implementacion de un simbolo es su
-    // CUERPO. textDocument/implementation de DelphiLSP contesta, sobre una
-    // llamada, la declaracion del metodo que la CONTIENE (medido en 13.1 y,
-    // por Hermes, en 13.2: ShowMessage -> TFormMain.Greet), y la descripcion
-    // decia "como declaration" desde que declaration se encadena (1.20)
-    var Pending: Boolean;
-    Resp := Client.DefinitionResolved(TLspClient.PathToUri(Params.Path), Params.Line, Params.Character, Pending);
-    if Pending then
+    var DeLaUnidad := ElNombreDeLaUnidad(Params.Path, Params.Line, Caracter);
+    if DeLaUnidad <> nil then
     begin
       Resp.Free;
-      Exit(MsgText(SR_LSP_WARMING) + NoSettingsNote(Settings));
+      Resp := DeLaUnidad;
+      Pending := False;
     end;
-    // sobre el nombre de la cabecera de una anidada el motor contesta la rutina
-    // que la contiene: LA correccion de references (Lsp.References)
-    Resp := DefinicionCorregida(Resp, Params.Path, Params.Line, Params.Character, '', Client, True);
-    // ...y sobre el nombre de la de un cuerpo, su declaracion: el cuerpo es el mismo
-    Resp := ElCuerpoDeSuCabecera(Resp, Client, Params.Path, Params.Line, Params.Character);
   end;
-  // una ubicacion de FUERA no sale: ni la ruta ni la linea (LSP-038)
-  Result := NegativaDeFuera(Resp, Params.Path, Params.Line, Params.Character);
+  if Pending then
+  begin
+    Resp.Free;
+    Exit(MsgText(SR_LSP_WARMING) + NoSettingsNote(Settings));
+  end;
+  // FUERA de lo que esta sesion puede leer: ni se lee (se leia ANTES de que nadie
+  // preguntase: medida M1), ni se abre en el motor, ni se dice donde (LSP-038)
+  Result := NegativaDeFuera(Resp, Params.Path, Params.Line, Caracter);
   if Result <> '' then
   begin
     Resp.Free;
     Exit;
   end;
-  // ya juzgada, la columna 0 que da el motor en la cabecera de un cuerpo, en
-  // el nombre (como declaration): con 0, un hover o un rename alli caian en
-  // "procedure" (Opus en Hermes, 1.22.1)
-  ColumnaEnElNombre(Resp);
+  if Kind = 'declaration' then
+  begin
+    // sobre el nombre de la CABECERA de un cuerpo, definition ya contesta su declaracion
+    // (la de la interfaz, la de la clase: medido el 22-oct-2026 con una global y con un
+    // metodo). De lo demas, la otra cabecera si la hay; sin definicion (el T de un
+    // generico), desde la linea del cursor
+    if not EsCabeceraDeCuerpo(Params.Path, Params.Line, Caracter) then
+    begin
+      var Desde: TLoc;
+      if not ParseLoc(Resp.GetValue('result'), Desde) then
+      begin
+        Desde.Uri := TLspClient.PathToUri(TPath.GetFullPath(Params.Path));
+        Desde.Line := Params.Line;
+      end;
+      var Otra := LaOtraCabecera(Client, Desde, Ident);
+      if Otra <> nil then
+      begin
+        Resp.Free;
+        Resp := Otra;
+      end;
+    end;
+  end
+  else
+    // kind=implementation es definition: la implementacion de un simbolo es su
+    // CUERPO. textDocument/implementation de DelphiLSP contesta, sobre una
+    // llamada, la declaracion del metodo que la CONTIENE (medido en 13.1 y,
+    // por Hermes, en 13.2: ShowMessage -> TFormMain.Greet), y la descripcion
+    // decia "como declaration" desde que declaration se encadena (1.20). Sobre el
+    // nombre de la cabecera de un cuerpo da su declaracion: el cuerpo es el mismo
+    Resp := ElCuerpoDeSuCabecera(Resp, Client, Params.Path, Params.Line, Caracter);
+  // ya juzgada, la columna de lo preguntado: con la 0 del motor, un hover o un
+  // rename alli caian en "procedure" (Opus en Hermes, 1.22.1)
+  ColumnaEnElNombre(Resp, Ident);
   ConLoQueHayEnElDestino(Resp);
-  var Nota := NotaDeLoDelCompilador(Resp, Params.Path, Params.Line, Params.Character) + NoSettingsNote(Settings);
+  var Nota := NotaDeLoDelCompilador(Resp, Params.Path, Params.Line, Caracter) + NoSettingsNote(Settings);
   Result := RenderResult(Resp, Nota);
 end;
 

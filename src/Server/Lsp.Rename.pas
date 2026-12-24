@@ -519,6 +519,11 @@ begin
         Blockers.Add(MsgText(SR_RENAME_LIBRARY))
       else if not RutaEnLista(DefPath, Touched.ToArray) then // EL juez de rutas (V211)
         Touched.Add(DefPath);
+      // sin proyecto solo se ha mirado su carpeta (con allroots=true, tambien: medido): vale para una local, y de lo
+      // demas no se sabe quien lo usa (test_unidad_compartida_137, S7: aplicado y el proyecto sin compilar)
+      if not EsLocal and (PathDenied(DefPath) = '') and
+         (TLspSession.Instance.FindDproj(DefPath) = '') then
+        Blockers.Add(MsgFmt(SR_RENAME_SIN_PROYECTO_FMT, [TPath.GetFileName(DefPath)]));
       // la clase o la variable global de la RAIZ de un form: se renombra el
       // form entero con su Name (RenombraRaiz, 1.34; era RENAME-019 por su
       // cabecera en el designer). La clase es T + Name, como la escribe el IDE

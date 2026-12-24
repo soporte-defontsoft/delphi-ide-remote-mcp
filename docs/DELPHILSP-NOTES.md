@@ -57,6 +57,27 @@ Everything below was verified against **DelphiLSP 37.0.59082.6021** (RAD Studio 
 
 `dllname` selects the compiler front-end (`dcc32370.dll` Win32 / `dcc64370.dll` Win64; suffix `370` = Studio 37.0).
 
+**Two of the options decide whether the engine answers at all**, and without them it says nothing
+is wrong - it is just silent, or answers `-32603` to the first request:
+
+- `-NU"<folder>"` (2026-10-27): without it, a Win32 program that uses LockBox resolved nothing. An
+  empty folder is enough, and nothing is written in it.
+- `-LU<packages>` (2026-12-24): without it, in packages that `dcc` compiles clean, `definition` and
+  `hover` were silent inside the bodies (15 positions of 246 in one unit, 226 with it; 2 of 111 in
+  another, 89 with it), and the linter published errors that are not there (75 in one unit, all
+  behind `F2063 Could not compile used unit 'ToolsAPI'`). It is not a matter of time: the same
+  after 0, 1.5, 5 and 12 seconds. The names do not decide it - one that does not exist does it too -,
+  an empty `-LU` does not. The server gives the `requires` of the `.dpk`, or the `DCC_UsePackage` of a
+  program with `UsePackages`, as msbuild does. `projectFiles` does not decide either of the two.
+
+**Nothing has to be waited for** (2026-12-24): settings, `didOpen` and a question sent one behind the
+other, with no pause, are answered as after a pause - 96 questions in the 8 biggest units of this
+server, 328 in the packages of the IDE's samples, none different. The engine takes them in order.
+What it does ask to repeat, it says (`-32800`). The server waited 1.5 s for the settings and 0.5 s for
+each file it opened, and 4 x 750 ms when `hover` knew the symbol and `definition` did not: with `-NU`
+and `-LU` in place, of 800 questions, in 120 units just opened, that wait won none and made 6 slower.
+Now the question is repeated once, at once.
+
 ## Behavioral gotchas (measured)
 
 - **`hover` answers on identifier USAGES only.** Hovering the declaring identifier itself, or the
@@ -67,7 +88,11 @@ Everything below was verified against **DelphiLSP 37.0.59082.6021** (RAD Studio 
   definition/hover. Symbols with `detail: "declaration"` carry the identifier token itself: use those.
 
 - **Indexing latency**: requests sent while a freshly opened document is being indexed return `-32800 "Request removed"`. Retry with escalating delays; a ~12k-line unit needed ~10–30 s on first open.
-- `hover`/`definition` return `null` (not an error) when no project settings are loaded; `documentSymbol` still works.
+- **With no settings at all the engine is not usable**: `hover`/`definition` return `null`, and in any unit that says
+  `TArray<string>` or the like (`System.SysUtils`, `System.Classes`) every request, `documentSymbol` too, answers `-32603`
+  and the second or third one takes the engine down (4 units of 8, 2026-12-24). It is not the missing project: with a
+  settings file whose `project` is empty and whose `dccOptions` only name the IDE's library, the 8 are read and names of
+  the RTL resolve, none falsely in 290 positions. That is what the server gives for a unit that no project compiles.
 - **`publishDiagnostics` never arrives when no project settings are loaded** (measured 2026-10-06:
   a valid 14-line unit waited 4.5 minutes, one with a syntax error 80 seconds): the linter needs a
   project. A unit that no project lists but that lives next to one IS linted with that project's
@@ -225,6 +250,35 @@ Navigation semantics (measured on 37.0):
 - For **global routines**, `declaration` also returns the interface entry
   and only `definition` reaches the body — the decl/def pair is how you
   jump between the two halves for globals and methods alike.
+
+Asked at every occurrence of every way of declaring a name in Pascal, with no
+server in between (1,383 positions, 2026-12-24; 13.1, and one case of each
+rule repeated in 13.2 with the same answers). It is what
+`tests/test_matriz_del_motor_138.py` keeps measured:
+
+- `definition` gives the right **line and column 0**; the column is only there
+  on the header of a routine's body. Whoever shows a column or a name has to
+  look for the one that was asked in that line.
+- `declaration` means something **only on a header**: from the one of the body to
+  the one of the interface or the class, also for a parameter. Anywhere else it
+  answers the routine that contains the position, or nothing.
+- **Silent in its own declaration**: array, set, procedural, reference and
+  metaclass types, helpers, variant fields, properties, class constants, labels,
+  the parameters of a header in the interface. Of a nested routine and of
+  `for var I` it answers the routine around. `documentSymbol` has some of
+  them, and `definition` asked from another occurrence points at that line.
+- **Never answers**: a type parameter, a field used inside its generic class or
+  through an instance of it, a call to an interface method that a property of
+  that interface reads or writes (without the property, it does), a parameter of
+  a procedural type, a method resolution clause, the type of a pointer written
+  before that type.
+- **Makes a declaration up**, in the source of a program only: a name it cannot find
+  (its unit is missing) is taken as declared at its first use, and the other uses
+  point at that line. It says so itself: `hover` answers `var Duplica: <error>` and
+  `documentSymbol` does not have it. In a unit it answers nothing.
+- **Takes a namesake for the one asked**: a variable of the unit with the name of
+  a *private* field (visibility is not looked at; with a public one it is right),
+  and the second `on E:` of an `except`, for which it gives the first.
 
 Troubleshooting facts (docwiki "Troubleshooting: Delphi LSP"):
 

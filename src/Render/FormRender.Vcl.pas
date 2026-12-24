@@ -644,6 +644,18 @@ begin
   end;
 end;
 
+{ El lado en que la VCL apila un Align, por su nombre (EjeDetras) }
+function EjeDelAlign(AAlign: string): Char;
+begin
+  var V := GetEnumValue(TypeInfo(TAlign), AAlign);
+  if V = Ord(alTop) then
+    Result := FR_EJE_Y
+  else if V = Ord(alLeft) then
+    Result := FR_EJE_X
+  else
+    Result := FR_EJE_NINGUNO;
+end;
+
 { Uno nuevo sin sitio pedido que va alineado arriba o a la izquierda, detras de los que ya hay en
   ese lado (el porque, en EjeDetras). AAlign: el que tiene o el que se le va a devolver }
 procedure PonDetrasDeLosSuyos(ARaiz: TComponent; const ANuevo: string; AAlign: TAlign);
@@ -655,7 +667,7 @@ begin
     Exit;
   var Nuevo := TControl(C);
   var Eje := EjeDetras(ANuevo, GetEnumName(TypeInfo(TAlign), Ord((if AAlign <> alNone then AAlign else Nuevo.Align))),
-    Cual);
+    EjeDelAlign, Cual);
   if Eje = FR_EJE_NINGUNO then
     Exit;
   var Donde := -1;

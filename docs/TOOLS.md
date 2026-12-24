@@ -60,7 +60,7 @@ Symbol tree of a Delphi unit (classes, methods, properties, sections), 0-based r
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-Resolves the identifier at a 0-based line:character position (DelphiLSP: compiler-grade, cross-unit, RTL/VCL too). Point INSIDE the identifier. kind picks the unit half (Delphi methods exist in BOTH): definition (default) = BODY in implementation; declaration = interface declaration OF THE TARGET SYMBOL (on a call site chains definition->declaration: the callee; definition unresolved: answer = direct declaration, with a note). Full answers need the unit's project.
+Resolves the identifier at a 0-based line:character position (DelphiLSP: compiler-grade, cross-unit, RTL/VCL too). Point INSIDE the identifier. kind picks the unit half (Delphi methods exist in BOTH): definition (default) = BODY in implementation; declaration = interface declaration OF THE TARGET SYMBOL (on a call site, the callee's). A variable, a field or a type has one: both kinds give it. Full answers need the unit's project.
 
 *Access: read-only OK.*
 

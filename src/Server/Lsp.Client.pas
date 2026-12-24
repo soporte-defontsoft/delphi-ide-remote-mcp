@@ -32,8 +32,9 @@ const
   // has not answered in this is not waited for. Public: a test tells by it
   // that the wait is there, and that it is bounded (LspTests.Motor).
   SHUTDOWN_WAIT_MS = 1000;
-  // el SymbolKind de LSP de un campo (Field), en el arbol de documentSymbol
-  SYMBOL_KIND_FIELD = 8;
+  // los SymbolKind de LSP que en el arbol de documentSymbol no son un dato ni un tipo: file, module (las
+  // secciones y las units de un uses), namespace, package; method, constructor, function
+  SYMBOL_KINDS_DE_RUTINA_O_UNIDAD = [1, 2, 3, 4, 6, 9, 12];
   // el plazo de una peticion de un documento al motor (PideAlMotor); la de sus simbolos, el
   // doble. Estaba escrito cinco veces (P10 del revisor del paisaje de la 1.35)
   PLAZO_PETICION_DEL_MOTOR_MS = 30000;
@@ -1530,20 +1531,18 @@ begin
   end;
 end;
 
-{ Definition con hover de oraculo. DelphiLSP contesta null a definition
-  mientras todavia indexa una unit, y en ese MISMO instante hover si resuelve
-  el simbolo (medido por Hermes el 2026-09-22: cinco definition/references
-  seguidas rechazadas con "no resuelve", hover correcto, y la siguiente pasa).
-  Si definition viene vacia pero hover no, es calentamiento y no un simbolo
-  inexistente: se reintenta con pausa; si sigue vacia, APending = True para
-  que la tool diga "todavia no" en vez de "no resuelve". Sin hover, ni
-  reintento ni espera: ahi no hay simbolo. UN sitio para las tools que anclan
-  en una definicion (delphi_definition, delphi_references, rename). }
+{ Definition con hover de oraculo: si definition viene vacia y hover conoce el
+  simbolo, se repite UNA vez, sin pausa, y si sigue vacia APending = True para
+  que la tool lo diga en vez de "no resuelve". Sin hover, nada: ahi no hay
+  simbolo. UN sitio para las tools que anclan en una definicion
+  (delphi_definition, delphi_references, rename).
+  Hasta la 1.37 esperaba 4 x 750 ms, por un informe del 22-sep-2026: callaba, y a
+  la siguiente contestaba. Por que, no se sabe: no se ha vuelto a ver. Medido el
+  24-dic-2026: de 800 preguntas en 120 unidades recien abiertas ninguna la gano
+  la pausa; 219 de 219 bien preguntando en el acto tras editar; y el motor de
+  preguntar (agent) no manda ningun aviso por su cuenta, contesta por orden. }
 function TLspClient.DefinitionResolved(const AUri: string; ALine, ACharacter: Integer;
   out APending: Boolean): TJSONObject;
-const
-  INTENTOS = 4;
-  PAUSA_MS = 750;
 
   function TieneLocalizacion(AResp: TJSONObject): Boolean;
   var
@@ -1561,7 +1560,6 @@ const
 var
   H: TJSONObject;
   V: TJSONValue;
-  I: Integer;
 begin
   APending := False;
   Result := Definition(AUri, ALine, ACharacter);
@@ -1571,19 +1569,13 @@ begin
   try
     V := H.GetValue('result');
     if (V = nil) or (V is TJSONNull) then
-      Exit; // ni hover lo conoce: no es un simbolo, no hay nada que esperar
+      Exit; // ni hover lo conoce: no es un simbolo
   finally
     H.Free;
   end;
-  for I := 1 to INTENTOS do
-  begin
-    Sleep(PAUSA_MS);
-    Result.Free;
-    Result := Definition(AUri, ALine, ACharacter);
-    if TieneLocalizacion(Result) then
-      Exit;
-  end;
-  APending := True;
+  Result.Free;
+  Result := Definition(AUri, ALine, ACharacter);
+  APending := not TieneLocalizacion(Result);
 end;
 
 end.

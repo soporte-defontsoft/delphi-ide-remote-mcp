@@ -488,29 +488,27 @@ const
     como definicion (medido el 31-oct-2026 en 13.1 y 13.2; el completo de
     Hermes de la 1.24 repitio dos minutos). No hay juez que las separe: se
     dicen las dos. }
+  { Lo que DelphiLSP no resuelve nunca, preguntado tambien desde las demas apariciones: medido con el motor a
+    pelo el 24-dic-2026 (test_matriz_del_motor_138, SIN_RESPUESTA). UNA lista para los mensajes que lo dicen }
+  LO_QUE_EL_MOTOR_NO_DICE = 'a type parameter (T), a field of a generic class of another unit, an interface method ' +
+    'that a property of that interface reads or writes';
+  // (no se sabe si aun indexa o si no lo dira nunca, y se dicen las dos)
   SR_LSP_WARMING =
     '[LSP-025 DENIED] The engine recognizes the symbol at that ' +
-    'position (hover answers) but has not indexed its definition yet: it ' +
-    'is warming up that unit. Repeat the same call in a few seconds; the ' +
-    'position is correct and there is nothing to change. If it stays so, ' +
-    'the engine has no definition for it: a method whose body is only ";" ' +
-    '(an empty statement) is never indexed - give it a statement.';
+    'position (hover answers) and gives no definition for it. If the ' +
+    'project has just been opened it may still be indexing: repeat the ' +
+    'same call once, the position is correct. If the ' +
+    'answer is the same, the engine never gives it: ' + LO_QUE_EL_MOTOR_NO_DICE +
+    ', a method whose body is only ";" (give it a statement). Its ' +
+    'declaration, by name: delphi_symbols filter=<name>.';
   SR_REFS_WARMING_FMT =
     '[LSP-002 DENIED] The engine recognizes "%s" (hover answers) ' +
-    'but does not have its definition indexed yet: it is warming up that ' +
-    'unit. Repeat the same call in a few seconds, with the same ' +
-    'arguments. If it stays so, the engine has no definition for it: a ' +
-    'method whose body is only ";" (an empty statement) is never indexed - ' +
-    'give it a statement.';
-  { Medido por Hermes (2026-09-22): con definition vacia, declaration directa
-    en un punto de llamada devuelve el metodo ENVOLVENTE, y la tool lo daba
-    por bueno sin decirlo. }
-  SN_DEF_DECL_FALLBACK =
-    ' [LSP-026] [note: definition did not resolve at that position, so ' +
-    'this is DelphiLSP''s DIRECT declaration answer - on a call site that ' +
-    'is the ENCLOSING routine, not the callee. Check the line before ' +
-    'trusting it.]';
-
+    'and gives no definition for it. If the project has ' +
+    'just been opened it may still be indexing: repeat the same call ' +
+    'once, with the same arguments. If the answer is the same, ask at ' +
+    'its declaration (delphi_symbols filter=<name>). The engine never ' +
+    'gives it for ' + LO_QUE_EL_MOTOR_NO_DICE + ', nor a method whose body is ' +
+    'only ";" (give it a statement).';
   SN_DEF_DEL_COMPILADOR_FMT =
     ' [LSP-063] [note: "%s" is built into the compiler and no source declares it: the ' +
     'engine points at the top of System.pas.]';
@@ -567,11 +565,9 @@ const
     'N-1 here; (2) the file has no project configuration and the engine ' +
     'cannot cross units (the warning next to this says so, if it ' +
     'appears); (3) there is a reserved word, a literal or a comment ' +
-    'there, and no symbol to resolve; (4) rarely, the engine has no answer ' +
-    'at THIS position and has one at another occurrence of the same ' +
-    'symbol (measured 2026-09-30: 9 of 10 on one line, 0 of 10 on three ' +
-    'others) - ask at another one. To see what is on that line, ' +
-    'delphi_read; to locate a symbol by name, delphi_symbols ' +
+    'there, and no symbol to resolve; (4) the engine never answers there: ' +
+    'Result and Self, ' + LO_QUE_EL_MOTOR_NO_DICE + '. To see what is on ' +
+    'that line, delphi_read; to locate a symbol by name, delphi_symbols ' +
     'filter=<name>, which gives you the line already split into 1-based ' +
     'and 0-based.';
 
@@ -1040,9 +1036,15 @@ const
     una instruccion suelta dentro de un IFDEF que no se compila SI los contesta }
   SN_REFS_SIN_RESOLVER_FMT =
     '[LSP-060] %d of "unverified": the engine was asked and has no answer for that name there. ' +
-    'It has none inside an asm block, in a routine inside an IFDEF this build skips, nor right ' +
-    'before a < in a constant. ' +
+    'It has none inside an asm block, in a routine inside an IFDEF this build skips, right ' +
+    'before a < in a constant, nor for ' + LO_QUE_EL_MOTOR_NO_DICE + '. ' +
     'delphi_definition on one asks it again.';
+  { ...y una unidad que ningun proyecto compila: "scope" es su carpeta. Iba pegado a los que quedaban sin verificar;
+    sin ninguno (1.38), la respuesta decia "dos usos, sin dudas" con otro en la carpeta de al lado }
+  SN_REFS_SIN_PROYECTO =
+    '[LSP-064] No project compiles this unit, so only its own folder was searched ("scope"): a use in a unit of ' +
+    'another folder is not here. Put it in its project (delphi_config add-unit, or add-searchpath to its folder) ' +
+    'and ask again; delphi_search finds the name as text anywhere.';
   SN_REFS_SIN_ABRIR_FMT =
     '[LSP-059] %0:d of "unverified" were not asked to the engine: this answer opens up to %1:d files. ' +
     'They are in more files than that, not doubtful; delphi_definition on one asks it.';
@@ -6194,6 +6196,13 @@ const
     '[RENAME-034 DENIED] %0:d use(s) of this name were left unchecked: a rename checks up to %1:d, and ' +
     'changing only those would break the build. Not applicable: the IDE''s refactoring, or ' +
     'delphi_search and edits by hand.';
+  { Una unidad que ningun proyecto compila: su alcance es su carpeta. Hasta la 1.38 el motor, sin ajustes, no
+    resolvia nada en ella y el rename se negaba por eso; con ellos se aplicaba sin ver los usos de otra carpeta }
+  SR_RENAME_SIN_PROYECTO_FMT =
+    '[RENAME-040 DENIED] No project compiles %s, so only its own folder was searched, with allroots=true too: a unit ' +
+    'elsewhere that uses the symbol would keep the old name and stop compiling. Put the unit in its project ' +
+    '(delphi_config add-unit, or add-searchpath to its folder) and rename then. A .dproj whose main source is in ' +
+    'another folder does not serve its units here: keep the .dpr next to it, as the IDE does.';
   SR_RENAME_ILEGIBLES_FMT =
     '[RENAME-022 DENIED] %d file(s) of the scope could not be read ' +
     '("unreadable"), so a reference in them would be missed: not applicable ' +
@@ -14167,10 +14176,9 @@ const
     '(DelphiLSP: compiler-grade, cross-unit, RTL/VCL too). Point INSIDE ' +
     'the identifier. kind picks the unit half (Delphi methods exist in ' +
     'BOTH): definition (default) = BODY in implementation; declaration = ' +
-    'interface declaration OF THE TARGET SYMBOL (on a call site chains ' +
-    'definition->declaration: the callee; definition unresolved: answer ' +
-    '= direct declaration, with a note). Full answers need the unit''s ' +
-    'project.';
+    'interface declaration OF THE TARGET SYMBOL (on a call site, the ' +
+    'callee''s). A variable, a field or a type has one: both kinds give ' +
+    'it. Full answers need the unit''s project.';
 
   SD_LSP_SIGNATURE =
     'Signature help (parameter completion) for the call at a 0-based ' +

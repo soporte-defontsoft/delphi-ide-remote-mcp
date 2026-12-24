@@ -252,17 +252,11 @@ r = call('delphi_symbols', {'path': big, 'mode': 'arbol'})
 check('S5 mode invalido se rechaza explicando los validos',
       mc.resultado(r) in ('INVALID_PARAM', 'NOT_FOUND') and mc.es(r, 'SR_LSP_MODE_DEBE_SER_SUMMARY') and 'summary' in r and 'full' in r, r)
 
-# S6 el motor revienta con la unidad minima SIN proyecto: el error lo dice
-# (LSP-022) y la pista dice por donde seguir (LSP-036, 1.18.0)
+# S6 la unidad minima SIN proyecto se lee: sin NINGUNOS ajustes el motor revienta con ella (-32603), y desde el
+# 24-dic-2026 (1.38) recibe los de una unidad sin proyecto. Hasta entonces se media que el error lo explicase (LSP-036)
 r = call('delphi_symbols', {'path': os.path.join(SUELTA, 'UMini.pas')})
-# que el motor reviente con esta unidad sin proyecto es cosa SUYA (el DelphiLSP de la 37.0, medido el
-# 8-oct-2026), no del servidor: si el de esta instalacion la lee, no hay error que explicar y S6 lo dice
-if 'WalkFiles' in r and not mc.fallo(r):
-    print('NOTA: S6 no se mide: el motor de esta instalacion lee la unidad minima sin proyecto (no revienta)')
-else:
-    check('S6 sin proyecto el motor revienta (-32603) y la respuesta lo explica: LSP-022 + LSP-036',
-          mc.es(r, 'SR_LSP_ERROR_FMT') and mc.es(r, 'SN_LSP_HINT_SIN_PROYECTO') and '-32603' in r, r[:300])
-# ...y junto a un .dproj (el SecCfg de C1) la misma unidad se lee, sin la pista
+check('S6 una unidad sin proyecto se lee entera, y dice que ningun proyecto la compila (LSP-021)',
+      r.count('WalkFiles') >= 4 and not mc.es(r, 'SR_LSP_ERROR_FMT') and mc.es(r, 'SN_LSP_NO_SETTINGS_WARNING'), r[:300])
 open(os.path.join(BASE, 'UMini.pas'), 'w').write(UMINI)
 r = call('delphi_symbols', {'path': os.path.join(BASE, 'UMini.pas')})
 check('S6b junto a su .dproj la misma unidad contesta, sin LSP-022 ni LSP-036',

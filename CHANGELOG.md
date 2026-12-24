@@ -60,6 +60,39 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   file is not converted (STYLE-091) and nothing is written.
 - **EDIT-062 says on which line(s) the anchor is**, and that in a batch they are the lines of the file as the earlier
   entries left it: it said "Actual occurrences: 7" of an anchor that was there once, on line 7.
+- **In a package, the engine sees its packages.** `delphi_diagnostics` gave errors that the compiler does not (up to 75 in
+  one unit of a design-time package: "F2063 Could not compile used unit 'ToolsAPI'"), and `delphi_definition`,
+  `delphi_references` and `delphi_hover` were silent inside the bodies of its units: the engine was not told the `requires`
+  of the `.dpk` (`-LU`). In the 17 packages of the IDE's samples, 13 units of 42 no longer show an error, and the compiler
+  says the same.
+- **The first answer of a project comes in 0.6 s instead of 2.4** (in some, 3 to 6), and each file that the engine opens
+  half a second sooner, which `delphi_references` paid for each one. A name the engine knows and has no definition for is
+  answered at once, not after 3 s of asking again (in none of 800 questions, in 120 units just opened, did the wait win
+  the answer). They were waits by guess; the engine takes the questions in order and answers each when it can.
+- **A unit that no project compiles is read too.** `delphi_symbols` promised to need no project and answered `LSP-022`
+  (`-32603`) for any unit that says `TArray<string>` - `System.SysUtils` and `System.Classes` among them -, and the next call
+  took the engine down. The engine was started with no settings at all; it gets the IDE's library now, so
+  `delphi_definition`, `delphi_hover` and `delphi_references` also answer there for what the unit and the RTL declare. That
+  no project compiles it is said as before (LSP-021). `delphi_rename_symbol` renames there what is local to a routine;
+  the rest is refused with the reason (RENAME-040): only its folder is searched, and a use in another would be left behind.
+  `delphi_references` says so there too (`noProjectNote`).
+- **`delphi_definition` answers what was asked.** Its answers were measured one by one: every way of declaring and using a
+  name in Pascal (77 of them, checked with the compiler), the same questions to the engine without this server, and names
+  taken at random from real code. The engine gives the line and never the column, and the server put there the first name
+  of that line: of `A, B: Integer`, asking for `B` gave `A`, and the `I` of `for var I` came back as `for` (1 in 4 answers
+  in real code). `kind=declaration` asked it for something it only knows on a header - anywhere else it answers the routine
+  around - so 1 in 3 in real code was the wrong line; it now goes from one header to the other, and of a variable, a field
+  or a type gives the only one there is. A line of the same file that does not name what was asked is no longer an answer.
+- **A declaration the engine is silent about is found**: an array, set or procedural type, a property, a label, the `E` of
+  an `on E:`, the `I` of a `for var I`, a parameter in the second line of a header. On those it answers nothing, or the
+  routine around; its own list of symbols has some, and asked from another place where the name is, it points at that
+  line. `delphi_references` takes the same into account and does not leave its own declaration unverified, so
+  `delphi_rename_symbol` renames, from any of the places, a third of what it refused.
+- **Names that are alike are told apart in more cases**: the second `on E:` of an `except` is not the first (the engine
+  says it is), and a variable of the unit with the name of a private field is that variable when asked where it is declared
+  (the engine does not look at the visibility), so a rename of either says so (RENAME-017) instead of changing both.
+- LSP-002, LSP-025, LSP-029 and LSP-060 name what the engine never answers (a type parameter, a field inside its generic
+  class, a getter of an interface's property): they said to repeat the call until it did.
 - **`delphi_definition` on the header of a routine's body answers the body**, as its description says, also with
   `kind=implementation`: it answered the declaration of the interface or the class, which is what the engine gives
   there and what `kind=declaration` is for. Overloads get the body of their own.
@@ -107,7 +140,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **Rows and columns come out in the order they are inserted.** Both frameworks order aligned controls by their position,
   and a new one enters at 10,10: of five inserted with `Align=Top` (`alTop`) or `Left`, the last ones went before the
   second (1 5 4 3 2), one by one or in a batch, and nothing said so. Without a position of its own, a new control now goes
-  after the ones already aligned to that side; one that gives its position goes where it says. A client model found it:
+  after the ones already aligned to that side (with FMX, those it stacks together: `Top`, `TopLeft`, `TopCenter` and
+  `TopRight`, or `Left` and its three); one that gives its position goes where it says. A client model found it:
   it took eight more calls to put five rows in order.
 - **An `insert` or a `set` with an event keeps everything else asked with it.** An event cannot be set on the loaded form
   (the helper has no code), and one was enough to send the whole request through the text of the form, where a `TabOrder`
@@ -225,6 +259,10 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   The real faults it uncovered in the server are above.
 - `tools/list` has one budget, 110,000 characters, measured with everything a client can be served, the vault tools
   included (docs/TOOL-DESCRIPTIONS.md).
+- **`test_matriz_del_motor_138` asks for every occurrence of every name** in 77 ways of declaring and using one
+  (`formas_pascal.py`; the compiler checked which occurrences are of which name): `delphi_definition` in 841 places,
+  `delphi_references` and `delphi_rename_symbol` from 345 declarations, and the first call of a server that has just
+  started. What the engine does not answer is a list that can only shrink.
 - `test_clase_en_cabecera_138` asks for a class from the header of its methods.
 - `test_dunit_138` runs the IDE's DUnit project template through `delphi_test`: green, red, a program that writes
   nothing, and the console define that TEST-041 advises.

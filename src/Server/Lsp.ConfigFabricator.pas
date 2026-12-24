@@ -90,6 +90,11 @@ function ProyectoDeLosAjustes(const ASettingsFile: string): string;
 function FabricateSettings(const ADprojPath: string;
   const AInfo: TRadStudioInfo; const ACarpetaDeLint: string = ''): string;
 
+{ Los ajustes de una unidad que ningun proyecto compila: la biblioteca del IDE para Win32 y los ambitos por
+  defecto. Sin NINGUNOS, el motor revienta (-32603) con System.SysUtils, System.Classes o una que diga
+  TArray<string>, y a la segunda pregunta se cae; con estos las lee todas (medido con el motor a pelo el
+  24-dic-2026: 4 de 8 unidades, y ninguna respuesta falsa en 290 posiciones). '' sin RAD Studio. }
+function AjustesSinProyecto(const AInfo: TRadStudioInfo): string;
 { Si el motor puede ENSENAR lo que dice de APath: es de lo que esta sesion
   puede leer (la jaula), de los lugares del IDE o de su zona de biblioteca,
   este o no encendida para los agentes (la firma de un metodo de la VCL sale
@@ -151,8 +156,11 @@ const
   // configuration and platform, by the build's evaluator (1.20.2); 4 = the
   // library as msbuild puts it and the IDE's macro table (1.20.2, review);
   // 5 = la salida de las unidades (-NU) en la casa (V91 de la 1.23.1);
-  // 6 = los alias de unidad del proyecto (DCC_UnitAlias) en -A (V119)
-  FABRICATOR_GEN = 6;
+  // 6 = los alias de unidad del proyecto (DCC_UnitAlias) en -A (V119);
+  // 7 = los paquetes con que compila (-LU), la 1.38
+  FABRICATOR_GEN = 7;
+  // la carpeta de la cache del servidor con los ajustes del motor
+  AJUSTES_SUB = 'configs';
   // la carpeta de la cache del servidor que el motor recibe como salida de
   // las unidades (-NU): nuestra, y vacia (el motor no escribe en ella)
   SALIDA_DEL_MOTOR_SUB = 'lsp-dcu';
@@ -414,6 +422,33 @@ begin
         Result := Result + ';' + P;
 end;
 
+{ Los paquetes con que compila un proyecto, para el -LU del motor, de lo que dice EL y como los toma
+  msbuild: los requires de su .dpk, o el DCC_UsePackage de un programa que usa paquetes en ejecucion
+  (CodeGear.Delphi.Targets, _UsePackage). '' si no hay ninguno. Sin la opcion, el motor calla en los
+  cuerpos de algunos paquetes que dcc compila sin un error, o contesta -32603 a lo primero: 15 posiciones de
+  246 y 2 de 111 en dos de los ejemplos del IDE, y con ella 226 y 89, a la primera y sin esperar nada (medido
+  el 24-dic-2026 con el motor a pelo; no es cosa de tiempo: igual a los 0 que a los 12 s. La hermana del -NU de
+  V91). Que nombres lleve no lo decide -con uno que no existe, igual-: se le dan los verdaderos. APrincipal: su
+  .dpr o su .dpk. }
+function PaquetesDelMotor(const AXml, APrincipal, APlat, ACfg: string): string;
+begin
+  Result := '';
+  if not SameText(ExtractFileExt(APrincipal), '.dpk') then
+  begin
+    if EsVerdadDeMsbuild(EffectiveProperty(AXml, 'UsePackages', APlat, ACfg)) then
+      Result := ListaDeNombres(EffectiveProperty(AXml, 'DCC_UsePackage', APlat, ACfg));
+    Exit;
+  end;
+  try
+    var Nombres: TArray<string>;
+    var Ini, Largo: Integer;
+    if ClausulaRequires(LeeTexto(APrincipal, [ltJaula]), Nombres, Ini, Largo) then
+      Result := ListaDeNombres(string.Join(';', Nombres));
+  except
+    // un .dpk que no se deja leer ahora: el motor, como sin ella
+  end;
+end;
+
 { Los ajustes de ESTE proyecto (APrefijo, el principio de su nombre) de una
   generacion mas VIEJA que la de ahora -la de un servidor mas nuevo no es de
   este-, con mas de una hora: la regla nueva los deja huerfanos en la casa del
@@ -441,18 +476,131 @@ begin
   end;
 end;
 
+{ Las opciones de dcc de unos ajustes, compuestas AQUI para los de un proyecto y los de sin proyecto }
+function OpcionesDelMotor(const AAlias, ADefines, AAmbitos: string; const ACarpetas: TArray<string>;
+  const APaquetes: string): string;
+begin
+  Result := '--no-config';
+  if AAlias <> '' then
+    Result := Result + ' -A' + AAlias;
+  if ADefines <> '' then
+    Result := Result + ' -D' + ADefines;
+  Result := Result + ' -NS' + AAmbitos + ';';
+  var Todas := string.Join(';', ACarpetas);
+  Result := Result + Format(' -U"%s" -O"%s" -R"%s" -I"%s"', [Todas, Todas, Todas, Todas]);
+  // la salida de las unidades, como la da el IDE a su motor: sin ella el motor
+  // en Win32 no resolvia NADA de un programa que usa LockBox, y el IDE si.
+  // Medido el 27-oct-2026 con el motor a pelo y los ajustes del IDE: de todo lo
+  // que los diferencia decide -NU, basta una carpeta VACIA y el motor no
+  // escribe en ella (V91 de la 1.23.1). La nuestra, no la del proyecto: el
+  // motor es proceso del servidor y no apunta al workspace
+  Result := Result + Format(' -NU"%s"', [ServerCacheDir(SALIDA_DEL_MOTOR_SUB)]);
+  if APaquetes <> '' then
+    Result := Result + ' -LU' + APaquetes;
+end;
+
+{ Las carpetas de navegacion (el fuente que el motor ensena de lo que solo
+  esta compilado): las del IDE, su Browsing Path del registro (EL lector,
+  Lsp.Discovery), y las del search path (AFuentes). Era una lista de 14 subcarpetas a
+  mano (regla 6; el IDE tiene 58, medido el 17-oct-2026). De las del IDE,
+  solo las de sus lugares y su biblioteca, que el motor puede ensenar:
+  recortar y negar, como las del proyecto. Sin la jaula, que es de cada
+  sesion: el nombre de los ajustes no la lleva y dos sesiones se pisarian
+  el fichero. Medido el 18-oct-2026 en esta maquina: 0 de 58 fuera.
+  El cerrojo, solo para el diccionario: el juicio de cada carpeta (rutas
+  reales: una de la biblioteca en red con el NAS caido espera al timeout)
+  va FUERA, o todas las sesiones esperarian detras de esa (lectura del diff
+  propio, 18-oct-2026). Dos que la juzguen a la vez dicen lo mismo. }
+function CarpetasDeNavegacion(const AInfo: TRadStudioInfo; const APlat: string;
+  const AFuentes: TArray<string>): TArray<string>;
+var
+  Ensenables: TArray<string>;
+begin
+  Ensenables := nil;
+  for var P in IdePlatformLibraryPaths(AInfo, APlat, VALOR_BROWSING_PATH) do
+  begin
+    var Ensena, Sabido: Boolean;
+    System.TMonitor.Enter(GNavegable);
+    try
+      Sabido := GNavegable.TryGetValue(ClaveDeRuta(P), Ensena);
+    finally
+      System.TMonitor.Exit(GNavegable);
+    end;
+    if not Sabido then
+    begin
+      Ensena := LugarDeLecturaDenegado(P, [ltIde, ltBiblioteca]) = '';
+      System.TMonitor.Enter(GNavegable);
+      try
+        GNavegable.AddOrSetValue(ClaveDeRuta(P), Ensena);
+      finally
+        System.TMonitor.Exit(GNavegable);
+      end;
+    end;
+    if Ensena then
+      Ensenables := Ensenables + [P];
+  end;
+  Result := nil;
+  for var P in Ensenables + AFuentes do
+    if not RutaEnLista(P, Result) and TDirectory.Exists(P) then
+      Result := Result + [P];
+end;
+
+{ EL escritor de unos ajustes del motor, en la casa del servidor. AProyecto, la uri de su fuente
+  principal ('' = ninguno); AReal, el .dproj de verdad de unos de lint; APrefijo, el de sus
+  generaciones, para purgar las viejas }
+function EscribeAjustes(const AFichero, APrefijo, AProyecto, AReal, ADll, AOpciones: string;
+  const ANavegacion: TArray<string>): string;
+var
+  Contenido: string;
+begin
+  var Root := TJSONObject.Create;
+  try
+    var Settings := TJSONObject.Create;
+    Root.AddPair('settings', Settings);
+    Settings.AddPair('project', AProyecto);
+    if AReal <> '' then
+      Settings.AddPair(CAMPO_PROYECTO_REAL, AReal);
+    Settings.AddPair('dllname', ADll);
+    Settings.AddPair('dccOptions', AOpciones);
+    Settings.AddPair('projectFiles', TJSONArray.Create);
+    Settings.AddPair('includeDCUsInUsesCompletion', TJSONBool.Create(True));
+    Settings.AddPair('enableKeyWordCompletion', TJSONBool.Create(True));
+    var Browsing := TJSONArray.Create;
+    Settings.AddPair('browsingPaths', Browsing);
+    for var P in ANavegacion do
+      Browsing.Add(TLspClient.PathToUri(P));
+    Contenido := Root.Format(1);
+  finally
+    Root.Free;
+  end;
+
+  // Whole or not at all, ONE writer at a time: an engine reads this file the
+  // moment it is named to it, and another thread may be reading it. The same
+  // bytes are not written again (EscribeBytes): its stamp moves only when it
+  // changes, which is how Lsp.Session knows to give it again to a running
+  // engine.
+  System.TMonitor.Enter(GFabLock);
+  try
+    CrearCarpeta(ExtractFileDir(AFichero));
+    CrearCarpeta(ServerCacheDir(SALIDA_DEL_MOTOR_SUB));
+    EscribeEnCasaDelServidor(AFichero, Contenido);
+    PurgaGeneracionesViejas(ExtractFileDir(AFichero), APrefijo);
+    PurgaIntermediosViejos(ExtractFileDir(AFichero)); // los de un escritor que murio a medias
+  finally
+    System.TMonitor.Exit(GFabLock);
+  end;
+  Result := AFichero;
+end;
+
 function FabricateSettings(const ADprojPath: string;
   const AInfo: TRadStudioInfo; const ACarpetaDeLint: string): string;
 var
   Xml, DprojDir, DprPath, Plat, Cfg, Suffix, DllName, Lib: string;
-  Defines, Namespaces, Recorte, Marco, Prefijo, Contenido: string;
-  UnitPaths, Fuentes, IdePaths, ProjDentro, ProjFuera, Depuracion, Ensenables,
-    Navegacion: TArray<string>;
-  CacheDir, CacheFile, SalidaDelMotor: string;
+  Defines, Namespaces, Recorte, Marco, Prefijo: string;
+  UnitPaths, Fuentes, IdePaths, ProjDentro, ProjFuera, Depuracion: TArray<string>;
+  CacheDir, CacheFile: string;
   Proyecto: TDprojInfo;
-  Root, Settings: TJSONObject;
-  Browsing: TJSONArray;
-  P, PathsJoined, Opts: string;
+  P: string;
 begin
   if not FileExists(ADprojPath) then
     raise ELspConfigFabricator.Create(MsgFmt(SR_BUILD_DPROJ_NO_EXISTE_FMT, [ADprojPath]));
@@ -483,8 +631,7 @@ begin
   // Cache: <name>-<pathhash>.delphilsp.json under LOCALAPPDATA, made again
   // EVERY time (the .dproj is not all it depends on: the IDE's library, the
   // jail) and written below only when its bytes change
-  CacheDir := ServerCacheDir('configs');
-  SalidaDelMotor := ServerCacheDir(SALIDA_DEL_MOTOR_SUB);
+  CacheDir := ServerCacheDir(AJUSTES_SUB);
   Prefijo := Format('%s-%x-', [TPath.GetFileNameWithoutExtension(ADprojPath),
     THashFNV1a32.GetHashValue(ClaveDeRuta(TPath.GetFullPath(ADprojPath)))]);
   // la marca de unos ajustes de lint, delante del recorte y de la generacion,
@@ -510,6 +657,8 @@ begin
   // que esta donde el .dproj. V160c de la 1.23.1, medido.
   if (DprPath = '') or (LugarDeLecturaDenegado(DprPath, [ltJaula]) <> '') then
     DprPath := DprDe(ADprojPath);
+  // (del de verdad: el de lint, abajo, no existe)
+  var Paquetes := PaquetesDelMotor(Xml, DprPath, Plat, Cfg);
 
   // De una unidad de DEBAJO, el motor solo publica warnings y hints si la
   // carpeta del "project" es la suya, y el fichero no tiene que existir: medido
@@ -584,101 +733,28 @@ begin
 
   Namespaces := AmbitosDelProyecto(Xml, Plat, Cfg);
 
-  PathsJoined := string.Join(';', UnitPaths);
-  Opts := '--no-config';
-  var Alias := AliasDelProyecto(Xml, Plat, Cfg, AInfo.RootDir);
-  if Alias <> '' then
-    Opts := Opts + ' -A' + Alias;
-  if Defines <> '' then
-    Opts := Opts + ' -D' + Defines;
-  Opts := Opts + ' -NS' + Namespaces + ';';
-  Opts := Opts + Format(' -U"%s" -O"%s" -R"%s" -I"%s"',
-    [PathsJoined, PathsJoined, PathsJoined, PathsJoined]);
-  // la salida de las unidades, como la da el IDE a su motor: sin ella el motor
-  // en Win32 no resolvia NADA de un programa que usa LockBox, y el IDE si.
-  // Medido el 27-oct-2026 con el motor a pelo y los ajustes del IDE: de todo lo
-  // que los diferencia decide -NU, basta una carpeta VACIA y el motor no
-  // escribe en ella (V91 de la 1.23.1). La nuestra, no la del proyecto: el
-  // motor es proceso del servidor y no apunta al workspace
-  Opts := Opts + Format(' -NU"%s"', [SalidaDelMotor]);
+  Result := EscribeAjustes(CacheFile, Prefijo, TLspClient.PathToUri(DprPath),
+    (if ACarpetaDeLint <> '' then ADprojPath else ''), DllName,
+    OpcionesDelMotor(AliasDelProyecto(Xml, Plat, Cfg, AInfo.RootDir), Defines, Namespaces, UnitPaths, Paquetes),
+    CarpetasDeNavegacion(AInfo, Plat, Fuentes));
+end;
 
-  // Las carpetas de navegacion (el fuente que el motor ensena de lo que solo
-  // esta compilado): las del IDE, su Browsing Path del registro (EL lector,
-  // Lsp.Discovery), y las del search path. Era una lista de 14 subcarpetas a
-  // mano (regla 6; el IDE tiene 58, medido el 17-oct-2026). De las del IDE,
-  // solo las de sus lugares y su biblioteca, que el motor puede ensenar:
-  // recortar y negar, como las del proyecto. Sin la jaula, que es de cada
-  // sesion: el nombre de los ajustes no la lleva y dos sesiones se pisarian
-  // el fichero. Medido el 18-oct-2026 en esta maquina: 0 de 58 fuera.
-  // El cerrojo, solo para el diccionario: el juicio de cada carpeta (rutas
-  // reales: una de la biblioteca en red con el NAS caido espera al timeout)
-  // va FUERA, o todas las sesiones esperarian detras de esa (lectura del diff
-  // propio, 18-oct-2026). Dos que la juzguen a la vez dicen lo mismo.
-  Ensenables := nil;
-  for P in IdePlatformLibraryPaths(AInfo, Plat, VALOR_BROWSING_PATH) do
-  begin
-    var Ensena, Sabido: Boolean;
-    System.TMonitor.Enter(GNavegable);
-    try
-      Sabido := GNavegable.TryGetValue(ClaveDeRuta(P), Ensena);
-    finally
-      System.TMonitor.Exit(GNavegable);
-    end;
-    if not Sabido then
-    begin
-      Ensena := LugarDeLecturaDenegado(P, [ltIde, ltBiblioteca]) = '';
-      System.TMonitor.Enter(GNavegable);
-      try
-        GNavegable.AddOrSetValue(ClaveDeRuta(P), Ensena);
-      finally
-        System.TMonitor.Exit(GNavegable);
-      end;
-    end;
-    if Ensena then
-      Ensenables := Ensenables + [P];
-  end;
-  Navegacion := nil;
-  for P in Ensenables + Fuentes do
-    if not RutaEnLista(P, Navegacion) and TDirectory.Exists(P) then
-      Navegacion := Navegacion + [P];
-
-  Root := TJSONObject.Create;
-  try
-    Settings := TJSONObject.Create;
-    Root.AddPair('settings', Settings);
-    Settings.AddPair('project', TLspClient.PathToUri(DprPath));
-    if ACarpetaDeLint <> '' then
-      Settings.AddPair(CAMPO_PROYECTO_REAL, ADprojPath);
-    Settings.AddPair('dllname', DllName);
-    Settings.AddPair('dccOptions', Opts);
-    Settings.AddPair('projectFiles', TJSONArray.Create);
-    Settings.AddPair('includeDCUsInUsesCompletion', TJSONBool.Create(True));
-    Settings.AddPair('enableKeyWordCompletion', TJSONBool.Create(True));
-    Browsing := TJSONArray.Create;
-    Settings.AddPair('browsingPaths', Browsing);
-    for P in Navegacion do
-      Browsing.Add(TLspClient.PathToUri(P));
-    Contenido := Root.Format(1);
-  finally
-    Root.Free;
-  end;
-
-  // Whole or not at all, ONE writer at a time: an engine reads this file the
-  // moment it is named to it, and another thread may be reading it. The same
-  // bytes are not written again (EscribeBytes): its stamp moves only when it
-  // changes, which is how Lsp.Session knows to give it again to a running
-  // engine.
-  System.TMonitor.Enter(GFabLock);
-  try
-    CrearCarpeta(CacheDir);
-    CrearCarpeta(SalidaDelMotor);
-    EscribeEnCasaDelServidor(CacheFile, Contenido);
-    PurgaGeneracionesViejas(CacheDir, Prefijo);
-    PurgaIntermediosViejos(CacheDir); // los de un escritor que murio a medias
-  finally
-    System.TMonitor.Exit(GFabLock);
-  end;
-  Result := CacheFile;
+function AjustesSinProyecto(const AInfo: TRadStudioInfo): string;
+const
+  PREFIJO = '_sin-proyecto-';
+  PLATAFORMA = 'Win32';
+begin
+  if not AInfo.Found then
+    Exit('');
+  var Ide := CarpetasDelIde(AInfo, PLATAFORMA, 'Release');
+  var Carpetas: TArray<string> := [LibDelIde(AInfo, PLATAFORMA)];
+  for var P in Ide do
+    if not RutaEnLista(P, Carpetas) then
+      Carpetas := Carpetas + [P];
+  Result := EscribeAjustes(TPath.Combine(ServerCacheDir(AJUSTES_SUB), PREFIJO + Format('%s-g%d.delphilsp.json',
+    [AInfo.Version.Replace('.', '_'), FABRICATOR_GEN])), PREFIJO, '', '', 'dcc32' + AInfo.SufijoCompilador + '.dll',
+    OpcionesDelMotor(AliasDelProyecto('', PLATAFORMA, 'Release', AInfo.RootDir), '',
+    AmbitosDelProyecto('', PLATAFORMA, 'Release'), Carpetas, ''), CarpetasDeNavegacion(AInfo, PLATAFORMA, Ide));
 end;
 
 function AmbitosDelProyecto(const AXml, APlat, ACfg: string): string;

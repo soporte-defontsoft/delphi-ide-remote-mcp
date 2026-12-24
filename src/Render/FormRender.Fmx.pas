@@ -558,6 +558,32 @@ begin
     Tabulador.TabList.Add(A.Control);
 end;
 
+{ Los que FMX ordena juntos con AAlign, desde arriba o desde la izquierda (FMX.Types, AlignObjects):
+  Top con TopLeft, TopCenter y TopRight; los Most*, cada uno solo. [] si no es de esos }
+function LosQueVanConEl(AAlign: TAlignLayout): TAlignLayouts;
+begin
+  if AAlign in [TAlignLayout.MostTop, TAlignLayout.MostLeft] then
+    Result := [AAlign]
+  else if AAlign in VerticalTopStackAlignments then
+    Result := VerticalTopStackAlignments - [TAlignLayout.MostTop]
+  else if AAlign in HorizontalLeftStackAlignments then
+    Result := HorizontalLeftStackAlignments - [TAlignLayout.MostLeft]
+  else
+    Result := [];
+end;
+
+{ El lado en que FMX apila un Align, por su nombre (EjeDetras) }
+function EjeDelAlign(AAlign: string): Char;
+begin
+  var V := GetEnumValue(TypeInfo(TAlignLayout), AAlign);
+  if (V >= 0) and (TAlignLayout(V) in VerticalTopStackAlignments) then
+    Result := FR_EJE_Y
+  else if (V >= 0) and (TAlignLayout(V) in HorizontalLeftStackAlignments) then
+    Result := FR_EJE_X
+  else
+    Result := FR_EJE_NINGUNO;
+end;
+
 { Uno nuevo sin sitio pedido que va alineado arriba o a la izquierda, detras de los que ya hay en
   ese lado (el porque, en EjeDetras) }
 procedure PonDetrasDeLosSuyos(ARaiz: TComponent; const ANuevo: string);
@@ -568,15 +594,16 @@ begin
   if (ANuevo = '') or not (C is TControl) or (TControl(C).Parent = nil) then
     Exit;
   var Nuevo := TControl(C);
-  var Eje := EjeDetras(ANuevo, GetEnumName(TypeInfo(TAlignLayout), Ord(Nuevo.Align)), Cual);
+  var Eje := EjeDetras(ANuevo, GetEnumName(TypeInfo(TAlignLayout), Ord(Nuevo.Align)), EjeDelAlign, Cual);
   if Eje = FR_EJE_NINGUNO then
     Exit;
+  var Juntos := LosQueVanConEl(TAlignLayout(GetEnumValue(TypeInfo(TAlignLayout), Cual)));
   var Donde: Single := -1;
   for var I := 0 to Nuevo.Parent.ChildrenCount - 1 do
     if (Nuevo.Parent.Children[I] <> Nuevo) and (Nuevo.Parent.Children[I] is TControl) then
     begin
       var Otro := TControl(Nuevo.Parent.Children[I]);
-      if SameText(GetEnumName(TypeInfo(TAlignLayout), Ord(Otro.Align)), Cual) then
+      if Otro.Align in Juntos then
         Donde := Max(Donde, (if Eje = FR_EJE_Y then Otro.Position.Y + Otro.Height else Otro.Position.X + Otro.Width));
     end;
   if Donde < 0 then

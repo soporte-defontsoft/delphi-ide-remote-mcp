@@ -319,8 +319,9 @@ procedure RemataLasPuestas(ACargador: TCargador; ARaiz: TComponent);
   los alineados por su posicion, y en su sitio de recien puesto (10,10) el nuevo se colaba delante
   de todos menos el primero: cinco filas Align=Top quedaban 1 5 4 3 2 (prueba de cliente de la
   1.38; medido igual en la 1.37, sueltas y en tanda). Abajo y a la derecha no: el primero, pegado
-  al borde, y los demas hacia dentro. FR_EJE_NINGUNO si no toca }
-function EjeDetras(const ANuevo, AAhora: string; out AAlign: string): Char;
+  al borde, y los demas hacia dentro. FR_EJE_NINGUNO si no toca. Que lado es el de un Align lo dice
+  su marco (AEje, con SUS constantes): una lista de nombres aqui se dejaba TopLeft, LeftCenter y tres mas }
+function EjeDetras(const ANuevo, AAhora: string; const AEje: TFunc<string, Char>; out AAlign: string): Char;
 { El de un insert de uno que se pide sin sitio (--unplaced), venga o no como --new: con un evento
   va sin el, y sus propiedades en el texto. '' si no hay }
 function ElUnicoSinSitio: string;
@@ -3152,19 +3153,15 @@ begin
     end;
 end;
 
-function EjeDetras(const ANuevo, AAhora: string; out AAlign: string): Char;
+function EjeDetras(const ANuevo, AAhora: string; const AEje: TFunc<string, Char>; out AAlign: string): Char;
 var
   Ruta, Valor: string;
 begin
-  Result := FR_EJE_NINGUNO;
   AAlign := AAhora;
   for var P in GPeticion.Puestas do
     if LeePuestaDeRuta(P, Ruta, Valor) and SameText(Ruta, ANuevo + '.Align') then
       AAlign := Valor.Trim;
-  if MatchText(AAlign, ['alTop', 'Top', 'MostTop']) then
-    Result := FR_EJE_Y
-  else if MatchText(AAlign, ['alLeft', 'Left', 'MostLeft']) then
-    Result := FR_EJE_X;
+  Result := AEje(AAlign);
   for var S in GPeticion.SinSitio do
     if LeePuestaDeRuta(S, Ruta, Valor) and SameText(Ruta, ANuevo + '.' + FR_SIN_SITIO) and
        (Valor.IndexOf(Result) >= 0) then

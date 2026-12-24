@@ -243,10 +243,11 @@ try:
         cajas = (mc.como_json(s.call('delphi_designer', {'command': 'layout', 'path': form}, t=300)) or {}).get('boxes') or []
         return [q['name'] for q in sorted(cajas, key=lambda q: q[eje]) if q['name'].startswith('Fila')]
 
-    for marco, kind, ext, lados in (('Fmx', 'project-fmx', '.fmx', (('Top', 'y', 'Size.Height=30'), ('Left', 'x', 'Size.Width=30'))),
+    for marco, kind, ext, lados in (('Fmx', 'project-fmx', '.fmx', (('Top', 'y', 'Size.Height=30'), ('Left', 'x', 'Size.Width=30'),
+                                                                    ('TopCenter', 'y', 'Size.Height=30'), ('LeftBottom', 'x', 'Size.Width=30'))),
                                     ('Vcl', 'project-vcl', '.dfm', (('alTop', 'y', 'Height=30'), ('alLeft', 'x', 'Width=30')))):
         for lado, eje, tamano in lados:
-            O1, O2 = gemelos('Orden' + marco + eje, kind, ext)
+            O1, O2 = gemelos('Orden' + marco + lado, kind, ext)
             filas = [{'classname': 'TPanel', 'component': 'Fila%d' % i, 'props': 'Align=%s;%s' % (lado, tamano)}
                      for i in range(1, 6)]
             quiere = ['Fila%d' % i for i in range(1, 6)]
@@ -256,6 +257,13 @@ try:
             check('T12 %s %s: cinco sueltas, en su orden (ROJO contra la 1.37: 1 5 4 3 2)' % (marco, lado),
                   a_la_vista(O1, eje) == quiere, a_la_vista(O1, eje))
             check('T12 %s %s: ...y en tanda' % (marco, lado), not mc.fallo(r) and a_la_vista(O2, eje) == quiere, r[:300])
+        if ext == '.fmx':
+            # FMX ordena juntos Top, TopLeft, TopCenter y TopRight (FMX.Types, AlignObjects)
+            O1, _ = gemelos('Mezcla' + marco, kind, ext)
+            for i, lado in enumerate(('Top', 'TopCenter', 'TopLeft', 'Top', 'TopRight'), 1):
+                insert(O1, classname='TPanel', component='Fila%d' % i, props='Align=%s;Size.Height=30' % lado)
+            check('T12b Fmx: cinco de los que FMX apila juntos arriba, en su orden (ROJO en la r12: su lista eran tres nombres)',
+                  a_la_vista(O1, 'y') == ['Fila%d' % i for i in range(1, 6)], a_la_vista(O1, 'y'))
         donde = ('Position.Y=1' if ext == '.fmx' else 'Top=1') + ';Align=' + ('Top' if ext == '.fmx' else 'alTop')
         O1, _ = gemelos('Sitio' + marco, kind, ext, [
             {'classname': 'TPanel', 'component': 'Fila1', 'props': donde.split(';')[1]},

@@ -122,6 +122,14 @@ function IdentifierAt(const ALineText: string; ACol: Integer): string; overload;
 { ...y la columna (0-based) donde EMPIEZA, en AInicio (-1 si no hay ninguno). }
 function IdentifierAt(const ALineText: string; ACol: Integer; out AInicio: Integer): string; overload;
 
+{ LA columna (0-based) de AIdent en ALinea, la linea del codigo que contesta el motor: la del nombre
+  de la rutina si es el, si no la primera vez que sale entero; -1 si no lo nombra. DelphiLSP da la
+  LINEA y la columna 0 (medido a pelo el 24-dic-2026: 521 de 1.120): la columna la pone quien sabe
+  que nombre se pregunto. Con 'el primer identificador de la linea', el segundo de 'A, B: Integer'
+  salia A, y el de 'for var I', 'for': 1 de cada 4 respuestas de delphi_definition en codigo real.
+  Un atributo se nombra sin su 'Attribute', y esa es su clase. }
+function ColumnaDelNombrado(const ALinea, AIdent: string): Integer;
+
 { LA correccion de lo que contesta el motor sobre la CABECERA de una rutina
   ANIDADA: sobre su nombre, en su cabecera, DelphiLSP contesta la rutina que
   la CONTIENE (medido el 10-oct-2026). AResp es su respuesta a una definicion
@@ -140,9 +148,15 @@ function IdentifierAt(const ALineText: string; ACol: Integer; out AInicio: Integ
   (medido a pelo el 29-oct-2026), y references de esa const confirmaba el
   campo: rename lo renombraba. Un campo no tiene declaracion adelantada ni
   gemelo, asi que su declaracion es su definicion. Quien dice que esa
-  posicion declara un campo es el motor mismo, su documentSymbol (AClient;
+  posicion declara algo es el motor mismo, su documentSymbol (AClient;
   nil = sin esta correccion); antes, un filtro barato que no juzga: detras
-  del nombre, ':' (no ':=') o ','.
+  del nombre, ':' (no ':=') o ','. Desde la 1.38 no solo un campo: una variable
+  de la unidad que se llama como un campo PRIVADO sale como el campo (el motor
+  no mira la visibilidad; con uno public acierta), y un tipo array o una
+  propiedad, sin respuesta, y el arbol los tiene a todos. Lo que el arbol no
+  lleva y el lenguaje solo deja escribir para declarar ('on E:', 'for var I'),
+  por su forma (DeclaraSuForma): del segundo 'on E:' de un except el motor da el
+  primero.
 
   Y con AEsElAncla, el nombre de la CLASE en la cabecera de uno de sus metodos
   (el cursor en TCalc de 'function TCalc.Doble'): el motor contesta el metodo, y
@@ -153,6 +167,19 @@ function IdentifierAt(const ALineText: string; ACol: Integer; out AInicio: Integ
 function DefinicionCorregida(AResp: TJSONObject; const APath: string;
   ALine, ACharacter: Integer; const ALineText: string; AClient: TLspClient;
   AEsElAncla: Boolean = False): TJSONObject;
+
+{ LA definicion de lo que pregunta el agente (delphi_definition y el cursor de references y rename):
+  la del motor, corregida (DefinicionCorregida), y juzgada: tiene que NOMBRAR lo preguntado. Medido el
+  24-dic-2026 con el motor a pelo: en la declaracion de ciertas formas calla (o da la rutina que la
+  contiene), y desde otra aparicion del mismo nombre senala esa linea. Asi que se le pregunta desde las
+  otras de la unidad, y si una senala la del cursor, se declara ahi. Una linea del mismo fichero que no lo
+  nombra no sale: es la rutina de alrededor, no su declaracion. APendiente: hover lo conoce y definition no,
+  preguntado otra vez (aun indexa, o no lo dira nunca). El resultado puede venir sin sitio, y es del que llama. }
+function DefinicionDeLoPreguntado(AClient: TLspClient; const APath: string;
+  ALine, ACharacter: Integer; out APendiente: Boolean): TJSONObject;
+
+{ La respuesta de una definition con OTRO sitio: AIdent en la columna ACol de la linea ALinea de AUri }
+function RespuestaEn(const AUri: string; ALinea, ACol: Integer; const AIdent: string): TJSONObject;
 
 { LA primera ubicacion del result de una respuesta textDocument/* del motor:
   un Location o un LocationLink (targetUri, targetSelectionRange o
@@ -228,6 +255,20 @@ var
   Inicio: Integer;
 begin
   Result := IdentifierAt(ALineText, ACol, Inicio);
+end;
+
+function ColumnaDelNombrado(const ALinea, AIdent: string): Integer;
+begin
+  Result := ColumnaDelNombreDeRutina(ALinea);
+  if (Result >= 0) and MismoIdentificador(IdentifierAt(ALinea, Result), AIdent) then
+    Exit;
+  for var Nombre in [AIdent, AIdent + 'Attribute'] do
+  begin
+    var M := TRegEx.Match(ALinea, PatronIdentEntero(Nombre), [roIgnoreCase]);
+    if M.Success then
+      Exit(M.Index - 1);
+  end;
+  Result := -1;
 end;
 
 const
@@ -468,7 +509,117 @@ function LineaNombra(const AVista: TArray<string>; ALeida: Boolean; ALinea: Inte
 begin
   Result := True;
   if ALeida and (ALinea >= 0) and (ALinea < Length(AVista)) then
-    Result := TRegEx.IsMatch(AVista[ALinea], PatronIdentEntero(AIdent), [roIgnoreCase]);
+    Result := ColumnaDelNombrado(AVista[ALinea], AIdent) >= 0;
+end;
+
+function RespuestaEn(const AUri: string; ALinea, ACol: Integer; const AIdent: string): TJSONObject;
+
+  function Posicion(AColumna: Integer): TJSONObject;
+  begin
+    Result := TJSONObject.Create;
+    Result.AddPair('line', TJSONNumber.Create(ALinea));
+    Result.AddPair('character', TJSONNumber.Create(AColumna));
+  end;
+
+begin
+  Result := TJSONObject.Create;
+  var Lugar := TJSONObject.Create;
+  Result.AddPair('result', Lugar);
+  Lugar.AddPair('uri', AUri);
+  var Rango := TJSONObject.Create;
+  Lugar.AddPair('range', Rango);
+  Rango.AddPair('start', Posicion(ACol));
+  Rango.AddPair('end', Posicion(ACol + Length(AIdent)));
+end;
+
+{ Si lo de ACol en ALinea se declara ahi por su FORMA: el nombre de un 'on E:' o de un 'for var I'. No hay a
+  quien preguntarselo: el arbol del motor no los lleva, y su definition da el 'on E:' anterior o la rutina de
+  alrededor. El lenguaje no deja escribir eso para otra cosa. }
+function DeclaraSuForma(const ALinea: string; ACol: Integer): Boolean;
+begin
+  Result := TRegEx.IsMatch(ALinea.Substring(0, ACol), '(?i)' + PATRON_NO_IDENT_ANTES + '(?:on|for\s+var)\s+$');
+end;
+
+{ La linea del 'on AIdent:' cuyo manejador contiene (ALinea, ACol); -1 si no lo hay. Hacia arriba, saltando los
+  bloques que ya se han cerrado, hasta la cabecera de la rutina. GRAMATICA PROPIA, declarada: el juez se equivoca. De
+  un nombre usado en el segundo manejador de un except el motor da el del primero, y su arbol no los lleva (52 de los
+  903 'on X:' de este servidor son un segundo con el mismo nombre; medido el 24-dic-2026). }
+function ManejadorQueContiene(const AVista: TArray<string>; ALinea, ACol: Integer; const AIdent: string): Integer;
+begin
+  Result := -1;
+  if ALinea > High(AVista) then
+    Exit;
+  var Patron := TRegEx.Create('(?i)' + PATRON_NO_IDENT_ANTES + '(?:on\s+' + TRegEx.Escape(AIdent) + '\s*:|(?:end|begin|try|case|asm)' +
+    PATRON_NO_IDENT_DESPUES + ')');
+  var Cerrados := 0;
+  for var L := ALinea downto 0 do
+  begin
+    var Hallados := Patron.Matches((if L = ALinea then AVista[L].Substring(0, ACol) else AVista[L]));
+    for var K := Hallados.Count - 1 downto 0 do
+      if SameText(Hallados[K].Value, 'end') then
+        Inc(Cerrados)
+      else if Hallados[K].Value.EndsWith(':') then
+      begin
+        if Cerrados = 0 then
+          Exit(L);
+      end
+      else if Cerrados > 0 then
+        Dec(Cerrados);
+    if ColumnaDelNombreDeRutina(AVista[L]) >= 0 then
+      Exit;
+  end;
+end;
+
+{ La cabecera de rutina cuya lista de parametros sigue abierta al empezar la linea ALinea
+  (una cabecera partida en varias): su linea, o -1. Hacia arriba hasta la primera cabecera,
+  y desde ella hacia abajo con SUS parentesis: sumados con los de en medio, una llamada
+  partida del cuerpo ('Pon(A,' + 'B);') pasaba por la cabecera de su rutina. }
+function CabeceraPartida(const AVista: TArray<string>; ALinea: Integer): Integer;
+const
+  TOPE_DE_CABECERA = 60; // las lineas que se miran hacia arriba
+begin
+  Result := -1;
+  if (ALinea < 1) or (ALinea >= Length(AVista)) then
+    Exit;
+  var K := ALinea - 1;
+  while (K >= 0) and (K >= ALinea - TOPE_DE_CABECERA) and (ColumnaDelNombreDeRutina(AVista[K]) < 0) do
+    Dec(K);
+  if (K < 0) or (K < ALinea - TOPE_DE_CABECERA) then
+    Exit;
+  var Abiertos := 0;
+  for var L := K to ALinea - 1 do
+  begin
+    Abiertos := Abiertos + AVista[L].CountChar('(') - AVista[L].CountChar(')');
+    if Abiertos <= 0 then
+      Exit;
+  end;
+  Result := K;
+end;
+
+{ Donde nombra AIdent la lista de parametros de la cabecera que empieza en ACabecera, este en esa
+  linea o en las de debajo; False si no lo nombra }
+function ParametroEnCabecera(const AVista: TArray<string>; ACabecera: Integer; const AIdent: string;
+  out ALinea, ACol: Integer): Boolean;
+begin
+  Result := False;
+  ALinea := ACabecera;
+  ACol := -1;
+  if (ACabecera < 0) or (ACabecera >= Length(AVista)) or (ColumnaDelNombreDeRutina(AVista[ACabecera]) < 0) then
+    Exit;
+  var Desde := AVista[ACabecera].IndexOf('(', ColumnaDelNombreDeRutina(AVista[ACabecera]));
+  if Desde < 0 then
+    Exit;
+  while (ALinea < Length(AVista)) and ((ALinea = ACabecera) or (CabeceraPartida(AVista, ALinea) = ACabecera)) do
+  begin
+    var M := TRegEx.Match(AVista[ALinea].Substring(Desde), PatronIdentEntero(AIdent), [roIgnoreCase]);
+    if M.Success then
+    begin
+      ACol := M.Index - 1 + Desde;
+      Exit(True);
+    end;
+    Desde := 0;
+    Inc(ALinea);
+  end;
 end;
 
 { La cabecera de la rutina AIdent si la linea ALinea cae DENTRO de sus parentesis:
@@ -478,31 +629,11 @@ end;
   columna 2; en este repo y en test_capacidades_125), que no la nombra (V224 de la 1.25). }
 function CabeceraQueContiene(const AVista: TArray<string>; ALeida: Boolean; ALinea: Integer;
   const AIdent: string; out ACol: Integer): Integer;
-const
-  TOPE_DE_CABECERA = 60; // las lineas que se miran hacia arriba
 begin
-  Result := -1;
-  ACol := 0;
-  if not ALeida or (ALinea < 1) or (ALinea >= Length(AVista)) then
-    Exit;
-  var Abiertos := 0;
-  var K := ALinea - 1;
-  while (K >= 0) and (K >= ALinea - TOPE_DE_CABECERA) do
-  begin
-    var L := AVista[K];
-    Abiertos := Abiertos + L.CountChar('(') - L.CountChar(')');
-    if ColumnaDelNombreDeRutina(L) >= 0 then
-    begin
-      var M := TRegEx.Match(L, PatronIdentEntero(AIdent), [roIgnoreCase]);
-      if M.Success and (Abiertos > 0) then
-      begin
-        ACol := M.Index - 1;
-        Result := K;
-      end;
-      Exit; // la primera cabecera hacia arriba: la suya, u otra y no cae en ella
-    end;
-    Dec(K);
-  end;
+  Result := (if ALeida then CabeceraPartida(AVista, ALinea) else -1);
+  ACol := (if Result >= 0 then ColumnaDelNombrado(AVista[Result], AIdent) else -1);
+  if ACol < 0 then
+    Result := -1;
 end;
 
 { Si el nombre de una rutina como lo da el motor en su documentSymbol ('Calc(A, Nivel: Integer; B: Integer): Integer',
@@ -581,10 +712,14 @@ begin
     end;
 end;
 
-{ La DECLARACION de un campo en el arbol de documentSymbol del motor
-  (ASimbolos, su result): un nodo de kind Field cuyo rango empieza en
-  (ALinea, ACol), a cualquier profundidad (V181 de la 1.23.1). }
-function DeclaraUnCampo(ASimbolos: TJSONValue; ALinea, ACol: Integer): Boolean;
+{ Si el arbol de documentSymbol del motor (ASimbolos, su result) declara AIdent en
+  ALinea, a cualquier profundidad: un nodo que se llama asi y empieza en esa linea y en
+  ACol, o en otra columna si es la primera vez que la linea lo nombra (AEsElPrimero: de
+  una clase da donde acaba la palabra class). Un campo, una variable, un tipo, una
+  propiedad; no una rutina, que tiene su regla y su gemelo. Solo miraba los campos
+  (V181 de la 1.23.1). }
+function DeclaraElArbol(ASimbolos: TJSONValue; ALinea, ACol: Integer; const AIdent: string;
+  AEsElPrimero: Boolean): Boolean;
 var
   V, Rango: TJSONValue;
   N: TJSONObject;
@@ -599,13 +734,99 @@ begin
       Rango := N.GetValue('selectionRange');
       if Rango = nil then
         Rango := N.GetValue('range');
-      if (N.GetValue<Integer>('kind', 0) = SYMBOL_KIND_FIELD) and (Rango <> nil) and
+      if not (N.GetValue<Integer>('kind', 0) in SYMBOL_KINDS_DE_RUTINA_O_UNIDAD) and (Rango <> nil) and
          (Rango.GetValue<Integer>('start.line', -1) = ALinea) and
-         (Rango.GetValue<Integer>('start.character', -1) = ACol) then
+         (AEsElPrimero or (Rango.GetValue<Integer>('start.character', -1) = ACol)) and
+         MismoIdentificador(IdentifierAt(N.GetValue<string>('name', ''), 0), AIdent) then
         Exit(True);
-      if DeclaraUnCampo(SymChildren(N), ALinea, ACol) then
+      if DeclaraElArbol(SymChildren(N), ALinea, ACol, AIdent, AEsElPrimero) then
         Exit(True);
     end;
+end;
+
+{ Donde declara el arbol del motor al miembro AIdent de la clase (o record) AClase, a cualquier profundidad.
+  ACuantos: en cuantas clases de ese nombre lo hay; con mas de una no se sabe cual es }
+procedure MiembroEnElArbol(ASimbolos: TJSONValue; const AClase, AIdent: string; var ACuantos, ALinea, ACol: Integer);
+begin
+  if not (ASimbolos is TJSONArray) then
+    Exit;
+  for var V in TJSONArray(ASimbolos) do
+  begin
+    if not (V is TJSONObject) then
+      Continue;
+    var Hijos := SymChildren(TJSONObject(V));
+    if (Hijos <> nil) and
+       MismoIdentificador(IdentifierAt(TJSONObject(V).GetValue<string>('name', ''), 0), AClase) then
+      for var H in Hijos do
+        if (H is TJSONObject) and
+           not (TJSONObject(H).GetValue<Integer>('kind', 0) in SYMBOL_KINDS_DE_RUTINA_O_UNIDAD) and
+           MismoIdentificador(IdentifierAt(TJSONObject(H).GetValue<string>('name', ''), 0), AIdent) then
+        begin
+          Inc(ACuantos);
+          ALinea := H.GetValue<Integer>('selectionRange.start.line', -1);
+          ACol := H.GetValue<Integer>('selectionRange.start.character', -1);
+        end;
+    MiembroEnElArbol(Hijos, AClase, AIdent, ACuantos, ALinea, ACol);
+  end;
+end;
+
+{ El texto de hover en una posicion; '' si calla }
+function LoQueDiceHover(AClient: TLspClient; const AUri: string; ALinea, ACol: Integer): string;
+begin
+  Result := '';
+  var H := AClient.Hover(AUri, ALinea, ACol);
+  try
+    if H <> nil then
+      Result := H.GetValue<string>('result.contents.value', '');
+  finally
+    H.Free;
+  end;
+end;
+
+{ Si la declaracion que da el motor (la linea ALineaDe) se la INVENTA. En el fuente de un programa, un nombre que no
+  encuentra (falta su unidad, o el motor no la ve y dcc si) lo da por declarado en su primer uso, y desde los demas
+  senala ese. Lo dice el mismo: hover contesta 'var Duplica: <error>', y su arbol no lo lleva (el de una variable de
+  verdad cuyo tipo no existe, si). Medido a pelo el 24-dic-2026; en una unidad calla. Creerselo dejaba un rename
+  aplicado y el proyecto sin compilar: esos usos pasaban por los de otro simbolo (test_unidad_compartida_137, S7). }
+function LoInventaElMotor(AClient: TLspClient; const AUri: string; ALinea, ACol, ALineaDe: Integer;
+  const AIdent: string): Boolean;
+begin
+  Result := LoQueDiceHover(AClient, AUri, ALinea, ACol).Contains(': <error>');
+  if not Result then
+    Exit;
+  var Simbolos := AClient.DocumentSymbols(AUri);
+  try
+    Result := (Simbolos = nil) or not DeclaraElArbol(Simbolos.GetValue('result'), ALineaDe, -1, AIdent, True);
+  finally
+    Simbolos.Free;
+  end;
+end;
+
+{ Una respuesta de definition sin sitio }
+function SinSitio: TJSONObject;
+begin
+  Result := TJSONObject.Create.AddPair('result', TJSONNull.Create);
+end;
+
+{ El campo de una clase GENERICA usado dentro de ella, o por una instancia: definition calla y hover lo conoce
+  ('var TLista<T>.FItem: T'). Hover dice la clase y no donde; el arbol del motor, donde (ASimbolos, el de ESTA
+  unidad: el de una clase de otra se queda sin decir). Medido el 24-dic-2026 con el motor a pelo: de 1.420
+  posiciones, hover sabe algo que definition calla en 13, y son estas y el parametro de tipo de un metodo. }
+function MiembroSegunHover(AClient: TLspClient; const AUri: string; ALinea, ACol: Integer; const AIdent: string;
+  ASimbolos: TJSONValue; out ALineaDe, AColDe: Integer): Boolean;
+begin
+  Result := False;
+  ALineaDe := -1;
+  AColDe := -1;
+  var M := TRegEx.Match(TRegEx.Replace(LoQueDiceHover(AClient, AUri, ALinea, ACol), PATRON_PARAMS_GENERICOS, ''),
+    '(?im)^\S+[ \t]+([^\s:(]+)\.' + TRegEx.Escape(AIdent) +
+    PATRON_NO_IDENT_DESPUES);
+  if not M.Success then
+    Exit;
+  var Clase := M.Groups[1].Value;
+  var Cuantos := 0;
+  MiembroEnElArbol(ASimbolos, Clase.Substring(Clase.LastIndexOf('.') + 1), AIdent, Cuantos, ALineaDe, AColDe);
+  Result := (Cuantos = 1) and (ALineaDe >= 0) and (AColDe >= 0);
 end;
 
 function DefinicionCorregida(AResp: TJSONObject; const APath: string;
@@ -613,9 +834,9 @@ function DefinicionCorregida(AResp: TJSONObject; const APath: string;
   AEsElAncla: Boolean): TJSONObject;
 var
   Texto, Ident, Uri: string;
-  Col, ColRutina, Linea: Integer;
-  Vista: TStringList;
-  Cabecera, Campo, Parametro, DeDeclaracion: Boolean;
+  Col, ColRutina, Linea, LineaCab: Integer;
+  Vista: TArray<string>;
+  Cabecera, Campo, Parametro, DeDeclaracion, Calla, PorSuForma, EsElPrimero: Boolean;
   VistaDestino: TArray<string>;
   DestinoPedido, DestinoLeido: Boolean;
 
@@ -632,27 +853,6 @@ var
     except
       DestinoLeido := False;
     end;
-  end;
-
-  { La respuesta del motor, con otro sitio }
-  function Respuesta(const AUriDe: string; ALineaDe, ACaracter: Integer): TJSONObject;
-
-    function Posicion(ACol: Integer): TJSONObject;
-    begin
-      Result := TJSONObject.Create;
-      Result.AddPair('line', TJSONNumber.Create(ALineaDe));
-      Result.AddPair('character', TJSONNumber.Create(ACol));
-    end;
-
-  begin
-    Result := TJSONObject.Create;
-    var Lugar := TJSONObject.Create;
-    Result.AddPair('result', Lugar);
-    Lugar.AddPair('uri', AUriDe);
-    var Rango := TJSONObject.Create;
-    Lugar.AddPair('range', Rango);
-    Rango.AddPair('start', Posicion(ACaracter));
-    Rango.AddPair('end', Posicion(ACaracter + Length(Ident)));
   end;
 
   { La clase (o el record, o el ayudante) que nombra el cursor DELANTE del nombre de la
@@ -680,12 +880,9 @@ var
       var T := U.Clase(Hasta, [ctClase, ctRegistro, ctAyudante]);
       if (T = nil) or not MismoIdentificador(T.Nombre, Ident) or (T.Linea > High(Lineas)) then
         Exit;
-      var M := TRegEx.Match(Lineas[T.Linea], PatronIdentEntero(Ident), [roIgnoreCase]);
-      if M.Success then
-      begin
-        AColClase := M.Index - 1;
+      AColClase := ColumnaDelNombrado(Lineas[T.Linea], Ident);
+      if AColClase >= 0 then
         Result := T.Linea;
-      end;
     finally
       U.Free;
     end;
@@ -711,22 +908,19 @@ begin
     Exit;
   DestinoPedido := False;
   DestinoLeido := False;
+  PorSuForma := False;
+  EsElPrimero := False;
   Texto := ALineText;
   if Texto = '' then
   begin
-    Vista := TStringList.Create;
     try
-      try
-        Vista.Text := TLspClient.LoadSourceText(APath);
-      except
-        Exit;
-      end;
-      if (ALine < 0) or (ALine >= Vista.Count) then
-        Exit;
-      Texto := Vista[ALine];
-    finally
-      Vista.Free;
+      Vista := LineasDelTexto(TLspClient.LoadSourceText(APath));
+    except
+      Exit;
     end;
+    if (ALine < 0) or (ALine > High(Vista)) then
+      Exit;
+    Texto := Vista[ALine];
   end;
   // lo barato primero, en cada candidato y sobre la linea tal cual: que
   // parezca una cabecera de rutina y el caracter caiga en su nombre (la
@@ -738,13 +932,33 @@ begin
   // una linea de dentro de una cabecera en varias lineas: la cabecera (V224)
   if DefinitionLocation(AResp, Uri, Linea) and MotorPuedeEnsenar(TLspClient.UriToPath(Uri)) then
     LeeElDestino;
+  if DestinoPedido and (AClient <> nil) and (Linea <> ALine) and TieneExtension(APath, ['.dpr']) and
+     SameFileName(TLspClient.UriToPath(Uri), TPath.GetFullPath(APath)) and
+     LoInventaElMotor(AClient, Uri, ALine, Col + 1, Linea, Ident) then
+  begin
+    AResp.Free;
+    Exit(SinSitio);
+  end;
   if DestinoPedido and not LineaNombra(VistaDestino, DestinoLeido, Linea, Ident) then
   begin
     var ColDeCabecera: Integer;
     var DeCabecera := CabeceraQueContiene(VistaDestino, DestinoLeido, Linea, Ident, ColDeCabecera);
     if DeCabecera >= 0 then
     begin
-      Result := Respuesta(Uri, DeCabecera, ColDeCabecera);
+      Result := RespuestaEn(Uri, DeCabecera, ColDeCabecera, Ident);
+      AResp.Free;
+      Exit;
+    end;
+  end;
+  // un nombre de 'on E:' usado en su manejador: el del suyo, no el del primero del except
+  if DestinoPedido and DestinoLeido and (Linea >= 0) and (Linea < Length(VistaDestino)) and
+     DeclaraSuForma(VistaDestino[Linea], ColumnaDelNombrado(VistaDestino[Linea], Ident)) and
+     SameFileName(TLspClient.UriToPath(Uri), TPath.GetFullPath(APath)) and not DeclaraSuForma(Texto, Col) then
+  begin
+    var DelSuyo := ManejadorQueContiene(VistaDestino, ALine, Col, Ident);
+    if (DelSuyo >= 0) and (DelSuyo <> Linea) then
+    begin
+      Result := RespuestaEn(Uri, DelSuyo, ColumnaDelNombrado(VistaDestino[DelSuyo], Ident), Ident);
       AResp.Free;
       Exit;
     end;
@@ -756,7 +970,7 @@ begin
     var LaClase := ClaseDelCualificador(ColClase);
     if LaClase >= 0 then
     begin
-      Result := Respuesta(TLspClient.PathToUri(TPath.GetFullPath(APath)), LaClase, ColClase);
+      Result := RespuestaEn(TLspClient.PathToUri(TPath.GetFullPath(APath)), LaClase, ColClase, Ident);
       AResp.Free;
       Exit;
     end;
@@ -767,29 +981,40 @@ begin
   // ...o un parametro en la cabecera de su rutina, detras de su nombre: un nombre con su tipo, como el campo
   Parametro := not Cabecera and (AClient <> nil) and (ColRutina >= 0) and (ACharacter > ColRutina) and
     SigueUnTipo(Texto);
-  Campo := not Cabecera and not Parametro and (AClient <> nil) and SigueUnTipo(Texto) and
-    not (DefinitionLocation(AResp, Uri, Linea) and (Linea = ALine) and
-         SameFileName(TLspClient.UriToPath(Uri), TPath.GetFullPath(APath)));
+  // ...o cualquier otra declaracion: por la forma de su linea, o sin respuesta
+  Calla := not DefinitionLocation(AResp, Uri, Linea);
+  Campo := not Cabecera and not Parametro and (AClient <> nil) and
+    (Calla or SigueUnTipo(Texto) or DeclaraSuForma(Texto, Col)) and
+    (Calla or (Linea <> ALine) or
+     not SameFileName(TLspClient.UriToPath(Uri), TPath.GetFullPath(APath)));
   if not Cabecera and not Campo and not Parametro then
     Exit;
   // ...que lo sea en la vista del CODIGO (no una linea de un comentario largo)
-  Vista := TStringList.Create;
   try
-    try
-      Vista.Text := TLspClient.LoadSourceCode(APath);
-    except
-      Exit;
+    Vista := LineasDelTexto(TLspClient.LoadSourceCode(APath));
+  except
+    Exit;
+  end;
+  if (ALine < 0) or (ALine > High(Vista)) then
+    Exit;
+  LineaCab := ALine;
+  if Cabecera then
+    Cabecera := ColumnaDelNombreDeRutina(Vista[ALine]) = ColRutina
+  else if Parametro then
+    Parametro := (ColumnaDelNombreDeRutina(Vista[ALine]) = ColRutina) and SigueUnTipo(Vista[ALine])
+  else
+  begin
+    // (en el codigo: el nombre dentro de un comentario o de una cadena no declara nada)
+    Campo := MismoIdentificador(IdentifierAt(Vista[ALine], Col), Ident);
+    PorSuForma := Campo and DeclaraSuForma(Vista[ALine], Col);
+    EsElPrimero := ColumnaDelNombrado(Vista[ALine], Ident) = Col;
+    // un parametro en otra linea de una cabecera partida
+    if Campo and SigueUnTipo(Vista[ALine]) and (CabeceraPartida(Vista, ALine) >= 0) then
+    begin
+      LineaCab := CabeceraPartida(Vista, ALine);
+      Parametro := True;
+      Campo := False;
     end;
-    if (ALine < 0) or (ALine >= Vista.Count) then
-      Exit;
-    if Cabecera then
-      Cabecera := ColumnaDelNombreDeRutina(Vista[ALine]) = ColRutina
-    else if Parametro then
-      Parametro := (ColumnaDelNombreDeRutina(Vista[ALine]) = ColRutina) and SigueUnTipo(Vista[ALine])
-    else
-      Campo := SigueUnTipo(Vista[ALine]);
-  finally
-    Vista.Free;
   end;
   if Cabecera then
   begin
@@ -804,17 +1029,32 @@ begin
       Exit;
     Col := ColRutina;
   end
+  else if Campo and PorSuForma then
+  begin
+    // se declara ahi: no hay mas que preguntar
+  end
   else if Campo or Parametro then
   begin
-    // EL juez: el arbol de simbolos del motor dice si esa posicion declara un
-    // campo, o si la rutina que empieza en esa linea tiene un parametro de ese
-    // nombre; si no contesta, nada se corrige
+    // EL juez: el arbol de simbolos del motor dice si esa posicion declara ese
+    // nombre, o si la rutina que empieza en esa linea tiene un parametro que se
+    // llama asi; si no contesta, nada se corrige
     try
       var Simbolos := AClient.DocumentSymbols(TLspClient.PathToUri(TPath.GetFullPath(APath)));
       try
+        if (Simbolos <> nil) and Campo and
+           not DeclaraElArbol(Simbolos.GetValue('result'), ALine, Col, Ident, EsElPrimero) then
+        begin
+          var LineaDe, ColDe: Integer;
+          if Calla and MiembroSegunHover(AClient, TLspClient.PathToUri(TPath.GetFullPath(APath)), ALine, Col + 1,
+             Ident, Simbolos.GetValue('result'), LineaDe, ColDe) then
+          begin
+            Result := RespuestaEn(TLspClient.PathToUri(TPath.GetFullPath(APath)), LineaDe, ColDe, Ident);
+            AResp.Free;
+          end;
+          Exit;
+        end;
         if (Simbolos = nil) or
-           (Campo and not DeclaraUnCampo(Simbolos.GetValue('result'), ALine, Col)) or
-           (Parametro and not DeclaraUnParametro(Simbolos.GetValue('result'), ALine, Ident, DeDeclaracion)) then
+           (Parametro and not DeclaraUnParametro(Simbolos.GetValue('result'), LineaCab, Ident, DeDeclaracion)) then
           Exit;
       finally
         Simbolos.Free;
@@ -827,45 +1067,147 @@ begin
     Exit;
   // el parametro de una DECLARACION es el de su implementacion, donde el cuerpo lo usa: la que el motor da del
   // nombre de la rutina, y en esa cabecera el parametro de ese nombre. Desde el interface, references daba sus
-  // usos por otros (la r7 de la 1.38). Si el motor no la da o el parametro no esta en esa linea, la declaracion
+  // usos por otros (la r7 de la 1.38). Si el motor no la da o el parametro no esta en ella, la declaracion
   if Parametro and DeDeclaracion then
   begin
-    var Imp := AClient.Definition(TLspClient.PathToUri(TPath.GetFullPath(APath)), ALine, ColRutina + 1);
+    var Imp := AClient.Definition(TLspClient.PathToUri(TPath.GetFullPath(APath)), LineaCab,
+      ColumnaDelNombreDeRutina(Vista[LineaCab]) + 1);
     try
       var UriImp: string;
-      var LineaImp: Integer;
-      if DefinitionLocation(Imp, UriImp, LineaImp) and (LineaImp <> ALine) and
-         SameFileName(TLspClient.UriToPath(UriImp), TPath.GetFullPath(APath)) then
+      var LineaImp, LineaDelParametro, ColDelParametro: Integer;
+      if DefinitionLocation(Imp, UriImp, LineaImp) and (LineaImp <> LineaCab) and
+         SameFileName(TLspClient.UriToPath(UriImp), TPath.GetFullPath(APath)) and
+         ParametroEnCabecera(Vista, LineaImp, Ident, LineaDelParametro, ColDelParametro) then
       begin
-        Vista := TStringList.Create;
-        try
-          try
-            Vista.Text := TLspClient.LoadSourceCode(APath);
-          except
-            Vista.Clear;
-          end;
-          if (LineaImp >= 0) and (LineaImp < Vista.Count) then
-          begin
-            var ColImp := ColumnaDelNombreDeRutina(Vista[LineaImp]);
-            var M := TRegEx.Match(Vista[LineaImp].Substring(if ColImp > 0 then ColImp else 0), PatronIdentEntero(Ident), [roIgnoreCase]);
-            if (ColImp >= 0) and M.Success and (Vista[LineaImp].IndexOf('(', ColImp) >= 0) and
-               (M.Index - 1 + ColImp > Vista[LineaImp].IndexOf('(', ColImp)) then
-            begin
-              Result := Respuesta(UriImp, LineaImp, M.Index - 1 + ColImp);
-              AResp.Free;
-              Exit;
-            end;
-          end;
-        finally
-          Vista.Free;
-        end;
+        Result := RespuestaEn(UriImp, LineaDelParametro, ColDelParametro, Ident);
+        AResp.Free;
+        Exit;
       end;
     finally
       Imp.Free;
     end;
   end;
-  Result := Respuesta(TLspClient.PathToUri(TPath.GetFullPath(APath)), ALine, Col);
+  Result := RespuestaEn(TLspClient.PathToUri(TPath.GetFullPath(APath)), ALine, Col, Ident);
   AResp.Free;
+end;
+
+function DefinicionDeLoPreguntado(AClient: TLspClient; const APath: string;
+  ALine, ACharacter: Integer; out APendiente: Boolean): TJSONObject;
+const
+  TOPE_DE_APARICIONES = 40; // desde cuantas otras se pregunta: a unos 10 ms cada una
+var
+  Ruta, EstaUri, Ident: string;
+  Vista: TArray<string>;
+  Col: Integer;
+
+  function EsDeAqui(const AUri: string): Boolean;
+  begin
+    Result := SameFileName(TLspClient.UriToPath(AUri), Ruta);
+  end;
+
+  { Lo que se devuelve tal cual: la linea nombra lo preguntado, o es de otro fichero (lo de fuera
+    lo niega quien llama; un nombre del compilador da System.pas, y lo dice una nota) }
+  function Vale(AResp: TJSONObject): Boolean;
+  begin
+    var Uri: string;
+    var Linea: Integer;
+    Result := DefinitionLocation(AResp, Uri, Linea) and
+      (not EsDeAqui(Uri) or LineaNombra(Vista, True, Linea, Ident));
+  end;
+
+  { Si preguntado desde otra aparicion del mismo nombre el motor senala la linea del cursor: las de debajo
+    primero, que es donde se usa lo que se declara }
+  function LaSenalaOtra: Boolean;
+  begin
+    Result := False;
+    // solo la declaracion se senala: en 'var A := 1; Pon(A)' el segundo es un uso
+    if ColumnaDelNombrado(Vista[ALine], Ident) <> Col then
+      Exit;
+    var Preguntadas := 0;
+    for var K := 1 to High(Vista) do
+    begin
+      var L := (ALine + K) mod Length(Vista);
+      if not ContainsText(Vista[L], Ident) then
+        Continue;
+      for var M in TRegEx.Matches(Vista[L], PatronIdentEntero(Ident), [roIgnoreCase]) do
+      begin
+        Inc(Preguntadas);
+        if Preguntadas > TOPE_DE_APARICIONES then
+          Exit;
+        var Resp := DefinicionCorregida(AClient.Definition(EstaUri, L, M.Index), Ruta, L, M.Index - 1,
+          Vista[L], AClient, True);
+        try
+          var Uri: string;
+          var Linea: Integer;
+          if (Resp <> nil) and DefinitionLocation(Resp, Uri, Linea) and (Linea = ALine) and EsDeAqui(Uri) then
+            Exit(True);
+        finally
+          Resp.Free;
+        end;
+      end;
+    end;
+  end;
+
+  function AquiMismo(AResp: TJSONObject): TJSONObject;
+  begin
+    AResp.Free;
+    Result := RespuestaEn(EstaUri, ALine, Col, Ident);
+  end;
+
+  { Contesto, y no es eso: la rutina que lo contiene (de Result da su 'var'). Sin sitio }
+  function SinLoQueNoEs(AResp: TJSONObject): TJSONObject;
+  begin
+    var Uri: string;
+    var Linea: Integer;
+    if not DefinitionLocation(AResp, Uri, Linea) then
+      Exit(AResp);
+    AResp.Free;
+    Result := SinSitio;
+  end;
+
+begin
+  APendiente := False;
+  Ruta := TPath.GetFullPath(APath);
+  EstaUri := TLspClient.PathToUri(Ruta);
+  Result := DefinicionCorregida(AClient.Definition(EstaUri, ALine, ACharacter), APath, ALine, ACharacter, '',
+    AClient, True);
+  if Result = nil then
+    Exit;
+  try
+    Vista := LineasDelTexto(TLspClient.LoadSourceCode(Ruta));
+  except
+    Exit;
+  end;
+  if (ALine < 0) or (ALine > High(Vista)) then
+    Exit;
+  Ident := IdentifierAt(Vista[ALine], ACharacter, Col);
+  if (Ident = '') or Vale(Result) then
+    Exit;
+  // (con el proyecto recien abierto y un paquete que falta en sus ajustes el motor contesta un error, -32603, a la
+  // primera: es que aun no puede, y lo que toca es repetir, abajo; medido el 24-dic-2026 en 5 de 7 proyectos de los
+  // ejemplos del IDE)
+  var PreguntadoALasDemas := Result.GetValue('error') = nil;
+  if PreguntadoALasDemas and LaSenalaOtra then
+    Exit(AquiMismo(Result));
+  var Uri: string;
+  var Linea: Integer;
+  if DefinitionLocation(Result, Uri, Linea) then
+    Exit(SinLoQueNoEs(Result));
+  // ...o aun indexa: se repite SIEMPRE si hover lo conoce. Que ya conteste otra cosa de la unidad no dice que
+  // tenga las que ella usa (medido el 24-dic-2026: null en un TObjectList recien abierto el proyecto, y la
+  // siguiente llamada lo daba)
+  Result.Free;
+  Result := DefinicionCorregida(AClient.DefinitionResolved(EstaUri, ALine, ACharacter, APendiente), APath, ALine,
+    ACharacter, '', AClient, True);
+  if Vale(Result) then
+    APendiente := False
+  else if not PreguntadoALasDemas and (Result.GetValue('error') = nil) and LaSenalaOtra then
+  begin
+    APendiente := False;
+    Result := AquiMismo(Result);
+  end
+  else
+    Result := SinLoQueNoEs(Result);
 end;
 
 type
@@ -1078,15 +1420,15 @@ var
   Rejected, Scanned: Integer;
   RejectedArr: TJSONArray;
   Juzgados: TList<TJuzgado>;     // los que resolvio un motor (B1 de la 1.28)
+  Vistos: TList<TJuzgado>;       // los que se preguntan, en el orden del barrido
   ScopeDirs: TArray<string>;
   RaicesSaltadas: TArray<string>; // las de otra unidad de disco, que no se miraron (LSP-057)
   OpenedFiles: TDictionary<string, Boolean>;
   Entry: TJSONObject;
   Ilegibles: TArray<string>;      // del alcance, sin leer: se dicen, no se tiran
   SinLeer: Integer;               // los del barrido que no se leyeron (no se cuentan)
-  CursorTexto: string;            // la linea del cursor (DefinicionCorregida)
   TargetPath: string;
-  TargetTwin: Integer;
+  TargetTwin, TwinDeclCol: Integer; // su linea, y donde empieza ahi el nombre
   ClaseObjetivoLinea: Integer;    // la declaracion, en TargetPath, de la clase del metodo objetivo; -1 = no es un metodo
   Familia: Boolean;
   Cadena: TCadenaPorElMotor;      // la cadena de ancestros por el motor (Lsp.Herencia): sus textos, clases y saltos
@@ -1173,22 +1515,28 @@ var
     metodo de la misma familia (override), sin resolver, u OTRA definicion
     (AUri, ALinea). Lo pregunta el motor del objetivo de todos, y el del
     proyecto de un parecido que es de OTRO proyecto (B1 de la 1.28).
-    ACalentando: un motor recien llegado contesta null mientras indexa, y
-    DefinitionResolved espera a que resuelva (su "todavia no" queda en sin
+    Un null se repite una vez (DefinitionResolved; su "todavia no" queda en sin
     resolver). ACadena: la de ESE motor. Con la del nuestro, el override de otro
     proyecto a traves de una clase que solo compila el salia de homonimo: el
     rename lo dejaba, diciendo que era otro simbolo, y ese proyecto no compilaba
     (E2137; revisor de la 1.38, medido) }
-  function Juzga(AMotor: TLspClient; ACadena: TCadenaPorElMotor; const C: TCandidate; ACalentando: Boolean;
-    out AUri: string; out ALinea: Integer): TVeredicto;
+  function Juzga(AMotor: TLspClient; ACadena: TCadenaPorElMotor; const C: TCandidate; out AUri: string;
+    out ALinea: Integer): TVeredicto;
   var
     R: TJSONObject;
     Pendiente: Boolean;
   begin
-    if ACalentando then
-      R := AMotor.DefinitionResolved(TLspClient.PathToUri(C.Path), C.Line, C.Col + 1, Pendiente)
-    else
-      R := AMotor.Definition(TLspClient.PathToUri(C.Path), C.Line, C.Col + 1);
+    // la declaracion misma, o su gemela, no se pregunta: en la de ciertas formas (un tipo array, una
+    // propiedad, 'on E:') el motor calla o da la rutina que la contiene, y rename se negaba por ella
+    // (36 de 162 simbolos, medido el 24-dic-2026)
+    if (((C.Line = TargetLine) and (C.Col = TargetCol)) or ((C.Line = TargetTwin) and (C.Col = TwinDeclCol))) and
+       SameFileName(C.Path, TargetPath) then
+    begin
+      AUri := TargetUri;
+      ALinea := C.Line;
+      Exit(vMismo);
+    end;
+    R := AMotor.DefinitionResolved(TLspClient.PathToUri(C.Path), C.Line, C.Col + 1, Pendiente);
     // con LA correccion: la cabecera de una anidada resuelve a si misma, y
     // una homonima hermana a la suya, no a la rutina que la contiene
     // (la correccion, con la columna donde EMPIEZA, como el gemelo)
@@ -1224,10 +1572,28 @@ var
       end;
       if AUri = '' then
         Exit(vSinResolver);
+      // una linea de su fichero que no lo nombra es la rutina que lo contiene: no dice que sea otro. (La clase
+      // que cualifica una cabecera si da su metodo: esa es la clase, y no este simbolo)
+      if SameFileName(TLspClient.UriToPath(AUri), C.Path) and (C.Col >= ColumnaDelNombreDeRutina(C.Text)) then
+      begin
+        var SuLinea := ACadena.LineasDe(C.Path);
+        if (ALinea < SuLinea.Count) and (ColumnaDelNombrado(SuLinea[ALinea], Ident) < 0) then
+          Exit(vSinResolver);
+      end;
       Result := vOtro;
     finally
       R.Free;
     end;
+  end;
+
+  { Si otra aparicion resolvio justo a la linea de AC: ahi se declara ESE otro simbolo, y el motor calla
+    en su propia declaracion (la misma regla que DefinicionDeLoPreguntado, sin preguntar otra vez) }
+  function LaSenalaOtro(const AC: TCandidate): Boolean;
+  begin
+    for var V in Vistos do
+      if (V.Veredicto = vOtro) and (V.Linea = AC.Line) and SameFileName(TLspClient.UriToPath(V.Uri), AC.Path) then
+        Exit(True);
+    Result := False;
   end;
 
   // un pariente confirmado (via override), con la cabecera si lo es
@@ -1273,7 +1639,6 @@ begin
     if (ALine < 0) or (ALine >= Lines.Count) then
       raise Exception.Create(MsgFmt(SR_LSP_LINE_OUT_RANGE_FMT, [ALine]));
     Ident := IdentifierAt(Lines[ALine], ACharacter);
-    CursorTexto := Lines[ALine];
   finally
     Lines.Free;
   end;
@@ -1282,9 +1647,7 @@ begin
 
   // Resolve the target location the compiler engine assigns to that symbol.
   var Pending: Boolean;
-  // ...con LA correccion de la cabecera de una anidada (DefinicionCorregida)
-  Resp := DefinicionCorregida(Client.DefinitionResolved(TLspClient.PathToUri(FullPath),
-    ALine, ACharacter, Pending), FullPath, ALine, ACharacter, CursorTexto, Client, True);
+  Resp := DefinicionDeLoPreguntado(Client, FullPath, ALine, ACharacter, Pending);
   try
     // por EL lector, con su columna: la definicion sale con character0 como
     // cada hit (V210 de la 1.23.1)
@@ -1336,6 +1699,7 @@ begin
   // routine with two callers - a wrong answer, not a missing one.
   // So resolve the counterpart ONCE, here, and accept both as one symbol.
   TargetTwin := -1;
+  TwinDeclCol := -1;
   ClaseObjetivoLinea := -1;
   Familia := False;
   // la cadena de ancestros por el motor (Lsp.Herencia), con el texto y las
@@ -1420,13 +1784,15 @@ begin
         // gemelo salia la clase (medido el 10-oct-2026; no cambiaba la
         // respuesta: ningun candidato de 'Bar' resuelve a la clase)
         var TwinCol := 0;
-        var MTwin := TRegEx.Match(TwinLines[TargetLine], PatronIdentEntero(Ident), [roIgnoreCase]);
-        if MTwin.Success then
+        var ColDelNombre := TargetCol;
+        if not MismoIdentificador(IdentifierAt(TwinLines[TargetLine], ColDelNombre), Ident) then
+          ColDelNombre := ColumnaDelNombrado(TwinLines[TargetLine], Ident);
+        if ColDelNombre >= 0 then
         begin
-          TwinCol := MTwin.Index;
+          TwinCol := ColDelNombre + 1;
           // el character0 de la definicion: el del identificador, como el de
           // un hit (el motor da donde EMPIEZA la declaracion: 0; V210)
-          TargetCol := TwinCol - 1;
+          TargetCol := ColDelNombre;
         end;
         if TwinCol > 0 then
         begin
@@ -1441,9 +1807,11 @@ begin
             var TwinUri: string;
             var TwinLine: Integer;
             if DefinitionLocation(Resp, TwinUri, TwinLine) and
-               TLspClient.MismaUri(TwinUri, TargetUri) and (TwinLine <> TargetLine) then
+               TLspClient.MismaUri(TwinUri, TargetUri) and (TwinLine <> TargetLine) and
+               (TwinLine < TwinLines.Count) and (ColumnaDelNombrado(TwinLines[TwinLine], Ident) >= 0) then
             begin
               TargetTwin := TwinLine;
+              TwinDeclCol := ColumnaDelNombrado(TwinLines[TwinLine], Ident);
               // La mitad declarada dentro de la clase no siempre dice de
               // quien es; la implementacion SIEMPRE lo dice, cualificada.
               if ClaseObjetivoLinea < 0 then
@@ -1791,6 +2159,7 @@ begin
     Rejected := 0;
     RejectedArr := TJSONArray.Create;
     Juzgados := TList<TJuzgado>.Create;
+    Vistos := TList<TJuzgado>.Create;
     FilesOpened := 0;
     OpenedFiles := TDictionary<string, Boolean>.Create;
     var ListaMiProyecto := TDictionary<string, Boolean>.Create; // fichero -> lo lista el proyecto del objetivo
@@ -1814,14 +2183,14 @@ begin
           Continue;
         end;
         // el que solo compila otro proyecto lo juzga el motor del suyo, abajo
+        var J := Default(TJuzgado);
+        J.C := Cand;
+        J.Veredicto := vSinResolver;
         var DeOtro := DelConsumidor(Cand.Path);
         if DeOtro >= 0 then
         begin
-          var Suya := Default(TJuzgado);
-          Suya.C := Cand;
-          Suya.Veredicto := vSinResolver;
-          Suya.Suyo := Consumidores[DeOtro].Dproj;
-          Juzgados.Add(Suya);
+          J.Suyo := Consumidores[DeOtro].Dproj;
+          Vistos.Add(J);
           Continue;
         end;
         if not OpenedFiles.ContainsKey(ClaveDeRuta(Cand.Path)) then
@@ -1839,11 +2208,26 @@ begin
           OpenedFiles.Add(ClaveDeRuta(Cand.Path), True);
           Inc(FilesOpened);
         end;
-        var J: TJuzgado;
-        J.C := Cand;
-        // (esperando a que resuelva: un fichero recien abierto contesta null mientras se indexa, y una
-        // llamada que el motor confirma medio segundo despues salia en "unverified"; R6 de la 1.38)
-        J.Veredicto := Juzga(Client, Cadena, Cand, True, J.Uri, J.Linea);
+        J.Veredicto := Juzga(Client, Cadena, Cand, J.Uri, J.Linea);
+        Vistos.Add(J);
+      end;
+      // ...y el que calla, si otra aparicion lo senala, es la declaracion de esa (abajo)
+      for var Visto in Vistos do
+      begin
+        var J := Visto;
+        // (los de un consumidor los juzga el motor de su proyecto, abajo)
+        if J.Suyo <> '' then
+        begin
+          Juzgados.Add(J);
+          Continue;
+        end;
+        Cand := J.C;
+        if (J.Veredicto = vSinResolver) and LaSenalaOtro(Cand) then
+        begin
+          J.Veredicto := vOtro;
+          J.Uri := TLspClient.PathToUri(Cand.Path);
+          J.Linea := Cand.Line;
+        end;
         // en uno que no nombra la unidad, un homonimo no estorba (no niega un rename); y lo que el motor no
         // sabe decir no lo niega: el fichero se nombra
         if (J.Veredicto in [vOtro, vSinResolver]) and RutaEnLista(Cand.Path, SinNombrarla) and
@@ -1954,7 +2338,7 @@ begin
         var Linea: Integer;
         var Veredicto := vSinResolver;
         try
-          Veredicto := Juzga(Motor, SuCadena, J.C, True, Uri, Linea);
+          Veredicto := Juzga(Motor, SuCadena, J.C, Uri, Linea);
         except
           // un motor parado a medias: con un tope de motores ([Server]
           // MaxEngines) tener el suyo puede retirar el del objetivo, que es el
@@ -2146,6 +2530,8 @@ begin
         Result.AddPair('unverifiedNote', MsgFmt(SN_REFS_SIN_ABRIR_FMT, [SinAbrir, AMaxFiles]));
       if SinResolver > 0 then
         Result.AddPair('unresolvedNote', MsgFmt(SN_REFS_SIN_RESOLVER_FMT, [SinResolver]) + SinProyecto);
+      if (Settings = '') and (LocalIni < 0) then
+        Result.AddPair('noProjectNote', MsgText(SN_REFS_SIN_PROYECTO));
       if SinJuzgar > 0 then
       begin
         Result.AddPair('notChecked', TJSONNumber.Create(SinJuzgar));
@@ -2224,6 +2610,7 @@ begin
       OpenedFiles.Free;
       ListaMiProyecto.Free;
       Juzgados.Free;
+      Vistos.Free;
     end;
   finally
     Candidates.Free;

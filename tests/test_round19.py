@@ -9,7 +9,7 @@ settings/dproj resolution is cached by the stamp of the file that decided it,
 and each client's notification queue is bounded (200, oldest first).
 
   L1  warming two DIFFERENT projects concurrently is parallel, not serial
-      (their two engines alive at once while both requests are in flight)
+      (both engines are born before the first answer; warmed one after the other, they are not)
   L2  touching the .dproj (add a search path) leaves the LSP answering on the
       next call (que la cache se invalida lo miden J1/J2 de
       test_json_nuestro_1202: symbols contesta sin ajustes)
@@ -49,7 +49,7 @@ try:
     # 2026-09-26 the three lived in the same folder and SHARED one client:
     # B and C came back warm in 0.25 s and L1c compared one cold warm with
     # two warm ones - it passed whether the warms ran in parallel or not.
-    NOMBRES = ('WarmA', 'WarmB', 'WarmC', 'WarmD')
+    NOMBRES = ('WarmA', 'WarmB', 'WarmC', 'WarmE', 'WarmF')
     for n in NOMBRES:
         r = cli.call('delphi_create', {'kind': 'project-console', 'name': n,
                                        'dir': os.path.join(BASE, n)})
@@ -62,41 +62,31 @@ try:
     ra = cli.call('delphi_symbols', {'path': dpr['WarmA']})
     check('L1a un warm solo responde simbolos',
           ra.lstrip().startswith('[') and '"range"' in ra, ra[:150])
-    # the yardstick: ONE cold warm of another project, measured alone
-    t0 = time.time()
-    cli.call('delphi_symbols', {'path': dpr['WarmD']})
-    t_single = time.time() - t0
+    # L1b: two DIFFERENT projects (both cold) warmed concurrently. El juez, la hora
+    # en que nacio cada motor (mc.nacio): los dos antes de la primera respuesta. Serializado,
+    # el segundo motor no nace hasta que el primero ha calentado y su peticion vuelve. Eran
+    # razones de tiempos, que la carga de la maquina movia, y luego muestras de los hijos del
+    # servidor: con el motor sin esperas a ojo (1.38) calientan en 0,4 s y no salia ninguna
+    def calienta(uno, otro, en_fila):
+        antes = set(mc.hijos_lsp(proc.pid))
+        walls = {}
 
-    # L1b: two DIFFERENT projects (both cold) warmed concurrently. Lo que se mide
-    # son los MOTORES, por los hijos del servidor (mc.hijos_lsp): eran dos razones
-    # de tiempos frente al suelto (>= 0,5 y < 1,6 veces), que la carga de la
-    # maquina movia. Serializado, el segundo motor no nace hasta que el primero
-    # ha calentado y su peticion vuelve; en paralelo, los dos viven a la vez con
-    # las dos peticiones aun en vuelo
-    antes = set(mc.hijos_lsp(proc.pid))
-    walls = {}
+        def warm(agent, path):
+            s = session(agent)
+            r = s.call('delphi_symbols', {'path': path})
+            walls[agent] = (r, time.time())
 
-    def warm(agent, path):
-        s = session(agent)
-        t = time.time()
-        walls[agent] = (s.call('delphi_symbols', {'path': path}), time.time() - t)
+        hilos = [threading.Thread(target=warm, args=('alice', dpr[uno])), threading.Thread(target=warm, args=('bob', dpr[otro]))]
+        for h in hilos:
+            h.start()
+            if en_fila:
+                h.join(120)
+        for h in hilos:
+            h.join(120)
+        nuevos = sorted(set(mc.hijos_lsp(proc.pid)) - antes)
+        return walls, nuevos, [mc.nacio(x) for x in nuevos], min(w[1] for w in walls.values())
 
-    t0 = time.time()
-    th1 = threading.Thread(target=warm, args=('alice', dpr['WarmB']))
-    th2 = threading.Thread(target=warm, args=('bob', dpr['WarmC']))
-    th1.start()
-    th2.start()
-    nuevos_vistos, juntos = set(), []
-    while (th1.is_alive() or th2.is_alive()) and time.time() - t0 < 120:
-        en_vuelo = th1.is_alive() and th2.is_alive()
-        nuevos = set(mc.hijos_lsp(proc.pid)) - antes
-        nuevos_vistos |= nuevos
-        # la muestra cuenta si las dos peticiones seguian en vuelo antes Y despues de tomarla
-        if en_vuelo and th1.is_alive() and th2.is_alive() and len(nuevos) >= 2:
-            juntos.append(sorted(nuevos))
-    th1.join(120)
-    th2.join(120)
-    t_both = time.time() - t0
+    walls, nuevos, nacidos, primera = calienta('WarmB', 'WarmC', False)
     check('L1b ambos warms responden',
           len(walls) == 2 and all(w[0].lstrip().startswith('[') and '"range"' in w[0]
                                   for w in walls.values()),
@@ -104,10 +94,12 @@ try:
     # what makes L1c a measure: the two concurrent warms were COLD - each one
     # started an engine of its own -, not answered by a warm client
     check('L1d los dos warms a la vez son FRIOS (cada proyecto arranca SU motor: dos nuevos)',
-          len(nuevos_vistos) == 2, (sorted(nuevos_vistos), sorted(antes)))
-    check('L1c calentar dos proyectos a la vez NO se serializa: sus dos motores viven A LA VEZ con las dos '
-          'peticiones en vuelo (%d muestras; %.1f s juntos, %.1f s el suelto)' % (len(juntos), t_both, t_single),
-          bool(juntos), (sorted(nuevos_vistos), t_both, t_single))
+          len(nuevos) == 2, nuevos)
+    check('L1c calentar dos proyectos a la vez NO se serializa: sus dos motores nacieron antes de la primera respuesta',
+          len(nacidos) == 2 and max(nacidos) < primera, [round(x - primera, 3) for x in nacidos])
+    walls, nuevos, nacidos, primera = calienta('WarmE', 'WarmF', True)
+    check('L1e (control del juez) calentados en fila, el segundo motor nace despues de la primera respuesta',
+          len(nacidos) == 2 and max(nacidos) > primera, [round(x - primera, 3) for x in nacidos])
 
     # L2: touch the .dproj (delphi_config add-searchpath) -> stamp changes ->
     # settings re-fabricated; the next LSP call must keep answering

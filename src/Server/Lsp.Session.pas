@@ -370,7 +370,7 @@ type
       le pregunta, con cada '<' de comparacion como '>' (Lsp.Pascal.ComparacionesAlReves, R1 de la
       1.38): las mismas columnas, y contesta por el nombre de delante, que con '<' es null }
     function TextoParaEl(const APath: string): string;
-    function Refresh(const AExceptKey, AStrictKey: string): Boolean;
+    procedure Refresh(const AExceptKey, AStrictKey: string);
     { The engine with the settings of NOW: when their file changed since it
       was last given (its stamp), it is given again -
       workspace/didChangeConfiguration, which a running engine reloads
@@ -378,8 +378,8 @@ type
       - and the lints it remembers are forgotten, so the same text is linted
       again with them. They went to it once, when it started, and an
       add-searchpath was not seen until the server restarted (M5). Called
-      with FDocLock held. True when they were given. }
-    function AjustesAlDia(const ASettings: string): Boolean;
+      with FDocLock held. }
+    procedure AjustesAlDia(const ASettings: string);
     procedure Close(const AKey: string; const AD: TDocState);
     procedure Touch(const AKey: string);
   public
@@ -707,21 +707,20 @@ end;
   for it is raised, as it always was - the answer would be computed on the
   old text, in silence -; for the others a file that cannot be read right
   now is left for the next request (first review of 1.7.8). Called with
-  FDocLock held. True when something was SENT (a close is not).
+  FDocLock held.
   Measured 2026-09-30 (Hermes, RENAME-017): only the document asked about
   used to be refreshed, so a unit edited on disk kept its old text in the
   engine for as long as nobody asked INSIDE it, and a definition from the
   .dpr answered the old line - 25 s measured, with no bound. The rename
   resolved its target before the unit was refreshed and validated the
   occurrences after it: two lines for one function, refused as lookalikes. }
-function TSessionClient.Refresh(const AExceptKey, AStrictKey: string): Boolean;
+procedure TSessionClient.Refresh(const AExceptKey, AStrictKey: string);
 var
   Key, Stamp: string;
   D: TDocState;
   Strict: Boolean;
   Tick: UInt64;
 begin
-  Result := False;
   Tick := TThread.GetTickCount64;
   for Key in FDocs.Keys.ToArray do
   begin
@@ -773,7 +772,6 @@ begin
       DidChangeText(PathToUri(D.Path), TextoParaEl(D.Path), D.Version);
       FDocs[Key] := D;
       FLintText.Remove(Key);
-      Result := True;
     except
       // unreadable half way (a writer in the middle): left as it was
       if Strict then
@@ -782,11 +780,10 @@ begin
   end;
 end;
 
-function TSessionClient.AjustesAlDia(const ASettings: string): Boolean;
+procedure TSessionClient.AjustesAlDia(const ASettings: string);
 var
   Sello: string;
 begin
-  Result := False;
   if ASettings = '' then
     Exit;
   // el sello ANTES de darlos: una escritura entre los dos se ve la proxima vez
@@ -797,7 +794,6 @@ begin
   FSettingsStamp := Sello;
   FLintText.Clear;
   FPublicados.Clear;
-  Result := True;
 end;
 
 { The engine forgets the document, and so do the tables. Called with
@@ -1586,8 +1582,18 @@ begin
       // el sello ANTES de darlos (AjustesAlDia): lo que cambie despues se le
       // da otra vez en la proxima peticion
       (Result as TSessionClient).FSettingsStamp := DiskStamp(ASettingsFile);
+      // sin esperar: el motor atiende por orden, y la primera pregunta se contesta cuando los ha cargado. Eran
+      // 1.500 ms a ojo desde agosto; medido el 24-dic-2026 con el motor a pelo en este proyecto, 96 preguntas en
+      // sus 8 unidades mas grandes, ninguna distinta sin ellos (y ver AbreDocumento)
       Result.SetSettingsFile(ASettingsFile);
-      Sleep(1500); // let the server load project settings before first use
+    end
+    else
+    begin
+      // sin proyecto, los de sin proyecto: sin ningunos el motor revienta con unidades que asi lee. ASettingsFile
+      // sigue vacio: que nadie la compila se dice igual (LSP-021)
+      var Sueltos := AjustesSinProyecto(DiscoverRadStudio);
+      if Sueltos <> '' then
+        Result.SetSettingsFile(Sueltos);
     end;
   except
     Result.Free;
@@ -1937,15 +1943,13 @@ begin
     raise ELspSession.Create(NoExisteConFuenteParecida(SR_LSP_NO_FILE_FMT, AFilePath));
 end;
 
-{ El documento abierto y al dia en ESE motor (AcquireFor y AbreEn), con la
-  ventaja de indexado si acaba de abrirse o de refrescarse. ASettings: los
+{ El documento abierto y al dia en ESE motor (AcquireFor y AbreEn). ASettings: los
   ajustes de ESA peticion, que el motor recibe otra vez si cambiaron
   (AjustesAlDia); '' cuando el motor ya los recibio en la misma peticion
   (AbreEn, tras el AcquireFor que lo dio). }
 procedure TLspSession.AbreDocumento(AClient: TLspClient; const AFullPath, ASettings: string);
 var
   DocKey: string;
-  Nuevo: Boolean;
 begin
   var Mine := AClient as TSessionClient;
   DocKey := ClaveDeRuta(AFullPath);
@@ -1958,32 +1962,29 @@ begin
     if AClient.Stopped then
       raise ELspSession.Create(MsgText(SR_LSP_ENGINE_STOPPED));
     // los ajustes de ahora antes que nada: lo que se le pregunte se contesta
-    // con ellos (y la ventaja de indexado tambien les toca)
-    Nuevo := Mine.AjustesAlDia(ASettings);
+    // con ellos
+    Mine.AjustesAlDia(ASettings);
     // Every document this engine has open is brought up to date with the
     // disk FIRST - the one asked about and the others alike (delphi_edit,
     // scaffolding, git, an external editor...): an answer must reflect the
     // CURRENT source of every unit it crosses, never a stale snapshot. The
     // engine reads the disk itself only for units it does NOT have open.
-    Nuevo := Mine.Refresh('', DocKey) or Nuevo;
+    Mine.Refresh('', DocKey);
     if not Mine.FDocs.ContainsKey(DocKey) then
     begin
       // the stamp BEFORE the text: a write between the two is seen next time
       var Stamp := DiskStamp(AFullPath);
       AClient.DidOpenText(TLspClient.PathToUri(AFullPath), Mine.TextoParaEl(AFullPath));
       Mine.FDocs.Add(DocKey, DocState(AFullPath, 1, Stamp));
-      Nuevo := True;
     end
     else
       Mine.Touch(DocKey);
   finally
     Mine.FDocLock.Leave;
   end;
-  // The indexing head start sleeps OUTSIDE the lock: it buys answer quality
-  // for THIS caller's first question and must not stall everyone else
-  // (retries on -32800 cover whatever 500ms does not).
-  if Nuevo then
-    Sleep(500);
+  // sin esperar a que lo indexe: la pregunta que venga detras espera su turno en el motor, y si contesta que la
+  // retiro (-32800), se le repite (RequestWithRetry). Eran 500 ms a ojo por cada fichero abierto: references de un
+  // nombre usado en 280 se iba a 145 s solo en esto
 end;
 
 procedure TLspSession.AbreEn(AClient: TLspClient; const AFilePath: string);

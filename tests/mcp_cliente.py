@@ -431,6 +431,29 @@ def hijos_lsp(ppid):
     return hijos_de(ppid, 'DelphiLSP.exe')
 
 
+def nacio(pid):
+    """Cuando nacio ese proceso, en segundos como time.time() (GetProcessTimes). El juez de si dos motores
+    vivieron a la vez: tomando muestras con hijos_lsp (un powershell cada una, unas decimas) no se ven dos
+    que calientan en menos."""
+    import ctypes
+    from ctypes import wintypes as wt
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.OpenProcess.restype = wt.HANDLE
+    k.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+    k.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.c_void_p] * 4
+    k.CloseHandle.argtypes = [wt.HANDLE]
+    h = k.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+    if not h:
+        raise RuntimeError('no se pudo abrir el proceso %d (error %d)' % (pid, ctypes.get_last_error()))
+    try:
+        t = [ctypes.c_ulonglong() for _ in range(4)]
+        if not k.GetProcessTimes(h, *[ctypes.byref(x) for x in t]):
+            raise RuntimeError('GetProcessTimes de %d (error %d)' % (pid, ctypes.get_last_error()))
+    finally:
+        k.CloseHandle(h)
+    return t[0].value / 1e7 - 11644473600  # de 1601 a 1970
+
+
 def hijos_de(ppid, nombre):
     """Los procesos NOMBRE (el nombre de su exe) cuyo padre es ESE proceso: sus
     pids, ordenados. EL lector de hijos_lsp, para cualquier exe (el programa de

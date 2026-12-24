@@ -14,8 +14,8 @@ su control en una linea sin acentos, que pasa tambien con la version anterior.
 
   A0/A1 hover en la columna UTF-16 de Doble y Triple (ANSI) y de Cuadruple y Quintuple (emoji): ese simbolo
   D0/D1 definition de Doble desde su llamada: la cabecera de su cuerpo (el motor da character 0 en una unidad)
-  D2    definition de Septuple desde una linea SIN acentos: su cabecera del .dpr, con character0 en UTF-16 (la
-        vuelta sola: el motor da los bytes)
+  D2    definition de Septuple desde una linea SIN acentos: su cabecera del .dpr, con character0 en UTF-16, el del
+        nombre (hasta la 1.37, el de la palabra function, que es lo que da el motor)
   D3    definition de Septuple desde una linea CON acentos: lo mismo (la ida y la vuelta)
   S0/S1 signature dentro de Triple(...): la firma de Triple, no la de Doble
   C0/C1 completion con el cursor en Trip|le: Triple entre los primeros. GUARDA, no roja: la 1.22.0 ya lo
@@ -132,8 +132,8 @@ try:
         r = srv.call('delphi_definition', {'path': dpr, 'line': num(fuente, linea), 'character': u16(linea, 'Septuple') + 1}, 240)
         u = ubicacion(r)
         check('%s: definition de Septuple va a su cabecera del .dpr (line0 %d) con character0 en UTF-16 (%d)'
-              % (caso, num(fuente, CAB_DPR), u16(CAB_DPR, 'function')),
-              u.get('line0') == num(fuente, CAB_DPR) and u.get('character0') == u16(CAB_DPR, 'function'), r[:300])
+              % (caso, num(fuente, CAB_DPR), u16(CAB_DPR, 'Septuple')),
+              u.get('line0') == num(fuente, CAB_DPR) and u.get('character0') == u16(CAB_DPR, 'Septuple'), r[:300])
 
     # S: signature dentro de Triple(...)
     for caso, linea in (('S0 control', L_ANSI_PLANA), ('S1 n~ euro', L_ANSI)):
