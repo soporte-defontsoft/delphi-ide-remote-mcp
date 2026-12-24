@@ -17,6 +17,7 @@
 interface
 
 uses
+  System.Types, // TPoint: los puntos de un arrastre
   System.JSON;
 
 const
@@ -115,6 +116,16 @@ function FrameRegion(const AFrame: string; var X, Y, W, H: Integer): string;
   sin ella no convertia nada y se ignoraba sin decirlo, aunque estuviera mal
   escrito (D8 de los revisores de la 1.33). '' = bien; si no, CAPT-019. }
 function FrameSinRegion(const AFrame, ARegion: string): string;
+{ El camino de un drag (A2 de la 1.36), para delphi_desktop y delphi_adb: en ACamino, los
+  puntos de via="x,y;x,y" en su orden y al final el de soltar, convertidos por el frame
+  como x,y; en AEspera, los ms de holdms= que se queda quieto tras apretar (0 si no
+  llega). Un drag de UN tramo no prueba un fallo que depende del camino (ir a un tope y
+  volver sin soltar; Fable, 26-nov-2026), y sin una espera una app Android no lo toma por
+  arrastre: medido el 24-dic-2026 en una Tab S6 Lite con una app FMX, input swipe da 29
+  movimientos y ninguna pulsacion larga. '' = bien; si no, CAPT-020 (via), CAPT-021
+  (holdms) o el rechazo de un punto fuera de su imagen (CAPT-005). }
+function CaminoDelArrastre(const AFrame, AVia, AToX, AToY, AHoldMs: string;
+  out ACamino: TArray<TPoint>; out AEspera: Integer): string;
 // ...y su inversa en una respuesta: los campos de una captura recortada - origin
 // (x, y), region "x,y,w,h" (lo que lee ParseRegion) y croppedFrom, el tamano de la
 // entera -, los de delphi_desktop y delphi_adb (estaban escritos en los dos; 1.30).
@@ -287,6 +298,36 @@ begin
   P := ATexto.Replace(' ', '').Split([',']);
   Result := (Length(P) = 4) and TryStrToInt(P[0], X) and TryStrToInt(P[1], Y) and
     TryStrToInt(P[2], W) and TryStrToInt(P[3], H) and (W > 0) and (H > 0);
+end;
+
+function CaminoDelArrastre(const AFrame, AVia, AToX, AToY, AHoldMs: string;
+  out ACamino: TArray<TPoint>; out AEspera: Integer): string;
+var
+  X, Y: Integer;
+begin
+  ACamino := [];
+  AEspera := 0;
+  if (AHoldMs.Trim <> '') and (not TryStrToInt(AHoldMs.Trim, AEspera) or (AEspera < 0) or
+     (AEspera > StrToInt(ARRASTRE_ESPERA_MAX))) then
+    Exit(MsgFmt(SR_CAPTURE_HOLDMS_FMT, [ARRASTRE_ESPERA_MAX]));
+  var Puntos: TArray<string> := [];
+  if AVia.Trim <> '' then
+    Puntos := AVia.Replace(' ', '').TrimRight([';']).Split([';']);
+  if Length(Puntos) > StrToInt(ARRASTRE_PUNTOS_MAX) then
+    Exit(MsgFmt(SR_CAPTURE_VIA_FMT, [ARRASTRE_PUNTOS_MAX]));
+  for var P in Puntos do
+  begin
+    var XY := P.Split([',']);
+    if (Length(XY) <> 2) or not TryStrToInt(XY[0], X) or not TryStrToInt(XY[1], Y) or (X < 0) or (Y < 0) then
+      Exit(MsgFmt(SR_CAPTURE_VIA_FMT, [ARRASTRE_PUNTOS_MAX]));
+    Result := FramePoint(AFrame, XY[0], XY[1], X, Y);
+    if Result <> '' then
+      Exit;
+    ACamino := ACamino + [Point(X, Y)];
+  end;
+  Result := FramePoint(AFrame, AToX, AToY, X, Y);
+  if Result = '' then
+    ACamino := ACamino + [Point(X, Y)];
 end;
 
 procedure AnotaRecorte(AReturn: TJSONObject; AX, AY, AW, AH, AAnchoOrig, AAltoOrig: Integer);

@@ -28,7 +28,7 @@ const
     'screenshot', 'out inline maxwidth region frame device',
     'tap', 'x y frame device', 'key', 'key device',
     // los gestos de delphi_desktop, en Android (informes de Fable, 27-nov-2026)
-    'double-tap', 'x y frame device', 'drag', 'x y tox toy frame device',
+    'double-tap', 'x y frame device', 'drag', 'x y tox toy holdms via frame device',
     'type', 'text x y frame device');
 
 { The identifier rule for a PAServer profile name: it becomes a file name in

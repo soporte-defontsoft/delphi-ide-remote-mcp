@@ -23,6 +23,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   not exist yet, it creates it with its `TStyleContainer` and the new style inside, through the same judge as always
   (FMX loads it, or nothing is written). A model had to read a `.style` of the IDE and write the root by hand.
 - **`delphi_db`: `op` `in`**, equal to one of a list (up to 500 values), to check many in one call.
+- **A `drag` can wait after pressing and pass through several points**, on Android (`delphi_adb`) and on a desktop
+  (`delphi_desktop`). `holdms=600` keeps the finger still before moving: a long press, without which many apps do not start
+  a drag (measured on a tablet with an FMX app: the drag of before gave 29 moves and no long press). `via="x,y;x,y"`
+  passes through those points without releasing: a drag to a limit and back is one gesture. Without them, `drag` is the
+  one of before; an Android whose `input` has no `motionevent` says so (ADB-049).
 - **Writing a file that somebody has half edited in the Delphi IDE says so** (SYS-050, `unsavedInIde` in a JSON answer).
   The IDE keeps a copy of what is not saved in `__recovery`, next to the file, and takes it away on save. The write is
   done as always; the agent knows it has to tell the person before they reload or save. A copy left by an IDE that
@@ -55,6 +60,17 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   file is not converted (STYLE-091) and nothing is written.
 - **EDIT-062 says on which line(s) the anchor is**, and that in a batch they are the lines of the file as the earlier
   entries left it: it said "Actual occurrences: 7" of an anchor that was there once, on line 7.
+- **`delphi_definition` on the header of a routine's body answers the body**, as its description says, also with
+  `kind=implementation`: it answered the declaration of the interface or the class, which is what the engine gives
+  there and what `kind=declaration` is for. Overloads get the body of their own.
+- **The `total` of a `delphi_docs` search is the same on every page**: it counted pages that only lead to another one of
+  the list, so it said 5 on the first page and 4 on the last. Of a list of more than 200 it is at most that many, and
+  the note says so.
+- **The lines that `delphi_textedit` and `delphi_edit` show after writing are announced as what they are, the ones around
+  the change.** After deleting the last line of three, `delphi_textedit` answered "Verification" and "Lines 2-2 of 2",
+  and an agent took it for the whole file.
+- **`delphi_config remove-property` says what is left** (CFG-138): the value another group still sets and in which one, or
+  that no other group of the `.dproj` sets it. And LIST-019, the folders a walk could not look into, says which walk.
 - **The map of `delphi_help` says where a file is copied** (`delphi_move copy=true`): it said "delete / move (rename) a
   file", and an agent copied one with its own file system, outside the server.
 - **A name written right before `<` or `<=` is a reference like any other.** The engine answers nothing for it

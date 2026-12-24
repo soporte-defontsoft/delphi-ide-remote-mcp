@@ -14,6 +14,10 @@ desde la 1.20 kind=implementation es definition.
      contra la 1.22.0: el cuerpo - definition ya es la declaracion y la cadena seguia al cuerpo)
   D5 lo mismo con un metodo, TFoo.Bar: su declaracion en la clase (ROJO igual)
   D6 control: kind=declaration desde la propia declaracion de la interface, ella misma
+  D7 definition (y kind=implementation) desde la CABECERA del cuerpo: el cuerpo, que es lo que promete la
+     descripcion; el motor contesta ahi la declaracion (Mistral por Hermes, 24-dic-2026; ROJAS contra la 1.37.0)
+  D8 lo mismo con un metodo, TFoo.Bar, y con la segunda de dos sobrecargas (ROJAS igual), esta con su rango entero
+  D9 controles: desde la declaracion, el cuerpo; desde un parametro de esa cabecera, el parametro
 
 Uso:  python tests/test_definition_implementation_120.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -45,7 +49,12 @@ try:
     open(clase, 'w', newline='\r\n').write(
         'unit UClaseZ;\ninterface\ntype\n  TFoo = class\n  public\n    function Bar(A: Integer): Integer;\n'
         '  end;\nimplementation\nfunction TFoo.Bar(A: Integer): Integer;\nbegin\n  Result := A + 1;\nend;\nend.\n')
-    for u in (uso, comun, clase):
+    sobre = os.path.join(d, 'USobreZ.pas')
+    # USobreZ: 2 y 3 las declaraciones, 5 el cuerpo de la primera, 8 el de la segunda
+    open(sobre, 'w', newline='\r\n').write(
+        'unit USobreZ;\ninterface\nprocedure Pon(A: Integer); overload;\nprocedure Pon(const A: string); overload;\n'
+        'implementation\nprocedure Pon(A: Integer);\nbegin\nend;\nprocedure Pon(const A: string);\nbegin\nend;\nend.\n')
+    for u in (uso, comun, clase, sobre):
         call('delphi_config', {'command': 'add-unit', 'project': dproj, 'path': u})
     call('delphi_hover', {'path': uso, 'line': 7, 'character': 4}, 300)
 
@@ -76,6 +85,25 @@ try:
         check('%s: kind=declaration da la declaracion (linea0 %d)' % (caso, esperada),
               os.path.basename(str(j.get('path', ''))) == os.path.basename(path) and j.get('line0') == esperada,
               str(j)[:300])
+    for caso, path, linea, col, kind, esperada in (
+            ('D7 desde la cabecera del cuerpo de Saluda, definition', comun, 4, 12, '', 4),
+            ('D7 ...y kind=implementation', comun, 4, 12, 'implementation', 4),
+            ('D8 desde la cabecera del cuerpo de TFoo.Bar', clase, 8, 15, '', 8),
+            ('D8 ...y desde la de la segunda sobrecarga', sobre, 8, 11, '', 8),
+            ('D9 control: desde la declaracion de Saluda', comun, 2, 12, '', 4),
+            ('D9 control: desde la declaracion de la segunda sobrecarga', sobre, 3, 11, '', 8),
+            ('D9 control: desde el parametro A de la cabecera de TFoo.Bar', clase, 8, 18, '', 8)):
+        args = {'path': path, 'line': linea, 'character': col}
+        if kind:
+            args['kind'] = kind
+        j = mc.como_json(call('delphi_definition', args, 300))
+        nombre = 'A' if 'parametro' in caso else {comun: 'Saluda', clase: 'Bar', sobre: 'Pon'}[path]
+        check('%s: linea0 %d, %s' % (caso, esperada, nombre),
+              os.path.basename(str(j.get('path', ''))) == os.path.basename(path) and j.get('line0') == esperada
+              and j.get('name') == nombre, str(j)[:300])
+        if path == sobre and kind == '' and linea == 8:  # de un metodo el motor da la posicion, sin rango
+            fin = ((j.get('range') or {}).get('end') or {}).get('line', -1)
+            check('D8 ...con el rango del cuerpo entero, no solo su cabecera', fin > esperada, str(j)[:300])
 finally:
     srv.cierra()
 

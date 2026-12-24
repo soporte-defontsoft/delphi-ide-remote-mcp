@@ -2275,7 +2275,7 @@ begin
   Result := string.Join('; ', Trozos);
 end;
 
-{ ...como coletilla de una respuesta (" Set in: ..."), o nada. }
+{ ...como coletilla de una respuesta (" Set to ..."), o nada. }
 function EnOtrosGrupos(const AXml, ATag: string): string;
 begin
   Result := DondeEsta(AXml, ATag);
@@ -2397,8 +2397,11 @@ begin
     if Xml = Original then
       Exit(MsgFmt(SN_CFG_PROPERTY_NO_ESTABA_FMT, [Nombre, Donde, Grupo, EnOtrosGrupos(Xml, Nombre)]));
     PatchSaveConSuSalto(ADproj, Xml, Enc); // backs up the .dproj to __delphi-patch first
+    var Quedan := DondeEsta(Xml, Nombre); // lo que queda, dicho: aun en otros grupos, o en ninguno
     Exit(MsgFmt(SN_CFG_PROPERTY_QUITADA_FMT,
-      [Nombre, Donde, Grupo, ONinguno(Antes), EnOtrosGrupos(Xml, Nombre)]) + Generales);
+      [Nombre, Donde, Grupo, ONinguno(Antes),
+       if Quedan <> '' then MsgFmt(SF_CFG_PROPERTY_SIGUE_FMT, [Quedan]) else MsgText(SF_CFG_PROPERTY_EN_NINGUNO_MAS)]) +
+      Generales);
   end;
   // con el build entero nombrado, lo que msbuild lee para el: se escribe en
   // el ULTIMO grupo con esa Condition, pero un elemento con SU Condition en

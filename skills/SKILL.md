@@ -479,7 +479,10 @@ origin for you - never divide by a scale or add an origin yourself.
 two `tap` calls are two runs of the node, never one double click. `drag`
 presses at x,y and releases at `tox,toy`, both on the same screenshot: a
 title bar moves a window, and pressed just past the right or bottom edge of
-its `windows` rectangle it resizes it. `scroll` turns the mouse wheel over
+its `windows` rectangle it resizes it. If the app needs a long press before a
+drag, `holdms=600`; if the path matters (to a limit and back), `via="x,y;x,y"`,
+the points it passes without releasing - in `delphi_adb` too.
+`scroll` turns the mouse wheel over
 x,y, `clicks` notches (positive down, negative up): a long list or a
 scroll box goes down that way, not by dragging its content. `hover` only
 moves the pointer to x,y - nothing is pressed - and answers with a 1:1 crop

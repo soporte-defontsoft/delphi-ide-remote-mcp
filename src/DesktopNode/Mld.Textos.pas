@@ -105,7 +105,8 @@ const
 
   SK_NODE_ARRASTRADO_FMT =
     '  [NODE-048] DRAGGED from pixel (%d,%d) to (%d,%d) of the screenshot ' +
-    '(pressed, moved and released)';
+    '(pressed, still %d ms, moved%s and released)';
+  SF_NODE_PASANDO_POR_FMT = ' through %d point(s)';
 
   SR_NODE_NO_PUDE_ARRASTRAR_FMT =
     '  [NODE-049 DENIED] Could not drag: %s';

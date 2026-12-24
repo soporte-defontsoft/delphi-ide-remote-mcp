@@ -13,6 +13,7 @@ uses
   System.SysUtils,
   System.IOUtils,
   System.StrUtils,
+  System.Types,
   System.Classes,
   Mld.Textos in 'Mld.Textos.pas', // EL catalogo de mensajes del nodo
   Lsp.Png in '..\Server\Lsp.Png.pas', // LA cabecera de un PNG: la del servidor, la misma
@@ -97,6 +98,42 @@ begin
     Result := MsgFmt(SF_NODE_RUEDA_FUERA_FMT, [NODO_RUEDA_MAX, NODO_RUEDA_MAX, S])
   else
     Result := '';
+end;
+
+{ El camino de la orden arrastra (NodeProtocolo.inc), en los dos escritorios: donde
+  pulsa, los puntos por los que pasa y, al final, donde suelta; en AEspera, los ms que
+  se queda quieto tras pulsar. }
+function CaminoDeArrastra(out AEspera: Integer): TArray<TPoint>;
+
+  function Punto(AIndice: Integer): TPoint;
+  begin
+    Result := Point(StrToIntDef(Arg(AIndice), -1), StrToIntDef(Arg(AIndice + 1), -1));
+  end;
+
+var
+  I: Integer;
+begin
+  AEspera := StrToIntDef(Arg(6), 0);
+  if AEspera <= 0 then
+    AEspera := PAUSA_BOTON_ABAJO;
+  Result := [Punto(2)];
+  I := 7;
+  while I < Args do
+  begin
+    Result := Result + [Punto(I)];
+    Inc(I, 2);
+  end;
+  Result := Result + [Punto(4)];
+end;
+
+{ ...y lo que se dice de un arrastre hecho }
+function ArrastreHecho(const ACamino: TArray<TPoint>; AEspera: Integer): string;
+begin
+  Result := '';
+  if Length(ACamino) > 2 then
+    Result := MsgFmt(SF_NODE_PASANDO_POR_FMT, [Length(ACamino) - 2]);
+  Result := MsgFmt(SK_NODE_ARRASTRADO_FMT, [ACamino[0].X, ACamino[0].Y,
+    ACamino[High(ACamino)].X, ACamino[High(ACamino)].Y, AEspera, Result]);
 end;
 
 { El hover en los dos escritorios (D20 de la 1.29.3): lleva el puntero a
@@ -352,11 +389,11 @@ begin
     begin
       { pulsa, se mueve y suelta: la barra de titulo mueve una ventana, su
         borde o su esquina la redimensiona }
-      Hizo := Escritorio.Arrastrar(StrToIntDef(Arg(2), -1), StrToIntDef(Arg(3), -1),
-        StrToIntDef(Arg(4), -1), StrToIntDef(Arg(5), -1));
+      var Espera: Integer;
+      var Camino := CaminoDeArrastra(Espera);
+      Hizo := Escritorio.Arrastrar(Camino, Espera);
       if Hizo then
-        Writeln(MsgFmt(SK_NODE_ARRASTRADO_FMT, [StrToIntDef(Arg(2), -1), StrToIntDef(Arg(3), -1),
-          StrToIntDef(Arg(4), -1), StrToIntDef(Arg(5), -1)]))
+        Writeln(ArrastreHecho(Camino, Espera))
       else
         Writeln(MsgFmt(SR_NODE_NO_PUDE_ARRASTRAR_FMT, [Escritorio.Error]));
     end
@@ -874,11 +911,11 @@ begin
           begin
             { pulsa, se mueve en pasos y suelta: la barra de titulo mueve una
               ventana, su borde o su esquina la redimensiona }
-            Hizo := Manos.Arrastrar(StrToIntDef(Arg(2), -1), StrToIntDef(Arg(3), -1),
-              StrToIntDef(Arg(4), -1), StrToIntDef(Arg(5), -1));
+            var Espera: Integer;
+            var Camino := CaminoDeArrastra(Espera);
+            Hizo := Manos.Arrastrar(Camino, Espera);
             if Hizo then
-              Writeln(MsgFmt(SK_NODE_ARRASTRADO_FMT, [StrToIntDef(Arg(2), -1), StrToIntDef(Arg(3), -1),
-                StrToIntDef(Arg(4), -1), StrToIntDef(Arg(5), -1)]))
+              Writeln(ArrastreHecho(Camino, Espera))
             else
               Writeln(MsgFmt(SR_NODE_NO_PUDE_ARRASTRAR_FMT, [Manos.Error]));
           end

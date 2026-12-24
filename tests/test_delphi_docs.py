@@ -190,6 +190,18 @@ try:
               len(got) == 25 and mc.como_json(t).get('total', 0) > 25,
               (len(got), mc.como_json(t).get('total')))
 
+        # D17 (Mistral por Hermes, 24-dic-2026): el total es el mismo en todas las paginas, y lo que sale. Contaba tambien
+        # las que solo redirigen a otra de la lista: total 5 en la primera y 4 en la segunda (ROJA contra la 1.37.0). El
+        # limite justo es un control: con la que redirige al final, decia que habia mas y la pagina salia vacia
+        p1 = mc.como_json(docs({'query': 'FormatDateTime', 'limit': 3}))
+        p2 = mc.como_json(docs({'query': 'FormatDateTime', 'limit': 3, 'offset': 3}))
+        check('D17 el total es el mismo en las dos paginas, y la suma de lo que sale',
+              p1.get('total') == p2.get('total') == len(p1.get('results', [])) + len(p2.get('results', [])) > 3,
+              (p1.get('total'), p2.get('total'), len(p1.get('results', [])), len(p2.get('results', []))))
+        justo = mc.como_json(docs({'query': 'FormatDateTime', 'limit': p2.get('total', 4)}))
+        check('D17 ...y con el limite justo no dice que hay mas', justo.get('hasMore') is False
+              and len(justo.get('results', [])) == p2.get('total'), {k: justo.get(k) for k in ('total', 'shown', 'hasMore')})
+
         # D3
         fmx = ids_de(docs({'query': 'TButton', 'framework': 'fmx'}))
         vcl = ids_de(docs({'query': 'TButton', 'framework': 'VCL'}))

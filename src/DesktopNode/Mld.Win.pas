@@ -19,6 +19,7 @@ interface
 {$IFDEF MSWINDOWS}
 
 uses
+  System.Types,
   Winapi.Windows;
 
 type
@@ -54,10 +55,10 @@ type
     function Capturar(const ARuta: string): Boolean;
     { Pulsa en el pixel (AX, AY) DE LA CAPTURA. }
     function Pulsar(AX, AY: Integer; AVeces: Integer = 1): Boolean;
-    { Arrastra como una mano: pulsa en (AX1,AY1) DE LA CAPTURA, se mueve en
-      pasos hasta (AX2,AY2) y suelta alli. El destino se mira ANTES de
-      pulsar, y el boton se suelta siempre. }
-    function Arrastrar(AX1, AY1, AX2, AY2: Integer): Boolean;
+    { Arrastra como una mano: pulsa en el primer punto DE LA CAPTURA, se queda
+      quieto AEspera ms, pasa en pasos por los demas y suelta en el ultimo. El
+      camino se mira entero ANTES de pulsar, y el boton se suelta siempre. }
+    function Arrastrar(const ACamino: TArray<TPoint>; AEspera: Integer): Boolean;
     { Gira la rueda AClics muescas en el pixel (AX, AY) DE LA CAPTURA, positivo
       hacia abajo: lleva el puntero alli antes, que la rueda va a lo que hay
       debajo de el. }
@@ -572,29 +573,35 @@ begin
   Result := EnviarEntradas(E);
 end;
 
-function TEscritorioWin.Arrastrar(AX1, AY1, AX2, AY2: Integer): Boolean;
+function TEscritorioWin.Arrastrar(const ACamino: TArray<TPoint>; AEspera: Integer): Boolean;
 var
-  X1, Y1, X2, Y2: Integer;
+  Sitios: TArray<TPoint>;
+  X, Y: Integer;
 begin
   FError := '';
   Result := False;
-  // el destino ANTES de pulsar: fuera de la captura, el boton quedaria abajo
-  if not Absolutas(AX1, AY1, X1, Y1) or not Absolutas(AX2, AY2, X2, Y2) then
-    Exit;
-  if not Raton(X1, Y1, MOVER_ABS) then
+  // el camino entero ANTES de pulsar: fuera de la captura, el boton quedaria abajo
+  for var P in ACamino do
+  begin
+    if not Absolutas(P.X, P.Y, X, Y) then
+      Exit;
+    Sitios := Sitios + [Point(X, Y)];
+  end;
+  if not Raton(Sitios[0].X, Sitios[0].Y, MOVER_ABS) then
     Exit;
   Sleep(PAUSA_ANTES_DEL_GESTO);
-  if not Raton(X1, Y1, MOUSEEVENTF_LEFTDOWN) then
+  if not Raton(Sitios[0].X, Sitios[0].Y, MOUSEEVENTF_LEFTDOWN) then
     Exit;
   try
-    Sleep(PAUSA_BOTON_ABAJO);
-    for var I := 1 to PASOS_DEL_ARRASTRE do
-    begin
-      if not Raton(X1 + Round((X2 - X1) * I / PASOS_DEL_ARRASTRE),
-                   Y1 + Round((Y2 - Y1) * I / PASOS_DEL_ARRASTRE), MOVER_ABS) then
-        Exit;
-      Sleep(PAUSA_ENTRE_PASOS);
-    end;
+    Sleep(AEspera);
+    for var T := 1 to High(Sitios) do
+      for var I := 1 to PASOS_DEL_ARRASTRE do
+      begin
+        if not Raton(Sitios[T - 1].X + Round((Sitios[T].X - Sitios[T - 1].X) * I / PASOS_DEL_ARRASTRE),
+                     Sitios[T - 1].Y + Round((Sitios[T].Y - Sitios[T - 1].Y) * I / PASOS_DEL_ARRASTRE), MOVER_ABS) then
+          Exit;
+        Sleep(PAUSA_ENTRE_PASOS);
+      end;
     Sleep(PAUSA_ANTES_DE_SOLTAR);
     Result := True;
   finally

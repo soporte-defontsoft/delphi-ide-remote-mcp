@@ -649,6 +649,8 @@ Android devices on THIS server (USB or wifi adb), for remote development. Subcom
 | `frame` | string | optional | any gesture with x,y, and region: "frame" of the screenshot you measured on, verbatim; x,y and region are then pixels of THAT image; the server converts (scale, crop origin). Omitted: x,y in pixels of the whole desktop or device display (region: as region says). |
 | `tox` | integer | optional | drag: release X, same screenshot (and frame) as x. |
 | `toy` | integer | optional | drag: release Y, as tox. |
+| `holdms` | integer | optional | drag optional: ms still after pressing, before moving (at most 5000). 600 = a long press first, which many apps need to start a drag. Default 0. |
+| `via` | string | optional | drag optional: points to pass through without releasing, in order: "x,y;x,y" (at most 10), same screenshot (and frame) as x. |
 | `text` | string | optional | type: text for the focused field (with x,y: the field it taps first). Plain ASCII only: an accented letter is refused by name, before anything is typed. Line break: Enter, once; tab: Tab. |
 | `region` | string | optional | screenshot OPTIONAL: "x,y,w,h" in pixels of the whole screenshot (with frame, of that image); that piece only, full resolution. Tap on the crop: x,y measured on it + its frame. |
 <!-- /contract -->
@@ -681,6 +683,8 @@ Desktop of the machine behind a PAServer profile (Linux or Windows target, or th
 | `y` | integer | optional | vertical pixel, measured as x |
 | `tox` | integer | optional | drag: horizontal release pixel, same screenshot (and frame) as x |
 | `toy` | integer | optional | drag: vertical release pixel, as tox |
+| `holdms` | integer | optional | drag optional: ms still after pressing, before moving (at most 5000). Default 150. |
+| `via` | string | optional | drag optional: points to pass through without releasing, in order: "x,y;x,y" (at most 10), same screenshot (and frame) as x. |
 | `clicks` | integer | optional | scroll: >0 down, <0 up (double click: command=double-tap) |
 | `code` | string | optional | key: key NAME - escape, enter, tab, space, backspace, delete, insert, home, end, pageup, pagedown, up, down, left, right, super, alt, ctrl, shift, f1..f12, a..z (Windows also 0..9; Linux also other XKB names of the desktop's keyboard). Linux: also an evdev key code (NOT an X11 keycode); there a number is always a code: Escape 1, Tab 15, Enter 28. |
 | `modifiers` | string | optional | key OPTIONAL: keys held, comma separated - ctrl, shift, alt, super (Ctrl+K: code=k modifiers=ctrl; Alt+F4: code=f4 modifiers=alt). |

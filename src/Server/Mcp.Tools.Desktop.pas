@@ -45,6 +45,8 @@ type
     FY: string;
     FToX: string;
     FToY: string;
+    FHoldMs: string;
+    FVia: string;
     FClicks: string;
     FCode: string;
     FModifiers: string;
@@ -85,6 +87,11 @@ type
     [SchemaDescription(SP_DESKTOP_TOY)]
     [NumeroComoTexto]
     property ToY: string read FToY write FToY;
+    [SchemaDescription(SP_DESKTOP_HOLDMS)]
+    [NumeroComoTexto]
+    property HoldMs: string read FHoldMs write FHoldMs;
+    [SchemaDescription(SP_ARRASTRE_VIA)]
+    property Via: string read FVia write FVia;
     [SchemaDescription(SP_DESKTOP_CLICKS)]
     [NumeroComoTexto(CON_SIGNO)] // hacia los dos lados: sin minimum 0
     property Clicks: string read FClicks write FClicks;
@@ -146,7 +153,8 @@ uses
   Lsp.Settings,  // CurrentWorkspaceName: de quien es lo que el servidor recuerda (D17)
   System.Math,   // Min/Max: el recuadro del hover (D20)
   Lsp.Capturas,
-  Lsp.Cerrojos;
+  Lsp.Cerrojos,
+  System.Types;
 
 const
   // lo que puede tardar el nodo en una llamada (el plazo de su remote-run, y lo que dice DESK-029)
@@ -641,9 +649,19 @@ begin
     var FD := PuntoDelGesto(Params.X, Params.Y, PX, PY);
     if FD = '' then
       FD := PuntoDelGesto(Params.ToX, Params.ToY, QX, QY);
+    var Camino: TArray<TPoint> := [];
+    var Espera := 0;
+    if FD = '' then
+      FD := CaminoDelArrastre(Params.Frame, Params.Via, Params.ToX, Params.ToY, Params.HoldMs, Camino, Espera);
     if FD <> '' then
       Exit(FD);
     Args := Args + [NODO_ORDEN_ARRASTRA, IntToStr(PX), IntToStr(PY), IntToStr(QX), IntToStr(QY)];
+    // lo quieto tras pulsar y los puntos por los que pasa, detras y solo si los hay: sin
+    // ellos la orden es la de siempre (NodeProtocolo.inc)
+    if (Espera > 0) or (Length(Camino) > 1) then
+      Args := Args + [IntToStr(Espera)];
+    for var I := 0 to High(Camino) - 1 do
+      Args := Args + [IntToStr(Camino[I].X), IntToStr(Camino[I].Y)];
   end
   else if Cmd = 'scroll' then
   begin
@@ -1188,7 +1206,7 @@ begin
       // solo es lo que dice "va con" a quien se equivoca, y no lo decia
       'tap', 'x y frame region out inline maxwidth',
       'double-tap', 'x y frame region out inline maxwidth',
-      'drag', 'x y tox toy frame region out inline maxwidth',
+      'drag', 'x y tox toy holdms via frame region out inline maxwidth',
       'scroll', 'x y clicks frame region out inline maxwidth',
       'hover', 'x y frame region out inline maxwidth',
       'type', 'text x y frame region out inline maxwidth',
@@ -1197,6 +1215,7 @@ begin
       'overview', 'out inline maxwidth',
       'status', ''],
     ['x', Params.X, '', 'y', Params.Y, '', 'tox', Params.ToX, '', 'toy', Params.ToY, '',
+     'holdms', Params.HoldMs, '', 'via', Params.Via, '',
      'clicks', Params.Clicks, '',
      'frame', Params.Frame, '',
      'code', Params.Code, '', 'modifiers', Params.Modifiers, '', 'text', Params.Text, '',

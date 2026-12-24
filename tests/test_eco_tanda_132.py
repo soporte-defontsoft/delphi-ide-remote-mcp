@@ -14,7 +14,11 @@ evidence". El lote es UNO para delphi_edit y delphi_textedit (Lsp.Patch.AplicaTa
   E5 un rango (atline+toline) sustituido por dos lineas: su eco dice hasta cual
   E6 control: un ROLLBACK sigue diciendo el eco de cada momento y el fichero vuelve entero
 
-ROJAS contra la 1.31.0: E1, E2, E4, E5.
+  E7 delphi_textedit, UNA edicion que borra la ultima linea: su eco dice que ensena las lineas de alrededor del cambio.
+     Decia "Verification" y "Lines 2-2 of 2", y un agente lo leyo como el fichero entero (Mistral, 24-dic-2026)
+  E8 delphi_edit, lo mismo con la misma frase (UNA para las dos tools)
+
+ROJAS contra la 1.31.0: E1, E2, E4, E5. Contra la 1.37.0: E7, E8.
 
 Uso:  python tests/test_eco_tanda_132.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -87,6 +91,17 @@ try:
     check('E6 control: un ROLLBACK dice el eco de cada momento y el fichero vuelve entero',
           mc.rechazado(r) and n1 is not None and t1.startswith('linea 11 bis')
           and open(TXT, 'rb').read() == antes, r[:500])
+
+    CORTO = os.path.join(JAIL, 'corto.txt')
+    open(CORTO, 'w', encoding='utf-8', newline='\n').write('Alpha\nbeta\nGamma\n')
+    r = srv.call('delphi_textedit', {'path': CORTO, 'old': 'Gamma', 'delete': True})
+    check('E7 textedit borra la ultima linea: el eco dice que son las de alrededor del cambio, y escribe bien',
+          mc.abre(r, 'SK_TEXT_OK_BORRADA_LINEA_FMT') and 'The lines around the change' in r and '2|beta' in r
+          and open(CORTO, 'rb').read() == b'Alpha\nbeta\n', r[:500])
+    r = srv.call('delphi_edit', {'path': PAS, 'old': '// linea 12', 'delete': True})
+    check('E8 ...y delphi_edit lo dice con la misma frase',
+          'The lines around the change' in r and not mc.fallo(r)
+          and '// linea 12' not in open(PAS, encoding='utf-8').read(), r[:500])
 finally:
     srv.cierra()
     mc.borra(BASE)

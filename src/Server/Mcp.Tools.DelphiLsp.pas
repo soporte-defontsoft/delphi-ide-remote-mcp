@@ -293,8 +293,10 @@ end;
 
 { Si la linea ALine (0-based) de APath es la cabecera de una rutina CON
   cuerpo, del implementation o de un programa: por EL lector de cuerpos
-  (Lsp.PascalDecl, TUnidadPas.Cuerpos). False si no se deja leer. }
-function EsCabeceraDeCuerpo(const APath: string; ALine: Integer): Boolean;
+  (Lsp.PascalDecl, TUnidadPas.Cuerpos). False si no se deja leer. Con AChar,
+  ademas, que el identificador de ahi sea el NOMBRE de la rutina (no un
+  parametro, ni el tipo de uno, ni la clase que la cualifica). }
+function EsCabeceraDeCuerpo(const APath: string; ALine: Integer; AChar: Integer = -1): Boolean;
 begin
   Result := False;
   var Fuente: string;
@@ -303,9 +305,52 @@ begin
   except
     Exit;
   end;
+  // lo barato primero, sobre esa linea: el analisis de los cuerpos es de toda la unidad
+  if AChar >= 0 then
+  begin
+    var Lineas := LineasDelTexto(Fuente);
+    var Col: Integer;
+    if (ALine < 0) or (ALine > High(Lineas)) or (IdentifierAt(Lineas[ALine], AChar, Col) = '') or
+       (Col <> ColumnaDelNombreDeRutina(Lineas[ALine])) then
+      Exit;
+  end;
   for var C in CuerposDelFuente(Fuente) do
     if C.Linea = ALine then
       Exit(True);
+end;
+
+{ kind=definition promete el CUERPO, y sobre el nombre de la cabecera de un
+  cuerpo el motor contesta su declaracion, la del interface o la de la clase
+  (Mistral por Hermes, 24-dic-2026, tambien con kind=implementation; medido con
+  una global, un metodo, un constructor, uno de clase y dos sobrecargas). Se le
+  pregunta desde ESA declaracion, y contesta el cuerpo de su sobrecarga (de una
+  global con su rango entero, de un metodo su cabecera, como desde cualquier
+  otro sitio); si no vuelve a esta cabecera, se queda lo que vino. La
+  declaracion esta en el mismo fichero (una unidad), que ya paso la puerta.
+  Consume AResp y devuelve la que vale. }
+function ElCuerpoDeSuCabecera(AResp: TJSONObject; AClient: TLspClient; const APath: string;
+  ALine, AChar: Integer): TJSONObject;
+
+  function EsDeAqui(const ALoc: TLoc): Boolean;
+  begin
+    Result := SameFileName(TLspClient.UriToPath(ALoc.Uri), TPath.GetFullPath(APath));
+  end;
+
+begin
+  Result := AResp;
+  var Decl, Cuerpo: TLoc;
+  if (AResp = nil) or not ParseLoc(AResp.GetValue('result'), Decl) or (Decl.Line = ALine) or
+     not EsDeAqui(Decl) or not EsCabeceraDeCuerpo(APath, ALine, AChar) then
+    Exit;
+  var DelCuerpo := AClient.Definition(Decl.Uri, Decl.Line, RoutineIdentCol(APath, Decl.Line));
+  if (DelCuerpo <> nil) and ParseLoc(DelCuerpo.GetValue('result'), Cuerpo) and
+     (Cuerpo.Line = ALine) and EsDeAqui(Cuerpo) then
+  begin
+    AResp.Free;
+    Result := DelCuerpo;
+  end
+  else
+    DelCuerpo.Free;
 end;
 
 { Shared helpers }
@@ -1556,6 +1601,8 @@ begin
     // sobre el nombre de la cabecera de una anidada el motor contesta la rutina
     // que la contiene: LA correccion de references (Lsp.References)
     Resp := DefinicionCorregida(Resp, Params.Path, Params.Line, Params.Character, '', Client);
+    // ...y sobre el nombre de la de un cuerpo, su declaracion: el cuerpo es el mismo
+    Resp := ElCuerpoDeSuCabecera(Resp, Client, Params.Path, Params.Line, Params.Character);
   end;
   // una ubicacion de FUERA no sale: ni la ruta ni la linea (LSP-038)
   Result := NegativaDeFuera(Resp, Params.Path, Params.Line, Params.Character);

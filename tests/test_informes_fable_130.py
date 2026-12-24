@@ -31,6 +31,8 @@ A1  delphi_adb double-tap, drag, type y screenshot region=, contra un adb de men
     pedido, comillas, $, ` y barras incluidos. Lo no ASCII, negado por su nombre sin tocar nada (ADB-039); un
     fallo mudo de adb pregunta get-state y lo dice (ADB-037/038). Medido en vivo en una Tab S6 Lite el
     27-nov-2026 (dblclick, 29 movimientos, el texto entero) con la sonda sonda_adb_gestos_vivo.py del scratchpad.
+A2  delphi_adb drag con holdms y via (1.38): la orden que recibe el dispositivo, sus negativas sin lanzar adb, y un
+    Android cuyo input no tiene motionevent.
 
 Usage:  python tests/test_informes_fable_130.py [path-to-DelphiLspMcp.exe]
 """
@@ -418,6 +420,8 @@ try:
         "    Writeln('Physical size: 40x20')\n"
         "  else if (Length(A) >= 3) and (A[0] = 'shell') and (A[1] = 'wm') then\n"
         "    Writeln('Physical density: 160')\n"
+        "  else if TFile.Exists(TPath.Combine(Aqui, 'viejo')) and string(GetCommandLine).Contains('motionevent') then\n"
+        "    Writeln('Error: Unknown command: motionevent')\n"
         "  else if Mudo then\n"
         "    Halt(255);\n")
     # el adb que nombra el SDK va FUERA de la jaula: uno en una carpeta que la sesion escribe no se lanza (ADB-035)
@@ -425,6 +429,7 @@ try:
     shutil.copy(ADB_IN, ADB)
     LINEAS = os.path.join(os.path.dirname(ADB), 'lineas.txt')
     MUDO = os.path.join(os.path.dirname(ADB), 'mudo')
+    VIEJO = os.path.join(os.path.dirname(ADB), 'viejo')  # el input de un Android sin motionevent: lo dice y sale con 0
 
     def trozo(tipo, datos):
         return struct.pack('>I', len(datos)) + tipo + datos + struct.pack('>I', zlib.crc32(tipo + datos) & 0xffffffff)
@@ -500,6 +505,44 @@ try:
         check('A1 type sin text: ADB-044', mc.abre(t, 'SR_ADB_NEED_TEXT'), t[:200])
         t = adb(command='drag', x=1, y=2)
         check('A1 drag sin tox/toy: ADB-043', mc.abre(t, 'SR_ADB_DRAG_NEED_TO'), t[:200])
+        # A2 de la 1.36 (1.38): holdms, lo quieto tras apretar, y via, los puntos por los que pasa sin soltar. Medido en
+        # vivo en la Tab S6 Lite el 24-dic-2026: input swipe no da pulsacion larga, y una app no lo toma por arrastre
+        t = adb(command='drag', x=1, y=2, tox=31, toy=12, holdms=600)
+        o = ordenes()
+        partes = o[0][3].split('; ') if len(o) == 1 and len(o[0]) == 4 else []
+        check('A2 drag holdms=600: aprieta, espera 0.600 s, se mueve en pasos hasta tox,toy y suelta, en UNA orden',
+              mc.abre(t, 'SK_ADB_ARRASTRE_FMT') and partes[:2] == ['input motionevent DOWN 1 2', 'sleep 0.600']
+              and partes[2:-1] == ['input motionevent MOVE %d %d' % (1 + 6 * i, 2 + 2 * i) for i in range(1, 6)]
+              and partes[-1] == 'input motionevent UP 31 12', (t[:200], o))
+        t = adb(command='drag', x=1, y=2, tox=5, toy=6, via='10,15; 30,2')
+        o = ordenes()
+        partes = o[0][3].split('; ') if len(o) == 1 and len(o[0]) == 4 else []
+        sitios = [p.split(' ', 3)[3] for p in partes if ' MOVE ' in p]
+        check('A2 drag via: pasa por cada punto en su orden, sin soltar hasta el final, y sin espera',
+              mc.abre(t, 'SK_ADB_ARRASTRE_FMT') and '(10,15) (30,2)' in t and 'sleep' not in str(partes)
+              and len(sitios) == 15 and sitios[4::5] == ['10 15', '30 2', '5 6']
+              and [p for p in partes if ' UP ' in p or ' DOWN ' in p] == ['input motionevent DOWN 1 2', 'input motionevent UP 5 6'],
+              (t[:200], o))
+        t = adb(command='drag', x=10, y=5, tox=1, toy=1, via='5,5', holdms=1500, frame='20x10@40x20+0+0')
+        o = ordenes()
+        check('A2 ...y con frame, via es de esa imagen, como x,y', len(o) == 1 and 'DOWN 20 10; sleep 1.500' in o[0][3]
+              and 'MOVE 10 10' in o[0][3] and o[0][3].endswith('UP 2 2'), (t[:200], o))
+        for via in ('1,2,3', '1', 'a,b', '1,2;;3,4', '-1,2', ';'.join(['1,1'] * 11)):
+            t = adb(command='drag', x=1, y=2, tox=5, toy=6, via=via)
+            check('A2 via=%s: CAPT-020, y adb ni se lanza' % via[:12], mc.abre(t, 'SR_CAPTURE_VIA_FMT') and ordenes() == [], t[:200])
+        t = adb(command='drag', x=1, y=2, tox=5, toy=6, holdms=5001)
+        check('A2 holdms por encima del tope: CAPT-021, y adb ni se lanza', mc.abre(t, 'SR_CAPTURE_HOLDMS_FMT') and ordenes() == [], t[:200])
+        t = adb(command='drag', x=1, y=2, tox=5, toy=6, via='1,1', frame='4x4@40x20+0+0')
+        check('A2 un punto fuera de la imagen de su frame: CAPT-005', mc.abre(t, 'SR_CAPTURE_FRAME_OUT_FMT') and ordenes() == [], t[:200])
+        t = adb(command='tap', x=1, y=2, holdms=600)
+        check('A2 holdms con tap: no va con el (ADB-028)', mc.abre(t, 'SR_ADB_NO_VA_CON_COMANDO_FMT') and ordenes() == [], t[:200])
+        open(VIEJO, 'w').close()
+        t = adb(command='drag', x=1, y=2, tox=5, toy=6, holdms=600)
+        check('A2 un Android sin motionevent: ADB-049, que dice que sin ellos si', mc.abre(t, 'SR_ADB_SIN_MOTIONEVENT'), t[:300])
+        t = adb(command='drag', x=1, y=2, tox=5, toy=6)
+        check('A2 ...y ahi el drag de siempre sigue', mc.abre(t, 'SK_ADB_ARRASTRE_FMT'), t[:300])
+        os.remove(VIEJO)
+        ordenes()
         t = adb(command='double-tap', tox=3, toy=3, x=1, y=1)
         check('A1 tox con double-tap: no va con el (ADB-028)', mc.abre(t, 'SR_ADB_NO_VA_CON_COMANDO_FMT'), t[:200])
         j = mc.como_json(adb(command='screenshot', region='10,5,20,10'))

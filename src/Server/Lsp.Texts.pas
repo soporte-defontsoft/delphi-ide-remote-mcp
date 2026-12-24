@@ -3317,6 +3317,26 @@ const
     'this command takes no x,y: it goes with region. Pass the region you measured ' +
     'on that image, or leave frame out; nothing was sent.';
 
+  { El camino de un drag (Lsp.InlineImages.CaminoDelArrastre), para delphi_desktop y
+    delphi_adb: sus topes, UNA vez, que los dicen sus textos y los mira el codigo }
+  ARRASTRE_ESPERA_MAX = '5000';
+  ARRASTRE_PUNTOS_MAX = '10';
+  SR_CAPTURE_VIA_FMT =
+    '[CAPT-020 INVALID_PARAM] via must be "x,y;x,y": the points the drag passes ' +
+    'through, in order, at most %s, measured on the same image as x,y. Nothing was sent.';
+  SR_CAPTURE_HOLDMS_FMT =
+    '[CAPT-021 INVALID_PARAM] holdms must be a whole number of milliseconds, 0 to %s. ' +
+    'Nothing was sent.';
+  SP_ARRASTRE_VIA =
+    'drag optional: points to pass through without releasing, in order: "x,y;x,y" ' +
+    '(at most ' + ARRASTRE_PUNTOS_MAX + '), same screenshot (and frame) as x.';
+  SP_ARRASTRE_HOLDMS =
+    'drag optional: ms still after pressing, before moving (at most ' + ARRASTRE_ESPERA_MAX + '). ';
+  SP_ADB_HOLDMS =
+    SP_ARRASTRE_HOLDMS + '600 = a long press first, which many apps need to start a drag. Default 0.';
+  SP_DESKTOP_HOLDMS =
+    SP_ARRASTRE_HOLDMS + 'Default 150.';
+
   SP_ADBLINUX_WINDOW =
     'screenshot OPTIONAL: part of a window title; crops to the first ' +
     '"windows" entry whose title contains it (case-insensitive); the ' +
@@ -3621,7 +3641,14 @@ const
   SK_ADB_DOBLE_TOQUE_FMT =
     '[ADB-045] DOUBLE-TAP at (%d,%d) %s';
   SK_ADB_ARRASTRE_FMT =
-    '[ADB-046] DRAG from (%d,%d) to (%d,%d) %s';
+    '[ADB-046] DRAG from (%d,%d) to (%d,%d)%s %s';
+  SF_ADB_ARRASTRE_QUIETO_FMT = ', still %d ms after pressing';
+  SF_ADB_ARRASTRE_PASANDO_FMT = ', through %s';
+  { holdms y via van con input motionevent, que un Android viejo no tiene: lo dice el
+    propio input ("Unknown command") y sale con 0 }
+  SR_ADB_SIN_MOTIONEVENT =
+    '[ADB-049 DENIED] The input of this device''s Android has no "motionevent", which a ' +
+    'drag with holdms or via needs. Nothing was done: without them, drag works there.';
   SK_ADB_ESCRITO_FMT =
     '[ADB-047] TYPED %s into the field with the focus. Typed means ' +
     'sent: a command=screenshot shows where they landed. %s';
@@ -4084,8 +4111,7 @@ const
 
   SN_CFG_PROPERTY_QUITADA_FMT =
     '[CFG-138] REMOVED %s for %s (the PropertyGroup %s; it was %s). Backup ' +
-    'copy in __delphi-patch. That build now takes what the other groups it ' +
-    'reads leave, if any.%s';
+    'copy in __delphi-patch.%s';
 
   SN_CFG_PROPERTY_NO_ESTABA_FMT =
     '[CFG-139] %s was not set for %s (the PropertyGroup %s): nothing to ' +
@@ -4113,7 +4139,14 @@ const
     'remove-property name=%0:s takes the property away.';
 
   SF_CFG_PROPERTY_DONDE_FMT =
-    ' Set in: %s.';
+    ' Set to %s.';
+
+  { ...y tras quitarla (CFG-138), lo que QUEDA. Decia "That build now takes what the other groups it reads
+    leave, if any. Set in: true in the group where..." y un Haiku no supo que valor quedaba ni donde (24-dic-2026) }
+  SF_CFG_PROPERTY_SIGUE_FMT =
+    ' It is still set to %s: a build that reads one of those groups takes its value.';
+  SF_CFG_PROPERTY_EN_NINGUNO_MAS =
+    ' No other group of this .dproj sets it.';
 
   SF_CFG_BUILD_CONFIG_FMT =
     '%s (every platform)';
@@ -6382,8 +6415,8 @@ const
     'system:System.SysUtils.FormatDateTime.htm).';
 
   SN_DOCS_BUSQUEDA =
-    '[DOCS-008] total = the pages of the index that matched. Read one with ' +
-    'command=read id=<its id>.';
+    '[DOCS-008] total = the pages of the index that matched (over 200, at most that ' +
+    'many: some only lead to another of them). Read one with command=read id=<its id>.';
 
   { %s: el fichero de ayuda y su fecha }
   SN_DOCS_FUENTE_FMT =
@@ -12583,7 +12616,8 @@ const
   { las carpetas que un recorrido que LEE no miro (GUARD-040, GUARD-049): lo que no se mira se
     dice (W18 de la 1.35; antes se callaba). [cuantas, sus negativas separadas por " | "] }
   SN_RECORRIDO_CARPETAS_SALTADAS_FMT =
-    '[LIST-019] %d folder(s) were not looked into, and nothing under them is ' +
+    '[LIST-019] %d folder(s) of the tree this call walked (for files, or for the ' +
+    'projects of a unit) were not looked into, and nothing under them is ' +
     'counted here: %s';
   { ...cada una con su causa, en palabras que valen para quien lee y para quien escribe: la nota la
     pone el filtro de salida de TODAS las tools, y la negativa entera de la carpeta ("DENIED...
@@ -13748,19 +13782,24 @@ const
     '[TEXT-014 INVALID_PARAM] eol "%s" does not exist: crlf (the ' +
     'default) or lf.';
 
+  { La cabecera del eco de una escritura, UNA para delphi_edit y delphi_textedit:
+    decia "Verification" en la segunda, y tras borrar la ultima linea de tres un
+    agente leyo "Lines 2-2 of 2" como el fichero entero (Mistral, 24-dic-2026) }
+  SF_LINEAS_JUNTO_AL_CAMBIO = 'The lines around the change, read back from disk:';
+
   SK_TEXT_RANGO_VERIFICACION_FMT =
     '[TEXT-011] %s  encoding=%s  backup=%s'#10 +
-    'Verification (re-read from disk):'#10 +
+    SF_LINEAS_JUNTO_AL_CAMBIO + #10 +
     '%s';
 
   SK_TEXT_OK_BORRADA_LINEA_FMT =
     '[TEXT-012] OK deleted line %d of %s  encoding=%s  backup=%s'#10 +
-    'Verification (re-read from disk):'#10 +
+    SF_LINEAS_JUNTO_AL_CAMBIO + #10 +
     '%s';
 
   SK_TEXT_OK_LINEA_FMT =
     '[TEXT-013] OK line %d of %s  encoding=%s  backup=%s'#10 +
-    'Verification (re-read from disk):'#10 +
+    SF_LINEAS_JUNTO_AL_CAMBIO + #10 +
     '%s';
 
   { old sin new: la linea queda en blanco y se DICE, como delphi_edit
@@ -13768,7 +13807,7 @@ const
   SK_TEXT_BLANQUEADA_LINEA_FMT =
     '[TEXT-016] BLANKED line %d of %s (it still exists, empty; to remove ' +
     'it completely use delete:true)  encoding=%s  backup=%s'#10 +
-    'Verification (re-read from disk):'#10 +
+    SF_LINEAS_JUNTO_AL_CAMBIO + #10 +
     '%s';
 
   // Mensajes que estaban en linea en UTrayMain.pas (paso 3c a mano, 27-sep-2026)
@@ -15308,7 +15347,7 @@ const
     '%s'#10 +
     '  encoding=%s  eol=%s  backup=%s'#10 +
     '%s'#10 +
-    '  resulting lines read back from disk:'#10 +
+    '  ' + SF_LINEAS_JUNTO_AL_CAMBIO + #10 +
     '%s';
 
   SN_EDIT_RELECTURA_FALLIDA_FMT =

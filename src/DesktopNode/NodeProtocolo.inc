@@ -39,7 +39,10 @@
   NODO_ORDEN_TEXTO = 'texto';          // texto <texto>: teclea donde este el foco
   NODO_ORDEN_TECLA = 'tecla';          // tecla [modificadores] <tecla>
   NODO_ORDEN_ALTAB = 'altab';          // Alt+Tab (desde la consola del nodo)
-  NODO_ORDEN_ARRASTRA = 'arrastra';    // arrastra x1 y1 x2 y2: pulsa, se mueve y suelta
+  { arrastra x1 y1 x2 y2 [espera [x y]...]: pulsa en x1 y1, se queda quieto espera ms
+    (sin ella o con 0, PAUSA_BOTON_ABAJO), pasa por cada x y de detras, en orden, y
+    suelta en x2 y2 (holdms y via de la tool: A2 de la 1.36) }
+  NODO_ORDEN_ARRASTRA = 'arrastra';
   NODO_ORDEN_DOBLE = 'doble';          // doble x y: dos pulsaciones seguidas, el doble clic (C1 de la 1.29.1)
   { rueda x y n: lleva el puntero alli y gira la rueda n muescas, positivo
     hacia abajo y negativo hacia arriba (D19 de la 1.29.3: una lista larga no

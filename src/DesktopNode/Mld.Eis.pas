@@ -13,6 +13,7 @@
 interface
 
 uses
+  System.Types,
   Mld.Dyn,
   Mld.Teclado;
 
@@ -67,12 +68,12 @@ type
     { AVeces: 2 es el doble clic, dos pulsaciones seguidas en el mismo punto, dentro
       del intervalo del escritorio (400 ms en GNOME de fabrica; aqui ~240 ms) }
     function Pulsar(AX, AY: Double; AVeces: Integer = 1; ABoton: Cardinal = 272): Boolean;
-    { Arrastra como una mano: pulsa en (AX1,AY1), se mueve en pasos hasta
-      (AX2,AY2) y suelta alli; los dos puntos, medidos sobre la captura. La
-      barra de titulo de una ventana la mueve, su borde o su esquina la
-      redimensiona. El destino se mira ANTES de pulsar, y el boton se suelta
-      siempre. }
-    function Arrastrar(AX1, AY1, AX2, AY2: Double; ABoton: Cardinal = 272): Boolean;
+    { Arrastra como una mano: pulsa en el primer punto, se queda quieto AEspera
+      ms, pasa en pasos por los demas y suelta en el ultimo; todos, medidos
+      sobre la captura. La barra de titulo de una ventana la mueve, su borde o
+      su esquina la redimensiona. El camino se mira entero ANTES de pulsar, y el
+      boton se suelta siempre. }
+    function Arrastrar(const ACamino: TArray<TPoint>; AEspera: Integer; ABoton: Cardinal = 272): Boolean;
     { Gira la rueda AClics muescas en un punto medido sobre la captura,
       positivo hacia abajo: lleva el puntero alli antes, que la rueda va a lo
       que hay debajo de el. Pide ConRueda ANTES de Abrir. }
@@ -469,7 +470,7 @@ begin
   Result := True;
 end;
 
-function TManos.Arrastrar(AX1, AY1, AX2, AY2: Double; ABoton: Cardinal = 272): Boolean;
+function TManos.Arrastrar(const ACamino: TArray<TPoint>; AEspera: Integer; ABoton: Cardinal = 272): Boolean;
 var
   Lx, Ly: Double;
 begin
@@ -479,22 +480,24 @@ begin
     FError := MsgText(SF_NODE_CANAL_NO_ESTA_LISTO);
     Exit;
   end;
-  // el destino ANTES de pulsar: fuera de la pantalla, el boton quedaria abajo
-  if not EnPantalla(AX2, AY2, Lx, Ly) then
-    Exit;
-  if not Mover(AX1, AY1) then
+  // el camino entero ANTES de pulsar: fuera de la pantalla, el boton quedaria abajo
+  for var P in ACamino do
+    if not EnPantalla(P.X, P.Y, Lx, Ly) then
+      Exit;
+  if not Mover(ACamino[0].X, ACamino[0].Y) then
     Exit;
   Sleep(PAUSA_ANTES_DEL_GESTO);
   Boton(ABoton, True);
   try
-    Sleep(PAUSA_BOTON_ABAJO);
-    for var I := 1 to PASOS_DEL_ARRASTRE do
-    begin
-      if not Mover(AX1 + (AX2 - AX1) * I / PASOS_DEL_ARRASTRE,
-                   AY1 + (AY2 - AY1) * I / PASOS_DEL_ARRASTRE) then
-        Exit;
-      Sleep(PAUSA_ENTRE_PASOS);
-    end;
+    Sleep(AEspera);
+    for var T := 1 to High(ACamino) do
+      for var I := 1 to PASOS_DEL_ARRASTRE do
+      begin
+        if not Mover(ACamino[T - 1].X + (ACamino[T].X - ACamino[T - 1].X) * I / PASOS_DEL_ARRASTRE,
+                     ACamino[T - 1].Y + (ACamino[T].Y - ACamino[T - 1].Y) * I / PASOS_DEL_ARRASTRE) then
+          Exit;
+        Sleep(PAUSA_ENTRE_PASOS);
+      end;
     Sleep(PAUSA_ANTES_DE_SOLTAR);
     Result := True;
   finally

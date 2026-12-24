@@ -116,7 +116,7 @@ try:
 
     r = config(proyecto, 'get-property', name='DCC_DcuOutput')
     check('P0 get-property DCC_DcuOutput: CFG-140 con su valor, el build por defecto y donde esta',
-          mc.es(r, 'SN_CFG_PROPERTY_GET_FMT') and 'not set' not in r and 'Set in:' in r and 'by default' in r, r[:300])
+          mc.es(r, 'SN_CFG_PROPERTY_GET_FMT') and 'not set' not in r and 'Set to ' in r and 'by default' in r, r[:300])
 
     antes = lee(proyecto)
     r = config(proyecto, 'set-property', name='DCC_UnitSearchPath', value='lib', platform='Win64', config='Release')
@@ -177,10 +177,20 @@ try:
     check('P5 ...get-property para Android64 Debug lo da',
           mc.es(r, 'SN_CFG_PROPERTY_GET_FMT') and 'x.keystore' in r and 'not set' not in r, r[:300])
     r = config(proyecto, 'remove-property', name='PF_KeyStoreDebug', platform='Android64', config='Debug')
-    check('P5 remove-property: CFG-138 con lo que valia', mc.es(r, 'SN_CFG_PROPERTY_QUITADA_FMT') and 'x.keystore' in r, r[:300])
+    check('P5 remove-property: CFG-138 con lo que valia, y que ningun otro grupo la pone',
+          mc.es(r, 'SN_CFG_PROPERTY_QUITADA_FMT') and 'x.keystore' in r and 'No other group' in r, r[:400])
     check('P5 ...y ya no esta en el .dproj', 'PF_KeyStoreDebug' not in lee(proyecto))
     r = config(proyecto, 'remove-property', name='PF_KeyStoreDebug', platform='Android64', config='Debug')
     check('P5 ...otra vez: CFG-139, nada que quitar', mc.es(r, 'SN_CFG_PROPERTY_NO_ESTABA_FMT'), r[:300])
+    # quitarla de UN build y que otro grupo la siga poniendo: con que valor y donde (24-dic-2026, un Haiku no lo supo)
+    config(proyecto, 'set-property', name='DCC_MapFile', value='3')
+    config(proyecto, 'set-property', name='DCC_MapFile', value='1', platform='Win64', config='Debug')
+    r = config(proyecto, 'remove-property', name='DCC_MapFile', platform='Win64', config='Debug')
+    check('P5b quitada de un build, y otro grupo la pone: dice con que valor y donde',
+          mc.es(r, 'SN_CFG_PROPERTY_QUITADA_FMT') and 'still set to 3 in the group where' in r, r[:500])
+    r = config(proyecto, 'remove-property', name='DCC_MapFile')
+    check('P5b ...y quitada tambien de ahi, ya ningun grupo', 'No other group' in r
+          and 'DCC_MapFile' not in lee(proyecto), r[:500])
 
     xml = lee(proyecto)
     crudo = bytes_de(proyecto)

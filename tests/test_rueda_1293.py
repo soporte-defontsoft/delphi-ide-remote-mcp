@@ -17,6 +17,8 @@ lleva etiqueta: de un gesto que salio bien, el servidor quita las del nodo que n
   R4 con frame, x,y son de la imagen que se miro: 640x360 de 1280x720 -> "rueda 20 40 3"
   R5 clicks con tap y tox con scroll: DESK-025, y el nodo NO corre
   R6 control: tap sigue mandando "x y" sin orden, y drag su "arrastra" (PuntoDelGesto, el helper nuevo)
+  R8 drag con holdms y via (1.38; Fable, 26-nov-2026: ir a un tope y volver sin soltar): detras de los dos puntos, la
+     espera y los de paso, convertidos por el frame; mal escritos, CAPT-020 / CAPT-021, y el nodo NO corre
 
 Uso:  python tests/test_rueda_1293.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -146,6 +148,23 @@ try:
     r = gesto(srv, 'drag', x='10', y='20', tox='30', toy='40', frame='640x360@1280x720+0+0')
     check('R6b control: drag con frame, "arrastra 20 40 60 80"', args_del_nodo(r) == 'arrastra 20 40 60 80',
           (args_del_nodo(r), r[:300]))
+
+    r = gesto(srv, 'drag', x='10', y='20', tox='30', toy='40', holdms=600, via='50,60;70,80')
+    check('R8 drag holdms y via: "arrastra 10 20 30 40 600 50 60 70 80"',
+          args_del_nodo(r) == 'arrastra 10 20 30 40 600 50 60 70 80', (args_del_nodo(r), r[:300]))
+    r = gesto(srv, 'drag', x='10', y='20', tox='30', toy='40', via='50,60', frame='640x360@1280x720+0+0')
+    check('R8 ...solo via, con frame: espera 0 (la de siempre) y el punto convertido',
+          args_del_nodo(r) == 'arrastra 20 40 60 80 0 100 120', (args_del_nodo(r), r[:300]))
+    r = gesto(srv, 'drag', x='10', y='20', tox='30', toy='40', holdms='900')
+    check('R8 ...y solo holdms', args_del_nodo(r) == 'arrastra 10 20 30 40 900', (args_del_nodo(r), r[:300]))
+    r = gesto(srv, 'drag', x='10', y='20', tox='30', toy='40', via='50')
+    check('R8 via mal escrito: CAPT-020, y el nodo no corre', mc.abre(r, 'SR_CAPTURE_VIA_FMT') and not args_del_nodo(r), r[:300])
+    r = gesto(srv, 'drag', x='10', y='20', tox='30', toy='40', holdms='5001')
+    check('R8 holdms por encima del tope: CAPT-021, y el nodo no corre',
+          mc.abre(r, 'SR_CAPTURE_HOLDMS_FMT') and not args_del_nodo(r), r[:300])
+    r = gesto(srv, 'tap', x='10', y='20', via='1,1')
+    check('R8 via con tap: DESK-025, y el nodo no corre',
+          mc.abre(r, 'SR_DESKTOP_NO_VA_CON_COMANDO_FMT') and '"via"' in r and not args_del_nodo(r), r[:300])
 
     # revisor del paisaje de la 1.29.3: un [NumeroComoTexto] pasa por LA regla del entero del binder (MotivoEntero)
     # y llega canonico. Cada tool lo leia con StrToIntDef: 10.0 (entero para JSON Schema y para esa regla) era -1

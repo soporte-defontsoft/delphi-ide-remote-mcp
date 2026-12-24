@@ -42,6 +42,8 @@ type
     FFrame: string;
     FToX: string;
     FToY: string;
+    FHoldMs: string;
+    FVia: string;
     FText: string;
     FRegion: string;
   public
@@ -92,6 +94,11 @@ type
     [SchemaDescription(SP_ADB_TOY)]
     [NumeroComoTexto]
     property ToY: string read FToY write FToY;
+    [SchemaDescription(SP_ADB_HOLDMS)]
+    [NumeroComoTexto]
+    property HoldMs: string read FHoldMs write FHoldMs;
+    [SchemaDescription(SP_ARRASTRE_VIA)]
+    property Via: string read FVia write FVia;
     [SchemaDescription(SP_ADB_TEXT)]
     property Text: string read FText write FText;
     [SchemaDescription(SP_ADB_REGION)]
@@ -131,7 +138,8 @@ uses
   Lsp.Capturas,
   Lsp.JuecesDeArgumentos,
   Lsp.Rutas,
-  System.Math;
+  System.Math,
+  System.Types;
 
 { El valor de una linea "<clave>: <valor>" de la salida de `wm size` / `wm
   density` ("Physical size: 1080x1920", "Override density: 320"); '' si no
@@ -267,6 +275,33 @@ begin
     Result := AExito
   else
     Result := AOutput.Trim;
+end;
+
+{ La orden del dispositivo de un drag con holdms o via (Lsp.InlineImages.CaminoDelArrastre):
+  apretar, quedarse quieto, pasar por cada punto en pasos -un salto no empieza un arrastre- y
+  soltar en el ultimo, todo en UNA orden. Cada input tarda ~100 ms (medido el 24-dic-2026 en
+  una Tab S6 Lite): esa es la pausa entre pasos, y APlazo crece con ellos. Solo numeros. }
+function OrdenDeArrastre(AX, AY: Integer; const ACamino: TArray<TPoint>; AEspera: Integer;
+  var APlazo: Integer): string;
+const
+  PASOS_POR_TRAMO = 5;
+  MS_POR_ORDEN = 400; // holgado: en una maquina lenta tarda mas
+begin
+  Result := Format('input motionevent DOWN %d %d', [AX, AY]);
+  if AEspera > 0 then
+    Result := Result + Format('; sleep %d.%.3d', [AEspera div 1000, AEspera mod 1000]);
+  var DX := AX;
+  var DY := AY;
+  for var P in ACamino do
+  begin
+    for var I := 1 to PASOS_POR_TRAMO do
+      Result := Result + Format('; input motionevent MOVE %d %d',
+        [DX + (P.X - DX) * I div PASOS_POR_TRAMO, DY + (P.Y - DY) * I div PASOS_POR_TRAMO]);
+    DX := P.X;
+    DY := P.Y;
+  end;
+  Result := Result + Format('; input motionevent UP %d %d', [DX, DY]);
+  Inc(APlazo, AEspera + (Length(ACamino) * PASOS_POR_TRAMO + 2) * MS_POR_ORDEN);
 end;
 
 { Si adb dice con SUS palabras que NO hizo lo pedido aunque saliera con 0. Su
@@ -486,6 +521,7 @@ begin
      'filter', Params.Filter, '', 'lines', Params.Lines, '', 'inline', IfThen(Params.Inline_, 'true', 'false'), 'true',
      'maxwidth', IfThen(Params.MaxWidth <> 0, IntToStr(Params.MaxWidth)), '',
      'frame', Params.Frame, '', 'tox', Params.ToX, '', 'toy', Params.ToY, '',
+     'holdms', Params.HoldMs, '', 'via', Params.Via, '',
      'text', Params.Text, '', 'region', Params.Region, ''], Suyos, VaCon);
   if Sobra <> '' then
     Exit(MsgFmt(SR_ADB_NO_VA_CON_COMANDO_FMT, [Sobra, IfThen(Cmd = '', 'devices', Cmd),
@@ -1014,27 +1050,46 @@ begin
     if FP <> '' then
       Exit(FP);
     var Orden: string;
-    var TX := 0;
-    var TY := 0;
+    var Camino: TArray<TPoint> := [];
+    var Espera := 0;
+    var Plazo := 15000;
     if Cmd = 'double-tap' then
       Orden := Format('input tap %d %d; input tap %d %d', [PX, PY, PX, PY])
     else
     begin
       if (Params.ToX.Trim = '') or (Params.ToY.Trim = '') then
         Exit(MsgText(SR_ADB_DRAG_NEED_TO));
-      FP := FramePoint(Params.Frame, Params.ToX, Params.ToY, TX, TY);
+      FP := CaminoDelArrastre(Params.Frame, Params.Via, Params.ToX, Params.ToY, Params.HoldMs, Camino, Espera);
       if FP <> '' then
         Exit(FP);
-      Orden := Format('input swipe %d %d %d %d %s', [PX, PY, TX, TY, ADB_ARRASTRE_MS]);
+      if (Espera = 0) and (Length(Camino) = 1) then
+        Orden := Format('input swipe %d %d %d %d %s', [PX, PY, Camino[0].X, Camino[0].Y, ADB_ARRASTRE_MS])
+      else
+        Orden := OrdenDeArrastre(PX, PY, Camino, Espera, Plazo);
     end;
     // la orden del dispositivo, UN argumento de adb (EnComillas: el CRT de Windows la
     // vuelve a trocear entera); son numeros del servidor
-    Output := RunAdb(Adb, DevArg + 'shell ' + EnComillas(Orden), 15000, ExitCode);
+    Output := RunAdb(Adb, DevArg + 'shell ' + EnComillas(Orden), Plazo, ExitCode);
     if Cmd = 'double-tap' then
       Result := ResultadoAdb(Output, ExitCode, MsgFmt(SK_ADB_DOBLE_TOQUE_FMT, [PX, PY, Output.Trim]).Trim)
+    else if Output.Contains('Unknown command') then
+      Result := MsgText(SR_ADB_SIN_MOTIONEVENT) // solo lo dice motionevent: swipe esta desde siempre
     else
-      Result := ResultadoAdb(Output, ExitCode, MsgFmt(SK_ADB_ARRASTRE_FMT, [PX, PY, TX, TY,
-        Output.Trim]).Trim);
+    begin
+      var Como := '';
+      if Espera > 0 then
+        Como := MsgFmt(SF_ADB_ARRASTRE_QUIETO_FMT, [Espera]);
+      if Length(Camino) > 1 then
+      begin
+        var Pasos: TArray<string> := [];
+        for var I := 0 to High(Camino) - 1 do
+          Pasos := Pasos + [Format('(%d,%d)', [Camino[I].X, Camino[I].Y])];
+        Como := Como + MsgFmt(SF_ADB_ARRASTRE_PASANDO_FMT, [string.Join(' ', Pasos)]);
+      end;
+      var Suelta := Camino[High(Camino)];
+      Result := ResultadoAdb(Output, ExitCode, MsgFmt(SK_ADB_ARRASTRE_FMT, [PX, PY, Suelta.X, Suelta.Y,
+        Como, Output.Trim]).Trim);
+    end;
   end
   else if Cmd = 'type' then
   begin
