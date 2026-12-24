@@ -344,7 +344,7 @@ MULTI-FILE TRANSACTIONS, all or nothing. Flow: begin (id) -> stage (kind=edit|cr
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-SAFE editing of plain-text NON-Delphi files (.md .txt .html .js .css .sql .py .bat .ini .json .yml .xml - ANY plain text); delphi_edit discipline, no Pascal gates. Modes: EDIT (unique anchor of full line(s): old/new, atline tie-break; fragment + atline + new: piece of a LONG line such as a README paragraph), DELETE (delete=true + old), "edits" (several, all or nothing), CREATE (create=true + content). Encoding and line endings kept, backup, atomic write. Refused: whole-file rewrites, Delphi sources/designers (delphi_edit), .dproj, binaries. Read first with delphi_read; copy the anchor exactly.
+SAFE editing of plain-text NON-Delphi files (.md .txt .html .js .css .sql .py .bat .ini .json .yml .xml - ANY plain text); delphi_edit discipline, no Pascal gates. Modes: EDIT (unique anchor of full line(s): old/new, atline tie-break; fragment + atline + new: piece of a LONG line such as a README paragraph), DELETE (delete=true + old), "edits" (several, all or nothing), CREATE (create=true + content). Encoding and line endings kept, backup, atomic write. Refused: whole-file rewrites, Delphi sources/designers (delphi_edit), .dproj/.groupproj (delphi_config), binaries. Read first with delphi_read; copy the anchor exactly.
 
 *Access: read-write (refused to a read-only credential).*
 

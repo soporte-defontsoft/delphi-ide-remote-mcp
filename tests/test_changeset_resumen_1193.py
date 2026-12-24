@@ -98,7 +98,9 @@ try:
     cs(command='stage', id=cid, kind='edit', path=TEXTO, old='uno', new='x', atline=2)
     r = cs(command='preview', id=cid)
     check('C3 un atline que no es la linea del ancla: la negativa de delphi_edit, con donde esta (EDIT-062)',
-          mc.abre(ancla(r), 'SR_EDIT_LINEA_ESTA_ESE_ANCLA_FMT') and 'occurrences: 1.' in ancla(r), r[:900])
+          mc.abre(ancla(r), 'SR_EDIT_LINEA_ESTA_ESE_ANCLA_FMT') and 'on line(s) 1 ' in ancla(r)
+          # decia "Actual occurrences: 1", que se leia como una cuenta (Haiku sobre la r9 de la 1.38)
+          and 'occurrences' not in ancla(r), r[:900])
     cs(command='rollback', id=cid)
 finally:
     s.cierra()

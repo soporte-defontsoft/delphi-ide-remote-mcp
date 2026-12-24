@@ -495,6 +495,18 @@ check('lint: ...deja de estar clean, con su nota (STYLE-054)',
 out = call('delphi_styles', {"path": STY3, "command": "build"})
 check('build: ...y no lo convierte (STYLE-039 con el error de FMX)',
       mc.rechazado(out) and 'EReadError' in out, out[:300])
+# ...y un texto que ni es un .style (EParserError en su linea 1): el conversor sacaba de el un contenedor
+# VACIO (31 bytes) y build decia ok:true, donde lint y STYLE-055 prometen que lo niega (Haiku sobre la r9 de
+# la 1.38). El juez va ANTES del conversor (STYLE-091) y no queda ningun .bin.style
+STY4 = os.path.join(BASE, 'Styles4')
+os.makedirs(STY4)
+open(os.path.join(STY4, 'Malo.style'), 'w', encoding='utf-8', newline='\r\n').write('style book malo\nend\n')
+out = call('delphi_styles', {"path": STY4, "command": "build"})
+d = json.loads(out) if out.lstrip().startswith('{') else {}
+_e = ((d.get('converted') or [{}])[0]).get('error', '')
+check('build: un texto que no es un .style no se convierte en uno vacio (STYLE-091, nada escrito)',
+      d.get('ok') is False and _e.startswith('[STYLE-091 DENIED]') and 'EParserError' in _e
+      and not os.path.exists(os.path.join(STY4, 'Malo.bin.style')), out[:400])
 
 # ---- refusals ----
 out = call('delphi_styles', {"path": STY, "command": "get", "style": "x"})

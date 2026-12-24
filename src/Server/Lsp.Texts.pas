@@ -12004,9 +12004,13 @@ const
     'has it: it was read with a tool that destroyed its accented ' +
     'characters. Read it again with delphi_read and copy it from there.';
 
+  { %d = el atline; %s = las lineas donde SI esta (ListaDeLineas). Decia "Actual occurrences: 7"
+    y se leia como una cuenta de un ancla que estaba una vez, en la 7 porque una entrada anterior
+    del lote habia metido dos lineas (Haiku sobre la r9 de la 1.38) }
   SR_EDIT_LINEA_ESTA_ESE_ANCLA_FMT =
-    '[EDIT-062 INVALID_PARAM] That anchor is not on line %d. Actual ' +
-    'occurrences: %s. Read again with delphi_read.';
+    '[EDIT-062 INVALID_PARAM] That anchor is not on line %d: it is on line(s) ' +
+    '%s (in a batch, the lines of the file as the earlier entries left it). ' +
+    'Read again with delphi_read.';
 
   // Mensajes que estaban en linea en Lsp.Scaffold.pas (paso 3c, 27-sep-2026)
   SR_CREATE_KIND_DEBE_SER_FORM =
@@ -12818,6 +12822,13 @@ const
     '[STYLE-039 DENIED] %d of %d styles did not convert ' +
     '(converted[].error says why): the .rc was not compiled, so nothing ' +
     'new is embedded until they do.';
+  { build de un estilo que FMX no puede CARGAR: el juez (IgnoradoPorFmx) va antes del conversor,
+    que de un texto que no es un .style sacaba un contenedor VACIO y ok:true, donde lint y STYLE-055
+    prometen que build lo niega (Haiku sobre la r9 de la 1.38). %s = el error del lector de FMX }
+  SR_STYLES_BUILD_NO_CARGA_FMT =
+    '[STYLE-091 DENIED] FMX cannot load it (%s), so it was not converted: the app ' +
+    'would get nothing from it. Fix the text .style; lint says the same in ' +
+    'fmxCannotLoad.';
 
   SR_STYLES_BUILD_RC_FMT =
     '[STYLE-040 DENIED] %s did not compile, so there is no new .res to ' +
@@ -14510,7 +14521,7 @@ const
     '(delete=true + old), "edits" (several, all or nothing), CREATE ' +
     '(create=true + content). Encoding and line endings kept, backup, ' +
     'atomic write. Refused: whole-file rewrites, Delphi ' +
-    'sources/designers (delphi_edit), .dproj, binaries. Read first with ' +
+    'sources/designers (delphi_edit), .dproj/.groupproj (delphi_config), binaries. Read first with ' +
     'delphi_read; copy the anchor exactly.';
 
   // Descripciones que estaban en linea en Mcp.Tools.Vault.pas (paso 3d, 27-sep-2026)

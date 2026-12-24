@@ -1910,10 +1910,22 @@ begin
       // que diga de el, con el nombre del destino
       Inc(N);
       Hecho := TPath.Combine(Tmp, IntToStr(N) + COLA_DE_ESTILO_BINARIO);
+      // lo que FMX no puede CARGAR no se convierte. El juez, el de siempre (IgnoradoPorFmx: FMX
+      // lee el texto como lo leera la app), ANTES: de un texto que no es un .style ("style book x"
+      // y "end": EParserError en su linea 1) el conversor sacaba un contenedor VACIO y build
+      // decia ok:true, donde lint (STYLE-054) y STYLE-055 prometen que lo niega (Haiku sobre la r9
+      // de la 1.38). Lo que FMX ignora sale abajo de esta MISMA pasada
+      var Juzgado := IgnoradoPorFmx(F, Ignorado, NoCarga);
       // en su contenedor, sobre los bytes del estilo leidos por la puerta: el
       // conversor ni lee la carpeta del agente ni corre en ella (forma 6 de la 1.26)
       var Producido: TArray<Byte>;
-      Out := EstiloEnBinario(LeeBytes(F, [ltJaula]), TPath.GetFileName(F), Producido, Code);
+      if Juzgado and (NoCarga <> '') then
+      begin
+        Out := MsgFmt(SR_STYLES_BUILD_NO_CARGA_FMT, [NoCarga]);
+        Code := 1;
+      end
+      else
+        Out := EstiloEnBinario(LeeBytes(F, [ltJaula]), TPath.GetFileName(F), Producido, Code);
       if Code = 0 then
       begin
         EscribeBytes(Hecho, Producido, ltTemporal);
@@ -1932,7 +1944,7 @@ begin
         // lo que el binario NO lleva aunque el texto lo diga: lo que FMX se
         // trago al cargarlo (IgnoradoPorFmx). Salia ok:true y nada mas
         // (Hermes, completo de la 1.20.1)
-        if IgnoradoPorFmx(F, Ignorado, NoCarga) and (Length(Ignorado) > 0) then
+        if Juzgado and (Length(Ignorado) > 0) then
         begin
           var Lista := TJSONArray.Create;
           for var Cosa in Ignorado do

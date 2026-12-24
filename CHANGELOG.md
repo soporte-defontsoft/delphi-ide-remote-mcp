@@ -45,9 +45,16 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   the agent to an empty `outputTail`. Found by Fable 5.2 in a session of another project.
 - **`EDIT-128` no longer says that `delphi_create` writes a new `.groupproj`**: it does not create groups. For a group
   it says that no tool creates one, that `delphi_upload` writes one as given and that `delphi_config add-project` says
-  what it lacks (GROUP-005). Hermes with `qwen4-35b-a3b-nvfp4` spent ten turns on it.
+  what it lacks (GROUP-005). Hermes with `qwen4-35b-a3b-nvfp4` spent ten turns on it. The description of
+  `delphi_textedit` names `.groupproj` among what it refuses, next to `.dproj`.
 - **The warning of a `.style` that FMX cannot load (STYLE-055) no longer speaks of a copy from before** when the file
   is new: there is none. On an edit the copy is named by the edit itself, as always.
+- **`delphi_styles build` no longer turns a `.style` that FMX cannot load into an empty one.** A text that is not a
+  style at all (`EParserError` on its line 1) came out of the converter as an empty container, with `ok: true`, while
+  lint (STYLE-054) and STYLE-055 said that build refuses it. FMX is asked first now, as lint and `set` ask it: such a
+  file is not converted (STYLE-091) and nothing is written.
+- **EDIT-062 says on which line(s) the anchor is**, and that in a batch they are the lines of the file as the earlier
+  entries left it: it said "Actual occurrences: 7" of an anchor that was there once, on line 7.
 - **The map of `delphi_help` says where a file is copied** (`delphi_move copy=true`): it said "delete / move (rename) a
   file", and an agent copied one with its own file system, outside the server.
 - **A name written right before `<` or `<=` is a reference like any other.** The engine answers nothing for it
