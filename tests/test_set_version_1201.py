@@ -228,7 +228,15 @@ r1 = S.call('delphi_edit', {'path': P7, 'old': '<Project', 'new': '<Project'})
 r2 = S.call('delphi_textedit', {'path': P7, 'old': '<Project', 'new': '<Project'})
 check('V13 delphi_edit y delphi_textedit con un .dproj: EDIT-128 los dos, que nombra delphi_config',
       mc.abre(r1, 'SR_EDIT_FICHERO_DE_PROYECTO_FMT') and mc.abre(r2, 'SR_EDIT_FICHERO_DE_PROYECTO_FMT')
-      and 'delphi_config' in r1 and open(P7, 'rb').read() == b10, [r1[:160], r2[:160]])
+      and 'delphi_config' in r1 and 'delphi_create' in r1 and open(P7, 'rb').read() == b10, [r1[:160], r2[:160]])
+# ---- V13b un .groupproj: EDIT-128 decia "delphi_create writes a new one", y delphi_create no crea grupos (Qwen4
+# por Hermes, completo de la r8 de la 1.38: ~10 turnos hasta subirlo con delphi_upload). Dice quien lo escribe ----
+G13 = os.path.join(BASE, 'Grupo13.groupproj')
+r3 = S.call('delphi_textedit', {'path': G13, 'create': True,
+                                'content': '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n</Project>'})
+check('V13b delphi_textedit create de un .groupproj: EDIT-128, sin mandar a delphi_create, con delphi_upload, nada escrito',
+      mc.abre(r3, 'SR_EDIT_FICHERO_DE_PROYECTO_FMT') and 'delphi_create' not in r3 and 'delphi_upload' in r3
+      and 'delphi_config' in r3 and not os.path.exists(G13), r3[:300])
 
 # ---- V14..V16 una clave FileVersion que el build lee y el escritor no reescribe en su sitio (A3 de la 1.27):
 # dentro de un CDATA, o con una entidad en el nombre. El juez (el lector de view, como msbuild) la lee; el

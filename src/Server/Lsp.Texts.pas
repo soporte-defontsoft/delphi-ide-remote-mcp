@@ -5409,12 +5409,13 @@ const
     'command=prop classname=<class> framework=fmx.';
   { Un .style escrito por delphi_textedit (create o edit) no pasaba por el
     juez de set: se pregunta a FMX DESPUES de escribir y se dice (Hermes,
-    rondas de la 1.21.0; 1.21.4). }
+    rondas de la 1.21.0; 1.21.4). La copia de antes, si la hay, la dice la
+    edicion (SYS-045 o su linea Backup): la nota la repetia tambien al CREAR,
+    sin copia ninguna (Qwen4 por Hermes, completo de la r8 de la 1.38). }
   SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT =
     '[STYLE-055] WARNING: FMX cannot load the .style as written - %s. The ' +
-    'app would not get it and delphi_styles build would refuse it. The copy ' +
-    'from before is in __delphi-patch; delphi_styles lint shows what else ' +
-    'FMX ignores.';
+    'app would not get it and delphi_styles build would refuse it; ' +
+    'delphi_styles lint shows what else FMX ignores.';
   SN_STYLES_FMX_NO_CARGA =
     '[STYLE-054] FMX cannot load these text styles at all (fmxCannotLoad, ' +
     'with the error its reader raised): the app does not get them and build ' +
@@ -6518,7 +6519,7 @@ const
     '  change text that is not Pascal ..... delphi_textedit'#10 +
     '  several files ALL-OR-NOTHING ....... delphi_changeset'#10 +
     '  create project/unit/form/frame ..... delphi_create'#10 +
-    '  delete / move (rename) a file ...... delphi_delete, delphi_move'#10 +
+    '  delete/move/rename/copy a file ..... delphi_delete, delphi_move'#10 +
     '  upload a binary or a chunk ......... delphi_upload'#10 +
     '  rename a symbol .................... delphi_rename_symbol ' +
     '(preview, then mode=apply)'#10#10 +
@@ -6755,8 +6756,8 @@ const
     '(path = folder or project): test projects below (.dpr using DUnitX, ' +
     'or console one whose name says test/spec). run (project = test ' +
     '.dproj): builds and runs that runner; returns STRUCTURED result ' +
-    '(counts, failures, exitCode, duration) from DUnitX summary or ' +
-    'hand-written runner''s PASS/FAIL + ExitCode convention. Run fails on ' +
+    '(counts, failures, exitCode, duration) from the DUnitX or DUnit ' +
+    'summary, or a hand-written runner''s PASS/FAIL + ExitCode convention. Run fails on ' +
     'a raising test, and on runner exit with error even with green ' +
     'counts. Running requires AllowTests in workspace. Binary runs in ' +
     'own Windows container on a COPY of its output folder: reads and ' +
@@ -6898,12 +6899,27 @@ const
     'it as good. Look at outputTail to see what failed, and if you want ' +
     'the count, follow countsFormat (first word PASS/OK/FAIL/ERROR per ' +
     'line).';
+  { ...y si no escribio NADA, no hay outputTail que mirar ni formato que no se entienda: un
+    programa que necesita una ventana acaba asi en el contenedor, que no tiene escritorio
+    (medido el 24-dic-2026: el proyecto DUnit de la plantilla del IDE sin consola sale con 1
+    en 0,2 s y sin una linea; lo vio la sesion de otro proyecto con Fable 5.2). El runner de
+    DUnit abre su ventana salvo en un programa de consola (DUnitTestRunner: IsConsole), y la
+    plantilla lo es solo con CONSOLE_TESTRUNNER definido. %d = el codigo de salida }
+  SN_TEST_SIN_SALIDA_FMT =
+    '[TEST-041] FAILED: the program ended with exit code %d and wrote ' +
+    'NOTHING, so no test said a word - it may not have run a single one, ' +
+    'and this says nothing about your tests. A program that needs a window ' +
+    'ends like this here (the container has no desktop): DUnit''s runner ' +
+    'opens its window unless the program is a console one, and the IDE''s ' +
+    'DUnit test project is one only with CONSOLE_TESTRUNNER defined ' +
+    '(delphi_config set-property name=DCC_Define ' +
+    'value=CONSOLE_TESTRUNNER;$(DCC_Define)).';
 
   SN_TEST_NO_COUNTS =
     '[TEST-010] It finished fine but I could NOT count a single test, so ' +
     'I do not tell you "pass": a binary ending with exitCode 0 does not ' +
     'prove it tested anything. Either the project runs no tests, or its ' +
-    'output follows neither of the two formats I can read (see ' +
+    'output follows none of the formats I can read (see ' +
     '"countsFormat" in command=discover).';
 
   { Un filter que no casa nada: DUnitX corre cero tests y sale con 0. Lo que
@@ -6934,8 +6950,8 @@ const
     'not PASS), and "[ OK ] 12 something" does not either (it starts ' +
     'with a bracket). If you print lines that resemble it and do not ' +
     'count, I tell you in "linesNotCounted". And end with an ExitCode ' +
-    'other than 0 if something failed. With DUnitX none of this is ' +
-    'needed: its summary is read.';
+    'other than 0 if something failed. With DUnitX, or a DUnit runner on ' +
+    'the console, none of this is needed: its own summary is read.';
 
   SN_TEST_RUNS_ON =
     '[TEST-012] command=run builds AND runs the SAME platform: the ' +
@@ -11766,12 +11782,20 @@ const
   { Un proyecto del IDE, el MISMO texto en delphi_edit, delphi_textedit y delphi_changeset:
     se mandaban el uno al otro (EDIT-032 a textedit, TEXT-001 al IDE /
     delphi_create) y ninguno a delphi_config, que es quien lo edita (Hermes,
-    dirigido de la 1.20.1). %s = el fichero. }
+    dirigido de la 1.20.1). %0:s = el fichero; %1:s = quien escribe uno nuevo,
+    SF_PROYECTO_NUEVO_DPROJ o SF_PROYECTO_NUEVO_GRUPO: de un grupo decia
+    "delphi_create writes a new one", y delphi_create no crea grupos (Qwen4 por
+    Hermes, completo de la r8 de la 1.38: diez turnos hasta subirlo). }
   SR_EDIT_FICHERO_DE_PROYECTO_FMT =
-    '[EDIT-128 INVALID_PARAM] %s is a project file: delphi_config edits it ' +
+    '[EDIT-128 INVALID_PARAM] %0:s is a project file: delphi_config edits it ' +
     '(platforms, search paths, output, version, SDK, profile, units, ' +
-    'deploy files, the projects of a group) and delphi_create writes a new ' +
-    'one; delphi_edit, delphi_textedit and delphi_changeset do not write it.';
+    'deploy files, the projects of a group) and %1:s; delphi_edit, ' +
+    'delphi_textedit and delphi_changeset do not write it.';
+  SF_PROYECTO_NUEVO_DPROJ =
+    'delphi_create writes a new one';
+  SF_PROYECTO_NUEVO_GRUPO =
+    'no tool creates a new group: delphi_upload writes one as given, and ' +
+    'delphi_config add-project says what it lacks to be one the IDE reads (GROUP-005)';
 
   // EDIT-034, EDIT-035 y EDIT-036 (los de createunit: solo un .pas, nunca
   // sobreescribe, un identificador valido) se retiraron en la 1.28 (B10): la
@@ -15635,6 +15659,10 @@ const
 
   SF_TEST_CONSOLA_PASS_FAIL =
     'console (PASS/FAIL + ExitCode)';
+
+  { Lo que dice "framework" cuando las cuentas salen del resumen de DUnit (su TextTestRunner) }
+  SF_TEST_DUNIT =
+    'DUnit (its console summary)';
 
   // Textos que estaban en linea en Mcp.Tools.Designer.pas (el resto, 27-sep-2026)
   SF_DSGN_BLOQUE_LINEAS_FMT =

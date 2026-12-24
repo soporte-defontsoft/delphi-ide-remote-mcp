@@ -145,7 +145,10 @@ function ProyectoDenegado(const APath: string): string;
 begin
   Result := '';
   if EsRutaDeProyecto(APath) then
-    Result := MsgFmt(SR_EDIT_FICHERO_DE_PROYECTO_FMT, [TPath.GetFileName(APath)]);
+    // ...con quien escribe uno nuevo: un .dproj, delphi_create; un grupo, ninguna tool
+    // (decia delphi_create tambien de un grupo: Qwen4 por Hermes, r8 de la 1.38)
+    Result := MsgFmt(SR_EDIT_FICHERO_DE_PROYECTO_FMT, [TPath.GetFileName(APath),
+      MsgText(if EsGrupoDeProyectos(APath) then SF_PROYECTO_NUEVO_GRUPO else SF_PROYECTO_NUEVO_DPROJ)]);
 end;
 
 function EsXmlDelIde(const APath: string): Boolean;

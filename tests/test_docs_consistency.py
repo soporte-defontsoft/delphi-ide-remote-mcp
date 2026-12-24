@@ -52,6 +52,10 @@ check('las LSP-backed existen todas', all(t in TOOLS for t in LSP_BACKED),
 fuera = [t for t in TOOLS if not re.search(r'\b%s\b' % re.escape(t), TAREAS)]
 check('delphi_help tasks nombra TODAS las tools de tools/list',
       mc.abre(TAREAS, 'SN_HELP_TASKS') and not fuera, fuera or TAREAS[:200])
+# ...y COPIAR un fichero tambien sale (delphi_move copy=true): la tabla decia "delete / move (rename) a file", y un
+# agente (Fable 5.2, sesion de otro proyecto, 23-dic-2026) no lo encontro y copio con el sistema de ficheros
+check('delphi_help tasks dice donde se copia un fichero (delphi_move, que dice copy=true en su descripcion)',
+      re.search(r'(?im)^\s*\S.*\bcopy\b.*\.\.\s.*\bdelphi_move\b', TAREAS) is not None, TAREAS[:1200])
 
 # ---- un parametro se nombra como lo publica el esquema (1.32.0) -------------
 # El juez es tools/list: un texto que nombra un parametro con otras mayusculas

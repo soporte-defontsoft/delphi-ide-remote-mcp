@@ -35,6 +35,21 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   `.dpr` names with a path outside the roots is resolved by the engine all the same, and `rejected` gave its path and the
   line of the declaration (also in 1.37). `resolvedTo` is now `outside this workspace`, with no line, in every list that
   carries it.
+- **`delphi_test` reads DUnit, the test framework that comes with the IDE.** A DUnit runner on the console prints its own
+  summary (`OK: 3 tests`, or `FAILURES!!!` and `Run` / `Failures` / `Errors`), and the server read none of it: a green
+  suite of three tests came back as ONE test passed (the line `OK: 3 tests` taken for one PASS line), and a red one,
+  which DUnit ends with exit code 0, as `no-tests` ("it finished fine"). Its counts decide now, each failure and error
+  comes with its message, and `framework` says `DUnit (its console summary)`. A test program that writes nothing and
+  ends with an error - DUnit's window runner does, in the container of the service, which has no desktop - is a fail
+  that says so (TEST-041) and how the IDE's DUnit project becomes a console one (`CONSOLE_TESTRUNNER`), where it sent
+  the agent to an empty `outputTail`. Found by Fable 5.2 in a session of another project.
+- **`EDIT-128` no longer says that `delphi_create` writes a new `.groupproj`**: it does not create groups. For a group
+  it says that no tool creates one, that `delphi_upload` writes one as given and that `delphi_config add-project` says
+  what it lacks (GROUP-005). Hermes with `qwen4-35b-a3b-nvfp4` spent ten turns on it.
+- **The warning of a `.style` that FMX cannot load (STYLE-055) no longer speaks of a copy from before** when the file
+  is new: there is none. On an edit the copy is named by the edit itself, as always.
+- **The map of `delphi_help` says where a file is copied** (`delphi_move copy=true`): it said "delete / move (rename) a
+  file", and an agent copied one with its own file system, outside the server.
 - **A name written right before `<` or `<=` is a reference like any other.** The engine answers nothing for it
   (`if Total < 10`; with `=`, `>` and `<>` it does; measured in 13.1 and 13.2), so `delphi_references` left it
   "unverified", `delphi_definition` answered null and `delphi_rename_symbol` refused (RENAME-018). The text the engine is
@@ -178,6 +193,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   The real faults it uncovered in the server are above.
 - `tools/list` has one budget, 110,000 characters, measured with everything a client can be served, the vault tools
   included (docs/TOOL-DESCRIPTIONS.md).
+- `test_dunit_138` runs the IDE's DUnit project template through `delphi_test`: green, red, a program that writes
+  nothing, and the console define that TEST-041 advises.
 
 ## [1.37.0] - 2026-12-23
 

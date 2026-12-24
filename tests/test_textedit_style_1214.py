@@ -38,12 +38,21 @@ try:
     r = srv.call('delphi_textedit', {'path': sty, 'create': True, 'content': MALO})
     check('T1 create de un .style que FMX no carga: escrito y la nota STYLE-055',
           not mc.fallo(r) and os.path.isfile(sty) and mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:400])
+    # T1b el fichero es NUEVO: no hay copia de antes. La nota decia "The copy from before is in __delphi-patch"
+    # tambien al crear (Qwen4 por Hermes, completo de la r8 de la 1.38; medido en la VM: la papelera, vacia)
+    papelera = os.path.join(BASE, '__delphi-patch')
+    copias = [f for _, _, fs in os.walk(papelera) for f in fs if f.lower().startswith('roto.style')]
+    check('T1b create: ni la nota ni la respuesta nombran una copia de antes, y no la hay',
+          '__delphi-patch' not in r and not copias, [r[:400], copias])
     r = srv.call('delphi_textedit', {'path': sty, 'old': "    TextSettings.FontColor = $FFFF0000",
                                      'new': "    TextSettings.FontColor = xFFFF0000"})
     check('T2 edit que lo arregla: escrito y sin la nota', not mc.fallo(r) and not mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:300])
     r = srv.call('delphi_textedit', {'path': sty, 'edits': [{'old': "    TextSettings.FontColor = xFFFF0000",
                                                              'new': "    TextSettings.FontColor = $FFFF0000"}]})
     check('T3 edits (la tanda) que lo rompe otra vez: la nota', not mc.fallo(r) and mc.es(r, 'SN_TEXTEDIT_STYLE_FMX_NO_CARGA_FMT'), r[:300])
+    # (en la tercera escritura del dia no es SYS-045 sino la linea Backup de la edicion: una copia por fichero y dia)
+    check('T3b al editar, la copia de antes la dice la edicion, fuera de la nota (que ya no la repite)',
+          '__delphi-patch' in r.split('[STYLE-055]')[0], r[-400:])
     srv.call('delphi_textedit', {'path': sty, 'old': "    TextSettings.FontColor = $FFFF0000",
                                  'new': "    TextSettings.FontColor = xFFFF0000"})
     i = mc.id_changeset(srv.call('delphi_changeset', {'command': 'begin'}))

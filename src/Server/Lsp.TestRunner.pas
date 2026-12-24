@@ -367,6 +367,113 @@ begin
     Result := Parcial;
 end;
 
+{ El resumen de DUnit, el de su TextTestRunner (DUnitConsts: sTestResultsOk,
+  sTestResultsFailures, sTestResults, sRunCount, sFailureCount, sErrorsCount, que escribe
+  TTextTestListener.PrintHeader), leido como el de DUnitX y en su mismo registro: sus
+  cuentas y la linea en que acaba (Fin -1 si no hay). Todo bien, una linea:
+    OK: 3 tests
+  y con algo rojo, cinco seguidas:
+    FAILURES!!!
+    Test Results:
+    Run:             3
+    Failures:        1
+    Errors:          0
+  Gana el ULTIMO: el runner lo escribe al acabar, y antes un test puede haber escrito
+  cualquier cosa. Detras van los errores y los fallos (PrintErrors, PrintFailures), cada
+  uno "  1) [Unidad] TClase.Metodo: EClase" con su mensaje entre comillas dos lineas mas
+  abajo (sFailedTestDetails): a AFails, "Unidad.TClase.Metodo: EClase - mensaje". Sin
+  el, "OK: 3 tests" contaba UN test (la regla de la primera palabra) y una suite roja,
+  que DUnit acaba con 0, salia no-tests (medido el 24-dic-2026 con la plantilla DUnit del
+  IDE; lo vio la sesion de otro proyecto con Fable 5.2). }
+function ResumenDeDUnit(const ALineas: TArray<string>; AFails: TJSONArray): TResumenDUnitX;
+const
+  TODO_BIEN = '^\s*OK:\s*(\d+)\s+tests?\s*$';
+  CUENTA = '^\s*(Run|Failures|Errors):\s*(\d+)\s*$';
+  DETALLE = '^\s*\d+\)\s+\[([^\]]*)\]\s+(\S+):\s*(.*?)\s*$';
+  CABECERA_DE_DETALLES = '^\s*There (was|were) \d+ (failure|error)s?:\s*$';
+var
+  I: Integer;
+  M: TMatch;
+begin
+  Result.Found := -1;
+  Result.Passed := -1;
+  Result.Failed := -1;
+  Result.Errored := -1;
+  Result.Fin := -1;
+  for I := 0 to High(ALineas) do
+  begin
+    // detras de un resumen ROJO van sus errores y fallos, con el mensaje de cada test: un
+    // "OK: 9 tests" en una linea de un mensaje no es otro resumen (daba verde una suite roja)
+    if (Result.Fin >= 0) and (Result.Failed + Result.Errored > 0) and
+      TRegEx.IsMatch(ALineas[I], CABECERA_DE_DETALLES) then
+      Break;
+    M := TRegEx.Match(ALineas[I], TODO_BIEN);
+    if M.Success then
+    begin
+      Result.Found := StrToInt(M.Groups[1].Value);
+      Result.Passed := Result.Found;
+      Result.Failed := 0;
+      Result.Errored := 0;
+      Result.Fin := I;
+    end
+    else if (ALineas[I].Trim = 'FAILURES!!!') and (I + 4 <= High(ALineas)) and
+      (ALineas[I + 1].Trim = 'Test Results:') then
+    begin
+      var Corridos := -1;
+      var Fallos := -1;
+      var Errores := -1;
+      for var J := I + 2 to I + 4 do
+      begin
+        M := TRegEx.Match(ALineas[J], CUENTA);
+        if not M.Success then
+          Break;
+        if M.Groups[1].Value = 'Run' then
+          Corridos := StrToInt(M.Groups[2].Value)
+        else if M.Groups[1].Value = 'Failures' then
+          Fallos := StrToInt(M.Groups[2].Value)
+        else
+          Errores := StrToInt(M.Groups[2].Value);
+      end;
+      if (Corridos >= 0) and (Fallos >= 0) and (Errores >= 0) then
+      begin
+        Result.Found := Corridos;
+        Result.Failed := Fallos;
+        Result.Errored := Errores;
+        Result.Passed := Corridos - Fallos - Errores;
+        if Result.Passed < 0 then
+          Result.Passed := 0;
+        Result.Fin := I + 4;
+      end;
+    end;
+  end;
+  if Result.Fin < 0 then
+    Exit;
+  for I := Result.Fin + 1 to High(ALineas) do
+  begin
+    M := TRegEx.Match(ALineas[I], DETALLE);
+    if not M.Success then
+      Continue;
+    var Texto := M.Groups[1].Value + '.' + M.Groups[2].Value + ': ' + M.Groups[3].Value;
+    // su mensaje: la primera linea entre comillas de las tres siguientes (tras "at <direccion>")
+    for var J := I + 1 to I + 3 do
+    begin
+      if J > High(ALineas) then
+        Break;
+      var T := ALineas[J].Trim;
+      if T.StartsWith('"') then
+      begin
+        T := T.Substring(1);
+        if T.EndsWith('"') then
+          T := T.Substring(0, T.Length - 1);
+        Texto := Texto + ' - ' + T;
+        Break;
+      end;
+    end;
+    if AFails.Count < 50 then
+      AFails.Add(Texto);
+  end;
+end;
+
 { DUnitX prints, among other things:
     Tests Found   : 12
     Tests Passed  : 11
@@ -446,6 +553,22 @@ begin
           Fails.Add(R);
     finally
       Rojos.Free;
+    end;
+  end;
+  // el resumen de DUnit (su TextTestRunner) antes que la regla de la primera palabra,
+  // que contaba su "OK: 3 tests" como UN test; y la respuesta dice con que se conto
+  if not HasNumbers then
+  begin
+    var DUnit := ResumenDeDUnit(LineasDelTexto(AOutput), Fails);
+    if DUnit.Fin >= 0 then
+    begin
+      Found := DUnit.Found;
+      Passed := DUnit.Passed;
+      Failed := DUnit.Failed;
+      Errored := DUnit.Errored;
+      HasNumbers := True;
+      ARet.RemovePair('framework').Free;
+      ARet.AddPair('framework', MsgText(SF_TEST_DUNIT));
     end;
   end;
   if not HasNumbers then
@@ -1052,8 +1175,13 @@ begin
     if ExitCode <> 0 then
     begin
       Result.AddPair('result', 'fail');
-      Result.AddPair('noTestsNote', MsgFmt(SN_TEST_NO_COUNTS_FAILED_FMT,
-        [ExitCode]));
+      // sin una sola linea no hay formato que no se entienda ni outputTail que mirar:
+      // un programa con ventana acaba asi en el contenedor (TEST-041, medido el 24-dic-2026)
+      if Output.Trim = '' then
+        Result.AddPair('noTestsNote', MsgFmt(SN_TEST_SIN_SALIDA_FMT, [ExitCode]))
+      else
+        Result.AddPair('noTestsNote', MsgFmt(SN_TEST_NO_COUNTS_FAILED_FMT,
+          [ExitCode]));
     end
     else
     begin
