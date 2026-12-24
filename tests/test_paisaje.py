@@ -491,9 +491,9 @@ REGLAS = [
      [('FormRender.Comun.pas', 'RespondeEscala'), ('FormRender.Comun.pas', 'RespondeAlineados'),
       ('FormRender.Comun.pas', 'RespondeOrden'), ('FormRender.Comun.pas', 'EscribeComoElIde'),
       ('FormRender.Comun.pas', 'RespondeLoLeido'), ('FormRender.Comun.pas', 'ConvierteComoElIde'),
-      ('FormRender.Comun.pas', 'RespondeFallo')],
+      ('FormRender.Comun.pas', 'RespondeFallo'), ('FormRender.Comun.pas', 'RespondeIgnorada')],
      'RespondeEscala, RespondeAlineados, RespondeOrden, EscribeComoElIde, RespondeLoLeido, ConvierteComoElIde y '
-     'RespondeFallo (FormRender.Comun, F9 de la 1.33)'),
+     'RespondeFallo (FormRender.Comun, F9 de la 1.33); IGNORED=, por RespondeIgnorada (1.38)'),
     # ...y las del conversor de estilos (SC_), las que lee Lsp.Styles
     ('una linea del conversor de estilos a mano', r"\bSC_(?:SHADOWED|IGNORED)\s*\+",
      [('DelphiStyleConvert.dpr', 'Pisados'), ('DelphiStyleConvert.dpr', 'Check')],

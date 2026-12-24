@@ -16,9 +16,26 @@ uses
   de 23.488 cabeceras de las fuentes del IDE, en 17 unidades; Vcl.Forms, Vcl.Grids...). Las de la otra
   rama, si no pisan a ninguna. Un trozo sin cabecera (un .inc) se lee como un implementation. }
 function CuerposDelFuente(const AFuente: string): TArray<TCuerpoPas>;
-{ ...y las lineas (0-based) con una CABECERA de rutina de ese nombre, tenga cuerpo o no: una
+
+type
+  { Una CABECERA de rutina de un nombre dado (CabecerasDelNombre) }
+  TCabeceraDeRutina = record
+    Linea: Integer;  // 0-based
+    Escrito: string; // su nombre como va escrito alli: TFoo.Guarda, o Guarda en una declaracion y en una anidada
+  end;
+
+{ ...y las lineas con una CABECERA de rutina de ese nombre, tenga cuerpo o no: una
   declaracion, una anidada en otra, o una de una rama que no se leyo }
-function CabecerasDelNombre(const AFuente, ANombre: string): TArray<Integer>;
+function CabecerasDelNombre(const AFuente, ANombre: string): TArray<TCabeceraDeRutina>;
+{ De esas, las que tienen un cuerpo que routine= NO mira (ASuyas: las de ACuerpos que si mira): la de
+  dentro de otra rutina - anidada; ADentroDe dice en cual, '' si en ninguna - y la escrita con su clase
+  (una declaracion no la lleva) que no empieza ninguna de ACuerpos y trae su begin antes de la siguiente
+  leida, que es la de una rama de un IFDEF que no se pudo delimitar (dos cabeceras con un cuerpo comun, no:
+  ese se mira). Con el nombre pedido con su clase, solo las escritas asi. Una declaracion, que no
+  tiene cuerpo, no sale. Lo que la lectura no supo delimitar se DICE: buscar en Guarda daba 3 aciertos de
+  5 y nada decia que habia otra dentro de otra rutina (revisor de la 1.38) }
+function CabecerasSinMirar(const AFuente, ANombre: string; const ACuerpos, ASuyas: TArray<TCuerpoPas>;
+  out ADentroDe: TArray<string>): TArray<Integer>;
 
 { El nombre de una rutina como lo apunta Cuerpos, de como lo escriba quien pide: con la palabra
   delante, con su cabecera detras o con los genericos }
@@ -219,25 +236,78 @@ begin
     end));
 end;
 
-function CabecerasDelNombre(const AFuente, ANombre: string): TArray<Integer>;
+{ Las de ALineas, la vista del codigo por lineas }
+function CabecerasEn(const ALineas: TArray<string>; const ANombre: string): TArray<TCabeceraDeRutina>;
+var
+  Una: TCabeceraDeRutina;
 begin
   Result := [];
   var N := UltimoTrozo(NombreDeRutina(ANombre));
   if N = '' then
     Exit;
-  var Lineas := LineasDelTexto(CodigoPascal(AFuente));
-  for var I := 0 to High(Lineas) do
+  for var I := 0 to High(ALineas) do
   begin
     // (EL lector de una cabecera es una expresion regular: solo donde esta el nombre)
-    if not SinMayusculas(Lineas[I]).Contains(SinMayusculas(N)) then
+    if not SinMayusculas(ALineas[I]).Contains(SinMayusculas(N)) then
       Continue;
-    var Col := ColumnaDelNombreDeRutina(Lineas[I]);
+    var Col := ColumnaDelNombreDeRutina(ALineas[I]);
     if Col < 0 then
       Continue;
     // hasta los parametros, el tipo o el ';': TForm1.Guarda(...), Guarda: Integer
-    var Escrito := NombreDeRutina(Copy(Lineas[I], Col + 1, MaxInt));
+    var Escrito := NombreDeRutina(Copy(ALineas[I], Col + 1, MaxInt));
     if MismoIdentificador(UltimoTrozo(Escrito), N) then
-      Result := Result + [I];
+    begin
+      Una.Linea := I;
+      // (entero, con su clase si la lleva: la columna es la del nombre solo)
+      Una.Escrito := NombreDeRutina(ALineas[I]);
+      Result := Result + [Una];
+    end;
+  end;
+end;
+
+function CabecerasDelNombre(const AFuente, ANombre: string): TArray<TCabeceraDeRutina>;
+begin
+  Result := CabecerasEn(LineasDelTexto(CodigoPascal(AFuente)), ANombre);
+end;
+
+function CabecerasSinMirar(const AFuente, ANombre: string; const ACuerpos, ASuyas: TArray<TCuerpoPas>;
+  out ADentroDe: TArray<string>): TArray<Integer>;
+begin
+  Result := [];
+  ADentroDe := [];
+  var Pedido := NombreDeRutina(ANombre);
+  var Lineas := LineasDelTexto(CodigoPascal(AFuente));
+  for var Cab in CabecerasEn(Lineas, ANombre) do
+  begin
+    // la que se mira, o una de dentro de ella
+    if RutinaDeLaLinea(ASuyas, Cab.Linea) <> '' then
+      Continue;
+    // una leida que routine= no nombra (la de otra clase, pedida con la suya)
+    var Leida := False;
+    for var C in ACuerpos do
+      Leida := Leida or (C.Linea = Cab.Linea);
+    if Leida then
+      Continue;
+    var Dentro := RutinaDeLaLinea(ACuerpos, Cab.Linea);
+    if Dentro = '' then
+    begin
+      // fuera de toda rutina y sin su clase: una declaracion
+      if not Cab.Escrito.Contains('.') then
+        Continue;
+      // ...y con ella, la de una rama que no se delimito, si trae su begin antes de la siguiente
+      // rutina leida: dos cabeceras, una por rama, con UN cuerpo comun no, que ese cuerpo se mira
+      var Hasta := Length(Lineas);
+      for var C in ACuerpos do
+        if (C.Linea > Cab.Linea) and (C.Linea < Hasta) then
+          Hasta := C.Linea;
+      if not PuedeTenerRutina(Lineas, Cab.Linea, Hasta) then
+        Continue;
+    end;
+    if Pedido.Contains('.') and not MismoIdentificador(Cab.Escrito, Pedido) and
+       not MismoIdentificador(Copy(Cab.Escrito, Length(Cab.Escrito) - Length(Pedido), MaxInt), '.' + Pedido) then
+      Continue;
+    Result := Result + [Cab.Linea];
+    ADentroDe := ADentroDe + [Dentro];
   end;
 end;
 

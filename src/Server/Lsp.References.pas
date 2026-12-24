@@ -236,6 +236,7 @@ uses
   Lsp.DesignerForma,    // UnidadDeDesigner: de que unidad es un form
   Lsp.ClausulaUses,
   Lsp.MemoriaDeLaLlamada,
+  Lsp.ShaCache, // DiskStamp: si un fichero cambio mientras se contestaba
   Lsp.Json;
 
 function IdentifierAt(const ALineText: string; ACol: Integer; out AInicio: Integer): string;
@@ -938,6 +939,21 @@ var
     var U := LeeFuentePascal(Codigo);
     try
       var T := U.Clase(Hasta, [ctClase, ctRegistro, ctAyudante]);
+      // ...la de los parametros de tipo que lleva escritos (por EL patron de los de una cabecera): TPar y TPar<K, V>
+      // son dos clases de la unidad, y por el nombre a secas salia la primera (revisor de la 1.38; la 1.37 daba
+      // el metodo, tambien falso)
+      var Escritos := 0;
+      var Suyos := TRegEx.Match(Lineas[ALine].Substring(Col + Length(Ident)), '^' + PATRON_PARAMS_GENERICOS);
+      if Suyos.Success then
+        Escritos := Suyos.Value.CountChar(',') + 1;
+      if (T <> nil) and (T.Aridad <> Escritos) then
+        for var Otro in U.Tipos do
+          if (Otro.Clase in [ctClase, ctRegistro, ctAyudante]) and (Otro.Aridad = Escritos) and
+             MismoIdentificador(Otro.NombreCompleto, T.NombreCompleto) then
+          begin
+            T := Otro;
+            Break;
+          end;
       if (T = nil) or not MismoIdentificador(T.Nombre, Ident) or (T.Linea > High(Lineas)) then
         Exit;
       AColClase := ColumnaDelNombrado(Lineas[T.Linea], Ident);
@@ -1152,10 +1168,18 @@ begin
   AResp.Free;
 end;
 
+function EsNuestro(const ARuta: string): Boolean; forward;
+
 function DefinicionDeLoPreguntado(AClient: TLspClient; const APath: string;
   ALine, ACharacter: Integer; out APendiente: Boolean): TJSONObject;
 const
   TOPE_DE_APARICIONES = 40; // desde cuantas otras se pregunta: a unos 10 ms cada una
+  // ...y en cuantas puede CALLAR el motor antes de dejarlo: el que calla en varias apariciones de un nombre no lo
+  // conoce (uno sin declarar, una unidad sin proyecto), y ninguna va a senalar nada. Medido el 24-dic-2026 en la
+  // matriz del motor y el banco del rename: de 105 declaraciones que otra aparicion senala, 92 sin ninguna callada
+  // antes y 13 con una; nunca dos. Sin este tope, un nombre asi que sale mucho costaba las 40 preguntas en cada
+  // llamada: 1,8 s en una unidad de 12.000 lineas (0,09 en la 1.37; revisores de la 1.38)
+  TOPE_DE_CALLADAS = 3;
 var
   Ruta, EstaUri, Ident: string;
   Vista: TArray<string>;
@@ -1176,6 +1200,28 @@ var
       (not EsDeAqui(Uri) or LineaNombra(Vista, True, Linea, Ident));
   end;
 
+  { Lo da en OTRO fichero de los nuestros - los que un agente puede estar editando - que se deja leer, y esa
+    linea no nombra lo preguntado. ADestino, cual }
+  function DeOtroQueNoLoNombra(AResp: TJSONObject; out ADestino: string): Boolean;
+  begin
+    ADestino := '';
+    var Uri: string;
+    var Linea: Integer;
+    if not DefinitionLocation(AResp, Uri, Linea) or EsDeAqui(Uri) then
+      Exit(False);
+    ADestino := TLspClient.UriToPath(Uri);
+    if not EsNuestro(ADestino) then
+      Exit(False);
+    try
+      // (leida AHORA, y desde aqui es la vista de esta llamada: la de antes puede ser de otro texto)
+      var VistaDeAhora := LineasDelTexto(TLspClient.LoadSourceCode(ADestino));
+      RecuerdaEnLaLlamada(CAJON_VISTAS, ClaveDeRuta(ADestino), VistaDeAhora);
+      Result := not LineaNombra(VistaDeAhora, True, Linea, Ident);
+    except
+      Result := False; // no se deja leer: no se corrige lo que dijo el motor
+    end;
+  end;
+
   { Si preguntado desde otra aparicion del mismo nombre el motor senala la linea del cursor: las de debajo
     primero, que es donde se usa lo que se declara }
   function LaSenalaOtra: Boolean;
@@ -1185,6 +1231,7 @@ var
     if ColumnaDelNombrado(Vista[ALine], Ident) <> Col then
       Exit;
     var Preguntadas := 0;
+    var Calladas := 0;
     for var K := 1 to High(Vista) do
     begin
       var L := (ALine + K) mod Length(Vista);
@@ -1202,6 +1249,9 @@ var
         if not DefinitionLocation(Cruda, UriCruda, LineaCruda) then
         begin
           Cruda.Free;
+          Inc(Calladas);
+          if Calladas >= TOPE_DE_CALLADAS then
+            Exit;
           Continue;
         end;
         var Resp := DefinicionCorregida(Cruda, Ruta, L, M.Index - 1, Vista[L], AClient, True);
@@ -1250,6 +1300,30 @@ begin
   if (ALine < 0) or (ALine > High(Vista)) then
     Exit;
   Ident := IdentifierAt(Vista[ALine], ACharacter, Col);
+  // En otro fichero nuestro, a una linea que no lo nombra: el motor lo tenia de antes de una edicion - otro agente
+  // lo escribio entre que el motor lo leyo y esta respuesta -. Se le abre como esta en el disco, que pone al dia
+  // todo lo que tiene abierto, y se repite UNA vez (medido el 24-dic-2026 con un agente editando la unidad cada
+  // segundo: 19 de 769 definiciones daban una linea corrida, 'begin' o 'Result := ...'). No es un cerrojo: si
+  // se vuelve a escribir durante la repeticion, sale lo que salga
+  var Destino: string;
+  if (Ident <> '') and DeOtroQueNoLoNombra(Result, Destino) then
+  begin
+    var Abierto := True;
+    try
+      TLspSession.Instance.AbreEn(AClient, Destino);
+    except
+      Abierto := False; // ahora no se deja abrir: lo que dijo el motor
+    end;
+    if Abierto then
+    begin
+      Result.Free;
+      Result := nil;
+      Result := DefinicionCorregida(AClient.Definition(EstaUri, ALine, ACharacter), APath, ALine, ACharacter, '',
+        AClient, True);
+      if Result = nil then
+        Exit;
+    end;
+  end;
   if (Ident = '') or Vale(Result) then
     Exit;
   // (con el proyecto recien abierto y un paquete que falta en sus ajustes el motor contesta un error, -32603, a la
@@ -1465,10 +1539,12 @@ begin
   Result := Textos;
 end;
 
-function FindDelphiReferences(const AFilePath: string;
+{ Los usos, de UNA pasada (FindDelphiReferences, debajo). ASeMovio: el fichero que se pregunta o el que declara el
+  simbolo cambio mientras se contestaba }
+function ReferenciasDeUnaVez(const AFilePath: string;
   ALine, ACharacter: Integer; ATodasLasRaices: Boolean;
   AMaxFiles, AMaxCandidates: Integer; ASoloSuProyecto: Boolean; const ANuevo: string;
-  AConElNuevo: TStrings): TJSONObject;
+  AConElNuevo: TStrings; out ASeMovio: Boolean): TJSONObject;
 var
   Session: TLspSession;
   Client: TLspClient;
@@ -1698,9 +1774,13 @@ var
   end;
 
 begin
+  ASeMovio := False;
   Session := TLspSession.Instance;
   FullPath := TPath.GetFullPath(AFilePath);
   SinLeer := 0;
+  // (el sello ANTES de darselo al motor: una escritura entre los dos se ve al final)
+  var SelloPedido := DiskStamp(FullPath);
+  var SelloObjetivo := '';
   Client := Session.AcquireFor(FullPath, Settings);
   // reservado mientras juzga: pedir el motor de OTRO proyecto (los juzgados de fuera) lo
   // retiraba por el tope de motores, y las familias se quedaban sin juez (F03 de la
@@ -1808,6 +1888,10 @@ begin
       end;
     end;
   TargetPath := TLspClient.UriToPath(TargetUri);
+  if SameFileName(TargetPath, FullPath) then
+    SelloObjetivo := SelloPedido
+  else
+    SelloObjetivo := DiskStamp(TargetPath);
   // la rutina de una LOCAL: su alcance entero, y ni otro fichero ni otra rutina
   // pueden nombrarla. Sin esto, cada I del proyecto era un candidato: gastaba el
   // tope, y los de otras rutinas bloqueaban su rename como homonimos (V40 de la
@@ -2698,9 +2782,32 @@ begin
     CadenasDeOtros.Free;
     Cadena.Free;
   end;
+  ASeMovio := (DiskStamp(FullPath) <> SelloPedido) or (DiskStamp(TargetPath) <> SelloObjetivo);
   finally
     Client.Suelta;
   end;
+end;
+
+{ Si el fichero que se pregunta o el que declara el simbolo cambio mientras se contestaba - otro agente lo edito -,
+  se contesta OTRA vez, una: los candidatos se leyeron de un texto y el motor los juzgo con otro, y salian todos de
+  "otro simbolo" (medido el 24-dic-2026 con un agente editando la unidad cada segundo: 10 de 155 llamadas). No es
+  un cerrojo: lo que se escriba durante la repeticion se queda como salga, y los demas ficheros no se miran }
+function FindDelphiReferences(const AFilePath: string;
+  ALine, ACharacter: Integer; ATodasLasRaices: Boolean;
+  AMaxFiles, AMaxCandidates: Integer; ASoloSuProyecto: Boolean; const ANuevo: string;
+  AConElNuevo: TStrings): TJSONObject;
+var
+  SeMovio: Boolean;
+begin
+  Result := ReferenciasDeUnaVez(AFilePath, ALine, ACharacter, ATodasLasRaices, AMaxFiles, AMaxCandidates,
+    ASoloSuProyecto, ANuevo, AConElNuevo, SeMovio);
+  if not SeMovio then
+    Exit;
+  FreeAndNil(Result);
+  if AConElNuevo <> nil then
+    AConElNuevo.Clear;
+  Result := ReferenciasDeUnaVez(AFilePath, ALine, ACharacter, ATodasLasRaices, AMaxFiles, AMaxCandidates,
+    ASoloSuProyecto, ANuevo, AConElNuevo, SeMovio);
 end;
 
 function UsosEnDisenadores(const AFilePath, AIdent: string; const AUnidades: TArray<string>;

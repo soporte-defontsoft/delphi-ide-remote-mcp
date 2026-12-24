@@ -558,6 +558,28 @@ begin
     Tabulador.TabList.Add(A.Control);
 end;
 
+{ El UNICO nuevo de un insert suelto que no va soltado (sin tabulador que publicar: un TText, un TRectangle): entra en
+  su padre igualmente como lo mete el disenador, por su AddObject y fuera de la lectura. Un TGridPanelLayout le da su
+  celda al recibirlo, y leido del fichero se quedaba sin ella; en una tanda ya entraban todos asi (MeteElApartado), y
+  el mismo insert daba un form distinto suelto que en tanda (revisor de la 1.38; la 1.37, igual). Su tabulador, como
+  lo dejo la carga }
+procedure MeteElNuevoSinSoltar(ARaiz: TComponent);
+var
+  A: TApartado;
+begin
+  if (Length(GPeticion.Nuevos) <> 1) or SameText(GPeticion.Nuevos[0], GPeticion.Soltado) then
+    Exit;
+  var C := ComponenteDeRuta(ARaiz, GPeticion.Nuevos[0]);
+  if not (C is TControl) or not (C.GetParentComponent is TFmxObject) then
+    Exit;
+  A.Control := TControl(C);
+  A.Padre := TFmxObject(C.GetParentComponent);
+  var Tabulador := TControlCrack(C).GetTabStopController;
+  A.EnElTabulador := (Tabulador <> nil) and (Tabulador.TabList.GetTabOrder(TControl(C)) >= 0);
+  A.Control.Parent := nil;
+  MeteElApartado(A, False);
+end;
+
 { Los que FMX ordena juntos con AAlign, desde arriba o desde la izquierda (FMX.Types, AlignObjects):
   Top con TopLeft, TopCenter y TopRight; los Most*, cada uno solo. [] si no es de esos }
 function LosQueVanConEl(AAlign: TAlignLayout): TAlignLayouts;
@@ -722,6 +744,7 @@ begin
             TFormCrack(F).Realign;
           end) then
         begin
+          MeteElNuevoSinSoltar(Raiz);
           SueltaComoElDisenador(Raiz, GPeticion.Soltado);
           PonDetrasDeLosSuyos(Raiz, ElUnicoSinSitio);
           PonLasPuestas(Cargador, Raiz, GPeticion.Puestas);

@@ -6822,7 +6822,7 @@ const
   SD_TEST =
     'TESTS: difference between "it compiles" and "it works". discover ' +
     '(path = folder or project): test projects below (.dpr using DUnitX, ' +
-    'or console one whose name says test/spec). run (project = test ' +
+    'or console one that uses DUnit or whose name says test/spec). run (project = test ' +
     '.dproj): builds and runs that runner; returns STRUCTURED result ' +
     '(counts, failures, exitCode, duration) from the DUnitX or DUnit ' +
     'summary, or a hand-written runner''s PASS/FAIL + ExitCode convention. Run fails on ' +
@@ -7084,7 +7084,8 @@ const
     nombre; save-as lo hace en una (medido en produccion) y nadie lo uso }
   SR_TEST_NOTATEST_FMT =
     '[TEST-018 INVALID_PARAM] %s does not look like a test project. What counts ' +
-    'as one is a .dpr that uses DUnitX, or one with {$APPTYPE CONSOLE} ' +
+    'as one is a .dpr that uses DUnitX, or one with {$APPTYPE CONSOLE} that ' +
+    'uses a unit of DUnit (DUnitTestRunner, TestFramework...) or ' +
     'whose name has the word test, tests, testing, spec or specs, starts with ' +
     'test or spec, or ends with tests or specs (MyAppTests, unit_tests, ' +
     'mormot2tests - not Latest). A console checker with another name becomes ' +
@@ -7855,6 +7856,13 @@ const
     de LiveBindings solo lo dicen dentro de su lista: sueltos, su clase los deja en
     la raiz (medido en System.Actions y Data.Bind.Components). [la clase, la salida
     a mano] }
+  { Un control con el que el form, leido por el IDE, NO CARGA (revisor de la 1.38; se escribia y contestaba ok): lo
+    que dijo su lector, que sin el no decia - su padre no lo admite, o su clase no se deja crear -
+    [la clase, el padre, lo que dijo] }
+  SR_DESIGNER_NO_CARGA_CON_EL_FMT =
+    '[DSGN-279 DENIED] The form does not load with a %0:s inside %1:s: the IDE''s reader says "%2:s", and a program ' +
+    'would fail when it creates the form. Nothing was written. Those words say which it is: a parent that does not ' +
+    'take it (put it in another one), or a class that cannot be created.';
   SR_DESIGNER_NO_VISUAL_DENTRO_FMT =
     '[DSGN-210 INVALID_PARAM] %0:s lives inside another component, not on the ' +
     'form (its class says so: a field inside its dataset, a menu item inside its ' +
@@ -12871,6 +12879,10 @@ const
     del enlace, la ruta y, si la trae, la linea (1-based, la de delphi_read) }
   SF_LSP_ENLACE_CON_LINEA_FMT = '%s (%s, line %s)';
   SF_LSP_ENLACE_FMT = '%s (%s)';
+  { el hover del motor era de OTRA declaracion del mismo nombre (Mcp.Tools.DelphiLsp.HoverDeLaDeAqui): %d, su linea }
+  SN_HOVER_DE_OTRA_DECLARACION_FMT =
+    '[LSP-067] The engine describes here the declaration of line %d, another one of the same name. This one is ' +
+    'declared on the line above, shown as it is written in the source.';
 
   { Lo mismo que dice la descripcion (SD_LSP_HOVER): en una declaracion PUEDE
     dar null. Decia "only answers on usages, not on declarations" y era falso:
@@ -14709,6 +14721,12 @@ const
   SN_SEARCH_RUTINA_NO_ESTA_FMT =
     '[SEARCH-012] No routine with a body called "%s" was found in these files (one nested in ' +
     'another is looked for by the name of the outer one): the query was not looked for anywhere.';
+  { las que routine= no miro (Lsp.Rutinas.CabecerasSinMirar): %d = cuantos ficheros, %s = el nombre pedido,
+    %s = fichero:linea de las primeras (con SF_READ_RUTINA_DENTRO_DE_FMT las anidadas), %s = SF_FILE_Y_MAS_FMT o nada }
+  SN_SEARCH_RUTINA_SIN_MIRAR_FMT =
+    '[SEARCH-013] %d file(s) hold a routine called "%s" that was NOT searched, because it is nested in another ' +
+    'routine or sits in an IFDEF branch that could not be read as a routine: %s%s. Search there by the name of ' +
+    'the outer routine, or without routine.';
 
   SP_WS_WHOLEWORD =
     'true = whole identifiers only.';
@@ -15748,6 +15766,10 @@ const
 
   SF_TEST_CONSOLA_NOMBRE_TEST =
     'console and the name says test';
+
+  { %s = la unidad de DUnit que usa }
+  SF_TEST_CONSOLA_USA_DUNIT_FMT =
+    'console and uses DUnit (%s)';
 
   SF_TEST_CONSOLA_PASS_FAIL =
     'console (PASS/FAIL + ExitCode)';

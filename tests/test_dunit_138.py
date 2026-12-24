@@ -15,6 +15,10 @@ PASS/FAIL, y el resumen de DUnit (su TextTestRunner, DUnitConsts) no era ninguno
   D4  lo que TEST-041 aconseja funciona: la plantilla sin la consola del proyecto, con CONSOLE_TESTRUNNER en
       DCC_Define, cuenta sus 3
 
+  D6  un proyecto DUnit que NO se llama test: lo es por lo que usa - una unidad de la carpeta de DUnit del IDE -,
+      y cuenta sus 3 (ROJO sin el arreglo: TEST-018); una consola con otro nombre que no usa nada de DUnit,
+      TEST-018 como siempre
+
 D1, D2 y D3 son ROJAS contra 37af971c (la r8 de la 1.38).
 
 Uso:  python tests/test_dunit_138.py [ruta-a-DelphiLspMcp.exe]
@@ -188,6 +192,27 @@ try:
     check('D5 un runner a mano en rojo que escribe "OK: 1 tests": ni verde ni DUnit',
           j.get('result') != 'pass' and 'dunit' not in str(j.get('framework')).lower(),
           {k: j.get(k) for k in ('framework', 'result', 'total', 'passed', 'failed', 'noTestsNote')} or r[:400])
+
+    # D6 la plantilla de DUnit con otro nombre, y la misma unidad de pruebas (las 3 bien, de D4)
+    OTRO = os.path.join(BASE, 'Comprueba')
+    r = srv.call('delphi_create', {'kind': 'project-console', 'name': 'Comprueba', 'dir': OTRO})
+    assert mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r
+    open(os.path.join(OTRO, 'Comprueba.dpr'), 'w', encoding='utf-8-sig', newline='\r\n').write(
+        PLANTILLA.replace('program CalcTests;', 'program Comprueba;')
+        .replace("in 'UCalcPruebas.pas'", "in '..\\CalcTests\\UCalcPruebas.pas'"))
+    r = srv.call('delphi_test', {'command': 'run', 'project': os.path.join(OTRO, 'Comprueba.dproj'),
+                                 'timeoutms': 120000}, 600)
+    j = J(r)
+    check('D6 un proyecto DUnit que no se llama test: lo es por lo que usa, y cuenta sus 3 (ROJO sin el arreglo: TEST-018)',
+          j.get('result') == 'pass' and j.get('total') == 3 and j.get('passed') == 3,
+          {k: j.get(k) for k in ('result', 'total', 'passed', 'error')} or r[:400])
+    SUELTO = os.path.join(BASE, 'Comprobador')
+    r = srv.call('delphi_create', {'kind': 'project-console', 'name': 'Comprobador', 'dir': SUELTO})
+    assert mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r
+    r = srv.call('delphi_test', {'command': 'run', 'project': os.path.join(SUELTO, 'Comprobador.dproj'),
+                                 'timeoutms': 120000}, 600)
+    check('D6 (guarda) una consola con otro nombre que no usa nada de DUnit: TEST-018, como siempre',
+          mc.es(r, 'SR_TEST_NOTATEST_FMT'), r[:400])
 finally:
     srv.cierra()
     mc.borra(BASE)

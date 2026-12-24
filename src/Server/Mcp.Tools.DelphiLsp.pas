@@ -122,6 +122,9 @@ type
   end;
 
   TDelphiDefinitionTool = class(TMCPToolBase<TDelphiDefinitionParams>)
+  private
+    // la respuesta de UNA pasada; ARepite (solo en la primera): lo citado es de otro texto que el que contesto
+    function Contesta(const Params: TDelphiDefinitionParams; APrimera: Boolean; out ARepite: Boolean): string;
   protected
     function ExecuteWithParams(const Params: TDelphiDefinitionParams): string; override;
   public
@@ -496,17 +499,16 @@ end;
 
 { La negativa LSP-038 si la definicion que el motor da en esa posicion cae
   fuera; '' si no (o si no la da). El juez de DONDE esta un simbolo es su
-  definicion: hover trae su firma y un enlace a su fichero. }
+  definicion: hover trae su firma y un enlace a su fichero. ASitio: la que da, tal cual (AHaySitio) }
 function DefinicionDeFueraEn(AClient: TLspClient; const APath: string;
-  ALine, AChar: Integer; out AHaySitio: Boolean): string;
+  ALine, AChar: Integer; out AHaySitio: Boolean; out ASitio: TLoc): string;
 var
   Pending: Boolean;
   Resp: TJSONObject;
-  Sitio: TLoc;
 begin
   Resp := AClient.DefinitionResolved(TLspClient.PathToUri(APath), ALine, AChar, Pending);
   try
-    AHaySitio := ParseLoc(Resp.GetValue('result'), Sitio);
+    AHaySitio := ParseLoc(Resp.GetValue('result'), ASitio);
     Result := NegativaDeFuera(Resp, APath, ALine, AChar);
   finally
     Resp.Free;
@@ -1598,12 +1600,52 @@ begin
   end;
 end;
 
+{ Lo citado (ConLoQueHayEnElDestino) esta en OTRO fichero donde esta sesion escribe, y esa linea no nombra lo
+  preguntado: lo escribieron entre la respuesta del motor y la cita - otro agente, a la vez -. Si es eso, lo deja
+  abierto en el motor como esta en el disco (que pone al dia lo demas que tiene abierto) para preguntar otra vez.
+  Medido el 24-dic-2026 con un agente editando la unidad cada segundo: 19 de 769 definiciones citaban una linea
+  corrida ('begin', 'Result := ...'). El compilador no nombra lo suyo en System.pas, y donde no se escribe nadie
+  lo mueve: ahi no se repite }
+function ElDestinoSeEscribio(AClient: TLspClient; AResp: TJSONObject; const APath, AIdent: string): Boolean;
+begin
+  Result := False;
+  var V := AResp.GetValue('result');
+  if (V is TJSONArray) and (TJSONArray(V).Count > 0) then
+    V := TJSONArray(V).Items[0];
+  var Loc: TLoc;
+  if (AIdent = '') or not (V is TJSONObject) or not ParseLoc(V, Loc) then
+    Exit;
+  var Destino := TLspClient.UriToPath(Loc.Uri);
+  // (sin 'text' no se dejo leer: la posicion es la respuesta)
+  if SameFileName(Destino, TPath.GetFullPath(APath)) or (TJSONObject(V).GetValue('text') = nil) or
+     MismoIdentificador(TJSONObject(V).GetValue<string>('name', ''), AIdent) or (PathDenied(Destino) <> '') then
+    Exit;
+  try
+    TLspSession.Instance.AbreEn(AClient, Destino);
+    Result := True;
+  except
+    // ahora no se deja abrir: lo que dijo el motor
+  end;
+end;
+
 function TDelphiDefinitionTool.ExecuteWithParams(const Params: TDelphiDefinitionParams): string;
+var
+  Repite: Boolean;
+begin
+  Result := Contesta(Params, True, Repite);
+  // UNA vez: no es un cerrojo, y si se vuelve a escribir durante la repeticion sale lo que salga
+  if Repite then
+    Result := Contesta(Params, False, Repite);
+end;
+
+function TDelphiDefinitionTool.Contesta(const Params: TDelphiDefinitionParams; APrimera: Boolean;
+  out ARepite: Boolean): string;
 var
   Client: TLspClient;
   Settings, Kind: string;
   Resp: TJSONObject;
 begin
+  ARepite := False;
   Result := PosicionQueNoSePregunta(Params.Path, Params.Line, Params.Character);
   if Result <> '' then
     Exit;
@@ -1683,6 +1725,12 @@ begin
   // rename alli caian en "procedure" (Opus en Hermes, 1.22.1)
   ColumnaEnElNombre(Resp, Ident);
   ConLoQueHayEnElDestino(Resp);
+  if APrimera and ElDestinoSeEscribio(Client, Resp, Params.Path, Ident) then
+  begin
+    Resp.Free;
+    ARepite := True;
+    Exit('');
+  end;
   var Nota := NotaDeLoDelCompilador(Resp, Params.Path, Params.Line, Caracter) + NoSettingsNote(Settings);
   Result := RenderResult(Resp, Nota);
 end;
@@ -1766,13 +1814,17 @@ end;
   negaba por los dos puntos (Opus en Hermes, 1.22.1). La ruta, por EL lector
   de URIs (TLspClient.UriToPath); el #N es la linea como la cuenta
   delphi_read (medido: #8766, la de IntToStr en System.SysUtils.pas). }
+const
+  // [texto](file:///ruta#linea): su texto, su URI y su linea
+  PATRON_ENLACE_DEL_HOVER = '\[([^\]]*)\]\((file:///[^)#\s]+)(?:#(\d+))?\)';
+
 function EnlacesComoRutas(const AMarkdown: string): string;
 var
   Desde: Integer;
 begin
   Result := '';
   Desde := 1;
-  for var M in TRegEx.Matches(AMarkdown, '\[([^\]]*)\]\((file:///[^)#\s]+)(?:#(\d+))?\)') do
+  for var M in TRegEx.Matches(AMarkdown, PATRON_ENLACE_DEL_HOVER) do
   begin
     Result := Result + Copy(AMarkdown, Desde, M.Index - Desde);
     var Ruta := TLspClient.UriToPath(M.Groups[2].Value);
@@ -1785,6 +1837,43 @@ begin
     Desde := M.Index + M.Length;
   end;
   Result := Result + Copy(AMarkdown, Desde, MaxInt);
+end;
+
+{ El hover del motor describe la declaracion que senala SU definicion (ACruda), la de su enlace. Si la de este sitio
+  es OTRA linea de este fichero - la definicion corregida: el segundo 'on E:' de un except, que el motor da por el
+  primero; un parametro que se llama como un campo -, lo que dice es de otra declaracion, y su tipo puede no ser el
+  de esta: se da el sitio de esta y su linea tal cual, y se dice (revisor de la 1.38: 14 de 846 sitios de la
+  matriz). '' si el hover del motor vale: la mayoria, y siempre que su enlace no sea el de su definicion (de una
+  rutina da la declaracion y la definicion el cuerpo, y las dos son ella) }
+function HoverDeLaDeAqui(AClient: TLspClient; const APath: string; ALine, AChar: Integer; const AMarkdown: string;
+  const ACruda: TLoc): string;
+begin
+  Result := '';
+  var Ruta := TPath.GetFullPath(APath);
+  var M := TRegEx.Match(AMarkdown, PATRON_ENLACE_DEL_HOVER);
+  // (la linea del enlace es la de delphi_read, 1-based)
+  if not M.Success or not SameFileName(TLspClient.UriToPath(ACruda.Uri), Ruta) or
+     not SameFileName(TLspClient.UriToPath(M.Groups[2].Value), Ruta) or
+     (StrToIntDef(GrupoDe(M, 3), 0) - 1 <> ACruda.Line) then
+    Exit;
+  var Pendiente: Boolean;
+  var Resp := DefinicionDeLoPreguntado(AClient, APath, ALine, AChar, Pendiente);
+  if Resp = nil then
+    Exit;
+  try
+    var DeAqui: TLoc;
+    if not ParseLoc(Resp.GetValue('result'), DeAqui) or (DeAqui.Line = ACruda.Line) or
+       not SameFileName(TLspClient.UriToPath(DeAqui.Uri), Ruta) then
+      Exit;
+    var Lineas := SplitToLines(TLspClient.LoadSourceText(Ruta));
+    if (DeAqui.Line < 0) or (DeAqui.Line > High(Lineas)) then
+      Exit;
+    Result := MsgFmt(SF_LSP_ENLACE_CON_LINEA_FMT, [TPath.GetFileName(Ruta) + ':' + IntToStr(DeAqui.Line + 1), Ruta,
+      IntToStr(DeAqui.Line + 1)]) + sLineBreak + '```' + sLineBreak + Lineas[DeAqui.Line].Trim + sLineBreak + '```' +
+      sLineBreak + MsgFmt(SN_HOVER_DE_OTRA_DECLARACION_FMT, [ACruda.Line + 1]);
+  finally
+    Resp.Free;
+  end;
 end;
 
 function TDelphiHoverTool.ExecuteWithParams(const Params: TDelphiPositionParams): string;
@@ -1800,7 +1889,8 @@ begin
   Client := TLspSession.Instance.AcquireFor(Params.Path, Settings);
   // la firma y la ruta de un simbolo de FUERA salian (medido el 9-oct-2026)
   var HaySitio: Boolean;
-  Result := DefinicionDeFueraEn(Client, Params.Path, Params.Line, Params.Character, HaySitio);
+  var Cruda: TLoc;
+  Result := DefinicionDeFueraEn(Client, Params.Path, Params.Line, Params.Character, HaySitio, Cruda);
   if Result <> '' then
     Exit;
   Resp := Client.Hover(TLspClient.PathToUri(Params.Path), Params.Line, Params.Character);
@@ -1821,7 +1911,12 @@ begin
   begin
     // la declaracion, entre ```, es TEXTO del fuente: tal cual; el enlace (ya
     // como ruta) y la nota, enmascarados (Lsp.Mascara.EnmascaraSalvoCodigo)
-    Result := EnmascaraSalvoCodigo(EnlacesComoRutas(V.Value) + NoSettingsNote(Settings));
+    var Texto := '';
+    if HaySitio then
+      Texto := HoverDeLaDeAqui(Client, Params.Path, Params.Line, Params.Character, V.Value, Cruda);
+    if Texto = '' then
+      Texto := EnlacesComoRutas(V.Value);
+    Result := EnmascaraSalvoCodigo(Texto + NoSettingsNote(Settings));
     Resp.Free;
   end
   else

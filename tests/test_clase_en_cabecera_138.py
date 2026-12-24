@@ -8,7 +8,9 @@ la clase desde ahi se negaba (RENAME-017). Preguntado desde la declaracion iba b
   C1 definition (sin kind y con declaration) sobre la clase en la cabecera: la declaracion de la clase (ROJAS contra la 1.37.0)
   C2 references desde ahi: las mismas confirmadas que desde la declaracion, y ningun homonimo (ROJA igual)
   C3 el rename de la clase desde ahi: aplicable, y el proyecto compila despues (ROJA igual)
-  C4 una generica (TGen<T>.Pon), una anidada (TFuera.TDentro.Q, sobre cada nivel) y un record (TReg.R)
+  C4 una generica (TGen<T>.Pon), una anidada (TFuera.TDentro.Q, sobre cada nivel) y un record (TReg.R); y dos clases
+     del mismo nombre con distintos parametros de tipo (TPar y TPar<K, V>): cada cabecera, la suya (revisor de la 1.38:
+     la de TPar<K, V> daba TPar; ROJA sin el arreglo)
   C5 controles: sobre el nombre del metodo, su cuerpo; sobre un parametro, el parametro
   C6 un nombre que el compilador lleva dentro (Integer): LSP-063 lo dice (el motor da "unit System;"); el de una unidad en
      un uses, no
@@ -48,6 +50,12 @@ type
   TReg = record
     function R: Integer;
   end;
+  TPar = class
+    procedure Haz;
+  end;
+  TPar<K, V> = class
+    procedure Haz;
+  end;
 implementation
 uses System.SysUtils;
 function TCalc.Doble(A: Integer): Integer;
@@ -67,6 +75,12 @@ end;
 function TReg.R: Integer;
 begin
   Result := 0;
+end;
+procedure TPar.Haz;
+begin
+end;
+procedure TPar<K, V>.Haz;
+begin
 end;
 end.
 """
@@ -125,7 +139,10 @@ try:
             ('una generica', 'procedure TGen<T>.Pon', 'TGen', 'TGen<T> = class'),
             ('una anidada', 'procedure TFuera.TDentro.Q', 'TDentro', 'TDentro = class'),
             ('la de fuera de una anidada', 'procedure TFuera.TDentro.Q', 'TFuera', 'TFuera = class'),
-            ('un record', 'function TReg.R', 'TReg', 'TReg = record')):
+            ('un record', 'function TReg.R', 'TReg', 'TReg = record'),
+            ('la de dos parametros de tipo, con otra del mismo nombre sin ellos', 'procedure TPar<K, V>.Haz', 'TPar',
+             'TPar<K, V> = class'),
+            ('...y la que no los lleva', 'procedure TPar.Haz', 'TPar', 'TPar = class')):
         j, r = definicion(sitio(trozo, dentro))
         check('C4 %s: la declaracion de %s' % (caso, dentro),
               j.get('line0') == sitio(declara, dentro)[0] and j.get('name') == dentro, r[:300])

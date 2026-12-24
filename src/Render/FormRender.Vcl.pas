@@ -64,6 +64,14 @@ type
 
   TCrackCombo = class(TCustomComboBox);
   TCrackControl = class(TControl);
+  TCrackWin = class(TWinControl);
+
+  { Si un padre ESCRIBE a un hijo: lo que da su GetChildren, que es lo que recorre el escritor del IDE }
+  TLoEscribe = class
+    Buscado: TComponent;
+    Esta: Boolean;
+    procedure Apunta(AHijo: TComponent);
+  end;
 
   TCargadorVcl = class(TCargador)
   protected
@@ -612,6 +620,51 @@ begin
   end;
 end;
 
+procedure TLoEscribe.Apunta(AHijo: TComponent);
+begin
+  if AHijo = Buscado then
+    Esta := True;
+end;
+
+{ --new y --dropped en un padre que guarda a sus hijos en una COLECCION (un TGridPanel, un TRelativePanel, un
+  TStackPanel): leido del texto, entra con el form cargandose y su padre no lo apunta; su escritor escribe solo los
+  de su ControlCollection, y el IDE lo quitaba al guardar el form (al ejecutar salia en 10,10, fuera de su celda;
+  revisor de la 1.38, la 1.37 igual). Soltado en el disenador si entra: el padre lo adopta al recibirlo fuera de la
+  carga (CM_CONTROLCHANGE). Asi que a cada uno de esos que su padre no escribe se le vuelve a dar su padre, que es
+  soltarlo. EL juez de "no lo escribe" es el propio padre, su GetChildren; si tras eso sigue sin escribirlo, no es
+  suyo y lo dice quien llama (el escritor no lo saca). Solo los de esta peticion: uno que ya estaba asi en el
+  fichero no se toca }
+procedure AdoptaLosNuevos(ARaiz: TComponent);
+begin
+  for var N in GPeticion.Nuevos + GPeticion.Soltados + [GPeticion.Soltado] do
+  begin
+    if N = '' then
+      Continue;
+    var C := ComponenteDeRuta(ARaiz, N);
+    if not (C is TControl) or (TControl(C).Parent = nil) then
+      Continue;
+    var Padre := TControl(C).Parent;
+    var Q := TLoEscribe.Create;
+    try
+      Q.Buscado := C;
+      TCrackWin(Padre).GetChildren(Q.Apunta, ARaiz);
+      if Q.Esta then
+        Continue;
+    finally
+      Q.Free;
+    end;
+    TControl(C).Parent := nil;
+    try
+      TControl(C).Parent := Padre;
+    except
+      // su padre no lo quiere (una rejilla de tamano fijo, llena): se queda sin el - el escritor no lo saca - y se
+      // dice como lo que un lector salta sin dueno, que es como quien llama sabe que con el el form no carga
+      on E: Exception do
+        RespondeIgnorada(EnCabezaYPartes(E.ClassName, '', E.Message));
+    end;
+  end;
+end;
+
 { Los de un insert de varios (--new repetido) cuya clase nace alineada (un TSplitter, un TToolBar,
   un TStatusBar), sin alinear hasta que les toca: el Align de cada uno, en su orden; [] si no hay
   varios. Leidos todos de una vez se alineaban en la carga, delante de los que reciben el suyo
@@ -780,6 +833,7 @@ begin
         // se queda donde lo puso el insert. Un frame no: lo suyo viene de su .dfm
         var ConQueNacen := DesalineaLosNuevos(Raiz);
         EscalaLosNuevos(F, Raiz);
+        AdoptaLosNuevos(Raiz);
         // el que se borra (--removed), liberado: lo que eso hace en los demas (K15)
         QuitaElBorrado(Raiz);
         // uno no visual soltado, rehecho por su constructor como lo crea el IDE (el

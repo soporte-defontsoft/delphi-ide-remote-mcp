@@ -223,8 +223,20 @@ try:
     # K14 (B2 del revisor del paisaje de la 1.35): "que clase puede ser un componente de un form" estaba dos
     # veces y no decian lo mismo: insert pone un TFrame de la tabla (el lector del IDE lo carga: medido con
     # lint y preview en la 1.34.0) y el cambio de clase lo negaba con DSGN-260 ("no es de un form"). Una regla
+    # (insert ya no pone un TCustomFrame: el form no carga con el - "Resource TCustomFrame not found", DSGN-279, de
+    # la 1.38 -. El que ya esta en un form, escrito a mano, si se cambia a su hija)
+    antes = ambos(F)
     r0 = d(command='insert', path=F, items=[{'classname': 'TCustomFrame', 'component': 'Marco',
                                              'props': 'Left=400;Top=300'}])
+    check('K14 insert de un TCustomFrame: negado, que el form no carga con el (DSGN-279), y nada escrito',
+          mc.es(r0, 'SR_DESIGNER_NO_CARGA_CON_EL_FMT') and 'TCustomFrame' in r0 and ambos(F) == antes, r0[:400])
+    r0 = d(command='insert', path=F, items=[{'classname': 'TFrame', 'component': 'Marco',
+                                             'props': 'Left=400;Top=300'}])
+    for fichero, de, a in ((F, b'object Marco: TFrame', b'object Marco: TCustomFrame'),
+                           (os.path.splitext(F)[0] + '.pas', b'Marco: TFrame;', b'Marco: TCustomFrame;')):
+        t = open(fichero, 'rb').read()
+        check('fixture: el TFrame de %s, a mano a TCustomFrame' % os.path.basename(fichero), t.count(de) == 1, t[:200])
+        mc.escribe_bytes(fichero, t.replace(de, a))
     r = d(command='set', path=F, component='Marco', prop='ClassName', value='TFrame')
     check('K14 un TCustomFrame a su hija TFrame (la que insert pone): se hace, como insert (ROJA contra 78a0b9d2: '
           'DSGN-260)', not mc.fallo(r0) and not mc.fallo(r) and 'object Marco: TFrame' in mc.lee(F), (r0[:300], r[:400]))

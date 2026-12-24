@@ -228,6 +228,10 @@ type
     // en ninguno): un TField, un TMenuItem no van en la raiz
     ViveDentro: Boolean;
     SuPadre: string;
+    // el form, leido por el juez, salio escrito SIN el (su padre no lo escribe), y lo que su lector salto sin
+    // decir de quien era ('' si nada): con ello el form no carga. Un TButton en un TCategoryPanelGroup (1.38)
+    SinEscribir: Boolean;
+    SaltoSinDueno: string;
     PorQueNo: string;              // por que no se juzgo (el motivo), si no se juzgo
   end;
 
@@ -291,6 +295,10 @@ type
     // red, tres veces por pieza, era mas que las cargas del form (6 de 12 s con 21 piezas, 1.38)
     Resolutor: TResolutorDeUnidades;
     HayResolutor: Boolean;
+    // los componentes de los forms que heredan de este (NombresDeLosQueHeredan), leidos una vez
+    // por llamada: los de una tanda sin nombres no releen el proyecto por pieza
+    DeLosQueHeredan: TArray<string>;
+    HayDeLosQueHeredan: Boolean;
     // del componente que suelta un insert, lo que dice de el el juez de propiedades
     // (sus editores de seleccion, si vive dentro de otro; 1.32.0)
     DelSoltado: TDelSoltado;
@@ -1370,7 +1378,8 @@ function EscribeLoJuzgado(const F: TFormEnEdicion; const AAntes, AAntesPas: TArr
   const AEscribe: TFunc<string>): string; forward;
 function DondeLoDejaElIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj, ANomPadre: string; var AIni: Integer; ALargo: Integer; ASinTabOrder: Boolean;
-  out ANota: string; out ATabOrder: Integer; const AUnidad: string = ''): TArray<string>; forward;
+  out ANota: string; out ATabOrder: Integer; const AUnidad: string = '';
+  const ASinSitio: string = ''): TArray<string>; forward;
 // ...sus dos mitades, para una tanda de insert juzgada en UNA carga (InsertaJuntos, 1.38): el
 // orden de los hijos en lo que escribio un juez, y el bloque puesto en su sitio
 function OrdenDeLosHijos(const R: TRespuestaRender; const ATexto, AEscrito, ANomObj, ANomPadre: string;
@@ -1763,6 +1772,9 @@ end;
   unidad su campo, asi que ni el form ni la clase los nombran. Definida mas
   abajo. }
 function NombresHeredados(const F: TFormEnEdicion; AClase: TTipoPas): TArray<string>; forward;
+{ ...y los de los forms que heredan de EL, igual (nombre=clase del que hereda): los del proyecto
+  que lista su unidad. Definida mas abajo. }
+function NombresDeLosQueHeredan(var F: TFormEnEdicion; AClase: TTipoPas): TArray<string>; forward;
 
 // '' si ANombre esta libre en el form y en su clase; si no, quien lo tiene.
 // AYo: el componente que se renombra (su propio nombre y su campo no cuentan).
@@ -2193,6 +2205,42 @@ begin
       EnY := False;
   end;
   Result := SinSitioPedido(ANuevo, EnX, EnY);
+end;
+
+{ ALineas con el SITIO de ANombre, un frame recien soltado, donde lo dejo el juez del orden (F.EscritoDelSoltado: el
+  form como lo escribe el IDE con el ya soltado), en el eje en que el agente no le dio sitio (APuestas: lo que puso).
+  Su bloque se escribia con el sitio de recien puesto, 10,10, y tres frames alineados arriba salian al reves: al
+  cargar el form, cada marco los ordena por su posicion (revisor de la 1.38; la 1.37, igual). El de un control sale
+  de su juez de propiedades, que a un frame no lo juzga }
+procedure PonSuSitioDelJuez(const F: TFormEnEdicion; var ALineas: TArray<string>; const ANombre: string;
+  const APuestas: TArray<string>);
+var
+  Doc, DocE: TStyleDoc;
+begin
+  if Length(F.EscritoDelSoltado.Lineas) = 0 then
+    Exit;
+  Doc := TStyleDoc.DeTexto(F.Doc.TextoDe(ALineas));
+  DocE := TStyleDoc.DeTexto(string.Join(#13#10, F.EscritoDelSoltado.Lineas));
+  try
+    var O := ObjetoPorNombre(Doc, ANombre);
+    var OE := ObjetoPorNombre(DocE, ANombre);
+    if (O = nil) or (OE = nil) then
+      Exit;
+    for var Prop in [PropsDeSitio(F.EsFmx).X, PropsDeSitio(F.EsFmx).Y] do
+    begin
+      // (la puso el agente, ella o su Position entera)
+      if MatchText(Prop, APuestas) or MatchText(PrimerTrozo(Prop, ['.']), APuestas) then
+        Continue;
+      var Hay, Estaba: Boolean;
+      var Valor := DocE.ValorDe(OE, Prop, Hay);
+      if Hay then
+        Doc.SetProp(O, Prop, Valor, Estaba);
+    end;
+    ALineas := Doc.Lines;
+  finally
+    DocE.Free;
+    Doc.Free;
+  end;
 end;
 
 { ALineas -un form con el bloque de ANomObj ya compuesto- con las propiedades
@@ -2909,6 +2957,8 @@ begin
       if APreguntaEditores and (R.Fallo = '') then
       begin
         F.DelSoltado.EditoresPreguntados := Pregunta;
+        F.DelSoltado.SinEscribir := False;
+        F.DelSoltado.SaltoSinDueno := '';
         F.DelSoltado.UnidadesQuePide := R.UnidadesQuePide;
         F.DelSoltado.EditoresSinPreguntar := R.EditoresSinPreguntar;
         F.DelSoltado.ViveDentro := R.ViveDentro;
@@ -2942,6 +2992,20 @@ begin
       Motivo := PorQueNoVale(R, Doc, O);
       if (Motivo = '') and (Length(OrdenSuyo) = 0) then
         Motivo := MsgText(SF_DESIGNER_IDE_SIN_ORDEN);
+      // del SOLTADO, cuando el juicio no vale: si el form salio escrito sin el, y lo que su lector salto sin dueno
+      if APreguntaEditores and (Motivo <> '') and (R.Fallo = '') and (Length(R.Escrito) > 0) then
+      begin
+        var DocJ := TStyleDoc.DeTexto(string.Join(#13#10, R.Escrito));
+        try
+          F.DelSoltado.SinEscribir := ObjetoPorNombre(DocJ, ANomObj) = nil;
+        finally
+          DocJ.Free;
+        end;
+        if F.DelSoltado.SinEscribir then
+          for var Ig in R.Ignoradas do
+            if (Ig.Componente = '') and (F.DelSoltado.SaltoSinDueno = '') then
+              F.DelSoltado.SaltoSinDueno := Ig.Texto;
+      end;
     end;
     if Motivo = '' then
     begin
@@ -2957,7 +3021,11 @@ begin
       try
         OE := ObjetoPorNombre(DocE, ANomObj);
         if OE = nil then
-          Motivo := MsgText(SF_DESIGNER_IDE_NO_LO_ESCRIBE)
+        begin
+          Motivo := MsgText(SF_DESIGNER_IDE_NO_LO_ESCRIBE);
+          if APreguntaEditores then
+            F.DelSoltado.SinEscribir := True;
+        end
         else
         begin
           Nuestras := Doc.Propiedades(O, Desde, Hasta);
@@ -3931,7 +3999,8 @@ begin
     end
     else
     begin
-      Nombre := NombreLibre(F.Doc, Cls, Clase, NombresHeredados(F, Cls));
+      // (el nombre lo pone el servidor: tampoco uno que ya use un form que hereda de este)
+      Nombre := NombreLibre(F.Doc, Cls, Clase, NombresHeredados(F, Cls) + NombresDeLosQueHeredan(F, Cls));
       Result := NombreQueLaCodificacionNoLleva(F, Nombre);
       if Result <> '' then
         Exit;
@@ -4041,6 +4110,20 @@ begin
   AC.H.EsPagina := not F.EsFmx and F.Tabla.Desciende(ClsId, ID_VCL_TABSHEET);
 end;
 
+{ Si el lector del IDE ya saltaba ASalto, sin dueno, en el form de ANTES del insert: un ancestro que no carga, un
+  recurso que falta - no es del control nuevo. Sin respuesta no se sabe, y no se niega por ello. Una carga mas del
+  ayudante, solo cuando el nuevo no salio escrito y su lector salto algo }
+function YaLoSaltabaSinEl(const F: TFormEnEdicion; const C: TInsertCompuesto; const ASalto: string): Boolean;
+begin
+  var R := JuicioDeLaCarga(F.Dfm, C.FormDeAntes, F.Doc.Encoding, '', C.PasDeAntes, F.JuzgandoDesde);
+  if R.Fallo <> '' then
+    Exit(True);
+  for var Ig in R.Ignoradas do
+    if (Ig.Componente = '') and (Ig.Texto = ASalto) then
+      Exit(True);
+  Result := False;
+end;
+
 function InsertaEnMemoria(var F: TFormEnEdicion; const AClase, AComponente, AParent, AProps: string;
   out AH: TInsertado): string;
 var
@@ -4066,8 +4149,11 @@ begin
   // padre (TCommonCustomForm.GetChildren): el nuevo no siempre es el ultimo
   // (revisor de la 1.32.0)
   TabDelIde := -1;
+  // (un frame, con lo de su sitio: solo pasa por este juez, y sin ello no iba detras de los de su lado)
   DfmLineas := DondeLoDejaElIde(F, DfmLineas, AH.Nombre, AH.Padre, C.Ini, C.Largo, C.ConTab and not C.TabDelAgente,
-    AH.NotaOrden, TabDelIde, PasNuevo);
+    AH.NotaOrden, TabDelIde, PasNuevo, (if C.EsFrame then SinSitioEn(AH.Nombre, PropsDe(AH.Infos)) else ''));
+  if C.EsFrame and (AH.NotaOrden = '') then
+    PonSuSitioDelJuez(F, DfmLineas, AH.Nombre, PropsDe(AH.Infos));
   // solo un frame cierra un ciclo: un control en un form que ya lo tenia no es culpable
   if C.EsFrame and (F.FrameCiclico <> '') then
     Exit(MsgFmt(SR_DESIGNER_INSERT_FRAME_CICLICO_FMT, [AH.Clase, F.FrameCiclico]));
@@ -4091,6 +4177,14 @@ begin
   // Y a sus editores de seleccion, lo que piden (insert es quien suelta)
   DfmLineas := ConLasPropiedadesDelIde(F, DfmLineas, AH.Nombre, PropsDe(AH.Infos), AH.NotaIde, NoGuarda, Otras,
     not AH.NoVisual, (if AH.NoVisual or C.ConTab then AH.Nombre else ''), PasNuevo, True);
+  // un control con el que el form, leido por el IDE, NO CARGA: no sale escrito y su lector salto algo sin dueno que
+  // SIN el no saltaba (un TButton en un TCategoryPanelGroup, "Only CategoryPanels can be inserted..."; el quinto
+  // de una rejilla fija; una clase que no se deja crear). Se escribia igual, con la frase dentro de una nota de
+  // orden, y contestaba ok: un programa no creaba ese form (revisor de la 1.38; la 1.37, igual). Lo que el form
+  // ya saltaba antes - un ancestro que no carga - no es de el, y sigue por donde iba
+  if not AH.NoVisual and not C.EsFrame and F.DelSoltado.SinEscribir and (F.DelSoltado.SaltoSinDueno <> '') and
+     not YaLoSaltabaSinEl(F, C, F.DelSoltado.SaltoSinDueno) then
+    Exit(MsgFmt(SR_DESIGNER_NO_CARGA_CON_EL_FMT, [AH.Clase, AH.Padre, F.DelSoltado.SaltoSinDueno]));
   // uno no visual, donde vive segun SU clase (PARENTOF=): el que vive DENTRO de otro y
   // leido en el form no queda en el no es de los que el IDE suelta en el form - un
   // TField, un enlace de LiveBindings, una accion - (revisor de la 1.32.0); sin el
@@ -4828,6 +4922,45 @@ begin
     Cadena.Free;
     ULocal.Free;
   end;
+end;
+
+{ Los componentes de los forms que HEREDAN del de F, para el nombre que pone el SERVIDOR (un insert sin
+  component=): el primero libre del ancestro era el Button1 de un form que hereda de el, y ese form dejaba de
+  crearse ("A component named Button1 already exists"; revisor de la 1.38, la 1.37 igual). Los del proyecto que
+  lista su unidad, el primero que la lista (como FrameDelProyecto); cuales heredan lo dice la unidad de cada uno
+  (Lsp.ProjectUnits.FormsQueHeredanDe). Solo aqui: lee las unidades de los forms del proyecto, y con el nombre dado
+  el nombre es del agente, como en el IDE (en los registros de produccion del 22 al 24-dic-2026, 24 piezas de 24 lo
+  llevaban). Un proyecto que no se deja leer, como si no estuviera }
+function NombresDeLosQueHeredan(var F: TFormEnEdicion; AClase: TTipoPas): TArray<string>;
+var
+  Proyecto: string;
+  Nombres: TArray<string>;
+begin
+  if F.HayDeLosQueHeredan then
+    Exit(F.DeLosQueHeredan);
+  Nombres := [];
+  if (AClase <> nil) and F.HayPas then
+  begin
+    Proyecto := '';
+    var Pas := F.Pas;
+    try
+      VisitaProyectosDeLaUnidad(Pas,
+        function(P: string): Boolean
+        begin
+          Proyecto := P;
+          Result := False;
+        end);
+      if Proyecto <> '' then
+        for var H in FormsQueHeredanDe(Proyecto, AClase.Nombre, ExtractFileExt(F.Dfm), Pas) do
+          for var N in ComponentesDelForm(H.Designer) do
+            Nombres := Nombres + [N + '=' + H.Clase];
+    except
+      // un proyecto que no se deja leer: como si no estuviera
+    end;
+  end;
+  F.DeLosQueHeredan := Nombres;
+  F.HayDeLosQueHeredan := True;
+  Result := Nombres;
 end;
 
 { La clase contra la que se juzga una propiedad: la del componente; la de un
@@ -8695,14 +8828,14 @@ end;
   CON de LoQueHizoEnOtros), si contesto. }
 function JuezDelOrden(var F: TFormEnEdicion; const ATexto, ANomObj, ANomPadre: string;
   out ANuestro, ASuyo: TArray<string>; out AEscrito: string; out ANoAplicado: TNoAplicadoPorElJuez;
-  const ASoltado: string = ''; const AUnidad: string = ''): string;
+  const ASoltado: string = ''; const AUnidad: string = ''; const ASinSitio: string = ''): string;
 begin
   ANuestro := [];
   ASuyo := [];
   AEscrito := '';
   ANoAplicado := Default(TNoAplicadoPorElJuez);
   // el juicio de ComoLoEscribeElIde, con lo que no aplico (K13 de la 1.32.0)
-  var R := JuicioDeLaCarga(F.Dfm, ATexto, F.Doc.Encoding, ASoltado, AUnidad, F.JuzgandoDesde);
+  var R := JuicioDeLaCarga(F.Dfm, ATexto, F.Doc.Encoding, ASoltado, AUnidad, F.JuzgandoDesde, '', False, ASinSitio);
   Result := R.Fallo;
   if EsFrameCiclico(R.Parada) then
     F.FrameCiclico := R.Parada.Texto;
@@ -8782,7 +8915,7 @@ end;
   guardar (3.11, el juez para dos llamadores mas). }
 function DondeLoDejaElIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj, ANomPadre: string; var AIni: Integer; ALargo: Integer; ASinTabOrder: Boolean;
-  out ANota: string; out ATabOrder: Integer; const AUnidad: string): TArray<string>;
+  out ANota: string; out ATabOrder: Integer; const AUnidad: string; const ASinSitio: string): TArray<string>;
 var
   Nuestro, Suyo: TArray<string>;
   Doc: TStyleDoc;
@@ -8803,7 +8936,13 @@ begin
   F.EscritoDelSoltado := Default(TEscritoPorElJuez);
   var NoAplicado: TNoAplicadoPorElJuez;
   var Motivo := JuezDelOrden(F, Texto, ANomObj, ANomPadre, Nuestro, Suyo, Escrito, NoAplicado,
-    (if ASinTabOrder then ANomObj else ''), AUnidad);
+    (if ASinTabOrder then ANomObj else ''), AUnidad, ASinSitio);
+  // el juez lo leyo y su padre no lo escribio: uno que guarda a sus hijos en una coleccion (un TGridPanel, un
+  // TStackPanel) solo se queda con el que se le SUELTA, y este no iba soltado (trae su TabOrder, o no tiene). Otra
+  // vez, soltandolo: el ayudante se lo vuelve a dar a su padre (AdoptaLosNuevos; revisor de la 1.38)
+  if (Motivo <> '') and not ASinTabOrder and (IndiceDeIdentificador(ANomObj, Nuestro) >= 0) and
+     (IndiceDeIdentificador(ANomObj, Suyo) < 0) then
+    Motivo := JuezDelOrden(F, Texto, ANomObj, ANomPadre, Nuestro, Suyo, Escrito, NoAplicado, ANomObj, AUnidad, ASinSitio);
   if Motivo <> '' then
   begin
     ANota := MsgFmt(SN_DESIGNER_ULTIMO_SIN_JUEZ_FMT, [ANomObj, ANomPadre, Motivo.Trim]);

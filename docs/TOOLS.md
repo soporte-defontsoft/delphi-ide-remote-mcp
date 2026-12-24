@@ -102,6 +102,8 @@ Type/signature (not its source line) of the identifier at a 0-based line:charact
 | `path` | string | **yes** | ONE Delphi source (.pas/.dpr/.dpk/.inc); a folder: delphi_symbols. |
 <!-- /contract -->
 
+The engine describes the declaration its own definition points at. Where `delphi_definition` corrects that - the second `on E:` of an `except`, a parameter named like a field - the engine's text is of another symbol of the same name: the answer is then the line where this one is declared, as it is written, and `LSP-067` says so (1.38).
+
 ### `delphi_completion`
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
@@ -213,7 +215,7 @@ Recursive text search in Delphi sources; skips IDE artifacts BELOW root (__histo
 | `routine` | string | optional | Only inside the routine(s) of this name: TForm1.SaveClick or SaveClick. |
 <!-- /contract -->
 
-Each hit in a Pascal source says the routine it is in (`in`, 1.38), so `delphi_read routine=` reads it without guessing a range. `routine=` looks only inside the routines of that name, in one file or in a whole folder; when none of the files has it the answer says so (`SEARCH-012`) instead of a bare 0.
+Each hit in a Pascal source says the routine it is in (`in`, 1.38), so `delphi_read routine=` reads it without guessing a range. `routine=` looks only inside the routines of that name, in one file or in a whole folder; when none of the files has it the answer says so (`SEARCH-012`) instead of a bare 0. A routine of that name that was not searched - one nested in another routine, or one in an IFDEF branch that could not be read as a routine - is named with its file and its line (`SEARCH-013`).
 
 On a network drive (1.38) folders and files are read several at a time: the answer is the same, in the same order. Measured on a root of 4,861 folders and 562 projects of a NAS: `delphi_list` 138 s -> 15, `delphi_projects` 128 -> 15, `delphi_references` of a unit no project lists 279 -> 39, `delphi_delete` of a folder 104 -> 22. On a local disk the times are the same. A folder that cannot be listed is named in the answer (`skippedNote`) also by the tools that look for who points at what moved or was deleted, which skipped it in silence.
 
@@ -514,7 +516,7 @@ THE MAP of this server. command=tasks (default): task -> tool table, one line ea
 
 <!-- contract: generated from tools/list by scripts/tools_md.py - change the server, not this block -->
 
-TESTS: difference between "it compiles" and "it works". discover (path = folder or project): test projects below (.dpr using DUnitX, or console one whose name says test/spec). run (project = test .dproj): builds and runs that runner; returns STRUCTURED result (counts, failures, exitCode, duration) from the DUnitX or DUnit summary, or a hand-written runner's PASS/FAIL + ExitCode convention. Run fails on a raising test, and on runner exit with error even with green counts. Running requires AllowTests in workspace. Binary runs in own Windows container on a COPY of its output folder: reads and writes only that copy plus what Windows gives every container (own temp folder, deleted with it; system files); no other file, no network, no network drive. Cut off at timeout and at a quarter of RAM (3 GB at most). Tests here are for LOGIC: what a test reads must travel in its output folder; project built with runtime packages (UsePackages) refused before building (build it whole). What it writes there comes back in "files" (text files with content, capped).
+TESTS: difference between "it compiles" and "it works". discover (path = folder or project): test projects below (.dpr using DUnitX, or console one that uses DUnit or whose name says test/spec). run (project = test .dproj): builds and runs that runner; returns STRUCTURED result (counts, failures, exitCode, duration) from the DUnitX or DUnit summary, or a hand-written runner's PASS/FAIL + ExitCode convention. Run fails on a raising test, and on runner exit with error even with green counts. Running requires AllowTests in workspace. Binary runs in own Windows container on a COPY of its output folder: reads and writes only that copy plus what Windows gives every container (own temp folder, deleted with it; system files); no other file, no network, no network drive. Cut off at timeout and at a quarter of RAM (3 GB at most). Tests here are for LOGIC: what a test reads must travel in its output folder; project built with runtime packages (UsePackages) refused before building (build it whole). What it writes there comes back in "files" (text files with content, capped).
 
 *Access: mixed (`command` discover read-only; every other command read-write, refused to a read-only credential).*
 

@@ -242,6 +242,12 @@ function SirveOAtiende(const APrepara: TProc; const AAtiende: TAtiendePeticion):
 { EL escritor del protocolo: una linea CLAVE=valor en stdout }
 procedure Responde(const AClave, AValor: string);
 procedure Aviso(const S: string);
+{ EL escritor de un valor de IGNORED= y NOTLOADED= (su comentario, donde se implementa): tambien para lo que un
+  ayudante salta fuera de la lectura (FormRender.Vcl.AdoptaLosNuevos) }
+function EnCabezaYPartes(const ACabeza, AFichero, AMensaje: string): string;
+{ ...y EL escritor de su linea IGNORED=: lo que el lector salto (RespondeLoLeido) y lo que un padre no quiso al
+  soltarselo fuera de la lectura (FormRender.Vcl.AdoptaLosNuevos), que quien llama lee igual }
+procedure RespondeIgnorada(const ACompuesta: string);
 procedure Traza(const S: string);      // '# ...' solo con --verbose
 procedure SinDesbordar(var S: string); // una linea: sin saltos
 // (EL compositor de un mensaje del lector en partes, LecturaEnPartes, vive en
@@ -658,6 +664,11 @@ end;
 procedure Aviso(const S: string);
 begin
   Responde(FR_WARNING, S);
+end;
+
+procedure RespondeIgnorada(const ACompuesta: string);
+begin
+  Responde(FR_IGNORED, ACompuesta);
 end;
 
 
@@ -2831,7 +2842,7 @@ begin
     Responde(FR_SUBSTITUTED, string.Join(FR_LISTA_SEP, ACargador.Sustituidas.ToStringArray));
   // <de quien>|<fichero>|<mensaje en partes>: ReaderError la guarda ya compuesta
   for var S in ACargador.Ignoradas do
-    Responde(FR_IGNORED, S);
+    RespondeIgnorada(S);
   for var S in ACargador.Avisos do
     Aviso(S);
   for var S in ACargador.SinLeer do

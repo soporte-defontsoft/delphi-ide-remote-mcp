@@ -642,10 +642,12 @@ function ComoLoEscribeElIde(const APath, ATexto, AEnc: string; out AEscrito: str
   Parada con un ciclo de frames, como ComoLoEscribeElIde, que es lo que saca de aqui.
   Para quien necesita mas: lo que no aplico (NoAplicadoPor), el CON de
   LoQueHizoEnOtros (K13 de la 1.32.0). AOrdenes: ademas, el orden del escritor de
-  CADA componente (Ordenes, OrdenDelEscritorDe): el aplanado (P5 de la 1.32.0) }
+  CADA componente (Ordenes, OrdenDelEscritorDe): el aplanado (P5 de la 1.32.0).
+  ASinSitio (SinSitioPedido): el soltado al que nadie dio sitio, para que vaya detras de los de
+  su lado - el de un FRAME, que solo pasa por este juicio (1.38) }
 function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: string = '';
   const AUnidad: string = ''; ADesde: UInt64 = 0; const AQuitado: string = '';
-  AOrdenes: Boolean = False): TRespuestaRender;
+  AOrdenes: Boolean = False; const ASinSitio: string = ''): TRespuestaRender;
 { Del juicio ARespuesta (con AOrdenes), el orden del escritor del componente ARuta (la
   raiz por su nombre, lo de un frame en linea por su ruta); [] si no lo dijo }
 function OrdenDelEscritorDe(const ARespuesta: TRespuestaRender; const ARuta: string): TArray<string>;
@@ -3815,10 +3817,14 @@ begin
 end;
 
 function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: string;
-  const AUnidad: string; ADesde: UInt64; const AQuitado: string; AOrdenes: Boolean): TRespuestaRender;
+  const AUnidad: string; ADesde: UInt64; const AQuitado: string; AOrdenes: Boolean;
+  const ASinSitio: string): TRespuestaRender;
 begin
+  var SinSitio: TArray<string> := nil;
+  if ASinSitio <> '' then
+    SinSitio := [ASinSitio];
   Result := JuezDelIde(APath, ATexto, AEnc, '', ASoltado, AUnidad, ADesde, False, nil, '', False, nil, AQuitado,
-    False, AOrdenes);
+    False, AOrdenes, nil, nil, nil, SinSitio);
   // el que se paro por tiempo (su vigia: RENDER-027, RENDER-007) no juzgo nada.
   // CargaLoPuesto lo tomaba por un juicio, juzgaba el form de antes y, si ese
   // cargaba ya con los paquetes revisados, negaba DSGN-158 un valor sano

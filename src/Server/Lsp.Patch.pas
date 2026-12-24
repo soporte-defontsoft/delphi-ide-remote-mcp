@@ -2049,16 +2049,30 @@ function NoHayEsaRutina(const APath, AText, ANombre: string; const ACuerpos: TAr
 const
   TOPE_DE_LINEAS = 10;
 begin
+  // primero las escritas con la clase pedida, y las que no caben se cuentan: TSemaphore.WaitFor en
+  // System.SyncObjs daba las diez primeras WaitFor, y la suya es la decimosexta (revisor de la 1.38)
+  var Pedido := NombreDeRutina(ANombre);
   var Donde: TArray<string> := [];
-  for var L in CabecerasDelNombre(AText, ANombre) do
+  var Detras: TArray<string> := [];
+  for var Cab in CabecerasDelNombre(AText, ANombre) do
   begin
-    var Dentro := RutinaDeLaLinea(ACuerpos, L);
-    Donde := Donde + [(if Dentro = '' then IntToStr(L + 1)
-      else MsgFmt(SF_READ_RUTINA_DENTRO_DE_FMT, [L + 1, Dentro]))];
+    var Dentro := RutinaDeLaLinea(ACuerpos, Cab.Linea);
+    var Una := (if Dentro = '' then IntToStr(Cab.Linea + 1)
+      else MsgFmt(SF_READ_RUTINA_DENTRO_DE_FMT, [Cab.Linea + 1, Dentro]));
+    if Pedido.Contains('.') and MismoIdentificador(Cab.Escrito, Pedido) then
+      Donde := Donde + [Una]
+    else
+      Detras := Detras + [Una];
   end;
+  Donde := Donde + Detras;
   if Length(Donde) > 0 then
+  begin
+    var Lista := string.Join(', ', Copy(Donde, 0, TOPE_DE_LINEAS));
+    if Length(Donde) > TOPE_DE_LINEAS then
+      Lista := Lista + MsgFmt(SF_FILE_Y_MAS_FMT, [Length(Donde) - TOPE_DE_LINEAS]);
     Exit(MsgFmt(SR_READ_RUTINA_NO_ESTA_FMT, [TPath.GetFileName(APath), ANombre.Trim,
-      MsgFmt(SF_READ_RUTINA_CABECERAS_FMT, [string.Join(', ', Copy(Donde, 0, TOPE_DE_LINEAS))])]));
+      MsgFmt(SF_READ_RUTINA_CABECERAS_FMT, [Lista])]));
+  end;
   var Nombres: TArray<string> := [];
   var Simples: TArray<string> := [];
   for var C in ACuerpos do

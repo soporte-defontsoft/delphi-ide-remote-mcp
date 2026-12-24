@@ -20,6 +20,10 @@ Un agente sabe el nombre de lo que quiere leer, no sus lineas: lo pedia a ojo co
   L12 una rutina de la rama que no se compila con una directiva DENTRO: entera (ROJO: cortada en la directiva y dada por
      entera); y las que van detras de una con el cuerpo repartido en ramas (ROJO con la primera forma del arreglo: se
      perdian cuatro de System.SysUtils)
+  L13 READ-016 con mas cabeceras de ese nombre de las que caben: primero la escrita con la clase pedida, y dice cuantas
+     deja fuera (revisor de la 1.38: TSemaphore.WaitFor en System.SyncObjs daba las diez primeras, y la suya es otra)
+  S5 lo que routine= NO mira se dice (revisor de la 1.38: 3 aciertos de 5 y ni una nota): una anidada en otra rutina y
+     media rama de un IFDEF sin delimitar, con su fichero y su linea (SEARCH-013); dos cabeceras con un cuerpo comun, no
   S1 search: in en cada acierto que cae en una rutina, y ninguno en la interfaz, entre dos ni en un .dfm
   S2 search routine=: solo dentro de la rutina, en un fichero y en una carpeta
   S3 search routine= de una que no esta: SEARCH-012 y no un "total 0" a secas
@@ -276,6 +280,45 @@ try:
     h, j, r = busca(root=G, routine='Limpiar', query='aguja')
     check('S4 search routine=Limpiar: en la global y en el metodo, cada uno con su in (ROJO)',
           h == [(11, 'TFicha.Limpiar'), (15, 'Limpiar')], (h, r[:400]))
+
+    # S5: lo que routine= no mira, dicho
+    D9 = os.path.join(JAIL, 'b9')
+    os.makedirs(D9)
+
+    def u9(nombre, cuerpo):
+        mc.escribe_bytes(os.path.join(D9, nombre + '.pas'), '\r\n'.join(
+            ['unit %s;' % nombre, 'interface', 'type', '  TFoo = class', '    procedure Apunta;', '    procedure Otra;', '  end;',
+             'implementation'] + cuerpo + ['end.', '']).encode())
+    u9('UA', ['procedure TFoo.Apunta;', 'begin', '  // aguja9 A', 'end;', 'procedure TFoo.Otra;', 'begin', 'end;'])
+    u9('UB', ['procedure TFoo.Otra;', '  procedure Apunta;', '  begin', '    // aguja9 B anidada', '  end;', 'begin', '  Apunta;', 'end;'])
+    u9('UD', ['{$IFDEF ANDROID}', 'procedure TFoo.Apunta;', 'begin', '  // aguja9 D android', '{$ELSE}', 'procedure TFoo.Apunta;', 'begin',
+              '  // aguja9 D win', '{$ENDIF}', 'end;'])
+    u9('UF', ['{$IFDEF ANDROID}', 'procedure TFoo.Apunta(A: Integer);', '{$ELSE}', 'procedure TFoo.Apunta;', '{$ENDIF}', 'begin',
+              '  // aguja9 F comun', 'end;'])
+    h, j, r = busca(root=D9, routine='Apunta', query='aguja9')
+    nota = str(j.get('notSearchedNote'))
+    check('S5 una anidada en otra y media rama sin delimitar: dichas, con su fichero y su linea (ROJO: 3 aciertos y ni una nota)',
+          len(h) == 3 and mc.es(nota, 'SN_SEARCH_RUTINA_SIN_MIRAR_FMT') and nota.startswith('[SEARCH-013] 2 file') and
+          'UB.pas:10 (inside TFoo.Otra)' in nota and 'UD.pas:10' in nota, r[:800])
+    check('S5 ...y dos cabeceras, una por rama, con un cuerpo comun, no: ese cuerpo se miro',
+          nota.count('.pas:') == 2 and 'UF.pas' not in nota and 'UA.pas' not in nota, nota)
+    h, j, r = busca(root=D9, routine='TFoo.Apunta', query='aguja9')
+    nota = str(j.get('notSearchedNote'))
+    check('S5 ...pedida con su clase: la de la media rama si, y la anidada, que no es de esa clase, no',
+          'UD.pas:10' in nota and 'UB.pas' not in nota, r[:800])
+    h, j, r = busca(root=D9, routine='Otra', query='aguja9')
+    check('S5 (guarda) sin ninguna que no se mire, sin la nota', len(h) == 1 and 'notSearchedNote' not in j, r[:400])
+
+    # L13: las cabeceras de READ-016
+    LW = ['unit UMuchas;', 'interface', 'type'] + sum([['  TC%d = class' % i, '    function WaitFor: Integer;', '  end;']
+                                                       for i in range(1, 13)], []) + [
+        'implementation', '{$IFDEF POSIX}', 'function TC12.WaitFor: Integer;', '{$IF Defined(LINUX)}', 'begin', '  Result := 1;', 'end;',
+        '{$ENDIF}', '{$IFDEF MACOS}', 'begin', '  Result := 2;', 'end;', '{$ENDIF}', '{$ENDIF}', 'end.']
+    fw = otra('UMuchas.pas', LW)
+    r = s.call('delphi_read', {'path': fw, 'routine': 'TC12.WaitFor'}, t=60)
+    check('L13 trece cabeceras de ese nombre: primero la escrita con la clase pedida, y dice que deja tres (ROJO: las diez primeras)',
+          mc.es(r, 'SR_READ_RUTINA_NO_ESTA_FMT') and 'at line %d, ' % (LW.index('function TC12.WaitFor: Integer;') + 1) in r
+          and '(and 3 more)' in r, r[:500])
 finally:
     s.cierra()
 

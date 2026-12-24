@@ -14,10 +14,14 @@ visibilidad (un campo privado tapa a la variable de la unidad que se llama igual
      Ninguna respuesta falsa; donde el motor no contesta nunca, SIN_RESPUESTA, y ninguna mas (la lista solo encoge)
   M2 delphi_references desde cada declaracion: ninguna confirmada que sea de otro simbolo, y lo que falte, en unverified
   M3 delphi_rename_symbol (vista previa) desde cada declaracion: si se deja, cambia justo sus apariciones
+  M4 delphi_hover en cada aparicion: la linea que dice es una donde ESE nombre se declara. El motor describe la
+     declaracion que senala su definicion, y donde esa definicion se corrige (el segundo on E: de un except, un
+     parametro que se llama como un campo) describia la de otro, con su tipo (revisor de la 1.38: ROJA sin el arreglo)
 
 Uso:  python tests/test_matriz_del_motor_138.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
+import re
 import shutil
 import formas_pascal as formas
 import mcp_cliente as mc
@@ -44,6 +48,8 @@ SIN_RESPUESTA = {
 DA_OTRO = {'campo_y_variable/Niv:g', 'parametro_como_rutina/Eco:p', 'records_en_una_linea/CX:b'}
 # (en references y en rename, tambien el otro de cada pareja)
 CONFUNDE = DA_OTRO | {'campo_y_variable/Niv:f', 'parametro_como_rutina/Eco:r', 'records_en_una_linea/CX:a'}
+# ...y de los que hover describe a otro que se llama igual (los de DA_OTRO que hover conoce)
+HOVER_DE_OTRO = {'campo_y_variable/Niv:g'}
 
 fuentes, verdad = formas.lee()
 lineas = {f: t.split('\n') for f, t in fuentes.items()}
@@ -134,6 +140,26 @@ try:
     check('M1d el nombre de la unidad en su cabecera es esa linea, y no se renombra desde ahi', j.get('name') == 'UF_locales' and
           j.get('line0') == 0 and not pregunta('delphi_rename_symbol', ('UF_locales.pas', 0, len('unit ')), newname='UOtra')[0].get('applicable'),
           r[:300])
+
+    de_otro, ejemplos, hovers = set(), [], 0
+    for f, l, c, nom, sim, p in verdad:
+        r = s.call('delphi_hover', {'path': os.path.join(D, f), 'line': l, 'character': c}, 300)
+        m = re.match(r'(\S+\.\w+):(\d+) \(', r)
+        if not m:
+            continue
+        hovers += 1
+        suyas = {x[:2] for x in papel[sim].values()} | ({x[:2] for x in sitios[sim] if en_cabecera(x)}
+                                                       if en_cabecera(papel[sim]['=']) else set())
+        if (m.group(1), int(m.group(2)) - 1) not in suyas:
+            de_otro.add(sim)
+            if sim not in HOVER_DE_OTRO:
+                ejemplos.append(dice(sim, (f, l, c), 'hover dice la linea %s: %s' % (m.group(2), ' '.join(r.split())[:160])))
+    check('M4 hover en %d apariciones: ninguno describe la declaracion de OTRO del mismo nombre (ROJA sin el arreglo)' % hovers,
+          not ejemplos and hovers > 400, (len(ejemplos), ejemplos[:10]))
+    check('M4b ...y su lista, al dia', not (HOVER_DE_OTRO - de_otro), sorted(HOVER_DE_OTRO - de_otro))
+    j, r = pregunta('delphi_hover', papel['excepciones_anidadas/E:c']['='])
+    check('M4c el segundo on E: de un except: su linea tal cual, y dice que el motor describia la del primero (LSP-067)',
+          mc.es(r, 'SN_HOVER_DE_OTRA_DECLARACION_FMT') and 'EAbort' in r and 'EConvertError' not in r, r[:500])
 
     sobran, faltan, inexactas, se_deja = [], [], [], 0
     for sim, pp in sorted(papel.items()):

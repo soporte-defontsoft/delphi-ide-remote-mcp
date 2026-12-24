@@ -35,7 +35,7 @@ antes de T11 (r1222at): T11; antes de T12 (r1222au): T12.
 
 Uso:  python tests/test_textos_1230.py [exe]
 """
-import glob, os
+import glob, os, time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -149,6 +149,23 @@ try:
     r = srv.call('delphi_diagnostics', {'path': INC})
     check('T9 diagnostics de un .inc junto a su .dproj: LSP-051 al momento (no "in-progress")',
           mc.abre(r, 'SR_LSP_LINT_INCLUDE_FMT'), r[:300])
+    # T9b lo que el lint de una unidad NO ve: el error de dentro de un include suyo (revisor de la 1.38: 0 errores a
+    # secas, y LSP-051 mandaba a lintar la unidad). Lo dice (LSP-066), con el que trae codigo; el de solo directivas, no
+    escribe(os.path.join(PDIR, 'cuerpo.inc'), b'  Result := Totale + 1;\r\n')
+    escribe(os.path.join(PDIR, 'solo.inc'), b'{$DEFINE ALGO}\r\n')
+    UI9 = escribe(os.path.join(PDIR, 'UInc9.pas'),
+                  b'unit UInc9;\r\n\r\ninterface\r\n\r\n{$I solo.inc}\r\n\r\nfunction Suma(A: Integer): Integer;\r\n\r\n'
+                  b'implementation\r\n\r\nfunction Suma(A: Integer): Integer;\r\nvar\r\n  Total: Integer;\r\nbegin\r\n'
+                  b'  Total := A;\r\n  {$I cuerpo.inc}\r\nend;\r\n\r\nend.\r\n')
+    for _ in range(20):
+        r = srv.call('delphi_diagnostics', {'path': UI9}, t=120) or ''
+        if 'in progress' not in r and not mc.es(r, 'SN_LSP_HINT_HOVER_USAGES'):
+            break
+        time.sleep(3)
+    nota = (mc.como_json(r) or {}).get('includesNote') or ''
+    check('T9b diagnostics de una unidad cuyo include no compila: dice que lo de dentro de un include no esta '
+          '(LSP-066), con el que trae codigo y sin el de solo directivas',
+          mc.es(nota, 'SN_DIAG_INCLUDES_FMT') and 'cuerpo.inc' in nota and 'solo.inc' not in nota, r[:400])
 
     # --- T10 -----------------------------------------------------------------------
     # medido en el IDE con David (24-oct-2026), Button1 -> BtnOk en el Object Inspector:

@@ -240,6 +240,13 @@ type
   un frame de otra carpeta), insert (un frame) y delphi_create (un ancestro). }
 function FormsDeLasClases(const AProyecto: string; const AClases: TArray<string>;
   const AExt: string): TArray<TFormDelProyecto>;
+{ El camino contrario: los forms que AProyecto lista cuya unidad declara una clase que HEREDA de
+  AClase - directa, o por otra de ellas -, con su designer de extension AExt; Clase, la que hereda.
+  Sin la unidad AExcepto, la del propio form. Lo dice la unidad de cada form, por EL lector de
+  clases: se leen TODAS las de los forms del proyecto, una vez (en red, varias a la vez), asi que
+  es caro y lo pide solo quien no tiene otra forma de saberlo (el nombre que pone el servidor en
+  un insert). La que no se lee no dice nada; puede lanzar, como ProjectUnits. }
+function FormsQueHeredanDe(const AProyecto, AClase, AExt, AExcepto: string): TArray<TFormDelProyecto>;
 
 { True si el .dpr o el .dpk de AProyecto (un .dproj se mira por su fuente
   principal) nombra APasPath por su RUTA (in '...'): la unidad es de ese
@@ -3466,6 +3473,72 @@ begin
     for var U in Unidades do
       if (U.FormName <> '') and not IdentificadorEnLista(ClaseDeRaiz(U.FormName), AClases) then
         Mira(U);
+end;
+
+function FormsQueHeredanDe(const AProyecto, AClase, AExt, AExcepto: string): TArray<TFormDelProyecto>;
+type
+  TSuUnidad = record
+    Pas, Unidad: string;
+    Clases: TArray<string>; // cada clase que declara con su ancestro: 'TDer=TBase'
+  end;
+var
+  Suyas: TArray<TSuUnidad>;
+  Una: TSuUnidad;
+  Familia: TArray<string>;
+  Nuevas: Boolean;
+begin
+  Result := [];
+  Suyas := [];
+  for var U in ProjectUnits(AProyecto, False) do
+  begin
+    if (U.FormName = '') or MismoInclude(AProyecto, U.Include, AExcepto) then
+      Continue;
+    Una.Pas := RutaDeInclude(AProyecto, U.Include);
+    Una.Unidad := U.UnitName;
+    Una.Clases := [];
+    if Una.Pas <> '' then
+      Suyas := Suyas + [Una];
+  end;
+  if Length(Suyas) = 0 then
+    Exit;
+  // cada trabajo escribe SOLO en su hueco
+  VariasALaVez(AProyecto, Length(Suyas),
+    procedure(I: Integer)
+    begin
+      try
+        var Fuente := LeeFuentePascal(LeeTexto(Suyas[I].Pas, [ltJaula]));
+        try
+          for var T in Fuente.Tipos do
+            if (T.Clase = ctClase) and (UltimoTrozo(T.Ancestro) <> '') then
+              Suyas[I].Clases := Suyas[I].Clases + [T.Nombre + '=' + UltimoTrozo(T.Ancestro)];
+        finally
+          Fuente.Free;
+        end;
+      except
+        // la que no se lee (negada, borrada, a medio escribir) no dice nada
+      end;
+    end);
+  // la familia, por pasadas hasta que una no anada nada: un nieto listado antes que su padre
+  // entra en la siguiente
+  Familia := [AClase];
+  repeat
+    Nuevas := False;
+    for var S in Suyas do
+      for var Par in S.Clases do
+      begin
+        var Clase := Par.Substring(0, Par.IndexOf('='));
+        if IdentificadorEnLista(Clase, Familia) or
+           not IdentificadorEnLista(Par.Substring(Par.IndexOf('=') + 1), Familia) then
+          Continue;
+        Familia := Familia + [Clase];
+        Nuevas := True;
+        var F: TFormDelProyecto;
+        F.Clase := Clase;
+        F.Designer := ChangeFileExt(S.Pas, AExt);
+        F.Unidad := S.Unidad;
+        Result := Result + [F];
+      end;
+  until not Nuevas;
 end;
 
 { ================================================ rutas que cruzan un borde }

@@ -61,6 +61,8 @@ uses
   Lsp.Listas, // AgrupaPorCarpeta: los proyectos de tests por carpeta
   Lsp.Puertas,
   Lsp.Pascal, // DirectivasPascal: el lector de directivas
+  Lsp.ClausulaUses, // UsesEnOrden: lo que usa un programa (UsaDUnit)
+  Lsp.Discovery, // DiscoverRadStudio: la instalacion de este Delphi (UsaDUnit)
   Lsp.Sandbox, // la jaula: un contenedor por ejecucion
   Lsp.Texts,
   System.Character,
@@ -112,6 +114,27 @@ begin
   Result := False;
 end;
 
+{ Si el programa (ATexto) usa una unidad de DUnit, y cual: una de su uses cuya fuente esta en la carpeta de DUnit
+  de este Delphi (source\DUnit\src: DUnitTestRunner, TestFramework, TextTestRunner...). Cuales son las suyas lo
+  dice esa carpeta, no una lista de aqui. Un proyecto DUnit que no se llamaba test se negaba (TEST-018): el
+  asistente del IDE los llama ...Tests, y uno con otro nombre es igual de DUnit (vigilado desde el 24-dic-2026) }
+function UsaDUnit(const ATexto: string; out AUnidad: string): Boolean;
+const
+  FUENTES_DE_DUNIT = 'source\DUnit\src'; // bajo la raiz de la instalacion
+begin
+  AUnidad := '';
+  Result := False;
+  var Carpeta := TPath.Combine(DiscoverRadStudio.RootDir, FUENTES_DE_DUNIT);
+  if not TDirectory.Exists(Carpeta) then
+    Exit;
+  for var U in UsesEnOrden(ATexto) do
+    if TFile.Exists(TPath.Combine(Carpeta, U + '.pas')) then
+    begin
+      AUnidad := U;
+      Exit(True);
+    end;
+end;
+
 { What kind of test project a .dpr is (tkNone = not one). }
 function KindOf(const ADpr: string; out AWhy: string): TTestKind;
 var
@@ -142,6 +165,13 @@ begin
   if Consola and NombreDiceTest(Name) then
   begin
     AWhy := MsgText(SF_TEST_CONSOLA_NOMBRE_TEST);
+    Exit(tkConsole);
+  end;
+  // ...o lo que usa: DUnit (su salida la lee el resumen de DUnit, como la de uno que se llama test)
+  var DeDUnit: string;
+  if Consola and UsaDUnit(Text, DeDUnit) then
+  begin
+    AWhy := MsgFmt(SF_TEST_CONSOLA_USA_DUNIT_FMT, [DeDUnit]);
     Exit(tkConsole);
   end;
 end;

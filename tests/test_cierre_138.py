@@ -11,6 +11,8 @@ la 1.38 ya libres de agujeros conocidos y de cosas conocidas").
      boton sigue en su sitio (ROJO contra la 1.37: fuera del panel; lo hace la propia VCL en modo diseno)
   L5 un form heredado y el nombre de un componente de su ancestro que NO tiene campo en la unidad: negado (DSGN-096), con
      insert, con items y con set Name (ROJO contra la 1.37: escrito, y el form ya no se abria)
+  L5b ...y al reves (revisor de la 1.38): un insert SIN nombre en el ancestro no pone el que ya usa un form que hereda
+     de el - directo, o un nieto listado antes que su padre - (ROJO contra la 1.37: Button1, y el que hereda no se crea)
   L6 dos botones de radio marcados en la misma llamada: del primero se dice que otro lo cambio despues (DSGN-278), no que
      Checked=True es "el valor que ya da su clase" (ROJO antes: DSGN-165). En insert y set items=, y en los dos marcos; lo
      que de verdad es el valor de la clase, y lo que coloca su propio Align, como siempre
@@ -166,6 +168,31 @@ try:
             r = d(path=hijo, **kw)
             check('L5 %s con el nombre %s, de un componente del ancestro: negado, nada escrito' % (que, nombre),
                   mc.es(r, 'SR_DESIGNER_NOMBRE_OCUPADO_FMT') and dos() == antes, r[:300])
+
+    # L5b al reves: el nombre que pone el SERVIDOR en el ancestro no es el de un form que hereda de el. El nieto va en
+    # el proyecto ANTES que su padre: su clase entra en la familia en la segunda pasada
+    r = d(command='insert', path=hijo, classname='TButton', component='Button1')
+    check('fixture: Button1, en el form que hereda', not mc.fallo(r), r[:300])
+    for unidad, clase, padre, usa, cuerpo in (
+            ('UNieto', 'TFormNieto', 'TFormHijoDos', 'UHijoDos', ['  object Button2: TButton', '    Left = 8', '    Top = 8',
+                                                              '    Width = 75', '    Height = 25', '  end']),
+            ('UHijoDos', 'TFormHijoDos', 'TFormMain', 'UMain', [])):
+        mc.escribe_bytes(os.path.join(carpeta, unidad + '.pas'), '\r\n'.join([
+            'unit %s;' % unidad, '', 'interface', '', 'uses', '  System.Classes, Vcl.Controls, Vcl.Forms, Vcl.StdCtrls, %s;' % usa,
+            '', 'type', '  %s = class(%s)' % (clase, padre)] + (['    Button2: TButton;'] if cuerpo else []) + [
+            '  private', '  public', '  end;', '', 'implementation', '', '{$R *.dfm}', '', 'end.', '']).encode())
+        mc.escribe_bytes(os.path.join(carpeta, unidad + '.dfm'), '\r\n'.join(
+            ['inherited %s: %s' % (clase[1:], clase)] + cuerpo + ['end', '']).encode())
+        r = s.call('delphi_config', {'command': 'add-unit', 'project': os.path.join(carpeta, 'App.dproj'), 'path': unidad + '.pas'})
+        check('fixture: %s, en el proyecto' % unidad, not mc.fallo(r), r[:300])
+    dpr = open(os.path.join(carpeta, 'App.dpr'), encoding='utf-8-sig').read()
+    check('fixture: el nieto, listado antes que su padre, y los dos con su form',
+          0 < dpr.find('UNieto.pas') < dpr.find('UHijoDos.pas') and '{FormNieto}' in dpr and '{FormHijoDos}' in dpr, dpr[:600])
+    r = d(command='insert', path=H, classname='TButton')
+    check('L5b insert sin nombre en el ancestro: ni el Button1 del que hereda ni el Button2 del nieto (ROJO: Button1)',
+          (mc.como_json(r) or {}).get('inserted') == 'Button3', r[:300])
+    r = d(command='insert', path=H, items=[{'classname': 'TButton'}, {'classname': 'TButton'}])
+    check('L5b ...y dos en una tanda, los siguientes', (mc.como_json(r) or {}).get('inserted') == ['Button4', 'Button5'], r[:300])
 
     # ---------------------------------------------------------------------------------- L6
     for marco, kind, ext, marcado, juego in (('VCL', 'project-vcl', '.dfm', 'Checked', ''),

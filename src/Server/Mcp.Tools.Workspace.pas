@@ -528,6 +528,10 @@ begin
     if SingleFile and (EnRutina <> '') and not EsRutaDeFuente(Params.Root) then
       Exit(MsgFmt(SR_READ_RUTINA_NO_ES_PASCAL_FMT, [TPath.GetFileName(Params.Root)]));
     var HayEsaRutina := False;
+    // los ficheros con una de ese nombre que routine= no mira (SEARCH-013), y donde, los primeros
+    const TOPE_SIN_MIRAR = 5;
+    var FicherosSinMirar := 0;
+    var RutinasSinMirar: TArray<string> := [];
     // (el nombre como lo apunta el lector: 'procedure TBase.Guarda;' buscaba 'guarda;')
     var UltimoTrozoPedido := SinMayusculas(UltimoTrozo(NombreDeRutina(EnRutina)));
     var FueraContados := 0;
@@ -637,6 +641,17 @@ begin
           Cuerpos := CuerposDelFuente(Text);
           CuerposLeidos := True;
           Suyas := RutinasDelNombre(Cuerpos, EnRutina, True);
+          // las de ese nombre que NO se miran (una anidada en otra, una rama sin delimitar): se dicen
+          var DentroDe: TArray<string>;
+          var SinMirar := CabecerasSinMirar(Text, EnRutina, Cuerpos, Suyas, DentroDe);
+          if Length(SinMirar) > 0 then
+          begin
+            Inc(FicherosSinMirar);
+            if Length(RutinasSinMirar) < TOPE_SIN_MIRAR then
+              RutinasSinMirar := RutinasSinMirar + [MaskDriveText('', F) + ':' +
+                (if DentroDe[0] = '' then IntToStr(SinMirar[0] + 1)
+                 else MsgFmt(SF_READ_RUTINA_DENTRO_DE_FMT, [SinMirar[0] + 1, DentroDe[0]]))];
+          end;
           if Length(Suyas) = 0 then
             Continue;
           HayEsaRutina := True;
@@ -758,6 +773,10 @@ begin
     // "total 0" se leeria como que el texto no esta en esa rutina
     if (EnRutina <> '') and not HayEsaRutina and (FilesScanned > 0) then
       Return.AddPair('routineNote', MsgFmt(SN_SEARCH_RUTINA_NO_ESTA_FMT, [EnRutina]));
+    if FicherosSinMirar > 0 then
+      Return.AddPair('notSearchedNote', MsgFmt(SN_SEARCH_RUTINA_SIN_MIRAR_FMT, [FicherosSinMirar, EnRutina,
+        string.Join(', ', RutinasSinMirar), (if FicherosSinMirar > Length(RutinasSinMirar)
+          then MsgFmt(SF_FILE_Y_MAS_FMT, [FicherosSinMirar - Length(RutinasSinMirar)]) else '')]));
     if FueraContados > 0 then
       Return.AddPair('excluded', TJSONNumber.Create(FueraContados));
     if Length(Ilegibles) > 0 then

@@ -292,6 +292,83 @@ try:
                     [None, None])[1] for n in ('E1', 'E2', 'E3', 'B4')}
     check('T13 Vcl: el TabOrder pedido en una tanda es el de los sueltos, y el suyo (ROJO sin el arreglo: a 0)',
           not mc.fallo(r) and orden(V2) == orden(V1) and orden(V2)['E3'] == '1', (orden(V1), orden(V2), r[:200]))
+
+    # T14 VCL, un padre que guarda a sus hijos en una COLECCION: el hijo entra en ella, como al soltarlo en el
+    # disenador (revisor de la 1.38; la 1.37, igual: ControlCollection = <>, y el IDE lo quitaba al guardar). Con un
+    # boton, con uno grafico y con uno que trae su TabOrder (esos dos no van "soltados" al juez del orden)
+    def coleccion(f):
+        t = open(f, encoding='utf-8-sig', errors='replace').read()
+        m = re.search(r'ControlCollection = <(.*?)>', t, re.S)
+        return re.findall(r'Control = (\w+)', m.group(1)) if m else None
+    for cls in ('TGridPanel', 'TRelativePanel', 'TStackPanel'):
+        C1, C2 = gemelos('Col' + cls, 'project-vcl', '.dfm', [{'classname': cls, 'component': 'G1', 'props': 'Width=300;Height=200'}])
+        its = [{'classname': 'TButton', 'component': 'B1', 'parent': 'G1'}, {'classname': 'TLabel', 'component': 'L2', 'parent': 'G1'},
+               {'classname': 'TEdit', 'component': 'E3', 'parent': 'G1', 'props': 'TabOrder=0'}]
+        r = compara('T14 %s' % cls, C1, C2, its, limpia=sin_explicit)
+        # (el orden dentro de la coleccion lo pone cada clase: un TStackPanel, las de ventana antes)
+        check('T14 %s: los tres, en la coleccion de su padre, sueltos y en tanda (ROJO sin el arreglo: vacia)' % cls,
+              sorted(coleccion(C1) or []) == ['B1', 'E3', 'L2'] and coleccion(C2) == coleccion(C1), (coleccion(C1), coleccion(C2)))
+        check('T14 %s: ...y sin la nota de "no se pudo preguntar el orden"' % cls,
+              (mc.como_json(r) or {}).get('inserted') == ['B1', 'L2', 'E3'] and not mc.es(r, 'SN_DESIGNER_ULTIMO_SIN_JUEZ_FMT')
+              and not mc.es(r, 'SN_DESIGNER_PROPIEDADES_SIN_JUEZ_FMT'), r[:400])
+        # ...y el que ya estaba en el form y se mueve dentro (set parent=): tambien es soltarlo
+        for n, c in (('B8', 'TButton'), ('L9', 'TLabel')):
+            r = insert(C1, classname=c, component=n)
+            check('fixture: %s en el form de %s' % (n, cls), not mc.fallo(r), r[:200])
+            r = s.call('delphi_designer', {'command': 'set', 'path': C1, 'component': n, 'parent': 'G1'}, t=300)
+            check('T14 %s: %s movido dentro con set parent=, tambien en la coleccion' % (cls, n),
+                  not mc.fallo(r) and n in (coleccion(C1) or []), (coleccion(C1), r[:300]))
+
+    # T14b FMX: en un TGridPanelLayout cada hijo recibe su celda tambien SUELTO: el que no tiene tabulador (un TText,
+    # un TRectangle) no entraba en su padre como lo mete el disenador y se quedaba sin ella; en tanda, todos
+    G1f, G2f = gemelos('ColFmx', 'project-fmx', '.fmx', [
+        {'classname': 'TGridPanelLayout', 'component': 'GL', 'props': 'Size.Width=300;Size.Height=200'}])
+    its = [{'classname': 'TText', 'component': 'T1', 'parent': 'GL'}, {'classname': 'TRectangle', 'component': 'R1', 'parent': 'GL'},
+           {'classname': 'TButton', 'component': 'B1', 'parent': 'GL'}]
+    compara('T14b Fmx TGridPanelLayout', G1f, G2f, its)
+    check('T14b Fmx: los tres con su celda, sueltos y en tanda (ROJO sin el arreglo: suelto, solo el boton)',
+          coleccion(G1f) == ['T1', 'R1', 'B1'] and coleccion(G2f) == ['T1', 'R1', 'B1'], (coleccion(G1f), coleccion(G2f)))
+
+    # T15 un control que su padre NO admite: el form no cargaria con el (lo dice la VCL, al leerlo o al soltarlo), y
+    # no se escribe (revisor de la 1.38; la 1.37, igual: se escribia y contestaba ok)
+    K1, _ = gemelos('NoCabe', 'project-vcl', '.dfm', [
+        {'classname': 'TCategoryPanelGroup', 'component': 'G1'},
+        {'classname': 'TGridPanel', 'component': 'Fija', 'props': 'ExpandStyle=emFixedSize;Top=220'}])
+    for n in range(1, 5):
+        r = insert(K1, classname='TButton', component='Celda%d' % n, parent='Fija')
+        check('fixture: la celda %d de una rejilla fija de 2 x 2' % n, not mc.fallo(r), r[:300])
+    antes = lee(K1)
+    r = insert(K1, classname='TButton', component='B1', parent='G1')
+    check('T15 un TButton en un TCategoryPanelGroup: negado con lo que dice el cargador (DSGN-279), nada escrito',
+          mc.fallo(r) and mc.es(r, 'SR_DESIGNER_NO_CARGA_CON_EL_FMT') and 'CategoryPanel' in r and lee(K1) == antes, r[:400])
+    r = insert(K1, items=[{'classname': 'TButton', 'component': 'B1', 'parent': 'G1'}, {'classname': 'TButton', 'component': 'B2'}])
+    check('T15 ...y en una tanda: negada entera, nada escrito', mc.fallo(r) and lee(K1) == antes, r[:400])
+    r = insert(K1, classname='TButton', component='Quinta', parent='Fija')
+    check('T15 el quinto en una rejilla FIJA de cuatro celdas: negado con lo que dice la VCL al soltarlo, nada escrito',
+          mc.fallo(r) and mc.es(r, 'SR_DESIGNER_NO_CARGA_CON_EL_FMT') and lee(K1) == antes, r[:400])
+
+    # T16 FRAMES alineados arriba sin dar su posicion, entre dos paneles: a la vista, en el orden en que se piden,
+    # sueltos y en tanda, en los dos marcos (revisor de la 1.38; la 1.37, igual: en la VCL salian 1 4 3 2 5 y en FMX
+    # el ultimo panel por medio). Un frame solo pasa por el juez del orden, y su bloque se escribia en 10,10
+    for marco, kind, ext, lado, sitio in (('Vcl', 'vcl', '.dfm', 'alTop', 'Top=1'), ('Fmx', 'fmx', '.fmx', 'Top', 'Position.Y=1')):
+        M1, M2 = gemelos('Marcos' + marco, 'project-' + kind, ext)
+        for f in (M1, M2):
+            r = s.call('delphi_create', {'kind': 'frame-' + kind, 'name': 'UFr',
+                                         'project': os.path.join(os.path.dirname(f), 'App.dproj')})
+            check('fixture: un frame en el proyecto de %s' % os.path.basename(os.path.dirname(f)), not mc.fallo(r), r[:200])
+        filas = [{'classname': 'TPanel' if i in (1, 5) else 'TFrameUFr', 'component': 'Fila%d' % i, 'props': 'Align=' + lado}
+                 for i in range(1, 6)]
+        quiere = ['Fila%d' % i for i in range(1, 6)]
+        for it in filas:
+            r = insert(M1, **it)
+            check('fixture: %s, suelto en %s' % (it['component'], marco), not mc.fallo(r), r[:200])
+        r = insert(M2, items=filas)
+        check('T16 %s: un panel, tres frames y otro panel alineados arriba, sueltos, en su orden (ROJO sin el arreglo)' % marco,
+              a_la_vista(M1, 'y') == quiere, a_la_vista(M1, 'y'))
+        check('T16 %s: ...y en tanda' % marco, not mc.fallo(r) and a_la_vista(M2, 'y') == quiere, (a_la_vista(M2, 'y'), r[:300]))
+        r = insert(M1, classname='TFrameUFr', component='Fila6', props='%s;Align=%s' % (sitio, lado))
+        check('T16 %s: el frame que da su posicion, donde dice (tras la primera)' % marco,
+              not mc.fallo(r) and a_la_vista(M1, 'y') == ['Fila1', 'Fila6'] + quiere[1:], (a_la_vista(M1, 'y'), r[:200]))
 finally:
     s.cierra()
 mc.fin('insert juntas 1.38')

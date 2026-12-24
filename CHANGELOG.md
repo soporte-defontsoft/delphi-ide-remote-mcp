@@ -142,7 +142,25 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   second (1 5 4 3 2), one by one or in a batch, and nothing said so. Without a position of its own, a new control now goes
   after the ones already aligned to that side (with FMX, those it stacks together: `Top`, `TopLeft`, `TopCenter` and
   `TopRight`, or `Left` and its three); one that gives its position goes where it says. A client model found it:
-  it took eight more calls to put five rows in order.
+  it took eight more calls to put five rows in order. A frame of the project follows the same rule: its block was written
+  at 10,10 whatever its `Align`, and three aligned frames between two panels came out 1 4 3 2 5.
+- **A control that its parent does not take is refused, and nothing is written** (DSGN-279). A `TButton` inside a
+  `TCategoryPanelGroup`, or a fifth control in a `TGridPanel` with four fixed cells, was written and answered ok, and
+  the form no longer loaded (also in 1.37). The refusal carries what the VCL itself says when it loads or drops it.
+- **A child of a `TGridPanel`, a `TRelativePanel` or a `TStackPanel` goes into the collection of its parent**, as when
+  it is dropped in the designer: with `insert`, one by one or in a batch, and with `set parent=`. It was written with
+  the collection empty, and the IDE removed the child on its next save (also in 1.37); the note said that the IDE might
+  move it. The parent's `ControlCollection` comes back in `othersWritten`. FMX: a control without a tab stop (a `TText`,
+  a `TRectangle`) inserted alone into a `TGridPanelLayout` gets its cell, as in a batch.
+- **An `insert` without `component` does not take a name that a form inheriting from this one already uses.** The first
+  free name of the ancestor was the `Button1` of its descendant, which then failed to be created ("A component named
+  Button1 already exists"; also in 1.37). The forms of the project whose class inherits from this one, directly or through
+  another, are read for it - only when the server chooses the name: with `component` given, the name is the caller's.
+- **`delphi_search routine=` says which routines of that name it did not search** (SEARCH-013, `notSearchedNote`): one
+  nested in another routine, or one in an IFDEF branch that could not be read as a routine, with its file and its line.
+  With a `Save` read in one file, the hits inside a nested `Save` of another were left out and nothing said so. And
+  READ-016 lists first the headers written with the class that was asked, and says how many more there are: of 28
+  `WaitFor` in `System.SyncObjs` it gave the first ten, without the one of `TSemaphore`.
 - **An `insert` or a `set` with an event keeps everything else asked with it.** An event cannot be set on the loaded form
   (the helper has no code), and one was enough to send the whole request through the text of the form, where a `TabOrder`
   lost to the one of the drop and the `Anchors` to the `Align`. Now the helper names what it could not set and only that
@@ -259,6 +277,27 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   with the Name of the designer's root, and a unit that does not declare that global variable left the project with
   `E2003 Undeclared identifier`. The line carries the variable of that class that the unit declares, and with none it is
   not written and the answer says so (CFG-180).
+- **`delphi_definition` and `delphi_references` hold while another agent writes the unit they ask about.** The engine is
+  brought up to date with the disk when a call starts; a unit written between that moment and the answer left the
+  engine's line pointing into another text: a definition quoted `begin` or `Result := ...` as the declaration, and
+  references gave every use as another symbol. With one agent editing the unit once a second, 19 of 769 definitions and
+  10 of 155 references came out wrong (also in 1.37); now each asks once more when what it is about to answer does not
+  match the disk, and it was 0 of 1,489 and 2 of 257. It is not a lock: what is written during that second answer stays
+  as it comes out.
+- **`delphi_hover` does not describe another declaration of the same name** (LSP-067). The engine describes what its
+  own definition points at, and where that definition is corrected the text was of another symbol, with its type: the
+  second `on E:` of an `except` came out as the first, and a parameter named like a field as the field. The answer is
+  then the line where this one is declared, as it is written, and it says so.
+- **`delphi_definition` tells a class with type parameters from one of the same name without them** in the header of a
+  method (`procedure TPair<K, V>.Run`): it gave the first class of that name in the unit.
+- **A name the engine does not resolve costs three questions, not forty.** To find a declaration the engine is silent
+  about, the other places that write the name are asked whether they point at it; with a name it does not know at all
+  (an undeclared one, a unit with no project) and written many times, that was 40 questions on every call: 6.6 s in a
+  unit of 12,000 lines, where 1.37 took 0.09. It stops at the third place the engine is silent in (measured: when
+  another place does point at the declaration, at most one silent place comes before it), and takes 0.35 s.
+- **`delphi_test` takes a DUnit project whatever its name.** A console program was a test project only by its name
+  (`...Tests`), and a DUnit one called otherwise was refused (TEST-018). It is one, too, when it uses a unit of DUnit:
+  one whose source is in the DUnit folder of the installed Delphi, with no list of names.
 
 ### Changed
 
@@ -292,7 +331,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   1.37.0 applied and broke 41 of them, and no battery saw it - they looked at the answer, not at the program.
 - `test_motor_fuera` asks for what an include from outside brings in, in eight ways of writing it;
   `test_rutina_por_nombre_138`, for a routine after a directive of several lines and for the ones of a branch that is
-  not compiled, with directives inside.
+  not compiled, with directives inside, and for what `routine=` does not search.
+- `test_edita_y_pregunta_138` has one agent editing a unit while two ask for its declarations and one for their uses,
+  over HTTP; `test_matriz_del_motor_138` also asks `delphi_hover` in every place.
 
 ## [1.37.0] - 2026-12-23
 
