@@ -63,9 +63,18 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **`delphi_definition` on the header of a routine's body answers the body**, as its description says, also with
   `kind=implementation`: it answered the declaration of the interface or the class, which is what the engine gives
   there and what `kind=declaration` is for. Overloads get the body of their own.
+- **The name of a class in the header of one of its methods is that class** (`TCalc` in `function TCalc.Doble`), also of a
+  generic, a nested one or a record. The engine answers the method there: `delphi_references` said that the class was only
+  on that line and rejected its own declaration as a namesake, `delphi_definition` gave the method, and a rename of the
+  class from there was refused (RENAME-017). It gives now what it gives from the declaration.
+- **`delphi_definition` of a name the compiler carries inside** (`Integer`, `string`, `Length`) says that no source declares
+  it (LSP-063): the engine points at `unit System;`, which was taken for its declaration.
+- **A comment of a unit that does not even name the one of the symbol is not a mention of it**: 19 "doble clic" of a library
+  of the search path were mentions of a method `Doble`, and the rename warned about them.
+- The answer of an applied rename says that the lines of `changes` are shown as they were before.
 - **The `total` of a `delphi_docs` search is the same on every page**: it counted pages that only lead to another one of
-  the list, so it said 5 on the first page and 4 on the last. Of a list of more than 200 it is at most that many, and
-  the note says so.
+  the list, so it said 5 on the first page and 4 on the last. Of a list of more than 200 it still counts them, and the
+  note says so (DOCS-019).
 - **The lines that `delphi_textedit` and `delphi_edit` show after writing are announced as what they are, the ones around
   the change.** After deleting the last line of three, `delphi_textedit` answered "Verification" and "Lines 2-2 of 2",
   and an agent took it for the whole file.
@@ -216,6 +225,7 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   The real faults it uncovered in the server are above.
 - `tools/list` has one budget, 110,000 characters, measured with everything a client can be served, the vault tools
   included (docs/TOOL-DESCRIPTIONS.md).
+- `test_clase_en_cabecera_138` asks for a class from the header of its methods.
 - `test_dunit_138` runs the IDE's DUnit project template through `delphi_test`: green, red, a program that writes
   nothing, and the console define that TEST-041 advises.
 

@@ -1481,6 +1481,26 @@ begin
   end;
 end;
 
+{ Un nombre que el compilador lleva dentro (Integer, string, Length) no esta declarado
+  en ningun fuente: el motor da la cabecera de System.pas, y "unit System;" se leia
+  como su declaracion (Haiku, 24-dic-2026). El de la unidad misma (en un uses, o
+  delante de un punto) si es esa linea. Con lo que ya puso ConLoQueHayEnElDestino. }
+function NotaDeLoDelCompilador(AResp: TJSONObject; const APath: string; ALine, AChar: Integer): string;
+begin
+  Result := '';
+  var V := AResp.GetValue('result');
+  if (V is TJSONArray) and (TJSONArray(V).Count > 0) then
+    V := TJSONArray(V).Items[0];
+  var Loc: TLoc;
+  if not (V is TJSONObject) or not ParseLoc(V, Loc) or
+     not SameText(TPath.GetFileName(TLspClient.UriToPath(Loc.Uri)), 'System.pas') or
+     not SameText(TJSONObject(V).GetValue<string>('name', ''), 'unit') then
+    Exit;
+  var Ident := IdentificadorEn(APath, ALine, AChar);
+  if (Ident <> '') and not SameText(Ident, 'System') then
+    Result := MsgFmt(SN_DEF_DEL_COMPILADOR_FMT, [Ident]);
+end;
+
 function TDelphiDefinitionTool.ExecuteWithParams(const Params: TDelphiDefinitionParams): string;
 var
   Client: TLspClient;
@@ -1508,7 +1528,7 @@ begin
     // un campo el motor contesta una var o una const homonima, o nada, y la
     // cadena seguia desde ahi; la declaracion de un campo es el campo (V181 de
     // la 1.23.1). Si corrige, devuelve otra respuesta y Crudo ya no existe
-    var DefResp := DefinicionCorregida(Crudo, Params.Path, Params.Line, Params.Character, '', Client);
+    var DefResp := DefinicionCorregida(Crudo, Params.Path, Params.Line, Params.Character, '', Client, True);
     // ...y solo si la respuesta es el propio cursor la cadena se acaba: la
     // cabecera de una rutina en varias lineas (V224) es el CUERPO, y de ahi sigue
     // a su declaracion (test_workspace_tools, cazado el 31-oct-2026)
@@ -1600,7 +1620,7 @@ begin
     end;
     // sobre el nombre de la cabecera de una anidada el motor contesta la rutina
     // que la contiene: LA correccion de references (Lsp.References)
-    Resp := DefinicionCorregida(Resp, Params.Path, Params.Line, Params.Character, '', Client);
+    Resp := DefinicionCorregida(Resp, Params.Path, Params.Line, Params.Character, '', Client, True);
     // ...y sobre el nombre de la de un cuerpo, su declaracion: el cuerpo es el mismo
     Resp := ElCuerpoDeSuCabecera(Resp, Client, Params.Path, Params.Line, Params.Character);
   end;
@@ -1616,7 +1636,8 @@ begin
   // "procedure" (Opus en Hermes, 1.22.1)
   ColumnaEnElNombre(Resp);
   ConLoQueHayEnElDestino(Resp);
-  Result := RenderResult(Resp, NoSettingsNote(Settings));
+  var Nota := NotaDeLoDelCompilador(Resp, Params.Path, Params.Line, Params.Character) + NoSettingsNote(Settings);
+  Result := RenderResult(Resp, Nota);
 end;
 
 { TDelphiSignatureTool }

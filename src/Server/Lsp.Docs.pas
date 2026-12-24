@@ -144,6 +144,12 @@ type
   registrado dos veces (con $(BDS) y con su ruta) es una ayuda. }
 function AyudasInstaladas: TArray<TAyudaInstalada>;
 
+const
+  { hasta cuantas candidatas se abren todas para dar el total exacto: abrir 100 mas cuesta 0-0,3 s
+    (medido con nueve consultas; TButton casa con 1.062 y Create con 7.454). Por encima, ATotal
+    cuenta tambien las que solo llevan a otra, y la tool lo dice (DOCS-019) }
+  CANDIDATAS_QUE_SE_SIGUEN = 200;
+
 { Hasta ALimite resultados de AAyudas, los mejores primero y uno por pagina;
   ATotal, cuantas paginas del indice casaron; AAbiertas, cuantas ayudas se
   dejaron abrir (0 con ayudas = ninguna abre). AFramework 'vcl' | 'fmx' pone
@@ -1567,10 +1573,6 @@ end;
 function BuscaConLosAbiertos(Abiertos: TAbiertos; const AAyudas: TArray<TAyudaInstalada>;
   const AConsulta, AFramework: string; ALimite: Integer;
   out ATotal, AAbiertas: Integer): TArray<TResultadoDoc>;
-const
-  { hasta cuantas candidatas se abren todas para dar el total exacto: abrir 100 mas cuesta 0-0,3 s
-    (medido con nueve consultas; TButton casa con 1.062 y Create con 7.454) }
-  CANDIDATAS_QUE_SE_SIGUEN = 200;
 var
   Q, Aguja, Fw, Html, Destino, Clase, Miembro, Base, Id, Corto, Pagina, Ancla: string;
   Palabras: TArray<string>;
@@ -1714,7 +1716,7 @@ begin
     Paginas.Clear;
     // ...y seguidas todas, el total es lo que sale: contaba las candidatas, y daba 5 en la primera pagina y 4 en
     // la segunda (Mistral por Hermes, 24-dic-2026); con la que redirige al final, hasMore llevaba a una pagina vacia. De una
-    // lista larga se siguen las de esta pagina, y el total es como mucho (lo dice DOCS-008)
+    // lista larga se siguen las de esta pagina, y el total es como mucho (lo dice DOCS-019)
     var Todas := Lista.Count <= CANDIDATAS_QUE_SE_SIGUEN;
     var Agotada := True;
     for R in Lista do

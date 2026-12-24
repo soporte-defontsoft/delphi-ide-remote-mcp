@@ -201,6 +201,11 @@ try:
         justo = mc.como_json(docs({'query': 'FormatDateTime', 'limit': p2.get('total', 4)}))
         check('D17 ...y con el limite justo no dice que hay mas', justo.get('hasMore') is False
               and len(justo.get('results', [])) == p2.get('total'), {k: justo.get(k) for k in ('total', 'shown', 'hasMore')})
+        # la nota de cada una: un Haiku leyo "over 200, at most that many" como un tope que 1.062 contradecia
+        larga = mc.como_json(docs({'query': 'TButton', 'limit': 25}))
+        check('D17 ...la nota de una lista corta es DOCS-008, y la de una larga DOCS-019',
+              mc.es(p1.get('note', ''), 'SN_DOCS_BUSQUEDA') and larga.get('total', 0) > 200
+              and mc.es(larga.get('note', ''), 'SN_DOCS_BUSQUEDA_LARGA'), (p1.get('note'), larga.get('total'), larga.get('note')))
 
         # D3
         fmx = ids_de(docs({'query': 'TButton', 'framework': 'fmx'}))

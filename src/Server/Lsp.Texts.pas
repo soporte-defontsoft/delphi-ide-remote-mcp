@@ -511,6 +511,10 @@ const
     'is the ENCLOSING routine, not the callee. Check the line before ' +
     'trusting it.]';
 
+  SN_DEF_DEL_COMPILADOR_FMT =
+    ' [LSP-063] [note: "%s" is built into the compiler and no source declares it: the ' +
+    'engine points at the top of System.pas.]';
+
   SR_REFS_NO_DEFINITION_FMT =
     '[LSP-003 NOT_FOUND] The compiler does not resolve "%s" at that ' +
     'position, so there is nothing to anchor the references to. It is ' +
@@ -6138,7 +6142,7 @@ const
     'identifier';
 
   SN_RENAME_APPLIED_NOTE =
-    '[RENAME-004] APPLIED: every line of "changes" was written by the ' +
+    '[RENAME-004] APPLIED: every line of "changes" (shown as it was BEFORE) was written by the ' +
     'changeset engine (one edit per line, all or nothing, a backup of ' +
     'each file in __delphi-patch - "commit" has the detail). Recompile ' +
     '(delphi_build) to close the cycle, and review the "warnings": a ' +
@@ -6246,7 +6250,7 @@ const
     '"new" is each line as it will be. mode=apply writes ' +
     'it all or nothing. Rebuild afterwards.';
   SN_RENAME_RAIZ_APLICADA =
-    '[RENAME-032] APPLIED, all or nothing: the lines of "changes" by the ' +
+    '[RENAME-032] APPLIED, all or nothing: the lines of "changes" (shown as they were BEFORE) by the ' +
     'changeset engine ("commit" has the detail) and the <Form> of each ' +
     '.dproj by the writer of delphi_config; a backup of each file in ' +
     '__delphi-patch. Recompile (delphi_build) to close the cycle, and review ' +
@@ -6415,8 +6419,11 @@ const
     'system:System.SysUtils.FormatDateTime.htm).';
 
   SN_DOCS_BUSQUEDA =
-    '[DOCS-008] total = the pages of the index that matched (over 200, at most that ' +
-    'many: some only lead to another of them). Read one with command=read id=<its id>.';
+    '[DOCS-008] total = the pages that matched. Read one with command=read id=<its id>.';
+  { de una lista larga no se abren todas para contarlas (Lsp.Docs.CANDIDATAS_QUE_SE_SIGUEN) }
+  SN_DOCS_BUSQUEDA_LARGA =
+    '[DOCS-019] total = the entries of the index that matched; some only lead to another ' +
+    'one, so the last pages may bring fewer. Read one with command=read id=<its id>.';
 
   { %s: el fichero de ayuda y su fecha }
   SN_DOCS_FUENTE_FMT =

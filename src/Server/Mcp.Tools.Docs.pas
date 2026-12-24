@@ -129,7 +129,9 @@ begin
     // total: lo que cuenta la ayuda, que sabe mas que lo recorrido hasta aqui
     Pag.Total := System.Math.Max(Total, Pag.Total);
     Pag.Report(Ret);
-    Ret.AddPair('note', MsgText(SN_DOCS_BUSQUEDA));
+    // hasta ahi el total es exacto; por encima cuenta tambien las que solo llevan a otra
+    Ret.AddPair('note', if Pag.Total > CANDIDATAS_QUE_SE_SIGUEN then MsgText(SN_DOCS_BUSQUEDA_LARGA)
+      else MsgText(SN_DOCS_BUSQUEDA));
     if Buscada <> '' then
       Ret.AddPair('searchNote', MsgFmt(SN_DOCS_SIN_LA_UNIDAD_FMT, [Eco(Params.Query.Trim), Eco(Buscada)]));
     Result := Ret.ToJSON;

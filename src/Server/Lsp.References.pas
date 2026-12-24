@@ -142,9 +142,17 @@ function IdentifierAt(const ALineText: string; ACol: Integer; out AInicio: Integ
   gemelo, asi que su declaracion es su definicion. Quien dice que esa
   posicion declara un campo es el motor mismo, su documentSymbol (AClient;
   nil = sin esta correccion); antes, un filtro barato que no juzga: detras
-  del nombre, ':' (no ':=') o ','. }
+  del nombre, ':' (no ':=') o ','.
+
+  Y con AEsElAncla, el nombre de la CLASE en la cabecera de uno de sus metodos
+  (el cursor en TCalc de 'function TCalc.Doble'): el motor contesta el metodo, y
+  references decia que la clase solo salia ahi y daba su declaracion por
+  homonima (Haiku, 24-dic-2026, medido). Solo la pregunta del agente: lee la
+  unidad entera, y los candidatos ya tienen su regla (un miembro de la clase
+  objetivo es ella). }
 function DefinicionCorregida(AResp: TJSONObject; const APath: string;
-  ALine, ACharacter: Integer; const ALineText: string; AClient: TLspClient): TJSONObject;
+  ALine, ACharacter: Integer; const ALineText: string; AClient: TLspClient;
+  AEsElAncla: Boolean = False): TJSONObject;
 
 { LA primera ubicacion del result de una respuesta textDocument/* del motor:
   un Location o un LocationLink (targetUri, targetSelectionRange o
@@ -601,7 +609,8 @@ begin
 end;
 
 function DefinicionCorregida(AResp: TJSONObject; const APath: string;
-  ALine, ACharacter: Integer; const ALineText: string; AClient: TLspClient): TJSONObject;
+  ALine, ACharacter: Integer; const ALineText: string; AClient: TLspClient;
+  AEsElAncla: Boolean): TJSONObject;
 var
   Texto, Ident, Uri: string;
   Col, ColRutina, Linea: Integer;
@@ -644,6 +653,42 @@ var
     Lugar.AddPair('range', Rango);
     Rango.AddPair('start', Posicion(ACaracter));
     Rango.AddPair('end', Posicion(ACaracter + Length(Ident)));
+  end;
+
+  { La clase (o el record, o el ayudante) que nombra el cursor DELANTE del nombre de la
+    rutina en su cabecera: la linea de su declaracion, y en AColClase donde empieza su
+    nombre; -1 si no es eso. Por EL lector de clases y en esta unidad: Pascal implementa
+    los metodos en la unidad que declara la clase }
+  function ClaseDelCualificador(out AColClase: Integer): Integer;
+  begin
+    Result := -1;
+    AColClase := 0;
+    var Codigo := '';
+    try
+      Codigo := TLspClient.LoadSourceCode(APath);
+    except
+      Exit;
+    end;
+    var Lineas := LineasDelTexto(Codigo);
+    if (ALine < 0) or (ALine > High(Lineas)) then
+      Exit;
+    // los niveles hasta el del cursor, sin sus genericos: TOuter.TInner
+    var Hasta := TRegEx.Replace(Lineas[ALine].Substring(0, Col + Length(Ident)), PATRON_PARAMS_GENERICOS, '');
+    Hasta := Hasta.Substring(Hasta.LastIndexOfAny([' ', #9]) + 1);
+    var U := LeeFuentePascal(Codigo);
+    try
+      var T := U.Clase(Hasta, [ctClase, ctRegistro, ctAyudante]);
+      if (T = nil) or not MismoIdentificador(T.Nombre, Ident) or (T.Linea > High(Lineas)) then
+        Exit;
+      var M := TRegEx.Match(Lineas[T.Linea], PatronIdentEntero(Ident), [roIgnoreCase]);
+      if M.Success then
+      begin
+        AColClase := M.Index - 1;
+        Result := T.Linea;
+      end;
+    finally
+      U.Free;
+    end;
   end;
 
   { Detras del nombre que empieza en ACol, ':' (no ':=') o ',': la forma de
@@ -705,6 +750,17 @@ begin
     end;
   end;
   ColRutina := ColumnaDelNombreDeRutina(Texto);
+  if AEsElAncla and (Col < ColRutina) then
+  begin
+    var ColClase: Integer;
+    var LaClase := ClaseDelCualificador(ColClase);
+    if LaClase >= 0 then
+    begin
+      Result := Respuesta(TLspClient.PathToUri(TPath.GetFullPath(APath)), LaClase, ColClase);
+      AResp.Free;
+      Exit;
+    end;
+  end;
   // sobre su nombre: el identificador del cursor EMPIEZA donde el nombre. Con la longitud del del cursor, un
   // parametro largo tras un nombre corto ('procedure Pon(Saldo') caia dentro y pasaba por el nombre (la r6 de la 1.38)
   Cabecera := (ColRutina >= 0) and (Col = ColRutina);
@@ -1228,7 +1284,7 @@ begin
   var Pending: Boolean;
   // ...con LA correccion de la cabecera de una anidada (DefinicionCorregida)
   Resp := DefinicionCorregida(Client.DefinitionResolved(TLspClient.PathToUri(FullPath),
-    ALine, ACharacter, Pending), FullPath, ALine, ACharacter, CursorTexto, Client);
+    ALine, ACharacter, Pending), FullPath, ALine, ACharacter, CursorTexto, Client, True);
   try
     // por EL lector, con su columna: la definicion sale con character0 como
     // cada hit (V210 de la 1.23.1)
@@ -1692,7 +1748,6 @@ begin
               end
               else
               begin
-                Menciones.Add(Cand);
                 // en una cadena lo dice EL lexico (VistaPascal de cpCadena):
                 // rename solo miraba las cadenas de los ficheros que tocaba, y
                 // una en OTRA unidad pasaba como prosa (Hermes, 1.20)
@@ -1701,7 +1756,12 @@ begin
                   Cadenas := TStringList.Create;
                   Cadenas.Text := VistaPascal(Text, [cpCadena]);
                 end;
-                if (I < Cadenas.Count) and (P <= Length(Cadenas[I])) and (Cadenas[I][P] <> ' ') then
+                var EnCadena := (I < Cadenas.Count) and (P <= Length(Cadenas[I])) and (Cadenas[I][P] <> ' ');
+                // (un COMENTARIO de un fichero que ni nombra la unidad no habla de este simbolo: 19 "doble clic"
+                // de una libreria del search path eran menciones de TCalc.Doble, y el rename avisaba de ellas)
+                if EnCadena or not RutaEnLista(F, SinNombrarla) then
+                  Menciones.Add(Cand);
+                if EnCadena then
                 begin
                   Inc(MencionesEnCadena);
                   // la cadena entera de esa linea, como la lee el compilador, lexada
