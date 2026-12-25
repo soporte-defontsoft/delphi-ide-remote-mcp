@@ -86,7 +86,17 @@ type
     Usos: TArray<TUsoDeDcc>;
   end;
 
+  { Lo que se sabe de cuanto tarda dcc con un proyecto, por sus pasadas en ESTE proceso }
+  TLoQueTarda = record
+    Tarda: Int64;     // la ultima que acabo de compilar; 0 = ninguna
+    NoAcaboEn: Int64; // el plazo mas largo con el que se corto una desde entonces; 0 = ninguna
+  end;
+
   TJuezCompilador = class
+  private
+    class var FLoQueTardan: TDictionary<string, TLoQueTarda>; // ClaveDeRuta del .dproj -> lo suyo
+    class constructor Create;
+    class destructor Destroy;
   private
     FProyecto, FMotivo, FCasa, FCarpetaDcc, FPrincipal, FDcc, FEntorno: string;
     FOpciones: TOpcionesDeDcc;
@@ -100,7 +110,7 @@ type
     FBase: TCompilado;
     function Prepara: string;
     function LaPuerta: string;
-    function TopeDeDcc(const AQue: string; AMinimoMs: Int64; out ATopeMs: Integer): string;
+    function TopeDeDcc(const AQue: string; out ATopeMs: Integer): string;
     function Corre(ATopeMs: Integer): TCompilado;
     function Mensajes(const ADijo: string): TArray<TMensajeDeDcc>;
     function NumeroDe(const ARutaDeDcc: string): Integer;
@@ -119,9 +129,16 @@ type
       delante del de escritura) entre la pasada de antes y la de despues. Despues lo vuelve a tomar, con la puerta
       delante otra vez }
     procedure Suelta;
-    { Si cabe otra pasada como la de antes en lo que le queda al cliente; si no, el motivo. Se pregunta ANTES de
-      escribir: una comprobacion que no va a caber no se empieza }
-    function CabeLaDeDespues: string;
+    { UNA pasada que se sabe que no cabe en lo que le queda al cliente no se lanza: '' si con AQuedaMs cabe una
+      de AProyecto, o si de el no se sabe nada; si no, el motivo (AQue: que pasada). Lo sabe por lo que apunto
+      ApuntaPasada: la ultima que acabo tardo mas que eso, o una se corto con ese plazo o con mas - y entonces
+      solo se vuelve a intentar con mas del que ya no basto -. Sin esto, en un proyecto cuya compilacion no cabe
+      en una llamada CADA rename gastaba el plazo entero del cliente en una pasada que se iba a cortar, y la de
+      despues se lanzaba aunque la de antes ya hubiese tardado mas de lo que quedaba }
+    class function NoCabeUnaPasada(const AProyecto, AQue: string; AQuedaMs: Int64): string; static;
+    { Apunta una pasada de AProyecto: lo que tardo, y si se corto por su plazo. Una que acaba borra lo de las
+      cortadas: lo que tarda es lo que se acaba de medir }
+    class procedure ApuntaPasada(const AProyecto: string; AMs: Int64; ACortada: Boolean); static;
     { Por que no puede juzgar; '' si puede }
     property Motivo: string read FMotivo;
     { El .dproj que compila }
@@ -243,20 +260,70 @@ begin
     Result := MsgFmt(SF_JUEZ_PUERTA_FMT, [Result]);
 end;
 
-{ Lo que se le da a dcc: lo que le queda al cliente (sin plazo, el tope de un proceso colgado). El motivo si no
-  queda AMinimoMs: una pasada que no cabe no se lanza }
-function TJuezCompilador.TopeDeDcc(const AQue: string; AMinimoMs: Int64; out ATopeMs: Integer): string;
+class constructor TJuezCompilador.Create;
+begin
+  FLoQueTardan := TDictionary<string, TLoQueTarda>.Create;
+end;
+
+class destructor TJuezCompilador.Destroy;
+begin
+  FLoQueTardan.Free;
+end;
+
+class procedure TJuezCompilador.ApuntaPasada(const AProyecto: string; AMs: Int64; ACortada: Boolean);
+var
+  Sabido: TLoQueTarda;
+begin
+  TMonitor.Enter(FLoQueTardan);
+  try
+    if not FLoQueTardan.TryGetValue(ClaveDeRuta(AProyecto), Sabido) then
+      Sabido := Default(TLoQueTarda);
+    if not ACortada then
+    begin
+      Sabido.Tarda := AMs;
+      Sabido.NoAcaboEn := 0;
+    end
+    else if AMs > Sabido.NoAcaboEn then
+      // (una cortada con menos plazo que otra no dice nada nuevo)
+      Sabido.NoAcaboEn := AMs;
+    FLoQueTardan.AddOrSetValue(ClaveDeRuta(AProyecto), Sabido);
+  finally
+    TMonitor.Exit(FLoQueTardan);
+  end;
+end;
+
+class function TJuezCompilador.NoCabeUnaPasada(const AProyecto, AQue: string; AQuedaMs: Int64): string;
+var
+  Sabido: TLoQueTarda;
+  Hay: Boolean;
+begin
+  Result := '';
+  TMonitor.Enter(FLoQueTardan);
+  try
+    Hay := FLoQueTardan.TryGetValue(ClaveDeRuta(AProyecto), Sabido);
+  finally
+    TMonitor.Exit(FLoQueTardan);
+  end;
+  if not Hay then
+    Exit;
+  if AQuedaMs <= Sabido.NoAcaboEn then
+    Result := MsgFmt(SF_JUEZ_NO_CUPO_FMT, [AQue, Sabido.NoAcaboEn div 1000, AQuedaMs div 1000])
+  else if AQuedaMs < Sabido.Tarda then
+    Result := MsgFmt(SF_JUEZ_NO_CABE_FMT, [AQue, (Sabido.Tarda + 999) div 1000, AQuedaMs div 1000]);
+end;
+
+{ Lo que se le da a dcc: lo que le queda al cliente (sin plazo, el tope de un proceso colgado). El motivo si ya no
+  le queda nada, o si se sabe que con eso una pasada de este proyecto no cabe (NoCabeUnaPasada): no se lanza }
+function TJuezCompilador.TopeDeDcc(const AQue: string; out ATopeMs: Integer): string;
 begin
   ATopeMs := TOPE_DE_DCC_MS;
   if FDesde = 0 then
     Exit('');
   var Queda: Integer;
   Result := PlazoDelCliente(FDesde, SF_JUEZ_SIN_TIEMPO_FMT, AQue, Queda);
-  if Result <> '' then
-    Exit;
-  if Queda < AMinimoMs then
-    Exit(MsgFmt(SF_JUEZ_NO_CABE_FMT, [AQue, (AMinimoMs + 999) div 1000, Queda div 1000]));
-  if Queda < ATopeMs then
+  if Result = '' then
+    Result := NoCabeUnaPasada(FProyecto, AQue, Queda);
+  if (Result = '') and (Queda < ATopeMs) then
     ATopeMs := Queda;
 end;
 
@@ -282,7 +349,7 @@ begin
     Exit;
   FEntorno := EntornoDeUnDcc(FCasa);
   var Tope: Integer;
-  Result := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_ANTES), 0, Tope);
+  Result := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_ANTES), Tope);
   if Result <> '' then
     Exit;
   FBase := Corre(Tope);
@@ -324,6 +391,10 @@ begin
   var Dijo := RunCapturedIn(Orden, FCarpetaDcc, ATopeMs, Result.Codigo, FEntorno);
   Result.Ms := Reloj.ElapsedMilliseconds;
   Result.Cortado := (Result.Codigo <> 0) and (Result.Ms >= ATopeMs);
+  // lo que tarda este proyecto, para la proxima pasada (NoCabeUnaPasada): la que acabo de compilar, o la que se
+  // corto. Una que fallo antes de acabar no dice lo que tarda una entera
+  if Result.Cortado or (Result.Codigo = 0) then
+    ApuntaPasada(FProyecto, Result.Ms, Result.Cortado);
   // el indice, por su nombre: el de la fuente principal, en la carpeta de salida (no se lista: el listador de la
   // casa de las tools solo ensena lo que la sesion lee, y esta carpeta es del servidor)
   var Indice := TPath.Combine(Salida, TPath.GetFileNameWithoutExtension(FPrincipal) + EXT_INDICE);
@@ -792,15 +863,6 @@ begin
   end;
 end;
 
-function TJuezCompilador.CabeLaDeDespues: string;
-var
-  Tope: Integer;
-begin
-  Result := FMotivo;
-  if Result = '' then
-    Result := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_DESPUES), FBase.Ms, Tope);
-end;
-
 function TJuezCompilador.Despues(out ANoSePudo: string): TArray<THallazgoDeDcc>;
 begin
   try
@@ -837,7 +899,8 @@ begin
     if ANoSePudo <> '' then
       Exit;
   end;
-  ANoSePudo := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_DESPUES), 0, Tope);
+  // (la de antes acaba de apuntar lo que tarda: si eso ya no cabe en lo que queda, esta no se lanza)
+  ANoSePudo := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_DESPUES), Tope);
   if ANoSePudo <> '' then
     Exit;
   var Ahora := Corre(Tope);

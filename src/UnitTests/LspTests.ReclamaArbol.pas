@@ -78,6 +78,25 @@ type
     [Test] procedure UnaCarpetaVaciaRetenidaUnInstanteSeQuita;
   end;
 
+  // CrearCarpeta (Lsp.Guard): varios hilos crean a la vez la misma carpeta. Con
+  // UN nivel por crear ya lo toleraba (quien pierde la encuentra hecha). Con
+  // VARIOS, quien pierde la carrera de un PADRE no llega a intentar la hoja -la
+  // RTL abandona en el primer nivel que no pudo crear- y se llevaba el fallo sin
+  // que nadie hubiese fallado (25-dic-2026: de 8 informes a la vez en una casa
+  // nueva llegaron 7). Sin seguridad: vale en cualquier pasada
+  [TestFixture]
+  TCrearCarpetaALaVezTests = class
+  private
+    FBase: string;
+    function LaCarrera(ANiveles: Integer): string;
+  public
+    [Setup] procedure Prepara;
+    [TearDown] procedure Limpia;
+    [Test] procedure OchoHilosCreanLaMismaCarpeta;
+    [Test] procedure OchoHilosCreanLaMismaRamaDeTresNiveles;
+    [Test] procedure UnFicheroEnElCaminoFallaALaPrimera;
+  end;
+
 implementation
 
 uses
@@ -90,6 +109,7 @@ uses
   Lsp.Guard,            // ReclamaArbol, BorraArbol, EntradasDeCarpeta, EsEnlace
   Lsp.Casa,             // ServerTempDir, FragmentoUnico
   LspTests.FormRender,  // CreaUnion
+  LspTests.Comun,       // ErroresDeHacerloALaVez
   System.Classes;
 
 const
@@ -489,10 +509,89 @@ begin
   end;
 end;
 
+{ TCrearCarpetaALaVezTests }
+
+const
+  HILOS_A_LA_VEZ = 8;     // los de test_concurrencia
+  VECES_LA_CARRERA = 200;
+
+procedure TCrearCarpetaALaVezTests.Prepara;
+begin
+  FBase := ServerTempDir('crear-' + FragmentoUnico);
+  ForceDirectories(FBase);
+end;
+
+procedure TCrearCarpetaALaVezTests.Limpia;
+begin
+  BorraArbol(FBase);
+end;
+
+// VECES_LA_CARRERA veces: HILOS_A_LA_VEZ hilos crean a la vez una carpeta a la
+// que le faltan ANiveles niveles. '' = ninguno fallo y la carpeta quedo hecha
+// todas las veces; si no, cuantas fallaron y el primer fallo
+function TCrearCarpetaALaVezTests.LaCarrera(ANiveles: Integer): string;
+var
+  Dir, Errores, Primero: string;
+  V, N, Malas: Integer;
+begin
+  Malas := 0;
+  Primero := '';
+  for V := 1 to VECES_LA_CARRERA do
+  begin
+    Dir := TPath.Combine(FBase, Format('v%d-%d', [ANiveles, V]));
+    for N := 2 to ANiveles do
+      Dir := TPath.Combine(Dir, Format('n%d', [N]));
+    Errores := ErroresDeHacerloALaVez(HILOS_A_LA_VEZ,
+      procedure
+      begin
+        CrearCarpeta(Dir);
+      end);
+    if (Errores = '') and not TDirectory.Exists(Dir) then
+      Errores := 'nadie fallo y la carpeta no esta';
+    if Errores <> '' then
+    begin
+      Inc(Malas);
+      if Primero = '' then
+        Primero := Format('vuelta %d: %s', [V, Errores]);
+    end;
+  end;
+  if Malas = 0 then
+    Result := ''
+  else
+    Result := Format('%d de %d vueltas con %d hilos; %s', [Malas, VECES_LA_CARRERA, HILOS_A_LA_VEZ, Primero]);
+end;
+
+procedure TCrearCarpetaALaVezTests.OchoHilosCreanLaMismaCarpeta;
+begin
+  // el padre esta (FBase): solo falta la hoja, y quien pierde la encuentra hecha
+  Assert.AreEqual('', LaCarrera(1));
+end;
+
+procedure TCrearCarpetaALaVezTests.OchoHilosCreanLaMismaRamaDeTresNiveles;
+begin
+  Assert.AreEqual('', LaCarrera(3));
+end;
+
+procedure TCrearCarpetaALaVezTests.UnFicheroEnElCaminoFallaALaPrimera;
+var
+  Estorbo: string;
+begin
+  // no es una carrera: un fichero donde iba una carpeta no se arregla insistiendo
+  Estorbo := TPath.Combine(FBase, 'U.pas');
+  TFile.WriteAllText(Estorbo, 'x');
+  Assert.WillRaise(
+    procedure
+    begin
+      CrearCarpeta(TPath.Combine(Estorbo, 'sub\mas'));
+    end, nil, 'un fichero en el camino: la ruta esta mal, y se dice');
+  Assert.IsTrue(TFile.Exists(Estorbo), 'el fichero sigue siendo un fichero');
+end;
+
 initialization
 
 TDUnitX.RegisterTestFixture(TReclamoDeDaclTests);
 TDUnitX.RegisterTestFixture(TReclamoFueraDeLaCasaTests);
 TDUnitX.RegisterTestFixture(TRenombraConReintentosTests);
+TDUnitX.RegisterTestFixture(TCrearCarpetaALaVezTests);
 
 end.

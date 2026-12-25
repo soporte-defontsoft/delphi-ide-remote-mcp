@@ -6273,6 +6273,10 @@ const
   { %0:s que pasada, %1:d lo que tarda una, %2:d lo que le queda al cliente }
   SF_JUEZ_NO_CABE_FMT =
     '%0:s was not started: building this project takes about %1:d s, and %2:d s were left of what a client waits';
+  { %0:s que pasada, %1:d el plazo con el que se corto la ultima, %2:d lo que le queda al cliente }
+  SF_JUEZ_NO_CUPO_FMT =
+    '%0:s was not started: the last build of this project had not finished after %1:d s, and %2:d s were left of ' +
+    'what a client waits';
   { %d los segundos }
   SF_JUEZ_NO_ACABO_FMT = 'the compiler had not finished after %d s';
   { %s la unidad del simbolo }

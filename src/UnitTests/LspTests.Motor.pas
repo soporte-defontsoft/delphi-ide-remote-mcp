@@ -808,30 +808,6 @@ begin
     TDirectory.Delete(FDir, True); // la carpeta de la prueba, que es suya
 end;
 
-function HiloQueFabrica(const ADproj: string; const AInfo: TRadStudioInfo;
-  ASalida: TEvent; AErrores: TStrings; ACerrojo: TCriticalSection): TThread;
-begin
-  Result := TThread.CreateAnonymousThread(
-    procedure
-    begin
-      ASalida.WaitFor(5000);
-      try
-        FabricateSettings(ADproj, AInfo);
-      except
-        on E: Exception do
-        begin
-          ACerrojo.Enter;
-          try
-            AErrores.Add(E.ClassName + ': ' + E.Message);
-          finally
-            ACerrojo.Leave;
-          end;
-        end;
-      end;
-    end);
-  Result.FreeOnTerminate := False;
-end;
-
 procedure TFabricaTests.FabricarALaVezNoChoca;
 const
   N_HILOS = 8;
@@ -839,52 +815,29 @@ const
 var
   Info: TRadStudioInfo;
   Dproj, Cache, F: string;
-  Salida: TEvent;
-  Cerrojo: TCriticalSection;
-  Errores: TStringList;
-  Hilos: array [0 .. N_HILOS - 1] of TThread;
-  R, I: Integer;
+  Errores: string;
+  R: Integer;
 begin
   Info := DiscoverRadStudio;
   Assert.IsTrue(Info.Found, 'sin RAD Studio en la maquina no hay nada que fabricar');
   Dproj := FDir + '\proyecto\P.dproj';
   Cache := FDir + '\DelphiLspMcp\configs';
-  Errores := TStringList.Create;
-  Cerrojo := TCriticalSection.Create;
-  try
-    for R := 1 to N_RONDAS do
-    begin
-      // fuera la cache: todos la encuentran sin hacer, como en el primer toque
-      if TDirectory.Exists(Cache) then
-        for F in TDirectory.GetFiles(Cache) do
-          TFile.Delete(F);
-      Salida := TEvent.Create(nil, True, False, '');
-      try
-        for I := 0 to N_HILOS - 1 do
-        begin
-          Hilos[I] := HiloQueFabrica(Dproj, Info, Salida, Errores, Cerrojo);
-          Hilos[I].Start;
-        end;
-        Sleep(30); // todos en la salida
-        Salida.SetEvent;
-        for I := 0 to N_HILOS - 1 do
-        begin
-          Hilos[I].WaitFor;
-          Hilos[I].Free;
-        end;
-      finally
-        Salida.Free;
-      end;
-      Assert.AreEqual(0, Errores.Count, Format('ronda %d de %d, %d hilos a la vez: %s',
-        [R, N_RONDAS, N_HILOS, Errores.Text.Trim]));
-      Assert.IsTrue(Length(TDirectory.GetFiles(Cache, '*.delphilsp.json')) = 1,
-        'y queda UNA configuracion');
-      Assert.IsTrue(Length(TDirectory.GetFiles(Cache)) = 1,
-        'ni un temporal de la escritura se queda');
-    end;
-  finally
-    Cerrojo.Free;
-    Errores.Free;
+  for R := 1 to N_RONDAS do
+  begin
+    // fuera la cache: todos la encuentran sin hacer, como en el primer toque
+    if TDirectory.Exists(Cache) then
+      for F in TDirectory.GetFiles(Cache) do
+        TFile.Delete(F);
+    Errores := ErroresDeHacerloALaVez(N_HILOS,
+      procedure
+      begin
+        FabricateSettings(Dproj, Info);
+      end);
+    Assert.AreEqual('', Errores, Format('ronda %d de %d, %d hilos a la vez', [R, N_RONDAS, N_HILOS]));
+    Assert.IsTrue(Length(TDirectory.GetFiles(Cache, '*.delphilsp.json')) = 1,
+      'y queda UNA configuracion');
+    Assert.IsTrue(Length(TDirectory.GetFiles(Cache)) = 1,
+      'ni un temporal de la escritura se queda');
   end;
 end;
 

@@ -209,8 +209,8 @@ answers your client did not get go to THAT name's mailbox.
   declaration and "now goes to" another compiles and does something else. Fix
   them with `delphi_edit`, or rename it back; nothing is undone for you.
   `compilerChecked: false` (`RENAME-045`): the compiler could not check (the
-  project did not build before, no `.dproj`, no time left), so `delphi_build`
-  after applying. If `applicable` is false, the
+  project did not build before, no `.dproj`, a build too long for one call),
+  so `delphi_build` after applying. If `applicable` is false, the
   blockers say exactly why - fix them or leave the name alone; apply
   writes nothing in that case. One of them is `RENAME-023`: a unit the
   rename does not write would silently call your new name instead of what

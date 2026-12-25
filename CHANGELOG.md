@@ -21,7 +21,10 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   undone, as in the IDE: who renames fixes what the compiler points at. `compilerChecked` says whether it could: a
   project that did not build before, one with no `.dproj` or a call with no time left is renamed as in 1.37 and says so
   (RENAME-045). The project is not touched nor copied: what the compiler writes goes to the server's own folder, and
-  the gate of `delphi_build` is passed first. A rename takes two builds of the project longer. What the compiler's
+  the gate of `delphi_build` is passed first. A rename takes two builds of the project longer; a build known not to
+  fit in what is left of a client's wait is not started, and RENAME-045 says why (how long the last one took, or after
+  how long the last one was cut): a project too large to build within one call is renamed as in 1.37, after a first
+  call that finds it out. What the compiler's
   index leaves without a destination - a call through an interface, the field of a generic class through an instance,
   a method resolution clause, code under a conditional that is off - it says nothing about: there the engine's answer
   stands, and a use it could not tell still refuses the rename (RENAME-018). The namesakes the compiler tells apart no
@@ -318,6 +321,13 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **`delphi_test` takes a DUnit project whatever its name.** A console program was a test project only by its name
   (`...Tests`), and a DUnit one called otherwise was refused (TEST-018). It is one, too, when it uses a unit of DUnit:
   one whose source is in the DUnit folder of the installed Delphi, with no list of names.
+- **Calls that create the same new folder at the same instant no longer fail when more than one level of it is
+  missing** (SYS-006, "cannot create a file that already exists"). The helper every tool creates a folder through
+  tolerated another call creating that folder at once, but not its parent: the runtime library gives up at the first
+  level it could not create, so whoever lost the race for the parent never tried the folder itself. Measured: of 8
+  reports sent at once to a server that had none yet, 7 were written; with eight threads on a branch of three new
+  levels, 168 rounds of 200 failed, and none with one level. It now tries again while the branch has grown since its
+  last attempt.
 
 ### Changed
 
@@ -364,6 +374,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   not compiled, with directives inside, and for what `routine=` does not search.
 - `test_edita_y_pregunta_138` has one agent editing a unit while two ask for its declarations and one for their uses,
   over HTTP; `test_matriz_del_motor_138` also asks `delphi_hover` in every place.
+- The engine's own suite has eight threads creating the same folder at once, with one level to make and with three
+  (`LspTests.ReclamaArbol`), and what the judge of a rename remembers of how long a project takes to build
+  (`LspTests.JuezCompilador`). `test_engine_dunitx` asks for at least 646 tests (it had stayed at 613 with 638 there).
 
 ## [1.37.0] - 2026-12-23
 

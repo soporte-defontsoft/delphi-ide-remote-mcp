@@ -956,7 +956,18 @@ function WriteTargetDenied(const APath: string): string;
 
   Y estaba en las 32 llamadas del servidor, no en una: con dos agentes
   trabajando a la vez, cualquiera podia perder. Por eso se arregla aqui y no
-  alli - si el resultado es que la carpeta esta, da igual quien la creo. }
+  alli - si el resultado es que la carpeta esta, da igual quien la creo.
+
+  Y con VARIOS niveles por crear la carrera se pierde tambien en un PADRE: la
+  RTL crea de arriba abajo y abandona en el primer nivel que no pudo crear
+  (ForceDirectories: "el padre and CreateDir"), asi que quien pierde la de un
+  padre no llega a intentar la hoja, y al mirar "esta la carpeta?" aun no esta
+  sin que nadie haya fallado. Medido el 25-dic-2026: la misma bateria, de 8
+  informes a la vez en una casa nueva (reports\<workspace>, dos niveles),
+  7; y ocho hilos sobre una rama de tres niveles, 168 vueltas de 200 con
+  fallo, 0 de 200 con un solo nivel. Por eso se vuelve a intentar MIENTRAS la
+  rama crezca: un intento perdido en una carrera deja hecho un nivel mas; el
+  que falla sin que nada haya crecido falla de verdad, y sale. }
 procedure CrearCarpeta(const ADir: string);
 
 { '' when APath (a .dproj) may be deployed to and run on a target, else a
@@ -1181,21 +1192,26 @@ end;
 procedure CrearCarpeta(const ADir: string);
 var
   D: string;
+  Hechos, Antes: Integer;
 begin
   if ADir = '' then
     Exit;
-  try
-    TDirectory.CreateDirectory(ADir);
-  except
-    // Si despues del intento la carpeta esta, alguien gano la carrera y es
-    // exactamente lo que queriamos. Si no esta, el fallo es de verdad.
-    if not TDirectory.Exists(ADir) then
-    begin
-      // Un FICHERO en el camino (U.pas\sub) es una ruta equivocada, no un
-      // fallo del servidor: salia EInOutError como INTERNAL en cinco tools
-      // (tercera revision, 27-sep-2026)
+  Antes := -1; // cuantas carpetas de la rama habia tras el intento anterior
+  while True do
+    try
+      TDirectory.CreateDirectory(ADir);
+      Exit;
+    except
+      // Si despues del intento la carpeta esta, alguien gano la carrera y es
+      // exactamente lo que queriamos.
+      if TDirectory.Exists(ADir) then
+        Exit;
+      Hechos := 0;
       for D in Ancestros(SinBarraFinal(ADir)) do
       begin
+        // Un FICHERO en el camino (U.pas\sub) es una ruta equivocada, no un
+        // fallo del servidor: salia EInOutError como INTERNAL en cinco tools
+        // (tercera revision, 27-sep-2026)
         if TFile.Exists(D) then
           // la papelera o los temporales del SERVIDOR tapados por un fichero:
           // la ruta del agente era buena, estorba algo (DENIED, no INVALID)
@@ -1203,10 +1219,16 @@ begin
             raise Exception.Create(MsgFmt(SR_GUARD_FICHERO_EN_CARPETA_SERVIDOR_FMT, [D]))
           else
             raise Exception.Create(MsgFmt(SR_GUARD_FICHERO_EN_RUTA_FMT, [ADir, D]));
+        if TDirectory.Exists(D) then
+          Inc(Hechos);
       end;
-      raise;
+      // La carrera perdida en un PADRE (la nota larga, en el interface): la
+      // rama ha crecido desde el intento anterior, y se sigue desde ahi. Si no
+      // ha crecido, el fallo es de verdad
+      if Hechos <= Antes then
+        raise;
+      Antes := Hechos;
     end;
-  end;
 end;
 
 function RemoteRunProjectDenied(const APath: string): string;

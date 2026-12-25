@@ -41,7 +41,8 @@ uses
   Mld.Win in '..\DesktopNode\Mld.Win.pas',
   LspTests.LoConocido in 'LspTests.LoConocido.pas',
   LspTests.Procesos in 'LspTests.Procesos.pas',
-  LspTests.Busqueda in 'LspTests.Busqueda.pas';
+  LspTests.Busqueda in 'LspTests.Busqueda.pas',
+  LspTests.JuezCompilador in 'LspTests.JuezCompilador.pas';
 
 var
   Runner: ITestRunner;
