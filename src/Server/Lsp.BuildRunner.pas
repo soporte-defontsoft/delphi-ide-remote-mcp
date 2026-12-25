@@ -239,6 +239,7 @@ uses
   System.Classes,
   System.IOUtils,
   System.Win.Registry,
+  System.Character, // el juez de que es un blanco, para los trozos de un .cfg
   Winapi.Windows,
   MCPServer.Logger,
   Lsp.Discovery,
@@ -276,8 +277,9 @@ uses
   Lsp.TextoDelNodo;
 
 var
-  // Serializes every msbuild the server runs (see RunMsBuild).
-  GBuildLock: TCriticalSection;
+  // Serializes every msbuild the server runs (see RunMsBuild). Un monitor: sabe esperar con plazo, que es como
+  // espera su turno una compilacion aparte
+  GBuildLock: TObject;
 
 function RunDetached(const ACmdLine: string; ATimeoutMs: Integer): Boolean;
 var
@@ -2137,7 +2139,7 @@ var
     // delphi_build tambien en la 1.37.0). Solo un trozo de nombre, por EL juez de la casa (NombraUnFichero); un +
     // o un - sin comillas es un interruptor. No es de las tools del motor: ellas no compilan
     if AToolDelMotor = '' then
-      for var X in DirectivasPascal(Txt) do
+      for var X in DirectivasPascal(Txt, '$', True) do
         if (X.Nombre = 'E') or (X.Nombre = 'EXTENSION') then
           for var T in TrozosDeDirectiva(X.Argumento, 1) do
             if not ((T.Comilla = #0) and ((T.Texto = '+') or (T.Texto = '-'))) and
@@ -2723,6 +2725,34 @@ const
   salidas que el build suple (SALIDAS_QUE_SUPLE_EL_BUILD, que van por /p: como
   las otras). UNA lista cada una: las salidas estaban copiadas a mano, y una
   suplida nueva no habria entrado aqui (revisor Opus de la 1.22.0, H6). }
+// La carpeta de .dcp que DECLARA un paquete, para su compilacion APARTE. Alli deja su build el .dcp de los paquetes de
+// su grupo que este REQUIERE (una libreria de componentes: runtime y designtime con su <DCC_DcpOutput> comun), y dcc
+// lo busca en la de -LN - que en una compilacion aparte es la de la casa - y en el search path: sin ella, un paquete
+// que delphi_build compila "no compilaba tal como esta" (E2202 Required package not found; segunda pasada de
+// revisores de la 1.38, medido). Va al FINAL del search path (medido el 25-dic-2026 con dcc64 37.0: por -U lo
+// encuentra; por -O, -I o -R, no), y la puerta la juzga como una mas de el. '' si no es un paquete, no la declara,
+// no es de lo que un build lee, no existe o no cabe en un /p: de msbuild (va entre %22, y un ; partiria la lista de
+// dcc). UN lector: la puerta (LecturasDelBuildDenegada) y la orden (RunMsBuild) preguntan aqui
+function DcpDeclaradaParaAparte(const ADprojPath, APlat, ACfg: string): string;
+begin
+  Result := '';
+  try
+    if not EsFuenteDePaquete(LeeTexto(FuentePrincipalDelBuild(ADprojPath, APlat, ACfg), [ltJaula])) then
+      Exit;
+  except
+    Exit; // no se deja leer: lo dira el build
+  end;
+  for var S in BuildOutputDirs(ADprojPath, APlat, ACfg) do
+    if SameText(S.Tag, 'DCC_DcpOutput') and (S.Dir <> '') then
+    begin
+      var Dentro: string;
+      if (S.Dir.IndexOfAny(['%', '$', '@', ';', '"', '*', '?']) < 0) and not LecturaDelBuildDenegada(S.Dir, Dentro) and
+         TDirectory.Exists(S.Dir) then
+        Result := SinBarraFinal(S.Dir);
+      Exit;
+    end;
+end;
+
 function GlobalesDelBuild(AAparte: Boolean = False): TArray<string>;
 begin
   Result := GLOBALES_DE_LA_ORDEN + EventosDeBuild;
@@ -2845,7 +2875,7 @@ end;
   manifiesto aun decia la carpeta vieja (revisor de regresiones de la 1.29). }
 function LecturasDelBuildDenegadas(const ADprojPath, APlat, ACfg: string;
   const AInfo: TRadStudioInfo; const ATemporal: string; out ABusqueda: TArray<string>;
-  ADespliega: Boolean = False; AAparte: Boolean = False): string;
+  ADespliega: Boolean = False; const AAparte: string = ''): string;
 var
   // las carpetas de la jaula de su search path (DCC_UnitSearchPath, DCC_IncludePath), reunidas
   // para juzgar las directivas de sus fuentes con TODAS ya sabidas (DirectivasDenegadas busca ahi
@@ -3220,6 +3250,264 @@ var
     end;
   end;
 
+  // EL <fuente principal>.cfg (BUILD-101). dcc lo lee en CADA compilacion, junto al fuente principal y con su
+  // nombre, tambien con --no-config (que solo quita dccNN.cfg) y tambien lanzado por msbuild; el IDE no. Lleva
+  // opciones de compilador que el .dproj no declara, y la puerta no lo miraba: con -U o -I a una carpeta de fuera
+  // se compilaban fuentes de alli, y con -E, o con --doc y -NX, el binario o un .xml por unidad salian FUERA de
+  // las raices (medido el 25-dic-2026, tambien con la 1.37.0; David: "vamos a cerrar agujeros"). El motor no lo
+  // lee (medido). Como lo lee dcc64 37.0, medido ese dia: ANSI, o con BOM UTF-8 o UTF-16; trozos separados por
+  // blancos; comillas dobles o simples agrupan y se quitan; una opcion empieza por - o por /, sin mirar
+  // mayusculas; no expande macros ni variables, no lee ficheros de respuesta, y lo que no empieza por - ni por /
+  // lo ignora; una ruta relativa, desde la carpeta de TRABAJO (la del .dproj). De una salida gana la de la linea
+  // de ordenes: la del .cfg solo manda si la linea no la lleva.
+  // Gramatica PROPIA, UNA y declarada (test_paisaje): no hay juez que diga, antes de compilar, que opcion de un
+  // .cfg abre una ruta. Lista BLANCA, de la ayuda de ese dcc: lo que no se conoce se niega
+  function CfgDenegado(const APrincipal: string): string;
+  const
+    // las que LEEN carpetas, y la propiedad del proyecto que vale lo mismo (se juzgan como ella, JuzgaTrozo)
+    LEEN: array[0..3] of string = ('U', 'I', 'O', 'R');
+    LEEN_COMO: array[0..3] of string = ('DCC_UnitSearchPath', 'DCC_IncludePath', 'DCC_ObjPath', 'DCC_ResourcePath');
+    // ...las carpetas donde ESCRIBE, la mas larga primero (N0 y N a secas: la de .dcu de Delphi 7, que dcc sigue
+    // tomando), y la salida del proyecto que vale lo mismo
+    ESCRIBEN: array[0..9] of string = ('LE', 'LN', 'NU', 'N0', 'NH', 'NO', 'NB', 'NX', 'E', 'N');
+    ESCRIBEN_COMO: array[0..9] of string = ('DCC_BplOutput', 'DCC_DcpOutput', 'DCC_DcuOutput', 'DCC_DcuOutput',
+      'DCC_HppOutput', 'DCC_ObjOutput', 'DCC_BpiOutput', 'DCC_XMLOutput', 'DCC_ExeOutput', 'DCC_DcuOutput');
+    // ...y las que ni llevan ruta ni hacen escribir nada que este build no cuente: por su primera letra, y las largas
+    SIN_RUTA = '$ABCDFGHKMPQVWZ';
+    LARGAS_SIN_RUTA: array[0..16] of string = ('codepage', 'default-namespace', 'depends', 'drc', 'no-config',
+      'description', 'inline', 'legacy-ifend', 'zero-based-strings', 'peflags', 'peoptflags', 'peosversion',
+      'pesubsysversion', 'peuserversion', 'lsif', 'help', 'version');
+    LARGAS_DE_NOMBRE: array[0..1] of string = ('lib-version', 'lib-suffix');
+  var
+    Cfg, Nombre: string;
+
+    function Niega(const AFormato: string; const AArgs: array of const): string;
+    begin
+      Result := MsgFmt(SR_BUILD_CFG_FMT, [Nombre, MsgFmt(AFormato, AArgs)]);
+    end;
+
+    // un trozo de nombre, sin ruta dentro: el juez de BUILD-100
+    function EsTrozoDeNombre(const S: string): Boolean;
+    begin
+      Result := not S.Contains('..') and (S.IndexOfAny(['\', '/', ':']) < 0) and ((S = '') or NombraUnFichero(S, False));
+    end;
+
+  begin
+    Result := '';
+    Cfg := TPath.ChangeExtension(APrincipal, '.cfg');
+    if not TFile.Exists(Cfg) then
+      Exit;
+    Nombre := TPath.GetFileName(Cfg);
+    // sus bytes, por la puerta de leer, y en la codificacion en que lo lee dcc: la de su BOM, y si no la ANSI de
+    // la maquina (un UTF-8 sin BOM lo lee como ANSI: el detector de la casa lo daria por UTF-8, y una carpeta con
+    // acento seria otra)
+    var Texto := '';
+    try
+      var Bytes := LeeBytes(Cfg, [ltJaula]);
+      var Clase: TEncKind;
+      if not KindDeBom(Bytes, Clase) then
+        Clase := ekAnsi
+      else if not (Clase in [ekUtf8Bom, ekUtf16LE, ekUtf16BE]) then
+        Exit(Niega(SF_BUILD_CFG_ILEGIBLE_FMT, [EncName(Clase)]));
+      Texto := DecodeBytes(Bytes, Clase);
+    except
+      on E: Exception do
+        Exit(Niega(SF_BUILD_CFG_ILEGIBLE_FMT, [E.Message]));
+    end;
+    // los trozos: de mas no abre nada (se juzga uno que dcc ignoraria); de menos, si. Las comillas las quita dcc si
+    // cierran la opcion entera o lo que va tras su nombre (-U"C:\con espacios"); en otro sitio las deja, y lo que el
+    // lee no es lo que se juzgaria aqui: esa opcion no se puede verificar (de 550 lineas con comillas en 125 .cfg de
+    // verdad, ninguna)
+    var Trozos: TArray<string> := [];
+    var Raros: TArray<Boolean> := [];
+    var Uno := '';
+    var Comilla := #0;
+    var ConComilla := False;
+    var Raro := False;
+    for var C in Texto + #10 do
+      if (C = #13) or (C = #10) or ((C <= ' ') and (Comilla = #0)) then
+      begin
+        if Uno <> '' then
+        begin
+          Trozos := Trozos + [Uno];
+          Raros := Raros + [Raro];
+        end;
+        Uno := '';
+        Comilla := #0; // (una comilla sin cerrar acaba con su linea)
+        ConComilla := False;
+        Raro := False;
+      end
+      else if (C = '"') or (C = '''') then
+      begin
+        if Comilla = #0 then
+        begin
+          Raro := Raro or ConComilla or ((Uno <> '') and not TRegEx.IsMatch(Uno, '^[-/][A-Za-z0-9]{1,3}$'));
+          ConComilla := True;
+          Comilla := C;
+        end
+        else if Comilla = C then
+          Comilla := #0
+        else
+        begin
+          Raro := True;
+          Uno := Uno + C;
+        end;
+      end
+      else
+      begin
+        Raro := Raro or (ConComilla and (Comilla = #0));
+        Uno := Uno + C;
+      end;
+    // lo que este build pone el mismo por /p: (una global: nada del proyecto la deshace), una vez
+    var Suplidas: TArray<string> := [];
+    var SuplidasSabidas := False;
+    var EsPrograma := False;
+    var ProgramaSabido := False;
+    for var N := 0 to High(Trozos) do
+    begin
+      var Trozo := Trozos[N];
+      if not CharInSet(Trozo[1], ['-', '/']) then
+        Continue;
+      var Cita := LineaCitada(Trozo);
+      if Raros[N] then
+        Exit(Niega(SF_BUILD_CFG_NO_VERIFICABLE_FMT, [Cita]));
+      // un caracter que para uno de los dos lectores puede ser un blanco y para el otro no (un espacio duro, uno
+      // de control, una marca de formato): no se sabe donde corta dcc la opcion
+      for var C in Trozo do
+        if (C < ' ') or (C = #$7F) or ((C > #$7E) and (C.IsWhiteSpace or C.IsControl or
+           (C.GetUnicodeCategory = TUnicodeCategory.ucFormat))) then
+          Exit(Niega(SF_BUILD_CFG_NO_VERIFICABLE_FMT, [Cita]));
+      var Cuerpo := Copy(Trozo, 2, MaxInt);
+      var Mayus := UpperCase(Cuerpo);
+      if Cuerpo.StartsWith('-') then
+      begin
+        // una opcion larga: su nombre hasta los dos puntos (o hasta un + o un - del final)
+        var Larga := LowerCase(Cuerpo.Substring(1));
+        var Valor := '';
+        if Larga.Contains(':') then
+        begin
+          Valor := Larga.Substring(Larga.IndexOf(':') + 1);
+          Larga := Larga.Substring(0, Larga.IndexOf(':'));
+        end;
+        Larga := Larga.TrimRight(['+', '-']);
+        if MatchStr(Larga, LARGAS_SIN_RUTA) then
+          Continue;
+        if MatchStr(Larga, LARGAS_DE_NOMBRE) then
+        begin
+          if not EsTrozoDeNombre(Valor) then
+            Exit(Niega(SF_BUILD_CFG_NOMBRE_FMT, [Cita]));
+          Continue;
+        end;
+        // (--doc: un .xml por unidad, donde diga -NX o donde caiga)
+        if (Larga = 'doc') and (AAparte = '') then
+          Exit(Niega(SF_BUILD_CFG_GENERA_FMT, [Cita]));
+        if Larga = 'doc' then
+          Continue;
+        Exit(Niega(SF_BUILD_CFG_DESCONOCIDA_FMT, [Cita]));
+      end;
+      // los espacios de nombres, antes que la N de una salida
+      if Mayus.StartsWith('NS') then
+        Continue;
+      // los paquetes que usa: nombres, no rutas (con una, dcc abre ese fichero)
+      if Mayus.StartsWith('LU') then
+      begin
+        for var P in Cuerpo.Substring(2).Split([';']) do
+          if not EsTrozoDeNombre(P.Trim) then
+            Exit(Niega(SF_BUILD_CFG_NO_VERIFICABLE_FMT, [Cita]));
+        Continue;
+      end;
+      // la extension de lo que se compila: un trozo de nombre (BUILD-100)
+      if Mayus.StartsWith('TX') then
+      begin
+        if not EsTrozoDeNombre(Cuerpo.Substring(2)) then
+          Exit(Niega(SF_BUILD_CFG_NOMBRE_FMT, [Cita]));
+        Continue;
+      end;
+      // donde ESCRIBE. Una compilacion aparte las pone todas ella; un build, las que el proyecto no declara
+      // (SalidaDenegada): esas ganan a las del .cfg y no hay nada que juzgar. De las demas no se sabe - el
+      // proyecto puede vaciar la suya -, y la carpeta tiene que ser de las que esta sesion escribe
+      var Salida := -1;
+      for var K := 0 to High(ESCRIBEN) do
+        if (Salida < 0) and Mayus.StartsWith(ESCRIBEN[K]) then
+          Salida := K;
+      if Salida >= 0 then
+      begin
+        var Carpeta := Cuerpo.Substring(Length(ESCRIBEN[Salida])).Trim;
+        if (Carpeta = '') or (AAparte <> '') then
+          Continue;
+        if not SuplidasSabidas then
+        begin
+          SuplidasSabidas := True;
+          for var S in BuildOutputUndeclared(ADprojPath, APlat, ACfg) do
+            if MatchText(S, SALIDAS_QUE_SUPLE_EL_BUILD) then
+              Suplidas := Suplidas + [S];
+        end;
+        if MatchText(ESCRIBEN_COMO[Salida], Suplidas) then
+          Continue;
+        // (un programa o una biblioteca no escriben ni .bpl ni .dcp: los -LE y -LN de un .cfg de Delphi 7, que
+        // llevan todos, no hacen nada)
+        if MatchText(ESCRIBEN_COMO[Salida], ['DCC_BplOutput', 'DCC_DcpOutput']) then
+        begin
+          if not ProgramaSabido then
+          begin
+            ProgramaSabido := True;
+            try
+              var Cab: TCabeceraFuente;
+              EsPrograma := CabeceraDeFuente(CodigoPascal(LeeTexto(APrincipal, [ltJaula])), Cab) and
+                MatchStr(Cab.Palabra, ['program', 'library']);
+            except
+              EsPrograma := False;
+            end;
+          end;
+          if EsPrograma then
+            Continue;
+        end;
+        var Suya := RutaDesde(Dir, Carpeta);
+        if Suya = '' then
+          Exit(Niega(SF_BUILD_CFG_NO_VERIFICABLE_FMT, [Cita]));
+        var NoSeEscribe := EscrituraDenegada(Suya);
+        if NoSeEscribe <> '' then
+          Exit(Niega(SF_BUILD_CFG_ESCRIBE_FMT, [Cita, NoSeEscribe]));
+        Continue;
+      end;
+      // lo que LEE: cada carpeta, como la del search path del proyecto (y las de la jaula entran en el: las
+      // directivas de sus fuentes se juzgan como las de la carpeta del proyecto)
+      var Lee := IndexStr(Mayus.Substring(0, 1), LEEN);
+      if Lee >= 0 then
+      begin
+        for var P in Cuerpo.Substring(1).Split([';']) do
+        begin
+          if P.Trim = '' then
+            Continue;
+          var Valor := Default(TValorDelProyecto);
+          Valor.Elemento := LEEN_COMO[Lee];
+          Valor.Escrito := P.Trim;
+          Valor.Expandido := P.Trim;
+          var Dice := JuzgaTrozo(P, Valor, Cfg);
+          if Dice = '' then
+            Continue;
+          if EsMsg(Dice, SR_BUILD_LECTURA_FUERA_FMT) then
+            Exit(Niega(SF_BUILD_CFG_LEE_FUERA_FMT, [Cita]));
+          if EsMsg(Dice, SR_BUILD_LECTURA_NO_VERIFICABLE_FMT) or EsMsg(Dice, SR_BUILD_LECTURA_COMODIN_FMT) then
+            Exit(Niega(SF_BUILD_CFG_NO_VERIFICABLE_FMT, [Cita]));
+          // (la del juez, tal cual: una carpeta que distingue mayusculas)
+          Exit(Dice);
+        end;
+        Continue;
+      end;
+      // la salida de C++ (-J, -JPHNE, -JL): cabeceras y objetos que este build no cuenta
+      if Mayus.StartsWith('J') then
+      begin
+        if AAparte = '' then
+          Exit(Niega(SF_BUILD_CFG_GENERA_FMT, [Cita]));
+        Continue;
+      end;
+      if (Mayus <> '') and (Pos(Mayus[1], SIN_RUTA) > 0) then
+        Continue;
+      Exit(Niega(SF_BUILD_CFG_DESCONOCIDA_FMT, [Cita]));
+    end;
+  end;
+
   // 'Nombre=Valor', a la tabla: el reparto estaba escrito tres veces (V160e).
   // Un valor VACIO se queda en ella: Values[X] := '' BORRA la entrada, Expande
   // caia al entorno del servidor, y msbuild recibe esa variable quitada (SET
@@ -3308,7 +3596,7 @@ begin
       for var J := 0 to High(Xmls) do
         if J <> I then
           DeOtros := DeOtros + Definidos[J];
-      for var V in ValoresQueLeeElBuild(Xmls[I], APlat, ACfg, Externas + DeOtros, GlobalesDelBuild(AAparte)) do
+      for var V in ValoresQueLeeElBuild(Xmls[I], APlat, ACfg, Externas + DeOtros, GlobalesDelBuild(AAparte <> '')) do
       begin
         // (el fichero de un RcItem se juzga en Juzga, trozo a trozo y como lo ve msbuild: W31)
         Result := Juzga(V, Ficheros[I], DeOtros);
@@ -3339,6 +3627,30 @@ begin
           Exit;
       end;
     end;
+    // el .cfg de cada fuente que compila ESTE build, que dcc lee con el: lo que hace leer y donde hace escribir.
+    // Antes de dar por sabido el search path: sus -U y sus -I de la jaula entran en el
+    for var P in Principales do
+    begin
+      Result := CfgDenegado(P);
+      if Result <> '' then
+        Exit;
+    end;
+    // ...y la carpeta de .dcp que declara un paquete, que en su compilacion APARTE va al final del search path
+    // (DcpDeclaradaParaAparte): juzgada como una mas de el - las fuentes que tenga, con las de las otras
+    if AAparte <> '' then
+    begin
+      var Dcp := DcpDeclaradaParaAparte(ADprojPath, APlat, ACfg);
+      if Dcp <> '' then
+      begin
+        var DeDcp := Default(TValorDelProyecto);
+        DeDcp.Elemento := 'DCC_UnitSearchPath';
+        DeDcp.Escrito := Dcp;
+        DeDcp.Expandido := Dcp;
+        Result := JuzgaTrozo(Dcp, DeDcp, ADprojPath);
+        if Result <> '' then
+          Exit;
+      end;
+    end;
     // el .rc de cada RcCompile, cada fichero que nombra por EL lector, con el juez de lo que el build lee
     // (con el de la jaula del agente, sin zona de biblioteca, un .rc que nombraba un fichero de la
     // instalacion daba BUILD-052 y ese mismo fichero en un $R o un icono pasaba: F9 de
@@ -3360,6 +3672,21 @@ begin
           if Result <> '' then
             Exit;
         end;
+    // ...y desde la carpeta de una compilacion APARTE, donde nace su .vrc: lo que desde ELLA exista es de la casa
+    // del servidor o de mas arriba (un ..\..\..\ desde alli), y el compilador de recursos lo abriria. Solo lo
+    // que existe: un icono relativo de verdad no esta alli, y se busca despues desde el proyecto (segunda pasada
+    // de revisores de la 1.38)
+    if AAparte <> '' then
+      for var K := 0 to High(VrcTrozos) do
+      begin
+        var DesdeAparte := RutaDesde(AAparte, VrcTrozos[K].Trim);
+        if (DesdeAparte <> '') and TFile.Exists(DesdeAparte) then
+        begin
+          Result := JuzgaTrozo(VrcTrozos[K], VrcValores[K], VrcFicheros[K], AAparte);
+          if Result <> '' then
+            Exit;
+        end;
+      end;
     // las carpetas del search path de la jaula: dcc lee sus fuentes, y sus directivas se juzgan
     // como las de la carpeta del proyecto, con el search path entero (V14 de la 1.23; S5)
     // (los incluidos que comparten, una vez: L14 de la 1.35)
@@ -3404,6 +3731,12 @@ begin
     // la segunda pasada de las directivas (IncludesAplazadosDenegados) busca en las tres: el search
     // path, las de recursos y la biblioteca
     ABusqueda := BusquedaDeDcc;
+    // (...y la de una compilacion APARTE, que va la PRIMERA en el ResourcePath de dcc: BRCC_OutputDir. Un $R
+    // relativo que no esta junto a su fuente se abria desde ella, en la casa del servidor: un fichero de fuera de
+    // toda raiz entraba en el binario, y que el juez compilase o no decia si existia - segunda pasada de
+    // revisores de la 1.38, medido)
+    if AAparte <> '' then
+      Recursos := Recursos + [AAparte];
     for var R in Recursos do
       if IndexStr(R, ABusqueda) < 0 then
         ABusqueda := ABusqueda + [R];
@@ -3423,7 +3756,7 @@ end;
   (LecturasDelBuildDenegadas: la segunda pasada de un Deploy). }
 function EscaneoCompileOnly(const ADprojPath, APlat, ACfg: string;
   const AInfo: TRadStudioInfo; const ATemporal: string; AAllowScripts: Boolean;
-  out AAvisaEventos: Boolean; ADespliega: Boolean = False; AAparte: Boolean = False): Boolean;
+  out AAvisaEventos: Boolean; ADespliega: Boolean = False; const AAparte: string = ''): Boolean;
 const
   PROGRAMA_QUE_CGRC_BUSCA_EN_SU_CARPETA = 'resinator.exe';
 begin
@@ -3481,7 +3814,7 @@ begin
     // <CustomToolCommand> con un <UserTool> en un Win64 corrian su texto con la cuenta del
     // servicio). El juez de que llega a una orden son esos targets (Lsp.Dproj.
     // NombresQueLleganAUnaOrden); el mismo opt-in que el hazard.
-    var Orden := OrdenDelBuildDenegada(TPath.GetFullPath(ADprojPath), AInfo.RootDir, APlat, ACfg, AAparte);
+    var Orden := OrdenDelBuildDenegada(TPath.GetFullPath(ADprojPath), AInfo.RootDir, APlat, ACfg, AAparte <> '');
     if Orden <> '' then
     begin
       TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT, [TPath.GetFullPath(ADprojPath), Orden]));
@@ -3957,7 +4290,11 @@ begin
   // El TEMP de ESTE build, en su carpeta de .dcu (CarpetaDelTemporalDelBuild),
   // y el entorno de msbuild con el (EntornoDelBuild): lo que el enlazador graba
   // en un ELF es una ruta del proyecto, no el perfil del usuario del servicio
-  var TemporalDelBuild := NuevaCarpetaDescarga(CarpetaDelTemporalDelBuild(ADprojPath, Plat, Cfg, Suplidas));
+  // (el de una compilacion APARTE, en SU carpeta de la casa: iba a la carpeta de .dcu que DECLARA el proyecto, sin
+  // puerta ninguna, y un rename en preview creaba carpetas y escribia en el proyecto, en una raiz de solo lectura
+  // y fuera de toda raiz - segunda pasada de revisores de la 1.38, medido)
+  var TemporalDelBuild := NuevaCarpetaDescarga(
+    (if AAparte <> '' then AAparte else CarpetaDelTemporalDelBuild(ADprojPath, Plat, Cfg, Suplidas)));
   // ...sin las variables de la cuenta del servicio: msbuild expande los $(VAR) del .dproj del
   // agente, y una de ellas volvia en un error (EntornoSinLaCuenta; S6 de la revision 3 de la 1.35)
   var EntornoMsBuild := EntornoSinLaCuenta(EntornoDelBuild(Info, TemporalDelBuild));
@@ -4136,20 +4473,38 @@ begin
   // 1.29.3: BUILD-078 decia "the whole msbuild log" igual)
   var OutDeLaConsola := False;
   var QueueSW := TStopwatch.StartNew;
-  GBuildLock.Enter;
+  // Una compilacion APARTE trae lo que le queda a su cliente, y su turno lo espera SOLO ese rato: esperaba lo que
+  // hiciera falta detras de otros builds - el de otra sesion, de minutos - y luego compilaba con el plazo de antes
+  // de esperar; la llamada duraba cola + compilacion, mas de lo que su cliente espera, y un rename se escribia
+  // cuando quien lo pidio ya lo daba por perdido (segunda pasada de revisores de la 1.38; medido: 47 s de cola
+  // con tres builds delante). Sin turno a tiempo no compila, y quien pregunta lo dice (RENAME-045)
+  if AAparte = '' then
+    System.TMonitor.Enter(GBuildLock)
+  else if not System.TMonitor.Enter(GBuildLock, Cardinal((if ATimeoutMs > 0 then ATimeoutMs else 0))) then
+    raise Exception.Create(MsgFmt(SF_BUILD_COLA_SIN_PLAZO_FMT, [QueueSW.ElapsedMilliseconds div 1000]));
   var QueuedMs := QueueSW.ElapsedMilliseconds;
+  // (...y lo que espero sale de su plazo)
+  var PlazoDeMsBuild := ATimeoutMs;
+  if AAparte <> '' then
+    Dec(PlazoDeMsBuild, Integer(QueuedMs));
   // EscaneoCompileOnly y msbuild, bajo EL cerrojo de escritura (GLock): msbuild
   // compila los MISMOS bytes que se escanearon. Un delphi_edit del .dproj entre
   // el escaneo y msbuild colaba un <Exec> (TOCTOU, revisor 1.18.0). El orden es
   // GBuildLock -> GLock SIEMPRE (EnsureDeployManifest tambien toma GLock): al
   // reves, dos builds se bloquearian. Solo el camino no confiado escanea.
-  var Confiado := AllowBuildScripts;
+  // (una compilacion APARTE nunca es de confianza: quien solo PREGUNTA al compilador - un rename, tambien en
+  // preview - no ejecuta nada del proyecto. Con AllowBuildScripts corrian sus eventos pre y post build, dos veces
+  // por rename - segunda pasada de revisores de la 1.38, medido -. Va por la puerta de siempre: los eventos se
+  // vacian, y lo que ejecutaria de verdad se niega y el rename lo dice, RENAME-045)
+  var Confiado := AllowBuildScripts and (AAparte = '');
   if not Confiado then
     EnterFileEdit;
   try
+  if PlazoDeMsBuild <= 0 then
+    raise Exception.Create(MsgFmt(SF_BUILD_COLA_SIN_PLAZO_FMT, [QueuedMs div 1000]));
   // el temporal, bajo el cerrojo y por la puerta de escribir sobre su ruta
   // REAL: la carpeta de salida se aprobo antes de entrar
-  // (el de una compilacion aparte cuelga de su carpeta de la casa: no es del agente ni lo juzga la jaula)
+  // (el de una compilacion aparte cuelga de su carpeta de la casa, arriba: no es del agente ni lo juzga la jaula)
   var TemporalDenegado := (if AAparte <> '' then '' else EscrituraDenegada(TemporalDelBuild));
   if TemporalDenegado <> '' then
     raise Exception.Create(MsgFmt(SR_BUILD_OUTPUT_DENIED_FMT, ['DCC_DcuOutput', TemporalDelBuild, TemporalDenegado]));
@@ -4170,7 +4525,7 @@ begin
   Suplidas := SuplidasBajoElCerrojo;
   CrearCarpeta(TemporalDelBuild);
   EventosSaltados := EscaneoCompileOnly(ADprojPath, Plat, Cfg, Info, TemporalDelBuild, Confiado, EventosAvisados,
-    False, AAparte <> '');
+    False, AAparte);
   // Un Windows REMOTO (perfil PAServer de Windows) despliega como un Linux:
   // sin manifiesto, msbuild "desplegaba" cero ficheros y decia exito. La
   // plataforma local solo lo es cuando no hay perfil (medido 2026-09-22 con
@@ -4336,21 +4691,18 @@ begin
     else
       DeLaOrden := DeLaOrden + [[Sup.Tag, ComillasSinEscape(SinBarraFinal(Sup.Dir))]]; // EL quitabarras de la casa (Lsp.NetDrives)
   // ...y sus opciones de mas (--lsif), por la propiedad que los targets pasan a dcc tal cual. Una global PISA la del
-  // proyecto: sin confianza no la trae (la puerta niega un proyecto con opciones libres), y con build scripts
-  // permitidos van las suyas delante, que se compile lo que compila su build (unas con comillas no caben en un /p:)
-  if (AAparte <> '') and (AMasOpciones.Trim <> '') then
+  // proyecto, que aqui no trae ninguna: una compilacion aparte nunca es de confianza, y la puerta niega un proyecto
+  // con opciones libres (las suyas iban delante con build scripts permitidos: un texto libre del proyecto en la
+  // linea de una compilacion que no deja nada en sus salidas)
+  if AAparte <> '' then
   begin
-    var Suyas := '';
-    if AllowBuildScripts then
-      try
-        Suyas := EffectiveProperty(LeeTexto(ADprojPath, [ltJaula]), PROPIEDAD_DE_OPCIONES_DE_MAS, Plat, Cfg).Trim;
-      except
-        Suyas := '';
-      end;
-    // (por EL juez de lo que llega entero entre comillas, Lsp.ProcessLaunch)
-    if (Suyas <> '') and not LlegaAParamStr(Suyas) then
-      Suyas := '';
-    DeLaOrden := DeLaOrden + [[PROPIEDAD_DE_OPCIONES_DE_MAS, ComillasSinEscape((Suyas + ' ' + AMasOpciones.Trim).Trim)]];
+    var Mas := AMasOpciones.Trim;
+    // (la carpeta de .dcp de un paquete, al final de su search path: su comilla, %22, que msbuild desescapa)
+    var Dcp := DcpDeclaradaParaAparte(ADprojPath, Plat, Cfg);
+    if Dcp <> '' then
+      Mas := (Mas + ' ' + OpcionDeDccConCarpeta('-U', Dcp)).Trim;
+    if Mas <> '' then
+      DeLaOrden := DeLaOrden + [[PROPIEDAD_DE_OPCIONES_DE_MAS, ComillasSinEscape(Mas)]];
   end;
   for var Par in DeLaOrden do
     SalidaArg := SalidaArg + Format(' /p:%s=%s', [Par[0], Par[1]]);
@@ -4437,7 +4789,7 @@ begin
   // (resNote, abajo)
   ResVersion := ResDeVersion(ADprojPath, Plat, Cfg);
   ResVacioAntes := ResSinRecursos(ResVersion);
-  Output := RunCapturedIn(Orden, Cwd, ATimeoutMs, ExitCode, EntornoMsBuild);
+  Output := RunCapturedIn(Orden, Cwd, PlazoDeMsBuild, ExitCode, EntornoMsBuild);
   // F2039 = el .exe que este build va a escribir esta ABIERTO, casi siempre
   // porque delphi_test lo esta ejecutando ahora mismo: el
   // cerrojo serializa msbuild contra msbuild, pero se suelta antes de que el
@@ -4455,7 +4807,7 @@ begin
     Inc(ReintentosBloqueo);
     Sleep(EsperaBloqueo);
     EsperaBloqueo := EsperaBloqueo * 2;
-    Output := RunCapturedIn(Orden, Cwd, ATimeoutMs, ExitCode, EntornoMsBuild);
+    Output := RunCapturedIn(Orden, Cwd, PlazoDeMsBuild, ExitCode, EntornoMsBuild);
   end;
   // "cannot find -lX" (o el "unable to find library -lX" de lld: LibreriasQueNoEncuentra)
   // con un sysroot nuestro: el nombre -dev que falta se
@@ -4467,7 +4819,7 @@ begin
   begin
     EnlacesDev := CompletaEnlacesDev(Info.Version, SdkUsado, ErroresDelLog, EnlacesNota);
     if EnlacesDev > 0 then
-      Output := RunCapturedIn(Orden, Cwd, ATimeoutMs, ExitCode, EntornoMsBuild);
+      Output := RunCapturedIn(Orden, Cwd, PlazoDeMsBuild, ExitCode, EntornoMsBuild);
   end;
   finally
     // el temporal de este build se va con el, bajo el mismo cerrojo (BorraArbol
@@ -4479,7 +4831,7 @@ begin
     end;
     if not Confiado then
       LeaveFileEdit;
-    GBuildLock.Leave;
+    System.TMonitor.Exit(GBuildLock);
   end;
 
   Errors := TJSONArray.Create;
@@ -5132,7 +5484,7 @@ begin
 end;
 
 initialization
-  GBuildLock := TCriticalSection.Create;
+  GBuildLock := TObject.Create;
 
 finalization
   GBuildLock.Free;

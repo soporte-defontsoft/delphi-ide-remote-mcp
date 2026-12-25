@@ -366,6 +366,28 @@ try:
                                 ('Fija', 'SR_DESIGNER_PADRE_NO_LO_QUIERE_FMT', 'la rejilla fija y llena (DSGN-280)')):
         r = s.call('delphi_designer', {'command': 'set', 'path': K1, 'component': 'Suelto', 'parent': padre}, t=300)
         check('T15 set parent= a %s: negado, nada escrito' % que, mc.fallo(r) and mc.es(r, mensaje) and lee(K1) == antes, r[:400])
+    # ...y sacar uno de una rejilla cuando el juez del orden no contesta (un TTimer escrito a mano dentro de un panel):
+    # negado (DSGN-281). ROJO contra 96523b8a: se movia por el texto y la rejilla lo seguia teniendo en su coleccion -
+    # dos padres, y lo que guardaba el IDE ya no se leia (rev11 de la 1.38). El que no esta en ninguna se mueve igual
+    for nuevo in ({'classname': 'TPanel', 'component': 'Destino', 'props': 'Left=300;Top=60'}, {'classname': 'TTimer', 'component': 'Reloj'}):
+        r = insert(K1, **nuevo)
+        check('fixture: %s' % nuevo['component'], not mc.fallo(r), r[:300])
+    ls = open(K1, encoding='utf-8-sig', newline='').read().split('\r\n')
+    ini = next(i for i, l in enumerate(ls) if l.strip().startswith('object Reloj:'))
+    fin = next(i for i in range(ini, len(ls)) if ls[i].strip() == 'end')
+    bloque = ls[ini:fin + 1]
+    del ls[ini:fin + 1]
+    p = next(i for i, l in enumerate(ls) if l.strip().startswith('object Destino:'))
+    pfin = next(i for i in range(p, len(ls)) if ls[i] == '  end')
+    ls[pfin:pfin] = ['  ' + l for l in bloque]
+    open(K1, 'w', encoding='ascii', newline='').write('\r\n'.join(ls))
+    antes = lee(K1)
+    r = s.call('delphi_designer', {'command': 'set', 'path': K1, 'component': 'Celda1', 'parent': 'Destino'}, t=300)
+    check('T15 sacar un boton de una rejilla sin el juez del orden: negado (DSGN-281), nada escrito',
+          mc.fallo(r) and mc.es(r, 'SR_DESIGNER_SIGUE_EN_SU_PADRE_FMT') and lee(K1) == antes, r[:500])
+    r = s.call('delphi_designer', {'command': 'set', 'path': K1, 'component': 'Suelto', 'parent': 'Destino'}, t=300)
+    check('T15 (guarda) ...y uno que no esta en ninguna coleccion se mueve, con su nota (DSGN-145)',
+          (mc.como_json(r) or {}).get('moved') == 'Suelto' and mc.es(r, 'SN_DESIGNER_ULTIMO_SIN_JUEZ_FMT'), r[:500])
 
     # T16 FRAMES alineados arriba sin dar su posicion, entre dos paneles: a la vista, en el orden en que se piden,
     # sueltos y en tanda, en los dos marcos (revisor de la 1.38; la 1.37, igual: en la VCL salian 1 4 3 2 5 y en FMX

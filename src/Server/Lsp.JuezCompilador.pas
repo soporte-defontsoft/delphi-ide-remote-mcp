@@ -372,12 +372,18 @@ begin
   var Lineas: TArray<string> := nil;
   var Indice := '';
   var Dijo: TJSONObject := nil;
+  var Cola: Int64 := 0; // lo que espero su turno (queuedMs)
   try
     try
       // la plataforma y la configuracion, las de SU build ('': las seleccionadas en el proyecto), sin perfil ni
       // SDK pedidos: un delphi_build sin mas. Lo que su puerta niegue lo lanza, con su motivo
       Dijo := RunMsBuild(FProyecto, '', '', '', '', '', ATopeMs, '', '', '', nil, Salida, OPCION_DEL_INDICE);
       Result.Codigo := Cardinal(Dijo.GetValue<Integer>('exitCode', 1));
+      // lo que tardo en COMPILAR, que lo dice quien compila: sin lo que espero su turno detras de otro build. Con
+      // el reloj de aqui, la cola contaba como compilacion: un proyecto de 2 s quedaba apuntado como de 60, y ya
+      // no se le lanzaba ninguna pasada hasta reiniciar el servicio (segunda pasada de revisores de la 1.38)
+      Result.Ms := Dijo.GetValue<Int64>('durationMs', Reloj.ElapsedMilliseconds);
+      Cola := Dijo.GetValue<Int64>('queuedMs', 0);
       // lo que dijo, como lo clasifica msbuild: sus errores y sus avisos
       for var Clave in ['errors', 'warnings'] do
         if Dijo.GetValue(Clave) is TJSONArray then
@@ -399,8 +405,10 @@ begin
   finally
     Dijo.Free;
   end;
-  Result.Ms := Reloj.ElapsedMilliseconds;
-  Result.Cortado := (Result.Negado = '') and (Result.Codigo <> 0) and (Result.Ms >= ATopeMs);
+  if Result.Negado <> '' then
+    Result.Ms := Reloj.ElapsedMilliseconds;
+  // (cortada: no acabo, y compilando gasto el plazo que le quedaba tras su turno)
+  Result.Cortado := (Result.Negado = '') and (Result.Codigo <> 0) and (Result.Ms >= ATopeMs - Cola);
   // lo que tarda este proyecto, para la proxima pasada (NoCabeUnaPasada): la que acabo de compilar, o la que se
   // corto. Una que fallo antes de acabar no dice lo que tarda una entera
   if (Result.Negado = '') and (Result.Cortado or (Result.Codigo = 0)) then

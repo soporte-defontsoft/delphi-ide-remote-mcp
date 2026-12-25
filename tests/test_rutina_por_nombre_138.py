@@ -327,6 +327,26 @@ try:
     nota = str(j.get('notSearchedNote'))
     check('S5 la media rama de una rutina global: dicha, con su linea, y la declaracion del interface no',
           len(h) == 1 and mc.es(nota, 'SN_SEARCH_RUTINA_SIN_MIRAR_FMT') and 'UG.pas:6' in nota and nota.count('.pas:') == 1, r[:800])
+    # ...y de una simple DECLARACION de detras del implementation, no: no hay cuerpo que mirar (rev11 de la 1.38: ROJO
+    # contra 96523b8a - se decia de estas cuatro, por un "begin" o un "asm" que eran trozo de otro nombre)
+    CUERPO = ['procedure TCosa.Apunta;', 'begin', '  // aguja9 C', 'end;']
+    CLASE = ['type', '  TCosa = class', '    procedure Apunta;', '    %s', '  end;']
+    for n, (que, nombre, lineas) in enumerate((
+            ('un metodo de una clase del implementation, delante de BeginUpdate', 'UC1.pas',
+             ['unit UC1;', 'interface', 'implementation'] + CLASE + CUERPO + ['procedure TCosa.BeginUpdate;', 'begin', 'end;', 'end.', '']),
+            ('...delante de HasMore', 'UC2.pas',
+             ['unit UC2;', 'interface', 'implementation'] + CLASE + CUERPO + ['function TCosa.HasMore: Boolean;', 'begin', 'end;', 'end.', '']),
+            ('...en un programa', 'PC3.dpr', ['program PC3;'] + CLASE + CUERPO + ['procedure TCosa.BeginUpdate;', 'begin', 'end;', 'begin', 'end.', '']),
+            ('un forward', 'UC4.pas', ['unit UC4;', 'interface', 'implementation', 'procedure Apunta; forward;', 'const', '  MarcaDeBegin = 1;',
+                                       'procedure Otra;', 'begin', '  Apunta;', 'end;', 'procedure Apunta;', 'begin', '  // aguja9 C', 'end;', 'end.', '']))):
+        DD = os.path.join(JAIL, 'b9d%d' % n)
+        os.makedirs(DD)
+        texto = '\r\n'.join(lineas)
+        if '%s' in texto:
+            texto = texto % ('function HasMore: Boolean;' if 'HasMore' in que else 'procedure BeginUpdate;')
+        mc.escribe_bytes(os.path.join(DD, nombre), texto.encode())
+        h, j, r = busca(root=DD, routine='Apunta', query='aguja9')
+        check('S5 %s: su cuerpo se mira, y de su declaracion no se dice nada' % que, len(h) == 1 and 'notSearchedNote' not in j, r[:500])
 
     # L13: las cabeceras de READ-016
     LW = ['unit UMuchas;', 'interface', 'type'] + sum([['  TC%d = class' % i, '    function WaitFor: Integer;', '  end;']

@@ -305,6 +305,8 @@ type
     // ...y lo mismo del juez del ORDEN (DondeLoDejaElIde), el unico por el que pasa set parent=: lo que salto sin
     // dueno cuando leyo el form y no escribio al que se coloca (su Texto, '' si nada)
     SaltoDelOrden: TIgnorada;
+    // ...y por que no contesto ('' = contesto)
+    SinJuezDelOrden: string;
   end;
 
   { Lo que la respuesta dice de UNA propiedad puesta (PonEnMemoria) }
@@ -7966,6 +7968,28 @@ begin
     Result := Result + [Resangra(ALineas[K], Delta)];
 end;
 
+{ Si AObj nombra a ANombre en una COLECCION suya (el elemento de una rejilla, Control = B1): en sus lineas, no en las
+  de sus hijos. Por EL lector de una referencia (ReferenciaDeLinea) }
+function LoGuardaEnSuColeccion(ADoc: TStyleDoc; AObj: TStyleObj; const ANombre: string): Boolean;
+begin
+  Result := False;
+  var Form := LineasDeForm(ADoc.Lines);
+  var REvento := RegexDeLineaDeEvento;
+  var Uno := TStringList.Create;
+  try
+    Uno.Add(ANombre);
+    for var I := AObj.StartLine to AObj.EndLine - 2 do
+    begin
+      var Nom: string;
+      if (Form[I].Coleccion > 0) and ReferenciaDeLinea(REvento, ADoc, Form, I, Uno, nil, Nom) and
+         (ObjetoEnLinea(ADoc.Root, I + 1) = AObj) then
+        Exit(True);
+    end;
+  finally
+    Uno.Free;
+  end;
+end;
+
 function MueveComponente(const APath, AComponente, AParent: string): string;
 var
   F: TFormEnEdicion;
@@ -8062,6 +8086,12 @@ begin
     Result := NoCargaConEl(F, F.SaltoDelOrden, F.Doc.TextoDe(F.Doc.Lines), '', ClaseMovida, NomPadre);
     if Result <> '' then
       Exit;
+    // ...ni SIN juez, si el padre del que sale lo guarda en una coleccion suya: sacarlo de ella lo hace el cargador del
+    // IDE al soltarlo en el otro. Se movia por el texto con una nota: quedaba en los dos padres, el IDE lo guardaba
+    // dos veces y lo guardado ya no se leia (segunda pasada de revisores de la 1.38, medido: un TTimer escrito a mano
+    // dentro de un panel, y el juez del orden no contesta)
+    if (F.SinJuezDelOrden <> '') and LoGuardaEnSuColeccion(F.Doc, Viejo, NomObj) then
+      Exit(MsgFmt(SR_DESIGNER_SIGUE_EN_SU_PADRE_FMT, [NomObj, NomViejo, F.SinJuezDelOrden]));
     if ConTab and (TabDelIde >= 0) then
     begin
       Tab := TabDelIde;
@@ -8986,6 +9016,7 @@ begin
   // tabulador de su padre al leerlo y su escritor no le daba ninguno (V72)
   F.EscritoDelSoltado := Default(TEscritoPorElJuez);
   F.SaltoDelOrden := Default(TIgnorada);
+  F.SinJuezDelOrden := '';
   var NoAplicado: TNoAplicadoPorElJuez;
   var Motivo := JuezDelOrden(F, Texto, ANomObj, ANomPadre, Nuestro, Suyo, Escrito, NoAplicado,
     (if ASinTabOrder then ANomObj else ''), AUnidad, ASinSitio);
@@ -9012,6 +9043,7 @@ begin
     // quien, para quien pregunta si ahi puede ir (NoCargaConEl)
     if (IndiceDeIdentificador(ANomObj, Nuestro) >= 0) and (IndiceDeIdentificador(ANomObj, Suyo) < 0) then
       F.SaltoDelOrden := SaltoSinDuenoDe(NoAplicado.Ignoradas);
+    F.SinJuezDelOrden := Motivo.Trim;
     ANota := MsgFmt(SN_DESIGNER_ULTIMO_SIN_JUEZ_FMT, [ANomObj, ANomPadre, Motivo.Trim]);
     Exit;
   end;

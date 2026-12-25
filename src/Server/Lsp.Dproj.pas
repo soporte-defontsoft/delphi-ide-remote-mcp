@@ -525,6 +525,10 @@ function EsNombreDeMacro(const ANombre: string): Boolean;
   msbuild desescapa un valor tras expandirlo, y la puerta de lecturas juzga lo
   desescapado (H3, 22-oct-2026). }
 function DesescapaDeMsbuild(const S: string): string;
+{ ...y su compositor, de lo unico que el servidor escribe asi: una opcion de dcc con su carpeta entre comillas dentro
+  de un /p: que ya va entre ellas (-U%22C:\con espacios%22). ACarpeta, sin nada que msbuild lea: un % suyo, un $(,
+  un ; - lo mira quien la da (Lsp.BuildRunner.DcpDeclaradaParaAparte) }
+function OpcionDeDccConCarpeta(const AOpcion, ACarpeta: string): string;
 { Los trozos de un valor de lista del proyecto (a;b;c): partidos por ';', sin
   blancos alrededor y sin vacios. EL troceador de lo que lee la puerta del
   build - lo escrito y lo que expande un macro - que eran tres Split a pelo. }
@@ -3210,6 +3214,11 @@ begin
     end, Parado);
   ADuda := Duda;
   Result := not Parado and (Pos('@(', AValor) = 0) and (Pos('%(', AValor) = 0);
+end;
+
+function OpcionDeDccConCarpeta(const AOpcion, ACarpeta: string): string;
+begin
+  Result := AOpcion + '%22' + ACarpeta + '%22';
 end;
 
 { Los %XX de una cadena de msbuild (dos hexadecimales) como el caracter que

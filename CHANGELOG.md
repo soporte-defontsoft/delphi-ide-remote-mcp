@@ -27,7 +27,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   were left unasked). A rename takes two builds of the project longer; a build known not to
   fit in what is left of a client's wait is not started, and RENAME-045 says why (how long the last one took, or after
   how long the last one was cut): a project too large to build within one call is renamed as in 1.37, after a first
-  call that finds it out. What the compiler's
+  call that finds it out. That build runs nothing of the project - its pre and post build events are emptied, with
+  `AllowBuildScripts` or without - and waits behind another build only as long as its client does. What the compiler's
   index leaves without a destination - a call through an interface, the field of a generic class through an instance,
   a method resolution clause, code under a conditional that is off - it says nothing about: there the engine's answer
   stands, and a use it could not tell still refuses the rename (RENAME-018). The namesakes the compiler tells apart no
@@ -178,7 +179,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **A control taken out of a `TGridPanel`, a `TRelativePanel` or a `TStackPanel` with `set parent=` leaves the
   collection of its old parent**, as when it is dragged out in the designer (`othersWritten` shows it). Its item stayed
   there, the IDE then saved the control twice and the saved form could not be read ("A component named B1 already
-  exists").
+  exists"). When the IDE's loader cannot say how the form is left - another component of it does not load -, that move
+  is refused with the reason (DSGN-281): it is the loader that takes the control out of the collection.
 - **A child of a `TGridPanel`, a `TRelativePanel` or a `TStackPanel` goes into the collection of its parent**, as when
   it is dropped in the designer: with `insert`, one by one or in a batch, and with `set parent=`. It was written with
   the collection empty, and the IDE removed the child on its next save (also in 1.37); the note said that the IDE might
@@ -404,6 +406,13 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   it advises `git remote add`, which this tool does not do, and `fetch` said "done" having done nothing. GIT-106. A
   branch that follows another local branch has somewhere to go without remotes, and goes.
 - **`delphi_diagnostics` offered `.inc` in the description of `path`** and always refuses one (LSP-051).
+- **The `.cfg` next to the main source goes through the build gate** (BUILD-101, also in 1.37). The command-line
+  compiler reads `<main source>.cfg` on every build, from msbuild too, and the IDE does not: a file of an old Delphi, or
+  one an agent leaves there, added options the `.dproj` does not say. With `-U` or `-I` a build compiled sources from
+  outside the workspace, and quoted them in its errors; with `-E`, or `--doc` and `-NX`, it wrote the binary or an
+  `.xml` of each unit outside. A folder it reads is judged like one of the project's search path, a folder it writes to
+  has to be one the session writes, and an option the gate does not know is refused. The usual file of Delphi 7 - its
+  switches, `-LE` and `-LN` in a program, `-U` to a folder of the workspace - builds as before.
 - **The build gate reads two more ways of leaving the workspace.** An `E` or `EXTENSION` directive with a path in it
   (`{$E ..\..\out\x}`) made the compiler write the binary outside the roots: refused (BUILD-100). And a file directive
   written inside a list of directives - a short switch, a comma and the directive, as in `{$R+,I file}` - was not seen
@@ -414,7 +423,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   of the record. The routines after it were not found by their name.
 - **A rename with namesakes of the same name in one unit.** Asked for a field, a variable of the unit with the same
   name was renamed too, declaration and uses, and the answer was green: the engine confirmed one use by mistake and the
-  compiler then took its declaration for the symbol. A use both judges send elsewhere stays out (`lookalikes`). The
+  compiler then took its declaration for the symbol. A use both judges send elsewhere stays out (`lookalikes`), and so
+  does one the compiler sends to the library: a field named `Now` took with it the calls to the `Now` of the RTL. The
   columns of a source saved in ANSI are counted in its bytes, as the compiler counts them: a letter with an accent
   before a use refused the rename. A unit that brings code in through an include is not resolved by line and column.
   `lookalikes` shows the first 25 and says how many there are (`lookalikesCount`): past 25 the rest kept refusing
@@ -473,8 +483,12 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   else, a project that did not build, an include from outside the workspace, two projects of one project group, the same
   two without it, and what is left in the project and in the server's folder (nothing).
 - `test_juez_por_msbuild_138`: what `delphi_build` builds, the judge of a rename builds too - a `.dproj` option, a
-  resource the build generates, a platform that is not Windows, a long search path -, and what the gate refuses for one
-  it refuses for the other.
+  resource the build generates, a long search path, a first `MainSource` under a condition that is false -, and what the
+  gate refuses for one it refuses for the other.
+- `test_compilacion_aparte_138`: the build a rename asks for leaves nothing in the project, in a read-only root nor
+  outside, runs no event, reads nothing from the server's folder, finds the `.dcp` of a package that another requires
+  and answers in time behind another build.
+- `test_cfg_del_principal_138`: the `.cfg` of the main source, in the ways of writing it the compiler takes.
 - `test_rename_revisores_138`: what four reviewers found in the rename judged by the compiler, each case reproduced
   before it was fixed.
 - `test_motor_fuera` asks for what an include from outside brings in, in eight ways of writing it;

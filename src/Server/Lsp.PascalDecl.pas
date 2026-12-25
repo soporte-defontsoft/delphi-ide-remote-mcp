@@ -207,7 +207,12 @@ type
     function TipoQueEmpiezaEn(ALinea: Integer): TTipoPas;
   end;
 
-function LeeUnidadPascal(const ATextoActivo: string): TUnidadPas;
+{ ATiposEnCuerpos: un tipo declarado DENTRO de un cuerpo (el record local de un metodo anonimo, un var en linea de
+  tipo record) se salta con su propio end. Solo para quien da UNA rama de los condicionales (Lsp.Rutinas): con las
+  dos a la vez - LeeFuentePascal - a una rutina con un begin en cada rama le sobra uno, y el end de un tipo del
+  implementation de detras es lo que la cierra; saltado entero, la rutina llegaba al end. de la unidad (segunda
+  pasada de revisores de la 1.38, medido en las fuentes del IDE: System.pas, de 930 cuerpos a 84) }
+function LeeUnidadPascal(const ATextoActivo: string; ATiposEnCuerpos: Boolean = False): TUnidadPas;
 
 { Un fuente TAL CUAL (el de un fichero, el de un editor): sus comentarios,
   cadenas y directivas no cuentan, y las dos ramas de un IFDEF se leen, como
@@ -375,6 +380,7 @@ type
     FN, FI: Integer;
     FUnidad: TUnidadPas;
     FEnImpl: Boolean;
+    FTiposEnCuerpos: Boolean; // un tipo dentro de un cuerpo se salta con su end (LeeUnidadPascal, ATiposEnCuerpos)
     FUltimaAridad: Integer; // la de los <...> del ultimo LeeNombreDeTipo
     FUltimoIdent: Integer;  // el indice del ultimo identificador que tomo
     FUltimaFirma: string;   // la de la ultima cabecera de SaltaCabeceraDeRutina
@@ -1333,7 +1339,7 @@ begin
     // la 1.38, medido). Por EL predicado de lo que abre un tipo con su end y EL que lo salta
     // (detras de un punto no abre nada: System.Object(X), en la rama de CLR de Vcl.Controls - medido con las fuentes
     // del IDE: se perdian tres rutinas)
-    if not EnAsm and (Ant <> '.') and AbreBloque(T, Ant) then
+    if FTiposEnCuerpos and not EnAsm and (Ant <> '.') and AbreBloque(T, Ant) then
     begin
       Toma;
       SaltaHastaEnd;
@@ -2416,7 +2422,7 @@ begin
   end;
 end;
 
-function LeeUnidadPascal(const ATextoActivo: string): TUnidadPas;
+function LeeUnidadPascal(const ATextoActivo: string; ATiposEnCuerpos: Boolean): TUnidadPas;
 var
   L: TLectorPas;
 begin
@@ -2424,6 +2430,7 @@ begin
   try
     L := TLectorPas.Create(ATextoActivo, Result);
     try
+    L.FTiposEnCuerpos := ATiposEnCuerpos;
     L.Lee;
     Result.Cuerpos := L.FCuerpos.ToArray;
     finally

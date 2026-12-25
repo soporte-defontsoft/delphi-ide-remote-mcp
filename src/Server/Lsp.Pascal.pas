@@ -143,7 +143,13 @@ function ComentariosDeLinea(const ALineas: TArray<string>): TArray<Integer>;
 // David: "incluso //"). AMarca, lo que sigue a la llave: '$' las del
 // compilador; '%' las marcas que escribe el IDE y el compilador no lee
 // ({%CLASSGROUP 'FMX.Controls.TControl'} de un modulo de datos).
-function DirectivasPascal(const ATexto: string; AMarca: Char = '$'): TArray<TDirectivaPascal>;
+// AConListas: ademas, los elementos de detras de una LISTA de directivas escrita en un comentario (un Q-, una coma
+// y una I con su fichero: dcc la incluye), cada uno como una directiva mas CON EL MISMO Inicio y Largo, los del
+// comentario. Solo para quien lee directivas de FICHERO o lo que cambia donde escribe el compilador (la puerta del
+// build): los demas cuentan con una entrada por comentario (el uses partido en ramas avanza por ellas, y quitar
+// una entrada de un uses copia lo de detras una vez por entrada: segunda pasada de revisores de la 1.38).
+function DirectivasPascal(const ATexto: string; AMarca: Char = '$';
+  AConListas: Boolean = False): TArray<TDirectivaPascal>;
 
 // LA gramatica de los condicionales de Pascal, la unica: la clase de la
 // directiva de nombre ANombre (el de DirectivasPascal, en mayusculas). No hay
@@ -1117,7 +1123,7 @@ begin
   end;
 end;
 
-function DirectivasPascal(const ATexto: string; AMarca: Char): TArray<TDirectivaPascal>;
+function DirectivasPascal(const ATexto: string; AMarca: Char; AConListas: Boolean): TArray<TDirectivaPascal>;
 var
   I, N, P, Q, Fin: Integer;
   D: TDirectivaPascal;
@@ -1174,8 +1180,9 @@ begin
       // argumento: un Q- y, tras la coma, una I con un fichero lo incluye. Medido con dcc64 el 25-dic-2026 (veinte
       // formas: con un espacio antes o despues de la coma, con punto y coma o tras un nombre largo, no). Cada
       // elemento de detras sale como una directiva mas, en el mismo comentario: sin esto la de fichero no la veia
-      // nadie - la puerta del build, la de los includes de fuera, el juez de un rename (rev7 de la 1.38) -
-      var E := P;
+      // nadie - la puerta del build, la de los includes de fuera, el juez de un rename (rev7 de la 1.38) -. Solo
+      // para quien las pide (AConListas)
+      var E := (if AConListas then P else Fin);
       while (E < Fin) and CharInSet(ATexto[E], ['A'..'Z', 'a'..'z']) do
       begin
         var T := E + 1;

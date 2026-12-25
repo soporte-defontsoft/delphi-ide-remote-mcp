@@ -72,7 +72,7 @@ function CuerposDeLaVista(const AVista: string; ADesde: Integer = 0): TArray<TCu
   function De(const ATexto: string): TArray<TCuerpoPas>;
   begin
     try
-      var U := LeeUnidadPascal(ATexto);
+      var U := LeeUnidadPascal(ATexto, True); // (una rama: los tipos de dentro de un cuerpo, con su end)
       try
         Result := U.Cuerpos;
       finally
@@ -108,6 +108,20 @@ begin
       Exit(True);
 end;
 
+{ Si APlegada (una linea de la vista, sin mayusculas) lleva APalabra ENTERA, por EL juez de un identificador entero:
+  como subcadena, un BeginUpdate o un HasMore de una clase del implementation pasaban por el begin o el asm de un
+  cuerpo, y SEARCH-013 daba por "no mirada" una simple declaracion (segunda pasada de revisores de la 1.38, medido) }
+function LlevaLaPalabra(const APlegada, APalabra: string): Boolean;
+begin
+  Result := False;
+  var P := Pos(APalabra, APlegada);
+  while (P > 0) and not Result do
+  begin
+    Result := EsIdentificadorEnteroEn(APlegada, P, Length(APalabra));
+    P := Pos(APalabra, APlegada, P + 1);
+  end;
+end;
+
 { Si entre las lineas ADesde y AHasta (sin ella) de la vista puede haber una rutina con cuerpo: una de sus palabras
   y un begin o un asm. Leer un trozo cuesta, y Winapi.Windows tiene miles de cabeceras sin cuerpo en las otras ramas }
 function PuedeTenerRutina(const AVista: TArray<string>; ADesde, AHasta: Integer): Boolean;
@@ -121,7 +135,7 @@ begin
       // (la palabra antes que EL lector de la cabecera: es una expresion regular, 0,45 ms por linea)
       for var P in PALABRAS_DE_RUTINA do
         HayCabecera := HayCabecera or Plegada.Contains(P);
-      HayCuerpo := HayCuerpo or Plegada.Contains('begin') or Plegada.Contains('asm');
+      HayCuerpo := HayCuerpo or LlevaLaPalabra(Plegada, 'begin') or LlevaLaPalabra(Plegada, 'asm');
     end;
   Result := HayCabecera and HayCuerpo;
 end;
@@ -301,6 +315,10 @@ begin
       // fuera de toda rutina, sin su clase y en el interface: una declaracion. (Se saltaba toda la que no llevase
       // clase, y una rutina global en media rama sin delimitar ni se miraba ni se decia - rev8 de la 1.38, medido)
       if not Cab.Escrito.Contains('.') and (Cab.Linea < LineaImpl) then
+        Continue;
+      // ...y la que dice ella misma que no trae cuerpo (forward, external), tambien
+      var SuLinea := SinMayusculas(Lineas[Cab.Linea]);
+      if LlevaLaPalabra(SuLinea, 'forward') or LlevaLaPalabra(SuLinea, 'external') then
         Continue;
       // ...y con ella, la de una rama que no se delimito, si trae su begin antes de la siguiente
       // rutina leida: dos cabeceras, una por rama, con UN cuerpo comun no, que ese cuerpo se mira

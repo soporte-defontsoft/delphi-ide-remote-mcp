@@ -3625,7 +3625,7 @@ begin
   Result := nil;
   try
     var Carpetas: TArray<string> := nil;
-    for var D in DirectivasPascal(LeeTexto(AUnidad, [ltJaula])) do
+    for var D in DirectivasPascal(LeeTexto(AUnidad, [ltJaula]), '$', True) do
     begin
       if DirectivaDeFicheroDe(D.Nombre) <> dfInclude then
         Continue;
@@ -3663,7 +3663,8 @@ begin
   Result := [];
   // por el lector UNICO de directivas: una comentada (tambien con //) o
   // dentro de una cadena ya no cuenta, y la forma parentesis-asterisco si
-  for var X in DirectivasPascal(ATexto) do
+  // (con las de una LISTA: un Q-, una coma y la I con su fichero)
+  for var X in DirectivasPascal(ATexto, '$', True) do
   begin
     if DirectivaDeFicheroDe(X.Nombre) = dfNinguna then
       Continue;

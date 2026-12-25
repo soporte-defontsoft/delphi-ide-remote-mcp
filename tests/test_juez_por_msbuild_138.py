@@ -16,7 +16,9 @@ escribe va a la casa del servidor.
      antes: E1026, el .dres lo genera msbuild
   U4 un primer MainSource bajo una Condition falsa, de FUERA de las raices: se compila el de SU build y de lo de
      fuera no sale nada. ROJO antes: lo compilaba dcc y RENAME-045 citaba su contenido
-  U5 un preview no deja nada en la carpeta del proyecto (lo que escribe msbuild va a la casa del servidor)
+  U5 un preview no deja nada en la carpeta del proyecto, ni una carpeta vacia (lo que escribe msbuild va a la casa del
+     servidor); con su carpeta de .dcu declarada, como todo proyecto del IDE. (Miraba solo los ficheros, de un proyecto
+     que no la declara, y no podia ver lo que cuenta test_compilacion_aparte_138 T1)
   J1 la directiva de la extension del binario con una ruta dentro: BUILD-100 en delphi_build y en el rename, y nada
      fuera. ROJO antes: el binario salia fuera de las raices (por delphi_build, tambien con la 1.37.0)
   J2 un include de FUERA escrito en una LISTA de directivas (un interruptor corto, una coma y la I): BUILD-028 en el
@@ -96,14 +98,16 @@ try:
     # ---- U2: una opcion del proyecto, y U5: nada en su carpeta
     b, dp = caso('opcion', {'App/UX.pas': UNI % ('UX', 'procedure Nada;', 'const\n  Veces: Integer = 0;\nprocedure Nada;\nbegin\n  Veces := Veces + 1;\nend;')},
                  dpr=PROG % ('P', "UA in 'UA.pas',\n  UX in 'UX.pas'", '  Writeln(Suma(1, 2));'))
-    cambia(dp, '        <DCC_Define>', '        <DCC_WriteableConstants>true</DCC_WriteableConstants>\r\n        <DCC_Define>')
-    f0 = arnes.foto(b)
+    cambia(dp, '        <DCC_Define>', '        <DCC_WriteableConstants>true</DCC_WriteableConstants>\r\n'
+           '        <DCC_DcuOutput>.\\$(Platform)\\$(Config)</DCC_DcuOutput>\r\n        <DCC_Define>')
+    todo = lambda: sorted(os.path.join(a, x) for a, ds, fs in os.walk(b) for x in ds + fs)
+    f0 = (arnes.foto(b), todo())
     j, r = renombra(b)
-    f1 = arnes.foto(b)
+    f1 = (arnes.foto(b), todo())
     jb, rb = compila(dp)
     check('U2 una opcion del .dproj (DCC_WriteableConstants): el compilador juzga, y delphi_build lo compila',
           juzgo(j, r) and jb.get('success') is True, (r[:600], rb[:200]))
-    check('U5 un preview no deja nada en la carpeta del proyecto', f1 == f0, sorted(set(f1) ^ set(f0))[:6])
+    check('U5 un preview no deja nada en la carpeta del proyecto, ni una carpeta', f1 == f0, sorted(set(f1[1]) ^ set(f0[1]))[:6])
 
     # ---- U3: un recurso que genera msbuild
     b, dp = caso('recurso', {'App/dato.txt': 'un dato\n'},

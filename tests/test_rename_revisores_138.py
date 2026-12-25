@@ -26,6 +26,19 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
      que no compila: la respuesta traia RENAME-045)
   N10 ...y si el motor dejo dudas (RENAME-017), la respuesta dice que al compilador no se le pregunto (RENAME-048)
 
+...y la segunda pasada, esa misma tarde (rev10 y rev11), ROJOS contra el commit 96523b8a:
+
+  N11 N5 con el proyecto del rename llegando a la unidad compartida por su SEARCH PATH: la trae el compilador, y el otro
+     proyecto se compila tambien. ROJO: los testigos se elegian antes, el otro quedaba roto y la respuesta era verde,
+     con un RENAME-024 ("se quedan como estan") de la linea que cambiaba
+  N12 un campo que se llama como una rutina de la RTL que usa otra rutina de la unidad: cambia el campo, y el uso de la
+     de la RTL se queda (en lookalikes). ROJO: el motor lo confirma por error, y el rename rompia el proyecto
+  N13 una variable LOCAL de una unidad que ningun proyecto compila: no se compila el proyecto de al lado. ROJO: entero
+  N14 en un project group, un miembro de otra clase con el mismo nombre en un fichero que solo compila OTRO proyecto: lo
+     juzga el motor de ese, y no niega. ROJO: RENAME-018
+  N15 una rutina con un begin en cada rama de un IFDEF y, detras, un tipo: la local de la rutina de despues es de ELLA.
+     ROJO contra 96523b8a: era de la primera, que el lector alargaba hasta el end. de la unidad
+
 ...y en lo que contesta el motor corregido (rev6), tres regresiones respecto a lo de antes del 25-dic:
 
   E1 la declaracion del metodo de una interfaz cuando otras cuatro interfaces de la unidad declaran uno igual: definition
@@ -35,6 +48,8 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
      cabecera y un LSP-067 ("otra del mismo nombre") que no era verdad
   E3 definition desde el uso de una rutina con un parametro, o un resultado, de un tipo que falta (codigo que aun no
      compila): su cabecera. ROJO: nada - se tomaba por una declaracion inventada por el motor
+  E4 definition desde la declaracion de una propiedad en una unidad de 12.000 lineas donde su nombre sale como TROZO de
+     otros: en lo que tarda una pregunta. ROJO contra 96523b8a: 9 a 14 s, recorria la unidad dos veces antes de preguntar
 
 Uso:  python tests/test_rename_revisores_138.py [exe]
 """
@@ -246,6 +261,65 @@ try:
           j.get('applicable') is True and mc.es(r, 'SN_RENAME_RESUELTOS_FMT') and not mc.es(r, 'SN_RENAME_COMPILADOR_SIN_PREGUNTAR'),
           (mc.ids(r), j.get('blockers')))
 
+    # ---- N11: N5, y el proyecto del rename llega a la unidad compartida por su search path
+    b = proyecto('grupo_sp', {
+        'Comun/UShared.pas': UNI % ('UShared', 'function Dame: Integer;', 'uses UConfig;\nfunction Dame: Integer;\nbegin\n  Result := Valor * 10;\nend;'),
+        'Uno/UConfig.pas': UNI % ('UConfig', 'function Valor: Integer;', 'function Valor: Integer;\nbegin\n  Result := 1;\nend;'),
+        'Dos/UConfig.pas': UNI % ('UConfig', 'function Valor: Integer;', 'function Valor: Integer;\nbegin\n  Result := 2;\nend;'),
+        'Uno/P1.dpr': PROG % ('P1', "UShared,\n  UConfig in 'UConfig.pas'", '', '  Writeln(Dame);'),
+        'Dos/P2.dpr': PROG % ('P2', "UShared in '..\\Comun\\UShared.pas',\n  UConfig in 'UConfig.pas'", '', '  Writeln(Dame);')},
+        progs=(('Uno/P1.dpr', ['..\\Comun']), ('Dos/P2.dpr', [])))
+    arnes.grupo(b, 'Los2.groupproj', ['Uno/P1.dpr', 'Dos/P2.dpr'])
+    j, r = renombra(b, ('Uno/UConfig.pas', 'function Valor', 'Valor'), 'Cifra')
+    dichos = [(h.get('project'), os.path.basename(h.get('path', h.get('file', ''))), h.get('says', '')) for h in j.get('compilerFindings', [])]
+    check('N11 un fichero que trae el compilador (la unidad compartida, por el search path): el otro proyecto que lo compila tambien, lo que le rompe '
+          'se dice, y de la linea que cambia no se dice que se queda (RENAME-024)',
+          j.get('applied') is True and 'Cifra * 10' in lee(b, 'Comun/UShared.pas') and
+          any(q == 'P2.dproj' and f == 'UShared.pas' and 'E2003' in d for q, f, d in dichos) and
+          not mc.es(r, 'SN_RENAME_HOMONIMOS_DE_SU_PROYECTO_FMT'), (dichos, j.get('warnings'), r[:400]))
+
+    # ---- N12: un campo que se llama como una rutina de la RTL
+    b = proyecto('campo_rtl', {'App/P.dpr': PROG % ('P', "System.SysUtils,\n  UCR in 'UCR.pas'", 'var\n  C: TC1;\n', "  C := TC1.Create;\n  C.Pon;\n  Writeln(C.Lee > 0, ' ', Sello > 0);"),
+        'App/UCR.pas': UNI % ('UCR', 'uses\n  System.SysUtils;\ntype\n  TC1 = class\n  private\n    Now: TDateTime;\n  public\n    procedure Pon;\n    function Lee: TDateTime;\n  end;\nfunction Sello: TDateTime;',
+                              'procedure TC1.Pon;\nbegin\n  Now := 5;\nend;\nfunction TC1.Lee: TDateTime;\nbegin\n  Result := Now;\nend;\nfunction Sello: TDateTime;\nbegin\n  Result := Now;\nend;')})
+    j, r = renombra(b, ('App/UCR.pas', '    Now: TDateTime;', 'Now'), 'Momento')
+    u = lee(b, 'App/UCR.pas')
+    check('N12 un campo que se llama como una rutina de la RTL: cambian el campo y sus dos usos, el de la RTL se queda, y compila',
+          j.get('applied') is True and u.count('Momento') == 3 and 'function Sello: TDateTime;\nbegin\n  Result := Now;' in u and
+          arnes.compila(b, 'App/P.dpr', [])[0] == 'TRUE TRUE', (u[-260:], r[:300]))
+
+    # ---- N13: una local de una unidad suelta, con un proyecto al lado que no compila
+    b = proyecto('suelta_local', {'App/P.dpr': PROG % ('P', "UA in 'UA.pas'", '', '  Writeln(Suma(1, 2));'),
+        'App/UA.pas': UA.replace('  Result := A + B;', '  EstoNoExiste(1);\n  Result := A + B;'),
+        'App/sub/ULibre.pas': UNI % ('ULibre', 'function Tres(N: Integer): Integer;',
+                                     'function Tres(N: Integer): Integer;\nvar\n  Aux: Integer;\nbegin\n  Aux := N * 3;\n  Result := Aux;\nend;')})
+    j, r = renombra(b, ('App/sub/ULibre.pas', 'Aux: Integer', 'Aux'), 'Tmp')
+    check('N13 una local de una unidad que ningun proyecto compila: aplicada, sin compilar el proyecto de al lado (que no compila: no hay RENAME-045)',
+          j.get('applied') is True and lee(b, 'App/sub/ULibre.pas').count('Tmp') == 3 and not mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT'), r[:400])
+
+    # ---- N14: un tocayo que solo compila otro proyecto del grupo
+    b = proyecto('grupo_nc', {'Uno/P1.dpr': PROG % ('P1', "UConfig in 'UConfig.pas'", '', '  Writeln(Valor);'),
+        'Uno/UConfig.pas': UNI % ('UConfig', 'function Valor: Integer;', 'function Valor: Integer;\nbegin\n  Result := 1;\nend;'),
+        'Uno/Sub/P3.dpr': PROG % ('P3', "UB3 in 'UB3.pas'", '', '  Writeln(Cuenta);'),
+        'Uno/Sub/lib3/UA3.pas': UNI % ('UA3', 'type\n  TCfg = class\n  public\n    Valor: Integer;\n  end;', ''),
+        'Uno/Sub/UB3.pas': UNI % ('UB3', 'function Cuenta: Integer;', 'uses UA3;\nfunction Cuenta: Integer;\nvar\n  C: TCfg;\nbegin\n  C := TCfg.Create;\n  C.Valor := 7;\n  Result := C.Valor;\nend;')},
+        progs=(('Uno/P1.dpr', []), ('Uno/Sub/P3.dpr', ['lib3'])))
+    arnes.grupo(b, 'Los2.groupproj', ['Uno/P1.dpr', 'Uno/Sub/P3.dpr'])
+    j, r = renombra(b, ('Uno/UConfig.pas', 'function Valor', 'Valor'), 'Cifra')
+    check('N14 un miembro del mismo nombre en un fichero que solo compila otro proyecto del grupo no niega: lo juzga su motor',
+          j.get('applied') is True and lee(b, 'Uno/Sub/UB3.pas').count('C.Valor') == 2 and arnes.compila(b, 'Uno/P1.dpr', [])[0] == '1', r[:500])
+
+    # ---- N15: de que rutina es una local, tras una con un begin en cada rama de un IFDEF y un tipo
+    ulost = ('unit ULost;\ninterface\nprocedure A;\nprocedure B;\nprocedure C;\nimplementation\nprocedure A;\nbegin\n{$IFDEF MSWINDOWS}\n  if ParamCount > 0 then\n  begin\n'
+             "{$ELSE}\n  if ParamCount > 1 then\n  begin\n{$ENDIF}\n    Writeln('a');\n  end;\nend;\ntype\n  TLocal = class(TObject)\n  private\n    FX: Integer;\n  end;\n"
+             "procedure B;\nvar\n  Cuenta: Integer;\nbegin\n  Cuenta := 1;\n  Writeln(Cuenta);\nend;\nprocedure C;\nvar\n  Cuenta: string;\nbegin\n  Cuenta := 'c';\n  Writeln(Cuenta);\nend;\nend.\n")
+    b = proyecto('ramas', {'App/P.dpr': PROG % ('P', "ULost in 'ULost.pas'", '', '  A;\n  B;\n  C;'), 'App/ULost.pas': ulost})
+    j, r = renombra(b, ('App/ULost.pas', '  Cuenta: Integer;', 'Cuenta'), 'Numero')
+    en = j.get('localTo') or {}
+    ini = ulost[:ulost.index('procedure B;\nvar')].count('\n') + 1
+    check('N15 la local de una rutina, detras de otra con un begin en cada rama de un IFDEF y de un tipo: es de la suya, y la tocaya se queda',
+          j.get('applied') is True and (en.get('fromLine'), en.get('toLine')) == (ini, ini + 6) and lee(b, 'App/ULost.pas').count('Numero') == 3, (en, ini, r[:400]))
+
     # ---- E1: el metodo de una interfaz, con cuatro tocayos declarados detras
     una = '  %s = interface\n    procedure Ejecuta;\n    function Lee: Integer;\n    property Valor: Integer read Lee;\n  end;\n'
     uitf = ('unit UItf;\ninterface\ntype\n' + ''.join(una % n for n in ('IUno', 'IDos', 'ITres', 'ICuatro', 'ICinco')) +
@@ -279,6 +353,21 @@ try:
         d = mc.como_json(motor('delphi_definition', {'path': f, 'line': l, 'character': c})) or {}
         check('E3 definition desde el uso de una rutina con %s de un tipo que falta: su cabecera' % que,
               d.get('line') == sitio(uerr, cabecera, ident)[0] + 1, d)
+
+    # ---- E4: lo que tarda desde la declaracion, en una unidad grande donde el nombre sale como trozo de otros
+    ugra = ('unit UGrande;\ninterface\ntype\n  TCaja = class\n  private\n    FValor: Integer;\n  public\n    property Valor: Integer read FValor write FValor;\n  end;\n'
+            'procedure Usa(C: TCaja);\nimplementation\nprocedure Usa(C: TCaja);\nbegin\n  C.Valor := 3;\nend;\n' +
+            ''.join('procedure Relleno%d;\nvar\n  ValorA, ValorB: Integer;\nbegin\n  ValorA := %d;\n  ValorB := ValorA + 1;\n  if ValorB > ValorA then\n'
+                    '    ValorA := ValorB;\n  Writeln(ValorA);\nend;\n' % (k, k) for k in range(1200)) + 'end.\n')
+    b = proyecto('grande', {'App/P.dpr': PROG % ('P', "UGrande in 'UGrande.pas'", '', '  Usa(nil);'), 'App/UGrande.pas': ugra})
+    f = os.path.join(b, 'App', 'UGrande.pas')
+    l, c = sitio(ugra, '    property Valor', 'Valor')
+    motor('delphi_definition', {'path': f, 'line': l, 'character': c}) # (la primera abre el proyecto)
+    t0 = time.time()
+    d = mc.como_json(motor('delphi_definition', {'path': f, 'line': l, 'character': c})) or {}
+    tardo = time.time() - t0
+    check('E4 definition desde una declaracion en una unidad de 12.000 lineas: su linea, y en menos de 4 s',
+          d.get('line') == l + 1 and tardo < 4, ('%.1f s' % tardo, d))
 finally:
     s.mata()
 

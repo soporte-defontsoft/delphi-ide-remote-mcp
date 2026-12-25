@@ -1341,7 +1341,8 @@ REGLAS = [
     ('la cuenta leida del entorno', r"'USER(?:NAME|DOMAIN)'", [],
      'NombreDeEstaCuenta y SidDelProceso (Lsp.Sandbox): la cuenta por Windows'),
     ('el texto del nodo codificado a mano', r"'%2[25]'",
-     [('Lsp.TextoDelNodo.pas', 'TextoParaElNodo'), ('Lsp.TextoDelNodo.pas', 'TextoDelServidor')],
+     # (y la comilla que msbuild desescapa, el compositor de al lado de DesescapaDeMsbuild: otro lector, otro formato)
+     [('Lsp.TextoDelNodo.pas', 'TextoParaElNodo'), ('Lsp.TextoDelNodo.pas', 'TextoDelServidor'), ('Lsp.Dproj.pas', 'OpcionDeDccConCarpeta')],
      'TextoParaElNodo y su inversa TextoDelServidor (Lsp.TextoDelNodo)'),
     # la primera y la ultima linea de un trabajo del lanzador: viven en NodeProtocolo.inc, que esta regla no recorre
     ('las lineas del lanzador a mano', r"'___(?:RC|ENV)='", [],

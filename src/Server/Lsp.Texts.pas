@@ -7970,6 +7970,12 @@ const
     '[DSGN-280 DENIED] %1:s does not take a %0:s now: dropped on it, the VCL says "%2:s". Written as text the form ' +
     'would still load, with that control outside the cells of its parent, and the IDE would remove it when it saves ' +
     'the form. Nothing was written. Put it in another parent, or make room in this one first.';
+  { ...y set parent= sin juez, de uno que su padre guarda en una coleccion. [el que se mueve, su padre, el motivo] }
+  SR_DESIGNER_SIGUE_EN_SU_PADRE_FMT =
+    '[DSGN-281 DENIED] %0:s was not moved and nothing was written. %1:s keeps its controls in a collection of its own ' +
+    'that names %0:s, and it is the IDE''s own loader that takes it out of there; this time it could not say how the ' +
+    'form is left - %2:s Moved as text, %0:s would belong to both. Put right what it says (command=preview shows how ' +
+    'the form loads) and repeat the move.';
   SR_DESIGNER_NO_VISUAL_DENTRO_FMT =
     '[DSGN-210 INVALID_PARAM] %0:s lives inside another component, not on the ' +
     'form (its class says so: a field inside its dataset, a menu item inside its ' +
@@ -9124,6 +9130,38 @@ const
     'the compiler appends it to the name as it is written: with a folder separator, "..", ":" or a character ' +
     'Windows does not allow in a name, the binary would land somewhere else. Write a plain extension (dll, ' +
     'bpl, scr...).';
+
+  { El <fuente principal>.cfg: dcc lo lee en CADA compilacion - junto al fuente principal, tambien con --no-config
+    (que solo quita dccNN.cfg) y tambien lanzado por msbuild; el IDE no - y lleva opciones de compilador que el
+    .dproj no declara y la puerta no veia: con -U o -I a una carpeta de fuera compilaba fuentes de alli, y con -E o
+    --doc -NX escribia el binario o un .xml por unidad FUERA de las raices (medido el 25-dic-2026, tambien con la
+    1.37.0; David: "vamos a cerrar agujeros"). [el .cfg, lo que le pasa: una de las SF_BUILD_CFG_ de abajo] }
+  SR_BUILD_CFG_FMT =
+    '[BUILD-101 DENIED] I will not build this. %0:s sits next to the main source, and the command-line compiler ' +
+    'reads it on every build (the IDE does not: for it the options of a build live in the .dproj). %1:s. Take ' +
+    'that option out of the file - or delete the file, if it is a leftover of an old Delphi - and build again; a ' +
+    'folder the project really needs can be added to the workspace by whoever runs this server.';
+  { [la opcion como esta escrita] }
+  SF_BUILD_CFG_LEE_FUERA_FMT =
+    'Its option %s names a path OUTSIDE what a build here may read (the workspace and the IDE''s library): the ' +
+    'compiler would open files from there with the server''s permissions';
+  SF_BUILD_CFG_NO_VERIFICABLE_FMT =
+    'Its option %s names a path this server cannot resolve (a wildcard, a path relative to another drive, a ' +
+    'character that may or may not split the option), and what cannot be checked is not approved';
+  { [la opcion, la negativa de la puerta de escribir] }
+  SF_BUILD_CFG_ESCRIBE_FMT =
+    'Its option %0:s sends what the compiler writes to a folder of its own, where this session cannot write (%1:s). ' +
+    'The output folders of a build are set in the project (delphi_config set-output)';
+  SF_BUILD_CFG_GENERA_FMT =
+    'Its option %s makes the compiler write files this build does not account for (C++ headers and objects, XML ' +
+    'documentation). Set that in the project';
+  SF_BUILD_CFG_NOMBRE_FMT = 'Its option %s changes the name of what is built, with a path in it';
+  SF_BUILD_CFG_DESCONOCIDA_FMT = 'Its option %s is not one this server knows how to judge';
+  { [por que no se lee] }
+  SF_BUILD_CFG_ILEGIBLE_FMT = 'It cannot be read (%s), so what it carries cannot be judged';
+  { una compilacion aparte (el juez de un rename) que se quedo sin plazo esperando su turno [los segundos] }
+  SF_BUILD_COLA_SIN_PLAZO_FMT =
+    'another build had the compiler: it waited %d s for its turn, all that was left of what a client waits';
 
   // Lo que la fuente principal nombra con IN (el uses de un .dpr, el contains
   // de un .dpk): dcc lo abre como un $I. Nadie lo juzgaba: un uses X in

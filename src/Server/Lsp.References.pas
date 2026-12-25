@@ -1256,71 +1256,95 @@ var
   { Si preguntado desde otra aparicion del mismo nombre el motor senala la linea del cursor: las de debajo
     primero, que es donde se usa lo que se declara }
   function LaSenalaOtra: Boolean;
+  var
+    Preguntadas, Calladas: Integer;
+    Parar: Boolean; // un tope alcanzado: no se pregunta mas
+
+    // la aparicion de la linea L en AIndice (1-based): si el motor, preguntado ahi, senala la linea del cursor
+    function Senala(L, AIndice: Integer): Boolean;
+    begin
+      Result := False;
+      Inc(Preguntadas);
+      if Preguntadas > TOPE_DE_APARICIONES then
+      begin
+        Parar := True;
+        Exit;
+      end;
+      // (la que calla no senala nada, y corregirla cuesta)
+      var Cruda := AClient.Definition(EstaUri, L, AIndice);
+      var UriCruda: string;
+      var LineaCruda: Integer;
+      if not DefinitionLocation(Cruda, UriCruda, LineaCruda) then
+      begin
+        Cruda.Free;
+        Inc(Calladas);
+        Parar := Calladas >= TOPE_DE_CALLADAS;
+        Exit;
+      end;
+      var Resp := DefinicionCorregida(Cruda, Ruta, L, AIndice - 1, Vista[L], AClient, True);
+      try
+        var Uri: string;
+        var Linea: Integer;
+        Result := (Resp <> nil) and DefinitionLocation(Resp, Uri, Linea) and (Linea = ALine) and EsDeAqui(Uri);
+      finally
+        Resp.Free;
+      end;
+    end;
+
   begin
     Result := False;
     // solo la declaracion se senala: en 'var A := 1; Pon(A)' el segundo es un uso
     if ColumnaDelNombrado(Vista[ALine], Ident) <> Col then
       Exit;
+    Preguntadas := 0;
+    Calladas := 0;
+    Parar := False;
     // las apariciones, en dos tandas: primero los USOS y luego lo que su linea DECLARA con ese nombre. Otra
     // declaracion del mismo nombre - el metodo de otra interfaz, la propiedad de otra clase de la unidad - calla, y
     // con tres delante el tope de calladas cortaba antes de llegar al uso que senala a esta: definition, references
     // y rename desde la declaracion contestaban LSP-003 con tres tocayos declarados detras, y antes del tope
-    // contestaban (rev6 de la 1.38, medido contra lo de antes: cinco interfaces con el mismo metodo)
-    var SusLineas: TArray<Integer> := nil;  // de cada aparicion, su linea...
-    var SusIndices: TArray<Integer> := nil; // ...y su indice (1-based) en ella
-    for var Tanda := 0 to 1 do
-      for var K := 1 to High(Vista) do
-      begin
-        var LK := (ALine + K) mod Length(Vista);
-        if not ContainsText(Vista[LK], Ident) then
-          Continue;
-        // lo que la linea declara con ese nombre, por su forma: el de la cabecera de una rutina o de una propiedad
-        // (EL patron de Lsp.Pascal), o lo primero de la linea - tras su const, var o type, si lo lleva - seguido de
-        // dos puntos, de un igual o de una coma: un campo, una constante, una variable. Solo ORDENA las preguntas:
-        // no decide nada
-        var DeCabecera := ColumnaDelNombreDeRutina(Vista[LK]);
-        for var MK in TRegEx.Matches(Vista[LK], PatronIdentEntero(Ident), [roIgnoreCase]) do
-          if ((MK.Index - 1 = DeCabecera) or
-              (TRegEx.IsMatch(Vista[LK].Substring(0, MK.Index - 1), '(?i)^\s*((class\s+)?(const|var)|threadvar|type)?\s*$') and
-               TRegEx.IsMatch(Vista[LK].Substring(MK.Index - 1 + MK.Length), '^\s*(:(?!=)|=|,)'))) = (Tanda = 1) then
-          begin
-            SusLineas := SusLineas + [LK];
-            SusIndices := SusIndices + [MK.Index];
-          end;
-      end;
-    var Preguntadas := 0;
-    var Calladas := 0;
+    // contestaban (rev6 de la 1.38, medido contra lo de antes: cinco interfaces con el mismo metodo).
+    // Los usos se preguntan SEGUN SE RECORRE, y las declaraciones se apartan para despues: se recogian todas las
+    // apariciones de la unidad, en dos recorridos y con cuatro patrones compilados en cada linea, antes de preguntar
+    // la primera, y el uso que la senala suele estar justo debajo (segunda pasada de revisores de la 1.38, medido:
+    // de 0,03-0,09 s a 4,5-4,9 s en una unidad de 4.024 lineas donde el nombre sale como trozo de otros). Las mismas
+    // preguntas, en el mismo orden
+    var Entero := TRegEx.Create(PatronIdentEntero(Ident), [roIgnoreCase]);
+    var AntesDeDeclarar := TRegEx.Create('(?i)^\s*((class\s+)?(const|var)|threadvar|type)?\s*$');
+    var TrasDeclarar := TRegEx.Create('^\s*(:(?!=)|=|,)');
+    var DeclaranLinea: TArray<Integer> := nil;  // de cada aparicion que declara, su linea...
+    var DeclaranIndice: TArray<Integer> := nil; // ...y su indice (1-based) en ella
+    for var K := 1 to High(Vista) do
     begin
-      for var Cual := 0 to High(SusLineas) do
-      begin
-        var L := SusLineas[Cual];
-        var Indice := SusIndices[Cual];
-        Inc(Preguntadas);
-        if Preguntadas > TOPE_DE_APARICIONES then
-          Exit;
-        // (la que calla no senala nada, y corregirla cuesta)
-        var Cruda := AClient.Definition(EstaUri, L, Indice);
-        var UriCruda: string;
-        var LineaCruda: Integer;
-        if not DefinitionLocation(Cruda, UriCruda, LineaCruda) then
+      var LK := (ALine + K) mod Length(Vista);
+      if not ContainsText(Vista[LK], Ident) then
+        Continue;
+      var Apariciones := Entero.Matches(Vista[LK]);
+      if Apariciones.Count = 0 then
+        Continue;
+      // lo que la linea declara con ese nombre, por su forma: el de la cabecera de una rutina o de una propiedad
+      // (EL patron de Lsp.Pascal), o lo primero de la linea - tras su const, var o type, si lo lleva - seguido de
+      // dos puntos, de un igual o de una coma: un campo, una constante, una variable. Solo ORDENA las preguntas:
+      // no decide nada
+      var DeCabecera := ColumnaDelNombreDeRutina(Vista[LK]);
+      for var MK in Apariciones do
+        if (MK.Index - 1 = DeCabecera) or
+           (AntesDeDeclarar.IsMatch(Vista[LK].Substring(0, MK.Index - 1)) and
+            TrasDeclarar.IsMatch(Vista[LK].Substring(MK.Index - 1 + MK.Length))) then
         begin
-          Cruda.Free;
-          Inc(Calladas);
-          if Calladas >= TOPE_DE_CALLADAS then
-            Exit;
-          Continue;
-        end;
-        var Resp := DefinicionCorregida(Cruda, Ruta, L, Indice - 1, Vista[L], AClient, True);
-        try
-          var Uri: string;
-          var Linea: Integer;
-          if (Resp <> nil) and DefinitionLocation(Resp, Uri, Linea) and (Linea = ALine) and EsDeAqui(Uri) then
-            Exit(True);
-        finally
-          Resp.Free;
-        end;
-      end;
+          DeclaranLinea := DeclaranLinea + [LK];
+          DeclaranIndice := DeclaranIndice + [MK.Index];
+        end
+        else if Senala(LK, MK.Index) then
+          Exit(True)
+        else if Parar then
+          Exit;
     end;
+    for var N := 0 to High(DeclaranLinea) do
+      if Senala(DeclaranLinea[N], DeclaranIndice[N]) then
+        Exit(True)
+      else if Parar then
+        Exit;
   end;
 
   function AquiMismo(AResp: TJSONObject): TJSONObject;
@@ -2509,6 +2533,19 @@ begin
         end;
         if J.Veredicto = vSinResolver then
         begin
+          // ...salvo en un fichero que el nuestro NO compila y otro de su project group si: nuestro motor no tiene
+          // con que resolverlo, y lo juzga el del suyo, abajo. Un miembro de una clase de ese proyecto que se
+          // llamaba igual negaba el rename (RENAME-018), y sin el grupo no (segunda pasada de revisores de la 1.38,
+          // medido; con la 1.37.0 se renombraba)
+          if (ADelGrupo <> nil) and not Nuestro.Compila(Cand.Path) then
+          begin
+            J.Suyo := Session.FindDproj(Cand.Path);
+            if (J.Suyo <> '') and not RutaEnLista(J.Suyo, [MiProyecto]) then
+            begin
+              Juzgados.Add(J);
+              Continue;
+            end;
+          end;
           Unverified.Add(CandidateJson(Cand));
           Inc(SinResolver);
           Continue;
