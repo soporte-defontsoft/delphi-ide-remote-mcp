@@ -118,7 +118,7 @@ type
     FMsDeDespues: Int64;
     FRutas: TList<string>;                   // los ficheros del indice, por numero
     FNumeros: TDictionary<string, Integer>;  // ClaveDeRuta -> su numero
-    FNombres: TList<string>;                 // los nombres de los simbolos del indice (moniker), por numero
+    FNombres: TList<string>;                 // los nombres completos de los simbolos del indice (moniker), por numero
     FPorLinea: TDictionary<Int64, TArray<Integer>>; // de FBase.Usos: (Doc, Linea) -> los suyos
     FBase: TCompilado;
     function Prepara: string;
@@ -128,6 +128,7 @@ type
     function NumeroDe(const ARutaDeDcc: string): Integer;
     function LeeIndice(const AFichero: string): TArray<TUsoDeDcc>;
     function Destino(const AUso: TUsoDeDcc): TDestinoDeUso;
+    function DelQueLoLleva(const AUso: TUsoDeDcc; const ANombre: string; var ADestino: TDestinoDeUso): Boolean;
     function LoNuevo(const AAntes, AAhora: TCompilado): TArray<THallazgoDeDcc>;
     function Compara(out ANoSePudo: string): TArray<THallazgoDeDcc>;
     { Si el fuente APath es ANSI y lleva algo que no es ASCII: dcc cuenta las columnas en los BYTES DEL FICHERO, y
@@ -163,11 +164,15 @@ type
     { Quien lo pidio decide que no juzga (su proyecto no compila lo que cambia): AMotivo pasa a ser el suyo, y
       Despues ya no compila }
     procedure NoJuzga(const AMotivo: string);
-    { Las declaraciones a las que va lo escrito en la linea ALinea (0-based) de APath, columna ACol (0-based, UTF-16),
+    { Las declaraciones a las que va ANombre, escrito en la linea ALinea (0-based) de APath, columna ACol (0-based, UTF-16),
       cuyo texto es ATexto: una; ninguna si el indice no lo tiene (una rama que no se compila, un fichero que no es
       de este proyecto, un include); varias si no se sabe - dcc apunta los usos de un include a la unidad que lo
-      incluye, con la linea del include, y dos pueden caer en el mismo sitio (medido) - }
-    function DestinosDe(const APath: string; ALinea, ACol: Integer; const ATexto: string): TArray<TDestinoDeUso>;
+      incluye, con la linea del include, y dos pueden caer en el mismo sitio (medido) -. Y solo las DE ESE NOMBRE: el
+      uso de un alias (type TIdent = Integer) dcc lo manda al tipo de detras, y tomarlo por la declaracion del alias
+      quitaba de lo que se cambia una fila suya - al tipo de la RTL, "de fuera" - o traia las de otro alias del mismo
+      tipo (tercera pasada de revisores de la 1.38, medido; y la matriz del motor, roja en tipo_alias): de ese nombre
+      no dice nada, y vale lo que dijo el motor. El de la cabecera de un metodo, por su clase (DelQueLoLleva) }
+    function DestinosDe(const APath: string; ALinea, ACol: Integer; const ATexto, ANombre: string): TArray<TDestinoDeUso>;
     { La columna UTF-16 (0-based) de ALinea, linea de APath, que es la columna AColDeDcc del compilador: dcc cuenta
       en los BYTES DEL FICHERO - con una letra acentuada delante, en un fuente ANSI la columna es una menos que en
       el mismo en UTF-8 (medido el 25-dic-2026, rev5 de la 1.38: un uso asi no se encontraba) -. La inversa de la
@@ -546,14 +551,8 @@ var
       else
       begin
         Pon(EsImport, Id, Ord(Clase = 'import'));
-        // su nombre: el ultimo tramo de '<proyecto o *>/Unidad.Clase.Miembro', sin lo que lleve detras (los
-        // parametros de tipo de una generica)
-        var Tramo := Moniker.Substring(Moniker.LastIndexOf('.') + 1);
-        var Hasta := 0;
-        while (Hasta < Length(Tramo)) and EsCaracterDeIdent(Tramo[Hasta + 1]) do
-          Inc(Hasta);
-        if Hasta > 0 then
-          Pon(NombreDe, Id, FNombres.Add(Copy(Tramo, 1, Hasta)));
+        if Moniker <> '' then
+          Pon(NombreDe, Id, FNombres.Add(Moniker));
       end;
     end
     else if Etiqueta = 'contains' then
@@ -719,12 +718,45 @@ begin
   end;
 end;
 
+{ Como se llama el simbolo de un nombre completo del indice, '<proyecto o *>/Unidad.Clase.Miembro': su ultimo tramo, sin
+  lo que lleve detras (los parametros de tipo de una generica: TGen`1) }
+function NombreDelSimbolo(const ACompleto: string): string;
+begin
+  Result := UltimoTrozo(ACompleto.Substring(ACompleto.LastIndexOf('/') + 1));
+  var Hasta := 0;
+  while (Hasta < Length(Result)) and EsCaracterDeIdent(Result[Hasta + 1]) do
+    Inc(Hasta);
+  SetLength(Result, Hasta);
+end;
+
+{ La cabecera de un metodo dcc la apunta ENTERA ('TFoo.Pinta'), desde la columna de su clase, y la manda al metodo; de la
+  clase sola no dice nada. Lo dice el nombre completo del metodo ('P/UHomoB.TFoo.Pinta'): si uno de sus tramos de
+  delante es ANombre, ADestino es el de ese, a donde van los usos que llevan ese nombre completo. Medido el
+  25-dic-2026 volcando el indice (homonimas en dos unidades, genericas con otra del mismo nombre, unidades con
+  punto). Sin esto, una clase no se podia renombrar si otra unidad del proyecto tenia una del mismo nombre con un
+  metodo: su cabecera se quedaba sin juez (RENAME-017) }
+function TJuezCompilador.DelQueLoLleva(const AUso: TUsoDeDcc; const ANombre: string; var ADestino: TDestinoDeUso): Boolean;
+begin
+  Result := False;
+  var Suyo := Cualificador(FNombres[AUso.DestNombre]);
+  while (Suyo <> '') and not MismoIdentificador(NombreDelSimbolo(Suyo), ANombre) do
+    Suyo := Cualificador(Suyo);
+  if Suyo = '' then
+    Exit;
+  for var U in FBase.Usos do
+    if (U.DestNombre >= 0) and (U.DestDoc >= 0) and (FNombres[U.DestNombre] = Suyo) then
+    begin
+      ADestino := Destino(U);
+      Exit(True);
+    end;
+end;
+
 function TJuezCompilador.Destino(const AUso: TUsoDeDcc): TDestinoDeUso;
 begin
   Result.Path := (if AUso.DestDoc >= 0 then FRutas[AUso.DestDoc] else '');
   Result.Linea := AUso.DestLinea;
   Result.Col := AUso.DestCol;
-  Result.Nombre := (if AUso.DestNombre >= 0 then FNombres[AUso.DestNombre] else '');
+  Result.Nombre := (if AUso.DestNombre >= 0 then NombreDelSimbolo(FNombres[AUso.DestNombre]) else '');
 end;
 
 function TJuezCompilador.EsAnsi(const APath: string): Boolean;
@@ -780,7 +812,7 @@ begin
 end;
 
 function TJuezCompilador.DestinosDe(const APath: string; ALinea, ACol: Integer;
-  const ATexto: string): TArray<TDestinoDeUso>;
+  const ATexto, ANombre: string): TArray<TDestinoDeUso>;
 begin
   Result := [];
   if (FMotivo <> '') or TraeCodigoIncluido(TPath.GetFullPath(APath)) then
@@ -805,6 +837,9 @@ begin
     if FBase.Usos[I].Col = Col then
     begin
       var Va := Destino(FBase.Usos[I]);
+      if (Va.Nombre <> '') and not MismoIdentificador(Va.Nombre, ANombre) and
+         not DelQueLoLleva(FBase.Usos[I], ANombre, Va) then
+        Continue;
       var Ya := False;
       for var X in Result do
         Ya := Ya or ((X.Path = Va.Path) and (X.Linea = Va.Linea) and (X.Col = Va.Col));

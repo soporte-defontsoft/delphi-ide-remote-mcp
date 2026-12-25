@@ -857,11 +857,7 @@ var
         Touched.Add(APath);
     end;
 
-    // a donde va lo de una fila (su sitio y su texto), si dcc lo dice y es uno solo. Y si es DE ESE NOMBRE: el uso de
-    // un alias (type TIdent = Integer) dcc lo manda al tipo de detras, y tomarlo por la declaracion del alias quitaba
-    // de lo que se cambia una fila suya - al tipo de la RTL, "de fuera" - o traia las de otro alias del mismo tipo
-    // (tercera pasada de revisores de la 1.38, medido; y la matriz del motor, roja en tipo_alias): de ese nombre no
-    // dice nada, y vale lo que dijo el motor
+    // a donde va lo de una fila (su sitio y su texto), si dcc lo dice y es uno solo
     function DestinoDeLaFila(AFila: TJSONObject; out ADestino: TDestinoDeUso): Boolean;
     begin
       Result := False;
@@ -869,8 +865,8 @@ var
       if (Col < 0) or (AFila.GetValue('text') = nil) then
         Exit;
       var Van := AJuez.DestinosDe(AFila.GetValue<string>('path', ''), AFila.GetValue<Integer>('line0', -1), Col,
-        AFila.GetValue<string>('text', ''));
-      Result := (Length(Van) = 1) and ((Van[0].Nombre = '') or MismoIdentificador(Van[0].Nombre, Ident));
+        AFila.GetValue<string>('text', ''), Ident);
+      Result := Length(Van) = 1;
       if Result then
         ADestino := Van[0];
     end;

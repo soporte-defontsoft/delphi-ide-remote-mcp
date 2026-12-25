@@ -47,6 +47,10 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
   N17 la clase de un form suelto, con un proyecto al lado que no compila: se renombra sin compilarlo. ROJO: lo compilaba
      entero, y contestaba con el error de ese proyecto
 
+  N18 una clase con otra del MISMO nombre en otra unidad del proyecto, las dos con sus metodos (una generica, y la de al
+     lado en una unidad con punto): cambia la suya, y la otra se queda. ROJO contra 59a439d1, el arreglo de N16 (lo vio
+     R4 de test_referencias_familia_1192 en la regresion entera): RENAME-017 por la cabecera del metodo de la otra
+
 ...y en lo que contesta el motor corregido (rev6), tres regresiones respecto a lo de antes del 25-dic:
 
   E1 la declaracion del metodo de una interfaz cuando otras cuatro interfaces de la unidad declaran uno igual: definition
@@ -352,6 +356,21 @@ try:
     check('N17 la clase de un form suelto: aplicada con su form, sin compilar el proyecto de al lado (que no compila: no hay RENAME-045)',
           j.get('applied') is True and lee(b, 'App/sub/UFormLibre.dfm').startswith('object FormOtro: TFormOtro') and
           mc.es(r, 'SN_RENAME_SIN_PROYECTO_FMT') and not mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT'), r[:500])
+
+    # ---- N18: una clase con otra del mismo nombre en otra unidad, las dos con sus metodos (la generica, sin un
+    # TPar<string>.Create: de ese uso el indice no dice nada, y se niega con razon)
+    par = lambda u, n: UNI % (u, 'type\n  TPar<T> = class\n    function Dame(const V: T): Integer;\n  end;\n  TSolo = class\n    function Dame: Integer;\n  end;\nfunction Prueba%d: Integer;' % n,
+                              'function TPar<T>.Dame(const V: T): Integer;\nbegin\n  Result := %d;\nend;\nfunction TSolo.Dame: Integer;\nbegin\n  Result := %d;\nend;\n'
+                              'function Prueba%d: Integer;\nvar\n  G: TPar<string>;\nbegin\n  G := nil;\n  Result := G.Dame(\'\') + TSolo.Create.Dame;\nend;' % (n, n * 10, n))
+    b = proyecto('homonimas', {'App/P.dpr': PROG % ('P', "UHA in 'UHA.pas',\n  Otra.UHB in 'Otra.UHB.pas'", '', '  Writeln(Prueba1, Prueba2);'),
+                               'App/UHA.pas': par('UHA', 1), 'App/Otra.UHB.pas': par('Otra.UHB', 2)})
+    otra = lee(b, 'App/Otra.UHB.pas')
+    for que, aguja, viejo, nuevo in (('una generica', '  TPar<T> = class', 'TPar', 'TDuo'), ('una clase', '  TSolo = class', 'TSolo', 'TUna')):
+        j, r = renombra(b, ('App/UHA.pas', aguja, viejo), nuevo)
+        u = lee(b, 'App/UHA.pas')
+        check('N18 %s con otra del mismo nombre en otra unidad, las dos con sus metodos: cambia la suya (tres sitios), la otra se queda, y compila' % que,
+              j.get('applied') is True and u.count(nuevo) == 3 and viejo not in u and lee(b, 'App/Otra.UHB.pas') == otra and
+              arnes.compila(b, 'App/P.dpr', [])[0] == '1122', (j.get('blockers'), r[:400]))
 
     # ---- E1: el metodo de una interfaz, con cuatro tocayos declarados detras
     una = '  %s = interface\n    procedure Ejecuta;\n    function Lee: Integer;\n    property Valor: Integer read Lee;\n  end;\n'
