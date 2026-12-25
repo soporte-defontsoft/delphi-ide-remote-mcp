@@ -53,10 +53,14 @@ type
     Path '' = algo que este proyecto no compila desde su fuente (la RTL, un paquete); Linea SIN_DESTINO = a
     ninguna parte (un uso que ya no esta). La columna distingue dos declaraciones de UNA linea (dos records con un
     campo del mismo nombre, una clase y su parametro de tipo): el motor solo da la linea, y dcc la dice. Quien
-    compara un antes con un despues no la mira: un nombre mas largo la mueve }
+    compara un antes con un despues no la mira: un nombre mas largo la mueve.
+    Nombre: como se llama lo de alli, el ultimo tramo de su nombre en el indice ('' si no lo dice: una local). NO es
+    siempre el nombre escrito en el uso: de un ALIAS (type TIdent = Integer) dcc da el tipo de detras, y ese destino no
+    dice nada del alias (revisor de la 1.38, medido) }
   TDestinoDeUso = record
     Path: string;
     Linea, Col: Integer;
+    Nombre: string;
   end;
 
   { Lo que dcc ve en el cambio: un error o un aviso NUEVO (Codigo, y su Texto), o un uso que va a otra declaracion
@@ -75,9 +79,10 @@ type
     Linea, ColDeDcc: Integer;
   end;
 
-  { Un uso del indice, con los ficheros por su numero (FRutas); DestDoc -1 = fuera. Col, en bytes UTF-8, como dcc }
+  { Un uso del indice, con los ficheros por su numero (FRutas); DestDoc -1 = fuera. Col, en bytes UTF-8, como dcc.
+    DestNombre, el de su destino por su numero (FNombres); -1 = no lo dice }
   TUsoDeDcc = record
-    Doc, Linea, Col, DestDoc, DestLinea, DestCol: Integer;
+    Doc, Linea, Col, DestDoc, DestLinea, DestCol, DestNombre: Integer;
   end;
   TMensajeDeDcc = record
     Nombre, Path: string; // el fichero como lo nombra dcc (sin carpeta, en minusculas) y el de verdad, si se sabe
@@ -113,6 +118,7 @@ type
     FMsDeDespues: Int64;
     FRutas: TList<string>;                   // los ficheros del indice, por numero
     FNumeros: TDictionary<string, Integer>;  // ClaveDeRuta -> su numero
+    FNombres: TList<string>;                 // los nombres de los simbolos del indice (moniker), por numero
     FPorLinea: TDictionary<Int64, TArray<Integer>>; // de FBase.Usos: (Doc, Linea) -> los suyos
     FBase: TCompilado;
     function Prepara: string;
@@ -223,6 +229,7 @@ begin
   FDesde := ADesde;
   FRutas := TList<string>.Create;
   FNumeros := TDictionary<string, Integer>.Create;
+  FNombres := TList<string>.Create;
   FPorLinea := TDictionary<Int64, TArray<Integer>>.Create;
   FAnsi := TDictionary<string, Boolean>.Create;
   FConCodigo := TDictionary<string, Boolean>.Create;
@@ -245,6 +252,7 @@ begin
   FConCodigo.Free;
   FAnsi.Free;
   FPorLinea.Free;
+  FNombres.Free;
   FNumeros.Free;
   FRutas.Free;
   inherited;
@@ -492,10 +500,11 @@ function TJuezCompilador.LeeIndice(const AFichero: string): TArray<TUsoDeDcc>;
 var
   Linea, Col, Doc, Siguiente, Definicion, Sitio: TArray<Integer>; // por el id del vertice; -1 = nada
   MonikerDe, EsImport: TArray<Integer>; // el moniker de un resultSet, y si el de ese id es de un simbolo importado (1)
+  NombreDe: TArray<Integer>;            // ...y su nombre (FNombres)
   Extra: TList<TPair<Integer, Integer>>; // (definicion, sitio): de una con mas de un sitio, los de detras
   EnV: TList<Integer>;
   Id, DeV, AV, L, C, Hondo: Integer;
-  Clave, Grupo, Etiqueta, Uri, Clase: string;
+  Clave, Grupo, Etiqueta, Uri, Clase, Moniker: string;
 
   procedure Pon(var A: TArray<Integer>; I, V: Integer);
   begin
@@ -535,7 +544,17 @@ var
       if DeV >= 0 then
         Pon(MonikerDe, DeV, AV)
       else
+      begin
         Pon(EsImport, Id, Ord(Clase = 'import'));
+        // su nombre: el ultimo tramo de '<proyecto o *>/Unidad.Clase.Miembro', sin lo que lleve detras (los
+        // parametros de tipo de una generica)
+        var Tramo := Moniker.Substring(Moniker.LastIndexOf('.') + 1);
+        var Hasta := 0;
+        while (Hasta < Length(Tramo)) and EsCaracterDeIdent(Tramo[Hasta + 1]) do
+          Inc(Hasta);
+        if Hasta > 0 then
+          Pon(NombreDe, Id, FNombres.Add(Copy(Tramo, 1, Hasta)));
+      end;
     end
     else if Etiqueta = 'contains' then
       for var V in EnV do
@@ -574,6 +593,7 @@ begin
               Etiqueta := '';
               Uri := '';
               Clase := '';
+              Moniker := '';
               EnV.Clear;
             end
             else
@@ -594,7 +614,9 @@ begin
             else if Clave = 'uri' then
               Uri := J.Value.AsString
             else if Clave = 'kind' then
-              Clase := J.Value.AsString;
+              Clase := J.Value.AsString
+            else if Clave = 'identifier' then
+              Moniker := J.Value.AsString;
         TJsonToken.Integer:
           begin
             var V := Integer(J.Value.AsInt64);
@@ -666,6 +688,7 @@ begin
         U.DestDoc := Lee(Doc, S);
         U.DestLinea := (if U.DestDoc >= 0 then Lee(Linea, S) else -1);
         U.DestCol := (if U.DestDoc >= 0 then Lee(Col, S) else -1);
+        U.DestNombre := Lee(NombreDe, Lee(MonikerDe, Conjunto));
         if N > High(Result) then
           SetLength(Result, (N + 1) * 2);
         Result[N] := U;
@@ -701,6 +724,7 @@ begin
   Result.Path := (if AUso.DestDoc >= 0 then FRutas[AUso.DestDoc] else '');
   Result.Linea := AUso.DestLinea;
   Result.Col := AUso.DestCol;
+  Result.Nombre := (if AUso.DestNombre >= 0 then FNombres[AUso.DestNombre] else '');
 end;
 
 function TJuezCompilador.EsAnsi(const APath: string): Boolean;

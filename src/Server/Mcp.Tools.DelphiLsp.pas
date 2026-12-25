@@ -1892,10 +1892,14 @@ begin
     // una rutina con la cabecera partida el motor enlaza una linea interior, y la definicion corregida da la
     // primera). Su hover vale, con la firma entera: se quedaba en la primera linea de la cabecera, con un LSP-067
     // que decia "otra del mismo nombre" (rev6 de la 1.38, medido contra lo de antes)
+    // ...con el sitio de esa primera linea, la de su nombre: decia la interior, y delphi_definition la primera (la
+    // matriz del motor, 25-dic-2026: cuatro sitios)
+    var Enlace := MsgFmt(SF_LSP_ENLACE_CON_LINEA_FMT, [TPath.GetFileName(Ruta) + ':' + IntToStr(DeAqui.Line + 1), Ruta,
+      IntToStr(DeAqui.Line + 1)]);
     if CabeceraPartida(LineasDelTexto(TLspClient.LoadSourceCode(Ruta)), ACruda.Line) = DeAqui.Line then
-      Exit;
-    Result := MsgFmt(SF_LSP_ENLACE_CON_LINEA_FMT, [TPath.GetFileName(Ruta) + ':' + IntToStr(DeAqui.Line + 1), Ruta,
-      IntToStr(DeAqui.Line + 1)]) + sLineBreak + '```' + sLineBreak + Lineas[DeAqui.Line].Trim + sLineBreak + '```' +
+      Exit(EnlacesComoRutas(Copy(AMarkdown, 1, M.Index - 1)) + Enlace +
+        EnlacesComoRutas(Copy(AMarkdown, M.Index + M.Length, MaxInt)));
+    Result := Enlace + sLineBreak + '```' + sLineBreak + Lineas[DeAqui.Line].Trim + sLineBreak + '```' +
       sLineBreak + MsgFmt(SN_HOVER_DE_OTRA_DECLARACION_FMT, [ACruda.Line + 1]);
   finally
     Resp.Free;

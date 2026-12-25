@@ -24,6 +24,9 @@ escribe va a la casa del servidor.
   J2 un include de FUERA escrito en una LISTA de directivas (un interruptor corto, una coma y la I): BUILD-028 en el
      build y LSP-065 en completion. ROJO antes: el lector de directivas no la veia y dcc lo incluia
   J3 (guarda) una lista de interruptores sin fichero y una extension llana compilan, y el compilador juzga
+  J4 un espacio de nombres del .dproj con una ruta que desde el PROYECTO queda dentro y desde la carpeta de los .dcu, o
+     desde una del search path, sale: BUILD-102. ROJO (tambien la 1.37.0): dejaba un .dcu fuera de las raices, y citaba en
+     su error un fichero de alli
 
 Uso:  python tests/test_juez_por_msbuild_138.py [exe]
 """
@@ -165,6 +168,20 @@ try:
     j, r = renombra(b)
     check('J3 (guarda) una lista de interruptores sin fichero y una extension llana: compila, y el compilador juzga',
           jb.get('success') is True and juzgo(j, r), (rb[:300], r[:300]))
+
+    # ---- J4: los espacios de nombres. La raiz, de carpeta de los .dcu y de search path: desde ella ..\v\Pre sale
+    arnes.esc(os.path.join(FUERA, 'Pre.UOculta.pas'), 'CLAVE_SECRETA_48151623 = esto no es una unidad;\n')
+    sube = os.path.relpath(J, os.path.join(J, 'a4', 'App'))
+    b, dp = caso('a4', dpr=PROG % ('P', "UA in 'UA.pas'", '  Writeln(Suma(1, 2));'))
+    cambia(dp, '        <DCC_Define>', '        <DCC_DcuOutput>%s</DCC_DcuOutput>\r\n        <DCC_DefaultNamespace>..\\v\\Pre</DCC_DefaultNamespace>\r\n        <DCC_Define>' % sube)
+    jb, rb = compila(dp)
+    check('J4 DCC_DefaultNamespace con una ruta: BUILD-102, y fuera no aparece ningun .dcu',
+          mc.rechazado(rb) and mc.es(rb, 'SR_BUILD_ESPACIO_DE_NOMBRES_FMT') and os.listdir(VICTIMA) == [], (os.listdir(VICTIMA), rb[:300]))
+    b, dp = caso('b4', dpr=PROG % ('P', "UA in 'UA.pas',\n  UOculta", '  Writeln(Suma(1, 2));'), busca=[sube])
+    cambia(dp, '        <DCC_Define>', '        <DCC_Namespace>System;..\\fuera\\Pre;$(DCC_Namespace)</DCC_Namespace>\r\n        <DCC_Define>')
+    jb, rb = compila(dp)
+    check('J4 DCC_Namespace con una ruta: BUILD-102, y de lo de fuera no sale nada',
+          mc.rechazado(rb) and mc.es(rb, 'SR_BUILD_ESPACIO_DE_NOMBRES_FMT') and 'CLAVE_SECRETA' not in rb, rb[:400])
 finally:
     s.mata()
 

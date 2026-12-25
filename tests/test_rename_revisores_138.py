@@ -39,6 +39,14 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
   N15 una rutina con un begin en cada rama de un IFDEF y, detras, un tipo: la local de la rutina de despues es de ELLA.
      ROJO contra 96523b8a: era de la primera, que el lector alargaba hasta el end. de la unidad
 
+...y la tercera, esa noche (rev12), ROJOS contra el commit d9b722dc:
+
+  N16 un ALIAS de un tipo de la RTL (type TIdent = Integer): cambia su declaracion y todos sus usos. ROJO: el compilador
+     manda el uso de un alias al tipo de detras, y el de una variable se quedaba con el nombre viejo. Con otro alias del
+     mismo tipo y del mismo nombre en otra unidad el compilador no los distingue: se niega (RENAME-017), sin escribir
+  N17 la clase de un form suelto, con un proyecto al lado que no compila: se renombra sin compilarlo. ROJO: lo compilaba
+     entero, y contestaba con el error de ese proyecto
+
 ...y en lo que contesta el motor corregido (rev6), tres regresiones respecto a lo de antes del 25-dic:
 
   E1 la declaracion del metodo de una interfaz cuando otras cuatro interfaces de la unidad declaran uno igual: definition
@@ -320,6 +328,31 @@ try:
     check('N15 la local de una rutina, detras de otra con un begin en cada rama de un IFDEF y de un tipo: es de la suya, y la tocaya se queda',
           j.get('applied') is True and (en.get('fromLine'), en.get('toLine')) == (ini, ini + 6) and lee(b, 'App/ULost.pas').count('Numero') == 3, (en, ini, r[:400]))
 
+    # ---- N16: un alias de un tipo de la RTL; y con otro alias del mismo nombre en otra unidad
+    alias = lambda u, f: UNI % (u, 'type\n  TIdent = Integer;\nfunction %s(A: TIdent): TIdent;' % f,
+                                'function %s(A: TIdent): TIdent;\nvar\n  L: TIdent;\nbegin\n  L := A;\n  Result := L;\nend;' % f)
+    b = proyecto('alias', {'App/P.dpr': PROG % ('P', "UA in 'UA.pas'", '', '  Writeln(Dame(7));'), 'App/UA.pas': alias('UA', 'Dame')})
+    j, r = renombra(b, ('App/UA.pas', '  TIdent = ', 'TIdent'), 'TClave')
+    check('N16 un alias de un tipo de la RTL: cambian su declaracion y sus cinco usos, y compila',
+          j.get('applied') is True and lee(b, 'App/UA.pas').count('TClave') == 6 and arnes.compila(b, 'App/P.dpr', [])[0] == '7',
+          (lee(b, 'App/UA.pas')[-200:], r[:400]))
+    b = proyecto('alias2', {'App/P.dpr': PROG % ('P', "UA in 'UA.pas',\n  UB in 'UB.pas'", '', '  Writeln(Dame(7), Toma(8));'),
+                            'App/UA.pas': alias('UA', 'Dame'), 'App/UB.pas': alias('UB', 'Toma')})
+    j, r = renombra(b, ('App/UA.pas', '  TIdent = ', 'TIdent'), 'TClave')
+    check('N16 ...con otro alias del mismo nombre y del mismo tipo en otra unidad: negado (RENAME-017), sin escribir nada',
+          j.get('applied') is False and any(mc.es(x, 'SR_RENAME_HOMONYMS_FMT') for x in j.get('blockers', [])) and
+          lee(b, 'App/UA.pas').count('TIdent') == 6 and lee(b, 'App/UB.pas').count('TIdent') == 6, (j.get('applied'), j.get('blockers')))
+
+    # ---- N17: un form suelto, con un proyecto al lado que no compila
+    b = proyecto('form_suelto', {'App/P.dpr': PROG % ('P', "UA in 'UA.pas'", '', '  Writeln(Suma(1, 2));'),
+        'App/UA.pas': UA.replace('  Result := A + B;', '  EstoNoExiste(1);\n  Result := A + B;'),
+        'App/sub/UFormLibre.pas': 'unit UFormLibre;\ninterface\nuses\n  Vcl.Forms;\ntype\n  TFormLibre = class(TForm)\n  end;\nvar\n  FormLibre: TFormLibre;\nimplementation\n{$R *.dfm}\nend.\n',
+        'App/sub/UFormLibre.dfm': 'object FormLibre: TFormLibre\n  Left = 0\n  Top = 0\n  Caption = \'Libre\'\nend\n'})
+    j, r = renombra(b, ('App/sub/UFormLibre.pas', '  TFormLibre = class', 'TFormLibre'), 'TFormOtro')
+    check('N17 la clase de un form suelto: aplicada con su form, sin compilar el proyecto de al lado (que no compila: no hay RENAME-045)',
+          j.get('applied') is True and lee(b, 'App/sub/UFormLibre.dfm').startswith('object FormOtro: TFormOtro') and
+          mc.es(r, 'SN_RENAME_SIN_PROYECTO_FMT') and not mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT'), r[:500])
+
     # ---- E1: el metodo de una interfaz, con cuatro tocayos declarados detras
     una = '  %s = interface\n    procedure Ejecuta;\n    function Lee: Integer;\n    property Valor: Integer read Lee;\n  end;\n'
     uitf = ('unit UItf;\ninterface\ntype\n' + ''.join(una % n for n in ('IUno', 'IDos', 'ITres', 'ICuatro', 'ICinco')) +
@@ -340,8 +373,10 @@ try:
     b = proyecto('cabecera', {'App/P.dpr': PROG % ('P', "UHov in 'UHov.pas'", '', '  Usa(nil);'), 'App/UHov.pas': uhov})
     l, c = sitio(uhov, 'C.Saca(6', 'Saca')
     h = motor('delphi_hover', {'path': os.path.join(b, 'App', 'UHov.pas'), 'line': l, 'character': c})
-    check('E2 hover de la llamada a un metodo con la cabecera en dos lineas: su firma entera, sin LSP-067',
-          'Fuerza: Boolean): string' in h and not mc.es(h, 'SN_HOVER_DE_OTRA_DECLARACION_FMT'), h[:400])
+    # (y la linea, la del nombre: decia la segunda, donde el motor enlaza - la matriz del motor, esa noche -)
+    check('E2 hover de la llamada a un metodo con la cabecera en dos lineas: su firma entera, en la linea de su nombre, sin LSP-067',
+          'Fuerza: Boolean): string' in h and not mc.es(h, 'SN_HOVER_DE_OTRA_DECLARACION_FMT') and
+          h.startswith('UHov.pas:%d ' % (sitio(uhov, 'function TCaja.Saca', 'Saca')[0] + 1)), h[:400])
 
     # ---- E3: definition de una rutina con un tipo que falta
     uerr = ('unit UErr;\ninterface\nuses\n  System.SysUtils;\nprocedure Llama;\nimplementation\nprocedure Pinta(Cual: TNoHay);\nbegin\nend;\n'

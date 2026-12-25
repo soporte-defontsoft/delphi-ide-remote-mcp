@@ -8090,7 +8090,8 @@ begin
     // IDE al soltarlo en el otro. Se movia por el texto con una nota: quedaba en los dos padres, el IDE lo guardaba
     // dos veces y lo guardado ya no se leia (segunda pasada de revisores de la 1.38, medido: un TTimer escrito a mano
     // dentro de un panel, y el juez del orden no contesta)
-    if (F.SinJuezDelOrden <> '') and LoGuardaEnSuColeccion(F.Doc, Viejo, NomObj) then
+    // (en FMX no: alli el elemento se queda en la coleccion del viejo con juez y sin el, y el form carga bien)
+    if not F.EsFmx and (F.SinJuezDelOrden <> '') and LoGuardaEnSuColeccion(F.Doc, Viejo, NomObj) then
       Exit(MsgFmt(SR_DESIGNER_SIGUE_EN_SU_PADRE_FMT, [NomObj, NomViejo, F.SinJuezDelOrden]));
     if ConTab and (TabDelIde >= 0) then
     begin

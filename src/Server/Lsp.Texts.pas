@@ -9145,6 +9145,12 @@ const
   SF_BUILD_CFG_LEE_FUERA_FMT =
     'Its option %s names a path OUTSIDE what a build here may read (the workspace and the IDE''s library): the ' +
     'compiler would open files from there with the server''s permissions';
+  { [la propiedad, el fichero, el valor]. Un espacio de nombres con una ruta: ESPACIOS_DE_NOMBRES, Lsp.BuildRunner }
+  SR_BUILD_ESPACIO_DE_NOMBRES_FMT =
+    '[BUILD-102 DENIED] I will not build this. <%0:s> in %1:s has "%2:s", which is not a namespace but a path. The ' +
+    'compiler writes it in front of the name of a unit, in every folder where it looks for one or leaves its .dcu, so ' +
+    'it would read or write outside the folders of this build. A namespace is a name with dots: no "\", "/", ":" nor ' +
+    '"..". Put the folder in the search path (delphi_config add-searchpath).';
   SF_BUILD_CFG_NO_VERIFICABLE_FMT =
     'Its option %s names a path this server cannot resolve (a wildcard, a path relative to another drive, a ' +
     'character that may or may not split the option), and what cannot be checked is not approved';

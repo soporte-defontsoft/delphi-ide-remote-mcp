@@ -13,7 +13,9 @@ revisores de la 1.38 (rev9, 25-dic-2026) encontro por donde se salia; cada caso 
   T5 un recurso relativo que solo existe visto desde la casa del servidor (fuera de las raices): no se lee, y se dice
      (BUILD-028). ROJO: el compilador lo abria y el rename salia comprobado
   T6 un paquete que REQUIERE a otro de su grupo, con su .dcp en la carpeta que declaran los dos: el compilador juzga.
-     ROJO: RENAME-045, E2202 Required package not found, de un paquete que delphi_build compila
+     ROJO: RENAME-045, E2202 Required package not found, de un paquete que delphi_build compila. Y con una carpeta por
+     plataforma, la de este build; y un programa que usa ese paquete en ejecucion (ROJOS contra d9b722dc: se tomaba la
+     primera escrita, y solo de un paquete)
   T7 otro build tiene el compilador mas de lo que espera un cliente: el rename contesta a tiempo y lo dice, y el
      siguiente se vuelve a comprobar. ROJO: duraba cola + compilacion (64 s), y el proyecto quedaba apuntado como de
      64 s: no se comprobaba ningun rename suyo hasta reiniciar el servicio
@@ -124,6 +126,24 @@ try:
     j, r = renombra(s, b, rel='B/UA.pas')
     check('T6 un paquete que requiere a otro de su grupo (su .dcp en la carpeta que declaran): el compilador juzga',
           hechos == [True, True] and juzgo(j, r), (hechos, r[:500]))
+    # ...una carpeta de .dcp por plataforma (la de Win32, la primera escrita), y un programa con el paquete en ejecucion
+    dpb = os.path.join(b, 'B', 'PaqB.dproj')
+    x = open(dpb, encoding='ascii', newline='').read()
+    x = x.replace('        <DCC_DcpOutput>..\\los dcp</DCC_DcpOutput>\r\n', ''.join(
+        '        <DCC_DcpOutput Condition="\'$(Platform)\'==\'%s\'">%s</DCC_DcpOutput>\r\n' % p for p in (('Win32', '..\\dcp32'), ('Win64', '..\\los dcp'))))
+    open(dpb, 'w', encoding='ascii', newline='').write(x)
+    rb = s.call('delphi_build', {'project': dpb, 'platform': 'Win64'}, 200) or ''
+    j, r = renombra(s, b, rel='B/UA.pas')
+    check('T6 ...con una carpeta de .dcp por plataforma: la de este build',
+          x.count('<DCC_DcpOutput Condition') == 2 and (mc.como_json(rb) or {}).get('success') is True and juzgo(j, r), (rb[:200], r[:500]))
+    arnes.esc(os.path.join(b, 'C', 'PC.dpr'), PROG % ('PC', "UA in 'UA.pas'", '  Writeln(Suma(1, 2));'))
+    arnes.esc(os.path.join(b, 'C', 'UA.pas'), UA.replace('implementation\n', 'implementation\nuses U1;\n').replace('A + B', 'A + B + Uno'))
+    arnes.dproj(b, 'C/PC.dpr', [])
+    dpc = os.path.join(b, 'C', 'PC.dproj')
+    en_dproj(dpc, '        <DCC_DcpOutput>..\\los dcp</DCC_DcpOutput>\r\n        <UsePackages>true</UsePackages>\r\n        <DCC_UsePackage>rtl;PaqA;$(DCC_UsePackage)</DCC_UsePackage>\r\n')
+    rb = s.call('delphi_build', {'project': dpc, 'platform': 'Win64'}, 200) or ''
+    j, r = renombra(s, b, rel='C/UA.pas')
+    check('T6 ...y un programa que usa ese paquete en ejecucion', (mc.como_json(rb) or {}).get('success') is True and juzgo(j, r), (rb[:300], r[:500]))
 finally:
     s.mata()
 

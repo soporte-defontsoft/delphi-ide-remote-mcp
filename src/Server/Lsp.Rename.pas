@@ -857,7 +857,11 @@ var
         Touched.Add(APath);
     end;
 
-    // a donde va lo de una fila (su sitio y su texto), si dcc lo dice y es uno solo
+    // a donde va lo de una fila (su sitio y su texto), si dcc lo dice y es uno solo. Y si es DE ESE NOMBRE: el uso de
+    // un alias (type TIdent = Integer) dcc lo manda al tipo de detras, y tomarlo por la declaracion del alias quitaba
+    // de lo que se cambia una fila suya - al tipo de la RTL, "de fuera" - o traia las de otro alias del mismo tipo
+    // (tercera pasada de revisores de la 1.38, medido; y la matriz del motor, roja en tipo_alias): de ese nombre no
+    // dice nada, y vale lo que dijo el motor
     function DestinoDeLaFila(AFila: TJSONObject; out ADestino: TDestinoDeUso): Boolean;
     begin
       Result := False;
@@ -866,7 +870,7 @@ var
         Exit;
       var Van := AJuez.DestinosDe(AFila.GetValue<string>('path', ''), AFila.GetValue<Integer>('line0', -1), Col,
         AFila.GetValue<string>('text', ''));
-      Result := Length(Van) = 1;
+      Result := (Length(Van) = 1) and ((Van[0].Nombre = '') or MismoIdentificador(Van[0].Nombre, Ident));
       if Result then
         ADestino := Van[0];
     end;
@@ -2395,8 +2399,13 @@ begin
         var VistosA := Vistos;
         // el compilador, con el proyecto como esta ANTES de escribir (y suelto: el changeset toma su cerrojo
         // delante del de escritura); despues de escribir se le pregunta otra vez
-        Jueces := JuecesDelAlcance(Nuestro.Dproj, Grupo, Info.PasPath, Desde, Result, Warnings);
-        SumaTestigos(Jueces, Grupo, Info.PasPath, Vistos, Desde, Result, Warnings);
+        // (un form suelto no lo compila nadie: no hay a quien preguntar, como con una unidad - RenameNucleo, SinNadie -.
+        // Compilaba entero el .dproj de al lado y contestaba con RENAME-040 y con el error de ese proyecto)
+        if not NingunoLaCompila(Info.PasPath) then
+        begin
+          Jueces := JuecesDelAlcance(Nuestro.Dproj, Grupo, Info.PasPath, Desde, Result, Warnings);
+          SumaTestigos(Jueces, Grupo, Info.PasPath, Vistos, Desde, Result, Warnings);
+        end;
         // los dos cerrojos en EL orden del commit de un changeset: el suyo y luego
         // el de escritura (ConElCerrojoDelChangeset). Al reves, este renombrado y un
         // changeset de otro agente se esperaban para siempre (revisor de la 1.35)

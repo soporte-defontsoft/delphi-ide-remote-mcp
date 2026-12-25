@@ -632,7 +632,9 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   (`BUILD-028`). So has what the `<main source>.cfg` next to the main source says, which the
   command-line compiler reads on every build and the IDE does not (`BUILD-101`, since 1.38): a
   folder it adds to a search path, or one where it leaves an output, that this session does not
-  write; an option the gate does not know is refused too. The fields of a deployment entry only take what a path takes, and in
+  write; an option the gate does not know is refused too. A namespace (`DCC_Namespace`,
+  `DCC_DefaultNamespace`) is a name with dots, never a path (`BUILD-102`, since 1.38): the
+  compiler puts it in front of a file name in folders that are not the project's. The fields of a deployment entry only take what a path takes, and in
   `RemoteDir` and `RemoteName` no macro but `$(PROJECTNAME)` (`BUILD-066`), and a project
   that goes to a PAServer target has a name of letters, digits, spaces and `_ - . ( ) +`
   (`PAS-071`). Since 1.35 the gate also asks the IDE's own build targets which of the project's properties and items reach a command line they run or a path they write or delete: what chooses the program, its free options, which steps run or the GetIt packages a build installs is refused (`BUILD-093`), a value that would add to a command line too, or to a list one of its tools cuts at the comma, as the alias and the passwords of an Android signature (`BUILD-094`, `BUILD-096`), a path written outside the writable roots or a piece of a file name that is not one (`BUILD-097`, `BUILD-098`), and a project target that runs or replaces one of the IDE's (`BUILD-099`); each refusal says how to undo it. Without `AllowBuildScripts`, a `resinator.exe` in the project's folder is refused too (`BUILD-065`): the

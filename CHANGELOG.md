@@ -412,7 +412,13 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   outside the workspace, and quoted them in its errors; with `-E`, or `--doc` and `-NX`, it wrote the binary or an
   `.xml` of each unit outside. A folder it reads is judged like one of the project's search path, a folder it writes to
   has to be one the session writes, and an option the gate does not know is refused. The usual file of Delphi 7 - its
-  switches, `-LE` and `-LN` in a program, `-U` to a folder of the workspace - builds as before.
+  switches, `-LE`, `-LN` and `-N` where the project declares those outputs, `-U` to a folder of the workspace - builds
+  as before. A main source written with a dot or a blank at its end (`P.dpr.`) is refused (BUILD-051): Windows opens it
+  and the compiler reads the `.cfg` of another name.
+- **A namespace with a path in it is refused** (BUILD-102, also in 1.37). The compiler writes `DCC_Namespace` in front of
+  the name of a unit in every folder where it looks for one, and `DCC_DefaultNamespace` in front of every `.dcu` it
+  leaves: with a `..\` in them a build read a file from outside the workspace, quoted it in its errors, and left a
+  `.dcu` outside. They were judged as paths from the project's folder, which is not where the compiler starts from.
 - **The build gate reads two more ways of leaving the workspace.** An `E` or `EXTENSION` directive with a path in it
   (`{$E ..\..\out\x}`) made the compiler write the binary outside the roots: refused (BUILD-100). And a file directive
   written inside a list of directives - a short switch, a comma and the directive, as in `{$R+,I file}` - was not seen
@@ -424,7 +430,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **A rename with namesakes of the same name in one unit.** Asked for a field, a variable of the unit with the same
   name was renamed too, declaration and uses, and the answer was green: the engine confirmed one use by mistake and the
   compiler then took its declaration for the symbol. A use both judges send elsewhere stays out (`lookalikes`), and so
-  does one the compiler sends to the library: a field named `Now` took with it the calls to the `Now` of the RTL. The
+  does one the compiler sends to a declaration of that name in the library: a field named `Now` took with it the calls
+  to the `Now` of the RTL. Of an alias (`type TIdent = Integer`) the compiler gives the type behind it, and says nothing
+  of the alias: the engine's answer stands. The
   columns of a source saved in ANSI are counted in its bytes, as the compiler counts them: a letter with an accent
   before a use refused the rename. A unit that brings code in through an include is not resolved by line and column.
   `lookalikes` shows the first 25 and says how many there are (`lookalikesCount`): past 25 the rest kept refusing
@@ -488,7 +496,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - `test_compilacion_aparte_138`: the build a rename asks for leaves nothing in the project, in a read-only root nor
   outside, runs no event, reads nothing from the server's folder, finds the `.dcp` of a package that another requires
   and answers in time behind another build.
-- `test_cfg_del_principal_138`: the `.cfg` of the main source, in the ways of writing it the compiler takes.
+- `test_cfg_del_principal_138`: the `.cfg` of the main source, in the ways of writing it the compiler takes, measured
+  one by one with the compiler alone.
 - `test_rename_revisores_138`: what four reviewers found in the rename judged by the compiler, each case reproduced
   before it was fixed.
 - `test_motor_fuera` asks for what an include from outside brings in, in eight ways of writing it;

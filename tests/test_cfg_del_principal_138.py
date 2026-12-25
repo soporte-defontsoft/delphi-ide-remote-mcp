@@ -24,6 +24,15 @@ escribir salvo lo que el build pone el mismo en la linea; y lo que no conoce, se
   C9 una carpeta de DENTRO nombrada por -U cuyas fuentes traen un include de FUERA: BUILD-028, como las del search
      path del proyecto. ROJO: dcc lo incluia
 
+De la tercera pasada de revisores, esa misma noche (rev12), ROJOS contra el commit d9b722dc, la primera version de la regla:
+
+  C10 un caracter de control dentro de la ruta: dcc no parte por el, y la regla si: solo juzgaba lo de delante
+  C11 un espacio de nombres con una ruta: -NS lee fuera y --default-namespace escribe fuera un .dcu (tambien la 1.37.0)
+  C12 -E a una carpeta de dentro con un P.exe que ReadOnlyPaths protege: BUILD-101 y el fichero, intacto
+  C13 (guarda) un paquete que declara sus salidas junto a un .cfg con los -LE y -LN de Borland: compila. ROJO: negado sin
+     motivo, que la de la linea de ordenes gana
+  C14 un <MainSource> con un punto al final: dcc lee P.dpr.cfg y la puerta miraba P.cfg. BUILD-051
+
 Uso:  python tests/test_cfg_del_principal_138.py [exe]
 """
 import os
@@ -42,7 +51,8 @@ VICTIMA = os.path.join(BASE, 'v')
 CASA = os.path.join(BASE, 'casa')
 for d in (J, FUERA, VICTIMA, CASA):
     os.makedirs(d)
-s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv')), mc.entorno({'DELPHI_MCP_ROOTS': J, 'LOCALAPPDATA': CASA}),
+PROTEGIDO = os.path.join(J, 'protegida', 'prot', 'P.exe')
+s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv')), mc.entorno({'DELPHI_MCP_ROOTS': J, 'DELPHI_MCP_READONLY_PATHS': PROTEGIDO, 'LOCALAPPDATA': CASA}),
              nombre='cfg', t=240)
 
 PROG = "program %s;\n{$APPTYPE CONSOLE}\nuses\n  %s;\nbegin\n%s\nend.\n"
@@ -153,6 +163,58 @@ try:
     j, r = compila(dp)
     check('C9 una unidad de una carpeta de dentro nombrada por -U con un include de FUERA: BUILD-028',
           mc.fallo(r) and mc.es(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT') and 'CLAVE_SECRETA' not in r, r[:400])
+
+    # ---- C10: un caracter de control en la ruta (App -> caso -> jail -> BASE -> fuera)
+    for c in (0x01, 0x0E, 0x1F):
+        b, dp = caso('control%02x' % c, '', usa='UOculta', bytes_=b'-U..\\a' + bytes([c]) + b'\\..\\..\\..\\fuera\r\n')
+        j, r = compila(dp)
+        check('C10 un caracter de control (%02X) dentro de la ruta: BUILD-101, y de la unidad de fuera no sale nada' % c,
+              negado(r, 'SF_BUILD_CFG_NO_VERIFICABLE_FMT') and 'CLAVE_SECRETA' not in r, r[:400])
+
+    # ---- C11: un espacio de nombres con una ruta
+    arnes.esc(os.path.join(FUERA, 'Pre.UOculta.pas'), OCULTA)
+    b, dp = caso('ns', '-NSSystem;%s\\Pre\n' % FUERA, usa='UOculta')
+    j, r = compila(dp)
+    check('C11 -NS con una ruta de fuera: BUILD-101, y de lo de alli no sale nada',
+          negado(r, 'SF_BUILD_CFG_NO_VERIFICABLE_FMT') and 'CLAVE_SECRETA' not in r, r[:400])
+    b, dp = caso('nsdef', '--default-namespace:%s\\Pre\n' % os.path.relpath(VICTIMA, os.path.join(J, 'nsdef', 'App', 'Win64', 'Debug')))
+    j, r = compila(dp)
+    check('C11 --default-namespace con una ruta: BUILD-101, y fuera no aparece ningun .dcu',
+          negado(r, 'SF_BUILD_CFG_NOMBRE_FMT') and arbol(VICTIMA) == [], (arbol(VICTIMA), r[:400]))
+
+    # ---- C12: lo protegido
+    b, dp = caso('protegida', '-E..\\prot\n')
+    os.makedirs(os.path.dirname(PROTEGIDO))
+    open(PROTEGIDO, 'wb').write(b'del operador')
+    j, r = compila(dp)
+    check('C12 -E a una carpeta de dentro con un fichero protegido: BUILD-101, y el fichero sigue como estaba',
+          negado(r, 'SF_BUILD_CFG_ESCRIBE_FMT') and open(PROTEGIDO, 'rb').read() == b'del operador', r[:400])
+
+    # ---- C13: (guarda) las salidas que ya van en la linea
+    b = os.path.join(J, 'paquete')
+    arnes.esc(os.path.join(b, 'App', 'PaqC.dpk'), "package PaqC;\nrequires rtl;\ncontains UA in 'UA.pas';\nend.\n")
+    arnes.esc(os.path.join(b, 'App', 'UA.pas'), UA)
+    arnes.esc(os.path.join(b, 'App', 'PaqC.cfg'), '-LE"c:\\archivos de programa\\borland\\delphi7\\Projects\\Bpl"\n'
+              '-LN"c:\\archivos de programa\\borland\\delphi7\\Projects\\Bpl"\n-N"c:\\dcu"\n')
+    arnes.dproj(b, 'App/PaqC.dpk', [])
+    dp = os.path.join(b, 'App', 'PaqC.dproj')
+    x = open(dp, encoding='ascii', newline='').read()
+    open(dp, 'w', encoding='ascii', newline='').write(x.replace('        <DCC_Define>', '        <GenPackage>true</GenPackage>\r\n        <DCC_BplOutput>..\\bpl</DCC_BplOutput>\r\n'
+              '        <DCC_DcpOutput>..\\dcp</DCC_DcpOutput>\r\n        <DCC_DcuOutput>..\\dcu</DCC_DcuOutput>\r\n        <DCC_Define>', 1))
+    j, r = compila(dp)
+    check('C13 (guarda) un paquete que declara sus salidas, con los -LE, -LN y -N de Borland en su .cfg: compila, y salen donde dice el proyecto',
+          j.get('success') is True and os.path.isfile(os.path.join(b, 'dcp', 'PaqC.dcp')), (arbol(b)[:12], r[:400]))
+
+    # ---- C14: el nombre del fuente principal
+    b, dp = caso('punto', '-Q\n', usa='UOculta')
+    os.rename(os.path.join(b, 'App', 'P.cfg'), os.path.join(b, 'App', 'P.dpr.cfg'))
+    open(os.path.join(b, 'App', 'P.dpr.cfg'), 'w', encoding='ascii').write('-U%s\n' % FUERA)
+    x = open(dp, encoding='ascii', newline='').read()
+    assert '<MainSource>P.dpr</MainSource>' in x
+    open(dp, 'w', encoding='ascii', newline='').write(x.replace('<MainSource>P.dpr</MainSource>', '<MainSource>P.dpr.</MainSource>'))
+    j, r = compila(dp)
+    check('C14 un MainSource con un punto al final (dcc lee P.dpr.cfg): BUILD-051, y de lo de fuera no sale nada',
+          mc.fallo(r) and mc.es(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') and 'CLAVE_SECRETA' not in r, r[:400])
 finally:
     s.mata()
 mc.fin('1.38: el .cfg del fuente principal, juzgado por la puerta del build')

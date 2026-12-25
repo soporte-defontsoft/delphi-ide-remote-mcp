@@ -1929,6 +1929,21 @@ end;
 // compiled (V14 of 1.23, measured live). Nor were the directives of a unit it
 // reaches outside the project's folder: they are judged now like the folder's.
 
+{ Un valor en el que no cabe una ruta: sin separadores ni unidad }
+function SinRutaDentro(const S: string): Boolean;
+begin
+  Result := S.IndexOfAny(['\', '/', ':']) < 0;
+end;
+
+{ EL juez de un TROZO DE NOMBRE: lo que dcc pega, tal cual, a un nombre o a una carpeta que no es la del proyecto - la
+  extension del binario (BUILD-100), un espacio de nombres (BUILD-102), lo mismo en un .cfg (BUILD-101) -. Con una ruta
+  dentro sale de donde este build lee o escribe, y juzgarlo como una ruta desde la carpeta del proyecto no vale: no es
+  desde ahi. '' lo es }
+function EsTrozoDeNombre(const S: string): Boolean;
+begin
+  Result := not S.Contains('..') and SinRutaDentro(S) and ((S = '') or NombraUnFichero(S, False));
+end;
+
 { EL juez de lo que el build lee (Lsp.Puertas.LUGARES_DEL_BUILD) para ARuta, por quienes
   niegan con un "esta FUERA" suyo (el include de BUILD-028, el IN de un uses, un enlace, una
   lectura del .dproj): True si se niega, y en ADentro la negativa del juez cuando NO es por el
@@ -2136,15 +2151,13 @@ var
     // la directiva de la EXTENSION del binario (E, EXTENSION): dcc pega su argumento al nombre tal cual, y con una
     // ruta dentro - barras y ".." - el binario sale donde diga el fuente, fuera de lo que este build escribe
     // (BUILD-100; rev7 de la 1.38, medido: desde un rename en preview caia en la carpeta del propio servidor, y por
-    // delphi_build tambien en la 1.37.0). Solo un trozo de nombre, por EL juez de la casa (NombraUnFichero); un +
+    // delphi_build tambien en la 1.37.0). Solo un trozo de nombre, por EL juez de la casa (EsTrozoDeNombre); un +
     // o un - sin comillas es un interruptor. No es de las tools del motor: ellas no compilan
     if AToolDelMotor = '' then
       for var X in DirectivasPascal(Txt, '$', True) do
         if (X.Nombre = 'E') or (X.Nombre = 'EXTENSION') then
           for var T in TrozosDeDirectiva(X.Argumento, 1) do
-            if not ((T.Comilla = #0) and ((T.Texto = '+') or (T.Texto = '-'))) and
-               (T.Texto.Contains('..') or (T.Texto.IndexOfAny(['\', '/', ':']) >= 0) or
-                ((T.Texto <> '') and not NombraUnFichero(T.Texto, False))) then
+            if not ((T.Comilla = #0) and ((T.Texto = '+') or (T.Texto = '-'))) and not EsTrozoDeNombre(T.Texto) then
               Exit(MsgFmt(SR_BUILD_EXTENSION_CON_RUTA_FMT,
                 [LineaCitada(Copy(Txt, X.Inicio, X.Largo)), TPath.GetFileName(AFich)]));
     // EL lector de estas directivas es Lsp.ProjectUnits.DirectivasDeFichero:
@@ -2720,30 +2733,30 @@ const
     y los eventos que vacia van aparte, por sus listas (GlobalesDelBuild). }
   GLOBALES_DE_LA_ORDEN: TArray<string> = ['Profile', 'DeviceId', 'PlatformSDK'];
 
-{ Las globales del build: las de la orden, los eventos que vacia
-  (Lsp.Dproj.EventosDeBuild: eran cuatro a mano, V18 de la 1.23.1) y las
-  salidas que el build suple (SALIDAS_QUE_SUPLE_EL_BUILD, que van por /p: como
-  las otras). UNA lista cada una: las salidas estaban copiadas a mano, y una
-  suplida nueva no habria entrado aqui (revisor Opus de la 1.22.0, H6). }
 // La carpeta de .dcp que DECLARA un paquete, para su compilacion APARTE. Alli deja su build el .dcp de los paquetes de
 // su grupo que este REQUIERE (una libreria de componentes: runtime y designtime con su <DCC_DcpOutput> comun), y dcc
 // lo busca en la de -LN - que en una compilacion aparte es la de la casa - y en el search path: sin ella, un paquete
 // que delphi_build compila "no compilaba tal como esta" (E2202 Required package not found; segunda pasada de
 // revisores de la 1.38, medido). Va al FINAL del search path (medido el 25-dic-2026 con dcc64 37.0: por -U lo
-// encuentra; por -O, -I o -R, no), y la puerta la juzga como una mas de el. '' si no es un paquete, no la declara,
-// no es de lo que un build lee, no existe o no cabe en un /p: de msbuild (va entre %22, y un ; partiria la lista de
-// dcc). UN lector: la puerta (LecturasDelBuildDenegada) y la orden (RunMsBuild) preguntan aqui
+// encuentra; por -O, -I o -R, no), y la puerta la juzga como una mas de el. La de ESTE build (EffectiveProperty: con
+// una por plataforma o por configuracion se tomaba la primera escrita), y de cualquier proyecto que la declare: un
+// programa que usa en ejecucion un paquete de su grupo la necesita igual (tercera pasada, medido). '' si no la
+// declara, no es de lo que un build lee, no existe o no cabe en un /p: de msbuild (va entre %22, y un ; partiria la
+// lista de dcc). UN lector: la puerta (LecturasDelBuildDenegada) y la orden (RunMsBuild) preguntan aqui
 function DcpDeclaradaParaAparte(const ADprojPath, APlat, ACfg: string): string;
 begin
   Result := '';
+  var Suya := '';
   try
-    if not EsFuenteDePaquete(LeeTexto(FuentePrincipalDelBuild(ADprojPath, APlat, ACfg), [ltJaula])) then
-      Exit;
+    Suya := EffectiveProperty(LeeTexto(ADprojPath, [ltJaula]), 'DCC_DcpOutput', APlat, ACfg).Trim;
   except
-    Exit; // no se deja leer: lo dira el build
+    // no se deja leer: lo dira el build
   end;
+  if Suya = '' then
+    Exit;
+  // (su carpeta, por EL que resuelve las salidas de un proyecto)
   for var S in BuildOutputDirs(ADprojPath, APlat, ACfg) do
-    if SameText(S.Tag, 'DCC_DcpOutput') and (S.Dir <> '') then
+    if SameText(S.Tag, 'DCC_DcpOutput') and SameText(S.Value.Trim, Suya) and (S.Dir <> '') then
     begin
       var Dentro: string;
       if (S.Dir.IndexOfAny(['%', '$', '@', ';', '"', '*', '?']) < 0) and not LecturaDelBuildDenegada(S.Dir, Dentro) and
@@ -2753,6 +2766,11 @@ begin
     end;
 end;
 
+{ Las globales del build: las de la orden, los eventos que vacia
+  (Lsp.Dproj.EventosDeBuild: eran cuatro a mano, V18 de la 1.23.1) y las
+  salidas que el build suple (SALIDAS_QUE_SUPLE_EL_BUILD, que van por /p: como
+  las otras). UNA lista cada una: las salidas estaban copiadas a mano, y una
+  suplida nueva no habria entrado aqui (revisor Opus de la 1.22.0, H6). }
 function GlobalesDelBuild(AAparte: Boolean = False): TArray<string>;
 begin
   Result := GLOBALES_DE_LA_ORDEN + EventosDeBuild;
@@ -3075,6 +3093,12 @@ var
       if not EsFuentePrincipal(Cand) then
         Exit(MsgFmt(SR_BUILD_MAINSOURCE_NO_PRINCIPAL_FMT,
           [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo.Trim]));
+      // ...y con su nombre tal cual: Windows le quita un punto o un blanco del final, y dcc compone con lo ESCRITO el
+      // nombre de lo que lee y deja a su lado. Con <MainSource>P.dpr.</MainSource> leia P.dpr.cfg, y CfgDenegado miraba
+      // P.cfg: una -U a fuera pasaba (tercera pasada de revisores de la 1.38, medido)
+      var Escrito := ConBarrasDeWindows(ATrozo.Trim);
+      if not SameText(Escrito.Substring(Escrito.LastIndexOf('\') + 1), TPath.GetFileName(Cand)) then
+        Exit(MsgFmt(SR_BUILD_LECTURA_NO_VERIFICABLE_FMT, [AValor.Elemento, TPath.GetFileName(AFichero), ATrozo]));
       if IndexStr(Cand, Principales) < 0 then // (exacta, como Busqueda)
         Principales := Principales + [Cand];
     end;
@@ -3162,6 +3186,12 @@ var
     // OutputExt, que el IDE si deja escribir, va aparte (EsExtensionDeSalida)
     SALIDAS_DE_LOS_TARGETS: array[0..5] of string = ('FinalOutput', 'DcpFilename', 'ProducedFileList',
       'OutputDir', 'OutputFilename', 'DelphiDCPOutput');
+    // los espacios de nombres (CodeGear.Delphi.Targets 147, 459 y 485): dcc los pone DELANTE del nombre de una unidad
+    // en cada carpeta donde la busca, y el de por defecto delante del de cada .dcu que escribe. Con una ruta dentro,
+    // desde una carpeta del search path o la de los .dcu leia y escribia FUERA de las raices, y desde la del proyecto
+    // - con que se juzgaba - quedaba dentro (medido el 25-dic-2026, tambien con la 1.37.0: citaba lo de fuera en su
+    // error, y dejaba alli un .dcu). Censo de ese dia: los 7.737 valores de 3.175 .dproj son nombres
+    ESPACIOS_DE_NOMBRES: array[0..2] of string = ('DCC_Namespace', 'NameSpace', 'DCC_DefaultNamespace');
   begin
     Result := '';
     // un nombre con '_' delante es de los TARGETS (sus privados: __Icon_MainIcon y __Manifest_File van
@@ -3218,6 +3248,13 @@ var
       if SameText(AValor.Elemento, 'OutputExt') and not EsExtensionDeSalida(Trozo.Trim) then
         Exit(MsgFmt(SR_BUILD_EXTENSION_DE_SALIDA_FMT, [LineaCitada(TextoEnUnaLinea(Trozo)),
           TPath.GetFileName(AFichero)]));
+      if MatchText(AValor.Elemento, ESPACIOS_DE_NOMBRES) then
+      begin
+        if not EsTrozoDeNombre(Trozo.Trim) then
+          Exit(MsgFmt(SR_BUILD_ESPACIO_DE_NOMBRES_FMT, [AValor.Elemento, TPath.GetFileName(AFichero),
+            LineaCitada(TextoEnUnaLinea(Trozo))]));
+        Continue; // (un nombre: no hay ruta que juzgar)
+      end;
       // el Include de un DeployFile tambien viaja a un campo de paclient (V217)
       if SameText(AValor.Elemento, 'DeployFile') and ValorRompeCampoDePaclient(Trozo) then
         Exit(MsgFmt(SR_BUILD_CAMPO_DE_DESPLIEGUE_FMT,
@@ -3274,22 +3311,44 @@ var
       'DCC_HppOutput', 'DCC_ObjOutput', 'DCC_BpiOutput', 'DCC_XMLOutput', 'DCC_ExeOutput', 'DCC_DcuOutput');
     // ...y las que ni llevan ruta ni hacen escribir nada que este build no cuente: por su primera letra, y las largas
     SIN_RUTA = '$ABCDFGHKMPQVWZ';
-    LARGAS_SIN_RUTA: array[0..16] of string = ('codepage', 'default-namespace', 'depends', 'drc', 'no-config',
-      'description', 'inline', 'legacy-ifend', 'zero-based-strings', 'peflags', 'peoptflags', 'peosversion',
-      'pesubsysversion', 'peuserversion', 'lsif', 'help', 'version');
-    LARGAS_DE_NOMBRE: array[0..1] of string = ('lib-version', 'lib-suffix');
+    LARGAS_SIN_RUTA: array[0..14] of string = ('codepage', 'depends', 'drc', 'no-config', 'inline', 'legacy-ifend',
+      'zero-based-strings', 'peflags', 'peoptflags', 'peosversion', 'pesubsysversion', 'peuserversion', 'lsif', 'help',
+      'version');
+    // (el espacio de nombres por defecto va DELANTE del nombre de cada .dcu: con una ruta los escribia fuera, medido)
+    LARGAS_DE_NOMBRE: array[0..2] of string = ('lib-version', 'lib-suffix', 'default-namespace');
   var
     Cfg, Nombre: string;
+    // lo que este build pone el mismo por /p: (una global: nada del proyecto la deshace)
+    Suplidas: TArray<string>;
 
     function Niega(const AFormato: string; const AArgs: array of const): string;
     begin
       Result := MsgFmt(SR_BUILD_CFG_FMT, [Nombre, MsgFmt(AFormato, AArgs)]);
     end;
 
-    // un trozo de nombre, sin ruta dentro: el juez de BUILD-100
-    function EsTrozoDeNombre(const S: string): Boolean;
+    // si la linea que compone msbuild lleva SEGURO la salida ATag: la suple este build, o el proyecto la declara para el
+    // con algo mas que macros (EffectiveProperty solo da lo cierto; un $(X) que nadie define la dejaria vacia). La de
+    // los .obj y la de los .bpi, si nadie las da, son la de los .dcu y la de los .dcp (CodeGear.Delphi.Targets 57-59).
+    // Un .cfg de Delphi 7 con su -LE de Borland junto a un paquete que declara DCC_BplOutput se negaba, y ese -LE no
+    // hace nada (tercera pasada de revisores de la 1.38, medido)
+    function VaEnLaLinea(const ATag: string): Boolean;
     begin
-      Result := not S.Contains('..') and (S.IndexOfAny(['\', '/', ':']) < 0) and ((S = '') or NombraUnFichero(S, False));
+      if MatchText(ATag, Suplidas) then
+        Exit(True);
+      var Parado: Boolean;
+      var Suyo := RecorreMacros(EffectiveProperty(Xmls[0], ATag, APlat, ACfg),
+        function(const ANombre: string; out AV: string): TAccionDeMacro
+        begin
+          AV := '';
+          Result := amPon;
+        end, Parado);
+      if not Parado and (Suyo.Trim <> '') then
+        Exit(True);
+      if SameText(ATag, 'DCC_ObjOutput') then
+        Exit(VaEnLaLinea('DCC_DcuOutput'));
+      if SameText(ATag, 'DCC_BpiOutput') then
+        Exit(VaEnLaLinea('DCC_DcpOutput'));
+      Result := False;
     end;
 
   begin
@@ -3314,7 +3373,10 @@ var
       on E: Exception do
         Exit(Niega(SF_BUILD_CFG_ILEGIBLE_FMT, [E.Message]));
     end;
-    // los trozos: de mas no abre nada (se juzga uno que dcc ignoraria); de menos, si. Las comillas las quita dcc si
+    // los trozos, partidos por los blancos de dcc y por ninguno mas (medidos los 32: el tabulador, los dos saltos, el
+    // de pagina, el vertical y el espacio). Se partia por todo lo que va delante del espacio, y de
+    // -U..\a<01>\..\..\..\fuera - para dcc UNA ruta que sale - se juzgaba solo -U..\a (tercera pasada de revisores de
+    // la 1.38). Las comillas las quita dcc si
     // cierran la opcion entera o lo que va tras su nombre (-U"C:\con espacios"); en otro sitio las deja, y lo que el
     // lee no es lo que se juzgaria aqui: esa opcion no se puede verificar (de 550 lineas con comillas en 125 .cfg de
     // verdad, ninguna)
@@ -3325,7 +3387,7 @@ var
     var ConComilla := False;
     var Raro := False;
     for var C in Texto + #10 do
-      if (C = #13) or (C = #10) or ((C <= ' ') and (Comilla = #0)) then
+      if (C = #13) or (C = #10) or (CharInSet(C, [#9, #11, #12, ' ']) and (Comilla = #0)) then
       begin
         if Uno <> '' then
         begin
@@ -3358,8 +3420,7 @@ var
         Raro := Raro or (ConComilla and (Comilla = #0));
         Uno := Uno + C;
       end;
-    // lo que este build pone el mismo por /p: (una global: nada del proyecto la deshace), una vez
-    var Suplidas: TArray<string> := [];
+    Suplidas := [];
     var SuplidasSabidas := False;
     var EsPrograma := False;
     var ProgramaSabido := False;
@@ -3390,8 +3451,14 @@ var
           Larga := Larga.Substring(0, Larga.IndexOf(':'));
         end;
         Larga := Larga.TrimRight(['+', '-']);
+        if Larga = 'description' then
+          Continue; // (un texto libre: va dentro del binario)
         if MatchStr(Larga, LARGAS_SIN_RUTA) then
+        begin
+          if not SinRutaDentro(Valor) then
+            Exit(Niega(SF_BUILD_CFG_NO_VERIFICABLE_FMT, [Cita]));
           Continue;
+        end;
         if MatchStr(Larga, LARGAS_DE_NOMBRE) then
         begin
           if not EsTrozoDeNombre(Valor) then
@@ -3405,11 +3472,9 @@ var
           Continue;
         Exit(Niega(SF_BUILD_CFG_DESCONOCIDA_FMT, [Cita]));
       end;
-      // los espacios de nombres, antes que la N de una salida
-      if Mayus.StartsWith('NS') then
-        Continue;
-      // los paquetes que usa: nombres, no rutas (con una, dcc abre ese fichero)
-      if Mayus.StartsWith('LU') then
+      // los espacios de nombres, antes que la N de una salida, y los paquetes que usa: nombres, no rutas (con una, dcc
+      // abre ese fichero: -NS<carpeta>\Pre abria <carpeta>\Pre.Unidad.pas y lo citaba en su error, medido)
+      if Mayus.StartsWith('NS') or Mayus.StartsWith('LU') then
       begin
         for var P in Cuerpo.Substring(2).Split([';']) do
           if not EsTrozoDeNombre(P.Trim) then
@@ -3423,9 +3488,11 @@ var
           Exit(Niega(SF_BUILD_CFG_NOMBRE_FMT, [Cita]));
         Continue;
       end;
-      // donde ESCRIBE. Una compilacion aparte las pone todas ella; un build, las que el proyecto no declara
-      // (SalidaDenegada): esas ganan a las del .cfg y no hay nada que juzgar. De las demas no se sabe - el
-      // proyecto puede vaciar la suya -, y la carpeta tiene que ser de las que esta sesion escribe
+      // donde ESCRIBE. La de la linea de ordenes gana a la del .cfg, y entonces no hay nada que juzgar: una
+      // compilacion aparte las pone todas ella; de un build van las que el suple (SalidaDenegada) y las que el
+      // proyecto declara para el (VaEnLaLinea). De las demas, la carpeta tiene que ser de las que esta sesion escribe,
+      // sin nada protegido dentro: la pregunta de las salidas del proyecto (DestinoDenegado; con la de un fichero
+      // suelto se reescribia un P.exe de ReadOnlyPaths, tercera pasada de revisores de la 1.38, medido)
       var Salida := -1;
       for var K := 0 to High(ESCRIBEN) do
         if (Salida < 0) and Mayus.StartsWith(ESCRIBEN[K]) then
@@ -3442,7 +3509,7 @@ var
             if MatchText(S, SALIDAS_QUE_SUPLE_EL_BUILD) then
               Suplidas := Suplidas + [S];
         end;
-        if MatchText(ESCRIBEN_COMO[Salida], Suplidas) then
+        if VaEnLaLinea(ESCRIBEN_COMO[Salida]) then
           Continue;
         // (un programa o una biblioteca no escriben ni .bpl ni .dcp: los -LE y -LN de un .cfg de Delphi 7, que
         // llevan todos, no hacen nada)
@@ -3465,7 +3532,7 @@ var
         var Suya := RutaDesde(Dir, Carpeta);
         if Suya = '' then
           Exit(Niega(SF_BUILD_CFG_NO_VERIFICABLE_FMT, [Cita]));
-        var NoSeEscribe := EscrituraDenegada(Suya);
+        var NoSeEscribe := DestinoDenegado(Suya);
         if NoSeEscribe <> '' then
           Exit(Niega(SF_BUILD_CFG_ESCRIBE_FMT, [Cita, NoSeEscribe]));
         Continue;
@@ -3503,7 +3570,11 @@ var
         Continue;
       end;
       if (Mayus <> '') and (Pos(Mayus[1], SIN_RUTA) > 0) then
+      begin
+        if not SinRutaDentro(Cuerpo) then
+          Exit(Niega(SF_BUILD_CFG_NO_VERIFICABLE_FMT, [Cita]));
         Continue;
+      end;
       Exit(Niega(SF_BUILD_CFG_DESCONOCIDA_FMT, [Cita]));
     end;
   end;
