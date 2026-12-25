@@ -23,10 +23,17 @@ escribir, otra vez: lo que el compilador dice de nuevo se DICE (compilerFindings
      project". ROJO en la r13: traia RENAME-037 (el parcial de Sonnet)
   D1 un metodo que un form ata: se niega (RENAME-019) y el aviso lleva la linea y lo que ata. ROJO en la r13: solo el
      fichero
+  M1 un metodo con un tocayo en OTRA clase (una de su unidad a la que nadie llama, y una de otra unidad): se renombra
+     y los otros se quedan. ROJO en la r14: RENAME-017 por la cabecera de la implementacion del otro, de la que dcc
+     no apunta nada y que el motor resuelve a su declaracion en la clase, no a si misma (el parcial de Fable,
+     25-dic-2026: "renaming a method works only while its name is unique among the methods of the project")
+  M2 lo mismo con los metodos de dos helpers, usados los dos en UNA linea; M3, con el de una clase anidada y el de la
+     de fuera
 
 Uso:  python tests/test_rename_compilador_138.py [exe]
 """
 import os
+import re
 import sys
 import json
 import glob
@@ -116,6 +123,9 @@ try:
     check('C2 uno que deja de compilar: aplicado, y dice el error del compilador con su fichero y su linea (RENAME-043)',
           j.get('applied') is True and mc.es(j.get('note', ''), 'SN_RENAME_EL_COMPILADOR_FMT') and 'UHilo.pas' in dicen(j) and 'E2137' in dicen(j)
           and all(h.get('line', 0) > 0 for h in j.get('compilerFindings', [{}])), (dicen(j), r[:300]))
+    check('C2 ...con solo errores, la nota ofrece cambiar esos sitios o renombrar de vuelta',
+          bool(re.search(mc.patron_de_formato('SF_RENAME_SALIDA_DE_ERRORES'), j.get('note', '')))
+          and not re.search(mc.patron_de_formato('SF_RENAME_SALIDA_DE_USOS'), j.get('note', '')), j.get('note', '')[:700])
     check('C2 ...y el proyecto, de verdad, ya no compila: lo que dice es cierto',
           'NO COMPILA' in arnes.compila(b, 'App/P.dpr', [])[0])
 
@@ -129,6 +139,14 @@ try:
     check('C3 uno que compila y hace otra cosa (5 pasa a 600): aplicado, y dice el uso que ahora va a otra declaracion',
           j.get('applied') is True and (antes, despues) == ('5', '600') and 'went to' in dicen(j) and 'UC.pas' in dicen(j)
           and mc.es(j.get('note', ''), 'SN_RENAME_EL_COMPILADOR_FMT'), (antes, despues, dicen(j), r[:300]))
+    # (ROJO en la r14: la nota ofrecia "or rename it back", y la vuelta contestaba verde con el programa en 600)
+    check('C3 ...con un uso que cambio de declaracion, la nota NO ofrece renombrar de vuelta: dice que esos sitios se cambian a mano',
+          bool(re.search(mc.patron_de_formato('SF_RENAME_SALIDA_DE_USOS'), j.get('note', '')))
+          and not re.search(mc.patron_de_formato('SF_RENAME_SALIDA_DE_ERRORES'), j.get('note', '')), j.get('note', '')[:700])
+    jv, rv = renombra(b, ('App/UA.pas', 'function Total', 'Total'), 'Suma')
+    check('C3 ...y es verdad: la vuelta se aplica, deja el uso de UC.pas como esta, y el programa sigue escribiendo 600',
+          jv.get('applied') is True and 'Result := Total(2, 3);' in open(os.path.join(b, 'App', 'UC.pas'), encoding='utf-8-sig').read()
+          and arnes.compila(b, 'App/P.dpr', [])[0] == '600', rv[:500])
 
     # ---- C4: ya no compilaba
     b = proyecto('nocompila', {'App/P.dpr': PROG % ('P', "UA in 'UA.pas',\n  UX in 'UX.pas'", '  Writeln(Suma(1, 2));'), 'App/UA.pas': UA,
@@ -136,7 +154,7 @@ try:
     j, r = renombra(b, ('App/UA.pas', 'function Suma', 'Suma'), 'Total')
     avisos = ' '.join(j.get('warnings', []))
     check('C4 un proyecto que ya no compilaba: se renombra como antes y lo dice (RENAME-045, con el error que ya tenia)',
-          j.get('applied') is True and j.get('compilerChecked') is False and mc.es(avisos, 'SN_RENAME_SIN_COMPILAR_FMT') and 'UX.pas' in avisos.replace('ux.pas', 'UX.pas')
+          j.get('applied') is True and j.get('compilerChecked') is False and mc.es(avisos, 'SN_RENAME_SIN_COMPILAR_FMT') and 'UX.pas(' in avisos  # (con su nombre de verdad: dcc lo dice en minusculas, y la r14 lo repetia asi)
           and not j.get('compilerFindings'), r[:500])
 
     # ---- C6: un include de fuera de las raices
@@ -199,6 +217,37 @@ try:
           'procedure Sumar(Total: Integer);' in t and 'procedure TCaja.Sumar(Total: Integer);' in t
           and 'Self.Acumulado := Self.Acumulado + Total;' in t and 'Acumulado: Integer;' in t and 'Result := Acumulado;' in t
           and r.count('resolvedTo') == 3, (t[:500], r.count('resolvedTo')))
+
+    # ---- M: un metodo con un tocayo en otra clase (lo normal en un proyecto: Load, Save, Clear...)
+    UDOS = UNI % ('UDos', 'type\n  TA = class\n  public\n    function Dame: Integer;\n  end;\n  TB = class\n  public\n    function Dame: Integer;\n  end;',
+                  'function TA.Dame: Integer;\nbegin\n  Result := 1;\nend;\nfunction TB.Dame: Integer;\nbegin\n  Result := 2;\nend;')
+    UOTRA = UNI % ('UOtra', 'type\n  TC = class\n  public\n    function Dame: Integer;\n  end;\n  TFuera = class\n  public\n    type\n      TDentro = class\n      public\n        function Valor: Integer;\n      end;\n    function Valor: Integer;\n  end;\n'
+                   '  TTextoHelper = record helper for string\n    function Doble: string;\n  end;\n  TEnteroHelper = record helper for Integer\n    function Doble: Integer;\n  end;',
+                   'function TC.Dame: Integer;\nbegin\n  Result := 30;\nend;\nfunction TFuera.TDentro.Valor: Integer;\nbegin\n  Result := 500;\nend;\n'
+                   'function TFuera.Valor: Integer;\nbegin\n  Result := 4000;\nend;\nfunction TTextoHelper.Doble: string;\nbegin\n  Result := Self + Self;\nend;\n'
+                   'function TEnteroHelper.Doble: Integer;\nbegin\n  Result := Self * 2;\nend;')
+    b = proyecto('tocayos', {'App/P.dpr': PROG % ('P', "UDos in 'UDos.pas',\n  UOtra in 'UOtra.pas'",
+                                                  "  var S: string := 'ab';\n  var N: Integer := 4;\n"
+                                                  "  Writeln(TA.Create.Dame + TC.Create.Dame + TFuera.TDentro.Create.Valor + TFuera.Create.Valor, S.Doble, N.Doble);"),
+                             'App/UDos.pas': UDOS, 'App/UOtra.pas': UOTRA})
+    antes = arnes.compila(b, 'App/P.dpr', [])[0]
+    j, r = renombra(b, ('App/UDos.pas', 'function TA.Dame', 'Dame'), 'Toma')
+    j2, r2 = renombra(b, ('App/UOtra.pas', 'function TTextoHelper.Doble', 'Doble'), 'Duplica')
+    j3, r3 = renombra(b, ('App/UOtra.pas', 'function TFuera.TDentro.Valor', 'Valor'), 'Cifra')
+    despues = arnes.compila(b, 'App/P.dpr', [])[0]
+    t1 = open(os.path.join(b, 'App', 'UDos.pas'), encoding='utf-8-sig').read()
+    t2 = open(os.path.join(b, 'App', 'UOtra.pas'), encoding='utf-8-sig').read()
+    p = open(os.path.join(b, 'App', 'P.dpr'), encoding='utf-8-sig').read()
+    check('M1 un metodo con un tocayo en otra clase (una de su unidad que nadie llama, otra de otra unidad): aplicado, comprobado por el compilador, y los otros se quedan',
+          j.get('applied') is True and j.get('compilerChecked') is True and 'function TA.Toma: Integer;' in t1 and 'function TB.Dame: Integer;' in t1
+          and t1.count('function Dame: Integer;') == 1 and 'function TC.Dame: Integer;' in t2 and 'TA.Create.Toma + TC.Create.Dame' in p, (r[:700], t1[:300]))
+    check('M2 el metodo de un helper con un tocayo en otro helper, usados los dos en UNA linea: cambia solo el suyo',
+          j2.get('applied') is True and j2.get('compilerChecked') is True and 'function TTextoHelper.Duplica: string;' in t2
+          and 'function TEnteroHelper.Doble: Integer;' in t2 and 'S.Duplica, N.Doble' in p, (r2[:700], p[-160:]))
+    check('M3 el metodo de una clase anidada con un tocayo en la de fuera: cambia solo el suyo',
+          j3.get('applied') is True and j3.get('compilerChecked') is True and 'function TFuera.TDentro.Cifra: Integer;' in t2
+          and 'function TFuera.Valor: Integer;' in t2 and 'TFuera.TDentro.Create.Cifra + TFuera.Create.Valor' in p, (r3[:700], p[-160:]))
+    check('M ...y el programa escribe lo mismo que antes de los tres renombrados', antes == despues == '4531abab8', (antes, despues))
 
     # ---- S1: una unidad que ningun proyecto compila
     b = os.path.join(J, 'suelta')

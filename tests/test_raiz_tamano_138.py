@@ -42,6 +42,15 @@ def de(form, prop, sangria='  '):
     return m.group(1) if m else None
 
 
+def tambien(j):
+    """Todo lo que una respuesta da por escrito "ademas" (alsoWritten), este donde este."""
+    if isinstance(j, dict):
+        return [x for k, v in j.items() for x in (v if k == 'alsoWritten' and isinstance(v, list) else tambien(v))]
+    if isinstance(j, list):
+        return [x for v in j for x in tambien(v)]
+    return []
+
+
 try:
     s.call('delphi_create', {'kind': 'project-vcl', 'name': 'App', 'dir': A}, t=180)
     for n in ('A', 'B', 'C', 'Rojo'):
@@ -55,6 +64,8 @@ try:
     ancho, alto = int(de('UA', 'ClientWidth') or 0), int(de('UA', 'ClientHeight') or 0)
     check('T1 un form mas grande que el escritorio guarda lo pedido, menos su marco (ROJO: el del escritorio)',
           7900 < ancho < 8000 and 5900 < alto < 6000 and de('UA', 'Width') is None, (ancho, alto, r[:400]))
+    check('T1 ...y lo que storedIn ya dice no sale otra vez como escrito "ademas" (ROJO en la r14: alsoWritten traia ClientWidth y no ClientHeight)',
+          'storedIn' in r and not [x for x in tambien(j) if str(x).startswith('Client')], (tambien(j), r[:500]))
     r = s.call('delphi_designer', {'command': 'insert', 'path': f('UA'), 'classname': 'TPanel', 'component': 'Banda',
                                    'props': 'Align=alTop;Height=30'}, t=300)
     check('T2 un panel alineado arriba, insertado, mide lo que el form (ROJO: el escritorio)',

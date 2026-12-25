@@ -113,7 +113,15 @@ try:
 
     r = srv.call('delphi_config', {'command': 'view', 'project': os.path.join(RAIZ, 'NoHay.dproj')})
     check('C7 control: un .dproj que no esta y sin carpeta de ese nombre: NOT_FOUND a secas, como antes',
-          mc.abre(r, 'SR_CFG_NO_EXISTE_PROYECTO_FMT') and EN_SU_CARPETA not in r, r[:400])
+          mc.abre(r, 'SR_CFG_NO_EXISTE_PROYECTO_FMT') and EN_SU_CARPETA not in r
+          and mc.trozo_de_formato('SF_GRUPO_COMO_NACE', 0).strip()[:40] not in r, r[:400])
+    # (1.38) un GRUPO que no esta, al anadirle un proyecto: CFG-094 lo trataba como un proyecto mal escrito, y los dos
+    # tests de cliente tardaron seis llamadas en tener un grupo. Dice como nace uno (ROJO en la r14)
+    r = srv.call('delphi_config', {'command': 'add-project', 'project': os.path.join(RAIZ, 'NoHay.groupproj'),
+                                   'path': os.path.join(FACT, 'Facturas.dproj')})
+    check('C7b add-project sobre un .groupproj que no esta: CFG-094 NOT_FOUND, y como nace un grupo',
+          mc.abre(r, 'SR_CFG_NO_EXISTE_PROYECTO_FMT') and mc.resultado(r) == 'NOT_FOUND'
+          and mc.trozo_de_formato('SF_GRUPO_COMO_NACE', 0).strip() in r and not os.path.exists(os.path.join(RAIZ, 'NoHay.groupproj')), r[:600])
 
     r = srv.call('delphi_styles', {'command': 'view', 'path': ESTILOS})
     check('C8 styles view de una CARPETA con estilos: STYLE-002 los nombra y manda la carpeta a build (lo que se incrusta)',

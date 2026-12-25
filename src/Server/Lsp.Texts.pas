@@ -2083,7 +2083,8 @@ const
 
   SD_VAULT_READ =
     'Reads a note of the knowledge vault by relative path. WITHOUT path ' +
-    'it returns the rules (AGENTS-VAULT.md) + the index (MEMORY.md): do ' +
+    'it returns the rules (AGENTS-VAULT.md) + the index (MEMORY.md), or how to ask for the index when both do ' +
+    'not fit one answer: do ' +
     'that when starting. The [[wikilinks]] in the content refer to other ' +
     'notes - locate them with vault_search target=files. NOTE: the vault ' +
     'this server serves is the one its operator has exposed (the ' +
@@ -2238,7 +2239,7 @@ const
 
   SN_VAULT_BOOTSTRAP =
     '[VAULT-038] # Vault bootstrap: the rules (AGENTS-VAULT.md) and the ' +
-    'index (MEMORY.md).'#10 +
+    'index (MEMORY.md); when the two do not fit one answer, its last lines say how to ask for the second.'#10 +
     'Lazy loading: use the index to decide which notes to open with ' +
     'vault_read; do not read the whole vault.'#10#10;
 
@@ -6081,7 +6082,7 @@ const
     'it writes, a call elsewhere changing target) = applicable=false ' +
     'with reasons; apply writes nothing. Renames CODE only: comment ' +
     'mentions keep the old name (on an occurrence''s line too), listed ' +
-    'as warnings. Rebuild afterwards.';
+    'as warnings.';
 
   { EL alcance de un rename (David, 24-dic-2026: "un proyecto de Delphi es un proyecto suelto o es un proyecto que
     pertenece a un project group. Nada mas"; "lo que pasa en otra carpeta y en otro proyecto, a nosotros nos
@@ -6161,8 +6162,7 @@ const
   SN_RENAME_APPLIED_NOTE =
     '[RENAME-004] APPLIED: every line of "changes" (shown as it was BEFORE) was written by the ' +
     'changeset engine (one edit per line, all or nothing, a backup of ' +
-    'each file in __delphi-patch - "commit" has the detail). Recompile ' +
-    '(delphi_build) to close the cycle, and review the "warnings": a ' +
+    'each file in __delphi-patch - "commit" has the detail). Review the "warnings": a ' +
     'mention in a comment keeps the old name (only code is renamed).';
 
   SR_RENAME_BAD_IDENT_FMT =
@@ -6231,14 +6231,26 @@ const
   { ---- el compilador, juez de un rename (1.38, Lsp.JuezCompilador; David, 24-dic-2026: "compilas el proyecto y si
     te falta algo por renombrar, te van a salir toda la lista"). Se compila el proyecto en su sitio antes de
     escribir y despues ---- }
-  { %0:s el proyecto, %1:d cuantas cosas nuevas dice dcc, %2:s las primeras }
+  { %0:s el proyecto, %1:d cuantas cosas nuevas dice dcc, %2:s las primeras, %3:s como se sale (uno de los dos
+    trozos de abajo) }
   SN_RENAME_EL_COMPILADOR_FMT =
     '[RENAME-043] APPLIED, and with the new name the build of %0:s is not what it was (%1:d ' +
     'difference(s), in "compilerFindings"): %2:s. An error is a place still to change, or a name that cannot be ' +
-    'used there; a use that went to one declaration and now goes to another compiles and does something else. ' +
+    'used there; a use that went to one declaration and now goes to another compiles and does something else; ' +
+    '"a new use of X" is a place that reaches X now and did not, and "is not one any more" one that reached it ' +
+    'and does not. %3:s The copies in __delphi-patch are each file before its FIRST change of today ("backups": ' +
+    'the ones this call took), not before this rename.';
+  { como se sale de RENAME-043 (sin id propio). Solo errores: cambiar esos sitios, o la vuelta }
+  SF_RENAME_SALIDA_DE_ERRORES =
     'Change those places (delphi_edit), or rename it back - by hand, the lines of "changes", if that rename is ' +
-    'refused. The copies in __delphi-patch are each file before its FIRST change of today ("backups": the ones ' +
-    'this call took), not before this rename.';
+    'refused.';
+  { ...y con un uso que cambio de declaracion, la vuelta NO lo trae: para la herramienta ese uso ya es del otro
+    simbolo (el parcial de Fable sobre la r14, 25-dic-2026, tres formas medidas: la vuelta contestaba verde y dejaba
+    esos usos como estaban, o se llevaba una linea que el rename no habia tocado, y el programa seguia mal) }
+  SF_RENAME_SALIDA_DE_USOS =
+    'Change those places by hand (delphi_edit): put the old name back there, or say whose it is with its unit ' +
+    'or its class. Renaming it back does NOT undo them: those uses are of the other declaration now, and that ' +
+    'rename leaves them as they are, or takes with it a line this one did not write.';
   { lo que dcc ve en un uso: %0:s a donde iba, %1:s a donde va }
   SF_RENAME_USO_CAMBIA_FMT = 'a use that went to %0:s now goes to %1:s';
   SF_RENAME_USO_SE_VA_FMT = 'a use that went to %s is not one any more';
@@ -6255,8 +6267,9 @@ const
     'tool alone, as before 1.38: build after applying.';
   { %0:d los que son el simbolo, %1:d los que son otro }
   SN_RENAME_RESUELTOS_FMT =
-    '[RENAME-046] The engine could not tell some uses of the name and the compiler did: %0:d are the symbol (in ' +
-    '"changes") and %1:d are another one, left as they are (in "lookalikes", with where each is declared).';
+    '[RENAME-046] The compiler settled what the engine alone left in doubt - a use it could not resolve, or one ' +
+    'it resolved to another declaration of the same name -: %0:d are the symbol (in "changes") and %1:d are ' +
+    'another one, left as they are (in "lookalikes", with where each is declared).';
   { %0:d cuantos avisos nuevos, %1:s los primeros }
   SN_RENAME_AVISOS_NUEVOS_FMT =
     '[RENAME-047] Applied, and with the new name the compiler gives %0:d warning(s) it did not give before: %1:s.';
@@ -6306,8 +6319,9 @@ const
     'form itself is renamed whole, with its class and its global variable: ' +
     'this tool on its class or its variable, or delphi_designer command=set ' +
     'prop=Name on the form. An event HANDLER: delphi_designer command=set on ' +
-    'its component with prop=<the event> value=nil, rename the method, then ' +
-    'set the event again with the new name.';
+    'its component (the object of the line RENAME-005 names) with prop=<the event> value=nil, rename the ' +
+    'method, then set the event again with the new name: until then the form compiles and the handler is never ' +
+    'called.';
 
   { El renombrado de la raiz de un form (1.34, Lsp.Rename.RenombraRaiz) }
   SR_RENAME_RAIZ_SIN_T_FMT =
@@ -6342,13 +6356,12 @@ const
     '(inline, object, inherited) and its Name in its project ' +
     '(.dpr and .dproj; in each project of its project group that lists it); ' +
     '"new" is each line as it will be. mode=apply writes ' +
-    'it all or nothing. Rebuild afterwards.';
+    'it all or nothing.';
   SN_RENAME_RAIZ_APLICADA =
     '[RENAME-032] APPLIED, all or nothing: the lines of "changes" (shown as they were BEFORE) by the ' +
     'changeset engine ("commit" has the detail) and the <Form> of each ' +
     '.dproj by the writer of delphi_config; a backup of each file in ' +
-    '__delphi-patch. Recompile (delphi_build) to close the cycle, and review ' +
-    'the "warnings": a mention in a comment keeps the old name.';
+    '__delphi-patch. Review the "warnings": a mention in a comment keeps the old name.';
   SR_RENAME_RAIZ_SIN_FORM_FMT =
     '[RENAME-031 INVALID_PARAM] %s: no form of its own to rename (its .dfm ' +
     'or .fmx, its class and its Name).';
@@ -6399,10 +6412,10 @@ const
     no estorban, pero callarlas seria lo contrario del mismo error - el que
     renombra suele querer repasarlas. }
   SN_RENAME_MENTIONS_FMT =
-    '[RENAME-007] The old name stays written in %d comment(s) or ' +
-    'string(s): this tool renames CODE, not prose. delphi_references ' +
-    'lists them in "mentions" with their line if you want to review them ' +
-    'by hand.';
+    '[RENAME-007] The old name stays written in %d comment(s), string(s) or compiler directive(s): this tool ' +
+    'renames CODE, not prose. A directive that reads the name ({$IF Declared(X)}, {$IF X > 1}) is not prose: ' +
+    'change it by hand (delphi_edit), or the build takes another branch. delphi_references lists them in ' +
+    '"mentions" with their line.';
 
   SN_RENAME_PREVIEW_NOTE =
     '[RENAME-008] Preview: NOTHING was written. applicable=true means ' +
@@ -10230,6 +10243,12 @@ const
     'neither a <Projects> item nor a </PropertyGroup> to add the project after';
   SF_GRUPO_SIN_FINAL =
     'no <Import nor </Project> to write its build targets before';
+  { detras de CFG-094, al anadir un proyecto a un grupo que no esta: como nace uno (ninguna tool lo crea todavia) }
+  SF_GRUPO_COMO_NACE =
+    ' If it is a NEW group: no tool creates one yet. delphi_upload writes it as given - an IDE group is a ' +
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003"> with a <PropertyGroup> holding its ' +
+    '<ProjectGuid> and, at the end, the <Import Project="$(BDS)\Bin\CodeGear.Group.Targets"/> - and then ' +
+    'add-project adds each project to it.';
   SN_GRUPO_NO_ESTABA_FMT =
     '[GROUP-006] %s is not in the group %s: I did not touch anything.';
   SN_GRUPO_QUITADO_FMT =
@@ -12713,6 +12732,12 @@ const
     'folder: git uses them for %0:s without them showing in its configuration or in "git ' +
     'remote", so this server cannot check them, and no tool here can move or remove them (they ' +
     'are repository metadata). Ask the operator to move them to the configuration. Nothing was done.';
+  { una orden de red en un repositorio sin ningun remoto, sin nombrar uno: llegaba a git, que aconseja "git remote
+    add" y otras cosas que esta tool no hace, y fetch decia "done" sin hacer nada (los tests de cliente de Sonnet
+    y de Fable sobre la 1.38, 25-dic-2026). %s = la orden }
+  SR_GIT_SIN_REMOTOS_FMT =
+    '[GIT-106 NOT_FOUND] This repository has no remotes, so %s has nowhere to go. This tool does not add ' +
+    'remotes: a clone brings its own, and the operator configures the others. Nothing was done.';
 
   SR_GUARD_GIT_METADATA_FMT =
     '[GUARD-033 DENIED] "%s" is Git metadata (.git), or contains it. ' +
@@ -14099,7 +14124,8 @@ const
 
   // Descripciones que estaban en linea en Mcp.Tools.DelphiExtra.pas (paso 3d, 27-sep-2026)
   SP_BUILD_PATH =
-    'Absolute path of the Delphi source to lint (.pas/.dpr/.dpk/.inc)';
+    'Absolute path of the Delphi source to lint (.pas/.dpr/.dpk; an include is linted inside the unit that ' +
+    'includes it: LSP-051)';
 
   SP_BUILD_PATH_2 =
     'Absolute path of the Delphi source (.pas/.dpr/.dpk/.inc)';
@@ -14372,10 +14398,18 @@ const
     '%d (inside %s)';
   SF_READ_RUTINA_QUIZA_FMT =
     ' Is it %s?';
-  { %s = el nombre pedido, %d = cuantas, %s = el fichero, %s = cada una con sus lineas }
+  { %s = el nombre pedido, %d = cuantas, %s = el fichero, %s = cada una con sus lineas, %s = como se pide una
+    (uno de los dos trozos de abajo) }
   SR_READ_RUTINA_VARIAS_FMT =
-    '[READ-017 INVALID_PARAM] "%s" is %d routines of %s: %s. Send the name with its ' +
-    'class, or those lines in fromline and toline. Nothing was read.';
+    '[READ-017 INVALID_PARAM] "%s" is %d routines of %s: %s. %s Nothing was read.';
+  SF_READ_VARIAS_POR_SU_CLASE =
+    'Send the name with its class, or those lines in fromline and toline.';
+  { ...y cuando todas se llaman IGUAL (las sobrecargas de una rutina o de un metodo, o la misma en las dos ramas
+    de un IFDEF), el nombre con su clase no desempata: daba el mismo READ-017 (los dos tests de Fable sobre la r14
+    de la 1.38, 25-dic-2026) }
+  SF_READ_VARIAS_SOBRECARGAS =
+    'They all carry that one name - overloads, or the branches of a conditional -, so the name does not tell ' +
+    'them apart: read each by its lines, with fromline and toline.';
   SF_READ_RUTINA_CON_SUS_LINEAS_FMT =
     '%s (lines %d-%d)';
   { %d = la ultima linea de la rutina, %d y %d = el tramo que falta }
@@ -14732,6 +14766,12 @@ const
   SR_VAULT_TAIL_SOLO =
     '[VAULT-044 INVALID_PARAM] tail reads the last N lines on its own: send it ' +
     'without offset or limit. Nothing was read.';
+  { offset, limit y tail sin path se ignoraban en silencio, y llegaban las reglas enteras (el completo de Fable
+    sobre la r14 de la 1.38, 25-dic-2026) }
+  SR_VAULT_TROZO_SIN_PATH =
+    '[VAULT-046 INVALID_PARAM] offset, limit and tail read part of ONE note: send path with them. Without ' +
+    'path the answer is the rules of the vault, whole (AGENTS-VAULT.md; its index is MEMORY.md). Nothing was ' +
+    'read.';
   { %d = el tail pedido, %d = las que salen: las ULTIMAS que caben en una
     respuesta (READ-014 de delphi_read, por lineas; aqui por caracteres) }
   SN_VAULT_TAIL_CORTADO_FMT =

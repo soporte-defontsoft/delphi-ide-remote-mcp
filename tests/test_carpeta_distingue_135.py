@@ -48,6 +48,12 @@ PROY_CS = os.path.join(PROY, 'cs')
 os.makedirs(HIJA)    # nace distinguiendo, como su madre
 check('(preparacion) ...y su hija nace distinguiendo', mc.carpeta_distingue(HIJA), HIJA)
 open(os.path.join(HIJA, 'Nieta.pas'), 'w', encoding='utf-8').write('unit Nieta;\nend.\n')
+# ...y siete mas, hermanas, para la nota de las que un recorrido salto: nombra cinco y CUENTA las demas
+MUCHAS = os.path.join(JAIL, 'muchas')
+for k in range(7):
+    os.makedirs(os.path.join(MUCHAS, 'c%d' % k))
+check('(preparacion) siete carpetas mas que distinguen',
+      all(mc.distingue_mayusculas(os.path.join(MUCHAS, 'c%d' % k)) for k in range(7)), MUCHAS)
 
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='distingue')
@@ -71,6 +77,11 @@ try:
           'encontraba)', mc.es(nota, 'SN_RECORRIDO_CARPETAS_SALTADAS_FMT')
           and mc.id_de('SR_GUARD_DISTINGUE_MAYUSCULAS_FMT') in nota
           and 'Dentro.pas' not in r and MARCA + ' dentro' not in r, r[:400])
+    r = call('delphi_search', {'root': MUCHAS, 'query': MARCA})
+    nota = (mc.como_json(r) or {}).get('skippedNote', '')
+    check('D4b siete saltadas: la nota nombra cinco y cuenta las otras dos (ROJO en la r14: "7 folder(s)" y cinco nombres, sin mas)',
+          mc.es(nota, 'SN_RECORRIDO_CARPETAS_SALTADAS_FMT') and nota.count(mc.id_de('SR_GUARD_DISTINGUE_MAYUSCULAS_FMT')) == 5
+          and mc.trozo_de_formato('SF_FILE_Y_MAS_FMT', 0, 2) in nota, nota[:700])
     # (delphi_list baja siempre: un 'recursive' es SYS-015, y con el este check pasaba por el error - medido
     # en la primera version, verde tambien contra b3855afd). Un listado de verdad: o lo niega nombrando la
     # carpeta (GUARD-049) o lista la de al lado; y nada de dentro

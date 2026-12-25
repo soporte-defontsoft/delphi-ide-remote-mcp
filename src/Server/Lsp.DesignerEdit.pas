@@ -323,6 +323,10 @@ type
     // y la primera de esas propiedades, para su linea
     GuardadaEnOtras: Boolean;
     GuardadaEn, GuardadaEnProp: string;
+    // ...y TODAS ellas: lo que storedIn ya dice no se repite en alsoWritten (el Width y el Height de un form
+    // en una llamada daban el ClientWidth como escrito "ademas" y el ClientHeight no: solo se miraba la primera;
+    // el completo de Fable sobre la r14 de la 1.38, 25-dic-2026)
+    GuardadaEnProps: TArray<string>;
     // ...porque su clase solo la LEE, por codigo, sin escritor (BYCODE=), no
     // porque la declare stored False: la nota dice cual (C9 de la 1.28)
     GuardadaPorCodigo: Boolean;
@@ -336,6 +340,7 @@ type
     // son las lineas que escribe por ella y Donde la primera de sus propiedades
     EnOtras: Boolean;
     Donde: string;
+    Dondes: TArray<string>; // todas sus propiedades
     // ...y es de las que su clase define por codigo sin escritor (BYCODE=)
     PorCodigo: Boolean;
   end;
@@ -2518,6 +2523,7 @@ var
     PorOtra: TArray<string>;      // las lineas que el escritor guarda en su lugar
     EnSuSitio: TArray<TArray<string>>; // por linea de ALineas: lo que va ahi en vez de ella
     DondeVan: string;
+    DondesVan: TArray<string>;    // ...y todas las propiedades de esas lineas
 
     // las lineas de AProp en ADe, juntas ('' si no la escribe)
     function DiceDe(ADe: TStyleDoc; const AProp: string): string;
@@ -2745,6 +2751,7 @@ var
               PorOtra := PorOtra + [DocR.Lines[K].Trim];
             if DondeVan = '' then
               DondeVan := S.Prop;
+            DondesVan := DondesVan + [S.Prop];
           end;
       end;
     finally
@@ -2778,6 +2785,7 @@ var
         Otra.Prop := P;
         Otra.EnOtras := True;
         Otra.Donde := DondeVan;
+        Otra.Dondes := DondesVan;
         Otra.Valor := string.Join('; ', PorOtra);
         AOtras := AOtras + [Otra];
       end;
@@ -3144,6 +3152,7 @@ begin
                     Suyas_ := Suyas_ + [Cambiadas[K]];
                     if EnOtras.Donde = '' then
                       EnOtras.Donde := DeCambiada[K];
+                    EnOtras.Dondes := EnOtras.Dondes + [DeCambiada[K]];
                   end;
                 // el escritor no escribio nada por ella: es el valor que ya da la
                 // clase (DSGN-165; daba storedIn vacio)
@@ -3209,6 +3218,7 @@ begin
         AInfo.GuardadaEnOtras := True;
         AInfo.GuardadaEn := O.Valor;
         AInfo.GuardadaEnProp := O.Donde;
+        AInfo.GuardadaEnProps := O.Dondes;
         AInfo.GuardadaPorCodigo := O.PorCodigo;
       end
       else
@@ -6116,6 +6126,7 @@ begin
     Result := Result + [AInfos[I].Prop];
     if AInfos[I].GuardadaEnProp <> '' then
       Result := Result + [AInfos[I].GuardadaEnProp];
+    Result := Result + AInfos[I].GuardadaEnProps;
   end;
 end;
 

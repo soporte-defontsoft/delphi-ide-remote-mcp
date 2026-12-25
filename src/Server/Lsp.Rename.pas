@@ -547,7 +547,12 @@ begin
   end;
   if ARet.GetValue('note') <> nil then
     ARet.RemovePair('note').Free;
-  ARet.AddPair('note', MsgFmt(SN_RENAME_EL_COMPILADOR_FMT, [string.Join(', ', Rotos), Length(Graves), Dichos]));
+  // como se sale: con solo errores vale renombrar de vuelta; un uso que cambio de declaracion no vuelve con eso
+  var HayUsos := False;
+  for var H in Graves do
+    HayUsos := HayUsos or (H.Codigo = '');
+  ARet.AddPair('note', MsgFmt(SN_RENAME_EL_COMPILADOR_FMT, [string.Join(', ', Rotos), Length(Graves), Dichos,
+    MsgText(if HayUsos then SF_RENAME_SALIDA_DE_USOS else SF_RENAME_SALIDA_DE_ERRORES)]));
 end;
 
 { Si ADefPath:ADefLine es la declaracion de la clase RAIZ del designer de su
@@ -722,7 +727,8 @@ var
   procedure LosUsosDelCompilador(AJuez: TJuezCompilador; var ASon, AOtros: Integer; var AFuera: TArray<string>);
   var
     Nuestros: TArray<TDestinoDeUso>;
-    // a donde resolvio el MOTOR (fichero y linea) cada parecido que el compilador da por el nuestro, y por otro
+    // donde vive el nuestro y donde vive otro (fichero y linea): a donde resolvio el MOTOR cada parecido que el
+    // compilador da por el nuestro, y por otro; y de los que da por otro, tambien a donde los manda EL (su declaracion)
     DeLosNuestros, DeOtro: TArray<TDestinoDeUso>;
     Textos: TDictionary<string, TArray<string>>;
     D: TDestinoDeUso;
@@ -811,6 +817,8 @@ var
             DeLosNuestros := DeLosNuestros + [DelMotor]
           else
             DeOtro := DeOtro + [DelMotor];
+        if (D.Path <> '') and not EsNuestro(D) then
+          DeOtro := DeOtro + [D];
         if EsNuestro(D) then
         begin
           Entra(Uno.GetValue<string>('path', ''), Uno.GetValue<Integer>('line0', -1),
@@ -832,22 +840,25 @@ var
               PonResuelto(Fila, D.Path, D.Linea);
         end;
       end;
-    // 1b. ...y la DECLARACION de ese otro: una fila que el motor resuelve a su propia linea (el parametro, en la
-    // cabecera de la implementacion: ahi se declara, y dcc no apunta nada sobre ella) y a la que, segun el motor, van
-    // usos que el compilador acaba de dar por otro simbolo - y ninguno por el nuestro -. Deja de negar. Un campo que
-    // se llamaba como el parametro de un metodo de su clase no se podia renombrar: RENAME-017 con una sola fila, esa
-    // (test completo de Sonnet sobre la r13 de la 1.38, 25-dic-2026). Sin un uso que lo diga - un parametro que
-    // nadie usa - sigue negando: no hay juez
+    // 1b. ...y lo que DECLARA a ese otro, de lo que dcc no apunta nada: una fila en la linea donde, segun el motor o
+    // segun el compilador, vive lo que el compilador acaba de dar por otro simbolo - y a la que, segun el motor, no va
+    // nada de lo nuestro -. Deja de negar. Dos casos medidos, volcando el indice de dcc: (1) el PARAMETRO en la
+    // cabecera de la implementacion, que el motor resuelve a si misma y a la que manda sus usos (dcc los manda a la
+    // declaracion de la clase): un campo que se llamaba como el parametro de un metodo de su clase no se podia
+    // renombrar, RENAME-017 con una sola fila (el completo de Sonnet sobre la r13 de la 1.38, 25-dic-2026); (2) el
+    // nombre de un METODO en la cabecera de su implementacion, que el motor resuelve a su declaracion en la clase y a
+    // donde dcc manda esa declaracion y sus usos: un metodo no se podia renombrar si otra clase del proyecto tenia
+    // uno del mismo nombre (el parcial de Fable sobre la r14, el mismo dia: hasta entonces la regla pedia que el
+    // motor resolviese la fila a su propia linea, y esa no lo hace). Sin nadie que lo diga - un parametro que nadie
+    // usa, la segunda sobrecarga de una rutina, de la que dcc no apunta ni la declaracion ni los usos - sigue
+    // negando: no hay juez
     for var K := PendRej.Count - 1 downto 0 do
     begin
       var Uno := TJSONObject(PendRej.Items[K]);
-      var Suya, DelMotor: TDestinoDeUso;
+      var Suya: TDestinoDeUso;
       Suya.Path := Uno.GetValue<string>('path', '');
       Suya.Linea := Uno.GetValue<Integer>('line0', -1);
       Suya.Col := 0;
-      if not DondeDiceElMotor(Uno, DelMotor) or (DelMotor.Linea <> Suya.Linea) or
-         not SameFileName(DelMotor.Path, Suya.Path) then
-        Continue;
       if VanAhi(DeOtro, Suya) and not VanAhi(DeLosNuestros, Suya) then
       begin
         Inc(AOtros);

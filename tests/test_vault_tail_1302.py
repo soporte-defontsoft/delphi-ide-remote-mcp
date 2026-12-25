@@ -57,6 +57,13 @@ try:
     check('T3 tail con offset o con limit: VAULT-044 y nada leido',
           all(mc.rechazado(x) and mc.es(x, 'SR_VAULT_TAIL_SOLO') and not numeros(x) for x in (r1, r2)),
           r1[:160] + ' | ' + r2[:160])
+    r3 = S.call('vault_read', {'limit': 2})
+    r4 = S.call('vault_read', {'tail': 2})
+    check('T3b limit o tail SIN path: VAULT-046 y nada leido (ROJO contra la r14: se ignoraban y llegaban las reglas enteras)',
+          all(mc.rechazado(x) and mc.es(x, 'SR_VAULT_TROZO_SIN_PATH') and not mc.es(x, 'SN_VAULT_BOOTSTRAP') for x in (r3, r4)),
+          r3[:160] + ' | ' + r4[:160])
+    r = S.call('vault_read', {})
+    check('T3c (guarda) sin path y sin nada mas: las reglas, como siempre', mc.es(r, 'SN_VAULT_BOOTSTRAP') and not mc.fallo(r), r[:160])
     r = S.call('delphi_read', {'path': COPIA, 'tail': 3})
     check('T4 (guarda) delphi_read tail=3 de la misma nota da las mismas tres', numeros(r) == [8, 9, 10], r[:300])
     r = S.call('vault_read', {'path': 'log/diario.md', 'offset': 4, 'limit': 2})

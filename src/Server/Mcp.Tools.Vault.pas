@@ -778,6 +778,9 @@ begin
   // agent should have to know.
   if Params.Path.Trim = '' then
   begin
+    // offset, limit y tail leen un trozo de UNA nota: sin path se ignoraban en silencio
+    if (Params.Offset > 0) or (Params.Limit > 0) or (Params.Tail > 0) then
+      Exit(MsgText(SR_VAULT_TROZO_SIN_PATH));
     // Verbatim, NOT numbered: this is documentation to be read, not a file to
     // be edited by anchor - and reading it whole is what the same vault gives
     // you locally. If the two files do not fit in one result, the split

@@ -1507,6 +1507,10 @@ begin
     Pregunta := 'remote get-url --push --all ';
   if not RemotosDelRepo(ARepo, AFijado, Nombres) then
     Exit(MsgFmt(SR_GIT_REMOTO_SIN_RESPUESTA_FMT, [ACmd]));
+  // una orden de red sin ningun remoto y sin nombrar uno no tiene a donde ir (GIT-106). El borrado de una tag, que
+  // pregunta aqui por los remotos que haya, sigue: sin ninguno no hay a quien preguntar
+  if EsOrdenDeRed(ACmd) and (ARemoto.Trim = '') and (Length(Nombres) = 0) then
+    Exit(MsgFmt(SR_GIT_SIN_REMOTOS_FMT, [ACmd]));
   // el de la llamada, elegido de los del repo: lo que git lista
   if ARemoto.Trim <> '' then
   begin

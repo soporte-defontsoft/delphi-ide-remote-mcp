@@ -361,7 +361,11 @@ begin
     var Que := '';
     for var M in FBase.Mensajes do
       if (Que = '') and CharInSet(M.Codigo[1], ['E', 'F']) then
-        Que := (if M.Nombre <> '' then M.Nombre + '(' + IntToStr(M.Linea + 1) + ') ' else '') + M.Codigo + ' ' + M.Texto;
+      begin
+        // el fichero, con su nombre de verdad: dcc lo dice en minusculas, y es el que el agente pega en la llamada siguiente
+        var Fichero := (if M.Path <> '' then TPath.GetFileName(M.Path) else M.Nombre);
+        Que := (if Fichero <> '' then Fichero + '(' + IntToStr(M.Linea + 1) + ') ' else '') + M.Codigo + ' ' + M.Texto;
+      end;
     Exit(MsgFmt(SF_JUEZ_NO_COMPILABA_FMT, [Que]));
   end;
   if Length(FBase.Usos) = 0 then

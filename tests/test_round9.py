@@ -80,6 +80,13 @@ check('R1 clone con URL no permitida: RECHAZADO', mc.rechazado(r) and mc.es(r, '
 r = A.call('delphi_git', {'repo': REPOD, 'command': 'push', 'remote': 'origin', 'ref': 'main'})
 check('R1 un nombre que no es un remoto del repo: lo dice, con los que tiene (GIT-049)',
       mc.es(r, 'SR_GIT_REMOTO_NO_ESTA_FMT') and '(none)' in r, r[:250])
+# (1.38) ...y sin nombrar ninguno, en un repo que no tiene remotos: la orden no tiene a donde ir y se dice (GIT-106).
+# Llegaba a git, que aconseja "git remote add" - que esta tool no hace -, y fetch decia "done" sin hacer nada (los
+# tests de cliente de Sonnet y de Fable, 25-dic-2026: ROJO contra la r14)
+sin = {c: A.call('delphi_git', {'repo': REPOD, 'command': c}) for c in ('pull', 'push', 'fetch', 'ls-remote')}
+check('R1 pull, push, fetch y ls-remote sin remotos y sin nombrar uno: GIT-106, sin llegar a git',
+      all(mc.rechazado(x) and mc.es(x, 'SR_GIT_SIN_REMOTOS_FMT') and not mc.llego_a_git(x) for x in sin.values()),
+      ' | '.join('%s: %s' % (c, x[:110]) for c, x in sin.items()))
 ORIGEN = os.path.join(BASE, 'origen.git')
 # 1.19.0: las URLs, como remotos del repo con su nombre (andamio, por el git de la maquina)
 for orden, donde in ((['git', 'init', '-q', '--bare', ORIGEN], BASE),

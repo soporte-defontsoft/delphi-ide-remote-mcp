@@ -156,10 +156,15 @@ try:
     r = lee(routine='Guarda')
     O = de('function TOtro.Guarda: Integer;')
     check('L4 un nombre de dos clases: las dos con sus lineas, y nada leido', mc.es(r, 'SR_READ_RUTINA_VARIAS_FMT') and tramo(r) is None and
-          'TCaso.Guarda (lines %d-%d)' % GUARDA[:2] in r and 'TOtro.Guarda (lines %d-%d)' % O[:2] in r, r[:500])
+          'TCaso.Guarda (lines %d-%d)' % GUARDA[:2] in r and 'TOtro.Guarda (lines %d-%d)' % O[:2] in r
+          and bool(re.search(mc.patron_de_formato('SF_READ_VARIAS_POR_SU_CLASE'), r)), r[:500])
     check('L4 ...y con su clase, la suya', tramo(lee(routine='TOtro.Guarda')) == O, lee(routine='TOtro.Guarda')[:200])
     r = lee(routine='TCaso.Pon')
     check('L4 una sobrecarga: las dos, y sus lineas sirven', mc.es(r, 'SR_READ_RUTINA_VARIAS_FMT') and r.count('TCaso.Pon (lines') == 2, r[:400])
+    # (ROJO en la r14: aconsejaba "Send the name with its class", y con su clase daba el mismo READ-017)
+    check('L4 ...y no manda poner la clase, que ya va y no las separa: dice que son sobrecargas y que se leen por sus lineas',
+          bool(re.search(mc.patron_de_formato('SF_READ_VARIAS_SOBRECARGAS'), r))
+          and not re.search(mc.patron_de_formato('SF_READ_VARIAS_POR_SU_CLASE'), r), r[:400])
     r = lee(routine='TCaso.Gurda')
     check('L5 mal escrito: dice el que se le parece', mc.es(r, 'SR_READ_RUTINA_NO_ESTA_FMT') and 'Is it TCaso.Guarda?' in r, r[:300])
     r = lee(routine='SinCuerpo')

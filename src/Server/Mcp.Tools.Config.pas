@@ -2629,7 +2629,14 @@ begin
   if Result <> '' then
     Exit;
   if not TFile.Exists(Params.Project) then
-    Exit(NoEsFichero(Params.Project, MsgFmt(SR_CFG_NO_EXISTE_PROYECTO_FMT, [Params.Project]), PROJECT_EXTS));
+  begin
+    Result := NoEsFichero(Params.Project, MsgFmt(SR_CFG_NO_EXISTE_PROYECTO_FMT, [Params.Project]), PROJECT_EXTS);
+    // un GRUPO que no esta, al anadirle un proyecto: como nace uno. CFG-094 lo trataba como un proyecto mal
+    // escrito, y los dos tests de cliente de la 1.38 tardaron seis llamadas en tener un grupo
+    if SameText(Cmd, 'add-project') and EsGrupoDeProyectos(Params.Project) then
+      Result := Result + MsgText(SF_GRUPO_COMO_NACE);
+    Exit;
+  end;
   // Arriving with the .dpr in hand is the common case - delphi_create's own
   // schema says its "project" takes ".dpr (or .dproj)". `view` used to answer
   // for it anyway, with an empty framework, no platforms, no configurations

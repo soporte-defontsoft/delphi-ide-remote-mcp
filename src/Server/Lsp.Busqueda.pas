@@ -675,8 +675,12 @@ begin
   for var I := ADesde to High(Todas) do
     if IndexStr(Todas[I], Estas) < 0 then
       Estas := Estas + [Todas[I]];
-  Result := MsgFmt(SN_RECORRIDO_CARPETAS_SALTADAS_FMT, [Length(Estas),
-    string.Join(' | ', Copy(Estas, 0, CUANTAS_SE_NOMBRAN))]);
+  // las que no se nombran se cuentan: decia "7 folder(s)" con cinco detras y nada mas (el completo de Fable
+  // sobre la r14 de la 1.38, 25-dic-2026)
+  var Nombradas := string.Join(' | ', Copy(Estas, 0, CUANTAS_SE_NOMBRAN));
+  if Length(Estas) > CUANTAS_SE_NOMBRAN then
+    Nombradas := Nombradas + MsgFmt(SF_FILE_Y_MAS_FMT, [Length(Estas) - CUANTAS_SE_NOMBRAN]);
+  Result := MsgFmt(SN_RECORRIDO_CARPETAS_SALTADAS_FMT, [Length(Estas), Nombradas]);
 end;
 
 { ---- el motor del paseo que LEE: las carpetas, pedidas por adelantado ---- }

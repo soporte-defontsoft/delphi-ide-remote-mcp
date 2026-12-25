@@ -209,7 +209,9 @@ answers your client did not get go to THAT name's mailbox.
   written and each entry is a place to look at: an error is a place still to
   change or a name that cannot be used there, and a use that "went to" one
   declaration and "now goes to" another compiles and does something else. Fix
-  them with `delphi_edit`, or rename it back; nothing is undone for you.
+  them with `delphi_edit`; nothing is undone for you. Renaming it back undoes
+  errors only: a use that changed declaration does not come back with it - it
+  is the other symbol's now -, and the note says which way out applies.
   `compilerChecked: false` (`RENAME-045`): the compiler could not check (the
   project did not build before, no `.dproj`, a build too long for one call),
   so `delphi_build` after applying. If `applicable` is false, the

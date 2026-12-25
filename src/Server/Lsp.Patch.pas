@@ -2117,8 +2117,14 @@ begin
   if Length(Suyas) = 0 then
     Exit(NoHayEsaRutina(APath, AText, ANombre, Cuerpos));
   if Length(Suyas) > 1 then
+  begin
+    // las sobrecargas de UNA rutina se llaman todas igual: el nombre con su clase no las separa, solo sus lineas
+    var TodasIgual := True;
+    for var C in Suyas do
+      TodasIgual := TodasIgual and SameText(C.Nombre, Suyas[0].Nombre);
     Exit(MsgFmt(SR_READ_RUTINA_VARIAS_FMT, [ANombre.Trim, Length(Suyas), TPath.GetFileName(APath),
-      ConSusLineas(Suyas)]));
+      ConSusLineas(Suyas), MsgText(if TodasIgual then SF_READ_VARIAS_SOBRECARGAS else SF_READ_VARIAS_POR_SU_CLASE)]));
+  end;
   AFrom := Suyas[0].Linea + 1;
   ATo := Suyas[0].LineaFin + 1;
   // sin punto, la global: va la primera de todas las de su nombre

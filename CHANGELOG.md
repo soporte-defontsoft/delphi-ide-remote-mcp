@@ -341,27 +341,57 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **RENAME-043 said that each file as it was is in `__delphi-patch`.** The copy there is the file before its FIRST
   change of the day: in a file edited earlier, restoring it to undo the rename loses that work. It says so now, and
   "the build is not what it was" in place of "does not build as it did" - a use that goes to another declaration
-  compiles. And "rename it back" comes with what to do when that rename is refused (the old name is still written in
-  the file: an `inherited Clear` after renaming an override of `Clear`): the lines of `changes`, by hand.
+  compiles. And the way out it gives depends on what the compiler found. With errors alone: change those places, or
+  rename it back - by hand, with the lines of `changes`, when that rename is refused (the old name is still written in
+  the file: an `inherited Clear` after renaming an override of `Clear`). With a use that went to one declaration and
+  now goes to another: those places, by hand. Renaming back does not bring them back - for the tool they belong to
+  the other declaration now - and it answered green while it left them, or took with it a line the first rename had
+  not written, and the program went on doing something else (measured three ways by a client test). The note also
+  says what "a new use of" and "is not one any more" mean.
 - **RENAME-020 said that the string IS a code name.** It knows only that the whole text of a string is the name: it
   says that, and what to do when it is a text and when it is a name.
 - **A name a form binds comes with its line and what it binds** (RENAME-005: `line 12 (OnClick = Button1Click)`; it
   gave the file alone), and RENAME-019 says how an event handler is renamed: unbind, rename, bind again.
 - **The preview of a rename says that the compiler can tell what the new name breaks only once it is written**
   (RENAME-008), and LSP-060 names an include file among the places where the engine has no answer.
-- **A field with the name of a parameter of a method of its own class can be renamed.** Of the three places the
-  parameter is written in, the compiler told two for another symbol; the third, its declaration in the header of the
-  implementation, is one the engine resolves to itself and the compiler points nothing at, and it alone refused the
-  rename (RENAME-017, "1 occurrence" next to three lookalikes). A place the engine resolves to its own line, with uses
-  going to it that the compiler gave for another symbol and none for the renamed one, is the declaration of that
-  other symbol. The same goes for a parameter that another routine also has. A homonymous parameter that nobody uses
-  still refuses: no judge says what it is.
+- **A method that another class also has can be renamed, and a field with the name of a parameter of a method of its
+  own class.** Two classes with a method of the same name - `Load`, `Clear`, `Execute` - are the normal state of a
+  project, and the rename of one was refused for a single line (RENAME-017, "1 occurrence" next to its lookalikes)
+  that the compiler's index says nothing about: the name of the other method in the header of its implementation,
+  which the engine resolves to its declaration in the class; or, for the field, the parameter in the header of the
+  implementation, which the engine resolves to itself. A line where the engine or the compiler puts what the compiler
+  has just told to be another symbol, and where the engine puts nothing of the renamed one, is of that other symbol:
+  it no longer refuses, and stays in `lookalikes`. So with the method of a nested class and that of its outer one, the
+  methods of two helpers, and a parameter that another routine also has. A homonymous parameter that nobody uses still
+  refuses, and so does one overload of a routine - of the second overload the compiler's index says nothing at all,
+  neither its declaration nor its uses -: no judge says what they are.
 - **A `remote-run` that could not be sent to its target stayed in `delphi_paserver command=jobs`** as one this server
   had started (RUN-010 came back, and the job was noted before the sending): `output` of it answered RUN-018 with three
   causes, none of them true, and every later Deploy asked the target about it. It is taken off the list.
 - **The preview of an FMX form with a grid drew "A descendant of TStyledPresentationProxy has not been registered
   for class TStringGrid"** in place of the grid, when no component of the form made the renderer load a package: the
   renderer linked `FMX.Grid` and not `FMX.Grid.Style`, the unit the IDE adds to the form on save.
+- Texts of the rename that said more, or less, than what happens. RENAME-007 counts compiler directives with comments
+  and strings, and says that a directive that reads the name (`{$IF Declared(X)}`) is not prose: left as it is, the
+  build takes another branch. RENAME-046 no longer says that the engine "could not tell" a use it resolved to another
+  declaration. RENAME-019 says which component to unbind (the object of the line RENAME-005 names) and that until the
+  event is set again the handler is never called. RENAME-045 names the file with its own letters (the compiler says
+  it in lower case, and that is the name pasted into the next call). And the answer of an applied rename and the two
+  descriptions no longer ask to rebuild what the compiler has just built.
+- **`delphi_read routine=` with the overloads of one routine** said "send the name with its class", and with the class
+  it answered the same READ-017. When all of them carry one name it says so, and that each is read by its lines.
+- **`delphi_designer set` of the `Width` and the `Height` of a form in one call listed `ClientWidth` as written
+  "also"** (`alsoWritten`) and not `ClientHeight`: of what `storedIn` already names, only the first property was
+  left out.
+- **The note of the folders a walk did not look into (LIST-019) said "7 folder(s)" and named five.** It says how
+  many it does not name.
+- **`vault_read` without `path` ignored `offset`, `limit` and `tail`** and answered the rules whole: it refuses them
+  (VAULT-046). Its header and its description say that the index comes in the same answer only when both fit.
+- **`delphi_git pull`, `push`, `fetch` and `ls-remote` in a repository with no remotes**, with none named, went to git:
+  it advises `git remote add`, which this tool does not do, and `fetch` said "done" having done nothing. GIT-106.
+- **`delphi_diagnostics` offered `.inc` in the description of `path`** and always refuses one (LSP-051).
+- **`delphi_config add-project` on a `.groupproj` that does not exist** says how a group is born - no tool creates
+  one yet -, where it treated it as a mistyped project (CFG-094): two client tests took six calls to have one.
 
 ### Changed
 
@@ -420,7 +450,13 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   write roots (`LspTests.RutasOrdinal`). `test_engine_dunitx` asks for at least 649 tests (it had stayed at 613 with
   638 there).
 - `test_rename_compilador_138` renames a field named like a parameter of a method of its class, a function of a unit
-  no project compiles, and a method a form binds.
+  no project compiles, a method a form binds, and a method with a namesake in another class, in another helper and in
+  the outer class of a nested one; and it follows the two ways out of RENAME-043, renaming back what the note says
+  does not come back.
+- Seven folders that a walk skips (`test_carpeta_distingue_135`), the four network commands of `delphi_git` in a
+  repository with no remotes (`test_round9`), `vault_read` with `limit` and no `path` (`test_vault_tail_1302`), the
+  size of a form in one call (`test_raiz_tamano_138`), the overloads of `delphi_read routine=`
+  (`test_rutina_por_nombre_138`) and `add-project` on a group that is not there (`test_carpeta_proyecto_133`).
 
 ## [1.37.0] - 2026-12-23
 
