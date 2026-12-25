@@ -1035,7 +1035,8 @@ const
   SN_REFS_SIN_RESOLVER_FMT =
     '[LSP-060] %d of "unverified": the engine was asked and has no answer for that name there. ' +
     'It has none inside an asm block, in a routine inside an IFDEF this build skips, right ' +
-    'before a < in a constant, in a unit its project does not compile, for a name whose unit it ' +
+    'before a < in a constant, in an include file (.inc), in a unit its project does not compile, for a ' +
+    'name whose unit it ' +
     'does not see, nor for ' + LO_QUE_EL_MOTOR_NO_DICE + '. ' +
     'delphi_definition on one asks it again.';
   { ...y una unidad que ningun proyecto compila: "scope" es su carpeta. Iba pegado a los que quedaban sin verificar;
@@ -1915,7 +1916,8 @@ const
   SR_JAIL_FMT =
     '[GUARD-002 DENIED] "%s" is OUTSIDE the allowed workspaces. This ' +
     'server only operates inside: %s (configured in DELPHI_MCP_ROOTS or ' +
-    'settings.ini [Workspace.<name>] Roots).';
+    'settings.ini [Workspace.<name>] Roots; a folder that is only to be ' +
+    'read goes in its ReadOnlyRoots).';
   { Una raiz de solo lectura en la lista de GUARD-002 (Lsp.Guard.NegativaDeJaula) }
   SF_JAIL_SOLO_LECTURA_FMT = '%s (read-only)';
 
@@ -6212,7 +6214,8 @@ const
   { Una unidad que ningun proyecto compila: su alcance es su carpeta. Hasta la 1.38 el motor, sin ajustes, no
     resolvia nada en ella y el rename se negaba por eso; con ellos se aplicaba sin ver los usos de otra carpeta }
   SN_RENAME_SIN_PROYECTO_FMT =
-    '[RENAME-040] No project compiles %s (one that is only the nearest .dproj does not): it is renamed in its own ' +
+    '[RENAME-040] No project compiles %s (a .dproj nearby that neither lists it nor reaches its folder is not its ' +
+    'project): it is renamed in its own ' +
     'folder, the only place looked at, and the compiler has nothing to build. A unit elsewhere that uses it keeps ' +
     'the old name. For a rename that covers a project, put the unit in it first (delphi_config add-unit, or ' +
     'add-searchpath to its folder).';
@@ -6230,10 +6233,12 @@ const
     escribir y despues ---- }
   { %0:s el proyecto, %1:d cuantas cosas nuevas dice dcc, %2:s las primeras }
   SN_RENAME_EL_COMPILADOR_FMT =
-    '[RENAME-043] APPLIED, and with the new name the compiler does not build %0:s as it did (%1:d ' +
+    '[RENAME-043] APPLIED, and with the new name the build of %0:s is not what it was (%1:d ' +
     'difference(s), in "compilerFindings"): %2:s. An error is a place still to change, or a name that cannot be ' +
     'used there; a use that went to one declaration and now goes to another compiles and does something else. ' +
-    'Change those places (delphi_edit), or rename it back; each file as it was is in __delphi-patch.';
+    'Change those places (delphi_edit), or rename it back - by hand, the lines of "changes", if that rename is ' +
+    'refused. The copies in __delphi-patch are each file before its FIRST change of today ("backups": the ones ' +
+    'this call took), not before this rename.';
   { lo que dcc ve en un uso: %0:s a donde iba, %1:s a donde va }
   SF_RENAME_USO_CAMBIA_FMT = 'a use that went to %0:s now goes to %1:s';
   SF_RENAME_USO_SE_VA_FMT = 'a use that went to %s is not one any more';
@@ -6300,7 +6305,9 @@ const
     'that name it - and lists the uses left in the code (usesInCode). The ' +
     'form itself is renamed whole, with its class and its global variable: ' +
     'this tool on its class or its variable, or delphi_designer command=set ' +
-    'prop=Name on the form.';
+    'prop=Name on the form. An event HANDLER: delphi_designer command=set on ' +
+    'its component with prop=<the event> value=nil, rename the method, then ' +
+    'set the event again with the new name.';
 
   { El renombrado de la raiz de un form (1.34, Lsp.Rename.RenombraRaiz) }
   SR_RENAME_RAIZ_SIN_T_FMT =
@@ -6347,12 +6354,16 @@ const
     'or .fmx, its class and its Name).';
 
   SR_RENAME_STRINGS_FMT =
-    '[RENAME-020 DENIED] %s inside string literals that ARE a code name, ' +
-    'as code looks it up at run time (FindComponent(''X''), MethodAddress, ' +
-    'RTTI, FindClass(''TX''), FindType(''Unit.TX''), a list ''A;B''): %s. A ' +
-    'textual rename would leave them pointing to a name that no longer ' +
-    'exists, and the compiler does not warn. A string where the name is ' +
-    'only prose (a message, a log) is a warning, like a comment.';
+    '[RENAME-020 DENIED] %s as the WHOLE text of a string literal (''X'', ' +
+    '''Unit.TX'', an item of a list ''A;B''): %s. That is how code finds a ' +
+    'name at run time (FindComponent(''X''), MethodAddress, RTTI, ' +
+    'FindClass(''TX'')), and nothing here can tell it from a text that is ' +
+    'only spelled the same: renamed, a string that is looked up would point ' +
+    'to a name that no longer exists, and the compiler does not warn. If it ' +
+    'is only a text, the rename is yours to do by hand (the lines of ' +
+    '"changes", with delphi_changeset); if it is a name, change the string ' +
+    'with them. A string with the name inside a longer text is a warning, ' +
+    'like a comment.';
 
   { V132a de la 1.23.1: mira el nombre nuevo SOLO en los ficheros que
     escribe, y lo decia como si mirase todo el proyecto }
@@ -6370,7 +6381,9 @@ const
     'those calls with their unit, or pick another name.';
 
   SN_RENAME_DESIGNER_HIT_FMT =
-    '[RENAME-005] %s in %s';
+    '[RENAME-005] %0:s in %1:s: %2:s';
+  { una de esas lineas: %0:d su numero, %1:s lo que ata (OnClick = Button1Click) }
+  SF_RENAME_LINEA_DE_FORM_FMT = 'line %0:d (%1:s)';
   { un metodo que se llama como el texto de un boton: lo que va en una cadena de un form no ata nada }
   SN_RENAME_EN_CADENA_DE_FORM_FMT =
     '[RENAME-038] %d line(s) of forms have "%s" inside a string ("designerKept"), such as a Caption: ' +
@@ -6396,7 +6409,9 @@ const
     'every occurrence of "changes" is semantically confirmed and nothing ' +
     'blocks; what keeps the old name is named ("warnings", ' +
     '"keptPlaces", "designerKept", "otherFiles"). Repeat the same call with ' +
-    'mode=apply and it is applied all or nothing. applicable=false lists ' +
+    'mode=apply and it is applied all or nothing; only then, with the new ' +
+    'name written, can the compiler say what it breaks ("compilerFindings": ' +
+    'it stays written). applicable=false lists ' +
     'the blockers - fix them or do the rename by hand with the evidence ' +
     'given. Each change carries BOTH line numbers: "line" is 1-based ' +
     '(what delphi_read shows and what delphi_changeset''s atline expects) ' +
@@ -14009,8 +14024,9 @@ const
     'whose path changes; empty: base group (all). add/remove-deployfile: ' +
     'ships on it (required). set-sdk / set-profile: applies to it. ' +
     'set-active: default build platform. set/remove/get-property: ' +
-    'group''s platform (empty: every platform; get-property reads the ' +
-    'default one).';
+    'group''s platform (empty: the base group, the IDE''s "All ' +
+    'platforms": a platform group that has its own value keeps it and ' +
+    'wins; get-property reads the default one).';
 
   SP_CFG_OUTPUT =
     'set-output: simple relative folder name; omitted: Compiled. .exe to ' +
@@ -14029,7 +14045,8 @@ const
     'Release...); with platform= too, both at once. ' +
     'set/remove/get-property: group''s configuration (with platform=, ' +
     'that pair''s group, as IDE writes a Debug option for Android64; ' +
-    'empty: all; get-property reads the default). add-deployfile: its ' +
+    'empty: the group of all configurations, and one with its own ' +
+    'value keeps it; get-property reads the default). add-deployfile: its ' +
     'config, omitted = active one. remove-deployfile: empty = all.';
 
   SP_CFG_NAME =

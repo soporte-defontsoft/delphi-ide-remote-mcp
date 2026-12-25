@@ -660,6 +660,8 @@ end;
 function RenameNucleo(const AFilePath: string; ALine, ACharacter: Integer;
   const ANewName: string; ATodas, ADelLlamador: Boolean; ADesde: UInt64;
   out AJueces: TJueces; out ARaizUnidad, ARaizNombre: string): TJSONObject;
+const
+  LINEAS_DE_FORM_DICHAS = 3; // de las que atan el nombre en un form, las que van en el aviso (RENAME-005)
 var
   Refs, DefObj: TJSONObject;
   Blockers, Warnings, Changes, UnvArr, RejArr: TJSONArray;
@@ -673,6 +675,7 @@ var
   DesignerHits, StringHits: Integer;
   StringPlaces: string; // donde estan las cadenas que bloquean: fichero:linea
   EsLocal: Boolean;
+  Suelta: Boolean;      // la unidad del simbolo no la compila ningun proyecto: su alcance es su carpeta
   LocalIni, LocalFin: Integer;
   RaizSinT: Boolean; // ya se dijo RENAME-025: la clase de una raiz sin T
   ConElNuevo: TListaDeRutas; // los de sus carpetas de busqueda que escriben el nombre nuevo (paso 5)
@@ -719,6 +722,8 @@ var
   procedure LosUsosDelCompilador(AJuez: TJuezCompilador; var ASon, AOtros: Integer; var AFuera: TArray<string>);
   var
     Nuestros: TArray<TDestinoDeUso>;
+    // a donde resolvio el MOTOR (fichero y linea) cada parecido que el compilador da por el nuestro, y por otro
+    DeLosNuestros, DeOtro: TArray<TDestinoDeUso>;
     Textos: TDictionary<string, TArray<string>>;
     D: TDestinoDeUso;
 
@@ -770,6 +775,22 @@ var
         ADestino := Van[0];
     end;
 
+    // a donde dice el motor que va una fila (su resolvedTo y su linea); False si no lo dice
+    function DondeDiceElMotor(AFila: TJSONObject; out ALugar: TDestinoDeUso): Boolean;
+    begin
+      ALugar.Path := AFila.GetValue<string>('resolvedTo', '');
+      ALugar.Linea := AFila.GetValue<Integer>('resolvedLine0', -1);
+      ALugar.Col := 0;
+      Result := (ALugar.Path <> '') and (ALugar.Linea >= 0);
+    end;
+
+    function VanAhi(const ADonde: TArray<TDestinoDeUso>; const ALugar: TDestinoDeUso): Boolean;
+    begin
+      Result := False;
+      for var Uno in ADonde do
+        Result := Result or ((Uno.Linea = ALugar.Linea) and SameFileName(Uno.Path, ALugar.Path));
+    end;
+
   begin
     // nuestro simbolo, para dcc: a donde van los usos que el motor confirmo
     for var V in Changes do
@@ -784,6 +805,12 @@ var
         var Uno := TJSONObject(Lista.Items[K]);
         if not DestinoDeLaFila(Uno, D) then
           Continue;
+        var DelMotor: TDestinoDeUso;
+        if DondeDiceElMotor(Uno, DelMotor) then
+          if EsNuestro(D) then
+            DeLosNuestros := DeLosNuestros + [DelMotor]
+          else
+            DeOtro := DeOtro + [DelMotor];
         if EsNuestro(D) then
         begin
           Entra(Uno.GetValue<string>('path', ''), Uno.GetValue<Integer>('line0', -1),
@@ -805,6 +832,28 @@ var
               PonResuelto(Fila, D.Path, D.Linea);
         end;
       end;
+    // 1b. ...y la DECLARACION de ese otro: una fila que el motor resuelve a su propia linea (el parametro, en la
+    // cabecera de la implementacion: ahi se declara, y dcc no apunta nada sobre ella) y a la que, segun el motor, van
+    // usos que el compilador acaba de dar por otro simbolo - y ninguno por el nuestro -. Deja de negar. Un campo que
+    // se llamaba como el parametro de un metodo de su clase no se podia renombrar: RENAME-017 con una sola fila, esa
+    // (test completo de Sonnet sobre la r13 de la 1.38, 25-dic-2026). Sin un uso que lo diga - un parametro que
+    // nadie usa - sigue negando: no hay juez
+    for var K := PendRej.Count - 1 downto 0 do
+    begin
+      var Uno := TJSONObject(PendRej.Items[K]);
+      var Suya, DelMotor: TDestinoDeUso;
+      Suya.Path := Uno.GetValue<string>('path', '');
+      Suya.Linea := Uno.GetValue<Integer>('line0', -1);
+      Suya.Col := 0;
+      if not DondeDiceElMotor(Uno, DelMotor) or (DelMotor.Linea <> Suya.Linea) or
+         not SameFileName(DelMotor.Path, Suya.Path) then
+        Continue;
+      if VanAhi(DeOtro, Suya) and not VanAhi(DeLosNuestros, Suya) then
+      begin
+        Inc(AOtros);
+        SonOtro.AddElement(TJSONObject(PendRej.Remove(K)));
+      end;
+    end;
     // 2. ...y los que ni miro. Lo de un include sale con el fichero de su unidad y la linea del include: ahi no
     // esta el nombre, y se queda para lo que diga el compilador despues
     Textos := TDictionary<string, TArray<string>>.Create;
@@ -891,6 +940,7 @@ begin
     StringHits := 0;
     StringPlaces := '';
     EsLocal := False;
+    Suelta := False;
     LocalIni := 0;
     LocalFin := 0;
     RaizSinT := False;
@@ -934,7 +984,8 @@ begin
       // se DICE (David, 24-dic-2026: "si es un archivo suelto o un form suelto que no pertenece a ningun proyecto,
       // pues se cambia y punto"). Se negaba desde el mismo dia (RENAME-040, por test_unidad_compartida_137 S7: una
       // unidad de OTRA carpeta que la usaba dejaba de compilar): eso es de fuera del alcance de un rename
-      if not EsLocal and (PathDenied(DefPath) = '') and NingunoLaCompila(DefPath) then
+      Suelta := not EsLocal and (PathDenied(DefPath) = '') and NingunoLaCompila(DefPath);
+      if Suelta then
         Warnings.Add(MsgFmt(SN_RENAME_SIN_PROYECTO_FMT, [TPath.GetFileName(DefPath)]));
       if (PathDenied(DefPath) = '') and EsLaCabeceraDeSuUnidad(DefPath, DefLine, Ident) then
         Blockers.Add(MsgFmt(SR_RENAME_UNIDAD_FMT, [Ident]));
@@ -1177,8 +1228,10 @@ begin
       // (el proyecto de ese alcance, como lo dice references)
       if Refs.GetValue('project') <> nil then
         Result.AddPair('project', Refs.GetValue('project').Value);
-      // ...y que es el UNICO: los demas no se han buscado (una local no sale de su rutina)
-      if not EsLocal then
+      // ...y que es el UNICO: los demas no se han buscado (una local no sale de su rutina; y de una unidad suelta
+      // ya lo dice RENAME-040: con las dos, la nota hablaba de "this project" sin proyecto ninguno - prueba parcial
+      // de la 1.38, 25-dic-2026)
+      if not EsLocal and not Suelta then
         Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
       if Refs.GetValue('otherFiles') <> nil then
       begin
@@ -1333,12 +1386,20 @@ begin
       begin
         P := EnForms[I].Path;
         N := 0;
+        // (las primeras, con su linea y lo que atan: con solo el fichero habia que ir a buscarlas al form -
+        // prueba parcial de la 1.38, 25-dic-2026)
+        var Lineas := '';
         while (I < Length(EnForms)) and SameFileName(EnForms[I].Path, P) do
         begin
+          if N < LINEAS_DE_FORM_DICHAS then
+            Lineas := Lineas + IfThen(Lineas <> '', '; ') +
+              MsgFmt(SF_RENAME_LINEA_DE_FORM_FMT, [EnForms[I].Line + 1, EnForms[I].Text.Trim])
+          else if N = LINEAS_DE_FORM_DICHAS then
+            Lineas := Lineas + '; ...';
           Inc(N);
           Inc(I);
         end;
-        Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, N), P]));
+        Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, N), P, Lineas]));
       end;
       // (T14 del cierre de la 1.34) tras RENAME-025 no va RENAME-019: mandaba usar esta
       // tool sobre la clase, que es lo que se acaba de hacer
@@ -2024,7 +2085,9 @@ begin
         except
           // uno que no se deja leer no la lista (como References)
         end;
-      Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
+      // (de un form sin proyecto no hay "this project" del que hablar: la otra puerta de la misma nota)
+      if Nuestro.Dproj <> '' then
+        Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
       Disenadores;
       Proyectos;
       // 6. lo que se escribe, cada fichero por la puerta de escritura

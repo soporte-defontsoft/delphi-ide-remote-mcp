@@ -39,6 +39,18 @@ type
     procedure LasEntradasSonLasDeLaRtl;
   end;
 
+  { Donde busca un rename un simbolo (TLoQueCompila.DondeBuscar, 1.38): las carpetas de la Library del IDE que
+    estan en nuestras raices cuentan como compiladas por el proyecto, y solo se recorren por un simbolo que se
+    declara o se usa en una de ellas. Se recorrian en cada rename: su carpeta salia en "scope" y sus cadenas
+    entre las menciones de un simbolo de un proyecto que ni la usaba. Sin disco: la cuenta }
+  [TestFixture]
+  TDondeSeBuscaTests = class
+  public
+    [Test] procedure UnSimboloDelProyectoNoRecorreLaBiblioteca;
+    [Test] procedure UnSimboloDeLaBibliotecaSiLaRecorre;
+    [Test] procedure SinBibliotecaTodasSeRecorren;
+  end;
+
 implementation
 
 uses
@@ -293,8 +305,64 @@ begin
     end, EInOutError);
 end;
 
+const
+  DEL_PROYECTO = 'C:\casa\app';
+  DE_SU_BUSQUEDA = 'C:\casa\comun';
+  DE_LA_BIBLIOTECA = 'C:\casa\componentes\fuente';
+  OTRA_DE_LA_BIBLIOTECA = 'C:\casa\componentes\otra';
+
+// un proyecto con su carpeta, una de su search path y dos de la Library del IDE
+function UnProyecto: TLoQueCompila;
+begin
+  Result := Default(TLoQueCompila);
+  Result.Dproj := DEL_PROYECTO + '\P.dproj';
+  Result.Carpetas := [DEL_PROYECTO, DE_SU_BUSQUEDA, DE_LA_BIBLIOTECA, OTRA_DE_LA_BIBLIOTECA];
+  Result.DeLaBiblioteca := [DE_LA_BIBLIOTECA, OTRA_DE_LA_BIBLIOTECA];
+end;
+
+procedure TDondeSeBuscaTests.UnSimboloDelProyectoNoRecorreLaBiblioteca;
+begin
+  var P := UnProyecto;
+  var Donde := P.DondeBuscar(P.Carpetas, [DEL_PROYECTO + '\UCalc.pas']);
+  Assert.AreEqual(2, Integer(Length(Donde)), 'de las cuatro, las dos que no son de la biblioteca');
+  Assert.AreEqual(DEL_PROYECTO, Donde[0], 'la del proyecto');
+  Assert.AreEqual(DE_SU_BUSQUEDA, Donde[1], 'la de su search path es suya: se recorre');
+  // ...y declarado en la de su search path, igual
+  Assert.AreEqual(2, Integer(Length(P.DondeBuscar(P.Carpetas, [DE_SU_BUSQUEDA + '\UComun.pas']))),
+    'un simbolo de la carpeta de su search path tampoco la recorre');
+  // una carpeta de DEBAJO de una de la biblioteca no es ella: dcc no baja
+  Assert.AreEqual(2, Integer(Length(P.DondeBuscar(P.Carpetas, [DE_LA_BIBLIOTECA + '\sub\UY.pas']))),
+    'lo de debajo de una carpeta de la biblioteca no es de ella');
+end;
+
+procedure TDondeSeBuscaTests.UnSimboloDeLaBibliotecaSiLaRecorre;
+begin
+  var P := UnProyecto;
+  // se declara en una de ellas: todas, tambien la otra (un componente usa a otro)
+  Assert.AreEqual(4, Integer(Length(P.DondeBuscar(P.Carpetas, [DE_LA_BIBLIOTECA + '\UBoton.pas']))),
+    'un simbolo de la biblioteca se busca en todas las carpetas, como hasta ahora');
+  // basta uno de los que se le dan (las unidades donde ya se sabe que se usa), y por la ruta, no por su texto
+  Assert.AreEqual(4, Integer(Length(P.DondeBuscar(P.Carpetas,
+    [DEL_PROYECTO + '\UCalc.pas', UpperCase(OTRA_DE_LA_BIBLIOTECA) + '\UX.pas']))),
+    'con un uso en una carpeta de la biblioteca, escrita con otras mayusculas, tambien');
+end;
+
+procedure TDondeSeBuscaTests.SinBibliotecaTodasSeRecorren;
+begin
+  var P := UnProyecto;
+  P.DeLaBiblioteca := nil;
+  Assert.AreEqual(4, Integer(Length(P.DondeBuscar(P.Carpetas, [DEL_PROYECTO + '\UCalc.pas']))),
+    'sin carpetas de la biblioteca no se quita ninguna');
+  // filtra lo que se le da: CarpetasConLoSuyo lleva ademas las de lo que el proyecto lista
+  P := UnProyecto;
+  P.Listadas := ['C:\casa\otra\ULista.pas'];
+  Assert.AreEqual(3, Integer(Length(P.DondeBuscar(P.CarpetasConLoSuyo, [DEL_PROYECTO + '\UCalc.pas']))),
+    'las dos del proyecto y la de lo que lista');
+end;
+
 initialization
 
 TDUnitX.RegisterTestFixture(TRutasDelDiscoTests);
+TDUnitX.RegisterTestFixture(TDondeSeBuscaTests);
 
 end.

@@ -59,9 +59,19 @@ type
   TLoQueCompila = record
     Dproj, Principal: string; // '' = una unidad de ningun proyecto
     Listadas, Carpetas: TArray<string>;
+    { De Carpetas, las que solo son de la Library del IDE (el proyecto no las escribe en su search path): cuentan
+      para Compila - dcc compila la fuente de un componente de la casa - y solo se RECORREN por un simbolo que se
+      declara o se usa en una de ellas (DondeBuscar) }
+    DeLaBiblioteca: TArray<string>;
     Duda: Boolean;            // su .dproj o su .dpr no se dejo leer: todo cuenta
     { Las carpetas donde hay algo suyo: Carpetas y las de lo que lista, cada una una vez }
     function CarpetasConLoSuyo: TArray<string>;
+    { Donde se BUSCA un simbolo: ACarpetas (Carpetas o CarpetasConLoSuyo) sin las de DeLaBiblioteca, salvo que
+      alguno de ASuyos - el fichero donde se declara, o las unidades donde ya se sabe que se usa - este en una de
+      ellas. Una biblioteca no usa lo que declara un proyecto, y recorrerla en cada rename de el ponia su carpeta
+      en "scope" y sus cadenas entre las menciones, con una nota al lado que decia que fuera del proyecto no se
+      mira (34 ficheros de una biblioteca que el proyecto ni usaba; prueba parcial de la 1.38, 25-dic-2026) }
+    function DondeBuscar(const ACarpetas, ASuyos: TArray<string>): TArray<string>;
     { Una unidad compartida es de cada uno que la compila. Un .inc es de quien lo
       incluye, que no lo dice ningun .dpr: siempre cuenta - se quedaba sin renombrar
       el uso de uno, con applied, y el proyecto no compilaba (revisor del
@@ -1457,6 +1467,19 @@ begin
       Result := Result + [TPath.GetDirectoryName(L)];
 end;
 
+function TLoQueCompila.DondeBuscar(const ACarpetas, ASuyos: TArray<string>): TArray<string>;
+begin
+  if Length(DeLaBiblioteca) = 0 then
+    Exit(ACarpetas);
+  for var S in ASuyos do
+    if (S <> '') and RutaEnLista(SinBarraFinal(TPath.GetDirectoryName(LongCanonical(S))), DeLaBiblioteca) then
+      Exit(ACarpetas);
+  Result := [];
+  for var C in ACarpetas do
+    if not RutaEnLista(C, DeLaBiblioteca) then
+      Result := Result + [C];
+end;
+
 function LoQueCompila(const AFichero: string): TLoQueCompila;
 begin
   Result := LoQueCompilaElProyecto(TLspSession.Instance.FindDproj(AFichero));
@@ -1498,12 +1521,18 @@ begin
     // dcc las compila igual, y salian como ficheros que el proyecto no compila. La puerta a secas y no
     // EsNuestro: de estas ya se sabe que son de la biblioteca, asi que solo son nuestras donde se escribe; y
     // EsNuestro las comparaba una a una con las ~60, por su ruta real: 1,6 s en CADA rename (22-dic-2026)
+    var Suyas := Length(Result.Carpetas);
     for var C in IdePlatformLibraryPaths(DiscoverRadStudio, Info.PlataformaPorDefecto, VALOR_SEARCH_PATH,
       Info.ConfigPorDefecto) do
       if PathDenied(C) = '' then
         Result.Carpetas := Result.Carpetas + [C];
     for var I := 0 to High(Result.Carpetas) do
+    begin
       Result.Carpetas[I] := SinBarraFinal(LongCanonical(Result.Carpetas[I]));
+      // (la que el proyecto ya escribe en su search path es suya, no de la biblioteca)
+      if (I >= Suyas) and not RutaEnLista(Result.Carpetas[I], Copy(Result.Carpetas, 0, Suyas)) then
+        Result.DeLaBiblioteca := Result.DeLaBiblioteca + [Result.Carpetas[I]];
+    end;
   except
     Result.Duda := True;
   end;
@@ -2163,7 +2192,7 @@ begin
           var Quien := (if K < 0 then Nuestro else LoQueCompilaElProyecto(Consumen[K]));
           if K >= 0 then
             Consumidores := Consumidores + [Quien];
-          for var C in Quien.Carpetas do
+          for var C in Quien.DondeBuscar(Quien.Carpetas, [TargetPath]) do
           begin
             if CarpetasVistas.IndexOf(C) >= 0 then
               Continue;
@@ -2869,7 +2898,7 @@ begin
       if not RutaEnLista(Otro, [Quienes[0].Dproj]) then
         Quienes := Quienes + [LoQueCompilaElProyecto(Otro)];
     for var Quien in Quienes do
-      for var C in Quien.CarpetasConLoSuyo do
+      for var C in Quien.DondeBuscar(Quien.CarpetasConLoSuyo, AUnidades + [AFilePath]) do
         if EsNuestro(C) and TDirectory.Exists(C) and ((Root = '') or not RutaDentroDe(Root, C)) then
           for var E in EntradasConDatos(C, False) do
             if E.EsFicheroLlano and EsRutaDeDesigner(E.Ruta) and (Lista.IndexOf(E.Ruta) < 0) and

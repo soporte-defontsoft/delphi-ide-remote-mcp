@@ -37,6 +37,11 @@ uses
   FMX.ExtCtrls, FMX.Calendar, FMX.EditBox, FMX.SearchBox, FMX.Platform, FMX.Filter.Effects,
   FMX.MediaLibrary.Actions, FMX.StdActns, FMX.WebBrowser, FMX.Media, FMX.Gestures,
   FMX.Controls.Model, FMX.Presentation.Style, FMX.Dialogs, FMX.DialogService,
+  // la presentacion con estilo de la rejilla: FMX.Grid no la usa (el IDE la anade al uses del form al guardar), y
+  // sin ella una rejilla salia con el texto "A descendant of TStyledPresentationProxy has not been registered for
+  // class TStringGrid" - solo en un form que no hace cargar ningun paquete, que si alguno la arrastra se inicializa
+  // (medido el 25-dic-2026: packages 0/0 la pintaba asi y 110/150 bien; test completo de Sonnet sobre la r13)
+  FMX.Grid.Style,
   FMX.Platform.Win;
 
 type

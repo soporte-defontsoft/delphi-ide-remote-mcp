@@ -16,6 +16,13 @@ escribir, otra vez: lo que el compilador dice de nuevo se DICE (compilerFindings
   G1 dos proyectos de UN project group que comparten una unidad: se renombra en los dos y se compilan los dos
   G2 los mismos SIN grupo: solo el del fichero; el otro ni se toca ni se mira
   G3 allroots ya no es un parametro del rename
+  C7 un campo que se llama como el parametro de un metodo de SU clase: cambia el campo y el parametro se queda en sus
+     tres sitios. ROJO en la r13: RENAME-017 por la declaracion del parametro en la cabecera de la implementacion,
+     que el motor resuelve a si misma y de la que dcc no apunta nada (el completo de Sonnet, 25-dic-2026)
+  S1 una unidad que ningun proyecto compila: se renombra, lo dice (RENAME-040) y la respuesta no habla de "this
+     project". ROJO en la r13: traia RENAME-037 (el parcial de Sonnet)
+  D1 un metodo que un form ata: se niega (RENAME-019) y el aviso lleva la linea y lo que ata. ROJO en la r13: solo el
+     fichero
 
 Uso:  python tests/test_rename_compilador_138.py [exe]
 """
@@ -177,6 +184,39 @@ try:
     # ---- G3: allroots ya no existe en el rename
     j, r = renombra(b, ('Uno/U1.pas', 'Compartida(1)', 'Compartida'), 'OtraVez', modo='preview', allroots=True)
     check('G3 allroots ya no es un parametro del rename: lo dice, y no renombra nada', 'allroots' in r and not j.get('applicable'), r[:300])
+
+    # ---- C7: un campo que se llama como el parametro de un metodo de su clase
+    UCAJA = UNI % ('UCaja', 'type\n  TCaja = class\n  private\n    Total: Integer;\n  public\n    procedure Sumar(Total: Integer);\n    function Leer: Integer;\n  end;',
+                   'procedure TCaja.Sumar(Total: Integer);\nbegin\n  Self.Total := Self.Total + Total;\nend;\nfunction TCaja.Leer: Integer;\nbegin\n  Result := Total;\nend;')
+    b = proyecto('campo', {'App/P.dpr': PROG % ('P', "UCaja in 'UCaja.pas'", '  with TCaja.Create do begin Sumar(3); Sumar(4); Writeln(Leer); end;'), 'App/UCaja.pas': UCAJA})
+    antes = arnes.compila(b, 'App/P.dpr', [])[0]
+    j, r = renombra(b, ('App/UCaja.pas', '    Total: Integer;', 'Total'), 'Acumulado')
+    despues = arnes.compila(b, 'App/P.dpr', [])[0]
+    t = open(os.path.join(b, 'App', 'UCaja.pas'), encoding='utf-8-sig').read()
+    check('C7 un campo que se llama como el parametro de un metodo de su clase: aplicado, comprobado por el compilador, y el programa escribe lo mismo',
+          j.get('applied') is True and j.get('compilerChecked') is True and antes == despues == '7', (antes, despues, r[:600]))
+    check('C7 ...el parametro se queda en sus tres sitios (y se listan en lookalikes) y el campo cambia en los suyos',
+          'procedure Sumar(Total: Integer);' in t and 'procedure TCaja.Sumar(Total: Integer);' in t
+          and 'Self.Acumulado := Self.Acumulado + Total;' in t and 'Acumulado: Integer;' in t and 'Result := Acumulado;' in t
+          and r.count('resolvedTo') == 3, (t[:500], r.count('resolvedTo')))
+
+    # ---- S1: una unidad que ningun proyecto compila
+    b = os.path.join(J, 'suelta')
+    arnes.esc(os.path.join(b, 'ULibre.pas'), UNI % ('ULibre', 'function Tres(N: Integer): Integer;', 'function Tres(N: Integer): Integer;\nbegin\n  Result := N * 3;\nend;'))
+    j, r = renombra(b, ('ULibre.pas', 'function Tres', 'Tres'), 'PorTres')
+    check('S1 una unidad suelta: aplicado, lo dice (RENAME-040), y ni RENAME-035 ni RENAME-037: no hay proyecto del que hablar',
+          j.get('applied') is True and any(mc.es(w, 'SN_RENAME_SIN_PROYECTO_FMT') for w in j.get('warnings', []))
+          and 'otherProjectsNote' not in j and not mc.es(r, 'SN_RENAME_SOLO_APLICADO') and not mc.es(r, 'SN_RENAME_SOLO_SU_PROYECTO'), r[:600])
+
+    # ---- D1: un metodo que un form ata por su nombre
+    b = proyecto('form', {'App/P.dpr': PROG % ('P', "UF in 'UF.pas'", '  Writeln(1);'),
+                          'App/UF.pas': UNI % ('UF', 'uses System.Classes;\ntype\n  TF = class(TComponent)\n  published\n    procedure Pulsa(Sender: TObject);\n  end;',
+                                               'procedure TF.Pulsa(Sender: TObject);\nbegin\nend;'),
+                          'App/UF.dfm': 'object F: TF\n  object B: TButton\n    OnClick = Pulsa\n  end\nend\n'})
+    j, r = renombra(b, ('App/UF.pas', 'procedure Pulsa', 'Pulsa'), 'Aprieta', modo='preview')
+    check('D1 un metodo que un form ata: no aplicable (RENAME-019), y RENAME-005 dice su linea y lo que ata',
+          not j.get('applicable') and any(mc.es(x, 'SR_RENAME_DESIGNER_FMT') for x in j.get('blockers', []))
+          and any(mc.es(w, 'SN_RENAME_DESIGNER_HIT_FMT') and 'line 3 (OnClick = Pulsa)' in w for w in j.get('warnings', [])), r[:700])
 finally:
     s.mata()
 

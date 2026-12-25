@@ -228,8 +228,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   symbols says which parameters each routine has, and the place is now the declaration of the parameter: in a header
   that only declares (the interface, the class), the one of the implementation, which the engine gives for the routine.
   References of a parameter, from either header or from a use, give both headers and its uses, and
-  `delphi_rename_symbol` renames it (it could not before) when no other symbol of the project has its name; one that
-  does, as the parameter of another routine, still refuses it (RENAME-017).
+  `delphi_rename_symbol` renames it (it could not before), also when another routine of the project has a parameter
+  with its name: the compiler tells them apart (below).
 - **`delphi_diagnostics` says when its `project` is only the nearest one** (LSP-062): it neither lists the unit nor
   searches its folder, and lent its settings. It was taken for the project of the unit.
 - **`byFolder`, in a list that does not fit one page, says when it does not name every folder** (`byFolderNotShown`): it
@@ -328,6 +328,40 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   reports sent at once to a server that had none yet, 7 were written; with eight threads on a branch of three new
   levels, 168 rounds of 200 failed, and none with one level. It now tries again while the branch has grown since its
   last attempt.
+- **A rename of a project's symbol no longer walks the IDE's library folders.** Since 1.37 the folders of the IDE's
+  Library path that are inside the write roots - the source of a house component - count as compiled by the project,
+  and every rename and `delphi_references` read their sources: a project that did not use the library got its folder
+  in `scope` and its strings among the mentions (RENAME-007), next to a note saying that nothing outside the project is
+  looked for. Measured with a console project of three units: 17 files scanned, 14 of them of a library it does not
+  use. They are walked only for a symbol that is declared or used in one of them: a library does not use what a
+  project declares.
+- **A rename in a unit no project compiles no longer speaks of "this project"**: RENAME-035 and RENAME-037 are not
+  added (RENAME-040 says where it looked), and RENAME-040 says which `.dproj` is not its project. Nor does the rename
+  of a form that has no project.
+- **RENAME-043 said that each file as it was is in `__delphi-patch`.** The copy there is the file before its FIRST
+  change of the day: in a file edited earlier, restoring it to undo the rename loses that work. It says so now, and
+  "the build is not what it was" in place of "does not build as it did" - a use that goes to another declaration
+  compiles. And "rename it back" comes with what to do when that rename is refused (the old name is still written in
+  the file: an `inherited Clear` after renaming an override of `Clear`): the lines of `changes`, by hand.
+- **RENAME-020 said that the string IS a code name.** It knows only that the whole text of a string is the name: it
+  says that, and what to do when it is a text and when it is a name.
+- **A name a form binds comes with its line and what it binds** (RENAME-005: `line 12 (OnClick = Button1Click)`; it
+  gave the file alone), and RENAME-019 says how an event handler is renamed: unbind, rename, bind again.
+- **The preview of a rename says that the compiler can tell what the new name breaks only once it is written**
+  (RENAME-008), and LSP-060 names an include file among the places where the engine has no answer.
+- **A field with the name of a parameter of a method of its own class can be renamed.** Of the three places the
+  parameter is written in, the compiler told two for another symbol; the third, its declaration in the header of the
+  implementation, is one the engine resolves to itself and the compiler points nothing at, and it alone refused the
+  rename (RENAME-017, "1 occurrence" next to three lookalikes). A place the engine resolves to its own line, with uses
+  going to it that the compiler gave for another symbol and none for the renamed one, is the declaration of that
+  other symbol. The same goes for a parameter that another routine also has. A homonymous parameter that nobody uses
+  still refuses: no judge says what it is.
+- **A `remote-run` that could not be sent to its target stayed in `delphi_paserver command=jobs`** as one this server
+  had started (RUN-010 came back, and the job was noted before the sending): `output` of it answered RUN-018 with three
+  causes, none of them true, and every later Deploy asked the target about it. It is taken off the list.
+- **The preview of an FMX form with a grid drew "A descendant of TStyledPresentationProxy has not been registered
+  for class TStringGrid"** in place of the grid, when no component of the form made the renderer load a package: the
+  renderer linked `FMX.Grid` and not `FMX.Grid.Style`, the unit the IDE adds to the form on save.
 
 ### Changed
 
@@ -344,6 +378,12 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   never crosses a link, the one of a move and what is always skipped lived in three units.
 - **A note that several entries of one `delphi_designer` batch repeat goes whole once**, and after that as
   `[CODE] as above, in this answer.`: the answer of a 10-entry batch is 40 to 50 % shorter.
+- **`delphi_config` says what an empty `platform` or `config` means for a property**: the base group (the IDE's "All
+  platforms"), or the group of all configurations, and a group with its own value keeps it and wins. It said "every
+  platform", and an agent that wanted a value in every build edited the `.dproj` by hand instead; the answer already
+  named the group it wrote and the ones that win over it (CFG-136).
+- **The refusal of a path outside the workspace names `ReadOnlyRoots`** (GUARD-002), where a folder that is only read is
+  declared. It named `Roots` alone, and an agent asked for a kind of root that already exists.
 
 ### Tests
 
@@ -376,7 +416,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   over HTTP; `test_matriz_del_motor_138` also asks `delphi_hover` in every place.
 - The engine's own suite has eight threads creating the same folder at once, with one level to make and with three
   (`LspTests.ReclamaArbol`), and what the judge of a rename remembers of how long a project takes to build
-  (`LspTests.JuezCompilador`). `test_engine_dunitx` asks for at least 646 tests (it had stayed at 613 with 638 there).
+  (`LspTests.JuezCompilador`), and where a rename looks for a symbol when folders of the IDE's library are in the
+  write roots (`LspTests.RutasOrdinal`). `test_engine_dunitx` asks for at least 649 tests (it had stayed at 613 with
+  638 there).
+- `test_rename_compilador_138` renames a field named like a parameter of a method of its class, a function of a unit
+  no project compiles, and a method a form binds.
 
 ## [1.37.0] - 2026-12-23
 

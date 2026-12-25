@@ -198,7 +198,9 @@ answers your client did not get go to THAT name's mailbox.
   its global variable: the whole form - its Name, its class (T + Name, as
   the IDE), the variable that carries the Name, every use, the forms that
   embed it and its project. A Caption equal to the old Name stays
-  (`designerKept`).
+  (`designerKept`). An event handler a form binds (`OnClick = X`; `RENAME-005`
+  gives its line): `delphi_designer command=set` on the component with
+  `prop=OnClick value=nil`, rename the method, then set it again.
 - If `applicable=true`, repeat the same call with `mode=apply`: the tool
   writes it through the changeset engine (all files or none, a backup of
   each), builds the project again and answers with the commit and with what

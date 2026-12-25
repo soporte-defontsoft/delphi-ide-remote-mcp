@@ -803,6 +803,21 @@ begin
   end;
 end;
 
+// AJobId no llego al destino: paclient no pudo mandarlo (RUN-010). Nunca existio alli: fuera de la lista. Se
+// quedaba: jobs lo listaba como arrancado, su output contestaba RUN-018 con tres causas que no eran, y cada Deploy
+// preguntaba por el al destino (test completo de Sonnet sobre la r13 de la 1.38, 25-dic-2026)
+procedure OlvidaTrabajo(const AJobId: string);
+begin
+  GTrabajosLock.Enter;
+  try
+    var I := GTrabajos.IndexOfName(AJobId);
+    if I >= 0 then
+      GTrabajos.Delete(I);
+  finally
+    GTrabajosLock.Leave;
+  end;
+end;
+
 // AJobId acabo: este proceso leyo la linea de su codigo (McpRunJob.LineaRC). Solo con esa
 // prueba: sin su .pid no es acabado (el lanzador puede no haberlo escrito aun)
 procedure ApuntaTrabajoAcabado(const AJobId: string);
@@ -1459,6 +1474,7 @@ begin
   BorraFichero(GuionFile, ltTemporal);
   if Rc <> 0 then
   begin
+    OlvidaTrabajo(JobId);
     Result.AddPair('success', TJSONBool.Create(False));
     Result.AddPair('error', MsgFmt(SR_REMOTERUN_PUT_FMT, [Rc, Output.Trim]));
     Exit;

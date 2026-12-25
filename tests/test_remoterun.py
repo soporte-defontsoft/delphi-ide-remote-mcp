@@ -487,7 +487,12 @@ srv_lz.mata()
 # 9) un PAServer que no contesta (E0003): DENIED -algo se interpone- y no
 #    INTERNAL -el servidor se rompio-, con que mirar (28-sep: tres
 #    destinos apagados contestaban INTERNAL, tambien a desktop status)
+def trabajos():
+    return (mc.como_json(call('delphi_paserver', {'command': 'jobs', 'name': PROFILE, 'project': DPROJ}, t=60)) or {}).get('jobs') or []
+
+
 SIN = os.path.join(SCRATCH, '_sin_paserver')
+de_antes = trabajos()
 open(SIN, 'w').write('x')
 try:
     r = call('delphi_paserver', {'command': 'remote-run', 'name': PROFILE, 'project': DPROJ,
@@ -499,6 +504,9 @@ check('PAServer que no contesta: DENIED y que mirar (era INTERNAL)',
       mc.abre(j.get('error', ''), 'SR_REMOTERUN_PUT_FMT') and
       j.get('error', '').startswith('[RUN-010 DENIED]') and 'E0003' in j.get('error', ''),
       r[:300])
+# ...y el trabajo que no llego a mandarse no queda en la lista de los que este servidor arranco (ROJO en la r13 de la
+# 1.38: jobs lo listaba y su output daba RUN-018 con tres causas que no eran; el completo de Sonnet, 25-dic-2026)
+check('PAServer que no contesta: el trabajo que no se mando no queda en jobs', trabajos() == de_antes, (de_antes, trabajos()))
 # ...y desktop status contra ese destino: no alcanzable es SU respuesta (reachable=false, el
 # motivo en hint, sin error), como en su gemela test-connection (test completo de Opus de la
 # 1.22.0: DENIED)

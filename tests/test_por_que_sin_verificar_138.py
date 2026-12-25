@@ -99,10 +99,15 @@ try:
               conf == esperado and j.get('unverified') == [], (conf, str(j)[:900]))
     otros = sorted(h['text'].strip() for d in j.get('rejected') or [] for x in d['files'] for h in x['hits'] if h['text'].strip().startswith('function '))
     check('P4 ...y las cabeceras de otra rutina con un A son su parametro, no este', len(otros) == 2 and all(x.startswith('function Doble(A') for x in otros), otros)
-    r = s.call('delphi_rename_symbol', {'path': f, 'line': medio[0], 'character': LINEAS[medio[0]].index('A: '), 'newname': 'Cuanto'}, t=300)
+    # (hasta la r13 de la 1.38 era un limite apuntado: RENAME-017 por la cabecera de la implementacion de la OTRA
+    # rutina, que el motor resuelve a si misma y de la que el compilador no apunta nada. Sus usos, que el compilador
+    # da por otro simbolo, dicen que ahi se declara ese otro)
+    r = s.call('delphi_rename_symbol', {'path': f, 'line': medio[0], 'character': LINEAS[medio[0]].index('A: '), 'newname': 'Cuanto', 'mode': 'apply'}, t=300)
     j = mc.como_json(r) or {}
-    check('P4c renombrar un parametro que otra rutina del proyecto tambien tiene: se niega (RENAME-017) y no escribe nada (un limite, apuntado)',
-          j.get('applicable') is False and mc.es(str(j.get('blockers')), 'SR_RENAME_HOMONYMS_FMT') and mc.lee(f).count('(A: Integer)') == 4, r[:600])
+    hoy = mc.lee(f)
+    check('P4c renombrar un parametro que otra rutina del proyecto tambien tiene: cambia el suyo (dos cabeceras y su uso), el de la otra se queda, y compila (ROJO en la r13: RENAME-017)',
+          j.get('applied') is True and hoy.count('function Medio(Cuanto: Integer)') == 2 and 'Result := Cuanto div 2;' in hoy
+          and hoy.count('function Doble(A: Integer)') == 2 and 'Result := A * 2;' in hoy and mc.build_ok(s.call, os.path.join(D, 'PM.dproj'))[0], r[:900])
     u = os.path.join(D, 'UUnico.pas')
     mc.escribe_bytes(u, b'unit UUnico;\r\ninterface\r\nfunction Triple(Cantidad: Integer): Integer;\r\nimplementation\r\nfunction Triple(Cantidad: Integer): Integer;\r\nbegin\r\n  Result := Cantidad * 3;\r\nend;\r\nend.\r\n')
     s.call('delphi_config', {'command': 'add-unit', 'project': os.path.join(D, 'PM.dproj'), 'path': 'UUnico.pas'}, t=60)

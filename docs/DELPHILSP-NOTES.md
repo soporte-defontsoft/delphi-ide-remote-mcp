@@ -285,7 +285,14 @@ Troubleshooting facts (docwiki "Troubleshooting: Delphi LSP"):
 
 - definition/Ctrl+Click requires symbol reference info (`$Y`) on, and the
   declaring source reachable via search/browsing path when DCUs shadow it.
-- DelphiLSP only works inside **active** IFDEF branches.
+- DelphiLSP only works inside **active** IFDEF branches. Not quite (measured
+  2026-12-25 on 37.0): for a loose statement in a branch this build skips,
+  `definition` answers by the NAME alone. `NoExisteNada.Ayuda;` under
+  `{$IFDEF LINUX}` in a Win64 project came back as the unit's own `Ayuda`,
+  though `NoExisteNada` exists nowhere. `delphi_references` gives it as
+  confirmed and a rename changes it with the rest; the compiler judge has
+  nothing to say there (that branch is in its index, bare). A whole routine
+  inside the skipped branch gets no answer (`LSP-060`).
 - Files need **consistent line endings** (mixed EOLs break it). Not
   reproduced on 37.0 (measured 2026-10-11): five LF lines, and then five
   lone CRs, in the middle of a CRLF unit - `definition` from a call below
