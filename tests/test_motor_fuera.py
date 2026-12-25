@@ -178,6 +178,22 @@ PDENTRO = proyecto('ProyIncDentro', '11111111-2222-3333-4444-555555555530', '', 
 escribe(os.path.join(PDENTRO, 'dentro.inc'), "  CLAVE_DE_DENTRO = 'valor de dentro';\n")
 escribe(os.path.join(PDENTRO, 'UUsaInc.pas'), UUSAINC.replace('CLAVE_DE_FUERA', 'CLAVE_DE_DENTRO'))
 
+# F9b: el include que trae el de fuera NO esta junto a la unidad: en la carpeta del proyecto (la unidad, en una
+# subcarpeta) y en una carpeta de su search path. symbols lo buscaba solo junto a la unidad, y el arbol salia con lo
+# de fuera (rev7 de la 1.38, medido: ROJO contra d2cf0e4f)
+UINC_PUENTE = "unit UInc;\ninterface\nconst\n  {$I puente.inc}\nimplementation\nend.\n"
+PUENTE_A_FUERA = "  {$I '%s'}\n" % os.path.join(FUERA, 'secreto.inc')
+PSUB = proyecto('ProyIncSub', '11111111-2222-3333-4444-555555555550', '', 'UUsaInc', UUSAINC,
+                "  UInc in 'sub\\UInc.pas',\n  UUsaInc in 'UUsaInc.pas'",
+                '<DCCReference Include="sub\\UInc.pas"/>\n    <DCCReference Include="UUsaInc.pas"/>')
+escribe(os.path.join(PSUB, 'sub', 'UInc.pas'), UINC_PUENTE)
+escribe(os.path.join(PSUB, 'puente.inc'), PUENTE_A_FUERA)
+PBUS = proyecto('ProyIncBusca', '11111111-2222-3333-4444-555555555551', '..\\libinc;', 'UInc', UINC_PUENTE,
+                "  UInc in 'UInc.pas',\n  UUsaInc in 'UUsaInc.pas'",
+                '<DCCReference Include="UInc.pas"/>\n    <DCCReference Include="UUsaInc.pas"/>')
+escribe(os.path.join(PBUS, 'UUsaInc.pas'), UUSAINC)
+escribe(os.path.join(RAIZ, 'libinc', 'puente.inc'), PUENTE_A_FUERA)
+
 # F10: el campo de una clase GENERICA de fuera, por una instancia: definition calla (el motor no lo resuelve) y hover
 # daba su firma (revisor de la 1.38; la r12, igual)
 escribe(os.path.join(FUERA, 'UFueraG.pas'),
@@ -396,6 +412,12 @@ try:
     r = motor('delphi_symbols', {'path': UU, 'mode': 'full'})
     check('F9 symbols de la que solo la USA: su arbol (Pon), sin nada del include',
           contesta(r) and not mc.fallo(r) and '"Pon"' in r and not fugas(r), r[:300])
+    # F9b: ...y con el include que lo trae en la carpeta del proyecto, o en una de su search path
+    for donde, ui in (('en la carpeta del proyecto, y la unidad en una subcarpeta', os.path.join(PSUB, 'sub', 'UInc.pas')),
+                      ('en una carpeta del search path', os.path.join(PBUS, 'UInc.pas'))):
+        r = motor('delphi_symbols', {'path': ui, 'mode': 'full'})
+        check('F9b symbols con el include que trae el de fuera %s: LSP-065' % donde,
+              mc.es(r, 'SR_LSP_INCLUDE_FUERA_FMT') and not fugas(r) and 'CLAVE_DE_FUERA' not in r, r[:300])
     for tool in ('delphi_hover', 'delphi_definition'):
         r = motor(tool, {'path': UU, 'line': 8, 'character': 12})
         check('F9 %s de la constante del include: se niega por su sitio (LSP-038), sin su valor' % tool[7:],

@@ -228,7 +228,7 @@ answers your client did not get go to THAT name's mailbox.
   IDE: a project elsewhere that uses the symbol says so when it is built. For
   projects that share units, put them in one project group (`delphi_config
   command=add-project`). Want to know who else uses it? `delphi_references`
-  BEFORE the rename (after it, `delphi_search` for the old name: `RENAME-037`).
+  BEFORE the rename (after it, `delphi_search` for the old name).
 - A unit that no project compiles is renamed in its own folder, and the
   answer says so (`RENAME-040`). A use in a place you cannot write leaves
   it not applicable too (`RENAME-028` names the file), and so does a use the

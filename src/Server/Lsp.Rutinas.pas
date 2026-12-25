@@ -28,8 +28,8 @@ type
   declaracion, una anidada en otra, o una de una rama que no se leyo }
 function CabecerasDelNombre(const AFuente, ANombre: string): TArray<TCabeceraDeRutina>;
 { De esas, las que tienen un cuerpo que routine= NO mira (ASuyas: las de ACuerpos que si mira): la de
-  dentro de otra rutina - anidada; ADentroDe dice en cual, '' si en ninguna - y la escrita con su clase
-  (una declaracion no la lleva) que no empieza ninguna de ACuerpos y trae su begin antes de la siguiente
+  dentro de otra rutina - anidada; ADentroDe dice en cual, '' si en ninguna - y la del implementation (una
+  declaracion del interface no lo es) que no empieza ninguna de ACuerpos y trae su begin antes de la siguiente
   leida, que es la de una rama de un IFDEF que no se pudo delimitar (dos cabeceras con un cuerpo comun, no:
   ese se mira). Con el nombre pedido con su clase, solo las escritas asi. Una declaracion, que no
   tiene cuerpo, no sale. Lo que la lectura no supo delimitar se DICE: buscar en Guarda daba 3 aciertos de
@@ -61,6 +61,7 @@ uses
   System.Generics.Collections,
   System.Generics.Defaults,
   Lsp.Preproceso, // TextoActivo: UNA rama de los condicionales
+  Lsp.ClausulaUses, // SeccionEnLineas: donde empieza el implementation
   Lsp.Lineas,
   Lsp.Pascal;
 
@@ -276,7 +277,13 @@ begin
   Result := [];
   ADentroDe := [];
   var Pedido := NombreDeRutina(ANombre);
-  var Lineas := LineasDelTexto(CodigoPascal(AFuente));
+  var Codigo := CodigoPascal(AFuente);
+  var Lineas := LineasDelTexto(Codigo);
+  // donde empieza su implementation (-1 en un programa, que no tiene interface): una cabecera sin clase de antes es
+  // una declaracion; de detras puede ser la de una rutina GLOBAL en una rama que no se delimito
+  var LineaImpl, C1, C2: Integer;
+  if not SeccionEnLineas(Codigo, 'implementation', LineaImpl, C1, C2) then
+    LineaImpl := -1;
   for var Cab in CabecerasEn(Lineas, ANombre) do
   begin
     // la que se mira, o una de dentro de ella
@@ -291,8 +298,9 @@ begin
     var Dentro := RutinaDeLaLinea(ACuerpos, Cab.Linea);
     if Dentro = '' then
     begin
-      // fuera de toda rutina y sin su clase: una declaracion
-      if not Cab.Escrito.Contains('.') then
+      // fuera de toda rutina, sin su clase y en el interface: una declaracion. (Se saltaba toda la que no llevase
+      // clase, y una rutina global en media rama sin delimitar ni se miraba ni se decia - rev8 de la 1.38, medido)
+      if not Cab.Escrito.Contains('.') and (Cab.Linea < LineaImpl) then
         Continue;
       // ...y con ella, la de una rama que no se delimito, si trae su begin antes de la siguiente
       // rutina leida: dos cabeceras, una por rama, con UN cuerpo comun no, que ese cuerpo se mira

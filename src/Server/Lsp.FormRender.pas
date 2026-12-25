@@ -437,6 +437,11 @@ function DeClaseSustituida(AFicheros: TFicherosDelForm; const AI: TIgnorada;
   no del codigo de un componente. }
 function EsFrameCiclico(const AI: TIgnorada): Boolean;
 
+{ Lo que se salto NO salio de la lectura de un fichero: lo dijo un padre al soltarsele un control con el form ya
+  cargado (FormRender.Vcl.AdoptaLosNuevos lo escribe SIN fichero; el lector dice siempre el que leia). Con el
+  escrito el form carga, y el IDE lo quita al guardar (DSGN-280) }
+function EsDeAlSoltarlo(const AI: TIgnorada): Boolean;
+
 { El componente de AI elige sus PARTES por una clase que esta instalacion no
   tiene: una propiedad suya '...ClassName' con un nombre de clase que la tabla
   del marco no conoce (ItemAppearanceClassName = 'TMultiDetailItemAppearance',
@@ -1507,6 +1512,11 @@ end;
 function DelCodigoDeUnComponente(const AI: TIgnorada): Boolean;
 begin
   Result := (AI.Origen <> '') and not EsFrameCiclico(AI);
+end;
+
+function EsDeAlSoltarlo(const AI: TIgnorada): Boolean;
+begin
+  Result := (AI.Fichero = '') and DelCodigoDeUnComponente(AI);
 end;
 
 function DeClaseSustituida(AFicheros: TFicherosDelForm; const AI: TIgnorada;

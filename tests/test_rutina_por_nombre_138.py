@@ -20,6 +20,9 @@ Un agente sabe el nombre de lo que quiere leer, no sus lineas: lo pedia a ojo co
   L12 una rutina de la rama que no se compila con una directiva DENTRO: entera (ROJO: cortada en la directiva y dada por
      entera); y las que van detras de una con el cuerpo repartido en ramas (ROJO con la primera forma del arreglo: se
      perdian cuatro de System.SysUtils)
+  L14 formas que compilan y descuadraban el corte: una palabra de bloque tras un punto (Obj.Begin, Range.Case, por
+     OLE) y un record declarado dentro del cuerpo (en un metodo anonimo, en un var en linea). ROJO: la rutina salia
+     hasta el end. de la unidad, o cortada en el end del record, y la de detras no se encontraba
   L13 READ-016 con mas cabeceras de ese nombre de las que caben: primero la escrita con la clase pedida, y dice cuantas
      deja fuera (revisor de la 1.38: TSemaphore.WaitFor en System.SyncObjs daba las diez primeras, y la suya es otra)
   S5 lo que routine= NO mira se dice (revisor de la 1.38: 3 aciertos de 5 y ni una nota): una anidada en otra rutina y
@@ -313,6 +316,17 @@ try:
           'UD.pas:10' in nota and 'UB.pas' not in nota, r[:800])
     h, j, r = busca(root=D9, routine='Otra', query='aguja9')
     check('S5 (guarda) sin ninguna que no se mire, sin la nota', len(h) == 1 and 'notSearchedNote' not in j, r[:400])
+    # ...y la media rama de una rutina GLOBAL, que no lleva clase: tambien se dice (rev8 de la 1.38: ROJO contra
+    # d2cf0e4f - solo se decia la que iba con su clase); su declaracion del interface, que no tiene cuerpo, no
+    DG = os.path.join(JAIL, 'b9g')
+    os.makedirs(DG)
+    mc.escribe_bytes(os.path.join(DG, 'UG.pas'), '\r\n'.join(
+        ['unit UG;', 'interface', 'procedure Apunta;', 'implementation', '{$IFDEF ANDROID}', 'procedure Apunta;', 'begin',
+         '  // aguja9 G android', '{$ELSE}', 'procedure Apunta;', 'begin', '  // aguja9 G win', '{$ENDIF}', 'end;', 'end.', '']).encode())
+    h, j, r = busca(root=DG, routine='Apunta', query='aguja9')
+    nota = str(j.get('notSearchedNote'))
+    check('S5 la media rama de una rutina global: dicha, con su linea, y la declaracion del interface no',
+          len(h) == 1 and mc.es(nota, 'SN_SEARCH_RUTINA_SIN_MIRAR_FMT') and 'UG.pas:6' in nota and nota.count('.pas:') == 1, r[:800])
 
     # L13: las cabeceras de READ-016
     LW = ['unit UMuchas;', 'interface', 'type'] + sum([['  TC%d = class' % i, '    function WaitFor: Integer;', '  end;']
@@ -324,6 +338,28 @@ try:
     check('L13 trece cabeceras de ese nombre: primero la escrita con la clase pedida, y dice que deja tres (ROJO: las diez primeras)',
           mc.es(r, 'SR_READ_RUTINA_NO_ESTA_FMT') and 'at line %d, ' % (LW.index('function TC12.WaitFor: Integer;') + 1) in r
           and '(and 3 more)' in r, r[:500])
+
+    # L14: formas que compilan y descuadraban el corte (rev6 de la 1.38, medido con dcc64: ROJO contra d2cf0e4f)
+    DOS = ['procedure Dos;', 'begin', "  Writeln('dos');", 'end;']
+
+    def corte(nombre, uno):
+        ls = ['unit %s;' % nombre, 'interface', 'uses', '  System.SysUtils, System.Classes, System.Variants;', 'procedure Dos;',
+              'implementation'] + uno + DOS + ['end.']
+        p = otra(nombre + '.pas', ls)
+        ini = ls.index(uno[0], 6) + 1
+        return en(p, uno[0].split()[1].split('(')[0].rstrip(';')), (ini, ini + len(uno) - 1, len(uno)), en(p, 'Dos'), ls.index('procedure Dos;', 6) + 1
+    for que, nombre, uno in (
+            ('una palabra de bloque tras un punto, por OLE (Range.Case, Range.End)', 'URutCase',
+             ['procedure Uno(const Word: OleVariant);', 'begin', '  Word.Selection.Range.Case := 1;', '  Writeln(Word.Selection.Range.End);', 'end;']),
+            ('un par Begin / End por OLE', 'URutBegin', ['procedure Uno(const Obj: OleVariant);', 'begin', '  Obj.Begin;', '  Obj.End;', 'end;']),
+            ('un record local de un metodo anonimo', 'URutAnon',
+             ['procedure Uno;', 'begin', '  TThread.Queue(nil,', '    procedure', '    type', '      TPar = record', '        A, B: Integer;', '      end;',
+              '    var', '      P: TPar;', '    begin', '      P.A := 1;', '      Writeln(P.A);', '    end);', 'end;']),
+            ('un var en linea de tipo record', 'URutVar',
+             ['procedure Uno;', 'begin', '  var R: record', '    A, B: Integer;', '  end;', '  R.A := 1;', '  Writeln(R.A);', 'end;'])):
+        suyo, de_verdad, dos, linea_dos = corte(nombre, uno)
+        check('L14 %s: la rutina sale entera, hasta su end, y la de detras se encuentra' % que,
+              suyo == de_verdad and dos is not None and dos[0] == linea_dos and dos[2] == 4, (suyo, de_verdad, dos))
 finally:
     s.cierra()
 

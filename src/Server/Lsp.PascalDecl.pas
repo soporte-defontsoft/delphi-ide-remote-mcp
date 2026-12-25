@@ -922,8 +922,10 @@ begin
   if FKind[K] = ttIdentEsc then
     Result := '&' + Result
   // ...ni detras de un punto lo es una reservada: Range['A1'].End.Row, de un OleVariant, compila (medido)
-  // y cerraba la rutina ahi (D2 de cierre-1-37-0)
-  else if (Result = 'end') and (K > 0) and (Copy(FLow, FIni[K - 1], FLen[K - 1]) = '.') then
+  // y cerraba la rutina ahi (D2 de cierre-1-37-0). Las que abren un bloque, igual: tras Obj.Begin o
+  // Selection.Range.Case la rutina no cerraba y llegaba al end. de la unidad (rev6 de la 1.38, medido)
+  else if ((Result = 'end') or (Result = 'begin') or (Result = 'case') or (Result = 'try') or (Result = 'asm')) and
+          (K > 0) and (Copy(FLow, FIni[K - 1], FLen[K - 1]) = '.') then
     Result := '&' + Result;
 end;
 
@@ -1317,14 +1319,28 @@ end;
 procedure TLectorPas.SaltaBloque;
 var
   Prof: Integer;
-  T: string;
+  T, Ant: string;
   EnAsm: Boolean;
 begin
   Prof := 0;
   EnAsm := False;
+  Ant := '';
   while not Fin do
   begin
     T := Mira;
+    // un tipo declarado DENTRO del cuerpo - el record local de un metodo anonimo, un var en linea de tipo record -
+    // trae su propio end: contado como el de un bloque, la rutina acababa ahi y las de detras no se leian (rev6 de
+    // la 1.38, medido). Por EL predicado de lo que abre un tipo con su end y EL que lo salta
+    // (detras de un punto no abre nada: System.Object(X), en la rama de CLR de Vcl.Controls - medido con las fuentes
+    // del IDE: se perdian tres rutinas)
+    if not EnAsm and (Ant <> '.') and AbreBloque(T, Ant) then
+    begin
+      Toma;
+      SaltaHastaEnd;
+      Ant := 'end';
+      Continue;
+    end;
+    Ant := T;
     Toma;
     if EnAsm then
     begin

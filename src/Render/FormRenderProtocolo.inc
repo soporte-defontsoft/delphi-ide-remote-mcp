@@ -159,7 +159,9 @@
                                  // FR_ORIGEN_LECTOR si la excepcion era del lector (EFilerError, EParserError: el
                                  // fichero), o la clase de la excepcion si la lanzo el codigo de un componente al
                                  // crearlo o nombrarlo (IBX sin gds32.dll, un AV de un bpl: no es del fichero, que se
-                                 // sepa; corpus 18-oct-2026). La de un SETTER llega envuelta en EReadError: del lector
+                                 // sepa; corpus 18-oct-2026). La de un SETTER llega envuelta en EReadError: del lector.
+                                 // SIN fichero: no fue al leer - lo dijo un padre al soltarsele un control con el form
+                                 // ya cargado (FormRender.Vcl.AdoptaLosNuevos; su lector, Lsp.FormRender.EsDeAlSoltarlo)
   FR_ORIGEN_LECTOR = 'reader';   // el <de quien> de un IGNORED= del propio lector
   FR_ORIGEN_FRAME_CICLICO = 'framecycle'; // ...y el de un frame que se contiene a si mismo: es del fichero (RENDER-026)
   FR_NONVISUAL = 'NONVISUAL=';   // NONVISUAL=<n> iconos de no visuales dibujados (solo con --nonvisual on)

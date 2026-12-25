@@ -728,6 +728,7 @@ var
   NieganSinListar: Integer;     // parecidos que niegan y no vienen en la lista (va cortada a 25)
   Truncada: Boolean;
   Grupo: TArray<string>;        // los demas proyectos de su project group: con el nuestro, EL alcance
+  AvisoDeGuardadas: string;     // el aviso de lo que un form guarda en una cadena, como se dijo (RENAME-005)
 
   // la lista "unverified" de la respuesta: los primeros de ALista, con lo que hace falta para ir a mirarlos
   procedure ListaDeSinVerificar(ALista: TJSONArray);
@@ -990,6 +991,209 @@ var
       end;
     finally
       Textos.Free;
+    end;
+  end;
+
+  // LO QUE NIEGA SIN COMPILAR (pasos 3 a 5): un form que ata el nombre (RENAME-019), una cadena que lo nombra
+  // (RENAME-020), un fichero que cambia y no se escribe (RENAME-028), el nombre nuevo ya escrito en uno de los que
+  // se escriben (RENAME-021) y una llamada que cambiaria de destino en uno que no (RENAME-023). Todo sale de los
+  // ficheros que se escriben (Touched): se mira ANTES de compilar - un rename que ya era "no" compilaba el proyecto
+  // entero para decirlo -, y otra vez si el compilador cambia esos ficheros
+  procedure LasNegativasBaratas;
+  var
+    P, Text: string;
+    I, N: Integer;
+    Lines: TArray<string>;
+  begin
+    // (la segunda vez, sin lo que dijo la primera. Solo pudo ser esto: lo demas que dice va con una negativa, y con
+    // una negativa no se compila)
+    if Result.GetValue('designerKept') <> nil then
+    begin
+      Result.RemovePair('designerKept').Free;
+      for var K := Warnings.Count - 1 downto 0 do
+        if Warnings.Items[K].Value = AvisoDeGuardadas then
+          Warnings.Remove(K).Free;
+    end;
+
+    // 3. what a text rename would silently break: EL paseo de los designers
+    // (Lsp.References.UsosEnDisenadores), el mismo con que references los
+    // lista; aqui se cuentan por fichero y bloquean. Si los rehace quien
+    // llama (el renombrado de la raiz de un form, 1.34), van en designerHits
+    var DsgIlegibles: TArray<string>;
+    // (un form enlaza por nombre lo de la clase, nunca una local)
+    var EnForms: TArray<TCandidate> := nil;
+    // los de su project group que COMPILAN la unidad del simbolo: los unicos del grupo que cuentan aqui. Entraban
+    // todos, y el form de otro proyecto del grupo, que no la compila, negaba el rename con RENAME-019 por un
+    // componente que se llamaba igual (rev6 de la 1.38, medido contra lo de antes)
+    var DelGrupo: TArray<string> := nil;
+    var LosDelGrupo: TArray<TLoQueCompila> := nil;
+    for var G in Grupo do
+    begin
+      var Suyo := LoQueCompilaElProyecto(G);
+      if Suyo.Compila(DefPath) then
+      begin
+        DelGrupo := DelGrupo + [G];
+        LosDelGrupo := LosDelGrupo + [Suyo];
+      end;
+    end;
+    if not EsLocal then
+      EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles, DelGrupo);
+    // los forms de otro proyecto no son de este rename: ni se cambian ni lo niegan
+    // (el de una unidad que SI cambia es suyo siempre; van por fichero: se juzga una vez cada uno)
+    if Length(EnForms) > 0 then
+    begin
+      var Nuestro := LoQueCompila(TPath.GetFullPath(AFilePath));
+      var Juzgado := '';
+      var EsNuestro := True;
+      for var K := High(EnForms) downto 0 do
+      begin
+        if EnForms[K].Path <> Juzgado then
+        begin
+          Juzgado := EnForms[K].Path;
+          EsNuestro := RutaEnLista(UnidadDeDesigner(Juzgado), Touched.ToArray) or
+            Nuestro.Compila(UnidadDeDesigner(Juzgado));
+          for var Suyo in LosDelGrupo do
+            EsNuestro := EsNuestro or Suyo.Compila(UnidadDeDesigner(Juzgado));
+        end;
+        if not EsNuestro then
+          Delete(EnForms, K, 1);
+      end;
+    end;
+    // lo escrito en una CADENA (el Caption 'Guardar' de un boton) no ata nada: se queda y se dice, como al
+    // renombrar un form. Un metodo que se llamaba como el texto de un boton no se podia renombrar (medido)
+    if not ADelLlamador then
+    begin
+      var Guardadas: TJSONArray := nil;
+      var Atan: TArray<TCandidate> := nil;
+      for var C in EnForms do
+        if EnCadenaDeForm(C) then
+        begin
+          if Guardadas = nil then
+          begin
+            Guardadas := TJSONArray.Create;
+            Result.AddPair('designerKept', Guardadas);
+          end;
+          var G := TJSONObject.Create;
+          Guardadas.AddElement(G);
+          G.AddPair('path', C.Path);
+          PonPosicion(G, C.Line);
+          G.AddPair('text', C.Text);
+        end
+        else
+          Atan := Atan + [C];
+      EnForms := Atan;
+      if Guardadas <> nil then
+      begin
+        AvisoDeGuardadas := MsgFmt(SN_RENAME_EN_CADENA_DE_FORM_FMT, [Guardadas.Count, Ident]);
+        Warnings.Add(AvisoDeGuardadas);
+      end;
+    end;
+    DesignerHits := Length(EnForms);
+    if ADelLlamador then
+    begin
+      var Hits := TJSONArray.Create;
+      Result.AddPair('designerHits', Hits);
+      for var C in EnForms do
+      begin
+        var H := TJSONObject.Create;
+        Hits.AddElement(H);
+        H.AddPair('path', C.Path);
+        PonPosicion(H, C.Line);
+      end;
+    end
+    else
+    begin
+      I := 0;
+      while I < Length(EnForms) do
+      begin
+        P := EnForms[I].Path;
+        N := 0;
+        // (las primeras, con su linea y lo que atan: con solo el fichero habia que ir a buscarlas al form -
+        // prueba parcial de la 1.38, 25-dic-2026)
+        var Lineas := '';
+        while (I < Length(EnForms)) and SameFileName(EnForms[I].Path, P) do
+        begin
+          if N < LINEAS_DE_FORM_DICHAS then
+            Lineas := Lineas + IfThen(Lineas <> '', '; ') +
+              MsgFmt(SF_RENAME_LINEA_DE_FORM_FMT, [EnForms[I].Line + 1, EnForms[I].Text.Trim])
+          else if N = LINEAS_DE_FORM_DICHAS then
+            Lineas := Lineas + '; ...';
+          Inc(N);
+          Inc(I);
+        end;
+        Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, N), P, Lineas]));
+      end;
+      // (T14 del cierre de la 1.34) tras RENAME-025 no va RENAME-019: mandaba usar esta
+      // tool sobre la clase, que es lo que se acaba de hacer
+      if (DesignerHits > 0) and not RaizSinT then
+        Blockers.Add(MsgFmt(SR_RENAME_DESIGNER_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, DesignerHits)]));
+    end;
+    if Length(DsgIlegibles) > 0 then
+    begin
+      Blockers.Add(MsgFmt(SR_RENAME_ILEGIBLES_FMT, [Length(DsgIlegibles)]));
+      var IleArr := Result.GetValue('unreadable') as TJSONArray;
+      if IleArr = nil then
+      begin
+        IleArr := TJSONArray.Create;
+        Result.AddPair('unreadable', IleArr);
+      end;
+      for var D in DsgIlegibles do
+        IleArr.Add(D);
+    end;
+    // (a una local no se llega por su nombre en una cadena: ni RTTI ni
+    // FindComponent; se queda en el aviso de las menciones)
+    if (StringHits > 0) and not EsLocal then
+      Blockers.Add(MsgFmt(SR_RENAME_STRINGS_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, StringHits), StringPlaces]));
+
+    // lo que cambia y no se escribe se dice YA, como en la raiz de un form (RENAME-028): el preview salia
+    // applicable y el apply se negaba. Los del llamador los juzga el (RenombraRaiz)
+    if not ADelLlamador then
+      for P in Touched do
+      begin
+        var Neg := PathDenied(P);
+        if Neg <> '' then
+          Blockers.Add(MsgFmt(SR_RENAME_RAIZ_NO_ESCRIBE_FMT, [P, Neg]));
+      end;
+
+    // 4. collision: the new name already lives in an affected file - en su
+    // CODIGO: nombrado en un comentario no choca con nada, y bloqueaba
+    // (revision de la 1.10.0, medido)
+    N := 0;
+    for P in Touched do
+    begin
+      Text := PatchLoadText(P, EncName);
+      if EsLocal then
+      begin
+        // lo que importa es su rutina: en otra, ese nombre es de otra local
+        Lines := SplitToLines(CodigoPascal(Text));
+        for I := LocalIni to LocalFin do
+          if I <= High(Lines) then
+            Inc(N, TRegEx.Matches(Lines[I], '(?i)' + PatronIdentEntero(ANewName)).Count);
+      end
+      else
+        Inc(N, TRegEx.Matches(CodigoPascal(Text), '(?i)' + PatronIdentEntero(ANewName)).Count);
+    end;
+    if N > 0 then
+      Blockers.Add(MsgFmt(SR_RENAME_COLLISION_FMT, [ANewName, N]));
+
+    // 5. ...y una unidad que NO escribe: si usa las dos y la renombrada va
+    // detras, sus llamadas cambian de destino y compila igual (V132b de la 1.25;
+    // medido con dcc: gana la ultima del uses)
+    if not EsLocal and (PathDenied(DefPath) = '') and not MismoIdentificador(Ident, ANewName) then
+    begin
+      var Carpetas: TArray<string> := nil;
+      if Result.GetValue('scope') is TJSONArray then
+        for var V in TJSONArray(Result.GetValue('scope')) do
+          Carpetas := Carpetas + [V.Value];
+      var Cambian := UsosQueCambiariaDeDestino(AFilePath, DefPath, Ident, ANewName, Touched.ToArray, Carpetas,
+        ConElNuevo.ToStringArray, Length(Grupo) = 0);
+      if Cambian.Count > 0 then
+      begin
+        Blockers.Add(MsgFmt(SR_RENAME_CAMBIA_DESTINO_FMT, [Cambian.Count, ANewName]));
+        Result.AddPair('retargeted', Cambian);
+      end
+      else
+        Cambian.Free;
     end;
   end;
 
@@ -1355,6 +1559,17 @@ begin
       Refs.Free;
     end;
 
+    // 3-5. LO QUE NIEGA SIN COMPILAR, antes de compilar: un form que ata el nombre, una cadena que lo nombra, un
+    // fichero que no se escribe, el nombre nuevo ya escrito, una llamada que cambiaria de destino. Iba detras del
+    // compilador, y un rename que ya era "no" compilaba antes el proyecto entero, con el cerrojo de escritura
+    // cogido (rev5 y rev7 de la 1.38, medido)
+    var NieganAntes := Blockers.Count;
+    LasNegativasBaratas;
+    // (...y las dudas del motor, que el compilador habria resuelto, siguen negando: se dice que no se le pregunto)
+    if not ADelLlamador and not Suelta and (Blockers.Count > NieganAntes) and (TextoUnv + TextoRej <> '') and
+       (NieganAntes = Ord(TextoUnv <> '') + Ord(TextoRej <> '')) then
+      Warnings.Add(MsgText(SN_RENAME_COMPILADOR_SIN_PREGUNTAR));
+
     // 2b. EL COMPILADOR (1.38, Lsp.JuezCompilador; David, 24-dic-2026: "compilas el proyecto y si te falta algo por
     // renombrar, pues te van a salir toda la lista de lo que te falta"). Con el proyecto compilado como esta, dcc
     // dice de cada uso a que declaracion va: lo que el motor no supo decir se resuelve, y lo que ni miro entra.
@@ -1369,6 +1584,7 @@ begin
     // proyecto que no es el suyo (rev8 de la 1.38, medido; David, 24-dic-2026: "se cambia y punto")
     if not ADelLlamador and not Suelta and (Blockers.Count = Ord(TextoUnv <> '') + Ord(TextoRej <> '')) then
     begin
+      var SeEscribian := string.Join('|', Touched.ToArray);
       AJueces := JuecesDelAlcance(Proyecto, Grupo, DefPath, Touched.ToArray, ADesde, Result, Warnings);
       begin
         var Son := 0;
@@ -1412,185 +1628,11 @@ begin
             Parecidos.Free;
           end;
         end;
+        // con mas ficheros que escribir - los usos que el motor ni miro -, lo que niega sin compilar se mira otra
+        // vez: sale de ellos
+        if SeEscribian <> string.Join('|', Touched.ToArray) then
+          LasNegativasBaratas;
       end;
-    end;
-
-    // 3. what a text rename would silently break: EL paseo de los designers
-    // (Lsp.References.UsosEnDisenadores), el mismo con que references los
-    // lista; aqui se cuentan por fichero y bloquean. Si los rehace quien
-    // llama (el renombrado de la raiz de un form, 1.34), van en designerHits
-    var DsgIlegibles: TArray<string>;
-    // (un form enlaza por nombre lo de la clase, nunca una local)
-    var EnForms: TArray<TCandidate> := nil;
-    // los de su project group que COMPILAN la unidad del simbolo: los unicos del grupo que cuentan aqui. Entraban
-    // todos, y el form de otro proyecto del grupo, que no la compila, negaba el rename con RENAME-019 por un
-    // componente que se llamaba igual (rev6 de la 1.38, medido contra lo de antes)
-    var DelGrupo: TArray<string> := nil;
-    var LosDelGrupo: TArray<TLoQueCompila> := nil;
-    for var G in Grupo do
-    begin
-      var Suyo := LoQueCompilaElProyecto(G);
-      if Suyo.Compila(DefPath) then
-      begin
-        DelGrupo := DelGrupo + [G];
-        LosDelGrupo := LosDelGrupo + [Suyo];
-      end;
-    end;
-    if not EsLocal then
-      EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles, DelGrupo);
-    // los forms de otro proyecto no son de este rename: ni se cambian ni lo niegan
-    // (el de una unidad que SI cambia es suyo siempre; van por fichero: se juzga una vez cada uno)
-    if Length(EnForms) > 0 then
-    begin
-      var Nuestro := LoQueCompila(TPath.GetFullPath(AFilePath));
-      var Juzgado := '';
-      var EsNuestro := True;
-      for var K := High(EnForms) downto 0 do
-      begin
-        if EnForms[K].Path <> Juzgado then
-        begin
-          Juzgado := EnForms[K].Path;
-          EsNuestro := RutaEnLista(UnidadDeDesigner(Juzgado), Touched.ToArray) or
-            Nuestro.Compila(UnidadDeDesigner(Juzgado));
-          for var Suyo in LosDelGrupo do
-            EsNuestro := EsNuestro or Suyo.Compila(UnidadDeDesigner(Juzgado));
-        end;
-        if not EsNuestro then
-          Delete(EnForms, K, 1);
-      end;
-    end;
-    // lo escrito en una CADENA (el Caption 'Guardar' de un boton) no ata nada: se queda y se dice, como al
-    // renombrar un form. Un metodo que se llamaba como el texto de un boton no se podia renombrar (medido)
-    if not ADelLlamador then
-    begin
-      var Guardadas: TJSONArray := nil;
-      var Atan: TArray<TCandidate> := nil;
-      for var C in EnForms do
-        if EnCadenaDeForm(C) then
-        begin
-          if Guardadas = nil then
-          begin
-            Guardadas := TJSONArray.Create;
-            Result.AddPair('designerKept', Guardadas);
-          end;
-          var G := TJSONObject.Create;
-          Guardadas.AddElement(G);
-          G.AddPair('path', C.Path);
-          PonPosicion(G, C.Line);
-          G.AddPair('text', C.Text);
-        end
-        else
-          Atan := Atan + [C];
-      EnForms := Atan;
-      if Guardadas <> nil then
-        Warnings.Add(MsgFmt(SN_RENAME_EN_CADENA_DE_FORM_FMT, [Guardadas.Count, Ident]));
-    end;
-    DesignerHits := Length(EnForms);
-    if ADelLlamador then
-    begin
-      var Hits := TJSONArray.Create;
-      Result.AddPair('designerHits', Hits);
-      for var C in EnForms do
-      begin
-        var H := TJSONObject.Create;
-        Hits.AddElement(H);
-        H.AddPair('path', C.Path);
-        PonPosicion(H, C.Line);
-      end;
-    end
-    else
-    begin
-      I := 0;
-      while I < Length(EnForms) do
-      begin
-        P := EnForms[I].Path;
-        N := 0;
-        // (las primeras, con su linea y lo que atan: con solo el fichero habia que ir a buscarlas al form -
-        // prueba parcial de la 1.38, 25-dic-2026)
-        var Lineas := '';
-        while (I < Length(EnForms)) and SameFileName(EnForms[I].Path, P) do
-        begin
-          if N < LINEAS_DE_FORM_DICHAS then
-            Lineas := Lineas + IfThen(Lineas <> '', '; ') +
-              MsgFmt(SF_RENAME_LINEA_DE_FORM_FMT, [EnForms[I].Line + 1, EnForms[I].Text.Trim])
-          else if N = LINEAS_DE_FORM_DICHAS then
-            Lineas := Lineas + '; ...';
-          Inc(N);
-          Inc(I);
-        end;
-        Warnings.Add(MsgFmt(SN_RENAME_DESIGNER_HIT_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, N), P, Lineas]));
-      end;
-      // (T14 del cierre de la 1.34) tras RENAME-025 no va RENAME-019: mandaba usar esta
-      // tool sobre la clase, que es lo que se acaba de hacer
-      if (DesignerHits > 0) and not RaizSinT then
-        Blockers.Add(MsgFmt(SR_RENAME_DESIGNER_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, DesignerHits)]));
-    end;
-    if Length(DsgIlegibles) > 0 then
-    begin
-      Blockers.Add(MsgFmt(SR_RENAME_ILEGIBLES_FMT, [Length(DsgIlegibles)]));
-      var IleArr := Result.GetValue('unreadable') as TJSONArray;
-      if IleArr = nil then
-      begin
-        IleArr := TJSONArray.Create;
-        Result.AddPair('unreadable', IleArr);
-      end;
-      for var D in DsgIlegibles do
-        IleArr.Add(D);
-    end;
-    // (a una local no se llega por su nombre en una cadena: ni RTTI ni
-    // FindComponent; se queda en el aviso de las menciones)
-    if (StringHits > 0) and not EsLocal then
-      Blockers.Add(MsgFmt(SR_RENAME_STRINGS_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, StringHits), StringPlaces]));
-
-    // lo que cambia y no se escribe se dice YA, como en la raiz de un form (RENAME-028): el preview salia
-    // applicable y el apply se negaba. Los del llamador los juzga el (RenombraRaiz)
-    if not ADelLlamador then
-      for P in Touched do
-      begin
-        var Neg := PathDenied(P);
-        if Neg <> '' then
-          Blockers.Add(MsgFmt(SR_RENAME_RAIZ_NO_ESCRIBE_FMT, [P, Neg]));
-      end;
-
-    // 4. collision: the new name already lives in an affected file - en su
-    // CODIGO: nombrado en un comentario no choca con nada, y bloqueaba
-    // (revision de la 1.10.0, medido)
-    N := 0;
-    for P in Touched do
-    begin
-      Text := PatchLoadText(P, EncName);
-      if EsLocal then
-      begin
-        // lo que importa es su rutina: en otra, ese nombre es de otra local
-        Lines := SplitToLines(CodigoPascal(Text));
-        for I := LocalIni to LocalFin do
-          if I <= High(Lines) then
-            Inc(N, TRegEx.Matches(Lines[I], '(?i)' + PatronIdentEntero(ANewName)).Count);
-      end
-      else
-        Inc(N, TRegEx.Matches(CodigoPascal(Text), '(?i)' + PatronIdentEntero(ANewName)).Count);
-    end;
-    if N > 0 then
-      Blockers.Add(MsgFmt(SR_RENAME_COLLISION_FMT, [ANewName, N]));
-
-    // 5. ...y una unidad que NO escribe: si usa las dos y la renombrada va
-    // detras, sus llamadas cambian de destino y compila igual (V132b de la 1.25;
-    // medido con dcc: gana la ultima del uses)
-    if not EsLocal and (PathDenied(DefPath) = '') and not MismoIdentificador(Ident, ANewName) then
-    begin
-      var Carpetas: TArray<string> := nil;
-      if Result.GetValue('scope') is TJSONArray then
-        for var V in TJSONArray(Result.GetValue('scope')) do
-          Carpetas := Carpetas + [V.Value];
-      var Cambian := UsosQueCambiariaDeDestino(AFilePath, DefPath, Ident, ANewName, Touched.ToArray, Carpetas,
-        ConElNuevo.ToStringArray, Length(Grupo) = 0);
-      if Cambian.Count > 0 then
-      begin
-        Blockers.Add(MsgFmt(SR_RENAME_CAMBIA_DESTINO_FMT, [Cambian.Count, ANewName]));
-        Result.AddPair('retargeted', Cambian);
-      end
-      else
-        Cambian.Free;
     end;
 
     // el tope de 100 filas de la respuesta (ATodas: sin el): las cien primeras y la de la definicion. Se ponia al

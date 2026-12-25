@@ -229,9 +229,9 @@ type
     ViveDentro: Boolean;
     SuPadre: string;
     // el form, leido por el juez, salio escrito SIN el (su padre no lo escribe), y lo que su lector salto sin
-    // decir de quien era ('' si nada): con ello el form no carga. Un TButton en un TCategoryPanelGroup (1.38)
+    // decir de quien era (su Texto, '' si nada): con ello el form no carga. Un TButton en un TCategoryPanelGroup (1.38)
     SinEscribir: Boolean;
-    SaltoSinDueno: string;
+    SaltoSinDueno: TIgnorada;
     PorQueNo: string;              // por que no se juzgo (el motivo), si no se juzgo
   end;
 
@@ -302,6 +302,9 @@ type
     // del componente que suelta un insert, lo que dice de el el juez de propiedades
     // (sus editores de seleccion, si vive dentro de otro; 1.32.0)
     DelSoltado: TDelSoltado;
+    // ...y lo mismo del juez del ORDEN (DondeLoDejaElIde), el unico por el que pasa set parent=: lo que salto sin
+    // dueno cuando leyo el form y no escribio al que se coloca (su Texto, '' si nada)
+    SaltoDelOrden: TIgnorada;
   end;
 
   { Lo que la respuesta dice de UNA propiedad puesta (PonEnMemoria) }
@@ -1384,7 +1387,8 @@ function EscribeLoJuzgado(const F: TFormEnEdicion; const AAntes, AAntesPas: TArr
 function DondeLoDejaElIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj, ANomPadre: string; var AIni: Integer; ALargo: Integer; ASinTabOrder: Boolean;
   out ANota: string; out ATabOrder: Integer; const AUnidad: string = '';
-  const ASinSitio: string = ''): TArray<string>; forward;
+  const ASinSitio: string = ''; const AVieneDe: string = ''): TArray<string>; forward;
+function SaltoSinDuenoDe(const AIgnoradas: TArray<TIgnorada>): TIgnorada; forward;
 // ...sus dos mitades, para una tanda de insert juzgada en UNA carga (InsertaJuntos, 1.38): el
 // orden de los hijos en lo que escribio un juez, y el bloque puesto en su sitio
 function OrdenDeLosHijos(const R: TRespuestaRender; const ATexto, AEscrito, ANomObj, ANomPadre: string;
@@ -2966,7 +2970,7 @@ begin
       begin
         F.DelSoltado.EditoresPreguntados := Pregunta;
         F.DelSoltado.SinEscribir := False;
-        F.DelSoltado.SaltoSinDueno := '';
+        F.DelSoltado.SaltoSinDueno := Default(TIgnorada);
         F.DelSoltado.UnidadesQuePide := R.UnidadesQuePide;
         F.DelSoltado.EditoresSinPreguntar := R.EditoresSinPreguntar;
         F.DelSoltado.ViveDentro := R.ViveDentro;
@@ -3010,9 +3014,7 @@ begin
           DocJ.Free;
         end;
         if F.DelSoltado.SinEscribir then
-          for var Ig in R.Ignoradas do
-            if (Ig.Componente = '') and (F.DelSoltado.SaltoSinDueno = '') then
-              F.DelSoltado.SaltoSinDueno := Ig.Texto;
+          F.DelSoltado.SaltoSinDueno := SaltoSinDuenoDe(R.Ignoradas);
       end;
     end;
     if Motivo = '' then
@@ -4120,18 +4122,44 @@ begin
   AC.H.EsPagina := not F.EsFmx and F.Tabla.Desciende(ClsId, ID_VCL_TABSHEET);
 end;
 
+{ De lo que un juez salto, lo primero que no dice de quien era (Default si nada): con el componente sin escribir,
+  lo que dijo su lector o su padre de el }
+function SaltoSinDuenoDe(const AIgnoradas: TArray<TIgnorada>): TIgnorada;
+begin
+  Result := Default(TIgnorada);
+  for var Ig in AIgnoradas do
+    if Ig.Componente = '' then
+      Exit(Ig);
+end;
+
 { Si el lector del IDE ya saltaba ASalto, sin dueno, en el form de ANTES del insert: un ancestro que no carga, un
   recurso que falta - no es del control nuevo. Sin respuesta no se sabe, y no se niega por ello. Una carga mas del
   ayudante, solo cuando el nuevo no salio escrito y su lector salto algo }
-function YaLoSaltabaSinEl(const F: TFormEnEdicion; const C: TInsertCompuesto; const ASalto: string): Boolean;
+function YaLoSaltabaSinEl(const F: TFormEnEdicion; const AFormDeAntes, APasDeAntes, ASalto: string): Boolean;
 begin
-  var R := JuicioDeLaCarga(F.Dfm, C.FormDeAntes, F.Doc.Encoding, '', C.PasDeAntes, F.JuzgandoDesde);
+  var R := JuicioDeLaCarga(F.Dfm, AFormDeAntes, F.Doc.Encoding, '', APasDeAntes, F.JuzgandoDesde);
   if R.Fallo <> '' then
     Exit(True);
   for var Ig in R.Ignoradas do
     if (Ig.Componente = '') and (Ig.Texto = ASalto) then
       Exit(True);
   Result := False;
+end;
+
+{ LA pregunta de si un control puede ir en ese padre, para insert y para set parent= (que no la hacia: rev8 de la
+  1.38): la negativa si el juez leyo el form con el dentro, no lo escribio y salto algo sin dueno (ASalto) que SIN
+  el no saltaba; '' si no. Lo dijo su lector - con el, el form no carga: DSGN-279 - o su padre al soltarselo -
+  carga, y el IDE lo quita al guardar: DSGN-280 }
+function NoCargaConEl(const F: TFormEnEdicion; const ASalto: TIgnorada; const AFormDeAntes, APasDeAntes, AClase,
+  APadre: string): string;
+begin
+  Result := '';
+  if (ASalto.Texto = '') or YaLoSaltabaSinEl(F, AFormDeAntes, APasDeAntes, ASalto.Texto) then
+    Exit;
+  if EsDeAlSoltarlo(ASalto) then
+    Result := MsgFmt(SR_DESIGNER_PADRE_NO_LO_QUIERE_FMT, [AClase, APadre, ASalto.Texto])
+  else
+    Result := MsgFmt(SR_DESIGNER_NO_CARGA_CON_EL_FMT, [AClase, APadre, ASalto.Texto]);
 end;
 
 function InsertaEnMemoria(var F: TFormEnEdicion; const AClase, AComponente, AParent, AProps: string;
@@ -4192,9 +4220,12 @@ begin
   // de una rejilla fija; una clase que no se deja crear). Se escribia igual, con la frase dentro de una nota de
   // orden, y contestaba ok: un programa no creaba ese form (revisor de la 1.38; la 1.37, igual). Lo que el form
   // ya saltaba antes - un ancestro que no carga - no es de el, y sigue por donde iba
-  if not AH.NoVisual and not C.EsFrame and F.DelSoltado.SinEscribir and (F.DelSoltado.SaltoSinDueno <> '') and
-     not YaLoSaltabaSinEl(F, C, F.DelSoltado.SaltoSinDueno) then
-    Exit(MsgFmt(SR_DESIGNER_NO_CARGA_CON_EL_FMT, [AH.Clase, AH.Padre, F.DelSoltado.SaltoSinDueno]));
+  if not AH.NoVisual and not C.EsFrame and F.DelSoltado.SinEscribir then
+  begin
+    Result := NoCargaConEl(F, F.DelSoltado.SaltoSinDueno, C.FormDeAntes, C.PasDeAntes, AH.Clase, AH.Padre);
+    if Result <> '' then
+      Exit;
+  end;
   // uno no visual, donde vive segun SU clase (PARENTOF=): el que vive DENTRO de otro y
   // leido en el form no queda en el no es de los que el IDE suelta en el form - un
   // TField, un enlace de LiveBindings, una accion - (revisor de la 1.32.0); sin el
@@ -8016,13 +8047,21 @@ begin
     NomObj := NombreDe(Obj);
     NomViejo := NombreDe(Viejo);
     NomPadre := NombreDe(Padre);
+    var ClaseMovida := Obj.ClassName_;
     // el suyo, en cada linea TabOrder que tenga (PonSuTabOrder: B5 de la 1.35)
     if ConTab then
       PonSuTabOrder(F, Lineas, NomObj, Tab);
     // donde lo deja el IDE entre sus hermanos nuevos, no siempre el ultimo
     // (3.11: el juez del orden)
     var TabDelIde: Integer;
-    Lineas := DondeLoDejaElIde(F, Lineas, NomObj, NomPadre, Dest, Length(Bloque), ConTab, NotaOrden, TabDelIde);
+    Lineas := DondeLoDejaElIde(F, Lineas, NomObj, NomPadre, Dest, Length(Bloque), ConTab, NotaOrden, TabDelIde, '', '',
+      NomViejo);
+    // en ese padre no puede ir: la pregunta del insert, por la otra puerta. Un TButton llevado a un
+    // TCategoryPanelGroup se escribia, contestaba ok y el form dejaba de cargar; llevado a una rejilla fija y
+    // llena, quedaba fuera de su coleccion (rev8 de la 1.38, medido). F es aun el form de antes de moverlo
+    Result := NoCargaConEl(F, F.SaltoDelOrden, F.Doc.TextoDe(F.Doc.Lines), '', ClaseMovida, NomPadre);
+    if Result <> '' then
+      Exit;
     if ConTab and (TabDelIde >= 0) then
     begin
       Tab := TabDelIde;
@@ -8926,7 +8965,8 @@ end;
   guardar (3.11, el juez para dos llamadores mas). }
 function DondeLoDejaElIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj, ANomPadre: string; var AIni: Integer; ALargo: Integer; ASinTabOrder: Boolean;
-  out ANota: string; out ATabOrder: Integer; const AUnidad: string; const ASinSitio: string): TArray<string>;
+  out ANota: string; out ATabOrder: Integer; const AUnidad: string; const ASinSitio: string;
+  const AVieneDe: string): TArray<string>;
 var
   Nuestro, Suyo: TArray<string>;
   Doc: TStyleDoc;
@@ -8945,6 +8985,7 @@ begin
   // ...y como el que se acaba de soltar: sin su linea, FMX no lo mete en el
   // tabulador de su padre al leerlo y su escritor no le daba ninguno (V72)
   F.EscritoDelSoltado := Default(TEscritoPorElJuez);
+  F.SaltoDelOrden := Default(TIgnorada);
   var NoAplicado: TNoAplicadoPorElJuez;
   var Motivo := JuezDelOrden(F, Texto, ANomObj, ANomPadre, Nuestro, Suyo, Escrito, NoAplicado,
     (if ASinTabOrder then ANomObj else ''), AUnidad, ASinSitio);
@@ -8954,8 +8995,23 @@ begin
   if (Motivo <> '') and not ASinTabOrder and (IndiceDeIdentificador(ANomObj, Nuestro) >= 0) and
      (IndiceDeIdentificador(ANomObj, Suyo) < 0) then
     Motivo := JuezDelOrden(F, Texto, ANomObj, ANomPadre, Nuestro, Suyo, Escrito, NoAplicado, ANomObj, AUnidad, ASinSitio);
+  // ...o lo escribio TAMBIEN el padre del que viene (set parent=: AVieneDe): uno que guarda a sus hijos en una
+  // coleccion lo sigue teniendo en la suya - su elemento sigue en el texto -, y el IDE guardaba el control dos veces;
+  // lo guardado ya no se leia (rev8 de la 1.38, medido). Otra vez, soltandolo: el ayudante le dice al viejo que se
+  // fue, como la VCL (AdoptaLosNuevos), y lo que eso cambia en el viejo lo trae LoQueHizoEnOtros
+  if (Motivo = '') and not ASinTabOrder and (AVieneDe <> '') then
+  begin
+    var DelViejo, EscritosEnElViejo: TArray<string>;
+    HijosAlineados(Texto, Escrito, AVieneDe, DelViejo, EscritosEnElViejo);
+    if IndiceDeIdentificador(ANomObj, EscritosEnElViejo) >= 0 then
+      Motivo := JuezDelOrden(F, Texto, ANomObj, ANomPadre, Nuestro, Suyo, Escrito, NoAplicado, ANomObj, AUnidad, ASinSitio);
+  end;
   if Motivo <> '' then
   begin
+    // el juez leyo el form y no lo escribio: lo que su lector - o su padre, al soltarselo - salto sin decir de
+    // quien, para quien pregunta si ahi puede ir (NoCargaConEl)
+    if (IndiceDeIdentificador(ANomObj, Nuestro) >= 0) and (IndiceDeIdentificador(ANomObj, Suyo) < 0) then
+      F.SaltoDelOrden := SaltoSinDuenoDe(NoAplicado.Ignoradas);
     ANota := MsgFmt(SN_DESIGNER_ULTIMO_SIN_JUEZ_FMT, [ANomObj, ANomPadre, Motivo.Trim]);
     Exit;
   end;

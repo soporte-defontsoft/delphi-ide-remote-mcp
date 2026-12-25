@@ -6076,8 +6076,8 @@ const
     'uses) and after (what it says is what is left to change). Strict: ' +
     'unverifiable or silently breaking (unverified ' +
     'reference, unreadable file, hit in .dfm/.fmx (a form''s own class or ' +
-    'variable renames the whole form instead) or in a string that IS ' +
-    'a code name (''X'', ''Unit.TX''), ' +
+    'variable renames the whole form instead) or as the whole text of ' +
+    'a string (''X'', ''Unit.TX''), ' +
     'symbol outside the workspace, new name already in the code of files ' +
     'it writes, a call elsewhere changing target) = applicable=false ' +
     'with reasons; apply writes nothing. Renames CODE only: comment ' +
@@ -6279,6 +6279,12 @@ const
     '[RENAME-046] The compiler settled what the engine alone left in doubt - a use it could not resolve, or one ' +
     'it resolved to another declaration of the same name -: %0:d are the symbol (in "changes") and %1:d are ' +
     'another one, left as they are (in "lookalikes", with where each is declared).';
+  { las negativas que no necesitan compilar van delante del compilador (rev5 y rev7 de la 1.38): con una de ellas, las
+    dudas del motor siguen en la respuesta sin que nadie se las haya preguntado }
+  SN_RENAME_COMPILADOR_SIN_PREGUNTAR =
+    '[RENAME-048] The compiler was not asked: another blocker refuses this rename first, without a build. Solve that ' +
+    'one and ask again - the compiler then settles most of what RENAME-017 and RENAME-018 leave in doubt, so there is ' +
+    'no need to go through "lookalikes" and "unverified" by hand before.';
   { %0:d cuantos avisos nuevos, %1:s los primeros }
   SN_RENAME_AVISOS_NUEVOS_FMT =
     '[RENAME-047] Applied, and with the new name the compiler gives %0:d warning(s) it did not give before: %1:s.';
@@ -7957,6 +7963,13 @@ const
     '[DSGN-279 DENIED] The form does not load with a %0:s inside %1:s: the IDE''s reader says "%2:s", and a program ' +
     'would fail when it creates the form. Nothing was written. Those words say which it is: a parent that does not ' +
     'take it (put it in another one), or a class that cannot be created.';
+  { ...y uno que su padre no quiere al SOLTARSELO, con el form ya cargado (el quinto de una rejilla de cuatro celdas
+    fijas): leido del texto si carga - DSGN-279 decia que un programa fallaba al crear el form, y no -, fuera de la
+    coleccion de su padre, y el IDE lo quita al guardar (rev8 de la 1.38, medido) [la clase, el padre, lo que dijo] }
+  SR_DESIGNER_PADRE_NO_LO_QUIERE_FMT =
+    '[DSGN-280 DENIED] %1:s does not take a %0:s now: dropped on it, the VCL says "%2:s". Written as text the form ' +
+    'would still load, with that control outside the cells of its parent, and the IDE would remove it when it saves ' +
+    'the form. Nothing was written. Put it in another parent, or make room in this one first.';
   SR_DESIGNER_NO_VISUAL_DENTRO_FMT =
     '[DSGN-210 INVALID_PARAM] %0:s lives inside another component, not on the ' +
     'form (its class says so: a field inside its dataset, a menu item inside its ' +
@@ -12946,10 +12959,10 @@ const
 
   { %0:s la directiva, %1:s el fichero que la lleva, %2:s la tool }
   SR_LSP_INCLUDE_FUERA_FMT =
-    '[LSP-065 DENIED] The %0:s directive of %1:s brings in a file OUTSIDE what this session may read, and %2:s ' +
-    'answers names and values without saying where they come from: it could show what that file has, so I do not ' +
-    'answer it here (delphi_build refuses it too, BUILD-028). Bring that file into the workspace, or take the ' +
-    'directive out.';
+    '[LSP-065 DENIED] The %0:s directive of %1:s brings in a file OUTSIDE what this session may read - or one whose ' +
+    'place cannot be verified -, and %2:s answers names and values without saying where they come from: it could ' +
+    'show what that file has, so I do not answer it here (delphi_build refuses it too, and says which of the two ' +
+    'it is). Bring that file into the workspace, or take the directive out.';
 
   SR_LSP_ERROR_FMT =
     '[LSP-022 INTERNAL] LSP error: %s';
@@ -14140,8 +14153,8 @@ const
 
   // Descripciones que estaban en linea en Mcp.Tools.DelphiExtra.pas (paso 3d, 27-sep-2026)
   SP_BUILD_PATH =
-    'Absolute path of the Delphi source to lint (.pas/.dpr/.dpk; an include is linted inside the unit that ' +
-    'includes it: LSP-051)';
+    'Absolute path of the Delphi source to lint (.pas/.dpr/.dpk; an include has no lint: delphi_build gives ' +
+    'its errors)';
 
   SP_BUILD_PATH_2 =
     'Absolute path of the Delphi source (.pas/.dpr/.dpk/.inc)';

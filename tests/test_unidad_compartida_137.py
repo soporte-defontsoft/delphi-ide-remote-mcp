@@ -211,7 +211,7 @@ try:
     j, r = renombra_lo_nuestro('una unidad sin listar de nuestra carpeta, con dos .dproj', os.path.join(d, 'ParZeta.dproj'), f, 4, 10, 'Mas')
     check('S5 ...y entra en el rename; el .dpr del otro programa de la carpeta, no',
           j.get('applied') is True and 'Mas(1, 2)' in mc.lee(os.path.join(d, 'USuelta.pas')) and 'Suma(1, 2)' in mc.lee(vecino), r[-700:])
-    check('S6 aplicado: el aviso manda buscar por el nombre viejo (RENAME-037), no a references (RENAME-035)',
+    check('S6 aplicado: el aviso dice que fuera de su proyecto y su grupo no se busco (RENAME-037), no manda a references (RENAME-035)',
           mc.es(r, 'SN_RENAME_SOLO_APLICADO') and not mc.es(r, 'SN_RENAME_SOLO_SU_PROYECTO'), r[-700:])
 
     # S7: la fuente principal en otra carpeta que el .dproj; dcc abre lo que lista desde la del .dproj

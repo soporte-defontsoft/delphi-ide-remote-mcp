@@ -20,8 +20,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   each with its file and line (`compilerFindings`, RENAME-043); a new warning is named too (RENAME-047). Nothing is
   undone, as in the IDE: who renames fixes what the compiler points at. `compilerChecked` says whether it could: a
   project that did not build before, one with no `.dproj` or a call with no time left is renamed as in 1.37 and says so
-  (RENAME-045). The project is not touched nor copied: what the compiler writes goes to the server's own folder, and
-  the gate of `delphi_build` is passed first. A rename takes two builds of the project longer; a build known not to
+  (RENAME-045). The project is not touched nor copied, and its build is the one of `delphi_build`: one place in the
+  server runs msbuild, with the same gate, platform, configuration, project options and generated resources, and every
+  output goes to the server's own folder. What refuses a rename without a build - a form that binds the name, a string
+  that names it, the new name already written - is said first, with no build (RENAME-048 says that the engine's doubts
+  were left unasked). A rename takes two builds of the project longer; a build known not to
   fit in what is left of a client's wait is not started, and RENAME-045 says why (how long the last one took, or after
   how long the last one was cut): a project too large to build within one call is renamed as in 1.37, after a first
   call that finds it out. What the compiler's
@@ -167,9 +170,15 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   `TopRight`, or `Left` and its three); one that gives its position goes where it says. A client model found it:
   it took eight more calls to put five rows in order. A frame of the project follows the same rule: its block was written
   at 10,10 whatever its `Align`, and three aligned frames between two panels came out 1 4 3 2 5.
-- **A control that its parent does not take is refused, and nothing is written** (DSGN-279). A `TButton` inside a
-  `TCategoryPanelGroup`, or a fifth control in a `TGridPanel` with four fixed cells, was written and answered ok, and
-  the form no longer loaded (also in 1.37). The refusal carries what the VCL itself says when it loads or drops it.
+- **A control that its parent does not take is refused, and nothing is written**, with `insert` and with
+  `set parent=`. A `TButton` inside a `TCategoryPanelGroup` was written and answered ok, and the form no longer loaded
+  (DSGN-279; also in 1.37). A fifth control in a `TGridPanel` with four fixed cells was written outside the cells of
+  its parent, and the IDE removed it on its next save (DSGN-280). The refusal carries what the VCL itself says when it
+  loads or drops it.
+- **A control taken out of a `TGridPanel`, a `TRelativePanel` or a `TStackPanel` with `set parent=` leaves the
+  collection of its old parent**, as when it is dragged out in the designer (`othersWritten` shows it). Its item stayed
+  there, the IDE then saved the control twice and the saved form could not be read ("A component named B1 already
+  exists").
 - **A child of a `TGridPanel`, a `TRelativePanel` or a `TStackPanel` goes into the collection of its parent**, as when
   it is dropped in the designer: with `insert`, one by one or in a batch, and with `set parent=`. It was written with
   the collection empty, and the IDE removed the child on its next save (also in 1.37); the note said that the IDE might
@@ -180,7 +189,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   Button1 already exists"; also in 1.37). The forms of the project whose class inherits from this one, directly or through
   another, are read for it - only when the server chooses the name: with `component` given, the name is the caller's.
 - **`delphi_search routine=` says which routines of that name it did not search** (SEARCH-013, `notSearchedNote`): one
-  nested in another routine, or one in an IFDEF branch that could not be read as a routine, with its file and its line.
+  nested in another routine, or one in an IFDEF branch that could not be read as a routine - a method or a global
+  routine -, with its file and its line.
   With a `Save` read in one file, the hits inside a nested `Save` of another were left out and nothing said so. And
   READ-016 lists first the headers written with the class that was asked, and says how many more there are: of 28
   `WaitFor` in `System.SyncObjs` it gave the first ten, without the one of `TSemaphore`.
@@ -284,7 +294,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - Security: **`delphi_completion`, `delphi_signature` and `delphi_symbols` no longer show what an include from OUTSIDE
   the workspace brings in.** With a `{$I ..\..\outside\x.inc}` in a unit, or in a unit that the asked one uses, the
   engine reads that file, and completion gave the names and the VALUES of its constants (also in 1.37). They refuse it
-  (LSP-065) by the judge of the build's gate, with its nested includes and its search path, in every way of writing the
+  (LSP-065) by the judge of the build's gate, with its nested includes and its search path - an include that sits in
+  the project's folder or in one of its search path, and not beside the unit, too -, in every way of writing the
   directive. `delphi_hover` refuses too when the engine gives no definition for the name and the project brings in
   something from outside: it gave the signature of a field of a generic class declared there. Only the sources that can
   carry an include are judged, and over a network drive they are read several at a time.
@@ -320,7 +331,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   another place does point at the declaration, at most one silent place comes before it), and takes 0.35 s.
 - **`delphi_test` takes a DUnit project whatever its name.** A console program was a test project only by its name
   (`...Tests`), and a DUnit one called otherwise was refused (TEST-018). It is one, too, when it uses a unit of DUnit:
-  one whose source is in the DUnit folder of the installed Delphi, with no list of names.
+  one whose source is in the DUnit folder of the installed Delphi, with no list of names. Only what is the name of a
+  unit is looked for there: a `uses` entry half written does not stop `discover`.
 - **Calls that create the same new folder at the same instant no longer fail when more than one level of it is
   missing** (SYS-006, "cannot create a file that already exists"). The helper every tool creates a folder through
   tolerated another call creating that folder at once, but not its parent: the runtime library gives up at the first
@@ -386,10 +398,31 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **The note of the folders a walk did not look into (LIST-019) said "7 folder(s)" and named five.** It says how
   many it does not name.
 - **`vault_read` without `path` ignored `offset`, `limit` and `tail`** and answered the rules whole: it refuses them
-  (VAULT-046). Its header and its description say that the index comes in the same answer only when both fit.
+  (VAULT-046; `offset=1`, the beginning, is not one of them). Its header and its description say that the index comes
+  in the same answer only when both fit.
 - **`delphi_git pull`, `push`, `fetch` and `ls-remote` in a repository with no remotes**, with none named, went to git:
-  it advises `git remote add`, which this tool does not do, and `fetch` said "done" having done nothing. GIT-106.
+  it advises `git remote add`, which this tool does not do, and `fetch` said "done" having done nothing. GIT-106. A
+  branch that follows another local branch has somewhere to go without remotes, and goes.
 - **`delphi_diagnostics` offered `.inc` in the description of `path`** and always refuses one (LSP-051).
+- **The build gate reads two more ways of leaving the workspace.** An `E` or `EXTENSION` directive with a path in it
+  (`{$E ..\..\out\x}`) made the compiler write the binary outside the roots: refused (BUILD-100). And a file directive
+  written inside a list of directives - a short switch, a comma and the directive, as in `{$R+,I file}` - was not seen
+  as one: it is read like any other, for `delphi_build`, `delphi_test` and the tools of the engine.
+- **`delphi_read routine=` and the `in` of `delphi_search` with two forms that compile.** A block word after a dot, as
+  late binding writes it (`Obj.Begin`, `Selection.Range.Case`), left the routine open to the end of the unit; a record
+  type declared inside the body (in an anonymous method, or an inline `var R: record ... end`) closed it at the `end`
+  of the record. The routines after it were not found by their name.
+- **A rename with namesakes of the same name in one unit.** Asked for a field, a variable of the unit with the same
+  name was renamed too, declaration and uses, and the answer was green: the engine confirmed one use by mistake and the
+  compiler then took its declaration for the symbol. A use both judges send elsewhere stays out (`lookalikes`). The
+  columns of a source saved in ANSI are counted in its bytes, as the compiler counts them: a letter with an accent
+  before a use refused the rename. A unit that brings code in through an include is not resolved by line and column.
+  `lookalikes` shows the first 25 and says how many there are (`lookalikesCount`): past 25 the rest kept refusing
+  without being listed.
+- **What the compiler says after a rename.** With a new error the uses are not compared, and `compilerChecked` says
+  false - it said true, and once the error was fixed a use could have changed declaration unseen. `compilerFindings`
+  lists the uses that changed declaration before the errors, up to 100, and the note says when it is cut. In a project
+  group, a project that compiles a file the rename changes is built too, and what breaks there is said.
 - **`delphi_config add-project` on a `.groupproj` that does not exist** says how a group is born - no tool creates
   one yet -, where it treated it as a mistyped project (CFG-094): two client tests took six calls to have one.
 
@@ -439,6 +472,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - `test_rename_compilador_138`: a rename that is right, one that stops compiling, one that compiles and does something
   else, a project that did not build, an include from outside the workspace, two projects of one project group, the same
   two without it, and what is left in the project and in the server's folder (nothing).
+- `test_juez_por_msbuild_138`: what `delphi_build` builds, the judge of a rename builds too - a `.dproj` option, a
+  resource the build generates, a platform that is not Windows, a long search path -, and what the gate refuses for one
+  it refuses for the other.
+- `test_rename_revisores_138`: what four reviewers found in the rename judged by the compiler, each case reproduced
+  before it was fixed.
 - `test_motor_fuera` asks for what an include from outside brings in, in eight ways of writing it;
   `test_rutina_por_nombre_138`, for a routine after a directive of several lines and for the ones of a branch that is
   not compiled, with directives inside, and for what `routine=` does not search.

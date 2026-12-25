@@ -634,6 +634,34 @@ end;
   soltarlo. EL juez de "no lo escribe" es el propio padre, su GetChildren; si tras eso sigue sin escribirlo, no es
   suyo y lo dice quien llama (el escritor no lo saca). Solo los de esta peticion: uno que ya estaba asi en el
   fichero no se toca }
+{ ...y el que llega de OTRO padre de esos (set parent= desde un TGridPanel): leido del texto, el viejo lo sigue
+  teniendo en su coleccion - su elemento sigue escrito - y lo escribe tambien; el IDE guardaba el control DOS veces
+  y lo guardado ya no se leia (rev8 de la 1.38, medido). A cada contenedor que lo escribe sin ser su padre se le
+  dice lo que la VCL le dice cuando un control se va de el (TWinControl.RemoveControl): con eso lo quita de la
+  suya. EL juez de "lo escribe" es, otra vez, su GetChildren }
+procedure SueltaDeQuienYaNoEsSuPadre(ARaiz: TComponent; AControl: TControl);
+
+  procedure Mira(AOtro: TComponent);
+  begin
+    if not (AOtro is TWinControl) or (AOtro = AControl) or (AOtro = AControl.Parent) then
+      Exit;
+    var Q := TLoEscribe.Create;
+    try
+      Q.Buscado := AControl;
+      TCrackWin(AOtro).GetChildren(Q.Apunta, ARaiz);
+      if Q.Esta then
+        TWinControl(AOtro).Perform(CM_CONTROLCHANGE, WPARAM(AControl), LPARAM(False));
+    finally
+      Q.Free;
+    end;
+  end;
+
+begin
+  Mira(ARaiz);
+  for var I := 0 to ARaiz.ComponentCount - 1 do
+    Mira(ARaiz.Components[I]);
+end;
+
 procedure AdoptaLosNuevos(ARaiz: TComponent);
 begin
   for var N in GPeticion.Nuevos + GPeticion.Soltados + [GPeticion.Soltado] do
@@ -643,6 +671,7 @@ begin
     var C := ComponenteDeRuta(ARaiz, N);
     if not (C is TControl) or (TControl(C).Parent = nil) then
       Continue;
+    SueltaDeQuienYaNoEsSuPadre(ARaiz, TControl(C));
     var Padre := TControl(C).Parent;
     var Q := TLoEscribe.Create;
     try

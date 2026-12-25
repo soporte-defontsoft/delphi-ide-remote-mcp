@@ -91,10 +91,8 @@ type
     Plataforma, Config: string;
     Alias, Defines, Ambitos, Paquetes: string;
     Carpetas: TArray<string>; // las de unidades, objetos, recursos e includes, en su orden
-    Pagina: string;     // DCC_CodePage, si el proyecto la fija
-    { La linea de opciones, con ACarpetas en el sitio de las suyas. ASalida: donde van las unidades compiladas
-      ('' = la del motor, que no escribe en ella) }
-    function Linea(const ACarpetas: TArray<string>; const ASalida: string = ''): string;
+    { La linea de opciones, con ACarpetas en el sitio de las suyas }
+    function Linea(const ACarpetas: TArray<string>): string;
   end;
 
 
@@ -495,10 +493,9 @@ begin
   end;
 end;
 
-{ Las opciones de dcc de unos ajustes, compuestas AQUI para los de un proyecto y los de sin proyecto. ASalida:
-  la carpeta de salida de las unidades; '' = la del motor }
+{ Las opciones de dcc de unos ajustes, compuestas AQUI para los de un proyecto y los de sin proyecto }
 function OpcionesDelMotor(const AAlias, ADefines, AAmbitos: string; const ACarpetas: TArray<string>;
-  const APaquetes: string; const ASalida: string = ''): string;
+  const APaquetes: string): string;
 begin
   Result := '--no-config';
   if AAlias <> '' then
@@ -514,8 +511,7 @@ begin
   // que los diferencia decide -NU, basta una carpeta VACIA y el motor no
   // escribe en ella (V91 de la 1.23.1). La nuestra, no la del proyecto: el
   // motor es proceso del servidor y no apunta al workspace
-  // (quien compila de verdad da la suya: el juez de un rename no escribe en la del motor)
-  Result := Result + Format(' -NU"%s"', [if ASalida <> '' then ASalida else ServerCacheDir(SALIDA_DEL_MOTOR_SUB)]);
+  Result := Result + Format(' -NU"%s"', [ServerCacheDir(SALIDA_DEL_MOTOR_SUB)]);
   if APaquetes <> '' then
     Result := Result + ' -LU' + APaquetes;
 end;
@@ -613,9 +609,9 @@ begin
   Result := AFichero;
 end;
 
-function TOpcionesDeDcc.Linea(const ACarpetas: TArray<string>; const ASalida: string): string;
+function TOpcionesDeDcc.Linea(const ACarpetas: TArray<string>): string;
 begin
-  Result := OpcionesDelMotor(Alias, Defines, Ambitos, ACarpetas, Paquetes, ASalida);
+  Result := OpcionesDelMotor(Alias, Defines, Ambitos, ACarpetas, Paquetes);
 end;
 
 { Las de un .dproj ya leido: AXml para APlat/ACfg, con ADentro (las de su search path que se pueden ensenar), ADeMas
@@ -631,7 +627,6 @@ begin
   Result.Paquetes := PaquetesDelMotor(AXml, APrincipal, APlat, ACfg);
   Result.Alias := AliasDelProyecto(AXml, APlat, ACfg, AInfo.RootDir);
   Result.Ambitos := AmbitosDelProyecto(AXml, APlat, ACfg);
-  Result.Pagina := EffectiveProperty(AXml, 'DCC_CodePage', APlat, ACfg).Trim;
 
   // La biblioteca, como la pone msbuild (CodeGear.Delphi.Targets:132-137): el
   // search path del proyecto delante de la DelphiLibraryPath -la de

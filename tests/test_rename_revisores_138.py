@@ -21,6 +21,11 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
   N8 lo que el indice del compilador no dice (una llamada sobre una instancia de una clase generica): RENAME-044 lo
      nombra. ROJO: afirmaba que todo uso iba a la misma declaracion, y el programa hacia otra cosa
 
+  N9 un rename que ya era "no" sin compilar (el nombre nuevo ya esta escrito: RENAME-021) no compila antes el proyecto.
+     ROJO contra el commit d2cf0e4f: lo compilaba entero, con el cerrojo de escritura cogido (se ve con un proyecto
+     que no compila: la respuesta traia RENAME-045)
+  N10 ...y si el motor dejo dudas (RENAME-017), la respuesta dice que al compilador no se le pregunto (RENAME-048)
+
 ...y en lo que contesta el motor corregido (rev6), tres regresiones respecto a lo de antes del 25-dic:
 
   E1 la declaracion del metodo de una interfaz cuando otras cuatro interfaces de la unidad declaran uno igual: definition
@@ -112,6 +117,9 @@ try:
           and '  Niv: Integer = 0;' in u and '  Niv := 2;' in u and (lee(b, 'App/UOtra.pas'), lee(b, 'App/P.dpr')) == otros,
           (r[:500], u[-300:]))
     check('N1 ...y el programa escribe lo mismo', arnes.compila(b, 'App/P.dpr', [])[0] == antes == '1242', antes)
+    # (guarda: verde tambien antes - los ficheros de la variable no llegan a entrar entre los que se escriben)
+    check('N1 ...y "filesTouched" cuenta lo que cambia: el fichero del campo, no los dos de la variable',
+          j.get('filesTouched') == 1, j.get('filesTouched'))
 
     # ---- N2: una unidad con codigo incluido (en la linea 12, columna 12, de la unidad y del include)
     b = proyecto('include', {
@@ -209,6 +217,35 @@ try:
     check('N8 un nombre que captura una llamada sobre una instancia de una generica: RENAME-044 dice que eso no lo ve',
           j.get('applied') is True and mc.es(j.get('compilerNote', ''), 'SN_RENAME_COMPILADO_FMT')
           and 'generic class' in j.get('compilerNote', '') and 'interface' in j.get('compilerNote', ''), j.get('compilerNote', '')[:500])
+    # ---- N9: lo que se niega sin compilar no compila antes
+    ua2 = UNI % ('UA', 'function Suma(A, B: Integer): Integer;\nfunction Otra(A: Integer): Integer;',
+                 'function Suma(A, B: Integer): Integer;\nbegin\n  Result := A + B;\nend;\nfunction Otra(A: Integer): Integer;\nbegin\n  Result := A;\nend;')
+    b = proyecto('barata', {
+        'App/P.dpr': PROG % ('P', "UA in 'UA.pas',\n  UX in 'UX.pas'", '', '  Writeln(Suma(1, 2));'), 'App/UA.pas': ua2,
+        'App/UX.pas': UNI % ('UX', 'procedure Nada;', 'procedure Nada;\nbegin\n  EstoNoExiste(1);\nend;')})
+    j, r = renombra(b, ('App/UA.pas', 'function Suma', 'Suma'), 'Otra', 'preview')
+    check('N9 el nombre nuevo ya esta escrito (RENAME-021): se niega sin compilar antes el proyecto (que no compila: no hay RENAME-045)',
+          j.get('applicable') is False and any(mc.es(x, 'SR_RENAME_COLLISION_FMT') for x in j.get('blockers') or [])
+          and not mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT') and 'compilerChecked' not in j, (mc.ids(r), j.get('compilerChecked')))
+    j, r = renombra(b, ('App/UA.pas', 'function Suma', 'Suma'), 'Total', 'preview')
+    check('N9 ...y con un nombre libre si se le pregunta: el proyecto no compila, y lo dice (RENAME-045)',
+          j.get('applicable') is True and j.get('compilerChecked') is False and mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT'), (mc.ids(r), r[:300]))
+
+    # ---- N10: ...y las dudas del motor se quedan sin preguntar al compilador, y se dice
+    b = proyecto('barata_y_dudas', {
+        'App/P.dpr': PROG % ('P', "UA in 'UA.pas',\n  UX in 'UX.pas'", '', '  Writeln(Suma(1, 2) + X1);'), 'App/UA.pas': ua2,
+        'App/UX.pas': UNI % ('UX', 'type\n  TX = class\n    function Suma: Integer;\n  end;\nfunction X1: Integer;',
+                             'uses UA;\nfunction TX.Suma: Integer;\nbegin\n  Result := 0;\nend;\nfunction X1: Integer;\nbegin\n  Result := Suma(1, 2);\nend;')})
+    j, r = renombra(b, ('App/UA.pas', 'function Suma', 'Suma'), 'Otra', 'preview')
+    dudas = [x for x in j.get('blockers') or [] if mc.es(x, 'SR_RENAME_HOMONYMS_FMT') or mc.es(x, 'SR_RENAME_UNVERIFIED_FMT')]
+    check('N10 una negativa sin compilar y dudas del motor: las dos niegan, y RENAME-048 dice que al compilador no se le pregunto',
+          j.get('applicable') is False and any(mc.es(x, 'SR_RENAME_COLLISION_FMT') for x in j.get('blockers') or []) and bool(dudas)
+          and mc.es(r, 'SN_RENAME_COMPILADOR_SIN_PREGUNTAR') and not mc.es(r, 'SN_RENAME_RESUELTOS_FMT'), (mc.ids(r), j.get('blockers')))
+    j, r = renombra(b, ('App/UA.pas', 'function Suma', 'Suma'), 'Total', 'preview')
+    check('N10 ...y con un nombre libre el compilador las resuelve (RENAME-046), sin RENAME-048',
+          j.get('applicable') is True and mc.es(r, 'SN_RENAME_RESUELTOS_FMT') and not mc.es(r, 'SN_RENAME_COMPILADOR_SIN_PREGUNTAR'),
+          (mc.ids(r), j.get('blockers')))
+
     # ---- E1: el metodo de una interfaz, con cuatro tocayos declarados detras
     una = '  %s = interface\n    procedure Ejecuta;\n    function Lee: Integer;\n    property Valor: Integer read Lee;\n  end;\n'
     uitf = ('unit UItf;\ninterface\ntype\n' + ''.join(una % n for n in ('IUno', 'IDos', 'ITres', 'ICuatro', 'ICinco')) +

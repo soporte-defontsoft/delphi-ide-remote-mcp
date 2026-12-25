@@ -19,6 +19,11 @@ PASS/FAIL, y el resumen de DUnit (su TextTestRunner, DUnitConsts) no era ninguno
       y cuenta sus 3 (ROJO sin el arreglo: TEST-018); una consola con otro nombre que no usa nada de DUnit,
       TEST-018 como siempre
 
+  D7  una entrada del uses que no es el nombre de una unidad (a medio escribir, unas marcas de conflicto) no se pega
+      a la carpeta de DUnit: el discover de la raiz sigue listando los proyectos buenos (ROJO contra d2cf0e4f:
+      SYS-009 para toda la raiz), y una que sale de esa carpeta con ..\ no hace de test a quien la escribe (ROJO:
+      lo daba por DUnit si ese .pas existia - un oraculo de lo que hay fuera de las raices)
+
 D1, D2 y D3 son ROJAS contra 37af971c (la r8 de la 1.38).
 
 Uso:  python tests/test_dunit_138.py [ruta-a-DelphiLspMcp.exe]
@@ -190,7 +195,7 @@ try:
                                  'timeoutms': 120000}, 600)
     j = J(r)
     check('D5 un runner a mano en rojo que escribe "OK: 1 tests": ni verde ni DUnit',
-          j.get('result') != 'pass' and 'dunit' not in str(j.get('framework')).lower(),
+          j.get('result') == 'fail' and (j.get('failed') or 0) >= 1 and 'dunit' not in str(j.get('framework')).lower(),
           {k: j.get(k) for k in ('framework', 'result', 'total', 'passed', 'failed', 'noTestsNote')} or r[:400])
 
     # D6 la plantilla de DUnit con otro nombre, y la misma unidad de pruebas (las 3 bien, de D4)
@@ -213,6 +218,20 @@ try:
                                  'timeoutms': 120000}, 600)
     check('D6 (guarda) una consola con otro nombre que no usa nada de DUnit: TEST-018, como siempre',
           mc.es(r, 'SR_TEST_NOTATEST_FMT'), r[:400])
+
+    # D7 lo que no es el nombre de una unidad no se pega a una ruta
+    RARAS = os.path.join(BASE, 'raras')
+    for nombre, usa in (('BuenoTests', 'System.SysUtils'), ('Rara', '<x>'), ('Asoma', '..\\..\\rtl\\sys\\System')):
+        d = os.path.join(RARAS, nombre)
+        r = srv.call('delphi_create', {'kind': 'project-console', 'name': nombre, 'dir': d})
+        assert mc.abre(r, 'SK_CREATE_CREADO_PROYECTO_FMT'), r
+        open(os.path.join(d, nombre + '.dpr'), 'w', encoding='utf-8-sig', newline='\r\n').write(
+            'program %s;\n\n{$APPTYPE CONSOLE}\n\nuses\n  %s;\n\nbegin\nend.\n' % (nombre, usa))
+    r = srv.call('delphi_test', {'command': 'discover', 'path': RARAS}, 120) or ''
+    check('D7 un .dpr con una entrada del uses que no es un nombre: el discover de la raiz sigue listando el proyecto bueno',
+          'BuenoTests' in r and not mc.fallo(r), r[:400])
+    check('D7 ...y una entrada que sale de la carpeta de DUnit con ..\\ no hace de test a quien la escribe',
+          'BuenoTests' in r and 'Asoma' not in r, r[:600])
 finally:
     srv.cierra()
     mc.borra(BASE)

@@ -318,6 +318,15 @@ try:
             r = s.call('delphi_designer', {'command': 'set', 'path': C1, 'component': n, 'parent': 'G1'}, t=300)
             check('T14 %s: %s movido dentro con set parent=, tambien en la coleccion' % (cls, n),
                   not mc.fallo(r) and n in (coleccion(C1) or []), (coleccion(C1), r[:300]))
+        # ...y el que SALE de el (set parent= al form): su padre viejo deja de nombrarlo en su coleccion. Se quedaba su
+        # elemento, el IDE guardaba el control dos veces y lo guardado ya no se leia (rev8 de la 1.38, medido: ROJO
+        # contra d2cf0e4f). Con un boton y con uno grafico, que no va "soltado" al juez del orden
+        raiz = re.match(r'object (\w+):', open(C1, encoding='utf-8-sig').read()).group(1)
+        for n in ('B8', 'L9'):
+            r = s.call('delphi_designer', {'command': 'set', 'path': C1, 'component': n, 'parent': raiz}, t=300)
+            check('T14 %s: %s sacado con set parent=: su padre viejo ya no lo nombra en su coleccion' % (cls, n),
+                  (mc.como_json(r) or {}).get('moved') == n and n not in (coleccion(C1) or []), (coleccion(C1), r[:300]))
+        check('T14 %s: ...y los tres que se quedan siguen en ella' % cls, sorted(coleccion(C1) or []) == ['B1', 'E3', 'L2'], coleccion(C1))
 
     # T14b FMX: en un TGridPanelLayout cada hijo recibe su celda tambien SUELTO: el que no tiene tabulador (un TText,
     # un TRectangle) no entraba en su padre como lo mete el disenador y se quedaba sin ella; en tanda, todos
@@ -344,8 +353,19 @@ try:
     r = insert(K1, items=[{'classname': 'TButton', 'component': 'B1', 'parent': 'G1'}, {'classname': 'TButton', 'component': 'B2'}])
     check('T15 ...y en una tanda: negada entera, nada escrito', mc.fallo(r) and lee(K1) == antes, r[:400])
     r = insert(K1, classname='TButton', component='Quinta', parent='Fija')
-    check('T15 el quinto en una rejilla FIJA de cuatro celdas: negado con lo que dice la VCL al soltarlo, nada escrito',
-          mc.fallo(r) and mc.es(r, 'SR_DESIGNER_NO_CARGA_CON_EL_FMT') and lee(K1) == antes, r[:400])
+    # (DSGN-280: con el escrito el form SI carga, y el IDE lo quita al guardar. Decia DSGN-279, "a program would fail
+    # when it creates the form", que no es verdad ahi - rev8 de la 1.38, medido)
+    check('T15 el quinto en una rejilla FIJA de cuatro celdas: negado con lo que dice la VCL al soltarlo (DSGN-280), nada escrito',
+          mc.fallo(r) and mc.es(r, 'SR_DESIGNER_PADRE_NO_LO_QUIERE_FMT') and 'fixed size' in r and lee(K1) == antes, r[:400])
+    # ...y por la otra puerta que mete un control en un padre, set parent= (rev8 de la 1.38: ROJO contra d2cf0e4f - se
+    # escribia y contestaba ok; en el grupo de categorias el form dejaba de cargar)
+    r = insert(K1, classname='TButton', component='Suelto', props='Left=300;Top=10')
+    check('fixture: un boton suelto en el form', not mc.fallo(r), r[:300])
+    antes = lee(K1)
+    for padre, mensaje, que in (('G1', 'SR_DESIGNER_NO_CARGA_CON_EL_FMT', 'un TCategoryPanelGroup (DSGN-279)'),
+                                ('Fija', 'SR_DESIGNER_PADRE_NO_LO_QUIERE_FMT', 'la rejilla fija y llena (DSGN-280)')):
+        r = s.call('delphi_designer', {'command': 'set', 'path': K1, 'component': 'Suelto', 'parent': padre}, t=300)
+        check('T15 set parent= a %s: negado, nada escrito' % que, mc.fallo(r) and mc.es(r, mensaje) and lee(K1) == antes, r[:400])
 
     # T16 FRAMES alineados arriba sin dar su posicion, entre dos paneles: a la vista, en el orden en que se piden,
     # sueltos y en tanda, en los dos marcos (revisor de la 1.38; la 1.37, igual: en la VCL salian 1 4 3 2 5 y en FMX

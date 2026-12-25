@@ -128,7 +128,10 @@ begin
   if not TDirectory.Exists(Carpeta) then
     Exit;
   for var U in UsesEnOrden(ATexto) do
-    if TFile.Exists(TPath.Combine(Carpeta, U + '.pas')) then
+    // (solo lo que es el nombre de una unidad: lo demas - una entrada a medio escribir, unas marcas de conflicto de
+    // git - se pegaba tal cual a la ruta: con ..\ preguntaba por un .pas de fuera de esa carpeta, y con un caracter
+    // que una ruta no admite el discover de TODA la raiz acababa en SYS-009; rev7 de la 1.38, medido)
+    if EsIdentificador(U, True) and TFile.Exists(TPath.Combine(Carpeta, U + '.pas')) then
     begin
       AUnidad := U;
       Exit(True);

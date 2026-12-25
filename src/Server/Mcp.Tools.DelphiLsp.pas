@@ -515,6 +515,17 @@ begin
   end;
 end;
 
+{ Las carpetas donde se busca un include de APath, como dcc: la suya y las de su proyecto (ASuyo: la de su fuente
+  principal y las de busqueda), cada una una vez y solo las que el motor puede ensenar. De NombresDeFuera y de
+  delphi_symbols }
+function CarpetasDeInclude(const APath: string; const ASuyo: TLoQueCompila): TArray<string>;
+begin
+  Result := [];
+  for var C in [TPath.GetDirectoryName(TPath.GetFullPath(APath))] + ASuyo.Carpetas do
+    if not RutaEnLista(C, Result) and TDirectory.Exists(C) and MotorPuedeEnsenar(C) then
+      Result := Result + [C];
+end;
+
 { La negativa LSP-039 si el proyecto de APath nombra en su .dpr units de
   FUERA: completion y signature contestan nombres sin decir de donde, y no
   hay a quien preguntar por cada uno (medido el 9-oct-2026: sus elementos
@@ -538,10 +549,7 @@ begin
   // (la carpeta del fuente, desde la que se resuelve lo relativo: va la primera si se puede ensenar, y si no,
   // no se lista pero sigue siendo la suya - con Carpetas[0] reventaba el dia que no entrase en la lista)
   var SuCarpeta := TPath.GetDirectoryName(TPath.GetFullPath(APath));
-  var Carpetas: TArray<string> := [];
-  for var C in [SuCarpeta] + Suyo.Carpetas do
-    if not RutaEnLista(C, Carpetas) and TDirectory.Exists(C) and MotorPuedeEnsenar(C) then
-      Carpetas := Carpetas + [C];
+  var Carpetas := CarpetasDeInclude(APath, Suyo);
   var Ficheros: TArray<string> := [TPath.GetFullPath(APath)] + Suyo.Listadas;
   if Suyo.Principal <> '' then
     Ficheros := Ficheros + [Suyo.Principal];
@@ -1463,9 +1471,21 @@ begin
   var Mode := SinMayusculas(Params.Mode.Trim);
   if (Mode <> '') and (Mode <> 'summary') and (Mode <> 'full') then
     Exit(MsgText(SR_LSP_MODE_DEBE_SER_SUMMARY));
-  // lo que trae un include de fuera sale en el arbol como suyo
-  Result := IncludeDeFuera([TPath.GetFullPath(Params.Path)], [], TPath.GetDirectoryName(TPath.GetFullPath(Params.Path)),
-    'delphi_symbols');
+  // lo que trae un include de fuera sale en el arbol como suyo. Buscado donde lo busca dcc, en su carpeta y en las
+  // de su proyecto: se preguntaba con la lista vacia, y el include que no estaba junto a la unidad - en la carpeta
+  // del proyecto, o en una de su search path - no se juzgaba (rev7 de la 1.38, medido). Las del proyecto, solo si
+  // el fuente puede llevar un include: casi ninguno lleva, y leer su .dproj y su .dpr cuesta en cada llamada
+  var Completa := TPath.GetFullPath(Params.Path);
+  var PuedeIncluir := True;
+  try
+    PuedeIncluir := PuedeLlevarUnInclude(LeeBytes(Completa, [ltJaula]));
+  except
+    // (el que no se deja leer va al juez, que dice lo suyo)
+  end;
+  var DondeBusca: TArray<string> := [];
+  if PuedeIncluir then
+    DondeBusca := CarpetasDeInclude(Completa, LoQueCompila(Completa));
+  Result := IncludeDeFuera([Completa], DondeBusca, TPath.GetDirectoryName(Completa), 'delphi_symbols');
   if Result <> '' then
     Exit;
   Client := TLspSession.Instance.AcquireFor(Params.Path, Settings);
