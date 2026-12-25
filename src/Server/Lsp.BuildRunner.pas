@@ -49,12 +49,20 @@ const
   volcados (el de logcat y remote-run): juzgado antes de compilar.
   AFicheros: el files= (mascaras de nombre ya leidas por MascarasDelPatron):
   warnings y hints solo de esos ficheros, con cualquier verbosidad; los errores
-  van siempre enteros (informes de Fable, 27-nov-2026). Vacio = todos. }
+  van siempre enteros (informes de Fable, 27-nov-2026). Vacio = todos.
+  AAparte: una compilacion APARTE, para quien solo PREGUNTA al compilador (el juez de un rename,
+  Lsp.JuezCompilador; David, 25-dic-2026: "hacer un MS Build este unificado en un sitio y lo usen todas las
+  herramientas que lo necesiten"): una carpeta de la casa del servidor a la que va TODO lo que este build escribe -
+  binarios, .dcu, paquetes y recursos (BUILD_OUTPUT_TAGS, por /p:, tambien las que el proyecto declara) - en vez de
+  a las del proyecto, donde no deja nada (medido; salvo el .dres de sus RcItem, si no estaba al dia). '' = un build.
+  AMasOpciones (solo con AAparte): opciones de dcc de mas (--lsif), por PROPIEDAD_DE_OPCIONES_DE_MAS. Lo demas es
+  UN build: la misma puerta, el mismo entorno y los mismos cerrojos - lo que la puerta juzga es lo que se compila. }
 function RunMsBuild(ADprojPath: string; const APlatform, AConfig, ATarget: string;
   const AProfile: string = ''; const ADeviceId: string = '';
   ATimeoutMs: Integer = PLAZO_DEL_BUILD_MS; const ASdk: string = '';
   const AVerbosity: string = ''; const AOut: string = '';
-  const AFicheros: TArray<string> = nil): TJSONObject;
+  const AFicheros: TArray<string> = nil; const AAparte: string = '';
+  const AMasOpciones: string = ''): TJSONObject;
 
 { Runs a command line with stdout+stderr captured (no shell). }
 { Generates the deployment manifest (.deployproj + its import line in the
@@ -216,14 +224,6 @@ type
   codigos del azar. En el interface por su prueba unitaria: B1 de test_android_red_1301
   ya no mide un error de la cadena con OTRO codigo (revisor de baterias de la 1.35) }
 function FalloAlAzarDeAndroid(AErrors: TJSONArray; const ARootDir: string): Boolean;
-
-{ LA puerta de un build (EscaneoCompileOnly, abajo: lo que el .dproj ejecutaria o haria leer de fuera), para quien
-  compila el proyecto con dcc sin pasar por msbuild - el juez de un rename, Lsp.JuezCompilador, 1.38 -: dcc abre lo
-  mismo. '' si el proyecto pasa; si no, el motivo, el que daria delphi_build. APlat/ACfg: lo que se compila;
-  ATemporal: su carpeta temporal. }
-function PuertaDelBuildDe(const ADprojPath, APlat, ACfg, ATemporal: string): string;
-{ ...y el entorno con que se lanza ese dcc: el de un build (EntornoDelBuild), sin las variables de la cuenta }
-function EntornoDeUnDcc(const ATemporal: string): string;
 
 // La negativa (LSP-065, a nombre de ATool) si uno de AFicheros mete, por un {$I}, un fichero que esta sesion no puede
 // leer; '' si no. El motor lo abre como dcc, y completion, signature y symbols contestan nombres y VALORES sin decir
@@ -2131,6 +2131,20 @@ var
         if not AIns.Contains(Suya) then
           AIns.Add(Suya);
       end;
+    // la directiva de la EXTENSION del binario (E, EXTENSION): dcc pega su argumento al nombre tal cual, y con una
+    // ruta dentro - barras y ".." - el binario sale donde diga el fuente, fuera de lo que este build escribe
+    // (BUILD-100; rev7 de la 1.38, medido: desde un rename en preview caia en la carpeta del propio servidor, y por
+    // delphi_build tambien en la 1.37.0). Solo un trozo de nombre, por EL juez de la casa (NombraUnFichero); un +
+    // o un - sin comillas es un interruptor. No es de las tools del motor: ellas no compilan
+    if AToolDelMotor = '' then
+      for var X in DirectivasPascal(Txt) do
+        if (X.Nombre = 'E') or (X.Nombre = 'EXTENSION') then
+          for var T in TrozosDeDirectiva(X.Argumento, 1) do
+            if not ((T.Comilla = #0) and ((T.Texto = '+') or (T.Texto = '-'))) and
+               (T.Texto.Contains('..') or (T.Texto.IndexOfAny(['\', '/', ':']) >= 0) or
+                ((T.Texto <> '') and not NombraUnFichero(T.Texto, False))) then
+              Exit(MsgFmt(SR_BUILD_EXTENSION_CON_RUTA_FMT,
+                [LineaCitada(Copy(Txt, X.Inicio, X.Largo)), TPath.GetFileName(AFich)]));
     // EL lector de estas directivas es Lsp.ProjectUnits.DirectivasDeFichero:
     // lo comparte con la mudanza de delphi_move, que las re-apunta.
     for var D in DirectivasDeFichero(Txt) do
@@ -2709,11 +2723,20 @@ const
   salidas que el build suple (SALIDAS_QUE_SUPLE_EL_BUILD, que van por /p: como
   las otras). UNA lista cada una: las salidas estaban copiadas a mano, y una
   suplida nueva no habria entrado aqui (revisor Opus de la 1.22.0, H6). }
-function GlobalesDelBuild: TArray<string>;
+function GlobalesDelBuild(AAparte: Boolean = False): TArray<string>;
 begin
   Result := GLOBALES_DE_LA_ORDEN + EventosDeBuild;
   for var S in SALIDAS_QUE_SUPLE_EL_BUILD do
     Result := Result + [S];
+  // ...y las de una compilacion APARTE (RunMsBuild con AAparte), que pone por /p: TODAS las salidas y las opciones
+  // de mas: una Condition del proyecto que las compare no se sabe, y se juzga. Solo en ella: en un build no van
+  if AAparte then
+  begin
+    for var S in BUILD_OUTPUT_TAGS do
+      if not MatchText(S, SALIDAS_QUE_SUPLE_EL_BUILD) then
+        Result := Result + [S];
+    Result := Result + [PROPIEDAD_DE_OPCIONES_DE_MAS];
+  end;
 end;
 
 { LO QUE MSBUILD RECIBE como entorno ademas del del servidor (sin sus
@@ -2822,7 +2845,7 @@ end;
   manifiesto aun decia la carpeta vieja (revisor de regresiones de la 1.29). }
 function LecturasDelBuildDenegadas(const ADprojPath, APlat, ACfg: string;
   const AInfo: TRadStudioInfo; const ATemporal: string; out ABusqueda: TArray<string>;
-  ADespliega: Boolean = False): string;
+  ADespliega: Boolean = False; AAparte: Boolean = False): string;
 var
   // las carpetas de la jaula de su search path (DCC_UnitSearchPath, DCC_IncludePath), reunidas
   // para juzgar las directivas de sus fuentes con TODAS ya sabidas (DirectivasDenegadas busca ahi
@@ -3285,7 +3308,7 @@ begin
       for var J := 0 to High(Xmls) do
         if J <> I then
           DeOtros := DeOtros + Definidos[J];
-      for var V in ValoresQueLeeElBuild(Xmls[I], APlat, ACfg, Externas + DeOtros, GlobalesDelBuild) do
+      for var V in ValoresQueLeeElBuild(Xmls[I], APlat, ACfg, Externas + DeOtros, GlobalesDelBuild(AAparte)) do
       begin
         // (el fichero de un RcItem se juzga en Juzga, trozo a trozo y como lo ve msbuild: W31)
         Result := Juzga(V, Ficheros[I], DeOtros);
@@ -3400,7 +3423,7 @@ end;
   (LecturasDelBuildDenegadas: la segunda pasada de un Deploy). }
 function EscaneoCompileOnly(const ADprojPath, APlat, ACfg: string;
   const AInfo: TRadStudioInfo; const ATemporal: string; AAllowScripts: Boolean;
-  out AAvisaEventos: Boolean; ADespliega: Boolean = False): Boolean;
+  out AAvisaEventos: Boolean; ADespliega: Boolean = False; AAparte: Boolean = False): Boolean;
 const
   PROGRAMA_QUE_CGRC_BUSCA_EN_SU_CARPETA = 'resinator.exe';
 begin
@@ -3458,7 +3481,7 @@ begin
     // <CustomToolCommand> con un <UserTool> en un Win64 corrian su texto con la cuenta del
     // servicio). El juez de que llega a una orden son esos targets (Lsp.Dproj.
     // NombresQueLleganAUnaOrden); el mismo opt-in que el hazard.
-    var Orden := OrdenDelBuildDenegada(TPath.GetFullPath(ADprojPath), AInfo.RootDir, APlat, ACfg);
+    var Orden := OrdenDelBuildDenegada(TPath.GetFullPath(ADprojPath), AInfo.RootDir, APlat, ACfg, AAparte);
     if Orden <> '' then
     begin
       TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT, [TPath.GetFullPath(ADprojPath), Orden]));
@@ -3501,7 +3524,7 @@ begin
     if IncBad = '' then
     begin
       var Busqueda: TArray<string>;
-      var LecturaMala := LecturasDelBuildDenegadas(ADprojPath, APlat, ACfg, AInfo, ATemporal, Busqueda, ADespliega);
+      var LecturaMala := LecturasDelBuildDenegadas(ADprojPath, APlat, ACfg, AInfo, ATemporal, Busqueda, ADespliega, AAparte);
       if LecturaMala <> '' then
       begin
         TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
@@ -3521,23 +3544,6 @@ begin
   end;
 end;
 
-function PuertaDelBuildDe(const ADprojPath, APlat, ACfg, ATemporal: string): string;
-var
-  Avisa: Boolean;
-begin
-  Result := '';
-  try
-    EscaneoCompileOnly(ADprojPath, APlat, ACfg, DiscoverRadStudio, ATemporal, AllowBuildScripts, Avisa);
-  except
-    on E: Exception do
-      Result := E.Message;
-  end;
-end;
-
-function EntornoDeUnDcc(const ATemporal: string): string;
-begin
-  Result := EntornoSinLaCuenta(EntornoDelBuild(DiscoverRadStudio, ATemporal));
-end;
 
 { Un .res SIN recursos: solo la entrada nula con que empieza todo fichero de
   recursos de Windows (DataSize 0 y nada detras de su cabecera, HeaderSize =
@@ -3634,6 +3640,7 @@ var
 begin
   PartesDelMensaje(ALinea, Codigo, Result, Texto, Numero);
 end;
+
 
 function PartesDelMensaje(const ALinea: string; out ACodigo, AFichero, ATexto: string; out ANumero: Integer): Boolean;
 var
@@ -3789,7 +3796,8 @@ end;
 
 function RunMsBuild(ADprojPath: string; const APlatform, AConfig, ATarget: string;
   const AProfile, ADeviceId: string; ATimeoutMs: Integer;
-  const ASdk, AVerbosity, AOut: string; const AFicheros: TArray<string>): TJSONObject;
+  const ASdk, AVerbosity, AOut: string; const AFicheros: TArray<string>;
+  const AAparte, AMasOpciones: string): TJSONObject;
 const
   TOPE_HINTS = 50; // cuantos van en hints[]; hintsTotal dice los demas
   BUILD_LOGS_SUB = 'build-logs';
@@ -3926,7 +3934,20 @@ begin
   // carpetas que el build suple porque el proyecto no las declara (Suplidas:
   // van a la linea de msbuild y a la respuesta)
   var Suplidas: TArray<TBuildOutputDir>;
-  var SalidaMala := SalidaDenegada(ADprojPath, Plat, Cfg, Suplidas);
+  var SalidaMala := '';
+  // Una compilacion APARTE (AAparte) no deja nada en las salidas del proyecto: TODAS van, por /p:, a su carpeta de la
+  // casa - tambien las que el proyecto declara, que una global gana a lo escrito -, y ninguna se juzga: no son del
+  // proyecto ni las nombra el agente
+  if AAparte <> '' then
+    for var Tag in BUILD_OUTPUT_TAGS do
+    begin
+      var DeLaCasa := Default(TBuildOutputDir);
+      DeLaCasa.Tag := Tag;
+      DeLaCasa.Dir := AAparte;
+      Suplidas := Suplidas + [DeLaCasa];
+    end
+  else
+    SalidaMala := SalidaDenegada(ADprojPath, Plat, Cfg, Suplidas);
   if SalidaMala <> '' then
   begin
     TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_REFUSED_FMT,
@@ -4128,7 +4149,8 @@ begin
   try
   // el temporal, bajo el cerrojo y por la puerta de escribir sobre su ruta
   // REAL: la carpeta de salida se aprobo antes de entrar
-  var TemporalDenegado := EscrituraDenegada(TemporalDelBuild);
+  // (el de una compilacion aparte cuelga de su carpeta de la casa: no es del agente ni lo juzga la jaula)
+  var TemporalDenegado := (if AAparte <> '' then '' else EscrituraDenegada(TemporalDelBuild));
   if TemporalDenegado <> '' then
     raise Exception.Create(MsgFmt(SR_BUILD_OUTPUT_DENIED_FMT, ['DCC_DcuOutput', TemporalDelBuild, TemporalDenegado]));
   // ...y las SALIDAS, otra vez y bajo el cerrojo, sobre los bytes que compilara
@@ -4136,8 +4158,10 @@ begin
   // un set-property de otra llamada en ese rato llevaba una DCC_*Output a una carpeta
   // de solo lectura o de la biblioteca, que aqui solo se miraba como LECTURA
   // (revisor de build de la 1.35)
-  var SuplidasBajoElCerrojo: TArray<TBuildOutputDir>;
-  var SalidaBajoElCerrojo := SalidaDenegada(ADprojPath, Plat, Cfg, SuplidasBajoElCerrojo);
+  var SuplidasBajoElCerrojo: TArray<TBuildOutputDir> := Suplidas;
+  var SalidaBajoElCerrojo := '';
+  if AAparte = '' then
+    SalidaBajoElCerrojo := SalidaDenegada(ADprojPath, Plat, Cfg, SuplidasBajoElCerrojo);
   if SalidaBajoElCerrojo <> '' then
     raise Exception.Create(SalidaBajoElCerrojo);
   // ...y lo que el build suple es lo de AHORA: msbuild salia con las de antes de esperar, y una
@@ -4145,7 +4169,8 @@ begin
   // S2 de la revision 3 de la 1.35)
   Suplidas := SuplidasBajoElCerrojo;
   CrearCarpeta(TemporalDelBuild);
-  EventosSaltados := EscaneoCompileOnly(ADprojPath, Plat, Cfg, Info, TemporalDelBuild, Confiado, EventosAvisados);
+  EventosSaltados := EscaneoCompileOnly(ADprojPath, Plat, Cfg, Info, TemporalDelBuild, Confiado, EventosAvisados,
+    False, AAparte <> '');
   // Un Windows REMOTO (perfil PAServer de Windows) despliega como un Linux:
   // sin manifiesto, msbuild "desplegaba" cero ficheros y decia exito. La
   // plataforma local solo lo es cuando no hay perfil (medido 2026-09-22 con
@@ -4300,9 +4325,35 @@ begin
   // EnComillas no las pone sin un blanco, y msbuild parte por ',' y ';' una
   // carpeta que los lleve (revisor del paisaje de la 1.26)
   var SalidaArg := '';
+  // (cada una, su nombre y su valor ya entre comillas: UN compositor de /p: para todas, abajo)
+  var DeLaOrden: TArray<TArray<string>> := nil;
   for var Sup in Suplidas do
-    SalidaArg := SalidaArg + Format(' /p:%s=%s',
-      [Sup.Tag, ComillasSinEscape(SinBarraFinal(Sup.Dir))]); // EL quitabarras de la casa (Lsp.NetDrives)
+    // (la de los recursos de una compilacion aparte, CON su barra: los targets le pegan detras el nombre del .res -
+    // $(BRCC_OutputDir)$(MSBuildProjectName).res - y sin ella dcc no lo encuentra, E1026, medido el 25-dic-2026.
+    // Doblada: msbuild lee una barra y una comilla como una comilla)
+    if (AAparte <> '') and SameText(Sup.Tag, 'BRCC_OutputDir') then
+      DeLaOrden := DeLaOrden + [[Sup.Tag, '"' + SinBarraFinal(Sup.Dir) + '\\"']]
+    else
+      DeLaOrden := DeLaOrden + [[Sup.Tag, ComillasSinEscape(SinBarraFinal(Sup.Dir))]]; // EL quitabarras de la casa (Lsp.NetDrives)
+  // ...y sus opciones de mas (--lsif), por la propiedad que los targets pasan a dcc tal cual. Una global PISA la del
+  // proyecto: sin confianza no la trae (la puerta niega un proyecto con opciones libres), y con build scripts
+  // permitidos van las suyas delante, que se compile lo que compila su build (unas con comillas no caben en un /p:)
+  if (AAparte <> '') and (AMasOpciones.Trim <> '') then
+  begin
+    var Suyas := '';
+    if AllowBuildScripts then
+      try
+        Suyas := EffectiveProperty(LeeTexto(ADprojPath, [ltJaula]), PROPIEDAD_DE_OPCIONES_DE_MAS, Plat, Cfg).Trim;
+      except
+        Suyas := '';
+      end;
+    // (por EL juez de lo que llega entero entre comillas, Lsp.ProcessLaunch)
+    if (Suyas <> '') and not LlegaAParamStr(Suyas) then
+      Suyas := '';
+    DeLaOrden := DeLaOrden + [[PROPIEDAD_DE_OPCIONES_DE_MAS, ComillasSinEscape((Suyas + ' ' + AMasOpciones.Trim).Trim)]];
+  end;
+  for var Par in DeLaOrden do
+    SalidaArg := SalidaArg + Format(' /p:%s=%s', [Par[0], Par[1]]);
   // Security audit trail: a build can run arbitrary pre/post-build steps
   // declared in the .dproj, so record every one - and what the build supplies.
   TLogger.Warning(MsgFmt(SL_BUILD_DELPHI_BUILD_TARGET_FMT,

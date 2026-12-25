@@ -1868,6 +1868,12 @@ begin
     var Lineas := SplitToLines(TLspClient.LoadSourceText(Ruta));
     if (DeAqui.Line < 0) or (DeAqui.Line > High(Lineas)) then
       Exit;
+    // la linea del motor cae DENTRO de la cabecera en varias lineas que es la de aqui: es la misma declaracion (de
+    // una rutina con la cabecera partida el motor enlaza una linea interior, y la definicion corregida da la
+    // primera). Su hover vale, con la firma entera: se quedaba en la primera linea de la cabecera, con un LSP-067
+    // que decia "otra del mismo nombre" (rev6 de la 1.38, medido contra lo de antes)
+    if CabeceraPartida(LineasDelTexto(TLspClient.LoadSourceCode(Ruta)), ACruda.Line) = DeAqui.Line then
+      Exit;
     Result := MsgFmt(SF_LSP_ENLACE_CON_LINEA_FMT, [TPath.GetFileName(Ruta) + ':' + IntToStr(DeAqui.Line + 1), Ruta,
       IntToStr(DeAqui.Line + 1)]) + sLineBreak + '```' + sLineBreak + Lineas[DeAqui.Line].Trim + sLineBreak + '```' +
       sLineBreak + MsgFmt(SN_HOVER_DE_OTRA_DECLARACION_FMT, [ACruda.Line + 1]);

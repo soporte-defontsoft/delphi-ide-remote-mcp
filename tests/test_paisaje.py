@@ -138,9 +138,8 @@ REGLAS = [
       ('Mcp.Tools.Styles.pas', 'CompilaRcEnContenedor'),
       ('Lsp.TestRunner.pas', 'CorreEnContenedor'), ('Mcp.Tools.Adb.pas', 'RunAdb'),
       ('Mcp.Tools.Git.pas', 'GitCorre'),
-      # dcc por su ruta, el juez de un rename (1.38): la linea la compone el servidor (OpcionesDeDcc), con el
-      # entorno del build y tras LA puerta del build (PuertaDelBuildDe); lo que escribe, a la casa del servidor
-      ('Lsp.JuezCompilador.pas', 'TJuezCompilador.Corre'),
+      # (el juez de un rename, Lsp.JuezCompilador, lanzo dcc por su cuenta del 24 al 25-dic-2026; desde entonces
+      # compila por RunMsBuild, el de delphi_build: David, "hacer un MS Build este unificado en un sitio")
       # un ayudante de la caja en su contenedor (los renderizadores, su pregunta de
       # las clases COM y el conversor de estilos): eran tres a mano, R5 de la 1.27
       ('Lsp.FormRender.pas', 'CorreAyudante'),

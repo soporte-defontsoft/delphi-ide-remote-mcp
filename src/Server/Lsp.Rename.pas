@@ -395,27 +395,43 @@ type
   trabaja con el cerrojo de escritura cogido, ni el changeset escribe detras de el). El que no pudo juzgar lo dice
   en AWarnings (RENAME-045) y ARet lleva compilerChecked=false: se sigue como sin el }
 function JuecesDelAlcance(const AProyecto: string; const AGrupo: TArray<string>; const ADeclara: string;
-  ADesde: UInt64; ARet: TJSONObject; AWarnings: TJSONArray): TJueces;
+  const ATocados: TArray<string>; ADesde: UInt64; ARet: TJSONObject; AWarnings: TJSONArray): TJueces;
 begin
   Result := TJueces.Create(True);
   try
     var Proyectos: TArray<string> := [AProyecto];
+    // los de su grupo que compilan la unidad del simbolo, o un fichero que el rename CAMBIA (ATocados): uno que
+    // comparte con el nuestro un fichero que usa el nombre, con SU propia unidad de ese nombre, se quedaba sin
+    // compilar - roto, y con la respuesta en verde (rev5 de la 1.38, medido)
     for var G in AGrupo do
-      if not RutaEnLista(G, Proyectos) and LoQueCompilaElProyecto(G).Compila(ADeclara) then
-        Proyectos := Proyectos + [G];
+      if not RutaEnLista(G, Proyectos) then
+      begin
+        var Suyo := LoQueCompilaElProyecto(G);
+        var Cuenta := Suyo.Compila(ADeclara);
+        for var F in ATocados do
+          Cuenta := Cuenta or Suyo.Compila(F);
+        if Cuenta then
+          Proyectos := Proyectos + [G];
+      end;
     var Todos := True;
     for var P in Proyectos do
     begin
       var Juez := TJuezCompilador.Create(P, ADesde);
       Result.Add(Juez);
-      Juez.Suelta;
       // dcc no la compila en ese proyecto: de ella no diria nada, y decir "compila igual" seria falso. El del
       // fichero (solo es el mas cercano) lo dice; uno del grupo que tiene su carpeta a mano y no la usa, sobra
       if (Juez.Motivo = '') and not Juez.LoCompila(ADeclara) then
       begin
         if not RutaEnLista(P, [AProyecto]) then
         begin
-          Result.Remove(Juez);
+          // uno del grupo que no compila la unidad del simbolo pero si un fichero que cambia se queda de TESTIGO: no
+          // resuelve nada (quien renombra solo pregunta al que la compila: en este, ese nombre es de otra
+          // declaracion), y despues dice si lo cambiado lo rompe
+          var Testigo := False;
+          for var F in ATocados do
+            Testigo := Testigo or Juez.LoCompila(F);
+          if not Testigo then
+            Result.Remove(Juez);
           Continue;
         end;
         Juez.NoJuzga(MsgFmt(SF_JUEZ_NO_LA_COMPILA_FMT, [TPath.GetFileName(ADeclara)]));
@@ -444,7 +460,7 @@ end;
 procedure LoQueDiceElCompiladorDespues(AJueces: TJueces; ARet: TJSONObject; AWarnings: TJSONArray);
 const
   TOPE_EN_EL_TEXTO = 3;
-  TOPE_EN_LA_LISTA = 25;
+  TOPE_EN_LA_LISTA = 100;
 var
   NoSePudo: string;
 
@@ -514,8 +530,10 @@ begin
   end;
   if ARet.GetValue('compilerChecked') = nil then
     ARet.AddPair('compilerChecked', TJSONBool.Create(Todos));
+  // (los que no caben en el texto se cuentan: decia N avisos y nombraba tres)
   if CuantosAvisos > 0 then
-    AWarnings.Add(MsgFmt(SN_RENAME_AVISOS_NUEVOS_FMT, [CuantosAvisos, Avisos]));
+    AWarnings.Add(MsgFmt(SN_RENAME_AVISOS_NUEVOS_FMT, [CuantosAvisos, Avisos +
+      IfThen(CuantosAvisos > TOPE_EN_EL_TEXTO, MsgFmt(SF_FILE_Y_MAS_FMT, [CuantosAvisos - TOPE_EN_EL_TEXTO]))]));
   if Comprobados = '' then
     Exit;
   if Length(Graves) = 0 then
@@ -523,12 +541,29 @@ begin
     ARet.AddPair('compilerNote', MsgFmt(SN_RENAME_COMPILADO_FMT, [Comprobados, (Ms + 999) div 1000]));
     Exit;
   end;
+  // los usos que cambian de declaracion, delante: de un error se vuelve a enterar cualquier build, y de ellos no
+  // (la lista iba cortada a 25 sin decirlo, y los que no salian eran usos que compilan y hacen otra cosa: rev8)
+  var Orden: TArray<Integer> := [];
+  var HayErrores := False;
+  for var Paso := 0 to 1 do
+    for var K := 0 to High(Graves) do
+      if (Graves[K].Codigo = '') = (Paso = 0) then
+        Orden := Orden + [K];
+  for var H in Graves do
+    HayErrores := HayErrores or (H.Codigo <> '');
+  // con un error no hay indice que comparar: los usos de ese proyecto no se miraron, y la respuesta no dice que si
+  if HayErrores then
+  begin
+    ARet.RemovePair('compilerChecked').Free;
+    ARet.AddPair('compilerChecked', TJSONBool.Create(False));
+  end;
   var Lista := TJSONArray.Create;
   ARet.AddPair('compilerFindings', Lista);
   var Dichos := '';
-  for var I := 0 to High(Graves) do
+  for var N := 0 to High(Orden) do
   begin
-    if I < TOPE_EN_EL_TEXTO then
+    var I := Orden[N];
+    if N < TOPE_EN_EL_TEXTO then
       Dichos := Dichos + IfThen(Dichos <> '', '; ') + Trim(Sitio(Graves[I]) + ' ' + Dicho(Graves[I]));
     if Lista.Count >= TOPE_EN_LA_LISTA then
       Continue;
@@ -552,7 +587,8 @@ begin
   for var H in Graves do
     HayUsos := HayUsos or (H.Codigo = '');
   ARet.AddPair('note', MsgFmt(SN_RENAME_EL_COMPILADOR_FMT, [string.Join(', ', Rotos), Length(Graves), Dichos,
-    MsgText(if HayUsos then SF_RENAME_SALIDA_DE_USOS else SF_RENAME_SALIDA_DE_ERRORES)]));
+    MsgText(if HayUsos then SF_RENAME_SALIDA_DE_USOS else SF_RENAME_SALIDA_DE_ERRORES),
+    IfThen(Length(Graves) > Lista.Count, MsgFmt(SF_RENAME_LISTA_CORTADA_FMT, [Lista.Count]))]));
 end;
 
 { Si ADefPath:ADefLine es la declaracion de la clase RAIZ del designer de su
@@ -719,6 +755,31 @@ var
     end;
   end;
 
+  // la lista "lookalikes" de la respuesta: los primeros de ALista (los que niegan van delante), y cuantos son si no
+  // caben. El rename se los pide TODOS a references para que el compilador los juzgue - con mas de 25 tocayos, los
+  // de detras del corte seguian negando sin salir en ninguna lista (rev5 de la 1.38) -, y la respuesta no se inunda
+  procedure ListaDeParecidos(ALista: TJSONArray);
+  const
+    TOPE_DE_PARECIDOS = 25;
+  begin
+    if Result.GetValue('lookalikes') <> nil then
+      Result.RemovePair('lookalikes').Free;
+    if Result.GetValue('lookalikesCount') <> nil then
+      Result.RemovePair('lookalikesCount').Free;
+    if ALista.Count = 0 then
+      Exit;
+    var Arr := TJSONArray.Create;
+    Result.AddPair('lookalikes', Arr);
+    for var K := 0 to ALista.Count - 1 do
+    begin
+      if K >= TOPE_DE_PARECIDOS then
+        Break;
+      Arr.AddElement(TJSONValue(ALista.Items[K].Clone));
+    end;
+    if ALista.Count > TOPE_DE_PARECIDOS then
+      Result.AddPair('lookalikesCount', TJSONNumber.Create(ALista.Count));
+  end;
+
   // LO QUE DICE EL COMPILADOR DE LOS USOS (1.38; AJuez ya compilo su proyecto como esta, y dcc dice de cada uso a que
   // declaracion va). Lo que el motor dejo sin verificar (PendUnv) o dio por otro simbolo (PendRej): si va a
   // nuestra declaracion entra en Changes, y si va a otra deja de ser una duda. Y los usos que el motor ni miro -
@@ -798,10 +859,39 @@ var
     end;
 
   begin
-    // nuestro simbolo, para dcc: a donde van los usos que el motor confirmo
-    for var V in Changes do
-      if DestinoDeLaFila(TJSONObject(V), D) and (D.Path <> '') and not EsNuestro(D) then
+    // lo que el MOTOR dio por OTRO simbolo: donde resolvio cada parecido que rechazo (su fichero y su linea)
+    var OtroSegunElMotor: TArray<TDestinoDeUso> := nil;
+    for var K := 0 to PendRej.Count - 1 do
+    begin
+      var DelMotor: TDestinoDeUso;
+      // (en la linea de nuestra declaracion no: dos declaraciones en una linea no se distinguen por ella)
+      if DondeDiceElMotor(TJSONObject(PendRej.Items[K]), DelMotor) and
+         not ((DelMotor.Linea = DefLine) and SameFileName(DelMotor.Path, DefPath)) then
+        OtroSegunElMotor := OtroSegunElMotor + [DelMotor];
+    end;
+    // nuestro simbolo, para dcc: a donde van los usos que el motor confirmo. Menos el que el compilador manda justo a
+    // donde el motor resolvio lo que EL MISMO dio por otro simbolo: ese lo confirmo por error, y con el su
+    // declaracion pasaba a ser "la nuestra" y se renombraban los dos - un campo y una variable de la unidad con el
+    // mismo nombre: pedido el campo, cambiaban tambien la declaracion de la variable y sus usos en otros dos
+    // ficheros, en verde, cuando hasta la 1.37 se negaba con RENAME-017 (rev5 de la 1.38, medido). Los dos jueces
+    // dicen de ese sitio que es otro: sale de lo que se cambia y se queda en lookalikes
+    for var K := Changes.Count - 1 downto 0 do
+    begin
+      var Fila := TJSONObject(Changes.Items[K]);
+      if not DestinoDeLaFila(Fila, D) or (D.Path = '') then
+        Continue;
+      if VanAhi(OtroSegunElMotor, D) then
+      begin
+        Inc(AOtros);
+        Changes.Remove(K);
+        SonOtro.AddElement(Fila);
+        if Fila.GetValue('resolvedTo') = nil then
+          PonResuelto(Fila, D.Path, D.Linea);
+        Continue;
+      end;
+      if not EsNuestro(D) then
         Nuestros := Nuestros + [D];
+    end;
     if Length(Nuestros) = 0 then
       Exit;
     // 1. lo que el motor no supo decir
@@ -893,7 +983,8 @@ var
         if (S.Linea < 0) or (S.Linea > High(Suyas)) then
           Continue;
         var Linea := Suyas[S.Linea].TrimRight([#13, #10]);
-        var Col := TLspClient.ColumnaDelMotor(Linea, S.ColDeDcc);
+        // (la columna, por EL que sabe en que la cuenta dcc: en los bytes del fichero, que en uno ANSI no son UTF-8)
+        var Col := AJuez.ColumnaDeTexto(S.Path, Linea, S.ColDeDcc);
         if MismoIdentificador(IdentifierAt(Linea, Col), Ident) then
           Entra(S.Path, S.Linea, Col, Linea);
       end;
@@ -1214,15 +1305,14 @@ begin
         begin
           TextoRej := MsgFmt(SR_RENAME_HOMONYMS_FMT, [Niegan]);
           Blockers.Add(TextoRej);
-          var Parecidos := TJSONArray.Create;
-          Result.AddPair('lookalikes', Parecidos);
+          // ...y para el compilador, todos (references se los da enteros a quien renombra)
+          PendRej := TJSONArray.Create;
           for var V in RejArr do
             if (V is TJSONObject) and (TJSONObject(V).GetValue('project') = nil) then
-              Parecidos.AddElement(TJSONObject(V.Clone));
-          // ...y para el compilador (los que no vienen en la lista, que va cortada, siguen negando)
-          PendRej := TJSONArray(Parecidos.Clone);
-          if Niegan > Parecidos.Count then
-            NieganSinListar := Niegan - Parecidos.Count;
+              PendRej.AddElement(TJSONObject(V.Clone));
+          ListaDeParecidos(PendRej);
+          if Niegan > PendRej.Count then
+            NieganSinListar := Niegan - PendRej.Count;
         end;
         if PorSuProyecto > 0 then
           Warnings.Add(MsgFmt(SN_RENAME_HOMONIMOS_DE_SU_PROYECTO_FMT, [PorSuProyecto]));
@@ -1274,16 +1364,20 @@ begin
     if PendRej = nil then
       PendRej := TJSONArray.Create;
     SonOtro := TJSONArray.Create;
-    if not ADelLlamador and (Blockers.Count = Ord(TextoUnv <> '') + Ord(TextoRej <> '')) then
+    // Ni para una unidad SUELTA: no hay proyecto que compilar (RENAME-040), y se compilaba entero el .dproj mas
+    // cercano - en cada preview y en cada apply - para acabar diciendo que no la compila, o el error de un
+    // proyecto que no es el suyo (rev8 de la 1.38, medido; David, 24-dic-2026: "se cambia y punto")
+    if not ADelLlamador and not Suelta and (Blockers.Count = Ord(TextoUnv <> '') + Ord(TextoRej <> '')) then
     begin
-      AJueces := JuecesDelAlcance(Proyecto, Grupo, DefPath, ADesde, Result, Warnings);
+      AJueces := JuecesDelAlcance(Proyecto, Grupo, DefPath, Touched.ToArray, ADesde, Result, Warnings);
       begin
         var Son := 0;
         var Otros := 0;
         var Fuera: TArray<string> := [];
         var Antes := Changes.Count;
         for var Juez in AJueces do
-          if Juez.Motivo = '' then
+          // (solo el que compila la unidad del simbolo: uno del grupo que esta de testigo no resuelve nada)
+          if (Juez.Motivo = '') and Juez.LoCompila(DefPath) then
             LosUsosDelCompilador(Juez, Son, Otros, Fuera);
         // un uso en un fichero del proyecto que esta sesion no puede escribir: se quedaria con el nombre viejo
         for var F in Fuera do
@@ -1308,16 +1402,15 @@ begin
             Result.RemovePair('unverified').Free;
           if PendUnv.Count > 0 then
             ListaDeSinVerificar(PendUnv);
-          if Result.GetValue('lookalikes') <> nil then
-            Result.RemovePair('lookalikes').Free;
           // los parecidos: los que siguen sin saberse, que niegan, y detras los que el compilador da por otro
           var Parecidos := TJSONArray(PendRej.Clone);
-          for var K := SonOtro.Count - 1 downto 0 do
-            Parecidos.AddElement(TJSONValue(SonOtro.Items[K].Clone));
-          if Parecidos.Count > 0 then
-            Result.AddPair('lookalikes', Parecidos)
-          else
+          try
+            for var K := SonOtro.Count - 1 downto 0 do
+              Parecidos.AddElement(TJSONValue(SonOtro.Items[K].Clone));
+            ListaDeParecidos(Parecidos);
+          finally
             Parecidos.Free;
+          end;
         end;
       end;
     end;
@@ -1329,12 +1422,25 @@ begin
     var DsgIlegibles: TArray<string>;
     // (un form enlaza por nombre lo de la clase, nunca una local)
     var EnForms: TArray<TCandidate> := nil;
+    // los de su project group que COMPILAN la unidad del simbolo: los unicos del grupo que cuentan aqui. Entraban
+    // todos, y el form de otro proyecto del grupo, que no la compila, negaba el rename con RENAME-019 por un
+    // componente que se llamaba igual (rev6 de la 1.38, medido contra lo de antes)
+    var DelGrupo: TArray<string> := nil;
+    var LosDelGrupo: TArray<TLoQueCompila> := nil;
+    for var G in Grupo do
+    begin
+      var Suyo := LoQueCompilaElProyecto(G);
+      if Suyo.Compila(DefPath) then
+      begin
+        DelGrupo := DelGrupo + [G];
+        LosDelGrupo := LosDelGrupo + [Suyo];
+      end;
+    end;
     if not EsLocal then
-      EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles,
-        (if Length(Grupo) > 0 then Grupo else nil));
+      EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles, DelGrupo);
     // los forms de otro proyecto no son de este rename: ni se cambian ni lo niegan
     // (el de una unidad que SI cambia es suyo siempre; van por fichero: se juzga una vez cada uno)
-    if (Length(Grupo) = 0) and (Length(EnForms) > 0) then
+    if Length(EnForms) > 0 then
     begin
       var Nuestro := LoQueCompila(TPath.GetFullPath(AFilePath));
       var Juzgado := '';
@@ -1346,6 +1452,8 @@ begin
           Juzgado := EnForms[K].Path;
           EsNuestro := RutaEnLista(UnidadDeDesigner(Juzgado), Touched.ToArray) or
             Nuestro.Compila(UnidadDeDesigner(Juzgado));
+          for var Suyo in LosDelGrupo do
+            EsNuestro := EsNuestro or Suyo.Compila(UnidadDeDesigner(Juzgado));
         end;
         if not EsNuestro then
           Delete(EnForms, K, 1);
@@ -2177,7 +2285,8 @@ begin
         var VistosA := Vistos;
         // el compilador, con el proyecto como esta ANTES de escribir (y suelto: el changeset toma su cerrojo
         // delante del de escritura); despues de escribir se le pregunta otra vez
-        Jueces := JuecesDelAlcance(Nuestro.Dproj, Grupo, Info.PasPath, Desde, Result, Warnings);
+        // (sin testigos: los del grupo que compilan la unidad del form, como hasta ahora)
+        Jueces := JuecesDelAlcance(Nuestro.Dproj, Grupo, Info.PasPath, nil, Desde, Result, Warnings);
         // los dos cerrojos en EL orden del commit de un changeset: el suyo y luego
         // el de escritura (ConElCerrojoDelChangeset). Al reves, este renombrado y un
         // changeset de otro agente se esperaban para siempre (revisor de la 1.35)

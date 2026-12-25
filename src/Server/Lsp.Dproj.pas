@@ -1041,6 +1041,11 @@ const
   SALIDAS_QUE_SUPLE_EL_BUILD: array [0 .. 3] of string = (
     'DCC_DcuOutput', 'DCC_BplOutput', 'DCC_DcpOutput', 'DCC_HppOutput');
 
+  { La propiedad por la que los targets del IDE pasan a dcc opciones tal cual (AdditionalSwitches,
+    CodeGear.Delphi.Targets). Por ella lleva --lsif una compilacion aparte (Lsp.BuildRunner.RunMsBuild con AAparte: el
+    juez de un rename), como global de la orden: medido el 25-dic-2026, da el mismo indice que dcc lanzado a mano }
+  PROPIEDAD_DE_OPCIONES_DE_MAS = 'DCC_AdditionalSwitches';
+
 { Value of <ATag>...</ATag> in a small TRUSTED XML (our own .profile/.sdk
   files, written by paclient or by this server). Not a general parser on
   purpose. One definition, shared by delphi_paserver, delphi_adb and
@@ -1233,7 +1238,11 @@ function NombresQueLleganAUnaOrden(const ARaizDelIde: string; const AEntradas: T
   control. La carpeta y el nombre del .dproj, por lo que valen. Y una orden que lleva una
   lista de items sin comillas, si sus Condition pueden ser ciertas en este build
   (EvaluaCondicion, con lo que el proyecto define como dudoso: BUILD-096). '' si pasa. }
-function OrdenDelBuildDenegada(const ADprojPath, ARaizDelIde, APlataforma, AConfig: string): string;
+{ AAparte: el build es una compilacion APARTE (Lsp.BuildRunner.RunMsBuild con AAparte: el juez de un rename), que pone
+  ella por /p: TODAS las salidas (BUILD_OUTPUT_TAGS) y las opciones de mas (PROPIEDAD_DE_OPCIONES_DE_MAS): una global
+  gana a lo escrito, asi que aqui estan llenas siempre y su valor es de la orden, no del proyecto. }
+function OrdenDelBuildDenegada(const ADprojPath, ARaizDelIde, APlataforma, AConfig: string;
+  AAparte: Boolean = False): string;
 
 { Todos los elementos de AXml en orden de documento, con la pila de sus
   antepasados: EL recorrido del documento entero, el de la lista blanca del
@@ -6806,7 +6815,8 @@ begin
   Result := True;
 end;
 
-function OrdenDelBuildDenegada(const ADprojPath, ARaizDelIde, APlataforma, AConfig: string): string;
+function OrdenDelBuildDenegada(const ADprojPath, ARaizDelIde, APlataforma, AConfig: string;
+  AAparte: Boolean): string;
 type
   TDefinicion = record
     Clave, Escrito, Fichero, Valor: string;
@@ -7124,6 +7134,15 @@ begin
       // nunca vacia: lo que el proyecto escribe lleva siempre algo suyo fuera de sus $(X) y, si no se
       // aplica ninguno, el build la suple (la .hpp de un paquete que la declara, revisor de correccion
       // de la ronda 5: '$(DCC_HppOutput)'=='' no se sabia y se negaban once proyectos reales)
+      // (una compilacion aparte las pone ELLA por /p:, y una global gana a lo que el proyecto escriba: llenas
+      // siempre, y con un valor que no es del proyecto. Dudosa y nunca vacia: lo que dependa de que tengan algo
+      // se juzga, como en un build que si las usa)
+      if AAparte and (MatchText(ANombre, BUILD_OUTPUT_TAGS) or SameText(ANombre, PROPIEDAD_DE_OPCIONES_DE_MAS)) then
+      begin
+        Result.Valor := ANombre;
+        Result.Estado := eNuncaVacia;
+        Exit;
+      end;
       var Llena := MatchText(ANombre, SALIDAS_QUE_SUPLE_EL_BUILD);
       for var D in Proyecto do
         if SameText(D.Clave, 'p:' + ANombre) then

@@ -82,9 +82,10 @@ function ProjectOfSettings(const ASettingsFile: string): string;
 function ProyectoDeLosAjustes(const ASettingsFile: string): string;
 
 type
-  { Con que compila dcc un proyecto, como lo elige el IDE (su configuracion y su plataforma seleccionadas; una que
-    no es de Windows, Win32). UNA para el motor (FabricateSettings) y para quien pregunta al compilador
-    (Lsp.JuezCompilador, 1.38): con otras opciones, el juez de un rename no diria lo mismo que ve el motor }
+  { Con que opciones se le da un proyecto al MOTOR, como lo elige el IDE (su configuracion y su plataforma
+    seleccionadas; una que no es de Windows, Win32). Solo para el (FabricateSettings): quien COMPILA un proyecto
+    lo hace por msbuild (Lsp.BuildRunner.RunMsBuild), que lee el .dproj el mismo - hasta el 25-dic-2026 el juez de
+    un rename compilaba con estas, y no compilaba lo que compila delphi_build (revisores de la 1.38) }
   TOpcionesDeDcc = record
     Dcc: string;        // 'dcc32' o 'dcc64'
     Plataforma, Config: string;
@@ -96,8 +97,6 @@ type
     function Linea(const ACarpetas: TArray<string>; const ASalida: string = ''): string;
   end;
 
-{ Las opciones de ADprojPath. Lanza si no se deja leer. }
-function OpcionesDeDcc(const ADprojPath: string; const AInfo: TRadStudioInfo): TOpcionesDeDcc;
 
 { The settings file for ADprojPath, made again from the .dproj, the IDE's
   library and the jail every time it is asked, and written to the cache only
@@ -662,18 +661,6 @@ begin
   Result.Defines := ListaDeNombres(Definidos);
  end;
 
-function OpcionesDeDcc(const ADprojPath: string; const AInfo: TRadStudioInfo): TOpcionesDeDcc;
-var
-  Dentro, Fuera: TArray<string>;
-begin
-  var Xml := LeeTexto(ADprojPath, [ltJaula]);
-  var Proyecto := InfoDeDproj(Xml);
-  var Plat := PlataformaDelMotor(Proyecto);
-  var Cfg := Proyecto.ConfigPorDefecto;
-  CarpetasDelProyecto(Xml, ADprojPath, Plat, Cfg, AInfo, Dentro, Fuera);
-  Result := OpcionesDelXml(Xml, FuentePrincipalDe(ADprojPath), Plat, Cfg, AInfo, Dentro, nil,
-    CarpetasDelIde(AInfo, Plat, Cfg));
-end;
 
 function FabricateSettings(const ADprojPath: string;
   const AInfo: TRadStudioInfo; const ACarpetaDeLint: string): string;

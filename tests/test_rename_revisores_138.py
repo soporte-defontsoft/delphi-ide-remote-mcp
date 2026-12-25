@@ -1,0 +1,249 @@
+# -*- coding: utf-8 -*-
+"""1.38: lo que los revisores del 25-dic-2026 encontraron en el rename con el compilador de juez (rev5 y rev8), cada
+caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
+
+  N1 un campo y una variable de la unidad con el MISMO nombre: pedido el campo, cambia el campo y la variable se queda
+     (su declaracion y sus usos en otros dos ficheros). ROJO: se renombraban los dos, en verde - el motor confirma por
+     error un uso de la variable, el compilador lo manda a la variable, y eso la hacia "nuestra"; hasta la 1.37 se
+     negaba con RENAME-017
+  N2 una unidad que trae CODIGO por un include: el compilador apunta los usos del include en el documento de la unidad
+     con el numero de linea de DENTRO del include. ROJO: en esa linea y esa columna de la unidad habia un tocayo, y se
+     escribio (la cabecera de un metodo de otra clase); el proyecto dejaba de compilar
+  N3 un fuente ANSI con una letra acentuada delante de un uso: el compilador cuenta las columnas en los bytes del
+     fichero. ROJO: se negaba (RENAME-017) lo que en el mismo fuente en UTF-8 se aplicaba; y el acento sigue en su byte
+  N4 un metodo con 30 tocayos de otra clase: se renombra. ROJO: RENAME-017 - la lista de parecidos iba cortada a 25 y
+     los de detras seguian negando sin que nadie los mirase
+  N5 un project group donde OTRO proyecto compila un fichero que el rename cambia, con SU propia unidad de ese nombre:
+     se compila tambien, y lo que le rompe se DICE. ROJO: quedaba roto y la respuesta era verde
+  N6 con un error del compilador los usos no se comparan: compilerChecked es false y la nota lo dice. ROJO: true, y
+     arreglado el error quedaba un uso que habia cambiado de declaracion sin que nadie lo dijese
+  N7 treinta usos que cambian de declaracion: los treinta en compilerFindings. ROJO: 25, y la nota decia 30
+  N8 lo que el indice del compilador no dice (una llamada sobre una instancia de una clase generica): RENAME-044 lo
+     nombra. ROJO: afirmaba que todo uso iba a la misma declaracion, y el programa hacia otra cosa
+
+...y en lo que contesta el motor corregido (rev6), tres regresiones respecto a lo de antes del 25-dic:
+
+  E1 la declaracion del metodo de una interfaz cuando otras cuatro interfaces de la unidad declaran uno igual: definition
+     contesta su linea. ROJO: nada (LSP-003 en references y rename) - las otras declaraciones callan, y el tope de
+     calladas cortaba antes de llegar al uso que la senala
+  E2 hover sobre la llamada a un metodo con la cabecera en dos lineas: su firma entera. ROJO: la primera linea de la
+     cabecera y un LSP-067 ("otra del mismo nombre") que no era verdad
+  E3 definition desde el uso de una rutina con un parametro, o un resultado, de un tipo que falta (codigo que aun no
+     compila): su cabecera. ROJO: nada - se tomaba por una declaracion inventada por el motor
+
+Uso:  python tests/test_rename_revisores_138.py [exe]
+"""
+import os
+import re
+import sys
+import time
+import mcp_cliente as mc
+from mcp_cliente import check
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'banco_rename'))
+import arnes
+
+BASE = mc.carpeta('rename_revisores_138')
+J = os.path.join(BASE, 'jail')
+CASA = os.path.join(BASE, 'casa')
+for d in (J, CASA):
+    os.makedirs(d)
+s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv')), mc.entorno({'DELPHI_MCP_ROOTS': J, 'LOCALAPPDATA': CASA}),
+             nombre='rename-revisores', t=240)
+
+PROG = "program %s;\n{$APPTYPE CONSOLE}\nuses\n  %s;\n%sbegin\n%s\nend.\n"
+UNI = "unit %s;\ninterface\n%s\nimplementation\n%s\nend.\n"
+UA = UNI % ('UA', 'function Suma(A, B: Integer): Integer;', 'function Suma(A, B: Integer): Integer;\nbegin\n  Result := A + B;\nend;')
+
+
+def proyecto(nombre, ficheros, progs=(('App/P.dpr', []),)):
+    base = os.path.join(J, nombre)
+    for r, t in ficheros.items():
+        arnes.esc(os.path.join(base, *r.split('/')), t)
+    for rel, busca in progs:
+        arnes.dproj(base, rel, busca)
+    return base
+
+
+def renombra(base, en, nuevo, modo='apply'):
+    r = s.call('delphi_rename_symbol', dict(arnes.donde(base, *en), newname=nuevo, mode=modo), t=200) or ''
+    return (mc.como_json(r) or {}), r
+
+
+def motor(tool, args, tope=45):
+    """La llamada, repetida mientras el motor diga que aun indexa (LSP-025)"""
+    t0, r = time.time(), ''
+    while time.time() - t0 < tope:
+        r = s.call(tool, args, t=60) or ''
+        if not mc.es(r, 'SR_LSP_WARMING'):
+            break
+        time.sleep(2)
+    return r
+
+
+def sitio(texto, aguja, ident):
+    """(linea, caracter), 0-based, de IDENT (una letra dentro) en la primera linea de TEXTO que lleva AGUJA"""
+    ls = texto.split('\n')
+    k = next(i for i, l in enumerate(ls) if aguja in l)
+    return k, ls[k].index(ident, ls[k].index(aguja)) + 1
+
+
+def lee(base, rel):
+    return open(os.path.join(base, *rel.split('/')), encoding='utf-8-sig').read().replace('\r\n', '\n')
+
+
+try:
+    arnes.DCC = os.path.join(mc.raiz_ide(s.call), 'bin', 'dcc64.exe')
+    check('N0 preparacion: el dcc64 de la instalacion activa', os.path.isfile(arnes.DCC), arnes.DCC)
+
+    # ---- N1: un campo y una variable de la unidad con el mismo nombre
+    b = proyecto('campo', {
+        'App/P.dpr': PROG % ('P', "UCV in 'UCV.pas',\n  UOtra in 'UOtra.pas'", 'var\n  C: TC1;\n',
+                             '  C := TC1.Create;\n  C.Haz1;\n  Usa1;\n  Writeln(C.Lee, Niv, Otra);'),
+        'App/UCV.pas': UNI % ('UCV', 'type\n  TC1 = class\n  private\n    Niv: Integer;\n  public\n    procedure Haz1;\n    function Lee: Integer;\n  end;\nvar\n  Niv: Integer = 0;\nprocedure Usa1;',
+                              'procedure TC1.Haz1;\nbegin\n  Niv := 1;\nend;\nfunction TC1.Lee: Integer;\nbegin\n  Result := Niv;\nend;\nprocedure Usa1;\nbegin\n  Niv := 2;\nend;'),
+        'App/UOtra.pas': UNI % ('UOtra', 'function Otra: Integer;', 'uses UCV;\nfunction Otra: Integer;\nbegin\n  Result := Niv + 40;\nend;')})
+    antes = arnes.compila(b, 'App/P.dpr', [])[0]
+    otros = (lee(b, 'App/UOtra.pas'), lee(b, 'App/P.dpr'))
+    j, r = renombra(b, ('App/UCV.pas', '    Niv: Integer;', 'Niv'), 'Nivel')
+    u = lee(b, 'App/UCV.pas')
+    check('N1 pedido el campo: cambian el campo y sus dos usos, y la variable del mismo nombre se queda como estaba',
+          j.get('applied') is True and '    Nivel: Integer;' in u and '  Nivel := 1;' in u and 'Result := Nivel;' in u
+          and '  Niv: Integer = 0;' in u and '  Niv := 2;' in u and (lee(b, 'App/UOtra.pas'), lee(b, 'App/P.dpr')) == otros,
+          (r[:500], u[-300:]))
+    check('N1 ...y el programa escribe lo mismo', arnes.compila(b, 'App/P.dpr', [])[0] == antes == '1242', antes)
+
+    # ---- N2: una unidad con codigo incluido (en la linea 12, columna 12, de la unidad y del include)
+    b = proyecto('include', {
+        'App/P.dpr': PROG % ('P', "UA in 'UA.pas',\n  UX in 'UX.pas'", '', '  Writeln(X1);'), 'App/UA.pas': UA,
+        'App/UX.pas': ('unit UX;\ninterface\ntype\n  TX = class\n    function Suma: Integer;\n  end;\nfunction X1: Integer;\nimplementation\nuses UA;\n\n\n'
+                       'function TX.Suma: Integer;\nbegin\n  Result := 0;\nend;\nfunction X1: Integer;\nbegin\n{$I cuerpo.int}\nend;\nend.\n'),
+        'App/cuerpo.int': ''.join('  Result := %d;\n' % k for k in range(11)) + '  Result := Suma(1, 2);\n'})
+    antes = arnes.compila(b, 'App/P.dpr', [])[0]
+    ux = lee(b, 'App/UX.pas')
+    j, r = renombra(b, ('App/UA.pas', 'function Suma', 'Suma'), 'Total')
+    check('N2 una unidad con codigo incluido: el tocayo de su linea 12 no se escribe "por lo que dice el compilador"',
+          lee(b, 'App/UX.pas') == ux, lee(b, 'App/UX.pas')[150:330])
+    check('N2 ...y el proyecto sigue compilando y escribiendo lo mismo (o el rename se nego)',
+          arnes.compila(b, 'App/P.dpr', [])[0] == antes == '3' or j.get('applied') is False, (antes, r[:400]))
+
+    # ---- N3: un fuente ANSI con un acento delante del uso
+    c7 = UNI % ('UCaja', 'type\n  TCaja = class\n  private\n    Total: Integer;\n  public\n    procedure Sumar(Total: Integer);\n    function Leer: Integer;\n  end;',
+                'procedure TCaja.Sumar(Total: Integer);\nbegin\n  Self.Total := Self.Total + {m\u00e1s} Total;\nend;\nfunction TCaja.Leer: Integer;\nbegin\n  Result := Total;\nend;')
+    b = proyecto('ansi', {'App/P.dpr': PROG % ('P', "UCaja in 'UCaja.pas'", '', '  with TCaja.Create do begin Sumar(3); Sumar(4); Writeln(Leer); end;')})
+    caja = os.path.join(b, 'App', 'UCaja.pas')
+    with open(caja, 'wb') as f:
+        f.write(c7.replace('\n', '\r\n').encode('cp1252'))
+    arnes.dproj(b, 'App/P.dpr', [])
+    lineas = c7.split('\n')
+    k = lineas.index('    Total: Integer;')
+    r = s.call('delphi_rename_symbol', {'path': caja, 'line': k, 'character': lineas[k].index('Total'), 'newname': 'Acumulado', 'mode': 'apply'}, t=200) or ''
+    j = mc.como_json(r) or {}
+    crudo = open(caja, 'rb').read()
+    check('N3 un fuente ANSI con un acento delante de un uso: aplicado y comprobado por el compilador, como el mismo en UTF-8',
+          j.get('applied') is True and j.get('compilerChecked') is True and crudo.count(b'Acumulado') == 4
+          and b'{m\xe1s} Total;' in crudo and b'Sumar(Total: Integer)' in crudo, (r[:500], crudo[150:420]))
+    check('N3 ...el acento sigue en su byte de la pagina ANSI, y el programa escribe lo mismo',
+          b'\xc3' not in crudo and arnes.compila(b, 'App/P.dpr', [])[0] == '7', crudo[300:420])
+
+    # ---- N4: un metodo con 30 tocayos de otra clase
+    b = proyecto('muchos', {
+        'App/P.dpr': PROG % ('P', "UDos in 'UDos.pas'", 'var\n  A: TA;\n  B: TB;\n  N: Integer;\n',
+                             '  A := TA.Create;\n  B := TB.Create;\n  N := A.Dame;\n' + ''.join('  N := N + B.Dame;\n' for _ in range(30)) + '  Writeln(N);'),
+        'App/UDos.pas': UNI % ('UDos', 'type\n  TA = class\n  public\n    function Dame: Integer;\n  end;\n  TB = class\n  public\n    function Dame: Integer;\n  end;',
+                               'function TA.Dame: Integer;\nbegin\n  Result := 1;\nend;\nfunction TB.Dame: Integer;\nbegin\n  Result := 2;\nend;')})
+    j, r = renombra(b, ('App/UDos.pas', 'function TA.Dame', 'Dame'), 'Toma')
+    p = lee(b, 'App/P.dpr')
+    check('N4 un metodo con 30 tocayos de otra clase: aplicado, cambia el suyo y los 30 del otro se quedan',
+          j.get('applied') is True and 'N := A.Toma;' in p and p.count('B.Dame;') == 30 and arnes.compila(b, 'App/P.dpr', [])[0] == '61', r[:500])
+
+    # ---- N5: un project group donde otro proyecto compila lo que cambia, con su propia unidad de ese nombre
+    b = proyecto('grupo', {
+        'Comun/UShared.pas': UNI % ('UShared', 'function Dame: Integer;', 'uses UConfig;\nfunction Dame: Integer;\nbegin\n  Result := Valor * 10;\nend;'),
+        'Uno/UConfig.pas': UNI % ('UConfig', 'function Valor: Integer;', 'function Valor: Integer;\nbegin\n  Result := 1;\nend;'),
+        'Dos/UConfig.pas': UNI % ('UConfig', 'function Valor: Integer;', 'function Valor: Integer;\nbegin\n  Result := 2;\nend;'),
+        'Uno/P1.dpr': PROG % ('P1', "UShared in '..\\Comun\\UShared.pas',\n  UConfig in 'UConfig.pas'", '', '  Writeln(Dame);'),
+        'Dos/P2.dpr': PROG % ('P2', "UShared in '..\\Comun\\UShared.pas',\n  UConfig in 'UConfig.pas'", '', '  Writeln(Dame);')},
+        progs=(('Uno/P1.dpr', []), ('Dos/P2.dpr', [])))
+    arnes.grupo(b, 'Los2.groupproj', ['Uno/P1.dpr', 'Dos/P2.dpr'])
+    j, r = renombra(b, ('Uno/UConfig.pas', 'function Valor', 'Valor'), 'Cifra')
+    dichos = [(h.get('project'), os.path.basename(h.get('path', h.get('file', ''))), h.get('says', '')) for h in j.get('compilerFindings', [])]
+    check('N5 otro proyecto del grupo compila un fichero que cambia: se compila tambien, y lo que le rompe se dice (con su proyecto)',
+          j.get('applied') is True and any(q == 'P2.dproj' and f == 'UShared.pas' and 'E2003' in d for q, f, d in dichos)
+          and j.get('compilerChecked') is False, (dichos, r[:400]))
+
+    # ---- N6: con un error, los usos no se comparan
+    b = proyecto('error', {
+        'App/P.dpr': PROG % ('P', "UA in 'UA.pas',\n  UB in 'UB.pas',\n  UB2 in 'UB2.pas',\n  UC in 'UC.pas',\n  UC2 in 'UC2.pas'", '', '  Writeln(Dame, \' \', Dame2);'),
+        'App/UA.pas': UA,
+        'App/UB.pas': UNI % ('UB', 'function Total(A, B: Integer): Integer;', 'function Total(A, B: Integer): Integer;\nbegin\n  Result := A * B * 100;\nend;'),
+        'App/UB2.pas': UNI % ('UB2', 'function Total(const S: string): Integer;', 'function Total(const S: string): Integer;\nbegin\n  Result := Length(S);\nend;'),
+        'App/UC.pas': UNI % ('UC', 'function Dame: Integer;', 'uses UA, UB;\nfunction Dame: Integer;\nbegin\n  Result := Suma(2, 3);\nend;'),
+        'App/UC2.pas': UNI % ('UC2', 'function Dame2: Integer;', 'uses UA, UB2;\nfunction Dame2: Integer;\nbegin\n  Result := Suma(2, 3);\nend;')})
+    j, r = renombra(b, ('App/UA.pas', 'function Suma', 'Suma'), 'Total')
+    check('N6 con un error del compilador los usos no se comparan: compilerChecked es false, y la nota lo dice',
+          j.get('applied') is True and j.get('compilerChecked') is False and mc.es(j.get('note', ''), 'SN_RENAME_EL_COMPILADOR_FMT')
+          and bool(re.search(mc.patron_de_formato('SF_RENAME_SALIDA_DE_ERRORES'), j.get('note', ''))) and 'compares no uses' in j.get('note', ''),
+          (j.get('compilerChecked'), j.get('note', '')[:700]))
+
+    # ---- N7: treinta usos que cambian de declaracion
+    b = proyecto('treinta', {
+        'App/P.dpr': PROG % ('P', "UA in 'UA.pas',\n  UB in 'UB.pas',\n  UC in 'UC.pas'", '', '  Writeln(Dame);'),
+        'App/UA.pas': UA,
+        'App/UB.pas': UNI % ('UB', 'function Total(A, B: Integer): Integer;', 'function Total(A, B: Integer): Integer;\nbegin\n  Result := A * B * 100;\nend;'),
+        'App/UC.pas': UNI % ('UC', 'function Dame: Integer;', 'uses UA, UB;\nfunction Dame: Integer;\nbegin\n  Result := 0;\n'
+                             + ''.join('  Result := Result + Suma(%d, 1);\n' % i for i in range(30)) + 'end;')})
+    j, r = renombra(b, ('App/UA.pas', 'function Suma', 'Suma'), 'Total')
+    check('N7 treinta usos que cambian de declaracion: los treinta van en compilerFindings',
+          j.get('applied') is True and len(j.get('compilerFindings', [])) == 30 and 'UC.pas' in j.get('note', ''),
+          (len(j.get('compilerFindings', [])), j.get('note', '')[:300]))
+
+    # ---- N8: lo que el indice no dice
+    b = proyecto('generica', {
+        'App/P.dpr': PROG % ('P', "UGenL in 'UGenL.pas',\n  UUso in 'UUso.pas'", '', '  Writeln(Cuenta);'),
+        'App/UGenL.pas': UNI % ('UGenL', 'uses System.Generics.Collections;\ntype\n  TLista<T> = class(TList<T>)\n  public\n    procedure Vaciar;\n  end;',
+                                'procedure TLista<T>.Vaciar;\nbegin\n  while Count > 0 do\n    Delete(0);\n  Add(Default(T));\nend;'),
+        'App/UUso.pas': UNI % ('UUso', 'function Cuenta: Integer;',
+                               'uses UGenL;\nfunction Cuenta: Integer;\nvar\n  L: TLista<Integer>;\nbegin\n  L := TLista<Integer>.Create;\n  L.Add(1);\n  L.Add(2);\n  L.Clear;\n  Result := L.Count;\n  L.Free;\nend;')})
+    j, r = renombra(b, ('App/UGenL.pas', 'procedure Vaciar', 'Vaciar'), 'Clear')
+    check('N8 un nombre que captura una llamada sobre una instancia de una generica: RENAME-044 dice que eso no lo ve',
+          j.get('applied') is True and mc.es(j.get('compilerNote', ''), 'SN_RENAME_COMPILADO_FMT')
+          and 'generic class' in j.get('compilerNote', '') and 'interface' in j.get('compilerNote', ''), j.get('compilerNote', '')[:500])
+    # ---- E1: el metodo de una interfaz, con cuatro tocayos declarados detras
+    una = '  %s = interface\n    procedure Ejecuta;\n    function Lee: Integer;\n    property Valor: Integer read Lee;\n  end;\n'
+    uitf = ('unit UItf;\ninterface\ntype\n' + ''.join(una % n for n in ('IUno', 'IDos', 'ITres', 'ICuatro', 'ICinco')) +
+            'procedure Usa(const A: IUno; const E: ICinco);\nimplementation\nprocedure Usa(const A: IUno; const E: ICinco);\nbegin\n'
+            '  A.Ejecuta;\n  Writeln(A.Valor);\n  E.Ejecuta;\n  Writeln(E.Valor);\nend;\nend.\n')
+    b = proyecto('interfaces', {'App/P.dpr': PROG % ('P', "UItf in 'UItf.pas'", '', '  Usa(nil, nil);'), 'App/UItf.pas': uitf})
+    f = os.path.join(b, 'App', 'UItf.pas')
+    for que, aguja, ident in (('el metodo', '    procedure Ejecuta;', 'Ejecuta'), ('la propiedad', '    property Valor', 'Valor')):
+        l, c = sitio(uitf, aguja, ident)
+        d = mc.como_json(motor('delphi_definition', {'path': f, 'line': l, 'character': c})) or {}
+        check('E1 %s de la PRIMERA de cinco interfaces que declaran uno igual: definition da su linea' % que,
+              d.get('line') == l + 1 and d.get('name') == ident, d)
+
+    # ---- E2: hover de un metodo con la cabecera en dos lineas
+    uhov = ('unit UHov;\ninterface\nuses\n  System.SysUtils;\ntype\n  TCaja = class\n    function Saca(Cual: Integer;\n      Fuerza: Boolean): string;\n  end;\n'
+            'procedure Usa(C: TCaja);\nimplementation\nfunction TCaja.Saca(Cual: Integer;\n  Fuerza: Boolean): string;\nbegin\n  Result := IntToStr(Cual);\nend;\n'
+            'procedure Usa(C: TCaja);\nbegin\n  Writeln(C.Saca(6, True));\nend;\nend.\n')
+    b = proyecto('cabecera', {'App/P.dpr': PROG % ('P', "UHov in 'UHov.pas'", '', '  Usa(nil);'), 'App/UHov.pas': uhov})
+    l, c = sitio(uhov, 'C.Saca(6', 'Saca')
+    h = motor('delphi_hover', {'path': os.path.join(b, 'App', 'UHov.pas'), 'line': l, 'character': c})
+    check('E2 hover de la llamada a un metodo con la cabecera en dos lineas: su firma entera, sin LSP-067',
+          'Fuerza: Boolean): string' in h and not mc.es(h, 'SN_HOVER_DE_OTRA_DECLARACION_FMT'), h[:400])
+
+    # ---- E3: definition de una rutina con un tipo que falta
+    uerr = ('unit UErr;\ninterface\nuses\n  System.SysUtils;\nprocedure Llama;\nimplementation\nprocedure Pinta(Cual: TNoHay);\nbegin\nend;\n'
+            'function Mide(Cuanto: Integer): TNoHay;\nbegin\nend;\nprocedure Llama;\nbegin\n  Pinta(nil);\n  Mide(1);\nend;\nend.\n')
+    b = proyecto('sin_tipo', {'App/P.dpr': PROG % ('P', "UErr in 'UErr.pas'", '', '  Llama;'), 'App/UErr.pas': uerr})
+    f = os.path.join(b, 'App', 'UErr.pas')
+    for que, aguja, ident, cabecera in (('un parametro', '  Pinta(nil);', 'Pinta', 'procedure Pinta('), ('un resultado', '  Mide(1);', 'Mide', 'function Mide(')):
+        l, c = sitio(uerr, aguja, ident)
+        d = mc.como_json(motor('delphi_definition', {'path': f, 'line': l, 'character': c})) or {}
+        check('E3 definition desde el uso de una rutina con %s de un tipo que falta: su cabecera' % que,
+              d.get('line') == sitio(uerr, cabecera, ident)[0] + 1, d)
+finally:
+    s.mata()
+
+mc.borra(BASE)
+mc.fin('1.38: lo que los revisores del 25-dic encontraron en el rename con el compilador de juez')

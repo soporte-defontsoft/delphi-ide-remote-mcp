@@ -1219,6 +1219,20 @@ begin
     var Alcanza := JuzgaAlcance(ADproj, TPath.GetDirectoryName(TPath.GetFullPath(AFilePath)));
     Result := not Alcanza.NoLeido and not Alcanza.Sirve;
   end;
+  // ...ni esta en la carpeta del .dproj (la de su build) o en la de su fuente principal, donde dcc busca una unidad
+  // sin "in" antes que en ningun search path: esa es suya aunque el proyecto ni la liste ni la nombre. EL juez de lo
+  // que compila un proyecto (Lsp.References.TLoQueCompila) ya las cuenta, y este no: de la unidad de un proyecto de
+  // delphi_create, que no trae search path, se decia "No project compiles this unit" con un uso suyo confirmado en
+  // el .dpr, y su rename llevaba RENAME-040 y RENAME-044 a la vez (rev6 de la 1.38, medido)
+  if Result then
+    try
+      var Carpeta := SinBarraFinal(LongCanonical(TPath.GetDirectoryName(TPath.GetFullPath(AFilePath))));
+      Result := not RutaEnLista(Carpeta, [SinBarraFinal(LongCanonical(CarpetaDelDproj(ADproj))),
+        SinBarraFinal(LongCanonical(TPath.GetDirectoryName(FuentePrincipalDe(ADproj))))]);
+    except
+      // un proyecto que no se deja leer no dice nada, como arriba
+      Result := False;
+    end;
 end;
 
 { El juicio de AJuez de cada uno de ALos, varios a la vez si son de una unidad de red }

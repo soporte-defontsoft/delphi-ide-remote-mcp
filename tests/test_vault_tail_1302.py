@@ -64,6 +64,9 @@ try:
           r3[:160] + ' | ' + r4[:160])
     r = S.call('vault_read', {})
     check('T3c (guarda) sin path y sin nada mas: las reglas, como siempre', mc.es(r, 'SN_VAULT_BOOTSTRAP') and not mc.fallo(r), r[:160])
+    r = S.call('vault_read', {'offset': 1})
+    check('T3d sin path con offset=1 ("1 = beginning"): es el principio, las reglas, como sin el (rev8 de la 1.38: ROJO contra el commit 4b7a3a75, VAULT-046)',
+          mc.es(r, 'SN_VAULT_BOOTSTRAP') and not mc.fallo(r), r[:160])
     r = S.call('delphi_read', {'path': COPIA, 'tail': 3})
     check('T4 (guarda) delphi_read tail=3 de la misma nota da las mismas tres', numeros(r) == [8, 9, 10], r[:300])
     r = S.call('vault_read', {'path': 'log/diario.md', 'offset': 4, 'limit': 2})

@@ -155,6 +155,10 @@ function DecodeBytes(const B: TArray<Byte>; K: TEncKind): string;
   (BytesVuelvenIgual, donde juzgan los bytes): lo de siempre, sin negar. }
 function EncodeText(const S: string; K: TEncKind; AEstricto: Boolean = True;
   const AAntes: string = ''): TArray<Byte>;
+{ Cuantos bytes ocupa S en la pagina ANSI de la casa (PaginaAnsi). Para CONTAR - las columnas que da dcc de un fuente
+  ANSI, que cuenta en los bytes del fichero (Lsp.JuezCompilador) -, nunca para escribir: lo que no cabe cuenta como
+  su sustituto }
+function BytesEnAnsi(const S: string): Integer;
 function EncName(K: TEncKind): string;
 function EncKindOf(const AName: string): TEncKind;
 function PreambleLen(K: TEncKind): Integer;
@@ -208,6 +212,11 @@ var
   GRetirados: TObjectList<TObject>;
   GCharsets: TDictionary<string, Integer>; // PaginaDeCharset: etiqueta en minusculas -> pagina (0 = no la conoce)
 
+
+function BytesEnAnsi(const S: string): Integer;
+begin
+  Result := Length(EncodeText(S, ekAnsi, False));
+end;
 
 function EncName(K: TEncKind): string;
 begin

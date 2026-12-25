@@ -428,6 +428,11 @@ type
   segunda). EL
   lector: la jaula del build (Lsp.BuildRunner) y la mudanza lo comparten. }
 function DirectivasDeFichero(const ATexto: string): TArray<TDirectivaFichero>;
+{ Los includes de AUnidad que traen CODIGO, por como los escribe: de su carpeta o del search path de AProyecto, que se
+  dejen leer. Uno de solo directivas no cuenta, y uno que no esta lo dice el motor en la propia unidad (F1026). Para
+  el aviso del lint (LSP-051) y para el juez de un rename: dcc apunta los usos de un include en el documento de la
+  unidad con el numero de linea de DENTRO del include (vivia en Mcp.Tools.DelphiExtra, solo para el lint) }
+function IncludesConCodigo(const AUnidad, AProyecto: string): TArray<string>;
 
 implementation
 
@@ -448,6 +453,7 @@ uses
   Lsp.References,
   Lsp.NetDrives,  // SkipIdeArtifacts: una mudanza no entra en artefactos
   Lsp.Pascal,
+  Lsp.Preproceso, // NombreDeInclude
   Lsp.PascalDecl, // EL lector de clases y LA cadena de ancestros
   Lsp.Rutas,
   Lsp.TodoONada,
@@ -3614,6 +3620,41 @@ begin
     until False;
   end;
 end;
+function IncludesConCodigo(const AUnidad, AProyecto: string): TArray<string>;
+begin
+  Result := nil;
+  try
+    var Carpetas: TArray<string> := nil;
+    for var D in DirectivasPascal(LeeTexto(AUnidad, [ltJaula])) do
+    begin
+      if DirectivaDeFicheroDe(D.Nombre) <> dfInclude then
+        Continue;
+      var Nombre := NombreDeInclude(D.Argumento);
+      if (Nombre = '') or MatchText(Nombre, Result) then
+        Continue;
+      if Carpetas = nil then
+      begin
+        Carpetas := [TPath.GetDirectoryName(TPath.GetFullPath(AUnidad))];
+        if AProyecto <> '' then
+          for var R in RutasDeBusqueda(AProyecto, LeeTexto(AProyecto, [ltJaula])) do
+            if R.Carpeta <> '' then
+              Carpetas := Carpetas + [R.Carpeta];
+      end;
+      for var C in Carpetas do
+      begin
+        var F := TPath.GetFullPath(TPath.Combine(C, Nombre));
+        if (ReadPathDenied(F) <> '') or not FileExists(F) then
+          Continue;
+        if CodigoPascal(LeeTexto(F, [ltJaula])).Trim <> '' then
+          Result := Result + [Nombre];
+        Break;
+      end;
+    end;
+  except
+    // (es un aviso: lo que no se deja leer no estropea a quien pregunta)
+  end;
+end;
+
 function DirectivasDeFichero(const ATexto: string): TArray<TDirectivaFichero>;
 var
   D: TDirectivaFichero;

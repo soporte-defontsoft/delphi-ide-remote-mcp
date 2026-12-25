@@ -440,8 +440,10 @@ try:
     out = call('delphi_git', {"repo": tmpgit, "command": "tag"})
     check('git: tag sin args lista (permitido)', out.startswith('exit=0'), out[:150])
     out = call('delphi_git', {"repo": tmpgit, "command": "push"})
-    check('git: push permitido (falla sin remote, pero NO por whitelist)',
-          mc.llego_a_git(out) and not mc.es(out, 'SR_GIT_UNKNOWN_COMMAND_FMT'), out[:150])
+    # sin remotos lo dice el servidor desde la 1.38 (GIT-106), y solo a una orden de red que la lista admite: antes
+    # llegaba a git, que fallaba con su mensaje
+    check('git: push permitido (sin remotos lo dice el servidor, GIT-106; NO por whitelist)',
+          mc.es(out, 'SR_GIT_SIN_REMOTOS_FMT') and not mc.es(out, 'SR_GIT_UNKNOWN_COMMAND_FMT'), out[:150])
 
     # identity via whitelisted config + commit with normal punctuation
     out = call('delphi_git', {"repo": tmpgit, "command": "config",

@@ -6217,7 +6217,8 @@ const
     '[RENAME-040] No project compiles %s (a .dproj nearby that neither lists it nor reaches its folder is not its ' +
     'project): it is renamed in its own ' +
     'folder, the only place looked at, and the compiler has nothing to build. A unit elsewhere that uses it keeps ' +
-    'the old name. For a rename that covers a project, put the unit in it first (delphi_config add-unit, or ' +
+    'the old name, and so does a file of "otherFiles", if there is one: a unit next to it that the nearby project ' +
+    'does not compile either. For a rename that covers a project, put the unit in it first (delphi_config add-unit, or ' +
     'add-searchpath to its folder).';
   SR_RENAME_UNIDAD_FMT =
     '[RENAME-041 DENIED] "%s" is in the name of a unit, and a unit is its file: with only the text changed, its .pas ' +
@@ -6232,18 +6233,24 @@ const
     te falta algo por renombrar, te van a salir toda la lista"). Se compila el proyecto en su sitio antes de
     escribir y despues ---- }
   { %0:s el proyecto, %1:d cuantas cosas nuevas dice dcc, %2:s las primeras, %3:s como se sale (uno de los dos
-    trozos de abajo) }
+    trozos de abajo), %4:s '' o cuantas van en la lista si no caben todas (SF_RENAME_LISTA_CORTADA_FMT) }
   SN_RENAME_EL_COMPILADOR_FMT =
     '[RENAME-043] APPLIED, and with the new name the build of %0:s is not what it was (%1:d ' +
-    'difference(s), in "compilerFindings"): %2:s. An error is a place still to change, or a name that cannot be ' +
+    'difference(s), in "compilerFindings"%4:s): %2:s. An error is a place still to change, or a name that cannot be ' +
     'used there; a use that went to one declaration and now goes to another compiles and does something else; ' +
     '"a new use of X" is a place that reaches X now and did not, and "is not one any more" one that reached it ' +
     'and does not. %3:s The copies in __delphi-patch are each file before its FIRST change of today ("backups": ' +
     'the ones this call took), not before this rename.';
-  { como se sale de RENAME-043 (sin id propio). Solo errores: cambiar esos sitios, o la vuelta }
+  { la lista de RENAME-043 no lleva todo (%d los que lleva): los usos que cambian de declaracion van delante, que
+    ningun build los repite; decia el total "in compilerFindings" con 25 de 30 (rev8 de la 1.38) }
+  SF_RENAME_LISTA_CORTADA_FMT = ' - the first %d, the uses that changed declaration before the errors';
+  { como se sale de RENAME-043 (sin id propio). Solo errores: cambiar esos sitios, o la vuelta. Y lo que un error
+    deja sin mirar: sin compilar no hay indice, y los usos no se comparan - arreglado el error, un uso podia haber
+    cambiado de declaracion sin que nadie lo dijese (rev8 de la 1.38, medido: 5 pasaba a 600) }
   SF_RENAME_SALIDA_DE_ERRORES =
     'Change those places (delphi_edit), or rename it back - by hand, the lines of "changes", if that rename is ' +
-    'refused.';
+    'refused. While it does not build the compiler compares no uses ("compilerChecked": false): once it builds ' +
+    'again, a changed line may still reach another declaration of that name - delphi_definition on it says which.';
   { ...y con un uso que cambio de declaracion, la vuelta NO lo trae: para la herramienta ese uso ya es del otro
     simbolo (el parcial de Fable sobre la r14, 25-dic-2026, tres formas medidas: la vuelta contestaba verde y dejaba
     esos usos como estaban, o se llevaba una linea que el rename no habia tocado, y el programa seguia mal) }
@@ -6258,9 +6265,11 @@ const
   SF_RENAME_DE_FUERA_DEL_PROYECTO = 'a declaration outside the sources of the project (the library, a package)';
   { %0:s el proyecto, %1:d los segundos de las dos compilaciones }
   SN_RENAME_COMPILADO_FMT =
-    '[RENAME-044] The compiler built %0:s before the rename and after it (%1:d s): no new error, and every use it ' +
-    'compiles goes to the same declaration as before. It does not see another platform or configuration, code ' +
-    'under a conditional that is off, nor a name inside a string or a form.';
+    '[RENAME-044] The compiler built %0:s before the rename and after it (%1:d s): no new error, and every use its ' +
+    'index resolves goes to the same declaration as before. It does not see another platform or configuration, ' +
+    'code under a conditional that is off, a name inside a string or a form, nor where a call made through an ' +
+    'interface or on an instance of a generic class goes: if the new name is already a member there, look at ' +
+    'those calls.';
   { %s por que }
   SN_RENAME_SIN_COMPILAR_FMT =
     '[RENAME-045] The compiler did not check this rename: %s. It was judged by the engine and the rules of this ' +
@@ -6274,11 +6283,9 @@ const
   SN_RENAME_AVISOS_NUEVOS_FMT =
     '[RENAME-047] Applied, and with the new name the compiler gives %0:d warning(s) it did not give before: %1:s.';
   { por que no pudo juzgar el compilador: trozos de RENAME-045, sin id propio }
-  SF_JUEZ_SIN_DELPHI = 'no RAD Studio installation was found';
   SF_JUEZ_SIN_PROYECTO = 'the file has no project (.dproj) to build';
-  SF_JUEZ_SIN_PRINCIPAL = 'the main source of the project is not there';
   { %s lo que dice la puerta del build }
-  SF_JUEZ_PUERTA_FMT = 'delphi_build would not build this project here (%s)';
+  SF_JUEZ_PUERTA_FMT = 'the project was not compiled for the check (%s)';
   { %s el primer error }
   SF_JUEZ_NO_COMPILABA_FMT = 'the project did not build as it is, before any change (%s)';
   SF_JUEZ_SIN_INDICE = 'the compiler gave no index of the project';
@@ -9095,6 +9102,15 @@ const
     'which file the compiler opens depends on that folder, which nothing ' +
     'names: a path the build reads that cannot be checked is not ' +
     'approved. Write it relative to the source''s folder, or complete.';
+
+  // La directiva de la extension del binario (E, EXTENSION) con una ruta dentro: dcc pega su argumento al nombre
+  // tal cual y Windows colapsa los "..": el binario sale donde diga el fuente (rev7 de la 1.38, medido: desde un
+  // rename en preview, en la carpeta del propio servidor; por delphi_build, tambien en la 1.37.0)
+  SR_BUILD_EXTENSION_CON_RUTA_FMT =
+    '[BUILD-100 DENIED] I will not build this. The %s directive of %s sets the extension of the binary, and ' +
+    'the compiler appends it to the name as it is written: with a folder separator, "..", ":" or a character ' +
+    'Windows does not allow in a name, the binary would land somewhere else. Write a plain extension (dll, ' +
+    'bpl, scr...).';
 
   // Lo que la fuente principal nombra con IN (el uses de un .dpr, el contains
   // de un .dpk): dcc lo abre como un $I. Nadie lo juzgaba: un uses X in

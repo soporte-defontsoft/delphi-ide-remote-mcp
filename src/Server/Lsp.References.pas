@@ -153,6 +153,11 @@ function IdentifierAt(const ALineText: string; ACol: Integer; out AInicio: Integ
   Un atributo se nombra sin su 'Attribute', y esa es su clase. }
 function ColumnaDelNombrado(const ALinea, AIdent: string): Integer;
 
+{ La cabecera de rutina cuya lista de parametros sigue abierta al empezar la linea ALinea de AVista (la vista del
+  CODIGO de un fichero): su linea, o -1. Para quien compara la linea que da el motor con la de la definicion
+  corregida: de una rutina con la cabecera partida en varias, las dos son la misma declaracion (hover) }
+function CabeceraPartida(const AVista: TArray<string>; ALinea: Integer): Integer;
+
 { LA correccion de lo que contesta el motor sobre la CABECERA de una rutina
   ANIDADA: sobre su nombre, en su cabecera, DelphiLSP contesta la rutina que
   la CONTIENE (medido el 10-oct-2026). AResp es su respuesta a una definicion
@@ -1026,7 +1031,16 @@ begin
   if DefinitionLocation(AResp, Uri, Linea) and MotorPuedeEnsenar(TLspClient.UriToPath(Uri)) then
     LeeElDestino;
   // (tambien en la linea del cursor: 'Writeln(Resta(1, 2), Resta(3, 4))', con el segundo)
-  if DestinoPedido and (AClient <> nil) and
+  // ...salvo que la linea que da SEA su declaracion por su forma - la cabecera de una rutina con ese nombre, un
+  // 'on E:' o un 'for var' -: lo que el motor se inventa lo pone en un USO. Con un tipo que no resuelve (codigo que
+  // aun no compila) hover dice '<error>' tambien de una declaracion de verdad, y definition dejo de contestar desde
+  // sus usos (rev6 de la 1.38, medido contra lo de antes: una rutina con un parametro o un resultado de un tipo que
+  // falta, y un 'on E:' de una clase que falta)
+  var LaDeclaraPorSuForma := DestinoPedido and DestinoLeido and (Linea >= 0) and (Linea < Length(VistaDestino)) and
+    (ColumnaDelNombrado(VistaDestino[Linea], Ident) >= 0) and
+    ((ColumnaDelNombreDeRutina(VistaDestino[Linea]) = ColumnaDelNombrado(VistaDestino[Linea], Ident)) or
+     DeclaraSuForma(VistaDestino[Linea], ColumnaDelNombrado(VistaDestino[Linea], Ident)));
+  if DestinoPedido and (AClient <> nil) and not LaDeclaraPorSuForma and
      SameFileName(TLspClient.UriToPath(Uri), TPath.GetFullPath(APath)) and
      LoInventaElMotor(AClient, Uri, ALine, Col + 1, Linea, Ident) then
   begin
@@ -1247,20 +1261,45 @@ var
     // solo la declaracion se senala: en 'var A := 1; Pon(A)' el segundo es un uso
     if ColumnaDelNombrado(Vista[ALine], Ident) <> Col then
       Exit;
+    // las apariciones, en dos tandas: primero los USOS y luego lo que su linea DECLARA con ese nombre. Otra
+    // declaracion del mismo nombre - el metodo de otra interfaz, la propiedad de otra clase de la unidad - calla, y
+    // con tres delante el tope de calladas cortaba antes de llegar al uso que senala a esta: definition, references
+    // y rename desde la declaracion contestaban LSP-003 con tres tocayos declarados detras, y antes del tope
+    // contestaban (rev6 de la 1.38, medido contra lo de antes: cinco interfaces con el mismo metodo)
+    var SusLineas: TArray<Integer> := nil;  // de cada aparicion, su linea...
+    var SusIndices: TArray<Integer> := nil; // ...y su indice (1-based) en ella
+    for var Tanda := 0 to 1 do
+      for var K := 1 to High(Vista) do
+      begin
+        var LK := (ALine + K) mod Length(Vista);
+        if not ContainsText(Vista[LK], Ident) then
+          Continue;
+        // lo que la linea declara con ese nombre, por su forma: el de la cabecera de una rutina o de una propiedad
+        // (EL patron de Lsp.Pascal), o lo primero de la linea - tras su const, var o type, si lo lleva - seguido de
+        // dos puntos, de un igual o de una coma: un campo, una constante, una variable. Solo ORDENA las preguntas:
+        // no decide nada
+        var DeCabecera := ColumnaDelNombreDeRutina(Vista[LK]);
+        for var MK in TRegEx.Matches(Vista[LK], PatronIdentEntero(Ident), [roIgnoreCase]) do
+          if ((MK.Index - 1 = DeCabecera) or
+              (TRegEx.IsMatch(Vista[LK].Substring(0, MK.Index - 1), '(?i)^\s*((class\s+)?(const|var)|threadvar|type)?\s*$') and
+               TRegEx.IsMatch(Vista[LK].Substring(MK.Index - 1 + MK.Length), '^\s*(:(?!=)|=|,)'))) = (Tanda = 1) then
+          begin
+            SusLineas := SusLineas + [LK];
+            SusIndices := SusIndices + [MK.Index];
+          end;
+      end;
     var Preguntadas := 0;
     var Calladas := 0;
-    for var K := 1 to High(Vista) do
     begin
-      var L := (ALine + K) mod Length(Vista);
-      if not ContainsText(Vista[L], Ident) then
-        Continue;
-      for var M in TRegEx.Matches(Vista[L], PatronIdentEntero(Ident), [roIgnoreCase]) do
+      for var Cual := 0 to High(SusLineas) do
       begin
+        var L := SusLineas[Cual];
+        var Indice := SusIndices[Cual];
         Inc(Preguntadas);
         if Preguntadas > TOPE_DE_APARICIONES then
           Exit;
         // (la que calla no senala nada, y corregirla cuesta)
-        var Cruda := AClient.Definition(EstaUri, L, M.Index);
+        var Cruda := AClient.Definition(EstaUri, L, Indice);
         var UriCruda: string;
         var LineaCruda: Integer;
         if not DefinitionLocation(Cruda, UriCruda, LineaCruda) then
@@ -1271,7 +1310,7 @@ var
             Exit;
           Continue;
         end;
-        var Resp := DefinicionCorregida(Cruda, Ruta, L, M.Index - 1, Vista[L], AClient, True);
+        var Resp := DefinicionCorregida(Cruda, Ruta, L, Indice - 1, Vista[L], AClient, True);
         try
           var Uri: string;
           var Linea: Integer;
@@ -1624,6 +1663,7 @@ var
   Nuestro: TLoQueCompila;         // lo que compila el proyecto desde el que se pregunta
   SinNombrarla: TArray<string>;   // de su search path, con el nombre pero sin nombrar la unidad del simbolo
   Consumidores: TArray<TLoQueCompila>; // ...y los demas que usan la unidad
+  DeSuGrupo: TArray<TLoQueCompila>;    // lo que compila cada proyecto de su project group (AlgunoDeSuGrupoLaCompila)
   DeQuienEs: TDictionary<string, Integer>; // fichero -> cual de ellos lo compila (DelConsumidor)
   CadenasDeOtros: TObjectDictionary<Integer, TCadenaPorElMotor>; // ...y la cadena de ancestros por SU motor
 
@@ -1645,6 +1685,24 @@ var
           Break;
         end;
     DeQuienEs.Add(Clave, Result);
+  end;
+
+  { Si alguno de los proyectos de su project group (ADelGrupo) compila AFichero, use o no la unidad del simbolo: lo
+    de un proyecto del grupo lo juzga SU motor (B1 de la 1.28: test_rename_su_proyecto_128), y lo que no compila
+    ninguno no es de este rename. Uno cuyo .dproj no se deja leer lo compila todo (Duda): no se aparta nada. Lo que
+    compila cada uno se lee una vez, y solo si hace falta }
+  function AlgunoDeSuGrupoLaCompila(const AFichero: string): Boolean;
+  begin
+    if Length(DeSuGrupo) <> Length(ADelGrupo) then
+    begin
+      DeSuGrupo := nil;
+      for var G in ADelGrupo do
+        DeSuGrupo := DeSuGrupo + [LoQueCompilaElProyecto(G)];
+    end;
+    for var Q in DeSuGrupo do
+      if Q.Compila(AFichero) then
+        Exit(True);
+    Result := False;
   end;
 
   function CandidateJson(const C: TCandidate): TJSONObject;
@@ -2262,8 +2320,15 @@ begin
         Inc(SinLeer);
         Continue;
       end;
-      if ASoloSuProyecto and TRegEx.IsMatch(Text, PatronIdentEntero(Ident), [roIgnoreCase]) and
-         not RutaEnLista(F, [TargetPath, FullPath]) and not Nuestro.Compila(F) then
+      // lo que no es de este rename: con un proyecto solo, lo que el no compila; con su project group, lo que no
+      // compila NINGUNO del grupo. Con grupo este filtro no corria: un fuente suelto bajo la carpeta del proyecto
+      // que escribia el nombre se le preguntaba al motor, y negaba el rename (RENAME-018, RENAME-017) lo que sin
+      // grupo iba a otherFiles (rev6 de la 1.38, medido contra lo de antes). Lo de otro proyecto del grupo sigue
+      // como estaba: lo juzga su motor
+      if (ASoloSuProyecto or (ADelGrupo <> nil)) and
+         TRegEx.IsMatch(Text, PatronIdentEntero(Ident), [roIgnoreCase]) and
+         not RutaEnLista(F, [TargetPath, FullPath]) and not Nuestro.Compila(F) and
+         (ASoloSuProyecto or not AlgunoDeSuGrupoLaCompila(F)) then
       begin
         Ajenos := Ajenos + [F];
         Continue;
@@ -2665,7 +2730,9 @@ begin
             Inc(Rejected);
             if J.Juez <> '' then
               Inc(PorSuProyecto);
-            if RejectedArr.Count < 25 then
+            // (a quien renombra, TODOS: se los da al compilador, y los de detras del corte seguian negando sin que
+            // nadie los mirase - un metodo con mas de 25 tocayos, Add o Clear en cualquier proyecto; rev5 de la 1.38)
+            if (RejectedArr.Count < 25) or (ANuevo <> '') then
             begin
               var RObj := DeOtroJson(J);
               if J.Juez <> '' then

@@ -231,8 +231,11 @@ check('apply: la copia previa esta en __delphi-patch',
       os.path.isdir(os.path.join(PRJ, mc.PAPELERA)), os.listdir(PRJ))
 r = call('delphi_build', {'project': os.path.join(PRJ, 'Ren.dproj')}, t=600)
 check('apply: el proyecto COMPILA despues del rename', '"success":true' in r.replace(' ', ''), r[:300])
-# the note says to rebuild, and the answer never floods: changes is capped in the answer
-check('apply: la nota manda recompilar', 'delphi_build' in j.get('note', ''), j.get('note'))
+# desde la 1.38 la nota NO manda recompilar: el compilador acaba de compilar el proyecto (el juez del rename), y la
+# respuesta lo dice (compilerChecked). Mandaba un delphi_build que ya estaba hecho (test de cliente de Fable, 25-dic-2026)
+check('apply: la nota no manda recompilar lo que el compilador acaba de compilar, y la respuesta lo dice',
+      'delphi_build' not in j.get('note', '') and j.get('compilerChecked') is True,
+      (j.get('compilerChecked'), j.get('note')))
 
 # 9. La unidad cambia en DISCO mientras el motor la tiene abierta y se
 # pregunta desde OTRO fichero (Hermes, 2026-09-30, RENAME-017). El motor no

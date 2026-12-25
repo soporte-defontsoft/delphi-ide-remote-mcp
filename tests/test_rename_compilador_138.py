@@ -112,8 +112,12 @@ try:
     check('C5 en el proyecto solo cambian los ficheros renombrados: ni .dcu, ni .exe, ni indice',
           sorted(f0) == sorted(f1) and sorted(os.path.basename(p) for p in f1 if f0[p] != f1[p]) == ['UA.pas', 'UB.pas'],
           sorted(set(f1) ^ set(f0))[:6])
-    sobras = [p for p in glob.glob(os.path.join(CASA, '**', 'compila', '*'), recursive=True)]
-    check('C5 ...ni en la casa del servidor: su carpeta de compilar queda vacia', not sobras, sobras[:4])
+    # (la carpeta del juez cuelga de la del exe del servidor, <srv>\__delphi-temp\compila: se miraba bajo LOCALAPPDATA,
+    # donde nunca escribe, y la comprobacion no podia salir roja - revisores rev5 y rev8 de la 1.38)
+    suya = os.path.join(BASE, 'srv', '__delphi-temp', 'compila')
+    sobras = glob.glob(os.path.join(suya, '*'))
+    check('C5 ...ni en la casa del servidor: su carpeta de compilar existe y queda vacia',
+          os.path.isdir(suya) and not sobras, (os.path.isdir(suya), sobras[:4]))
 
     # ---- C2: deja de compilar (el override de un virtual de la RTL: su nombre lo pone la RTL)
     b = proyecto('roto', {'App/P.dpr': PROG % ('P', "System.SysUtils,\n  UHilo in 'UHilo.pas'", '  with TMiHilo.Create(False) do Writeln(WaitFor);'),
@@ -199,6 +203,34 @@ try:
     check('G2 ...y la respuesta dice su alcance: el proyecto y su grupo, nada mas (RENAME-037)',
           mc.es(j.get('otherProjectsNote', ''), 'SN_RENAME_SOLO_APLICADO') and 'P2' not in j.get('compilerNote', ''), (j.get('otherProjectsNote', ''), j.get('compilerNote', '')))
 
+    # ---- G3: con project group, lo que NINGUNO del grupo compila no es de este rename (rev6 de la 1.38: ROJO contra la
+    # version del commit 4b7a3a75, que lo negaba con RENAME-018, RENAME-017 y RENAME-019; sin grupo, y antes de la 1.38, no)
+    b_de_g2 = b  # (lo que sigue a este caso es otra vez del de arriba)
+    b = proyecto('grupo_y_lo_de_nadie', {
+        'Uno/P1.dpr': PROG % ('P1', "UA in 'UA.pas'", '  Writeln(Total(1, 2));'),
+        'Uno/UA.pas': UNI % ('UA', 'function Total(A, B: Integer): Integer;', 'function Total(A, B: Integer): Integer;\nbegin\n  Result := A + B;\nend;'),
+        # nadie las compila: ni listadas ni en un search path
+        'Uno/viejo/UCopia.pas': UNI % ('UCopia', 'function Total(A, B: Integer): Integer;',
+                                       'function Total(A, B: Integer): Integer;\nbegin\n  Result := A - B;\nend;\nprocedure X;\nbegin\n  Total(1, 2);\nend;'),
+        'Uno/viejo/USuelto.pas': UNI % ('USuelto', 'procedure Y;', 'uses UNoEsta;\nprocedure Y;\nbegin\n  Total(3, 4);\nend;'),
+        # el otro del grupo no usa UA, y su form tiene un componente que se llama igual
+        'Dos/P2.dpr': "program P2;\nuses\n  Vcl.Forms,\n  UForm in 'UForm.pas' {Form2};\nbegin\n  Application.Initialize;\n  Application.CreateForm(TForm2, Form2);\n  Application.Run;\nend.\n",
+        'Dos/UForm.pas': 'unit UForm;\ninterface\nuses\n  System.Classes, Vcl.Controls, Vcl.Forms, Vcl.StdCtrls;\ntype\n  TForm2 = class(TForm)\n    Total: TLabel;\n  end;\nvar\n  Form2: TForm2;\nimplementation\n{$R *.dfm}\nend.\n',
+        'Dos/UForm.dfm': "object Form2: TForm2\n  Left = 0\n  Top = 0\n  Caption = 'Dos'\n  ClientHeight = 100\n  ClientWidth = 200\n  object Total: TLabel\n    Left = 8\n    Top = 8\n    Width = 30\n    Height = 15\n    Caption = 'x'\n  end\nend\n"},
+        progs=(('Uno/P1.dpr', []),))
+    arnes.dproj(b, 'Dos/P2.dpr', [], fw='VCL')
+    arnes.esc(os.path.join(b, 'Los2.groupproj'), GRUPO % ''.join(
+        '        <Projects Include="%s">\n            <Dependencies/>\n        </Projects>\n' % p for p in ('Uno\\P1.dproj', 'Dos\\P2.dproj')))
+    de_nadie = [os.path.join(b, 'Uno', 'viejo', 'UCopia.pas'), os.path.join(b, 'Uno', 'viejo', 'USuelto.pas'), os.path.join(b, 'Dos', 'UForm.dfm')]
+    como_estaban = [open(f, 'rb').read() for f in de_nadie]
+    j, r = renombra(b, ('Uno/UA.pas', 'function Total', 'Total'), 'Monto')
+    check('G3 con grupo: ni dos fuentes que nadie compila ni el form de otro proyecto del grupo (un componente que se llama igual) niegan el rename, ni cambian',
+          j.get('applied') is True and not j.get('blockers') and [open(f, 'rb').read() for f in de_nadie] == como_estaban
+          and arnes.compila(b, 'Uno/P1.dpr', [])[0] == '3', r[:700])
+    check('G3 ...y los dos fuentes van dichos en otherFiles',
+          sorted(os.path.basename(x) for x in j.get('otherFiles', [])) == ['UCopia.pas', 'USuelto.pas'], j.get('otherFiles'))
+    b = b_de_g2
+
     # ---- G3: allroots ya no existe en el rename
     j, r = renombra(b, ('Uno/U1.pas', 'Compartida(1)', 'Compartida'), 'OtraVez', modo='preview', allroots=True)
     check('G3 allroots ya no es un parametro del rename: lo dice, y no renombra nada', 'allroots' in r and not j.get('applicable'), r[:300])
@@ -256,6 +288,36 @@ try:
     check('S1 una unidad suelta: aplicado, lo dice (RENAME-040), y ni RENAME-035 ni RENAME-037: no hay proyecto del que hablar',
           j.get('applied') is True and any(mc.es(w, 'SN_RENAME_SIN_PROYECTO_FMT') for w in j.get('warnings', []))
           and 'otherProjectsNote' not in j and not mc.es(r, 'SN_RENAME_SOLO_APLICADO') and not mc.es(r, 'SN_RENAME_SOLO_SU_PROYECTO'), r[:600])
+
+    # ---- S2: la suelta con un .dproj CERCA que no la compila, y que ademas no compila: ni se compila ese proyecto ni
+    # se habla de su error (rev8 de la 1.38: ROJO contra el commit 4b7a3a75 - compilaba entero el proyecto de al lado
+    # en cada preview y en cada apply, y RENAME-045 traia el error de un proyecto que no es el suyo)
+    b = proyecto('suelta_con_vecino', {
+        'App/P.dpr': PROG % ('P', "UA in 'UA.pas'", '  Writeln(Suma(1, 2));'),
+        'App/UA.pas': UNI % ('UA', 'function Suma(A, B: Integer): Integer;',
+                             'function Suma(A, B: Integer): Integer;\nbegin\n  EstoNoExiste(1);\n  Result := A + B;\nend;'),
+        'App/sub/ULibre.pas': UNI % ('ULibre', 'function Tres(N: Integer): Integer;', 'function Tres(N: Integer): Integer;\nbegin\n  Result := N * 3;\nend;')})
+    j, r = renombra(b, ('App/sub/ULibre.pas', 'function Tres', 'Tres'), 'PorTres')
+    check('S2 una suelta con un proyecto cerca que no la compila (y que no compila): aplicado con RENAME-040, sin juez y sin el error del vecino',
+          j.get('applied') is True and any(mc.es(w, 'SN_RENAME_SIN_PROYECTO_FMT') for w in j.get('warnings', []))
+          and not mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT') and 'EstoNoExiste' not in r and 'compilerChecked' not in j, r[:700])
+
+    # ---- S3: la unidad junto a su .dpr, usada sin "in", en un proyecto sin search path (el de delphi_create): ES de
+    # su proyecto, que dcc la busca ahi (rev6 de la 1.38: ROJO contra la r14 - LSP-062 en diagnostics, LSP-064 en
+    # references con un uso suyo confirmado en el .dpr, y el rename con RENAME-040 y RENAME-044 a la vez)
+    d = os.path.join(J, 'junto_al_dpr', 'P')
+    s.call('delphi_create', {'kind': 'project-console', 'name': 'P', 'dir': d}, t=120)
+    arnes.esc(os.path.join(d, 'UA.pas'), UNI % ('UA', 'function Suma(A, B: Integer): Integer;',
+                                                'function Suma(A, B: Integer): Integer;\nbegin\n  Result := A + B;\nend;'))
+    arnes.esc(os.path.join(d, 'P.dpr'), 'program P;\n{$APPTYPE CONSOLE}\nuses\n  System.SysUtils,\n  UA;\nbegin\n  Writeln(Suma(1, 2));\nend.\n')
+    sin_ruta = '<DCC_UnitSearchPath>' not in open(os.path.join(d, 'P.dproj'), encoding='utf-8-sig', errors='replace').read()
+    rd = s.call('delphi_diagnostics', {'path': os.path.join(d, 'UA.pas')}, t=150) or ''
+    rr = s.call('delphi_references', dict(arnes.donde(os.path.join(J, 'junto_al_dpr'), 'P/UA.pas', 'function Suma', 'Suma')), t=200) or ''
+    j, r = renombra(os.path.join(J, 'junto_al_dpr'), ('P/UA.pas', 'function Suma', 'Suma'), 'Mas')
+    check('S3 (el caso es el que es) el .dproj de delphi_create no trae search path', sin_ruta, 'trae uno')
+    check('S3 la unidad junto a su .dpr, sin "in": es de su proyecto - ni LSP-062, ni LSP-064, ni RENAME-040 - y el compilador la juzga',
+          not mc.es(rd, 'SN_DIAG_PROYECTO_CERCANO') and not mc.es(rr, 'SN_REFS_SIN_PROYECTO') and j.get('applied') is True
+          and j.get('compilerChecked') is True and not mc.es(r, 'SN_RENAME_SIN_PROYECTO_FMT'), (rd[:200], rr[-300:], r[:500]))
 
     # ---- D1: un metodo que un form ata por su nombre
     b = proyecto('form', {'App/P.dpr': PROG % ('P', "UF in 'UF.pas'", '  Writeln(1);'),

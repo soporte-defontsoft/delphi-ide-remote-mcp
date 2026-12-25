@@ -9,7 +9,8 @@ DESPUES. El veredicto no sale de un texto de la respuesta:
   dicho     se aplico, ya no compila o escribe otra cosa, y la respuesta LO DICE: el compilador, que compila el
             proyecto antes y despues, dio el sitio y el motivo (compilerFindings, RENAME-043; desde la 1.38)
   sin comprobar  se aplico, ya no compila o escribe otra cosa, y la respuesta dice que el compilador NO pudo
-            comprobarlo (compilerChecked=false, RENAME-045) y manda compilar
+            comprobarlo (compilerChecked=false, RENAME-045) y manda compilar, o que la unidad es suelta y solo se
+            miro su carpeta (RENAME-040)
   roto      se aplico, ya no compila o escribe otra cosa, y nadie lo dijo
   negado    no se aplico (y entonces no puede haber escrito nada)
 
@@ -126,7 +127,11 @@ def corre(clave, c):
             for h in j.get('compilerFindings') or []]
     if antes == despues:
         return ('aplicado y avisado' if dice else 'aplicado'), (antes, dice[:3])
-    if not dice and j.get('compilerChecked') is False and mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT'):
+    # (...o que es una unidad SUELTA, RENAME-040: "renamed in its own folder, the only place looked at... A unit
+    # elsewhere that uses it keeps the old name". Desde el 25-dic-2026 una asi no pasa por el compilador - se compilaba
+    # entero el proyecto mas cercano para decir que no la compila -, y ya no lleva RENAME-045)
+    if not dice and ((j.get('compilerChecked') is False and mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT'))
+                     or mc.es(r, 'SN_RENAME_SIN_PROYECTO_FMT')):
         return 'sin comprobar', (antes, despues, mc.ids(r)[:6])
     return ('dicho' if dice else 'roto'), (antes, despues, dice[:3])
 

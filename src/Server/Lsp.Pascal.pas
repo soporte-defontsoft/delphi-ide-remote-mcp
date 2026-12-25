@@ -1169,6 +1169,39 @@ begin
       D.Inicio := I;
       D.Largo := N;
       Result := Result + [D];
+      // UNA LISTA en el mismo comentario: tras un elemento CORTO - una letra y un + o un -, o una letra y cifras
+      // (Q-, A8) - seguido INMEDIATAMENTE de una coma, lo de detras es otra directiva, y la ultima puede llevar
+      // argumento: un Q- y, tras la coma, una I con un fichero lo incluye. Medido con dcc64 el 25-dic-2026 (veinte
+      // formas: con un espacio antes o despues de la coma, con punto y coma o tras un nombre largo, no). Cada
+      // elemento de detras sale como una directiva mas, en el mismo comentario: sin esto la de fichero no la veia
+      // nadie - la puerta del build, la de los includes de fuera, el juez de un rename (rev7 de la 1.38) -
+      var E := P;
+      while (E < Fin) and CharInSet(ATexto[E], ['A'..'Z', 'a'..'z']) do
+      begin
+        var T := E + 1;
+        if (T < Fin) and CharInSet(ATexto[T], ['+', '-']) then
+          Inc(T)
+        else
+        begin
+          var Cifras := T;
+          while (T < Fin) and CharInSet(ATexto[T], ['0'..'9']) do
+            Inc(T);
+          if T = Cifras then
+            Break;
+        end;
+        if (T >= Fin) or (ATexto[T] <> ',') then
+          Break;
+        E := T + 1;
+        var S := E;
+        while (S < Fin) and CharInSet(ATexto[S], ['A'..'Z', 'a'..'z', '0'..'9', '_']) do
+          Inc(S);
+        if S = E then
+          Break;
+        D.Nombre := UpperCase(Copy(ATexto, E, S - E));
+        D.InicioArg := S;
+        D.Argumento := Copy(ATexto, S, Fin - S);
+        Result := Result + [D];
+      end;
     end;
     Inc(I, N);
   end;
@@ -1210,8 +1243,10 @@ begin
   begin
     if ABytes[I] = 0 then
       Exit(True);
-    // (con el bit $20 puesto, la I mayuscula es la minuscula; sin el, al reves)
-    if (ABytes[I] <> Ord('$')) or (I + 1 >= N) or ((ABytes[I + 1] or $20) <> Ord('i')) then
+    // (con el bit $20 puesto, la I mayuscula es la minuscula; sin el, al reves). Tras el dolar, o tras la coma de
+    // una lista de directivas (DirectivasPascal: un Q- y, pegada a la coma, la I)
+    if ((ABytes[I] <> Ord('$')) and (ABytes[I] <> Ord(','))) or (I + 1 >= N) or
+       ((ABytes[I + 1] or $20) <> Ord('i')) then
       Continue;
     // I a secas: detras, algo que no sigue un nombre, o nada
     if (I + 2 >= N) or

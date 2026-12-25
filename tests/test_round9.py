@@ -87,6 +87,24 @@ sin = {c: A.call('delphi_git', {'repo': REPOD, 'command': c}) for c in ('pull', 
 check('R1 pull, push, fetch y ls-remote sin remotos y sin nombrar uno: GIT-106, sin llegar a git',
       all(mc.rechazado(x) and mc.es(x, 'SR_GIT_SIN_REMOTOS_FMT') and not mc.llego_a_git(x) for x in sin.values()),
       ' | '.join('%s: %s' % (c, x[:110]) for c, x in sin.items()))
+# ...pero una rama que SIGUE A OTRA RAMA LOCAL (branch.<b>.remote = '.') si tiene a donde ir sin remotos: un pull
+# mezcla la local. GIT-106 lo negaba (rev7 y rev8 de la 1.38: ROJO contra el commit 4b7a3a75, que trajo GIT-106; antes funcionaba).
+# El repo, por el git de la maquina: es andamio
+SIGUE = os.path.join(BASE, 'sigue_a_una_local')
+os.makedirs(SIGUE)
+for orden in (['git', 'init', '-q', '-b', 'main'], ['git', 'config', 'user.email', 'bateria@example.invalid'],
+              ['git', 'config', 'user.name', 'bateria']):
+    subprocess.run(orden, cwd=SIGUE, capture_output=True)
+for texto, despues in (('uno\n', [['git', 'add', 'a.txt'], ['git', 'commit', '-q', '-m', 'uno'], ['git', 'branch', '--track', 'feat', 'main']]),
+                       ('uno\ndos\n', [['git', 'commit', '-q', '-am', 'dos'], ['git', 'switch', '-q', 'feat']])):
+    with open(os.path.join(SIGUE, 'a.txt'), 'w', newline='\n') as f:
+        f.write(texto)
+    for orden in despues:
+        subprocess.run(orden, cwd=SIGUE, capture_output=True)
+r = A.call('delphi_git', {'repo': SIGUE, 'command': 'pull'})
+check('R1 pull sin remotos en una rama que sigue a otra LOCAL: llega a git y trae lo de la otra (no GIT-106)',
+      mc.llego_a_git(r) and not mc.fallo(r) and not mc.es(r, 'SR_GIT_SIN_REMOTOS_FMT')
+      and open(os.path.join(SIGUE, 'a.txt'), newline='').read().replace('\r\n', '\n') == 'uno\ndos\n', r[:250])
 ORIGEN = os.path.join(BASE, 'origen.git')
 # 1.19.0: las URLs, como remotos del repo con su nombre (andamio, por el git de la maquina)
 for orden, donde in ((['git', 'init', '-q', '--bare', ORIGEN], BASE),

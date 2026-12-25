@@ -1508,9 +1508,17 @@ begin
   if not RemotosDelRepo(ARepo, AFijado, Nombres) then
     Exit(MsgFmt(SR_GIT_REMOTO_SIN_RESPUESTA_FMT, [ACmd]));
   // una orden de red sin ningun remoto y sin nombrar uno no tiene a donde ir (GIT-106). El borrado de una tag, que
-  // pregunta aqui por los remotos que haya, sigue: sin ninguno no hay a quien preguntar
+  // pregunta aqui por los remotos que haya, sigue: sin ninguno no hay a quien preguntar. Y una rama que sigue a OTRA
+  // RAMA LOCAL (branch.<b>.remote = '.') si tiene a donde ir sin remotos - un pull mezcla la local -: se lo dice git
+  // (se negaba: rev7 y rev8 de la 1.38, medido contra la r14)
   if EsOrdenDeRed(ACmd) and (ARemoto.Trim = '') and (Length(Nombres) = 0) then
-    Exit(MsgFmt(SR_GIT_SIN_REMOTOS_FMT, [ACmd]));
+  begin
+    // el juez es git: a que sigue la rama actual. Sin rama que seguir sale con error, y entonces no hay a donde ir
+    var Sigue: TArray<string>;
+    if not (GitContesta(ARepo, AFijado, 'rev-parse --symbolic-full-name @{upstream}', Sigue) and
+      (Length(Sigue) > 0) and Sigue[0].StartsWith('refs/heads/')) then
+      Exit(MsgFmt(SR_GIT_SIN_REMOTOS_FMT, [ACmd]));
+  end;
   // el de la llamada, elegido de los del repo: lo que git lista
   if ARemoto.Trim <> '' then
   begin

@@ -778,8 +778,10 @@ begin
   // agent should have to know.
   if Params.Path.Trim = '' then
   begin
-    // offset, limit y tail leen un trozo de UNA nota: sin path se ignoraban en silencio
-    if (Params.Offset > 0) or (Params.Limit > 0) or (Params.Tail > 0) then
+    // offset, limit y tail leen un trozo de UNA nota: sin path se ignoraban en silencio. offset=1 es el principio
+    // ("1 = beginning", dice su descripcion): lo mismo que no pedirlo, y la primera llamada del protocolo del vault
+    // no se niega por llevarlo (rev8 de la 1.38: se negaba)
+    if (Params.Offset > 1) or (Params.Limit > 0) or (Params.Tail > 0) then
       Exit(MsgText(SR_VAULT_TROZO_SIN_PATH));
     // Verbatim, NOT numbered: this is documentation to be read, not a file to
     // be edited by anchor - and reading it whole is what the same vault gives
