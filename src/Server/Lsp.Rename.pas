@@ -32,13 +32,14 @@ uses
 { ATodas: sin el tope de 100 filas en "changes" - lo que apply necesita, que
   edita cada aparicion y no puede quedarse con las cien primeras. El tope
   protege el transporte de un agente pequeno; apply lo vuelve a poner en la
-  RESPUESTA, no en el trabajo. ATodasLasRaices (allroots=true): se renombra
-  tambien en los demas proyectos que lo usan, en todas las raices; sin ella,
-  SOLO en el del fichero desde el que se pide, y los demas ni se buscan (David,
-  22-dic-2026; Lsp.References.FindDelphiReferences, ASoloSuProyecto). }
+  RESPUESTA, no en el trabajo. EL ALCANCE (David, 24-dic-2026): el proyecto del
+  fichero desde el que se pide y, si lo lista un project group, los de ese grupo
+  (Lsp.Mudanzas.LosDelGrupoDe); lo de fuera ni se busca - hasta la 1.37 habia un
+  allroots=true que recorria todas las raices -. ADesde: el instante en que
+  empezo la llamada (EmpiezaLaEspera; 0 = ahora): lo que tarde el motor se le
+  descuenta al compilador, que compila el proyecto para decir sus usos. }
 function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodas: Boolean = False;
-  ATodasLasRaices: Boolean = False): TJSONObject;
+  const ANewName: string; ATodas: Boolean = False; ADesde: UInt64 = 0): TJSONObject;
 
 { El rename APLICADO (1.0.17): el mismo preview, y si es aplicable, sus
   cambios apilados y confirmados por el motor de changeset - una edicion por
@@ -47,7 +48,7 @@ function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
   es la del preview mas "applied" y el resultado del commit; si no es
   aplicable no se escribe nada y los blockers dicen por que. }
 function RenameApply(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodasLasRaices: Boolean = False): TJSONObject;
+  const ANewName: string; ADesde: UInt64 = 0): TJSONObject;
 
 { Renombra la RAIZ de un form, un frame o un modulo de datos (1.34): su Name
   (ANuevo) y su clase (T + Name, como el IDE), su variable global si lleva el
@@ -60,10 +61,9 @@ function RenameApply(const AFilePath: string; ALine, ACharacter: Integer;
   El IDE (medido con David el 14-dic-2026) cambia esos sitios POR TEXTO, deja
   el resto y el proyecto sin compilar, y "Ignore" al abrir el form que lo
   incrusta borra el frame. La llaman delphi_designer set prop=Name sobre la
-  raiz y delphi_rename_symbol sobre su clase o su variable (esta con su
-  allroots: ATodasLasRaices). }
-function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean;
-  ATodasLasRaices: Boolean = False): TJSONObject;
+  raiz y delphi_rename_symbol sobre su clase o su variable. El alcance, el de
+  un rename: su proyecto y, si lo hay, su project group. }
+function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean; ADesde: UInt64 = 0): TJSONObject;
 
 { La respuesta de un rename tal como sale al agente: cada lista por carpeta y
   fichero (el organizador, AgrupaPorFichero) y lo demas enmascarado, menos el
@@ -81,7 +81,11 @@ uses
   System.StrUtils,
   System.RegularExpressions,
   System.Generics.Collections,
+  Lsp.JuezCompilador, // el compilador, juez de un rename (1.38)
+  Lsp.Client,         // ColumnaDelMotor: la columna de dcc, a la nuestra
+  Lsp.FormRender,     // EmpiezaLaEspera: el reloj de lo que espera el cliente
   Lsp.References,
+  Lsp.Mudanzas,       // LosDelGrupoDe: el project group de un proyecto, el alcance de un rename
   Lsp.ProjectUnits,
   Lsp.Puertas,
   Lsp.Changeset,
@@ -372,6 +376,180 @@ begin
   Result := '';
 end;
 
+{ A donde va un uso, dicho: su fichero y su linea, o que es de fuera de los fuentes del proyecto }
+function DestinoDicho(const ADestino: TDestinoDeUso): string;
+begin
+  if ADestino.Path = '' then
+    Exit(MsgText(SF_RENAME_DE_FUERA_DEL_PROYECTO));
+  Result := TPath.GetFileName(ADestino.Path) + ':' + IntToStr(ADestino.Linea + 1);
+end;
+
+type
+  { Los jueces de un rename: el compilador de su proyecto y el de cada uno de su project group que compila lo que
+    cambia (David, 24-dic-2026: "si el proyecto es unico, lo compilo. Si el proyecto pertenece a un project group,
+    compilo el project group"). Cada uno ya compilo el suyo como estaba; los libera quien los pide }
+  TJueces = TObjectList<TJuezCompilador>;
+
+{ Los jueces del alcance de un rename: el de AProyecto y los de AGrupo que compilan ADeclara (la unidad del
+  simbolo), cada uno con su proyecto compilado como esta y ya suelto (lo que dicen esta en memoria: el motor no
+  trabaja con el cerrojo de escritura cogido, ni el changeset escribe detras de el). El que no pudo juzgar lo dice
+  en AWarnings (RENAME-045) y ARet lleva compilerChecked=false: se sigue como sin el }
+function JuecesDelAlcance(const AProyecto: string; const AGrupo: TArray<string>; const ADeclara: string;
+  ADesde: UInt64; ARet: TJSONObject; AWarnings: TJSONArray): TJueces;
+begin
+  Result := TJueces.Create(True);
+  try
+    var Proyectos: TArray<string> := [AProyecto];
+    for var G in AGrupo do
+      if not RutaEnLista(G, Proyectos) and LoQueCompilaElProyecto(G).Compila(ADeclara) then
+        Proyectos := Proyectos + [G];
+    var Todos := True;
+    for var P in Proyectos do
+    begin
+      var Juez := TJuezCompilador.Create(P, ADesde);
+      Result.Add(Juez);
+      Juez.Suelta;
+      // dcc no la compila en ese proyecto: de ella no diria nada, y decir "compila igual" seria falso. El del
+      // fichero (solo es el mas cercano) lo dice; uno del grupo que tiene su carpeta a mano y no la usa, sobra
+      if (Juez.Motivo = '') and not Juez.LoCompila(ADeclara) then
+      begin
+        if not RutaEnLista(P, [AProyecto]) then
+        begin
+          Result.Remove(Juez);
+          Continue;
+        end;
+        Juez.NoJuzga(MsgFmt(SF_JUEZ_NO_LA_COMPILA_FMT, [TPath.GetFileName(ADeclara)]));
+      end;
+      if Juez.Motivo <> '' then
+      begin
+        Todos := False;
+        AWarnings.Add(MsgFmt(SN_RENAME_SIN_COMPILAR_FMT,
+          [IfThen(Length(Proyectos) > 1, TPath.GetFileName(P) + ': ') + Juez.Motivo]));
+      end;
+    end;
+    if not Todos then
+      ARet.AddPair('compilerChecked', TJSONBool.Create(False));
+  except
+    Result.Free;
+    raise;
+  end;
+end;
+
+{ Con el rename YA ESCRITO, el compilador otra vez (AJueces, los que compilaron cada proyecto como estaba; nil = no
+  se les pregunto), y en ARet lo que dicen (David, 24-dic-2026: "compilas el proyecto y si te falta algo por
+  renombrar, pues te van a salir toda la lista de lo que te falta"). Nada nuevo: compilerChecked y RENAME-044. Un
+  error o un uso que va a otra declaracion: compilerFindings, y RENAME-043 de nota - lo que falta por cambiar, o lo
+  que el nombre nuevo rompe; nada se deshace -. Un aviso nuevo, RENAME-047 en AWarnings. El que no pudo juzgar,
+  RENAME-045. La de RenameApply y la de RenombraRaiz: una. }
+procedure LoQueDiceElCompiladorDespues(AJueces: TJueces; ARet: TJSONObject; AWarnings: TJSONArray);
+const
+  TOPE_EN_EL_TEXTO = 3;
+  TOPE_EN_LA_LISTA = 25;
+var
+  NoSePudo: string;
+
+  function Dicho(const H: THallazgoDeDcc): string;
+  begin
+    if H.Codigo <> '' then
+      Result := H.Codigo + ' ' + H.Texto
+    else if H.Ahora.Linea = SIN_DESTINO then
+      Result := MsgFmt(SF_RENAME_USO_SE_VA_FMT, [DestinoDicho(H.Antes)])
+    else if H.Antes.Linea = SIN_DESTINO then
+      Result := MsgFmt(SF_RENAME_USO_NUEVO_FMT, [DestinoDicho(H.Ahora)])
+    else
+      Result := MsgFmt(SF_RENAME_USO_CAMBIA_FMT, [DestinoDicho(H.Antes), DestinoDicho(H.Ahora)]);
+  end;
+
+  function Sitio(const H: THallazgoDeDcc): string;
+  begin
+    Result := (if H.Path <> '' then TPath.GetFileName(H.Path) else H.Nombre);
+    if (Result <> '') and (H.Linea >= 0) then
+      Result := Result + '(' + IntToStr(H.Linea + 1) + ')';
+  end;
+
+begin
+  if AJueces = nil then
+    Exit;
+  // lo que dice cada uno: un aviso nuevo se dice; lo que cuenta es un error o un uso que cambia de declaracion
+  var Graves: TArray<THallazgoDeDcc> := [];
+  var DeQuien: TArray<string> := [];
+  var Rotos: TArray<string> := [];
+  var Comprobados := '';
+  var Avisos := '';
+  var CuantosAvisos := 0;
+  var Ms: Int64 := 0;
+  var Todos := True;
+  for var Juez in AJueces do
+  begin
+    // (el que no pudo compilar el suyo ya lo dijo)
+    if Juez.Motivo <> '' then
+    begin
+      Todos := False;
+      Continue;
+    end;
+    var Nombre := TPath.GetFileName(Juez.Proyecto);
+    var Hallazgos := Juez.Despues(NoSePudo);
+    if NoSePudo <> '' then
+    begin
+      Todos := False;
+      AWarnings.Add(MsgFmt(SN_RENAME_SIN_COMPILAR_FMT, [IfThen(AJueces.Count > 1, Nombre + ': ') + NoSePudo]));
+      Continue;
+    end;
+    Comprobados := Comprobados + IfThen(Comprobados <> '', ', ') + Nombre;
+    Inc(Ms, Juez.MsDeAntes + Juez.MsDeDespues);
+    for var H in Hallazgos do
+      if H.Codigo.StartsWith('W') then
+      begin
+        Inc(CuantosAvisos);
+        if CuantosAvisos <= TOPE_EN_EL_TEXTO then
+          Avisos := Avisos + IfThen(Avisos <> '', '; ') + Trim(Sitio(H) + ' ' + Dicho(H));
+      end
+      else
+      begin
+        Graves := Graves + [H];
+        DeQuien := DeQuien + [Nombre];
+        if not MatchText(Nombre, Rotos) then
+          Rotos := Rotos + [Nombre];
+      end;
+  end;
+  if ARet.GetValue('compilerChecked') = nil then
+    ARet.AddPair('compilerChecked', TJSONBool.Create(Todos));
+  if CuantosAvisos > 0 then
+    AWarnings.Add(MsgFmt(SN_RENAME_AVISOS_NUEVOS_FMT, [CuantosAvisos, Avisos]));
+  if Comprobados = '' then
+    Exit;
+  if Length(Graves) = 0 then
+  begin
+    ARet.AddPair('compilerNote', MsgFmt(SN_RENAME_COMPILADO_FMT, [Comprobados, (Ms + 999) div 1000]));
+    Exit;
+  end;
+  var Lista := TJSONArray.Create;
+  ARet.AddPair('compilerFindings', Lista);
+  var Dichos := '';
+  for var I := 0 to High(Graves) do
+  begin
+    if I < TOPE_EN_EL_TEXTO then
+      Dichos := Dichos + IfThen(Dichos <> '', '; ') + Trim(Sitio(Graves[I]) + ' ' + Dicho(Graves[I]));
+    if Lista.Count >= TOPE_EN_LA_LISTA then
+      Continue;
+    var O := TJSONObject.Create;
+    Lista.AddElement(O);
+    // la ruta, solo la de un fichero que esta sesion puede leer; de otro, su nombre
+    if (Graves[I].Path <> '') and (LugarDeLecturaDenegado(Graves[I].Path, [ltJaula]) = '') then
+      O.AddPair('path', Graves[I].Path)
+    else if Graves[I].Nombre <> '' then
+      O.AddPair('file', Graves[I].Nombre);
+    if Graves[I].Linea >= 0 then
+      PonPosicion(O, Graves[I].Linea);
+    O.AddPair('says', Dicho(Graves[I]));
+    if AJueces.Count > 1 then
+      O.AddPair('project', DeQuien[I]);
+  end;
+  if ARet.GetValue('note') <> nil then
+    ARet.RemovePair('note').Free;
+  ARet.AddPair('note', MsgFmt(SN_RENAME_EL_COMPILADOR_FMT, [string.Join(', ', Rotos), Length(Graves), Dichos]));
+end;
+
 { Si ADefPath:ADefLine es la declaracion de la clase RAIZ del designer de su
   unidad, o la de su variable global (la que lleva su Name): la unidad, el
   Name y la clase de esa raiz. El juez de "es la raiz": la cabecera de su
@@ -474,10 +652,14 @@ end;
   los designers el mismo - sus apariciones no bloquean (RENAME-019) y van en
   designerHits - y no se redirige a la raiz. ARaizUnidad <> '': el simbolo es
   la clase o la variable de la raiz de un form, y el que llama renombra el
-  form entero con ARaizNombre (lo devuelto es un preview a medias: se tira). }
+  form entero con ARaizNombre (lo devuelto es un preview a medias: se tira).
+  ADesde: el instante en que empezo la llamada (EmpiezaLaEspera): lo que se le da al compilador. AJueces: el
+  compilador, si se le pregunto (1.38) - sin mas bloqueos que los que el puede levantar, y nunca a peticion de
+  RenombraRaiz -, con cada proyecto del alcance ya compilado como esta (JuecesDelAlcance); los libera quien llama,
+  despues de preguntarles otra vez con el rename escrito (LoQueDiceElCompiladorDespues). }
 function RenameNucleo(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodas, ADelLlamador, ATodasLasRaices: Boolean;
-  out ARaizUnidad, ARaizNombre: string): TJSONObject;
+  const ANewName: string; ATodas, ADelLlamador: Boolean; ADesde: UInt64;
+  out AJueces: TJueces; out ARaizUnidad, ARaizNombre: string): TJSONObject;
 var
   Refs, DefObj: TJSONObject;
   Blockers, Warnings, Changes, UnvArr, RejArr: TJSONArray;
@@ -494,9 +676,185 @@ var
   LocalIni, LocalFin: Integer;
   RaizSinT: Boolean; // ya se dijo RENAME-025: la clase de una raiz sin T
   ConElNuevo: TListaDeRutas; // los de sus carpetas de busqueda que escriben el nombre nuevo (paso 5)
+  Proyecto: string;             // el .dproj con que contesto el motor: el que compila el juez
+  PendUnv, PendRej: TJSONArray; // lo que el motor dejo sin verificar y lo que dio por otro simbolo, para el compilador
+  TextoUnv, TextoRej: string;   // sus dos bloqueos, como se dijeron
+  PorQueUnv: string;            // ...y el motivo del primero, el de references (va tambien con los que queden)
+  SonOtro: TJSONArray;          // de esos, los que el compilador dice que son otro simbolo: no niegan, y se listan
+  NieganSinListar: Integer;     // parecidos que niegan y no vienen en la lista (va cortada a 25)
+  Truncada: Boolean;
+  Grupo: TArray<string>;        // los demas proyectos de su project group: con el nuestro, EL alcance
+
+  // la lista "unverified" de la respuesta: los primeros de ALista, con lo que hace falta para ir a mirarlos
+  procedure ListaDeSinVerificar(ALista: TJSONArray);
+  begin
+    UnvArr := TJSONArray.Create;
+    // 'unverified', como en delphi_references (era 'unverifiedRefs')
+    Result.AddPair('unverified', UnvArr);
+    for var K := 0 to ALista.Count - 1 do
+    begin
+      if K >= 50 then
+        Break;
+      var Uno := ALista.Items[K] as TJSONObject;
+      var Fila := TJSONObject.Create;
+      UnvArr.AddElement(Fila);
+      Fila.AddPair('path', Uno.GetValue('path').Value);
+      // la columna tambien, como en changes: sin ella no se puede
+      // preguntar a delphi_definition por ese uso (revisor de la 1.15.0)
+      if Uno.GetValue('line0') <> nil then
+        PonPosicion(Fila, Uno.GetValue<Integer>('line0'), Uno.GetValue<Integer>('character0', -1));
+      if Uno.GetValue('text') <> nil then
+        Fila.AddPair('text', Uno.GetValue('text').Value);
+      // ...y por que no se sabe, como lo dice references (se copiaba un campo que nadie escribe)
+      if Uno.GetValue('note') <> nil then
+        Fila.AddPair('note', Uno.GetValue('note').Value);
+    end;
+  end;
+
+  // LO QUE DICE EL COMPILADOR DE LOS USOS (1.38; AJuez ya compilo su proyecto como esta, y dcc dice de cada uso a que
+  // declaracion va). Lo que el motor dejo sin verificar (PendUnv) o dio por otro simbolo (PendRej): si va a
+  // nuestra declaracion entra en Changes, y si va a otra deja de ser una duda. Y los usos que el motor ni miro -
+  // un fichero fuera de su barrido - entran tambien: la lista es la del compilador (David, 24-dic-2026). ASon y
+  // AOtros: los resueltos; AFuera: los ficheros con usos que esta sesion no puede leer, por su nombre
+  procedure LosUsosDelCompilador(AJuez: TJuezCompilador; var ASon, AOtros: Integer; var AFuera: TArray<string>);
+  var
+    Nuestros: TArray<TDestinoDeUso>;
+    Textos: TDictionary<string, TArray<string>>;
+    D: TDestinoDeUso;
+
+    function EsNuestro(const ADestino: TDestinoDeUso): Boolean;
+    begin
+      Result := False;
+      for var Uno in Nuestros do
+        Result := Result or ((Uno.Linea = ADestino.Linea) and (Uno.Col = ADestino.Col) and
+          SameFileName(Uno.Path, ADestino.Path));
+    end;
+
+    function YaEsta(const APath: string; ALinea0, ACol: Integer): Boolean;
+    begin
+      Result := False;
+      for var V in Changes do
+      begin
+        var Fila := TJSONObject(V);
+        var Suya := Fila.GetValue<Integer>('character0', -1);
+        if (Fila.GetValue<Integer>('line0', -1) = ALinea0) and SameFileName(Fila.GetValue<string>('path', ''), APath) and
+           ((Suya < 0) or (Suya = ACol)) then
+          Exit(True);
+      end;
+    end;
+
+    procedure Entra(const APath: string; ALinea0, ACol: Integer; const ATexto: string);
+    begin
+      if YaEsta(APath, ALinea0, ACol) then
+        Exit;
+      var Fila := TJSONObject.Create;
+      Changes.AddElement(Fila);
+      Fila.AddPair('path', APath);
+      PonPosicion(Fila, ALinea0, ACol);
+      Fila.AddPair('text', ATexto);
+      if not RutaEnLista(APath, Touched.ToArray) then
+        Touched.Add(APath);
+    end;
+
+    // a donde va lo de una fila (su sitio y su texto), si dcc lo dice y es uno solo
+    function DestinoDeLaFila(AFila: TJSONObject; out ADestino: TDestinoDeUso): Boolean;
+    begin
+      Result := False;
+      var Col := AFila.GetValue<Integer>('character0', -1);
+      if (Col < 0) or (AFila.GetValue('text') = nil) then
+        Exit;
+      var Van := AJuez.DestinosDe(AFila.GetValue<string>('path', ''), AFila.GetValue<Integer>('line0', -1), Col,
+        AFila.GetValue<string>('text', ''));
+      Result := Length(Van) = 1;
+      if Result then
+        ADestino := Van[0];
+    end;
+
+  begin
+    // nuestro simbolo, para dcc: a donde van los usos que el motor confirmo
+    for var V in Changes do
+      if DestinoDeLaFila(TJSONObject(V), D) and (D.Path <> '') and not EsNuestro(D) then
+        Nuestros := Nuestros + [D];
+    if Length(Nuestros) = 0 then
+      Exit;
+    // 1. lo que el motor no supo decir
+    for var Lista in TArray<TJSONArray>.Create(PendUnv, PendRej) do
+      for var K := Lista.Count - 1 downto 0 do
+      begin
+        var Uno := TJSONObject(Lista.Items[K]);
+        if not DestinoDeLaFila(Uno, D) then
+          Continue;
+        if EsNuestro(D) then
+        begin
+          Entra(Uno.GetValue<string>('path', ''), Uno.GetValue<Integer>('line0', -1),
+            Uno.GetValue<Integer>('character0', -1), Uno.GetValue<string>('text', ''));
+          Inc(ASon);
+          Lista.Remove(K).Free;
+        end
+        else
+        begin
+          // es otro simbolo, lo dice el compilador: ya no niega. Se queda con el nombre viejo, y se sigue
+          // listando ("lookalikes") con donde se declara
+          Inc(AOtros);
+          var Fila := TJSONObject(Lista.Remove(K));
+          SonOtro.AddElement(Fila);
+          if Fila.GetValue('resolvedTo') = nil then
+            if D.Path = '' then
+              Fila.AddPair('resolvedTo', MsgText(SF_RENAME_DE_FUERA_DEL_PROYECTO))
+            else
+              PonResuelto(Fila, D.Path, D.Linea);
+        end;
+      end;
+    // 2. ...y los que ni miro. Lo de un include sale con el fichero de su unidad y la linea del include: ahi no
+    // esta el nombre, y se queda para lo que diga el compilador despues
+    Textos := TDictionary<string, TArray<string>>.Create;
+    try
+      for var S in AJuez.UsosQueVanA(Nuestros) do
+      begin
+        var Suyas: TArray<string>;
+        if not Textos.TryGetValue(ClaveDeRuta(S.Path), Suyas) then
+        begin
+          Suyas := nil;
+          if LugarDeLecturaDenegado(S.Path, [ltJaula]) <> '' then
+          begin
+            // lo usa un fichero del proyecto que esta sesion no puede leer: se queda con el nombre viejo
+            if not MatchText(TPath.GetFileName(S.Path), AFuera) then
+              AFuera := AFuera + [TPath.GetFileName(S.Path)];
+          end
+          else
+            try
+              var Enc: string;
+              Suyas := SplitToLines(PatchLoadText(S.Path, Enc));
+            except
+              // uno que no se deja leer ahora: lo dira el compilador despues
+            end;
+          Textos.Add(ClaveDeRuta(S.Path), Suyas);
+        end;
+        if (S.Linea < 0) or (S.Linea > High(Suyas)) then
+          Continue;
+        var Linea := Suyas[S.Linea].TrimRight([#13, #10]);
+        var Col := TLspClient.ColumnaDelMotor(Linea, S.ColDeDcc);
+        if MismoIdentificador(IdentifierAt(Linea, Col), Ident) then
+          Entra(S.Path, S.Linea, Col, Linea);
+      end;
+    finally
+      Textos.Free;
+    end;
+  end;
+
 begin
   ARaizUnidad := '';
   ARaizNombre := '';
+  AJueces := nil;
+  PendUnv := nil;
+  PendRej := nil;
+  TextoUnv := '';
+  TextoRej := '';
+  PorQueUnv := '';
+  SonOtro := nil;
+  NieganSinListar := 0;
+  Truncada := False;
+  Proyecto := '';
   Result := TJSONObject.Create;
   try
   Blockers := TJSONArray.Create;
@@ -538,10 +896,16 @@ begin
     RaizSinT := False;
     // con su propio tope de usos, el UNICO: los de references (400 usos, 40 ficheros) son para una lista
     // que se lee, y con el de ficheros un nombre usado en 41 se negaba por "sin confirmar" (medido)
-    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, ATodasLasRaices, MAX_USOS_DE_UN_RENAME,
-      MAX_USOS_DE_UN_RENAME, not ATodasLasRaices, ANewName, ConElNuevo);
+    // EL ALCANCE (David, 24-dic-2026: "un proyecto de Delphi es un proyecto suelto o es un proyecto que pertenece a
+    // un project group. Nada mas"): el proyecto del fichero y, si lo lista un grupo, los de ese grupo. Lo de fuera
+    // ni se busca: quien lo use desde otro sitio lo vera cuando compile lo suyo, como con el IDE
+    Grupo := LosDelGrupoDe(TLspSession.Instance.FindDproj(AFilePath));
+    Refs := FindDelphiReferences(AFilePath, ALine, ACharacter, False, MAX_USOS_DE_UN_RENAME,
+      MAX_USOS_DE_UN_RENAME, Length(Grupo) = 0, ANewName, ConElNuevo, Grupo);
     try
       Ident := Refs.GetValue('identifier').Value;
+      // (el proyecto con que contesto el motor, como lo dice references: el que compilara el juez)
+      Proyecto := Refs.GetValue<string>('project', '');
       // una local: su rutina es todo su alcance (V40 de la 1.25)
       if Refs.GetValue('localTo') is TJSONObject then
       begin
@@ -566,10 +930,12 @@ begin
         Blockers.Add(MsgText(SR_RENAME_LIBRARY))
       else if not RutaEnLista(DefPath, Touched.ToArray) then // EL juez de rutas (V211)
         Touched.Add(DefPath);
-      // sin proyecto solo se ha mirado su carpeta (con allroots=true, tambien: medido): vale para una local, y de lo
-      // demas no se sabe quien lo usa (test_unidad_compartida_137, S7: aplicado y el proyecto sin compilar)
+      // un fichero suelto, que ningun proyecto compila: se renombra en su carpeta, que es lo que se ha mirado, y
+      // se DICE (David, 24-dic-2026: "si es un archivo suelto o un form suelto que no pertenece a ningun proyecto,
+      // pues se cambia y punto"). Se negaba desde el mismo dia (RENAME-040, por test_unidad_compartida_137 S7: una
+      // unidad de OTRA carpeta que la usaba dejaba de compilar): eso es de fuera del alcance de un rename
       if not EsLocal and (PathDenied(DefPath) = '') and NingunoLaCompila(DefPath) then
-        Blockers.Add(MsgFmt(SR_RENAME_SIN_PROYECTO_FMT, [TPath.GetFileName(DefPath)]));
+        Warnings.Add(MsgFmt(SN_RENAME_SIN_PROYECTO_FMT, [TPath.GetFileName(DefPath)]));
       if (PathDenied(DefPath) = '') and EsLaCabeceraDeSuUnidad(DefPath, DefLine, Ident) then
         Blockers.Add(MsgFmt(SR_RENAME_UNIDAD_FMT, [Ident]));
       // la clase o la variable global de la RAIZ de un form: se renombra el
@@ -606,11 +972,8 @@ begin
         P := Item.GetValue('path').Value;
         if not RutaEnLista(P, Touched.ToArray) then // la grafia del motor y la del paseo (V211)
           Touched.Add(P);
-        // the change list is capped: a symbol with hundreds of uses must
-        // not flood a small client's context (measured 2026-08-24). The
-        // caps protect the transport; occurrences/files carry the truth.
-        if (I >= 100) and not ATodas then
-          Continue;
+        // (todas: el compilador las mira todas. El tope de 100 de la respuesta - un simbolo con cientos de usos
+        // no inunda el contexto de un cliente pequeno, medido el 2026-08-24 - se pone al final)
         Chg := TJSONObject.Create;
         Changes.AddElement(Chg);
         Chg.AddPair('path', P);
@@ -711,7 +1074,7 @@ begin
       // estadiar, y puede ser una mas que "occurrences" porque la definicion
       // no es una referencia pero si hay que editarla. Sin esta cifra, quien
       // compare las dos cree que sobra una fila.
-      Result.AddPair('changesCount', TJSONNumber.Create(Changes.Count));
+      // (changesCount, al final: el compilador puede anadir filas)
 
       // Las MENCIONES (el nombre escrito en un comentario o en una cadena)
       // llegaban aqui dentro de "unverified" y tumbaban el rename: una linea
@@ -749,11 +1112,14 @@ begin
       if Arr.Count > 0 then
       begin
         // ...con el motivo, el de references (R2 y R6 de la 1.38)
-        var PorQue := Refs.GetValue<string>('unresolvedNote', '');
-        Blockers.Add(MsgFmt(SR_RENAME_UNVERIFIED_FMT, [Arr.Count]) + IfThen(PorQue <> '', ' ' + PorQue));
+        PorQueUnv := Refs.GetValue<string>('unresolvedNote', '');
+        TextoUnv := MsgFmt(SR_RENAME_UNVERIFIED_FMT, [Arr.Count]) + IfThen(PorQueUnv <> '', ' ' + PorQueUnv);
+        Blockers.Add(TextoUnv);
       end;
       // la cuenta, aparte; 'unverified' es la LISTA, como en references
       Result.AddPair('unverifiedCount', TJSONNumber.Create(Arr.Count));
+      // ...y para el compilador, que puede decir de cada uno a que declaracion va (paso 2b)
+      PendUnv := TJSONArray(Arr.Clone);
       // ...y los que ni se preguntaron, por el tope: cambiar los demas dejaba el proyecto sin compilar
       var SinPreguntar := Refs.GetValue<Integer>('notChecked', 0);
       if SinPreguntar > 0 then
@@ -784,12 +1150,17 @@ begin
         var Niegan := Refs.GetValue<Integer>('rejectedHomonyms', RejArr.Count) - PorSuProyecto;
         if Niegan > 0 then
         begin
-          Blockers.Add(MsgFmt(SR_RENAME_HOMONYMS_FMT, [Niegan]));
+          TextoRej := MsgFmt(SR_RENAME_HOMONYMS_FMT, [Niegan]);
+          Blockers.Add(TextoRej);
           var Parecidos := TJSONArray.Create;
           Result.AddPair('lookalikes', Parecidos);
           for var V in RejArr do
             if (V is TJSONObject) and (TJSONObject(V).GetValue('project') = nil) then
               Parecidos.AddElement(TJSONObject(V.Clone));
+          // ...y para el compilador (los que no vienen en la lista, que va cortada, siguen negando)
+          PendRej := TJSONArray(Parecidos.Clone);
+          if Niegan > Parecidos.Count then
+            NieganSinListar := Niegan - Parecidos.Count;
         end;
         if PorSuProyecto > 0 then
           Warnings.Add(MsgFmt(SN_RENAME_HOMONIMOS_DE_SU_PROYECTO_FMT, [PorSuProyecto]));
@@ -807,7 +1178,7 @@ begin
       if Refs.GetValue('project') <> nil then
         Result.AddPair('project', Refs.GetValue('project').Value);
       // ...y que es el UNICO: los demas no se han buscado (una local no sale de su rutina)
-      if not ATodasLasRaices and not EsLocal then
+      if not EsLocal then
         Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
       if Refs.GetValue('otherFiles') <> nil then
       begin
@@ -824,32 +1195,67 @@ begin
       // (measured 2026-08-25). Name them - that is the whole point of a
       // blocker: it has to be actionable.
       if Arr.Count > 0 then
-      begin
-        UnvArr := TJSONArray.Create;
-        // 'unverified', como en delphi_references (era 'unverifiedRefs')
-        Result.AddPair('unverified', UnvArr);
-        for I := 0 to Arr.Count - 1 do
-        begin
-          if I >= 50 then
-            Break;
-          Item := Arr.Items[I] as TJSONObject;
-          Chg := TJSONObject.Create;
-          UnvArr.AddElement(Chg);
-          Chg.AddPair('path', Item.GetValue('path').Value);
-          // la columna tambien, como en changes: sin ella no se puede
-          // preguntar a delphi_definition por ese uso (revisor de la 1.15.0)
-          if Item.GetValue('line0') <> nil then
-            PonPosicion(Chg, Item.GetValue<Integer>('line0'), Item.GetValue<Integer>('character0', -1));
-          if Item.GetValue('text') <> nil then
-            Chg.AddPair('text', Item.GetValue('text').Value);
-          // ...y por que no se sabe, como lo dice references (se copiaba un campo que nadie escribe)
-          if Item.GetValue('note') <> nil then
-            Chg.AddPair('note', Item.GetValue('note').Value);
-        end;
-      end;
+        ListaDeSinVerificar(Arr);
       Result.AddPair('filesScanned', Refs.GetValue('filesScanned').Clone as TJSONNumber);
     finally
       Refs.Free;
+    end;
+
+    // 2b. EL COMPILADOR (1.38, Lsp.JuezCompilador; David, 24-dic-2026: "compilas el proyecto y si te falta algo por
+    // renombrar, pues te van a salir toda la lista de lo que te falta"). Con el proyecto compilado como esta, dcc
+    // dice de cada uso a que declaracion va: lo que el motor no supo decir se resuelve, y lo que ni miro entra.
+    // Solo si nada mas lo niega ya - compilar cuesta - y nunca para RenombraRaiz, que le pregunta el
+    if PendUnv = nil then
+      PendUnv := TJSONArray.Create;
+    if PendRej = nil then
+      PendRej := TJSONArray.Create;
+    SonOtro := TJSONArray.Create;
+    if not ADelLlamador and (Blockers.Count = Ord(TextoUnv <> '') + Ord(TextoRej <> '')) then
+    begin
+      AJueces := JuecesDelAlcance(Proyecto, Grupo, DefPath, ADesde, Result, Warnings);
+      begin
+        var Son := 0;
+        var Otros := 0;
+        var Fuera: TArray<string> := [];
+        var Antes := Changes.Count;
+        for var Juez in AJueces do
+          if Juez.Motivo = '' then
+            LosUsosDelCompilador(Juez, Son, Otros, Fuera);
+        // un uso en un fichero del proyecto que esta sesion no puede escribir: se quedaria con el nombre viejo
+        for var F in Fuera do
+          Blockers.Add(MsgFmt(SR_RENAME_RAIZ_NO_ESCRIBE_FMT, [F, MsgText(SF_REFS_DE_FUERA)]));
+        if Changes.Count > Antes then
+          Result.AddPair('foundByCompiler', TJSONNumber.Create(Changes.Count - Antes));
+        if Son + Otros > 0 then
+        begin
+          Warnings.Add(MsgFmt(SN_RENAME_RESUELTOS_FMT, [Son, Otros]));
+          // los dos bloqueos del motor y sus listas, con lo que queda sin resolver
+          for I := Blockers.Count - 1 downto 0 do
+            if ((TextoUnv <> '') and (Blockers.Items[I].Value = TextoUnv)) or
+               ((TextoRej <> '') and (Blockers.Items[I].Value = TextoRej)) then
+              Blockers.Remove(I).Free;
+          if PendUnv.Count > 0 then
+            Blockers.Add(MsgFmt(SR_RENAME_UNVERIFIED_FMT, [PendUnv.Count]) + IfThen(PorQueUnv <> '', ' ' + PorQueUnv));
+          if PendRej.Count + NieganSinListar > 0 then
+            Blockers.Add(MsgFmt(SR_RENAME_HOMONYMS_FMT, [PendRej.Count + NieganSinListar]));
+          Result.RemovePair('unverifiedCount').Free;
+          Result.AddPair('unverifiedCount', TJSONNumber.Create(PendUnv.Count));
+          if Result.GetValue('unverified') <> nil then
+            Result.RemovePair('unverified').Free;
+          if PendUnv.Count > 0 then
+            ListaDeSinVerificar(PendUnv);
+          if Result.GetValue('lookalikes') <> nil then
+            Result.RemovePair('lookalikes').Free;
+          // los parecidos: los que siguen sin saberse, que niegan, y detras los que el compilador da por otro
+          var Parecidos := TJSONArray(PendRej.Clone);
+          for var K := SonOtro.Count - 1 downto 0 do
+            Parecidos.AddElement(TJSONValue(SonOtro.Items[K].Clone));
+          if Parecidos.Count > 0 then
+            Result.AddPair('lookalikes', Parecidos)
+          else
+            Parecidos.Free;
+        end;
+      end;
     end;
 
     // 3. what a text rename would silently break: EL paseo de los designers
@@ -861,10 +1267,10 @@ begin
     var EnForms: TArray<TCandidate> := nil;
     if not EsLocal then
       EnForms := UsosEnDisenadores(AFilePath, Ident, Touched.ToArray, DsgIlegibles,
-        (if ATodasLasRaices then LosQueLaUsan(DefPath, True) else nil));
+        (if Length(Grupo) > 0 then Grupo else nil));
     // los forms de otro proyecto no son de este rename: ni se cambian ni lo niegan
     // (el de una unidad que SI cambia es suyo siempre; van por fichero: se juzga una vez cada uno)
-    if not ATodasLasRaices and (Length(EnForms) > 0) then
+    if (Length(Grupo) = 0) and (Length(EnForms) > 0) then
     begin
       var Nuestro := LoQueCompila(TPath.GetFullPath(AFilePath));
       var Juzgado := '';
@@ -997,7 +1403,7 @@ begin
         for var V in TJSONArray(Result.GetValue('scope')) do
           Carpetas := Carpetas + [V.Value];
       var Cambian := UsosQueCambiariaDeDestino(AFilePath, DefPath, Ident, ANewName, Touched.ToArray, Carpetas,
-        ConElNuevo.ToStringArray, not ATodasLasRaices);
+        ConElNuevo.ToStringArray, Length(Grupo) = 0);
       if Cambian.Count > 0 then
       begin
         Blockers.Add(MsgFmt(SR_RENAME_CAMBIA_DESTINO_FMT, [Cambian.Count, ANewName]));
@@ -1006,6 +1412,23 @@ begin
       else
         Cambian.Free;
     end;
+
+    // el tope de 100 filas de la respuesta (ATodas: sin el): las cien primeras y la de la definicion. Se ponia al
+    // reunirlas, y el compilador las mira todas
+    if not ATodas then
+      for I := Changes.Count - 1 downto 100 do
+      begin
+        Item := Changes.Items[I] as TJSONObject;
+        if (Item.GetValue('kind') = nil) and not (SameFileName(Item.GetValue<string>('path', ''), DefPath) and
+           (Item.GetValue<Integer>('line0', -1) = DefLine)) then
+        begin
+          Changes.Remove(I).Free;
+          Truncada := True;
+        end;
+      end;
+    if Truncada and (Result.GetValue('changesTruncated') = nil) then
+      Result.AddPair('changesTruncated', TJSONBool.Create(True));
+    Result.AddPair('changesCount', TJSONNumber.Create(Changes.Count));
 
     Files := Touched.Count;
     // filesTouched: en ESTA respuesta 'files' es tambien la lista de cada
@@ -1025,12 +1448,16 @@ begin
     Changes.Free;
     Warnings.Free;
     Blockers.Free;
+    PendUnv.Free;
+    PendRej.Free;
+    SonOtro.Free;
   end;
   except
     // una excepcion a medio camino (el motor de referencias, un fichero que
     // no se deja leer) dejaba este Result sin liberar: lo devuelto no llega
     // a nadie (menor de la ronda 16; leido en el codigo, una fuga no la ve
     // una bateria)
+    FreeAndNil(AJueces);
     Result.Free;
     raise;
   end;
@@ -1043,7 +1470,8 @@ begin
   Result := nil;
   var Nuestro := TLspSession.Instance.FindDproj(AFilePath);
   var Suyo := TLspSession.Instance.FindDproj(AUnidad);
-  if (Nuestro = '') or (Suyo = '') or RutaEnLista(Suyo, [Nuestro]) then
+  // (el suyo o uno de su project group: es el alcance de un rename)
+  if (Nuestro = '') or (Suyo = '') or RutaEnLista(Suyo, [Nuestro] + LosDelGrupoDe(Nuestro)) then
     Exit;
   var Motivo := MsgFmt(SR_RENAME_RAIZ_DE_OTRO_FMT, [AUnidad, Suyo, Nuestro]);
   Result := TJSONObject.Create;
@@ -1055,24 +1483,29 @@ begin
 end;
 
 function RenamePreview(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodas, ATodasLasRaices: Boolean): TJSONObject;
+  const ANewName: string; ATodas: Boolean; ADesde: UInt64): TJSONObject;
 var
   RU, RN: string;
+  Jueces: TJueces;
 begin
-  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, ATodas, False, ATodasLasRaices, RU, RN);
+  var Desde := (if ADesde <> 0 then ADesde else EmpiezaLaEspera);
+  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, ATodas, False, Desde, Jueces, RU, RN);
+  // (un preview no escribe: el compilador ya dijo lo suyo de los usos, y no hay un despues)
+  Jueces.Free;
   // la clase o la variable de la raiz de un form: el form entero (1.34)
   if RU <> '' then
   begin
     Result.Free;
-    Result := (if ATodasLasRaices then nil else RaizDeOtroProyecto(AFilePath, RU, False));
+    Result := RaizDeOtroProyecto(AFilePath, RU, False);
     if Result = nil then
-      Result := RenombraRaiz(RU, RN, False, ATodasLasRaices);
+      Result := RenombraRaiz(RU, RN, False, Desde);
   end;
 end;
 
 function RenameApply(const AFilePath: string; ALine, ACharacter: Integer;
-  const ANewName: string; ATodasLasRaices: Boolean): TJSONObject;
+  const ANewName: string; ADesde: UInt64): TJSONObject;
 var
+  Jueces: TJueces;
   Changes: TJSONArray;
   Ident, R, RU, RN, Commit: string;
   Cambios: TArray<TCambioDeLinea>;
@@ -1097,14 +1530,16 @@ var
   end;
 
 begin
-  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, True, False, ATodasLasRaices, RU, RN);
+  var Desde := (if ADesde <> 0 then ADesde else EmpiezaLaEspera);
+  Result := RenameNucleo(AFilePath, ALine, ACharacter, ANewName, True, False, Desde, Jueces, RU, RN);
+  try
   // la clase o la variable de la raiz de un form: el form entero (1.34)
   if RU <> '' then
   begin
     Result.Free;
-    Result := (if ATodasLasRaices then nil else RaizDeOtroProyecto(AFilePath, RU, True));
+    Result := RaizDeOtroProyecto(AFilePath, RU, True);
     if Result = nil then
-      Result := RenombraRaiz(RU, RN, True, ATodasLasRaices);
+      Result := RenombraRaiz(RU, RN, True, Desde);
     Exit;
   end;
   if not ((Result.GetValue('applicable') is TJSONBool) and
@@ -1145,6 +1580,8 @@ begin
   PonResultado('note', TJSONString.Create(MsgText(SN_RENAME_APPLIED_NOTE)));
   if Result.GetValue('otherProjectsNote') <> nil then
     PonResultado('otherProjectsNote', TJSONString.Create(MsgText(SN_RENAME_SOLO_APLICADO)));
+  // el compilador, con el nombre nuevo ya escrito: lo que diga es la lista de lo que falta
+  LoQueDiceElCompiladorDespues(Jueces, Result, Result.GetValue('warnings') as TJSONArray);
   { El tope de 100 filas vuelve a la RESPUESTA: lo aplicado esta en el
     disco, y un simbolo con cientos de usos no tiene que inundar el
     contexto de un cliente pequeno. }
@@ -1154,11 +1591,16 @@ begin
       Changes.Remove(Changes.Count - 1).Free;
     PonResultado('changesTruncated', TJSONBool.Create(True));
   end;
+  finally
+    Jueces.Free;
+  end;
 end;
 
 function RenombraRaiz(const AUnidad, ANuevo: string; AAplicar: Boolean;
-  ATodasLasRaices: Boolean): TJSONObject;
+  ADesde: UInt64): TJSONObject;
 var
+  Jueces, SinJueces: TJueces; // el compilador, antes de escribir y despues (1.38); los de RenameNucleo no vienen
+  Desde: UInt64;
   Info: TUnitInfo;
   Enc, Src, ClaseNueva, VarNombre, RU, RN, Commit, Motivo: string;
   Blockers, Warnings, Guardadas, Filas_: TJSONArray;
@@ -1170,7 +1612,8 @@ var
   Sitios: TArray<TCandidate>; // las lineas de los designers que hay que mirar
   Dprojs: TArray<TFormDproj>;
   PrjsDeLaUnidad: TArray<string>; // los .dpr/.dpk que listan la unidad del form
-  Nuestro: TLoQueCompila;         // lo que compila el proyecto que se renombra (sin allroots)
+  Nuestro: TLoQueCompila;         // lo que compila el proyecto que se renombra
+  Grupo: TArray<string>;          // los demas proyectos de su project group: con el nuestro, EL alcance
 
   // un rechazo de la llamada misma: un nombre ilegal, una unidad sin form
   procedure Error(const AMsg: string);
@@ -1467,6 +1910,8 @@ begin
   Guardadas := TJSONArray.Create;
   PClase := nil;
   PVar := nil;
+  Jueces := nil;
+  Desde := (if ADesde <> 0 then ADesde else EmpiezaLaEspera);
   Cambios := [];
   Sitios := [];
   try
@@ -1546,39 +1991,40 @@ begin
       // 4. lo que dice el motor de cada nombre: las reglas de un rename
       if not SameStr(Info.ClassName, ClaseNueva) then
       begin
-        PClase := RenameNucleo(Info.PasPath, ClaseL, ClaseC, ClaseNueva, True, True, ATodasLasRaices, RU, RN);
+        PClase := RenameNucleo(Info.PasPath, ClaseL, ClaseC, ClaseNueva, True, True, Desde, SinJueces, RU, RN);
         TomaDe(PClase, Info.ClassName, ClaseNueva);
       end;
       if RenombraVar then
       begin
-        PVar := RenameNucleo(Info.PasPath, VarL, VarC, ANuevo, True, True, ATodasLasRaices, RU, RN);
+        PVar := RenameNucleo(Info.PasPath, VarL, VarC, ANuevo, True, True, Desde, SinJueces, RU, RN);
         TomaDe(PVar, VarNombre, ANuevo);
       end;
       // (D1 del cierre de la 1.34) sin variable que lleve su Name, los forms que lo
       // nombran (DM.Popup1) se buscan por el Name: un form enlaza por NOMBRE
       // (FindGlobalComponent), no por la variable, y solo se miraban por su rename
+      // (el alcance: el proyecto de la unidad y, si lo lista un project group, los de ese grupo)
+      Nuestro := LoQueCompila(Info.PasPath);
+      Grupo := LosDelGrupoDe(Nuestro.Dproj);
       if not RenombraVar then
       begin
         var IleN: TArray<string>;
         for var C in UsosEnDisenadores(Info.PasPath, Info.FormName, [Info.PasPath], IleN,
-          (if ATodasLasRaices then LosQueLaUsan(Info.PasPath, True) else nil)) do
+          (if Length(Grupo) > 0 then Grupo else nil)) do
           Sitios := Sitios + [C];
         Ilegibles(IleN);
       end;
       // 5. los forms y los proyectos (los que listan la unidad: el alcance de los dos)
-      if ATodasLasRaices then
-        PrjsDeLaUnidad := ProjectsUsingUnit(Info.PasPath)
-      else
-      begin
-        PrjsDeLaUnidad := [];
-        Nuestro := LoQueCompila(Info.PasPath);
-        var Suyo := Nuestro.Dproj;
-        if Suyo <> '' then
-          Result.AddPair('project', Suyo);
-        if (Suyo <> '') and ProyectoListaUnidad(Suyo, Info.PasPath) then
-          PrjsDeLaUnidad := [FuentePrincipalDe(Suyo)];
-        Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
-      end;
+      PrjsDeLaUnidad := [];
+      if Nuestro.Dproj <> '' then
+        Result.AddPair('project', Nuestro.Dproj);
+      for var DelAlcance in [Nuestro.Dproj] + Grupo do
+        try
+          if (DelAlcance <> '') and ProyectoListaUnidad(DelAlcance, Info.PasPath) then
+            PrjsDeLaUnidad := PrjsDeLaUnidad + [FuentePrincipalDe(DelAlcance)];
+        except
+          // uno que no se deja leer no la lista (como References)
+        end;
+      Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_SU_PROYECTO));
       Disenadores;
       Proyectos;
       // 6. lo que se escribe, cada fichero por la puerta de escritura
@@ -1655,6 +2101,9 @@ begin
         var ApiladasA := 0;
         var CommitA := '';
         var VistosA := Vistos;
+        // el compilador, con el proyecto como esta ANTES de escribir (y suelto: el changeset toma su cerrojo
+        // delante del de escritura); despues de escribir se le pregunta otra vez
+        Jueces := JuecesDelAlcance(Nuestro.Dproj, Grupo, Info.PasPath, Desde, Result, Warnings);
         // los dos cerrojos en EL orden del commit de un changeset: el suyo y luego
         // el de escritura (ConElCerrojoDelChangeset). Al reves, este renombrado y un
         // changeset de otro agente se esperaban para siempre (revisor de la 1.35)
@@ -1700,6 +2149,7 @@ begin
             Result.RemovePair('otherProjectsNote').Free;
             Result.AddPair('otherProjectsNote', MsgText(SN_RENAME_SOLO_APLICADO));
           end;
+          LoQueDiceElCompiladorDespues(Jueces, Result, Warnings);
         end;
       end;
     finally
@@ -1708,6 +2158,7 @@ begin
       Guardadas.Free;
       PClase.Free;
       PVar.Free;
+      Jueces.Free;
     end;
   except
     Result.Free;

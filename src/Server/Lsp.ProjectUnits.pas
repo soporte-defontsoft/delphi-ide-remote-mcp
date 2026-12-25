@@ -3368,13 +3368,22 @@ begin
     F := FuentePrincipalDe(F);
   if not EsFuentePrincipal(F) or not TFile.Exists(F) then
     Exit;
+  // DESDE DONDE LEE dcc UN in '...' (medido con dcc el 22 y el 25-dic-2026, con la fuente principal en otra carpeta
+  // que el .dproj): desde su carpeta de trabajo, que en un build es la del .dproj; una ruta con carpeta que no
+  // esta ahi es F1026. Un nombre A SECAS (UA in 'UA.pas') que no esta ahi lo busca como a una unidad sin in, y lo
+  // encuentra junto a la fuente principal. Se leia siempre desde la de la fuente: FindDproj no veia que el proyecto
+  // lista la unidad, y un rename desde ella la daba por suelta - aplicado en su carpeta, con el uso de otra sin
+  // cambiar y el proyecto sin compilar (S7 de test_unidad_compartida_137; el otro caso, c11/main_en_otra_carpeta
+  // del banco del rename)
   if AConSuFuente and (NormPath(F) = NormPath(APasPath)) then
     Exit(True);
   // el nombre de la unit sale del nombre LARGO: el de UPROVE~1.PAS no es UPROVE~1
   Stem := TPath.GetFileNameWithoutExtension(LongCanonical(APasPath));
   for var P in UnitsParaBuscar(F, Stem) do
     if MismoIdentificador(P.UnitName, Stem) and
-      MismoInclude(F, P.Include, APasPath) then // EL resolutor (V204)
+      (MismoInclude(AProyecto, P.Include, APasPath) or // EL resolutor (V204)
+       ((ExtractFilePath(P.Include) = '') and not TFile.Exists(RutaDeInclude(AProyecto, P.Include)) and
+        MismoInclude(F, P.Include, APasPath))) then
       Exit(True);
 end;
 

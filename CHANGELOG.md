@@ -12,6 +12,20 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 
 ### Added
 
+- **The compiler judges a rename.** `delphi_rename_symbol` builds the project where it is, with the compiler of the IDE,
+  before writing and after. Before, the compiler says where every use goes: what the engine could not tell is settled
+  (RENAME-046: the symbol, or another one of the same name) and the uses the engine never looked at come into
+  `changes` (`foundByCompiler`). After, what the compiler says that it did not say before is the list of what is left:
+  a new error, or a use that went to one declaration and now goes to another - which compiles and does something else -,
+  each with its file and line (`compilerFindings`, RENAME-043); a new warning is named too (RENAME-047). Nothing is
+  undone, as in the IDE: who renames fixes what the compiler points at. `compilerChecked` says whether it could: a
+  project that did not build before, one with no `.dproj` or a call with no time left is renamed as in 1.37 and says so
+  (RENAME-045). The project is not touched nor copied: what the compiler writes goes to the server's own folder, and
+  the gate of `delphi_build` is passed first. A rename takes two builds of the project longer. What the compiler's
+  index leaves without a destination - a call through an interface, the field of a generic class through an instance,
+  a method resolution clause, code under a conditional that is off - it says nothing about: there the engine's answer
+  stands, and a use it could not tell still refuses the rename (RENAME-018). The namesakes the compiler tells apart no
+  longer refuse it and stay listed (`lookalikes`, with where each one is declared).
 - **A routine is read by its name**: `delphi_read routine=TForm1.SaveClick` (or just `SaveClick`; `symbol=` and
   `method=` work too) returns that routine whole, from its header to its `end`. A name that several routines have
   is answered with each one and its lines (READ-017), a global one that a class has too is read and the others named
@@ -36,6 +50,12 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 
 ### Fixed
 
+- **A project whose main source lives in another folder than its `.dproj` owns the units it lists.** They were read
+  from the folder of the `.dpr`, where the compiler does not look: it opens an `in '...'` from the folder of the build
+  (the one of the `.dproj`), and looks for a bare file name next to the main source too (measured with dcc). The unit
+  was taken for one of no project. And `project`, in `delphi_references`, `delphi_rename_symbol` and
+  `delphi_diagnostics`, named the `.dpr` - also for a `.dproj` with another name than its main source -: it is the
+  `.dproj`.
 - Security: **`delphi_references` no longer says where a namesake declared OUTSIDE the workspace is.** A unit that the
   `.dpr` names with a path outside the roots is resolved by the engine all the same, and `rejected` gave its path and the
   line of the declaration (also in 1.37). `resolvedTo` is now `outside this workspace`, with no line, in every list that
@@ -73,8 +93,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   (`-32603`) for any unit that says `TArray<string>` - `System.SysUtils` and `System.Classes` among them -, and the next call
   took the engine down. The engine was started with no settings at all; it gets the IDE's library now, so
   `delphi_definition`, `delphi_hover` and `delphi_references` also answer there for what the unit and the RTL declare. That
-  no project compiles it is said as before (LSP-021). `delphi_rename_symbol` renames there what is local to a routine;
-  the rest is refused with the reason (RENAME-040): only its folder is searched, and a use in another would be left behind.
+  no project compiles it is said as before (LSP-021). `delphi_rename_symbol` renames there in its own folder, the only
+  place it looks at, and says so (RENAME-040).
   `delphi_references` says so there too (`noProjectNote`).
 - **`delphi_definition` answers what was asked.** Its answers were measured one by one: every way of declaring and using a
   name in Pascal (77 of them, checked with the compiler), the same questions to the engine without this server, and names
@@ -233,7 +253,7 @@ Work towards 1.38: what the agents that use the server every day asked for in th
     new name in sight, compiled with its value. The places that keep the old name in a file the rename writes are named,
     in `keptPlaces` (RENAME-039): what is another symbol, with the line that declares it, and what the engine cannot tell
     (that parameter in the header, with the line that declares it).
-  - `allroots=true` changes also the uses another project has in the folders of ITS search path, which nobody lists, and
+  - With another project in the scope, the rename changes also the uses it has in the folders of ITS search path, which nobody lists, and
     `delphi_references` lists them. That project was said to be in the scope and stopped compiling. What only another
     project compiles is judged by its own engine (LSP-061 when it does not answer), the overrides that reach it through a
     class of its own too, and its forms count: a `DataSource = DM.DS1` stayed there with the old name of a shared data
@@ -301,6 +321,13 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 
 ### Changed
 
+- **A rename covers the project and its project group, and nothing else.** The project of the file it is asked from and,
+  if a `.groupproj` in its folder or in one above lists it, the projects of that group that compile the unit: each one is
+  searched by its own engine and built by the compiler. `allroots` is gone from `delphi_rename_symbol`: no drive is
+  walked looking for who else uses a unit. A project elsewhere that shares it says so when it is built, as with the IDE;
+  what unrelated projects share belongs in a package. `delphi_references` keeps its `allroots`: it only reads.
+- **A unit that no project compiles is renamed**, in its own folder, and the answer says that nothing else was looked
+  at (RENAME-040, now a note: it refused).
 - **`delphi_db` says that the connection it could not open is hidden in the message** (DB-009). The engine's own words come
   with the name of the connection in place of its server, port, user and database, and an agent took that for the error.
 - **The search for files has a unit of its own, `Lsp.Busqueda`, with its rules of use.** The walk that reads, the one that
@@ -329,6 +356,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   applied must leave a program that compiles and writes the same; a DLL, one that exports the same. The ones that
   break today are a list that can only shrink, and the ones that go well may not come to be refused. Measured with it:
   1.37.0 applied and broke 41 of them, and no battery saw it - they looked at the answer, not at the program.
+- `test_rename_compilador_138`: a rename that is right, one that stops compiling, one that compiles and does something
+  else, a project that did not build, an include from outside the workspace, two projects of one project group, the same
+  two without it, and what is left in the project and in the server's folder (nothing).
 - `test_motor_fuera` asks for what an include from outside brings in, in eight ways of writing it;
   `test_rutina_por_nombre_138`, for a routine after a directive of several lines and for the ones of a branch that is
   not compiled, with directives inside, and for what `routine=` does not search.

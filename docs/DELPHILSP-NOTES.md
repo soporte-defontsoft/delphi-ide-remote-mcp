@@ -336,3 +336,34 @@ Troubleshooting facts (docwiki "Troubleshooting: Delphi LSP"):
 - Caveats: the index reflects the last successful compilation (stale after
   edits until rebuilt), and only covers units the compiler actually
   compiled.
+- **What a `range` of a project index says, and what it does not** (measured
+  2026-12-25 dumping `dcc64 --lsif` of a matrix of 78 Pascal forms; it is what
+  the compiler judge of `delphi_rename_symbol` reads, `Lsp.JuezCompilador`).
+  Three things say where a name goes: a definition (`next` -> `resultSet` ->
+  `textDocument/definition` -> `item`); being itself a declaration that other
+  uses point at (it goes to itself: a parameter in the header of the
+  interface section, `<T>` in the class, `IFoo = interface`); and a
+  `resultSet` with an `import` moniker and no definition, which is a symbol of
+  a unit not compiled from source (`IntToStr`). A `range` with NOTHING behind
+  it says nothing, and there are many: a type or a routine of the compiler
+  itself (`Integer`, `Abs`, `Length`), a call through an interface
+  (`Intf.Method`), the field of a generic class through an instance
+  (`L.FItem` of a `TG<Integer>`), the three names of a method resolution
+  clause (`function IFoo.Read = Other`), the `<T>` and the method name in the
+  header of an implementation... and **code that is NOT compiled**: the other
+  branch of an `IFDEF` is in the index, bare. Reading "bare" as "declared
+  outside the project" made a use in dead code pass for another symbol.
+- The declaration of a routine in the interface section goes to its
+  implementation and back. The one of a METHOD goes to the header of its
+  implementation at the column of the CLASS qualifier (`TFoo.Read`: the range
+  is the one of `TFoo`, and `Read` there is bare). Two declarations on one
+  line differ by their column, which the index gives and the engine does not.
+- Document URIs are relative to the folder the compiler ran in; a file found
+  by a search (next to the main source, in a `-U` folder) comes with its full
+  path.
+- **Where dcc opens an `in '...'` of the main source from** (measured
+  2026-12-22 and 2026-12-25, main source in another folder than the working
+  one): from its working folder - in a build, the one of the `.dproj` -. A
+  path with a folder that is not there is F1026. A bare file name that is not
+  there is looked for like a unit with no `in`: the `-U` folders, then next
+  to the main source. With the file in both places, the working folder wins.

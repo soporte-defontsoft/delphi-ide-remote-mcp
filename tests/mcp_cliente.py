@@ -2227,6 +2227,17 @@ def escribe_grupo_vacio(p):
         f.write(GRUPO_VACIO)
 
 
+def agrupa(call, grupo, dprojs):
+    """El project group GRUPO (un .groupproj nuevo) con cada .dproj de DPROJS, anadido por la tool que escribe lo que
+    el IDE (delphi_config add-project). Desde la 1.38 es el alcance de un rename: su proyecto y los de su grupo
+    (hasta la 1.37, allroots=true buscaba en todas las raices). Devuelve la ultima respuesta."""
+    escribe_grupo_vacio(grupo)
+    r = ''
+    for d in dprojs:
+        r = call('delphi_config', {'command': 'add-project', 'project': grupo, 'path': d})
+    return r
+
+
 
 def clave_de_config(dproj_xml, config):
     """La clave (Cfg_N) con la que un .dproj nombra una configuracion: se lee de

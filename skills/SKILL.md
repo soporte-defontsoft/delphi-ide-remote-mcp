@@ -186,9 +186,10 @@ answers your client did not get go to THAT name's mailbox.
   unless it lives in ANOTHER project and that project's own engine says it
   is another definition: then it is only a warning (`RENAME-024`), and it
   shows in `delphi_references` `rejected` with its `project`. There, and in a
-  rename with `allroots=true`, every line of another project is judged by that
+  rename over a project group, every line of another project is judged by that
   project's engine, a confirmed one too (one it cannot ask stays `unverified`,
-  `LSP-054`).
+  `LSP-054`). In a rename the COMPILER then settles what the engines could not
+  tell (`RENAME-046`): it builds the project and knows where each use goes.
   `delphi_references` lists the lines of the form files that name it as
   well (`designer`) - the ones a rename blocks on (`RENAME-019`), but not one
   inside a string (`inString`, such as a Caption: it stays, `designerKept`); a
@@ -200,7 +201,16 @@ answers your client did not get go to THAT name's mailbox.
   (`designerKept`).
 - If `applicable=true`, repeat the same call with `mode=apply`: the tool
   writes it through the changeset engine (all files or none, a backup of
-  each) and answers with the commit. Then `delphi_build`. If false, the
+  each), builds the project again and answers with the commit and with what
+  the compiler says. `compilerChecked: true` and no `compilerFindings`: it
+  builds as before. With `compilerFindings` (`RENAME-043`) the rename IS
+  written and each entry is a place to look at: an error is a place still to
+  change or a name that cannot be used there, and a use that "went to" one
+  declaration and "now goes to" another compiles and does something else. Fix
+  them with `delphi_edit`, or rename it back; nothing is undone for you.
+  `compilerChecked: false` (`RENAME-045`): the compiler could not check (the
+  project did not build before, no `.dproj`, no time left), so `delphi_build`
+  after applying. If `applicable` is false, the
   blockers say exactly why - fix them or leave the name alone; apply
   writes nothing in that case. One of them is `RENAME-023`: a unit the
   rename does not write would silently call your new name instead of what
@@ -208,14 +218,15 @@ answers your client did not get go to THAT name's mailbox.
 - A local is looked for in its routine only, and the answer says so
   (`localTo`), so a common name like `I` can be renamed. A parameter is not
   a local: its header lives in two places.
-- A rename changes ONE project, the one of the file you point from, and does
-  not look for the others that use the symbol (`RENAME-035`): they may stop
-  compiling, as with the IDE. Want to know who they are? `delphi_references`
-  BEFORE the rename (after it, `delphi_search` for the old name: `RENAME-037`);
-  it is your call, with the operator. For a unit several projects share, point
-  from a file of yours. `allroots=true` renames it in all of them.
-- Point from a unit of a project: in a loose one the engine resolves almost
-  nothing and the rename is refused. A use in a place you cannot write leaves
+- A rename covers the project of the file you point from and, if a project
+  group (`.groupproj`, in its folder or one above) lists it, the projects of
+  that group (`RENAME-035`). Nothing outside them is looked for, as with the
+  IDE: a project elsewhere that uses the symbol says so when it is built. For
+  projects that share units, put them in one project group (`delphi_config
+  command=add-project`). Want to know who else uses it? `delphi_references`
+  BEFORE the rename (after it, `delphi_search` for the old name: `RENAME-037`).
+- A unit that no project compiles is renamed in its own folder, and the
+  answer says so (`RENAME-040`). A use in a place you cannot write leaves
   it not applicable too (`RENAME-028` names the file), and so does a use the
   engine cannot tell (`unverified`, `RENAME-018`).
 - `delphi_references` shows every project that compiles the unit (they list

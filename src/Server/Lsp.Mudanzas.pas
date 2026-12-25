@@ -19,6 +19,13 @@ uses
 { El Include de cada <Projects> de un grupo, en orden. }
 function ProyectosDeGrupo(const AGroup: string): TArray<string>;
 
+{ Los DEMAS proyectos (.dproj, por su ruta) del project group de ADproj: los que lista con el un .groupproj de su
+  carpeta o de una de las de encima, hasta donde esta sesion lee. Ninguno si ningun grupo lo lista: es un proyecto
+  suelto. EL alcance de un rename (David, 24-dic-2026: "un proyecto de Delphi es un proyecto suelto o es un
+  proyecto que pertenece a un project group. Nada mas"): el proyecto y, si lo hay, su grupo; lo de fuera no se
+  busca. Un grupo que no se deja leer no dice nada. }
+function LosDelGrupoDe(const ADproj: string): TArray<string>;
+
 { Anade AProject (su .dproj) al grupo como "Add existing project" del IDE: el
   item <Projects>, sus tres targets (X, X:Clean, X:Make) y su nombre en los
   CallTarget de Build, Clean y Make. Idempotente. }
@@ -900,6 +907,45 @@ begin
   // el lector de atributos de la casa (comillas simples o dobles, sin
   // distinguir mayusculas, el valor desescapado), no una regex propia
   Result := AllTagAttr(PatchLoadText(AGroup, Enc), 'Projects', 'Include');
+end;
+
+function LosDelGrupoDe(const ADproj: string): TArray<string>;
+begin
+  Result := [];
+  if ADproj = '' then
+    Exit;
+  var Suyo := TPath.GetFullPath(ADproj);
+  var Carpeta := TPath.GetDirectoryName(Suyo);
+  while (Carpeta <> '') and (LugarDeLecturaDenegado(Carpeta, [ltJaula]) = '') do
+  begin
+    for var Grupo in FicherosDeLaCarpeta(Carpeta, GROUPPROJ_EXTS) do
+      try
+        var Otros: TArray<string> := [];
+        var Esta := False;
+        for var Incluido in ProyectosDeGrupo(Grupo) do
+        begin
+          var Ruta := RutaDesde(Carpeta, Incluido);
+          if Ruta = '' then
+            Continue;
+          if RutaEnLista(Ruta, [Suyo]) then
+            Esta := True
+          // (solo los que esta sesion lee: uno de fuera de sus raices no es de su alcance, y ni se mira si esta)
+          else if EsDproj(Ruta) and (LugarDeLecturaDenegado(Ruta, [ltJaula]) = '') and TFile.Exists(Ruta) and
+            not RutaEnLista(Ruta, Otros) then
+            Otros := Otros + [Ruta];
+        end;
+        if Esta then
+          for var Otro in Otros do
+            if not RutaEnLista(Otro, Result) then
+              Result := Result + [Otro];
+      except
+        // un grupo que no se deja leer no dice nada
+      end;
+    var Encima := TPath.GetDirectoryName(Carpeta);
+    if (Encima = '') or RutaEnLista(Encima, [Carpeta]) then
+      Break;
+    Carpeta := Encima;
+  end;
 end;
 
 function MismoProyecto(const AGroup, AInclude, AAbs: string): Boolean;

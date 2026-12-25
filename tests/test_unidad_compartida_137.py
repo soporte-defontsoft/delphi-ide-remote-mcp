@@ -6,7 +6,8 @@ applicable. Rojo contra la 1.36.2.
   R1 references desde la unidad: los tres proyectos (dos la listan, uno la alcanza por search path)
   R2 ...y desde un uso, los mismos
   R3 ...y el uso que un proyecto tiene en una carpeta suya de fuera de la del .dproj (guarda: la 1.36.2 lo ve si es el\n     proyecto que elige)
-  R4 rename_symbol allroots=true: los tres siguen compilando
+  R4 rename_symbol con todos en UN project group (desde la 1.38, el alcance de un rename; hasta la 1.37, allroots=true):
+     los que la compilan siguen compilando
   S1 rename_symbol, sin mas: SOLO nuestro proyecto (David, 22-dic-2026: "nos centramos en nuestro proyecto"): el del
      fichero desde el que se pide cambia y compila, los demas ni un byte, y se dice (project, RENAME-035)
   S2 ...y uno AJENO metido en nuestra carpeta, con el nombre en una cadena de codigo, no lo niega: se nombra (otherFiles)
@@ -17,8 +18,9 @@ applicable. Rojo contra la 1.36.2.
      listamos, que no es de ningun proyecto; y una unidad sin listar de nuestra carpeta, con dos .dproj en ella. O cambia y
      compila, o el rename se niega: nunca aplicado y el proyecto roto
   S6 aplicado, el aviso manda buscar por el nombre VIEJO (RENAME-037): references ya no los ve por el nuevo
-  S7 guarda: el .dproj con su fuente principal en otra carpeta; dcc abre lo que lista desde la del .dproj. El IDE los guarda
-     juntos, y ese rename se niega (apuntado: cuando se vea); lo que mide es que entre entero o no se escriba nada
+  S7 guarda: el .dproj con su fuente principal en otra carpeta; dcc abre lo que lista desde la del .dproj. Desde la 1.38
+     entra entero y lo comprueba el compilador. Se negaba (RENAME-040), y con el fichero suelto renombrandose quedo
+     aplicado en su carpeta y el proyecto roto: el juez de FindDproj leia los in desde la carpeta del .dpr (25-dic-2026)
   S8 un uso en OTRA carpeta del search path, que nadie lista: cambia (se quedaba con el nombre viejo, tambien en la 1.36.2);
      un homonimo de al lado que no nombra la unidad no estorba
   S9 un nombre usado en mas de 40 ficheros se renombra (se negaba por "sin confirmar"); references dice los que no pregunto
@@ -155,13 +157,18 @@ try:
     check('S2 uno ajeno dentro de nuestra carpeta no niega el rename, y se nombra (ROJO: RENAME-020)',
           j.get('applicable') is True and 'UDentro.pas' in str(j.get('otherFiles')) and j.get('otherFilesCount') == 1,
           (j.get('blockers'), j.get('otherFiles')))
-    mc.borra(dentro)  # con allroots=true si contaria, y su cadena lo niega (RENAME-020)
+    mc.borra(dentro)  # en el mismo project group si contaria, y su cadena lo niega (RENAME-020)
 
-    r = s.call('delphi_rename_symbol', {'path': U, 'line': 4, 'character': 9, 'newname': 'Total', 'mode': 'apply',
-                                        'allroots': True}, t=900)
+    # los cinco, en UN project group: es el alcance de un rename (y solo para este caso: los de despues miden el de
+    # un proyecto suelto)
+    todos = os.path.join(J, 'Todos.groupproj')
+    rg = mc.agrupa(s.call, todos, list(P.values()))
+    check('(preparacion) los cinco proyectos, en un project group', not mc.fallo(rg), rg[:300])
+    r = s.call('delphi_rename_symbol', {'path': U, 'line': 4, 'character': 9, 'newname': 'Total', 'mode': 'apply'}, t=900)
     despues = compilan()
-    check('R4 rename apply allroots=true: aplicado, y los cinco siguen compilando (ROJO: PListaB, E2003)',
+    check('R4 rename apply con los cinco en un grupo: aplicado, y los cinco siguen compilando (ROJO: PListaB, E2003)',
           (mc.como_json(r) or {}).get('applied') is True and all(despues.values()), (despues, r[-900:]))
+    os.remove(todos)
     check('R5 control: la otra UComun y su uso, sin tocar',
           'Suma' in mc.lee(otra) and 'Suma(1, 2)' in mc.lee(USO['PAjena']) and 'Total(1, 2)' in mc.lee(USO['PRuta']), r[:400])
 
@@ -234,6 +241,9 @@ try:
     j, r = renombra_lo_nuestro('la fuente principal en otra carpeta que el .dproj (S7)', proy, f, 4, 10, 'Mas')
     entero_o_nada('S7 ...aplicado con el uso de la otra carpeta, o no se escribe nada', j, r, f, 'Suma', 'Mas',
                   os.path.join(J, 'LejosDos', 'UUso.pas'))
+    check('S7 ...y se aplica: su proyecto es su .dproj, y lo comprobo el compilador (ROJO: suelta, aplicada en su carpeta)',
+          j.get('applied') is True and j.get('project', '').endswith('Lejos.dproj') and j.get('compilerChecked') is True
+          and mc.es(j.get('compilerNote', ''), 'SN_RENAME_COMPILADO_FMT'), r[-700:])
 
     # S8: un uso en OTRA carpeta del search path, que nadie lista; al lado, un homonimo que no nombra la unidad
     f = escribe(os.path.join(J, 'BuscaUno', 'UBase.pas'), COMUN.replace('UComun', 'UBase').replace('\r\n', '\n'))

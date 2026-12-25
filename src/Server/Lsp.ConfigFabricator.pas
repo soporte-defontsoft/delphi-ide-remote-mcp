@@ -81,6 +81,24 @@ function ProjectOfSettings(const ASettingsFile: string): string;
   motor dice de ella depende de el. Nunca lanza. }
 function ProyectoDeLosAjustes(const ASettingsFile: string): string;
 
+type
+  { Con que compila dcc un proyecto, como lo elige el IDE (su configuracion y su plataforma seleccionadas; una que
+    no es de Windows, Win32). UNA para el motor (FabricateSettings) y para quien pregunta al compilador
+    (Lsp.JuezCompilador, 1.38): con otras opciones, el juez de un rename no diria lo mismo que ve el motor }
+  TOpcionesDeDcc = record
+    Dcc: string;        // 'dcc32' o 'dcc64'
+    Plataforma, Config: string;
+    Alias, Defines, Ambitos, Paquetes: string;
+    Carpetas: TArray<string>; // las de unidades, objetos, recursos e includes, en su orden
+    Pagina: string;     // DCC_CodePage, si el proyecto la fija
+    { La linea de opciones, con ACarpetas en el sitio de las suyas. ASalida: donde van las unidades compiladas
+      ('' = la del motor, que no escribe en ella) }
+    function Linea(const ACarpetas: TArray<string>; const ASalida: string = ''): string;
+  end;
+
+{ Las opciones de ADprojPath. Lanza si no se deja leer. }
+function OpcionesDeDcc(const ADprojPath: string; const AInfo: TRadStudioInfo): TOpcionesDeDcc;
+
 { The settings file for ADprojPath, made again from the .dproj, the IDE's
   library and the jail every time it is asked, and written to the cache only
   when its bytes change: the path stays, its disk stamp moves. Returns the
@@ -478,9 +496,10 @@ begin
   end;
 end;
 
-{ Las opciones de dcc de unos ajustes, compuestas AQUI para los de un proyecto y los de sin proyecto }
+{ Las opciones de dcc de unos ajustes, compuestas AQUI para los de un proyecto y los de sin proyecto. ASalida:
+  la carpeta de salida de las unidades; '' = la del motor }
 function OpcionesDelMotor(const AAlias, ADefines, AAmbitos: string; const ACarpetas: TArray<string>;
-  const APaquetes: string): string;
+  const APaquetes: string; const ASalida: string = ''): string;
 begin
   Result := '--no-config';
   if AAlias <> '' then
@@ -496,7 +515,8 @@ begin
   // que los diferencia decide -NU, basta una carpeta VACIA y el motor no
   // escribe en ella (V91 de la 1.23.1). La nuestra, no la del proyecto: el
   // motor es proceso del servidor y no apunta al workspace
-  Result := Result + Format(' -NU"%s"', [ServerCacheDir(SALIDA_DEL_MOTOR_SUB)]);
+  // (quien compila de verdad da la suya: el juez de un rename no escribe en la del motor)
+  Result := Result + Format(' -NU"%s"', [if ASalida <> '' then ASalida else ServerCacheDir(SALIDA_DEL_MOTOR_SUB)]);
   if APaquetes <> '' then
     Result := Result + ' -LU' + APaquetes;
 end;
@@ -594,12 +614,73 @@ begin
   Result := AFichero;
 end;
 
+function TOpcionesDeDcc.Linea(const ACarpetas: TArray<string>; const ASalida: string): string;
+begin
+  Result := OpcionesDelMotor(Alias, Defines, Ambitos, ACarpetas, Paquetes, ASalida);
+end;
+
+{ Las de un .dproj ya leido: AXml para APlat/ACfg, con ADentro (las de su search path que se pueden ensenar), ADeMas
+  (las de un motor de lint, detras de las del proyecto) y ADelIde (las de la biblioteca del IDE, ya leidas).
+  APrincipal: su .dpr o su .dpk }
+function OpcionesDelXml(const AXml, APrincipal, APlat, ACfg: string; const AInfo: TRadStudioInfo;
+  const ADentro, ADeMas, ADelIde: TArray<string>): TOpcionesDeDcc;
+begin
+  Result := Default(TOpcionesDeDcc);
+  Result.Plataforma := APlat;
+  Result.Config := ACfg;
+  Result.Dcc := (if SameText(APlat, 'Win64') then 'dcc64' else 'dcc32');
+  Result.Paquetes := PaquetesDelMotor(AXml, APrincipal, APlat, ACfg);
+  Result.Alias := AliasDelProyecto(AXml, APlat, ACfg, AInfo.RootDir);
+  Result.Ambitos := AmbitosDelProyecto(AXml, APlat, ACfg);
+  Result.Pagina := EffectiveProperty(AXml, 'DCC_CodePage', APlat, ACfg).Trim;
+
+  // La biblioteca, como la pone msbuild (CodeGear.Delphi.Targets:132-137): el
+  // search path del proyecto delante de la DelphiLibraryPath -la de
+  // EnvOptions.proj, que es el Library Path del IDE y empieza por
+  // $(BDSLIB)\$(Platform)\release-, y con DCC_DebugDCUs las carpetas de
+  // depuracion del IDE (su Debug DCU Path) delante de todo. Medido el
+  // 18-oct-2026 (registro y EnvOptions.proj de la 37.0): la de la biblioteca
+  // es release tambien en Debug; el $(BDSLIB)\$(PLATFORM)\$(CONFIG) de la
+  // linea 43 de los targets es su RESPALDO (Condition DelphiLibraryPath=='')
+  // y no lo que compila msbuild. release va aunque el Library Path no la
+  // traiga (un servicio sin el HKCU del IDE).
+  var Depuracion: TArray<string> := nil;
+  if EsVerdadDeMsbuild(EffectiveProperty(AXml, 'DCC_DebugDCUs', APlat, ACfg)) then // como msbuild (A33)
+    Depuracion := IdePlatformLibraryPaths(AInfo, APlat, 'Debug DCU Path', ACfg);
+  // ($(BDSLIB) de la tabla del IDE, LibDelIde, no la raiz a mano)
+  for var P in Depuracion + ADentro + ADeMas + [LibDelIde(AInfo, APlat)] + ADelIde do
+    if not RutaEnLista(P, Result.Carpetas) then
+      Result.Carpetas := Result.Carpetas + [P];
+
+  // Los defines de ESA configuracion (EL evaluador: DEBUG;$(DCC_Define) es lo
+  // de antes mas DEBUG) y el que ponen los targets por su cuenta:
+  // FRAMEWORK_$(FrameworkType) si no es None (CodeGear.Delphi.Targets:151)
+  var Marco := EffectiveProperty(AXml, 'FrameworkType', APlat, ACfg);
+  var Definidos := EffectiveProperty(AXml, 'DCC_Define', APlat, ACfg);
+  if (Marco <> '') and not SameText(Marco, 'None') then
+    Definidos := Definidos + ';FRAMEWORK_' + Marco;
+  Result.Defines := ListaDeNombres(Definidos);
+ end;
+
+function OpcionesDeDcc(const ADprojPath: string; const AInfo: TRadStudioInfo): TOpcionesDeDcc;
+var
+  Dentro, Fuera: TArray<string>;
+begin
+  var Xml := LeeTexto(ADprojPath, [ltJaula]);
+  var Proyecto := InfoDeDproj(Xml);
+  var Plat := PlataformaDelMotor(Proyecto);
+  var Cfg := Proyecto.ConfigPorDefecto;
+  CarpetasDelProyecto(Xml, ADprojPath, Plat, Cfg, AInfo, Dentro, Fuera);
+  Result := OpcionesDelXml(Xml, FuentePrincipalDe(ADprojPath), Plat, Cfg, AInfo, Dentro, nil,
+    CarpetasDelIde(AInfo, Plat, Cfg));
+end;
+
 function FabricateSettings(const ADprojPath: string;
   const AInfo: TRadStudioInfo; const ACarpetaDeLint: string): string;
 var
-  Xml, DprojDir, DprPath, Plat, Cfg, Suffix, DllName, Lib: string;
-  Defines, Namespaces, Recorte, Marco, Prefijo: string;
-  UnitPaths, Fuentes, IdePaths, ProjDentro, ProjFuera, Depuracion: TArray<string>;
+  Xml, DprojDir, DprPath, Plat, Cfg: string;
+  Recorte, Prefijo: string;
+  Fuentes, IdePaths, ProjDentro, ProjFuera: TArray<string>;
   CacheDir, CacheFile: string;
   Proyecto: TDprojInfo;
   P: string;
@@ -659,8 +740,8 @@ begin
   // que esta donde el .dproj. V160c de la 1.23.1, medido.
   if (DprPath = '') or (LugarDeLecturaDenegado(DprPath, [ltJaula]) <> '') then
     DprPath := DprDe(ADprojPath);
-  // (del de verdad: el de lint, abajo, no existe)
-  var Paquetes := PaquetesDelMotor(Xml, DprPath, Plat, Cfg);
+  // (el de verdad: el de lint, abajo, no existe)
+  var ElSuyo := DprPath;
 
   // De una unidad de DEBAJO, el motor solo publica warnings y hints si la
   // carpeta del "project" es la suya, y el fichero no tiene que existir: medido
@@ -689,33 +770,9 @@ begin
     DprPath := TPath.Combine(ACarpetaDeLint, PROYECTO_DE_LINT);
   end;
 
-  // EL sufijo de su compilador, el que HAY en su bin (TRadStudioInfo). Antes
-  // se componia del numero BDS, de dos formas en dos sitios, y solo acertaba
-  // desde la 13.
-  Suffix := AInfo.SufijoCompilador;
-  if SameText(Plat, 'Win64') then
-    DllName := 'dcc64' + Suffix + '.dll'
-  else
-    DllName := 'dcc32' + Suffix + '.dll';
-
-  // La biblioteca, como la pone msbuild (CodeGear.Delphi.Targets:132-137): el
-  // search path del proyecto delante de la DelphiLibraryPath -la de
-  // EnvOptions.proj, que es el Library Path del IDE y empieza por
-  // $(BDSLIB)\$(Platform)\release-, y con DCC_DebugDCUs las carpetas de
-  // depuracion del IDE (su Debug DCU Path) delante de todo. Medido el
-  // 18-oct-2026 (registro y EnvOptions.proj de la 37.0): la de la biblioteca
-  // es release tambien en Debug; el $(BDSLIB)\$(PLATFORM)\$(CONFIG) de la
-  // linea 43 de los targets es su RESPALDO (Condition DelphiLibraryPath=='')
-  // y no lo que compila msbuild. release va aunque el Library Path no la
-  // traiga (un servicio sin el HKCU del IDE).
-  Lib := LibDelIde(AInfo, Plat); // $(BDSLIB) de la tabla del IDE, no la raiz a mano
-  Depuracion := nil;
-  if EsVerdadDeMsbuild(EffectiveProperty(Xml, 'DCC_DebugDCUs', Plat, Cfg)) then // como msbuild (A33)
-    Depuracion := IdePlatformLibraryPaths(AInfo, Plat, 'Debug DCU Path', Cfg);
-  UnitPaths := nil;
-  for P in Depuracion + ProjDentro + DelLint + [Lib] + IdePaths do
-    if not RutaEnLista(P, UnitPaths) then
-      UnitPaths := UnitPaths + [P];
+  // lo que dcc recibe, por EL que lo compone (OpcionesDelXml): el motor y quien pregunta al compilador
+  // (Lsp.JuezCompilador) ven lo mismo
+  var Opciones := OpcionesDelXml(Xml, ElSuyo, Plat, Cfg, AInfo, ProjDentro, DelLint, IdePaths);
   // las de fuente: las del proyecto que se pueden leer y las del IDE, sin
   // repetir (el orden de siempre: primero el proyecto); las del proyecto que
   // no, fuera
@@ -724,21 +781,19 @@ begin
     if not RutaEnLista(P, Fuentes) then
       Fuentes := Fuentes + [P];
 
-  // Los defines de ESA configuracion (EL evaluador: DEBUG;$(DCC_Define) es lo
-  // de antes mas DEBUG) y el que ponen los targets por su cuenta:
-  // FRAMEWORK_$(FrameworkType) si no es None (CodeGear.Delphi.Targets:151)
-  Marco := EffectiveProperty(Xml, 'FrameworkType', Plat, Cfg);
-  Defines := EffectiveProperty(Xml, 'DCC_Define', Plat, Cfg);
-  if (Marco <> '') and not SameText(Marco, 'None') then
-    Defines := Defines + ';FRAMEWORK_' + Marco;
-  Defines := ListaDeNombres(Defines);
-
-  Namespaces := AmbitosDelProyecto(Xml, Plat, Cfg);
-
+  // EL sufijo de su compilador, el que HAY en su bin (TRadStudioInfo). Antes
+  // se componia del numero BDS, de dos formas en dos sitios, y solo acertaba
+  // desde la 13.
+  // el .dproj de verdad, en su campo, cuando no sale del nombre de la fuente (ProyectoDeLosAjustes lo saca con
+  // DprojDe): el de unos ajustes de lint, y el que tiene su fuente principal en otra carpeta o con otro nombre. De
+  // ese se decia "project" su .dpr, y el juez de un rename no tenia .dproj que compilar (S7 de
+  // test_unidad_compartida_137, el 25-dic-2026)
+  var DeVerdad := '';
+  if (ACarpetaDeLint <> '') or not RutaEnLista(ADprojPath, [DprojDe(ElSuyo)]) then
+    DeVerdad := ADprojPath;
   Result := EscribeAjustes(CacheFile, Prefijo, TLspClient.PathToUri(DprPath),
-    (if ACarpetaDeLint <> '' then ADprojPath else ''), DllName,
-    OpcionesDelMotor(AliasDelProyecto(Xml, Plat, Cfg, AInfo.RootDir), Defines, Namespaces, UnitPaths, Paquetes),
-    CarpetasDeNavegacion(AInfo, Plat, Fuentes));
+    DeVerdad, Opciones.Dcc + AInfo.SufijoCompilador + '.dll',
+    Opciones.Linea(Opciones.Carpetas), CarpetasDeNavegacion(AInfo, Plat, Fuentes));
 end;
 
 function AjustesSinProyecto(const AInfo: TRadStudioInfo; const ACarpeta: string): string;

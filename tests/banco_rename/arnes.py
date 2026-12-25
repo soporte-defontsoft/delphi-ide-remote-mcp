@@ -61,6 +61,22 @@ DPROJ = '''<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <Import Project="$(BDS)\\Bin\\CodeGear.Delphi.Targets" Condition="Exists('$(BDS)\\Bin\\CodeGear.Delphi.Targets')"/>
 </Project>
 '''
+GRUPO = '''<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{B0000000-0000-0000-0000-%012d}</ProjectGuid>
+    </PropertyGroup>
+    <ItemGroup>
+%s    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Default.Personality.12</Borland.Personality>
+        <Borland.ProjectType/>
+        <BorlandProject>
+            <Default.Personality.12/>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Import Project="$(BDS)\\Bin\\CodeGear.Group.Targets" Condition="Exists('$(BDS)\\Bin\\CodeGear.Group.Targets')"/>
+</Project>
+'''
 N = [0]
 
 def esc(ruta, t):
@@ -76,6 +92,12 @@ def dproj(base, rel, busca, define='', main=None, fw='None', tipo='Application')
     for m in re.finditer(r"\b([\w.]+)\s+in\s+'([^']+)'(?:\s*\{(\w+)\})?", open(dpr, encoding='utf-8-sig').read()):
         refs += '        <DCCReference Include="%s"%s\r\n' % (m.group(2), '>\r\n            <Form>%s</Form>\r\n        </DCCReference>' % m.group(3) if m.group(3) else '/>')
     esc(os.path.splitext(dpr)[0] + '.dproj', DPROJ % ('A0000000-0000-0000-0000-%012d' % N[0], main, fw, ';'.join(busca) or '.', define, refs, tipo, main))
+
+def grupo(base, nombre, rels):
+    """El project group NOMBRE en BASE con el .dproj de cada programa de RELS: el alcance de un rename (1.38)."""
+    N[0] += 1
+    esc(os.path.join(base, nombre), GRUPO % (N[0], ''.join(
+        '        <Projects Include="%s">\n            <Dependencies/>\n        </Projects>\n' % (os.path.splitext(r)[0].replace('/', '\\') + '.dproj') for r in rels)))
 
 def compila(base, rel, busca, define=''):
     dpr = os.path.join(base, *rel.split('/'))

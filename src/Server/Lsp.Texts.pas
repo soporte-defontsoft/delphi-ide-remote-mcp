@@ -6067,8 +6067,10 @@ const
     'files touched, ' +
     'APPLICABLE or not. mode=apply: same, and if applicable WRITES via ' +
     'the changeset engine (all or none, backup in __delphi-patch). ' +
-    'Changes ONLY the project of path (a unit shared by several: ' +
-    'point from a file of yours). Strict: ' +
+    'Scope: the project of path and, if a project group lists it, the ' +
+    'projects of that group; nothing outside them is looked for, as in ' +
+    'the IDE. The COMPILER builds the project before writing (its list of ' +
+    'uses) and after (what it says is what is left to change). Strict: ' +
     'unverifiable or silently breaking (unverified ' +
     'reference, unreadable file, hit in .dfm/.fmx (a form''s own class or ' +
     'variable renames the whole form instead) or in a string that IS ' +
@@ -6079,20 +6081,21 @@ const
     'mentions keep the old name (on an occurrence''s line too), listed ' +
     'as warnings. Rebuild afterwards.';
 
-  SP_RENAME_ALLROOTS =
-    'true = rename it too in every other project that uses it, on all drives';
-  { David, 22-dic-2026: un rename se queda en nuestro proyecto y no busca los demas; quien los usa lo
-    dice delphi_references, si el agente quiere mirarlo. Antes de escribir (035) y despues (037): con
-    el nombre ya cambiado, references de el no los ve }
+  { EL alcance de un rename (David, 24-dic-2026: "un proyecto de Delphi es un proyecto suelto o es un proyecto que
+    pertenece a un project group. Nada mas"; "lo que pasa en otra carpeta y en otro proyecto, a nosotros nos
+    importa un bledo. Es que el IDE hace lo mismo"): el proyecto del fichero y, si lo lista un .groupproj, los de
+    ese grupo. Antes de escribir (035) y despues (037). Hasta la 1.37 habia un allroots=true que buscaba en todas
+    las raices: retirado }
   SN_RENAME_SOLO_SU_PROYECTO =
-    '[RENAME-035] Only this project ("project") is renamed. Others that use the symbol were not looked ' +
-    'for and may stop compiling: delphi_references names them now, before the rename; ' +
-    'delphi_rename_symbol allroots=true renames them too. "otherFiles", if there: files with the same ' +
-    'name written in them that this project does not compile, or where the engine could not tell; left alone.';
+    '[RENAME-035] The rename covers this project ("project") and, if a project group lists it, the projects ' +
+    'of that group. Nothing outside them is looked for, as in the IDE: a project elsewhere that uses the symbol ' +
+    'says so when it is built. "otherFiles", if there: files with the same name written in them that this ' +
+    'project does not compile, or where the engine could not tell; left alone.';
   SN_RENAME_SOLO_APLICADO =
-    '[RENAME-037] Only this project ("project") was renamed. Others that use the old name were not ' +
-    'looked for and may stop compiling: delphi_search for the OLD name finds them. "otherFiles", if ' +
-    'there: files that carry it, not compiled by this project or not told by the engine; left alone.';
+    '[RENAME-037] Renamed in this project ("project") and, if a project group lists it, in the projects of ' +
+    'that group. Nothing outside them was looked for: a project elsewhere that uses the old name says so when ' +
+    'it is built. "otherFiles", if there: files that carry it, not compiled by this project or not told by ' +
+    'the engine; left alone.';
   { el "resolvedTo" de lo que se declara en una unit que esta sesion no puede leer (PonResuelto) }
   SF_REFS_DE_FUERA = 'outside this workspace';
   { los sitios que se quedan con el nombre viejo en un fichero que SI se escribe: los que son otro (con su
@@ -6107,7 +6110,7 @@ const
   SR_RENAME_RAIZ_DE_OTRO_FMT =
     '[RENAME-036 DENIED] The form of %0:s is renamed in the project it belongs to for this server ' +
     '(%1:s), not in the one you asked from (%2:s), which uses it or lists it too and would stop ' +
-    'compiling. allroots=true renames it in every project that lists it.';
+    'compiling. Put the two projects in one project group and it is renamed in both.';
 
   SP_RENAME_PATH =
     '.pas/.dpr/.dpk/.inc holding the symbol (any occurrence)';
@@ -6187,7 +6190,7 @@ const
     'be THIS one, seen with another configuration: that is what happened ' +
     'in the field, and the rename said yes while it left a project that ' +
     'did not compile. Check them one by one before applying anything; ' +
-    '"scope" tells you where I searched. With allroots=true, one in ANOTHER project is asked to ' +
+    '"scope" tells you where I searched. One in ANOTHER project of the same project group is asked to ' +
     'the engine of that project, and blocks nothing when it says it is ' +
     'another definition (RENAME-024).';
 
@@ -6208,11 +6211,11 @@ const
     'delphi_search and edits by hand.';
   { Una unidad que ningun proyecto compila: su alcance es su carpeta. Hasta la 1.38 el motor, sin ajustes, no
     resolvia nada en ella y el rename se negaba por eso; con ellos se aplicaba sin ver los usos de otra carpeta }
-  SR_RENAME_SIN_PROYECTO_FMT =
-    '[RENAME-040 DENIED] No project compiles %s (one that is only the nearest .dproj does not), so its uses in other ' +
-    'folders were not looked for, with allroots=true either: a unit there would keep the old name and stop compiling. ' +
-    'Put the unit in its project (delphi_config add-unit, or add-searchpath to its folder) and rename then. If a ' +
-    '.dproj with its main source in another folder compiles it, keep the .dpr next to the .dproj, as the IDE does.';
+  SN_RENAME_SIN_PROYECTO_FMT =
+    '[RENAME-040] No project compiles %s (one that is only the nearest .dproj does not): it is renamed in its own ' +
+    'folder, the only place looked at, and the compiler has nothing to build. A unit elsewhere that uses it keeps ' +
+    'the old name. For a rename that covers a project, put the unit in it first (delphi_config add-unit, or ' +
+    'add-searchpath to its folder).';
   SR_RENAME_UNIDAD_FMT =
     '[RENAME-041 DENIED] "%s" is in the name of a unit, and a unit is its file: with only the text changed, its .pas ' +
     'would keep the old name and the project would stop compiling. delphi_move the .pas (and its form) to the new ' +
@@ -6222,6 +6225,58 @@ const
     '[RENAME-042 DENIED] %0:s is imported from a library by its own name (external, without "name"): renamed, the ' +
     'program would look for the new one there and not start. Add name ''%0:s'' to its external (delphi_edit), ' +
     'then rename.';
+  { ---- el compilador, juez de un rename (1.38, Lsp.JuezCompilador; David, 24-dic-2026: "compilas el proyecto y si
+    te falta algo por renombrar, te van a salir toda la lista"). Se compila el proyecto en su sitio antes de
+    escribir y despues ---- }
+  { %0:s el proyecto, %1:d cuantas cosas nuevas dice dcc, %2:s las primeras }
+  SN_RENAME_EL_COMPILADOR_FMT =
+    '[RENAME-043] APPLIED, and with the new name the compiler does not build %0:s as it did (%1:d ' +
+    'difference(s), in "compilerFindings"): %2:s. An error is a place still to change, or a name that cannot be ' +
+    'used there; a use that went to one declaration and now goes to another compiles and does something else. ' +
+    'Change those places (delphi_edit), or rename it back; each file as it was is in __delphi-patch.';
+  { lo que dcc ve en un uso: %0:s a donde iba, %1:s a donde va }
+  SF_RENAME_USO_CAMBIA_FMT = 'a use that went to %0:s now goes to %1:s';
+  SF_RENAME_USO_SE_VA_FMT = 'a use that went to %s is not one any more';
+  SF_RENAME_USO_NUEVO_FMT = 'a new use of %s';
+  SF_RENAME_DE_FUERA_DEL_PROYECTO = 'a declaration outside the sources of the project (the library, a package)';
+  { %0:s el proyecto, %1:d los segundos de las dos compilaciones }
+  SN_RENAME_COMPILADO_FMT =
+    '[RENAME-044] The compiler built %0:s before the rename and after it (%1:d s): no new error, and every use it ' +
+    'compiles goes to the same declaration as before. It does not see another platform or configuration, code ' +
+    'under a conditional that is off, nor a name inside a string or a form.';
+  { %s por que }
+  SN_RENAME_SIN_COMPILAR_FMT =
+    '[RENAME-045] The compiler did not check this rename: %s. It was judged by the engine and the rules of this ' +
+    'tool alone, as before 1.38: build after applying.';
+  { %0:d los que son el simbolo, %1:d los que son otro }
+  SN_RENAME_RESUELTOS_FMT =
+    '[RENAME-046] The engine could not tell some uses of the name and the compiler did: %0:d are the symbol (in ' +
+    '"changes") and %1:d are another one, left as they are (in "lookalikes", with where each is declared).';
+  { %0:d cuantos avisos nuevos, %1:s los primeros }
+  SN_RENAME_AVISOS_NUEVOS_FMT =
+    '[RENAME-047] Applied, and with the new name the compiler gives %0:d warning(s) it did not give before: %1:s.';
+  { por que no pudo juzgar el compilador: trozos de RENAME-045, sin id propio }
+  SF_JUEZ_SIN_DELPHI = 'no RAD Studio installation was found';
+  SF_JUEZ_SIN_PROYECTO = 'the file has no project (.dproj) to build';
+  SF_JUEZ_SIN_PRINCIPAL = 'the main source of the project is not there';
+  { %s lo que dice la puerta del build }
+  SF_JUEZ_PUERTA_FMT = 'delphi_build would not build this project here (%s)';
+  { %s el primer error }
+  SF_JUEZ_NO_COMPILABA_FMT = 'the project did not build as it is, before any change (%s)';
+  SF_JUEZ_SIN_INDICE = 'the compiler gave no index of the project';
+  { las dos pasadas, para los dos de abajo }
+  SF_JUEZ_LA_DE_ANTES = 'The build of the project as it is';
+  SF_JUEZ_LA_DE_DESPUES = 'The build with the change';
+  { %0:s que pasada, %1:d los segundos que lleva la llamada (Lsp.FormRender.PlazoDelCliente) }
+  SF_JUEZ_SIN_TIEMPO_FMT =
+    '%0:s was not started: this call had already taken %1:d s, longer than a client may wait for an answer';
+  { %0:s que pasada, %1:d lo que tarda una, %2:d lo que le queda al cliente }
+  SF_JUEZ_NO_CABE_FMT =
+    '%0:s was not started: building this project takes about %1:d s, and %2:d s were left of what a client waits';
+  { %d los segundos }
+  SF_JUEZ_NO_ACABO_FMT = 'the compiler had not finished after %d s';
+  { %s la unidad del simbolo }
+  SF_JUEZ_NO_LA_COMPILA_FMT = 'this project does not compile %s';
   SR_RENAME_ILEGIBLES_FMT =
     '[RENAME-022 DENIED] %d file(s) of the scope could not be read ' +
     '("unreadable"), so a reference in them would be missed: not applicable ' +
@@ -6274,7 +6329,7 @@ const
     'Name and its class (T + Name, as the IDE), its global variable when it ' +
     'carries the Name, every use of both in code, the forms that embed it ' +
     '(inline, object, inherited) and its Name in its project ' +
-    '(.dpr and .dproj; allroots=true, in each one that lists it); ' +
+    '(.dpr and .dproj; in each project of its project group that lists it); ' +
     '"new" is each line as it will be. mode=apply writes ' +
     'it all or nothing. Rebuild afterwards.';
   SN_RENAME_RAIZ_APLICADA =

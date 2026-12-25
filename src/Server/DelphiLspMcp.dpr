@@ -177,7 +177,8 @@ uses
   Lsp.MemoriaDeLaLlamada in 'Lsp.MemoriaDeLaLlamada.pas',
   Lsp.Cerrojos in 'Lsp.Cerrojos.pas',
   Lsp.Busqueda in 'Lsp.Busqueda.pas',
-  Lsp.Rutinas in 'Lsp.Rutinas.pas';
+  Lsp.Rutinas in 'Lsp.Rutinas.pas',
+  Lsp.JuezCompilador in 'Lsp.JuezCompilador.pas';
 
 {$R *.res}
 

@@ -42,10 +42,9 @@ def posicion(fichero, texto):
 
 def renombra(viejo, nuevo):
     l, c = posicion(ULIB, viejo)
-    # allroots: desde la 1.37 sin ella un rename se queda en su proyecto, y lo que aqui se mide es lo recordado
-    # de los DEMAS que compilan contra lib\
-    r = s.call('delphi_rename_symbol', {'path': ULIB, 'line': l, 'character': c, 'newname': nuevo, 'mode': 'apply',
-                                        'allroots': True},
+    # (desde la 1.38 un rename alcanza a su proyecto y a los de su project group: lo que aqui se mide es lo recordado
+    # de los DEMAS que compilan contra lib\, y van en un grupo con el)
+    r = s.call('delphi_rename_symbol', {'path': ULIB, 'line': l, 'character': c, 'newname': nuevo, 'mode': 'apply'},
                t=300)
     return r
 
@@ -71,6 +70,8 @@ try:
                                   'path': r'..\lib'}, t=120)
     check('fixture: el proyecto de pruebas, con ..\\lib en su search path y una llamada a Hola',
           not mc.fallo(rc) and 'Hola;' in mc.lee(UPRUEBA), rc[:300])
+    rg = mc.agrupa(s.call, os.path.join(JAIL, 'Los2.groupproj'), [os.path.join(LIB, 'Lib.dproj'), os.path.join(PRUEBAS, 'Pruebas.dproj')])
+    check('fixture: los dos proyectos, en un project group', not mc.fallo(rg), rg[:300])
     r = renombra('Hola', 'Adios')
     check('M2 nace un proyecto de pruebas que compila contra lib\\ y renombrado Hola -> Adios: su unidad TAMBIEN '
           '(lo recordado en M1 no paso a esta llamada)',

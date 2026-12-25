@@ -19,7 +19,8 @@ aunque se espere 12 s, y con ella contesta a la primera. La hermana de test_moto
   U2 ...y definition de algo de la RTL desde ella (ROJA)
   U3 la posicion justo detras de un nombre es ese nombre (ROJA: salia el primero de la linea)
   U4 control: diagnostics de ella se niega como siempre
-  U5 rename de algo de su interface se niega: solo se mira su carpeta, tambien con allroots=true, y quien lo use desde
+  U5 rename de algo de su interface: desde la 1.38 se renombra en su carpeta y lo DICE (RENAME-040 es un aviso; se
+     negaba): solo se mira su carpeta, y quien lo use desde
      otra no se ve (RENAME-040)
   U7 references lo dice (LSP-064), aunque no quede nada sin verificar
   U8 lo que aconsejan: la unidad en el search path de un proyecto, y el rename cambia el uso de otra carpeta y compila
@@ -212,10 +213,11 @@ try:
     check('U4 control: diagnostics de ella se niega como siempre (LSP-035)', mc.es(r, 'SR_LSP_LINT_SIN_AJUSTES_FMT'), r[:300])
     # quien use desde otra carpeta lo que declara no se ve: solo lo local de una rutina
     g = next(i for i, x in enumerate(LS3) if x.startswith('function Cuenta'))
-    r = [s.call('delphi_rename_symbol', {'path': U3, 'line': g, 'character': 10, 'newname': 'Suma', 'allroots': x}) for x in (False, True)]
-    j = [mc.como_json(x) for x in r]
-    check('U5 rename de algo de su interface se niega y dice por que, tambien con allroots', all(x.get('applicable') is False and
-          mc.es(str(x.get('blockers')), 'SR_RENAME_SIN_PROYECTO_FMT') for x in j), [x[:600] for x in r])
+    r = s.call('delphi_rename_symbol', {'path': U3, 'line': g, 'character': 10, 'newname': 'Suma'})
+    j = mc.como_json(r) or {}
+    check('U5 rename de algo de su interface: un fichero suelto se renombra, y dice que solo se ha mirado su carpeta '
+          '(RENAME-040, un aviso; hasta la 1.37 se negaba)', j.get('applicable') is True and
+          mc.es(str(j.get('warnings')), 'SN_RENAME_SIN_PROYECTO_FMT') and not j.get('blockers'), r[:700])
     r = s.call('delphi_references', {'path': U3, 'line': g, 'character': 10})
     j = mc.como_json(r)
     check('U7 references dice que solo ha mirado su carpeta, aunque no quede nada sin verificar', j.get('unverified') == [] and

@@ -39,12 +39,15 @@ type
   motor.
   AConElNuevo (rename): recibe los fuentes de las carpetas de busqueda que
   escriben ANuevo, para UsosQueCambiariaDeDestino: ya se leen aqui, y en una
-  carpeta de red cada fichero es un viaje }
+  carpeta de red cada fichero es un viaje.
+  ADelGrupo (rename, 1.38; David, 24-dic-2026: "un proyecto de Delphi es un proyecto suelto o es un proyecto que
+  pertenece a un project group. Nada mas"): los demas proyectos de su project group. Con ellos, los que usan la
+  unidad se buscan SOLO entre ellos - ninguna raiz se recorre - y cada uno lo juzga su motor }
 function FindDelphiReferences(const AFilePath: string;
   ALine, ACharacter: Integer; ATodasLasRaices: Boolean = False;
   AMaxFiles: Integer = 40; AMaxCandidates: Integer = 400;
   ASoloSuProyecto: Boolean = False; const ANuevo: string = '';
-  AConElNuevo: TStrings = nil): TJSONObject;
+  AConElNuevo: TStrings = nil; const ADelGrupo: TArray<string> = nil): TJSONObject;
 
 type
   { Lo que compila UN proyecto, leido una vez: su fuente principal, lo que lista, su
@@ -76,6 +79,10 @@ function LoQueCompilaElProyecto(const ADproj: string): TLoQueCompila;
   aplicaba y rompia al que la compila (revisor de la 1.38). De un programa nadie usa nada; un .inc es de quien lo
   incluye, que no lo dice ningun .dpr }
 function NingunoLaCompila(const AFichero: string): Boolean;
+
+{ Donde se declara lo que hay en un sitio, en su JSON (resolvedTo, y la linea si ALinea >= 0; de lo que esta sesion
+  no puede leer, que es de fuera): EL que lo pone, tambien para lo que el compilador dice de un rename (Lsp.Rename) }
+procedure PonResuelto(O: TJSONObject; const ARuta: string; ALinea: Integer);
 
 { Un uso en un form (UsosEnDisenadores) que cae dentro de una CADENA: texto, como un Caption igual a un
   metodo. Un form ata por un nombre suelto (OnClick = X), nunca por una cadena. }
@@ -1544,7 +1551,7 @@ end;
 function ReferenciasDeUnaVez(const AFilePath: string;
   ALine, ACharacter: Integer; ATodasLasRaices: Boolean;
   AMaxFiles, AMaxCandidates: Integer; ASoloSuProyecto: Boolean; const ANuevo: string;
-  AConElNuevo: TStrings; out ASeMovio: Boolean): TJSONObject;
+  AConElNuevo: TStrings; const ADelGrupo: TArray<string>; out ASeMovio: Boolean): TJSONObject;
 var
   Session: TLspSession;
   Client: TLspClient;
@@ -2071,7 +2078,15 @@ begin
         Declara := TargetPath;
       var Consumen: TArray<string> := nil;
       if (LocalIni < 0) and not ASoloSuProyecto then
-        Consumen := ProjectsCompiling(Declara, ATodasLasRaices, RaicesSaltadas);
+        if ADelGrupo <> nil then
+        begin
+          // los de su project group que la compilan, y ninguno mas: no se recorre ninguna raiz
+          for var DelGrupo in ADelGrupo do
+            if LaCompila(DelGrupo, Declara, TPath.GetDirectoryName(Declara)) then
+              Consumen := Consumen + [DelGrupo];
+        end
+        else
+          Consumen := ProjectsCompiling(Declara, ATodasLasRaices, RaicesSaltadas);
       for var Sib in Consumen do
       begin
         // ...y lo que cada uno lista, este donde este
@@ -2795,19 +2810,19 @@ end;
 function FindDelphiReferences(const AFilePath: string;
   ALine, ACharacter: Integer; ATodasLasRaices: Boolean;
   AMaxFiles, AMaxCandidates: Integer; ASoloSuProyecto: Boolean; const ANuevo: string;
-  AConElNuevo: TStrings): TJSONObject;
+  AConElNuevo: TStrings; const ADelGrupo: TArray<string>): TJSONObject;
 var
   SeMovio: Boolean;
 begin
   Result := ReferenciasDeUnaVez(AFilePath, ALine, ACharacter, ATodasLasRaices, AMaxFiles, AMaxCandidates,
-    ASoloSuProyecto, ANuevo, AConElNuevo, SeMovio);
+    ASoloSuProyecto, ANuevo, AConElNuevo, ADelGrupo, SeMovio);
   if not SeMovio then
     Exit;
   FreeAndNil(Result);
   if AConElNuevo <> nil then
     AConElNuevo.Clear;
   Result := ReferenciasDeUnaVez(AFilePath, ALine, ACharacter, ATodasLasRaices, AMaxFiles, AMaxCandidates,
-    ASoloSuProyecto, ANuevo, AConElNuevo, SeMovio);
+    ASoloSuProyecto, ANuevo, AConElNuevo, ADelGrupo, SeMovio);
 end;
 
 function UsosEnDisenadores(const AFilePath, AIdent: string; const AUnidades: TArray<string>;

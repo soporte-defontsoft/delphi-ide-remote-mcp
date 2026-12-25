@@ -18,7 +18,8 @@ resuelve al METODO - es la propia clase (un miembro suyo), no un pariente.
   R1 TFoo de UHomoA: nada de UHomoB confirmado            (ROJO en produccion)
   R2 ...y su cabecera 'procedure TFoo.Pinta;' confirmada SIN via (ROJO: via override)
   R3 Pinta de UHomoA: nada de UHomoB confirmado           (ROJO)
-  R4 rename TFoo de UHomoA: aplicable y UN solo fichero   (ROJO: 2)
+  R4 rename TFoo de UHomoA: UN solo fichero, y los TFoo de UHomoB listados como parecidos (ROJO: 2). Desde la 1.38
+     el compilador dice que son otra clase y el rename se deja; hasta la 1.37 se negaba (RENAME-017)
   O1 Sobre(Integer): ninguna confirmada via override      (ROJO)
   O2 ...la sobrecarga Sobre(string) y su llamada, rechazadas (ROJO)
   O3 control: Sobre(1) y su cabecera, confirmadas
@@ -102,13 +103,15 @@ try:
           textos(r, 'confirmed', 'UHomoB.pas') or r[:300])
     r = srv.call('delphi_rename_symbol', {'path': pas_a, 'line': decl, 'character': 3, 'newname': 'TFoo2'}, t=240)
     j = J(r)
-    # (en produccion: applicable=true y filesTouched=2, los TFoo de UHomoB entre los cambios. Ahora son
-    # "parecidos" que resuelven a OTRA definicion, y rename se niega con RENAME-017 - la barrera del
-    # 25-ago-2026, que se queda - en vez de escribir en la otra unidad)
+    # (en produccion: applicable=true y filesTouched=2, los TFoo de UHomoB entre los cambios. Son "parecidos" que
+    # resuelven a OTRA definicion: no se escriben. Hasta la 1.37 negaban el rename (RENAME-017, la barrera del
+    # 25-ago-2026, que se queda para lo que nadie sabe decir); desde la 1.38 el compilador dice que son otra clase
+    # (RENAME-046), el rename se deja y ellos siguen listados)
     look = mc.aciertos(r, 'lookalikes')
-    check('R4 rename TFoo de UHomoA (preview): no escribe en UHomoB - sus TFoo son parecidos (RENAME-017) y los '
-          'cambios son de UN fichero',
-          j.get('applicable') is False and any(mc.es(b, 'SR_RENAME_HOMONYMS_FMT') for b in j.get('blockers', []))
+    check('R4 rename TFoo de UHomoA (preview): no escribe en UHomoB - sus TFoo son parecidos, el compilador dice que '
+          'son otra clase (RENAME-046) y los cambios son de UN fichero',
+          j.get('applicable') is True and mc.es(' '.join(j.get('warnings', [])), 'SN_RENAME_RESUELTOS_FMT')
+          and not any(h['path'].endswith('UHomoB.pas') for h in mc.aciertos(r, 'changes'))
           and j.get('filesTouched') == 1 and look and all(h['path'].endswith('UHomoB.pas') for h in look),
           {'applicable': j.get('applicable'), 'filesTouched': j.get('filesTouched'), 'blockers': j.get('blockers'),
            'lookalikes': [h.get('text') for h in look]})

@@ -21,14 +21,15 @@ Dos raices "que no son locales" (las mira igual el juez, LugarDeRedParaRutaLocal
      consumidor de la red NO esta en scope.
      ROJA contra el build sin el arreglo: sin skippedRoots (y el consumidor de red en scope).
   N2 references con allroots=true: sin skippedRoots ni nota; el consumidor de red, en scope.
-  N3 preview de rename sin allroots: desde la 1.37, SOLO el proyecto propio (RENAME-035): ni el consumidor de la
-     otra raiz local ni skippedRoots, que no se ha buscado en ninguna.
-  N4 preview de rename con allroots=true: sin el aviso; el consumidor de red, en scope.
+  N3 preview de rename: SOLO el proyecto propio (RENAME-035): ni el consumidor de la otra raiz local ni
+     skippedRoots, que no se ha buscado en ninguna.
+  N4 preview de rename con los consumidores en SU project group (desde la 1.38, el alcance de un rename; hasta la
+     1.37, allroots=true): el de la otra raiz y el de red, en scope, y sin recorrer ninguna raiz.
   N5 (con la red) una unidad EN la raiz de red: las de los otros discos no se miran, y se dice.
   N7 (con la red) crear un fichero nuevo donde hubo otro con ese nombre: Windows contesta un instante que ya esta, y se
      negaba por "otro proceso" (medido el 22-dic-2026; la 1.36.2, no). Y borrada por delphi_delete, siempre.
   N6 la tercera puerta: delphi_designer set prop=Name sobre la raiz de un form (RenombraRaiz, sin
-     allroots): aplicado, y lo mismo que N3, dicho UNA vez (la clase y la variable pasan cada una
+     grupo): aplicado, y lo mismo que N3, dicho UNA vez (la clase y la variable pasan cada una
      por el rename).
 
 Uso:  python tests/test_raices_de_red_135.py [ruta-a-DelphiLspMcp.exe]
@@ -141,13 +142,19 @@ try:
     if RED:
         check('N3 ...el de la red, no', not en_scope(j, 'CRed'), j.get('scope'))
 
-    r = srv.call('delphi_rename_symbol', dict(pos, newname='Sumar', allroots=True))
+    # los consumidores, en el project group del proyecto de la unidad: es el alcance de un rename (y solo para este
+    # caso: N6 mide el de un proyecto suelto)
+    grupo = os.path.join(P, 'ConLosQueLaUsan.groupproj')
+    rg = mc.agrupa(srv.call, grupo, [os.path.join(P, 'P.dproj')] + [os.path.join(c, n + '.dproj') for n, c in consumidores])
+    check('fixture: el proyecto y sus consumidores, en un project group', not mc.fallo(rg), rg[:300])
+    r = srv.call('delphi_rename_symbol', dict(pos, newname='Sumar'))
     j = mc.como_json(r)
-    check('N4 rename preview allroots=true: aplicable, con el consumidor de la otra raiz mirado, y sin los avisos ni '
-          'skippedRoots', j.get('applicable') is True and en_scope(j, 'CLocal') and not mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT')
-          and not mc.es(r, 'SN_RENAME_SOLO_SU_PROYECTO') and 'skippedRoots' not in j, r[:400])
+    check('N4 rename preview con los consumidores en su grupo: aplicable, con el de la otra raiz mirado, y sin recorrer '
+          'ninguna raiz (ni skippedRoots ni LSP-057)', j.get('applicable') is True and en_scope(j, 'CLocal')
+          and not mc.es(r, 'SN_REFS_RAICES_DE_RED_FMT') and 'skippedRoots' not in j, r[:400])
     if RED:
         check('N4 ...el consumidor de red, mirado', en_scope(j, 'CRed'), j.get('scope'))
+    os.remove(grupo)
 
     if RED:
         # una unidad de la raiz de red: la misma regla, desde el otro lado

@@ -1,0 +1,871 @@
+unit Lsp.JuezCompilador;
+
+{ El COMPILADOR como juez de un rename (1.38).
+
+  El motor (DelphiLSP) calla en muchos usos, y una sola duda niega un rename; y nadie miraba el RESULTADO de uno: de
+  148 hechos para romper, 44 se aplicaban y rompian, y 17 de ellos compilaban y hacian otra cosa (medido el
+  24-dic-2026, la 1.37 igual). Quien lo sabe es dcc: con --lsif escribe, de cada uso, a que declaracion va.
+
+  SENCILLO, y en su sitio (David, 24-dic-2026: "Compilas el proyecto y si te falta algo por renombrar, pues te van a
+  salir toda la lista de lo que te falta"; copiar el proyecto o ponerlo aparte para comprobarlo, nunca):
+  - ANTES de escribir se compila el proyecto como esta: su carpeta de trabajo, su fuente principal, y lo que dcc
+    escribe, a una carpeta de la casa del servidor. De ahi sale a donde va cada uso: con eso quien renombra resuelve
+    lo que el motor no supo decir (DestinosDe).
+  - DESPUES de escribir se compila otra vez, igual (Despues): lo que dcc dice de nuevo - un error, un aviso, un uso
+    que va a otra declaracion - es la lista de lo que falta por cambiar o de lo que el nombre nuevo rompe. Se
+    DICE; nada se deshace (como el IDE: quien renombra arregla lo que el compilador le senala).
+  No hay regla nuestra que imite al compilador: dcc lee el proyecto donde esta, las dos veces.
+
+  EL INDICE ES DE ESE TEXTO (David: "que estemos seguros que los indices estan actualizados"): se hace nuevo en cada
+  llamada, compilando todo (-B), en una carpeta que nace vacia; ninguno se guarda ni se lee de otro sitio. Cada
+  pasada, con su puerta delante, va bajo EL cerrojo de escritura del servidor, como un build: dcc compila los bytes
+  que se juzgaron. Entre la una y la otra quien llama lo suelta (Suelta): el motor no trabaja con el cogido, y el
+  changeset toma el suyo delante del de escritura.
+
+  LA JAULA: antes de compilar, LA puerta del build (EscaneoCompileOnly), la que pasa delphi_build - dcc abre lo mismo
+  que abriria msbuild -, y dcc se lanza por su ruta, con la linea que compone el servidor (las opciones del motor,
+  Lsp.ConfigFabricator.OpcionesDeDcc) y el entorno del build. Nada se escribe en el proyecto.
+
+  Lo que no ve: otra plataforma, otra configuracion u otra rama de un IFDEF, lo escrito en una cadena o en un form,
+  lo de un include (dcc lo apunta a la unidad que lo incluye, con la linea del include), y un proyecto que ya no
+  compilaba (Motivo lo dice, y quien llama sigue como sin juez). Y de lo que compila, lo que su indice deja sin
+  destino (LeeIndice): una llamada por una interfaz, el campo de una generica por una instancia, la clausula de
+  resolucion de un metodo, lo que es del propio compilador. De eso no dice nada, y vale lo que dijo el motor. }
+
+interface
+
+uses
+  System.SysUtils,
+  System.Generics.Collections,
+  Lsp.ConfigFabricator; // TOpcionesDeDcc
+
+const
+  SIN_DESTINO = -2;
+
+type
+  { A donde va un uso: el fichero, la linea (0-based) y la columna (en bytes UTF-8, la de dcc) de su declaracion.
+    Path '' = algo que este proyecto no compila desde su fuente (la RTL, un paquete); Linea SIN_DESTINO = a
+    ninguna parte (un uso que ya no esta). La columna distingue dos declaraciones de UNA linea (dos records con un
+    campo del mismo nombre, una clase y su parametro de tipo): el motor solo da la linea, y dcc la dice. Quien
+    compara un antes con un despues no la mira: un nombre mas largo la mueve }
+  TDestinoDeUso = record
+    Path: string;
+    Linea, Col: Integer;
+  end;
+
+  { Lo que dcc ve en el cambio: un error o un aviso NUEVO (Codigo, y su Texto), o un uso que va a otra declaracion
+    (Codigo ''; Antes y Ahora). Path '' si no se sabe de que fichero es; Nombre, el suyo como lo dijo dcc }
+  THallazgoDeDcc = record
+    Path, Nombre: string;
+    Linea: Integer; // 0-based; -1 si no la dice
+    Codigo, Texto: string;
+    Antes, Ahora: TDestinoDeUso;
+  end;
+
+  { Un uso, donde lo dice dcc: su fichero, su linea (0-based) y su columna, en bytes UTF-8 como la cuenta el
+    (TLspClient.ColumnaDelMotor la pasa a UTF-16 con el texto de la linea) }
+  TSitioDeUso = record
+    Path: string;
+    Linea, ColDeDcc: Integer;
+  end;
+
+  { Un uso del indice, con los ficheros por su numero (FRutas); DestDoc -1 = fuera. Col, en bytes UTF-8, como dcc }
+  TUsoDeDcc = record
+    Doc, Linea, Col, DestDoc, DestLinea, DestCol: Integer;
+  end;
+  TMensajeDeDcc = record
+    Nombre, Path: string; // el fichero como lo nombra dcc (sin carpeta, en minusculas) y el de verdad, si se sabe
+    Linea: Integer; // 0-based
+    Codigo, Texto: string;
+  end;
+  TCompilado = record
+    Codigo: Cardinal;
+    Cortado: Boolean; // se le acabo el plazo
+    Ms: Int64;
+    Mensajes: TArray<TMensajeDeDcc>;
+    Usos: TArray<TUsoDeDcc>;
+  end;
+
+  TJuezCompilador = class
+  private
+    FProyecto, FMotivo, FCasa, FCarpetaDcc, FPrincipal, FDcc, FEntorno: string;
+    FOpciones: TOpcionesDeDcc;
+    FDesde: UInt64;
+    FDocsDeAntes: Integer;
+    FMsDeDespues: Int64;
+    FConCerrojo: Boolean;
+    FRutas: TList<string>;                   // los ficheros del indice, por numero
+    FNumeros: TDictionary<string, Integer>;  // ClaveDeRuta -> su numero
+    FPorLinea: TDictionary<Int64, TArray<Integer>>; // de FBase.Usos: (Doc, Linea) -> los suyos
+    FBase: TCompilado;
+    function Prepara: string;
+    function LaPuerta: string;
+    function TopeDeDcc(const AQue: string; AMinimoMs: Int64; out ATopeMs: Integer): string;
+    function Corre(ATopeMs: Integer): TCompilado;
+    function Mensajes(const ADijo: string): TArray<TMensajeDeDcc>;
+    function NumeroDe(const ARutaDeDcc: string): Integer;
+    function LeeIndice(const AFichero: string): TArray<TUsoDeDcc>;
+    function Destino(const AUso: TUsoDeDcc): TDestinoDeUso;
+    function LoNuevo(const AAntes, AAhora: TCompilado): TArray<THallazgoDeDcc>;
+    function Compara(out ANoSePudo: string): TArray<THallazgoDeDcc>;
+  public
+    { Compila el proyecto ADproj como esta, en su sitio. ADesde: el instante en que empezo la llamada que espera
+      (Lsp.FormRender.EmpiezaLaEspera; 0 = sin plazo): a dcc se le da lo que le queda al cliente. Toma EL cerrojo de
+      escritura y lo tiene hasta Suelta o hasta que se libera: quien lo crea lo libera ANTES de escribir nada por
+      su cuenta (el changeset toma el suyo delante del de escritura). }
+    constructor Create(const ADproj: string; ADesde: UInt64);
+    destructor Destroy; override;
+    { Deja el cerrojo de escritura: quien renombra pregunta al motor y escribe (el changeset toma su cerrojo
+      delante del de escritura) entre la pasada de antes y la de despues. Despues lo vuelve a tomar, con la puerta
+      delante otra vez }
+    procedure Suelta;
+    { Si cabe otra pasada como la de antes en lo que le queda al cliente; si no, el motivo. Se pregunta ANTES de
+      escribir: una comprobacion que no va a caber no se empieza }
+    function CabeLaDeDespues: string;
+    { Por que no puede juzgar; '' si puede }
+    property Motivo: string read FMotivo;
+    { El .dproj que compila }
+    property Proyecto: string read FProyecto;
+    { Quien lo pidio decide que no juzga (su proyecto no compila lo que cambia): AMotivo pasa a ser el suyo, y
+      Despues ya no compila }
+    procedure NoJuzga(const AMotivo: string);
+    { Las declaraciones a las que va lo escrito en la linea ALinea (0-based) de APath, columna ACol (0-based, UTF-16),
+      cuyo texto es ATexto: una; ninguna si el indice no lo tiene (una rama que no se compila, un fichero que no es
+      de este proyecto, un include); varias si no se sabe - dcc apunta los usos de un include a la unidad que lo
+      incluye, con la linea del include, y dos pueden caer en el mismo sitio (medido) - }
+    function DestinosDe(const APath: string; ALinea, ACol: Integer; const ATexto: string): TArray<TDestinoDeUso>;
+    { TODOS los usos que dcc compila y van a una de ADestinos: la lista de quien renombra es la del compilador, no
+      solo lo que el motor llego a mirar. Lo de un include sale con el fichero de su unidad y la linea del include:
+      quien la use comprueba que en ese sitio esta el nombre }
+    function UsosQueVanA(const ADestinos: TArray<TDestinoDeUso>): TArray<TSitioDeUso>;
+    { Con el cambio YA ESCRITO: compila otra vez y dice lo que cambia respecto a como estaba; nada = el cambio es
+      bueno. ANoSePudo: el motivo si no se pudo juzgar (y entonces no dice nada del cambio) }
+    function Despues(out ANoSePudo: string): TArray<THallazgoDeDcc>;
+    { Si dcc ha compilado APath: uno de otra plataforma, o que el proyecto no usa, no esta en el indice y nada dice de el }
+    function LoCompila(const APath: string): Boolean;
+    { Lo que tardo la pasada de antes, y la de despues }
+    function MsDeAntes: Int64;
+    function MsDeDespues: Int64;
+  end;
+
+implementation
+
+uses
+  System.Classes,
+  System.Diagnostics,
+  System.IOUtils,
+  System.StrUtils,
+  System.JSON.Readers,
+  System.JSON.Types,
+  System.RegularExpressions,
+  Lsp.BuildRunner,   // RunCapturedIn, PuertaDelBuildDe, EntornoDeUnDcc
+  Lsp.Casa,          // NuevaCarpetaEnCasa
+  Lsp.Client,        // UriToPath, ColumnaAlMotor
+  Lsp.Discovery,
+  Lsp.Dproj,         // FuentePrincipalDe, CarpetaDelDproj
+  Lsp.Extensiones,   // EsDproj
+  Lsp.FormRender,    // PlazoDelCliente: el reloj de lo que espera el cliente
+  Lsp.Guard,         // BorraArbol, CrearCarpeta
+  Lsp.Lineas,
+  Lsp.NetDrives,     // SinBarraFinal, ConBarrasDeWindows
+  Lsp.Pascal,        // SinMayusculas
+  Lsp.ProcessLaunch, // ComillasSinEscape
+  Lsp.Puertas,
+  Lsp.Rutas,
+  Lsp.Texts;
+
+const
+  COMPILA_SUB = 'compila'; // lo que escribe dcc, en el temporal del servidor
+  EXT_INDICE = '.lsif';
+  EXT_RES = '.res';
+  // un dcc que no acaba (cuatro minutos): no es una espera, es el tope de un proceso colgado cuando nadie espera
+  TOPE_DE_DCC_MS = 240000;
+  // un .res sin ningun recurso (su entrada vacia de 32 bytes): el del programa lo fabrica msbuild, y sin el dcc no
+  // acaba (E1026). Medido: con uno vacio compilan los que solo fallaban por eso
+  RES_VACIO: array [0 .. 31] of Byte = (0, 0, 0, 0, $20, 0, 0, 0, $FF, $FF, 0, 0, $FF, $FF, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+constructor TJuezCompilador.Create(const ADproj: string; ADesde: UInt64);
+begin
+  inherited Create;
+  FProyecto := ADproj;
+  FDesde := ADesde;
+  FRutas := TList<string>.Create;
+  FNumeros := TDictionary<string, Integer>.Create;
+  FPorLinea := TDictionary<Int64, TArray<Integer>>.Create;
+  // las dos pasadas, y la puerta antes, sobre los MISMOS bytes: como un build (Lsp.BuildRunner.RunMsBuild)
+  EnterFileEdit;
+  FConCerrojo := True;
+  try
+    FMotivo := Prepara;
+  except
+    on E: Exception do
+      FMotivo := E.Message;
+  end;
+end;
+
+destructor TJuezCompilador.Destroy;
+begin
+  if FCasa <> '' then
+    try
+      BorraArbol(FCasa); // sin cruzar enlaces: ver Lsp.Guard
+    except
+      // limpiar no tumba la respuesta: lo que quede lo purga el arranque
+    end;
+  Suelta;
+  FPorLinea.Free;
+  FNumeros.Free;
+  FRutas.Free;
+  inherited;
+end;
+
+procedure TJuezCompilador.NoJuzga(const AMotivo: string);
+begin
+  if FMotivo = '' then
+    FMotivo := AMotivo;
+end;
+
+procedure TJuezCompilador.Suelta;
+begin
+  if FConCerrojo then
+  begin
+    FConCerrojo := False;
+    LeaveFileEdit;
+  end;
+end;
+
+{ Lo que dcc va a abrir, por LA puerta del build: la que pasa delphi_build antes de lanzar msbuild. Uno que no la
+  pasa tampoco compila aqui con delphi_build. '' o el motivo }
+function TJuezCompilador.LaPuerta: string;
+begin
+  Result := PuertaDelBuildDe(FProyecto, FOpciones.Plataforma, FOpciones.Config, FCasa);
+  if Result <> '' then
+    Result := MsgFmt(SF_JUEZ_PUERTA_FMT, [Result]);
+end;
+
+{ Lo que se le da a dcc: lo que le queda al cliente (sin plazo, el tope de un proceso colgado). El motivo si no
+  queda AMinimoMs: una pasada que no cabe no se lanza }
+function TJuezCompilador.TopeDeDcc(const AQue: string; AMinimoMs: Int64; out ATopeMs: Integer): string;
+begin
+  ATopeMs := TOPE_DE_DCC_MS;
+  if FDesde = 0 then
+    Exit('');
+  var Queda: Integer;
+  Result := PlazoDelCliente(FDesde, SF_JUEZ_SIN_TIEMPO_FMT, AQue, Queda);
+  if Result <> '' then
+    Exit;
+  if Queda < AMinimoMs then
+    Exit(MsgFmt(SF_JUEZ_NO_CABE_FMT, [AQue, (AMinimoMs + 999) div 1000, Queda div 1000]));
+  if Queda < ATopeMs then
+    ATopeMs := Queda;
+end;
+
+{ La puerta del build y el proyecto compilado como esta. '' o el motivo }
+function TJuezCompilador.Prepara: string;
+begin
+  var Info := DiscoverRadStudio;
+  if not Info.Found then
+    Exit(MsgText(SF_JUEZ_SIN_DELPHI));
+  if not EsDproj(FProyecto) or not FileExists(FProyecto) then
+    Exit(MsgText(SF_JUEZ_SIN_PROYECTO));
+  FPrincipal := FuentePrincipalDe(FProyecto);
+  if (FPrincipal = '') or not FileExists(FPrincipal) then
+    Exit(MsgText(SF_JUEZ_SIN_PRINCIPAL));
+  FPrincipal := TPath.GetFullPath(FPrincipal);
+  FCarpetaDcc := SinBarraFinal(CarpetaDelDproj(FProyecto));
+  FOpciones := OpcionesDeDcc(FProyecto, Info);
+  FDcc := TPath.Combine(BinDelIde(Info.RootDir), FOpciones.Dcc + '.exe');
+  FCasa := NuevaCarpetaEnCasa(COMPILA_SUB);
+  CrearCarpeta(FCasa);
+  Result := LaPuerta;
+  if Result <> '' then
+    Exit;
+  FEntorno := EntornoDeUnDcc(FCasa);
+  var Tope: Integer;
+  Result := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_ANTES), 0, Tope);
+  if Result <> '' then
+    Exit;
+  FBase := Corre(Tope);
+  FDocsDeAntes := FRutas.Count;
+  if FBase.Cortado then
+    Exit(MsgFmt(SF_JUEZ_NO_ACABO_FMT, [(FBase.Ms + 999) div 1000]));
+  if FBase.Codigo <> 0 then
+  begin
+    var Que := '';
+    for var M in FBase.Mensajes do
+      if (Que = '') and CharInSet(M.Codigo[1], ['E', 'F']) then
+        Que := (if M.Nombre <> '' then M.Nombre + '(' + IntToStr(M.Linea + 1) + ') ' else '') + M.Codigo + ' ' + M.Texto;
+    Exit(MsgFmt(SF_JUEZ_NO_COMPILABA_FMT, [Que]));
+  end;
+  if Length(FBase.Usos) = 0 then
+    Exit(MsgText(SF_JUEZ_SIN_INDICE));
+end;
+
+{ Una compilacion del proyecto donde esta, en su carpeta de trabajo, con su salida en una carpeta de la casa que nace
+  vacia }
+function TJuezCompilador.Corre(ATopeMs: Integer): TCompilado;
+begin
+  Result := Default(TCompilado);
+  // (una de descarga dentro de la del juez: BorraArbol la admite, y no se queda hasta el final)
+  var Salida := NuevaCarpetaDescarga(FCasa);
+  CrearCarpeta(Salida);
+  // (el ultimo sitio donde se busca: si el programa tiene el suyo a su lado, gana ese)
+  var Vacio: TArray<Byte>;
+  SetLength(Vacio, Length(RES_VACIO));
+  Move(RES_VACIO[0], Vacio[0], Length(RES_VACIO));
+  EscribeBytes(TPath.Combine(Salida, TPath.GetFileNameWithoutExtension(FPrincipal) + EXT_RES), Vacio, ltTemporal);
+  var Orden := ComillasSinEscape(FDcc) + ' ' + FOpciones.Linea(FOpciones.Carpetas, Salida);
+  // (un numero: lo escribe el proyecto, y lo que no lo sea no va a la linea)
+  if StrToIntDef(FOpciones.Pagina, 0) > 0 then
+    Orden := Orden + ' --codepage:' + IntToStr(StrToInt(FOpciones.Pagina));
+  // todo lo que escribe dcc, a esa carpeta: tambien un paquete (-LE, -LN), que sin decirlo iria a la del IDE
+  Orden := Orden + Format(' -Q -B --lsif -E"%0:s" -N0"%0:s" -LE"%0:s" -LN"%0:s" -R"%0:s" "%1:s"', [Salida, FPrincipal]);
+  var Reloj := TStopwatch.StartNew;
+  var Dijo := RunCapturedIn(Orden, FCarpetaDcc, ATopeMs, Result.Codigo, FEntorno);
+  Result.Ms := Reloj.ElapsedMilliseconds;
+  Result.Cortado := (Result.Codigo <> 0) and (Result.Ms >= ATopeMs);
+  // el indice, por su nombre: el de la fuente principal, en la carpeta de salida (no se lista: el listador de la
+  // casa de las tools solo ensena lo que la sesion lee, y esta carpeta es del servidor)
+  var Indice := TPath.Combine(Salida, TPath.GetFileNameWithoutExtension(FPrincipal) + EXT_INDICE);
+  if FileExists(Indice) then
+    Result.Usos := LeeIndice(Indice);
+  Result.Mensajes := Mensajes(Dijo);
+  try
+    BorraArbol(Salida);
+  except
+    // lo que quede se va con la casa
+  end;
+end;
+
+{ Los errores y los avisos de lo que dijo dcc. Los hints no: no dicen que algo cambie }
+function TJuezCompilador.Mensajes(const ADijo: string): TArray<TMensajeDeDcc>;
+begin
+  Result := [];
+  // por EL lector de los mensajes de dcc (Lsp.BuildRunner.PartesDelMensaje): su codigo, su fichero, su linea y su
+  // texto; sin fichero si es del programa entero
+  for var L in LineasDelTexto(ADijo) do
+  begin
+    var Codigo, Fichero, Texto: string;
+    var Numero: Integer;
+    if not PartesDelMensaje(L.Trim, Codigo, Fichero, Texto, Numero) or Codigo.StartsWith('H') then
+      Continue;
+    var N := Default(TMensajeDeDcc);
+    N.Linea := Numero - 1;
+    N.Codigo := Codigo;
+    // (una ruta de la casa del servidor - la carpeta de salida - no se ensena: queda el nombre del fichero)
+    N.Texto := Texto;
+    var DeLaCasa := TRegEx.Matches(N.Texto, '[^''"\s]*' + TRegEx.Escape(TPath.GetFileName(FCasa)) + '[^''"\s]*',
+      [roIgnoreCase]);
+    for var K := DeLaCasa.Count - 1 downto 0 do
+      N.Texto := Copy(N.Texto, 1, DeLaCasa[K].Index - 1) + TPath.GetFileName(ConBarrasDeWindows(DeLaCasa[K].Value)) +
+        Copy(N.Texto, DeLaCasa[K].Index + DeLaCasa[K].Length, MaxInt);
+    // por su nombre: dcc corta por delante una ruta larga (C3 de la 1.29.2). El fichero de verdad, si solo uno de
+    // los que dcc compila se llama asi
+    N.Nombre := SinMayusculas(TPath.GetFileName(ConBarrasDeWindows(Fichero)));
+    var Cuantos := 0;
+    if N.Nombre <> '' then
+      for var F in FRutas do
+        if SameFileName(TPath.GetFileName(F), N.Nombre) then
+        begin
+          N.Path := F;
+          Inc(Cuantos);
+        end;
+    if Cuantos > 1 then
+      N.Path := '';
+    Result := Result + [N];
+  end;
+end;
+
+{ El numero de un fichero del indice. dcc lo nombra desde SU carpeta (../Lib/U.pas) o entero si es de otra unidad }
+function TJuezCompilador.NumeroDe(const ARutaDeDcc: string): Integer;
+begin
+  var Ruta := RutaDesde(FCarpetaDcc, ARutaDeDcc);
+  if Ruta = '' then
+    Ruta := ARutaDeDcc;
+  if not FNumeros.TryGetValue(ClaveDeRuta(Ruta), Result) then
+  begin
+    Result := FRutas.Add(Ruta);
+    FNumeros.Add(ClaveDeRuta(Ruta), Result);
+  end;
+end;
+
+{ Los usos de un indice LSIF (JSON, un objeto por linea): cada range con su documento (contains) y su declaracion
+  (next, textDocument/definition, item). Por EL lector de JSON de la RTL, sin subirlo entero: 53 MB en 0,7 s y 16 MB
+  de memoria (medido con el del servidor) }
+function TJuezCompilador.LeeIndice(const AFichero: string): TArray<TUsoDeDcc>;
+var
+  Linea, Col, Doc, Siguiente, Definicion, Sitio: TArray<Integer>; // por el id del vertice; -1 = nada
+  MonikerDe, EsImport: TArray<Integer>; // el moniker de un resultSet, y si el de ese id es de un simbolo importado (1)
+  Extra: TList<TPair<Integer, Integer>>; // (definicion, sitio): de una con mas de un sitio, los de detras
+  EnV: TList<Integer>;
+  Id, DeV, AV, L, C, Hondo: Integer;
+  Clave, Grupo, Etiqueta, Uri, Clase: string;
+
+  procedure Pon(var A: TArray<Integer>; I, V: Integer);
+  begin
+    if I < 0 then
+      Exit;
+    if I > High(A) then
+    begin
+      var De := Length(A);
+      SetLength(A, (I + 1) * 2);
+      for var K := De to High(A) do
+        A[K] := -1;
+    end;
+    A[I] := V;
+  end;
+
+  function Lee(const A: TArray<Integer>; I: Integer): Integer;
+  begin
+    Result := (if (I >= 0) and (I <= High(A)) then A[I] else -1);
+  end;
+
+  procedure Apunta;
+  begin
+    if Etiqueta = 'range' then
+    begin
+      Pon(Linea, Id, L);
+      Pon(Col, Id, C);
+    end
+    else if Etiqueta = 'document' then
+      Pon(Doc, Id, NumeroDe(TLspClient.UriToPath(Uri)))
+    else if Etiqueta = 'next' then
+      Pon(Siguiente, DeV, AV)
+    else if Etiqueta = 'textDocument/definition' then
+      Pon(Definicion, DeV, AV)
+    else if Etiqueta = 'moniker' then
+    begin
+      // (el vertice y la arista se llaman igual: la arista lleva de quien sale)
+      if DeV >= 0 then
+        Pon(MonikerDe, DeV, AV)
+      else
+        Pon(EsImport, Id, Ord(Clase = 'import'));
+    end
+    else if Etiqueta = 'contains' then
+      for var V in EnV do
+        Pon(Doc, V, Lee(Doc, DeV))
+    else if Etiqueta = 'item' then
+      for var V in EnV do
+        if Lee(Sitio, DeV) < 0 then
+          Pon(Sitio, DeV, V)
+        else
+          Extra.Add(TPair<Integer, Integer>.Create(DeV, V));
+  end;
+
+begin
+  Result := [];
+  Extra := TList<TPair<Integer, Integer>>.Create;
+  EnV := TList<Integer>.Create;
+  var Flujo := AbreParaLeer(AFichero, [ltTemporal]);
+  var Texto := TStreamReader.Create(Flujo, TEncoding.UTF8, False, 1 shl 20);
+  var J := TJsonTextReader.Create(Texto);
+  try
+    J.SupportMultipleContent := True;
+    Hondo := 0;
+    while J.Read do
+      case J.TokenType of
+        TJsonToken.StartObject:
+          begin
+            Inc(Hondo);
+            if Hondo = 1 then
+            begin
+              Id := -1;
+              DeV := -1;
+              AV := -1;
+              L := -1;
+              C := -1;
+              Grupo := '';
+              Etiqueta := '';
+              Uri := '';
+              Clase := '';
+              EnV.Clear;
+            end
+            else
+              Grupo := Clave; // start, end, result
+          end;
+        TJsonToken.EndObject:
+          begin
+            if Hondo = 1 then
+              Apunta;
+            Dec(Hondo);
+          end;
+        TJsonToken.PropertyName:
+          Clave := J.Value.AsString;
+        TJsonToken.String:
+          if Hondo = 1 then
+            if Clave = 'label' then
+              Etiqueta := J.Value.AsString
+            else if Clave = 'uri' then
+              Uri := J.Value.AsString
+            else if Clave = 'kind' then
+              Clase := J.Value.AsString;
+        TJsonToken.Integer:
+          begin
+            var V := Integer(J.Value.AsInt64);
+            if Hondo = 1 then
+            begin
+              if Clave = 'id' then
+                Id := V
+              else if Clave = 'outV' then
+                DeV := V
+              else if Clave = 'inV' then
+                AV := V
+              else if Clave = 'inVs' then
+                EnV.Add(V);
+            end
+            else if (Hondo = 2) and (Grupo = 'start') then
+              if Clave = 'line' then
+                L := V
+              else if Clave = 'character' then
+                C := V;
+          end;
+      end;
+
+    var N := 0;
+    SetLength(Result, Length(Linea) + Extra.Count);
+    // las DECLARACIONES: los rangos a los que va algun uso
+    var EsDeclaracion: TArray<Boolean>;
+    SetLength(EsDeclaracion, Length(Linea));
+    for var S in Sitio do
+      if (S >= 0) and (S <= High(EsDeclaracion)) then
+        EsDeclaracion[S] := True;
+    for var E in Extra do
+      if (E.Value >= 0) and (E.Value <= High(EsDeclaracion)) then
+        EsDeclaracion[E.Value] := True;
+    var DeExtra := TDictionary<Integer, TArray<Integer>>.Create;
+    try
+      for var E in Extra do
+      begin
+        var Ya: TArray<Integer>;
+        if not DeExtra.TryGetValue(E.Key, Ya) then
+          Ya := nil;
+        DeExtra.AddOrSetValue(E.Key, Ya + [E.Value]);
+      end;
+      for var I := 0 to High(Linea) do
+      begin
+        if (Linea[I] < 0) or (Lee(Doc, I) < 0) then
+          Continue;
+        var U: TUsoDeDcc;
+        U.Doc := Doc[I];
+        U.Linea := Linea[I];
+        U.Col := Col[I];
+        var Conjunto := Lee(Siguiente, I);
+        var D := Lee(Definicion, Conjunto);
+        if D < 0 then
+          D := Lee(Definicion, I);
+        var S := Lee(Sitio, D);
+        // A DONDE VA, solo si dcc lo dice. Un rango sin nada detras no es un uso de nada que se sepa: lo son un tipo
+        // o una rutina del propio compilador (Integer, Length), una llamada por una interfaz, el campo de una
+        // generica por una instancia, la clausula de resolucion de un metodo... y lo que NO SE COMPILA (la otra rama
+        // de un IFDEF). Darlo por "de fuera" resolvia como otro simbolo un uso en codigo sin compilar, y el rename se
+        // aplicaba dejandolo atras (medido el 25-dic-2026 volcando el indice: P2 de test_por_que_sin_verificar_138
+        // y la matriz del motor). Tres cosas dicen algo: una definicion; ser el mismo una DECLARACION a la que van
+        // otros usos (va a si mismo); y un simbolo importado (moniker import: el de una unidad que el proyecto no
+        // compila desde su fuente), que es "de fuera"
+        if S < 0 then
+          if EsDeclaracion[I] then
+            S := I
+          else if Lee(EsImport, Lee(MonikerDe, Conjunto)) <> 1 then
+            Continue;
+        U.DestDoc := Lee(Doc, S);
+        U.DestLinea := (if U.DestDoc >= 0 then Lee(Linea, S) else -1);
+        U.DestCol := (if U.DestDoc >= 0 then Lee(Col, S) else -1);
+        if N > High(Result) then
+          SetLength(Result, (N + 1) * 2);
+        Result[N] := U;
+        Inc(N);
+        var Mas: TArray<Integer>;
+        if DeExtra.TryGetValue(D, Mas) then
+          for var X in Mas do
+          begin
+            U.DestDoc := Lee(Doc, X);
+            U.DestLinea := Lee(Linea, X);
+            U.DestCol := Lee(Col, X);
+            if N > High(Result) then
+              SetLength(Result, (N + 1) * 2);
+            Result[N] := U;
+            Inc(N);
+          end;
+      end;
+    finally
+      DeExtra.Free;
+    end;
+    SetLength(Result, N);
+  finally
+    J.Free;
+    Texto.Free;
+    Flujo.Free;
+    EnV.Free;
+    Extra.Free;
+  end;
+end;
+
+function TJuezCompilador.Destino(const AUso: TUsoDeDcc): TDestinoDeUso;
+begin
+  Result.Path := (if AUso.DestDoc >= 0 then FRutas[AUso.DestDoc] else '');
+  Result.Linea := AUso.DestLinea;
+  Result.Col := AUso.DestCol;
+end;
+
+function TJuezCompilador.DestinosDe(const APath: string; ALinea, ACol: Integer;
+  const ATexto: string): TArray<TDestinoDeUso>;
+begin
+  Result := [];
+  if FMotivo <> '' then
+    Exit;
+  if FPorLinea.Count = 0 then
+    for var I := 0 to High(FBase.Usos) do
+    begin
+      var K := (Int64(FBase.Usos[I].Doc) shl 32) or Int64(FBase.Usos[I].Linea);
+      var Ya: TArray<Integer>;
+      if not FPorLinea.TryGetValue(K, Ya) then
+        Ya := nil;
+      FPorLinea.AddOrSetValue(K, Ya + [I]);
+    end;
+  // el suyo, si dcc lo compila desde su fuente: lo de un include va apuntado a su unidad, y no se sabe de cual
+  var Doc: Integer;
+  var Suyos: TArray<Integer>;
+  if not FNumeros.TryGetValue(ClaveDeRuta(TPath.GetFullPath(APath)), Doc) or (Doc >= FDocsDeAntes) or
+     not FPorLinea.TryGetValue((Int64(Doc) shl 32) or Int64(ALinea), Suyos) then
+    Exit;
+  var Col := TLspClient.ColumnaAlMotor(ATexto, ACol);
+  for var I in Suyos do
+    if FBase.Usos[I].Col = Col then
+    begin
+      var Va := Destino(FBase.Usos[I]);
+      var Ya := False;
+      for var X in Result do
+        Ya := Ya or ((X.Path = Va.Path) and (X.Linea = Va.Linea) and (X.Col = Va.Col));
+      if not Ya then
+        Result := Result + [Va];
+    end;
+end;
+
+{ Lo que AAhora dice y AAntes no: los mensajes nuevos, por su codigo, su fichero y su linea; y, si compila, los usos
+  que van a otra declaracion - los que estaban y no estan, con el que hay ahora en su linea - }
+function TJuezCompilador.LoNuevo(const AAntes, AAhora: TCompilado): TArray<THallazgoDeDcc>;
+type
+  // un uso sin su columna: un nombre mas largo mueve los de detras en su linea
+  TClave = packed record
+    Doc, Linea, DestDoc, DestLinea: Integer;
+  end;
+var
+  Cuenta: TDictionary<TClave, Integer>;
+
+  function ClaveDe(const U: TUsoDeDcc): TClave;
+  begin
+    Result.Doc := U.Doc;
+    Result.Linea := U.Linea;
+    Result.DestDoc := U.DestDoc;
+    Result.DestLinea := U.DestLinea;
+  end;
+
+  function DestinoDe(const C: TClave): TDestinoDeUso;
+  begin
+    Result.Path := (if C.DestDoc >= 0 then FRutas[C.DestDoc] else '');
+    Result.Linea := C.DestLinea;
+    Result.Col := -1;
+  end;
+
+begin
+  Result := [];
+  for var M in AAhora.Mensajes do
+  begin
+    var Estaba := False;
+    for var V in AAntes.Mensajes do
+      Estaba := Estaba or ((V.Codigo = M.Codigo) and (V.Nombre = M.Nombre) and (V.Linea = M.Linea));
+    if Estaba then
+      Continue;
+    var H := Default(THallazgoDeDcc);
+    H.Path := M.Path;
+    H.Nombre := M.Nombre;
+    H.Linea := M.Linea;
+    H.Codigo := M.Codigo;
+    H.Texto := M.Texto;
+    Result := Result + [H];
+  end;
+  if AAhora.Codigo <> 0 then
+  begin
+    // no compila y no dice por que (un dcc cortado, uno que no arranca): tambien es nuevo
+    if Length(Result) = 0 then
+    begin
+      var H := Default(THallazgoDeDcc);
+      H.Linea := -1;
+      H.Codigo := 'F0000';
+      H.Texto := Format('exit code %d', [AAhora.Codigo]);
+      Result := [H];
+    end;
+    Exit;
+  end;
+
+  Cuenta := TDictionary<TClave, Integer>.Create;
+  try
+    var N: Integer;
+    for var U in AAntes.Usos do
+    begin
+      if not Cuenta.TryGetValue(ClaveDe(U), N) then
+        N := 0;
+      Cuenta.AddOrSetValue(ClaveDe(U), N + 1);
+    end;
+    for var U in AAhora.Usos do
+    begin
+      if not Cuenta.TryGetValue(ClaveDe(U), N) then
+        N := 0;
+      Cuenta.AddOrSetValue(ClaveDe(U), N - 1);
+    end;
+    var Nuevos: TArray<TClave> := [];
+    for var P in Cuenta do
+      if P.Value < 0 then
+        Nuevos := Nuevos + [P.Key];
+    var Dichos: TArray<Integer> := [];
+    for var P in Cuenta do
+      if P.Value > 0 then
+      begin
+        var H := Default(THallazgoDeDcc);
+        H.Path := FRutas[P.Key.Doc];
+        H.Nombre := SinMayusculas(TPath.GetFileName(H.Path));
+        H.Linea := P.Key.Linea;
+        H.Antes := DestinoDe(P.Key);
+        H.Ahora.Linea := SIN_DESTINO;
+        for var K := 0 to High(Nuevos) do
+          if (Nuevos[K].Doc = P.Key.Doc) and (Nuevos[K].Linea = P.Key.Linea) and
+             (TArray.IndexOf<Integer>(Dichos, K) < 0) then
+          begin
+            H.Ahora := DestinoDe(Nuevos[K]);
+            Dichos := Dichos + [K];
+            Break;
+          end;
+        Result := Result + [H];
+      end;
+    for var K := 0 to High(Nuevos) do
+      if TArray.IndexOf<Integer>(Dichos, K) < 0 then
+      begin
+        var H := Default(THallazgoDeDcc);
+        H.Path := FRutas[Nuevos[K].Doc];
+        H.Nombre := SinMayusculas(TPath.GetFileName(H.Path));
+        H.Linea := Nuevos[K].Linea;
+        H.Antes.Linea := SIN_DESTINO;
+        H.Ahora := DestinoDe(Nuevos[K]);
+        Result := Result + [H];
+      end;
+  finally
+    Cuenta.Free;
+  end;
+end;
+
+function TJuezCompilador.UsosQueVanA(const ADestinos: TArray<TDestinoDeUso>): TArray<TSitioDeUso>;
+var
+  Docs, Lineas, Cols: TArray<Integer>;
+begin
+  Result := [];
+  if FMotivo <> '' then
+    Exit;
+  // (cada destino, por el numero de su fichero: se compara un millon de veces)
+  for var D in ADestinos do
+  begin
+    var N: Integer;
+    if (D.Path <> '') and FNumeros.TryGetValue(ClaveDeRuta(D.Path), N) then
+    begin
+      Docs := Docs + [N];
+      Lineas := Lineas + [D.Linea];
+      Cols := Cols + [D.Col];
+    end;
+  end;
+  if Length(Docs) = 0 then
+    Exit;
+  var Lista := TList<TSitioDeUso>.Create;
+  try
+    for var U in FBase.Usos do
+      for var K := 0 to High(Docs) do
+        if (U.DestDoc = Docs[K]) and (U.DestLinea = Lineas[K]) and (U.DestCol = Cols[K]) then
+        begin
+          var S: TSitioDeUso;
+          S.Path := FRutas[U.Doc];
+          S.Linea := U.Linea;
+          S.ColDeDcc := U.Col;
+          Lista.Add(S);
+          Break;
+        end;
+    Result := Lista.ToArray;
+  finally
+    Lista.Free;
+  end;
+end;
+
+function TJuezCompilador.CabeLaDeDespues: string;
+var
+  Tope: Integer;
+begin
+  Result := FMotivo;
+  if Result = '' then
+    Result := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_DESPUES), FBase.Ms, Tope);
+end;
+
+function TJuezCompilador.Despues(out ANoSePudo: string): TArray<THallazgoDeDcc>;
+begin
+  try
+    try
+      Result := Compara(ANoSePudo);
+    except
+      // lo que falle aqui (el disco, un dcc que no arranca) es no haber podido juzgar, no un cambio malo
+      on E: Exception do
+      begin
+        Result := [];
+        ANoSePudo := E.Message;
+      end;
+    end;
+  finally
+    // el cerrojo de escritura, lo que dura la compilacion y nada mas
+    Suelta;
+  end;
+end;
+
+function TJuezCompilador.Compara(out ANoSePudo: string): TArray<THallazgoDeDcc>;
+var
+  Tope: Integer;
+begin
+  Result := [];
+  ANoSePudo := FMotivo;
+  if ANoSePudo <> '' then
+    Exit;
+  // si el cerrojo se solto, otra vez, y con la puerta delante: lo que dcc abra ahora puede no ser lo que se juzgo
+  if not FConCerrojo then
+  begin
+    EnterFileEdit;
+    FConCerrojo := True;
+    ANoSePudo := LaPuerta;
+    if ANoSePudo <> '' then
+      Exit;
+  end;
+  ANoSePudo := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_DESPUES), 0, Tope);
+  if ANoSePudo <> '' then
+    Exit;
+  var Ahora := Corre(Tope);
+  FMsDeDespues := Ahora.Ms;
+  // cortado por su plazo: no ha dicho nada del cambio
+  if Ahora.Cortado then
+  begin
+    ANoSePudo := MsgFmt(SF_JUEZ_NO_ACABO_FMT, [(Ahora.Ms + 999) div 1000]);
+    Exit;
+  end;
+  Result := LoNuevo(FBase, Ahora);
+end;
+
+function TJuezCompilador.LoCompila(const APath: string): Boolean;
+var
+  N: Integer;
+begin
+  Result := (FMotivo = '') and FNumeros.TryGetValue(ClaveDeRuta(TPath.GetFullPath(APath)), N) and (N < FDocsDeAntes);
+end;
+
+function TJuezCompilador.MsDeAntes: Int64;
+begin
+  Result := FBase.Ms;
+end;
+
+function TJuezCompilador.MsDeDespues: Int64;
+begin
+  Result := FMsDeDespues;
+end;
+
+end.

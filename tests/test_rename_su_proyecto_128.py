@@ -16,16 +16,17 @@ es lo que compila, al objetivo.
   P3 rename apply: escribe el UCalc de Uno, no toca el de Dos, y los dos proyectos compilan
   C1 (campo) references de Doble en Uno: la llamada de Tres\\UUsa sale CONFIRMADA con su project
      (Tres.dproj) (ROJA: rechazada, resuelta a la UAyuda de Uno)
-  C2 rename preview: la llamada de Tres en changes, y RENAME-017 SOLO por los dos Doble de la UAyuda
-     de Uno, del MISMO proyecto (un solo juez: la barrera sigue), que son los lookalikes
+  C2 rename preview: la llamada de Tres en changes; los dos Doble de la UAyuda de Uno, del MISMO
+     proyecto, negaban (RENAME-017: un solo juez) hasta la 1.37, y desde la 1.38 el COMPILADOR dice
+     que van a otra declaracion (RENAME-046): aplicable, sin lookalikes
   T1 (al reves, medido en vivo el 5-nov) Tres compila SU copia de UCalc: el motor de Uno da su
      llamada a Doble por nuestra y el de Tres, por la suya. references: la llamada NO sale
      confirmada; sale en rejected con su project (ROJA contra el primer arreglo: confirmada)
   T2 rename apply: el UCalc de Uno renombrado, la llamada de Tres intacta, y Tres compila (ROJA:
      la renombraba, y Tres no compilaria)
 
-Desde la 1.37 un rename se queda en su proyecto y no busca los demas (test_unidad_compartida_137): los de aqui, con
-allroots=true, que los sigue cambiando y juzgando cada uno por el suyo.
+Desde la 1.38 un rename alcanza a su proyecto y a los de su project group, y a nada mas (hasta la 1.37 habia un
+allroots=true): los de aqui van cada par en un grupo, y cada uno lo sigue juzgando el motor del suyo.
 
 Uso:  python tests/test_rename_su_proyecto_128.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -68,7 +69,7 @@ def preview(path):
     j = {}
     for _ in range(4):
         j = mc.como_json(call('delphi_rename_symbol', {'path': path, 'line': 4, 'character': 10,
-                                                       'newname': 'Duplica', 'allroots': True}, 300))
+                                                       'newname': 'Duplica'}, 300))
         if not j.get('unverifiedCount'):
             break
     return j
@@ -101,7 +102,8 @@ try:
     unidad(DOS, 'UCalc', DOBLE % ('UCalc', 'X + X'))
     PAS = os.path.join(h, 'UCalc.pas')
     PAS_DOS = os.path.join(h, 'Dos', 'UCalc.pas')
-    check('preparacion: Uno y Dos compilan', compila(UNO) and compila(DOS))
+    check('preparacion: Uno y Dos compilan, y van en un project group',
+          compila(UNO) and compila(DOS) and not mc.fallo(mc.agrupa(call, os.path.join(h, 'Los2.groupproj'), [UNO, DOS])))
 
     j = preview(PAS)
     bl = ' '.join(j.get('blockers') or [])
@@ -117,8 +119,7 @@ try:
           r.get('rejectedByTheirProject') == 2, str(r)[:900])
 
     j = mc.como_json(call('delphi_rename_symbol', {'path': PAS, 'line': 4, 'character': 10,
-                                                   'newname': 'Duplica', 'mode': 'apply',
-                                                   'allroots': True}, 300))
+                                                   'newname': 'Duplica', 'mode': 'apply'}, 300))
     uno_txt = open(PAS, encoding='utf-8-sig').read()
     dos_txt = open(PAS_DOS, encoding='utf-8-sig').read()
     check('P3 apply: el UCalc de Uno renombrado, el de Dos intacto, y los dos compilan',
@@ -136,7 +137,8 @@ try:
     call('delphi_config', {'command': 'add-unit', 'project': TRES, 'path': PAS_C})
     unidad(TRES, 'UAyuda', AYUDA_TRES)
     unidad(TRES, 'UUsa', USA)
-    check('preparacion: Uno y Tres compilan', compila(UNO_C) and compila(TRES))
+    check('preparacion: Uno y Tres compilan, y van en un project group',
+          compila(UNO_C) and compila(TRES) and not mc.fallo(mc.agrupa(call, os.path.join(c, 'Los2.groupproj'), [UNO_C, TRES])))
 
     r = refs(PAS_C)
     usa = de(mc.aciertos(r, 'confirmed'), 'tres\\uusa.pas')
@@ -146,10 +148,13 @@ try:
 
     j = preview(PAS_C)
     look = mc.aciertos(j, 'lookalikes')
-    check('C2 rename: la llamada de Tres en changes, y RENAME-017 solo por los dos Doble de la UAyuda de Uno',
-          len(de(mc.aciertos(j, 'changes'), 'tres\\uusa.pas')) == 1 and j.get('applicable') is False and
-          mc.es(' '.join(j.get('blockers') or []), 'SR_RENAME_HOMONYMS_FMT') and len(look) == 2 and
-          len(de(look, 'c\\uayuda.pas')) == 2, str(j)[:900])
+    check('C2 rename: la llamada de Tres en changes, y los dos Doble de la UAyuda de Uno ya no niegan: el compilador '
+          'dice que son otro (RENAME-046; hasta la 1.37, RENAME-017)',
+          len(de(mc.aciertos(j, 'changes'), 'tres\\uusa.pas')) == 1 and j.get('applicable') is True and
+          not mc.es(' '.join(j.get('blockers') or []), 'SR_RENAME_HOMONYMS_FMT') and
+          # (siguen listados: se quedan con el nombre viejo, y la respuesta dice donde se declara cada uno)
+          len(look) == 2 and all(x.get('path', '').lower().endswith('uayuda.pas') and x.get('resolvedTo') for x in look) and
+          mc.es(' '.join(j.get('warnings') or []), 'SN_RENAME_RESUELTOS_FMT'), str(j)[:900])
     # --- al reves: Tres (subcarpeta) compila su PROPIA copia de UCalc; el motor de Uno le resuelve
     # UCalc a la de Uno
     t = os.path.join(JAIL, 't')
@@ -161,7 +166,8 @@ try:
     unidad(TRES_T, 'UUsa', USA)
     PAS_T = os.path.join(t, 'UCalc.pas')
     USA_T = os.path.join(t, 'Tres', 'UUsa.pas')
-    check('preparacion: Uno y Tres (con su UCalc) compilan', compila(UNO_T) and compila(TRES_T))
+    check('preparacion: Uno y Tres (con su UCalc) compilan, y van en un project group',
+          compila(UNO_T) and compila(TRES_T) and not mc.fallo(mc.agrupa(call, os.path.join(t, 'Los2.groupproj'), [UNO_T, TRES_T])))
 
     r = refs(PAS_T)
     rej = de(mc.aciertos(r, 'rejected'), 'tres\\uusa.pas')
@@ -171,8 +177,7 @@ try:
 
     preview(PAS_T)  # los motores calientes antes de escribir (preview ya repite)
     j = mc.como_json(call('delphi_rename_symbol', {'path': PAS_T, 'line': 4, 'character': 10,
-                                                   'newname': 'Duplica', 'mode': 'apply',
-                                                   'allroots': True}, 300))
+                                                   'newname': 'Duplica', 'mode': 'apply'}, 300))
     uno_txt = open(PAS_T, encoding='utf-8-sig').read()
     usa_txt = open(USA_T, encoding='utf-8-sig').read()
     check('T2 apply: el UCalc de Uno renombrado, la llamada de Tres intacta, y los dos compilan',

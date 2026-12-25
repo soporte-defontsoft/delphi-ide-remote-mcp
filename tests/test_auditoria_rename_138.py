@@ -6,12 +6,14 @@ y hacian otra cosa.
   M01 el nombre nuevo ya es una funcion de otra unidad, y quien la llama esta en una carpeta del search path donde nadie
       escribe el viejo: RENAME-023 (ROJO contra la 1.37.0, y contra la 1.36.2: applicable, e imprimia 19 19 por 19 7)
   M01q guardas: con la llamada calificada, o con un nombre libre, el rename se aplica y el programa imprime lo mismo
-  M02 allroots=true: el uso que otro proyecto tiene en una carpeta de SU search path, que nadie lista, cambia y ese
+  M02 con los dos en un project group: el uso que otro proyecto tiene en una carpeta de SU search path, que nadie lista, cambia y ese
       proyecto compila (ROJO: applicable, con su carpeta en scope, y no compilaba); references lo lista con su proyecto
   M02m ...y uno que solo puede resolver el motor de ese proyecto: un miembro, por una variable de una unidad suya
   M03 en una linea con el campo y otra cosa que se llama igual (Cliente.Saldo + Saldo, Cliente.Saldo := Saldo) cambia solo
       el campo (ROJO: las dos; no compilaba o, con otro Credito a la vista, compilaba e imprimia otro valor)
-  Con allroots=true, lo que quedaba a medias (revisor de la 1.38, 23-dic-2026; rojos contra el commit del M01-M03):
+  Desde la 1.38 un rename alcanza a su proyecto y a los de su project group, y a nada mas (hasta la 1.37, allroots=true): cada
+  par de proyectos de aqui va en un grupo (mc.agrupa).
+  Con otro proyecto en el alcance, lo que quedaba a medias (revisor de la 1.38, 23-dic-2026; rojos contra el commit del M01-M03):
   F1 el override de otro proyecto a traves de una clase que solo compila el (que no escribe el metodo) cambia, y compila
      (ROJO: applied, "es otro simbolo" y E2137)
   F2 el form de otro proyecto que nombra un modulo de datos compartido solo en su .dfm (DataSource = DM.DS1) cambia con el, y
@@ -88,6 +90,12 @@ def como_estaban(foto):
             mc.escribe_bytes(f, t.encode())
 
 
+def agrupa(*nombres):
+    """Esos proyectos, en UN project group: desde la 1.38, el alcance de un rename."""
+    r = mc.agrupa(s.call, os.path.join(J, 'G' + nombres[0] + '.groupproj'), [os.path.join(J, n, n + '.dproj') for n in nombres])
+    check('fixture: %s, en un project group' % ' y '.join(nombres), not mc.fallo(r), r[:300])
+
+
 def renombra(donde_, nuevo, **k):
     r = s.call('delphi_rename_symbol', dict(donde_, newname=nuevo, mode='apply', **k), t=900)
     return mc.como_json(r) or {}, r
@@ -133,12 +141,13 @@ try:
     suyos = [f for g in (mc.como_json(r) or {}).get('confirmed') or [] for f in g['files'] if f['name'] == 'UUsaDos.pas']
     check('M02 references lista el uso de la carpeta que solo busca el otro proyecto, y dice de quien es (ROJO)',
           len(suyos) == 1 and 'Dos.dproj' in str(suyos), r[:1200])
-    j, r = renombra(donde(uno, 'SumaComun', 'SumaComun'), 'TotalComun', allroots=True)
+    agrupa('Uno', 'Dos')
+    j, r = renombra(donde(uno, 'SumaComun', 'SumaComun'), 'TotalComun')
     ahora = imprime('Uno'), imprime('Dos')
-    check('M02 allroots=true: cambia tambien alli, y los dos programas imprimen lo mismo (ROJO: Dos no compilaba)',
+    check('M02 con los dos en un grupo: cambia tambien alli, y los dos programas imprimen lo mismo (ROJO: Dos no compilaba)',
           j.get('applied') is True and 'TotalComun' in mc.lee(usa_dos) and ahora == antes, (ahora, r[:900]))
     como_estaban(foto)
-    j, r = renombra(donde(uno, 'Create.Total', 'Total'), 'Importe', allroots=True)
+    j, r = renombra(donde(uno, 'Create.Total', 'Total'), 'Importe')
     ahora = imprime('Uno'), imprime('Dos')
     check('M02m ...y un miembro que solo resuelve el motor del otro proyecto (ROJO)',
           j.get('applied') is True and 'Cuenta.Importe' in mc.lee(miembro) and ahora == antes, (ahora, r[:900]))
@@ -189,7 +198,8 @@ try:
     consola('FamDos', 'UBase1, UMedio, UHija', '  THija.Create.Pinta;', ['Base', 'SoloF'])
     antes = imprime('FamUno'), imprime('FamDos')
     check('fixture: los dos de la familia compilan', antes == ('1', '2'), antes)
-    j, r = renombra(donde(dpr, 'Create.Pinta', 'Pinta'), 'Dibuja', allroots=True)
+    agrupa('FamUno', 'FamDos')
+    j, r = renombra(donde(dpr, 'Create.Pinta', 'Pinta'), 'Dibuja')
     ahora = imprime('FamUno'), imprime('FamDos')
     check('F1 el override de otro proyecto por una clase intermedia suya cambia, y compila (ROJO: E2137)',
           j.get('applied') is True and 'THija.Dibuja' in mc.lee(hija) and ahora == antes, (ahora, r[:900]))
@@ -202,7 +212,8 @@ try:
     consola('Cuatro', "UImp, UInf in '..\\ListaDos\\UInf.pas'", '  Writeln(ImporteViejo, #32, Publica);', ['ListaUno'])
     antes = imprime('Tres'), imprime('Cuatro')
     check('fixture: Tres y Cuatro compilan', antes == ('19', '19 7'), antes)
-    j, r = renombra(donde(dpr, 'ImporteViejo', 'ImporteViejo'), 'ImporteNeto', allroots=True)
+    agrupa('Tres', 'Cuatro')
+    j, r = renombra(donde(dpr, 'ImporteViejo', 'ImporteViejo'), 'ImporteNeto')
     ahora = imprime('Tres'), imprime('Cuatro')
     check('F3 una unidad que LISTA el otro proyecto y llama al nombre nuevo: RENAME-023 (ROJO: 19 19)',
           j.get('applied') is False and mc.es(str(j.get('blockers')), 'SR_RENAME_CAMBIA_DESTINO_FMT') and
@@ -214,7 +225,8 @@ try:
            'UCuenta')
     dpr = consola('Cinco', 'UCuenta', '  Writeln(Contador);', ['Cond'])
     consola('Seis', 'UCuenta, UCond', '  Suma;\n  Writeln(Contador);', ['Cond', 'CondDos'])
-    r = s.call('delphi_rename_symbol', dict(donde(dpr, 'Contador', 'Contador'), newname='Cuantos', allroots=True), t=600)
+    agrupa('Cinco', 'Seis')
+    r = s.call('delphi_rename_symbol', dict(donde(dpr, 'Contador', 'Contador'), newname='Cuantos'), t=600)
     j = mc.como_json(r) or {}
     check('F4 un uso del otro proyecto que su motor no sabe: niega (RENAME-018) y dice de quien es y por que (ROJO: sin motivo)',
           j.get('applicable') is False and mc.es(str(j.get('unverified')), 'SN_REFS_SOLO_DE_OTRO_SIN_JUZGAR_FMT')
@@ -236,8 +248,9 @@ try:
     aqui = donde(dm[:-4] + '.pas', '  DM: TDM', 'DM')
     r = s.call('delphi_references', aqui, t=600)
     check('F2 references lista el form del otro proyecto (ROJO)', 'UMain.dfm' in str((mc.como_json(r) or {}).get('designer')), r[:900])
-    j, r = renombra(aqui, 'Datos', allroots=True)
-    check('F2 allroots=true: su .dfm cambia con el modulo (ROJO: se quedaba en DM.DS1, sin decirlo)',
+    agrupa('Siete', 'Ocho')
+    j, r = renombra(aqui, 'Datos')
+    check('F2 con los dos en un grupo: su .dfm cambia con el modulo (ROJO: se quedaba en DM.DS1, sin decirlo)',
           j.get('applied') is True and 'object Datos: TDatos' in mc.lee(dm) and 'DataSource = Datos.DS1' in mc.lee(vista), r[:900])
 
     # ---- J1: una unit de fuera de la jaula, que el .dpr nombra con su ruta (el motor la resuelve igual)
@@ -251,9 +264,12 @@ try:
                   '  Caja := TCaja.Create;\n  Pasa;\n  Writeln(Caja.Nivel);', ['TipJ', 'RepJ'])
     r = s.call('delphi_rename_symbol', dict(donde(dpr, 'Caja.Nivel', 'Nivel'), newname='Altura'), t=600)
     kept = [h for g in (mc.como_json(r) or {}).get('keptPlaces') or [] for f in g['files'] for h in f['hits'] if 'Caja.Nivel' in h['text']]
+    # (los avisos, aparte: RENAME-045 cita la puerta del build, BUILD-061, que nombra lo que el .dpr ESCRIBE - el
+    # agente lo lee en su proyecto -, no donde se declara lo de fuera)
+    listas = str({k: v for k, v in (mc.como_json(r) or {}).items() if k != 'warnings'})
     check('J1 rename: lo que se declara fuera de la jaula es "de fuera", sin su ruta ni su linea (ROJO: las daba)',
           [(h.get('resolvedTo'), 'resolvedLine' in h) for h in kept] == [(mc.catalogo()['SF_REFS_DE_FUERA'], False)]
-          and 'UExtZz.pas' not in r, (kept, r[:1200]))
+          and 'UExtZz.pas' not in listas, (kept, r[:1200]))
     dpr = consola('Diez', "UTipJ, UExtZz in '..\\..\\fuera\\UExtZz.pas', UDirecta",
                   '  Suelta;\n  with TCaja.Create do Writeln(Nivel);', ['TipJ', 'RepK'])
     r = s.call('delphi_references', donde(os.path.join(J, 'TipJ', 'UTipJ.pas'), 'Nivel: Integer', 'Nivel'), t=600)

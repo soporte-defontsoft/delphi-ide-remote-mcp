@@ -138,6 +138,9 @@ REGLAS = [
       ('Mcp.Tools.Styles.pas', 'CompilaRcEnContenedor'),
       ('Lsp.TestRunner.pas', 'CorreEnContenedor'), ('Mcp.Tools.Adb.pas', 'RunAdb'),
       ('Mcp.Tools.Git.pas', 'GitCorre'),
+      # dcc por su ruta, el juez de un rename (1.38): la linea la compone el servidor (OpcionesDeDcc), con el
+      # entorno del build y tras LA puerta del build (PuertaDelBuildDe); lo que escribe, a la casa del servidor
+      ('Lsp.JuezCompilador.pas', 'TJuezCompilador.Corre'),
       # un ayudante de la caja en su contenedor (los renderizadores, su pregunta de
       # las clases COM y el conversor de estilos): eran tres a mano, R5 de la 1.27
       ('Lsp.FormRender.pas', 'CorreAyudante'),
@@ -1640,6 +1643,10 @@ REGLAS = [
       # LeeTrozoDeBytes, V80 de la 1.23.1, y el de /files, P8 de la 1.29) y el
       # decodificador que usan ella y LeeTexto, tras la puerta
       ('Lsp.Puertas.pas', 'LeeBytes'), ('Lsp.Puertas.pas', 'AbreParaLeer'), ('Lsp.Puertas.pas', 'TextoDeFichero'),
+      # el indice que dcc acaba de escribir en la casa del servidor (el juez de un rename, 1.38): lo abre LA
+      # puerta (AbreParaLeer) y sobre ese flujo lo lee el lector de JSON de la RTL, sin subirlo entero (53 MB
+      # en 16 MB de memoria, medido)
+      ('Lsp.JuezCompilador.pas', 'TJuezCompilador.LeeIndice'),
       # (RepoOf leia .git\HEAD a mano: desde la 1.22.2 la rama la da git, RamaDelRepo)
      # (la descarga de /files abria su TFileStream a mano tras ReadPathDenied: desde P8 de la
      # 1.29 la abre AbreParaLeer, como el trozo de delphi_fetch y el de remote-run)

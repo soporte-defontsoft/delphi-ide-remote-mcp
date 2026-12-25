@@ -6,14 +6,25 @@ Cada caso es un proyecto pequeno hecho para romper un rename (tests/banco_rename
 DESPUES. El veredicto no sale de un texto de la respuesta:
 
   aplicado  el programa sigue compilando y escribe lo MISMO
-  roto      se aplico y ya no compila, o compila y escribe otra cosa
+  dicho     se aplico, ya no compila o escribe otra cosa, y la respuesta LO DICE: el compilador, que compila el
+            proyecto antes y despues, dio el sitio y el motivo (compilerFindings, RENAME-043; desde la 1.38)
+  sin comprobar  se aplico, ya no compila o escribe otra cosa, y la respuesta dice que el compilador NO pudo
+            comprobarlo (compilerChecked=false, RENAME-045) y manda compilar
+  roto      se aplico, ya no compila o escribe otra cosa, y nadie lo dijo
   negado    no se aplico (y entonces no puede haber escrito nada)
 
+David, 24-dic-2026: "compilas el proyecto y si te falta algo por renombrar, pues te van a salir toda la lista de lo que te
+falta". Un rename no se deshace: lo que rompe se DICE, como en el IDE, y quien renombra lo arregla. Lo que no puede
+quedar es roto y callado.
+
   B0 los proyectos de los casos compilan antes de tocarlos
-  B1 ningun rename se aplica y rompe, fuera de ROTOS_CONOCIDOS
-  B2 ...y esa lista esta al dia: lo que ya no rompe sale de ella (deuda declarada, que solo encoge)
+  B1 ningun rename se aplica y rompe SIN DECIRLO, fuera de ROTOS_CONOCIDOS (lo que el compilador no ve: un nombre en
+     una cadena, por RTTI, por OLE, lo que exporta una DLL)
+  B2 ...y esa lista esta al dia: lo que ya no rompe callado sale de ella (deuda declarada, que solo encoge)
+  B2b los que rompe diciendo que el compilador no lo comprobo, los de SIN_COMPROBAR y ninguno mas
   B3 un rename negado no escribe nada
   B4 los que se aplicaban bien se siguen aplicando (APLICAN): arreglar uno roto no puede costar negar uno bueno
+  B5 el compilador no avisa en falso: uno que queda igual no trae nada suyo
 
 Medido el 24-dic-2026 con esta bateria: la 1.37.0 publicada rompia 41 de estos 148 (aplicaba bien 33 y negaba 72),
 sin que nada lo viese: las baterias miraban la respuesta, no el programa.
@@ -30,29 +41,31 @@ from mcp_cliente import check
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'banco_rename'))
 import arnes
 
-# los que hoy se aplican y rompen: el diseno del renombrado de la 1.38 (plan-1-38, bloque C) los va cerrando
+# los que se aplican, rompen y NADIE lo dice, por su causa. Deuda declarada, que solo encoge (eran 44 antes del
+# compilador: 35 los dice el ahora y 1 se niega). SIN JUEZ: el compilador compila igual y no lo ve - lo que exporta una
+# DLL, un nombre leido por RTTI o por OLE, o escrito en una cadena de una libreria -
 ROTOS_CONOCIDOS = {
-    'c1/captura_uses', 'c1/captura_uses_rtl', 'c1/enum_tapa_const', 'c1/heredado_captura', 'c1/itf_rtl',
-    'c1/miembro_tapa_copy', 'c1/miembro_tapa_global', 'c1/ovr_rtl', 'c2/atrib_desde_clase', 'c2/atrib_desde_uso',
-    'c2/local_a_result', 'c2/local_a_self', 'c2/param_a_result', 'c3/exports', 'c3/helper_tapa', 'c3/itf_allroots',
-    'c3/itf_base_desde_uso', 'c3/itf_sp_nadie', 'c3/param_a_result', 'c3/with_captura', 'c5/clase_a_nombre_rtl',
-    'c5/clase_a_tlist', 'c5/dos_en_carpeta', 'c5/fam2_alias', 'c5/fam2_anidada', 'c5/inc_otra_ext',
-    'c5/inc_subcarpeta', 'c5/uso_fuera_jaula', 'c5/uso_fuera_sp', 'c6/global_a_prop_form', 'c6/raiz_tapada',
-    'c7/externalsym', 'c7/if_declared', 'c7/json_campo', 'c7/operador', 'c8/captura_en_dpr', 'c8/if_const_ge',
-    'c8/if_sizeof', 'c8/miembro_oculta_rtl', 'c10/ole_real', 'c11/local_en_inc', 'c12/cadena_en_libreria',
-    'c12/exports_dll', 'c12/implements_deleg'}
-# los que se aplican y el programa queda igual
+    'c3/exports', 'c7/json_campo', 'c10/ole_real', 'c12/cadena_en_libreria', 'c12/exports_dll',
+    # FUERA DEL ALCANCE (David, 24-dic-2026): otro proyecto en la misma carpeta, sin project group. Con el grupo
+    # (c5/dos_en_carpeta_all) se aplica en los dos
+    'c5/dos_en_carpeta'}
+# ...y los que se aplican, rompen y la respuesta dice que el compilador NO pudo comprobarlo (RENAME-045): un proyecto
+# que lee de fuera de las raices (la puerta del build lo niega) y un .dpr sin .dproj (RENAME-040: suelto)
+SIN_COMPROBAR = {
+    'c5/uso_fuera_jaula', 'c5/uso_fuera_sp', 'c11/sin_dproj', 'c11/sin_dproj_dpr'}
+# los que se aplican y el programa queda igual (39 antes del compilador)
 APLICAN = {
     'c2/atrib_nombre_entero', 'c2/cabecera_partida', 'c2/cabecera_partida_impl', 'c2/ifdef_descuadra',
     'c3/cabecera_partida_impl', 'c3/ifdef_mitad', 'c3/miembro_choca_hija', 'c3/prop_republicada_sp',
     'c4/cadena_multilinea', 'c4/fam_generica', 'c4/fam_med_generica', 'c4/fam_normal', 'c4/fam_partida',
-    'c4/on_e_unico', 'c4/t_array', 'c4/t_classprop', 'c4/t_forward', 'c4/t_gato', 'c4/t_getter', 'c4/t_puntero',
-    'c4/t_tipofn', 'c4/t_variante', 'c5/dos_en_carpeta_all', 'c5/fam2_control', 'c5/fam2_partida',
-    'c7/external_name', 'c7/if_const', 'c7/if_otra_unidad', 'c8/captura_uses_antes', 'c8/if_const_bool',
-    'c8/if_const_eq', 'c8/if_const_lt', 'c9/ole_nombrado', 'c11/ifdef_begin_doble', 'c11/ifdef_end_doble',
-    'c11/local_a_nombre_usado_por_with', 'c11/main_en_otra_carpeta', 'c11/main_en_otra_carpeta_dpr',
-    'c11/main_en_otra_carpeta_ub'}
-# el programa escribe su propio nombre: su salida cambia con un rename bien hecho
+    'c4/on_e_segundo', 'c4/on_e_tapa_campo', 'c4/on_e_unico', 'c4/t_array', 'c4/t_classprop', 'c4/t_forward',
+    'c4/t_gato', 'c4/t_getter', 'c4/t_nodo', 'c4/t_puntero', 'c4/t_tipofn', 'c4/t_variante', 'c5/dos_en_carpeta_all',
+    'c5/fam2_control', 'c5/fam2_partida', 'c6/form_dato', 'c6/form_dato_tag', 'c7/external_name', 'c7/if_const',
+    'c7/if_otra_unidad', 'c8/captura_uses_antes', 'c8/if_const_bool', 'c8/if_const_eq', 'c8/if_const_lt',
+    'c9/ole_nombrado', 'c9/sobrecarga_global_rtl', 'c9/sobrecarga_rtl', 'c9/with_rtl', 'c11/ifdef_begin_doble',
+    'c11/ifdef_end_doble', 'c11/local_a_nombre_usado_por_with', 'c11/main_en_otra_carpeta',
+    'c11/main_en_otra_carpeta_dpr', 'c11/main_en_otra_carpeta_ub', 'c13/suelta_uso_en_inc',
+    'c13/suelta_uso_en_writeln'}
 CAMBIA_SU_SALIDA = {'c6/raiz_variable', 'c6/raiz_clase'}
 
 BASE = mc.carpeta('banco_rename_138')
@@ -96,10 +109,12 @@ def corre(clave, c):
     antes = [arnes.compila(base, p[0], p[1], c.get('define', ''))[0] + exporta(base, c) for p in progs]
     if any('NO COMPILA' in a for a in antes):
         return 'fixture', antes
+    # (los casos de varios proyectos que comparten algo: en UN project group, el alcance de un rename desde la 1.38;
+    # hasta la 1.37 pedian allroots=true)
+    if c.get('allroots'):
+        arnes.grupo(base, 'Grupo.groupproj', [p[0] for p in progs])
     f0 = arnes.foto(base)
     args = dict(arnes.donde(base, *c['en']), newname=c['nuevo'], mode='apply')
-    if c.get('allroots'):
-        args['allroots'] = True
     r = s.call('delphi_rename_symbol', args, t=200) or ''
     j = mc.como_json(r) or {}
     f1 = arnes.foto(base)
@@ -107,7 +122,13 @@ def corre(clave, c):
     if not j.get('applied'):
         return ('negado y escribio' if escribio else 'negado'), (escribio, r[:300])
     despues = [arnes.compila(base, p[0], p[1], c.get('define', ''))[0] + exporta(base, c) for p in progs]
-    return ('aplicado' if antes == despues else 'roto'), (antes, despues)
+    dice = ['%s:%s %s' % (os.path.basename(h.get('path', h.get('file', ''))), h.get('line', ''), h.get('says', ''))
+            for h in j.get('compilerFindings') or []]
+    if antes == despues:
+        return ('aplicado y avisado' if dice else 'aplicado'), (antes, dice[:3])
+    if not dice and j.get('compilerChecked') is False and mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT'):
+        return 'sin comprobar', (antes, despues, mc.ids(r)[:6])
+    return ('dicho' if dice else 'roto'), (antes, despues, dice[:3])
 
 
 try:
@@ -129,15 +150,22 @@ try:
           [(k, detalle[k]) for k in sorted(malos)][:6])
     rotos = los('roto') - CAMBIA_SU_SALIDA
     nuevos = sorted(rotos - ROTOS_CONOCIDOS)
-    check('B1 ningun rename se aplica y rompe, fuera de los %d conocidos' % len(ROTOS_CONOCIDOS), not nuevos,
+    print('NOTA: %d aplicados, %d dichos por el compilador, %d sin comprobar y dicho, %d rotos y callados, %d negados'
+          % (len(los('aplicado')), len(los('dicho')), len(los('sin comprobar')), len(rotos), len(los('negado'))))
+    check('B1 ningun rename se aplica y rompe SIN DECIRLO, fuera de los %d conocidos' % len(ROTOS_CONOCIDOS), not nuevos,
           [(k, detalle[k]) for k in nuevos][:6])
-    check('B2 ...y la lista de conocidos, al dia: lo que ya no rompe sale de ella', not (ROTOS_CONOCIDOS - rotos),
+    check('B2 ...y la lista de conocidos, al dia: lo que ya no rompe callado sale de ella', not (ROTOS_CONOCIDOS - rotos),
           sorted(ROTOS_CONOCIDOS - rotos))
+    check('B2b los que rompe diciendo que el compilador no pudo comprobarlo (RENAME-045): los %d de siempre' % len(SIN_COMPROBAR),
+          los('sin comprobar') == SIN_COMPROBAR, sorted(los('sin comprobar') ^ SIN_COMPROBAR))
     check('B3 un rename negado no escribe nada', not los('negado y escribio'),
           [(k, detalle[k]) for k in sorted(los('negado y escribio'))][:6])
     ya_no = sorted(APLICAN - los('aplicado'))
     check('B4 los %d que se aplicaban bien se siguen aplicando' % len(APLICAN), not ya_no,
           [(k, veredicto[k], detalle[k]) for k in ya_no][:6])
+    en_falso = sorted(los('aplicado y avisado') - CAMBIA_SU_SALIDA)
+    check('B5 el compilador no avisa en falso: uno que queda igual no trae nada suyo', not en_falso,
+          [(k, detalle[k]) for k in en_falso][:6])
 finally:
     s.mata()
 

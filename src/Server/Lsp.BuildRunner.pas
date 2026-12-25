@@ -105,6 +105,11 @@ function CitaTrasElCodigo(const ALinea, ACodigo: string): string;
   medido el 13-nov-2026: corte en el caracter 128). El lector de
   MensajesSinClasificar, expuesto para sus tests. }
 function EsMensajeSinClasificar(const ALinea: string): Boolean;
+{ Una linea de dcc o de msbuild en sus partes, por EL lector de sus dos formas (PosicionDelCodigo): el codigo, el
+  fichero que nombra ('' si ninguno), su linea (1-based; 0 si no la dice) y el texto que sigue al codigo. False si
+  la linea no lleva codigo. Con ella lee el juez de un rename lo que dice dcc lanzado sin msbuild
+  (Lsp.JuezCompilador, 1.38), y de ella sale FicheroDelMensaje. }
+function PartesDelMensaje(const ALinea: string; out ACodigo, AFichero, ATexto: string; out ANumero: Integer): Boolean;
 function SdkPorDefectoDelIde(const AVersion, APlat: string): string;
 { El SDK que toma un build de APlat cuyo proyecto no fija ninguno: el de por defecto del IDE si su
   fichero esta (AEsElDelIde), el de su nombre de siempre (Linux64.sdk) o el unico que hay; '' si ninguno,
@@ -211,6 +216,14 @@ type
   codigos del azar. En el interface por su prueba unitaria: B1 de test_android_red_1301
   ya no mide un error de la cadena con OTRO codigo (revisor de baterias de la 1.35) }
 function FalloAlAzarDeAndroid(AErrors: TJSONArray; const ARootDir: string): Boolean;
+
+{ LA puerta de un build (EscaneoCompileOnly, abajo: lo que el .dproj ejecutaria o haria leer de fuera), para quien
+  compila el proyecto con dcc sin pasar por msbuild - el juez de un rename, Lsp.JuezCompilador, 1.38 -: dcc abre lo
+  mismo. '' si el proyecto pasa; si no, el motivo, el que daria delphi_build. APlat/ACfg: lo que se compila;
+  ATemporal: su carpeta temporal. }
+function PuertaDelBuildDe(const ADprojPath, APlat, ACfg, ATemporal: string): string;
+{ ...y el entorno con que se lanza ese dcc: el de un build (EntornoDelBuild), sin las variables de la cuenta }
+function EntornoDeUnDcc(const ATemporal: string): string;
 
 // La negativa (LSP-065, a nombre de ATool) si uno de AFicheros mete, por un {$I}, un fichero que esta sesion no puede
 // leer; '' si no. El motor lo abre como dcc, y completion, signature y symbols contestan nombres y VALORES sin decir
@@ -3508,6 +3521,24 @@ begin
   end;
 end;
 
+function PuertaDelBuildDe(const ADprojPath, APlat, ACfg, ATemporal: string): string;
+var
+  Avisa: Boolean;
+begin
+  Result := '';
+  try
+    EscaneoCompileOnly(ADprojPath, APlat, ACfg, DiscoverRadStudio, ATemporal, AllowBuildScripts, Avisa);
+  except
+    on E: Exception do
+      Result := E.Message;
+  end;
+end;
+
+function EntornoDeUnDcc(const ATemporal: string): string;
+begin
+  Result := EntornoSinLaCuenta(EntornoDelBuild(DiscoverRadStudio, ATemporal));
+end;
+
 { Un .res SIN recursos: solo la entrada nula con que empieza todo fichero de
   recursos de Windows (DataSize 0 y nada detras de su cabecera, HeaderSize =
   el fichero), el formato que escriben rc y brcc32. Lo deja asi un build de
@@ -3598,19 +3629,35 @@ end;
   (PosicionDelCodigo). '' si no nombra ninguno. }
 function FicheroDelMensaje(const ALinea: string): string;
 var
-  Codigo: string;
+  Codigo, Texto: string;
+  Numero: Integer;
+begin
+  PartesDelMensaje(ALinea, Codigo, Result, Texto, Numero);
+end;
+
+function PartesDelMensaje(const ALinea: string; out ACodigo, AFichero, ATexto: string; out ANumero: Integer): Boolean;
+var
   DeDcc: Boolean;
 begin
-  Result := '';
-  var En := PosicionDelCodigo(ALinea, Codigo, DeDcc);
-  if En = 0 then
+  AFichero := '';
+  ATexto := '';
+  ANumero := 0;
+  var En := PosicionDelCodigo(ALinea, ACodigo, DeDcc);
+  Result := En > 0;
+  if not Result then
     Exit;
+  // lo que sigue al codigo (en la forma de msbuild, tras sus dos puntos)
+  ATexto := Copy(ALinea, En + Length(ACodigo), MaxInt).TrimLeft([':', ' ']).TrimRight;
   var Antes := Copy(ALinea, 1, En - 1);
   var P := Antes.LastIndexOf('('); // 0-based
   // tras el "(" va la linea, en digitos (y ",columna")
   if (P <= 0) or (P + 1 >= Length(Antes)) or not CharInSet(Antes.Chars[P + 1], ['0' .. '9']) then
     Exit;
-  Result := Antes.Substring(0, P).Trim;
+  AFichero := Antes.Substring(0, P).Trim;
+  var Q := P + 1;
+  while (Q < Length(Antes)) and CharInSet(Antes.Chars[Q], ['0' .. '9']) do
+    Inc(Q);
+  ANumero := StrToIntDef(Antes.Substring(P + 1, Q - P - 1), 0);
 end;
 
 { Si la linea es de un fichero cuyo NOMBRE casa con una de AMascaras (el files=

@@ -223,8 +223,11 @@ try:
     rn = mc.como_json(call('delphi_rename_symbol', {
         'path': UUNO, 'line': _decl, 'character': _uno[_decl].index('Saluda') + 1, 'newname': 'SaludaX'}))
     look = mc.aciertos(rn, 'lookalikes')
-    check('R1c rename: los homonimos en lookalikes, por carpeta y fichero (cada uno una vez), y no aplicable',
-          rn.get('applicable') is False and len(look) == 3 and mc.unicos(rn, 'lookalikes')
+    # (desde la 1.38 el compilador dice de los tres que son otro simbolo: ya no lo niegan, y siguen listados)
+    check('R1c rename: los homonimos en lookalikes, por carpeta y fichero (cada uno una vez); el compilador los da por otro '
+          'simbolo y no lo niegan (RENAME-046)',
+          rn.get('applicable') is True and mc.es(str(rn.get('warnings')), 'SN_RENAME_RESUELTOS_FMT')
+          and len(look) == 3 and mc.unicos(rn, 'lookalikes')
           and all(x.get('line0') == x.get('line', 0) - 1 and 'character0' in x for x in look),
           json.dumps(rn.get('lookalikes'))[:300])
     # R1d (1.18.1) preguntando desde la CABECERA de una rutina ANIDADA salen sus
