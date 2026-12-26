@@ -736,18 +736,45 @@ def es_esta_maquina(host):
     return bool(host) and host.lower() == os.environ.get('COMPUTERNAME', '').lower()
 
 
+PREFIJO_ROJA = 'roja_'
+
+
+def _aparta_la_roja(ruta):
+    """Si RUTA es la carpeta de esta bateria (la de carpeta()) y ya ha fallado algo, pasa a llamarse
+    <raiz temporal>\\roja_<nombre> en vez de borrarse, y lo dice: dentro va el log de su servidor, con la respuesta
+    entera. 466 baterias borran la suya al acabar, tambien rojas: de un rojo de una vez en la regresion del
+    26-dic-2026 solo quedo una linea cortada, y no se pudo saber que habia contestado el servidor. La de una pasada
+    anterior se quita; run_all barre la raiz al empezar. False si no es el caso, o si no se deja mover"""
+    padre, nombre = os.path.split(os.path.abspath(ruta))
+    if not (F or sys.exc_info()[0]) or nombre.startswith(PREFIJO_ROJA) \
+            or os.path.normcase(padre) != os.path.normcase(os.path.abspath(RAIZ)):
+        return False
+    guardada = os.path.join(padre, PREFIJO_ROJA + nombre)
+    borra(guardada)
+    for _ in range(10):  # un proceso que acaba de salir suelta lo suyo un momento despues (carpeta)
+        try:
+            os.rename(ruta, guardada)
+        except OSError:
+            time.sleep(0.5)
+        else:
+            imprime('NOTA: con un rojo, su carpeta se queda en %s' % guardada)
+            return True
+    return False
+
+
 def borra(ruta, pasadas=20):
     """Borra un arbol aunque tenga ficheros de SOLO LECTURA (los objetos de un
     .git los son): rmtree con ignore_errors los dejaba ahi, y la pasada
     siguiente de la bateria reventaba en makedirs (medido 2026-09-26 en
-    test_v012, 148 objetos). Un enlace se quita como enlace, nunca lo de detras."""
+    test_v012, 148 objetos). Un enlace se quita como enlace, nunca lo de detras.
+    La carpeta de una bateria ROJA no se borra: se aparta (_aparta_la_roja)."""
     if os.path.isjunction(ruta) or os.path.islink(ruta):
         if os.path.isdir(ruta):
             os.rmdir(ruta)
         else:
             os.remove(ruta)
         return
-    if not os.path.exists(ruta):
+    if not os.path.exists(ruta) or _aparta_la_roja(ruta):
         return
 
     def quita_ro(func, p, _exc):
@@ -1538,6 +1565,10 @@ def imprime(linea):
         print(linea.encode('ascii', 'backslashreplace').decode('ascii'))
 
 
+# un detalle de 300 caracteres perdia lo que hacia falta: un rename dice lo que lo niega al FINAL de su respuesta
+TOPE_DEL_DETALLE = 6000
+
+
 def check(name, ok, detail=''):
     """PASS/FAIL con el formato que cuenta run_all (una linea por check)."""
     global P, F
@@ -1548,7 +1579,7 @@ def check(name, ok, detail=''):
         F += 1
         # en UNA linea: un detalle con saltos partiria el FAIL, y una linea suya
         # que empezara por PASS/FAIL le cambiaria la cuenta a run_all
-        imprime('  FAIL %s | %s' % (name, ' '.join(str(detail).splitlines())[:300]))
+        imprime('  FAIL %s | %s' % (name, ' '.join(str(detail).splitlines())[:TOPE_DEL_DETALLE]))
     return ok
 
 

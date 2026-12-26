@@ -19,12 +19,15 @@ que pregunta release_check (mc.binarios_sin_probar, mc.inventario_sin_reutilizar
   Z1 (D12) un enlace relativo de un .md del zip a algo que no viaja se echa en falta (el README de la 1.36.0 mandaba
      a seis ficheros que solo estan en el repositorio); uno a un miembro o a una carpeta del zip, uno absoluto, un
      ancla y lo de dentro de un bloque de codigo (los ejemplos de docs/VAULT.md), no
+  R1 (1.38) una bateria roja deja su carpeta, con otro nombre, y el final de un detalle largo; una verde, nada. La
+     regresion del 26-dic-2026 dio un rojo de una vez del que solo quedo una linea cortada a 300 caracteres
 
 Uso:  python tests/test_arnes_reutilizar_1361.py [exe]
 """
 import glob
 import os
 import shutil
+import subprocess
 import sys
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -118,6 +121,27 @@ zip_md = {
 check('Z1 (D12) los enlaces relativos que no llegan a un miembro del zip, y solo esos',
       mc.enlaces_que_no_llegan(zip_md) == ['README.md:1 -> src/DesktopNode/README.md', 'README.md:5 -> MCP-delphi.groupproj',
                                            'node/README.md:1 -> ../src/RunJob'], mc.enlaces_que_no_llegan(zip_md))
+
+MINI = '''import sys
+sys.path.insert(0, %r)
+import mcp_cliente as mc
+b = mc.carpeta('mini')
+open(b + '/servidor.log', 'w').close()
+mc.check('uno', sys.argv[1] == 'verde', 'z' * 3000 + 'EL FINAL')
+mc.borra(b)
+mc.fin('mini')
+''' % os.path.join(mc.REPO, 'tests')
+T = os.path.join(BASE, 'temp')
+os.makedirs(T)
+quedo = {}
+for color in ('verde', 'roja'):
+    p = subprocess.run([sys.executable, '-c', MINI, color], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       env=dict(os.environ, TEMP=T, TMP=T), timeout=120)
+    quedo[color] = (p.returncode, 'EL FINAL' in p.stdout,
+                    sorted(os.path.relpath(x, T) for x in glob.glob(os.path.join(T, '**', '*.log'), recursive=True)))
+check('R1 una bateria roja deja su carpeta apartada y el final de un detalle largo; una verde, nada',
+      quedo == {'verde': (0, False, []), 'roja': (1, True, [os.path.join('delphi-mcp-tests', 'roja_mini', 'servidor.log')])},
+      (quedo, p.stderr))
 
 mc.borra(BASE)
 mc.fin('lo que mira release_check antes de reutilizar una regresion o publicar un zip (D06, D07 y D12 de la auditoria '

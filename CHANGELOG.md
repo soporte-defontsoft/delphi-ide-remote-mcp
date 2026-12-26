@@ -523,6 +523,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   repository with no remotes (`test_round9`), `vault_read` with `limit` and no `path` (`test_vault_tail_1302`), the
   size of a form in one call (`test_raiz_tamano_138`), the overloads of `delphi_read routine=`
   (`test_rutina_por_nombre_138`) and `add-project` on a group that is not there (`test_carpeta_proyecto_133`).
+- A battery that fails keeps its folder, renamed, with the log of its server inside, and up to 6,000 characters of what
+  failed instead of 300: a failure seen once in a whole regression can be read afterwards
+  (`test_arnes_reutilizar_1361`).
 
 ## [1.37.0] - 2026-12-23
 

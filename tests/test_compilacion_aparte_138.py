@@ -106,7 +106,7 @@ try:
     open(os.path.join(SRV, 'marca.res'), 'wb').write(RES_VACIO)
     j, r = renombra(s, b)
     check('T5 un recurso relativo que solo existe desde la casa del servidor: no se lee, y se dice (BUILD-028)',
-          sin is False and j.get('compilerChecked') is False and mc.es(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT'), (sin, r[:500]))
+          sin is False and j.get('compilerChecked') is False and mc.es(r, 'SR_BUILD_INCLUDE_OUTSIDE_FMT'), (sin, r))
 
     # ---- T6: un paquete que requiere a otro
     b = os.path.join(J, 't6')
@@ -125,7 +125,7 @@ try:
         hechos.append((mc.como_json(rb) or {}).get('success'))
     j, r = renombra(s, b, rel='B/UA.pas')
     check('T6 un paquete que requiere a otro de su grupo (su .dcp en la carpeta que declaran): el compilador juzga',
-          hechos == [True, True] and juzgo(j, r), (hechos, r[:500]))
+          hechos == [True, True] and juzgo(j, r), (hechos, r))
     # ...una carpeta de .dcp por plataforma (la de Win32, la primera escrita), y un programa con el paquete en ejecucion
     dpb = os.path.join(b, 'B', 'PaqB.dproj')
     x = open(dpb, encoding='ascii', newline='').read()
@@ -135,7 +135,7 @@ try:
     rb = s.call('delphi_build', {'project': dpb, 'platform': 'Win64'}, 200) or ''
     j, r = renombra(s, b, rel='B/UA.pas')
     check('T6 ...con una carpeta de .dcp por plataforma: la de este build',
-          x.count('<DCC_DcpOutput Condition') == 2 and (mc.como_json(rb) or {}).get('success') is True and juzgo(j, r), (rb[:200], r[:500]))
+          x.count('<DCC_DcpOutput Condition') == 2 and (mc.como_json(rb) or {}).get('success') is True and juzgo(j, r), (rb[:200], r))
     arnes.esc(os.path.join(b, 'C', 'PC.dpr'), PROG % ('PC', "UA in 'UA.pas'", '  Writeln(Suma(1, 2));'))
     arnes.esc(os.path.join(b, 'C', 'UA.pas'), UA.replace('implementation\n', 'implementation\nuses U1;\n').replace('A + B', 'A + B + Uno'))
     arnes.dproj(b, 'C/PC.dpr', [])
@@ -143,7 +143,7 @@ try:
     en_dproj(dpc, '        <DCC_DcpOutput>..\\los dcp</DCC_DcpOutput>\r\n        <UsePackages>true</UsePackages>\r\n        <DCC_UsePackage>rtl;PaqA;$(DCC_UsePackage)</DCC_UsePackage>\r\n')
     rb = s.call('delphi_build', {'project': dpc, 'platform': 'Win64'}, 200) or ''
     j, r = renombra(s, b, rel='C/UA.pas')
-    check('T6 ...y un programa que usa ese paquete en ejecucion', (mc.como_json(rb) or {}).get('success') is True and juzgo(j, r), (rb[:300], r[:500]))
+    check('T6 ...y un programa que usa ese paquete en ejecucion', (mc.como_json(rb) or {}).get('success') is True and juzgo(j, r), (rb[:300], r))
 finally:
     s.mata()
 

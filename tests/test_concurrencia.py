@@ -35,7 +35,6 @@ import glob
 import json
 import os
 import re
-import shutil
 import subprocess
 import threading
 import time
@@ -71,7 +70,6 @@ proc = mc.lanza_http(EXE, PORT, env)
 cli = mc.Http(PORT, TOKEN, t=180)
 
 SKIPPED = 0
-A_ROJA = False  # la sonda A cayo: su log se guarda al final
 
 
 def skip(name, why):
@@ -151,9 +149,7 @@ try:
     check('A mismo fichero: no queda temporal compartido', not tmp_left,
           tmp_left)
     # el log del servidor dice si la que falta LLEGO (la tercera vez, en la puerta de la 1.34.0: una conexion
-    # cortada, 10053, 11 de 12 en disco y 11 reportadas; la carpeta se borra al acabar y con ella la respuesta).
-    # Se guarda al final: recien acabada la rafaga, el registro aun no la habia volcado (medido)
-    A_ROJA = ok_a != N or done_a != N
+    # cortada, 10053, 11 de 12 en disco y 11 reportadas): con un rojo la carpeta no se borra (mc.borra)
 
     # ---------------------------------------------------------------- B ----
     # Control: same burst, one file each. The temp name carries the file name,
@@ -369,11 +365,6 @@ try:
 finally:
     proc.kill()
 
-if A_ROJA:
-    guardado = os.path.join(mc.RAIZ, 'concurrencia_roja_%d' % os.getpid())
-    shutil.copytree(os.path.join(WORK, 'logs'), guardado, dirs_exist_ok=True)
-    print('NOTA: A roja: el log del servidor de esta pasada (una linea Request por peticion que llego), guardado '
-          'en %s (borralo al leerlo)' % guardado)
 mc.borra(WORK)  # no se quedaba en la maquina (revisor de baterias de la 1.27)
 print('\n%d SKIP' % SKIPPED)
 mc.fin('bateria de concurrencia')
