@@ -29,12 +29,12 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   how long the last one was cut): a project too large to build within one call is renamed as in 1.37, after a first
   call that finds it out. That build runs nothing of the project - its pre and post build events are emptied, with
   `AllowBuildScripts` or without - and waits behind another build only as long as its client does. What the compiler's
-  index leaves without a destination - a call through an interface, the field of a generic class through an instance,
+  index leaves without a destination - a constant, a call through an interface, the field of a generic class through an instance,
   a method resolution clause, code under a conditional that is off - it says nothing about: there the engine's answer
   stands, and a use it could not tell still refuses the rename (RENAME-018). The namesakes the compiler tells apart no
   longer refuse it and stay listed (`lookalikes`, with where each one is declared), also when their uses carry the unit in
   front (`UOne.TItem`, `UTwo.TItem`), which is how two classes of one name are told apart in the code. An inline variable
-  (`var Parts := ...`) of the same name in any unit refused the rename of a field too: the compiler's index says nothing
+  (`var Parts := ...`) of the same name in any unit refused the rename of a field or a constant too: the index says nothing
   of those; the engine says which variable it is, and the line that declares it confirms it.
 - **A routine is read by its name**: `delphi_read routine=TForm1.SaveClick` (or just `SaveClick`; `symbol=` and
   `method=` work too) returns that routine whole, from its header to its `end`. A name that several routines have

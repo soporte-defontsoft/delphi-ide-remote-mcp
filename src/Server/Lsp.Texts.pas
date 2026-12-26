@@ -6268,7 +6268,8 @@ const
   SN_RENAME_COMPILADO_FMT =
     '[RENAME-044] The compiler built %0:s before the rename and after it (%1:d s): no new error, and every use its ' +
     'index resolves goes to the same declaration as before. It does not see another platform or configuration, ' +
-    'code under a conditional that is off, a name inside a string or a form, nor where a call made through an ' +
+    'code under a conditional that is off, a name inside a string or a form, where a use of a constant or of an ' +
+    'inline variable goes, nor where a call made through an ' +
     'interface or on an instance of a generic class goes: if the new name is already a member there, look at ' +
     'those calls.';
   { %s por que }

@@ -427,6 +427,15 @@ try:
     check('N20 un campo con variables en linea de su nombre (en otra unidad, y una que lo tapa en su clase): cambian el campo y sus usos, ellas se quedan, y escribe lo mismo',
           j.get('applied') is True and c.count('Trozos') == 3 and c.count('Partes') == 2 and u.count('C.Trozos') == 5 and 'C.Partes' not in u and
           'Writeln(Trozos)' in u and u.count('Partes') == 11 and antes.startswith('311') and arnes.compila(b, 'App/P.dpr', [])[0] == antes, (j.get('blockers'), antes, c, u, r[:400]))
+    b = proyecto('en_linea_constante', {'App/P.dpr': PROG % ('P', "UTop in 'UTop.pas',\n  UInl in 'UInl.pas'", '', '  Usa;'),
+                                        'App/UTop.pas': UNI % ('UTop', 'const\n  TOPE = 3;\nfunction Doble(A: Integer = TOPE): Integer;', 'function Doble(A: Integer): Integer;\nbegin\n  Result := A * 2 + TOPE;\nend;'),
+                                        'App/UInl.pas': UNI % ('UInl', 'uses\n  UTop;\nprocedure Usa;', 'procedure Usa;\nbegin\n  Write(TOPE);\n  var Tope := 5;\n  Writeln(Tope, Doble);\nend;')})
+    antes = arnes.compila(b, 'App/P.dpr', [])[0]
+    j, r = renombra(b, ('App/UTop.pas', '  TOPE = 3', 'TOPE'), 'LIMITE')
+    t, u = lee(b, 'App/UTop.pas'), lee(b, 'App/UInl.pas')
+    check('N20 ...y una constante, de la que dcc tampoco apunta nada: cambian ella y sus usos, y la variable en linea se queda',
+          j.get('applied') is True and t.count('LIMITE') == 3 and 'TOPE' not in t and 'Write(LIMITE)' in u and u.count('Tope') == 2 and
+          antes == '359' and arnes.compila(b, 'App/P.dpr', [])[0] == antes, (j.get('blockers'), antes, t, u, r[:400]))
     ugen = UNI % ('UGen', 'type\n  TGen<T> = class\n  public\n    Partes: T;\n  end;', '')
     b = proyecto('en_linea_generica', {'App/P.dpr': PROG % ('P', "UGen in 'UGen.pas'", '', '  var G := TGen<Integer>.Create;\n  var Partes := 3;\n  G.Partes := 4;\n  Writeln(Partes, G.Partes);'), 'App/UGen.pas': ugen})
     antes = lee(b, 'App/P.dpr')

@@ -882,9 +882,10 @@ var
 
     // lo que dcc calla SIEMPRE: una variable en linea ('var Partes := ...') y sus usos, de los que en su indice no hay
     // nada (medido el 26-dic-2026, nueve formas). Es otro simbolo si el motor dice que la fila va a una linea de su
-    // mismo fichero que la declara asi, y el compilador, que compila ese fichero y de los usos del nuestro si habla, no
-    // dice que sea el nuestro. Con su punto delante no es una variable. Sin esto un campo no se podia renombrar si
-    // en cualquier unidad del proyecto habia una variable en linea de ese nombre (RENAME-017; tambien en la 1.37.0)
+    // mismo fichero que la declara asi, y el compilador, que compila ese fichero, no dice otra cosa. Con su punto
+    // delante no es una variable. Y si el motor se equivocase, el uso olvidado dejaria de compilar - el nuestro ya no se
+    // llama asi - y lo diria el compilador despues. Sin esto un campo no se podia renombrar si en cualquier unidad del
+    // proyecto habia una variable en linea de ese nombre (RENAME-017; tambien en la 1.37.0)
     function EsDeUnaEnLinea(AFila: TJSONObject): Boolean;
     begin
       var DelMotor: TDestinoDeUso;
@@ -952,6 +953,13 @@ var
       if not EsNuestro(D) then
         Nuestros := Nuestros + [D];
     end;
+    // 0. las variables en linea de ese nombre, tambien cuando del nuestro dcc no dice nada (una constante)
+    for var K := PendRej.Count - 1 downto 0 do
+      if not DestinoDeLaFila(TJSONObject(PendRej.Items[K]), D) and EsDeUnaEnLinea(TJSONObject(PendRej.Items[K])) then
+      begin
+        Inc(AOtros);
+        SonOtro.AddElement(TJSONObject(PendRej.Remove(K)));
+      end;
     if Length(Nuestros) = 0 then
       Exit;
     // 1. lo que el motor no supo decir
@@ -960,14 +968,7 @@ var
       begin
         var Uno := TJSONObject(Lista.Items[K]);
         if not DestinoDeLaFila(Uno, D) then
-        begin
-          if (Lista = PendRej) and EsDeUnaEnLinea(Uno) then
-          begin
-            Inc(AOtros);
-            SonOtro.AddElement(TJSONObject(Lista.Remove(K)));
-          end;
           Continue;
-        end;
         var DelMotor: TDestinoDeUso;
         if DondeDiceElMotor(Uno, DelMotor) then
           if EsNuestro(D) then
