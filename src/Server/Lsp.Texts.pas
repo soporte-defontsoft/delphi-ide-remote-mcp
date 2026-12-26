@@ -2045,7 +2045,7 @@ const
     'unknown element, a task that runs a program or writes files, free ' +
     'text for the compiler''s command line or an <Import> it cannot read ' +
     'is not. Compile a .dproj as the IDE writes it (a <Target> that only ' +
-    'prints a message or sets a property IS accepted; a pre/post build ' +
+    'prints a message IS accepted; a pre/post build ' +
     'event for signing or copying is not refused either: it is compiled ' +
     'without running it and the answer says so). For a trusted project ' +
     'to really run its tasks, the operator enables it with ' +
@@ -6089,7 +6089,8 @@ const
     'mode=preview (default, never writes): every CONFIRMED occurrence, ' +
     'files touched, ' +
     'APPLICABLE or not. mode=apply: same, and if applicable WRITES via ' +
-    'the changeset engine (all or none, backup in __delphi-patch). ' +
+    'the changeset engine (all or none, backup in __delphi-patch; a ' +
+    'file it could not put back after a failure is named: SYS-018). ' +
     'Scope: the project of path and, if a project group lists it, the ' +
     'projects of that group; nothing outside them is looked for, as in ' +
     'the IDE. The COMPILER builds the project before writing (its list of ' +
@@ -15827,7 +15828,14 @@ const
     'a <%s> element inside <%s>, which is not part of what a compile-only ' +
     'build understands (under <Project>: PropertyGroup, ItemGroup, Import, ' +
     'ProjectExtensions and Target; inside a <Target>: Message, Warning, ' +
-    'Error, CallTarget, OnError, PropertyGroup and ItemGroup)';
+    'Error, CallTarget, OnError and ItemGroup)';
+
+  { ...y el de lo que pone un valor mientras el build corre, un PropertyGroup dentro de un <Target> o el
+    <Output> de una tarea, con su porque y la salida (1.39) }
+  SF_CFG_HAZARD_VALOR_EN_TARGET_FMT =
+    'a %s inside a <Target>: a value set while the build runs cannot be ' +
+    'checked before it (put it in a <PropertyGroup> under <Project>, where ' +
+    'it can be)';
 
   SF_CFG_HAZARD_RAIZ_FMT =
     'a <%s> root element where <Project> should be';

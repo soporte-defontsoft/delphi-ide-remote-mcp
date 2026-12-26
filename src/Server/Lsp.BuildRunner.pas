@@ -2952,9 +2952,9 @@ var
   // una propiedad que traen los .dproj de un Delphi viejo y que con ESTE no lee nadie: su ruta no la abre nada, y
   // negarla decia "a path the build READS" (informe de campo del 26-dic-2026: un proyecto que msbuild compila; la
   // llevan 27 de los .dproj de esta maquina, todos con una ruta fuera de su carpeta). La lista son las candidatas;
-  // lo dice EL JUEZ: los targets del IDE con que se compila no la nombran. Ni la nombra el proyecto en otro sitio: la
-  // propiedad que la use se juzga por lo que vale, y lo unico que cabe en un target suyo (ELEMENTOS_DE_TARGET) no
-  // abre ficheros
+  // lo dice EL JUEZ: los targets del IDE con que se compila no la nombran. Si el proyecto la usa, la que la use se
+  // juzga por lo que vale: en la raiz la puerta la expande, y en un <Target> ya no cabe una propiedad (1.39:
+  // escrita alli con una entidad, $&#40;X), el texto crudo de abajo no la veia y dcc leia de fuera, medido)
   function NadieLaLee(const ANombre: string): Boolean;
   const
     DE_UN_DELPHI_VIEJO: array[0..0] of string = ('DCC_DependencyCheckOutputName');

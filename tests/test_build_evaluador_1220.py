@@ -7,7 +7,7 @@ aplica el grupo, y un search path hacia FUERA en ese grupo compilaba con una uni
   X0 control: el search path de fuera en un grupo base: BUILD-050 (sigue)
   X1 un PropertyGroup dentro de ProjectExtensions (msbuild lo ignora) ponia a 0 la bandera que
      abre el grupo: BUILD-050 (ROJA contra 2860249: compilaba con la unidad de fuera)
-  X2 ...dentro de un <Target> que nadie ejecuta: BUILD-050 (roja igual)
+  X2 ...dentro de un <Target> que nadie ejecuta: negado (roja igual; desde la 1.39, BUILD-017)
   X3 un valor se fija EXPANDIDO al definirlo (<Tarde>$(Antes)</Tarde> vale lo que Antes valia
      entonces, no despues): Tarde vale a, el grupo se aplica: BUILD-050 (roja: compilaba)
   X4 una global del build (/p:PreBuildEvent=, vaciado) gana a lo que el .dproj pone, aun
@@ -98,7 +98,9 @@ try:
     con('<PropertyGroup><Puerta>1</Puerta></PropertyGroup>'
         '<Target Name="Nada"><PropertyGroup><Puerta>0</Puerta></PropertyGroup></Target>' + grupo(FUERA, "'$(Puerta)'=='1'"))
     r = build(proyecto)
-    check('X2 la bandera a 0 dentro de un Target que nadie ejecuta: BUILD-050', lectura_fuera(r), r[:300])
+    # (desde la 1.39 una propiedad dentro de un <Target> no entra: BUILD-017, antes de evaluar nada)
+    check('X2 la bandera a 0 dentro de un Target que nadie ejecuta: negado', mc.rechazado(r) and mc.es(r, 'SR_BUILD_HAZARD_FMT')
+          and re.search(mc.patron_de_formato('SF_CFG_HAZARD_VALOR_EN_TARGET_FMT'), r) is not None, r[:300])
 
     con(PEREZOSA + grupo(FUERA, "'$(Tarde)'=='a'"))
     r = build(proyecto)

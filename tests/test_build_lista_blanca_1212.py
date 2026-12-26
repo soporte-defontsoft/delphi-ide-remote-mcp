@@ -10,7 +10,7 @@ nada (un <Foo/>, un <Touch Files=""/>, un icono, un .rc, un .pas vacio).
   W1  un elemento desconocido bajo <Project> se niega por su nombre y su padre
   W2  dentro de un <Target>: un elemento desconocido, y una tarea conocida
       nombrada como tarea (a <touch> task)
-  W3  un <Target> INERTE (Message, PropertyGroup, CallTarget) compila
+  W3  un <Target> INERTE (Message, ItemGroup, CallTarget) compila
   W4  un elemento desconocido dentro de un COMENTARIO no se niega (msbuild no
       lo ve: la lista blanca es fiel al juez)
   W5  XML que no se puede seguir (un cierre que no casa) se niega diciendolo
@@ -40,6 +40,11 @@ nada (un <Foo/>, un <Touch Files=""/>, un icono, un .rc, un .pas vacio).
       una ruta de fuera: compila (se negaba, "a path the build READS"); si el
       proyecto la usa en un search path, BUILD-050; y otra que tampoco lee
       nadie pero que no es de las candidatas, negada como siempre
+  W16 (1.39) una propiedad puesta DENTRO de un <Target>: la puerta no sabe lo que
+      vale y la daba por vacia. Con dos trozos de dentro que juntos salen de las
+      raices dcc compilaba una unidad de FUERA (medido, tambien con la 1.37.0), y
+      con la de W15 escrita con una entidad, otra vez (solo la 1.38.0). Y el
+      <Output> de una tarea, por lo mismo (el icono pasaba). BUILD-017
 
 W1, W2 (foo), W5, W6, W7, W8, W10, W11, W12 y W13 son ROJAS contra 1.21.1
 (pasar su exe como argumento).
@@ -112,6 +117,11 @@ def peligro(r, motivo):
     return mc.rechazado(r) and mc.es(r, 'SR_BUILD_HAZARD_FMT') and motivo in r
 
 
+def falta_la_ajena(r):
+    """El build corrio y dcc no encontro la unidad de fuera (W16)."""
+    return mc.como_json(r).get('success') is False and "Unit 'UAjenaW16' not found" in detalle(r)
+
+
 def lectura_fuera(r, elemento):
     return mc.rechazado(r) and mc.es(r, 'SR_BUILD_LECTURA_FUERA_FMT') and ('<%s>' % elemento) in r
 
@@ -135,10 +145,10 @@ try:
           peligro(r, 'a <touch> task'), r[:300])
     escribe(proyecto, xml,
             '<Target Name="T" AfterTargets="Build"><Message Text="inerte" Importance="high"/>'
-            '<PropertyGroup><LbProp>1</LbProp></PropertyGroup><ItemGroup><LbItem Include="x"/></ItemGroup>'
+            '<ItemGroup><LbItem Include="x"/></ItemGroup>'
             '<CallTarget Targets="T2"/></Target><Target Name="T2"><Message Text="dos"/></Target>')
     r = build(proyecto)
-    check('W3 un <Target> INERTE (Message, PropertyGroup, ItemGroup, CallTarget) compila',
+    check('W3 un <Target> INERTE (Message, ItemGroup, CallTarget) compila',
           compila(r), detalle(r))
     escribe(proyecto, xml, '<!-- <Foo/> <Target><Bar/></Target> -->')
     r = build(proyecto)
@@ -265,6 +275,50 @@ try:
     escribe(proyecto, xml, '<PropertyGroup><DCC_OtraQueNadieLee>%s</DCC_OtraQueNadieLee></PropertyGroup>' % fuera_exe)
     r = build(proyecto)
     check('W15 otra que no es de las candidatas, negada como siempre', lectura_fuera(r, 'DCC_OtraQueNadieLee'), r[:300])
+
+    # --- W16: una propiedad puesta mientras el build corre ---
+    carpeta, proyecto, xml = fixture('en-target')
+    with open(os.path.join(FUERA, 'UAjenaW16.pas'), 'w', encoding='utf-8') as f:
+        f.write('unit UAjenaW16;\ninterface\nimplementation\nend.\n')
+    dpr = proyecto[:-len('.dproj')] + '.dpr'
+    with open(dpr, encoding='utf-8-sig') as f:
+        fuente = f.read()
+    check('W16 fixture: la uses del .dpr', 'System.SysUtils;' in fuente, fuente[:200])
+    with open(dpr, 'w', encoding='utf-8-sig', newline='') as f:
+        f.write(fuente.replace('System.SysUtils;', 'System.SysUtils, UAjenaW16;', 1))
+    # desde la carpeta del proyecto cada trozo cae dentro de BASE; juntos, en FUERA
+    trozos = '<LbA>..\\</LbA><LbB>..\\%s</LbB>' % os.path.basename(FUERA)
+    en_target = '<Target Name="LbMio" BeforeTargets="_PasCoreCompile"><PropertyGroup>%s</PropertyGroup></Target>'
+    lee = '<UnitSearchPath>%s;$(UnitSearchPath)</UnitSearchPath>'
+    escribe(proyecto, xml, '')
+    r = build(proyecto)
+    check('W16 control: la unidad solo esta fuera, y sin nada dcc no la encuentra', falta_la_ajena(r), r[:300])
+    escribe(proyecto, xml, '<PropertyGroup>%s<DCC_UnitSearchPath>$(LbA)$(LbB);$(DCC_UnitSearchPath)</DCC_UnitSearchPath></PropertyGroup>' % trozos)
+    r = build(proyecto)
+    check('W16 control: los dos trozos en la raiz, BUILD-050', lectura_fuera(r, 'DCC_UnitSearchPath'), r[:300])
+    escribe(proyecto, xml, en_target % (trozos + lee % '$(LbA)$(LbB)'))
+    r = build(proyecto)
+    check('W16 los dos trozos dentro de un <Target>: BUILD-017 con la salida (ROJO con 1.37.0 y 1.38.0: compilaba la de fuera)',
+          peligro(r, 'a <PropertyGroup> inside a <Target>') and 'under <Project>' in r, r[:400])
+    escribe(proyecto, xml, en_target % ('<%s>%s</%s>' % (VIEJA, FUERA, VIEJA) + lee % ('$&#40;%s)' % VIEJA)))
+    r = build(proyecto)
+    check('W16 la de W15 leida con una entidad: BUILD-017 (ROJO con 1.38.0: compilaba la de fuera)',
+          peligro(r, 'a <PropertyGroup> inside a <Target>'), r[:400])
+    escribe(proyecto, xml, '<PropertyGroup><%s>%s</%s><DCC_UnitSearchPath>$&#40;%s);$(DCC_UnitSearchPath)</DCC_UnitSearchPath></PropertyGroup>'
+            % (VIEJA, FUERA, VIEJA, VIEJA))
+    r = build(proyecto)
+    check('W16 ...y en la raiz se juzga por lo que vale: BUILD-050', lectura_fuera(r, 'DCC_UnitSearchPath'), r[:300])
+    escribe(proyecto, xml, '<Target Name="LbDa" Returns="%s"/><Target Name="LbMio" BeforeTargets="CoreBuild">'
+            '<CallTarget Targets="LbDa"><Output TaskParameter="TargetOutputs" PropertyName="Icon_MainIcon"/>'
+            '</CallTarget></Target>' % attr(os.path.join(FUERA, 'ajeno.ico')))
+    r = build(proyecto)
+    check('W16 el <Output> de un <CallTarget>, a una propiedad que no llega a ninguna orden: BUILD-017 (ROJO: pasaba la puerta)',
+          peligro(r, 'a <Output> inside a <Target>') and 'under <Project>' in r, r[:400])
+    escribe(proyecto, xml, '<Target Name="LbDa"><Message Text="lb"/></Target><Target Name="LbMio" '
+            'BeforeTargets="CoreBuild"><CallTarget Targets="LbDa"/></Target>')
+    r = build(proyecto)
+    check('W16 control: un <CallTarget> sin <Output> sigue entrando (lo que falta es la unidad, no la puerta)',
+          falta_la_ajena(r), r[:300])
 
     # --- W11: opciones libres (el servidor de confianza, aparte, al final) ---
     carpeta, proyecto, xml = fixture('opciones')

@@ -1748,15 +1748,28 @@ def baterias_de_la_suite():
     return sorted(glob.glob(os.path.join(REPO, 'tests', 'test_*.py')))
 
 
+def fuentes_de_la_suite():
+    """[(ruta relativa a tests con '/', ruta)] de cada .py de tests y de SUS CARPETAS (el banco de renombrados es de la
+    1.38: con solo el primer nivel, cambiar uno de sus casos dejaba el inventario igual; N01 de la auditoria de la
+    1.38.0), sin la papelera ni los temporales."""
+    base = os.path.join(REPO, 'tests')
+    todas = []
+    for d, ds, fs in os.walk(base):
+        ds[:] = [x for x in ds if x not in (PAPELERA, TEMPORALES, '__pycache__')]
+        todas += [(os.path.relpath(os.path.join(d, f), base).replace(os.sep, '/'), os.path.join(d, f)) for f in fs if f.endswith('.py')]
+    return sorted(todas)
+
+
 def linea_de_inventario(baterias):
     """La linea INVENTARIO de una pasada: cuantas, el sha256 de sus nombres (el de siempre) y el de los BYTES de cada
-    .py de tests\\ con su nombre (una bateria editada con el mismo nombre, o el codigo comun, cambian este)."""
+    .py de tests\\ con su nombre (una bateria editada con el mismo nombre, el codigo comun o un caso del banco,
+    cambian este)."""
     nombres = hashlib.sha256('\n'.join(os.path.basename(b) for b in baterias).encode()).hexdigest()
     h = hashlib.sha256()
-    for f in sorted(glob.glob(os.path.join(REPO, 'tests', '*.py'))):
+    for nombre, f in fuentes_de_la_suite():
         with open(f, 'rb') as fh:
             datos = fh.read()
-        h.update(os.path.basename(f).encode() + b'\0' + hashlib.sha256(datos).digest())
+        h.update(nombre.encode() + b'\0' + hashlib.sha256(datos).digest())
     return 'INVENTARIO %d baterias sha256=%s fuentes=%s' % (len(baterias), nombres, h.hexdigest())
 
 

@@ -610,13 +610,15 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
 - **AllowBuildScripts**: `delphi_build` builds only what a compile-only build understands —
   the gate is a **whitelist** (since 1.21.2): under `<Project>` only PropertyGroup, ItemGroup,
   Import, ProjectExtensions and Target; inside a `<Target>` only Message, Warning, Error,
-  CallTarget, OnError, PropertyGroup and ItemGroup. Anything else in the `.dproj` or in an
+  CallTarget, OnError and ItemGroup, and nothing inside a task (since 1.39 a `<PropertyGroup>` in a
+  `<Target>` and the `<Output>` of a task are refused too: a value set while the build runs cannot be
+  checked before it). Anything else in the `.dproj` or in an
   imported `.targets` is refused by its name (`BUILD-017`): a task that *executes a program
   or plants/deletes files* (a planted `<Exec>`), an element the gate does not know, free text
   for the compiler's command line (`DCC_AdditionalSwitches`, `BRCC_UserSuppliedOptions`,
   `BRCC_ResponseFilename`), and an `<Import>` of a file outside the workspace, other than
   the IDE's own, even when harmless. An import's path is read as msbuild reads it, unescaped (`%2E%2E` is `..`), and only the IDE's own imports written plainly (`$(BDS)\Bin\CodeGear.*.targets` and the user's `UserTools.proj`: no `..`, no escape, no other macro) are trusted without being read; a value of the project's body is judged with the macros msbuild has there. The build gets the same table the IDE gives its own build: `rsvars.bat`, and over it the IDE's variables - `$(BDSLIB)`, `$(BDSBIN)`, `$(BDSUSERDIR)`, the catalog repositories, `$(BDSPLATFORMSDKSDIR)` and what the operator overrides under Tools > Options > Environment Variables (one that still holds a macro, such as a `PATH` override with `$(PATH)` inside, is not passed). Under it msbuild sees only what Windows gives the server's account - the system's variables and those of the session - without the account's own user variables (except `TEMP`, `TMP` and `Path`) and without what the process that started the server passed it (1.35). So a search path written with them compiles here as it does in the IDE, and the gate judges the folder dcc will read. An **inert** custom `<Target>` (a `<Message>`, a
-  property) always builds. Independently of this switch, what the build **reads** through the
+  `<Warning>`) always builds. Independently of this switch, what the build **reads** through the
   project — the icon, the manifest, the search paths, a `.rc` and the files it names, a
   deployment file — has to lie where a build here may read: the workspace and the IDE's
   library (its installation, its catalogs and its Library Path), whether the library zone is

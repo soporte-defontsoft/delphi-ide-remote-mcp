@@ -27,6 +27,7 @@ quedar es roto y callado.
   B3 un rename negado no escribe nada
   B4 los que se aplicaban bien se siguen aplicando (APLICAN): arreglar uno roto no puede costar negar uno bueno
   B5 el compilador no avisa en falso: uno que queda igual no trae nada suyo
+  B6 un rename que dice que se aplico ha cambiado algun fichero
 
 Medido el 24-dic-2026 con esta bateria: la 1.37.0 publicada rompia 41 de los 148 de c1..c13 (aplicaba bien 33 y negaba
 72), sin que nada lo viese: las baterias miraban la respuesta, no el programa.
@@ -122,7 +123,8 @@ def corre(clave, c):
     for r, t in c.get('f2', {}).items():
         arnes.esc(os.path.join(base, *r.split('/')), t)
     antes = [arnes.compila(base, p[0], p[1], c.get('define', ''))[0] + exporta(base, c) for p in progs]
-    if any('NO COMPILA' in a for a in antes):
+    # (uno que no se deja ejecutar no mide nada: dos fallos iguales parecian "queda igual"; N02 de la auditoria de la 1.38.0)
+    if any('NO COMPILA' in a or 'NO EJECUTA' in a for a in antes):
         return 'fixture', antes
     # (los casos de varios proyectos que comparten algo: en UN project group, el alcance de un rename desde la 1.38;
     # hasta la 1.37 pedian allroots=true)
@@ -139,6 +141,10 @@ def corre(clave, c):
     despues = [arnes.compila(base, p[0], p[1], c.get('define', ''))[0] + exporta(base, c) for p in progs]
     dice = ['%s:%s %s' % (os.path.basename(h.get('path', h.get('file', ''))), h.get('line', ''), h.get('says', ''))
             for h in j.get('compilerFindings') or []]
+    # (aplicado y sin cambiar un fichero no es un exito aunque el programa escriba lo mismo: N02 tambien. Su veredicto no
+    # esta en ninguna lista: si era de los que se aplican, B4 lo dice; y si no, B6)
+    if not escribio:
+        return 'aplicado sin escribir', (antes, r[:300])
     if antes == despues:
         return ('aplicado y avisado' if dice else 'aplicado'), (antes, dice[:3])
     # (...o que es una unidad SUELTA, RENAME-040: "renamed in its own folder, the only place looked at... A unit
@@ -182,6 +188,8 @@ try:
     ya_no = sorted(APLICAN - los('aplicado'))
     check('B4 los %d que se aplicaban bien se siguen aplicando' % len(APLICAN), not ya_no,
           [(k, veredicto[k], detalle[k]) for k in ya_no][:6])
+    check('B6 un rename que dice que se aplico ha cambiado algun fichero', not los('aplicado sin escribir'),
+          [(k, detalle[k]) for k in sorted(los('aplicado sin escribir'))][:6])
     en_falso = sorted(los('aplicado y avisado') - CAMBIA_SU_SALIDA)
     check('B5 el compilador no avisa en falso: uno que queda igual no trae nada suyo', not en_falso,
           [(k, detalle[k]) for k in en_falso][:6])

@@ -137,10 +137,17 @@ def sin_conexion():
 if os.path.exists(os.path.join(SCRATCH, '_sin_paserver')):
     sin_conexion()
 # El mismo, para UN perfil y tardando lo que diga el fichero: paclient tarda en
-# rendirse (21 s contra una IP que no contesta, medido el 31-oct-2026)
+# rendirse (21 s contra una IP que no contesta, medido el 31-oct-2026). Con 'suelta' no se rinde hasta que la
+# bateria deja <scratch>/_suelta_<perfil>, o a los 45 s
 _caido = os.path.join(SCRATCH, '_caido_' + sys.argv[-1])
 if os.path.exists(_caido):
-    time.sleep(float(open(_caido).read() or 0))
+    _tarda = open(_caido).read()
+    if _tarda == 'suelta':
+        _fin = time.time() + 45
+        while time.time() < _fin and not os.path.exists(os.path.join(SCRATCH, '_suelta_' + sys.argv[-1])):
+            time.sleep(0.1)
+    else:
+        time.sleep(float(_tarda or 0))
     sin_conexion()
 # Un destino que recibe ficheros pero donde nada arranca: lo que se mide es lo
 # que se sube, sin correr el nodo en esta maquina

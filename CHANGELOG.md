@@ -6,6 +6,35 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
+## [Unreleased]
+
+### Fixed
+
+- **A property set inside a `<Target>` of the project could take the reading of a build out of the workspace.** Its value is
+  set while the build runs and the gate does not know it: it took it for empty. Two pieces that stay inside each on its
+  own and leave together made the compiler read a unit from outside the roots (also in 1.37.0 and earlier), and the
+  exception of 1.38.0 for `DCC_DependencyCheckOutputName` had the same way out when the name was written with an XML
+  entity. A `<PropertyGroup>` inside a `<Target>` is refused (`BUILD-017`), saying where it goes, and so is the
+  `<Output>` of a task, which sets a value in the same moment: none of 5,675 real project files has either. Found by a
+  second reader of that exception.
+- `delphi_rename_symbol` and the skill say that a file a failed rename could not put back is named (`SYS-018`), and that
+  `compilerChecked` is false too next to a new error (`RENAME-043`). From the external audit of 1.38.0, as the next two
+  and the inventory of the tests, below.
+- The entry of 1.38.0 about a unit that no project compiles said that its rename is refused: it is done, in its own
+  folder, and says so (`RENAME-040`).
+- For clients of 1.37: take `allroots` out of `delphi_rename_symbol`; it is not a parameter since 1.38.0. A project group
+  (`.groupproj`) says which projects change together, and `delphi_references allroots=true` who else uses the symbol.
+
+### Tests
+
+- The inventory of a regression covers the Python files in the folders of `tests` too: changing a case of the bank of
+  renames left it as it was, and an old log could be reused. And a case of that bank whose program does not run, or a
+  rename that says it was applied and changed no file, is no longer taken for a good one.
+- `test_build_lista_blanca_1212` (W16): the two pieces, the entity, the `<Output>` of a task, and their controls.
+- `test_capacidades_125` (V42): that a target that does not answer does not hold another one back is measured by an event
+  and not by seconds. It came out red once in the regression of 1.38.0, with every program of that minute taking about
+  8 seconds to start; the server had answered well.
+
 ## [1.38.0] - 2026-12-26
 
 A minor version, from what the agents that use the server every day asked for in their reports, and from five rounds of
@@ -321,9 +350,9 @@ Preview (a directed test of the new behaviour and a full test of every tool).
   carry an include are judged, and over a network drive they are read several at a time.
 - **`delphi_rename_symbol` and `delphi_references` do not take the nearest `.dproj` for the project of a unit.** A unit
   that a project only has next to it - it neither lists it nor reaches its folder - was renamed inside that folder, and
-  the project that does compile it, elsewhere, kept the old name and stopped compiling. It is refused as a unit that no
-  project compiles (RENAME-040), `delphi_references` says so (LSP-064), and for a program, which no other source uses,
-  neither says anything.
+  the project that does compile it, elsewhere, kept the old name and stopped compiling. It is a unit that no project
+  compiles: renamed in its own folder, which the answer says (RENAME-040); `delphi_references` says so (LSP-064), and for
+  a program, which no other source uses, neither says anything.
 - **`delphi_diagnostics` says that an error inside an include is not in its answer** (LSP-066): the engine does not
   publish it, and a unit whose `{$I}` did not compile came back with 0 errors. The lint of the include itself (LSP-051)
   no longer sends to lint the unit, which does not show them either: `delphi_build` does.

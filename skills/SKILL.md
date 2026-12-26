@@ -207,7 +207,8 @@ answers your client did not get go to THAT name's mailbox.
   `prop=OnClick value=nil`, rename the method, then set it again.
 - If `applicable=true`, repeat the same call with `mode=apply`: the tool
   writes it through the changeset engine (all files or none, a backup of
-  each), builds the project again and answers with the commit and with what
+  each; if it fails, the reason says how each file was left, and `SYS-018` names
+  one that could not be put back), builds the project again and answers with the commit and with what
   the compiler says. `compilerChecked: true` and no `compilerFindings`: it
   builds as before. With `compilerFindings` (`RENAME-043`) the rename IS
   written and each entry is a place to look at: an error is a place still to
@@ -218,7 +219,8 @@ answers your client did not get go to THAT name's mailbox.
   is the other symbol's now -, and the note says which way out applies.
   `compilerChecked: false` (`RENAME-045`): the compiler could not check (the
   project did not build before, no `.dproj`, a build too long for one call),
-  so `delphi_build` after applying. If `applicable` is false, the
+  so `delphi_build` after applying. It is false too next to a new error of
+  `RENAME-043`: fix that error first, the uses were not compared. If `applicable` is false, the
   blockers say exactly why - fix them or leave the name alone; apply
   writes nothing in that case. One of them is `RENAME-023`: a unit the
   rename does not write would silently call your new name instead of what

@@ -2910,14 +2910,20 @@ const
 
   { LISTA BLANCA del build compile-only (1.21.2, ElementoNoAdmitido): lo que
     puede haber bajo <Project> y dentro de un <Target>; dentro de una tarea
-    admitida, solo <Output>; lo demas se niega por su nombre. Nombres
+    admitida, nada; lo demas se niega por su nombre. Nombres
     locales, en minusculas. OPACOS: lo de dentro no se mira - un
     PropertyGroup/ItemGroup lleva propiedades, items y metadatos (texto para
     msbuild, aunque se llamen Exec) y ProjectExtensions lo ignora msbuild. }
   ELEMENTOS_DE_PROJECT: array [0 .. 4] of string =
     ('propertygroup', 'itemgroup', 'import', 'projectextensions', 'target');
-  ELEMENTOS_DE_TARGET: array [0 .. 6] of string =
-    ('message', 'warning', 'error', 'calltarget', 'onerror', 'propertygroup', 'itemgroup');
+  { ...sin PropertyGroup (1.39): una propiedad puesta mientras el build corre no tiene un valor que la
+    puerta sepa - la daba por vacia -, y con dos trozos de dentro se componia una ruta de FUERA que dcc
+    leia (medido el 26-dic-2026, tambien con la 1.37.0). Por lo mismo, tampoco el <Output> de una tarea
+    (CallTarget devuelve lo que diga el Returns de otro Target): la puerta de las ordenes (BUILD-094)
+    niega el que llega a una linea, y Icon_MainIcon, que no llega a ninguna, pasaba. Censo de ese dia:
+    0 de 5.675 ficheros de proyecto reales tienen una de las dos cosas dentro de un Target }
+  ELEMENTOS_DE_TARGET: array [0 .. 5] of string =
+    ('message', 'warning', 'error', 'calltarget', 'onerror', 'itemgroup');
   ELEMENTOS_OPACOS: array [0 .. 2] of string =
     ('propertygroup', 'itemgroup', 'projectextensions');
   { ...y los ATRIBUTOS de la raiz <Project>, por la misma lista blanca: el que escribe el IDE
@@ -5663,7 +5669,7 @@ end;
 { El primer elemento de AXml que no esta en la LISTA BLANCA del build, con su
   padre; '' si todos lo estan. Lo que un build compile-only entiende: bajo
   <Project>, ELEMENTOS_DE_PROJECT; dentro de un <Target>, ELEMENTOS_DE_TARGET;
-  dentro de una tarea admitida, solo <Output>; lo de dentro de un OPACO no se
+  dentro de una tarea admitida, nada; lo de dentro de un OPACO no se
   mira. Una tarea de DANGER_TASKS se nombra como tarea (el porque que ya
   entiende el agente); lo demas, por su nombre y el de su padre. }
 function ElementoNoAdmitido(const AXml: string): string;
@@ -5699,13 +5705,15 @@ begin
     if Padre = 'project' then
       Admitido := MatchStr(E.Nombre, ELEMENTOS_DE_PROJECT)
     else if Padre = 'target' then
-      Admitido := MatchStr(E.Nombre, ELEMENTOS_DE_TARGET)
-    else if MatchStr(Padre, ELEMENTOS_DE_TARGET) then
-      Admitido := E.Nombre = 'output'; // lo unico que lleva una tarea
+      Admitido := MatchStr(E.Nombre, ELEMENTOS_DE_TARGET);
     if Admitido then
       Continue;
     if MatchStr(E.Nombre, DANGER_TASKS) then
       Exit(MsgFmt(SF_CFG_HAZARD_TASK_FMT, [E.Nombre]));
+    // ...lo que pone un valor mientras el build corre, con su porque
+    if ((Padre = 'target') and (E.Nombre = 'propertygroup')) or
+       ((E.Nombre = 'output') and MatchStr(Padre, ELEMENTOS_DE_TARGET)) then
+      Exit(MsgFmt(SF_CFG_HAZARD_VALOR_EN_TARGET_FMT, [IfThen(E.Nombre = 'output', '<Output>', '<PropertyGroup>')]));
     Exit(MsgFmt(SF_CFG_HAZARD_ELEMENTO_FMT, [E.Nombre, Padre]));
   end;
   if Mal <> '' then
@@ -6030,11 +6038,12 @@ var
   Esta: Boolean;
 begin
   Esta := False;
+  // ...y los que llegan por una macro que el recorrido no sigue: $(Profiles), y el despliegue desde el .deployproj
   Result := not RecorreTargetsDelIde(ARaizDelIde,
     procedure(AXml: string)
     begin
       Esta := Esta or ContainsText(AXml, ANombre);
-    end) or Esta;
+    end, ['$(BDS)\bin\CodeGear.Profiles.Targets', '$(BDS)\bin\CodeGear.Deployment.Targets']) or Esta;
 end;
 
 { El nombre de msbuild que empieza en ATexto[AIndice] - una letra o "_", y letras,
@@ -7452,7 +7461,7 @@ begin
   // LISTA BLANCA (1.21.2): un elemento que no es de la estructura de un
   // proyecto se niega por su nombre y el de su padre, y una tarea conocida
   // por el suyo (ElementoNoAdmitido). Un <Target> inerte (Message,
-  // PropertyGroup, ItemGroup, CallTarget...) sigue compilando: negar todo
+  // ItemGroup, CallTarget...) sigue compilando: negar todo
   // Target fue un falso positivo tan grave como un agujero (ronda 9: la
   // firma Authenticode). Antes era una LISTA NEGRA (DANGER_TASKS) que solo
   // conocia 21 tareas, y la deuda solo podia encoger.

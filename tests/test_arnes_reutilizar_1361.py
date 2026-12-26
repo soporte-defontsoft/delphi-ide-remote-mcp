@@ -83,22 +83,25 @@ check('I2 una bateria cambiada por otra con el mismo numero: no se reutiliza (en
 # los BYTES, en una copia de tests\ (mc.REPO apunta un momento a ella): una bateria editada y el codigo comun
 COPIA = os.path.join(BASE, 'repo')
 os.makedirs(os.path.join(COPIA, 'tests'))
-for f in glob.glob(os.path.join(mc.REPO, 'tests', '*.py')):
-    shutil.copy(f, os.path.join(COPIA, 'tests'))
+for nombre, f in mc.fuentes_de_la_suite():
+    os.makedirs(os.path.dirname(os.path.join(COPIA, 'tests', nombre)), exist_ok=True)
+    shutil.copy(f, os.path.join(COPIA, 'tests', nombre))
 REPO = mc.REPO
 try:
     mc.REPO = COPIA
     misma = mc.linea_de_inventario(mc.baterias_de_la_suite())
     editadas = []
-    for nombre in (os.path.basename(baterias[0]), 'mcp_cliente.py'):
+    # ...y un caso del banco de renombrados, que vive en una carpeta de tests\ (N01 de la auditoria de la 1.38.0: no
+    # entraba, y cambiar lo que un caso pide renombrar dejaba reutilizar el log)
+    for nombre in (os.path.basename(baterias[0]), 'mcp_cliente.py', 'banco_rename/c2.py'):
         with open(os.path.join(COPIA, 'tests', nombre), 'ab') as f:
             f.write(b'\n# editada despues de la pasada\n')
         editadas.append(mc.linea_de_inventario(mc.baterias_de_la_suite()))
 finally:
     mc.REPO = REPO
-check('I3 la copia sin tocar da la misma linea (control), y una bateria editada con su nombre y luego el codigo '
-      'comun cambian cada uno fuentes= y no sha256= (no se reutiliza)',
-      misma == hoy and len(set([hoy] + editadas)) == 3
+check('I3 la copia sin tocar da la misma linea (control), y una bateria editada con su nombre, luego el codigo '
+      'comun y luego un caso del banco cambian cada uno fuentes= y no sha256= (no se reutiliza)',
+      misma == hoy and len(set([hoy] + editadas)) == 4
       and all(e.split()[3] == hoy.split()[3] and e.split()[4] != hoy.split()[4] for e in editadas),
       (misma == hoy, editadas, hoy))
 

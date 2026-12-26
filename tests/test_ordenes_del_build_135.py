@@ -18,7 +18,7 @@ ninguno de los 3.329 .dproj de las raices queda negado.
   O7  <PF_AliasKey>$(MiAlias)</PF_AliasKey> y MiAlias con "|": BUILD-094 nombrando a MiAlias
   O8  <DebugKeyStoreFile> (entre comillas) con "%": BUILD-094, entre comillas
   O9  <PF_KeyStorePass> con un salto de linea: BUILD-094
-  O10 <PF_AliasKey> dado por el <Output> de un <CallTarget>: BUILD-094, no se puede juzgar
+  O10 <PF_AliasKey> dado por el <Output> de un <CallTarget>: BUILD-017 desde la 1.39 (antes, BUILD-094)
   O11 un item <JavaSourceFiles> (suelto, a javac) con "-J...": BUILD-094, opcion
   C1  control (regla 7): <PF_AliasKeyDebug> como los reales y una salida con espacios: compila
   C2  control: un <PostBuildEvent> sigue vaciado como antes: compila
@@ -178,10 +178,6 @@ try:
             ('O9e <PF_KeyStore> con una coma (dos rutas en una): BUILD-094, coma (llega por KeyStoreFile)',
              '<PropertyGroup><PF_KeyStore>a.keystore,b.keystore</PF_KeyStore></PropertyGroup>',
              'SF_BUILD_ORDEN_COMA', 'PF_KeyStore'),
-            ('O10 <PF_AliasKey> dado por el <Output> de un <CallTarget>: BUILD-094, no se puede juzgar',
-             '<Target Name="SondaO10"><CallTarget Targets="Build"><Output TaskParameter="TargetOutputs" '
-             'PropertyName="PF_AliasKey"/></CallTarget></Target>',
-             'SF_BUILD_ORDEN_NO_JUZGABLE', 'PF_AliasKey'),
             ('O11 un item <JavaSourceFiles> (suelto, a javac) con "-J...": BUILD-094, opcion',
              '<ItemGroup><JavaSourceFiles Include="-J-javaagent:a.jar"/></ItemGroup>',
              'SF_BUILD_ORDEN_OPCION', 'JavaSourceFiles')):
@@ -189,8 +185,8 @@ try:
         r = build(p)
         check(etiqueta, negado(r, 'SR_BUILD_VALOR_EN_UNA_ORDEN_FMT', fragmento) and '<%s>' % nombre in r, r[:400])
         # como se deshace, segun de donde viene (revisor del diff de la 1.35): una propiedad del .dproj, con
-        # delphi_config; un item o la salida de una tarea, delphi_config no lo cambia (mandaba a remove-property)
-        salida = {'O10': 'SF_BUILD_DESHAZ_ES_DE_TAREA', 'O11': 'SF_BUILD_DESHAZ_ES_ITEM'}.get(etiqueta.split()[0])
+        # delphi_config; un item, delphi_config no lo cambia (mandaba a remove-property)
+        salida = {'O11': 'SF_BUILD_DESHAZ_ES_ITEM'}.get(etiqueta.split()[0])
         if salida:
             check(etiqueta.split()[0] + 'b ...dice que delphi_config no lo cambia, y por que (ROJO: mandaba a '
                   'remove-property, que contesta CFG-139)',
@@ -198,6 +194,12 @@ try:
         else:
             check(etiqueta.split()[0] + 'b ...dice como cambiarlo con delphi_config set-property o remove-property',
                   mc.trozo_de_formato('SF_BUILD_DESHAZ_CAMBIALA_FMT', 0, nombre) in r, r[:700])
+
+    d, p = proyecto('O10', '<Target Name="SondaO10"><CallTarget Targets="Build"><Output TaskParameter="TargetOutputs" '
+                    'PropertyName="PF_AliasKey"/></CallTarget></Target>', despliegue=True)
+    r = build(p)
+    check('O10 <PF_AliasKey> dado por el <Output> de un <CallTarget>: BUILD-017, un valor puesto mientras el build corre',
+          negado(r, 'SR_BUILD_HAZARD_FMT') and 'a <Output> inside a <Target>' in r, r[:400])
 
     d, p = proyecto('O9f', '<PropertyGroup><PF_KeyStore>claves - mias\\a &amp; b.keystore</PF_KeyStore>'
                     '</PropertyGroup>', despliegue=True)

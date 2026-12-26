@@ -606,20 +606,26 @@ try:
     r = uno.call('delphi_desktop', {'command': 'tap', 'profile': 'caido', 'x': '1', 'y': '1'}, 120)
     check('V42 un gesto contra ese destino: su negativa, con lo que dijo paclient', mc.es(r, 'SR_FETCHTARGET_FAIL_FMT') and 'E0003' in r, r[:300])
 
-    # un perfil caido no retiene a otro
-    caido('caido', 6)
+    # un perfil caido no retiene a otro. Por SUCESOS y no por segundos: el paclient del primero no se rinde hasta que
+    # se le suelta, y se pregunta por el otro con ese paclient ya en marcha. Con 6 s fijos salio roja en la puerta de
+    # la 1.38.0, un rato en que cada programa tardaba unos 8 s en arrancar y el servidor habia contestado bien
+    caido('caido', 'suelta')
     caido('otro', 0)
     fuera = []
     hilo = threading.Thread(target=lambda: fuera.append(status(uno, 'caido')))
+    de_antes = len(peticiones('caido'))
     hilo.start()
-    time.sleep(1.5)
+    fin = time.time() + 60
+    while len(peticiones('caido')) == de_antes and time.time() < fin:
+        time.sleep(0.1)
+    check('V42 el paclient del primero esta en marcha', len(peticiones('caido')) == de_antes + 1, peticiones('caido'))
     t0 = time.time()
     r = status(dos, 'otro')
     tardo = time.time() - t0
-    sigue = hilo.is_alive()
+    sigue = hilo.is_alive()  # si uno retuviera al otro, este habria esperado a los 45 s del primero
+    with open(os.path.join(SCRATCH, '_suelta_caido'), 'w') as f:
+        f.write('x')
     hilo.join()
-    # lo mide el EVENTO: el otro contesta con el primero aun esperando a su paclient de 6 s (sigue). El
-    # 'tardo < 3' de antes no anadia nada a eso y con la maquina cargada fallaba solo
     check('V42 un perfil caido no retiene a otro: contesta mientras el primero sigue esperando a paclient',
           sigue and mc.como_json(r).get('reachable') is False, (sigue, tardo, r[:200]))
 
