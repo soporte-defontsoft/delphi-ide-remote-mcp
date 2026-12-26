@@ -252,6 +252,13 @@ begin
   Result := Length(PrefijoDeVersion(Copy(AXml, AClave.Ini, AClave.Fin - AClave.Ini)));
 end;
 
+{ Si dos claves de AXml son del mismo <VerInfo_Keys>: entre una y otra no se cierra ninguno }
+function MismaLista(const AXml: string; const AUna, AOtra: TClaveDeVersion): Boolean;
+begin
+  Result := not Copy(AXml, (if AUna.Ini < AOtra.Ini then AUna.Ini else AOtra.Ini),
+    Abs(AUna.Ini - AOtra.Ini)).Contains('<');
+end;
+
 { Si el proyecto mete la version en sus binarios en alguna configuracion. }
 function IncluyeVersion(const AXml: string): Boolean;
 begin
@@ -1919,11 +1926,37 @@ begin
   // Y las claves de texto, solo donde ya existen: las de Android e iOS no
   // llevan FileVersion ni ProductVersion, asi que no las roza. Se cambia la
   // parte numerica del valor, en su sitio.
+  // La ProductVersion con menos de los cuatro numeros que escribe el IDE la puso alguien: es la version comercial. Se
+  // escribia la entera encima (un 3.1 paso a 3.1.0.10 en todos los grupos de un proyecto, y ninguna tool la
+  // devolvia; informe de campo del 26-dic-2026). Si iba con la del fichero, sigue con ella y con sus numeros
+  // (3.1 -> 3.2); si decia otra cosa, se queda. Y lo que no decia lo mismo que FileVersion, se dice
   var Claves := ClavesDeVersion(Xml);
+  var XmlDeAntes := Xml;
+  var DelProducto: TArray<string> := [];
   for var K := High(Claves) downto 0 do
     if MatchText(Claves[K].Nombre, ['FileVersion', 'ProductVersion']) then
-      Xml := Copy(Xml, 1, Claves[K].Ini - 1) + Cuatro +
+    begin
+      var Nueva := Cuatro;
+      if SameText(Claves[K].Nombre, 'ProductVersion') then
+      begin
+        var Tenia := Copy(XmlDeAntes, Claves[K].Ini, Numerico(XmlDeAntes, Claves[K]));
+        var DelFichero := '';
+        for var C in Claves do
+          if SameText(C.Nombre, 'FileVersion') and MismaLista(XmlDeAntes, C, Claves[K]) then
+            DelFichero := Copy(XmlDeAntes, C.Ini, Numerico(XmlDeAntes, C));
+        var Suyos := Length(Tenia.Split(['.']));
+        if (Tenia <> '') and (Suyos < 4) then
+          if (DelFichero + '.').StartsWith(Tenia + '.') then
+            Nueva := string.Join('.', Copy(Cuatro.Split(['.']), 0, Suyos))
+          else
+            Nueva := Tenia;
+        var Dicho := Tenia + ' -> ' + Nueva;
+        if (Tenia <> DelFichero) and (IndexStr(Dicho, DelProducto) < 0) then
+          DelProducto := DelProducto + [Dicho];
+      end;
+      Xml := Copy(Xml, 1, Claves[K].Ini - 1) + Nueva +
         Copy(Xml, Claves[K].Ini + Numerico(Xml, Claves[K]), MaxInt);
+    end;
 
   // include=true: lo que escribe la casilla "Include version information"
   // del IDE, en cada grupo que lleva la version (el de la clave FileVersion):
@@ -1974,8 +2007,10 @@ begin
     end;
   PatchSaveConSuSalto(ADproj, Xml, Enc);
   Nota := '';
+  if Length(DelProducto) > 0 then
+    Nota := Eol + MsgFmt(SF_CFG_VERSION_DEL_PRODUCTO_FMT, [string.Join('; ', DelProducto)]);
   if Sufijo <> '' then
-    Nota := Eol + MsgFmt(SF_CFG_SUFIJO_NO_VA_DPROJ_FMT, [Sufijo]);
+    Nota := Nota + Eol + MsgFmt(SF_CFG_SUFIJO_NO_VA_DPROJ_FMT, [Sufijo]);
   if Incluidos > 0 then
     Nota := Nota + Eol + MsgFmt(SF_CFG_VERSION_INCLUIDA_FMT, [Incluidos])
   else if not IncluyeVersion(Xml) then

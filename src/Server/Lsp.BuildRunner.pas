@@ -5027,8 +5027,11 @@ begin
   // La cola: las 25 ultimas lineas que dicen algo (120 en verbose), el
   // resumen y los tiempos, por EL recorte de la casa (ColaDeSalida, V80 de
   // la 1.23.1), sobre las lineas ya sin la ruta del .dproj.
+  // Con out=, el log entero va a un fichero del agente: la cola es la corta tambien en verbose, y sin sus lineas de
+  // miles de caracteres (las rutas de dcc). Un verbose con out= devolvia ademas 36 KB de cola, una linea sola de 23
+  // (informe de campo del 26-dic-2026, medido en el registro)
   LineasDeCola := 25;
-  if SameText(AVerbosity, 'verbose') then
+  if SameText(AVerbosity, 'verbose') and (AOut.Trim = '') then
     LineasDeCola := 120;
   try
     Cola := ColaDeSalida(string.Join(#10, Lines), LineasDeCola,
@@ -5056,6 +5059,8 @@ begin
             [ONinguno(Sysroot),
              TRegEx.Matches(ALinea, '(?:^|\s)-L\s*\S+').Count]);
         end;
+        if AOut.Trim <> '' then
+          ALinea := LineaCitada(ALinea, 300);
         Result := True;
       end).Texto;
 

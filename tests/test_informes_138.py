@@ -7,6 +7,8 @@ Delphi viejo, W15 de test_build_lista_blanca_1212; los plazos, test_plazo_con_la
      que lo dice (ROJO sin el arreglo: una unidad real contesto 194.000 caracteres)
   D2 ...los errores delante: el aviso, que va en la primera rutina, no quita el sitio a ninguno
   D3 (guarda) con pocos, todos y sin nota
+  C1 delphi_build verbosity=verbose con out=: la cola de la respuesta es la corta (ROJO: 36 KB, una linea sola de 23)
+  C2 (guarda) sin out=, la de siempre
   B1 una unidad con el BOM dos veces: delphi_read lo dice (ROJO sin el arreglo: audit=clean)
   B2 ...insert y check-binding del form de esa unidad: DSGN-282, que lo nombra, y nada escrito (ROJO: DSGN-077 "la clase no
      esta declarada", y unidades que faltan y estan)
@@ -69,6 +71,19 @@ try:
     j = mc.como_json(s.call('delphi_diagnostics', {'path': os.path.join(P, 'UPocas.pas')}, t=300)) or {}
     check('D3 (guarda) con pocos, todos y sin nota', len(j.get('diagnostics') or []) ==
           j.get('errors', 0) + j.get('warnings', 0) + j.get('hints', 0) >= 4 and 'diagnosticsNote' not in j, str(j)[:400])
+
+    # ---- C: el build con out=
+    LOG = os.path.join(P, 'build.log')
+    for sale, args in ((False, {}), (True, {'out': LOG})):
+        r = s.call('delphi_build', dict({'project': os.path.join(P, 'App.dproj'), 'target': 'Build', 'verbosity': 'verbose'}, **args), t=300)
+        cola = ((mc.como_json(r) or {}).get('outputTail') or '').split('\n')
+        larga = max(map(len, cola))
+        if sale:
+            check('C1 verbose con out=: la cola corta (25 lineas de unos 300 caracteres como mucho) y el log entero en su fichero',
+                  1 < len(cola) <= 25 and larga < 340 and os.path.getsize(LOG) > 20000 and '"logfile"' in r,
+                  (len(cola), larga, r[:300]))
+        else:
+            check('C2 (guarda) verbose sin out=: la cola larga, con sus lineas enteras', len(cola) > 25 and larga > 1000, (len(cola), larga))
 
     # ---- M: el parent= de uno no visual
     r = s.call('delphi_designer', {'command': 'insert', 'path': FORM, 'items': [

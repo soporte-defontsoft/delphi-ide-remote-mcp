@@ -277,11 +277,17 @@ const
 
   SN_CONFIG_VERSION_OK_FMT =
     '[CFG-004] Project version: %s (was %s). The Windows VERSIONINFO and ' +
-    'the FileVersion/ProductVersion keys now say the same thing, which ' +
-    'is exactly where they drift apart when edited by hand. I did NOT ' +
+    'the FileVersion key now say the same thing, which ' +
+    'is exactly where they drift apart when edited by hand, and ProductVersion ' +
+    'follows them unless a line below says otherwise. I did NOT ' +
     'touch Android (versionCode/versionName) or iOS (CFBundleVersion): ' +
     'numbering there is different and versionCode can only go up. ' +
     'Previous copy of the .dproj in __delphi-patch.%s';
+
+  { la ProductVersion que no decia lo mismo que FileVersion (SetVersion). %s: 'la de antes -> la de ahora', por ; }
+  SF_CFG_VERSION_DEL_PRODUCTO_FMT =
+    'ProductVersion did not say the same as FileVersion: %s. One written with fewer than four numbers (a commercial ' +
+    '3.1) keeps that many, and stays as it is if it was not the beginning of the file version.';
 
   SR_PROJECTS_NO_ROOT_FMT =
     '[PROJ-003 NOT_FOUND] The working folder "%s" does not exist on this ' +
@@ -3960,7 +3966,8 @@ const
   SP_CONFIG_VERSION =
     'set-version: 2 to 4 numbers (1.2, 1.2.3, 1.2.3.4; suffix like -beta ' +
     'ignored: VERSIONINFO is numeric). Writes Windows VerInfo numbers ' +
-    'AND FileVersion/ProductVersion keys at once. Android and iOS ' +
+    'AND FileVersion/ProductVersion keys at once (a ProductVersion of ' +
+    'fewer numbers keeps that many: 3.1). Android and iOS ' +
     'versions NOT touched. Requires version keys the IDE writes (Version ' +
     'Info page), else CFG-003.';
 

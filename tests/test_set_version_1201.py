@@ -288,5 +288,23 @@ check('V17 la clave en un CDATA en el build que no es el de por defecto: CFG-146
       mc.rechazado(r) and mc.abre(r, 'SR_CONFIG_VERSION_CLAVE_NO_REESCRIBIBLE_FMT') and '1.0.0.0' in r, r[:300])
 check('V17 ...y no se escribe nada', open(P, 'rb').read() == b, '')
 
+# ---- V18 la version comercial (informe de campo del 26-dic-2026): ProductVersion con menos de cuatro numeros la puso
+# alguien, y set-version escribia encima la entera, en todos los grupos, sin vuelta por ninguna tool
+for etiqueta, nombre, fichero, producto, queda, dicho in (
+        ('iba con la del fichero: sigue con ella, con sus numeros', 'Com18a', '2.2.0.9', '2.2', '2.3', '2.2 -> 2.3'),
+        ('...tambien con uno solo', 'Com18b', '2.2.0.9', '2', '2', '2 -> 2'),
+        ('decia otra cosa: se queda', 'Com18c', '2.2.0.9', '2025.1', '2025.1', '2025.1 -> 2025.1'),
+        ('(guarda) la de cuatro numeros que escribe el IDE, aunque no diga lo mismo', 'Com18d', '2.2.0.9', '1.0.0.0', '2.3.4.5',
+         '1.0.0.0 -> 2.3.4.5'),
+        ('(guarda) la misma en las dos: como siempre, y sin decir nada', 'Com18e', '2.2.0.9', '2.2.0.9', '2.3.4.5', '')):
+    P = crea('project-console', nombre)
+    reescribe(P, lambda x: x.replace('FileVersion=1.0.0.0', 'FileVersion=' + fichero).replace('ProductVersion=1.0.0.0',
+                                                                                          'ProductVersion=' + producto))
+    r = set_version(P)
+    x = mc.lee(P)
+    check('V18 %s' % etiqueta, mc.abre(r, 'SN_CONFIG_VERSION_OK_FMT') and x.count('FileVersion=2.3.4.5') == 2 and
+          set(re.findall(r'ProductVersion=([^;<]*)', x)) == {queda} and
+          (dicho in r if dicho else 'ProductVersion did not say' not in r), (r, re.findall(r'ProductVersion=([^;<]*)', x)))
+
 S.cierra()
 mc.fin('set-version 1.20.1')

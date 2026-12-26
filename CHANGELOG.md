@@ -487,6 +487,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   target of today reads.
 - **Inserting a component that lives inside another** (a menu item with `parent=` its menu) says that it is added by
   hand and how, at the first call; it advised a call that was refused too.
+- **`delphi_config set-version` keeps the commercial version of a project**: a `ProductVersion` written with fewer than four
+  numbers (`3.1`) keeps that many, and stays as it is when it does not follow the file version. It wrote the whole
+  version over it, in every group, and no tool brought it back. The answer says what it was.
+- **`delphi_build` with `out=` answers short**: the whole log is in the file, and the tail that comes with it no longer
+  carries the lines of thousands of characters of `verbosity=verbose` (36 KB in one answer).
 - A new unit that no project lists: the note says that `add-unit` also takes a `.dpr` without a `.dproj`.
 
 ### Changed
