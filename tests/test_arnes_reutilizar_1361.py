@@ -128,20 +128,27 @@ import mcp_cliente as mc
 b = mc.carpeta('mini')
 open(b + '/servidor.log', 'w').close()
 mc.check('uno', sys.argv[1] == 'verde', 'z' * 3000 + 'EL FINAL')
-mc.borra(b)
-mc.fin('mini')
+if sys.argv[2] == 'antes':
+    mc.borra(b)
+try:
+    mc.fin('mini')
+finally:
+    mc.borra(b)
 ''' % os.path.join(mc.REPO, 'tests')
 T = os.path.join(BASE, 'temp')
 os.makedirs(T)
 quedo = {}
-for color in ('verde', 'roja'):
-    p = subprocess.run([sys.executable, '-c', MINI, color], capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                       env=dict(os.environ, TEMP=T, TMP=T), timeout=120)
-    quedo[color] = (p.returncode, 'EL FINAL' in p.stdout,
-                    sorted(os.path.relpath(x, T) for x in glob.glob(os.path.join(T, '**', '*.log'), recursive=True)))
-check('R1 una bateria roja deja su carpeta apartada y el final de un detalle largo; una verde, nada',
-      quedo == {'verde': (0, False, []), 'roja': (1, True, [os.path.join('delphi-mcp-tests', 'roja_mini', 'servidor.log')])},
-      (quedo, p.stderr))
+for color, borra in (('verde', 'antes'), ('verde', 'en el finally de fin'), ('roja', 'antes'), ('roja', 'en el finally de fin')):
+    mc.borra(os.path.join(T, 'delphi-mcp-tests'))
+    p = subprocess.run([sys.executable, '-c', MINI, color, borra], capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL, env=dict(os.environ, TEMP=T, TMP=T), timeout=120)
+    quedo[color, borra] = (p.returncode, 'EL FINAL' in p.stdout, 'NOTA' in p.stdout,
+                           sorted(os.path.relpath(x, T) for x in glob.glob(os.path.join(T, '**', '*.log'), recursive=True)))
+LA_SUYA = os.path.join('delphi-mcp-tests', 'roja_mini', 'servidor.log')
+check('R1 una bateria roja deja su carpeta apartada y el final de un detalle largo; una verde, nada (tampoco si la '
+      'borra en el finally de la salida de fin)',
+      quedo == {(c, b): (0, False, False, []) if c == 'verde' else (1, True, True, [LA_SUYA]) for c, b in quedo}
+      and len(quedo) == 4, (quedo, p.stderr))
 
 mc.borra(BASE)
 mc.fin('lo que mira release_check antes de reutilizar una regresion o publicar un zip (D06, D07 y D12 de la auditoria '

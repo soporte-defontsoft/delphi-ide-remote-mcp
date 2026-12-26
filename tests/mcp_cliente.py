@@ -744,9 +744,12 @@ def _aparta_la_roja(ruta):
     <raiz temporal>\\roja_<nombre> en vez de borrarse, y lo dice: dentro va el log de su servidor, con la respuesta
     entera. 466 baterias borran la suya al acabar, tambien rojas: de un rojo de una vez en la regresion del
     26-dic-2026 solo quedo una linea cortada, y no se pudo saber que habia contestado el servidor. La de una pasada
-    anterior se quita; run_all barre la raiz al empezar. False si no es el caso, o si no se deja mover"""
+    anterior se quita; run_all barre la raiz al empezar. False si no es el caso, o si no se deja mover. El sys.exit(0)
+    de fin() no es un fallo: 11 baterias verdes borran la suya en el finally de esa salida"""
     padre, nombre = os.path.split(os.path.abspath(ruta))
-    if not (F or sys.exc_info()[0]) or nombre.startswith(PREFIJO_ROJA) \
+    en_curso = sys.exc_info()[1]
+    roja = F or (en_curso.code if isinstance(en_curso, SystemExit) else en_curso is not None)
+    if not roja or nombre.startswith(PREFIJO_ROJA) \
             or os.path.normcase(padre) != os.path.normcase(os.path.abspath(RAIZ)):
         return False
     guardada = os.path.join(padre, PREFIJO_ROJA + nombre)
