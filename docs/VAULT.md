@@ -37,7 +37,8 @@ where a human can edit it, enforcement where a model cannot skip it.
 ## The loading protocol: lazy, never in bulk
 
 The agent is told (in the tool descriptions themselves) to start every task
-with `vault_read` **with no path**. That returns, in one call:
+with `vault_read` **with no path**. That returns, in one call (when both do not
+fit in one answer, the rules and how to ask for the index):
 
 ```
 ===== AGENTS-VAULT.md =====     the vault's own rules

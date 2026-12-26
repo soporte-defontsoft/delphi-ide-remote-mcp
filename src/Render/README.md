@@ -136,8 +136,9 @@ DelphiFormRender*   --serve        (then one JSON array of the usual arguments p
   the place of the real form.
   `delphi_designer` `insert` and `set` ask it before writing, and `lint` and a
   form written by `delphi_edit`, `delphi_changeset` or `delphi_upload` ask it
-  after, each with what is left of the 50 s a client waits, counted from the
-  start of the call: its watchdog fires when that is up, and with nothing left
+  after, each with what is left of what the client waits, counted from the
+  start of the call (50 s, or four minutes when the call asked for progress;
+  one load never gets more than a preview's 60 s): its watchdog fires when that is up, and with nothing left
   it is not started (`DSGN-185`, `DSGN-188`, `EDIT-131`); `--dropped` names
   the control just dropped, which gets what the designer gives it (alignment,
   tab order).
@@ -149,6 +150,11 @@ DelphiFormRender*   --serve        (then one JSON array of the usual arguments p
   when it is dropped. `--removed <path>`: the component the agent deletes,
   freed on the loaded form as the designer removes it, so the others do what
   they do when it goes (a button keeps the Caption its action gave it).
+  In an `insert` of several (1.38) `--new` and `--dropped` are repeated:
+  `--new` in the order asked, and each one is dropped and gets its `--set`
+  before the next. `--unplaced <Name>.place=<axes>` (repeatable) names the
+  axes (X, Y) on which the agent asked for no position: aligned to that side,
+  the new one goes after those already there.
 - `--askeditors on` (with `--writeback` and `--component`, only for
   `insert`): asks the selection editors of its class what they require
   (`REQUIRES=`, `NOTASKED=`), with `--classgroup` as their
@@ -345,7 +351,7 @@ them. A component that waits - a design-time connection with nothing to open - e
 at the helper's budget with `RENDER-007` (measured 2026-10-14 with a `TFDConnection`
 set to `Connected = True` and no database to open: 60 s, nothing written, no process
 left). Loading the IDE's design packages has a budget of its own, `--packagestimeout`
-(50 s from the server for a preview, 30 s for a VCL form's `layout`, inside what an MCP client waits): a helper still loading them
+(from the server, 50 s for a preview - 60 s when the call asked for progress - and 30 s for a VCL form's `layout`, inside what an MCP client waits): a helper still loading them
 then answers `RENDER-027` with how many it loaded and the one it was on (a package that
 hangs while it loads is named twice in a row). That is how a first load ends:
 Microsoft Defender checks each design package it has not seen under its current

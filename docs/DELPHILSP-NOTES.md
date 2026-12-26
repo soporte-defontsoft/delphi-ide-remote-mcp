@@ -126,7 +126,7 @@ Now the question is repeated once, at once.
   11 to 17 ms with a `definition` in flight); the server sends it without.
 - **What an engine costs and how it looks** (measured 2026-09-30 on a 60-unit project, engine
   launched by hand, local disk): first useful answer 1.7 s after it is started (0.5 s of CPU;
-  1.5 s of it is the wait this server gives it to load the project settings); at rest it keeps
+  1.5 s of it was a wait this server then gave it to load the project settings, gone in 1.38); at rest it keeps
   125 MB private (135 MB of working set) and does nothing at all - 0 CPU, 0 I/O operations,
   0 messages in 20 s; `documentSymbol` on an 8,500-line unit answers in 10 ms and `hover` in
   30 ms; a request for a method that does not exist gets error `-32601`. A SUSPENDED engine
@@ -173,7 +173,7 @@ Now the question is repeated once, at once.
   parameter), and answer in `(Total < 10)`, with `<>`, `>` and `=`, and for the operand on the
   right. Why is not measured (`X<` opens a generic, too). Since 1.38 the text the engine is asked about
   carries those comparisons as `>`, in the same columns, so such a use resolves; not in the declaration
-  of a constant, where the engine works the value out.
+  of a constant nor in the default value of a parameter, where the engine works the value out.
 - **A position request works on a document that is NOT open** (measured 2026-09-30, engine launched
   by hand with only the `.dpr` open): `definition` and `hover` inside a unit never opened answer,
   from the disk. And after `didClose` a linter engine publishes nothing more for that uri (5 s
