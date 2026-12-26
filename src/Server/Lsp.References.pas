@@ -158,6 +158,12 @@ function ColumnaDelNombrado(const ALinea, AIdent: string): Integer;
   corregida: de una rutina con la cabecera partida en varias, las dos son la misma declaracion (hover) }
 function CabeceraPartida(const AVista: TArray<string>; ALinea: Integer): Integer;
 
+{ Si la linea ALinea (0-based) de APath declara AIdent con su var o su const delante, fuera de una cabecera de rutina: una
+  variable o una constante EN LINEA ('var AIdent := ', 'var A, AIdent: T', 'for var AIdent in'). Para quien ya sabe por
+  el motor que se declara AHI: solo lo confirma por su forma. GRAMATICA PROPIA: de una asi no hay a quien preguntar - dcc
+  no apunta nada en su indice y el arbol del motor no la lleva -. False si el fichero no se deja leer }
+function LaDeclaraEnLinea(const APath: string; ALinea: Integer; const AIdent: string): Boolean;
+
 { LA correccion de lo que contesta el motor sobre la CABECERA de una rutina
   ANIDADA: sobre su nombre, en su cabecera, DelphiLSP contesta la rutina que
   la CONTIENE (medido el 10-oct-2026). AResp es su respuesta a una definicion
@@ -755,10 +761,13 @@ end;
   ALinea, a cualquier profundidad: un nodo que se llama asi y empieza en esa linea y en
   ACol, o en otra columna si es la primera vez que la linea lo nombra (AEsElPrimero: de
   una clase da donde acaba la palabra class). Un campo, una variable, un tipo, una
-  propiedad; no una rutina, que tiene su regla y su gemelo. Solo miraba los campos
+  propiedad; no una rutina, que tiene su regla y su gemelo, salvo el metodo de una INTERFAZ (ADeInterfaz: los hijos de
+  una), que no se declara en ningun otro sitio. Solo miraba los campos
   (V181 de la 1.23.1). }
 function DeclaraElArbol(ASimbolos: TJSONValue; ALinea, ACol: Integer; const AIdent: string;
-  AEsElPrimero: Boolean): Boolean;
+  AEsElPrimero: Boolean; ADeInterfaz: Boolean = False): Boolean;
+const
+  CLASE_INTERFAZ = 11; // SymbolKind.Interface
 var
   V, Rango: TJSONValue;
   N: TJSONObject;
@@ -773,12 +782,12 @@ begin
       Rango := N.GetValue('selectionRange');
       if Rango = nil then
         Rango := N.GetValue('range');
-      if not (N.GetValue<Integer>('kind', 0) in SYMBOL_KINDS_DE_RUTINA_O_UNIDAD) and (Rango <> nil) and
+      if (ADeInterfaz or not (N.GetValue<Integer>('kind', 0) in SYMBOL_KINDS_DE_RUTINA_O_UNIDAD)) and (Rango <> nil) and
          (Rango.GetValue<Integer>('start.line', -1) = ALinea) and
          (AEsElPrimero or (Rango.GetValue<Integer>('start.character', -1) = ACol)) and
          MismoIdentificador(IdentifierAt(N.GetValue<string>('name', ''), 0), AIdent) then
         Exit(True);
-      if DeclaraElArbol(SymChildren(N), ALinea, ACol, AIdent, AEsElPrimero) then
+      if DeclaraElArbol(SymChildren(N), ALinea, ACol, AIdent, AEsElPrimero, N.GetValue<Integer>('kind', 0) = CLASE_INTERFAZ) then
         Exit(True);
     end;
 end;
@@ -827,6 +836,20 @@ begin
     Exit;
   Result := LineasDelTexto(TLspClient.LoadSourceCode(APath));
   RecuerdaEnLaLlamada(CAJON_VISTAS, Clave, Result);
+end;
+
+function LaDeclaraEnLinea(const APath: string; ALinea: Integer; const AIdent: string): Boolean;
+begin
+  var Vista: TArray<string>;
+  try
+    Vista := VistaDelCodigo(APath);
+  except
+    Exit(False);
+  end;
+  Result := (ALinea >= 0) and (ALinea < Length(Vista)) and (ColumnaDelNombreDeRutina(Vista[ALinea]) < 0) and
+    (CabeceraPartida(Vista, ALinea) < 0) and
+    TRegEx.IsMatch(Vista[ALinea], '(?i)' + PATRON_NO_IDENT_ANTES + '(?:var|const)\s+(?:&?' + PATRON_IDENT + '\s*,\s*)*' +
+      PatronIdentEntero(AIdent) + '\s*(?:[:=,]|in' + PATRON_NO_IDENT_DESPUES + ')');
 end;
 
 function ArbolDelMotor(AClient: TLspClient; const AUri: string): TJSONObject;
@@ -1347,6 +1370,22 @@ var
         Exit;
   end;
 
+  { Lo del cursor se declara ahi segun el arbol del motor: una propiedad o el metodo de una interfaz que su unidad no usa.
+    El motor calla en su declaracion y no hay otra aparicion que la senale; el mismo la da en su arbol, con su sitio.
+    Se contestaba que ahi no hay ningun simbolo en la posicion que acababa de dar delphi_symbols (revisor del
+    25-dic-2026, y la prueba en vivo de la candidata: la primera propiedad que se renombro desde su clase) }
+  function LaDeclaraElArbol: Boolean;
+  begin
+    Result := False;
+    var Simbolos := ArbolDelMotor(AClient, EstaUri);
+    try
+      if Simbolos <> nil then
+        Result := DeclaraElArbol(Simbolos.GetValue('result'), ALine, Col, Ident, False);
+    finally
+      Simbolos.Free;
+    end;
+  end;
+
   function AquiMismo(AResp: TJSONObject): TJSONObject;
   begin
     AResp.Free;
@@ -1410,7 +1449,7 @@ begin
   // primera: es que aun no puede, y lo que toca es repetir, abajo; medido el 24-dic-2026 en 5 de 7 proyectos de los
   // ejemplos del IDE)
   var PreguntadoALasDemas := Result.GetValue('error') = nil;
-  if PreguntadoALasDemas and LaSenalaOtra then
+  if PreguntadoALasDemas and (LaSenalaOtra or LaDeclaraElArbol) then
     Exit(AquiMismo(Result));
   var Uri: string;
   var Linea: Integer;
@@ -1424,7 +1463,7 @@ begin
     ACharacter, '', AClient, True);
   if Vale(Result) then
     APendiente := False
-  else if not PreguntadoALasDemas and (Result.GetValue('error') = nil) and LaSenalaOtra then
+  else if not PreguntadoALasDemas and (Result.GetValue('error') = nil) and (LaSenalaOtra or LaDeclaraElArbol) then
   begin
     APendiente := False;
     Result := AquiMismo(Result);

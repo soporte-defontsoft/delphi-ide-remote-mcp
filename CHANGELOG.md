@@ -32,7 +32,10 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   index leaves without a destination - a call through an interface, the field of a generic class through an instance,
   a method resolution clause, code under a conditional that is off - it says nothing about: there the engine's answer
   stands, and a use it could not tell still refuses the rename (RENAME-018). The namesakes the compiler tells apart no
-  longer refuse it and stay listed (`lookalikes`, with where each one is declared).
+  longer refuse it and stay listed (`lookalikes`, with where each one is declared), also when their uses carry the unit in
+  front (`UOne.TItem`, `UTwo.TItem`), which is how two classes of one name are told apart in the code. An inline variable
+  (`var Parts := ...`) of the same name in any unit refused the rename of a field too: the compiler's index says nothing
+  of those; the engine says which variable it is, and the line that declares it confirms it.
 - **A routine is read by its name**: `delphi_read routine=TForm1.SaveClick` (or just `SaveClick`; `symbol=` and
   `method=` work too) returns that routine whole, from its header to its `end`. A name that several routines have
   is answered with each one and its lines (READ-017), a global one that a class has too is read and the others named
@@ -113,7 +116,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - **A declaration the engine is silent about is found**: an array, set or procedural type, a property, a label, the `E` of
   an `on E:`, the `I` of a `for var I`, a parameter in the second line of a header. On those it answers nothing, or the
   routine around; its own list of symbols has some, and asked from another place where the name is, it points at that
-  line. `delphi_references` takes the same into account and does not leave its own declaration unverified, so
+  line. With nothing else in the unit that names it - a property of a class or of an interface, a method of an interface,
+  used from other units only -, that list is enough: `delphi_symbols` gave the position and the others answered that no
+  symbol was there (LSP-003). `delphi_references` takes the same into account and does not leave its own declaration unverified, so
   `delphi_rename_symbol` renames, from any of the places, a third of what it refused.
 - **Names that are alike are told apart in more cases**: the second `on E:` of an `except` is not the first (the engine
   says it is), and a variable of the unit with the name of a private field is that variable when asked where it is declared

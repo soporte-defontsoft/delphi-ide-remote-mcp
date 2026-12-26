@@ -171,7 +171,8 @@ type
       uso de un alias (type TIdent = Integer) dcc lo manda al tipo de detras, y tomarlo por la declaracion del alias
       quitaba de lo que se cambia una fila suya - al tipo de la RTL, "de fuera" - o traia las de otro alias del mismo
       tipo (tercera pasada de revisores de la 1.38, medido; y la matriz del motor, roja en tipo_alias): de ese nombre
-      no dice nada, y vale lo que dijo el motor. El de la cabecera de un metodo, por su clase (DelQueLoLleva) }
+      no dice nada, y vale lo que dijo el motor. El de la cabecera de un metodo, por su clase (DelQueLoLleva); y el de
+      un tipo con su unidad delante (UHA.TPieza), tambien por donde empieza, que es donde dcc lo apunta }
     function DestinosDe(const APath: string; ALinea, ACol: Integer; const ATexto, ANombre: string): TArray<TDestinoDeUso>;
     { La columna UTF-16 (0-based) de ALinea, linea de APath, que es la columna AColDeDcc del compilador: dcc cuenta
       en los BYTES DEL FICHERO - con una letra acentuada delante, en un fuente ANSI la columna es una menos que en
@@ -729,6 +730,52 @@ begin
   SetLength(Result, Hasta);
 end;
 
+{ Lo que lleva delante, con sus puntos y sin espacios, el identificador de la columna ACol (0-based) de ALinea: 'Una.Dos'
+  de Una.Dos.TPieza; AInicio, la columna donde empieza. '' si no lleva nada, o si algo de delante no es un nombre (el
+  '>' de una generica, un parentesis, un comentario): no se sabe donde empieza }
+function LoQueLoCalifica(const ALinea: string; ACol: Integer; out AInicio: Integer): string;
+var
+  K: Integer; // el caracter que se mira (1-based)
+
+  procedure SaltaBlancos;
+  begin
+    while (K > 0) and CharInSet(ALinea[K], [' ', #9]) do
+      Dec(K);
+  end;
+
+begin
+  Result := '';
+  AInicio := -1;
+  K := ACol;
+  if (K < 1) or (K > Length(ALinea)) then
+    Exit;
+  while True do
+  begin
+    if (K > 0) and (ALinea[K] = '&') then
+      Dec(K);
+    SaltaBlancos;
+    if (K < 1) or (ALinea[K] <> '.') then
+      Exit;
+    Dec(K);
+    SaltaBlancos;
+    var Inicio := InicioDelIdentificador(ALinea, K);
+    if Inicio > K then
+      Exit('');
+    Result := Copy(ALinea, Inicio, K - Inicio + 1) + IfThen(Result <> '', '.') + Result;
+    AInicio := Inicio - 1;
+    K := AInicio;
+  end;
+end;
+
+{ Si ACompleto, un nombre completo del indice, es el que esta escrito AEscrito ('Una.Dos.TPieza'): entero, o sin el
+  espacio de nombres que le pone el proyecto (Dos.TPieza) }
+function EsElEscrito(const ACompleto, AEscrito: string): Boolean;
+begin
+  var Suyo := '.' + Cualificador(ACompleto.Substring(ACompleto.LastIndexOf('/') + 1)) + '.' + NombreDelSimbolo(ACompleto);
+  Result := (Length(Suyo) > Length(AEscrito)) and
+    MismoIdentificador(Suyo.Substring(Length(Suyo) - Length(AEscrito) - 1), '.' + AEscrito);
+end;
+
 { La cabecera de un metodo dcc la apunta ENTERA ('TFoo.Pinta'), desde la columna de su clase, y la manda al metodo; de la
   clase sola no dice nada. Lo dice el nombre completo del metodo ('P/UHomoB.TFoo.Pinta'): si uno de sus tramos de
   delante es ANombre, ADestino es el de ese, a donde van los usos que llevan ese nombre completo. Medido el
@@ -813,6 +860,17 @@ end;
 
 function TJuezCompilador.DestinosDe(const APath: string; ALinea, ACol: Integer;
   const ATexto, ANombre: string): TArray<TDestinoDeUso>;
+var
+  Van: TArray<TDestinoDeUso>;
+
+  procedure Entra(const ADestino: TDestinoDeUso);
+  begin
+    for var X in Van do
+      if (X.Path = ADestino.Path) and (X.Linea = ADestino.Linea) and (X.Col = ADestino.Col) then
+        Exit;
+    Van := Van + [ADestino];
+  end;
+
 begin
   Result := [];
   if (FMotivo <> '') or TraeCodigoIncluido(TPath.GetFullPath(APath)) then
@@ -840,12 +898,28 @@ begin
       if (Va.Nombre <> '') and not MismoIdentificador(Va.Nombre, ANombre) and
          not DelQueLoLleva(FBase.Usos[I], ANombre, Va) then
         Continue;
-      var Ya := False;
-      for var X in Result do
-        Ya := Ya or ((X.Path = Va.Path) and (X.Linea = Va.Linea) and (X.Col = Va.Col));
-      if not Ya then
-        Result := Result + [Va];
+      Entra(Va);
     end;
+  // un TIPO con su unidad delante (UHA.TPieza, Una.Dos.TPieza): dcc lo apunta en la columna de su nombre (un parametro, un
+  // ancestro) o en la del principio, la de la UNIDAD (todo lo demas), y entonces de su nombre no dice nada. Es el si el
+  // nombre completo del indice es lo que esta escrito, entero. Medido el 26-dic-2026 volcando el indice (unas treinta
+  // formas de escribirlo; de un tipo anidado, un ^UHA.TReg o el Create de una TPar<string> no dice nada en ningun sitio).
+  // Sin esto, dos clases del mismo nombre en dos unidades, distinguidas asi - la manera de distinguirlas -, no se podian
+  // renombrar: RENAME-017, tambien en la 1.37.0
+  if Length(Van) = 0 then
+  begin
+    var Inicio: Integer;
+    var Delante := LoQueLoCalifica(ATexto, ACol, Inicio);
+    if Delante <> '' then
+    begin
+      Col := ColumnaDeDcc(TPath.GetFullPath(APath), ATexto, Inicio);
+      for var I in Suyos do
+        if (FBase.Usos[I].Col = Col) and (FBase.Usos[I].DestNombre >= 0) and
+           EsElEscrito(FNombres[FBase.Usos[I].DestNombre], Delante + '.' + ANombre) then
+          Entra(Destino(FBase.Usos[I]));
+    end;
+  end;
+  Result := Van;
 end;
 
 { Lo que AAhora dice y AAntes no: los mensajes nuevos, por su codigo, su fichero y su linea; y, si compila, los usos

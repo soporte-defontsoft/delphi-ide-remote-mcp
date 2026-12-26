@@ -490,7 +490,8 @@ const
   { Lo que DelphiLSP no resuelve nunca, preguntado tambien desde las demas apariciones: medido con el motor a
     pelo el 24-dic-2026 (test_matriz_del_motor_138, SIN_RESPUESTA). UNA lista para los mensajes que lo dicen }
   LO_QUE_EL_MOTOR_NO_DICE = 'the type parameter (T) of a generic method, a field of type T of a generic class seen ' +
-    'through an instance of it (or from another unit), an interface method that a property of that interface reads or writes';
+    'through an instance of it (or from another unit), an interface method that a property of that interface reads or writes, ' +
+    'a constant declared inside a class asked at its declaration when its own unit does not use it (ask at a use)';
   // (no se sabe si aun indexa o si no lo dira nunca, y se dicen las dos)
   SR_LSP_WARMING =
     '[LSP-025 DENIED] The engine recognizes the symbol at that ' +

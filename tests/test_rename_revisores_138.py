@@ -50,6 +50,13 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
   N18 una clase con otra del MISMO nombre en otra unidad del proyecto, las dos con sus metodos (una generica, y la de al
      lado en una unidad con punto): cambia la suya, y la otra se queda. ROJO contra 59a439d1, el arreglo de N16 (lo vio
      R4 de test_referencias_familia_1192 en la regresion entera): RENAME-017 por la cabecera del metodo de la otra
+  N19 ...y nombradas con su unidad delante (UHA.TPieza, Otra.UHB.TPieza), la manera de distinguirlas: cambian los usos de
+     la suya. ROJO hasta 8d4920ae, y en la 1.37.0 (lo vio la prueba en vivo de la candidata, 26-dic-2026): RENAME-017, dcc
+     apunta el tipo en la columna de la UNIDAD y al nombre no le pone nada. Y Valor.Valor, una variable y su campo
+  N20 un campo con variables EN LINEA de su nombre en otra unidad, y una en un metodo de su clase que lo tapa: cambian el
+     campo y sus usos, y ellas se quedan. ROJO hasta 8d4920ae y en la 1.37.0 (renombrando al azar simbolos de este
+     servidor): RENAME-017, de una variable en linea dcc no apunta nada. Y la trampa: el campo de una generica por su
+     instancia, junto a una de esas, que tampoco lo apunta y SI es el nuestro: o lo cambia o se niega
 
 ...y en lo que contesta el motor corregido (rev6), tres regresiones respecto a lo de antes del 25-dic:
 
@@ -62,6 +69,10 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
      compila): su cabecera. ROJO: nada - se tomaba por una declaracion inventada por el motor
   E4 definition desde la declaracion de una propiedad en una unidad de 12.000 lineas donde su nombre sale como TROZO de
      otros: en lo que tarda una pregunta. ROJO contra 96523b8a: 9 a 14 s, recorria la unidad dos veces antes de preguntar
+
+  E5 definition y rename desde la DECLARACION de una propiedad, la de una interfaz y un metodo de interfaz que su unidad no
+     usa (los usan desde otra): su linea; y la propiedad se renombra, con otra del mismo nombre en otra clase. ROJO hasta
+     8d4920ae y en la 1.37.0: LSP-003, "pointing at text that is not a symbol", en la posicion que da delphi_symbols
 
 Uso:  python tests/test_rename_revisores_138.py [exe]
 """
@@ -372,6 +383,58 @@ try:
               j.get('applied') is True and u.count(nuevo) == 3 and viejo not in u and lee(b, 'App/Otra.UHB.pas') == otra and
               arnes.compila(b, 'App/P.dpr', [])[0] == '1122', (j.get('blockers'), r[:400]))
 
+    # ---- N19: las dos homonimas, nombradas con su unidad delante (UHA.TPieza, Otra.UHB.TPieza)
+    pza = lambda u, n: UNI % (u, 'type\n  TPieza = class\n    function Dice: Integer;\n  end;', 'function TPieza.Dice: Integer;\nbegin\n  Result := %d;\nend;' % n)
+    uusa = UNI % ('UUsa', 'uses\n  System.Generics.Collections, UHA, Otra.UHB;\ntype\n  THija = class(UHA.TPieza)\n  end;\n  TVarias = array of Otra.UHB.TPieza;\n'
+                          'var\n  A: UHA.TPieza;\n  B: Otra.UHB.TPieza;\n  L: TList<UHA.TPieza>;\nfunction Cuenta(X: TObject): Integer;',
+                  'function Cuenta(X: TObject): Integer;\nbegin\n  if X is UHA.TPieza then\n    Result := UHA.TPieza(X).Dice\n  else if X is Otra.UHB.TPieza then\n'
+                  '    Result := (X as Otra . UHB . TPieza).Dice\n  else\n    Result := 0;\nend;\ninitialization\n  A := UHA.TPieza.Create;\n  B := Otra.UHB.TPieza.Create;')
+    umas = UNI % ('UMas', 'uses\n  UHA, Otra.UHB;\nvar\n  M: UHA.TPieza;\n  N: Otra.UHB.TPieza;', '')
+    for que, unidad, suyas, ajenas in (('la de una unidad', 'UHA', 6, 5), ('la de una unidad con punto', 'Otra.UHB', 5, 6)):
+        b = proyecto('calificadas_' + unidad.replace('.', '_'), {
+            'App/P.dpr': PROG % ('P', "UHA in 'UHA.pas',\n  Otra.UHB in 'Otra.UHB.pas',\n  UUsa in 'UUsa.pas',\n  UMas", '', '  Writeln(Cuenta(A), Cuenta(B), Cuenta(THija.Create));'),
+            'App/UHA.pas': pza('UHA', 1), 'App/Otra.UHB.pas': pza('Otra.UHB', 2), 'App/UUsa.pas': uusa, 'Lib/UMas.pas': umas},
+            progs=(('App/P.dpr', ['..\\Lib']),))
+        j, r = renombra(b, ('App/%s.pas' % unidad, '  TPieza = class', 'TPieza'), 'TFicha')
+        u, m = lee(b, 'App/UUsa.pas'), lee(b, 'Lib/UMas.pas')
+        check('N19 %s, nombrada con su unidad delante, y otra del mismo nombre: cambian sus usos (tambien en lo que se alcanza por el search path), la otra se queda, y compila' % que,
+              j.get('applied') is True and u.count('TFicha') == suyas and u.count('TPieza') == ajenas and m.count('TFicha') == 1 and
+              m.count('TPieza') == 1 and unidad + '.TFicha' in m and arnes.compila(b, 'App/P.dpr', ['..\\Lib'])[0] == '121', (j.get('blockers'), u, m, r[:600]))
+    # ...y el nombre de delante no se toma por el suyo: una variable que se llama como su campo
+    ureg = UNI % ('UReg', 'type\n  TReg = record\n    Valor: Integer;\n  end;\nvar\n  Valor: TReg;', '')
+    for que, aguja, queda in (('la variable', '  Valor: TReg;', 'Cosa.Valor'), ('el campo', '    Valor: Integer;', 'Valor.Cosa')):
+        b = proyecto('como_su_campo_' + queda.replace('.', '_'), {'App/P.dpr': PROG % ('P', "UReg in 'UReg.pas'", '', '  Valor.Valor := 7;\n  Writeln(Valor.Valor);'), 'App/UReg.pas': ureg})
+        antes = lee(b, 'App/P.dpr')
+        j, r = renombra(b, ('App/UReg.pas', aguja, 'Valor'), 'Cosa')
+        p = lee(b, 'App/P.dpr')
+        check('N19 %s de Valor.Valor, que se llaman igual: cambia lo suyo y nada mas, o se niega sin escribir' % que,
+              p.count(queda) == 2 and arnes.compila(b, 'App/P.dpr', [])[0] == '7' if j.get('applied') else p == antes, (j.get('blockers'), p, r[:400]))
+
+    # ---- N20: variables en linea que se llaman como el campo
+    ucaja = UNI % ('UCaja', 'type\n  TCaja = class\n  public\n    Partes: Integer;\n    function Suma: Integer;\n  end;',
+                   'function TCaja.Suma: Integer;\nbegin\n  Result := Partes;\n  begin\n    var Partes := 5;\n    Result := Result + Partes;\n  end;\n  Result := Result + Partes;\nend;')
+    usa = lambda k, c: 'procedure Usa%d(C: TCaja);\nbegin\n%s\nend;\n' % (k, c)
+    uinl = UNI % ('UInl', 'uses\n  System.SysUtils, UCaja;\n' + ''.join('procedure Usa%d(C: TCaja);\n' % k for k in range(1, 6)),
+                  usa(1, '  var Partes := 3;\n  Write(Partes, C.Partes);') + usa(2, '  var Otra, Partes: Integer;\n  Otra := 1;\n  Partes := Otra;\n  Write(Partes, C.Partes);') +
+                  usa(3, '  for var Partes in [1, 2] do\n    Write(Partes, C.Partes);') + usa(4, '  const Partes = 7;\n  Write(Partes, C.Partes);') +
+                  usa(5, '  var P: TProc := procedure begin var Partes := 9; Write(Partes, C.Partes); end;\n  P();\n  with C do\n    Writeln(Partes);'))
+    b = proyecto('en_linea', {'App/P.dpr': PROG % ('P', "UCaja in 'UCaja.pas',\n  UInl in 'UInl.pas'", '',
+                                                   '  var K := TCaja.Create;\n  K.Partes := 1;\n  Usa1(K);\n  Usa2(K);\n  Usa3(K);\n  Usa4(K);\n  Usa5(K);\n  Writeln(K.Suma);'),
+                              'App/UCaja.pas': ucaja, 'App/UInl.pas': uinl})
+    antes = arnes.compila(b, 'App/P.dpr', [])[0]
+    j, r = renombra(b, ('App/UCaja.pas', '    Partes: Integer', 'Partes'), 'Trozos')
+    c, u = lee(b, 'App/UCaja.pas'), lee(b, 'App/UInl.pas')
+    check('N20 un campo con variables en linea de su nombre (en otra unidad, y una que lo tapa en su clase): cambian el campo y sus usos, ellas se quedan, y escribe lo mismo',
+          j.get('applied') is True and c.count('Trozos') == 3 and c.count('Partes') == 2 and u.count('C.Trozos') == 5 and 'C.Partes' not in u and
+          'Writeln(Trozos)' in u and u.count('Partes') == 11 and antes.startswith('311') and arnes.compila(b, 'App/P.dpr', [])[0] == antes, (j.get('blockers'), antes, c, u, r[:400]))
+    ugen = UNI % ('UGen', 'type\n  TGen<T> = class\n  public\n    Partes: T;\n  end;', '')
+    b = proyecto('en_linea_generica', {'App/P.dpr': PROG % ('P', "UGen in 'UGen.pas'", '', '  var G := TGen<Integer>.Create;\n  var Partes := 3;\n  G.Partes := 4;\n  Writeln(Partes, G.Partes);'), 'App/UGen.pas': ugen})
+    antes = lee(b, 'App/P.dpr')
+    j, r = renombra(b, ('App/UGen.pas', '    Partes: T', 'Partes'), 'Trozos')
+    p = lee(b, 'App/P.dpr')
+    check('N20 ...y el campo de una generica por su instancia, junto a una de esas: lo cambia entero o se niega sin escribir',
+          p.count('G.Trozos') == 2 and arnes.compila(b, 'App/P.dpr', [])[0] == '34' if j.get('applied') else p == antes and 'Trozos' not in lee(b, 'App/UGen.pas'), (j.get('blockers'), p, r[:400]))
+
     # ---- E1: el metodo de una interfaz, con cuatro tocayos declarados detras
     una = '  %s = interface\n    procedure Ejecuta;\n    function Lee: Integer;\n    property Valor: Integer read Lee;\n  end;\n'
     uitf = ('unit UItf;\ninterface\ntype\n' + ''.join(una % n for n in ('IUno', 'IDos', 'ITres', 'ICuatro', 'ICinco')) +
@@ -407,6 +470,25 @@ try:
         d = mc.como_json(motor('delphi_definition', {'path': f, 'line': l, 'character': c})) or {}
         check('E3 definition desde el uso de una rutina con %s de un tipo que falta: su cabecera' % que,
               d.get('line') == sitio(uerr, cabecera, ident)[0] + 1, d)
+
+    # ---- E5: la declaracion de lo que su unidad no usa
+    udat = ('unit UDat;\ninterface\ntype\n  IServ = interface\n    procedure Arranca;\n    function Lee: Integer;\n    property Tam: Integer read Lee;\n  end;\n'
+            '  TUno = class\n  private\n    FEdad: Integer;\n  public\n    property Edad: Integer read FEdad write FEdad;\n  end;\n'
+            '  TDos = class\n  private\n    FEdad: Integer;\n  public\n    property Edad: Integer read FEdad write FEdad;\n  end;\nimplementation\nend.\n')
+    uque = UNI % ('UQue', 'uses\n  UDat;\nprocedure Usa(const S: IServ);',
+                  'procedure Usa(const S: IServ);\nvar\n  A: TUno;\n  B: TDos;\nbegin\n  if S <> nil then\n    S.Arranca;\n  A := TUno.Create;\n  B := TDos.Create;\n  A.Edad := 3;\n'
+                  '  B.Edad := 5;\n  Writeln(A.Edad, B.Edad);\n  if S <> nil then\n    Writeln(S.Tam);\nend;')
+    b = proyecto('sin_uso_en_su_unidad', {'App/P.dpr': PROG % ('P', "UDat in 'UDat.pas',\n  UQue in 'UQue.pas'", '', '  Usa(nil);'), 'App/UDat.pas': udat, 'App/UQue.pas': uque})
+    f = os.path.join(b, 'App', 'UDat.pas')
+    for que, aguja, ident in (('una propiedad', '    property Edad', 'Edad'), ('la propiedad de una interfaz', '    property Tam', 'Tam'), ('un metodo de interfaz', '    procedure Arranca', 'Arranca')):
+        l, c = sitio(udat, aguja, ident)
+        d = mc.como_json(motor('delphi_definition', {'path': f, 'line': l, 'character': c})) or {}
+        check('E5 definition desde la declaracion de %s que su unidad no usa: su linea' % que, d.get('line') == l + 1 and d.get('name') == ident, d)
+    j, r = renombra(b, ('App/UDat.pas', '    property Edad', 'Edad'), 'Anios')
+    d, u = lee(b, 'App/UDat.pas'), lee(b, 'App/UQue.pas')
+    check('E5 ...y la propiedad se renombra desde ahi: ella y sus dos usos, la de la otra clase se queda, y compila',
+          j.get('applied') is True and d.count('property Anios:') == 1 and d.count('property Edad:') == 1 and u.count('A.Anios') == 2 and
+          u.count('B.Edad') == 2 and arnes.compila(b, 'App/P.dpr', [])[0] == '35', (j.get('blockers'), r[:500]))
 
     # ---- E4: lo que tarda desde la declaracion, en una unidad grande donde el nombre sale como trozo de otros
     ugra = ('unit UGrande;\ninterface\ntype\n  TCaja = class\n  private\n    FValor: Integer;\n  public\n    property Valor: Integer read FValor write FValor;\n  end;\n'
