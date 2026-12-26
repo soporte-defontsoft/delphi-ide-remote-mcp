@@ -235,6 +235,8 @@ EngineIdleMinutes=30
 MaxEngines=0
 ; a call still running sends its client a progress notification this often (0 = none)
 ProgressSeconds=15
+; a call still running after this is answered with a task, to a client that offers them (0 = never)
+TaskSeconds=20
 ; the ONE RAD Studio this server uses; absent = the newest with DelphiLSP,
 ; which the server then writes here at its first start
 DelphiVersion=37.0
@@ -740,6 +742,15 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   still finishes and its answer goes to that agent's mailbox
   (`messages\<workspace>\<agent>\`, `SYS-041`): its next answers say mail is waiting, and
   `delphi_messages` delivers it.
+- **`[Server] TaskSeconds`** (or `DELPHI_MCP_TASK_SECONDS`; 1.39): over HTTP, a call still running after this
+  many seconds (default 20; 0 = never) is answered with a **task** to a client that offers the extension
+  `io.modelcontextprotocol/tasks` of protocol `2026-07-28` in that very request, as the Claude Code app does:
+  the tool goes on, the model does something else, and the client collects the result with `tasks/get` when it
+  ends. Any other client - one that does not offer it, one with a session, one that takes only JSON, stdio -
+  gets its whole answer when the call ends, as always. `delphi_desktop` and `delphi_adb` always answer in the
+  call. A result nobody collects in 10 minutes, or of a task its client asked to cancel (a tool runs to its
+  end), goes to the agent's mailbox (`SYS-041`). Tasks live in memory: a restart of the server loses them, as
+  it loses the calls in flight.
 - **`[CORS]` and `[SSL]`** — the HTTP transport. `[CORS] Enabled` (on by default) checks a browser's `Origin` against `AllowedOrigins`; `[SSL] Enabled` (off by default) serves HTTPS with `CertFile`, `KeyFile` and, when the chain needs it, `RootCertFile`; the OpenSSL 1.0.2 libraries Indy loads for it (`libeay32.dll`, `ssleay32.dll`, 64-bit) go next to the server's exe - since 1.29.1 the server takes no DLL from the `PATH`. A value of either `Enabled` that is neither yes nor no is taken as on, the closed side. `[Server] Endpoint` (`/mcp`) is the path of the MCP endpoint, and `[Server] Host` (`localhost`) only the name in the URL the server shows: where it listens is `BindIP`.
 - **`[Log]`** — the server's log on disk, the **same in every mode** (service, terminal and
   tray), in `logs\` next to the exe. `logs\actual.log` is the live tail, appended every half

@@ -8,6 +8,18 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Added
+
+- **A long call no longer keeps its client waiting: the tasks of MCP 2026-07-28.** A `tools/call` still running after
+  `[Server] TaskSeconds` (20 by default, 0 = never) is answered with a task, to a client that offers the extension
+  `io.modelcontextprotocol/tasks` in that very request; the tool goes on and the client collects its result with
+  `tasks/get`. Measured with Claude Code 2.1.358: the model goes on with something else and the result reaches it when
+  it ends. Why: in three weeks of real use, 8 % of the calls took more than 20 s.
+  **Everyone else hears what they always heard**: a client that does not offer them (opencode, Hermes), one with a
+  session, one that takes only JSON, and stdio get the whole answer when the call ends. `delphi_desktop` and
+  `delphi_adb` always answer in the call. A result nobody collects in 10 minutes, or of a task its client asked to
+  cancel, goes to that agent's mailbox (`SYS-041`); an unknown task is `SYS-051`.
+
 ### Fixed
 
 - **A property set inside a `<Target>` of the project could take the reading of a build out of the workspace.** Its value is

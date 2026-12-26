@@ -204,6 +204,7 @@
         <DCCReference Include="LspTests.Procesos.pas"/>
         <DCCReference Include="LspTests.Busqueda.pas"/>
         <DCCReference Include="LspTests.JuezCompilador.pas"/>
+        <DCCReference Include="LspTests.Tareas.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

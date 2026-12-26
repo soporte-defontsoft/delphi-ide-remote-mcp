@@ -281,6 +281,7 @@
         <DCCReference Include="Lsp.Busqueda.pas"/>
         <DCCReference Include="Lsp.Rutinas.pas"/>
         <DCCReference Include="Lsp.JuezCompilador.pas"/>
+        <DCCReference Include="Lsp.Tareas.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

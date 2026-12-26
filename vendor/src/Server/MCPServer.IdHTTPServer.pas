@@ -917,6 +917,9 @@ type
     primer evento escribe las cabeceras (text/event-stream, el cuerpo en trozos
     chunked: su largo no se sabe hasta que la tool acaba), cada mensaje va como
     un evento y Termina manda la respuesta como el ultimo y cierra el cuerpo.
+    Contesta (1.39, M1) hace las dos cosas antes de que la tool acabe, desde el
+    hilo del latido: la conexion ya no sirve para otra peticion mientras el suyo
+    trabaja, y por eso su cabecera dice Connection: close (ASeCierra).
     Sin ningun latido no se abre y la respuesta sale como siempre. Escribe el
     hilo del latido mientras el de la peticion espera a la tool; Termina, el de
     la peticion, cuando el latido ya acabo. Indy, al volver el manejador, no
@@ -928,14 +931,18 @@ type
     FServidor: TMCPIdHTTPServer;
     FAntesDeAbrir: TProc;
     FAbierto: Boolean;
+    FSeCierra: Boolean;
+    // ya se contesto (Contesta): lo que traiga la tool es de su tarea
+    FContestado: Boolean;
     // un latido no se pudo escribir: el cliente se fue y el procesador ya
     // dejo la respuesta en su buzon (A22)
     FPerdido: Boolean;
     procedure Trozo(const ATexto: string);
   public
     constructor Create(AContext: TIdContext; AResponseInfo: TIdHTTPResponseInfo;
-      AServidor: TMCPIdHTTPServer; const AAntesDeAbrir: TProc);
+      AServidor: TMCPIdHTTPServer; const AAntesDeAbrir: TProc; ASeCierra: Boolean = False);
     function Evento(const AJson: string): Boolean;
+    function Contesta(const AJson: string): Boolean;
     { False = la respuesta no se pudo escribir y nadie la ha dejado aun en el
       buzon (si un latido ya fallo, la dejo el procesador: True) }
     function Termina(const AJson: string): Boolean;
@@ -943,9 +950,10 @@ type
   end;
 
 constructor TStreamSse.Create(AContext: TIdContext; AResponseInfo: TIdHTTPResponseInfo;
-  AServidor: TMCPIdHTTPServer; const AAntesDeAbrir: TProc);
+  AServidor: TMCPIdHTTPServer; const AAntesDeAbrir: TProc; ASeCierra: Boolean = False);
 begin
   inherited Create;
+  FSeCierra := ASeCierra;
   FContext := AContext;
   FResponseInfo := AResponseInfo;
   FServidor := AServidor;
@@ -977,6 +985,8 @@ begin
       FResponseInfo.CustomHeaders.Values['Cache-Control'] := 'no-cache';
       FResponseInfo.CustomHeaders.Values['X-Accel-Buffering'] := 'no';
       FResponseInfo.TransferEncoding := 'chunked';
+      if FSeCierra then
+        FResponseInfo.CloseConnection := True;
       if Assigned(FAntesDeAbrir) then
         FAntesDeAbrir();
       FResponseInfo.WriteHeader;
@@ -993,11 +1003,19 @@ begin
   end;
 end;
 
+function TStreamSse.Contesta(const AJson: string): Boolean;
+begin
+  Result := Evento(AJson) and Termina('');
+  FContestado := Result;
+  if not Result then
+    FPerdido := True;
+end;
+
 function TStreamSse.Termina(const AJson: string): Boolean;
 begin
   Result := True;
   FResponseInfo.ContentText := '';
-  if FPerdido then
+  if FPerdido or FContestado then
     Exit;
   try
     if AJson <> '' then
@@ -1037,12 +1055,16 @@ begin
     begin
       if AcceptsSSE(RequestInfo.RawHeaders.Values['Accept']) then
       begin
-        Stream := TStreamSse.Create(Context, ResponseInfo, Self, nil);
+        Stream := TStreamSse.Create(Context, ResponseInfo, Self, nil, APeticion.ConTareas);
         var S := Stream;
         PonSumideroDelHilo(
           function(const AMensaje: string): Boolean
           begin
             Result := S.Evento(AMensaje);
+          end,
+          function(const AMensaje: string): Boolean
+          begin
+            Result := S.Contesta(AMensaje);
           end);
       end;
       SetThreadIdentityByRequest(APeticion.Cliente);

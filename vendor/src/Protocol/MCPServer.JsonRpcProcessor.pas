@@ -13,9 +13,10 @@ type
   { [local change] Lo que una peticion dice de si misma en el protocolo sin
     handshake (V60 de la 1.25). Es: se sirve sin estado. Un initialize elige la
     era de la sesion, y una version anterior en _meta es de esa era tambien;
-    server/discover solo existe en esta, traiga lo que traiga. }
+    server/discover solo existe en esta, traiga lo que traiga. ConTareas: ofrece
+    las tareas en ESTA peticion (Lsp.Tareas, M1 de la 1.39). }
   TPeticionModerna = record
-    Es, ConCapacidades: Boolean;
+    Es, ConCapacidades, ConTareas: Boolean;
     Version, Cliente, Metodo, Nombre: string;
   end;
 
@@ -28,7 +29,7 @@ type
     class function ExecuteMethodCall(ManagerRegistry: IMCPManagerRegistry; const MethodName: string; Params: TJSONObject): TValue;
     class function CreateErrorResponse(const RequestID: TValue; ErrorCode: Integer; const ErrorMessage: string;
       AData: TJSONObject = nil): string;
-    class procedure AnotaModerno(AResultado: TJSONObject; const AMetodo: string);
+    class procedure AnotaModerno(AResultado: TJSONObject; const AMetodo: string; const ATipo: string = 'complete');
     class function IdValido(IdValue: TJSONValue): Boolean;
   public
     constructor Create(ManagerRegistry: IMCPManagerRegistry);
@@ -75,6 +76,8 @@ implementation
 uses
   MCPServer.CoreManager, // [local change] el serverInfo de cada resultado moderno
   Lsp.Texts, // [local change 2026-09-27] los textos, del catalogo
+  Lsp.Settings, // [local change 1.39] CurrentWorkspaceName: de quien es la tarea
+  Lsp.Tareas, // [local change 1.39] la tarea de un tools/call que se alarga (M1)
   Lsp.Progreso; // [local change 1.29.1] el latido de un tools/call largo (F8)
 
 { [local change 1.29.1] El progressToken de un tools/call (su _meta), como JSON
@@ -210,7 +213,14 @@ begin
     if Meta is TJSONObject then
     begin
       Result.Version := CampoDeTexto(Meta, META_MCP_VERSION);
-      Result.ConCapacidades := TJSONObject(Meta).GetValue(META_MCP_CAPACIDADES) is TJSONObject;
+      var Capacidades := TJSONObject(Meta).GetValue(META_MCP_CAPACIDADES);
+      Result.ConCapacidades := Capacidades is TJSONObject;
+      if Result.ConCapacidades then
+      begin
+        var Extensiones := TJSONObject(Capacidades).GetValue('extensions');
+        Result.ConTareas := (Extensiones is TJSONObject) and
+          (TJSONObject(Extensiones).GetValue(EXTENSION_DE_TAREAS) is TJSONObject);
+      end;
       Result.Cliente := CampoDeTexto(TJSONObject(Meta).GetValue(META_MCP_CLIENTE), 'name');
     end;
   end;
@@ -218,6 +228,8 @@ begin
   for var V in ERA_DEL_HANDSHAKE do
     if (Result.Version = V) and (Result.Metodo <> 'server/discover') then
       Result.Es := False;
+  // las tareas son de esta era: una sesion que las nombre oye lo de siempre
+  Result.ConTareas := Result.ConTareas and Result.Es;
 end;
 
 class function TMCPJsonRpcProcessor.LeeModernaDeTexto(const ACuerpo: string): TPeticionModerna;
@@ -241,13 +253,13 @@ end;
   serverInfo y, en los que se pueden guardar, cuanto y para quien. private: lo que
   se ve depende del token. Cinco minutos en las listas: no cambian con el servidor
   en marcha y un despliegue se nota solo; lo que lee resources/read, siempre al dia. }
-class procedure TMCPJsonRpcProcessor.AnotaModerno(AResultado: TJSONObject; const AMetodo: string);
+class procedure TMCPJsonRpcProcessor.AnotaModerno(AResultado: TJSONObject; const AMetodo: string; const ATipo: string = 'complete');
 const
   LISTAS_TTL_MS = 300000;
 var
   Meta: TJSONValue;
 begin
-  AResultado.AddPair('resultType', 'complete');
+  AResultado.AddPair('resultType', ATipo);
   Meta := AResultado.GetValue('_meta');
   if not (Meta is TJSONObject) then
   begin
@@ -336,8 +348,10 @@ var
   RequestID: TValue;
   Valor: TJSONValue;
   Moderna: TPeticionModerna;
+  Tarea: string;
 begin
   Result := '';
+  Tarea := '';
   Moderna := Default(TPeticionModerna);
   JSONRequest := nil;
   JSONResponse := nil;
@@ -412,6 +426,12 @@ begin
         // lo que la revision retira, en esta era no existe
         if (MethodName = 'ping') or (MethodName = 'logging/setLevel') then
           raise EMetodoNoExiste.Create(MsgFmt(SR_SYS_METODO_NO_EXISTE_FMT, [MethodName]));
+        // las tareas, solo a quien las ofrece en esta peticion: lo manda la extension
+        if MethodName.StartsWith('tasks/') and not Moderna.ConTareas then
+          Exit(CreateErrorResponse(RequestID, JSONRPC_MISSING_CLIENT_CAPABILITY,
+            MsgFmt(SR_SYS_TAREAS_SIN_OFRECER_FMT, [MethodName]),
+            TJSONObject.Create.AddPair('requiredCapabilities', TJSONObject.Create.AddPair('extensions',
+              TJSONObject.Create.AddPair(EXTENSION_DE_TAREAS, TJSONObject.Create)))));
       end;
 
       JSONResponse := CreateJSONResponse(RequestID);
@@ -433,25 +453,56 @@ begin
         var IdJson := '';
         if Assigned(JSONRequest.GetValue('id')) then
           IdJson := JSONRequest.GetValue('id').ToJSON;
+        // [local change 1.39, M1] a quien ofrece las tareas en ESTA peticion, si
+        // la llamada se alarga se le contesta con una; a los demas, lo de siempre
+        var ConTarea: TFunc<string, string> := nil;
+        if Moderna.ConTareas and LaLlamadaPuedeSerTarea(Herramienta) then
+        begin
+          var IdDeLaPeticion := RequestID;
+          var Workspace := CurrentWorkspaceName;
+          ConTarea :=
+            function(ATarea: string): string
+            begin
+              var Respuesta := CreateJSONResponse(IdDeLaPeticion);
+              try
+                var R := TJSONObject.Create;
+                Respuesta.AddPair('result', R);
+                PonLaTarea(R, ATarea, Workspace);
+                AnotaModerno(R, 'tools/call', 'task');
+                Result := Respuesta.ToJSON;
+              finally
+                Respuesta.Free;
+              end;
+            end;
+        end;
         // ...y el agente que declara (sin sesion, dos agentes de un token
         // numeran sus ids cada uno: su cancelled no marca la llamada del otro)
         var Perdido := ConLatido(TokenDeProgreso(Params), Herramienta, IdJson, SessionID,
-          LeeModerna(JSONRequest).Cliente,
+          Moderna.Cliente, ConTarea,
           procedure
           begin
             Resultado := ExecuteMethodCall(Registro, MethodName, Params);
-          end);
+          end, Tarea);
         ExecuteResult := Resultado;
         // [local change 1.29.1, A22] un latido no llego o el cliente mando su
         // cancelled: dejo de esperar y esta respuesta no la leera; va al buzon
         // del agente (la identidad de la llamada sigue puesta: la quita el
         // transporte)
-        if Perdido and Resultado.IsType<TJSONObject> then
+        if Perdido and (Tarea = '') and Resultado.IsType<TJSONObject> then
           DejaLaRespuestaEnElBuzon(BuzonDeEstaLlamada, Herramienta,
             Resultado.AsType<TJSONObject>.ToJSON);
       end
       else
-        ExecuteResult := ExecuteMethodCall(FManagerRegistry, MethodName, Params);
+      begin
+        // [local change 1.39, M1] tasks/get, tasks/cancel y tasks/update
+        var DeTareas: TJSONObject := nil;
+        if Moderna.ConTareas then
+          DeTareas := AtiendeTareas(MethodName, Params);
+        if DeTareas <> nil then
+          ExecuteResult := TValue.From<TJSONObject>(DeTareas)
+        else
+          ExecuteResult := ExecuteMethodCall(FManagerRegistry, MethodName, Params);
+      end;
 
       if not ExecuteResult.IsEmpty then
       begin
@@ -506,6 +557,10 @@ begin
     Valor.Free; // JSONRequest es Valor visto como objeto
     JSONResponse.Free;
   end;
+  // [local change 1.39, M1] su cliente ya tiene la tarea: esta respuesta, sea su
+  // result o su error, es lo que recogera con tasks/get
+  if Tarea <> '' then
+    AcabaTarea(Tarea, Result);
 end;
 
 end.

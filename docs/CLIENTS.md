@@ -138,9 +138,15 @@ VM).
   `io.modelcontextprotocol/protocolVersion` and `clientCapabilities` in `_meta`, your
   `clientInfo` too (it is your identity), and the headers `MCP-Protocol-Version`,
   `Mcp-Method` and, on what names a tool or resource, `Mcp-Name`.
+- **Tasks** (1.39): a `tools/call` in `2026-07-28` over HTTP whose `clientCapabilities` declare the extension
+  `io.modelcontextprotocol/tasks` is answered with a task when it is still running after `[Server] TaskSeconds`
+  (`resultType: "task"`); ask for its result with `tasks/get`. The capabilities of EACH request decide: a client that
+  does not declare it, one with a session, or stdio, gets its whole answer when the call ends, as always. Measured:
+  Claude Code 2.1.358 (the desktop app) uses them; opencode 2.6.7 and Hermes do not declare them and notice nothing.
+  `delphi_desktop` and `delphi_adb` always answer in the call: each gesture depends on what the one before showed.
 
 Three things a client may expect and this server does not do: closing the response
-stream of a call, or a `notifications/cancelled` for it, does not stop the tool - it runs
+stream of a call, a `notifications/cancelled` or a `tasks/cancel` for it, does not stop the tool - it runs
 to its end, and an answer its client did not get goes to that agent's mailbox
 (`SYS-041`, read with `delphi_messages`); there are no resource
 subscriptions; and the `sessions` that `delphi_workspace` reports count only the clients

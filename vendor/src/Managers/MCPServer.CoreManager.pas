@@ -50,6 +50,7 @@ type
 implementation
 
 uses
+  Lsp.Settings, Lsp.Tareas, // [local change 1.39] TaskSeconds y el nombre de la extension
   Lsp.Identidad,
   Lsp.Texts; // [local change] per-session agent identity
 
@@ -170,7 +171,11 @@ begin
     ResultJSON.AddPair('supportedVersions', Versiones);
     Versiones.Add(MCP_PROTOCOLO_MODERNO);
     Versiones.Add(MCP_PROTOCOL_VERSION);
-    ResultJSON.AddPair('capabilities', Capacidades);
+    var Capaz := Capacidades;
+    ResultJSON.AddPair('capabilities', Capaz);
+    // [local change 1.39, M1] las tareas de una llamada larga: solo esta era las tiene
+    if TaskSeconds > 0 then
+      Capaz.AddPair('extensions', TJSONObject.Create.AddPair(EXTENSION_DE_TAREAS, TJSONObject.Create));
     AnadeInstrucciones(ResultJSON);
     Result := TValue.From<TJSONObject>(ResultJSON);
   except

@@ -42,7 +42,8 @@ uses
   LspTests.LoConocido in 'LspTests.LoConocido.pas',
   LspTests.Procesos in 'LspTests.Procesos.pas',
   LspTests.Busqueda in 'LspTests.Busqueda.pas',
-  LspTests.JuezCompilador in 'LspTests.JuezCompilador.pas';
+  LspTests.JuezCompilador in 'LspTests.JuezCompilador.pas',
+  LspTests.Tareas in 'LspTests.Tareas.pas';
 
 var
   Runner: ITestRunner;

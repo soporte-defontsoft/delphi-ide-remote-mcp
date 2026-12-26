@@ -100,7 +100,10 @@ Local changes (each marked "[local change]" in the code, most with its date):
   opens its answer as a chunked SSE stream with the answer as its last event
   (TStreamSse, one SSE event composer); an answer it cannot write goes to the
   agent's mailbox, once; a notifications/cancelled is handed to the host in
-  the 202 branch. It uses the host units Lsp.Base64, Lsp.Identidad,
+  the 202 branch. 1.39: a request that offers the tasks extension can be
+  answered before its tool ends (TStreamSse.Contesta, from the heartbeat's
+  thread), and its stream closes the connection. It uses the host units
+  Lsp.Base64, Lsp.Identidad,
   Lsp.Texts, Lsp.Settings and Lsp.Progreso.
 - src/Server/MCPServer.StdioTransport.pas: stdin and stdout set to UTF-8
   (accents arrived as mojibake); lines logged masked; error responses with

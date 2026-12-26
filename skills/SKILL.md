@@ -405,6 +405,9 @@ answers your client did not get go to THAT name's mailbox.
   its delete fails: then it comes again and the reading answer says so
   (`MSGS-008`) - the same message, not a new one to act on twice. Act on
   them and, when an answer is due, reply with `delphi_report`.
+- A long call (a build, the tests) may come back before it ends, as a
+  task that goes on by itself: do something else meanwhile, not on the
+  same files, and its result reaches you when it ends. Do not repeat it.
 - If your client gave up on a call (its own timeout), look in that
   mailbox: when the client hung up or said it gave up (its
   `notifications/cancelled`), the server finished the call and left its

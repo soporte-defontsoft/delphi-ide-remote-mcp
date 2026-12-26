@@ -271,6 +271,11 @@ function MaxEngines: Integer;
   tras 60, y el progreso les reinicia la cuenta. Decimales admitidos, como en
   las de arriba. Fontaneria. }
 function ProgressSeconds: Double;
+{ [Server] TaskSeconds en settings.ini o DELPHI_MCP_TASK_SECONDS en el entorno
+  (que gana): a los cuantos segundos una llamada que sigue en marcha se contesta
+  con una tarea, a quien ofrece las tareas del protocolo 2026-07-28 (Lsp.Tareas,
+  M1 de la 1.39). 20 por defecto (David, 26-dic-2026); 0 = nunca. Fontaneria. }
+function TaskSeconds: Double;
 { Host names git may talk to when an agent writes an explicit URL, comma
   separated; '' (the default) means none - see GitRemoteDenied. }
 function GitRemoteHosts: string;   // DELPHI_MCP_GIT_REMOTES / GitRemotes=
@@ -504,7 +509,9 @@ var
   GIniMaxEngines: string;          // [Server] MaxEngines, sin parsear
   GMaxEngines: Integer = -1;       // -1 = sin leer todavia
   GIniProgress: string;            // [Server] ProgressSeconds, sin parsear
+  GIniTask: string;                // [Server] TaskSeconds, sin parsear
   GProgressSec: Double = -1;       // -1 = sin leer todavia
+  GTaskSec: Double = -1;
   GIniLogLines: Integer = LOG_LINEAS_POR_DEFECTO;    // [Log] LinesPerFile
   GIniLogMaxFiles: Integer = LOG_BLOQUES_POR_DEFECTO;   // [Log] MaxFiles
 
@@ -1626,6 +1633,7 @@ begin
       GIniEngineIdle := Ini.ReadString('Server', 'EngineIdleMinutes', '').Trim;
       GIniMaxEngines := Ini.ReadString('Server', 'MaxEngines', '').Trim;
       GIniProgress := Ini.ReadString('Server', 'ProgressSeconds', '').Trim;
+      GIniTask := Ini.ReadString('Server', 'TaskSeconds', '').Trim;
       // de aqui y de ningun otro sitio: sin variable de entorno (David)
       GDelphiVersion := Ini.ReadString('Server', 'DelphiVersion', '').Trim;
       // el update lo declara el operador (13.2); otra forma se avisa y se
@@ -1936,6 +1944,17 @@ begin
   LoadSecurity;
   Result := NumeroDeClave('DELPHI_MCP_PROGRESS_SECONDS', GIniProgress, PROGRESS_DEFAULT_SEC);
   GProgressSec := Result;
+end;
+
+function TaskSeconds: Double;
+const
+  TASK_DEFAULT_SEC = 20;
+begin
+  if GTaskSec >= 0 then
+    Exit(GTaskSec);
+  LoadSecurity;
+  Result := NumeroDeClave('DELPHI_MCP_TASK_SECONDS', GIniTask, TASK_DEFAULT_SEC);
+  GTaskSec := Result;
 end;
 
 function GitRemoteHosts: string;

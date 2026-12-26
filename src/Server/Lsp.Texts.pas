@@ -11739,6 +11739,19 @@ const
     de cada notifications/progress. %s = la tool, %s = los segundos que lleva }
   SN_SYS_SIGUE_EN_MARCHA_FMT =
     '[SYS-040] %s is still running (%s s); its answer comes when it ends.';
+  { Las tareas del protocolo 2026-07-28 (Lsp.Tareas, M1 de la 1.39): un taskId
+    que no es de nadie o es de otro workspace, un tasks/* de quien no ofrece la
+    extension en esa peticion, y el estado de una que se pidio cancelar. }
+  SR_SYS_TAREA_NO_EXISTE_FMT =
+    '[SYS-051 NOT_FOUND] There is no task "%s" here: it was collected or ' +
+    'left in your mailbox (delphi_messages), or this server was restarted ' +
+    'since. Nothing was done.';
+  SR_SYS_TAREAS_SIN_OFRECER_FMT =
+    '[SYS-052 INVALID_PARAM] %s is of the tasks extension, and this request ' +
+    'does not declare it in its clientCapabilities. Nothing was done.';
+  SN_SYS_TAREA_SIN_PARAR_FMT =
+    '[SYS-053] %s does not stop halfway: it runs to its end, and its answer ' +
+    'goes to your mailbox (delphi_messages).';
   { La respuesta que no llego (A22 de la 1.29.1): el cliente dejo de esperar
     -un latido o la respuesta no se pudieron escribir- y el servidor acabo la
     llamada igual; queda en el buzon del agente (delphi_messages), y cada
