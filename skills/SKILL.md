@@ -144,7 +144,8 @@ answers your client did not get go to THAT name's mailbox.
 
 ## Tests: does it WORK, not just compile
 
-- `delphi_test command=discover path=<folder>` finds the test projects;
+- `delphi_test command=discover path=<folder>` finds the test projects (DUnitX,
+  DUnit on the console, or a console program that prints PASS/FAIL);
   `command=run project=<the test .dproj>` builds and runs one and answers
   `total`/`passed`/`failed` with the failing lines. That is your red-green
   loop: edit -> diagnostics -> build -> **test** -> commit (`delphi_git command=commit
@@ -153,7 +154,10 @@ answers your client did not get go to THAT name's mailbox.
   (`Unit.TFixture`), a test by its full name (`Unit.TFixture.Method`) - and
   no wildcards, several separated by commas (one with a double quote or a control character, a tab included, is refused: `TEST-037`); one that ran nothing says so (`filterNote`).
 - `delphi_diagnostics` is the quick check and `delphi_build` the real one.
-  The answer names the project it linted with (`project`).
+  The answer names the project it linted with (`project`) and shows at most
+  50, errors first, with how many there are (`LSP-068`). A unit that no
+  project compiles is refused (`LSP-035`): `delphi_config command=add-unit`
+  first.
 - It needs `AllowTests=1` declared in YOUR workspace on the server. Without
   it `discover` works and `run` says so - that is a switch, not a bug.
 - The test runs in a Windows container on a COPY of its output folder (what this session can read of it): it
@@ -239,6 +243,8 @@ answers your client did not get go to THAT name's mailbox.
 - `delphi_references` shows every project that compiles the unit (they list
   it, or search its folder), on the unit's OWN DRIVE: the answer names the
   other roots (`skippedRoots`, `LSP-057`), and `allroots=true` looks there too.
+  With `changedNote` (`LSP-069`) somebody else was writing the unit while you
+  were answered: ask again.
 
 ## Forms (.dfm/.fmx)
 
@@ -358,7 +364,8 @@ answers your client did not get go to THAT name's mailbox.
   its style, and the answer says that FMX finds only the last one
   (`STYLE-089`); two parts side by side may not (`STYLE-076`). WITHOUT
   `style`, `insert classname=TLayout
-  name=mystyle` creates a new top-level style. `set` refuses a change FMX
+  name=mystyle` creates a new top-level style, and the `.style` file itself if
+  it does not exist yet (`STYLE-090`). `set` refuses a change FMX
   would ignore when it loads the style (`STYLE-050`: a property the class
   does not publish, a value it cannot read - `delphi_designer command=prop`
   says what the class publishes) or with which it could not load the style
@@ -419,7 +426,7 @@ database, the base URL or the credential, and what comes back has them
 masked (`<project/alias>`).
 
 - `delphi_db`: `tables`, `fields`, `rows` (`filters` as a list of
-  `{field, op, value}` with ops such as equals, contains, starts_with,
+  `{field, op, value}` with ops such as equals, in (a list), contains, starts_with,
   words, empty; plus `fields`, `order`, `limit`/`offset`, and always the
   `total`) and `summary` (group and add up). You never write SQL: the
   server composes it for every engine. `insert`, `update` and `delete` only
@@ -812,4 +819,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.37.0 -->
+<!-- contract reviewed: v1.38.0 -->
