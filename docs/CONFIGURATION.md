@@ -749,8 +749,8 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   ends. Any other client - one that does not offer it, one with a session, one that takes only JSON, stdio -
   gets its whole answer when the call ends, as always. `delphi_desktop` and `delphi_adb` always answer in the
   call. A result nobody collects in 10 minutes, or of a task its client asked to cancel (a tool runs to its
-  end), goes to the agent's mailbox (`SYS-041`). Tasks live in memory: a restart of the server loses them, as
-  it loses the calls in flight.
+  end), goes to the agent's mailbox (`SYS-041`; the first, with the next call anyone makes after that time).
+  Tasks live in memory: a restart of the server loses them, as it loses the calls in flight.
 - **`[CORS]` and `[SSL]`** — the HTTP transport. `[CORS] Enabled` (on by default) checks a browser's `Origin` against `AllowedOrigins`; `[SSL] Enabled` (off by default) serves HTTPS with `CertFile`, `KeyFile` and, when the chain needs it, `RootCertFile`; the OpenSSL 1.0.2 libraries Indy loads for it (`libeay32.dll`, `ssleay32.dll`, 64-bit) go next to the server's exe - since 1.29.1 the server takes no DLL from the `PATH`. A value of either `Enabled` that is neither yes nor no is taken as on, the closed side. `[Server] Endpoint` (`/mcp`) is the path of the MCP endpoint, and `[Server] Host` (`localhost`) only the name in the URL the server shows: where it listens is `BindIP`.
 - **`[Log]`** — the server's log on disk, the **same in every mode** (service, terminal and
   tray), in `logs\` next to the exe. `logs\actual.log` is the live tail, appended every half

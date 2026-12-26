@@ -22,6 +22,7 @@ casa, que no se rinde hasta que la bateria lo suelta: lo que se mide son sucesos
 
 Uso:  python tests/test_tareas_139.py [ruta-a-DelphiLspMcp.exe]
 """
+import glob
 import http.client
 import json
 import os
@@ -156,7 +157,7 @@ def conexion_del_stream(puerto, ofrece):
         r = k.getresponse()
         ms = mc.Http.mensajes(r.read().decode('utf-8'))
         k.close()
-        return (r.getheader('Connection') or '').lower(), ms[-1] if ms else {}
+        return (r.getheader('Connection') or '').lower() if avisos(ms) else 'sin stream', ms[-1] if ms else {}
     return con_la_larga(manda)[0]
 
 
@@ -218,7 +219,6 @@ try:
 
     def cartas():
         return sorted(f for f in os.listdir(buzon) if f.endswith('.md')) if os.path.isdir(buzon) else []
-    check('T3 ...y lo recogido no va al buzon', not cartas(), cartas())
     retiene()
     tid = (c.pide('tools/call', LARGA)[2][-1].get('result') or {}).get('taskId') or ''
     m = c.tarea('tasks/cancel', tid)
@@ -240,7 +240,7 @@ try:
     acabada(c, tid)  # la misma llamada, con la otra aun en marcha, se niega (SYS-042)
     sin_, m = conexion_del_stream(PUERTO, {})
     check('T1 ...y su conexion no se reutiliza (la herramienta sigue en ella); la de quien no las ofrece, como siempre',
-          tid and con == 'close' and es_la_de_siempre(m) and sin_ != 'close', (tid, con, sin_, str(m)[:200]))
+          tid and con == 'close' and es_la_de_siempre(m) and sin_ in ('', 'keep-alive'), (tid, con, sin_, str(m)[:200]))
 
     st, hs, ms, _ = c.pide('tools/call', RAPIDA)
     st0, hs0, ms0, _ = Cliente(PUERTO, {}).pide('tools/call', RAPIDA)
@@ -272,7 +272,6 @@ try:
     check('R3 ofreciendolas pero aceptando solo JSON: su respuesta entera',
           sale and not pronto and es_la_de_siempre(sale[2][-1]) and 'application/json' in sale[1].get('Content-Type', ''),
           (pronto, str(sale)[:400]))
-    check('R  nada de esto dejo una respuesta en el buzon', not cartas(), cartas())
     proc.kill()
     proc = None
 
@@ -282,6 +281,8 @@ try:
         p['_meta'][mc.META_CAPACIDADES] = OFRECE
         sale, pronto = con_la_larga(lambda: s.request('tools/call', p, 80))
         check('R4 por stdio, ofreciendolas: su respuesta entera', not pronto and es_la_de_siempre(sale), (pronto, str(sale)[:400]))
+        todas = glob.glob(os.path.join(SRV, 'messages', '**', '*.md'), recursive=True)
+        check('R  a ninguno de estos se le dejo nada en el buzon, sea cual sea su nombre', not todas, todas)
     finally:
         s.cierra()
 

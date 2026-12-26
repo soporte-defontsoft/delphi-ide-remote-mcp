@@ -320,7 +320,9 @@ begin
           end;
           if not Sumidero(MensajeDeProgreso(AToken, (TThread.GetTickCount64 - Inicio) / 1000, ANombre)) then
             Vuelo.Perdido := True;
-          Inc(Toca, PasoMs);
+          // desde este latido, no desde el que tocaba: tras una escritura lenta o
+          // una pausa de la maquina no salen varios seguidos
+          Toca := Int64(TThread.GetTickCount64 - Inicio) + PasoMs;
         end;
       end);
     Latido.FreeOnTerminate := False;

@@ -142,6 +142,7 @@ uses
   Lsp.Texts, // [local change] the 404 texts of a dead session
   Lsp.Settings, // [local change] tokens, BindIP and the session timeout (settings.ini)
   Lsp.Progreso, // [local change 1.29.1] el latido de una llamada larga, por el stream (F8)
+  Lsp.Tareas, // [local change 1.39] que llamadas pueden acabar en una tarea (M1)
   Winapi.Windows, // [local change 2026-10-25] WaitForSingleObject: the stop with a time limit
   MCPServer.Logger;
 
@@ -947,6 +948,7 @@ type
       buzon (si un latido ya fallo, la dejo el procesador: True) }
     function Termina(const AJson: string): Boolean;
     property Abierto: Boolean read FAbierto;
+    property Contestado: Boolean read FContestado;
   end;
 
 constructor TStreamSse.Create(AContext: TIdContext; AResponseInfo: TIdHTTPResponseInfo;
@@ -1055,7 +1057,8 @@ begin
     begin
       if AcceptsSSE(RequestInfo.RawHeaders.Values['Accept']) then
       begin
-        Stream := TStreamSse.Create(Context, ResponseInfo, Self, nil, APeticion.ConTareas);
+        Stream := TStreamSse.Create(Context, ResponseInfo, Self, nil,
+          APeticion.ConTareas and LaLlamadaPuedeSerTarea(APeticion.Nombre));
         var S := Stream;
         PonSumideroDelHilo(
           function(const AMensaje: string): Boolean
@@ -1083,7 +1086,10 @@ begin
     begin
       if not Stream.Termina(Cuerpo) then
         DejaLaRespuestaEnElBuzon(Buzon, APeticion.Nombre, Cuerpo);
-      TLogger.Info('Response (the last event of its stream): ' + Cuerpo);
+      if Stream.Contestado then
+        TLogger.Info('Response (kept for its task): ' + Cuerpo)
+      else
+        TLogger.Info('Response (the last event of its stream): ' + Cuerpo);
       Exit;
     end;
     ResponseInfo.ContentType := 'application/json';
