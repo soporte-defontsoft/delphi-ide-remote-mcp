@@ -919,8 +919,9 @@ var
 
   begin
     // los alias que se llaman como lo que nombran, de los que el compilador no distingue los usos: el nuestro y los de lo que
-    // el motor dio por otro o no supo decir. Una fila que el motor lleva a su misma linea es una declaracion
-    for var Lista in TArray<TJSONArray>.Create(Changes, PendRej, PendUnv) do
+    // el motor - el nuestro, o el de otro proyecto del grupo - dio por otro o no supo decir. Una fila que el motor lleva a
+    // su misma linea es una declaracion
+    for var Lista in TArray<TJSONArray>.Create(Changes, PendRej, PendUnv, DeSuMotor) do
       for var V in Lista do
       begin
         var Fila := TJSONObject(V);

@@ -2,7 +2,8 @@
 """1.38: el banco del renombrado, con el COMPILADOR de juez.
 
 Cada caso es un proyecto pequeno hecho para romper un rename (tests/banco_rename/c1..c13: los escribio un revisor de la
-1.38 y los amplio la revision). Se compila y se ejecuta ANTES, se renombra (mode=apply) y se compila y se ejecuta
+1.38 y los amplio la revision; c14..c16, del 26-dic-2026: los homonimos que los dos jueces cuentan distinto, y formas
+de nombrar que faltaban). Se compila y se ejecuta ANTES, se renombra (mode=apply) y se compila y se ejecuta
 DESPUES. El veredicto no sale de un texto de la respuesta:
 
   aplicado  el programa sigue compilando y escribe lo MISMO
@@ -27,8 +28,8 @@ quedar es roto y callado.
   B4 los que se aplicaban bien se siguen aplicando (APLICAN): arreglar uno roto no puede costar negar uno bueno
   B5 el compilador no avisa en falso: uno que queda igual no trae nada suyo
 
-Medido el 24-dic-2026 con esta bateria: la 1.37.0 publicada rompia 41 de estos 148 (aplicaba bien 33 y negaba 72),
-sin que nada lo viese: las baterias miraban la respuesta, no el programa.
+Medido el 24-dic-2026 con esta bateria: la 1.37.0 publicada rompia 41 de los 148 de c1..c13 (aplicaba bien 33 y negaba
+72), sin que nada lo viese: las baterias miraban la respuesta, no el programa.
 
 Uso:  python tests/test_banco_del_rename_138.py [exe]      (MCP_BANCO_TABLA=1: el veredicto de cada caso)
 """
@@ -66,7 +67,20 @@ APLICAN = {
     'c9/ole_nombrado', 'c9/sobrecarga_global_rtl', 'c9/sobrecarga_rtl', 'c9/with_rtl', 'c11/ifdef_begin_doble',
     'c11/ifdef_end_doble', 'c11/local_a_nombre_usado_por_with', 'c11/main_en_otra_carpeta',
     'c11/main_en_otra_carpeta_dpr', 'c11/main_en_otra_carpeta_ub', 'c13/suelta_uso_en_inc',
-    'c13/suelta_uso_en_writeln'}
+    'c13/suelta_uso_en_writeln',
+    'c14/alias2_a', 'c14/alias2_c', 'c14/alias_a', 'c14/alias_c', 'c14/anid2_a', 'c14/anid_a', 'c14/campo2',
+    'c14/capas_b', 'c14/capas_c', 'c14/capas_c2', 'c14/crtp', 'c14/crtp_uso', 'c14/dos_b', 'c14/dos_c',
+    'c14/enlinea', 'c14/fw_crtp', 'c14/fw_crtp_uso', 'c14/fw_entera', 'c14/fw_forward', 'c14/fwn_entera',
+    'c14/fwn_forward', 'c14/gen_g', 'c14/genpar', 'c14/genpar0', 'c14/genpar0_i', 'c14/genpar_i', 'c14/grupo_a',
+    'c14/grupo_c', 'c14/homo_a', 'c14/konst', 'c14/konst2', 'c14/local_a', 'c14/local_c', 'c14/local_y',
+    'c14/local_z', 'c14/met_tipo', 'c14/miem_a', 'c14/miem_p', 'c14/miem_t', 'c14/prop_base', 'c14/prop_redecl',
+    'c14/raro_a', 'c14/raro_c', 'c15/cadena_a', 'c15/cadena_c', 'c15/cadena_d', 'c15/gen_c', 'c15/hereda_a',
+    'c15/hereda_c', 'c15/partido_a', 'c15/partido_c', 'c15/ricas_a', 'c15/ricas_c', 'c15/rtl_a', 'c15/soltipo_a',
+    'c15/soltipo_c', 'c15/tipo_a', 'c15/tipo_c', 'c15/tipo_igual', 'c15/tipo_igual_t', 'c16/amp_campo',
+    'c16/amp_metodo', 'c16/ayuda_alias', 'c16/ayuda_metodo', 'c16/ayuda_tipo', 'c16/constructor_virtual',
+    'c16/gen_clase', 'c16/gen_defecto', 'c16/gen_lector', 'c16/global_valor', 'c16/heredado', 'c16/metaclase',
+    'c16/metodo_valor', 'c16/prop_escritor', 'c16/prop_lector', 'c16/tapa_impl_a', 'c16/tapa_impl_b',
+    'c16/tapa_propio_a', 'c16/tapa_propio_d'}
 CAMBIA_SU_SALIDA = {'c6/raiz_variable', 'c6/raiz_clase'}
 
 BASE = mc.carpeta('banco_rename_138')
@@ -140,7 +154,7 @@ try:
     arnes.DCC = os.path.join(mc.raiz_ide(s.call), 'bin', 'dcc64.exe')
     check('B0 preparacion: el dcc64 de la instalacion activa', os.path.isfile(arnes.DCC), arnes.DCC)
     veredicto, detalle = {}, {}
-    for k in range(1, 14):
+    for k in range(1, 17):
         for c in importlib.import_module('c%d' % k).CASOS:
             clave = 'c%d/%s' % (k, c['n'])
             try:
@@ -151,7 +165,7 @@ try:
                 print('TABLA %-34s %s' % (clave, veredicto[clave]), flush=True)
     los = lambda v: {k for k, x in veredicto.items() if x == v}
     malos = los('fixture')
-    check('B0 los %d proyectos compilan antes de tocarlos' % len(veredicto), not malos and len(veredicto) >= 140,
+    check('B0 los %d proyectos compilan antes de tocarlos' % len(veredicto), not malos and len(veredicto) >= 240,
           [(k, detalle[k]) for k in sorted(malos)][:6])
     rotos = los('roto') - CAMBIA_SU_SALIDA
     nuevos = sorted(rotos - ROTOS_CONOCIDOS)

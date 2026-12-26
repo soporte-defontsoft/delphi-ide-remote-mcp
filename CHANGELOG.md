@@ -497,11 +497,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
 - `test_clase_en_cabecera_138` asks for a class from the header of its methods.
 - `test_dunit_138` runs the IDE's DUnit project template through `delphi_test`: green, red, a program that writes
   nothing, the console define that TEST-041 advises, and a runner written by hand that is not DUnit.
-- **`test_banco_del_rename_138` judges a rename with the compiler.** 148 small projects made to break one
+- **`test_banco_del_rename_138` judges a rename with the compiler.** 243 small projects made to break one
   (`tests/banco_rename/`): each is compiled and run before, renamed, and compiled and run after. A rename that is
   applied must leave a program that compiles and writes the same; a DLL, one that exports the same. The ones that
   break today are a list that can only shrink, and the ones that go well may not come to be refused. Measured with it:
-  1.37.0 applied and broke 41 of them, and no battery saw it - they looked at the answer, not at the program.
+  1.37.0 applied and broke 41 of the first 148, and no battery saw it - they looked at the answer, not at the program.
 - `test_rename_compilador_138`: a rename that is right, one that stops compiling, one that compiles and does something
   else, a project that did not build, an include from outside the workspace, two projects of one project group, the same
   two without it, and what is left in the project and in the server's folder (nothing).

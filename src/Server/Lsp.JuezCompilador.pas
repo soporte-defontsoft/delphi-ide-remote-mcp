@@ -838,16 +838,17 @@ begin
     var Texto := PatchLoadText(APath, Enc);
     var Crudas := SplitToLines(Texto);
     var Codigo := SplitToLines(CodigoPascal(Texto));
+    var Directivas := SplitToLines(VistaPascal(Texto, [cpDirectiva]));
     if ALinea > High(Codigo) then
       Exit;
     var Suya := Codigo[ALinea].Substring(Fin);
-    var Cruda := Crudas[ALinea].Substring(Fin);
+    var Elige := Directivas[ALinea].Substring(Fin);
     var L := ALinea;
     while (Pos(';', Suya) = 0) and (L < High(Codigo)) do
     begin
       Inc(L);
       Suya := Suya + ' ' + Codigo[L];
-      Cruda := Cruda + ' ' + Crudas[L];
+      Elige := Elige + Directivas[L];
     end;
     Suya := Suya.Split([';'])[0];
     var Nombre := PatronIdentEntero(ANombre) + '(?!\s*\.)';
@@ -855,7 +856,7 @@ begin
     var M := TRegEx.Match(Suya, '^\s*=\s*' + DELANTE + Nombre, [roIgnoreCase]);
     if M.Success then
       Hay := [M.Groups[1].Value]
-    else if Suya.TrimLeft.StartsWith('=') and (Cruda.Contains('{$') or Cruda.Contains('(*$')) then
+    else if Suya.TrimLeft.StartsWith('=') and (Elige.Trim <> '') then
       for var Uno in TRegEx.Matches(Suya, DELANTE + Nombre, [roIgnoreCase]) do
         Hay := Hay + [Uno.Groups[1].Value];
     for var Q in Hay do

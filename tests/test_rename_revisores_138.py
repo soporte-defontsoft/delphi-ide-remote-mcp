@@ -81,6 +81,12 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
      8d4920ae y en la 1.37.0: LSP-003, "pointing at text that is not a symbol", en la posicion que da delphi_symbols
   E6 definition y rename desde el nombre de una propiedad que se llama como su TIPO (property Estado: Estado): la propiedad.
      ROJO, tambien en la 1.37.0: el motor da el tipo, y se renombraba el tipo
+  E7 (guarda) lo que el arreglo de E6 no puede estropear, y la primera vez estropeo: una clase con un solo metodo y su
+     forward (la "otra mitad" que da el motor es la cabecera de ese metodo), y un metodo generico con un parametro por
+     defecto, desde su implementacion
+  E8 un campo que se llama como una palabra reservada (&Type): definition y rename desde su declaracion. ROJO con lo que
+     llevaba la 1.38 hasta el 26-dic: LSP-003; la 1.37.0 daba su definicion, y el rename no (el motor calla en sus usos, y
+     el compilador los sabe)
 
 Uso:  python tests/test_rename_revisores_138.py [exe]
 """
@@ -535,6 +541,44 @@ try:
         check('N21 %s: cambian los suyos y nada mas, compila y escribe lo mismo' % que,
               antes == '77' and j.get('applied') is True and j.get('compilerChecked') is True and lee(b, 'App/%s.pas' % u).count('TFicha') == suyos and
               arnes.compila(b, 'App/P.dpr', [])[0] == '77', (antes, j.get('blockers'), lee(b, 'App/%s.pas' % u), r[:600]))
+
+    # ...y en un grupo, donde solo un proyecto compila la fachada: del alias habla el motor de ESE
+    usa = 'uses %s;\nfunction Cuenta: Integer;\nvar\n  X: TPieza;\nbegin\n  X := TPieza.Create;\n  Result := X.Vale;\n  X.Free;\nend;'
+    b = proyecto('fachada_grupo', {'Comun/UA.pas': fua, 'Comun/UB.pas': UNI % ('UB', 'uses UA;\ntype\n  TPieza = UA.TPieza;', ''),
+                                   'Uno/UC.pas': UNI % ('UC', 'function Cuenta: Integer;', usa % 'UB'), 'Dos/UD.pas': UNI % ('UD', 'function Cuenta: Integer;', usa % 'UA'),
+                                   'Uno/P1.dpr': PROG % ('P1', "UA in '..\\Comun\\UA.pas',\n  UB in '..\\Comun\\UB.pas',\n  UC in 'UC.pas'", '', '  Writeln(Cuenta);'),
+                                   'Dos/P2.dpr': PROG % ('P2', "UA in '..\\Comun\\UA.pas',\n  UD in 'UD.pas'", '', '  Writeln(Cuenta);')},
+                 progs=(('Uno/P1.dpr', []), ('Dos/P2.dpr', [])))
+    arnes.grupo(b, 'Los2.groupproj', ['Uno/P1.dpr', 'Dos/P2.dpr'])
+    j, r = renombra(b, ('Comun/UA.pas', '  TPieza =', 'TPieza'), 'TFicha')
+    check('N21 la clase, en un grupo donde solo un proyecto usa la fachada: cambian los suyos en los dos, y los dos compilan',
+          j.get('applied') is True and lee(b, 'Uno/UC.pas').count('TFicha') == 0 and lee(b, 'Dos/UD.pas').count('TFicha') == 2 and
+          arnes.compila(b, 'Uno/P1.dpr', [])[0] == '7' and arnes.compila(b, 'Dos/P2.dpr', [])[0] == '7', (j.get('blockers'), lee(b, 'Uno/UC.pas'), r[:600]))
+
+    # ---- E7: lo que E6 no puede estropear
+    uno = UNI % ('UNodo', 'type\n  TNodo = class;\n  TEnlace = record\n    Sig: TNodo;\n  end;\n  TNodo = class(TObject) public Hijo: TNodo; function Vale: Integer; end;\nfunction Cuenta: Integer;',
+                 'function TNodo.Vale: Integer;\nbegin\n  Result := 4;\nend;\nfunction Cuenta: Integer;\nvar\n  N: TNodo;\nbegin\n  N := TNodo.Create;\n  N.Hijo := TNodo.Create;\n  Result := N.Vale + N.Hijo.Vale;\nend;')
+    uge = UNI % ('UGen', 'type\n  TCosa = class\n    function Cuenta<T>(const Datos: TArray<T> = nil): Integer;\n  end;', 'function TCosa.Cuenta<T>(const Datos: TArray<T>): Integer;\nbegin\n  Result := Length(Datos) + 4;\nend;')
+    for que, nombre, u, texto, cuerpo, en, nuevo, cambian in (
+            ('una clase con un solo metodo y su forward', 'e7_nodo', 'UNodo', uno, '  Writeln(Cuenta);', ('App/UNodo.pas', 'TNodo = class(TObject)', 'TNodo'), 'TRama', 8),
+            ('un metodo generico con un parametro por defecto, desde su implementacion', 'e7_generico', 'UGen', uge, '  Writeln(TCosa.Create.Cuenta<Integer> + TCosa.Create.Cuenta<string>);',
+             ('App/UGen.pas', 'function TCosa.Cuenta<T>', 'Cuenta'), 'Total', 2)):
+        b = proyecto(nombre, {'App/P.dpr': PROG % ('P', "%s in '%s.pas'" % (u, u), '', cuerpo), 'App/%s.pas' % u: texto})
+        j, r = renombra(b, en, nuevo)
+        check('E7 (guarda) %s: cambia entera, y compila' % que,
+              j.get('applied') is True and lee(b, 'App/%s.pas' % u).count(nuevo) == cambian and arnes.compila(b, 'App/P.dpr', [])[0] == '8',
+              (j.get('blockers'), lee(b, 'App/%s.pas' % u), r[:500]))
+
+    # ---- E8: un nombre con &
+    uam = UNI % ('UAmp', 'type\n  TCosa = class\n    &Type: Integer;\n    function Doble: Integer;\n  end;', 'function TCosa.Doble: Integer;\nbegin\n  Result := &Type + Self.&Type;\nend;')
+    b = proyecto('ampersand', {'App/P.dpr': PROG % ('P', "UAmp in 'UAmp.pas'", 'var\n  C: TCosa;\n', '  C := TCosa.Create;\n  C.&Type := 3;\n  Writeln(C.Doble + C.&Type);'), 'App/UAmp.pas': uam})
+    l, c = sitio(uam, '&Type: Integer', 'Type')
+    d = mc.como_json(motor('delphi_definition', {'path': os.path.join(b, 'App', 'UAmp.pas'), 'line': l, 'character': c})) or {}
+    check('E8 definition en la declaracion de un campo &Type: su linea', d.get('line') == l + 1, d)
+    j, r = renombra(b, ('App/UAmp.pas', '&Type: Integer', 'Type'), 'Clase')
+    u, p = lee(b, 'App/UAmp.pas'), lee(b, 'App/P.dpr')
+    check('E8 ...y se renombra, con sus cuatro usos, y compila',
+          j.get('applied') is True and 'Type' not in u + p and arnes.compila(b, 'App/P.dpr', [])[0] == '9', (j.get('blockers'), u, p, r[:500]))
 
     # ---- E6: una propiedad que se llama como su tipo
     ues = UNI % ('UEst', 'type\n  Estado = (Parado, Andando);\n  TMotor = class\n  private\n    FEstado: Estado;\n  public\n    property Estado: Estado read FEstado write FEstado;\n  end;', '')

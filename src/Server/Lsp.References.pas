@@ -293,10 +293,19 @@ begin
   Result := IdentifierAt(ALineText, ACol, Inicio);
 end;
 
-{ Si ALinea (codigo) declara AIdent con un '=' detras: un tipo, una constante }
+{ Si ALinea (codigo) declara AIdent con un '=' detras de el, o de sus parametros de tipo: un tipo, una constante. El de un
+  parametro por defecto (Cuenta<T>(const A: TArray<T> = nil), Pon(Estado: Estado = nil)) no es suyo }
 function DeclaraConIgual(const ALinea, AIdent: string): Boolean;
 begin
-  Result := TRegEx.IsMatch(ALinea, PatronIdentEntero(AIdent) + '\s*(<[^=]*>)?\s*=', [roIgnoreCase]);
+  var Col := ColumnaDelNombrado(ALinea, AIdent);
+  Result := (Col >= 0) and TRegEx.IsMatch(ALinea.Substring(Col + Length(AIdent)), '^\s*(<[^=()]*>)?\s*=');
+end;
+
+{ Si de dos lineas que declaran AIdent una es de un tipo, y la otra ni de un tipo ni la cabecera de una rutina }
+function UnTipoYOtraCosa(const AUna, AOtra, AIdent: string): Boolean;
+begin
+  Result := (DeclaraConIgual(AUna, AIdent) <> DeclaraConIgual(AOtra, AIdent)) and
+    not TRegEx.IsMatch(IfThen(DeclaraConIgual(AUna, AIdent), AOtra, AUna), '^\s*' + PatronInicioDeRutina + '\s', [roIgnoreCase]);
 end;
 
 function ColumnaDelNombrado(const ALinea, AIdent: string): Integer;
@@ -763,6 +772,13 @@ begin
     end;
 end;
 
+{ El identificador de un nodo del arbol del motor, que da '&Type: Integer' de un campo que se llama Type: sin el '&', la
+  declaracion de uno asi no se encontraba (en la 1.37.0 si; 26-dic-2026, medido) }
+function NombreDelNodo(ANodo: TJSONObject): string;
+begin
+  Result := IdentifierAt(ANodo.GetValue<string>('name', '').TrimLeft(['&']), 0);
+end;
+
 { Si el arbol de documentSymbol del motor (ASimbolos, su result) declara AIdent en
   ALinea, a cualquier profundidad: un nodo que se llama asi y empieza en esa linea y en
   ACol, o en otra columna si es la primera vez que la linea lo nombra (AEsElPrimero: de
@@ -791,7 +807,7 @@ begin
       if (ADeInterfaz or not (N.GetValue<Integer>('kind', 0) in SYMBOL_KINDS_DE_RUTINA_O_UNIDAD)) and (Rango <> nil) and
          (Rango.GetValue<Integer>('start.line', -1) = ALinea) and
          (AEsElPrimero or (Rango.GetValue<Integer>('start.character', -1) = ACol)) and
-         MismoIdentificador(IdentifierAt(N.GetValue<string>('name', ''), 0), AIdent) then
+         MismoIdentificador(NombreDelNodo(N), AIdent) then
         Exit(True);
       if DeclaraElArbol(SymChildren(N), ALinea, ACol, AIdent, AEsElPrimero, N.GetValue<Integer>('kind', 0) = CLASE_INTERFAZ) then
         Exit(True);
@@ -822,7 +838,7 @@ begin
       for var H in Hijos do
         if (H is TJSONObject) and
            not (TJSONObject(H).GetValue<Integer>('kind', 0) in SYMBOL_KINDS_DE_RUTINA_O_UNIDAD) and
-           MismoIdentificador(IdentifierAt(TJSONObject(H).GetValue<string>('name', ''), 0), AIdent) then
+           MismoIdentificador(NombreDelNodo(TJSONObject(H)), AIdent) then
         begin
           Inc(ACuantos);
           ALinea := H.GetValue<Integer>('selectionRange.start.line', -1);
@@ -1453,8 +1469,10 @@ begin
     Exit;
   // una propiedad que se llama como su tipo (property Estado: Estado): en su nombre el motor contesta el TIPO, que nombra lo
   // preguntado y valia; y un rename desde ahi renombraba el tipo, no la propiedad (cuarta pasada de revisores de la 1.38,
-  // medido; la 1.37.0 daba la misma definicion). Si la linea lo nombra otra vez, lo dice su arbol
-  if TRegEx.IsMatch(Vista[ALine].Substring(Col + Length(Ident)), PatronIdentEntero(Ident), [roIgnoreCase]) and
+  // medido; la 1.37.0 daba la misma definicion). Si la linea lo nombra otra vez, lo dice su arbol. Un tipo no: de una clase
+  // con su forward, escrita entera en una linea que se nombra, el motor sabe que las dos son una
+  if not DeclaraConIgual(Vista[ALine], Ident) and
+     TRegEx.IsMatch(Vista[ALine].Substring(Col + Length(Ident)), PatronIdentEntero(Ident), [roIgnoreCase]) and
      LaDeclaraElArbol then
     Exit(AquiMismo(Result));
   if Vale(Result) then
@@ -2138,12 +2156,13 @@ begin
           try
             var TwinUri: string;
             var TwinLine: Integer;
-            // (la otra mitad de algo que no es un tipo no es un TIPO: el de una propiedad que se llama como el suyo, property
-            // Estado: Estado, salia de gemelo, y sus usos con los de ella; cuarta pasada de revisores de la 1.38, medido)
+            // (un TIPO no es la otra mitad de una propiedad que se llama como el, property Estado: Estado: salia de gemelo, y
+            // sus usos con los de ella; cuarta pasada de revisores de la 1.38, medido. De una clase si lo es la cabecera de un
+            // metodo suyo, que es lo que el motor da de una con un solo metodo)
             if DefinitionLocation(Resp, TwinUri, TwinLine) and
                TLspClient.MismaUri(TwinUri, TargetUri) and (TwinLine <> TargetLine) and
                (TwinLine < TwinLines.Count) and (ColumnaDelNombrado(TwinLines[TwinLine], Ident) >= 0) and
-               (DeclaraConIgual(TwinLines[TwinLine], Ident) = DeclaraConIgual(TwinLines[TargetLine], Ident)) then
+               not UnTipoYOtraCosa(TwinLines[TwinLine], TwinLines[TargetLine], Ident) then
             begin
               TargetTwin := TwinLine;
               TwinDeclCol := ColumnaDelNombrado(TwinLines[TwinLine], Ident);
