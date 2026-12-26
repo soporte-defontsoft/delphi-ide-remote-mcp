@@ -222,6 +222,7 @@ type
     ClaseDeLaParada: string;   // ...y la clase de su excepcion (NOTLOADED=)
     LineaDeLaParada: Integer;  // LINE=: con --convert, la linea que nombra el parser (0, ninguna)
     Codigo: Cardinal;          // su codigo de salida
+    Vencida: Boolean;          // la paro el tiempo: su vigia (FR_RC_TIMEOUT) o nosotros
     Captura: string;           // CAPTURE=
     Ancho, Alto: Integer;      // SIZE=
     Dpi, Sesion: Integer;      // DPI=, SESSION=
@@ -3549,6 +3550,7 @@ begin
       RecuerdaHermanos(Clave);
   end;
   Result.Codigo := Codigo;
+  Result.Vencida := Vencido or (Codigo = FR_RC_TIMEOUT);
   Result.MsTotal := Reloj.ElapsedMilliseconds;
   if (Codigo = FR_RC_OK) and (Result.Error = '') and
      (if APeticion.Escribe then Length(Result.Escrito) > 0 else HayLoQueSePidio(APeticion)) then
@@ -3798,11 +3800,11 @@ begin
     Pet.PlazoMs := Plazo;
     if AUnidad <> '' then
       Pet.UnidadPropuesta := TPath.Combine(Dir, TPath.GetFileName(UnidadDeDesigner(APath)));
-    var AlEmpezar := GetTickCount64;
     Result := CorreRender(Pet);
     // agoto el tope de una carga: lo que quede de la llamada no se gasta en otra igual (con los editores no
-    // cuenta: el juicio sin ellos puede contestar)
-    if (Plazo > 0) and not APreguntaEditores and (GetTickCount64 - AlEmpezar >= UInt64(VigiaDelAyudante(Plazo))) then
+    // cuenta: el juicio sin ellos puede contestar). La que VENCIO, no la que tardo: una de dos vueltas que contesta
+    // rozando el tope dejaba sin juez los tres minutos que le quedaban a la llamada (revisor de la 1.38)
+    if (Plazo > 0) and not APreguntaEditores and Result.Vencida then
       GCargaAgotada := ADesde;
     // lo que leyo de esa unidad fue la propuesta, no el disco: no cuenta como lectura
     // (CambioEnLoLeido compararia su huella con la unidad de verdad y negaria DSGN-144)

@@ -457,8 +457,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   lists the uses that changed declaration before the errors, up to 100, and the note says when it is cut. In a project
   group, a project that compiles a file the rename changes is built too, and what breaks there is said.
 - **A rename says two things that change without anybody seeing them.** RENAME-049: calls that already carry the new
-  name after a dot and that the compiler does not resolve (through an interface, or on an instance of a generic class),
-  with their file and line; with the new name they may reach the renamed member, which compiles and does something else.
+  name and that the compiler does not resolve (through an interface, on an instance of a generic class or in the methods
+  of a class that descends from one), with their file and line; with the new name they may reach the renamed member, which
+  compiles and does something else.
   RENAME-050: a routine a DLL exports without a `name` of its own: the exported name changes with it, and how to keep it.
 - **`delphi_config add-project` on a `.groupproj` that does not exist** says how a group is born - no tool creates
   one yet -, where it treated it as a mistyped project (CFG-094): two client tests took six calls to have one.
@@ -466,6 +467,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   control next to the new ones sent the whole batch one by one: a batch of 18 took 47 loads and ran out
   of time (DSGN-254) without saying that it was the form, not the list; now 6, and all of them written. The new ones
   stay last in that parent, with the note that says why.
+- **A component of a class without a package no longer gets the properties of its substitute.** When an edit moved one -
+  its parent changed its size, a new control went before it in the tab order - the form was written with the `Caption`,
+  the `Color` and the `ParentBackground` of the control the IDE's loader puts in its place, and the program did not load
+  it ("Property Caption does not exist"); 1.37 did it too. Of such a one, only what the form already said is updated: its
+  place, its size, its `TabOrder`.
 - **A batch of `set items=` with an event of the form itself** (its `OnCreate` next to the `OnClick` of its buttons, what is
   wired when a form is made) no longer goes one by one: 6 events took 18 loads of the form and, in a slow one, the time
   of the call; now 5 at most. Another property of the form still does: its size moves the rest.
@@ -475,7 +481,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   708 times and read its unit 187 times, most of them the same text; and an event among the properties cost two loads
   of the form that could not help.
 - **Two edits of one form at the same time, or an edit during a rename**: the second is refused while the first runs
-  (SYS-043), instead of judging for a minute to find that the form had changed.
+  (SYS-043), instead of judging for a minute to find that the form had changed. Only that file: a new unit in the folder
+  of the form, or a commit of its repository, goes on.
 - **Changing the size of an inherited form writes what it moves in the components it inherits**, as the IDE does: a
   button of the ancestor anchored to the right stayed, when the program ran, where the ancestor had it.
 - **`delphi_diagnostics` shows at most 50, errors first**, and says how many there are (LSP-068): a unit with a broken

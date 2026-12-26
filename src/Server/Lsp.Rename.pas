@@ -1140,16 +1140,35 @@ var
     Result := TRegEx.IsMatch(CodigoPascal(ALinea), '(?i)' + PATRON_NIVEL_DE_CABECERA + '\s*\.\s*' + PatronIdentEntero(Ident));
   end;
 
-  // Las llamadas que YA escriben el nombre nuevo tras un punto y de las que AJuez no dice a donde van: por una interfaz, o
-  // sobre una instancia de una clase generica (medido volcando el indice: sin destino antes y despues). Si el objeto es de
+  // Las llamadas que YA escriben el nombre nuevo y de las que AJuez no dice a donde van: por una interfaz, o sobre una
+  // instancia de una clase generica (medido volcando el indice: sin destino antes y despues). Si el objeto es de
   // la clase de lo que se renombra, con el nombre nuevo la llamada pasa a el, compila y hace otra cosa, y nadie lo veia
   // (V5-1 de la 1.38: L.Clear con TLista<T> = class(TList<T>) y Vaciar -> Clear, el programa escribia 0 y escribe 1).
-  // Aqui se dicen sus sitios; no niega: casi todas seran de otro. Solo si lo renombrado es miembro de un tipo
+  // Tras un punto o, en el cuerpo de un metodo, sin el: el Clear a secas de una clase que hereda de TLista<Integer> es
+  // la misma llamada (revisor de la 1.38, medido: 0 y 1). Aqui se dicen sus sitios; no niega: casi todas seran de
+  // otro. Solo si lo renombrado es miembro de un tipo
   procedure AvisaDeLasQueNadieSabe(AJuez: TJuezCompilador);
   const
     TOPE_DE_SITIOS = 8;
+    // las que se cuentan: a un nombre como Add le salian 16.000, y contarlas no dice nada mas
+    TOPE_DE_CUENTA = 100;
   var
     Enc, P: string;
+
+    // si la aparicion de la posicion APos (1-based) de ACodigo, sin punto delante, puede ser una llamada a un miembro:
+    // dentro del begin..end de un metodo, y ni una variable en linea de ese nombre (el indice calla las suyas) ni una
+    // etiqueta
+    function PuedeSerDeSuClase(const ACuerpos: TArray<TCuerpoPas>; const ACodigo: string; APos: Integer): Boolean;
+    begin
+      Result := False;
+      if TRegEx.IsMatch(Copy(ACodigo, APos + Length(ANewName), 20), '^\s*:(?!=)') then
+        Exit;
+      for var C in ACuerpos do
+        if C.Nombre.Contains('.') and (APos >= C.CuerpoIni) and (APos <= C.CuerpoFin) then
+          Exit(not TRegEx.IsMatch(Copy(ACodigo, C.CuerpoIni, C.CuerpoFin - C.CuerpoIni + 1),
+            '(?i)\bvar\s+' + PatronIdentEntero(ANewName)));
+    end;
+
   begin
     if EsLocal or MismoIdentificador(Ident, ANewName) or (PathDenied(DefPath) <> '') then
       Exit;
@@ -1176,26 +1195,59 @@ var
       if EsRutaDeFuente(C) and Lsp.References.EsNuestro(C) and (ReadPathDenied(C) = '') then
         Suyos := Suyos + [C];
     var Textos := TextosDe(ExtractFilePath(DefPath), Suyos);
-    var Escrito := TRegEx.Create(PatronIdentEntero(ANewName), [roIgnoreCase]);
+    // compilada UNA vez: por linea, 400 unidades tardaban 45 s mas (revisor de la 1.38, medido)
+    var Escrito := TRegEx.Create('(\.\s*)?(' + PatronIdentEntero(ANewName) + ')', [roIgnoreCase]);
     for var N := 0 to High(Suyos) do
     begin
+      if Total >= TOPE_DE_CUENTA then
+        Break;
       if not Textos[N].Leido or not Escrito.IsMatch(Textos[N].Texto) then
         Continue;
       P := Suyos[N];
+      var EnCodigo := CodigoPascal(Textos[N].Texto);
       var Reales := SplitToLines(Textos[N].Texto);
-      var Codigo := SplitToLines(CodigoPascal(Textos[N].Texto));
-      for var L := 0 to Min(High(Reales), High(Codigo)) do
-        for var M in TRegEx.Matches(Codigo[L], '(?i)\.\s*(' + PatronIdentEntero(ANewName) + ')') do
-          if Length(AJuez.DestinosDe(P, L, M.Groups[1].Index - 1, Reales[L], ANewName)) = 0 then
+      var Codigo := SplitToLines(EnCodigo);
+      var Inicios := IniciosDeLinea(EnCodigo);
+      var Cuerpos: TArray<TCuerpoPas> := nil;
+      var Leidos := False;
+      for var L := 0 to Min(High(Reales), Min(High(Codigo), High(Inicios))) do
+        for var M in Escrito.Matches(Codigo[L]) do
+        begin
+          var Col := M.Groups[2].Index - 1;
+          // (la cabecera de otra rutina que se llama igual no llama a nadie)
+          if (Total >= TOPE_DE_CUENTA) or (Col = ColumnaDelNombreDeRutina(Codigo[L])) then
+            Continue;
+          if M.Groups[1].Length = 0 then
+          begin
+            if not Leidos then
+            begin
+              var U := LeeFuentePascal(Textos[N].Texto);
+              try
+                Cuerpos := U.Cuerpos;
+              finally
+                U.Free;
+              end;
+              Leidos := True;
+            end;
+            if not PuedeSerDeSuClase(Cuerpos, EnCodigo, Inicios[L] + Col) then
+              Continue;
+          end;
+          if Length(AJuez.DestinosDe(P, L, Col, Reales[L], ANewName)) = 0 then
           begin
             Inc(Total);
             if Total <= TOPE_DE_SITIOS then
               Sitios := Sitios + [ExtractFileName(P) + ':' + (L + 1).ToString];
           end;
+        end;
     end;
-    if Total > 0 then
-      Warnings.Add(MsgFmt(SN_RENAME_NADIE_SABE_FMT, [ANewName, string.Join(', ', Sitios) +
-        IfThen(Total > TOPE_DE_SITIOS, MsgFmt(SF_FILE_Y_MAS_FMT, [Total - TOPE_DE_SITIOS])), Ident]));
+    if Total = 0 then
+      Exit;
+    var Mas := '';
+    if Total >= TOPE_DE_CUENTA then
+      Mas := MsgFmt(SF_RENAME_AL_MENOS_MAS_FMT, [Total - TOPE_DE_SITIOS])
+    else if Total > TOPE_DE_SITIOS then
+      Mas := MsgFmt(SF_FILE_Y_MAS_FMT, [Total - TOPE_DE_SITIOS]);
+    Warnings.Add(MsgFmt(SN_RENAME_NADIE_SABE_FMT, [ANewName, string.Join(', ', Sitios) + Mas, Ident]));
   end;
 
   // LO QUE NIEGA SIN COMPILAR (pasos 3 a 5): un form que ata el nombre (RENAME-019), una cadena que lo nombra

@@ -54,6 +54,8 @@ function Measure(const B: TArray<Byte>): TMetrics;
   ve, dcc no lee la linea 1 (E2029) y ningun lector encuentra la unit: insert contestaba que la clase del
   form no estaba declarada, con ella delante, y la auditoria decia clean (informe de campo, 26-dic-2026) }
 function EmpiezaPorOtroBom(const ATexto: string): Boolean;
+{ ...y ATexto sin ninguno delante: pueden ser mas de uno }
+function SinBomsDeMas(const ATexto: string): string;
 { Lo que dicen los contadores de Measure en una respuesta: 'audit=clean' con
   los acentos cuando no hay nada que mirar, y los contadores enteros cuando
   algo no cuadra; el antes y el despues de una escritura, en una linea si los
@@ -212,6 +214,11 @@ end;
 function EmpiezaPorOtroBom(const ATexto: string): Boolean;
 begin
   Result := (ATexto <> '') and (ATexto[1] = #$FEFF);
+end;
+
+function SinBomsDeMas(const ATexto: string): string;
+begin
+  Result := ATexto.TrimLeft([#$FEFF]);
 end;
 
 function Measure(const B: TBytes): TMetrics;

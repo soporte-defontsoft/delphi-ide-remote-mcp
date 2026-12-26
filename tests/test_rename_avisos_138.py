@@ -10,6 +10,8 @@ destino a esas llamadas. F5 (Fable, 25-dic-2026): una rutina que una DLL exporta
   G2 ...y no nombra una llamada a un Clear de una clase que no es generica (el compilador si dice a donde va)
   G3 (guarda) el mismo metodo a un nombre que nadie usa: sin RENAME-049
   G4 una rutina de la unidad, no de un tipo, a un nombre que se usa tras un punto: sin RENAME-049
+  G5 sin punto, en el metodo de una clase que hereda de TLista<Integer>: su linea; la cabecera de otra que se llama igual y una
+     variable en linea, no (revisor de la 1.38)
   I1 por una interfaz (I.Dame): RENAME-049 con su sitio (ROJO sin el arreglo)
   X1 una rutina en un exports sin name: RENAME-050, y el rename se aplica (ROJO sin el arreglo)
   X2 (guarda) con name (sus parametros, separados por ;), una que no se exporta y un metodo que se llama como la
@@ -18,6 +20,7 @@ destino a esas llamadas. F5 (Fable, 25-dic-2026): una rutina que una DLL exporta
 Uso:  python tests/test_rename_avisos_138.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
+import re
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -55,12 +58,16 @@ def rename(d, unidad, aguja, viejo, nuevo, modo='preview'):
 
 
 try:
-    G = proyecto('Gen', 'project-console', "program Gen;\n{$APPTYPE CONSOLE}\nuses\n  UGenL in 'UGenL.pas',\n  UUso in 'UUso.pas';\nbegin\n"
+    G = proyecto('Gen', 'project-console', "program Gen;\n{$APPTYPE CONSOLE}\nuses\n  UGenL in 'UGenL.pas',\n  UDesc in 'UDesc.pas',\n  UUso in 'UUso.pas';\nbegin\n"
                  "  Writeln(Cuenta);\nend.\n", {
         'UGenL': uni('UGenL', 'uses System.Generics.Collections;\n\ntype\n  TLista<T> = class(TList<T>)\n  public\n    procedure Vaciar;\n'
                               '  end;\n\nfunction Suelta: Integer;',
                      'procedure TLista<T>.Vaciar;\nbegin\n  while Count > 0 do\n    Delete(0);\n  Add(Default(T));\nend;\n\n'
                      'function Suelta: Integer;\nbegin\n  Result := 1;\nend;'),
+        'UDesc': uni('UDesc', 'uses UGenL;\n\ntype\n  TFijo = class(TLista<Integer>)\n  public\n    procedure Reinicia;\n    function Otra: Integer;\n'
+                              '  end;\n\n  TGen2<T> = class\n  public\n    procedure Clear;\n  end;',
+                     'procedure TFijo.Reinicia;\nbegin\n  Clear;\nend;\n\nfunction TFijo.Otra: Integer;\nbegin\n  var Clear := 3;\n'
+                     '  Result := Clear;\nend;\n\nprocedure TGen2<T>.Clear;\nbegin\nend;'),
         'UUso': uni('UUso', 'function Cuenta: Integer;',
                     'uses System.Classes, UGenL;\n\nfunction Cuenta: Integer;\nvar\n  L: TLista<Integer>;\n  S: TStringList;\nbegin\n'
                     '  S := TStringList.Create;\n  S.Clear;\n  L := TLista<Integer>.Create;\n  L.Add(1);\n  L.Clear;\n'
@@ -72,6 +79,11 @@ try:
           mc.es(w, 'SN_RENAME_NADIE_SABE_FMT') and 'UUso.pas:%d' % linea('L.Clear') in w and j.get('applicable') is True, r[-1500:])
     check('G2 ...y solo ese: S.Clear, de una clase que no es generica, no', w.count('UUso.pas:') == 1 and
           'UUso.pas:%d' % linea('S.Clear') not in w, w)
+    ds = open(os.path.join(G, 'UDesc.pas'), encoding='utf-8-sig').read().split('\n')
+    suya = [k + 1 for k, l in enumerate(ds) if l == '  Clear;']
+    check('G5 sin punto, en los metodos de una clase que hereda de la generica: su linea, y solo esa (ni una cabecera de otra '
+          'que se llama igual, ni una variable en linea; ROJO en 7c8eadcc: nada)', len(suya) == 1 and
+          re.findall(r'UDesc\.pas:(\d+)', w) == [str(suya[0])], (suya, w))
     r, j, w = rename(G, 'UGenL.pas', 'procedure Vaciar;', 'Vaciar', 'Limpiar')
     check('G3 (guarda) a un nombre que nadie usa: aplicable y sin RENAME-049',
           j.get('applicable') is True and not mc.es(w, 'SN_RENAME_NADIE_SABE_FMT'), r[-1200:])

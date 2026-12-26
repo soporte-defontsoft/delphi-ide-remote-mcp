@@ -14,6 +14,7 @@ Delphi viejo, W15 de test_build_lista_blanca_1212; los plazos, test_plazo_con_la
      esta declarada", y unidades que faltan y estan)
   B3 ...lint no da por buena esa unidad (ROJO: "its .pas matches it")
   B4 ...y se quita con lo que dice el mensaje: la linea 1 por ella misma (ROJO: EDIT-092). Queda como nacio, byte a byte
+  B5, B6 ...tambien con la marca en el ancla o con tres, y con ella en medio del fichero (revisor de la 1.38)
   M1 un TMenuItem con parent= su menu: DSGN-210, como meterlo a mano, a la primera (ROJO: DSGN-208 mandaba a insertarlo sin
      parent=, que se niega)
   M2 un TTimer con parent= un panel: DSGN-208 con las dos salidas, y nada escrito
@@ -115,6 +116,21 @@ try:
     r = s.call('delphi_edit', {'path': PAS, 'old': 'unit UMain;', 'new': 'unit UMain;'})
     check('B4 la linea 1 por ella misma lo quita: el fichero queda como nacio, byte a byte (ROJO sin el arreglo)',
           not mc.fallo(r) and lee(PAS) == nacio, (r[:300], lee(PAS)[:20]))
+    for que, marcas, ancla in (('con la marca en el ancla, copiada de delphi_read', BOM, '\ufeffunit UMain;'),
+                               ('con tres marcas', BOM * 2, 'unit UMain;')):
+        with open(PAS, 'wb') as f:
+            f.write(marcas + nacio)
+        r = s.call('delphi_edit', {'path': PAS, 'old': ancla, 'new': 'unit UMain;'})
+        check('B5 %s: igual (revisor de la 1.38; ROJO en 7c8eadcc)' % que, not mc.fallo(r) and lee(PAS) == nacio,
+              (r[:300], lee(PAS)[:20]))
+    # la marca en una linea que no es la primera no hace repetida un ancla que solo esta una vez tal cual
+    with open(PAS, 'wb') as f:
+        f.write(nacio.replace(b'implementation\r\n', b'implementation\r\n\xef\xbb\xbfconst UnaA = 1;\r\nconst UnaA = 1;\r\n', 1))
+    r = s.call('delphi_edit', {'path': PAS, 'old': 'const UnaA = 1;', 'new': 'const UnaB = 1;'})
+    check('B6 la marca en medio del fichero: el ancla es la linea que es ella tal cual (ROJO en 7c8eadcc: EDIT-077)',
+          not mc.fallo(r) and b'\xef\xbb\xbfconst UnaA = 1;\r\nconst UnaB = 1;' in lee(PAS), r[:300])
+    with open(PAS, 'wb') as f:
+        f.write(nacio)
 
     # ---- S: la unidad suelta y el .dpr sin .dproj
     d = os.path.join(JAIL, 'suelto')

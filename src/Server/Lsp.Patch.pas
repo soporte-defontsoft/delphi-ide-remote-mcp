@@ -156,8 +156,8 @@ function PosicionQueNoSePregunta(const APath: string; ALine, AChar: Integer): st
   la sangria ni los de detras ("  foo;  " es "foo;"): lo que quita el Trim de
   la RTL, todo lo que es <= ' '. Eran tres reglas: el ancla de una linea de
   Pascal contaba el final exacto, y la de texto y los bloques lo recortaban,
-  asi que la misma linea casaba en un bloque y sola no. }
-function LineaEsLaDelAncla(const ALinea, AAncla: string): Boolean;
+  asi que la misma linea casaba en un bloque y sola no. ATalCual: con los BOM de mas que lleve cada una. }
+function LineaEsLaDelAncla(const ALinea, AAncla: string; ATalCual: Boolean = False): Boolean;
 { Las lineas (0-based) donde casa un ancla de UNA linea, por
   LineaEsLaDelAncla. El preview del changeset preguntaba con OTRA regla y
   decia limpio lo que el commit rechazaba (octava revision): UNA pregunta
@@ -505,15 +505,17 @@ begin
     Result := MsgText(SR_DESIGNER_NOT_FORM);
 end;
 
-function LineaEsLaDelAncla(const ALinea, AAncla: string): Boolean;
+function LineaEsLaDelAncla(const ALinea, AAncla: string; ATalCual: Boolean): Boolean;
 begin
   // la sangria no cuenta a NINGUNO de los dos lados desde el 9-oct-2026 (era
   // "la linea TERMINA en el ancla": la sangria del ancla contaba como minima
   // y una tanda escribio en silencio la linea equivocada); el final tampoco
   // desde A15: contaba en el ancla de una linea de Pascal y no en sus bloques
-  // ni en delphi_textedit. Ni el segundo BOM de una linea 1 (EmpiezaPorOtroBom): no se ve, el ancla copiada
-  // no lo trae, y sin esto no habia edicion que lo quitara
-  Result := (if EmpiezaPorOtroBom(ALinea) then ALinea.Substring(1) else ALinea).Trim = AAncla.Trim;
+  // ni en delphi_textedit. Ni los BOM de mas de una linea 1 (EmpiezaPorOtroBom), en NINGUNO de los dos lados: no se
+  // ven, y el ancla copiada los trae o no segun quien la copie (revisor de la 1.38)
+  Result := ALinea.Trim = AAncla.Trim;
+  if not Result and not ATalCual and (EmpiezaPorOtroBom(ALinea) or EmpiezaPorOtroBom(AAncla)) then
+    Result := SinBomsDeMas(ALinea).Trim = SinBomsDeMas(AAncla).Trim;
 end;
 
 function LineasDondeCasaElAncla(const ALines: TArray<string>;
@@ -522,9 +524,15 @@ var
   I: Integer;
 begin
   Result := [];
+  // las que son el ancla tal cual; sin ninguna, las que lo son sin sus BOM de mas: con la marca en una linea que no es la
+  // primera, un ancla limpia casaba con ella y con la suya, y salia repetida (revisor de la 1.38)
   for I := 0 to High(ALines) do
-    if LineaEsLaDelAncla(ALines[I], AAncla) then
+    if LineaEsLaDelAncla(ALines[I], AAncla, True) then
       Result := Result + [I];
+  if Length(Result) = 0 then
+    for I := 0 to High(ALines) do
+      if LineaEsLaDelAncla(ALines[I], AAncla) then
+        Result := Result + [I];
 end;
 
 function LineaElegida(const AHits: TArray<Integer>; AAtLine: Integer;

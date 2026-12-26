@@ -6303,10 +6303,13 @@ const
   { una llamada que ya escribe el nombre nuevo y de la que ni el motor ni el compilador dicen a donde va. %0:s el nombre
     nuevo, %1:s los sitios, %2:s el viejo }
   SN_RENAME_NADIE_SABE_FMT =
-    '[RENAME-049] "%0:s" is already written after a dot here: %1:s, and the compiler does not say what those calls reach (it ' +
-    'does not for a call made through an interface, or on an instance of a generic class). If the object there is of the class ' +
-    'of %2:s or of one that descends from it, with the new name that call reaches the renamed one: it compiles, and does something ' +
-    'else. Look at them.';
+    '[RENAME-049] "%0:s" is already written here: %1:s, and the compiler does not say what it reaches there (it does not ' +
+    'through an interface, on an instance of a generic class or in the methods of a class that descends from one, nor in code ' +
+    'under a conditional that is off). If the object there is of the class of %2:s or of one that descends from it, with the ' +
+    'new name that call reaches the renamed one: it compiles, and does something else. Look at them.';
+  { ...cuando se dejo de contar (TOPE_DE_CUENTA) }
+  SF_RENAME_AL_MENOS_MAS_FMT =
+    ' (and at least %d more)';
   { una rutina de una DLL. %0:s el nombre, %1:s donde se exporta, %2:s el nuevo }
   SN_RENAME_EXPORTADA_FMT =
     '[RENAME-050] %0:s is in an exports clause of %1:s without a name of its own, so the name the DLL exports changes to %2:s ' +

@@ -3332,9 +3332,10 @@ type
     // una que ACon no escribe porque su juez no pudo aplicarla (un evento, una referencia
     // que no resolvio): se conserva del fichero (LaConservaDelFichero), nunca se quita
     Conserva: Boolean;
-    // su bloque en el fichero es inherited: guarda solo lo que difiere del ancestro, y
-    // el juez escribe el form plano (todo lo efectivo de la cadena)
-    EsHeredado: Boolean;
+    // tocado, no se escribe entero como lo escribe el juez, solo lo del gesto: su bloque en el fichero es inherited -
+    // guarda solo lo que difiere del ancestro, y el juez escribe el form plano (todo lo efectivo de la cadena) -, o su
+    // clase no tiene paquete y lo que escribe el juez es de su sustituto
+    SoloDelGesto: Boolean;
   end;
 
 { ALineas, el form propuesto; ACon, el form que escribe el juez CON el gesto;
@@ -3415,8 +3416,15 @@ var
       Exit;
     var RC := DocC.Propiedades(OC, DesdeC, HastaC);
     var RL := DocL.Propiedades(OL, DesdeL, HastaL);
+    // uno de una clase sin paquete: quien contesta por el es su sustituto, y lo que escribe es SUYO (su Caption, su
+    // Color): puesto en el fichero, la clase de verdad no lo publica y el form dejaba de cargar (revisor de la 1.38,
+    // medido; la 1.37, igual). Del sustituto solo vale lo que el fichero ya tenia y el gesto cambio - su sitio, su
+    // tamano, su TabOrder -, y no quita nada
+    var Sustituto := MatchText(OL.ClassName_, ACon.NoAplicado.Sustituidas);
     for var I := 0 to High(RC) do
     begin
+      if Sustituto and not RangoDe(RL, RC[I].Prop, RLp) then
+        Continue;
       var TextoCon := TextoDeProp(DocC, RC, RC[I].Prop);
       if (TextoCon = TextoDeProp(DocL, RL, RC[I].Prop)) or
          (SameText(OL.Clave, 'inherited') and SoloDelDisenador(RC[I].Prop) and not RangoDe(RL, RC[I].Prop, RLp)) then
@@ -3427,7 +3435,7 @@ var
       C.Prop := RC[I].Prop;
       C.TextoCon := TextoCon;
       C.Orden := I;
-      C.EsHeredado := SameText(OL.Clave, 'inherited');
+      C.SoloDelGesto := Sustituto or SameText(OL.Clave, 'inherited');
       // las del juez, con la sangria del fichero (como las del tocado)
       C.Lineas := Resangradas(DocC.Lines, RC[I].Ini, RC[I].Fin, DocC.Lines[OC.StartLine - 1],
         DocL.Lines[OL.StartLine - 1]);
@@ -3456,6 +3464,7 @@ var
     end;
     // ...y las que el fichero tiene y el juez ya no escribe (su valor por defecto; o
     // una que no pudo aplicar, que se conserva)
+    if not Sustituto then
     for var R in RL do
       if TextoDeProp(DocC, RC, R.Prop) = '' then
       begin
@@ -3466,7 +3475,7 @@ var
         C.Desde := R.Ini;
         C.Quita := R.Fin - R.Ini + 1;
         C.Orden := MaxInt; // antes que una que entre en su mismo punto
-        C.EsHeredado := SameText(OL.Clave, 'inherited');
+        C.SoloDelGesto := SameText(OL.Clave, 'inherited');
         var Hay: Boolean;
         C.Conserva := LaConservaDelFichero(ACon.NoAplicado, F.Dfm, Ruta, R.Prop, DocL.ValorDe(OL, R.Prop, Hay),
           Copy(DocL.Lines, R.Ini, R.Fin - R.Ini + 1));
@@ -3630,7 +3639,7 @@ begin
       // revisor de la 1.32.0). De el, solo lo del gesto
       for var I := Cambios.Count - 1 downto 0 do
         if Cambios[I].Conserva or
-           (not Cambios[I].DelGesto and (Cambios[I].EsRaiz or Cambios[I].EsHeredado or
+           (not Cambios[I].DelGesto and (Cambios[I].EsRaiz or Cambios[I].SoloDelGesto or
            (Tocados.IndexOf(Cambios[I].Ruta) < 0))) then
           Cambios.Delete(I);
     finally

@@ -123,7 +123,11 @@ def p2(s):
         rs = s.llama('delphi_designer', {'command': 'set', 'path': s.dfm, 'component': 'Viejo', 'prop': 'Caption',
                                          'value': 'otro'}, agente='agente-b')
         rl = s.llama('delphi_read', {'path': s.dfm, 'toline': 3}, agente='agente-b')
+        nueva = os.path.join(os.path.dirname(s.dfm), 'UDeOtro.pas')
+        rc = s.llama('delphi_create', {'kind': 'unit', 'name': 'UDeOtro', 'dir': os.path.dirname(s.dfm)}, agente='agente-b')
         check('fixture: la tanda seguia en marcha', hilo.is_alive(), res)
+        check('P4 una unidad nueva en la carpeta de ese form, si (revisor de la 1.38; ROJO en 7c8eadcc: SYS-043)',
+              not mc.fallo(rc) and os.path.isfile(nueva), rc[:300])
         check('P4 editar la unidad de un form que se esta editando: SYS-043 y nada cambia',
               mc.es(re_, 'SR_SYS_OPERACION_EN_CURSO_FMT') and (lee(s.dfm), lee(s.pas)) == antes, re_[:300])
         check('P4 ...un set de ese form: SYS-043', mc.es(rs, 'SR_SYS_OPERACION_EN_CURSO_FMT'), rs[:300])

@@ -572,6 +572,31 @@ try:
           'delphi_create para uno nuevo (ROJO contra la candidata del 7-dic: "The file contains no object.", Haiku)',
           'includetrash' in t and 'delphi_upload' in t and 'delphi_create' in t, t[:400])
 
+    # SP: el vecino es de una clase que ningun paquete trae: quien contesta por el es su sustituto, y se le escribian el
+    # Caption, el Color y el ParentBackground del sustituto - la clase de verdad no los publica y el form dejaba de
+    # cargar (revisor de la 1.38, medido; la 1.37 igual)
+    SPD = os.path.join(JAIL, 'sinpaquete')
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Sp', 'dir': SPD})
+    SPF = os.path.join(SPD, 'UMain.dfm')
+    r = d(command='insert', path=SPF, items=[{'classname': 'TPanel', 'component': 'Marco', 'props': 'Width=300;Height=200'},
+                                             {'classname': 'TEdit', 'component': 'Viejo', 'parent': 'Marco', 'props': 'Top=50'}])
+    check('fixture: un panel con un edit', not mc.fallo(r), r[:300])
+    RARO = ['    object Raro: TClaseSinPaquete', '      Left = 1', '      Top = 100', '      Width = 298', '      Height = 99',
+            '      Align = alBottom', '      TabOrder = 1', '    end']
+    ls = mc.lee(SPF).split('\r\n')
+    fin = max(i for i, l in enumerate(ls) if l == '  end')
+    ls[fin:fin] = RARO
+    open(SPF, 'w', encoding='ascii', newline='').write('\r\n'.join(ls))
+    r = d(command='set', path=SPF, component='Marco', prop='Width', value='400')
+    check('SP1 set Width del padre de uno de una clase sin paquete: de el, solo el ancho que ya tenia (ROJO sin el arreglo: el '
+          'Caption y el Color de su sustituto, y el form no cargaba)', not mc.fallo(r) and
+          bloque(SPF, 'Raro') == [l.replace('298', '398') for l in RARO] and
+          (mc.como_json(r) or {}).get('othersWritten') == ['Raro: Width = 398'], (r[:400], bloque(SPF, 'Raro')))
+    r = d(command='insert', path=SPF, classname='TEdit', component='Nuevo', parent='Marco', props='TabOrder=0')
+    check('SP2 insert delante en el tabulador: de el, solo su TabOrder', not mc.fallo(r) and
+          bloque(SPF, 'Raro') == [l.replace('298', '398').replace('TabOrder = 1', 'TabOrder = 2') for l in RARO],
+          (r[:400], bloque(SPF, 'Raro')))
+
     # E1: un form de los Samples, guardado por el IDE; sin ellos instalados, no se mide (y se dice)
     # los Samples cuelgan del BDSCOMMONDIR que pone el rsvars.bat del IDE (como test_designer_corpus)
     MUESTRA = os.path.join(mc.variable_de_rsvars(s.call, 'BDSCOMMONDIR'), 'Samples', 'Object Pascal',
