@@ -325,8 +325,10 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   engine's line pointing into another text: a definition quoted `begin` or `Result := ...` as the declaration, and
   references gave every use as another symbol. With one agent editing the unit once a second, 19 of 769 definitions and
   10 of 155 references came out wrong (also in 1.37); now each asks once more when what it is about to answer does not
-  match the disk, and it was 0 of 1,489 and 2 of 257. It is not a lock: what is written during that second answer stays
-  as it comes out.
+  match the disk, and it was 0 of 1,489 and 2 of 257. It is not a lock: with the unit written during that second answer
+  too - several agents asking at once, one writing every second: about 7 in 100 - `delphi_references` says so (LSP-069,
+  `changedNote`; a preview of `delphi_rename_symbol`, in its warnings) instead of giving the uses as another symbol in
+  silence. A rename applied meanwhile writes nothing by halves: 25 of 25 were refused, with every file as it was.
 - **`delphi_hover` does not describe another declaration of the same name** (LSP-067). The engine describes what its
   own definition points at, and where that definition is corrected the text was of another symbol, with its type: the
   second `on E:` of an `except` came out as the first, and a parameter named like a field as the field. The answer is

@@ -1053,6 +1053,12 @@ const
     '[LSP-064] No project compiles this unit ("project", if there, is only the nearest one), so only "scope" was ' +
     'searched: a use elsewhere is not here. Put it in its project (delphi_config add-unit, or add-searchpath to its folder) ' +
     'and ask again; delphi_search finds the name as text anywhere.';
+  { ...y la unidad preguntada o la que declara el simbolo, escrita por otro TAMBIEN durante la repeticion
+    (FindDelphiReferences): los usos se leyeron de un texto y el motor los juzgo con otro. Salian los tres de "otro
+    simbolo" sin decir nada (la regresion 27 de la 1.38) }
+  SN_REFS_SE_MOVIO =
+    '[LSP-069] Another call or program wrote the unit asked about, or the one that declares the symbol, while this ' +
+    'was being answered, and again while the server repeated it: some of these uses may be of the text before. Ask again.';
   SN_REFS_SIN_ABRIR_FMT =
     '[LSP-059] %0:d of "unverified" were not asked to the engine: this answer opens up to %1:d files. ' +
     'They are in more files than that, not doubtful; delphi_definition on one asks it.';
@@ -6291,9 +6297,9 @@ const
     'tool alone, as before 1.38: build after applying.';
   { %0:d los que son el simbolo, %1:d los que son otro }
   SN_RENAME_RESUELTOS_FMT =
-    '[RENAME-046] The compiler settled what the engine alone left in doubt - a use it could not resolve, or one ' +
-    'it resolved to another declaration of the same name -: %0:d are the symbol (in "changes") and %1:d are ' +
-    'another one, left as they are (in "lookalikes", with where each is declared).';
+    '[RENAME-046] The engine left some places with this name in doubt and the compiler settled them: %0:d are this ' +
+    'symbol (in "changes"); %1:d belong to another declaration that only shares its name: they are not touched and ' +
+    'need nothing (in "lookalikes", with where each one is declared).';
   { las negativas que no necesitan compilar van delante del compilador (rev5 y rev7 de la 1.38): con una de ellas, las
     dudas del motor siguen en la respuesta sin que nadie se las haya preguntado }
   SN_RENAME_COMPILADOR_SIN_PREGUNTAR =

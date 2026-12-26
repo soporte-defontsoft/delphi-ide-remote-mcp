@@ -1538,6 +1538,9 @@ begin
       Ident := Refs.GetValue('identifier').Value;
       // (el proyecto con que contesto el motor, como lo dice references: el que compilara el juez)
       Proyecto := Refs.GetValue<string>('project', '');
+      // (otro escribia la unidad mientras se preguntaba: aplicado, lo corta la huella de cada fichero; un preview lo dice)
+      if Refs.GetValue('changedNote') <> nil then
+        Warnings.Add(Refs.GetValue<string>('changedNote'));
       // una local: su rutina es todo su alcance (V40 de la 1.25)
       if Refs.GetValue('localTo') is TJSONObject then
       begin

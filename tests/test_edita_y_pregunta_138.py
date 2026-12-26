@@ -7,13 +7,18 @@ agente editando la unidad cada segundo, 40 s: 19 de 769 definiciones falsas y 10
 igual. Ahora cada una repite UNA vez cuando lo que contesto es de otro texto que el del disco (no es un cerrojo: lo
 que se escriba durante la repeticion sale como salga), y quedaron 0 de 755 y 1 de 125.
 
+Con otros dos clientes preguntando, una references tarda un segundo, el otro agente escribe TAMBIEN durante la
+repeticion y sale mal: un 7 % el 26-dic (la regresion 27, 4 de 26, sin decir nada). Ahora esa lo dice (LSP-069): 22 de
+22 en 316 preguntas. Con el sello del fichero tomado despues de creer al motor se escapaban 3 de unas 480 sin decirlo.
+Un rename en eso no escribe a medias: 25 de 25 negados por la huella del fichero, con los tres sitios como estaban.
+
 Estadistica, como test_dos_a_la_vez_138: no hay forma de hacer coincidir la escritura con la pregunta sin una
 costura de pruebas en el binario. Los topes son holgados: lo que miden es que no vuelve lo de antes (un 2,5 % de
 definiciones y un 6,5 % de references).
 
   E1 definiciones a una linea que no nombra lo preguntado: como mucho 2 (ROJO sin el arreglo: unas 12 de 500)
-  E2 references sin sus tres sitios confirmados, o con alguno dado por otro simbolo: como mucho 3 (ROJO sin el
-     arreglo las mas de las veces: unas 6 de 100)
+  E2 references sin sus tres sitios confirmados, o con alguno dado por otro simbolo, SIN decirlo (LSP-069): como
+     mucho 1 (ROJO sin la repeticion: 12 y 17 de 44; sin el aviso, una de cada dos veces)
   E3 (guarda) el editor edito de verdad, y todo se contesto
 
 Uso:  python tests/test_edita_y_pregunta_138.py [ruta-a-DelphiLspMcp.exe]
@@ -75,7 +80,7 @@ try:
           j.get('name') == 'Fun0' and 'function Fun0(' in str(j.get('text')), str(j)[:300])
 
     fin = time.time() + SEGUNDOS
-    ediciones, defs, falsas, refs, malas, rotas = [0, 0], [0], [], [0], [], []
+    ediciones, defs, falsas, refs, malas, dichas, rotas = [0, 0], [0], [], [0], [], [], []
 
     def editor():
         s = cliente('editor')
@@ -125,7 +130,7 @@ try:
             si = sum(len(f['hits']) for d in j.get('confirmed') or [] for f in d['files'])
             # (sus tres sitios: la declaracion, la cabecera del cuerpo y el uso)
             if otros or si != 3:
-                malas.append((i, 'confirmados', si, 'de otro simbolo', otros))
+                (dichas if mc.es(r, 'SN_REFS_SE_MOVIO') else malas).append((i, 'confirmados', si, 'de otro simbolo', otros))
 
     hilos = [threading.Thread(target=editor), threading.Thread(target=pregunta, args=(1,)),
              threading.Thread(target=pregunta, args=(3,)), threading.Thread(target=usos, args=(5,))]
@@ -133,12 +138,12 @@ try:
         h.start()
     for h in hilos:
         h.join(SEGUNDOS + 240)
-    print('  (%d ediciones, %d definition con %d falsas, %d references con %d mal)'
-          % (ediciones[0], defs[0], len(falsas), refs[0], len(malas)))
+    print('  (%d ediciones, %d definition con %d falsas, %d references con %d mal sin decirlo y %d que lo dicen)'
+          % (ediciones[0], defs[0], len(falsas), refs[0], len(malas), len(dichas)))
     check('E1 definition mientras otro agente edita la unidad: como mucho 2 a una linea que no nombra lo preguntado '
           '(ROJO sin el arreglo: un 2,5 %)', defs[0] > 100 and len(falsas) <= 2, (defs[0], falsas[:6]))
-    check('E2 references mientras tanto: como mucho 3 sin sus tres sitios o con alguno dado por otro simbolo (ROJO '
-          'sin el arreglo las mas de las veces: un 6,5 %)', refs[0] > 20 and len(malas) <= 3, (refs[0], malas[:6]))
+    check('E2 references mientras tanto: como mucho 1 sin sus tres sitios o con alguno dado por otro simbolo que no lo '
+          'diga (LSP-069; ROJO sin la repeticion)', refs[0] > 20 and len(malas) <= 1, (refs[0], malas[:6], dichas[:6]))
     check('E3 (guarda) el editor edito de verdad, sin negativas, y todo se contesto',
           ediciones[0] >= 10 and ediciones[1] == 0 and not rotas, (ediciones, rotas[:4]))
 finally:

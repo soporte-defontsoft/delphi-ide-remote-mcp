@@ -350,6 +350,8 @@ const
   // ...la vista del codigo de un fichero y el arbol del motor (VistaDelCodigo, ArbolDelMotor)
   CAJON_VISTAS = 'References.vistas';
   CAJON_ARBOLES = 'References.arboles';
+  // ...y el sello del fichero que declara lo preguntado, de ANTES de mirar que su linea lo nombre (DeOtroQueNoLoNombra)
+  CAJON_SELLOS = 'References.sellos';
 
 { LOS jueces de la sesion para saber que proyecto sirve a una unidad: compila contra su carpeta
   (Lsp.Dproj) o la lista (Lsp.ProjectUnits). Uno que no se deja leer, no. }
@@ -1302,6 +1304,7 @@ var
     if not EsNuestro(ADestino) then
       Exit(False);
     try
+      RecuerdaEnLaLlamada(CAJON_SELLOS, ClaveDeRuta(ADestino), [DiskStamp(ADestino)]);
       // (leida AHORA, y desde aqui es la vista de esta llamada: la de antes puede ser de otro texto)
       var VistaDeAhora := LineasDelTexto(TLspClient.LoadSourceCode(ADestino));
       RecuerdaEnLaLlamada(CAJON_VISTAS, ClaveDeRuta(ADestino), VistaDeAhora);
@@ -2079,8 +2082,13 @@ begin
       end;
     end;
   TargetPath := TLspClient.UriToPath(TargetUri);
+  // (el de cuando se miro que la linea del motor nombra lo preguntado: tomado aqui, lo escrito entre los dos no se veia,
+  // y los usos salian de "otro simbolo" sin decirlo; medido el 26-dic-2026, 3 de unas 480)
+  var Sellado: TArray<string>;
   if SameFileName(TargetPath, FullPath) then
     SelloObjetivo := SelloPedido
+  else if RecordadoEnLaLlamada(CAJON_SELLOS, ClaveDeRuta(TargetPath), Sellado) then
+    SelloObjetivo := Sellado[0]
   else
     SelloObjetivo := DiskStamp(TargetPath);
   // la rutina de una LOCAL: su alcance entero, y ni otro fichero ni otra rutina
@@ -3033,6 +3041,8 @@ begin
     AConElNuevo.Clear;
   Result := ReferenciasDeUnaVez(AFilePath, ALine, ACharacter, ATodasLasRaices, AMaxFiles, AMaxCandidates,
     ASoloSuProyecto, ANuevo, AConElNuevo, ADelGrupo, SeMovio);
+  if SeMovio then
+    Result.AddPair('changedNote', MsgText(SN_REFS_SE_MOVIO));
 end;
 
 function UsosEnDisenadores(const AFilePath, AIdent: string; const AUnidades: TArray<string>;
