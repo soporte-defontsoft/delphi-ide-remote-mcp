@@ -883,13 +883,15 @@ Since 1.34, `set` also takes one property inside an item of a collection by its
 key (`Columns[5].Title.Caption`, the key `loadWritten` shows), judged by the IDE's
 reader (`DSGN-253`) and, an event, by the judge of `check-binding`.
 An edit whose
-judging took 50 s or more writes nothing (`DSGN-185`, 1.25.1): the client may have
+judging ran out of the client's time - 50 s, or four minutes when the call asked for progress
+(1.38) - writes nothing (`DSGN-185`, 1.25.1): the client may have
 given up, and a late write would land twice when it repeats the call. Repeating it
 is safe. A batch of `items` that runs out of that time answers `DSGN-254` (1.34)
 with how many entries fit in one call: repeated whole, it takes as long. Since 1.38 a batch,
 of `insert` or of `set`, is judged in one load of the form however many entries it has, and
 `DSGN-254` names the entry that made it go one by one (in `insert`, one that is not visual, a frame,
-or whose parent comes from an ancestor): put that one in another call. The entries of an `insert` are
+or whose parent comes from an ancestor): put that one in another call. When it was not an entry but the
+form itself, it says what the judge could not do with it. The entries of an `insert` are
 dropped one after another in the same form, as in one session of the IDE: in a VCL form the
 `Explicit*` lines can differ from those of the same inserts in separate calls, each on the form saved
 by the previous one. Without a position of its own, a component aligned to the top or to the left goes

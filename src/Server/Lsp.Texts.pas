@@ -384,7 +384,8 @@ const
   SN_CREATE_UNIT_SUELTA_FMT =
     '[CREATE-004] CREATED unit %s (%s), %d lines, encoding %s, %s, ' +
     'STANDALONE: no project ' +
-    'lists it yet. To put it in one: delphi_config command=add-unit; if ' +
+    'lists it yet. To put it in one: delphi_config command=add-unit ' +
+    '(project = its .dproj, or a .dpr that has none); if ' +
     'its uses is split into {$IFDEF} branches, delphi_edit in the right ' +
     'branch.';
   // Aviso de delphi_edit (no bloquea): un comentario de llave con otra llave
@@ -4989,6 +4990,11 @@ const
     '[LSP-062] That project does not list this unit nor searches its folder: it is only the nearest one, and ' +
     'its settings were used to judge the unit. A project that uses it may judge it differently.';
 
+  { mas de TOPE_DIAGNOSTICOS (Mcp.Tools.DelphiExtra). %0:d los que van, %1:d todos }
+  SN_DIAG_CORTADOS_FMT =
+    '[LSP-068] diagnostics shows %0:d of the %1:d: errors before warnings, warnings before hints. One error often ' +
+    'brings many of the others: correct these and ask again.';
+
   { Lo que el motor no publica al mirar una unidad: el error de dentro de un include suyo (Fable, medido el
     24-dic-2026: cuerpo.inc con un nombre sin declarar, 0 errores en la unidad y E2003 en el build). Solo los
     que traen codigo: los de solo directivas (jvcl.inc) estan en todas las unidades de una libreria. [los ficheros] }
@@ -6287,6 +6293,17 @@ const
     '[RENAME-048] The compiler was not asked: another blocker refuses this rename first, without a build. Solve that ' +
     'one and ask again - the compiler then settles most of what RENAME-017 and RENAME-018 leave in doubt, so there is ' +
     'no need to go through "lookalikes" and "unverified" by hand before.';
+  { una llamada que ya escribe el nombre nuevo y de la que ni el motor ni el compilador dicen a donde va. %0:s el nombre
+    nuevo, %1:s los sitios, %2:s el viejo }
+  SN_RENAME_NADIE_SABE_FMT =
+    '[RENAME-049] "%0:s" is already written after a dot here: %1:s, and the compiler does not say what those calls reach (it ' +
+    'does not for a call made through an interface, or on an instance of a generic class). If the object there is of the class ' +
+    'of %2:s or of one that descends from it, with the new name that call reaches the renamed one: it compiles, and does something ' +
+    'else. Look at them.';
+  { una rutina de una DLL. %0:s el nombre, %1:s donde se exporta, %2:s el nuevo }
+  SN_RENAME_EXPORTADA_FMT =
+    '[RENAME-050] %0:s is in an exports clause of %1:s without a name of its own, so the name the DLL exports changes to %2:s ' +
+    'too: a program that loads it by the old name will not find it. To keep it: exports %2:s name ''%0:s''.';
   { %0:d cuantos avisos nuevos, %1:s los primeros }
   SN_RENAME_AVISOS_NUEVOS_FMT =
     '[RENAME-047] Applied, and with the new name the compiler gives %0:d warning(s) it did not give before: %1:s.';
@@ -7380,9 +7397,9 @@ const
     'flatten. Add a component: insert, never a hand-written block ' +
     '(except a class not in the table: its refusal says how); ' +
     'properties: set (several: props; several components at once: items); ' +
-    'remove one: delete; then preview. Edits of one form ' +
-    'at the same time are not queued: one finding the form changed ' +
-    'writes nothing (DSGN-144); repeat it.';
+    'remove one: delete; then preview. One edit of a form at a time: ' +
+    'another meanwhile (SYS-043), or one finding the form changed ' +
+    '(DSGN-144), writes nothing; repeat it.';
 
   SP_DESIGNER_COMMAND =
     'info (every property a class really publishes: kind, type; events ' +
@@ -7910,6 +7927,13 @@ const
     'its fields cannot be written. Nothing was written: command=check-binding ' +
     'says where the form and its unit disagree.';
 
+  { la unidad del form con otro BOM detras del suyo (Lsp.Deteccion.EmpiezaPorOtroBom): lo dicen lo que la escribe
+    y check-binding, que contestaba que le faltaban las unidades que tiene. %0:s la unidad }
+  SR_DESIGNER_UNIDAD_OTRO_BOM_FMT =
+    '[DSGN-282 DENIED] %0:s cannot be read as a unit: its line 1 starts with a second byte order mark, invisible, and ' +
+    'the compiler refuses it too (E2029). Nothing was written. Replace that line with its own text (delphi_edit, old ' +
+    'and new: unit X;) and repeat.';
+
   SR_DESIGNER_COMPONENTE_NO_ESTA_FMT =
     '[DSGN-078 NOT_FOUND] There is no component %s in %s. Nothing was ' +
     'written. Its components: %s. To add one, command=insert.%s';
@@ -7934,14 +7958,12 @@ const
     'module): insert places those two, so nothing was written.';
   { Un componente NO visual (un dataset, un timer) va en el form mismo, donde lo
     deja el IDE caiga donde caiga (insert, 1.32.0). [la clase, el parent= pedido, el
-    form] }
+    form, la salida a mano] }
   SR_DESIGNER_NO_VISUAL_EN_EL_FORM_FMT =
     '[DSGN-208 INVALID_PARAM] %0:s is not a control: insert places a non-visual ' +
-    'component on the form itself (%2:s). Nothing was ' +
-    'written: insert it without parent= (not in %1:s). One that lives inside ' +
-    'another component - a field in its dataset, a binding link or an action in ' +
-    'its list, an FMX animation or effect in its control - goes in by hand with ' +
-    'delphi_edit.';
+    'component on the form itself (%2:s), not in %1:s. Nothing was written. To have it ' +
+    'on the form, insert it without parent=. To have it inside %1:s (an FMX animation or ' +
+    'effect in its control, an action or a binding link in its list), add it by hand: %3:s';
   { Lo que un editor de seleccion de la clase pide (RequiresUnits: las unidades
     de los tipos de sus eventos) y que no se dejo preguntar: lanzo al crearlo o al
     preguntarle, fuera del IDE (el ayudante le da un IDesigner entero con el form
@@ -9869,7 +9891,12 @@ const
   { ...o por que cada entrada pidio su carga. %0:s el motivo (los tres de abajo) }
   SF_DESIGNER_LOTE_DE_UNA_EN_UNA_FMT =
     ' Each entry took a load of its own because %0:s: put that in another call, and the rest ' +
-    'goes in ONE load, however many they are.';
+    'can go together in one load.';
+  { ...o lo pidio el form, y no una entrada que se pueda quitar: lo que dijo el juez (InsertaJuntos). La de
+    arriba prometia "goes in ONE load, however many they are", y sin esa entrada otra causa los volvio a
+    mandar de uno en uno sin decirlo (informe de campo, 26-dic-2026). %0:s lo que dijo }
+  SF_DESIGNER_LOTE_POR_EL_FORM_FMT =
+    ' Each entry took a load of its own because of the form, not of your list: %0:s';
   SF_DESIGNER_TANDA_NO_ES_DEL_FORM_FMT =
     '%0:s is the root, or comes from an ancestor or from a frame';
   SF_DESIGNER_TANDA_DOS_VECES =
@@ -15447,6 +15474,10 @@ const
   // Textos que estaban en linea en Lsp.Patch.pas (el resto, 27-sep-2026)
   SF_EDIT_METRICAS_FMT =
     'bytes=%d breaks=%d CRLF=%d loneLF=%d accents=%d corruption(U+FFFD)=%d';
+  { ...y otro BOM detras del suyo (Lsp.Deteccion.EmpiezaPorOtroBom) }
+  SF_EDIT_METRICAS_OTRO_BOM =
+    ' secondBOM=yes (an invisible mark at the start of line 1: the compiler refuses it, E2029; ' +
+    'replace line 1 with its own text and it goes)';
   // los contadores cuando no hay nada que mirar (Lsp.Deteccion.Auditoria): sin
   // U+FFFD, sin CR suelto y un solo tipo de salto; los acentos se quedan,
   // dicen si la codificacion importa (revisor de tokens, 4-oct-2026)

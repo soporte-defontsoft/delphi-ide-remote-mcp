@@ -456,8 +456,35 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   false - it said true, and once the error was fixed a use could have changed declaration unseen. `compilerFindings`
   lists the uses that changed declaration before the errors, up to 100, and the note says when it is cut. In a project
   group, a project that compiles a file the rename changes is built too, and what breaks there is said.
+- **A rename says two things that change without anybody seeing them.** RENAME-049: calls that already carry the new
+  name after a dot and that the compiler does not resolve (through an interface, or on an instance of a generic class),
+  with their file and line; with the new name they may reach the renamed member, which compiles and does something else.
+  RENAME-050: a routine a DLL exports without a `name` of its own: the exported name changes with it, and how to keep it.
 - **`delphi_config add-project` on a `.groupproj` that does not exist** says how a group is born - no tool creates
   one yet -, where it treated it as a mistyped project (CFG-094): two client tests took six calls to have one.
+- **A batch of `insert items=` goes in one load of a form that has a control of a class without a package.** One such
+  control next to the new ones sent the whole batch one by one: a batch of 18 took 47 loads and ran out
+  of time (DSGN-254) without saying that it was the form, not the list; now 6, and all of them written. The new ones
+  stay last in that parent, with the note that says why.
+- **A long edit of a form has the time its client gives it**: four minutes when the call asked for progress (its
+  heartbeats keep the client waiting), and the 50 s of always when it did not. It was 50 s for everybody.
+- **The edits of a big form are quicker.** One batch of 18 controls on a form of more than 10,000 lines classified the whole form
+  708 times and read its unit 187 times, most of them the same text; and an event among the properties cost two loads
+  of the form that could not help.
+- **Two edits of one form at the same time, or an edit during a rename**: the second is refused while the first runs
+  (SYS-043), instead of judging for a minute to find that the form had changed.
+- **Changing the size of an inherited form writes what it moves in the components it inherits**, as the IDE does: a
+  button of the ancestor anchored to the right stayed, when the program ran, where the ancestor had it.
+- **`delphi_diagnostics` shows at most 50, errors first**, and says how many there are (LSP-068): a unit with a broken
+  `uses` answered with hundreds.
+- **A source that starts with two byte order marks** is said by the audit of every answer (`secondBOM`), and by
+  `delphi_designer` (DSGN-282), which took such a unit for one without its `uses`; replacing line 1 with its own text
+  removes the mark. The compiler refuses such a file (E2029) and nothing on screen shows why.
+- **BUILD-050 no longer refuses a project for `DCC_DependencyCheckOutputName`**, which an old Delphi wrote and no
+  target of today reads.
+- **Inserting a component that lives inside another** (a menu item with `parent=` its menu) says that it is added by
+  hand and how, at the first call; it advised a call that was refused too.
+- A new unit that no project lists: the note says that `add-unit` also takes a `.dpr` without a `.dproj`.
 
 ### Changed
 
@@ -495,6 +522,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   `delphi_references` and `delphi_rename_symbol` from 347 declarations, and the first call of a server that has just
   started. What the engine does not answer is a list that can only shrink.
 - `test_clase_en_cabecera_138` asks for a class from the header of its methods.
+- `test_plazo_con_latidos_138`, `test_informes_138` and `test_rename_avisos_138`: the time of a call with and without
+  progress, what four reports of one day asked for, and the two warnings of a rename.
 - `test_dunit_138` runs the IDE's DUnit project template through `delphi_test`: green, red, a program that writes
   nothing, the console define that TEST-041 advises, and a runner written by hand that is not DUnit.
 - **`test_banco_del_rename_138` judges a rename with the compiler.** 243 small projects made to break one

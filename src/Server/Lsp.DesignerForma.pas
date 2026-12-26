@@ -477,6 +477,10 @@ begin
   AClase := '';
   AResto := '';
   T := ALinea.Trim;
+  // las tres palabras que abren un objeto (object, inherited, inline) empiezan por una de estas dos letras: casi todas
+  // las lineas de un form son propiedades, y la regex se pasaba por todas (1.38)
+  if (T = '') or not CharInSet(T[1], ['o', 'O', 'i', 'I']) then
+    Exit(False);
   M := ARegex.Match(T);
   Result := M.Success;
   if Result then

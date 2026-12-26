@@ -27,6 +27,27 @@ function RecordadoEnLaLlamada(const ACajon, AClave: string; out AValor: TArray<s
 { Recuerda AValor (una copia) para AClave del cajon ACajon hasta que acabe la
   llamada; lo que hubiera para esa clave se sustituye. }
 procedure RecuerdaEnLaLlamada(const ACajon, AClave: string; const AValor: TArray<string>);
+{ Lo mismo para lo que no son textos (un form ya clasificado, Lsp.DesignerBin.LineasDeForm): UN objeto por cajon, por
+  su interfaz, que lo libera el olvido. nil si no hay. El que lo guarda decide cuanto cabe en el. }
+function ObjetoDeLaLlamada(const ACajon: string): IInterface;
+procedure GuardaObjetoDeLaLlamada(const ACajon: string; const AObjeto: IInterface);
+
+const
+  { Lo que una llamada CON latidos puede tardar: menos que los 300 s con que Hermes corta pase lo que pase }
+  ESPERA_CON_LATIDO_MS = 240000;
+
+{ Lo que el cliente de la llamada de ESTE hilo espera su respuesta. Con latidos en marcha (pidio el progreso),
+  ESPERA_CON_LATIDO_MS; sin ellos ASinLatido, lo de siempre: hay clientes antiguos que se rinden al minuto. Lo
+  decide lo que pide CADA llamada, nunca que cliente es. Hasta la 1.38 todos tenian lo de los antiguos, tambien los
+  que esperaban (David, 26-dic-2026: "que demos compatibilidad con los antiguos no quiere decir que perdamos
+  funcionalidades de los modernos"; ese dia, cinco ediciones de formularios rendidas a los 50 s con un cliente que
+  aguanta 300 y al que los latidos le reinician la cuenta).
+  Aqui y no en Lsp.Progreso, que lleva detras una tool: pedirla desde Lsp.FormRender cambiaba el orden en que
+  arrancan las unidades, y la tool se registraba antes de que existiera el log (LspUnitTests, access violation al
+  arrancar; medido con la pila) }
+function EsperaDelCliente(ASinLatido: Integer): Integer;
+{ El latido de la llamada de este hilo, en marcha o parado (Lsp.Progreso, CorreConLatido) }
+procedure LaLlamadaLate(ASi: Boolean);
 { Al acabar CADA llamada (Lsp.Host, CallEnded): todo lo recordado, de todos los
   cajones. }
 procedure OlvidaLaLlamada;
@@ -34,6 +55,7 @@ procedure OlvidaLaLlamada;
 implementation
 
 uses
+  System.Math,
   System.Generics.Collections;
 
 { Por cajon y clave, en UN diccionario (la llave, Llave). Era un array con busqueda lineal que
@@ -44,6 +66,8 @@ uses
   cada llamada (OlvidaLaLlamada). }
 threadvar
   TRecordados: TDictionary<string, TArray<string>>;
+  TObjetos: TDictionary<string, IInterface>;
+  GLatiendo: Boolean;
 
 // la llave de un recuerdo: el cajon y la clave, exactos (como se comparaban)
 function Llave(const ACajon, AClave: string): string;
@@ -68,10 +92,36 @@ begin
   TRecordados.AddOrSetValue(Llave(ACajon, AClave), Copy(AValor));
 end;
 
+function ObjetoDeLaLlamada(const ACajon: string): IInterface;
+begin
+  Result := nil;
+  if TObjetos <> nil then
+    TObjetos.TryGetValue(ACajon, Result);
+end;
+
+procedure GuardaObjetoDeLaLlamada(const ACajon: string; const AObjeto: IInterface);
+begin
+  if TObjetos = nil then
+    TObjetos := TDictionary<string, IInterface>.Create;
+  TObjetos.AddOrSetValue(ACajon, AObjeto);
+end;
+
+function EsperaDelCliente(ASinLatido: Integer): Integer;
+begin
+  Result := (if GLatiendo then Max(ASinLatido, ESPERA_CON_LATIDO_MS) else ASinLatido);
+end;
+
+procedure LaLlamadaLate(ASi: Boolean);
+begin
+  GLatiendo := ASi;
+end;
+
 procedure OlvidaLaLlamada;
 begin
   TRecordados.Free;
   TRecordados := nil;
+  TObjetos.Free;
+  TObjetos := nil;
 end;
 
 end.

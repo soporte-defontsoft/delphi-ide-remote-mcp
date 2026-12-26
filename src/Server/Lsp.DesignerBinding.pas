@@ -123,6 +123,7 @@ uses
   Lsp.Json,
   Lsp.Lineas,
   Lsp.Extensiones,
+  Lsp.Deteccion, // EmpiezaPorOtroBom
   Lsp.Puertas;
 
 const
@@ -588,6 +589,8 @@ begin
       end;
     if RootClass = '' then
       Exit(MsgText(SR_DESIGNER_BINDING_NO_ROOT));
+    if EmpiezaPorOtroBom(APasTexto) then
+      Exit(MsgFmt(SR_DESIGNER_UNIDAD_OTRO_BOM_FMT, [ExtractFileName(Pas)]));
 
     ClassFound := True;
     AncestorOutside := False;
@@ -908,7 +911,12 @@ begin
   S := BindingReport(ADfmLines, PatchLoadText(Pas, Enc), Pas, EsDesignerFmx(ADfm), ADfm);
   O := ObjetoJson(S); // EL lector (Lsp.Json): estaba su cuerpo aqui
   if O = nil then
+  begin
+    // la unidad no se deja leer: lint decia "its .pas matches it"
+    if EsMsg(S, SR_DESIGNER_UNIDAD_OTRO_BOM_FMT) then
+      Result := [S];
     Exit;
+  end;
   Res := TStringList.Create;
   try
     for Nombre in [BINDING_METODO_NO_PUBLICADO, BINDING_OTRA_FIRMA, BINDING_EVENTO_SIN_METODO,

@@ -94,6 +94,21 @@ function NingunoLaCompila(const AFichero: string): Boolean;
   no puede leer, que es de fuera): EL que lo pone, tambien para lo que el compilador dice de un rename (Lsp.Rename) }
 procedure PonResuelto(O: TJSONObject; const ARuta: string; ALinea: Integer);
 
+{ ARuta (una carpeta o un fichero) es de lo NUESTRO: se lee y no es del IDE ni de su biblioteca, salvo que
+  este en una raiz donde se escribe. LA pregunta de donde se buscan los usos. Con la puerta de ESCRIBIR, una
+  carpeta de solo lectura del search path se saltaba sin decirlo y el rename se aplicaba con un uso alli
+  (revisor de la r3, 22-dic-2026, medido); con la de leer a secas entraba la RTL }
+function EsNuestro(const ARuta: string): Boolean;
+
+type
+  TTextoLeido = record
+    Leido: Boolean; // False: otro proceso lo tiene cogido
+    Texto: string;
+  end;
+
+{ Los textos de unos ficheros de ACarpeta: varios a la vez si es de red }
+function TextosDe(const ACarpeta: string; const AFicheros: TArray<string>): TArray<TTextoLeido>;
+
 { Un uso en un form (UsosEnDisenadores) que cae dentro de una CADENA: texto, como un Caption igual a un
   metodo. Un form ata por un nombre suelto (OnClick = X), nunca por una cadena. }
 function EnCadenaDeForm(const AUso: TCandidate): Boolean;
@@ -1244,8 +1259,6 @@ begin
   AResp.Free;
 end;
 
-function EsNuestro(const ARuta: string): Boolean; forward;
-
 function DefinicionDeLoPreguntado(AClient: TLspClient; const APath: string;
   ALine, ACharacter: Integer; out APendiente: Boolean): TJSONObject;
 const
@@ -1549,10 +1562,6 @@ begin
   Result := (AUso.Col < Length(Codigo)) and (Codigo[AUso.Col + 1] = ' ');
 end;
 
-{ ARuta (una carpeta o un fichero) es de lo NUESTRO: se lee y no es del IDE ni de su biblioteca, salvo que
-  este en una raiz donde se escribe. LA pregunta de donde se buscan los usos. Con la puerta de ESCRIBIR, una
-  carpeta de solo lectura del search path se saltaba sin decirlo y el rename se aplicaba con un uso alli
-  (revisor de la r3, 22-dic-2026, medido); con la de leer a secas entraba la RTL }
 function EsNuestro(const ARuta: string): Boolean;
 begin
   Result := (PathDenied(ARuta) = '') or
@@ -1685,13 +1694,6 @@ begin
     end;
 end;
 
-type
-  TTextoLeido = record
-    Leido: Boolean; // False: otro proceso lo tiene cogido
-    Texto: string;
-  end;
-
-{ Los textos de unos ficheros de ACarpeta: varios a la vez si es de red }
 function TextosDe(const ACarpeta: string; const AFicheros: TArray<string>): TArray<TTextoLeido>;
 begin
   var Textos: TArray<TTextoLeido>;

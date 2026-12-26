@@ -38,6 +38,10 @@ type
     procedure ElJuezLeeEnLaCodificacionDelFichero;
     [Test]
     procedure ElJuezSinLineaYAlFinal;
+    [Test]
+    procedure ElFormClasificadoSeRecuerda;
+    [Test]
+    procedure ElFormCambiadoSeClasificaComoEntero;
   end;
 
 implementation
@@ -48,6 +52,7 @@ uses
   System.Classes,
   Lsp.DesignerBin,
   Lsp.DesignerForma,
+  Lsp.MemoriaDeLaLlamada, // OlvidaLaLlamada: lo que se recuerda acaba con la llamada
   Lsp.Codificacion, // EncodeText: lo que cabe en la ANSI de ESTA maquina
   Lsp.Texts,
   LspTests.Comun;
@@ -397,6 +402,99 @@ begin
   Assert.AreNotEqual('', ParserDeForm(SoloCR, 'utf8-bom', Linea, Cita), 'solo CR, mas de 4 KB');
   Assert.AreEqual('', ParserDeForm(SoloCR.Replace(#13, #13#10), 'utf8-bom', Linea, Cita),
     'el mismo con CRLF se lee');
+end;
+
+procedure TDesignerBinTests.ElFormClasificadoSeRecuerda;
+
+  // un form de 400 lineas: la raiz y 99 botones, con un Left cada uno
+  function UnForm: TArray<string>;
+  begin
+    Result := ['object F: TF'];
+    for var I := 1 to 99 do
+      Result := Result + ['  object B' + IntToStr(I) + ': TButton', '    Left = ' + IntToStr(I), '    Caption = ''b''', '  end'];
+    Result := Result + ['  Inherited X: TButton', '  end', 'end'];
+  end;
+
+begin
+  // LineasDeForm (1.38): el mismo texto se clasifica una vez por llamada, y se compara el TEXTO, no el array
+  OlvidaLaLlamada;
+  var Lineas := UnForm;
+  var Una := LineasDeForm(Lineas);
+  Assert.IsTrue(Una[1].Clase = clfObjeto);
+  Assert.AreEqual('B1', Una[1].Nombre);
+  Assert.AreEqual('Left', Una[2].Prop);
+  Assert.IsTrue(Una[397].Clase = clfObjeto, 'una linea de objeto con mayusculas');
+  Assert.AreEqual('inherited', Una[397].Clave);
+  Assert.IsTrue(Pointer(LineasDeForm(UnForm)) = Pointer(Una), 'otro array con el mismo texto: el mismo resultado');
+  // la linea cambiada EN el mismo array: quien la cambia no recibe lo de antes
+  Lineas[2] := '    Top = 7';
+  Assert.AreEqual('Top', LineasDeForm(Lineas)[2].Prop, 'una linea cambiada en el array que ya se dio');
+  Assert.AreEqual('Left', LineasDeForm(UnForm)[2].Prop, 'y la de antes sigue siendo la de antes');
+  // caben unos pocos: con muchos, los primeros se van y se vuelven a clasificar igual
+  for var I := 1 to 20 do
+  begin
+    Lineas[2] := '    Top = ' + IntToStr(I);
+    Assert.AreEqual(IntToStr(I), LineasDeForm(Lineas)[2].Valor);
+  end;
+  Assert.AreEqual('Left', LineasDeForm(UnForm)[2].Prop, 'el que se fue, clasificado otra vez');
+  var Otra := LineasDeForm(UnForm);
+  OlvidaLaLlamada;
+  Assert.IsFalse(Pointer(LineasDeForm(UnForm)) = Pointer(Otra), 'olvidado al acabar la llamada');
+  OlvidaLaLlamada;
+end;
+
+procedure TDesignerBinTests.ElFormCambiadoSeClasificaComoEntero;
+const
+  // lo que un cambio puede meter o dejar a medias: objetos, cadenas de varias lineas, colecciones, bloques binarios y
+  // listas, y las lineas sueltas que los rompen
+  TROZOS: array [0 .. 15] of string = ('    Left = 7', '  object N: TPanel', '  end', '    Caption = ', '      ''uno'' +',
+    '      ''dos''', '    Columns = <', '      item', '        Width = 3', '      end', '      end>', '    Picture.Data = {',
+    '      0A0B0C}', '    Items.Strings = (', '      ''x'')', '');
+
+  function UnForm: TArray<string>;
+  begin
+    Result := ['object F: TF'];
+    for var I := 1 to 60 do
+      Result := Result + ['  object B' + IntToStr(I) + ': TGrid', '    Left = ' + IntToStr(I), '    Caption = ',
+        '      ''uno'' +', '      ''dos''', '    Columns = <', '      item', '        Width = ' + IntToStr(I), '      end>',
+        '    Items.Strings = (', '      ''x'')', '    object P: TPanel', '      Data = {', '        0A0B}', '    end', '  end'];
+    Result := Result + ['end'];
+  end;
+
+begin
+  // LineasDeForm con uno parecido ya clasificado (1.38) contra la lectura entera, en mil cambios seguidos: cada uno
+  // sobre el anterior, metiendo, quitando o cambiando de una a cuatro lineas donde caiga
+  RandSeed := 20261226;
+  var Lineas := UnForm;
+  OlvidaLaLlamada;
+  LineasDeForm(Lineas);
+  for var Vez := 1 to 1000 do
+  begin
+    if Vez mod 50 = 0 then
+      Lineas := UnForm; // con lo que se va rompiendo, cada poco se empieza de uno sano
+    var Donde := Random(Length(Lineas));
+    var Cuantas := Random(4);
+    case Random(3) of
+      0:
+        for var K := 0 to Cuantas do
+          Insert([TROZOS[Random(Length(TROZOS))]], Lineas, Donde);
+      1:
+        Delete(Lineas, Donde, Cuantas + 1);
+    else
+      Lineas[Donde] := TROZOS[Random(Length(TROZOS))];
+    end;
+    var PorPartes := LineasDeForm(Lineas);
+    OlvidaLaLlamada;
+    var Entera := LineasDeForm(Lineas);
+    Assert.AreEqual<Integer>(Length(Entera), Length(PorPartes));
+    for var K := 0 to High(Entera) do
+      if (Entera[K].Clase <> PorPartes[K].Clase) or (Entera[K].Coleccion <> PorPartes[K].Coleccion) or
+         (Entera[K].Fin <> PorPartes[K].Fin) or (Entera[K].Prop <> PorPartes[K].Prop) or
+         (Entera[K].Valor <> PorPartes[K].Valor) or (Entera[K].Clave <> PorPartes[K].Clave) or
+         (Entera[K].Nombre <> PorPartes[K].Nombre) or (Entera[K].ClaseObj <> PorPartes[K].ClaseObj) then
+        Assert.Fail(Format('cambio %d, linea %d (%s): por partes no es lo mismo que entera', [Vez, K, Lineas[K]]));
+  end;
+  OlvidaLaLlamada;
 end;
 
 initialization

@@ -29,6 +29,11 @@ del IDE pesa como las otras dos. Ahora 4 o 5 por tanda, tenga las piezas que ten
   T12 (prueba de cliente con Haiku) cinco filas alineadas arriba o a la izquierda, sin dar su posicion: a la vista, en el
      orden en que se piden, sueltas y en tanda, en los dos marcos, tambien con un evento. Quedaban 1 5 4 3 2: cada una
      entraba en 10,10, delante de todas menos la primera (ROJO contra la 1.37). La que da su posicion va donde dice
+  T17 (informe de campo, 26-dic-2026: 18 controles, dos veces DSGN-254) un form que YA tenia uno de una clase sin
+     paquete: la tanda va junta, igual que los sueltos, y solo los hijos de SU padre llevan la nota de que no se sabe
+     donde los deja el IDE (ROJO sin el arreglo: de una en una, 61 pasadas con aquellos 18, y sin decir por que)
+  T18 lo de T17 con un evento y otro form en la carpeta: el ayudante dice que un evento no se pone sobre el form ya
+     cargado, y no se relanza sin los vecinos (ROJO sin el arreglo: dos pasadas mas, que no podian servir)
 
 Uso:  python tests/test_insert_juntas_138.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -411,6 +416,47 @@ try:
         r = insert(M1, classname='TFrameUFr', component='Fila6', props='%s;Align=%s' % (sitio, lado))
         check('T16 %s: el frame que da su posicion, donde dice (tras la primera)' % marco,
               not mc.fallo(r) and a_la_vista(M1, 'y') == ['Fila1', 'Fila6'] + quiere[1:], (a_la_vista(M1, 'y'), r[:200]))
+
+    # T17 un componente de una clase que ningun paquete carga, en el form de antes, en los dos marcos
+    for marco, kind, ext in (('Vcl', 'vcl', '.dfm'), ('Fmx', 'fmx', '.fmx')):
+        R1, R2 = gemelos('Raro' + marco, 'project-' + kind, ext, [{'classname': 'TButton', 'component': 'Viejo'}])
+        for f in (R1, R2):
+            ls = open(f, encoding='utf-8-sig', newline='').read().split('\r\n')
+            fin = max(i for i, l in enumerate(ls) if l == 'end')
+            ls[fin:fin] = ['  object Raro1: TClaseSinPaquete', '    Left = 300', '    Top = 200', '  end']
+            open(f, 'w', encoding='ascii', newline='').write('\r\n'.join(ls))
+        r = compara('T17 %s, con uno de una clase sin paquete' % marco, R1, R2, [
+            {'classname': 'TPanel', 'component': 'Caja', 'props': 'Width=300;Height=200'},
+            {'classname': 'TLabel', 'component': 'Rotulo', 'parent': 'Caja'},
+            {'classname': 'TEdit', 'component': 'Dato', 'parent': 'Caja', 'props': 'TabOrder=0'},
+            {'classname': 'TLabel', 'component': 'Suelto1'},
+            {'classname': 'TButton', 'component': 'Suelto2'},
+            {'classname': 'TEdit', 'component': 'Otro', 'parent': 'Caja'}])
+        notas = {i.get('inserted'): i.get('orderNote', '') for i in (mc.como_json(r) or {}).get('items', [])}
+        check('T17 %s: ...los del form, con su nota; los de dentro de Caja, sin ella' % marco,
+              sorted(n for n, t in notas.items() if t) == ['Caja', 'Suelto1', 'Suelto2'] and
+              mc.es(notas['Caja'], 'SN_DESIGNER_ULTIMO_SIN_JUEZ_FMT') and mc.es(notas['Caja'], 'SR_DESIGNER_ORDEN_SIN_CLASE_FMT'),
+              notas)
+
+    # T18 lo mismo con otro form en la carpeta (la clase que falta se busca en el) y con un evento
+    V1, V2 = gemelos('Vecinos', 'project-vcl', '.dfm', [{'classname': 'TButton', 'component': 'Viejo'}])
+    for f in (V1, V2):
+        d = os.path.dirname(f)
+        r = s.call('delphi_create', {'kind': 'form-vcl', 'name': 'UVecino', 'project': os.path.join(d, 'App.dproj')})
+        check('fixture: otro form en la carpeta', not mc.fallo(r), r[:200])
+        r = s.call('delphi_edit', {'path': os.path.splitext(f)[0] + '.pas', 'insert': 'metodo', 'inclass': 'TFormMain',
+                                   'visibility': 'published', 'code': 'procedure Clic(Sender: TObject);\nbegin\n  Tag := 1;\nend;'})
+        check('fixture: el metodo Clic', not mc.fallo(r), r[:300])
+        ls = open(f, encoding='utf-8-sig', newline='').read().split('\r\n')
+        fin = max(i for i, l in enumerate(ls) if l == 'end')
+        ls[fin:fin] = ['  object Raro1: TClaseSinPaquete', '    Left = 300', '    Top = 200', '  end']
+        open(f, 'w', encoding='ascii', newline='').write('\r\n'.join(ls))
+    MAX_PASADAS += 1  # el juez del orden con los vecinos y sin ellos; el evento, otra; y ni una mas
+    compara('T18 con un evento y otro form al lado', V1, V2, [
+        {'classname': 'TPanel', 'component': 'Caja', 'props': 'Width=300;Height=200'},
+        {'classname': 'TButton', 'component': 'Bot1', 'parent': 'Caja', 'props': 'OnClick=Clic'},
+        {'classname': 'TButton', 'component': 'Bot2', 'parent': 'Caja', 'props': 'Left=90;OnClick=Clic'}])
+    MAX_PASADAS -= 1
 finally:
     s.cierra()
 mc.fin('insert juntas 1.38')

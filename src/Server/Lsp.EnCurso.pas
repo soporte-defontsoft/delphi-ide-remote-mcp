@@ -63,16 +63,23 @@ uses
   Lsp.PuertaDeLaLlamada, // RutasDeLaLlamada y LlamadaLee: lo que la puerta ya sabe
   Lsp.Rutas,             // RutaDentroDe: EL juez de "esta dentro de"
   Lsp.Identidad,         // AgenteDeLaLlamada
+  Lsp.DesignerForma,     // UnidadDeDesigner
   Lsp.Mascara,           // MaskDriveText: la nota sale con la ruta como la ve el agente
   Lsp.Texts,
   System.IOUtils;
 
 const
+  TOOL_DEL_DISENADOR = 'delphi_designer';
   // las tools cuyas llamadas que ESCRIBEN se apuntan: las que recorren o
-  // reescriben un arbol, o lanzan un build (las del 7-nov-2026 lo eran).
+  // reescriben un arbol, o lanzan un build (las del 7-nov-2026 lo eran). Y las que
+  // juzgan antes de escribir, el disenador y el rename: no rompian nada (DSGN-144; las
+  // lineas ancladas), pero una edicion de otra llamada sobre lo mismo tiraba lo juzgado,
+  // y con cuatro minutos (Lsp.MemoriaDeLaLlamada.EsperaDelCliente) y un cliente que pasa la llamada
+  // a segundo plano, esa otra puede ser del MISMO agente (David, 26-dic-2026).
   // Gramatica de la casa, UNA (test_paisaje)
-  OPERACIONES_LARGAS: array[0..6] of string = ('delphi_move', 'delphi_delete',
-    'delphi_build', 'delphi_package', 'delphi_test', 'delphi_git', 'delphi_paserver');
+  OPERACIONES_LARGAS: array[0..8] of string = ('delphi_move', 'delphi_delete',
+    'delphi_build', 'delphi_package', 'delphi_test', 'delphi_git', 'delphi_paserver',
+    TOOL_DEL_DISENADOR, 'delphi_rename_symbol');
   // las que ya se ponen en fila SOLAS: compilan por RunMsBuild, que no deja
   // correr dos msbuild a la vez (GBuildLock, Lsp.BuildRunner), y cada test
   // corre en su contenedor. Dos de ellas sobre el mismo proyecto esperan su
@@ -216,6 +223,10 @@ begin
       Op.Tool := AToolName;
       Op.Huella := Huella;
       Op.Rutas := Rutas;
+      // el disenador escribe tambien la unidad del form que nombra
+      if SameText(AToolName, TOOL_DEL_DISENADOR) then
+        for var R in Rutas do
+          Op.Rutas := Op.Rutas + [UnidadDeDesigner(R)];
       Op.Inicio := Now;
       GOps.Add(Op);
     end;

@@ -367,6 +367,7 @@ uses
   Lsp.ShaCache, // Sha256DeBytes: la huella de un binario ya convertido
   Lsp.Listas, // ExtractoDeLinea: la cita de una linea en una respuesta
   Lsp.Lineas, // LeadingWhite: la sangria de una cabecera que se rehace
+  Lsp.MemoriaDeLaLlamada, // los forms ya clasificados en esta llamada
   Lsp.Texts;
 
 function LineaDeObjetoCon(const ALinea, AClave, ANombre, AClase, AResto: string): string;
@@ -1380,8 +1381,135 @@ begin
   Result := LineaDePropiedadCon(RegexDeLineaDePropiedad, ALinea, AProp, AValor);
 end;
 
+type
+  { Los ultimos forms clasificados de una llamada: sus lineas y lo que es cada una. Se comparan las LINEAS, no quien las
+    pide: dos arrays con el mismo texto son el mismo form (una cadena compartida se compara por su puntero) }
+  IFormsClasificados = interface
+    ['{6D3F0B52-3C0E-4C8B-9B0E-5E1B7C2A9F41}']
+    function Busca(const ALineas: TArray<string>; out AForm: TArray<TLineaForm>): Boolean;
+    procedure Guarda(const ALineas: TArray<string>; const AForm: TArray<TLineaForm>);
+    // el ultimo usado del que ALineas conserva al menos la mitad, por delante y por detras; False si no hay
+    function Parecido(const ALineas: TArray<string>; out ADe: TArray<string>; out ASuForm: TArray<TLineaForm>;
+      out ADelante, ADetras: Integer): Boolean;
+  end;
+
+  TFormsClasificados = class(TInterfacedObject, IFormsClasificados)
+  private const
+    // los que una escritura tiene a la vez, como TLeidosDelForm (Lsp.DesignerEdit)
+    CUANTOS = 6;
+  private
+    FLineas: TArray<TArray<string>>;
+    FForms: TArray<TArray<TLineaForm>>;
+  public
+    function Busca(const ALineas: TArray<string>; out AForm: TArray<TLineaForm>): Boolean;
+    procedure Guarda(const ALineas: TArray<string>; const AForm: TArray<TLineaForm>);
+    function Parecido(const ALineas: TArray<string>; out ADe: TArray<string>; out ASuForm: TArray<TLineaForm>;
+      out ADelante, ADetras: Integer): Boolean;
+  end;
+
+function TFormsClasificados.Parecido(const ALineas: TArray<string>; out ADe: TArray<string>;
+  out ASuForm: TArray<TLineaForm>; out ADelante, ADetras: Integer): Boolean;
+begin
+  Result := False;
+  ADelante := 0;
+  ADetras := 0;
+  for var I := High(FLineas) downto 0 do
+  begin
+    var Suyas := FLineas[I];
+    var Caben := (if Length(Suyas) < Length(ALineas) then Length(Suyas) else Length(ALineas));
+    ADelante := 0;
+    while (ADelante < Caben) and (Suyas[ADelante] = ALineas[ADelante]) do
+      Inc(ADelante);
+    ADetras := 0;
+    while (ADetras < Caben - ADelante) and (Suyas[High(Suyas) - ADetras] = ALineas[High(ALineas) - ADetras]) do
+      Inc(ADetras);
+    if 2 * (ADelante + ADetras) >= Length(ALineas) then
+    begin
+      ADe := Suyas;
+      ASuForm := FForms[I];
+      Exit(True);
+    end;
+  end;
+end;
+
+function TFormsClasificados.Busca(const ALineas: TArray<string>; out AForm: TArray<TLineaForm>): Boolean;
+begin
+  Result := False;
+  for var I := High(FLineas) downto 0 do
+  begin
+    var Suyas := FLineas[I];
+    if Length(Suyas) <> Length(ALineas) then
+      Continue;
+    var K := 0;
+    while (K <= High(Suyas)) and (Suyas[K] = ALineas[K]) do
+      Inc(K);
+    if K <= High(Suyas) then
+      Continue;
+    AForm := FForms[I];
+    // el ultimo usado, al final: se va el que lleva mas sin usarse
+    Delete(FLineas, I, 1);
+    Delete(FForms, I, 1);
+    FLineas := FLineas + [Suyas];
+    FForms := FForms + [AForm];
+    Exit(True);
+  end;
+end;
+
+procedure TFormsClasificados.Guarda(const ALineas: TArray<string>; const AForm: TArray<TLineaForm>);
+begin
+  if Length(FLineas) >= CUANTOS then
+  begin
+    Delete(FLineas, 0, 1);
+    Delete(FForms, 0, 1);
+  end;
+  // las lineas, en una copia: quien las trajo puede cambiar una en su array
+  FLineas := FLineas + [Copy(ALineas)];
+  FForms := FForms + [AForm];
+end;
+
+function ClasificaLineasDeForm(const ALineas: TArray<string>; const AForms: IFormsClasificados = nil): TArray<TLineaForm>;
+  forward;
+
+{ Una escritura del disenador clasificaba el form entero una vez y otra con el mismo texto: 708 veces en un insert de 18
+  piezas en un form de mas de 10.000 lineas, 3,6 s (1.38, medido). Lo devuelto es el de todos: se lee, no se cambia }
 function LineasDeForm(const ALineas: TArray<string>): TArray<TLineaForm>;
+const
+  // el cajon de la memoria de la llamada (Lsp.MemoriaDeLaLlamada)
+  CAJON_FORMS_CLASIFICADOS = 'DesignerBin.forms-clasificados';
+  // clasificar uno pequeno cuesta menos que guardarlo
+  DESDE_CUANTAS = 200;
 var
+  Ya: IFormsClasificados;
+begin
+  if Length(ALineas) < DESDE_CUANTAS then
+    Exit(ClasificaLineasDeForm(ALineas));
+  Ya := ObjetoDeLaLlamada(CAJON_FORMS_CLASIFICADOS) as IFormsClasificados;
+  if Ya = nil then
+  begin
+    Ya := TFormsClasificados.Create;
+    GuardaObjetoDeLaLlamada(CAJON_FORMS_CLASIFICADOS, Ya);
+  end;
+  if Ya.Busca(ALineas, Result) then
+    Exit;
+  Result := ClasificaLineasDeForm(ALineas, Ya);
+  Ya.Guarda(ALineas, Result);
+end;
+
+{ Con AForms, de uno ya clasificado que se le parezca se toma lo de delante y lo de detras de lo que cambio, y solo se
+  mira ese trozo: poner una propiedad cambia una linea, y se miraban todas (1.38). Vale porque lo que es una linea
+  no depende de las de antes en las que abren o cierran un objeto fuera de toda coleccion (SinNadaAbierto): en una de
+  esas se empieza, y en otra igual en los dos se acaba }
+function ClasificaLineasDeForm(const ALineas: TArray<string>; const AForms: IFormsClasificados): TArray<TLineaForm>;
+
+  function SinNadaAbierto(const AEs: TLineaForm): Boolean;
+  begin
+    Result := (AEs.Clase in [clfObjeto, clfFin]) and (AEs.Coleccion = 0);
+  end;
+
+var
+  De: TArray<string>;
+  SuForm: TArray<TLineaForm>;
+  Delante, Detras: Integer;
   I, K, Fin: Integer;
   T: string;
   Pila: TStack<Integer>; // la linea de la propiedad de cada coleccion abierta
@@ -1400,8 +1528,32 @@ begin
   Pila := TStack<Integer>.Create;
   try
     I := 0;
+    // la primera linea de lo de detras, y lo que se corre respecto a la suya
+    var DesdeLoDeDetras := MaxInt;
+    var Corre := 0;
+    if (AForms <> nil) and AForms.Parecido(ALineas, De, SuForm, Delante, Detras) then
+    begin
+      Corre := Length(ALineas) - Length(De);
+      DesdeLoDeDetras := Length(ALineas) - Detras;
+      I := Delante - 1;
+      while (I > 0) and not SinNadaAbierto(SuForm[I]) do
+        Dec(I);
+      if I < 0 then
+        I := 0;
+      for K := 0 to I - 1 do
+        Result[K] := SuForm[K];
+    end;
     while I <= High(ALineas) do
     begin
+      if (I >= DesdeLoDeDetras) and (Pila.Count = 0) and SinNadaAbierto(SuForm[I - Corre]) then
+      begin
+        for K := I to High(ALineas) do
+        begin
+          Result[K] := SuForm[K - Corre];
+          Inc(Result[K].Fin, Corre);
+        end;
+        Break;
+      end;
       T := ALineas[I].Trim;
       R := Default(TLineaForm);
       R.Coleccion := Pila.Count;

@@ -80,6 +80,7 @@ uses
   System.IOUtils,
   System.StrUtils,
   System.RegularExpressions,
+  System.Math,
   System.Generics.Collections,
   Lsp.JuezCompilador, // el compilador, juez de un rename (1.38)
   Lsp.Client,         // ColumnaDelMotor: la columna de dcc, a la nuestra
@@ -104,7 +105,8 @@ uses
   Lsp.Mascara,
   Lsp.Dproj, // EL lector del .dproj (su <Form>) y DprojDe, su nombrador
   Lsp.ClausulaUses, // la entrada de un .dpr por EL lector y EL escritor de su clausula (D3 de la 1.34)
-  Lsp.TodoONada; // FicherosTodoONada: el changeset y los .dproj, en un todo o nada
+  Lsp.TodoONada, // FicherosTodoONada: el changeset y los .dproj, en un todo o nada
+  Lsp.Extensiones;
 
 const
   // cuantos usos se le preguntan al motor en un rename; con mas, se niega (RENAME-034)
@@ -207,6 +209,38 @@ end;
 { Si la rutina AIdent, cuya cabecera empieza en la linea ALinea de AVista, se importa por SU nombre: external sin name
   ni index. Renombrada compila, y el programa busca el nombre nuevo en la dll y no arranca (revisor de la 1.38,
   medido). Las directivas de detras de la cabecera, hasta la que no lo sea }
+{ Las lineas (0-based) de ACodigo, la vista de codigo de un fuente, donde una clausula exports exporta AIdent sin name:
+  la DLL lo saca con el nombre que tiene en Pascal, y quien la carga la busca por el. Gramatica del lenguaje: entradas
+  separadas por comas, cada una un nombre (con su unidad o no), sus parametros si distingue una sobrecarga, y index,
+  name y resident. Las lineas y no un si o un no: el nombre que se exporta puede ser de otro (un metodo que se llama
+  igual), y lo que cuenta es si ESA linea cambia }
+function LineasQueExportan(const ACodigo, AIdent: string): TArray<Integer>;
+begin
+  Result := [];
+  for var C in TRegEx.Matches(ACodigo, '(?is)\bexports\b([^;(]*(?:\([^)]*\)[^;(]*)*);') do
+  begin
+    // los parametros, en blanco: sus comas no separan entradas
+    var Clausula := C.Groups[1].Value;
+    var Dentro := False;
+    for var K := 1 to Length(Clausula) do
+    begin
+      Dentro := Dentro or (Clausula[K] = '(');
+      var Cierra := Clausula[K] = ')';
+      if Dentro then
+        Clausula[K] := ' ';
+      Dentro := Dentro and not Cierra;
+    end;
+    var Desde := C.Groups[1].Index;
+    for var E in Clausula.Split([',']) do
+    begin
+      var M := TRegEx.Match(E, '(?is)^\s*(?:' + PATRON_IDENT + '\s*\.\s*)*(' + PatronIdentEntero(AIdent) + ')');
+      if M.Success and not TRegEx.IsMatch(E, '(?i)\bname\b') then
+        Result := Result + [LineaDePosicion(ACodigo, Desde + M.Groups[1].Index - 1) - 1];
+      Inc(Desde, Length(E) + 1);
+    end;
+  end;
+end;
+
 function SeImportaPorSuNombre(const AVista: TArray<string>; ALinea: Integer; const AIdent: string): Boolean;
 const
   TOPE_DE_CABECERA = 60;
@@ -1098,6 +1132,72 @@ var
     end;
   end;
 
+  // Si ALinea es la cabecera de Ident con su clase delante (TClase.Metodo): en su codigo, que un 'X.Nombre' de un
+  // comentario no la cualifica, y un nivel por EL patron de las cabeceras, con sus genericos (TGen<T>.Bar no avisaba;
+  // P3 del cierre de la 1.34)
+  function EsCabeceraConSuClase(const ALinea: string): Boolean;
+  begin
+    Result := TRegEx.IsMatch(CodigoPascal(ALinea), '(?i)' + PATRON_NIVEL_DE_CABECERA + '\s*\.\s*' + PatronIdentEntero(Ident));
+  end;
+
+  // Las llamadas que YA escriben el nombre nuevo tras un punto y de las que AJuez no dice a donde van: por una interfaz, o
+  // sobre una instancia de una clase generica (medido volcando el indice: sin destino antes y despues). Si el objeto es de
+  // la clase de lo que se renombra, con el nombre nuevo la llamada pasa a el, compila y hace otra cosa, y nadie lo veia
+  // (V5-1 de la 1.38: L.Clear con TLista<T> = class(TList<T>) y Vaciar -> Clear, el programa escribia 0 y escribe 1).
+  // Aqui se dicen sus sitios; no niega: casi todas seran de otro. Solo si lo renombrado es miembro de un tipo
+  procedure AvisaDeLasQueNadieSabe(AJuez: TJuezCompilador);
+  const
+    TOPE_DE_SITIOS = 8;
+  var
+    Enc, P: string;
+  begin
+    if EsLocal or MismoIdentificador(Ident, ANewName) or (PathDenied(DefPath) <> '') then
+      Exit;
+    // (la definicion de un metodo es para el motor su cabecera de la implementacion, fuera de la clase)
+    var DeLaDefinicion := PatchLoadText(DefPath, Enc);
+    var Filas := SplitToLines(DeLaDefinicion);
+    if (DefLine < 0) or (DefLine > High(Filas)) then
+      Exit;
+    if not EsCabeceraConSuClase(Filas[DefLine]) then
+    begin
+      var U := LeeFuentePascal(DeLaDefinicion);
+      try
+        if U.TipoEnLinea(DefLine, [ctClase, ctRegistro, ctInterfaz, ctAyudante]) = nil then
+          Exit;
+      finally
+        U.Free;
+      end;
+    end;
+    var Sitios: TArray<string> := [];
+    var Total := 0;
+    // (los que dcc compila, y no ConElNuevo: esa lista solo trae los de fuera de la carpeta del proyecto)
+    var Suyos: TArray<string> := [];
+    for var C in AJuez.LosQueCompila do
+      if EsRutaDeFuente(C) and Lsp.References.EsNuestro(C) and (ReadPathDenied(C) = '') then
+        Suyos := Suyos + [C];
+    var Textos := TextosDe(ExtractFilePath(DefPath), Suyos);
+    var Escrito := TRegEx.Create(PatronIdentEntero(ANewName), [roIgnoreCase]);
+    for var N := 0 to High(Suyos) do
+    begin
+      if not Textos[N].Leido or not Escrito.IsMatch(Textos[N].Texto) then
+        Continue;
+      P := Suyos[N];
+      var Reales := SplitToLines(Textos[N].Texto);
+      var Codigo := SplitToLines(CodigoPascal(Textos[N].Texto));
+      for var L := 0 to Min(High(Reales), High(Codigo)) do
+        for var M in TRegEx.Matches(Codigo[L], '(?i)\.\s*(' + PatronIdentEntero(ANewName) + ')') do
+          if Length(AJuez.DestinosDe(P, L, M.Groups[1].Index - 1, Reales[L], ANewName)) = 0 then
+          begin
+            Inc(Total);
+            if Total <= TOPE_DE_SITIOS then
+              Sitios := Sitios + [ExtractFileName(P) + ':' + (L + 1).ToString];
+          end;
+    end;
+    if Total > 0 then
+      Warnings.Add(MsgFmt(SN_RENAME_NADIE_SABE_FMT, [ANewName, string.Join(', ', Sitios) +
+        IfThen(Total > TOPE_DE_SITIOS, MsgFmt(SF_FILE_Y_MAS_FMT, [Total - TOPE_DE_SITIOS])), Ident]));
+  end;
+
   // LO QUE NIEGA SIN COMPILAR (pasos 3 a 5): un form que ata el nombre (RENAME-019), una cadena que lo nombra
   // (RENAME-020), un fichero que cambia y no se escribe (RENAME-028), el nombre nuevo ya escrito en uno de los que
   // se escriben (RENAME-021) y una llamada que cambiaria de destino en uno que no (RENAME-023). Todo sale de los
@@ -1512,11 +1612,7 @@ begin
             Chg.AddPair('kind', 'definition');
             // a qualified implementation header (TClass.Method) must keep the
             // class part: say it instead of letting the agent replace the lot
-            // (en su codigo: un 'X.Nombre' de un comentario no la cualifica)
-            // (un nivel por EL patron de las cabeceras, con sus genericos: TGen<T>.Bar
-            // no avisaba; P3 del cierre de la 1.34)
-            if TRegEx.IsMatch(CodigoPascal(Lines[DefLine]),
-              '(?i)' + PATRON_NIVEL_DE_CABECERA + '\s*\.\s*' + PatronIdentEntero(Ident)) then
+            if EsCabeceraConSuClase(Lines[DefLine]) then
               Warnings.Add(MsgFmt(SN_RENAME_QUALIFIED_FMT, [ExtractoDeLinea(Lines, DefLine + 1)]));
           end;
         end;
@@ -1744,10 +1840,30 @@ begin
         // vez: sale de ellos
         if SeEscribian <> string.Join('|', Touched.ToArray) then
           LasNegativasBaratas;
+        if Blockers.Count = 0 then
+          for var Juez in AJueces do
+            if (Juez.Motivo = '') and Juez.LoCompila(DefPath) then
+            begin
+              AvisaDeLasQueNadieSabe(Juez);
+              Break;
+            end;
         // ...y con lo que cambia ya sabido, y si de verdad se va a escribir, los demas del grupo que lo compilan
         if AAplicar and (Blockers.Count = 0) then
           SumaTestigos(AJueces, Grupo, DefPath, Touched.ToArray, ADesde, Result, Warnings);
       end;
+    end;
+
+    // una que se EXPORTA con su nombre, y el de fuera cambia con el (F5 de la 1.38): con todo lo que cambia ya sabido
+    for P in Touched do
+    begin
+      var Exportan := LineasQueExportan(CodigoPascal(PatchLoadText(P, EncName)), Ident);
+      var Cambia := False;
+      if Length(Exportan) > 0 then
+        for var V in Changes do
+          Cambia := Cambia or (SameFileName(V.GetValue<string>('path', ''), P) and
+            (TArray.IndexOf<Integer>(Exportan, V.GetValue<Integer>('line0', -1)) >= 0));
+      if Cambia then
+        Warnings.Add(MsgFmt(SN_RENAME_EXPORTADA_FMT, [Ident, ExtractFileName(P), ANewName]));
     end;
 
     // los de otro proyecto que se quedan como estan (RENAME-024): los que el compilador del nuestro trajo a lo que

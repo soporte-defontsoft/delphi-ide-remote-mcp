@@ -218,7 +218,10 @@ answers your client did not get go to THAT name's mailbox.
   blockers say exactly why - fix them or leave the name alone; apply
   writes nothing in that case. One of them is `RENAME-023`: a unit the
   rename does not write would silently call your new name instead of what
-  it calls today (`retargeted` names it), and that compiles.
+  it calls today (`retargeted` names it), and that compiles. Two warnings
+  to read before applying: `RENAME-049` (calls that already carry the new
+  name and that the compiler does not resolve, with their lines) and
+  `RENAME-050` (a routine of a DLL: the exported name changes too).
 - A local is looked for in its routine only, and the answer says so
   (`localTo`), so a common name like `I` can be renamed. A parameter is not
   a local: its header lives in two places.
@@ -273,9 +276,9 @@ answers your client did not get go to THAT name's mailbox.
   `Height` go in `Size`). What the change makes the IDE write in OTHER
   components - an anchored child that grows with its parent, the tab that
   becomes active, a button that keeps the Caption its deleted action gave
-  it - is written too and listed in `othersWritten`. Two edits
-  of one form are not queued: one that finds it changed writes nothing
-  (`DSGN-144`) - repeat it. Each writes the form and its unit together, all
+  it - is written too and listed in `othersWritten`. One edit of a form at
+  a time: another call meanwhile (`SYS-043`), or one that finds the form
+  changed (`DSGN-144`), writes nothing - repeat it. Each writes the form and its unit together, all
   or nothing, and a refusal says exactly what to do instead - including how
   to add by hand what insert cannot place (a class the tables do not have, or
   one that lives inside another component, such as a field inside its dataset:

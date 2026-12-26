@@ -42,6 +42,17 @@ difiere, y sin [n] no cambia nada al cargar: TReader.ReadComponent).
   H16 Label9 before=Panel1: ya esta (los graficos antes), en la 1 de 2 del FICHERO
   H17 Button8 after=Panel1: delante de Button7, sin bloque de Panel1, index 1 de 2
 
+Y los que el cambio de OTRO mueve (1.38, medido en el IDE por David el 26-dic-2026: la hija
+de un form de 620 con un alTop, un alClient y dos botones anclados a la derecha, ClientWidth
+a 900): sin su bloque, el boton se quedaba al ejecutar donde lo tiene el ancestro (un ancla
+no mueve a nadie al cargar: Left 520 donde el IDE guarda 800).
+
+  H18 set ClientWidth=900 de la hija: los cuatro bloques inherited que guardo el IDE, cada uno
+      dentro del de su padre y sin Explicit* ni DesignSize (ROJO sin el arreglo: solo el ancho)
+  H19 ...y otra vez a 700: los mismos bloques, con lo suyo
+  H20 insert de un alTop: el alClient del ancestro, realineado
+  H21 (guarda) set Caption de la hija: ningun bloque
+
 Mutante: produccion antes de A16-G1 (r1222ao): H1-H8 y H10 rojos; antes de los
 hermanos (r1222ap): H11-H17 rojos, menos los dos lint, que miran un fichero sin tocar.
 
@@ -286,6 +297,53 @@ try:
           and ls[j.get('line', 0) - 1].strip() == 'object Button8: TButton', (r[:400], ls))
     r = dsg(command='lint', path=H)
     check('H17 ...y el lector del IDE lo carga (lint CLEAN)', mc.es(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:300])
+
+    # H18-H21: un proyecto nacido por las tools, como el que guardo el IDE
+    dh = os.path.join(JAIL, 'ancho')
+    r = srv.call('delphi_create', {'kind': 'project-vcl', 'name': 'Ancho', 'dir': dh})
+    base = os.path.join(dh, 'UMain.dfm')
+    r = srv.call('delphi_designer', {'command': 'insert', 'path': base, 'items': [
+        {'classname': 'TPanel', 'component': 'PanelArriba', 'props': 'Align=alTop;Height=41'},
+        {'classname': 'TButton', 'component': 'BotonDerecha', 'parent': 'PanelArriba',
+         'props': 'Left=520;Top=8;Anchors=[akTop, akRight]'},
+        {'classname': 'TMemo', 'component': 'MemoCentro', 'props': 'Align=alClient'},
+        {'classname': 'TButton', 'component': 'BotonAbajo', 'props': 'Left=500;Top=380;Anchors=[akRight, akBottom]'}]}, 300)
+    check('fixture: la base con sus alineados y sus anclados', not mc.fallo(r) and 'ClientWidth = 620' in mc.lee(base), r[:300])
+    r = srv.call('delphi_create', {'kind': 'form-vcl', 'name': 'UHija', 'project': os.path.join(dh, 'Ancho.dproj'),
+                                   'ancestor': 'TFormMain'})
+    hija = os.path.join(dh, 'UHija.dfm')
+    nacio = mc.lee(hija)
+    check('fixture: la hija, sin ningun bloque', not mc.fallo(r) and 'inherited FormUHija' in nacio and
+          'PanelArriba' not in nacio, nacio)
+
+    def bloques(ancho):
+        """Lo que guardo el IDE de los hijos, sin las StyleElements que pone al abrir una de un Delphi anterior."""
+        return ('  inherited PanelArriba: TPanel\n    Width = %d\n    inherited BotonDerecha: TButton\n      Left = %d\n    end\n'
+                '  end\n  inherited MemoCentro: TMemo\n    Width = %d\n  end\n  inherited BotonAbajo: TButton\n    Left = %d\n'
+                '  end\nend\n' % (ancho, ancho - 100, ancho, ancho - 120))
+
+    for h, ancho in (('H18', 900), ('H19', 700)):
+        r = srv.call('delphi_designer', {'command': 'set', 'path': hija, 'component': 'FormUHija', 'prop': 'ClientWidth',
+                                         'value': str(ancho)}, 200)
+        t = mc.lee(hija).replace('\r\n', '\n')
+        check('%s ClientWidth=%d de la hija: los bloques inherited que guarda el IDE (ROJO sin el arreglo)' % (h, ancho),
+              not mc.fallo(r) and t[t.find('  inherited '):] == bloques(ancho), t)
+    check('H18 ...y la respuesta lo dice (othersWritten)', 'BotonDerecha: Left = 600' in r, r[:500])
+    r = srv.call('delphi_designer', {'command': 'lint', 'path': hija}, 200)
+    check('H19 ...y el lector del IDE lo carga (lint CLEAN)', mc.es(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:300])
+    with open(hija, 'w', encoding='utf-8', newline='') as f:
+        f.write(nacio)
+    r = srv.call('delphi_designer', {'command': 'insert', 'path': hija, 'classname': 'TPanel', 'component': 'Nuevo',
+                                     'props': 'Align=alTop;Height=30'}, 200)
+    t = mc.lee(hija).replace('\r\n', '\n')
+    check('H20 insert de un alTop en la hija: el alClient del ancestro, realineado, delante del nuevo',
+          not mc.fallo(r) and '  inherited MemoCentro: TMemo\n    Top = 71\n    Height = 349\n  end\n  object Nuevo: TPanel\n' in t, t)
+    with open(hija, 'w', encoding='utf-8', newline='') as f:
+        f.write(nacio)
+    r = srv.call('delphi_designer', {'command': 'set', 'path': hija, 'component': 'FormUHija', 'prop': 'Caption',
+                                     'value': 'Otra'}, 200)
+    check('H21 (guarda) set Caption de la hija: ningun bloque', not mc.fallo(r) and "Caption = 'Otra'" in mc.lee(hija) and
+          mc.lee(hija).count('inherited') == 1, mc.lee(hija))
 finally:
     srv.cierra()
     print('atomos RTL nuevos de procesos muertos:', mc.atomos_rtl_dejados(antes_atomos))

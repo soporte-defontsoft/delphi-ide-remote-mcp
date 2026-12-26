@@ -221,7 +221,7 @@ const
     que se esta generando: la primera tras instalar, actualizar o tocar las
     rutas del IDE tarda segundos. El lint que va detras de cada edicion de
     un form no espera (0): dice que no valido. }
-  ESPERA_TABLA_MS = 30000; // hay clientes MCP que se rinden al minuto
+  ESPERA_TABLA_MS = 30000; // sin latidos: hay clientes MCP que se rinden al minuto (EsperaDelCliente)
   { Las identidades de las clases que se preguntan por su nombre con
     TMetaTable.Desciende (unidad:clase: el TControl de la VCL no es el de
     FMX): las RAICES del marco - que es un control, que es un padre VCL. Lo
@@ -548,6 +548,7 @@ uses
   Lsp.Args,
   Lsp.Listas, // ExtractoDeLinea: la cita de una linea en una respuesta
   Lsp.Lineas,
+  Lsp.MemoriaDeLaLlamada, // EsperaDelCliente
   Lsp.Puertas; // LeeTexto: la puerta de leer
 
 type
@@ -615,7 +616,8 @@ begin
       Marco := mdFmx
     else
       Marco := mdVcl;
-    case TablaDeInstalacion(Info, Marco, AEsperaMs, Fichero, Detalle, Anterior) of
+    case TablaDeInstalacion(Info, Marco, (if AEsperaMs = 0 then 0 else Cardinal(EsperaDelCliente(AEsperaMs))),
+      Fichero, Detalle, Anterior) of
       etSinFuente:
         begin
           AFalta.Negativa := MsgFmt(SR_DESIGNER_SIN_FUENTE_FMT, [Nombre]);

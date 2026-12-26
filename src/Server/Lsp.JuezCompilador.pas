@@ -198,6 +198,8 @@ type
     function Despues(out ANoSePudo: string): TArray<THallazgoDeDcc>;
     { Si dcc ha compilado APath: uno de otra plataforma, o que el proyecto no usa, no esta en el indice y nada dice de el }
     function LoCompila(const APath: string): Boolean;
+    { Los fuentes que dcc ha compilado (los de LoCompila), tambien los de fuera: el que llama se queda con los suyos }
+    function LosQueCompila: TArray<string>;
     { Lo que tardo la pasada de antes, y la de despues }
     function MsDeAntes: Int64;
     function MsDeDespues: Int64;
@@ -1237,6 +1239,13 @@ var
   N: Integer;
 begin
   Result := (FMotivo = '') and FNumeros.TryGetValue(ClaveDeRuta(TPath.GetFullPath(APath)), N) and (N < FDocsDeAntes);
+end;
+
+function TJuezCompilador.LosQueCompila: TArray<string>;
+begin
+  Result := nil;
+  if FMotivo = '' then
+    Result := Copy(FRutas.ToArray, 0, FDocsDeAntes);
 end;
 
 function TJuezCompilador.MsDeAntes: Int64;

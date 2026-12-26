@@ -2949,6 +2949,24 @@ var
       end, Parado);
   end;
 
+  // una propiedad que traen los .dproj de un Delphi viejo y que con ESTE no lee nadie: su ruta no la abre nada, y
+  // negarla decia "a path the build READS" (informe de campo del 26-dic-2026: un proyecto que msbuild compila; la
+  // llevan 27 de los .dproj de esta maquina, todos con una ruta fuera de su carpeta). La lista son las candidatas;
+  // lo dice EL JUEZ: los targets del IDE con que se compila no la nombran. Ni la nombra el proyecto en otro sitio: la
+  // propiedad que la use se juzga por lo que vale, y lo unico que cabe en un target suyo (ELEMENTOS_DE_TARGET) no
+  // abre ficheros
+  function NadieLaLee(const ANombre: string): Boolean;
+  const
+    DE_UN_DELPHI_VIEJO: array[0..0] of string = ('DCC_DependencyCheckOutputName');
+  begin
+    if not MatchText(ANombre, DE_UN_DELPHI_VIEJO) then
+      Exit(False);
+    for var X in Xmls do
+      if ContainsText(X, '(' + ANombre) then
+        Exit(False);
+    Result := not LaNombranLosTargetsDelIde(AInfo.RootDir, ANombre);
+  end;
+
   // Gramatica propia (no hay juez de "URL o ruta"): el esquema de una URL
   // (http, https, ssh, git, file...) son 2+ letras al principio seguidas de
   // '://'; una UNIDAD de Windows es UNA sola letra (C:), que dcc abre como
@@ -3673,6 +3691,8 @@ begin
           DeOtros := DeOtros + Definidos[J];
       for var V in ValoresQueLeeElBuild(Xmls[I], APlat, ACfg, Externas + DeOtros, GlobalesDelBuild(AAparte <> '')) do
       begin
+        if NadieLaLee(V.Elemento) then
+          Continue;
         // (el fichero de un RcItem se juzga en Juzga, trozo a trozo y como lo ve msbuild: W31)
         Result := Juzga(V, Ficheros[I], DeOtros);
         if Result <> '' then

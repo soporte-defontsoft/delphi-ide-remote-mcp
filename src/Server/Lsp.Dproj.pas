@@ -1152,6 +1152,9 @@ function EventosQueEjecutaElIde(const ARaizDelIde: string): TArray<string>;
   (pedir uno que no existe es MSB4057). False si no lo declaran o si no se
   supo leer: entonces no se pide. K2 de la 1.30.1 (CleanAndroidApkRootDir). }
 function TargetDelIde(const ARaizDelIde, ANombre: string): Boolean;
+{ ...y si alguno nombra ANombre, en lo que sea: una propiedad que no nombra ninguno no la lee
+  nadie de la instalacion. True tambien si alguno no se supo leer: no se sabe }
+function LaNombranLosTargetsDelIde(const ARaizDelIde, ANombre: string): Boolean;
 
 type
   { Donde cae un nombre en una linea de ordenes que ejecutan los targets del IDE: el
@@ -6020,6 +6023,18 @@ begin
             Esta := True;
     end);
   Result := (Buscado <> '') and Esta;
+end;
+
+function LaNombranLosTargetsDelIde(const ARaizDelIde, ANombre: string): Boolean;
+var
+  Esta: Boolean;
+begin
+  Esta := False;
+  Result := not RecorreTargetsDelIde(ARaizDelIde,
+    procedure(AXml: string)
+    begin
+      Esta := Esta or ContainsText(AXml, ANombre);
+    end) or Esta;
 end;
 
 { El nombre de msbuild que empieza en ATexto[AIndice] - una letra o "_", y letras,

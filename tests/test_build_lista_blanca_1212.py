@@ -35,6 +35,12 @@ nada (un <Foo/>, un <Touch Files=""/>, un icono, un .rc, un .pas vacio).
       URL) no se juzga: compila; un flujo alternativo (f.ico:s) se juzga por
       su fichero: el de fuera, BUILD-050
 
+  W15 (1.38, informe de campo) DCC_DependencyCheckOutputName, que traen los
+      .dproj de un Delphi viejo y ningun target del IDE de ahora nombra, con
+      una ruta de fuera: compila (se negaba, "a path the build READS"); si el
+      proyecto la usa en un search path, BUILD-050; y otra que tampoco lee
+      nadie pero que no es de las candidatas, negada como siempre
+
 W1, W2 (foo), W5, W6, W7, W8, W10, W11, W12 y W13 son ROJAS contra 1.21.1
 (pasar su exe como argumento).
 
@@ -238,6 +244,27 @@ try:
     else:
         check('W12 donde Windows no lista los nombres (error 50) el enlace de dentro se niega cerrado (GUARD-042)',
               mc.rechazado(r) and mc.es(r, 'SR_BUILD_ENLACE_DURO_FMT'), r[:300])
+
+    # --- W15: la propiedad de un Delphi viejo que nadie lee ---
+    VIEJA = 'DCC_DependencyCheckOutputName'
+    bin_ide = os.path.join(mc.raiz_ide(srv.call), 'bin')
+    targets = [f for f in os.listdir(bin_ide) if f.lower().endswith('.targets')]
+    check('W15 fixture: ningun .targets de este IDE la nombra (si uno la nombra, la puerta tiene que juzgarla)',
+          len(targets) > 3 and not any(VIEJA.lower() in open(os.path.join(bin_ide, f), encoding='utf-8-sig',
+                                                            errors='replace').read().lower() for f in targets), targets)
+    carpeta, proyecto, xml = fixture('vieja')
+    fuera_exe = os.path.join(FUERA, 'Fixture.exe')
+    escribe(proyecto, xml, '<PropertyGroup><%s>%s</%s></PropertyGroup>' % (VIEJA, fuera_exe, VIEJA))
+    r = build(proyecto)
+    check('W15 con una ruta de fuera compila (ROJO sin el arreglo: BUILD-050)', compila(r), detalle(r))
+    check('W15 ...y nada se escribe alli', not os.path.exists(fuera_exe), os.listdir(FUERA))
+    escribe(proyecto, xml, '<PropertyGroup><%s>%s</%s><DCC_UnitSearchPath>$(%s)</DCC_UnitSearchPath></PropertyGroup>'
+            % (VIEJA, FUERA, VIEJA, VIEJA))
+    r = build(proyecto)
+    check('W15 si el proyecto la usa en un search path, negada', mc.rechazado(r) and mc.es(r, 'SR_BUILD_LECTURA_FUERA_FMT'), r[:300])
+    escribe(proyecto, xml, '<PropertyGroup><DCC_OtraQueNadieLee>%s</DCC_OtraQueNadieLee></PropertyGroup>' % fuera_exe)
+    r = build(proyecto)
+    check('W15 otra que no es de las candidatas, negada como siempre', lectura_fuera(r, 'DCC_OtraQueNadieLee'), r[:300])
 
     # --- W11: opciones libres (el servidor de confianza, aparte, al final) ---
     carpeta, proyecto, xml = fixture('opciones')

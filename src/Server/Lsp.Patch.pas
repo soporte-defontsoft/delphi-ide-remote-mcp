@@ -511,8 +511,9 @@ begin
   // "la linea TERMINA en el ancla": la sangria del ancla contaba como minima
   // y una tanda escribio en silencio la linea equivocada); el final tampoco
   // desde A15: contaba en el ancla de una linea de Pascal y no en sus bloques
-  // ni en delphi_textedit
-  Result := ALinea.Trim = AAncla.Trim;
+  // ni en delphi_textedit. Ni el segundo BOM de una linea 1 (EmpiezaPorOtroBom): no se ve, el ancla copiada
+  // no lo trae, y sin esto no habia edicion que lo quitara
+  Result := (if EmpiezaPorOtroBom(ALinea) then ALinea.Substring(1) else ALinea).Trim = AAncla.Trim;
 end;
 
 function LineasDondeCasaElAncla(const ALines: TArray<string>;

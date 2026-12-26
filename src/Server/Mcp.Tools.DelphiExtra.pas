@@ -119,6 +119,8 @@ implementation
 uses
   System.StrUtils,
   System.IOUtils,
+  System.Math,
+  System.Generics.Collections,
   MCPServer.Registration,
   Lsp.References,
   Lsp.Patch,      // PositionOutOfRange: la misma validacion que las otras cinco
@@ -135,6 +137,9 @@ uses
 
 const
   DIAG_WAIT_MS = 40000; // under the 60 s most MCP clients allow per call
+  // cuantos diagnosticos lleva una respuesta, los errores delante; errors, warnings y hints los cuentan todos.
+  // Sin tope, una unidad con la primera linea mala contesto 194.000 caracteres (informe de campo, 26-dic-2026)
+  TOPE_DIAGNOSTICOS = 50;
 
 { TDelphiDiagnosticsTool }
 
@@ -181,6 +186,12 @@ begin
       WarningsC := 0;
       Hints := 0;
       var SoloE2250 := True; // B de la 1.29.4: todos los errores, E2250
+      var Van: TArray<TJSONValue> := []; // los de la respuesta, si no caben todos
+      if (Diags <> nil) and (Diags.Count > TOPE_DIAGNOSTICOS) then
+        for var Grupo := 1 to 3 do
+          for V in Diags do
+            if (Min((V as TJSONObject).GetValue<Integer>('severity'), 3) = Grupo) and (Length(Van) < TOPE_DIAGNOSTICOS) then
+              Van := Van + [V];
       OutArr := TJSONArray.Create;
       if Diags <> nil then
         for V in Diags do
@@ -202,6 +213,8 @@ begin
           else
             Inc(Hints);
           end;
+          if (Length(Van) > 0) and (TArray.IndexOf<TJSONValue>(Van, V) < 0) then
+            Continue;
           // La 1-based al lado del range 0-based del motor, como en
           // definition/hover/references: diagnostics era la ultima tool del
           // motor sin gemela (Hermes, 2026-09-23). 'line', como toda la casa
@@ -223,6 +236,8 @@ begin
       Return.AddPair('warnings', TJSONNumber.Create(WarningsC));
       Return.AddPair('hints', TJSONNumber.Create(Hints));
       Return.AddPair('diagnostics', OutArr);
+      if Length(Van) > 0 then
+        Return.AddPair('diagnosticsNote', MsgFmt(SN_DIAG_CORTADOS_FMT, [Length(Van), Diags.Count]));
       // solo E2250: la raiz puede estar en una unidad usada, y aqui no sale
       if (Errors > 0) and SoloE2250 then
         Return.AddPair('errorsNote', MsgText(SN_DIAG_SOLO_E2250));

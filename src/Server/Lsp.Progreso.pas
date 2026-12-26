@@ -86,6 +86,7 @@ implementation
 
 uses
   System.Classes, System.SyncObjs, System.Generics.Collections,
+  Lsp.MemoriaDeLaLlamada, // LaLlamadaLate: con latido, su cliente espera mas
   Lsp.Settings, // ProgressSeconds, CurrentWorkspaceName
   Lsp.Json, // ValorJson: EL lector de un valor JSON de la casa
   Lsp.Casa, // BuzonDeMensajes, Slug
@@ -263,9 +264,11 @@ begin
       end);
     Latido.FreeOnTerminate := False;
     Latido.Start;
+    LaLlamadaLate(True);
     try
       ALlamada();
     finally
+      LaLlamadaLate(False);
       Fin.SetEvent;
       Latido.WaitFor;
       Latido.Free;

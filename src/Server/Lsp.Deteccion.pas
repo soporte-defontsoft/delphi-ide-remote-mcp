@@ -16,6 +16,7 @@ uses
 type
   TMetrics = record
     Bytes, CR, LF, CRLF, Loose, High, Corruption: Integer;
+    OtroBom: Boolean; // otro BOM detras del suyo (EmpiezaPorOtroBom)
   end;
 
 { EL detector de codificacion, publico para que la suite DUnitX del motor
@@ -49,6 +50,10 @@ function EtiquetaDeCodificacion(K: TEncKind; AEsAscii: Boolean): string;
   delphi_textedit; delphi_create la dice tambien desde la 1.28 (B10). }
 function EtiquetaDeLosBytes(const B: TArray<Byte>; AEsDesigner: Boolean = False): string;
 function Measure(const B: TArray<Byte>): TMetrics;
+{ Si el TEXTO de un fichero, ya sin su BOM, empieza por otro: un script que lo escribio dos veces. No se
+  ve, dcc no lee la linea 1 (E2029) y ningun lector encuentra la unit: insert contestaba que la clase del
+  form no estaba declarada, con ella delante, y la auditoria decia clean (informe de campo, 26-dic-2026) }
+function EmpiezaPorOtroBom(const ATexto: string): Boolean;
 { Lo que dicen los contadores de Measure en una respuesta: 'audit=clean' con
   los acentos cuando no hay nada que mirar, y los contadores enteros cuando
   algo no cuadra; el antes y el despues de una escritura, en una linea si los
@@ -204,6 +209,11 @@ begin
     Result := ekAnsi;
 end;
 
+function EmpiezaPorOtroBom(const ATexto: string): Boolean;
+begin
+  Result := (ATexto <> '') and (ATexto[1] = #$FEFF);
+end;
+
 function Measure(const B: TBytes): TMetrics;
 var
   I, Start: Integer;
@@ -226,6 +236,9 @@ begin
     Cuerpo := EncodeText(DecodeBytes(B, K), ekUtf8, False); // medir, no escribir
     Start := 0;
   end;
+  Result.OtroBom := BomUtf8En(Cuerpo, Start);
+  if Result.OtroBom then
+    Inc(Start, PreambleLen(ekUtf8Bom)); // no es un acento
   for I := Start to High(Cuerpo) do
   begin
     if Cuerpo[I] = 13 then
@@ -253,7 +266,8 @@ begin
   // (measured 2026-08-25). Neither was: they counted different things.
   // los saltos son LF y CR suelto: un fichero de solo CR decia breaks=0
   Result := MsgFmt(SF_EDIT_METRICAS_FMT,
-    [M.Bytes, M.LF + M.CR - M.CRLF, M.CRLF, M.Loose, M.High, M.Corruption]);
+    [M.Bytes, M.LF + M.CR - M.CRLF, M.CRLF, M.Loose, M.High, M.Corruption]) +
+    (if M.OtroBom then MsgText(SF_EDIT_METRICAS_OTRO_BOM) else '');
 end;
 
 { Lo que dicen los contadores en las respuestas (la cabecera de una lectura,
@@ -263,7 +277,7 @@ end;
   dos veces en cada edicion (revisor de tokens, 4-oct-2026). }
 function Limpio(const M: TMetrics): Boolean;
 begin
-  Result := (M.Corruption = 0) and (M.CR = M.CRLF) and ((M.Loose = 0) or (M.CRLF = 0));
+  Result := (M.Corruption = 0) and (M.CR = M.CRLF) and ((M.Loose = 0) or (M.CRLF = 0)) and not M.OtroBom;
 end;
 
 function Auditoria(const M: TMetrics): string;

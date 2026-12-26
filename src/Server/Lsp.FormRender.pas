@@ -36,10 +36,10 @@ uses
   Lsp.DesignerMeta; // TPropiedadDelUsuario: lo que publica una clase del usuario
 
 const
-  { Lo que una llamada puede tardar en contestar: hay clientes MCP que se rinden al
-    minuto, y lo que llega despues no lo lee nadie y el reintento lo repite. Lo usan
-    el juicio de una edicion (DSGN-185) y la fase de los paquetes del renderizador
-    (RENDER-027, 1.26) }
+  { Lo que una llamada SIN latidos puede tardar en contestar (con ellos, mas: EsperaDelCliente):
+    hay clientes MCP que se rinden al minuto, y lo que llega despues no lo lee nadie y el
+    reintento lo repite. Lo usan el juicio de una edicion (DSGN-185) y la fase de los paquetes del
+    renderizador (RENDER-027, 1.26) }
   ESPERA_DEL_CLIENTE_MS = 50000;
 
 { EL plazo de lo que espera un cliente (R4 y A3 del revisor del paisaje de la
@@ -51,7 +51,8 @@ const
   preguntan el juez del IDE antes de lanzarse (JuezDelIde: el de una edicion del
   disenador, el de lo que delphi_edit, el changeset o una subida acaban de
   escribir y el de un lint) y el disenador antes de escribir
-  (Lsp.DesignerEdit.JuezQueTardo). }
+  (Lsp.DesignerEdit.JuezQueTardo). Sin tiempo tambien si una carga de ESTA llamada agoto su tope: algo
+  del form espera al cargar, y la siguiente esperaria lo mismo (GCargaAgotada). }
 function PlazoDelCliente(ADesde: UInt64; const AFmt, AQue: string; out AQuedaMs: Integer): string;
 { ...y su reloj: el ADesde de una llamada que empieza ahora. Lo toma la tool al
   empezar y viaja hasta el juez }
@@ -299,10 +300,12 @@ type
     no porque el IDE no lo guarde: el valor de cada evento y de cada referencia que
     no resolvio o que nombra a un sustituto (UNAPPLIED=) y lo que su lector se salto
     (IGNORED=). Quien escribe lo conserva del fichero (1.22.1; Lsp.DesignerEdit,
-    LaConservaDelFichero). De una respuesta, NoAplicadoPor }
+    LaConservaDelFichero). Y las clases que cargo con un sustituto, que no hace lo suyo.
+    De una respuesta, NoAplicadoPor }
   TNoAplicadoPorElJuez = record
     Valores: TArray<string>;
     Ignoradas: TArray<TIgnorada>;
+    Sustituidas: TArray<string>;
   end;
 
   { Los documentos de lo que el ayudante leyo para un form: el del form (de quien
@@ -1014,7 +1017,7 @@ begin
   if APeticion.Convierte = '' then
   begin
     Pon(FR_ARG_PACKAGES_TIMEOUT);
-    Pon(IntToStr(Min(ESPERA_DEL_CLIENTE_MS, Vigia)));
+    Pon(IntToStr(Min(EsperaDelCliente(ESPERA_DEL_CLIENTE_MS), Vigia)));
   end;
   if APeticion.Bds <> '' then
     Arg(FR_ARG_BDS, APeticion.Bds);
@@ -3458,6 +3461,11 @@ begin
       Result.Fallo := MsgFmt(SR_DESIGNER_RENDER_OTRA_VERSION_FMT, [Nombre, Dijo, FR_PROTOCOLO_VERSION]);
       Exit;
     end;
+    // lo puesto que no se deja poner sobre el form cargado (un evento: NoPuestas) no lo arregla otra vuelta sin lo
+    // recordado: quien lo pidio lo da en el texto y vuelve a preguntar. Eran dos ayudantes de mas por cada tanda con
+    // un OnClick (1.38, medido)
+    if ((Length(Recordados) > 0) or HermanosDeMemoria) and (Length(Result.NoPuestas) > 0) then
+      Break;
     // con lo recordado no salio: la vuelta otra vez sin ello, como si no se recordara
     if ((Length(Recordados) > 0) or HermanosDeMemoria) and not Salio(Result) and
        not SinTiempoParaOtra(InicioVuelta) then
@@ -3666,6 +3674,10 @@ begin
   end;
 end;
 
+threadvar
+  // el ADesde de la llamada de este hilo en la que una carga del form agoto su tope (JuezDelIde); 0, ninguna
+  GCargaAgotada: UInt64;
+
 function EmpiezaLaEspera: UInt64;
 begin
   Result := GetTickCount64;
@@ -3678,9 +3690,10 @@ begin
   if ADesde = 0 then
     Exit;
   var Pasado := GetTickCount64 - ADesde;
-  if Pasado >= ESPERA_DEL_CLIENTE_MS then
+  var Espera := EsperaDelCliente(ESPERA_DEL_CLIENTE_MS);
+  if (Pasado >= UInt64(Espera)) or (GCargaAgotada = ADesde) then
     Exit(MsgFmt(AFmt, [AQue, Pasado div 1000]));
-  AQuedaMs := Integer(ESPERA_DEL_CLIENTE_MS - Pasado);
+  AQuedaMs := Integer(UInt64(Espera) - Pasado);
 end;
 
 { La propuesta ATexto para APath, escrita en una carpeta de descarga de ESTA
@@ -3694,7 +3707,9 @@ end;
   con AYaEscrito (lo juzgado ya esta escrito, o es un lint), DSGN-185 sin el (una
   edicion que no se escribe). Tenia el plazo de un preview: uno colgado contestaba a los
   75 s, con el cliente rendido al minuto, y el segundo juez de la misma edicion
-  otros 75 (R4 del revisor del paisaje de la 1.27, medido). }
+  otros 75 (R4 del revisor del paisaje de la 1.27, medido). UNA carga nunca tiene mas que la de un
+  preview: con los cuatro minutos de una llamada con latidos (EsperaDelCliente), un form que espera al
+  cargar los gastaba enteros en decirlo. }
 function JuezDelIde(const APath, ATexto, AEnc: string; const AComponente: string = '';
   const ASoltado: string = ''; const AUnidad: string = ''; ADesde: UInt64 = 0;
   AYaEscrito: Boolean = False; const APuestas: TArray<string> = nil;
@@ -3724,7 +3739,7 @@ begin
     Plazo := Plazo div 2;
   // sin llamada que espere, 0: el plazo de un preview
   if Plazo > 0 then
-    Plazo := Plazo + MARGEN_DEL_VIGIA_MS;
+    Plazo := Min(Plazo + MARGEN_DEL_VIGIA_MS, RENDER_TIEMPO_MS);
   // una carpeta de descarga de ESTA llamada en el temporal del SERVIDOR (EL
   // nombrador: el guard del borrado la reconoce), con la propuesta bajo el
   // nombre del form de verdad: su .pas y sus hermanos los lee el ayudante de
@@ -3783,7 +3798,12 @@ begin
     Pet.PlazoMs := Plazo;
     if AUnidad <> '' then
       Pet.UnidadPropuesta := TPath.Combine(Dir, TPath.GetFileName(UnidadDeDesigner(APath)));
+    var AlEmpezar := GetTickCount64;
     Result := CorreRender(Pet);
+    // agoto el tope de una carga: lo que quede de la llamada no se gasta en otra igual (con los editores no
+    // cuenta: el juicio sin ellos puede contestar)
+    if (Plazo > 0) and not APreguntaEditores and (GetTickCount64 - AlEmpezar >= UInt64(VigiaDelAyudante(Plazo))) then
+      GCargaAgotada := ADesde;
     // lo que leyo de esa unidad fue la propuesta, no el disco: no cuenta como lectura
     // (CambioEnLoLeido compararia su huella con la unidad de verdad y negaria DSGN-144)
     if AUnidad <> '' then
@@ -3871,6 +3891,7 @@ function NoAplicadoPor(const ARespuesta: TRespuestaRender): TNoAplicadoPorElJuez
 begin
   Result.Valores := ARespuesta.NoAplicados;
   Result.Ignoradas := ARespuesta.Ignoradas;
+  Result.Sustituidas := ARespuesta.Sustituidas;
 end;
 
 function PropiedadesComoLasEscribeElIde(const APath, ATexto, AEnc, AComponente: string;
