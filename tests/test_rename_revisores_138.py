@@ -57,6 +57,12 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
      campo y sus usos, y ellas se quedan. ROJO hasta 8d4920ae y en la 1.37.0 (renombrando al azar simbolos de este
      servidor): RENAME-017, de una variable en linea dcc no apunta nada. Y la trampa: el campo de una generica por su
      instancia, junto a una de esas, que tampoco lo apunta y SI es el nuestro: o lo cambia o se niega
+  N21 un alias que se llama COMO lo que nombra, el de una unidad de fachada (type TPieza = UA.TPieza; TStringList =
+     System.Classes.TStringList): pedido el alias cambian sus usos y no los de la clase, y al reves; tambien en cadena. ROJO
+     de 59a439d1 a 440b1eec (la 1.37.0 se negaba): dcc manda la mitad de los usos del alias a la clase de detras, con el
+     mismo nombre, y se renombraba a medias: no compilaba. Y (guarda) una clase que HEREDA de su homonima, que no es un alias.
+     Tambien uno con una directiva entre el = y el tipo, y uno LOCAL de una rutina que tapa al de otra unidad: ese compilaba
+     a medias y el programa hacia otra cosa
 
 ...y en lo que contesta el motor corregido (rev6), tres regresiones respecto a lo de antes del 25-dic:
 
@@ -73,6 +79,8 @@ caso reproducido antes de arreglarlo. Todos ROJOS contra el commit 4b7a3a75.
   E5 definition y rename desde la DECLARACION de una propiedad, la de una interfaz y un metodo de interfaz que su unidad no
      usa (los usan desde otra): su linea; y la propiedad se renombra, con otra del mismo nombre en otra clase. ROJO hasta
      8d4920ae y en la 1.37.0: LSP-003, "pointing at text that is not a symbol", en la posicion que da delphi_symbols
+  E6 definition y rename desde el nombre de una propiedad que se llama como su TIPO (property Estado: Estado): la propiedad.
+     ROJO, tambien en la 1.37.0: el motor da el tipo, y se renombraba el tipo
 
 Uso:  python tests/test_rename_revisores_138.py [exe]
 """
@@ -479,6 +487,74 @@ try:
         d = mc.como_json(motor('delphi_definition', {'path': f, 'line': l, 'character': c})) or {}
         check('E3 definition desde el uso de una rutina con %s de un tipo que falta: su cabecera' % que,
               d.get('line') == sitio(uerr, cabecera, ident)[0] + 1, d)
+
+    # ---- N21: el alias homonimo de una unidad de fachada
+    fua = UNI % ('UA', 'type\n  TPieza = class\n    function Vale: Integer;\n  end;', 'function TPieza.Vale: Integer;\nbegin\n  Result := 7;\nend;')
+    fuc = UNI % ('UC', 'uses UB;\ntype\n  THija = class(TPieza)\n    F: TPieza;\n  end;\nfunction Cuenta(P: TPieza): Integer;',
+                 'function Cuenta(P: TPieza): Integer;\nvar\n  X: TPieza;\n  Y: UB.TPieza;\nbegin\n  X := TPieza.Create;\n  Y := UB.TPieza(X);\n'
+                 '  Result := Y.Vale + Ord(P is TPieza);\n  X.Free;\nend;')
+    fud = UNI % ('UD', 'uses UB;\ntype\n  TPieza = UB.TPieza;\nvar\n  Z: TPieza;', '')
+    usan = "UA in 'UA.pas',\n  UB in 'UB.pas',\n  UC in 'UC.pas',\n  UD in 'UD.pas'"
+    for que, nombre, ub, en, cambian, dice in (
+            ('el alias', 'fachada_alias', 'TPieza = // la de UA\n    UA.TPieza;', 'UB', {'UA': 0, 'UB': 1, 'UC': 9, 'UD': 1, 'P': 1}, '15'),
+            ('la clase de detras', 'fachada_clase', 'TPieza = UA.TPieza;', 'UA', {'UA': 2, 'UB': 1, 'UC': 0, 'UD': 0, 'P': 2}, '15'),
+            ('(guarda) una clase que hereda de su homonima', 'fachada_hereda', 'TPieza = class(UA.TPieza)\n  end;', 'UB', {'UA': 0, 'UB': 1, 'UC': 9, 'UD': 1, 'P': 1}, '15')):
+        b = proyecto(nombre, {'App/P.dpr': PROG % ('P', usan, 'var\n  A: UA.TPieza;\n', '  A := UA.TPieza.Create;\n  Writeln(A.Vale + Cuenta(UB.TPieza.Create));'),
+                              'App/UA.pas': fua, 'App/UB.pas': UNI % ('UB', 'uses UA;\ntype\n  ' + ub, ''), 'App/UC.pas': fuc, 'App/UD.pas': fud})
+        antes = arnes.compila(b, 'App/P.dpr', [])[0]
+        j, r = renombra(b, ('App/%s.pas' % en, '  TPieza =', 'TPieza'), 'TFicha')
+        hay = {u: lee(b, 'App/%s.%s' % (u, 'dpr' if u == 'P' else 'pas')).count('TFicha') for u in cambian}
+        check('N21 %s, en una fachada con otra detras: cambian los suyos y nada mas, y compila y escribe lo mismo' % que,
+              antes == dice and j.get('applied') is True and j.get('compilerChecked') is True and hay == cambian and
+              arnes.compila(b, 'App/P.dpr', [])[0] == dice, (antes, hay, j.get('blockers'), r[:600]))
+    b = proyecto('fachada_rtl', {'App/P.dpr': PROG % ('P', "UB in 'UB.pas',\n  UC in 'UC.pas',\n  UX in 'UX.pas'", '', '  Writeln(Cuenta);'),
+                                 'App/UX.pas': UNI % ('UX', 'uses System.Classes;\nprocedure Llena(L: TStringList);', 'procedure Llena(L: TStringList);\nvar\n  M: TStringList;\nbegin\n  M := TStringList.Create;\n  M.Free;\nend;'),
+                                 'App/UB.pas': UNI % ('UB', 'uses System.Classes;\ntype\n  TStringList = System.Classes.TStringList;', ''),
+                                 'App/UC.pas': UNI % ('UC', 'uses UB;\nfunction Cuenta: Integer;', "function Cuenta: Integer;\nvar\n  L: TStringList;\nbegin\n  L := TStringList.Create;\n  L.Add('a');\n  Result := L.Count;\n  L.Free;\nend;")})
+    j, r = renombra(b, ('App/UB.pas', '  TStringList =', 'TStringList'), 'TLineas')
+    check('N21 ...y el alias de un tipo de Delphi con su mismo nombre: cambian el alias y sus dos usos, lo que usa el de Delphi se queda, y compila',
+          j.get('applied') is True and lee(b, 'App/UB.pas').count('TLineas = System.Classes.TStringList;') == 1 and
+          'TLineas' not in lee(b, 'App/UX.pas') and
+          lee(b, 'App/UC.pas').count('TLineas') == 2 and arnes.compila(b, 'App/P.dpr', [])[0] == '1', (j.get('blockers'), lee(b, 'App/UC.pas'), r[:600]))
+
+    # ...con una directiva que elige, y el de una rutina, que tapa al TPieza de otra unidad
+    fuz = UNI % ('UZ', 'type\n  TPieza = class\n    class function Vale: Integer;\n  end;', 'class function TPieza.Vale: Integer;\nbegin\n  Result := 9;\nend;')
+    ful = UNI % ('UL', 'uses UA, UZ;\nfunction Cuenta: Integer;', 'function Cuenta: Integer;\ntype\n  TPieza = UA.TPieza;\nvar\n  X: TPieza;\nbegin\n'
+                 '  X := TPieza.Create;\n  Result := X.Vale * 10 + TPieza.Vale;\n  X.Free;\nend;')
+    fua2 = fua.replace('    function Vale', '    class function Vale').replace('function TPieza.Vale', 'class function TPieza.Vale')
+    fub2 = UNI % ('UB', 'uses UA;\ntype\n  TPieza = {$IFDEF NADIE}Integer{$ELSE}UA.TPieza{$ENDIF};', '')
+    fuc2 = UNI % ('UC', 'uses UB;\nfunction Cuenta: Integer;', 'function Cuenta: Integer;\nvar\n  X: TPieza;\nbegin\n  X := TPieza.Create;\n  Result := X.Vale * 11;\n  X.Free;\nend;')
+    for que, nombre, mas, usan, en, u, suyos in (
+            ('con una directiva en medio, el alias', 'fachada_directiva_a', {'App/UB.pas': fub2, 'App/UC.pas': fuc2}, "UB in 'UB.pas',\n  UC in 'UC.pas'", 'UB', 'UC', 2),
+            ('con una directiva en medio, la clase', 'fachada_directiva_c', {'App/UB.pas': fub2, 'App/UC.pas': fuc2}, "UB in 'UB.pas',\n  UC in 'UC.pas'", 'UA', 'UC', 0),
+            ('local de una rutina, el alias', 'fachada_local_a', {'App/UZ.pas': fuz, 'App/UL.pas': ful}, "UZ in 'UZ.pas',\n  UL in 'UL.pas'", 'UL', 'UL', 4),
+            ('local de una rutina, la clase', 'fachada_local_c', {'App/UZ.pas': fuz, 'App/UL.pas': ful}, "UZ in 'UZ.pas',\n  UL in 'UL.pas'", 'UA', 'UL', 1)):
+        b = proyecto(nombre, dict(mas, **{'App/P.dpr': PROG % ('P', "UA in 'UA.pas',\n  " + usan, '', '  Writeln(Cuenta);'), 'App/UA.pas': fua2}))
+        antes = arnes.compila(b, 'App/P.dpr', [])[0]
+        j, r = renombra(b, ('App/%s.pas' % en, '  TPieza =', 'TPieza'), 'TFicha')
+        check('N21 %s: cambian los suyos y nada mas, compila y escribe lo mismo' % que,
+              antes == '77' and j.get('applied') is True and j.get('compilerChecked') is True and lee(b, 'App/%s.pas' % u).count('TFicha') == suyos and
+              arnes.compila(b, 'App/P.dpr', [])[0] == '77', (antes, j.get('blockers'), lee(b, 'App/%s.pas' % u), r[:600]))
+
+    # ---- E6: una propiedad que se llama como su tipo
+    ues = UNI % ('UEst', 'type\n  Estado = (Parado, Andando);\n  TMotor = class\n  private\n    FEstado: Estado;\n  public\n    property Estado: Estado read FEstado write FEstado;\n  end;', '')
+    b = proyecto('como_su_tipo', {'App/P.dpr': PROG % ('P', "UEst in 'UEst.pas'", 'var\n  M: TMotor;\n  E: Estado;\n', '  M := TMotor.Create;\n  E := Andando;\n  M.Estado := E;\n  Writeln(Ord(M.Estado));'),
+                                  'App/UEst.pas': ues})
+    l, c = sitio(ues, '    property Estado', 'Estado')
+    d = mc.como_json(motor('delphi_definition', {'path': os.path.join(b, 'App', 'UEst.pas'), 'line': l, 'character': c})) or {}
+    check('E6 definition en el nombre de una propiedad que se llama como su tipo: la propiedad', d.get('line') == l + 1, d)
+    j, r = renombra(b, ('App/UEst.pas', '    property Estado', 'Estado'), 'Marcha')
+    p, u = lee(b, 'App/P.dpr'), lee(b, 'App/UEst.pas')
+    check('E6 ...y el rename desde ahi cambia la propiedad y sus usos, no el tipo, y compila',
+          j.get('applied') is True and 'property Marcha: Estado read' in u and '  Estado = (' in u and p.count('M.Marcha') == 2 and '  E: Estado;' in p and
+          arnes.compila(b, 'App/P.dpr', [])[0] == '1', (j.get('blockers'), u, p, r[:500]))
+
+    b = proyecto('como_su_tipo_2', {'App/P.dpr': PROG % ('P', "UEst in 'UEst.pas'", 'var\n  M: TMotor;\n  E: Estado;\n', '  M := TMotor.Create;\n  E := Andando;\n  M.Estado := E;\n  Writeln(Ord(M.Estado));'),
+                                    'App/UEst.pas': ues})
+    j, r = renombra(b, ('App/P.dpr', '  M.Estado', 'Estado'), 'Marcha')
+    p, u = lee(b, 'App/P.dpr'), lee(b, 'App/UEst.pas')
+    check('E6 ...y desde un USO de la propiedad, lo mismo',
+          j.get('applied') is True and 'property Marcha: Estado read' in u and '  Estado = (' in u and p.count('M.Marcha') == 2 and '  E: Estado;' in p, (j.get('blockers'), u, p, r[:500]))
 
     # ---- E5: la declaracion de lo que su unidad no usa
     udat = ('unit UDat;\ninterface\ntype\n  IServ = interface\n    procedure Arranca;\n    function Lee: Integer;\n    property Tam: Integer read Lee;\n  end;\n'

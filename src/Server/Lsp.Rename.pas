@@ -857,20 +857,6 @@ var
         Touched.Add(APath);
     end;
 
-    // a donde va lo de una fila (su sitio y su texto), si dcc lo dice y es uno solo
-    function DestinoDeLaFila(AFila: TJSONObject; out ADestino: TDestinoDeUso): Boolean;
-    begin
-      Result := False;
-      var Col := AFila.GetValue<Integer>('character0', -1);
-      if (Col < 0) or (AFila.GetValue('text') = nil) then
-        Exit;
-      var Van := AJuez.DestinosDe(AFila.GetValue<string>('path', ''), AFila.GetValue<Integer>('line0', -1), Col,
-        AFila.GetValue<string>('text', ''), Ident);
-      Result := Length(Van) = 1;
-      if Result then
-        ADestino := Van[0];
-    end;
-
     // a donde dice el motor que va una fila (su resolvedTo y su linea); False si no lo dice
     function DondeDiceElMotor(AFila: TJSONObject; out ALugar: TDestinoDeUso): Boolean;
     begin
@@ -878,6 +864,35 @@ var
       ALugar.Linea := AFila.GetValue<Integer>('resolvedLine0', -1);
       ALugar.Col := 0;
       Result := (ALugar.Path <> '') and (ALugar.Linea >= 0);
+    end;
+
+    // a donde va lo de una fila (su sitio y su texto), si dcc lo dice y es uno solo. Si dice varios - un alias y lo que
+    // nombra, que se llaman igual, no los distingue -, el que diga tambien el MOTOR; y si no dice ninguno de esos, no se
+    // sabe. ANuestra: es una de las que el motor confirmo
+    function DestinoDeLaFila(AFila: TJSONObject; out ADestino: TDestinoDeUso; ANuestra: Boolean = False): Boolean;
+    begin
+      Result := False;
+      var Col := AFila.GetValue<Integer>('character0', -1);
+      if (Col < 0) or (AFila.GetValue('text') = nil) then
+        Exit;
+      var Van := AJuez.DestinosDe(AFila.GetValue<string>('path', ''), AFila.GetValue<Integer>('line0', -1), Col,
+        AFila.GetValue<string>('text', ''), Ident);
+      var DelMotor: TDestinoDeUso;
+      if (Length(Van) > 1) and not DondeDiceElMotor(AFila, DelMotor) then
+      begin
+        if not ANuestra then
+          Exit;
+        DelMotor.Path := DefPath;
+        DelMotor.Linea := DefLine;
+      end;
+      // (lo de fuera del proyecto no tiene sitio para dcc: es el si el motor lo pone en un fichero que no se compila)
+      for var Uno in Van do
+        if (Length(Van) = 1) or ((Uno.Path = '') and not AJuez.LoCompila(DelMotor.Path)) or
+           ((Uno.Path <> '') and (Uno.Linea = DelMotor.Linea) and SameFileName(Uno.Path, DelMotor.Path)) then
+        begin
+          ADestino := Uno;
+          Exit(True);
+        end;
     end;
 
     // lo que dcc calla SIEMPRE: una variable en linea ('var Partes := ...') y sus usos, de los que en su indice no hay
@@ -903,6 +918,24 @@ var
     end;
 
   begin
+    // los alias que se llaman como lo que nombran, de los que el compilador no distingue los usos: el nuestro y los de lo que
+    // el motor dio por otro o no supo decir. Una fila que el motor lleva a su misma linea es una declaracion
+    for var Lista in TArray<TJSONArray>.Create(Changes, PendRej, PendUnv) do
+      for var V in Lista do
+      begin
+        var Fila := TJSONObject(V);
+        var Suya := Fila.GetValue<string>('path', '');
+        var Linea := Fila.GetValue<Integer>('line0', -1);
+        var Col := Fila.GetValue<Integer>('character0', -1);
+        var DelMotor: TDestinoDeUso;
+        if not DondeDiceElMotor(Fila, DelMotor) then
+        begin
+          DelMotor.Path := (if Lista = Changes then DefPath else Suya);
+          DelMotor.Linea := (if Lista = Changes then DefLine else Linea);
+        end;
+        if (Linea >= 0) and (Col >= 0) and (DelMotor.Linea = Linea) and SameFileName(DelMotor.Path, Suya) then
+          AJuez.AnotaAlias(Suya, Linea, Col, Fila.GetValue<string>('text', ''), Ident);
+      end;
     // lo que el MOTOR dio por OTRO simbolo: donde resolvio cada parecido que rechazo (su fichero y su linea)
     var OtroSegunElMotor: TArray<TDestinoDeUso> := nil;
     for var K := 0 to PendRej.Count - 1 do
@@ -922,7 +955,7 @@ var
     for var K := Changes.Count - 1 downto 0 do
     begin
       var Fila := TJSONObject(Changes.Items[K]);
-      if not DestinoDeLaFila(Fila, D) then
+      if not DestinoDeLaFila(Fila, D, True) then
         Continue;
       if D.Path = '' then
       begin
@@ -1053,7 +1086,10 @@ var
         var Linea := Suyas[S.Linea].TrimRight([#13, #10]);
         // (la columna, por EL que sabe en que la cuenta dcc: en los bytes del fichero, que en uno ANSI no son UTF-8)
         var Col := AJuez.ColumnaDeTexto(S.Path, Linea, S.ColDeDcc);
-        if MismoIdentificador(IdentifierAt(Linea, Col), Ident) then
+        // (menos lo que puede ser de un alias homonimo: arriba se decidio con el motor, y lo que el motor no miro lo dira
+        // el compilador despues)
+        if MismoIdentificador(IdentifierAt(Linea, Col), Ident) and
+           (Length(AJuez.DestinosDe(S.Path, S.Linea, Col, Linea, Ident)) <= 1) then
           Entra(S.Path, S.Linea, Col, Linea);
       end;
     finally

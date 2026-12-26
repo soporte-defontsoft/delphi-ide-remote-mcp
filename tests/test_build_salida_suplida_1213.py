@@ -31,6 +31,10 @@ declara se respeta tal cual; la .hpp (salida C++) no se suple.
   S8  target=Clean con la carpeta suplida: borra lo que borra msbuild (el exe;
       el .dcu de una unidad referenciada se queda, como en el IDE) y deja el
       fuente
+  S9  un paquete que declara DCC_BplOutput y algo detras que la deja VACIA (bajo una
+      condicion que no se sabe, o en un .optset): se suple, como si no la declarara.
+      ROJO hasta la 1.37.0: el .bpl iba a la carpeta global del IDE, fuera de las
+      raices. Su unidad NO compila, a proposito: en rojo no se escribe alli nada
 
 S1, S3, S4, S5 y S7 son ROJAS contra 1.21.2 (pasar su exe como argumento).
 
@@ -203,6 +207,25 @@ try:
     check('S8 target=Clean con la carpeta suplida: borra el exe (lo que borra msbuild) y deja el fuente',
           compila(r) and not hay(carpeta1, 'Win64', 'Debug', 'Fixture.exe') and hay(carpeta1, 'UUno.pas'),
           detalle(r) + ' ' + lista(carpeta1, 'Win64', 'Debug'))
+
+    # --- S9: la salida de un paquete, declarada y vaciada despues ---
+    for nombre, que, detras in (
+            ('s9a', 'bajo una condicion que no se sabe', '    <PropertyGroup Condition="\'$(NadieLaPone)\'==\'\'">\r\n        <DCC_BplOutput></DCC_BplOutput>\r\n    </PropertyGroup>\r\n'),
+            ('s9b', 'en un .optset', '    <Import Project="vacia.optset"/>\r\n'),
+            ('s9d', 'escrita <DCC_BplOutput/>', '    <PropertyGroup Condition="\'$(NadieLaPone)\'==\'\'">\r\n        <DCC_BplOutput/>\r\n    </PropertyGroup>\r\n'),
+            ('s9c', '', '')):
+        carpeta, proyecto, xml = fixture(nombre, kind='project-package', unidad='UPk9')
+        check(nombre + ': (control) la fixture declara DCC_BplOutput', '<DCC_BplOutput>' in xml and '    <ItemGroup>' in xml, xml[:300])
+        with open(os.path.join(carpeta, 'UPk9.pas'), 'w', encoding='ascii', newline='') as f:
+            f.write('unit UPk9;\r\ninterface\r\nimplementation\r\nconst\r\n  X: Integer = NoExiste;\r\nend.\r\n')
+        with open(os.path.join(carpeta, 'vacia.optset'), 'w', encoding='ascii', newline='') as f:
+            f.write('<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\r\n    <PropertyGroup>\r\n'
+                    '        <DCC_BplOutput></DCC_BplOutput>\r\n    </PropertyGroup>\r\n</Project>\r\n')
+        escribe(proyecto, xml.replace('    <ItemGroup>', detras + '    <ItemGroup>', 1))
+        r = build(proyecto)
+        sup = suplidas(r)
+        check('S9 un paquete que declara DCC_BplOutput%s: %s' % (' y la vacia ' + que if que else '', 'la suple el build, dentro del proyecto' if que else 'no se suple'),
+              'NoExiste' in r and (termina_en(sup.get('DCC_BplOutput', ''), '\\' + nombre + r'\Win64\Debug') if que else sup == {}), str(sup) + ' ' + r[:300])
 finally:
     srv.cierra()
     mc.borra(BASE)

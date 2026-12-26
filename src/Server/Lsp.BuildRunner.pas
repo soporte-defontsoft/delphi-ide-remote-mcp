@@ -3318,8 +3318,9 @@ var
     LARGAS_DE_NOMBRE: array[0..2] of string = ('lib-version', 'lib-suffix', 'default-namespace');
   var
     Cfg, Nombre: string;
-    // lo que este build pone el mismo por /p: (una global: nada del proyecto la deshace)
-    Suplidas: TArray<string>;
+    // lo que este build pone el mismo por /p: (una global: nada del proyecto la deshace), y las salidas que algo del
+    // proyecto puede dejar vacias (BuildOutputDirs)
+    Suplidas, Vacias: TArray<string>;
 
     function Niega(const AFormato: string; const AArgs: array of const): string;
     begin
@@ -3327,7 +3328,9 @@ var
     end;
 
     // si la linea que compone msbuild lleva SEGURO la salida ATag: la suple este build, o el proyecto la declara para el
-    // con algo mas que macros (EffectiveProperty solo da lo cierto; un $(X) que nadie define la dejaria vacia). La de
+    // con algo mas que macros (EffectiveProperty solo da lo cierto; un $(X) que nadie define la dejaria vacia) y nada la
+    // puede vaciar: con una vacia detras, bajo una condicion que no se sabe o en un .optset, la linea iba sin ella y el
+    // -E<fuera> del .cfg, que ya no se juzgaba, mandaba (cuarta pasada de revisores de la 1.38, medido). La de
     // los .obj y la de los .bpi, si nadie las da, son la de los .dcu y la de los .dcp (CodeGear.Delphi.Targets 57-59).
     // Un .cfg de Delphi 7 con su -LE de Borland junto a un paquete que declara DCC_BplOutput se negaba, y ese -LE no
     // hace nada (tercera pasada de revisores de la 1.38, medido)
@@ -3342,7 +3345,7 @@ var
           AV := '';
           Result := amPon;
         end, Parado);
-      if not Parado and (Suyo.Trim <> '') then
+      if not Parado and (Suyo.Trim <> '') and not MatchText(ATag, Vacias) then
         Exit(True);
       if SameText(ATag, 'DCC_ObjOutput') then
         Exit(VaEnLaLinea('DCC_DcuOutput'));
@@ -3508,6 +3511,7 @@ var
           for var S in BuildOutputUndeclared(ADprojPath, APlat, ACfg) do
             if MatchText(S, SALIDAS_QUE_SUPLE_EL_BUILD) then
               Suplidas := Suplidas + [S];
+          BuildOutputDirs(ADprojPath, APlat, ACfg, Vacias);
         end;
         if VaEnLaLinea(ESCRIBEN_COMO[Salida]) then
           Continue;

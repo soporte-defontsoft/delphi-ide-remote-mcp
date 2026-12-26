@@ -32,6 +32,9 @@ De la tercera pasada de revisores, esa misma noche (rev12), ROJOS contra el comm
   C13 (guarda) un paquete que declara sus salidas junto a un .cfg con los -LE y -LN de Borland: compila. ROJO: negado sin
      motivo, que la de la linea de ordenes gana
   C14 un <MainSource> con un punto al final: dcc lee P.dpr.cfg y la puerta miraba P.cfg. BUILD-051
+  C15 -E a una carpeta de fuera, con un .dproj que declara su salida y algo detras que la deja VACIA (bajo una condicion
+     que no se sabe, escrita entera o <DCC_ExeOutput/>, o en un .optset): BUILD-101. ROJO de 59a439d1 a 440b1eec: se daba por puesta en la linea, msbuild iba
+     sin ella, y el .exe salia fuera
 
 Uso:  python tests/test_cfg_del_principal_138.py [exe]
 """
@@ -215,6 +218,27 @@ try:
     j, r = compila(dp)
     check('C14 un MainSource con un punto al final (dcc lee P.dpr.cfg): BUILD-051, y de lo de fuera no sale nada',
           mc.fallo(r) and mc.es(r, 'SR_BUILD_LECTURA_NO_VERIFICABLE_FMT') and 'CLAVE_SECRETA' not in r, r[:400])
+
+    # ---- C15: la salida que el proyecto declara y algo vacia despues
+    declara = '        <DCC_ExeOutput>.\\bin</DCC_ExeOutput>\r\n'
+    grupo = '    <PropertyGroup>\r\n%s    </PropertyGroup>\r\n'
+    for que, nombre, detras in (
+            ('una vacia bajo una condicion que no se sabe', 'vacia_dudosa',
+             grupo % (declara + '        <DCC_ExeOutput Condition="\'$(NadieLaPone)\'==\'\'"></DCC_ExeOutput>\r\n')),
+            ('una vacia escrita <DCC_ExeOutput .../>', 'vacia_cerrada',
+             grupo % (declara + '        <DCC_ExeOutput Condition="\'$(NadieLaPone)\'==\'\'"/>\r\n')),
+            ('una vacia en un .optset', 'vacia_optset', grupo % declara + '    <Import Project="vacia.optset"/>\r\n'),
+            ('(control) ninguna vacia', 'sin_vacia', grupo % declara)):
+        b, dp = caso(nombre, '-E%s\n' % VICTIMA, mas={'App/vacia.optset':
+                     '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n    <PropertyGroup>\n        <DCC_ExeOutput></DCC_ExeOutput>\n    </PropertyGroup>\n</Project>\n'})
+        x = open(dp, encoding='ascii', newline='').read()
+        assert '    <ItemGroup>' in x
+        open(dp, 'w', encoding='ascii', newline='').write(x.replace('    <ItemGroup>', detras + '    <ItemGroup>', 1))
+        j, r = compila(dp)
+        check('C15 -E a una carpeta de fuera, con la salida declarada y detras %s: %s' % (que, 'compila, y sale donde dice el proyecto'
+              if nombre == 'sin_vacia' else 'BUILD-101, y fuera no aparece nada'),
+              arbol(VICTIMA) == [] and (j.get('success') is True and os.path.isfile(os.path.join(b, 'App', 'bin', 'P.exe'))
+              if nombre == 'sin_vacia' else negado(r, 'SF_BUILD_CFG_ESCRIBE_FMT')), (arbol(VICTIMA), r[:400]))
 finally:
     s.mata()
 mc.fin('1.38: el .cfg del fuente principal, juzgado por la puerta del build')

@@ -84,6 +84,12 @@ type
   TUsoDeDcc = record
     Doc, Linea, Col, DestDoc, DestLinea, DestCol, DestNombre: Integer;
   end;
+  { Un alias que se llama COMO lo que nombra (type TPieza = UA.TPieza;, el de una unidad de fachada): donde se declara,
+    su nombre con su unidad, y lo que nombra, como esta escrito }
+  TAliasHomonimo = record
+    Donde: TDestinoDeUso;
+    Nombre, DeQuien: string;
+  end;
   TMensajeDeDcc = record
     Nombre, Path: string; // el fichero como lo nombra dcc (sin carpeta, en minusculas) y el de verdad, si se sabe
     Linea: Integer; // 0-based
@@ -120,6 +126,7 @@ type
     FNumeros: TDictionary<string, Integer>;  // ClaveDeRuta -> su numero
     FNombres: TList<string>;                 // los nombres completos de los simbolos del indice (moniker), por numero
     FPorLinea: TDictionary<Int64, TArray<Integer>>; // de FBase.Usos: (Doc, Linea) -> los suyos
+    FAlias: TArray<TAliasHomonimo>;          // los del nombre que se renombra (AnotaAlias)
     FBase: TCompilado;
     function Prepara: string;
     function TopeDeDcc(const AQue: string; out ATopeMs: Integer): string;
@@ -129,6 +136,7 @@ type
     function LeeIndice(const AFichero: string): TArray<TUsoDeDcc>;
     function Destino(const AUso: TUsoDeDcc): TDestinoDeUso;
     function DelQueLoLleva(const AUso: TUsoDeDcc; const ANombre: string; var ADestino: TDestinoDeUso): Boolean;
+    function AliasDe(const ACompleto: string): TArray<TAliasHomonimo>;
     function LoNuevo(const AAntes, AAhora: TCompilado): TArray<THallazgoDeDcc>;
     function Compara(out ANoSePudo: string): TArray<THallazgoDeDcc>;
     { Si el fuente APath es ANSI y lleva algo que no es ASCII: dcc cuenta las columnas en los BYTES DEL FICHERO, y
@@ -167,13 +175,15 @@ type
     { Las declaraciones a las que va ANombre, escrito en la linea ALinea (0-based) de APath, columna ACol (0-based, UTF-16),
       cuyo texto es ATexto: una; ninguna si el indice no lo tiene (una rama que no se compila, un fichero que no es
       de este proyecto, un include); varias si no se sabe - dcc apunta los usos de un include a la unidad que lo
-      incluye, con la linea del include, y dos pueden caer en el mismo sitio (medido) -. Y solo las DE ESE NOMBRE: el
+      incluye, con la linea del include, y dos pueden caer en el mismo sitio (medido); y el de un alias que se llama
+      como lo que nombra puede ser de cualquiera de los dos (AnotaAlias, que va antes) -. Y solo las DE ESE NOMBRE: el
       uso de un alias (type TIdent = Integer) dcc lo manda al tipo de detras, y tomarlo por la declaracion del alias
       quitaba de lo que se cambia una fila suya - al tipo de la RTL, "de fuera" - o traia las de otro alias del mismo
       tipo (tercera pasada de revisores de la 1.38, medido; y la matriz del motor, roja en tipo_alias): de ese nombre
       no dice nada, y vale lo que dijo el motor. El de la cabecera de un metodo, por su clase (DelQueLoLleva); y el de
       un tipo con su unidad delante (UHA.TPieza), tambien por donde empieza, que es donde dcc lo apunta }
     function DestinosDe(const APath: string; ALinea, ACol: Integer; const ATexto, ANombre: string): TArray<TDestinoDeUso>;
+    procedure AnotaAlias(const APath: string; ALinea, ACol: Integer; const ATexto, ANombre: string);
     { La columna UTF-16 (0-based) de ALinea, linea de APath, que es la columna AColDeDcc del compilador: dcc cuenta
       en los BYTES DEL FICHERO - con una letra acentuada delante, en un fuente ANSI la columna es una menos que en
       el mismo en UTF-8 (medido el 25-dic-2026, rev5 de la 1.38: un uso asi no se encontraba) -. La inversa de la
@@ -798,6 +808,94 @@ begin
     end;
 end;
 
+{ Si un uso es la declaracion de aquello a lo que va }
+function EsSuDeclaracion(const AUso: TUsoDeDcc): Boolean;
+begin
+  Result := (AUso.DestDoc = AUso.Doc) and (AUso.DestLinea = AUso.Linea) and (AUso.DestCol = AUso.Col);
+end;
+
+{ Lo que declara ANombre en la columna ACol de la linea ALinea (0-based) de APath, cuyo texto es ATexto - quien renombra
+  sabe por el motor que ahi se declara -: si es un alias que se llama COMO lo que nombra (type TPieza = UA.TPieza;, el de una
+  unidad de fachada; TStringList = System.Classes.TStringList), se apunta. De esos dcc no distingue los usos: en una declaracion
+  (X: TPieza) los manda a lo de DETRAS, con su nombre, que es el mismo - el filtro por el nombre (DestinosDe) no lo ve -, y en
+  una expresion (TPieza.Create), al alias (medido el 26-dic-2026 volcando el indice: una clase, un record, un enumerado, una
+  interfaz, una generica cerrada y un tipo de Delphi). Sin esto se renombraba a medias y no compilaba (cuarta pasada de
+  revisores de la 1.38; la 1.37.0 se negaba). Con otra cosa tras el '=' - class(UA.TPieza), type UA.TPieza, ^UA.TPieza - es
+  otro tipo, y dcc no los confunde. Con una directiva en medio (un $IFDEF que elige) no se sabe cual vale: se toma por
+  alias, que es lo que no afirma nada }
+procedure TJuezCompilador.AnotaAlias(const APath: string; ALinea, ACol: Integer; const ATexto, ANombre: string);
+const
+  // las unidades (o la clase de fuera) que lleve delante, con sus puntos
+  DELANTE = '((?:[^\s=.;<>()^,:]+\s*\.\s*)*)';
+begin
+  // (un '=' detras, o nada: puede seguir en otra linea. Sin leer el fichero, que son todas las tocayas)
+  var Fin := ACol + Length(ANombre);
+  var Detras := CodigoPascal(ATexto.Substring(Fin)).TrimLeft;
+  if (Detras <> '') and (Detras[1] <> '=') then
+    Exit;
+  try
+    var Enc: string;
+    var Texto := PatchLoadText(APath, Enc);
+    var Crudas := SplitToLines(Texto);
+    var Codigo := SplitToLines(CodigoPascal(Texto));
+    if ALinea > High(Codigo) then
+      Exit;
+    var Suya := Codigo[ALinea].Substring(Fin);
+    var Cruda := Crudas[ALinea].Substring(Fin);
+    var L := ALinea;
+    while (Pos(';', Suya) = 0) and (L < High(Codigo)) do
+    begin
+      Inc(L);
+      Suya := Suya + ' ' + Codigo[L];
+      Cruda := Cruda + ' ' + Crudas[L];
+    end;
+    Suya := Suya.Split([';'])[0];
+    var Nombre := PatronIdentEntero(ANombre) + '(?!\s*\.)';
+    var Hay: TArray<string> := [];
+    var M := TRegEx.Match(Suya, '^\s*=\s*' + DELANTE + Nombre, [roIgnoreCase]);
+    if M.Success then
+      Hay := [M.Groups[1].Value]
+    else if Suya.TrimLeft.StartsWith('=') and (Cruda.Contains('{$') or Cruda.Contains('(*$')) then
+      for var Uno in TRegEx.Matches(Suya, DELANTE + Nombre, [roIgnoreCase]) do
+        Hay := Hay + [Uno.Groups[1].Value];
+    for var Q in Hay do
+    begin
+      var A: TAliasHomonimo;
+      A.Donde.Path := APath;
+      A.Donde.Linea := ALinea;
+      A.Donde.Col := ColumnaDeDcc(TPath.GetFullPath(APath), Crudas[ALinea], ACol);
+      A.Donde.Nombre := ANombre;
+      A.Nombre := TPath.GetFileNameWithoutExtension(APath) + '.' + ANombre;
+      A.DeQuien := TRegEx.Replace(Q, '[\s&]', '') + ANombre;
+      FAlias := FAlias + [A];
+    end;
+  except
+    // uno que no se deja leer: vale lo que diga dcc
+  end;
+end;
+
+{ Los alias apuntados (AnotaAlias) de lo que se llama ACompleto en el indice, y los de esos alias: de los que dcc podria
+  estar hablando cuando lo dice }
+function TJuezCompilador.AliasDe(const ACompleto: string): TArray<TAliasHomonimo>;
+begin
+  Result := nil;
+  var Suyo: TArray<Boolean>;
+  SetLength(Suyo, Length(FAlias));
+  var De: TArray<string> := [ACompleto];
+  var N := 0;
+  while N <= High(De) do
+  begin
+    for var K := 0 to High(FAlias) do
+      if not Suyo[K] and EsElEscrito(De[N], FAlias[K].DeQuien) then
+      begin
+        Suyo[K] := True;
+        De := De + [FAlias[K].Nombre];
+        Result := Result + [FAlias[K]];
+      end;
+    Inc(N);
+  end;
+end;
+
 function TJuezCompilador.Destino(const AUso: TUsoDeDcc): TDestinoDeUso;
 begin
   Result.Path := (if AUso.DestDoc >= 0 then FRutas[AUso.DestDoc] else '');
@@ -891,14 +989,27 @@ begin
      not FPorLinea.TryGetValue((Int64(Doc) shl 32) or Int64(ALinea), Suyos) then
     Exit;
   var Col := ColumnaDeDcc(TPath.GetFullPath(APath), ATexto, ACol);
+  var Inicio: Integer;
+  var Delante := LoQueLoCalifica(ATexto, ACol, Inicio);
   for var I in Suyos do
     if FBase.Usos[I].Col = Col then
     begin
       var Va := Destino(FBase.Usos[I]);
-      if (Va.Nombre <> '') and not MismoIdentificador(Va.Nombre, ANombre) and
-         not DelQueLoLleva(FBase.Usos[I], ANombre, Va) then
+      if (Va.Nombre <> '') and not MismoIdentificador(Va.Nombre, ANombre) then
+      begin
+        if DelQueLoLleva(FBase.Usos[I], ANombre, Va) then
+          Entra(Va);
         Continue;
-      Entra(Va);
+      end;
+      // (donde se declara, y lo que no tiene un alias homonimo, es lo que dice dcc)
+      var Alias: TArray<TAliasHomonimo> := [];
+      if (Va.Nombre <> '') and not EsSuDeclaracion(FBase.Usos[I]) then
+        Alias := AliasDe(FNombres[FBase.Usos[I].DestNombre]);
+      if (Length(Alias) = 0) or (Delante = '') or EsElEscrito(FNombres[FBase.Usos[I].DestNombre], Delante + '.' + ANombre) then
+        Entra(Va);
+      for var A in Alias do
+        if (Delante = '') or EsElEscrito(A.Nombre, Delante + '.' + ANombre) then
+          Entra(A.Donde);
     end;
   // un TIPO con su unidad delante (UHA.TPieza, Una.Dos.TPieza): dcc lo apunta en la columna de su nombre (un parametro, un
   // ancestro) o en la del principio, la de la UNIDAD (todo lo demas), y entonces de su nombre no dice nada. Es el si el
@@ -906,18 +1017,19 @@ begin
   // formas de escribirlo; de un tipo anidado, un ^UHA.TReg o el Create de una TPar<string> no dice nada en ningun sitio).
   // Sin esto, dos clases del mismo nombre en dos unidades, distinguidas asi - la manera de distinguirlas -, no se podian
   // renombrar: RENAME-017, tambien en la 1.37.0
-  if Length(Van) = 0 then
+  // (o el de un alias homonimo suyo: UB.TPieza, dcc lo manda a UA.TPieza)
+  if (Length(Van) = 0) and (Delante <> '') then
   begin
-    var Inicio: Integer;
-    var Delante := LoQueLoCalifica(ATexto, ACol, Inicio);
-    if Delante <> '' then
-    begin
-      Col := ColumnaDeDcc(TPath.GetFullPath(APath), ATexto, Inicio);
-      for var I in Suyos do
-        if (FBase.Usos[I].Col = Col) and (FBase.Usos[I].DestNombre >= 0) and
-           EsElEscrito(FNombres[FBase.Usos[I].DestNombre], Delante + '.' + ANombre) then
+    Col := ColumnaDeDcc(TPath.GetFullPath(APath), ATexto, Inicio);
+    for var I in Suyos do
+      if (FBase.Usos[I].Col = Col) and (FBase.Usos[I].DestNombre >= 0) then
+      begin
+        if EsElEscrito(FNombres[FBase.Usos[I].DestNombre], Delante + '.' + ANombre) then
           Entra(Destino(FBase.Usos[I]));
-    end;
+        for var A in AliasDe(FNombres[FBase.Usos[I].DestNombre]) do
+          if EsElEscrito(A.Nombre, Delante + '.' + ANombre) then
+            Entra(A.Donde);
+      end;
   end;
   Result := Van;
 end;

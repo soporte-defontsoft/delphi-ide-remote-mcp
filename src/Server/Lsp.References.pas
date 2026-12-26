@@ -293,6 +293,12 @@ begin
   Result := IdentifierAt(ALineText, ACol, Inicio);
 end;
 
+{ Si ALinea (codigo) declara AIdent con un '=' detras: un tipo, una constante }
+function DeclaraConIgual(const ALinea, AIdent: string): Boolean;
+begin
+  Result := TRegEx.IsMatch(ALinea, PatronIdentEntero(AIdent) + '\s*(<[^=]*>)?\s*=', [roIgnoreCase]);
+end;
+
 function ColumnaDelNombrado(const ALinea, AIdent: string): Integer;
 begin
   Result := ColumnaDelNombreDeRutina(ALinea);
@@ -1443,7 +1449,15 @@ begin
         Exit;
     end;
   end;
-  if (Ident = '') or Vale(Result) then
+  if Ident = '' then
+    Exit;
+  // una propiedad que se llama como su tipo (property Estado: Estado): en su nombre el motor contesta el TIPO, que nombra lo
+  // preguntado y valia; y un rename desde ahi renombraba el tipo, no la propiedad (cuarta pasada de revisores de la 1.38,
+  // medido; la 1.37.0 daba la misma definicion). Si la linea lo nombra otra vez, lo dice su arbol
+  if TRegEx.IsMatch(Vista[ALine].Substring(Col + Length(Ident)), PatronIdentEntero(Ident), [roIgnoreCase]) and
+     LaDeclaraElArbol then
+    Exit(AquiMismo(Result));
+  if Vale(Result) then
     Exit;
   // (con el proyecto recien abierto y un paquete que falta en sus ajustes el motor contesta un error, -32603, a la
   // primera: es que aun no puede, y lo que toca es repetir, abajo; medido el 24-dic-2026 en 5 de 7 proyectos de los
@@ -2124,9 +2138,12 @@ begin
           try
             var TwinUri: string;
             var TwinLine: Integer;
+            // (la otra mitad de algo que no es un tipo no es un TIPO: el de una propiedad que se llama como el suyo, property
+            // Estado: Estado, salia de gemelo, y sus usos con los de ella; cuarta pasada de revisores de la 1.38, medido)
             if DefinitionLocation(Resp, TwinUri, TwinLine) and
                TLspClient.MismaUri(TwinUri, TargetUri) and (TwinLine <> TargetLine) and
-               (TwinLine < TwinLines.Count) and (ColumnaDelNombrado(TwinLines[TwinLine], Ident) >= 0) then
+               (TwinLine < TwinLines.Count) and (ColumnaDelNombrado(TwinLines[TwinLine], Ident) >= 0) and
+               (DeclaraConIgual(TwinLines[TwinLine], Ident) = DeclaraConIgual(TwinLines[TargetLine], Ident)) then
             begin
               TargetTwin := TwinLine;
               TwinDeclCol := ColumnaDelNombrado(TwinLines[TwinLine], Ident);

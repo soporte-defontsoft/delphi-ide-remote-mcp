@@ -1463,8 +1463,16 @@ function DprojConOtroNombre(const AXml, ADir, AViejo, ANuevo: string): string;
   puerta -, con las macros comunes expandidas y resuelto contra la carpeta
   del proyecto. Dir = '' cuando el valor no se sabe resolver (una macro, un
   escape): quien pregunta decide, y la puerta de build lo rechaza. Una
-  etiqueta ausente o vacia no sale: es la del IDE por defecto. }
-function BuildOutputDirs(const ADprojPath, APlatform, AConfig: string): TArray<TBuildOutputDir>;
+  etiqueta ausente o vacia no sale: es la del IDE por defecto. AVacias: las que
+  algun elemento de la cadena deja VACIAS, sea cual sea su condicion. De esas no se
+  puede decir que el proyecto las declare para un build: EffectiveProperty da lo
+  cierto del .dproj, y una vacia detras, bajo una condicion que no se sabe o en un
+  .optset, la borraba en msbuild - el .bpl de un paquete salia en la carpeta global
+  del IDE, fuera de las raices (medido el 26-dic-2026, tambien con la 1.37.0). De
+  4.594 .dproj de verdad, ninguno lleva una }
+function BuildOutputDirs(const ADprojPath, APlatform, AConfig: string;
+  out AVacias: TArray<string>): TArray<TBuildOutputDir>; overload;
+function BuildOutputDirs(const ADprojPath, APlatform, AConfig: string): TArray<TBuildOutputDir>; overload;
 
 { Los ficheros de recursos que los targets escriben JUNTO al .dproj cuando no
   hay BRCC_OutputDir ($(BRCC_OutputDir)<nombre>.res, CodeGear.Common.Targets):
@@ -4501,11 +4509,20 @@ end;
 
 function BuildOutputDirs(const ADprojPath, APlatform, AConfig: string): TArray<TBuildOutputDir>;
 var
+  Vacias: TArray<string>;
+begin
+  Result := BuildOutputDirs(ADprojPath, APlatform, AConfig, Vacias);
+end;
+
+function BuildOutputDirs(const ADprojPath, APlatform, AConfig: string;
+  out AVacias: TArray<string>): TArray<TBuildOutputDir>;
+var
   List: TList<TBuildOutputDir>;
   Dir, Base, Xml, V, Cand: string;
   Item: TBuildOutputDir;
 begin
   Result := nil;
+  AVacias := nil;
   if (ADprojPath = '') or not TFile.Exists(ADprojPath) then
     Exit;
   Dir := CarpetaDelDproj(ADprojPath);
@@ -4514,9 +4531,10 @@ begin
   try
     // Un valor relativo se resuelve contra la carpeta del PROYECTO aunque
     // venga de un .optset: dcc trabaja alli.
+    // (con las <Tag/>: dejan la propiedad vacia igual que <Tag></Tag>)
     for Xml in ProjectXmlChain(ADprojPath) do
       for var Tag in BUILD_OUTPUT_TAGS do
-        for var T in TramosDeEtiqueta(Xml, Tag) do
+        for var T in TramosDeEtiqueta(Xml, Tag, True) do
         begin
           V := ValorDeTramo(Xml, T);
           var Escrito := Copy(Xml, T.Ini, T.Fin - T.Ini);
@@ -4526,7 +4544,10 @@ begin
           Cand := ExpandOutputMacros(Item.Value, Dir, Base,
             APlatform, AConfig).Trim;
           if Cand = '' then
-            Continue; // vacia: la del IDE por defecto (BuildOutputUndeclared)
+          begin
+            AVacias := AVacias + [Tag]; // la del IDE por defecto (BuildOutputUndeclared)
+            Continue;
+          end;
           // lo que no se puede comprobar queda con Dir = '' (ResuelveSalida)
           Item.Dir := ResuelveSalida(Cand, Item.Value, Escrito, Dir);
           List.Add(Item);
@@ -5046,12 +5067,15 @@ function BuildOutputUndeclared(const ADprojPath, APlatform, AConfig: string): TA
 var
   Chain: TArray<string>;
 
+  // las que algo de la cadena puede dejar vacias (BuildOutputDirs)
+  Vacias: TArray<string>;
+
   // Declarada PARA ESTE BUILD en el .dproj: la global o la particular que
   // se aplica. Un .optset no cuenta aqui: se importa con su condicion y no
-  // se sabe si se aplica.
+  // se sabe si se aplica. Y nada que la pueda dejar vacia.
   function Declara(const ATag: string): Boolean;
   begin
-    Result := EffectiveProperty(Chain[0], ATag, APlatform, AConfig) <> '';
+    Result := (EffectiveProperty(Chain[0], ATag, APlatform, AConfig) <> '') and not MatchText(ATag, Vacias);
   end;
 
 var
@@ -5062,6 +5086,7 @@ begin
   Chain := ProjectXmlChain(ADprojPath);
   if Chain = nil then
     Exit;
+  BuildOutputDirs(ADprojPath, APlatform, AConfig, Vacias);
   // Paquete o salida C++ con que UN sitio lo diga: se exige su carpeta
   // (una de mas es prudencia).
   Paquete := False;

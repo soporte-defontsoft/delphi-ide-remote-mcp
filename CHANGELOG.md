@@ -132,6 +132,8 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   generic, a nested one or a record. The engine answers the method there: `delphi_references` said that the class was only
   on that line and rejected its own declaration as a namesake, `delphi_definition` gave the method, and a rename of the
   class from there was refused (RENAME-017). It gives now what it gives from the declaration.
+- **A property with the name of its type** (`property State: State`) is itself for `delphi_definition`, and has its own
+  references and rename: the engine answers the type there, and both were taken for one symbol (also in 1.37).
 - **`delphi_definition` of a name the compiler carries inside** (`Integer`, `string`, `Length`) says that no source declares
   it (LSP-063): the engine points at `unit System;`, which was taken for its declaration.
 - **A comment of a unit that does not even name the one of the symbol is not a mention of it**: 19 "doble clic" of a library
@@ -424,6 +426,11 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   the name of a unit in every folder where it looks for one, and `DCC_DefaultNamespace` in front of every `.dcu` it
   leaves: with a `..\` in them a build read a file from outside the workspace, quoted it in its errors, and left a
   `.dcu` outside. They were judged as paths from the project's folder, which is not where the compiler starts from.
+- **A package whose output folder something empties no longer leaves its `.bpl` outside the workspace** (also in 1.37).
+  Declared in the `.dproj` and left empty further down - under a condition this server cannot evaluate, or in a `.optset` -,
+  `DCC_BplOutput` counted as declared, msbuild got it empty, and the package went to the IDE's global folder. An output
+  that any element can leave empty is supplied by the build, inside the project, and the answer says so
+  (`outputSupplied`); none of 4,594 real projects has one.
 - **The build gate reads two more ways of leaving the workspace.** An `E` or `EXTENSION` directive with a path in it
   (`{$E ..\..\out\x}`) made the compiler write the binary outside the roots: refused (BUILD-100). And a file directive
   written inside a list of directives - a short switch, a comma and the directive, as in `{$R+,I file}` - was not seen
@@ -437,7 +444,10 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   compiler then took its declaration for the symbol. A use both judges send elsewhere stays out (`lookalikes`), and so
   does one the compiler sends to a declaration of that name in the library: a field named `Now` took with it the calls
   to the `Now` of the RTL. Of an alias (`type TIdent = Integer`) the compiler gives the type behind it, and says nothing
-  of the alias: the engine's answer stands. The
+  of the alias: the engine's answer stands. An alias with the very name of its type, as a unit that gathers others writes
+  it (`TItem = UBase.TItem;`, `TStringList = System.Classes.TStringList;`) or a routine for itself, can be renamed, and so
+  can the type behind it, each with its own uses: where the compiler cannot tell the two, the engine has to name one of
+  them. 1.37 refused it. The
   columns of a source saved in ANSI are counted in its bytes, as the compiler counts them: a letter with an accent
   before a use refused the rename. A unit that brings code in through an include is not resolved by line and column.
   `lookalikes` shows the first 25 and says how many there are (`lookalikesCount`): past 25 the rest kept refusing
