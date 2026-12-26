@@ -1154,19 +1154,30 @@ var
     TOPE_DE_CUENTA = 100;
   var
     Enc, P: string;
+    Cuerpos: TArray<TCuerpoPas>; // los del fichero que se mira
+    LaDeclara: TArray<Integer>;  // ...y si declaran en linea algo de ese nombre: 0 sin mirar, 1 si, 2 no
+    EnLinea: TRegEx;
 
     // si la aparicion de la posicion APos (1-based) de ACodigo, sin punto delante, puede ser una llamada a un miembro:
-    // dentro del begin..end de un metodo, y ni una variable en linea de ese nombre (el indice calla las suyas) ni una
-    // etiqueta
-    function PuedeSerDeSuClase(const ACuerpos: TArray<TCuerpoPas>; const ACodigo: string; APos: Integer): Boolean;
+    // dentro del begin..end de un metodo, y ni una etiqueta ni algo declarado en linea con ese nombre (var A, Clear:
+    // Integer; const Clear = 3: el indice calla los suyos). El cuerpo se mira una vez, no por aparicion (revisor de la
+    // 1.38: 50 s con miles en un metodo largo)
+    function PuedeSerDeSuClase(const ACodigo: string; APos: Integer): Boolean;
     begin
+      var K := APos + Length(ANewName);
+      while (K <= Length(ACodigo)) and CharInSet(ACodigo[K], [' ', #9]) do
+        Inc(K);
+      if (K <= Length(ACodigo)) and (ACodigo[K] = ':') and ((K = Length(ACodigo)) or (ACodigo[K + 1] <> '=')) then
+        Exit(False);
+      for var I := 0 to High(Cuerpos) do
+        if (APos >= Cuerpos[I].CuerpoIni) and (APos <= Cuerpos[I].CuerpoFin) and Cuerpos[I].Nombre.Contains('.') then
+        begin
+          if LaDeclara[I] = 0 then
+            LaDeclara[I] := (if EnLinea.IsMatch(Copy(ACodigo, Cuerpos[I].CuerpoIni,
+              Cuerpos[I].CuerpoFin - Cuerpos[I].CuerpoIni + 1)) then 1 else 2);
+          Exit(LaDeclara[I] = 2);
+        end;
       Result := False;
-      if TRegEx.IsMatch(Copy(ACodigo, APos + Length(ANewName), 20), '^\s*:(?!=)') then
-        Exit;
-      for var C in ACuerpos do
-        if C.Nombre.Contains('.') and (APos >= C.CuerpoIni) and (APos <= C.CuerpoFin) then
-          Exit(not TRegEx.IsMatch(Copy(ACodigo, C.CuerpoIni, C.CuerpoFin - C.CuerpoIni + 1),
-            '(?i)\bvar\s+' + PatronIdentEntero(ANewName)));
     end;
 
   begin
@@ -1197,6 +1208,8 @@ var
     var Textos := TextosDe(ExtractFilePath(DefPath), Suyos);
     // compilada UNA vez: por linea, 400 unidades tardaban 45 s mas (revisor de la 1.38, medido)
     var Escrito := TRegEx.Create('(\.\s*)?(' + PatronIdentEntero(ANewName) + ')', [roIgnoreCase]);
+    EnLinea := TRegEx.Create('\b(?:var|const)\s+(?:' + PATRON_IDENT + '\s*,\s*)*' + PatronIdentEntero(ANewName), [roIgnoreCase]);
+    var Cabecera := TRegEx.Create('^\s*' + PatronInicioDeRutina(True) + '\b', [roIgnoreCase]);
     for var N := 0 to High(Suyos) do
     begin
       if Total >= TOPE_DE_CUENTA then
@@ -1208,14 +1221,16 @@ var
       var Reales := SplitToLines(Textos[N].Texto);
       var Codigo := SplitToLines(EnCodigo);
       var Inicios := IniciosDeLinea(EnCodigo);
-      var Cuerpos: TArray<TCuerpoPas> := nil;
       var Leidos := False;
       for var L := 0 to Min(High(Reales), Min(High(Codigo), High(Inicios))) do
         for var M in Escrito.Matches(Codigo[L]) do
         begin
+          if Total >= TOPE_DE_CUENTA then
+            Break;
           var Col := M.Groups[2].Index - 1;
-          // (la cabecera de otra rutina que se llama igual no llama a nadie)
-          if (Total >= TOPE_DE_CUENTA) or (Col = ColumnaDelNombreDeRutina(Codigo[L])) then
+          // la cabecera de otra rutina que se llama igual (procedure TGen2<T>.Clear) no llama a nadie. Solo se pregunta de
+          // una linea que abre una: leerla cuesta medio milisegundo, y eran 27 s de 63.000 apariciones (medido)
+          if (M.Groups[1].Length > 0) and Cabecera.IsMatch(Codigo[L]) and (Col = ColumnaDelNombreDeRutina(Codigo[L])) then
             Continue;
           if M.Groups[1].Length = 0 then
           begin
@@ -1227,9 +1242,11 @@ var
               finally
                 U.Free;
               end;
+              LaDeclara := nil;
+              SetLength(LaDeclara, Length(Cuerpos));
               Leidos := True;
             end;
-            if not PuedeSerDeSuClase(Cuerpos, EnCodigo, Inicios[L] + Col) then
+            if not PuedeSerDeSuClase(EnCodigo, Inicios[L] + Col) then
               Continue;
           end;
           if Length(AJuez.DestinosDe(P, L, Col, Reales[L], ANewName)) = 0 then

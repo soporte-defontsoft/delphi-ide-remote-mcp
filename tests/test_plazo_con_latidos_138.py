@@ -69,9 +69,10 @@ class Servidor:
     def prepara(self):
         for _fw, r in mc.espera_tablas(lambda tool, args, t=120: self.llama(tool, args)):
             check('fixture: tabla del disenador %s lista' % _fw, mc.tabla_lista(r), r[:200])
-        r = self.llama('delphi_create', {'kind': 'project-vcl', 'name': 'App', 'dir': self.jail})
-        self.dfm = os.path.join(self.jail, 'UMain.dfm')
-        self.pas = os.path.join(self.jail, 'UMain.pas')
+        d = os.path.join(self.jail, 'App')
+        r = self.llama('delphi_create', {'kind': 'project-vcl', 'name': 'App', 'dir': d})
+        self.dfm = os.path.join(d, 'UMain.dfm')
+        self.pas = os.path.join(d, 'UMain.pas')
         # una tanda pequena antes: la caja de paquetes hecha y el juez vivo
         r = self.llama('delphi_designer', {'command': 'insert', 'path': self.dfm, 'classname': 'TLabel', 'component': 'Viejo'})
         check('fixture: el proyecto y un primer control (%s)' % os.path.basename(self.jail), not mc.fallo(r), r[:200])
@@ -128,6 +129,10 @@ def p2(s):
         check('fixture: la tanda seguia en marcha', hilo.is_alive(), res)
         check('P4 una unidad nueva en la carpeta de ese form, si (revisor de la 1.38; ROJO en 7c8eadcc: SYS-043)',
               not mc.fallo(rc) and os.path.isfile(nueva), rc[:300])
+        for tool, args in (('delphi_delete', {}), ('delphi_move', {'dest': os.path.dirname(s.dfm) + 'Otra'})):
+            rb = s.llama(tool, dict(args, path=os.path.dirname(s.dfm)), agente='agente-b')
+            check('P4 %s de la carpeta entera: SYS-043, y sigue ahi (revisor de la 1.38; ROJO en b6ae1e23: la edicion acababa en '
+                  'SYS-006 INTERNAL)' % tool, mc.es(rb, 'SR_SYS_OPERACION_EN_CURSO_FMT') and os.path.isfile(s.dfm), rb[:300])
         check('P4 editar la unidad de un form que se esta editando: SYS-043 y nada cambia',
               mc.es(re_, 'SR_SYS_OPERACION_EN_CURSO_FMT') and (lee(s.dfm), lee(s.pas)) == antes, re_[:300])
         check('P4 ...un set de ese form: SYS-043', mc.es(rs, 'SR_SYS_OPERACION_EN_CURSO_FMT'), rs[:300])

@@ -482,7 +482,7 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   of the form that could not help.
 - **Two edits of one form at the same time, or an edit during a rename**: the second is refused while the first runs
   (SYS-043), instead of judging for a minute to find that the form had changed. Only that file: a new unit in the folder
-  of the form, or a commit of its repository, goes on.
+  of the form, or a commit of its repository, goes on; moving or deleting that folder does not.
 - **Changing the size of an inherited form writes what it moves in the components it inherits**, as the IDE does: a
   button of the ancestor anchored to the right stayed, when the program ran, where the ancestor had it.
 - **`delphi_diagnostics` shows at most 50, errors first**, and says how many there are (LSP-068): a unit with a broken

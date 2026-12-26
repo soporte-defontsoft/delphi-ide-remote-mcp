@@ -84,6 +84,9 @@ const
   // delphi_create en el proyecto, un commit del repo) no le quita nada, y se negaba durante los minutos de un set de
   // otro agente (revisor de la 1.38)
   SOLO_SU_FICHERO: array[0..1] of string = (TOOL_DEL_DISENADOR, 'delphi_rename_symbol');
+  // ...salvo las que se llevan la carpeta entera, con el fichero dentro: la edicion en curso acababa en un error interno
+  // (revisor de la 1.38, medido)
+  SE_LLEVAN_LA_CARPETA: array[0..1] of string = ('delphi_move', 'delphi_delete');
   // las que ya se ponen en fila SOLAS: compilan por RunMsBuild, que no deja
   // correr dos msbuild a la vez (GBuildLock, Lsp.BuildRunner), y cada test
   // corre en su contenedor. Dos de ellas sobre el mismo proyecto esperan su
@@ -110,9 +113,10 @@ threadvar
   TRutas: TArray<string>;
 
 { Una ruta de la llamada y una de la operacion se tocan si una esta dentro de
-  la otra (o son la misma): ARuta, la de la operacion. Con AOp de las de SOLO_SU_FICHERO, la llamada que nombra una
-  carpeta que la contiene no la toca. }
-function SeTocan(const ALlamada: TArray<string>; const AOp: TOperacion; out ARuta: string): Boolean;
+  la otra (o son la misma): ARuta, la de la operacion. Con AOp de las de SOLO_SU_FICHERO, la llamada (de AToolName) que
+  nombra una carpeta que la contiene no la toca, si no se la lleva. }
+function SeTocan(const ALlamada: TArray<string>; const AToolName: string; const AOp: TOperacion;
+  out ARuta: string): Boolean;
 
   // como la normaliza Windows, sin tocar el disco: llegan tal cual las escribio el
   // agente, y un D:\R\x\..\w no tocaba a D:\R\w (revisor de la jaula de la 1.35)
@@ -137,7 +141,7 @@ function SeTocan(const ALlamada: TArray<string>; const AOp: TOperacion; out ARut
 begin
   var L := Normales(ALlamada);
   var O := Normales(AOp.Rutas);
-  var SoloElSuyo := MatchText(AOp.Tool, SOLO_SU_FICHERO);
+  var SoloElSuyo := MatchText(AOp.Tool, SOLO_SU_FICHERO) and not MatchText(AToolName, SE_LLEVAN_LA_CARPETA);
   for var I := 0 to High(L) do
     for var J := 0 to High(O) do
       if RutaDentroDe(O[J], L[I]) or (RutaDentroDe(L[I], O[J]) and not SoloElSuyo) then
@@ -167,7 +171,7 @@ var
 begin
   Result := '';
   for var Op in GOps do
-    if (Op.Hilo <> TThread.CurrentThread.ThreadID) and SeTocan(ARutas, Op, Ruta) and
+    if (Op.Hilo <> TThread.CurrentThread.ThreadID) and SeTocan(ARutas, AToolName, Op, Ruta) and
        not (MatchText(AToolName, EN_LA_FILA_DEL_BUILD) and MatchText(Op.Tool, EN_LA_FILA_DEL_BUILD)) then
       Exit(MsgFmt(SR_SYS_OPERACION_EN_CURSO_FMT, [Ruta, Op.Tool, Desde(Op), Segundos(Op)]));
 end;
@@ -251,7 +255,7 @@ begin
   GLock.Enter;
   try
     for var Op in GOps do
-      if (Op.Hilo <> TThread.CurrentThread.ThreadID) and SeTocan(TRutas, Op, Ruta) then
+      if (Op.Hilo <> TThread.CurrentThread.ThreadID) and SeTocan(TRutas, '', Op, Ruta) then
         // la ruta enmascarada aqui, como la nota de las copias (Lsp.Papelera): la
         // respuesta se enmascara antes de llevar sus notas, y la de una tool de eco
         // (delphi_read) no se enmascaraba nunca: salia la letra de verdad (revisores
