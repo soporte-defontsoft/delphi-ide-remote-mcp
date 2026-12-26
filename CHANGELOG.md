@@ -466,6 +466,9 @@ Work towards 1.38: what the agents that use the server every day asked for in th
   control next to the new ones sent the whole batch one by one: a batch of 18 took 47 loads and ran out
   of time (DSGN-254) without saying that it was the form, not the list; now 6, and all of them written. The new ones
   stay last in that parent, with the note that says why.
+- **A batch of `set items=` with an event of the form itself** (its `OnCreate` next to the `OnClick` of its buttons, what is
+  wired when a form is made) no longer goes one by one: 6 events took 18 loads of the form and, in a slow one, the time
+  of the call; now 5 at most. Another property of the form still does: its size moves the rest.
 - **A long edit of a form has the time its client gives it**: four minutes when the call asked for progress (its
   heartbeats keep the client waiting), and the 50 s of always when it did not. It was 50 s for everybody.
 - **The edits of a big form are quicker.** One batch of 18 controls on a form of more than 10,000 lines classified the whole form

@@ -7936,6 +7936,66 @@ begin
   Result := True;
 end;
 
+{ Si todo lo de AProps son eventos de la raiz del form }
+function SoloEventosDeLaRaiz(const F: TFormEnEdicion; const AProps: TArray<string>): Boolean;
+var
+  ClsId: string;
+  Propias: TArray<TPropiedadDelUsuario>;
+  Hoja: TPropRec;
+  Hay: Boolean;
+begin
+  Result := (Length(AProps) > 0) and (ClaseDeJuezYPropias(F, F.Doc.Root, ClsId, Propias) = '');
+  for var P in AProps do
+    if Result then
+    begin
+      JuzgaPropiedad(F.Tabla, ClsId, P.Trim, '', Hoja, Hay);
+      Result := Hay and (Hoja.Kind = 'm');
+    end;
+end;
+
+{ Una tanda de set por componentes (EntradasPorComponente): los eventos del propio form, sueltos y delante, y los demas
+  juntos (PoneJuntos). La raiz no va en una tanda junta, que su tamano mueve a los demas; un evento suyo no toca a
+  nadie. El OnCreate del form con los OnClick de sus botones, lo que se enlaza al hacerlo, iba de una en una, a 3
+  cargas por entrada (informe de campo del 26-dic-2026: 6 eventos, sin tiempo; medido: 18 cargas, ahora 5). Lo que
+  contesta, lo de PoneJuntos }
+function PoneJuntosConLaRaiz(var F: TFormEnEdicion; ANombres, AOrden: TArray<string>;
+  AProps, AValores: TArray<TArray<string>>; out APuestos: TArray<TPuestoEnUno>;
+  out AEnOtros, AQuitadasEnOtros: TArray<string>; out AEnOrden: Boolean; out APorQueNo: string): Boolean;
+var
+  DeLaRaiz: TPuestoEnUno;
+  Fallida: Integer;
+begin
+  var G := -1;
+  for var I := 0 to High(ANombres) do
+    if MismoIdentificador(ANombres[I], NombreDe(F.Doc.Root)) then
+      G := I;
+  if (G < 0) or (Length(ANombres) < 2) or not SoloEventosDeLaRaiz(F, AProps[G]) then
+    Exit(PoneJuntos(F, ANombres, AOrden, AProps, AValores, APuestos, AEnOtros, AQuitadasEnOtros, AEnOrden, APorQueNo));
+  APuestos := nil;
+  AEnOtros := [];
+  AQuitadasEnOtros := [];
+  AEnOrden := False;
+  APorQueNo := '';
+  // (una negativa la dice la de siempre, con su entrada)
+  if (PoneEnMemoria(F, ANombres[G], AProps[G], AValores[G], DeLaRaiz, Fallida) <> '') or DeLaRaiz.NadaQueQuitar then
+    Exit(False);
+  // el orden de las que quedan, sin las suyas y con los numeros de ahora
+  var Orden: TArray<string> := [];
+  for var O in AOrden do
+  begin
+    var Punto := Pos('.', O);
+    var N := StrToInt(Copy(O, 1, Punto - 1));
+    if N <> G then
+      Orden := Orden + [IntToStr(if N > G then N - 1 else N) + Copy(O, Punto, MaxInt)];
+  end;
+  Delete(ANombres, G, 1);
+  Delete(AProps, G, 1);
+  Delete(AValores, G, 1);
+  Result := PoneJuntos(F, ANombres, Orden, AProps, AValores, APuestos, AEnOtros, AQuitadasEnOtros, AEnOrden, APorQueNo);
+  if Result then
+    Insert([DeLaRaiz], APuestos, G);
+end;
+
 { set items= (P2 de la 1.32.0): varios componentes en UNA escritura, todo o nada, cada
   uno juzgado como un set suelto (PoneEnMemoria) sobre lo que deja el anterior:
   una lista de objetos con component y prop/value, o component y props. Name (un renombre: toca
@@ -8033,7 +8093,8 @@ begin
       for var I := 0 to High(Filas) do
         DeCadaEntrada[I] := Filas[I][0].Trim;
       if EntradasPorComponente(DeCadaEntrada, Props, Valores, Nombres, Orden, PropsDe1, ValoresDe1) then
-        Juntas := PoneJuntos(F, Nombres, Orden, PropsDe1, ValoresDe1, Puestos, EnOtros, QuitadasEnOtros, EnOrden, PorQueNo)
+        Juntas := PoneJuntosConLaRaiz(F, Nombres, Orden, PropsDe1, ValoresDe1, Puestos, EnOtros, QuitadasEnOtros, EnOrden,
+          PorQueNo)
       else
         PorQueNo := MsgText(SF_DESIGNER_TANDA_DOS_VECES);
       if Juntas then

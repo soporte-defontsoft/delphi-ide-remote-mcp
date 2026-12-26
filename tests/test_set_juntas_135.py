@@ -28,6 +28,8 @@ fichero, deja el fichero IDENTICO byte a byte.
   J10 (1.38, revisor) un valor que el form no se queda (el Width de un panel alTop) y que al ponerse mueve a otro (su boton
       de la derecha): el fichero de los sueltos, con el boton en su sitio (la primera version lo dejaba fuera del panel)
   J11 (1.38, revisor) dos Align de la VCL: el fichero de los sueltos, con sus Explicit*
+  J12 (1.38, informe de campo del 26-dic) los eventos del propio form (OnCreate) con los de sus botones: sueltos los suyos y
+     juntos los demas; con otra propiedad suya, una detras de otra; un metodo que no esta, la negativa de siempre
 """
 import atexit
 import glob
@@ -48,6 +50,11 @@ s = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='set-juntas-135
 
 def d(**kw):
     return s.call('delphi_designer', kw, t=300)
+
+
+def raiz_del(f):
+    """(nombre, clase) del form"""
+    return [x.strip() for x in open(f, encoding='utf-8-sig').readline().split(None, 1)[1].split(':')]
 
 
 def pasadas():
@@ -202,6 +209,33 @@ try:
     time.sleep(1.1)
     with open(F, 'wb') as h:
         h.write(antes)
+
+    # J12
+    for m in ('Abre', 'Ensena', 'Pulsa'):
+        r = s.call('delphi_edit', {'path': F[:-4] + '.pas', 'insert': 'metodo', 'inclass': raiz_del(F)[1], 'visibility': 'published',
+                                   'code': 'procedure %s(Sender: TObject);\nbegin\n  Tag := 1;\nend;' % m})
+        check('fixture: el metodo %s' % m, not mc.fallo(r), r[:300])
+    RAIZ = raiz_del(F)[0]
+    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Boton', 'prop': 'OnClick', 'value': 'Pulsa'},
+                                            {'component': RAIZ, 'prop': 'OnCreate', 'value': 'Abre'},
+                                            {'component': 'Uno', 'props': "Text='x';OnChange=Pulsa"},
+                                            {'component': 'Dos', 'prop': 'OnChange', 'value': 'Pulsa'},
+                                            {'component': RAIZ, 'prop': 'OnShow', 'value': 'Ensena'}])
+    j = mc.como_json(r) or {}
+    check('J12 los eventos del propio form con los de los demas: juntas (DSGN-255) en 6 pasadas como mucho, cada uno en su sitio '
+          'de la respuesta y el fichero de los sueltos (ROJO sin el arreglo: 3 por entrada)',
+          not mc.fallo(r) and mc.es(r, 'SN_DESIGNER_SET_ITEMS_JUNTAS_FMT') and 1 <= pt <= 6 and ps >= 10 and ft == fs
+          and j.get('set') == ['Boton', RAIZ, 'Uno', 'Dos'] and b'OnShow = Ensena' in ft and b'OnCreate = Abre' in ft,
+          (r[:500], pt, ps, ft == fs))
+    r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': RAIZ, 'props': 'OnShow=nil;Width=700'},
+                                            {'component': 'Uno', 'prop': 'Text', 'value': "'y'"}])
+    check('J12 (guarda) la raiz con su tamano ademas: una detras de otra, y el fichero de los sueltos', not mc.fallo(r) and
+          mc.es(r, 'SN_DESIGNER_SET_ITEMS_FMT') and ft == fs and b'OnShow' not in ft and b"Text = 'y'" in ft, (r[:500], ft == fs))
+    con = open(F, 'rb').read()
+    r = d(command='set', path=F, items=[{'component': RAIZ, 'prop': 'OnCreate', 'value': 'NoEsta'},
+                                        {'component': 'Uno', 'prop': 'Text', 'value': "'z'"}])
+    check('J12 (guarda) un metodo que no esta: la negativa de siempre, con su entrada, y nada escrito',
+          mc.abre(r, 'SR_DESIGNER_ITEMS_ENTRADA_FMT') and 'NoEsta' in r and open(F, 'rb').read() == con, r[:400])
 
     # J6 (guarda, regla 7)
     r1 = d(command='set', path=F, component='Uno', prop='Hint', value="'g'")
