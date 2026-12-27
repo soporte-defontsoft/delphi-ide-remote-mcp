@@ -224,6 +224,15 @@ begin
   Result := T in [ftDate, ftTime, ftDateTime, ftTimeStamp, ftOraTimeStamp];
 end;
 
+{ ...o si la base llama fecha a la columna C aunque su controlador la entregue como texto: el ODBC antiguo de SQL Server
+  ("SQL Server", el que trae Windows) da asi los tipos posteriores a el, estos cuatro. La parte la calcula la base, que si
+  sabe lo que es. fields decia datetime2 y summary que no era una fecha (completo de la 1.39, en una maquina sin otro
+  controlador; medido aqui obligando a FireDAC a usar ese) }
+function EsCampoDeFecha(const C: TCampoDb): Boolean;
+begin
+  Result := EsFecha(C.TipoDeCampo) or MatchText(C.Tipo, ['date', 'time', 'datetime2', 'datetimeoffset']);
+end;
+
 { AValor convertido al tipo de ACampo, con los jueces de la RTL (ISO 8601,
   el BCD y el flotante en la forma invariante) y LA gramatica del si/no; el
   parametro se tipa con el tipo del campo, que PG no compara un entero con un
@@ -1089,7 +1098,7 @@ begin
       if Length(Trozos) = 2 then
       begin
         Parte := IndexText(Trozos[1].Trim, PARTES_DE_FECHA);
-        if (Parte < 0) or not EsFecha(C.TipoDeCampo) then
+        if (Parte < 0) or not EsCampoDeFecha(C) then
           Exit(MsgFmt(SR_DB_PARTE_FMT, [G]));
         Expr := '{fn ' + FUNCIONES_DE_PARTE[Parte] + '(' + Expr + ')}';
         Etiquetas := Etiquetas + [C.Nombre + ':' + PARTES_DE_FECHA[Parte]];

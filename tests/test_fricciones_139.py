@@ -5,6 +5,7 @@
      (ROJO con la 1.38: LSP-029 y LSP-030; una columna mas alla, si)
   P2 ...y contesta lo mismo que la de "Type"
   P3 un USO de un nombre escapado no lo resuelve el motor, ni en el nombre, y la respuesta lo dice entre lo que no contesta
+  P4 hover no contesta ni donde se declara, y lo dice (ROJO con la r4: decia que ahi si; completo de la 1.39)
   D1 delphi_build de un paquete dice donde dejo su .dcp, y esta alli (ROJO con la 1.38)
   D2 ...tambien cuando va en otra carpeta que el .bpl
   D3 un programa no lo dice
@@ -90,6 +91,10 @@ try:
           [(t, a[:200]) for t, a, _ in pares])
     check('P2 ...lo mismo que en el nombre', all(limpia(a) == limpia(b) for _, a, b in pares),
           [(t, a[:150], b[:150]) for t, a, b in pares if limpia(a) != limpia(b)])
+
+    r = pregunta('delphi_hover', C + 1)
+    check('P4 hover no contesta ni donde se declara, y lo dice', mc.es(r, 'SN_LSP_NULL_NOTE')
+          and 'and delphi_hover not even there' in r, r[-400:])
 
     L, C = pos[1]
     uso = [pregunta(t, C + 1) for t in ('delphi_definition', 'delphi_references')]

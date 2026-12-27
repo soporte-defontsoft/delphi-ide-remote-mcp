@@ -57,8 +57,9 @@ the MCP `initialize` response (`serverInfo.version`).
   their common `.dcp` folder is written as the IDE writes it, with `$(Platform)` and `$(Config)`: that folder was not
   found and the package "did not compile as it is" (`RENAME-045`).
 - Small ones that agents reported. The position `delphi_search` gives for `&Type` (the one of the `&`) works in
-  `delphi_definition`, `delphi_hover`, `delphi_references` and `delphi_rename_symbol`, and their answers say that the
-  engine resolves a name written with `&` only where it is declared. `delphi_build` of a package says where its `.dcp`
+  `delphi_definition`, `delphi_references` and `delphi_rename_symbol`, and their answers and `delphi_hover` say that the
+  engine resolves a name written with `&` only where it is declared, and never gives its hover. `delphi_build` of a
+  package says where its `.dcp`
   is (`dcp`). `delphi_diagnostics` says in its description that a unit no project reaches is refused.
   And a candidate says so in its version (`1.39.0-r2`), in the handshake, `delphi_workspace` and the reports: it said the
   published one, and an agent told its user that what was already installed was still to come.
@@ -67,6 +68,9 @@ the MCP `initialize` response (`serverInfo.version`).
   `VerInfo_Keys`), from the version that build has: it starts at 1 without them, and a 2.1.0.45 was followed by a
   2.1.0.1. Without `platform` and `config` it says to repeat the call with them. Measured in the version of the binaries.
 - `delphi_rename_symbol` of a name written with `&` left the `&`: asking `Clase` for `&Type` wrote `&Clase`.
+- `delphi_db summary` by a part of a date (`field:year`) refused a `datetime2`, `date`, `time` or `datetimeoffset` of SQL
+  Server on a machine whose only driver is the one Windows brings, which hands them over as text (`DB-018`, "for a date
+  field", while `fields` said `datetime2`).
 - An `insert` of several with a non-visual component or a frame among them judged ALL of them one by one, two or three
   loads of the form each: eight buttons with a `TTimer` in the middle take 7 loads now, and leave the same form.
 - `delphi_rename_symbol` and the skill say that a file a failed rename could not put back is named (`SYS-018`), and that

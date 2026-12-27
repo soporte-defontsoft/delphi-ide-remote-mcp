@@ -59,7 +59,7 @@ const
   { La version que dice el servidor (el handshake, delphi_workspace, delphi_report, la bandeja). Una CANDIDATA lleva la que
     viene y su numero, 1.39.0-r2, y el ritual se lo quita (release_check no deja publicar con el): hasta la 1.39 decia la
     publicada, y el 27-dic-2026 un agente le dijo a David que lo que ya tenia puesto estaba sin desplegar (su informe) }
-  SERVER_VERSION = '1.39.0-r4';
+  SERVER_VERSION = '1.39.0-r5';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -503,7 +503,7 @@ const
   LO_QUE_EL_MOTOR_NO_DICE = 'the type parameter (T) of a generic method, a field of type T of a generic class seen ' +
     'through an instance of it (or from another unit), an interface method that a property of that interface reads or writes, ' +
     'a constant declared inside a class asked at its declaration when its own unit does not use it (ask at a use), ' +
-    'a use of a name written with & (&Type: it resolves only where it is declared)';
+    'a use of a name written with & (&Type: it resolves only where it is declared, and delphi_hover not even there)';
   // (no se sabe si aun indexa o si no lo dira nunca, y se dicen las dos)
   SR_LSP_WARMING =
     '[LSP-025 DENIED] The engine recognizes the symbol at that ' +
