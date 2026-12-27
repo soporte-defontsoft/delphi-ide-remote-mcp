@@ -664,7 +664,10 @@ in frame. Do the gesture you came for and nothing else.
   (`FileVersion`, `ProductVersion`...) live inside `VerInfo_Keys` and are
   not properties: `get-property name=FileVersion` shows the one the build
   reads, `set-version` writes the version, and `set-property` of a key is
-  refused (`CFG-158`). The `APK_*` properties belong to RAD Studio's
+  refused (`CFG-158`). A version that counts its builds: `set-property
+  name=VerInfo_AutoIncVersion value=true` with the `platform` and the
+  `config` of each build you make, and it goes on from the version that
+  build has. The `APK_*` properties belong to RAD Studio's
   Android targets: `set-property` of one is refused (`CFG-156`), a project
   that carries one does not build (`BUILD-017`), and `remove-property
   name=APK_RootDir` takes it out wherever it is (`CFG-157`). A
@@ -826,4 +829,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.38.0 -->
+<!-- contract reviewed: v1.39.0 -->
