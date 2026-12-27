@@ -495,10 +495,12 @@ const
     dicen las dos. (Decia tambien un metodo cuyo cuerpo es solo ";", del 31-oct:
     desde que se le dan los ajustes enteros lo contesta, 96 de 96, 24-dic-2026.) }
   { Lo que DelphiLSP no resuelve nunca, preguntado tambien desde las demas apariciones: medido con el motor a
-    pelo el 24-dic-2026 (test_matriz_del_motor_138, SIN_RESPUESTA). UNA lista para los mensajes que lo dicen }
+    pelo el 24-dic-2026 (test_matriz_del_motor_138, SIN_RESPUESTA) y, un nombre escapado, el 27-dic-2026
+    (test_fricciones_139, P3). UNA lista para los mensajes que lo dicen }
   LO_QUE_EL_MOTOR_NO_DICE = 'the type parameter (T) of a generic method, a field of type T of a generic class seen ' +
     'through an instance of it (or from another unit), an interface method that a property of that interface reads or writes, ' +
-    'a constant declared inside a class asked at its declaration when its own unit does not use it (ask at a use)';
+    'a constant declared inside a class asked at its declaration when its own unit does not use it (ask at a use), ' +
+    'a use of a name written with & (&Type: it resolves only where it is declared)';
   // (no se sabe si aun indexa o si no lo dira nunca, y se dicen las dos)
   SR_LSP_WARMING =
     '[LSP-025 DENIED] The engine recognizes the symbol at that ' +
@@ -4127,6 +4129,13 @@ const
     'down, and msbuild reads a .dproj top to bottom. To use it, the value ' +
     'goes below it: remove-property %s and set-property again writes it at ' +
     'the end of its group.';
+  { VerInfo_AutoIncVersion sin un VerInfo_Build en el grupo donde msbuild cuenta (E7 de la 1.39). %0:s = ese build,
+    %1:s = el numero que tiene ahora, de otro grupo, o ninguno; %2:s, %3:s = su plataforma y su configuracion }
+  SF_CFG_AUTOINC_SIN_SEMILLA_FMT =
+    ' NOTE: msbuild counts in the group of the build it makes, and %0:s has no VerInfo_Build of its own (it takes %1:s ' +
+    'from another group): the first build there starts again at 1, so its version goes DOWN. Give it the number to ' +
+    'count from: set-property name=VerInfo_Build value=<n> platform=%2:s config=%3:s, and the same for each other ' +
+    'build you make.';
 
   SN_CFG_PROPERTY_YA_FMT =
     '[CFG-137] %s is already %s for %s (the PropertyGroup %s): nothing ' +
@@ -14287,7 +14296,8 @@ const
 
   // Descripciones que estaban en linea en Mcp.Tools.DelphiExtra.pas (paso 3d, 27-sep-2026)
   SP_BUILD_PATH =
-    'Absolute path of the Delphi source to lint (.pas/.dpr/.dpk; an include has no lint: delphi_build gives ' +
+    'Absolute path of the Delphi source to lint (.pas/.dpr/.dpk, of a project: a unit no project reaches is ' +
+    'refused; an include has no lint: delphi_build gives ' +
     'its errors)';
 
   SP_BUILD_PATH_2 =

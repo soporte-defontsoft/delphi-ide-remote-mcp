@@ -43,6 +43,12 @@ the MCP `initialize` response (`serverInfo.version`).
   the commands that rewrite the tree, the server looks through the whole of it for links that lead outside the workspace,
   and it asked Windows about every file one by one, when the listing of its folder already says it. In a repository of
   4,500 files on a NAS, a `status` took 16 s and takes half a second. What it refuses is the same (`GIT-076`).
+- Small ones that agents reported. The position `delphi_search` gives for `&Type` (the one of the `&`) works in
+  `delphi_definition`, `delphi_hover`, `delphi_references` and `delphi_rename_symbol`, and their answers say that the
+  engine resolves a name written with `&` only where it is declared. `delphi_build` of a package says where its `.dcp`
+  is (`dcp`). `delphi_config set-property VerInfo_AutoIncVersion=true` warns when the group of that build has no
+  `VerInfo_Build` of its own: msbuild would count from 1 and the next version would be a lower one. And
+  `delphi_diagnostics` says in its description that a unit no project reaches is refused.
 - An `insert` of several with a non-visual component or a frame among them judged ALL of them one by one, two or three
   loads of the form each: eight buttons with a `TTimer` in the middle take 7 loads now, and leave the same form.
 - `delphi_rename_symbol` and the skill say that a file a failed rename could not put back is named (`SYS-018`), and that
@@ -59,6 +65,7 @@ the MCP `initialize` response (`serverInfo.version`).
   renames left it as it was, and an old log could be reused. And a case of that bank whose program does not run, or a
   rename that says it was applied and changed no file, is no longer taken for a good one.
 - `test_por_donde_va_139`: what each of those tools says while it runs, that it never goes back, and that no path is in it.
+- `test_fricciones_139`: those four, and that msbuild does start at 1 when it is not told otherwise.
 - `test_insert_dentro_139`: each of those pairs, VCL and FMX, in a data module and in the menu a form inherits, what is
   refused, that the projects compile, and that one call leaves byte for byte what the calls one by one leave.
 - `test_build_lista_blanca_1212` (W16): the two pieces, the entity, the `<Output>` of a task, and their controls.

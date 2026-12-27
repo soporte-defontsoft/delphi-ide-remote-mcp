@@ -296,7 +296,8 @@ begin
   Result := PosicionQueNoSePregunta(Params.Path, Params.Line, Params.Character);
   if Result <> '' then
     Exit;
-  R := FindDelphiReferences(Params.Path, Params.Line, Params.Character, Params.AllRoots);
+  R := FindDelphiReferences(Params.Path, Params.Line, ColumnaDelNombre(Params.Path, Params.Line, Params.Character),
+    Params.AllRoots);
   try
     // cada lista de usos por carpeta y fichero (el organizador), al
     // contestar: por dentro sigue plana, que es como la consume el rename.

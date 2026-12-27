@@ -1676,7 +1676,8 @@ begin
   Client := TLspSession.Instance.AcquireFor(Params.Path, Settings);
   // justo detras de un nombre es ese nombre, como en el editor: el motor lo contesta asi, y sin saber cual era
   // salia el primero de la linea (24-dic-2026: 'var' por la L de 'L.Text')
-  var Caracter := Params.Character;
+  // (y el & de un nombre escapado es de ese nombre: ColumnaDelNombre)
+  var Caracter := ColumnaDelNombre(Params.Path, Params.Line, Params.Character);
   var Ident := IdentificadorEn(Params.Path, Params.Line, Caracter);
   if (Ident = '') and (Caracter > 0) then
   begin
@@ -1917,13 +1918,14 @@ begin
   if Result <> '' then
     Exit;
   Client := TLspSession.Instance.AcquireFor(Params.Path, Settings);
+  var Columna := ColumnaDelNombre(Params.Path, Params.Line, Params.Character); // en un &Type, su nombre
   // la firma y la ruta de un simbolo de FUERA salian (medido el 9-oct-2026)
   var HaySitio: Boolean;
   var Cruda: TLoc;
-  Result := DefinicionDeFueraEn(Client, Params.Path, Params.Line, Params.Character, HaySitio, Cruda);
+  Result := DefinicionDeFueraEn(Client, Params.Path, Params.Line, Columna, HaySitio, Cruda);
   if Result <> '' then
     Exit;
-  Resp := Client.Hover(TLspClient.PathToUri(Params.Path), Params.Line, Params.Character);
+  Resp := Client.Hover(TLspClient.PathToUri(Params.Path), Params.Line, Columna);
   // lo que hover sabe y definition calla (el campo T de una clase generica) no se sabe de donde es: si el
   // proyecto trae algo de fuera, se niega (revisor de la 1.38: daba la firma de un campo de una unidad de fuera)
   if not HaySitio and (Resp.FindValue('result.contents.value') <> nil) then
@@ -1943,7 +1945,7 @@ begin
     // como ruta) y la nota, enmascarados (Lsp.Mascara.EnmascaraSalvoCodigo)
     var Texto := '';
     if HaySitio then
-      Texto := HoverDeLaDeAqui(Client, Params.Path, Params.Line, Params.Character, V.Value, Cruda);
+      Texto := HoverDeLaDeAqui(Client, Params.Path, Params.Line, Columna, V.Value, Cruda);
     if Texto = '' then
       Texto := EnlacesComoRutas(V.Value);
     Result := EnmascaraSalvoCodigo(Texto + NoSettingsNote(Settings));

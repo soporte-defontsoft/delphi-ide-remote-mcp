@@ -2476,6 +2476,21 @@ begin
       Vacias[I] := '$(' + Vacias[I] + ')';
     Pisada := Pisada + MsgFmt(SF_CFG_PROPERTY_ANTES_DE_DEFINIR_FMT, [string.Join(', ', Vacias), Nombre]);
   end;
+  // el autoincremento de msbuild (IncrementBuildNumber, CodeGear.Common.Targets) cuenta en el grupo de la configuracion
+  // y la plataforma que compila; sin un VerInfo_Build suyo empieza en 1, tenga el que tenga otro grupo, y el binario
+  // siguiente sale con una version MENOR (informe de campo del 26-dic-2026; E7 de la 1.39)
+  if SameText(Nombre, 'VerInfo_AutoIncVersion') and SameText(Valor, 'true') then
+  begin
+    var PlatCuenta := IfThen(Plat <> '', Plat, Info.PlataformaPorDefecto);
+    var CfgCuenta := IfThen(Cfg <> '', Cfg, Info.ConfigPorDefecto);
+    var Cuenta := Xml;
+    var SuBuild: string;
+    var FaltaCuenta: TFaltaDeGrupo;
+    if PonPropiedadDelBuild(Cuenta, ETIQUETAS_DE_VERSION[3], '1', PlatCuenta, CfgCuenta, False, SuBuild, FaltaCuenta) and
+       (SuBuild = '') then
+      Pisada := Pisada + MsgFmt(SF_CFG_AUTOINC_SIN_SEMILLA_FMT, [NombreDelBuild(PlatCuenta, CfgCuenta),
+        ONinguno(EffectiveProperty(Xml, ETIQUETAS_DE_VERSION[3], PlatCuenta, CfgCuenta)), PlatCuenta, CfgCuenta]);
+  end;
   // lo que ya era no se escribe, ni copia (como set-active)
   if Xml = Original then
     Exit(MsgFmt(SN_CFG_PROPERTY_YA_FMT, [Nombre, Valor, Donde, Grupo]) + Pisada);

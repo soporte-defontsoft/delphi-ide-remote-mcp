@@ -97,12 +97,11 @@ begin
   if Result <> '' then
     Exit;
   try
+    var Columna := ColumnaDelNombre(Params.Path, Params.Line, Params.Character); // en un &Type, su nombre
     if Mode = 'apply' then
-      Ret := RenameApply(Params.Path, Params.Line, Params.Character,
-        Params.NewName.Trim, Desde)
+      Ret := RenameApply(Params.Path, Params.Line, Columna, Params.NewName.Trim, Desde)
     else
-      Ret := RenamePreview(Params.Path, Params.Line, Params.Character,
-        Params.NewName.Trim, False, Desde);
+      Ret := RenamePreview(Params.Path, Params.Line, Columna, Params.NewName.Trim, False, Desde);
     // cada lista por carpeta y fichero (el organizador; por dentro sigue
     // plana: apply la recorta y la apila asi) y lo demas enmascarado, menos la
     // linea de cada cambio: la misma forma que la de delphi_designer set

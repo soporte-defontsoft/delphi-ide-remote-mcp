@@ -5452,6 +5452,21 @@ begin
         end;
         if Note <> '' then
           Result.AddPair('outputNote', Note);
+        // ...y de un paquete su .dcp, con el que compila quien lo requiere: va en su carpeta, no siempre la del .bpl
+        // (dos agentes lo buscaron, 26-dic-2026; E10 de la 1.39)
+        if EsPaquete then
+          for var S in BuildOutputDirs(TPath.GetFullPath(ADprojPath), Plat, Cfg) + Suplidas do
+          begin
+            var Dcp := '';
+            if SameText(S.Tag, 'DCC_DcpOutput') and (S.Dir <> '') then
+              Dcp := TPath.Combine(S.Dir, TPath.GetFileNameWithoutExtension(FuentePrincipalDelBuild(
+                TPath.GetFullPath(ADprojPath), Plat, Cfg)) + '.dcp');
+            if (Dcp <> '') and ExisteYSeLee(Dcp) then
+            begin
+              Result.AddPair('dcp', Dcp);
+              Break;
+            end;
+          end;
       end;
       // Un Build (o Make) de una plataforma que corre por PAServer deja el
       // programa AQUI; remote-run ejecuta lo DESPLEGADO. opencode, 17-nov

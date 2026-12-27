@@ -149,6 +149,10 @@ function PositionOutOfRange(const APath: string; ALine, AChar: Integer): string;
   puerta a mano (W7 de la auditoria de duplicados del 16-oct; V34 de la
   1.23). delphi_rename_symbol pasa antes la de escritura si escribe. }
 function PosicionQueNoSePregunta(const APath: string; ALine, AChar: Integer): string;
+{ La columna que se le pregunta al motor de un nombre: AChar, o la siguiente si alli esta el & de un nombre
+  escapado (&Type). delphi_search da la posicion de lo que se busco, y con "&Type" es la del &: el motor no
+  resuelve nada en el (medido el 26-dic-2026; E11 de la 1.39). La posicion ya paso PosicionQueNoSePregunta }
+function ColumnaDelNombre(const APath: string; ALine, AChar: Integer): Integer;
 
 { Si una linea del fichero ES la de un ancla: LA regla de los motores de
   Pascal y de texto, de sus bloques, de occurrence y del preview del
@@ -2017,6 +2021,21 @@ begin
   Result := ReadPathDenied(APath);
   if Result = '' then
     Result := PositionOutOfRange(APath, ALine, AChar);
+end;
+
+function ColumnaDelNombre(const APath: string; ALine, AChar: Integer): Integer;
+var
+  Enc: string;
+begin
+  Result := AChar;
+  try
+    var Lineas := LineasDelTexto(PatchLoadText(APath, Enc));
+    if (ALine <= High(Lineas)) and (Copy(Lineas[ALine], AChar + 1, 1) = '&') and
+       EsIdentificador(Copy(Lineas[ALine], AChar + 2, 1)) then
+      Inc(Result);
+  except
+    // sin leerlo, la que se pide: lo dira el motor
+  end;
 end;
 
 { READ-007 entero: que unos bytes no cuadran con su codificacion, con la

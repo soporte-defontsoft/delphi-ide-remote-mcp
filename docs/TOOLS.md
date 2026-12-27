@@ -148,7 +148,7 @@ Compiler-grade errors/warnings/hints of one Delphi source (Error Insight, Delphi
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `path` | string | **yes** | Absolute path of the Delphi source to lint (.pas/.dpr/.dpk; an include has no lint: delphi_build gives its errors) |
+| `path` | string | **yes** | Absolute path of the Delphi source to lint (.pas/.dpr/.dpk, of a project: a unit no project reaches is refused; an include has no lint: delphi_build gives its errors) |
 <!-- /contract -->
 
 ## Read files & explore
