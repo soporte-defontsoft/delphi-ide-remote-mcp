@@ -2739,32 +2739,19 @@ const
 // lo busca en la de -LN - que en una compilacion aparte es la de la casa - y en el search path: sin ella, un paquete
 // que delphi_build compila "no compilaba tal como esta" (E2202 Required package not found; segunda pasada de
 // revisores de la 1.38, medido). Va al FINAL del search path (medido el 25-dic-2026 con dcc64 37.0: por -U lo
-// encuentra; por -O, -I o -R, no), y la puerta la juzga como una mas de el. La de ESTE build (EffectiveProperty: con
-// una por plataforma o por configuracion se tomaba la primera escrita), y de cualquier proyecto que la declare: un
+// encuentra; por -O, -I o -R, no), y la puerta la juzga como una mas de el. La de ESTE build (CarpetaDeSalidaDeclarada),
+// y de cualquier proyecto que la declare: un
 // programa que usa en ejecucion un paquete de su grupo la necesita igual (tercera pasada, medido). '' si no la
 // declara, no es de lo que un build lee, no existe o no cabe en un /p: de msbuild (va entre %22, y un ; partiria la
 // lista de dcc). UN lector: la puerta (LecturasDelBuildDenegada) y la orden (RunMsBuild) preguntan aqui
 function DcpDeclaradaParaAparte(const ADprojPath, APlat, ACfg: string): string;
 begin
   Result := '';
-  var Suya := '';
-  try
-    Suya := EffectiveProperty(LeeTexto(ADprojPath, [ltJaula]), 'DCC_DcpOutput', APlat, ACfg).Trim;
-  except
-    // no se deja leer: lo dira el build
-  end;
-  if Suya = '' then
-    Exit;
-  // (su carpeta, por EL que resuelve las salidas de un proyecto)
-  for var S in BuildOutputDirs(ADprojPath, APlat, ACfg) do
-    if SameText(S.Tag, 'DCC_DcpOutput') and SameText(S.Value.Trim, Suya) and (S.Dir <> '') then
-    begin
-      var Dentro: string;
-      if (S.Dir.IndexOfAny(['%', '$', '@', ';', '"', '*', '?']) < 0) and not LecturaDelBuildDenegada(S.Dir, Dentro) and
-         TDirectory.Exists(S.Dir) then
-        Result := SinBarraFinal(S.Dir);
-      Exit;
-    end;
+  var Suya := CarpetaDeSalidaDeclarada(ADprojPath, 'DCC_DcpOutput', APlat, ACfg);
+  var Dentro: string;
+  if (Suya <> '') and (Suya.IndexOfAny(['%', '$', '@', ';', '"', '*', '?']) < 0) and
+     not LecturaDelBuildDenegada(Suya, Dentro) and TDirectory.Exists(Suya) then
+    Result := SinBarraFinal(Suya);
 end;
 
 { Las globales del build: las de la orden, los eventos que vacia
@@ -5455,18 +5442,20 @@ begin
         // ...y de un paquete su .dcp, con el que compila quien lo requiere: va en su carpeta, no siempre la del .bpl
         // (dos agentes lo buscaron, 26-dic-2026; E10 de la 1.39)
         if EsPaquete then
-          for var S in BuildOutputDirs(TPath.GetFullPath(ADprojPath), Plat, Cfg) + Suplidas do
+        begin
+          var DirDcp := CarpetaDeSalidaDeclarada(TPath.GetFullPath(ADprojPath), 'DCC_DcpOutput', Plat, Cfg);
+          if DirDcp = '' then // sin declararla, la que suplio este build
+            for var S in Suplidas do
+              if SameText(S.Tag, 'DCC_DcpOutput') then
+                DirDcp := S.Dir;
+          if DirDcp <> '' then
           begin
-            var Dcp := '';
-            if SameText(S.Tag, 'DCC_DcpOutput') and (S.Dir <> '') then
-              Dcp := TPath.Combine(S.Dir, TPath.GetFileNameWithoutExtension(FuentePrincipalDelBuild(
-                TPath.GetFullPath(ADprojPath), Plat, Cfg)) + '.dcp');
-            if (Dcp <> '') and ExisteYSeLee(Dcp) then
-            begin
+            var Dcp := TPath.Combine(DirDcp, TPath.GetFileNameWithoutExtension(FuentePrincipalDelBuild(
+              TPath.GetFullPath(ADprojPath), Plat, Cfg)) + '.dcp');
+            if ExisteYSeLee(Dcp) then
               Result.AddPair('dcp', Dcp);
-              Break;
-            end;
           end;
+        end;
       end;
       // Un Build (o Make) de una plataforma que corre por PAServer deja el
       // programa AQUI; remote-run ejecuta lo DESPLEGADO. opencode, 17-nov

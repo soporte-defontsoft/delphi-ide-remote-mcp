@@ -111,16 +111,26 @@ if not mc:
     if ml:
         mc = re.search(r'^## \[([^\]]+)\] - ',
                        open(os.path.join(REPO, ml.group(1)), encoding='utf-8').read(), re.M)
-check('CHANGELOG mas reciente == SERVER_VERSION (%s)' % (mv and mv.group(1)),
-      bool(mv and mc) and mv.group(1) == mc.group(1),
+
+
+def de_esa(publicada):
+    """Lo que dice el servidor frente a la ultima PUBLICADA que dice un documento: la misma, o - una candidata,
+    1.39.0-r2 - una posterior. Publicar con ese apellido no lo deja release_check."""
+    num = lambda v: tuple(int(n) for n in re.findall(r'\d+', v.split('-')[0]))
+    dice = mv.group(1) if mv else ''
+    return num(dice) > num(publicada) if re.fullmatch(r'\d+\.\d+\.\d+-r\d+', dice) else dice == publicada
+
+
+check('CHANGELOG mas reciente == SERVER_VERSION, o una candidata de la que viene (%s)' % (mv and mv.group(1)),
+      bool(mv and mc) and de_esa(mc.group(1)),
       (mv and mv.group(1), mc and mc.group(1)))
 # el badge de descarga del README es ESTATICO desde la 1.20.0: el dinamico de
 # shields.io preguntaba a la API de GitHub en cada visita y pintaba "Unable to
 # select next GitHub token from pool" cuando se le agotaban (David, 16-oct). La
 # version escrita es una copia: este check la ata a SERVER_VERSION en el ritual
 mb = re.search(r'img\.shields\.io/badge/download-v([0-9.]+)-', readme)
-check('el badge de descarga del README == SERVER_VERSION (%s)' % (mv and mv.group(1)),
-      bool(mv and mb) and mv.group(1) == mb.group(1),
+check('el badge de descarga del README == SERVER_VERSION, o una candidata de la que viene (%s)' % (mv and mv.group(1)),
+      bool(mv and mb) and de_esa(mb.group(1)),
       (mv and mv.group(1), mb and mb.group(1)))
 
 # ---- CHANGELOG por linea menor ------------------------------------------
@@ -131,7 +141,9 @@ check('el badge de descarga del README == SERVER_VERSION (%s)' % (mv and mv.grou
 # fijo, y en la 1.19.0 la linea 1.18 entera se quedo dentro: ninguna puerta
 # lo miraba (David lo vio el 15-oct). [Unreleased] no lleva fecha y no cuenta.
 if mv:
-    linea = '.'.join(mv.group(1).split('.')[:2])
+    # (una candidata, 1.39.0-r2, no ha abierto su linea: la anterior sale de aqui al publicar)
+    dice = mc.group(1) if mc and '-' in mv.group(1) else mv.group(1)
+    linea = '.'.join(dice.split('.')[:2])
     ajenas = [v for v in re.findall(r'^## \[([^\]]+)\] - ', ch, re.M)
               if '.'.join(v.split('.')[:2]) != linea]
     check('CHANGELOG.md solo lleva la linea en curso (%s); las anteriores, en docs/changelog' % linea,

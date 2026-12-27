@@ -42,13 +42,20 @@ the MCP `initialize` response (`serverInfo.version`).
 - **`delphi_git` was slow in a repository on a network drive**: before `status`, `diff`, `add`, a `commit` with `paths` and
   the commands that rewrite the tree, the server looks through the whole of it for links that lead outside the workspace,
   and it asked Windows about every file one by one, when the listing of its folder already says it. In a repository of
-  4,500 files on a NAS, a `status` took 16 s and takes half a second. What it refuses is the same (`GIT-076`).
+  4,500 files in 160 folders on a NAS, a `status` took 16 s and takes half a second. Going through a real one of 1,110
+  folders, over a link between two sites and turn and turn about: 33 to 173 s before, 2 to 10 s now, as the latency of
+  the moment goes; git's own look at the disk comes on top. What it refuses is the same (`GIT-076`).
+- A rename in a package that requires another one of its group was refused, or done without asking the compiler, when
+  their common `.dcp` folder is written as the IDE writes it, with `$(Platform)` and `$(Config)`: that folder was not
+  found and the package "did not compile as it is" (`RENAME-045`).
 - Small ones that agents reported. The position `delphi_search` gives for `&Type` (the one of the `&`) works in
   `delphi_definition`, `delphi_hover`, `delphi_references` and `delphi_rename_symbol`, and their answers say that the
   engine resolves a name written with `&` only where it is declared. `delphi_build` of a package says where its `.dcp`
   is (`dcp`). `delphi_config set-property VerInfo_AutoIncVersion=true` warns when the group of that build has no
-  `VerInfo_Build` of its own: msbuild would count from 1 and the next version would be a lower one. And
-  `delphi_diagnostics` says in its description that a unit no project reaches is refused.
+  `VerInfo_Build` of its own and its version is not at 0: msbuild counts from 1 there, and it says the version of now and
+  the one after the next build. `delphi_diagnostics` says in its description that a unit no project reaches is refused.
+  And a candidate says so in its version (`1.39.0-r2`), in the handshake, `delphi_workspace` and the reports: it said the
+  published one, and an agent told its user that what was already installed was still to come.
 - An `insert` of several with a non-visual component or a frame among them judged ALL of them one by one, two or three
   loads of the form each: eight buttons with a `TTimer` in the middle take 7 loads now, and leave the same form.
 - `delphi_rename_symbol` and the skill say that a file a failed rename could not put back is named (`SYS-018`), and that

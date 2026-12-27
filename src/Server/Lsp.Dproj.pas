@@ -1476,6 +1476,12 @@ function DprojConOtroNombre(const AXml, ADir, AViejo, ANuevo: string): string;
 function BuildOutputDirs(const ADprojPath, APlatform, AConfig: string;
   out AVacias: TArray<string>): TArray<TBuildOutputDir>; overload;
 function BuildOutputDirs(const ADprojPath, APlatform, AConfig: string): TArray<TBuildOutputDir>; overload;
+{ La carpeta de la salida ATag (DCC_DcpOutput...) que el .dproj DECLARA para ESTE build: la que EL juez da a ese build
+  (EffectiveProperty, ya expandida), por EL expansor y EL resolutor de las salidas. '' si no la declara, no se deja leer
+  o no se sabe resolver. Las de arriba son las de TODOS los builds, para la puerta: quien buscaba en ellas la suya se
+  quedaba con la primera escrita, o comparaba lo escrito con lo expandido, y .\$(Platform)\$(Config), lo que escribe el
+  IDE, no casaba nunca (segundo lector de la 1.39, medido) }
+function CarpetaDeSalidaDeclarada(const ADprojPath, ATag, APlatform, AConfig: string): string;
 
 { Los ficheros de recursos que los targets escriben JUNTO al .dproj cuando no
   hay BRCC_OutputDir ($(BRCC_OutputDir)<nombre>.res, CodeGear.Common.Targets):
@@ -4565,6 +4571,21 @@ begin
   finally
     List.Free;
   end;
+end;
+
+function CarpetaDeSalidaDeclarada(const ADprojPath, ATag, APlatform, AConfig: string): string;
+begin
+  Result := '';
+  var Dir := CarpetaDelDproj(ADprojPath);
+  var Suya := '';
+  try
+    Suya := EffectiveProperty(LeeTexto(ADprojPath, [ltJaula]), ATag, APlatform, AConfig).Trim;
+  except
+    // no se deja leer: lo dira el build
+  end;
+  Suya := ExpandOutputMacros(Suya, Dir, TPath.GetFileNameWithoutExtension(ADprojPath), APlatform, AConfig).Trim;
+  if Suya <> '' then
+    Result := ResuelveSalida(Suya, Suya, Suya, Dir);
 end;
 
 { EL nombre del .res de version en una carpeta: <carpeta>\<proyecto>.res,

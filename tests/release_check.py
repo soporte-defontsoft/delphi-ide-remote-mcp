@@ -48,6 +48,7 @@ ver = re.search(r"SERVER_VERSION = '([^']+)'", texts).group(1)
 ch = open(os.path.join(REPO, 'CHANGELOG.md'), encoding='utf-8').read()
 head = re.search(r'^## \[([^\]]+)\] - ', ch, re.M).group(1)
 check('SERVER_VERSION == CHANGELOG head (%s)' % ver, ver == head, head)
+check('SERVER_VERSION no es la de una candidata', re.fullmatch(r'\d+\.\d+\.\d+', ver), ver)
 
 m = re.match(r'^(\d+)\.(\d+)\.(\d+)', ver)
 winver = '%s.%s.%s.0' % m.groups()

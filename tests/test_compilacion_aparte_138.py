@@ -15,7 +15,8 @@ revisores de la 1.38 (rev9, 25-dic-2026) encontro por donde se salia; cada caso 
   T6 un paquete que REQUIERE a otro de su grupo, con su .dcp en la carpeta que declaran los dos: el compilador juzga.
      ROJO: RENAME-045, E2202 Required package not found, de un paquete que delphi_build compila. Y con una carpeta por
      plataforma, la de este build; y un programa que usa ese paquete en ejecucion (ROJOS contra d9b722dc: se tomaba la
-     primera escrita, y solo de un paquete)
+     primera escrita, y solo de un paquete); y escrita con $(Platform) y $(Config), como la escribe el IDE (ROJO con la
+     1.38.0: no casaba nunca)
   T7 otro build tiene el compilador mas de lo que espera un cliente: el rename contesta a tiempo y lo dice, y el
      siguiente se vuelve a comprobar. ROJO: duraba cola + compilacion (64 s), y el proyecto quedaba apuntado como de
      64 s: no se comprobaba ningun rename suyo hasta reiniciar el servicio
@@ -144,6 +145,15 @@ try:
     rb = s.call('delphi_build', {'project': dpc, 'platform': 'Win64'}, 200) or ''
     j, r = renombra(s, b, rel='C/UA.pas')
     check('T6 ...y un programa que usa ese paquete en ejecucion', (mc.como_json(rb) or {}).get('success') is True and juzgo(j, r), (rb[:300], r))
+    hechos = []
+    for dp in (os.path.join(b, 'A', 'PaqA.dproj'), dpb):
+        x = open(dp, encoding='ascii', newline='').read()
+        open(dp, 'w', encoding='ascii', newline='').write(x.replace('..\\los dcp<', '..\\de\\$(Platform)\\$(Config)<'))
+        rb = s.call('delphi_build', {'project': dp, 'platform': 'Win64'}, 200) or ''
+        hechos.append((mc.como_json(rb) or {}).get('success'))
+    j, r = renombra(s, b, rel='B/UA.pas')
+    check('T6 ...y escrita con $(Platform) y $(Config), como el IDE (ROJO con la 1.38.0)',
+          hechos == [True, True] and os.path.isdir(os.path.join(b, 'de', 'Win64')) and juzgo(j, r), (hechos, rb[:300], r))
 finally:
     s.mata()
 

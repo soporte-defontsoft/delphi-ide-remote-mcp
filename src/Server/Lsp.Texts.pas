@@ -56,7 +56,10 @@ const
     constante para los dos lados: al traducir cambia en un sitio. }
   SL_MARCA_AVISO =
     'WARNING';
-  SERVER_VERSION = '1.38.0';
+  { La version que dice el servidor (el handshake, delphi_workspace, delphi_report, la bandeja). Una CANDIDATA lleva la que
+    viene y su numero, 1.39.0-r2, y el ritual se lo quita (release_check no deja publicar con el): hasta la 1.39 decia la
+    publicada, y el 27-dic-2026 un agente le dijo a David que lo que ya tenia puesto estaba sin desplegar (su informe) }
+  SERVER_VERSION = '1.39.0-r2';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -4130,12 +4133,11 @@ const
     'goes below it: remove-property %s and set-property again writes it at ' +
     'the end of its group.';
   { VerInfo_AutoIncVersion sin un VerInfo_Build en el grupo donde msbuild cuenta (E7 de la 1.39). %0:s = ese build,
-    %1:s = el numero que tiene ahora, de otro grupo, o ninguno; %2:s, %3:s = su plataforma y su configuracion }
+    %1:s = la version que lleva ahora; %2:s = la que tendria; %3:s, %4:s = su plataforma y su configuracion }
   SF_CFG_AUTOINC_SIN_SEMILLA_FMT =
-    ' NOTE: msbuild counts in the group of the build it makes, and %0:s has no VerInfo_Build of its own (it takes %1:s ' +
-    'from another group): the first build there starts again at 1, so its version goes DOWN. Give it the number to ' +
-    'count from: set-property name=VerInfo_Build value=<n> platform=%2:s config=%3:s, and the same for each other ' +
-    'build you make.';
+    ' NOTE: msbuild counts in the group of the build it makes, and %0:s has no VerInfo_Build of its own: it starts again ' +
+    'at 1, so its version, %1:s now, is %2:s after the next build. Give it the number to count from: set-property ' +
+    'name=VerInfo_Build value=<n> platform=%3:s config=%4:s, and the same for each other build you make.';
 
   SN_CFG_PROPERTY_YA_FMT =
     '[CFG-137] %s is already %s for %s (the PropertyGroup %s): nothing ' +

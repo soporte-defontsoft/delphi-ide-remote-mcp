@@ -8,10 +8,13 @@
   D1 delphi_build de un paquete dice donde dejo su .dcp, y esta alli (ROJO con la 1.38)
   D2 ...tambien cuando va en otra carpeta que el .bpl
   D3 un programa no lo dice
-  V1 set-property VerInfo_AutoIncVersion=true sin un VerInfo_Build en el grupo de ese build: lo avisa, con el numero que hay
-     en otro grupo y la llamada que lo pone
-  V2 ...y es verdad: el build siguiente escribe un 1 en ese grupo
+  D4 con una carpeta para Debug y otra para Release, la de ESE build, con los dos .dcp ya en su sitio (ROJO con la candidata
+     r1 de la 1.39: tras compilar Release contestaba el de Debug; segundo lector)
+  V1 set-property VerInfo_AutoIncVersion=true sin un VerInfo_Build en el grupo de ese build: lo avisa, con la version que
+     lleva hoy, la que tendria y la llamada que lo pone
+  V2 ...y es verdad: el build siguiente escribe esa version
   V3 con su VerInfo_Build puesto, sin aviso, y msbuild cuenta desde el
+  V4 un proyecto nuevo (1.0.0.0) no baja: sin aviso (ROJO con la r1: "goes DOWN"), y sale 1.0.0.1
   L1 una unidad que ningun proyecto alcanza se niega en diagnostics, como dice ahora su descripcion
 
 Uso:  python tests/test_fricciones_139.py [ruta-a-DelphiLspMcp.exe]
@@ -102,17 +105,28 @@ try:
           and not os.path.samefile(os.path.dirname(mc.real(j.get('output') or '')), otra), (r[:500], r0[:200]))
     r, j = compila(P)
     check('D3 un programa no lo dice', mc.compila(r) and 'dcp' not in j and j.get('output'), r[:300])
+    DOS, r = crea('project-package', 'DosCarpetas')
+    suya = {}
+    for c in ('Debug', 'Release'):
+        pon(DOS, 'DCC_DcpOutput', '.\\dcp' + c, platform='Win64', config=c)
+    for c in ('Debug', 'Release', 'Debug'):
+        r, j = compila(DOS, config=c)
+        suya.setdefault(c, []).append(os.path.basename(os.path.dirname(mc.real(j.get('dcp') or ''))) if mc.compila(r) else r[:300])
+    check('D4 con una carpeta por configuracion, la de ese build (ROJO con la r1)',
+          suya == {'Debug': ['dcpDebug'] * 2, 'Release': ['dcpRelease']}, suya)
 
     # ---- V: el autoincremento
     V, r = crea('project-vcl', 'Version')
-    pon(V, 'VerInfo_IncludeVerInfo', 'true')
-    pon(V, 'VerInfo_Build', '41')
+    r0 = call('delphi_config', {'command': 'set-version', 'project': V, 'version': '1.2.3.45', 'include': True})
     r = pon(V, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
-    check('V1 sin un VerInfo_Build en el grupo de ese build: el aviso, con el 41 de otro grupo y la llamada que lo pone',
-          'VerInfo_Build' in r and '41' in r and 'name=VerInfo_Build' in r and 'platform=Win64 config=Release' in r, r)
+    check('V1 sin un VerInfo_Build en el grupo de ese build: el aviso, con la version de hoy, la que tendria y la llamada',
+          '1.2.3.45 now' in r and 'is 1.2.3.1 after' in r and 'name=VerInfo_Build' in r and 'platform=Win64 config=Release' in r, (r, r0))
+
+    def claves(d):
+        return [suyo(d, 'VerInfo_Keys', g) for g in ('Cfg_1_Win64', 'Cfg_2_Win64')]
     r, j = compila(V)
-    contado = [suyo(V, 'VerInfo_Build', g) for g in ('Cfg_1_Win64', 'Cfg_2_Win64')]
-    check('V2 ...y es verdad: msbuild escribe un 1 en ese grupo', mc.compila(r) and '1' in contado, (contado, r[:300]))
+    check('V2 ...y es verdad: msbuild escribe esa version', mc.compila(r) and any('FileVersion=1.2.3.1;' in k for k in claves(V)),
+          (claves(V), r[:300]))
     W, r = crea('project-vcl', 'Sembrada')
     pon(W, 'VerInfo_IncludeVerInfo', 'true')
     pon(W, 'VerInfo_Build', '41', platform='Win64', config='Release')
@@ -121,6 +135,12 @@ try:
     contado = [suyo(W, 'VerInfo_Build', g) for g in ('Cfg_1_Win64', 'Cfg_2_Win64')]
     check('V3 con el suyo puesto, sin aviso, y cuenta desde el', 'name=VerInfo_Build' not in r and mc.compila(r2)
           and '42' in contado, (r, contado))
+    N, r = crea('project-vcl', 'Nueva')
+    pon(N, 'VerInfo_IncludeVerInfo', 'true')
+    r = pon(N, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
+    r2, j = compila(N)
+    check('V4 de 1.0.0.0 no baja: sin aviso (ROJO con la r1), y sale 1.0.0.1', mc.es(r, 'SN_CFG_PROPERTY_PUESTA_FMT')
+          and 'name=VerInfo_Build' not in r and mc.compila(r2) and any('FileVersion=1.0.0.1;' in k for k in claves(N)), (r, claves(N)))
 
     # ---- L: una unidad sin proyecto
     suelta = os.path.join(BASE, 'jail', 'suelta')
