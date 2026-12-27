@@ -21,7 +21,8 @@
 interface
 
 uses
-  System.SysUtils, System.JSON;
+  System.SysUtils, System.JSON,
+  Lsp.MemoriaDeLaLlamada; // IPorDonde
 
 const
   { El nombre de la extension: en las capacidades de quien la ofrece y en las
@@ -44,8 +45,10 @@ function LaLlamadaPuedeSerTarea(const ATool: string): Boolean;
 { Una tarea nueva, en marcha, de este AWorkspace: su taskId. ABuzon: donde se
   deja su resultado si nadie lo recoge ('' = en ningun sitio). AInicio: cuando
   empezo la llamada (GetTickCount64), que es de donde se cuentan sus segundos.
+  APorDonde: lo que dice la tool de por donde va, para su estado.
   Existe ANTES de que el cliente oiga su id, como pide el protocolo. }
-function AbreTarea(const ATool, AWorkspace, ABuzon: string; AInicio: UInt64): string;
+function AbreTarea(const ATool, AWorkspace, ABuzon: string; AInicio: UInt64;
+  const APorDonde: IPorDonde = nil): string;
 { Su cliente no llego a saber de ella (no se le pudo escribir). }
 procedure DescartaTarea(const AId: string);
 { La llamada acabo: ARespuestaJson, la respuesta JSON-RPC entera que habria
@@ -84,6 +87,7 @@ type
     Inicio, Fin: UInt64; // Fin = 0: en marcha
     Respuesta: string;
     Cancelada, Recogida: Boolean;
+    PorDonde: IPorDonde;
   end;
 
 var
@@ -100,7 +104,8 @@ begin
   Result := TTimeZone.Local.ToUniversalTime(Now);
 end;
 
-function AbreTarea(const ATool, AWorkspace, ABuzon: string; AInicio: UInt64): string;
+function AbreTarea(const ATool, AWorkspace, ABuzon: string; AInicio: UInt64;
+  const APorDonde: IPorDonde = nil): string;
 var
   T: TTarea;
 begin
@@ -113,6 +118,7 @@ begin
   T.Creada := AhoraUtc;
   T.Cambio := T.Creada;
   T.Inicio := AInicio;
+  T.PorDonde := APorDonde;
   GLock.Enter;
   try
     GTareas.Add(Result, T);
@@ -172,7 +178,7 @@ begin
       else if (O <> nil) and (O.GetValue('result') <> nil) then 'completed' else 'failed'));
     if T.Fin = 0 then
       AResultado.AddPair('statusMessage', (if T.Cancelada then MsgFmt(SN_SYS_TAREA_SIN_PARAR_FMT, [T.Tool])
-        else SigueEnMarcha(T.Tool, (TThread.GetTickCount64 - T.Inicio) / 1000)));
+        else SigueEnMarcha(T.Tool, (TThread.GetTickCount64 - T.Inicio) / 1000, T.PorDonde)));
     AResultado.AddPair('createdAt', DateToISO8601(T.Creada, True));
     AResultado.AddPair('lastUpdatedAt', DateToISO8601(T.Cambio, True));
     // sin plazo: lo que dura no se sabe, y lo que nadie recoge va al buzon

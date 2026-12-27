@@ -31,10 +31,9 @@ UNA_CARGA = mc.entero_del_fuente('Server/Lsp.FormRender.pas', 'RENDER_TIEMPO_MS'
 CON_LATIDO = mc.entero_del_fuente('Server/Lsp.MemoriaDeLaLlamada.pas', 'ESPERA_CON_LATIDO_MS') / 1000
 TOKEN = 'plazo-con-latidos-138-0123456789'
 BASE = mc.carpeta('plazo_con_latidos_138')
-# una no visual manda la tanda de una en una: muchas cargas, y ninguna larga
-TANDA = [{'classname': 'TTimer', 'component': 'Reloj'}] + [
-    {'classname': 'TButton', 'component': 'Boton%d' % i, 'props': 'Left=%d;Top=%d' % (10 + 90 * (i % 4), 10 + 40 * (i // 4))}
-    for i in range(1, 15)]
+# las no visuales van de una en una (los controles, desde la 1.39, juntos aunque haya una por medio): muchas cargas, y
+# ninguna larga
+TANDA = [{'classname': 'TTimer', 'component': 'Reloj%d' % i, 'props': 'Interval=%d' % (100 * i)} for i in range(1, 21)]
 
 
 PARADO = 2.0  # de cada vuelta de frena
@@ -143,7 +142,7 @@ def p2(s):
     r, dt = res.get('r', ('', 0))
     check('P2 con progressToken la misma tanda se escribe entera, pasados los %.0f s (ROJO sin el arreglo)' % SIN_LATIDO,
           (mc.como_json(r) or {}).get('inserted') == [i['component'] for i in TANDA] and SIN_LATIDO < dt < CON_LATIDO and
-          b'object Boton14: TButton' in lee(s.dfm), ('%.1f s' % dt, r[:300]))
+          b'object Reloj20: TTimer' in lee(s.dfm), ('%.1f s' % dt, r[:300]))
     r = s.llama('delphi_edit', {'path': s.pas, 'adduses': 'System.DateUtils'}, agente='agente-b')
     check('P4 ...y al acabar, la edicion pasa', not mc.fallo(r) and b'System.DateUtils' in lee(s.pas), r[:300])
 

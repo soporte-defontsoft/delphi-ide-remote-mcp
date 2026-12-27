@@ -731,7 +731,9 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
 - **`[Server] ProgressSeconds`** (or `DELPHI_MCP_PROGRESS_SECONDS`; 1.29.1): a call still
   running sends its client a `notifications/progress` every this many seconds (default 15;
   0 = none), when the client asked for one with a `progressToken`, saying which tool and
-  how long (`SYS-040`). Measured: Claude Code (the app and the CLI) gives up on a call
+  how long (`SYS-040`) and, since 1.39, where it is, when the tool knows: waiting for another
+  build, what it compiles, the tests already running, `candidate 12 of 80`, `entry 7 of 18` (a
+  task's `statusMessage` says the same). Measured: Claude Code (the app and the CLI) gives up on a call
   after 300 s with no news and opencode after 60, and a progress notification starts
   their count again; Hermes' client stops at 300 s whatever it receives. By stdio it is one
   more line; over HTTP, to a client that accepts `text/event-stream`, the first one opens

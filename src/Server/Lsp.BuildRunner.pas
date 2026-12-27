@@ -254,6 +254,7 @@ uses
   Lsp.Puertas,
   Lsp.Texts,
   Lsp.ErrorMode,
+  Lsp.MemoriaDeLaLlamada, // VaPor
   Lsp.PackageMap,
   Lsp.ProjectUnits,
   Lsp.ProcessLaunch,
@@ -4229,6 +4230,7 @@ function RunMsBuild(ADprojPath: string; const APlatform, AConfig, ATarget: strin
 const
   TOPE_HINTS = 50; // cuantos van en hints[]; hintsTotal dice los demas
   BUILD_LOGS_SUB = 'build-logs';
+  REINTENTOS_DEL_BLOQUEO = 4; // los de un .exe en uso (F2039)
   // el target del juez que vacia la carpeta del paquete de Android
   // ($(APK_RootDir)); su nombre, UNA vez (K2 de la 1.30.1)
   TARGET_VACIA_EL_APK = 'CleanAndroidApkRootDir';
@@ -4573,11 +4575,18 @@ begin
   // de esperar; la llamada duraba cola + compilacion, mas de lo que su cliente espera, y un rename se escribia
   // cuando quien lo pidio ya lo daba por perdido (segunda pasada de revisores de la 1.38; medido: 47 s de cola
   // con tres builds delante). Sin turno a tiempo no compila, y quien pregunta lo dice (RENAME-045)
+  VaPor(MsgText(SF_VA_EN_COLA));
   if AAparte = '' then
     System.TMonitor.Enter(GBuildLock)
   else if not System.TMonitor.Enter(GBuildLock, Cardinal((if ATimeoutMs > 0 then ATimeoutMs else 0))) then
+  begin
+    VaPor(''); // ya no espera
     raise Exception.Create(MsgFmt(SF_BUILD_COLA_SIN_PLAZO_FMT, [QueueSW.ElapsedMilliseconds div 1000]));
+  end;
   var QueuedMs := QueueSW.ElapsedMilliseconds;
+  var VaCompilando := MsgFmt((if TargetsMsBuild.EndsWith('Deploy') then SF_VA_COMPILA_Y_DESPLIEGA_FMT else SF_VA_COMPILA_FMT),
+    [TPath.GetFileName(ADprojPath), Cfg, Plat]);
+  VaPor(VaCompilando);
   // (...y lo que espero sale de su plazo)
   var PlazoDeMsBuild := ATimeoutMs;
   if AAparte <> '' then
@@ -4897,9 +4906,11 @@ begin
   // machacar a msbuild ni quedarse esperando para siempre. Medido 2026-09-20:
   // con esperas fijas de 1,5 s un programa de 8 s agotaba los reintentos.
   var EsperaBloqueo := 1000;
-  while (ExitCode <> 0) and (ReintentosBloqueo < 4) and LogDiceCodigo([LogDeErrores, LogDeMensajes], 'F2039') do
+  while (ExitCode <> 0) and (ReintentosBloqueo < REINTENTOS_DEL_BLOQUEO) and
+        LogDiceCodigo([LogDeErrores, LogDeMensajes], 'F2039') do
   begin
     Inc(ReintentosBloqueo);
+    VaPor(MsgFmt(SF_VA_REINTENTA_FMT, [ReintentosBloqueo, REINTENTOS_DEL_BLOQUEO]));
     Sleep(EsperaBloqueo);
     EsperaBloqueo := EsperaBloqueo * 2;
     Output := RunCapturedIn(Orden, Cwd, PlazoDeMsBuild, ExitCode, EntornoMsBuild);
@@ -4927,6 +4938,7 @@ begin
     if not Confiado then
       LeaveFileEdit;
     System.TMonitor.Exit(GBuildLock);
+    VaPor(''); // lo que siga es de quien llamo: las pruebas, los usos de un rename
   end;
 
   Errors := TJSONArray.Create;

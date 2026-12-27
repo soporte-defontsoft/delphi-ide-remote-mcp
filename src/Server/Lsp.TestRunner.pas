@@ -64,6 +64,7 @@ uses
   Lsp.ClausulaUses, // UsesEnOrden: lo que usa un programa (UsaDUnit)
   Lsp.Discovery, // DiscoverRadStudio: la instalacion de este Delphi (UsaDUnit)
   Lsp.Sandbox, // la jaula: un contenedor por ejecucion
+  Lsp.MemoriaDeLaLlamada, // VaPor
   Lsp.Texts,
   System.Character,
   System.Diagnostics,
@@ -1160,6 +1161,7 @@ begin
     // con un espacio llegaba troceado (2h de la 1.18.4); uno con comilla lo niega
     // la tool (TEST-037)
     Args := ' ' + ComillasSinEscape(ARG_FILTRO_DEL_RUNNER + AFilter); // DUnitX honours it; a plain runner ignores it
+  VaPor(MsgFmt(SF_VA_CORRE_TESTS_FMT, [ATimeoutMs div 1000]));
   if not CorreEnContenedor(Exe, Args, ATimeoutMs, Result, Output, ExitCode,
     TimedOut, Ficheros, Recortado, Fuera, DuracionMs, TopeDeMemoria) then
     Exit;

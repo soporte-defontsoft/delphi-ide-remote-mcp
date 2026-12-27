@@ -7445,7 +7445,8 @@ const
     'project code run, nothing on any screen; fidelity says how it was ' +
     'painted) | insert (NEW component: classname; component (its Name); ' +
     'parent (default: form). At 10,10 (aligned: where its Align puts it; ' +
-    'non-visual: free spot, form only), among its siblings where the IDE ' +
+    'non-visual: free spot of the form, or inside parent=, as a TMenuItem in ' +
+    'its menu), among its siblings where the IDE ' +
     'keeps it; published field into the form''s class; into the interface uses ' +
     'what the IDE puts there on save: the units of its class line and of its ' +
     'editors (FMX: also its styled presentation unit, FMX.Grid.Style for a ' +
@@ -7559,7 +7560,9 @@ const
 
   { insert / set (1.17.0) }
   SP_DESIGNER_PARENT =
-    'insert: receiving container, by Name. set: MOVE the component with ' +
+    'insert: receiving container, by Name; also the owner of what lives ' +
+    'inside another component (menu item, dataset field, action, FMX ' +
+    'animation or effect). set: MOVE the component with ' +
     'its children into this container; alone (no prop, no value); keeps ' +
     'Left/Top, now relative to the new parent.';
 
@@ -7973,14 +7976,19 @@ const
     '[DSGN-079 INVALID_PARAM] %s is neither a control nor a non-visual component ' +
     'the designer drops on a form (it is not a component, or it is a form or a data ' +
     'module): insert places those two, so nothing was written.';
-  { Un componente NO visual (un dataset, un timer) va en el form mismo, donde lo
-    deja el IDE caiga donde caiga (insert, 1.32.0). [la clase, el parent= pedido, el
-    form, la salida a mano] }
+  { Un componente NO visual (un dataset, un timer) que su clase deja en el form mismo, caiga donde
+    caiga, con un parent= que no lo es (insert, 1.32.0). [la clase, el form, el parent= pedido] }
   SR_DESIGNER_NO_VISUAL_EN_EL_FORM_FMT =
-    '[DSGN-208 INVALID_PARAM] %0:s is not a control: insert places a non-visual ' +
-    'component on the form itself (%2:s), not in %1:s. Nothing was written. To have it ' +
-    'on the form, insert it without parent=. To have it inside %1:s (an FMX animation or ' +
-    'effect in its control, an action or a binding link in its list), add it by hand: %3:s';
+    '[DSGN-208 INVALID_PARAM] A %0:s does not live inside another component: read by the ' +
+    'IDE''s own reader inside %2:s, its class leaves it on the form (%1:s). Nothing was ' +
+    'written: that is where it goes (insert it without parent=).';
+  { ...y uno que vive dentro de otro, pero no dentro de ese: su clase no se queda en el, o el no lo
+    guarda (E1 de la 1.39). [la clase, el parent= pedido] }
+  SR_DESIGNER_NO_SE_QUEDA_DENTRO_FMT =
+    '[DSGN-283 INVALID_PARAM] A %0:s lives inside another component, but not inside %1:s: ' +
+    'read by the IDE''s own reader there, its class does not stay in it, or %1:s does not ' +
+    'save it. Nothing was written. Its parent= is the component that holds it (a TMenuItem: ' +
+    'its menu or another TMenuItem; a field: its dataset).';
   { Lo que un editor de seleccion de la clase pide (RequiresUnits: las unidades
     de los tipos de sus eventos) y que no se dejo preguntar: lanzo al crearlo o al
     preguntarle, fuera del IDE (el ayudante le da un IDesigner entero con el form
@@ -7993,10 +8001,10 @@ const
     'delphi_edit adduses (delphi_build names a unit it misses).';
   { Un no visual cuya clase dice que vive DENTRO de otro componente (HasParent, y
     leido en el form no queda en el: PARENTOF=): un TField, un TMenuItem - no es de
-    los que el IDE suelta en el form (revisor de la 1.32.0). Una accion o un enlace
+    los que el IDE suelta en el form (revisor de la 1.32.0), y sin parent= no se sabe en
+    cual (E1 de la 1.39). Una accion o un enlace
     de LiveBindings solo lo dicen dentro de su lista: sueltos, su clase los deja en
-    la raiz (medido en System.Actions y Data.Bind.Components). [la clase, la salida
-    a mano] }
+    la raiz (medido en System.Actions y Data.Bind.Components). [la clase] }
   { Un control con el que el form, leido por el IDE, NO CARGA (revisor de la 1.38; se escribia y contestaba ok): lo
     que dijo su lector, que sin el no decia - su padre no lo admite, o su clase no se deja crear -
     [la clase, el padre, lo que dijo] }
@@ -8020,8 +8028,7 @@ const
   SR_DESIGNER_NO_VISUAL_DENTRO_FMT =
     '[DSGN-210 INVALID_PARAM] %0:s lives inside another component, not on the ' +
     'form (its class says so: a field inside its dataset, a menu item inside its ' +
-    'menu), so insert does not place it and nothing was written. To add it by ' +
-    'hand: %1:s';
+    'menu). Nothing was written. Repeat it with parent=<the component that holds it>.';
   { ...y uno no visual cuando el ayudante no lo cargo: sin el no se sabe si va en el
     form o dentro de otro, y no se pone. [la clase, la salida a mano, el motivo; no la
     nota DSGN-164, que dice que se escribe como se compuso: revisor de la 1.32.0] }
@@ -8076,7 +8083,7 @@ const
   SR_DESIGNER_PADRE_FMX_FMT =
     '[DSGN-081 INVALID_PARAM] %s (%s) is not a control, so it cannot hold ' +
     'one: in FMX a parent is the form or a control (TLayout, TRectangle, ' +
-    'TPanel...). Nothing was written.';
+    'TPanel...), or, for a TMenuItem, its menu. Nothing was written.';
 
   SR_DESIGNER_CLASE_SIN_TABLA_FMT =
     '[DSGN-082 INVALID_PARAM] %s is a %s, a class the %s table does not have ' +
@@ -8553,6 +8560,12 @@ const
     'the form itself, at %s,%s (its Left/Top, where the designer shows its icon: a ' +
     'free spot unless props gave one), with its field and its units. Change a ' +
     'property with command=set, see it with command=preview nonvisual=true.';
+
+  // ...y del que vive dentro de otro componente (E1 de la 1.39) [el que lo tiene]
+  SN_DESIGNER_INSERT_DENTRO_FMT =
+    '[DSGN-284] Inserted as the IDE''s writer stores it: inside %0:s, which holds it (it has ' +
+    'no position of its own), with its field and its units. Change a property with ' +
+    'command=set; put it before or after another one of %0:s with set before=, after= or index=.';
 
   SN_DESIGNER_INSERT_SIN_SITIO_NOTE =
     '[DSGN-169] Inserted as the IDE''s writer stores it: this class keeps no ' +
@@ -11736,9 +11749,27 @@ const
     '[SYS-039 INTERNAL] No RAD Studio installation was found on this server, and this ' +
     'needs one: the profiles, SDKs and settings it reads are the IDE''s. Nothing was done.';
   { El latido de una llamada larga (Lsp.Progreso, F8 de la 1.29.1): el message
-    de cada notifications/progress. %s = la tool, %s = los segundos que lleva }
+    de cada notifications/progress. %s = la tool, %s = los segundos que lleva,
+    %s = por donde va, con su coma delante (uno de los SF_VA_*), o nada }
   SN_SYS_SIGUE_EN_MARCHA_FMT =
-    '[SYS-040] %s is still running (%s s); its answer comes when it ends.';
+    '[SYS-040] %s is still running (%s s%s); its answer comes when it ends.';
+  { Por donde va una llamada larga (Lsp.MemoriaDeLaLlamada.VaPor, M2 de la 1.39): lo que
+    sigue a los segundos de SYS-040. Cortos y sin rutas: un aviso no pasa por el filtro
+    de salida. %s = el proyecto, %s = la configuracion, %s = la plataforma }
+  SF_VA_COMPILA_FMT = 'compiling %s, %s %s';
+  SF_VA_COMPILA_Y_DESPLIEGA_FMT = 'compiling and deploying %s, %s %s';
+  // builds uno detras de otro: el suyo aun no ha empezado
+  SF_VA_EN_COLA = 'waiting for another build on this server to end';
+  // el .exe que escribe esta en uso (F2039). %d = que reintento, %d = de cuantos
+  SF_VA_REINTENTA_FMT = 'its output file is in use, trying again: %d of %d';
+  // %d = los segundos a los que se corta
+  SF_VA_CORRE_TESTS_FMT = 'the tests are running, cut off at %d s';
+  // un lote del disenador, de uno en uno. %d = por cual va, %d = de cuantas
+  SF_VA_ENTRADA_FMT = 'entry %d of %d';
+  // ...y las que van juntas. %d = de cual, %d = a cual, %d = de cuantas
+  SF_VA_ENTRADAS_FMT = 'entries %d to %d of %d, together';
+  // los usos de un nombre, uno a uno al motor. %d = por cual va, %d = de cuantos
+  SF_VA_USO_FMT = 'checking candidate %d of %d';
   { Las tareas del protocolo 2026-07-28 (Lsp.Tareas, M1 de la 1.39): un taskId
     que no es de nadie o es de otro workspace, un tasks/* de quien no ofrece la
     extension en esa peticion, y el estado de una que se pidio cancelar. }

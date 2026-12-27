@@ -32,6 +32,14 @@ procedure RecuerdaEnLaLlamada(const ACajon, AClave: string; const AValor: TArray
 function ObjetoDeLaLlamada(const ACajon: string): IInterface;
 procedure GuardaObjetoDeLaLlamada(const ACajon: string; const AObjeto: IInterface);
 
+type
+  { Por donde va UNA llamada larga (M2 de la 1.39: "7 of 18" y no solo los segundos). Lo pone el hilo de la tool
+    (VaPor) y lo leen el de sus latidos y quien pregunta por su tarea: lo comparten los tres y muere con el ultimo }
+  IPorDonde = interface
+    procedure Pon(const ATexto: string);
+    function Dice: string;
+  end;
+
 const
   { Lo que una llamada CON latidos puede tardar: menos que los 300 s con que Hermes corta pase lo que pase }
   ESPERA_CON_LATIDO_MS = 240000;
@@ -46,8 +54,13 @@ const
   arrancan las unidades, y la tool se registraba antes de que existiera el log (LspUnitTests, access violation al
   arrancar; medido con la pila) }
 function EsperaDelCliente(ASinLatido: Integer): Integer;
-{ El latido de la llamada de este hilo, en marcha o parado (Lsp.Progreso, CorreConLatido) }
-procedure LaLlamadaLate(ASi: Boolean);
+{ El latido de la llamada de este hilo, en marcha con su por donde va o parado, nil (Lsp.Progreso, CorreConLatido) }
+procedure LaLlamadaLate(const APorDonde: IPorDonde);
+function NuevoPorDonde: IPorDonde;
+{ Por donde va la llamada de ESTE hilo: un trozo corto en ingles (SF_VA_*, Lsp.Texts) que sale en su siguiente aviso y
+  en el estado de su tarea, hasta el proximo; '' = nada que decir. Sin latido, o desde un hilo que no es el de la
+  llamada, no hace nada: se llama sin preguntar. Sin rutas: un aviso no pasa por el filtro de salida }
+procedure VaPor(const ATexto: string);
 { Al acabar CADA llamada (Lsp.Host, CallEnded): todo lo recordado, de todos los
   cajones. }
 procedure OlvidaLaLlamada;
@@ -56,6 +69,7 @@ implementation
 
 uses
   System.Math,
+  System.SyncObjs,
   System.Generics.Collections;
 
 { Por cajon y clave, en UN diccionario (la llave, Llave). Era un array con busqueda lineal que
@@ -67,7 +81,7 @@ uses
 threadvar
   TRecordados: TDictionary<string, TArray<string>>;
   TObjetos: TDictionary<string, IInterface>;
-  GLatiendo: Boolean;
+  GPorDonde: IPorDonde; // nil = sin latido; lo quita LaLlamadaLate(nil) al acabar la llamada
 
 // la llave de un recuerdo: el cajon y la clave, exactos (como se comparaban)
 function Llave(const ACajon, AClave: string): string;
@@ -108,12 +122,67 @@ end;
 
 function EsperaDelCliente(ASinLatido: Integer): Integer;
 begin
-  Result := (if GLatiendo then Max(ASinLatido, ESPERA_CON_LATIDO_MS) else ASinLatido);
+  Result := (if GPorDonde <> nil then Max(ASinLatido, ESPERA_CON_LATIDO_MS) else ASinLatido);
 end;
 
-procedure LaLlamadaLate(ASi: Boolean);
+type
+  TPorDonde = class(TInterfacedObject, IPorDonde)
+  private
+    FCerrojo: TCriticalSection;
+    FTexto: string;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Pon(const ATexto: string);
+    function Dice: string;
+  end;
+
+constructor TPorDonde.Create;
 begin
-  GLatiendo := ASi;
+  inherited;
+  FCerrojo := TCriticalSection.Create;
+end;
+
+destructor TPorDonde.Destroy;
+begin
+  FCerrojo.Free;
+  inherited;
+end;
+
+procedure TPorDonde.Pon(const ATexto: string);
+begin
+  FCerrojo.Enter;
+  try
+    FTexto := ATexto;
+  finally
+    FCerrojo.Leave;
+  end;
+end;
+
+function TPorDonde.Dice: string;
+begin
+  FCerrojo.Enter;
+  try
+    Result := FTexto;
+  finally
+    FCerrojo.Leave;
+  end;
+end;
+
+function NuevoPorDonde: IPorDonde;
+begin
+  Result := TPorDonde.Create;
+end;
+
+procedure VaPor(const ATexto: string);
+begin
+  if GPorDonde <> nil then
+    GPorDonde.Pon(ATexto);
+end;
+
+procedure LaLlamadaLate(const APorDonde: IPorDonde);
+begin
+  GPorDonde := APorDonde;
 end;
 
 procedure OlvidaLaLlamada;

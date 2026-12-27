@@ -19,6 +19,16 @@ the MCP `initialize` response (`serverInfo.version`).
   session, one that takes only JSON, and stdio get the whole answer when the call ends. `delphi_desktop` and
   `delphi_adb` always answer in the call. A result nobody collects in 10 minutes, or of a task its client asked to
   cancel, goes to that agent's mailbox (`SYS-041`); an unknown task is `SYS-051`.
+- **A long call says where it is, and not only the seconds** (`SYS-040`), in its progress notifications and in the state
+  of its task: `delphi_build` whether it is waiting for another build or what it is compiling, `delphi_test` that the
+  tests are already running and when they are cut off, `delphi_references` and `delphi_rename_symbol` by which of the
+  appearances they go, and a batch of `delphi_designer` that goes one by one, by which entry.
+- **`delphi_designer insert` puts a component inside another one that is not a control**: a `TMenuItem` in its menu or in
+  another item, a field in its dataset, an action or a binding link in its list, an FMX animation or effect in its
+  control; and `set parent=` moves it. Two agents asked for it: it was refused, and its block, its field and its unit
+  went in by hand. It has no `Left`/`Top` of its own, as in the IDE (none of about 1,500 in the 669 forms of the Delphi
+  samples), and whether it goes there is said by its own class, read by the IDE's reader where the call puts it: no list
+  of ours. Refused as before when it does not stay there (`DSGN-208`, `DSGN-210`, `DSGN-283`).
 
 ### Fixed
 
@@ -29,6 +39,12 @@ the MCP `initialize` response (`serverInfo.version`).
   entity. A `<PropertyGroup>` inside a `<Target>` is refused (`BUILD-017`), saying where it goes, and so is the
   `<Output>` of a task, which sets a value in the same moment: none of 5,675 real project files has either. Found by a
   second reader of that exception.
+- **`delphi_git` was slow in a repository on a network drive**: before `status`, `diff`, `add`, a `commit` with `paths` and
+  the commands that rewrite the tree, the server looks through the whole of it for links that lead outside the workspace,
+  and it asked Windows about every file one by one, when the listing of its folder already says it. In a repository of
+  4,500 files on a NAS, a `status` took 16 s and takes half a second. What it refuses is the same (`GIT-076`).
+- An `insert` of several with a non-visual component or a frame among them judged ALL of them one by one, two or three
+  loads of the form each: eight buttons with a `TTimer` in the middle take 7 loads now, and leave the same form.
 - `delphi_rename_symbol` and the skill say that a file a failed rename could not put back is named (`SYS-018`), and that
   `compilerChecked` is false too next to a new error (`RENAME-043`). From the external audit of 1.38.0, as the next two
   and the inventory of the tests, below.
@@ -42,6 +58,9 @@ the MCP `initialize` response (`serverInfo.version`).
 - The inventory of a regression covers the Python files in the folders of `tests` too: changing a case of the bank of
   renames left it as it was, and an old log could be reused. And a case of that bank whose program does not run, or a
   rename that says it was applied and changed no file, is no longer taken for a good one.
+- `test_por_donde_va_139`: what each of those tools says while it runs, that it never goes back, and that no path is in it.
+- `test_insert_dentro_139`: each of those pairs, VCL and FMX, in a data module and in the menu a form inherits, what is
+  refused, that the projects compile, and that one call leaves byte for byte what the calls one by one leave.
 - `test_build_lista_blanca_1212` (W16): the two pieces, the entity, the `<Output>` of a task, and their controls.
 - `test_capacidades_125` (V42): that a target that does not answer does not hold another one back is measured by an event
   and not by seconds. It came out red once in the regression of 1.38.0, with every program of that minute taking about

@@ -2547,8 +2547,10 @@ begin
     try
       // el proyecto del objetivo: con el se compara el de cada candidato
       var MiProyecto := Session.FindDproj(FullPath);
-      for Cand in Candidates do
+      for var Va := 0 to Candidates.Count - 1 do
       begin
+        Cand := Candidates[Va];
+        VaPor(MsgFmt(SF_VA_USO_FMT, [Va + 1, Candidates.Count]));
         // un candidato cuya ruta no se le puede NOMBRAR al motor (medio
         // caracter: LSP-044) se queda sin verificar, con su motivo, y los
         // demas siguen; el nombrador escribia U+FFFD y el motor contestaba de
@@ -2590,6 +2592,7 @@ begin
         J.Veredicto := Juzga(Client, Cadena, Cand, J.Uri, J.Linea);
         Vistos.Add(J);
       end;
+      VaPor('');
       // ...y el que calla, si otra aparicion lo senala, es la declaracion de esa (abajo)
       for var Visto in Vistos do
       begin

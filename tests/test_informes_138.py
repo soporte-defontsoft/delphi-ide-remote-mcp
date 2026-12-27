@@ -15,9 +15,9 @@ Delphi viejo, W15 de test_build_lista_blanca_1212; los plazos, test_plazo_con_la
   B3 ...lint no da por buena esa unidad (ROJO: "its .pas matches it")
   B4 ...y se quita con lo que dice el mensaje: la linea 1 por ella misma (ROJO: EDIT-092). Queda como nacio, byte a byte
   B5, B6 ...tambien con la marca en el ancla o con tres, y con ella en medio del fichero (revisor de la 1.38)
-  M1 un TMenuItem con parent= su menu: DSGN-210, como meterlo a mano, a la primera (ROJO: DSGN-208 mandaba a insertarlo sin
-     parent=, que se niega)
-  M2 un TTimer con parent= un panel: DSGN-208 con las dos salidas, y nada escrito
+  M1 un TMenuItem sin parent=: DSGN-210, que dice que lo repita con el suyo, y nada escrito (con su menu entra desde la
+     1.39: test_insert_dentro_139)
+  M2 un TTimer con parent= un panel: DSGN-208, que dice donde va, y nada escrito
   S1 create kind=unit suelta dice que add-unit vale con un .dpr sin .dproj, y vale
 
 Uso:  python tests/test_informes_138.py [ruta-a-DelphiLspMcp.exe]
@@ -91,13 +91,13 @@ try:
         {'classname': 'TPopupMenu', 'component': 'Menu1'}, {'classname': 'TPanel', 'component': 'Panel1'}]})
     check('fixture: un menu y un panel', not mc.fallo(r), r[:300])
     antes = lee(FORM), lee(PAS)
-    r = s.call('delphi_designer', {'command': 'insert', 'path': FORM, 'classname': 'TMenuItem', 'component': 'Item1', 'parent': 'Menu1'})
-    check('M1 un TMenuItem con parent= su menu: DSGN-210 a la primera, nada escrito (ROJO sin el arreglo)',
-          mc.abre(r, 'SR_DESIGNER_NO_VISUAL_DENTRO_FMT') and (lee(FORM), lee(PAS)) == antes, r[:400])
+    r = s.call('delphi_designer', {'command': 'insert', 'path': FORM, 'classname': 'TMenuItem', 'component': 'Item1'})
+    check('M1 un TMenuItem sin parent=: DSGN-210, que dice parent=, nada escrito',
+          mc.abre(r, 'SR_DESIGNER_NO_VISUAL_DENTRO_FMT') and 'parent=' in r and (lee(FORM), lee(PAS)) == antes, r[:400])
     r = s.call('delphi_designer', {'command': 'insert', 'path': FORM, 'classname': 'TTimer', 'component': 'Reloj', 'parent': 'Panel1'})
-    check('M2 un TTimer con parent= un panel: DSGN-208 con las dos salidas, nada escrito',
+    check('M2 un TTimer con parent= un panel: DSGN-208, que dice donde va, nada escrito',
           mc.abre(r, 'SR_DESIGNER_NO_VISUAL_EN_EL_FORM_FMT') and 'insert it without parent=' in r and
-          'inside Panel1' in r and 'delphi_edit' in r and
+          'inside Panel1' in r and
           (lee(FORM), lee(PAS)) == antes, r[:600])
 
     # ---- B: el BOM dos veces

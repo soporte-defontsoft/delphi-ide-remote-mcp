@@ -265,7 +265,10 @@ answers your client did not get go to THAT name's mailbox.
   block.
 - Edit a form with the designer commands, not by hand: `insert` adds a
   control or a non-visual component - a dataset, a timer, a menu: on the form
-  itself, at a free spot unless `props` gives its `Left`/`Top` - (its block,
+  itself, at a free spot unless `props` gives its `Left`/`Top`; what lives
+  inside another one, with `parent=`: a `TMenuItem` in its menu or in another
+  item, a field in its dataset, an action or a binding link in its list, an
+  FMX animation or effect in its control - (its block,
   its published field and its unit in the uses, plus the units its selection
   editors add when the IDE drops it, where the IDE keeps it), `set` changes a
   property (several with `props`,

@@ -240,6 +240,10 @@ const
   // medido en la 37.0) -; la regla de insert y de set parent=
   ID_VCL_TABSHEET = 'Vcl.ComCtrls:TTabSheet';
   ID_VCL_PAGECONTROL = 'Vcl.ComCtrls:TPageControl';
+  // una opcion de menu de FMX es un control, y va en un menu, que no lo es (E1 de la 1.39)
+  ID_FMX_MENUITEM = 'FMX.Menus:TMenuItem';
+  ID_FMX_MAINMENU = 'FMX.Menus:TMainMenu';
+  ID_FMX_POPUPMENU = 'FMX.Menus:TPopupMenu';
   ID_FMX_FRAME = 'FMX.Forms:TFrame';
   // un form FMX no es un control: es de esta (revision de la 1.17.0, la raiz
   // de un insert)

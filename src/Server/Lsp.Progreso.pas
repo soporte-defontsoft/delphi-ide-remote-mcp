@@ -30,7 +30,8 @@
 interface
 
 uses
-  System.SysUtils, System.JSON;
+  System.SysUtils, System.JSON,
+  Lsp.MemoriaDeLaLlamada; // IPorDonde; LaLlamadaLate: con latido, su cliente espera mas
 
 type
   { Escribe UN mensaje JSON-RPC al cliente de la llamada en curso. False = no
@@ -73,11 +74,13 @@ function ConLatido(const AToken, ANombre, AId, ASesion, AAgente: string;
 procedure AtiendeCancelaciones(AValor: TJSONValue; const ASesion: string);
 
 { Lo que dice quien sigue en marcha (SYS-040): el message de un latido y el
-  statusMessage de una tarea. }
-function SigueEnMarcha(const ANombre: string; ASegundos: Double): string;
+  statusMessage de una tarea, con por donde va si la tool lo dijo (VaPor;
+  APorDonde nil = nadie). }
+function SigueEnMarcha(const ANombre: string; ASegundos: Double; const APorDonde: IPorDonde): string;
 { El notifications/progress de un latido, compuesto aqui y en ningun otro
   sitio. }
-function MensajeDeProgreso(const AToken: string; ASegundos: Double; const ANombre: string): string;
+function MensajeDeProgreso(const AToken: string; ASegundos: Double; const ANombre: string;
+  const APorDonde: IPorDonde): string;
 
 { A22 de la 1.29.1: el buzon (delphi_messages) del agente de la llamada en
   curso, '' si no tiene agente. Se toma mientras la llamada tiene su
@@ -102,7 +105,6 @@ implementation
 
 uses
   System.Classes, System.Math, System.SyncObjs, System.Generics.Collections,
-  Lsp.MemoriaDeLaLlamada, // LaLlamadaLate: con latido, su cliente espera mas
   Lsp.Tareas, // la tarea de una llamada que se alarga (M1 de la 1.39)
   Lsp.Settings, // ProgressSeconds, TaskSeconds, CurrentWorkspaceName
   Lsp.Json, // ValorJson: EL lector de un valor JSON de la casa
@@ -148,13 +150,15 @@ begin
   GContesta := nil;
 end;
 
-function SigueEnMarcha(const ANombre: string; ASegundos: Double): string;
+function SigueEnMarcha(const ANombre: string; ASegundos: Double; const APorDonde: IPorDonde): string;
 begin
-  Result := MsgFmt(SN_SYS_SIGUE_EN_MARCHA_FMT,
-    [ANombre, FormatFloat('0.#', ASegundos, TFormatSettings.Invariant)]);
+  var Donde := (if APorDonde <> nil then APorDonde.Dice else '');
+  Result := MsgFmt(SN_SYS_SIGUE_EN_MARCHA_FMT, [ANombre,
+    FormatFloat('0.#', ASegundos, TFormatSettings.Invariant), (if Donde <> '' then ', ' + Donde else '')]);
 end;
 
-function MensajeDeProgreso(const AToken: string; ASegundos: Double; const ANombre: string): string;
+function MensajeDeProgreso(const AToken: string; ASegundos: Double; const ANombre: string;
+  const APorDonde: IPorDonde): string;
 var
   Msg, Params: TJSONObject;
   Token: TJSONValue;
@@ -175,7 +179,7 @@ begin
     Params.AddPair('progressToken', Token);
     // lo que lleva, en segundos: crece en cada latido, como pide el protocolo
     Params.AddPair('progress', TJSONNumber.Create(StrToFloat(Segundos, TFormatSettings.Invariant)));
-    Params.AddPair('message', SigueEnMarcha(ANombre, ASegundos));
+    Params.AddPair('message', SigueEnMarcha(ANombre, ASegundos, APorDonde));
     Result := Msg.ToJSON;
   finally
     Msg.Free;
@@ -274,6 +278,7 @@ var
   PasoMs, TareaMs: Int64;
   Fin: TEvent;
   Latido: TThread;
+  PorDonde: IPorDonde;
 begin
   Sumidero := GSumidero;
   Contesta := GContesta;
@@ -288,6 +293,7 @@ begin
     ALlamada();
     Exit;
   end;
+  PorDonde := NuevoPorDonde;
   Fin := TEvent.Create(nil, True, False, '');
   try
     // un cliente que dejo de esperar (su cancelled o un latido que no
@@ -307,7 +313,7 @@ begin
             Break;
           if TareaMs <= Toca then
           begin
-            Vuelo.Tarea := AbreTarea(ANombre, Vuelo.Workspace, ABuzon, Inicio);
+            Vuelo.Tarea := AbreTarea(ANombre, Vuelo.Workspace, ABuzon, Inicio, PorDonde);
             if Contesta(AConTarea(Vuelo.Tarea)) then
               TLogger.Info(ANombre + ' goes on as task ' + Vuelo.Tarea + ': its client was answered')
             else
@@ -318,7 +324,7 @@ begin
             end;
             Break;
           end;
-          if not Sumidero(MensajeDeProgreso(AToken, (TThread.GetTickCount64 - Inicio) / 1000, ANombre)) then
+          if not Sumidero(MensajeDeProgreso(AToken, (TThread.GetTickCount64 - Inicio) / 1000, ANombre, PorDonde)) then
             Vuelo.Perdido := True;
           // desde este latido, no desde el que tocaba: tras una escritura lenta o
           // una pausa de la maquina no salen varios seguidos
@@ -327,11 +333,11 @@ begin
       end);
     Latido.FreeOnTerminate := False;
     Latido.Start;
-    LaLlamadaLate(True);
+    LaLlamadaLate(PorDonde);
     try
       ALlamada();
     finally
-      LaLlamadaLate(False);
+      LaLlamadaLate(nil);
       Fin.SetEvent;
       Latido.WaitFor;
       Latido.Free;

@@ -1726,6 +1726,17 @@ begin
       H.Cadena[High(H.Cadena)].Clase, H.Origen, TPath.GetFileName(ADfm), string.Join(#10, H.Bloque)]);
 end;
 
+{ '' si P no es un frame en linea ni esta en uno: lo de dentro es del frame y se edita en su fichero }
+function DentroDeUnFrame(P: TStyleObj): string;
+begin
+  Result := '';
+  var Fr := InlineQueLoContiene(P);
+  if (Fr = nil) and P.EsFrameIncrustado then
+    Fr := P;
+  if Fr <> nil then
+    Result := MsgFmt(SR_DESIGNER_DENTRO_DE_INLINE_FMT, [NombreDe(P), NombreDe(Fr)]);
+end;
+
 { P puede recibir un control: el form, o en VCL un control con ventana
   (TWinControl por ascendencia: David, 4-oct-2026) y en FMX un control.
   AMueve: lo pregunta set parent= (la salida a mano es mover el bloque; el
@@ -1735,12 +1746,9 @@ function PadreQueNoVale(const F: TFormEnEdicion; P: TStyleObj; AMueve: Boolean;
 var
   Id: string;
 begin
-  Result := '';
-  var Fr := InlineQueLoContiene(P);
-  if (Fr = nil) and P.EsFrameIncrustado then
-    Fr := P;
-  if Fr <> nil then
-    Exit(MsgFmt(SR_DESIGNER_DENTRO_DE_INLINE_FMT, [NombreDe(P), NombreDe(Fr)]));
+  Result := DentroDeUnFrame(P);
+  if Result <> '' then
+    Exit;
   // una PAGINA va en un control de paginas y solo en el: TTabSheet.ReadState
   // toma su PageControl del padre que la lee (el cargador del IDE), y en otro
   // se queda sin el; un TPageControl no acepta otros controles
@@ -1774,7 +1782,11 @@ begin
         SF_DESIGNER_A_MANO))])]));
   if F.EsFmx then
   begin
-    if not F.Tabla.Desciende(Id, ID_FMX_CONTROL) then
+    // un menu (TMainMenu, TPopupMenu) no es un control, y sus opciones van en el: es quien las toma en
+    // su AddObject (FMX.Menus; E1 de la 1.39)
+    if not F.Tabla.Desciende(Id, ID_FMX_CONTROL) and
+       not ((AHijoId <> '') and F.Tabla.Desciende(AHijoId, ID_FMX_MENUITEM) and
+            (F.Tabla.Desciende(Id, ID_FMX_MAINMENU) or F.Tabla.Desciende(Id, ID_FMX_POPUPMENU))) then
       Exit(MsgFmt(SR_DESIGNER_PADRE_FMX_FMT, [NombreDe(P), P.ClassName_]));
   end
   // y que su clase los reciba en el disenador: csAcceptsControls en el
@@ -3786,6 +3798,7 @@ type
     // (NOTASKED=): sus unidades no estan en usesAdded, y la nota lo dice (1.32.0)
     NotaEditores: string;
     NoVisual: Boolean;              // uno no visual: su nota dice su Left/Top (1.32.0)
+    Dentro: Boolean;                // ...o que vive en otro componente, sin sitio propio (E1 de la 1.39)
   end;
 
 const
@@ -4054,7 +4067,6 @@ type
     Pedida: string;                // ...y como la escribio el agente (puede llevar su unidad)
     EsFrame, ConTab: Boolean;      // un frame del proyecto; una clase que publica TabOrder
     TabDelAgente: Boolean;         // el TabOrder lo dio el agente (props)
-    PadrePedido: string;           // el parent= de uno no visual, si no es el form ('' = ninguno)
     Lineas: TArray<string>;        // el form con su bloque, ultimo hijo de su padre...
     Ini, Largo: Integer;           // ...y donde esta en el
     PasNuevo: string;              // la unidad con su campo y la unidad de su clase
@@ -4146,7 +4158,8 @@ begin
   // forms VCL). Lo que no es un componente, no; ni la raiz de un disenador (un form
   // FMX, un data module) ni un objeto 3D de FMX (un control para FMX: IControl), que
   // antes de la 1.32.0 ya se negaban (revisor). El que vive DENTRO de otro (un
-  // TField, un enlace de LiveBindings) lo dice su clase, abajo (PARENTOF=)
+  // TField en su dataset, un TMenuItem en su menu, una animacion FMX en su control) va donde pide
+  // parent=, y si alli se queda lo dice su clase, abajo (PARENTOF=; E1 de la 1.39)
   var NoVisual := not EsFrame and not F.Tabla.Desciende(ClsId, IdDelControl(F.EsFmx));
   // (por LA regla de que clase va en un form: NoEsDeUnForm) uno 3D de FMX va dentro de un
   // TViewport3D o en un form 3D: a mano, como antes; lo demas, su negativa
@@ -4159,18 +4172,17 @@ begin
   var NotaHeredado := '';
   if AParent.Trim = '' then
     Padre := F.Doc.Root
-  else if NoVisual then
-  begin
-    // uno no visual no tiene padre: el form, o nada. Con otro se niega al final, con lo que diga su clase
-    // (InsertaEnMemoria): negado aqui, un TMenuItem con su menu recibia "insert it without parent=", que se
-    // negaba tambien (informe de campo del 26-dic-2026)
-    if not MismoIdentificador(AParent.Trim, NombreDe(F.Doc.Root)) then
-      AC.PadrePedido := AParent.Trim;
-    Padre := F.Doc.Root;
-  end
   else
   begin
     Result := BuscaOPonHeredado(F, AParent, Padre, NotaHeredado);
+    if Result <> '' then
+      Exit;
+  end;
+  var Dentro := NoVisual and (Padre <> F.Doc.Root);
+  if Dentro then
+  begin
+    // (en un frame en linea no: lo suyo es del frame, como un control)
+    Result := DentroDeUnFrame(Padre);
     if Result <> '' then
       Exit;
   end;
@@ -4222,14 +4234,17 @@ begin
   // su sitio por LA regla de set y el lint (SitioFmxDeLeftTop): Position.X/Y
   // en un control FMX, Left/Top en la VCL (lo decidia aqui un if propio;
   // C1-7 del revisor de la 1.28). Uno no visual, en VCL y en FMX, guarda Left/Top
-  // (su DesignInfo: SitioFmxDeLeftTop no le da Position), en un sitio libre
+  // (su DesignInfo: SitioFmxDeLeftTop no le da Position), en un sitio libre; el que vive dentro de otro,
+  // ninguno: de unos 1.500 en los 669 forms de los Samples, ni uno (medido el 27-dic-2026)
   var SitioX := SitioFmxDeLeftTop(F.Tabla, F.EsFmx, ClsId, 'Left');
   var SitioY := SitioFmxDeLeftTop(F.Tabla, F.EsFmx, ClsId, 'Top');
   var PosX := INSERT_X;
   var PosY := INSERT_Y;
-  if NoVisual then
+  if NoVisual and not Dentro then
     SitioDeNoVisual(F, PosX, PosY);
-  if SitioX <> '' then
+  if Dentro then
+    // sin sitio propio
+  else if SitioX <> '' then
     Bloque := Bloque + LineasDePropiedad(IndProp, SitioX, [FlotanteFmx(INSERT_X)]) +
       LineasDePropiedad(IndProp, SitioY, [FlotanteFmx(INSERT_Y)])
   else
@@ -4297,6 +4312,7 @@ begin
   AC.H.Nombre := Nombre;
   AC.H.Clase := Clase;
   AC.H.NoVisual := NoVisual;
+  AC.H.Dentro := Dentro;
   AC.H.Padre := NombrePadre;
   AC.H.Props := Props;
   AC.H.Infos := Infos;
@@ -4344,6 +4360,25 @@ begin
     Result := MsgFmt(SR_DESIGNER_PADRE_NO_LO_QUIERE_FMT, [AClase, APadre, ASalto.Texto])
   else
     Result := MsgFmt(SR_DESIGNER_NO_CARGA_CON_EL_FMT, [AClase, APadre, ASalto.Texto]);
+end;
+
+{ LA pregunta de donde vive uno NO visual, para insert y para set parent=: '' si se queda en
+  APadre, por lo que dijo SU clase leida alli por el lector del IDE (ADicho, PARENTOF=). En el form, o DENTRO del que
+  se pide y no en otro sitio: un TMenuItem en un panel no queda en ninguno, un TTimer se queda en el form (E1 de la
+  1.39; hasta ella, el que vive dentro de otro se negaba siempre) }
+function NoViveAhi(const AClase, APadre, ARaiz: string; const ADicho: TDelSoltado): string;
+begin
+  Result := '';
+  if MismoIdentificador(APadre, ARaiz) then
+  begin
+    if ADicho.ViveDentro and not MismoIdentificador(ADicho.SuPadre, ARaiz) then
+      Result := MsgFmt(SR_DESIGNER_NO_VISUAL_DENTRO_FMT, [AClase]);
+  end
+  else if not ADicho.ViveDentro then
+    Result := MsgFmt(SR_DESIGNER_NO_VISUAL_EN_EL_FORM_FMT, [AClase, ARaiz, APadre])
+  // (...y escrito por el: su padre es quien lo guarda)
+  else if ADicho.SinEscribir or not MismoIdentificador(ADicho.SuPadre, APadre) then
+    Result := MsgFmt(SR_DESIGNER_NO_SE_QUEDA_DENTRO_FMT, [AClase, APadre]);
 end;
 
 function InsertaEnMemoria(var F: TFormEnEdicion; const AClase, AComponente, AParent, AProps: string;
@@ -4410,10 +4445,7 @@ begin
     if Result <> '' then
       Exit;
   end;
-  // uno no visual, donde vive segun SU clase (PARENTOF=): el que vive DENTRO de otro y
-  // leido en el form no queda en el no es de los que el IDE suelta en el form - un
-  // TField, un enlace de LiveBindings, una accion - (revisor de la 1.32.0); sin el
-  // juez no se sabe, y no se pone
+  // uno no visual, donde vive segun SU clase (NoViveAhi); sin el juez no se sabe, y no se pone
   // (el juicio que no llego a tiempo se dice como tal: en una tanda, su nota de cuantos
   // cupieron; DSGN-211 lo tapaba - revisor de la 1.32.0)
   if AH.NoVisual then
@@ -4426,13 +4458,12 @@ begin
     if not F.DelSoltado.ConocioLaClase then
       Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_SIN_JUEZ_FMT, [AH.Clase, MsgText(SF_DESIGNER_A_MANO),
         (if F.DelSoltado.PorQueNo <> '' then F.DelSoltado.PorQueNo else MsgText(SF_DESIGNER_IDE_SIN_ORDEN))]))
-    else if F.DelSoltado.ViveDentro and not MismoIdentificador(F.DelSoltado.SuPadre, NombreDe(F.Doc.Root)) then
-      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_DENTRO_FMT, [AH.Clase, MsgText(SF_DESIGNER_A_MANO)]))
-    // ...o que la deja en el form, con un parent= que no lo es (un objeto FMX, una animacion o un efecto, vale
-    // tambien dentro de su control: a mano)
-    else if C.PadrePedido <> '' then
-      Exit(MsgFmt(SR_DESIGNER_NO_VISUAL_EN_EL_FORM_FMT, [AH.Clase, C.PadrePedido, NombreDe(F.Doc.Root),
-        MsgText(SF_DESIGNER_A_MANO)]));
+    else
+    begin
+      Result := NoViveAhi(AH.Clase, AH.Padre, NombreDe(F.Doc.Root), F.DelSoltado);
+      if Result <> '' then
+        Exit;
+    end;
   // las unidades que piden los editores de seleccion de su clase, como las pone el IDE
   // al soltarlo (RequiresUnits: los tipos de sus eventos; un TDBGrid pide Data.DB), en
   // todo insert; lo que no se pudo, en su nota (1.32.0). Un frame del proyecto no: el
@@ -4558,7 +4589,9 @@ begin
     // visual, en el form y en que Left/Top (lo de 10,10 y TabOrder no es suyo: revisor
     // de la 1.32.0)
     var Nota: string;
-    if AH.NoVisual and (Puesto <> nil) then
+    if AH.Dentro then
+      Nota := MsgFmt(SN_DESIGNER_INSERT_DENTRO_FMT, [AH.Padre])
+    else if AH.NoVisual and (Puesto <> nil) then
     begin
       // (el que no esta escrito vale 0: TComponent no escribe un 0)
       var HayL, HayT: Boolean;
@@ -5009,14 +5042,108 @@ begin
   Result := True;
 end;
 
+{ Cuantas de AEntradas, desde ADesde, se juzgan juntas en UNA carga: hasta la primera que pide su propio juicio, un
+  frame o uno no visual (el ayudante lo rehace por su constructor, y solo a uno). 0: la de ADesde es una de esas, y va
+  sola. Hasta la 1.39, una entre los controles mandaba la lista ENTERA de una en una: tres cargas del form por pieza }
+function LasQueVanJuntas(const F: TFormEnEdicion; const AEntradas: TArray<TEntradaDeInsert>; ADesde: Integer): Integer;
+
+  function VaSola(const E: TEntradaDeInsert): Boolean;
+  var
+    Id: string;
+  begin
+    // (una clase que la tabla no tiene: un frame del proyecto, o una negativa, que la dice el de uno en uno)
+    Result := not F.Tabla.ClaseDeNombre(E.Clase.Trim, Id) or not F.Tabla.Desciende(Id, IdDelControl(F.EsFmx));
+  end;
+
+begin
+  Result := 0;
+  while (ADesde + Result <= High(AEntradas)) and not VaSola(AEntradas[ADesde + Result]) do
+    Inc(Result);
+end;
+
+{ ALista ("Nombre: Prop = valor", lo que un grupo escribio o quito en otros, LoQueHizoEnOtros) sin las de una propiedad
+  que nombra AMas: la tocaron despues, y como queda lo dice esa }
+function SinLasDe(const ALista, AMas: TArray<string>): TArray<string>;
+
+  function LaClave(const E: string): string;
+  begin
+    Result := PrimerTrozo(E, ['=']).Trim;
+  end;
+
+begin
+  Result := [];
+  for var E in ALista do
+  begin
+    var Otra := False;
+    for var M in AMas do
+      Otra := Otra or SameText(LaClave(E), LaClave(M));
+    if not Otra then
+      Result := Result + [E];
+  end;
+end;
+
 function InsertaVarios(const APath, AItems: string): string;
 var
   F: TFormEnEdicion;
   Antes, AntesPas: TArray<Byte>;
   Entradas: TArray<TEntradaDeInsert>;
   Hechos: TArray<TInsertado>;
-  EnOtros, QuitadasEnOtros: TArray<string>; // de la tanda entera, si van juntas
+  EnOtros, QuitadasEnOtros: TArray<string>; // de las que fueron juntas
   PorQueNo, DelForm: string;
+
+  // ACuantas desde ADesde en UNA carga (InsertaJuntos, 1.38). False: no vale, y el form vuelve a como estaba
+  function Juntas(ADesde, ACuantas: Integer): Boolean;
+  var
+    DeEstas: TArray<TInsertado>;
+    Otros, Quitadas: TArray<string>;
+    Porque, Suyo: string;
+  begin
+    VaPor(MsgFmt(SF_VA_ENTRADAS_FMT, [ADesde + 1, ADesde + ACuantas, Length(Entradas)]));
+    var LineasDeAntes := Copy(F.Doc.Lines);
+    var PasDeAntes := F.PasTexto;
+    Result := InsertaJuntos(F, Copy(Entradas, ADesde, ACuantas), DeEstas, Otros, Quitadas, Porque, Suyo);
+    if Result then
+    begin
+      for var K := 0 to ACuantas - 1 do
+        Hechos[ADesde + K] := DeEstas[K];
+      EnOtros := SinLasDe(EnOtros, Otros + Quitadas) + Otros;
+      QuitadasEnOtros := SinLasDe(QuitadasEnOtros, Otros + Quitadas) + Quitadas;
+      Exit;
+    end;
+    F.Doc.SetLines(LineasDeAntes);
+    F.Doc.Reparsea;
+    F.PasTexto := PasDeAntes;
+    F.EscritoConLoPuesto := Default(TEscritoPorElJuez);
+    PorQueNo := (if PorQueNo <> '' then PorQueNo else Porque);
+    DelForm := (if DelForm <> '' then DelForm else Suyo);
+  end;
+
+  // ...y una detras de otra, sobre el form y la unidad como los deja la anterior (el padre de una puede ser una de
+  // antes), cada una con sus jueces: '' o su negativa
+  function UnaTrasOtra(ADesde, ACuantas: Integer): string;
+  begin
+    Result := '';
+    for var I := ADesde to ADesde + ACuantas - 1 do
+    begin
+      VaPor(MsgFmt(SF_VA_ENTRADA_FMT, [I + 1, Length(Entradas)]));
+      Result := InsertaEnMemoria(F, Entradas[I].Clase, Entradas[I].Componente, Entradas[I].Padre,
+        Entradas[I].Props, Hechos[I]);
+      if Result = '' then
+      begin
+        // (lo suyo en otros va en su entrada)
+        EnOtros := SinLasDe(EnOtros, Hechos[I].EnOtros + Hechos[I].QuitadasEnOtros);
+        QuitadasEnOtros := SinLasDe(QuitadasEnOtros, Hechos[I].EnOtros + Hechos[I].QuitadasEnOtros);
+        Continue;
+      end;
+      // sin tiempo: cuantos cupieron, para partir la lista
+      // (un lote de una: su DSGN-196 de siempre, abajo)
+      if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) and (Length(Entradas) > 1) then
+        Exit(LoteSinTiempo(F, Result, Length(Entradas), I, PorQueNo, DelForm));
+      Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Entradas), Entradas[I].Clase, Result]));
+    end;
+    VaPor('');
+  end;
+
 begin
   // la forma de la lista, antes de abrir nada
   Result := EntradasDeInsert(AItems, Entradas);
@@ -5026,39 +5153,26 @@ begin
   if Result <> '' then
     Exit;
   try
-    // juntas en UNA carga (InsertaJuntos, 1.38); si no vale, el form vuelve a como se abrio y
-    // uno detras de otro sobre el form y la unidad como los deja el anterior
-    // (el padre de uno puede ser uno de antes), cada uno con sus jueces, y todo
-    // o nada: una negativa, o el plazo del cliente agotado, y no se escribe
-    var LineasDeAntes := Copy(F.Doc.Lines);
-    var PasDeAntes := F.PasTexto;
+    // todo o nada: una negativa, o el plazo del cliente agotado, y no se escribe
     F.Resolutor := ResolutorDeUnidades(F.Pas);
     F.HayResolutor := True;
-    var Juntas := (Length(Entradas) > 1) and InsertaJuntos(F, Entradas, Hechos, EnOtros, QuitadasEnOtros, PorQueNo,
-      DelForm);
-    if not Juntas then
+    PorQueNo := '';
+    DelForm := '';
+    EnOtros := [];
+    QuitadasEnOtros := [];
+    SetLength(Hechos, Length(Entradas));
+    // por grupos, en su orden: los que van juntos y, entre ellos, los que van solos
+    var Desde := 0;
+    while Desde <= High(Entradas) do
     begin
-      F.Doc.SetLines(LineasDeAntes);
-      F.Doc.Reparsea;
-      F.PasTexto := PasDeAntes;
-      F.EscritoConLoPuesto := Default(TEscritoPorElJuez);
-      Hechos := nil;
-      SetLength(Hechos, Length(Entradas));
-    end;
-    if not Juntas then
-    for var I := 0 to High(Entradas) do
-    begin
-      Result := InsertaEnMemoria(F, Entradas[I].Clase, Entradas[I].Componente, Entradas[I].Padre,
-        Entradas[I].Props, Hechos[I]);
-      if Result <> '' then
+      var Cuantas := Max(1, LasQueVanJuntas(F, Entradas, Desde));
+      if (Cuantas = 1) or not Juntas(Desde, Cuantas) then
       begin
-        // sin tiempo: cuantos cupieron, para partir la lista
-        // (un lote de una: su DSGN-196 de siempre, abajo)
-        if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) and (Length(Entradas) > 1) then
-          Exit(LoteSinTiempo(F, Result, Length(Entradas), I, PorQueNo, DelForm));
-        Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Entradas), Entradas[I].Clase,
-          Result]));
+        Result := UnaTrasOtra(Desde, Cuantas);
+        if Result <> '' then
+          Exit;
       end;
+      Inc(Desde, Cuantas);
     end;
     var Texto := F.Doc.TextoDe(F.Doc.Lines);
     var Pas := F.PasTexto;
@@ -5083,8 +5197,7 @@ begin
       NotasUnaVez(Lista);
       Ret.AddPair('file', F.DfmNombre);
       PonAvisosDespues(Ret, F, Texto);
-      if Juntas then
-        PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
+      PonEnOtros(Ret, EnOtros, QuitadasEnOtros);
       Ret.AddPair('note', MsgFmt(SN_DESIGNER_ITEMS_FMT, [Length(Hechos), F.DfmNombre, F.PasNombre]));
       Result := Ret.ToJSON;
     finally
@@ -8101,6 +8214,7 @@ begin
       SetLength(DeCadaEntrada, Length(Filas));
       for var I := 0 to High(Filas) do
         DeCadaEntrada[I] := Filas[I][0].Trim;
+      VaPor(MsgFmt(SF_VA_ENTRADAS_FMT, [1, Length(Filas), Length(Filas)]));
       if EntradasPorComponente(DeCadaEntrada, Props, Valores, Nombres, Orden, PropsDe1, ValoresDe1) then
         Juntas := PoneJuntosConLaRaiz(F, Nombres, Orden, PropsDe1, ValoresDe1, Puestos, EnOtros, QuitadasEnOtros, EnOrden,
           PorQueNo)
@@ -8127,6 +8241,7 @@ begin
     for var I := 0 to High(Filas) do
     begin
       var Fallida: Integer;
+      VaPor(MsgFmt(SF_VA_ENTRADA_FMT, [I + 1, Length(Filas)]));
       // append: la coleccion entera, con los nuevos al final, sobre lo que deja la anterior
       if SameText(Filas[I][4].Trim, 'True') then
       begin
@@ -8314,7 +8429,9 @@ begin
     var IdMovido := '';
     if not F.Tabla.ClaseDeNombre(Obj.ClassName_, IdMovido) then
       IdMovido := '';
-    Result := PadreQueNoVale(F, Padre, True, IdMovido);
+    // uno no visual va donde vive segun su clase, y lo dice ella ya movido, abajo (NoViveAhi)
+    var NoVisual := (IdMovido <> '') and not F.Tabla.Desciende(IdMovido, IdDelControl(F.EsFmx));
+    Result := (if NoVisual then DentroDeUnFrame(Padre) else PadreQueNoVale(F, Padre, True, IdMovido));
     if Result <> '' then
       Exit;
     Viejo := Obj.Parent;
@@ -8372,6 +8489,28 @@ begin
     Result := NoCargaConEl(F, F.SaltoDelOrden, F.Doc.TextoDe(F.Doc.Lines), '', ClaseMovida, NomPadre);
     if Result <> '' then
       Exit;
+    if NoVisual then
+    begin
+      var J := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(Lineas), F.Doc.Encoding, NomObj, F.JuzgandoDesde, nil);
+      F.LeidoPorElJuez := F.LeidoPorElJuez + J.Leidos;
+      var LaConocio := (J.Fallo = '') and (Length(J.Orden) > 0);
+      for var S in J.Sustituidas do
+        LaConocio := LaConocio and not MismoIdentificador(S, ClaseMovida);
+      if LaConocio then
+      begin
+        var Dicho := Default(TDelSoltado);
+        Dicho.ViveDentro := J.ViveDentro;
+        Dicho.SuPadre := J.SuPadre;
+        Result := NoViveAhi(ClaseMovida, NomPadre, NombreDe(F.Doc.Root), Dicho);
+      end
+      // sin su juez, la regla de siempre: a un contenedor de controles se mueve, con la nota del orden (revisor de la
+      // 1.39: se negaba lo que antes se movia); a otro sitio no se sabe
+      else if PadreQueNoVale(F, ObjetoPorNombre(F.Doc, NomPadre), True, IdMovido) <> '' then
+        Result := MsgFmt(SR_DESIGNER_NO_VISUAL_SIN_JUEZ_FMT, [ClaseMovida, MsgText(SF_DESIGNER_MOVER_A_MANO),
+          (if J.Fallo <> '' then J.Fallo else MsgText(SF_DESIGNER_IDE_SIN_ORDEN))]);
+      if Result <> '' then
+        Exit;
+    end;
     // ...ni SIN juez, si el padre del que sale lo guarda en una coleccion suya: sacarlo de ella lo hace el cargador del
     // IDE al soltarlo en el otro. Se movia por el texto con una nota: quedaba en los dos padres, el IDE lo guardaba
     // dos veces y lo guardado ya no se leia (segunda pasada de revisores de la 1.38, medido: un TTimer escrito a mano

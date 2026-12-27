@@ -560,79 +560,6 @@ begin
   end;
 end;
 
-function EnlaceAjenoEn(const ADir: string; AEscribe: Boolean;
-  const AOmite: TOmiteAlCopiar): string;
-var
-  // rutas REALES ya recorridas, por ClaveDeRuta: corta los ciclos de enlaces
-  Vistos: TDictionary<string, Boolean>;
-  Ajeno, Fallo: string;
-  // una variable, no una rutina anidada: la captura el aviso de enlace del
-  // recorredor (E2555) y por ella se llama a si misma detras de un enlace
-  Recorre: TProc<string>;
-begin
-  Ajeno := '';
-  Fallo := '';
-  Vistos := TDictionary<string, Boolean>.Create;
-  try
-    Vistos.Add(ClaveDeRutaReal(ADir), True);
-    Recorre :=
-      procedure(D: string)
-      begin
-        RecorreSinEnlaces(D,
-          procedure(const APath: string)
-          begin
-          end,
-          procedure(const APath: string)
-          var
-            Real: string;
-            Sigue: Boolean;
-          begin
-            if (Ajeno <> '') or (Fallo <> '') then
-              Exit;
-            // lo de detras del enlace, por la puerta que toca: la del
-            // escritor sobre su ruta real, o la regla de lectura del copiador.
-            // Lo que no se deja juzgar (una ruta que no parsea) NO se sigue:
-            // el recorredor se traga lo que lance este aviso, y tragado
-            // seria admitido
-            try
-              if AEscribe then
-                Sigue := EscrituraDenegada(RealPath(APath)) = ''
-              else
-                Sigue := EnlaceLegible(APath);
-            except
-              Sigue := False;
-            end;
-            if not Sigue then
-            begin
-              Ajeno := APath;
-              Exit;
-            end;
-            // detras de un enlace admitido puede haber otro: se mira tambien.
-            // El recorredor se traga lo que lance este aviso: un GUARD-040 de
-            // ahi dentro se guarda y se relanza al final
-            Real := SinBarraFinal(RealPath(APath));
-            if TDirectory.Exists(Real) and not Vistos.ContainsKey(ClaveDeRuta(Real)) then
-            begin
-              Vistos.Add(ClaveDeRuta(Real), True);
-              try
-                Recorre(Real);
-              except
-                on E: Exception do
-                  Fallo := E.Message;
-              end;
-            end;
-          end,
-          AOmite, True);
-      end;
-    Recorre(ADir);
-  finally
-    Vistos.Free;
-  end;
-  if Fallo <> '' then
-    raise EInOutError.Create(Fallo);
-  Result := Ajeno;
-end;
-
 const
   CAJON_CARPETAS_SALTADAS = 'Guard.carpetasSaltadas';
   // ...y la de cada una para la NOTA: la carpeta con su causa, ya en palabras (NotaDeCarpetasSaltadas)
@@ -943,6 +870,111 @@ begin
   finally
     Hilos.Free;
   end;
+end;
+
+{ Por el lector de carpetas, segun van llegando: en una unidad de red, LECTORES_EN_RED a la vez. Que es un enlace
+  lo dice el LISTADO de su carpeta (TEntradaListada.EsEnlace). Se le preguntaba a Windows por cada entrada, y en un
+  NAS era casi todo lo que tardaba git (Windows guarda los datos de unas decenas de ficheros, y una carpeta con mas
+  los pide otra vez): en un repositorio de 1.122 carpetas y 17.030 entradas, 31,6 s; solo listarlas 7,8, y de ocho en
+  ocho 1,3; en cada status, diff y commit (medido el 27-dic-2026; E14 de la 1.39). La carpeta que se cambia por un
+  enlace despues de listar a su madre la ve quien la lista a ella (EraEnlace). Es una foto, como siempre: git corre
+  despues }
+function EnlaceAjenoEn(const ADir: string; AEscribe: Boolean;
+  const AOmite: TOmiteAlCopiar): string;
+var
+  // rutas REALES ya recorridas, por ClaveDeRuta: corta los ciclos de enlaces
+  Vistos: TDictionary<string, Boolean>;
+  Lector: TLectorDeCarpetas;
+  Esperan: TQueue<TCarpetaPedida>;
+  Leidas: TDictionary<TCarpetaPedida, Boolean>;
+  Ajeno: string;
+
+  // lo de detras de un enlace, por la puerta que toca: la del escritor sobre su ruta real, o la regla de
+  // lectura del copiador. Lo que no se deja juzgar (una ruta que no parsea) NO se sigue: seria admitirlo
+  procedure Juzga(const AEnlace: string);
+  var
+    Sigue: Boolean;
+  begin
+    try
+      if AEscribe then
+        Sigue := EscrituraDenegada(RealPath(AEnlace)) = ''
+      else
+        Sigue := EnlaceLegible(AEnlace);
+      if Sigue then
+      begin
+        // detras de un enlace admitido puede haber otro: se mira tambien
+        var Real := SinBarraFinal(RealPath(AEnlace));
+        if TDirectory.Exists(Real) and not Vistos.ContainsKey(ClaveDeRuta(Real)) then
+        begin
+          Vistos.Add(ClaveDeRuta(Real), True);
+          Esperan.Enqueue(Lector.Pide(Real, '', 0));
+        end;
+      end;
+    except
+      Sigue := False;
+    end;
+    if not Sigue then
+      Ajeno := AEnlace;
+  end;
+
+  procedure Mira(const AEntradas: TArray<TEntradaListada>);
+  begin
+    for var E in AEntradas do
+    begin
+      if Assigned(AOmite) and AOmite(E.Ruta) then
+        Continue;
+      if E.EsEnlace then
+        Juzga(E.Ruta)
+      else if E.EsCarpeta then
+        Esperan.Enqueue(Lector.Pide(E.Ruta, '', 0));
+      if Ajeno <> '' then
+        Exit;
+    end;
+  end;
+
+begin
+  Ajeno := '';
+  Lector := nil;
+  Esperan := nil;
+  Leidas := nil;
+  Vistos := TDictionary<string, Boolean>.Create;
+  try
+    Lector := TLectorDeCarpetas.Create(ADir);
+    Esperan := TQueue<TCarpetaPedida>.Create;
+    Leidas := TDictionary<TCarpetaPedida, Boolean>.Create;
+    Vistos.Add(ClaveDeRutaReal(ADir), True);
+    // (la raiz, aunque se llegue a ella por un enlace: la juzgo quien la pide)
+    Esperan.Enqueue(Lector.Pide(ADir, '', 0, True));
+    while (Ajeno = '') and (Esperan.Count > 0) do
+    begin
+      if Leidas.ContainsKey(Esperan.Peek) then
+      begin
+        Esperan.Dequeue;
+        Continue;
+      end;
+      // la que este leida, que no siempre es la que mas espera
+      var C := Lector.Leida(Esperan.Peek);
+      Leidas.Add(C, True);
+      if C.EraEnlace then
+        Juzga(C.Ruta)
+      else if C.Fallo <> '' then
+      begin
+        // lo que no se puede revisar no se da por revisado (GUARD-040, GUARD-049); la que ya no esta - un build
+        // o el IDE borran sus temporales mientras se recorre - no tiene nada que revisar
+        if TDirectory.Exists(C.Ruta) then
+          raise EInOutError.Create(C.Fallo);
+      end
+      else
+        Mira(C.Entradas);
+      C.Entradas := nil;
+    end;
+  finally
+    Leidas.Free;
+    Esperan.Free;
+    Lector.Free;
+    Vistos.Free;
+  end;
+  Result := Ajeno;
 end;
 
 type

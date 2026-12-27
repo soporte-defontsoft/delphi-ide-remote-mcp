@@ -33,6 +33,9 @@ type
     [Test] procedure ElProyectoDeUnaUnidadIgual;
     // ...y uno que va DETRAS del elegido y no se deja leer no impide que la respuesta se guarde
     [Test] procedure ElDeDetrasNoDecideSiSeGuarda;
+    // el enlace que git no puede seguir (EnlaceAjenoEn): el mismo veredicto con cualquier numero de lectores
+    [Test] procedure ElEnlaceAjenoIgual;
+    [Test] procedure UnaCarpetaQueSeVaNoNiega;
   end;
 
   [TestFixture]
@@ -330,6 +333,73 @@ begin
     Assert.AreEqual(TPath.Combine(FBase, 'apps\ZAlcanza\ZAlcanza.dproj'), Hallado, True)
   else
     Assert.AreNotEqual('', Hallado);
+end;
+
+procedure TPaseoPorLaRedTests.ElEnlaceAjenoIgual;
+begin
+  var Raiz := FBase;
+  // (lo de fuera: la carpeta de encima de la raiz de este ejecutor, LspUnitTests.dpr)
+  var Fuera := TPath.Combine(FBase, 'a4\b5\c3\fuera');
+  for var Escribe in [False, True] do
+  begin
+    var E := Escribe;
+    var Cual := (if E then 'escribir' else 'leer');
+    Assert.AreEqual('', ConVarios(
+      function: TArray<string>
+      begin
+        Result := [EnlaceAjenoEn(Raiz, E)];
+      end, Cual + ', los de dentro, con su ciclo')[0]);
+    CreaUnion(Fuera, ExtractFileDir(GetEnvironmentVariable('DELPHI_MCP_ROOTS').Split([';'])[0]));
+    try
+      Assert.AreEqual(Fuera, ConVarios(
+        function: TArray<string>
+        begin
+          Result := [EnlaceAjenoEn(Raiz, E)];
+        end, Cual + ', el de fuera')[0], True);
+      Assert.AreEqual('', ConVarios(
+        function: TArray<string>
+        begin
+          Result := [EnlaceAjenoEn(Raiz, E,
+            function(const ARuta: string): Boolean
+            begin
+              Result := SameText(TPath.GetFileName(ARuta), 'b5');
+            end)];
+        end, Cual + ', en una carpeta que se omite')[0]);
+    finally
+      RemoveDir(Fuera);
+    end;
+  end;
+end;
+
+procedure TPaseoPorLaRedTests.UnaCarpetaQueSeVaNoNiega;
+begin
+  // un build o el IDE borran sus temporales mientras git recorre: la que ya no esta no es una que no se
+  // deja listar (revisor de la 1.39). La borra quien omite, que se pregunta con su madre ya listada
+  var Raiz := FBase;
+  for var Lectores in [0, 8] do
+  begin
+    var Cuantos := Lectores;
+    var Antes: TFunc<string, Integer> := LectoresPara;
+    LectoresPara :=
+      function(ALugar: string): Integer
+      begin
+        Result := Cuantos;
+      end;
+    try
+      var SeVa := TPath.Combine(FBase, 'seva');
+      ForceDirectories(SeVa);
+      Assert.AreEqual('', EnlaceAjenoEn(Raiz, False,
+        function(const ARuta: string): Boolean
+        begin
+          Result := False;
+          if SameText(ARuta, SeVa) then
+            RemoveDir(PChar(SeVa));
+        end), IntToStr(Lectores));
+      Assert.IsFalse(TDirectory.Exists(SeVa), 'se fue a mitad');
+    finally
+      LectoresPara := Antes;
+    end;
+  end;
 end;
 
 { TVariasALaVezTests }
