@@ -60,7 +60,7 @@ uses
   Vcl.Graphics,
   Vcl.Imaging.pngimage,
   Vcl.Imaging.jpeg, // CabeEnLineaBytes: la misma imagen en JPEG
-  Lsp.Png,          // IdatPartidos: lo que el lector de la VCL lee bien; ReducePixeles
+  Lsp.Png,          // IdatPartidos: lo que el lector de la VCL lee bien; ReducePixeles, AjustaAlLienzo
   Lsp.Texts;
 
 { Un PNG desde sus bytes (quien llama lo libera; lanza si no lo es): EL lector de
@@ -123,22 +123,7 @@ begin
     try
       AAnchoOrig := Png.Width;
       AAltoOrig := Png.Height;
-      // al lienzo: lo que se sale por un lado se pierde, no se inventa
-      if X < 0 then
-      begin
-        Inc(W, X);
-        X := 0;
-      end;
-      if Y < 0 then
-      begin
-        Inc(H, Y);
-        Y := 0;
-      end;
-      if X + W > Png.Width then
-        W := Png.Width - X;
-      if Y + H > Png.Height then
-        H := Png.Height - Y;
-      if (W <= 0) or (H <= 0) then
+      if not AjustaAlLienzo(X, Y, W, H, Png.Width, Png.Height) then
         Exit(MsgFmt(SN_CAPT_RECORTE_FUERA_CAPTURA_FMT,
           [Png.Width, Png.Height]));
       Entera := TBitmap.Create;

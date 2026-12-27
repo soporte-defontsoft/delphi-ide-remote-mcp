@@ -136,6 +136,14 @@ function CambioEntrePixeles(AAntes, ADespues: PByte; AAncho, AAlto, ABytesPorLin
 function ReducePixeles(const APixeles: TArray<Byte>; AAncho, AAlto, AMaxAncho: Integer;
   out AW, AH: Integer): TArray<Byte>;
 
+{ Un recorte X, Y, W, H, ajustado al lienzo de AAncho x AAlto: lo que se sale por un lado
+  se pierde, no se inventa. False si no queda nada. EL ajuste de los dos que recortan una
+  captura: el servidor (Lsp.Imagen.RecortaPngBytes) y el nodo de escritorio. }
+function AjustaAlLienzo(var X, Y, W, H: Integer; AAncho, AAlto: Integer): Boolean;
+
+{ ...y ese trozo de APixeles (la forma de ReducePixeles), ya ajustado }
+function RecortaPixeles(const APixeles: TArray<Byte>; AAncho, X, Y, W, H: Integer): TArray<Byte>;
+
 implementation
 
 uses
@@ -476,6 +484,33 @@ begin
   Result.Y := MinY;
   Result.Ancho := MaxX - MinX + 1;
   Result.Alto := MaxY - MinY + 1;
+end;
+
+function AjustaAlLienzo(var X, Y, W, H: Integer; AAncho, AAlto: Integer): Boolean;
+begin
+  if X < 0 then
+  begin
+    Inc(W, X);
+    X := 0;
+  end;
+  if Y < 0 then
+  begin
+    Inc(H, Y);
+    Y := 0;
+  end;
+  // (W > AAncho - X y no X + W > AAncho: con un W de diez cifras la suma desborda)
+  if W > AAncho - X then
+    W := AAncho - X;
+  if H > AAlto - Y then
+    H := AAlto - Y;
+  Result := (W > 0) and (H > 0);
+end;
+
+function RecortaPixeles(const APixeles: TArray<Byte>; AAncho, X, Y, W, H: Integer): TArray<Byte>;
+begin
+  SetLength(Result, NativeInt(W) * H * 4);
+  for var Fila := 0 to H - 1 do
+    Move(APixeles[(NativeInt(Y + Fila) * AAncho + X) * 4], Result[NativeInt(Fila) * W * 4], W * 4);
 end;
 
 function ReducePixeles(const APixeles: TArray<Byte>; AAncho, AAlto, AMaxAncho: Integer;

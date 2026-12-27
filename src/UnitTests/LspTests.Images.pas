@@ -71,6 +71,8 @@ type
     [Test] procedure ReducirNoCambiaUnColorLiso;
     [Test] procedure LineaDeTamanoLectorInversoDelCompositor;
     [Test] procedure ElPngDetrasDeUnTextoYElCortado;
+    [Test]
+    procedure ElTrozoQueRecortaElNodo;
   end;
 
 implementation
@@ -1329,6 +1331,55 @@ begin
   Assert.IsFalse(LeeLineaDeCambio('5 1 2 3 x', N, X, Y, W, H), 'no es un numero');
   // ...y no llega al agente en la salida del nodo: va en screenChanged
   Assert.AreEqual('', SalidaParaElAgente(LineaDeCambio(5, 1, 2, 3, 4), False), 'no se le ensena');
+end;
+
+procedure TImageTests.ElTrozoQueRecortaElNodo;
+const
+  // lo pedido y lo que queda en un lienzo de 60 x 40; sin W, no queda nada
+  CASOS: array[0..5, 0..7] of Integer = (
+    (10, 5, 20, 8, 10, 5, 20, 8),
+    (-4, -3, 20, 8, 0, 0, 16, 5),
+    (50, 35, 20, 8, 50, 35, 10, 5),
+    (50, 35, MaxInt, MaxInt, 50, 35, 10, 5), // X + W desborda
+    (60, 0, 5, 5, 0, 0, 0, 0),
+    (-20, 0, 20, 5, 0, 0, 0, 0));
+var
+  Ent, Sal: TArray<Byte>;
+  X, Y, W, H, AX, AY, AW, AH: Integer;
+  V: string;
+begin
+  SetLength(Ent, 60 * 40 * 4);
+  for var F := 0 to 39 do
+    for var C := 0 to 59 do
+    begin
+      Ent[(F * 60 + C) * 4] := C;
+      Ent[(F * 60 + C) * 4 + 1] := F;
+    end;
+  for var I := 0 to High(CASOS) do
+  begin
+    X := CASOS[I, 0];
+    Y := CASOS[I, 1];
+    W := CASOS[I, 2];
+    H := CASOS[I, 3];
+    Assert.AreEqual(CASOS[I, 6] > 0, AjustaAlLienzo(X, Y, W, H, 60, 40), Format('caso %d: si queda algo', [I]));
+    if CASOS[I, 6] = 0 then
+      Continue;
+    Assert.AreEqual(TrozoEnTexto(CASOS[I, 4], CASOS[I, 5], CASOS[I, 6], CASOS[I, 7]), TrozoEnTexto(X, Y, W, H),
+      Format('caso %d', [I]));
+    Sal := RecortaPixeles(Ent, 60, X, Y, W, H);
+    Assert.AreEqual(W * H * 4, Integer(Length(Sal)));
+    for var F := 0 to H - 1 do
+      for var C := 0 to W - 1 do
+        if (Sal[(F * W + C) * 4] <> X + C) or (Sal[(F * W + C) * 4 + 1] <> Y + F) then
+          Assert.Fail(Format('caso %d: el pixel %d,%d es el %d,%d', [I, C, F, Sal[(F * W + C) * 4], Sal[(F * W + C) * 4 + 1]]));
+  end;
+  // y su linea: el lector, inverso del compositor, y no se le ensena al agente
+  Assert.IsTrue(LineaDelNodo(LineaDeTrozo(3, 0, 20, 8) + #13, NODO_TROZO, V) and LeeTrozo(V, AX, AY, AW, AH), V);
+  Assert.AreEqual('3 0 20 8', TrozoEnTexto(AX, AY, AW, AH));
+  Assert.IsFalse(LeeTrozo('3 0 20', AX, AY, AW, AH), 'le falta un numero');
+  Assert.IsFalse(LeeTrozo('3 0 0 8', AX, AY, AW, AH), 'sin ancho no hay trozo');
+  Assert.IsFalse(LeeTrozo('-3 0 20 8', AX, AY, AW, AH), 'negativo: lo ajusta el servidor');
+  Assert.AreEqual('', SalidaParaElAgente(LineaDeTrozo(3, 0, 20, 8), False), 'no se le ensena');
 end;
 
 initialization

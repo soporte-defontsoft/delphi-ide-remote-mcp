@@ -94,17 +94,20 @@ const
   SR_NODE_NO_ENVIAR_ALT_TAB_FMT =
     '  [NODE-013 DENIED] Could not send Alt+Tab: %s';
 
+  { los ecos de un gesto nombran un pixel del ESCRITORIO: el que midio en una captura
+    reducida o en un recorte lo paso el servidor por su frame. Decian "of the screenshot", y
+    un agente que midio (852,22) leia (1352,288) de una captura de 500x383 (27-dic-2026) }
   SK_NODE_CLIC_EN_PIXEL_FMT =
-    '  [NODE-014] CLICK at pixel (%d,%d) of the screenshot';
+    '  [NODE-014] CLICK at pixel (%d,%d) of the desktop';
 
   SK_NODE_DOBLE_CLIC_EN_PIXEL_FMT =
-    '  [NODE-051] DOUBLE CLICK at pixel (%d,%d) of the screenshot';
+    '  [NODE-051] DOUBLE CLICK at pixel (%d,%d) of the desktop';
 
   SR_NODE_NO_PUDE_PULSAR_FMT =
     '  [NODE-015 DENIED] Could not click: %s';
 
   SK_NODE_ARRASTRADO_FMT =
-    '  [NODE-048] DRAGGED from pixel (%d,%d) to (%d,%d) of the screenshot ' +
+    '  [NODE-048] DRAGGED from pixel (%d,%d) to (%d,%d) of the desktop ' +
     '(pressed, still %d ms, moved%s and released)';
   SF_NODE_PASANDO_POR_FMT = ' through %d point(s)';
 
@@ -113,7 +116,7 @@ const
 
   { la rueda (D19 de la 1.29.3): las muescas, hacia donde y el punto }
   SK_NODE_RUEDA_FMT =
-    '  [NODE-052] WHEEL turned %d notch(es) %s at pixel (%d,%d) of the screenshot';
+    '  [NODE-052] WHEEL turned %d notch(es) %s at pixel (%d,%d) of the desktop';
 
   SF_NODE_RUEDA_ABAJO =
     'down';
@@ -126,7 +129,7 @@ const
 
   { el hover (D20 de la 1.29.3): solo se mueve, nada se pulsa }
   SK_NODE_PASA_FMT =
-    '  [NODE-054] POINTER moved to pixel (%d,%d) of the screenshot (nothing pressed)';
+    '  [NODE-054] POINTER moved to pixel (%d,%d) of the desktop (nothing pressed)';
 
   SR_NODE_NO_PUDE_PASAR_FMT =
     '  [NODE-055 DENIED] Could not move the pointer: %s';
@@ -426,7 +429,7 @@ const
     'the channel is not ready';
 
   SF_NODE_CAE_FUERA_PANTALLA_FMT =
-    '(%s,%s) of the screenshot falls outside the screen (scale %s, ' +
+    '(%s,%s) of the desktop falls outside the screen (scale %s, ' +
     'region %dx%d)';
 
   SF_NODE_TECLADO_TABLA_FIJA =
@@ -559,7 +562,7 @@ const
     ' (disconnected)';
 
   SF_NODE_PIXEL_FUERA_CAPTURA_FMT =
-    'pixel (%d,%d) is outside the screenshot (%dx%d)';
+    'pixel (%d,%d) is outside the desktop (%dx%d)';
 
   // Textos que estaban en linea en Mld.Teclado.pas (el resto, 27-sep-2026)
   SF_NODE_ESCRITORIO_SIN_MAPA_TECLADO =

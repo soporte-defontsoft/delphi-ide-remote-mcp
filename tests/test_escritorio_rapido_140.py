@@ -10,8 +10,10 @@ node\\ con el nombre del de Linux. Por eso lleva _nodo_de_escritorio en la scrat
       solo viaje (ROJO en la 1.39.0: McpRunJob entero cada vez, y dos --get como poco)
   E3  la captura que el agente ve entera se le pide al nodo YA reducida a su maxwidth, y el frame es del escritorio
   E4  sin maxwidth, al ancho de la casa
-  E5  region=: entera (la recorta el servidor a su resolucion); E6 out=: entera, el fichero es del agente;
-      E7 hover: entera (el recorte del puntero)
+  E5  region=: el trozo se le pide al nodo, y viaja solo el (ROJO en la 1.40.0-r1: la pantalla entera, para recortarla
+      aqui); con out=, a toda su resolucion. E5b window=: lo mismo, por su titulo. E5c lo que el nodo no puede recortar
+      (la ventana no esta, la region cae fuera) llega entero y lo dice el servidor, como siempre
+  E6  out=: entera, el fichero es del agente; E7 hover: entera (el recorte del puntero); con region=, su trozo
   E8  un gesto medido sobre la imagen reducida cae en su pixel del escritorio
   E9  status corre el nodo sin orden: cuenta tambien las manos
   E10 el residente no esta en el destino: se vuelve a subir a su sitio, la captura sale y el nodo corre UNA vez; y la
@@ -90,21 +92,30 @@ try:
     r = srv.call('delphi_create', {'kind': 'project-console', 'name': 'NodoFalso', 'dir': PRJ}, t=120)
     open(os.path.join(PRJ, 'NodoFalso.dpr'), 'w', encoding='utf-8', newline='\r\n').write(
         "program NodoFalso;\n\n{$APPTYPE CONSOLE}\n\nuses\n  System.SysUtils, System.IOUtils;\n\nvar\n"
-        "  Aqui, Todo, Ancho, De: string;\n  I: Integer;\nbegin\n  Aqui := ExtractFilePath(ParamStr(0));\n"
+        "  Aqui, Todo, Ancho, Trozo, De: string;\n  I: Integer;\nbegin\n  Aqui := ExtractFilePath(ParamStr(0));\n"
         "  Todo := '';\n  Ancho := '';\n  for I := 2 to ParamCount do\n  begin\n    if I > 2 then\n"
         "      Todo := Todo + '|';\n    Todo := Todo + ParamStr(I);\n    if ParamStr(I).StartsWith('--ancho=') then\n"
-        "      Ancho := ParamStr(I).Substring(8);\n  end;\n"
+        "      Ancho := ParamStr(I).Substring(8);\n"
+        "    if ParamStr(I).StartsWith('--trozo=') then\n      Trozo := ParamStr(I).Substring(8);\n"
+        "    if ParamStr(I).StartsWith('--ventana=') then\n      Trozo := '100 100 800 600';\n  end;\n"
+        # como el de verdad: un trozo que cae fuera o una ventana que no esta, la pantalla entera y sin su linea
+        "  if Trozo.StartsWith('9000') or Todo.Contains('--ventana=otra') then\n  begin\n"
+        "    Trozo := '';\n    Ancho := '';\n  end;\n"
         "  TFile.AppendAllText(Aqui + 'nodo.log', Todo + #10);\n"
-        "  De := Aqui + 'entera.png';\n  if Ancho <> '' then\n    De := Aqui + 'peq-' + Ancho + '.png';\n"
+        "  De := Aqui + 'entera.png';\n  if Trozo <> '' then\n    De := Aqui + 'trozo-' + Ancho + '.png'\n"
+        "  else if Ancho <> '' then\n    De := Aqui + 'peq-' + Ancho + '.png';\n"
         "  TFile.Copy(De, Aqui + 'captura.png', True);\n  Writeln('CAPTURE=/x/McpDesktopNode/captura.png');\n"
-        "  if Ancho <> '' then\n    Writeln('  SCREEN=3440 1440');\n  Writeln('  1 visible windows:');\n"
-        "  Writeln('  WINDOW 100 100 800 600 La app');\nend.\n")
+        "  if (Ancho <> '') or (Trozo <> '') then\n    Writeln('  SCREEN=3440 1440');\n"
+        "  if Trozo <> '' then\n    Writeln('  CROP=' + Trozo);\n  Writeln('  1 visible windows:');\n"
+        "  Writeln('  WINDOW 100 100 800 600 La \"app');\nend.\n")
     b = mc.como_json(srv.call('delphi_build', {'project': DPROJ, 'platform': 'Win64'}, t=600)) or {}
     check('preparacion: el nodo de mentira compila', b.get('success') is True, (r[:200], b.get('errors')))
     shutil.copy(mc.real(b.get('output', '')), os.path.join(SERVERDIR, 'node', 'McpDesktopNode'))
     os.makedirs(ALLI)
     for nombre, w in (('entera', W), ('peq-300', 300), ('peq-1280', 1280)):
         open(os.path.join(ALLI, nombre + '.png'), 'wb').write(png(w, round(H * w / W)))
+    for ancho, w, h in (('300', 200, 100), ('', 200, 100), ('1280', 200, 100), ('400', 400, 300)):
+        open(os.path.join(ALLI, 'trozo-%s.png' % ancho), 'wb').write(png(w, h))
 
     def sha(n):
         return hashlib.sha256(open(os.path.join(SERVERDIR, 'node', n), 'rb').read()).hexdigest()
@@ -135,9 +146,32 @@ try:
 
     # ------------------------------------------------------------------ E5, E6, E7
     r, j, im, pet, arg = pide(srv, region='10,20,200,100', maxwidth=300)
-    check('E5 region=: entera al servidor, y el recorte a su resolucion',
-          arg == [['mira']] and j.get('frame') == '200x100@200x100+10+20/3440x1440' and
-          [tamano(x) for x in im] == [(200, 100)], (arg, j.get('frame'), r[:200]))
+    check('E5 region=: el trozo se le pide al nodo y llega tal cual, con el frame de siempre (ROJO en la r1)',
+          arg == [['--trozo=10 20 200 100', '--ancho=300', 'mira']] and
+          j.get('frame') == '200x100@200x100+10+20/3440x1440' and j.get('region') == '10,20,200,100' and
+          j.get('croppedFrom') == '3440x1440' and j.get('inlineScale') == 1 and
+          [tamano(x) for x in im] == [(200, 100)], (arg, j.get('frame'), r[:400]))
+    SALT = os.path.join(BASE, 'trozo.png')
+    r, j, im, pet, arg = pide(srv, region='10,20,200,100', out=SALT, maxwidth=300)
+    check('E5a con out=, sin reducir: el fichero es el trozo a toda su resolucion',
+          arg == [['--trozo=10 20 200 100', 'mira']] and os.path.exists(SALT) and
+          tamano(open(SALT, 'rb').read(24)) == (200, 100), (arg, r[:300]))
+    r, j, im, pet, arg = pide(srv, window='la "app', maxwidth=400)
+    check('E5b window=: por su titulo, comilla incluida, ya recortada y reducida; el frame cubre la ventana (ROJO en la r1)',
+          arg == [['--ventana=la %22app', '--ancho=400', 'mira']] and
+          j.get('frame') == '400x300@800x600+100+100/3440x1440' and j.get('region') == '100,100,800,600' and
+          j.get('inlineScale') == 0.5 and [tamano(x) for x in im] == [(400, 300)], (arg, j.get('frame'), r[:400]))
+    FV = j.get('frame')
+    r, j, im, pet, arg = pide(srv, window='otra', maxwidth=300)
+    check('E5c la ventana que no esta: el nodo la manda entera y lo dice el servidor', len(arg) == 1 and
+          mc.es(r, 'SR_ADBLINUX_WINDOW_NOMATCH_FMT'), (arg, r[:300]))
+    r, j, im, pet, arg = pide(srv, region='9000,0,50,50', maxwidth=300)
+    check('E5d la region que cae fuera, igual', len(arg) == 1 and mc.es(r, 'SN_CAPT_RECORTE_FUERA_CAPTURA_FMT'),
+          (arg, r[:300]))
+    r, j, im, pet, arg = pide(srv, command='tap', x='200', y='150', frame=FV, region='0,0,100,50')
+    check('E5e un toque medido sobre la ventana reducida cae en su pixel, y su region= tambien se le pide al nodo',
+          len(arg) == 1 and arg[0][:2] == ['--trozo=100 100 200 100', '--ancho=1280'] and
+          abs(int(arg[0][2]) - 500) <= 2 and abs(int(arg[0][3]) - 400) <= 2, (arg, r[:300]))
     SAL = os.path.join(BASE, 'mia.png')
     r, j, im, pet, arg = pide(srv, out=SAL, maxwidth=300)
     check('E6 out=: entera, y el fichero mide lo que el escritorio',
@@ -145,7 +179,10 @@ try:
           j.get('frame') == FRAME, (arg, j.get('frame'), r[:200]))
     r, j, im, pet, arg = pide(srv, command='hover', x='500', y='400', maxwidth=300)
     check('E7 hover: entera, que su respuesta es el recorte del puntero',
-          len(arg) == 1 and not any(x.startswith('--ancho') for x in arg[0]) and arg[0][-2:] == ['500', '400'], arg)
+          len(arg) == 1 and not any(x.startswith('--') for x in arg[0]) and arg[0][-2:] == ['500', '400'], arg)
+    r, j, im, pet, arg = pide(srv, command='hover', x='500', y='400', region='10,20,200,100', maxwidth=300)
+    check('E7b hover con region=: su trozo', len(arg) == 1 and arg[0][0] == '--trozo=10 20 200 100' and
+          arg[0][-2:] == ['500', '400'] and [tamano(x) for x in im] == [(200, 100)], (arg, r[:300]))
 
     # ------------------------------------------------------------------ E8, E9
     r, j, im, pet, arg = pide(srv, command='tap', x='150', y='63', frame=FRAME, maxwidth=300)

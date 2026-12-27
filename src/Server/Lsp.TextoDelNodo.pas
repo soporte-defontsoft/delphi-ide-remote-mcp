@@ -48,16 +48,24 @@ function LeeLineaDeCambio(const AValor: string; out APixeles: Int64;
   servidor, sobre lo que sigue a la marca; False si no es una. }
 function LineaDeTamano(AAncho, AAlto: Integer): string;
 function LeeLineaDeTamano(const AValor: string; out AAncho, AAlto: Integer): Boolean;
+{ El trozo del escritorio que viaja en vez de entero, 'x y ancho alto' en sus pixeles (Q2
+  de la 1.40): el que pide el servidor, detras de NODO_OPCION_TROZO, y el que mando el
+  nodo ('  CROP=...'), que es ese ajustado a la pantalla o el de una ventana. }
+function TrozoEnTexto(AX, AY, AAncho, AAlto: Integer): string;
+function LineaDeTrozo(AX, AY, AAncho, AAlto: Integer): string;
+function LeeTrozo(const AValor: string; out AX, AY, AAncho, AAlto: Integer): Boolean;
 { ATitulo es el de una ventana que nombra AParte (window= de delphi_desktop): lo
   contiene, sin mayusculas (SinMayusculas, EL pliegue). EL juez de los dos lados:
-  el servidor recorta por el (VentanasDeLaSalida) y el nodo sube por el (raise,
-  1.30); la primera de la lista que casa es la elegida en los dos. }
+  el servidor busca por el la ventana (VentanasDeLaSalida) y el nodo la sube (raise,
+  1.30) o la recorta (window=, 1.40); la primera de la lista que casa es la elegida en
+  los dos. }
 function TituloCasa(const ATitulo, AParte: string): Boolean;
 
 implementation
 
 uses
   System.SysUtils,
+  System.Math, // IfThen
   Lsp.Pascal; // SinMayusculas: solo la RTL, compila para Linux
 
 const
@@ -132,42 +140,60 @@ begin
   Result := Format('  ' + NODO_TAMANO + '%d %d', [AAncho, AAlto]);
 end;
 
+{ Los numeros de una de esas lineas, separados por espacios: tantos como se esperan y
+  ninguno negativo, o False y todos a cero. El de TAMANO, el de TROZO y el de CAMBIO }
+function LeeNumeros(const AValor: string; out ANumeros: array of Int64): Boolean;
+var
+  Partes: TArray<string>;
+begin
+  Partes := AValor.Trim([#13, ' ']).Split([' '], TStringSplitOptions.ExcludeEmpty);
+  Result := Length(Partes) = Length(ANumeros);
+  for var K := 0 to High(ANumeros) do
+  begin
+    ANumeros[K] := 0;
+    Result := Result and TryStrToInt64(Partes[K], ANumeros[K]) and (ANumeros[K] >= 0) and
+      (ANumeros[K] <= MaxInt);
+  end;
+  if not Result then
+    for var K := 0 to High(ANumeros) do
+      ANumeros[K] := 0;
+end;
+
 function LeeLineaDeTamano(const AValor: string; out AAncho, AAlto: Integer): Boolean;
 var
-  Trozos: TArray<string>;
+  N: array[0..1] of Int64;
 begin
-  AAncho := 0;
-  AAlto := 0;
-  Trozos := AValor.Trim([#13, ' ']).Split([' '], TStringSplitOptions.ExcludeEmpty);
-  Result := (Length(Trozos) = 2) and TryStrToInt(Trozos[0], AAncho) and TryStrToInt(Trozos[1], AAlto) and
-    (AAncho > 0) and (AAlto > 0);
-  if not Result then
-  begin
-    AAncho := 0;
-    AAlto := 0;
-  end;
+  Result := LeeNumeros(AValor, N) and (N[0] > 0) and (N[1] > 0);
+  AAncho := IfThen(Result, N[0]);
+  AAlto := IfThen(Result, N[1]);
+end;
+
+function TrozoEnTexto(AX, AY, AAncho, AAlto: Integer): string;
+begin
+  Result := Format('%d %d %d %d', [AX, AY, AAncho, AAlto]);
+end;
+
+function LineaDeTrozo(AX, AY, AAncho, AAlto: Integer): string;
+begin
+  Result := '  ' + NODO_TROZO + TrozoEnTexto(AX, AY, AAncho, AAlto);
+end;
+
+function LeeTrozo(const AValor: string; out AX, AY, AAncho, AAlto: Integer): Boolean;
+var
+  N: array[0..3] of Int64;
+begin
+  Result := LeeNumeros(AValor, N) and (N[2] > 0) and (N[3] > 0);
+  AX := N[0]; AY := N[1]; AAncho := N[2]; AAlto := N[3];
 end;
 
 function LeeLineaDeCambio(const AValor: string; out APixeles: Int64;
   out AX, AY, AAncho, AAlto: Integer): Boolean;
 var
-  Trozos: TArray<string>;
-  N: array[0..3] of Integer;
+  N: array[0..4] of Int64;
 begin
-  Result := False;
-  APixeles := 0;
-  AX := 0; AY := 0; AAncho := 0; AAlto := 0;
-  Trozos := AValor.Trim([#13, ' ']).Split([' '], TStringSplitOptions.ExcludeEmpty);
-  if (Length(Trozos) <> 5) or not TryStrToInt64(Trozos[0], APixeles) or (APixeles < 0) then
-    Exit;
-  for var K := 0 to 3 do
-    if not TryStrToInt(Trozos[K + 1], N[K]) or (N[K] < 0) then
-    begin
-      APixeles := 0;
-      Exit;
-    end;
-  AX := N[0]; AY := N[1]; AAncho := N[2]; AAlto := N[3];
-  Result := True;
+  Result := LeeNumeros(AValor, N);
+  APixeles := N[0];
+  AX := N[1]; AY := N[2]; AAncho := N[3]; AAlto := N[4];
 end;
 
 end.

@@ -43,6 +43,15 @@ var
   { Como quiere el servidor la captura (NODO_OPCION_ANCHO): el ancho al que se reduce,
     0 si entera }
   GAnchoPedido: Integer = 0;
+  { ...y el trozo que quiere en vez del escritorio entero, en sus pixeles: el de
+    NODO_OPCION_TROZO, o el de la ventana de NODO_OPCION_VENTANA, que lo pone DiVentana
+    al pasar por ella. GHayTrozo dice si ya se sabe cual es }
+  GPideTrozo: Boolean = False;
+  GHayTrozo: Boolean = False;
+  GVentanaPedida: string;
+  GTrozo: record
+    X, Y, Ancho, Alto: Integer;
+  end;
   { Cuantos argumentos van delante de la orden: la clave y esas opciones }
   GDelante: Integer = 1;
 
@@ -69,27 +78,78 @@ begin
     A := ParamStr(GDelante + 1);
     if A.StartsWith(NODO_OPCION_ANCHO) then
       GAnchoPedido := StrToIntDef(A.Substring(Length(NODO_OPCION_ANCHO)), 0)
+    else if A.StartsWith(NODO_OPCION_TROZO) then
+    begin
+      GPideTrozo := True;
+      GHayTrozo := LeeTrozo(A.Substring(Length(NODO_OPCION_TROZO)), GTrozo.X, GTrozo.Y, GTrozo.Ancho, GTrozo.Alto);
+    end
+    else if A.StartsWith(NODO_OPCION_VENTANA) then
+    begin
+      GPideTrozo := True;
+      GVentanaPedida := TextoDelServidor(A.Substring(Length(NODO_OPCION_VENTANA)));
+    end
     else
       Break;
     Inc(GDelante);
   until False;
 end;
 
+{ Una ventana de la lista que va con la captura: su linea, por EL compositor de los dos
+  escritorios (Lsp.TextoDelNodo; E7 de la 1.28), y si es la que pidio el servidor, la
+  primera que casa, su sitio: es el trozo. }
+procedure DiVentana(AX, AY, AAncho, AAlto: Integer; const ATitulo: string);
+begin
+  Writeln(LineaDeVentana(AX, AY, AAncho, AAlto, ATitulo));
+  if GHayTrozo or not TituloCasa(TextoEnUnaLinea(ATitulo), GVentanaPedida) then
+    Exit;
+  GHayTrozo := True;
+  GTrozo.X := AX;
+  GTrozo.Y := AY;
+  GTrozo.Ancho := AAncho;
+  GTrozo.Alto := AAlto;
+end;
+
+{ Si la captura va entera y sin reducir: sin nada pedido, si ya cabe, o cuando el trozo
+  pedido no se sabe cual es }
+function VaEntera(AAncho: Integer): Boolean;
+begin
+  if GPideTrozo then
+    Result := not GHayTrozo
+  else
+    Result := (GAnchoPedido <= 0) or (AAncho <= GAnchoPedido);
+end;
+
 { Escribe la captura que se lleva el servidor, como la pidio, y lo dice: su CAPTURE= y,
-  si va reducida, el tamano del escritorio. Los pixeles, AAlto filas de AAncho * 4 bytes
-  en orden B G R. La de los dos escritorios (Q2 de la 1.40). }
+  si no va entera, el tamano del escritorio y que trozo es. Los pixeles, AAlto filas de
+  AAncho * 4 bytes en orden B G R. La de los dos escritorios (Q2 de la 1.40), y DESPUES
+  de su lista de ventanas (DiVentana). }
 function EscribeLaCaptura(const ARuta: string; const APixeles: TArray<Byte>; AAncho, AAlto: Integer): Boolean;
 var
   Imagen: TArray<Byte>;
-  W, H: Integer;
+  X, Y, W, H: Integer;
+  Cortada: Boolean;
 begin
-  Imagen := ReducePixeles(APixeles, AAncho, AAlto, GAnchoPedido, W, H);
+  Imagen := APixeles;
+  W := AAncho;
+  H := AAlto;
+  X := GTrozo.X;
+  Y := GTrozo.Y;
+  var TW := GTrozo.Ancho;
+  var TH := GTrozo.Alto;
+  // un trozo que cae fuera: entera, y el servidor lo dice con su medida
+  Cortada := GHayTrozo and AjustaAlLienzo(X, Y, TW, TH, AAncho, AAlto);
+  if Cortada then
+    Imagen := ReducePixeles(RecortaPixeles(APixeles, AAncho, X, Y, TW, TH), TW, TH, GAnchoPedido, W, H)
+  else if not GPideTrozo then
+    Imagen := ReducePixeles(APixeles, AAncho, AAlto, GAnchoPedido, W, H);
   Result := GuardarPNG(ARuta, @Imagen[0], W, H, W * 4, 32);
   if not Result then
     Exit;
   Writeln(NODO_CAPTURA, ARuta);
   if (W <> AAncho) or (H <> AAlto) then
     Writeln(LineaDeTamano(AAncho, AAlto));
+  if Cortada then
+    Writeln(LineaDeTrozo(X, Y, TW, TH));
 end;
 
 { Lo que cambio en la pantalla entre dos capturas en memoria, en su linea }
@@ -300,36 +360,39 @@ var
     Lista: TArray<TVentanaWin>;
     V: TVentanaWin;
   begin
-    // en memoria, y al PNG como la quiere el servidor: reducida, o entera
-    if Escritorio.Capturar('') and not EscribeLaCaptura(Ruta, Escritorio.Pixeles, Escritorio.Ancho, Escritorio.Alto) then
-      NoPude(MsgFmt(SF_NODE_NO_ESCRIBIR_PNG_FMT, [Ruta]))
-    else if Escritorio.Error = '' then
+    if not Escritorio.Capturar('') then
     begin
-      { El camino normal (BitBlt del escritorio) fallo y la captura salio por
-        el de respaldo: se dice, porque le faltan el cursor y el fondo. }
-      if Escritorio.Respaldo <> '' then
-        Writeln(MsgFmt(SN_NODE_RESPALDO_FMT, [Escritorio.Respaldo]));
-      { Lo que el gesto cambio en la pantalla, de la de antes a esta (W23 de la
-        1.35: un agente repetia un toque sin saber si el primero hizo algo), y
-        solo si las dos salieron por BitBlt: la del respaldo no lleva el fondo. }
-      if Hizo and AntesBien and (Escritorio.Respaldo = '') then
-        DiLoQueCambio(Antes, Escritorio.Pixeles, Escritorio.Ancho, Escritorio.Alto);
-      { La lista de ventanas viaja CON cada captura (David, 24-sep), en
-        pixeles de la imagen. PROTEGIDA: si falla, falla la lista y se
-        dice; la captura ya esta escrita y no se pierde por esto. }
-      try
-        Lista := Escritorio.Ventanas;
-        // por EL compositor de la lista (Lsp.TextoDelNodo; E7 de la 1.28)
-        Writeln(CabeceraDeVentanas(Length(Lista)));
-        for V in Lista do
-          Writeln(LineaDeVentana(V.X, V.Y, V.Ancho, V.Alto, V.Titulo));
-      except
-        on E: Exception do
-          Writeln(MsgFmt(SN_NODE_VENTANAS_FALLO_LISTA_FMT, [E.Message]));
-      end;
-    end
-    else
       NoPude(Escritorio.Error, Escritorio.Codigo);
+      Exit;
+    end;
+    { La lista de ventanas viaja CON cada captura (David, 24-sep), en
+      pixeles del escritorio, y va antes: de ella sale el trozo de window=
+      (DiVentana). PROTEGIDA: si falla, falla la lista y se dice; la captura
+      ya esta en memoria y no se pierde por esto. }
+    try
+      Lista := Escritorio.Ventanas;
+      Writeln(CabeceraDeVentanas(Length(Lista)));
+      for V in Lista do
+        DiVentana(V.X, V.Y, V.Ancho, V.Alto, V.Titulo);
+    except
+      on E: Exception do
+        Writeln(MsgFmt(SN_NODE_VENTANAS_FALLO_LISTA_FMT, [E.Message]));
+    end;
+    // al PNG como la quiere el servidor: el trozo, reducida, o entera
+    if not EscribeLaCaptura(Ruta, Escritorio.Pixeles, Escritorio.Ancho, Escritorio.Alto) then
+    begin
+      NoPude(MsgFmt(SF_NODE_NO_ESCRIBIR_PNG_FMT, [Ruta]));
+      Exit;
+    end;
+    { El camino normal (BitBlt del escritorio) fallo y la captura salio por
+      el de respaldo: se dice, porque le faltan el cursor y el fondo. }
+    if Escritorio.Respaldo <> '' then
+      Writeln(MsgFmt(SN_NODE_RESPALDO_FMT, [Escritorio.Respaldo]));
+    { Lo que el gesto cambio en la pantalla, de la de antes a esta (W23 de la
+      1.35: un agente repetia un toque sin saber si el primero hizo algo), y
+      solo si las dos salieron por BitBlt: la del respaldo no lleva el fondo. }
+    if Hizo and AntesBien and (Escritorio.Respaldo = '') then
+      DiLoQueCambio(Antes, Escritorio.Pixeles, Escritorio.Ancho, Escritorio.Alto);
   end;
 
 begin
@@ -651,12 +714,12 @@ var
   SinOjos: Boolean;
   Bloqueada: Boolean;
 
-  { La lista de ventanas que viaja CON la captura (David, 24-sep): detras de
+  { La lista de ventanas que viaja CON la captura (David, 24-sep): delante de
     cada CAPTURE=, en el mismo formato que el nodo Windows y en pixeles del
     escritorio. Son los ojos X11: bajo Wayland ven lo que corre por Xwayland
     (toda aplicacion FMX), no las ventanas nativas Wayland. PROTEGIDA: si
-    los ojos fallan, falla la lista y se dice; la captura ya esta escrita y
-    no se pierde por esto. }
+    los ojos fallan, falla la lista y se dice; la captura ya esta en memoria
+    y no se pierde por esto. }
   function HayOjos: Boolean;
   begin
     if (Ojos = nil) and not SinOjos then
@@ -696,8 +759,8 @@ var
       Writeln(CabeceraDeVentanas(Length(Lista)));
       Writeln(MsgText(SN_NODE_NATIVAS_WAYLAND_NO_SALEN));
       for V in Lista do
-        Writeln(LineaDeVentana(Round(V.X * FX), Round(V.Y * FY), Round(V.Ancho * FX),
-          Round(V.Alto * FY), V.Titulo));
+        DiVentana(Round(V.X * FX), Round(V.Y * FY), Round(V.Ancho * FX),
+          Round(V.Alto * FY), V.Titulo);
     except
       on E: Exception do
         Writeln(MsgFmt(SN_NODE_VENTANAS_FALLO_LISTA_CLASE_FMT, [E.ClassName, E.Message]));
@@ -738,25 +801,22 @@ var
       NoPude(MsgFmt(SN_NODE_NO_RECOGER_CAPTURA_FMT, [Fichero]));
   end;
 
-  { La foto que se lleva el servidor, UNA por llamada: su fichero, su CAPTURE= y las
-    ventanas. La del portal que ya esta como se pidio, tal cual. }
+  { La foto que se lleva el servidor, UNA por llamada: las ventanas, su fichero y su
+    CAPTURE=. La del portal que ya esta como se pidio, tal cual. }
   procedure Entrega(var AFoto: TFoto);
   var
     Ruta: string;
   begin
     Ruta := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), NODO_FICHERO_DE_LA_CAPTURA);
-    if (AFoto.Png <> nil) and ((GAnchoPedido <= 0) or (AFoto.Ancho <= GAnchoPedido) or
-       (PixelesDe(AFoto) = nil)) then
+    // antes que la imagen: de la lista sale el trozo de window= (DiVentana)
+    ListarVentanas(AFoto.Ancho, AFoto.Alto);
+    if (AFoto.Png <> nil) and (VaEntera(AFoto.Ancho) or (PixelesDe(AFoto) = nil)) then
     begin
       TFile.WriteAllBytes(Ruta, AFoto.Png);
       Writeln(NODO_CAPTURA, Ruta);
     end
     else if not EscribeLaCaptura(Ruta, PixelesDe(AFoto), AFoto.Ancho, AFoto.Alto) then
-    begin
       NoPude(MsgFmt(SF_NODE_NO_ESCRIBIR_PNG_FMT, [Ruta]));
-      Exit;
-    end;
-    ListarVentanas(AFoto.Ancho, AFoto.Alto);
   end;
 
   { La sesion de las manos y de la pantalla, preparada y en marcha. Si no, por que, en

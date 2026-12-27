@@ -10,6 +10,10 @@
   { ...y el tamano del escritorio cuando la imagen que deja es mas pequena que el (la
     pidio reducida: NODO_OPCION_ANCHO); sin la linea, el de la imagen (Q2 de la 1.40) }
   NODO_TAMANO = 'SCREEN=';             // '  SCREEN=<ancho> <alto>'
+  { ...y que trozo es cuando no es entero (NODO_OPCION_TROZO, NODO_OPCION_VENTANA); sin
+    la linea, la imagen es el escritorio entero aunque se pidiera un trozo: la ventana no
+    esta o cae fuera, y el servidor dice por que }
+  NODO_TROZO = 'CROP=';                // '  CROP=<x> <y> <ancho> <alto>'
   NODO_NO_PUDE = 'Could not capture:'; // Could not capture: <motivo>
   { ...y detras, si fue Windows quien dijo que no, SU codigo: el servidor
     juzga por el (ERROR_ACCESS_DENIED = sesion bloqueada o sin escritorio),
@@ -45,6 +49,10 @@
     que el agente va a ver, en vez de viajar entera para encogerla aqui (con una foto
     de fondo son 8 MB contra 1; Q2 de la 1.40) }
   NODO_OPCION_ANCHO = '--ancho=';      // --ancho=<pixeles como mucho>
+  { ...y el trozo que va a ver (region=, o la ventana de window=): recortarlo aqui era
+    traer la pantalla entera para quedarse con 30 KB, 2,4 s contra 0,8 en el Zorin }
+  NODO_OPCION_TROZO = '--trozo=';      // --trozo=<x> <y> <ancho> <alto>
+  NODO_OPCION_VENTANA = '--ventana=';  // --ventana=<parte de su titulo> (TituloCasa)
   { Sin orden, el nodo mira el escritorio entero, manos incluidas, y cuenta lo que ve:
     es lo que pide status. mira es la captura sola. }
   NODO_ORDEN_MIRA = 'mira';

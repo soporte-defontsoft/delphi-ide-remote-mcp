@@ -20,8 +20,9 @@ the MCP `initialize` response (`serverInfo.version`).
   - on GNOME, with one monitor, the node reads the screen straight from the compositor (PipeWire, nothing to install)
     where it asked the desktop's portal for a PNG, twice in a gesture. With several monitors, on KDE Plasma or if
     anything fails, the portal, as before; `status` says which (`NODE-060`, `NODE-061`);
-  - the node sends the image already reduced to what the agent will see: a desktop with a photo went whole, 8 MB, to be
-    shrunk here. `region`, `window`, `hover` and `out=` still get every pixel;
+  - the node sends only what the agent will see: the piece of `region=` or `window=`, reduced to `maxwidth`. A desktop
+    with a photo went whole, 8 MB, to be cropped and shrunk here (one window of it, 2.4 s to 0.8). `out=` still gets
+    every pixel;
   - on Linux the launcher stays in the node's folder, stamped with it, instead of travelling (3 MB) in every gesture.
 - **A `delphi_adb` screenshot is one trip to the device instead of five**, 2.0 s to 1.2 on a tablet over wifi: the
   picture comes straight through adb, with no file left on the device, while it says what its screen measures. A picture
@@ -34,6 +35,13 @@ the MCP `initialize` response (`serverInfo.version`).
 - **The text of every reduced image was jagged**: a capture of `delphi_desktop` or `delphi_adb` and a `delphi_designer`
   preview wider than `maxwidth`. The VCL puts its own stretch mode over the one the server asked for and dropped whole
   rows and columns of pixels; each pixel is now the mean of those it covers, and small letters can be read.
+- **A click that closed a window could kill the node on Linux** (`DESK-028`, "ended with code 1"): a window gone while the
+  list of windows was being read is an error of the X server, and Xlib ends the program on it. The agent got the list of
+  before the click; it happened to four real ones, on a dialog and on a tooltip.
+- The echo of a gesture (`NODE-014` and its family) names a pixel of the desktop and says so: it said "of the
+  screenshot", and measured on a reduced one or on a crop it was another.
+- A `region=` far wider or taller than the screen answered an internal error (`CAPT-008`); it is cut to the screen, as
+  any other that goes past its edge.
 
 ## [1.39.0] - 2026-12-27
 

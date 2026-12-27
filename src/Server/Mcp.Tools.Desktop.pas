@@ -252,6 +252,18 @@ begin
   AH := AImgH;
 end;
 
+{ El trozo del escritorio que trajo el nodo, ya recortado por el (NODO_TROZO; Q2 de la
+  1.40). False: la imagen es el escritorio entero }
+function TrozoDelNodo(const ASalida: string; out AX, AY, AW, AH: Integer): Boolean;
+var
+  V: string;
+begin
+  Result := False;
+  for var L in LineasDelTexto(ASalida) do
+    if LineaDelNodo(L, NODO_TROZO, V) and LeeTrozo(V, AX, AY, AW, AH) then
+      Exit(True);
+end;
+
 function NotaDeTamanoDelEscritorio(const APerfil: string; AW, AH: Integer): string;
 var
   Fichero, Ahora: string;
@@ -525,8 +537,9 @@ var
   Return: TJSONObject;
   // RegionConFrame: la region vino medida en la imagen de un frame (1.33); como Apunta,
   // pide que ese frame sea de ESTE escritorio, pero no es un gesto (sin PX,PY)
-  EsWin, HayVentana, ConRecorte, Apunta, RegionConFrame: Boolean;
-  RX, RY, RW, RH, AnchoOrig, AltoOrig, PX, PY, QX, QY, Plazo, LargoDelType: Integer;
+  // YaRecortada: el trozo lo hizo el nodo, y la imagen que bajo es ese trozo
+  EsWin, HayVentana, ConRecorte, YaRecortada, Apunta, RegionConFrame: Boolean;
+  RX, RY, RW, RH, TX, TY, TW, TH, AnchoOrig, AltoOrig, PX, PY, QX, QY, Plazo, LargoDelType: Integer;
   Recorte: TArray<Byte>;
   Ventanas: TJSONArray;
 
@@ -830,8 +843,9 @@ begin
       Args := Args + [NODO_ORDEN_TECLA] + Mods + [Tecla];
     end;
   end;
-  { La lista de ventanas viaja con CADA captura (24-sep): window= no manda
-    nada al nodo; se recorta aqui con la lista que trae la captura. }
+  { La lista de ventanas viaja con CADA captura (24-sep), y de ella sale el trozo de
+    window=: lo recorta el nodo del servidor (NODO_OPCION_VENTANA, abajo); la de un
+    nodo de project=, se recorta aqui con la lista que trae. }
   { status corre el nodo sin orden, y screenshot con la suya (NODO_ORDEN_MIRA, mas
     abajo, con las opciones de la captura): el nodo siempre
     captura al arrancar y cuenta el estado del escritorio. }
@@ -890,17 +904,22 @@ begin
       CrearCarpeta(Bajada);
     end;
   end;
-  { Al nodo del servidor, COMO quiere la captura (NodeProtocolo.inc): si el agente la ve
-    entera y en la respuesta, ya reducida a lo que va a ver - viajaba entera, 8 MB con
-    una foto de fondo, para encogerla aqui -; el recorte y el out= la piden entera. Y un
-    screenshot pide la captura sola, sin lo que cuenta status. El de un project= habla el
-    protocolo que tenga }
+  { Al nodo del servidor, COMO quiere la captura (NodeProtocolo.inc): el trozo que pidio
+    el agente y, si la ve en la respuesta, ya reducida a lo que va a ver - viajaba el
+    escritorio entero, 8 MB con una foto de fondo, para recortarlo y encogerlo aqui -; un
+    out= la guarda a toda su resolucion. El hover sin region= va entero: su recorte sale
+    de las ventanas que toca (RecuadroDelPuntero). Y un screenshot pide la captura sola,
+    sin lo que cuenta status. El de un project= habla el protocolo que tenga }
   if DelServidor then
   begin
     var Como: TArray<string> := [];
-    if Params.Inline_ and (Params.Out_.Trim = '') and not ConRecorte and
-       not MatchStr(Cmd, ['status', 'hover']) and ((Cmd = 'raise') or (Params.Window.Trim = '')) then
-      Como := [NODO_OPCION_ANCHO + IntToStr(AnchoEnLinea(Params.MaxWidth))];
+    if ConRecorte then
+      Como := [NODO_OPCION_TROZO + TrozoEnTexto(RX, RY, RW, RH)]
+    else if (Cmd = 'screenshot') and (Params.Window.Trim <> '') then
+      Como := [NODO_OPCION_VENTANA + TextoParaElNodo(Params.Window.Trim)];
+    if Params.Inline_ and (Params.Out_.Trim = '') and (Cmd <> 'status') and
+       ((Cmd <> 'hover') or ConRecorte) then
+      Como := Como + [NODO_OPCION_ANCHO + IntToStr(AnchoEnLinea(Params.MaxWidth))];
     if Cmd = 'screenshot' then
       Args := Args + [NODO_ORDEN_MIRA];
     Insert(Como, Args, 1);
@@ -1103,7 +1122,18 @@ begin
           RecuadroDelPuntero(PX, PY, Ventanas, RX, RY, RW, RH);
           ConRecorte := True;
         end;
-        if (Fallo = '') and ConRecorte then
+        // el trozo que hizo el nodo, ya ajustado al lienzo por EL mismo (Lsp.Png.AjustaAlLienzo)
+        YaRecortada := (Fallo = '') and ConRecorte and TrozoDelNodo(Salida, TX, TY, TW, TH);
+        if YaRecortada then
+        begin
+          RX := TX;
+          RY := TY;
+          RW := TW;
+          RH := TH;
+          AnchoOrig := EscW;
+          AltoOrig := EscH;
+        end
+        else if (Fallo = '') and ConRecorte then
           try
             Fallo := RecortaPngBytes(LeeBytes(Local, LUGARES_DE_UNA_CAPTURA), RX, RY, RW, RH,
               AnchoOrig, AltoOrig, Recorte);
@@ -1125,7 +1155,7 @@ begin
           var Lugar := ltJaula;
           if EnLaCasa then
             Lugar := ltEntregables;
-          if ConRecorte then
+          if ConRecorte and not YaRecortada then
             ColocaContenido(Propia, Recorte, Lugar) // la bajada entera se va con su carpeta
           else
             ColocaProducto(Local, Propia, Lugar);
@@ -1160,13 +1190,16 @@ begin
             OX := RX;
             OY := RY;
           end;
-          // la que vino reducida del nodo: cada pixel suyo son TapX x TapY del escritorio
+          // la que vino reducida del nodo: cada pixel suyo son TapX x TapY del escritorio, de
+          // el entero o del trozo
           var TapX := 1.0;
           var TapY := 1.0;
-          if (ImgW > 0) and (ImgH > 0) and (EscW <> ImgW) then
+          var DeW := IfThen(YaRecortada, RW, EscW);
+          var DeH := IfThen(YaRecortada, RH, EscH);
+          if (ImgW > 0) and (ImgH > 0) and (DeW <> ImgW) then
           begin
-            TapX := EscW / ImgW;
-            TapY := EscH / ImgH;
+            TapX := DeW / ImgW;
+            TapY := DeH / ImgH;
           end;
           // el frame lleva el escritorio ENTERO de la captura (D17, a): el de una con
           // region= o window= no es su srcW x srcH

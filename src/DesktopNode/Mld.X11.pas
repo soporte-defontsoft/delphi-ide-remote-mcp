@@ -135,6 +135,8 @@ type
   TXSendEvent = function(ADisp: Pointer; AVent: NativeUInt; APropagar: Integer;
     AMascara: NativeInt; AEvento: Pointer): Integer; cdecl;
   TXFlush = function(ADisp: Pointer): Integer; cdecl;
+  TXErrorHandler = function(ADisp, AEvento: Pointer): Integer; cdecl;
+  TXSetErrorHandler = function(AManejador: TXErrorHandler): Pointer; cdecl;
 
 var
   XOpenDisplay: TXOpenDisplay;
@@ -148,6 +150,17 @@ var
   XGetWindowProperty: TXGetWindowProperty;
   XSendEvent: TXSendEvent;
   XFlush: TXFlush;
+  XSetErrorHandler: TXSetErrorHandler;
+
+{ Un error del servidor X (BadWindow) no es el fin del nodo: el manejador de Xlib acaba el
+  PROGRAMA con codigo 1, y una ventana que se cierra entre el arbol y sus atributos es lo
+  normal tras un clic que cierra un dialogo o un globo de ayuda (cuatro toques reales en
+  el Fedora, DESK-028, con la lista de antes del clic; reproducido el 27-dic-2026). La
+  llamada que fallo ya lo dice con lo que devuelve, y quien la hizo lo mira. }
+function ErrorDeX(ADisp, AEvento: Pointer): Integer; cdecl;
+begin
+  Result := 0;
+end;
 
 function Texto(A: MarshaledAString): string;
 begin
@@ -195,7 +208,8 @@ begin
     Uno('XInternAtom', Pointer(@XInternAtom)) and
     Uno('XGetWindowProperty', Pointer(@XGetWindowProperty)) and
     Uno('XSendEvent', Pointer(@XSendEvent)) and
-    Uno('XFlush', Pointer(@XFlush));
+    Uno('XFlush', Pointer(@XFlush)) and
+    Uno('XSetErrorHandler', Pointer(@XSetErrorHandler));
 end;
 
 procedure TOjos.PrepararEntorno;
@@ -226,6 +240,7 @@ begin
     end;
   if not Resolver then
     Exit(False);
+  XSetErrorHandler(ErrorDeX);
   PrepararEntorno;
   FDisp := XOpenDisplay(nil);
   Result := FDisp <> nil;
