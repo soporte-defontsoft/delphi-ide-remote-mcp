@@ -1714,6 +1714,8 @@ procedure TLectoresDeJaulaTests.LasOperacionesDePaclient;
 begin
   Assert.AreEqual('"C:\a b\"', ComillasSinEscape('C:\a b\'));
   Assert.AreEqual('"--get=P/s.txt,C:\t"', PaclientGet('P/s.txt', 'C:\t'));
+  // dos ficheros en un viaje, cada uno a su carpeta (Q2 de la 1.40)
+  Assert.AreEqual('"--get=P/a.out,C:\t;P/b.png,C:\u"', PaclientGetVarios(['P/a.out', 'C:\t', 'P/b.png', 'C:\u']));
   Assert.AreEqual('"--put=C:\a b,P,3,n"', PaclientPut('C:\a b', 'P', 3, 'n'));
   Assert.AreEqual('"--Remove=P/a;P/b"', PaclientRemove(['P/a', 'P/b']));
   Assert.AreEqual('"--Remove=P/a"', PaclientRemove(['P/a']));

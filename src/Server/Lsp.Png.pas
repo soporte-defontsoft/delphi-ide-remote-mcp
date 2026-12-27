@@ -121,6 +121,14 @@ function PixelesDePng(const ABytes: TArray<Byte>; out APixeles: TPixelesPng): Bo
 function CambioEntrePixeles(AAntes, ADespues: PByte; AAncho, AAlto, ABytesPorLinea,
   ABytesPorPixel, ACanales: Integer): TCambioDePixeles;
 
+{ La imagen APixeles (AAlto filas de AAncho * 4 bytes; el cuarto de cada pixel no se
+  mira) reducida a AMaxAncho de ancho, con su alto en proporcion en AW y AH: cada
+  pixel es la media de los que tapa, los de los bordes en su parte. EL reductor de una
+  captura: el del servidor (Lsp.Imagen.EscalaPngBytes) y el del nodo de escritorio, que
+  la manda ya reducida (Q2 de la 1.40). Si ya cabe, la misma. }
+function ReducePixeles(const APixeles: TArray<Byte>; AAncho, AAlto, AMaxAncho: Integer;
+  out AW, AH: Integer): TArray<Byte>;
+
 implementation
 
 uses
@@ -444,6 +452,120 @@ begin
   Result.Y := MinY;
   Result.Ancho := MaxX - MinX + 1;
   Result.Alto := MaxY - MinY + 1;
+end;
+
+function ReducePixeles(const APixeles: TArray<Byte>; AAncho, AAlto, AMaxAncho: Integer;
+  out AW, AH: Integer): TArray<Byte>;
+const
+  // los pesos de cada pixel de salida suman UNO en cada eje: el producto de los dos
+  // por 255 cabe en 32 bits
+  UNO = 4096;
+type
+  // de que pixeles de origen sale uno de salida, y con cuanto de cada uno
+  TReparto = record
+    Desde: Integer;
+    Pesos: TArray<Cardinal>;
+  end;
+
+  function Reparte(AOrigen, ADestino: Integer): TArray<TReparto>;
+  var
+    D, I, Primero, Ultimo, Queda: Integer;
+    Empieza, Acaba: Double;
+  begin
+    SetLength(Result, ADestino);
+    for D := 0 to ADestino - 1 do
+    begin
+      Empieza := D * AOrigen / ADestino;
+      Acaba := (D + 1) * AOrigen / ADestino;
+      Primero := Trunc(Empieza);
+      Ultimo := Trunc(Acaba);
+      if (Ultimo > Primero) and (Ultimo >= Acaba) then
+        Dec(Ultimo);
+      if Ultimo > AOrigen - 1 then
+        Ultimo := AOrigen - 1;
+      Result[D].Desde := Primero;
+      SetLength(Result[D].Pesos, Ultimo - Primero + 1);
+      Queda := UNO;
+      for I := Primero to Ultimo do
+      begin
+        var Izq: Double := I;
+        if Empieza > Izq then
+          Izq := Empieza;
+        var Der: Double := I + 1;
+        if Acaba < Der then
+          Der := Acaba;
+        var Peso := Round((Der - Izq) / (Acaba - Empieza) * UNO);
+        // el redondeo, al ultimo: suman UNO justo
+        if (I = Ultimo) or (Peso > Queda) then
+          Peso := Queda;
+        Result[D].Pesos[I - Primero] := Peso;
+        Dec(Queda, Peso);
+      end;
+    end;
+  end;
+
+var
+  Columnas, Filas: TArray<TReparto>;
+  Fila, Suma: TArray<Cardinal>;
+  FilaDe, X, Y, I, K: Integer;
+  Origen, Salida: PByte;
+  R, G, B, Peso: Cardinal;
+begin
+  AW := AAncho;
+  AH := AAlto;
+  if (AMaxAncho <= 0) or (AAncho <= AMaxAncho) or (AAlto <= 0) then
+    Exit(APixeles);
+  AW := AMaxAncho;
+  AH := Round(AAlto * (AMaxAncho / AAncho));
+  if AH < 1 then
+    AH := 1;
+  Columnas := Reparte(AAncho, AW);
+  Filas := Reparte(AAlto, AH);
+  SetLength(Result, AW * AH * 4);
+  SetLength(Fila, AW * 3);
+  SetLength(Suma, AW * 3);
+  FilaDe := -1; // la de origen que hay en Fila, ya reducida de ancho: la comparten dos de salida
+  for Y := 0 to AH - 1 do
+  begin
+    FillChar(Suma[0], Length(Suma) * SizeOf(Cardinal), 0);
+    for K := 0 to High(Filas[Y].Pesos) do
+    begin
+      if FilaDe <> Filas[Y].Desde + K then
+      begin
+        FilaDe := Filas[Y].Desde + K;
+        for X := 0 to AW - 1 do
+        begin
+          Origen := @APixeles[(NativeInt(FilaDe) * AAncho + Columnas[X].Desde) * 4];
+          B := 0;
+          G := 0;
+          R := 0;
+          for I := 0 to High(Columnas[X].Pesos) do
+          begin
+            Peso := Columnas[X].Pesos[I];
+            Inc(B, Origen[0] * Peso);
+            Inc(G, Origen[1] * Peso);
+            Inc(R, Origen[2] * Peso);
+            Inc(Origen, 4);
+          end;
+          Fila[X * 3] := B;
+          Fila[X * 3 + 1] := G;
+          Fila[X * 3 + 2] := R;
+        end;
+      end;
+      Peso := Filas[Y].Pesos[K];
+      for X := 0 to High(Suma) do
+        Inc(Suma[X], Fila[X] * Peso);
+    end;
+    Salida := @Result[NativeInt(Y) * AW * 4];
+    for X := 0 to AW - 1 do
+    begin
+      Salida[0] := Suma[X * 3] shr 24;
+      Salida[1] := Suma[X * 3 + 1] shr 24;
+      Salida[2] := Suma[X * 3 + 2] shr 24;
+      Salida[3] := 255;
+      Inc(Salida, 4);
+    end;
+  end;
 end;
 
 end.

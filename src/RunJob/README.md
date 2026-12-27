@@ -14,14 +14,23 @@ Release` compiles and copies both.
 wait for it to end** (measured 2026-09-22: flag 3 starts an ELF on Linux, flag 5
 a PE on Windows; on Linux flag 5 is `/bin/sh file`, useless for a binary). So
 the server uploads two things: `run-<job>.job` (UTF-8, one item per line: the
-binary, the output file, then ONE ARGUMENT PER LINE) and this program named
-`run-<job>` (Linux) or `run-<job>.exe` (Windows). PAServer starts it; it does
-the rest and returns at once, so PAServer and `paclient` are free again.
+binary, the output file, the milliseconds the launcher waits for the program,
+then ONE ARGUMENT PER LINE) and this program named
+`run-<job>` (Linux) or `run-<job>.exe` (Windows). PAServer starts it, it does
+the rest, and it returns when the program ends or that time is over (the program
+goes on). PAServer holds that `paclient` meanwhile, so the server knows the end at
+once without polling (1.40), and serves everybody else.
+
+In the desktop node's folder of a Linux target the launcher STAYS, uploaded and
+stamped with the node (1.40): it was 3 MB in every gesture. What travels there as
+`run-<job>` is a fixed line, `exec "$(dirname "$0")/McpRunJob" "$0"`, that PAServer
+runs with `/bin/sh`: the same text always, with nothing of the call in it - the job is
+in its `.job`, as ever. If the launcher is not there, the server uploads it as always.
 
 Until 1.0.15 Linux went through a `/bin/sh` script composed by the server —
 where the 1.0.15 command injection lived — and Windows through this program:
 two writers, two readers, two branches. Since 1.0.16 both systems use the
-launcher and **there is no shell anywhere in the path**. On Linux the
+launcher and **no shell sees anything of the call**. On Linux the
 arguments go from the job file to the program's argv untouched; on Windows,
 where a program gets one command line, the launcher quotes each one as
 Delphi's `ParamStr` reads it (no escapes), so the server refuses before

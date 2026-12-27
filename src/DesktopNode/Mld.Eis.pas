@@ -137,7 +137,7 @@ const
   EV_DISPOSITIVO = 5;
   EV_REANUDADO = 8;
   { cada cuanto se mira el canal mientras se espera al escritorio }
-  SONDEO_DEL_CANAL = 40;
+  SONDEO_DEL_CANAL = 5;
   { lo que la rueda espera a que el escritorio la cree y la reanude: sin juez,
     declarado (R15 de la 1.29.4) }
   ESPERA_DE_LA_RUEDA = 2000;

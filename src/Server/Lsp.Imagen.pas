@@ -28,7 +28,8 @@ function RecortaPngBytes(const AEntrada: TArray<Byte>; var X, Y, W, H: Integer;
 { (El tamano de un PNG por su cabecera es de Lsp.Png, TamanoPngBytes: el
   mismo lector para el servidor y el nodo.) }
 
-{ Escala un PNG EN MEMORIA a un ancho maximo (proporcion intacta, HALFTONE)
+{ Escala un PNG EN MEMORIA a un ancho maximo (proporcion intacta, cada pixel la media
+  de los que tapa: Lsp.Png.ReducePixeles, EL reductor, el mismo del nodo de escritorio)
   sin tocar ningun fichero: una captura pedida con out= es del agente y no
   se modifica. La de un escritorio de 3440 puntos pesa 5 MB y en base64
   casi 7: no cabe en la respuesta de una tool para un modelo pequeno.
@@ -56,11 +57,10 @@ uses
   System.Classes,
   System.Types,
   Winapi.Windows,
-  // SetStretchBltMode(HALFTONE): escalar sin dientes de sierra
   Vcl.Graphics,
   Vcl.Imaging.pngimage,
   Vcl.Imaging.jpeg, // CabeEnLineaBytes: la misma imagen en JPEG
-  Lsp.Png,          // IdatPartidos: lo que el lector de la VCL lee bien
+  Lsp.Png,          // IdatPartidos: lo que el lector de la VCL lee bien; ReducePixeles
   Lsp.Texts;
 
 { Un PNG desde sus bytes (quien llama lo libera; lanza si no lo es): EL lector de
@@ -171,6 +171,8 @@ function EscalaPngBytes(const AEntrada: TArray<Byte>; AMaxAncho: Integer;
 var
   Png: TPngImage;
   Entera, Chica: TBitmap;
+  Pixeles: TArray<Byte>;
+  Origen, Destino: PByte;
 begin
   Result := '';
   ASalida := AEntrada;
@@ -185,18 +187,34 @@ begin
       if (AMaxAncho <= 0) or (Png.Width <= AMaxAncho) then
         Exit; // ya cabe: sale tal cual
       AEscala := AMaxAncho / Png.Width;
-      AW := AMaxAncho;
-      AH := Round(Png.Height * AEscala);
-      if AH < 1 then
-        AH := 1;
       Entera := TBitmap.Create;
       Chica := TBitmap.Create;
       try
+        // con StretchDraw la letra salia dentada: TBitmap.Draw pone SU modo encima del
+        // HALFTONE del lienzo (AlphaBlend si la captura lleva alfa, STRETCH_DELETESCANS
+        // si no) y tiraba lineas enteras; medido el 27-dic-2026 (Q2 de la 1.40)
         Entera.Assign(Png);
+        Entera.AlphaFormat := afIgnored;
+        Entera.PixelFormat := pf32bit;
+        SetLength(Pixeles, Entera.Width * Entera.Height * 4);
+        for var Y := 0 to Entera.Height - 1 do
+          Move(Entera.ScanLine[Y]^, Pixeles[NativeInt(Y) * Entera.Width * 4], Entera.Width * 4);
+        Pixeles := ReducePixeles(Pixeles, Entera.Width, Entera.Height, AMaxAncho, AW, AH);
         Chica.PixelFormat := pf24bit;
         Chica.SetSize(AW, AH);
-        SetStretchBltMode(Chica.Canvas.Handle, HALFTONE);
-        Chica.Canvas.StretchDraw(Rect(0, 0, AW, AH), Entera);
+        Origen := @Pixeles[0];
+        for var Y := 0 to AH - 1 do
+        begin
+          Destino := Chica.ScanLine[Y];
+          for var X := 1 to AW do
+          begin
+            Destino[0] := Origen[0];
+            Destino[1] := Origen[1];
+            Destino[2] := Origen[2];
+            Inc(Destino, 3);
+            Inc(Origen, 4);
+          end;
+        end;
         ASalida := BytesDePng(Chica);
       finally
         Chica.Free;

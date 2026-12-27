@@ -43,6 +43,7 @@ type
     FSuscrito: Boolean;   // ya se pidieron al bus las respuestas del portal
     FPorPortal: Boolean;  // las manos van por el portal estandar, no por Mutter
     function Resolver: Boolean;
+    function PideSenales(const ARegla: string): Boolean;
     function Suscribir: Boolean;
     function EsperarRespuesta(const APeticion: string; AMs: Integer;
       out ACodigo: Cardinal; AResultados: TStringList): Boolean;
@@ -93,10 +94,20 @@ type
     { La sesion de las manos. ELIGE EL BUS: si el escritorio ofrece la API de
       Mutter (GNOME), por ella, como siempre; si no (Plasma), por el portal
       estandar de escritorio remoto, que pide permiso una vez y con su token
-      no vuelve a preguntar. AbrirCanal y CerrarSesion siguen el camino
+      no vuelve a preguntar. Arrancar, AbrirCanal y CerrarSesion siguen el camino
       elegido aqui. }
     function PrepararCanal(out ARutaRd, ARutaSc, AStream: string): Boolean;
+    { Si las manos van por el portal estandar (lo decide PrepararCanal): alli no hay
+      flujo de pantalla que leer. }
+    property PorPortal: Boolean read FPorPortal;
+    { Echa a andar la sesion preparada: desde aqui hay flujo de pantalla. Por el
+      portal ya lo esta (PrepararCanal espero el permiso). }
+    function Arrancar(const ARuta: string): Boolean;
+    { El nodo de PipeWire del flujo AStream, que Mutter da en una SENAL tras
+      Arrancar. False si no llega en AMs. }
+    function NodoDelFlujo(const AStream: string; AMs: Integer; out ANodo: Cardinal): Boolean;
     procedure CerrarSesion(const ARuta: string);
+    { El socket de las manos (EIS) de la sesion ya arrancada. }
     function AbrirCanal(const ARuta: string; out ADescriptor: Integer): Boolean;
     { La pantalla ENTERA, dialogos de Wayland incluidos: lo que X11 no puede
       dar en Xwayland rootless. Deja en AFichero la ruta del PNG que escribe
@@ -863,17 +874,23 @@ end;
   peticion: hay que pedir al bus que las entregue ANTES de llamar, o se
   pierden. Una vez por conexion. }
 function TConexionBus.Suscribir: Boolean;
+begin
+  if not FSuscrito then
+    FSuscrito := PideSenales('type=''signal'',interface=''org.freedesktop.portal.Request''');
+  Result := FSuscrito;
+end;
+
+{ Que el bus entregue a esta conexion las senales que casen con ARegla. }
+function TConexionBus.PideSenales(const ARegla: string): Boolean;
 var
   Err: TDBusError;
   U: UTF8String;
 begin
-  if FSuscrito then
-    Exit(True);
   Result := False;
   FillChar(Err, SizeOf(Err), 0);
   DbusErrorInit(@Err);
   try
-    U := UTF8String('type=''signal'',interface=''org.freedesktop.portal.Request''');
+    U := UTF8String(ARegla);
     DbusAnadirFiltro(FConn, MarshaledAString(PAnsiChar(U)), @Err);
     if DbusErrorIsSet(@Err) then
     begin
@@ -883,7 +900,6 @@ begin
   finally
     DbusErrorFree(@Err);
   end;
-  FSuscrito := True;
   Result := True;
 end;
 
@@ -1121,6 +1137,9 @@ begin
   finally
     DbusMsgUnref(Resp);
   end;
+  // la senal con el nodo del flujo llega al arrancar: se pide antes, o se pierde
+  if not PideSenales('type=''signal'',interface=''' + SC + '.Stream''') then
+    Exit;
   if not LlamarConOpciones(SC, ARutaSc, SC + '.Session', 'RecordMonitor',
     [TValorDBus.Cadena('', '')], [], MS_LLAMADA, Resp) then
     Exit;
@@ -1147,6 +1166,49 @@ begin
     DbusMsgUnref(Resp);
 end;
 
+function TConexionBus.Arrancar(const ARuta: string): Boolean;
+var
+  Resp: Pointer;
+begin
+  Result := FPorPortal or Llamar(MUTTER_RD, ARuta, MUTTER_RD + '.Session', 'Start', [], Resp);
+  if Result and not FPorPortal then
+    DbusMsgUnref(Resp);
+end;
+
+function TConexionBus.NodoDelFlujo(const AStream: string; AMs: Integer; out ANodo: Cardinal): Boolean;
+var
+  Msg: Pointer;
+  Reloj: TStopwatch;
+  It: array[0..TAM_ITER - 1] of Byte;
+begin
+  Result := False;
+  ANodo := 0;
+  FError := MsgFmt(SF_NODE_FLUJO_SIN_NODO_FMT, [AMs]);
+  Reloj := TStopwatch.StartNew;
+  while not Result and (Reloj.ElapsedMilliseconds < AMs) do
+  begin
+    // primero lo que ya llego mientras se esperaba la respuesta de Start
+    Msg := DbusSacarMensaje(FConn);
+    if Msg = nil then
+    begin
+      DbusLeerEscribir(FConn, 50);
+      Continue;
+    end;
+    try
+      if (Texto(DbusMsgRuta(Msg)) <> AStream) or (Texto(DbusMsgMiembro(Msg)) <> 'PipeWireStreamAdded') then
+        Continue;
+      FillChar(It, SizeOf(It), 0);
+      if not DbusIterInit(Msg, @It) or (DbusIterTipo(@It) <> DBUS_TYPE_UINT32) then
+        Exit;
+      DbusIterLeer(@It, @ANodo);
+      Result := True;
+      FError := '';
+    finally
+      DbusMsgUnref(Msg);
+    end;
+  end;
+end;
+
 function TConexionBus.AbrirCanal(const ARuta: string; out ADescriptor: Integer): Boolean;
 const
   RD = MUTTER_RD;
@@ -1159,20 +1221,13 @@ begin
   Result := False;
   if FPorPortal then
   begin
-    // la sesion ya se arranco (Start, en PrepararCanalPortal): el socket de EIS
     if not LlamarConOpciones(PORTAL, RUTA_PORTAL, PORTAL_RD, 'ConnectToEIS',
       [TValorDBus.Ruta(ARuta)], [], MS_LLAMADA, Resp) then
       Exit;
   end
-  else
-  begin
-    if not Llamar(RD, ARuta, RD + '.Session', 'Start', [], Resp) then
-      Exit;
-    DbusMsgUnref(Resp);
-    if not LlamarConOpciones(RD, ARuta, RD + '.Session', 'ConnectToEIS',
-      [], [TValorDBus.Entero('device-types', TODOS_LOS_DISPOSITIVOS)], MS_LLAMADA, Resp) then
-      Exit;
-  end;
+  else if not LlamarConOpciones(RD, ARuta, RD + '.Session', 'ConnectToEIS',
+    [], [TValorDBus.Entero('device-types', TODOS_LOS_DISPOSITIVOS)], MS_LLAMADA, Resp) then
+    Exit;
   try
     FillChar(It, SizeOf(It), 0);
     if not DbusIterInit(Resp, @It) then

@@ -658,6 +658,27 @@ const
   SN_NODE_CGROUP_FMT =
     '  [NODE-059] cgroup: %s';
 
+  { Con que ojos mira el nodo de Linux (Q2 de la 1.40): el flujo de pantalla del
+    compositor, o el portal y por que [motivo]. Del arranque (NODO_RUTINA) }
+  SN_NODE_OJOS_DIRECTOS =
+    '  [NODE-060] the screen comes straight from the compositor (PipeWire)';
+  SN_NODE_OJOS_DEL_PORTAL_FMT =
+    '  [NODE-061] the screen comes through the desktop portal, slower (%s)';
+  SF_NODE_VARIOS_MONITORES_FMT =
+    '%d monitors: the portal gives them all in one image';
+  SF_NODE_SIN_MUTTER =
+    'this desktop does not offer GNOME''s screen stream';
+  SF_NODE_PIPEWIRE_PASO_FMT =
+    'PipeWire: %s failed';
+  SF_NODE_PIPEWIRE_CORTADO =
+    'the desktop stopped giving its screen';
+  SF_NODE_PIPEWIRE_SIN_CUADRO_FMT =
+    'PipeWire gave no frame in %d ms';
+  SF_NODE_PIPEWIRE_TAMANO_FMT =
+    'PipeWire gives %dx%d and the desktop is %dx%d';
+  SF_NODE_FLUJO_SIN_NODO_FMT =
+    'the desktop did not say its screen stream in %d ms';
+
 function MsgText(const AMsg: string): string;
 function MsgFmt(const AMsg: string; const AArgs: array of const): string;
 { Un numero para un mensaje, siempre con PUNTO decimal, sea cual sea la

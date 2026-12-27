@@ -17,8 +17,8 @@
 
 interface
 
-{ Los pixeles llegan en orden BGR (un DIB de Windows, [Mld.Win]); en el PNG
-  van en RGB.
+{ Los pixeles llegan en orden BGR (un DIB de Windows, [Mld.Win], o un cuadro de
+  PipeWire, [Mld.PipeWire]); en el PNG van en RGB.
   ADatos apunta al primer pixel de la primera fila; ABytesPorLinea es el
   salto real entre filas (puede llevar relleno). }
 function GuardarPNG(const ARuta: string; ADatos: PByte;
@@ -33,13 +33,24 @@ uses
   Lsp.Png,      // FIRMA_PNG, DatosIhdr, TrozoPng, IdatsDe: EL formato de un PNG
   Mld.Textos;
 
+const
+  { el filtro 1 de PNG: cada byte, menos el mismo canal del pixel de la izquierda. Una
+    foto pesa un cuarto menos y se comprime en la mitad de tiempo; una pantalla de
+    colores lisos, igual que sin filtro (medido el 27-dic-2026 con las dos) }
+  FILTRO_IZQUIERDA = 1;
+  { desde aqui, comprimir deprisa: una pantalla entera de 3440x1440 con una foto son
+    0,3 s contra 0,9, y pesa lo mismo. Las reducidas, mejor pequenas: son milisegundos }
+  PIXELES_DE_UNA_GRANDE = 2000000;
+
 { ------------------------------------------------------- PNG desde pixeles }
 function GuardarPNG(const ARuta: string; ADatos: PByte;
   AAncho, AAlto, ABytesPorLinea, ABpp: Integer): Boolean;
 var
-  Fila, Col, Destino: Integer;
+  Fila, Col, Paso: Integer;
   Crudo, Comprimido, Png: TBytes;
-  Origen: PByte;
+  Origen, Destino: PByte;
+  R, G, B, R0, G0, B0: Byte;
+  Nivel: TCompressionLevel;
   MS: TMemoryStream;
   Z: TZCompressionStream;
   Fich: TFileStream;
@@ -50,28 +61,42 @@ begin
   if (ABpp <> 32) and (ABpp <> 24) then
     Exit;
 
-  { Lineas sin filtrar: un byte de filtro (0) y despues RGB. En memoria los
-    canales llegan en orden BGR (little-endian), asi que se reordenan. }
+  { Cada linea, su byte de filtro y despues RGB. En memoria los canales llegan en
+    orden BGR (little-endian), asi que se reordenan. }
+  Paso := ABpp div 8;
   SetLength(Crudo, AAlto * (1 + AAncho * 3));
-  Destino := 0;
+  Destino := @Crudo[0];
   for Fila := 0 to AAlto - 1 do
   begin
-    Crudo[Destino] := 0;
+    Destino^ := FILTRO_IZQUIERDA;
     Inc(Destino);
     Origen := ADatos + NativeInt(Fila) * ABytesPorLinea;
+    R0 := 0;
+    G0 := 0;
+    B0 := 0;
     for Col := 0 to AAncho - 1 do
     begin
-      Crudo[Destino] := PByte(Origen + 2)^;      // R
-      Crudo[Destino + 1] := PByte(Origen + 1)^;  // G
-      Crudo[Destino + 2] := PByte(Origen)^;      // B
+      B := Origen[0];
+      G := Origen[1];
+      R := Origen[2];
+      Destino[0] := Byte(R - R0);
+      Destino[1] := Byte(G - G0);
+      Destino[2] := Byte(B - B0);
+      R0 := R;
+      G0 := G;
+      B0 := B;
       Inc(Destino, 3);
-      Inc(Origen, ABpp div 8);
+      Inc(Origen, Paso);
     end;
   end;
+  if AAncho * AAlto >= PIXELES_DE_UNA_GRANDE then
+    Nivel := clFastest
+  else
+    Nivel := clDefault;
 
   MS := TMemoryStream.Create;
   try
-    Z := TZCompressionStream.Create(clDefault, MS);
+    Z := TZCompressionStream.Create(Nivel, MS);
     try
       Z.WriteBuffer(Crudo[0], Length(Crudo));
     finally

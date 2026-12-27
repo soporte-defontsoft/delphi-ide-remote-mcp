@@ -1590,11 +1590,18 @@ def check(name, ok, detail=''):
 # Una llamada a delphi_adb arranca el servidor de adb (su daemon) y adb lo
 # deja vivo al acabar. A un usuario le conviene; una bateria no deja
 # procesos en la maquina (26-sep-2026: un adb.exe vivo desde el dia
-# anterior, con el padre ya muerto). Se para SOLO el que no estaba al
-# empezar: el de David o el del IDE no se tocan. Se habla con el propio
-# protocolo de adb (host:kill) en su puerto, el de ANDROID_ADB_SERVER_PORT
-# si lo hay: ni se busca el adb.exe ni se matan procesos por nombre.
-ADB_PUERTO = int(os.environ.get('ANDROID_ADB_SERVER_PORT') or 5037)
+# anterior, con el padre ya muerto). Y el de la maquina no se toca: las
+# baterias tienen el SUYO, en un puerto libre que heredan sus servidores, y
+# que no se conecta solo a los aparatos emparejados. Con el de todos (5037),
+# uno que encendiera otro - el IDE, un agente, David con la tablet - mientras
+# corria una bateria se tomaba por suyo y se paraba: la tablet se caia y
+# volvia cada diez segundos (27-dic-2026). run_all importa esto y lo pasa a
+# todas: uno para la pasada. Se habla con el propio protocolo de adb
+# (host:kill): ni se busca el adb.exe ni se matan procesos por nombre.
+if not os.environ.get('ANDROID_ADB_SERVER_PORT'):
+    os.environ['ANDROID_ADB_SERVER_PORT'] = str(puerto_libre())
+    os.environ['ADB_MDNS_AUTO_CONNECT'] = '0'
+ADB_PUERTO = int(os.environ['ANDROID_ADB_SERVER_PORT'])
 SUITE = 'MCP_BATERIAS_SUITE'  # lo pone run_all: la suite limpia al final
 # V52 (25-oct-2026): una bateria NUNCA despliega lo suyo (el nodo, un proyecto) en un destino REAL -el Zorin
 # de David, un PAServer de verdad- salvo que quien la corre lo pida con esta variable a '1'. Dos veces una
@@ -1639,9 +1646,7 @@ def _para_adb_propio():
     """Suelta (fuera de run_all), el adb que arranco ESTA bateria se para al
     salir, pase por fin o reviente antes: una que lanzaba una excepcion antes
     de fin dejaba vivo su adb (revision del 26-sep-2026). Dentro de run_all
-    lo para la suite, una vez al final. OJO, limite sabido: un adb que
-    arranque OTRO (el IDE, David) mientras la bateria corre no se distingue
-    del suyo, y se para tambien."""
+    lo para la suite, una vez al final."""
     if not ADB_ANTES and not os.environ.get(SUITE) and adb_vivo():
         adb_para()
 

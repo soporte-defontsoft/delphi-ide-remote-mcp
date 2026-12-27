@@ -19,6 +19,11 @@ compilada para Windows) con el mismo nombre run-<trabajo>.exe, para que el
 lanzador encuentre su .job. Asi la bateria prueba el lanzador real (su
 comprobacion de binario nativo, su ___ENV=, su argv, su centinela ___RC=) y
 no una reimplementacion nuestra de lo que creemos que hace.
+
+En la carpeta del nodo de un Linux el lanzador RESIDE (Q2 de la 1.40) y lo que se
+sube como run-<trabajo> es un guion de una linea que lo llama: aqui, sin /bin/sh, se
+lee a quien llama y se corre su gemelo Win64 con el mismo argumento. Si el residente
+no esta en la carpeta, no corre nada y sale con 1, como alli (medido: el 127 del sh).
 """
 import os, shutil, subprocess, sys, time
 
@@ -48,7 +53,7 @@ if os.environ.get('MCP_STUB_LOG'):
         _log.write(' '.join(sys.argv[1:]) + '\n')
 
 
-def ejecutar(lanzador):
+def ejecutar(lanzador, argumento=''):
     """Lo que hace PAServer con un flag 3/5: arrancar el fichero y esperar.
 
     OJO con una trampa del banco de pruebas, que costo un rato: el servidor
@@ -91,15 +96,16 @@ def ejecutar(lanzador):
     # vuelve a la ejecucion directa (el caso "sigue corriendo" sigue valiendo).
     cmd = ['powershell', '-NoProfile', '-NonInteractive', '-Command',
            "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
-           "-Arguments @{CommandLine='\"%s\"'; CurrentDirectory='%s'}; exit $r.ReturnValue"
-           % (lanzador.replace("'", "''"), d.replace("'", "''"))]
+           "-Arguments @{CommandLine='\"%s\"%s'; CurrentDirectory='%s'}; exit $r.ReturnValue"
+           % (lanzador.replace("'", "''"), ' \"%s\"' % argumento.replace("'", "''") if argumento else '',
+              d.replace("'", "''"))]
     try:
         rc = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             timeout=60).returncode
     except Exception:
         rc = -1
     if rc != 0:
-        subprocess.run([lanzador], cwd=d,
+        subprocess.run([lanzador] + ([argumento] if argumento else []), cwd=d,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout=120)
     # La espera la pone la bateria en <scratch>/_espera: este proceso hereda
@@ -173,6 +179,19 @@ def nodo_de_escritorio_sin_permiso(d, lanzador):
     return os.path.basename(binario.replace('\\', '/')).lower().startswith('mcpdesktopnode')
 
 
+def niega_el_nodo_de_escritorio(lanzador):
+    """Y no se calla: quien espera su salida la esperaria hasta su plazo (por el guion del residente salia con 0 y
+    delphi_desktop aguardaba 60 s; test_macos_sin_binarios_1293, 27-dic-2026)."""
+    try:
+        os.remove(lanzador)
+    except OSError:
+        pass
+    sys.stderr.write('stub: el nodo de escritorio arrancaria en el escritorio REAL de esta '
+                     'maquina; la bateria que lo necesite pone _nodo_de_escritorio en la '
+                     'carpeta del stub y dice por que no mueve nada\n')
+    sin_conexion()
+
+
 for arg in sys.argv[1:]:
     if arg.startswith('--put='):
         spec = arg[len('--put='):]
@@ -186,16 +205,29 @@ for arg in sys.argv[1:]:
             os.makedirs(d, exist_ok=True)
             destino = os.path.join(d, destname)
             shutil.copy(src, destino)
+            with open(destino, 'rb') as fh:
+                cabeza = fh.read(4)
+            # un nodo de mentira para un Linux es un PE: Windows no lo arranca sin su extension
+            if flag == '1' and cabeza[:2] == b'MZ' and not destname.lower().endswith('.exe'):
+                os.replace(destino, destino + '.exe')
+            if flag == '5' and cabeza == b'exec':
+                # el guion del residente: a quien llama, junto a el, y con su propio nombre
+                residente = os.path.join(d, 'McpRunJob')
+                if not os.path.isfile(residente):
+                    print('%s: 1: exec: %s: not found' % (destname, residente))
+                    sys.exit(1)
+                if nodo_de_escritorio_sin_permiso(d, destname):
+                    niega_el_nodo_de_escritorio(destino)
+                shutil.copy(os.environ['MCP_STUB_RUNJOB_EXE'], residente + '.exe')
+                ejecutar(residente + '.exe', destino)
+                if os.path.exists(os.path.join(SCRATCH, '_corta_al_volver')):
+                    os.remove(os.path.join(SCRATCH, '_corta_al_volver'))
+                    print('Error: la conexion se corto (stub)')
+                    sys.exit(1)
+                continue
             if flag in ('3', '5'):
                 if nodo_de_escritorio_sin_permiso(d, destname):
-                    try:
-                        os.remove(destino)
-                    except OSError:
-                        pass
-                    sys.stderr.write('stub: el nodo de escritorio arrancaria en el escritorio REAL de esta '
-                                     'maquina; la bateria que lo necesite pone _nodo_de_escritorio en la '
-                                     'carpeta del stub y dice por que no mueve nada\n')
-                    sin_conexion()
+                    niega_el_nodo_de_escritorio(destino)
                 # PAServer arranca el fichero. El ELF de Linux (flag 3) no
                 # corre aqui: en su lugar, el gemelo Win64 del lanzador con
                 # el MISMO nombre + .exe, para que encuentre su .job
@@ -245,7 +277,9 @@ for arg in sys.argv[1:]:
                 continue
             src = rel(parts[0])
             if not os.path.isfile(src):
-                sys.exit(1)   # not there yet -> non-zero, like paclient
+                # el paclient de verdad dice "0 file(s)" y sale con 0, y trae los demas que se
+                # le pidieran (medido contra el Zorin el 27-dic-2026; aqui salia con 1)
+                continue
             os.makedirs(destdir, exist_ok=True)
             shutil.copy(src, os.path.join(destdir, os.path.basename(src)))
     elif arg.startswith('--Remove='):

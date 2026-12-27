@@ -14,8 +14,9 @@
   el nombre run-<job> (Linux) o run-<job>.exe (Windows); lo demas es igual.
 
   run-<job>.job (UTF-8, una cosa por linea): el binario, el fichero de salida,
-  y despues UN ARGUMENTO POR LINEA. Sin shell: los argumentos van de aqui al
-  argv del programa tal cual, asi que no hay nada que blindar ni que escapar.
+  los milisegundos que este programa espera al otro, y despues UN ARGUMENTO POR
+  LINEA. Sin shell: los argumentos van de aqui al argv del programa tal cual, asi
+  que no hay nada que blindar ni que escapar.
 
   Lo que hace, en este orden:
     1. lee y borra su .job;
@@ -26,8 +27,12 @@
        los servicios y no tiene escritorio);
     3. comprueba la FIRMA del binario (ELF o MZ): solo se ejecuta lo que ese
        proyecto desplego, y un guion que hubiera al lado no vale;
-    4. lo arranca DESATENDIDO con la salida en <job>.out y se va, para que
-       PAServer y paclient queden libres;
+    4. lo arranca DESATENDIDO con la salida en <job>.out, espera a que acabe lo
+       que diga el .job y se va, acabara o no. PAServer retiene a paclient
+       mientras este programa vive: el servidor se entera del final en el acto,
+       sin sondear (Q2 de la 1.40; hasta la 1.39 se iba nada mas arrancarlo, y
+       el servidor dormia entre un viaje y otro). A los demas clientes PAServer
+       los atiende igual (medido);
     5. deja un VIGIA que espera al programa y remata la salida con
        ___RC=<codigo>: en Linux un proceso hijo (fork + setsid), en Windows
        una copia de si mismo (<job>.wait.<pid>.exe), porque PAServer borra
@@ -37,6 +42,12 @@
        binario es el verbo @kill y cuyo argumento es el id de otro trabajo
        lee ese .pid -de ESTA carpeta, nunca de otra- y mata ese proceso.
        Solo se puede matar lo que este lanzador arranco para ese proyecto.
+
+  En la carpeta del nodo de escritorio, en Linux, este programa se QUEDA (lo sube y lo
+  sella el servidor con el nodo): son 3 MB que viajaban en cada gesto, 0,33 s medidos en
+  los dos Linux (Q2 de la 1.40). Lo que se sube entonces como run-<job> es un guion fijo
+  de una linea que lo llama con su propio nombre (Lsp.RemoteRun.GUION_DEL_RESIDENTE), y
+  por ese nombre sabe el trabajo. La carpeta es siempre la de ESTE programa.
 
   Nada se instala en el destino. }
 
@@ -67,6 +78,7 @@ uses
 {$ENDIF}
   System.SysUtils,
   System.IOUtils,
+  System.Diagnostics,
   Mld.Textos in '..\DesktopNode\Mld.Textos.pas', // EL catalogo de mensajes, el del nodo
   Lsp.ErrorMode in '..\Server\Lsp.ErrorMode.pas', // NoErrorDialogs: el mismo que usa el servidor con sus hijos
   Lsp.NombresDeTrabajo in '..\Server\Lsp.NombresDeTrabajo.pas', // LOS nombres de un trabajo, los del servidor
@@ -311,10 +323,14 @@ end;
 { Arranca el programa desatendido y deja un vigia. El VIGIA es el primer hijo
   (fork + setsid, fuera de la sesion de PAServer): el es quien arranca el
   programa, espera su final y remata la salida con ___RC=. Este proceso -el
-  que PAServer espera- vuelve en cuanto el vigia existe. }
+  que PAServer espera- vuelve cuando el vigia acaba, con la salida ya rematada, o
+  a los AEsperaMs: el programa y su vigia siguen. }
 procedure LanzarYVigilar(const AExe, ACarpeta, ASalida: string;
-  const AArgs: TArray<string>);
+  const AArgs: TArray<string>; AEsperaMs: Integer);
+const
+  SONDEO_DEL_VIGIA = 5;
 var
+  Reloj: TStopwatch;
   Vigia, Hijo: pid_t;
   Estado, Codigo, Fd, I: Integer;
   Strs: TArray<UTF8String>;
@@ -327,7 +343,12 @@ begin
     Exit;
   end;
   if Vigia > 0 then
+  begin
+    Reloj := TStopwatch.StartNew;
+    while (Reloj.ElapsedMilliseconds < AEsperaMs) and (waitpid(Vigia, @Estado, WNOHANG) = 0) do
+      Sleep(SONDEO_DEL_VIGIA);
     Exit; // el lanzador se va: PAServer y paclient quedan libres
+  end;
   // --- el vigia
   setsid;
   Hijo := fork;
@@ -606,12 +627,14 @@ begin
   end;
 end;
 
+{ La gemela de la de Linux: con el vigia puesto espera a que acabe, con la salida
+  ya rematada, AEsperaMs como mucho. }
 procedure LanzarYVigilar(const AExe, ACarpeta, ASalida, APropio, AJobId: string;
-  const AArgs: TArray<string>);
+  const AArgs: TArray<string>; AEsperaMs: Integer);
 var
   Linea, Vigia, Err: string;
   Pid: DWORD;
-  HProc: THandle;
+  HProc, HVigia: THandle;
 begin
   // ComillasSinEscape (Lsp.ProcessLaunch): lo que se lanza aqui es un programa
   // Delphi -el del proyecto, el nodo- y lee su linea con ParamStr, que no tiene
@@ -649,11 +672,16 @@ begin
   // el handle del programa viaja HEREDADO al vigia (ver Vigilar): por eso el
   // vigia declara ese handle en la lista, y su numero vale alli igual
   SetHandleInformation(HProc, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  HVigia := 0;
   if Arrancar(ComillasSinEscape(Vigia) + ' ' + MODO_VIGIA + ' ' + IntToStr(Pid) + ' ' +
-    ComillasSinEscape(ASalida) + ' ' + IntToStr(HProc), ACarpeta, ASalida, True, Err, nil, HProc) = 0 then
+    ComillasSinEscape(ASalida) + ' ' + IntToStr(HProc), ACarpeta, ASalida, True, Err, @HVigia, HProc) = 0 then
     Vigilar(Pid, ASalida, HProc)
   else
+  begin
     CloseHandle(HProc);
+    WaitForSingleObject(HVigia, AEsperaMs);
+    CloseHandle(HVigia);
+  end;
 end;
 {$ENDIF}
 
@@ -661,7 +689,7 @@ var
   Propio, Carpeta, JobId, JobFile, Exe, Salida: string;
   Args: TArray<string>;
   Lineas: TStringList;
-  I: Integer;
+  I, Espera: Integer;
 begin
   try
 {$IFDEF MSWINDOWS}
@@ -673,7 +701,12 @@ begin
     end;
 {$ENDIF}
     Propio := ParamStr(0);
-    Carpeta := ExtractFileDir(Propio);
+    // entera: el guion del residente lo llama por una ruta relativa a donde este
+    Carpeta := ExtractFileDir(ExpandFileName(Propio));
+    // residente: el trabajo lo dice el nombre del guion que lo llama. (En Windows no hay
+    // guion: PAServer solo arranca un PE, y sin argumentos)
+    if ParamCount = 1 then
+      Propio := ParamStr(1);
     // no se usa a mano: lo sube el servidor como run-<trabajo>
     JobId := TrabajoDelLanzador(Propio);
     if JobId = '' then
@@ -686,7 +719,7 @@ begin
     Lineas := TStringList.Create;
     try
       Lineas.LoadFromFile(JobFile, TEncoding.UTF8);
-      if Lineas.Count < 2 then
+      if Lineas.Count < 3 then
         Exit;
       // TAL CUAL, como las escribe Lsp.RemoteRun.TrabajoDeEjecucion (su inverso):
       // con Trim, un nombre con un blanco en un extremo (Linux lo admite) se
@@ -699,9 +732,10 @@ begin
       ForceDirectories(ExtractFileDir(Salida));
       // un argumento por linea, TAL CUAL (una linea vacia es un argumento
       // vacio; el servidor no manda lineas de mas)
-      SetLength(Args, Lineas.Count - 2);
-      for I := 2 to Lineas.Count - 1 do
-        Args[I - 2] := Lineas[I];
+      Espera := StrToIntDef(Lineas[2], 0);
+      SetLength(Args, Lineas.Count - 3);
+      for I := 3 to Lineas.Count - 1 do
+        Args[I - 3] := Lineas[I];
     finally
       Lineas.Free;
     end;
@@ -783,9 +817,9 @@ begin
 
     // 3 y 4. arrancar desatendido y dejar el vigia
 {$IFDEF MSWINDOWS}
-    LanzarYVigilar(Exe, Carpeta, Salida, Propio, JobId, Args);
+    LanzarYVigilar(Exe, Carpeta, Salida, Propio, JobId, Args, Espera);
 {$ELSE}
-    LanzarYVigilar(Exe, Carpeta, Salida, Args);
+    LanzarYVigilar(Exe, Carpeta, Salida, Args, Espera);
 {$ENDIF}
   except
     on E: Exception do

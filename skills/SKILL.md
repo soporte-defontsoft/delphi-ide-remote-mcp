@@ -544,7 +544,9 @@ identical (an effect that shows nothing - a save, a send - may still have
 happened); `true` comes with `changedPixels` and `changedBox` (`x,y,w,h` in
 desktop pixels, what `region=` takes: a caret blink is a few pixels, a
 dialog is a box). No `screenChanged` = not measured (a fallback capture, a
-change of screen size, a failed capture, an older node). Take a `screenshot`
+change of screen size, a failed capture, an older node). That capture is taken
+about a second after the gesture: what the application answers later (a query,
+a report) is not in it yet. Take a `screenshot`
 before repeating a gesture, and never repeat blind one that saves or sends.
 
 It needs `AllowRemoteRun` and the profile's host in `RemoteHosts`, as remote-run,
@@ -559,7 +561,8 @@ desktop with no monitor (a remote desktop that disconnected), instead of
 failing in the portal; `command=status` says what to ask the operator for.
 On a Windows reached by Remote Desktop, a minimized remote desktop window or a
 disconnected session takes no input: `NODE-011` says which, and what to ask for.
-On GNOME the screen-capture permission must have been granted once: a
+Through the desktop portal (KDE Plasma, or several monitors: `status` says it,
+`NODE-061`) the screen-capture permission must have been granted once: a
 mute screenshot timeout means exactly that.
 
 Coordinates are REAL pixels on both systems and the Windows node is

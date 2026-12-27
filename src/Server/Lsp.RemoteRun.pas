@@ -10,12 +10,15 @@ unit Lsp.RemoteRun;
 
     servidor: --put  <Proyecto>/run-<id>.job  (flag 0: el trabajo, 3 lineas
               y un ARGUMENTO POR LINEA) y el LANZADOR node\McpRunJob con el
-              nombre run-<id> (flag 3) o run-<id>.exe (flag 5)
+              nombre run-<id> (flag 3) o run-<id>.exe (flag 5): ese put no
+              vuelve hasta que el lanzador acaba, y el lanzador espera al
+              programa lo que diga el .job
     destino:  PAServer arranca el lanzador; este lee su .job, completa el
               entorno grafico que falte, comprueba que el binario es nativo,
               lo lanza DESATENDIDO con la salida en <Proyecto>/<id>.out y
               deja un vigia que la remata con ___RC=<n>
-    servidor: --get  sondea ese fichero hasta ver el centinela o agotar plazo
+    servidor: --get  trae ese fichero; sin el centinela, lo sondea hasta verlo
+              o agotar plazo
 
   Hasta el 2026-09-22 en Linux se subia un guion /bin/sh compuesto AQUI (y el
   texto de un agente viajaba por un shell: la inyeccion del 21-sep), y en
@@ -47,6 +50,9 @@ const
     subio): lo baja la comprobacion y lo sube la subida (V106 de la 1.23.1:
     eran dos literales) }
   NODE_SELLO = 'node.ver';
+  { Lo que se le deja a un paclient antes de darlo por colgado; al que arranca el
+    lanzador, esto y lo que el lanzador espera al programa }
+  PLAZO_DE_PACLIENT = 120000;
 
 { La clave con la que el nodo reconoce que le llama ESTE servidor. Vive en
   un solo sitio para que los dos proyectos no se desincronicen. }
@@ -135,12 +141,16 @@ function ArgumentoCabeEnElTrabajo(const AArg: string): Boolean;
   dice que el otro lado no es el suyo (otro Delphi, otra plataforma), la
   salida lleva ademas que hacer (Lsp.BuildRunner.AvisoDePaclient). }
 function Paclient(const APaclient, AOps, AProfile: string;
-  out AOutput: string; ATimeoutMs: Integer = 120000): Integer;
+  out AOutput: string; ATimeoutMs: Integer = PLAZO_DE_PACLIENT): Integer;
 
 { LOS compositores de las operaciones de paclient: cada una es UN argumento, con
   sus campos separados por ',' o ';', y los compone uno solo. Estaban a mano en
   once sitios (V222; V217 juzga los campos en su puerta). }
 function PaclientGet(const ARemoto, ALocal: string): string;
+{ ...y varios de una vez, cada uno a SU carpeta de aqui (pares remoto, local): un
+  viaje en vez de varios. Uno que en el destino no esta no es un error de paclient,
+  que trae los demas (medido contra el Zorin, 27-dic-2026) }
+function PaclientGetVarios(const APares: array of string): string;
 function PaclientPut(const ALocal, ACarpetaRemota: string; AFlag: Integer;
   const ANombreRemoto: string): string;
 function PaclientRemove(const ARemotos: array of string): string;
@@ -174,11 +184,16 @@ function PaclientConecta(const APaclient, AProfile: string; out AOutput: string)
   lo que nombra el agente; con el, la 1.29 en desarrollo dejo sin escritorio
   remoto a un agente, informe del 7-nov). AGuardaEn: el out= del agente, un
   fichero suyo YA juzgado (VolcadoDenegado) donde va ENTERO lo que escribio el
-  programa si termino en el plazo (RUN-028; si sigue, RUN-030). }
+  programa si termino en el plazo (RUN-028; si sigue, RUN-030). ATrae y ATraeEn:
+  un fichero que el programa deja en SU carpeta del destino (la captura del nodo)
+  y la carpeta de aqui donde se quiere: baja en el MISMO viaje que la salida (Q2
+  de la 1.40). Que haya bajado lo mira quien llama: puede no estar, o ser de una
+  vez anterior si el programa no lo escribio. }
 function RemoteRun(const AProfile, ADprojPath, AExeName: string;
   const AArgv: TArray<string>; ATimeoutMs: Integer;
   AGuardaSiSigue: Boolean = False; ACola: Boolean = True;
-  ADelServidor: Boolean = False; const AGuardaEn: string = ''): TJSONObject;
+  ADelServidor: Boolean = False; const AGuardaEn: string = '';
+  const ATrae: string = ''; const ATraeEn: string = ''): TJSONObject;
 
 { Mata el programa que un remote-run anterior dejo corriendo en el target:
   el trabajo AJobId, de ESE proyecto, en ESE perfil. Viaja como un trabajo
@@ -334,6 +349,10 @@ var
 
 const
   POLL_MS = 1500;
+  // lo que el lanzador espera al programa como mucho; de ahi al plazo, se sondea.
+  // Medido el 27-dic-2026: un paclient callado 95 s vuelve bien; mas, sin medir, y
+  // uno que se cortara diria que no pudo mandar un programa que corre
+  ESPERA_DEL_LANZADOR_MAX = 90000;
   // la subcarpeta de la casa del servidor de los guiones de remote-run: UNA,
   // estaba a mano en tres sitios (H9 de la revision del paisaje de Fable)
   REMOTERUN_SUB = 'remoterun';
@@ -378,7 +397,7 @@ begin
 end;
 
 function Paclient(const APaclient, AOps, AProfile: string;
-  out AOutput: string; ATimeoutMs: Integer = 120000): Integer;
+  out AOutput: string; ATimeoutMs: Integer): Integer;
 var
   Exit_: Cardinal;
 begin
@@ -394,7 +413,22 @@ end;
 
 function PaclientGet(const ARemoto, ALocal: string): string;
 begin
-  Result := ComillasSinEscape('--get=' + ARemoto + ',' + ALocal);
+  Result := PaclientGetVarios([ARemoto, ALocal]);
+end;
+
+function PaclientGetVarios(const APares: array of string): string;
+var
+  Todos: TArray<string>;
+  I: Integer;
+begin
+  Todos := nil;
+  I := 0;
+  while I < High(APares) do
+  begin
+    Todos := Todos + [APares[I] + ',' + APares[I + 1]];
+    Inc(I, 2);
+  end;
+  Result := ComillasSinEscape('--get=' + string.Join(';', Todos));
 end;
 
 function PaclientPut(const ALocal, ACarpetaRemota: string; AFlag: Integer;
@@ -559,9 +593,9 @@ begin
         Continue;
       end;
       var V: string;
-      // (lo que cambio la pantalla va en screenChanged: W23 de la 1.35)
+      // (lo que cambio la pantalla va en screenChanged: W23 de la 1.35; su tamano, en frame)
       if LineaDelNodo(L, NODO_CAPTURA, V) or EsCabeceraDeVentanas(L) or LineaDelNodo(L, NODO_VENTANA, V) or
-         LineaDelNodo(L, NODO_CAMBIO, V) then
+         LineaDelNodo(L, NODO_CAMBIO, V) or LineaDelNodo(L, NODO_TAMANO, V) then
         Continue;
       if AGestoBien and ((Id = '') or EnLista(Id, NODO_RUTINA)) then
         Continue;
@@ -586,16 +620,18 @@ begin
 end;
 
 { EL FICHERO DE TRABAJO, el mismo para Linux y Windows: el binario, el fichero
-  de salida y despues UN ARGUMENTO POR LINEA, tal cual - sin shell no hay
-  nada que escapar. Su unico lector es el lanzador (src\RunJob). Lo que el
-  formato no lleva lo niega antes RemoteRun (ArgumentoCabeEnElTrabajo); el
-  cambio por un espacio de abajo es solo la segunda barrera. }
-function TrabajoDeEjecucion(const AExeLeaf, ASalida: string;
+  de salida, los milisegundos que el lanzador espera a que el programa acabe
+  (Q2 de la 1.40; 0, ninguno) y despues UN ARGUMENTO POR LINEA, tal cual - sin
+  shell no hay nada que escapar. Su unico lector es el lanzador (src\RunJob),
+  que viaja con el. Lo que el formato no lleva lo niega antes RemoteRun
+  (ArgumentoCabeEnElTrabajo); el cambio por un espacio de abajo es solo la
+  segunda barrera. }
+function TrabajoDeEjecucion(const AExeLeaf, ASalida: string; AEsperaMs: Integer;
   const AArgv: TArray<string>): string;
 var
   A: string;
 begin
-  Result := AExeLeaf + #10 + ASalida + #10;
+  Result := AExeLeaf + #10 + ASalida + #10 + IntToStr(AEsperaMs) + #10;
   for A in AArgv do
     Result := Result + A.Replace(#13, ' ').Replace(#10, ' ') + #10;
 end;
@@ -603,6 +639,12 @@ end;
 const
   { El lanzador de remote-run en el target. }
   RUNJOB_PROJECT = 'McpRunJob';
+  { Lo que se sube como run-<job> a la carpeta del nodo de escritorio en Linux, donde el
+    lanzador RESIDE (EnsureNodeCurrent): lo llama con el nombre del trabajo. Un texto
+    FIJO: ni el agente ni la llamada ponen nada en el, y el trabajo va en su .job, como
+    siempre. PAServer lo corre con flag 5 (/bin/sh). Ahorra subir 3 MB por gesto, 0,33 s
+    medidos en los dos Linux el 27-dic-2026 (Q2 de la 1.40) }
+  GUION_DEL_RESIDENTE = 'exec "$(dirname "$0")/' + RUNJOB_PROJECT + '" "$0"' + #10;
 
 { El nombre del binario ABase para el sistema del destino: el ELF (sin
   extension) a un Linux, el .exe a un Windows. EL nombrador: lo componian a
@@ -909,8 +951,8 @@ end;
 
 function TrabajoVivoDe(const AProfile, ADprojPath: string): string;
 const
-  // una pregunta a paclient por trabajo (un --get que no encuentra el fichero falla):
-  // los ultimos, que un trabajo vivo de hace mas de diez lanzamientos no se da
+  // una pregunta a paclient por trabajo: los ultimos, que un trabajo vivo de hace mas de
+  // diez lanzamientos no se da
   TRABAJOS_QUE_SE_PREGUNTAN = 10;
 var
   Ops, Output: string;
@@ -1087,8 +1129,10 @@ type
   de la misma salida, 10-nov). AGuardaEn:
   el out= del agente; lo que escribio el programa va ENTERO a el antes de
   borrar la copia, si termino o si AGuardaSiempre (output), y AVolcado dice
-  como fue. ALeido: los bytes del programa que se leyeron y donde empiezan. }
+  como fue. ALeido: los bytes del programa que se leyeron y donde empiezan.
+  AAdemas: lo que baja en el mismo viaje, en pares remoto y carpeta de aqui. }
 function TraeSalida(const APc, AProfile, ADeployRel, AJobId, ATmpDir: string;
+  const AAdemas: TArray<string>;
   var ATexto, AEntorno, ASalida: string; var ACodigo: Integer;
   var ATerminado: Boolean; var ATamano, ABytes: Int64;
   const AGuardaEn: string; AGuardaSiempre: Boolean; var AVolcado: TVolcado;
@@ -1108,8 +1152,11 @@ begin
   try
     CrearCarpeta(Bajada);
     OutFile := TPath.Combine(Bajada, NombreDeLaSalida(AJobId));
-    Ops := PaclientGet(RutaEnElDestino(CarpetaDeLosTrabajos(ADeployRel), NombreDeLaSalida(AJobId)), Bajada);
-    if (Paclient(APc, Ops, AProfile, Output) <> 0) or not TFile.Exists(OutFile) then
+    Ops := PaclientGetVarios(TArray<string>.Create(RutaEnElDestino(CarpetaDeLosTrabajos(ADeployRel),
+      NombreDeLaSalida(AJobId)), Bajada) + AAdemas);
+    // paclient da 0 aunque falte un fichero de los pedidos (medido contra un Linux); si en
+    // otro destino no, que falte lo de ademas no quita la salida que si bajo
+    if ((Paclient(APc, Ops, AProfile, Output) <> 0) and (AAdemas = nil)) or not TFile.Exists(OutFile) then
       Exit;
     // La salida de un programa AJENO: nadie garantiza que sea UTF-8, y
     // leida en estricto un solo byte suelto mataba el run entero. Por la
@@ -1308,9 +1355,41 @@ begin
   end;
 end;
 
+{ paclient no llego al PAServer: lo dice el, con esta frase (medido contra
+  destinos apagados y contra una IP que no contesta). Su codigo de salida no lo
+  distingue: un fichero que no esta tambien puede dar distinto de 0. Un paclient
+  en otro idioma no casa, y entonces solo se espera lo de antes. }
+function PaclientSinConexion(const ASalida: string): Boolean;
+begin
+  Result := TRegEx.IsMatch(ASalida, 'Connection to ''[^'']*'' on port \d+ failed', [roIgnoreCase]);
+end;
+
+{ Una operacion de paclient cuyo resultado no espera nadie, en su hilo: la
+  limpieza del destino tras un gesto. Si falla queda un fichero en la carpeta del
+  nodo, que es del servidor. }
+procedure LimpiaSinEsperar(const APc, AOps, AProfile: string);
+var
+  Pc, Ops, Perfil: string;
+begin
+  Pc := APc;
+  Ops := AOps;
+  Perfil := AProfile;
+  TThread.CreateAnonymousThread(
+    procedure
+    var
+      Salida: string;
+    begin
+      try
+        Paclient(Pc, Ops, Perfil, Salida);
+      except
+        // no hay a quien decirselo, y no es un fallo del gesto
+      end;
+    end).Start;
+end;
+
 function RemoteRun(const AProfile, ADprojPath, AExeName: string;
   const AArgv: TArray<string>; ATimeoutMs: Integer;
-  AGuardaSiSigue, ACola, ADelServidor: Boolean; const AGuardaEn: string): TJSONObject;
+  AGuardaSiSigue, ACola, ADelServidor: Boolean; const AGuardaEn, ATrae, ATraeEn: string): TJSONObject;
 
   // la salida: recortada para el agente, entera para quien la lee dentro
   procedure Pon(AObj: TJSONObject; const ATexto: string; ATamano, ABytes: Int64);
@@ -1325,7 +1404,10 @@ var
   Pc, JobId, TmpDir, GuionFile, Ops, Output, Texto, Salida: string;
   EntornoNota, Lanzador, Plataforma, RemotoLanzador: string;
   Flag: Integer;
-  Rc, Codigo, Espera: Integer;
+  Rc, Codigo, Espera, EsperaAlli: Integer;
+  Ademas: TArray<string>;
+  Residente: string; // el guion que se sube en vez del lanzador; '' si se sube el lanzador
+  LanzadorMandado: Boolean;
   Sw: TStopwatch;
   Terminado: Boolean;
   Tamano, Bytes: Int64;
@@ -1442,6 +1524,7 @@ begin
   // mirarlo nadie. Por el nombrador, no a mano (ver Lsp.Casa).
   TmpDir := ServerTempDir(REMOTERUN_SUB);
   CrearCarpeta(TmpDir);
+  Residente := '';
   if SistemaDePlataforma(Plataforma) = spWindows then
   begin
     Flag := 5;
@@ -1451,11 +1534,22 @@ begin
   begin
     Flag := 3;
     RemotoLanzador := NombreDelLanzador(JobId, False);
+    // el nodo del servidor en Linux: su lanzador ya esta alli, y se sube el guion
+    if ADelServidor then
+    begin
+      Residente := TPath.Combine(TmpDir, NombreDelLanzador(JobId, False));
+      EscribeTexto(Residente, GUION_DEL_RESIDENTE, ltTemporal, ekUtf8);
+    end;
   end;
   GuionFile := TPath.Combine(TmpDir, NombreDelTrabajo(JobId));
   // el .job: LF y sin BOM, que lo lee un programa nuestro en los dos
   // sistemas; por la puerta de escribir, con el temporal como lugar
-  EscribeTexto(GuionFile, TrabajoDeEjecucion(ExeLeaf, NombreDeLaSalida(JobId), AArgv),
+  // el lanzador espera al programa: su put vuelve justo cuando acaba. Aqui se
+  // dormia entre sondeos (150 ms, 300, ... 1,5 s) y cada uno era un viaje: 0,7 s
+  // de una captura de 1,9 y hasta 1,5 en un gesto (medido contra el Fedora y el
+  // Zorin, Q2 de la 1.40). PAServer atiende a los demas mientras
+  EsperaAlli := Min(ATimeoutMs, ESPERA_DEL_LANZADOR_MAX);
+  EscribeTexto(GuionFile, TrabajoDeEjecucion(ExeLeaf, NombreDeLaSalida(JobId), EsperaAlli, AArgv),
     ltTemporal, ekUtf8);
   // El .job va en un put PROPIO, antes del lanzador. En el MISMO --put, el
   // PAServer de Windows arrancaba el lanzador (flag 5) sin tener escrito aun
@@ -1466,12 +1560,38 @@ begin
   // orden que adivinar.
   Ops := PaclientPut(GuionFile, DeployRel, 0, NombreDelTrabajo(JobId));
   Rc := Paclient(Pc, Ops, AProfile, Output);
+  // el plazo, desde que el lanzador sale de aqui: es el quien lo espera
+  Sw := TStopwatch.StartNew;
+  LanzadorMandado := False;
   if Rc = 0 then
   begin
-    Ops := PaclientPut(Lanzador, DeployRel, Flag, RemotoLanzador);
-    Rc := Paclient(Pc, Ops, AProfile, Output);
+    if Residente <> '' then
+      Ops := PaclientPut(Residente, DeployRel, 5, RemotoLanzador)
+    else
+      Ops := PaclientPut(Lanzador, DeployRel, Flag, RemotoLanzador);
+    LanzadorMandado := True;
+    Rc := Paclient(Pc, Ops, AProfile, Output, EsperaAlli + PLAZO_DE_PACLIENT);
   end;
   BorraFichero(GuionFile, ltTemporal);
+  // un paclient que falla con el lanzador ya mandado no dice que el trabajo no saliera: lo
+  // dice su salida, que existe desde que el lanzador arranca. Con ella (se corto MIENTRAS
+  // el lanzador esperaba) se sigue como siempre: decia "no pude mandarlo" de un programa
+  // que corria. Sin ella, y con el guion, es que el residente no esta alli (alguien limpio
+  // la carpeta: medido, el 127 del guion llega como un 1): se sube otra vez a su sitio y se
+  // repite el guion. El gesto no se hace dos veces: el .job solo lo coge uno (Q2 de la 1.40)
+  if (Rc <> 0) and LanzadorMandado and not PaclientSinConexion(Output) then
+    if TraeSalida(Pc, AProfile, DeployRel, JobId, TmpDir, nil, Texto, EntornoNota, Salida, Codigo,
+         Terminado, Tamano, Bytes, '', False, Volcado, Leido) then
+      Rc := 0
+    else if Residente <> '' then
+    begin
+      Rc := Paclient(Pc, PaclientPut(Lanzador, DeployRel, 1, RUNJOB_PROJECT), AProfile, Output);
+      if Rc = 0 then
+        Rc := Paclient(Pc, PaclientPut(Residente, DeployRel, 5, RemotoLanzador), AProfile, Output,
+          EsperaAlli + PLAZO_DE_PACLIENT);
+    end;
+  if Residente <> '' then
+    BorraFichero(Residente, ltTemporal);
   if Rc <> 0 then
   begin
     OlvidaTrabajo(JobId);
@@ -1491,22 +1611,21 @@ begin
   EntornoNota := '';
   Volcado := Default(TVolcado);
   Leido := Default(TLeidoDelPrograma);
-  Sw := TStopwatch.StartNew;
-  // Espera PROGRESIVA, y no es un detalle: un gesto del nodo dura ~2 s, asi
-  // que un primer sondeo a los 1,5 s (lo que heredaba del runner) se comia
-  // toda la ventaja. Empieza corto y crece hasta POLL_MS para no machacar la
-  // red en un trabajo largo. Medido 19-sep: gesto completo 1,96 s por esta
-  // via contra 3,3 s por el runner.
+  Ademas := nil;
+  if ATrae <> '' then
+    Ademas := [RutaEnElDestino(DeployRel, ATrae), ATraeEn];
+  // el lanzador ya espero: la salida esta. Si no la remato (volvio antes de que
+  // el programa acabara), se sondea lo que quede de plazo, corto al principio y
+  // hasta POLL_MS para no machacar la red
   Espera := 150;
   repeat
-    Sleep(Espera);
-    if Espera < POLL_MS then
-      Espera := Espera * 2;
-    if Espera > POLL_MS then
-      Espera := POLL_MS;
-    TraeSalida(Pc, AProfile, DeployRel, JobId, TmpDir, Texto, EntornoNota,
+    TraeSalida(Pc, AProfile, DeployRel, JobId, TmpDir, Ademas, Texto, EntornoNota,
       Salida, Codigo, Terminado, Tamano, Bytes, AGuardaEn, False, Volcado, Leido);
-  until Terminado or (Sw.ElapsedMilliseconds > ATimeoutMs);
+    if Terminado or (Sw.ElapsedMilliseconds > ATimeoutMs) then
+      Break;
+    Sleep(Espera);
+    Espera := Min(Espera * 2, POLL_MS);
+  until False;
 
   Result.AddPair('jobId', JobId);
   Result.AddPair('profile', AProfile);
@@ -1573,7 +1692,12 @@ begin
       RutaEnElDestino(DeployRel, RemotoLanzador), RutaEnElDestino(DeployRel, MascaraDeLosVigias)])
   else
     Ops := PaclientRemove([RutaEnElDestino(DeployRel, RemotoLanzador), RutaEnElDestino(DeployRel, MascaraDeLosVigias)]);
-  Paclient(Pc, Ops, AProfile, Output);
+  // la de un trabajo del servidor (un gesto del nodo) no hace esperar a quien lo
+  // pidio: es otro viaje, y nadie mira esa carpeta (Q2 de la 1.40)
+  if ADelServidor then
+    LimpiaSinEsperar(Pc, Ops, AProfile)
+  else
+    Paclient(Pc, Ops, AProfile, Output);
 
   // vivo, lo dice stillRunningNote
   if Terminado then
@@ -1671,7 +1795,7 @@ begin
   Bytes := 0;
   Volcado := Default(TVolcado);
   Leido := Default(TLeidoDelPrograma);
-  if not TraeSalida(Pc, AProfile, DeployRel, AJobId, TmpDir, Texto, Entorno,
+  if not TraeSalida(Pc, AProfile, DeployRel, AJobId, TmpDir, nil, Texto, Entorno,
     Salida, Codigo, Terminado, Tamano, Bytes, AGuardaEn, True, Volcado, Leido) then
   begin
     Result.AddPair('success', TJSONBool.Create(False));
@@ -1751,14 +1875,6 @@ begin
   Result := EmpaquetadoConElServidor(NODE_PROJECT, APlataforma);
 end;
 
-{ paclient no llego al PAServer: lo dice el, con esta frase (medido contra
-  destinos apagados y contra una IP que no contesta). Su codigo de salida no lo
-  distingue: un fichero que no esta tambien puede dar distinto de 0. Un paclient
-  en otro idioma no casa, y entonces solo se espera lo de antes. }
-function PaclientSinConexion(const ASalida: string): Boolean;
-begin
-  Result := TRegEx.IsMatch(ASalida, 'Connection to ''[^'']*'' on port \d+ failed', [roIgnoreCase]);
-end;
 
 function NodoYaComprobado(const AProfile: string): Boolean;
 begin
@@ -1802,7 +1918,7 @@ end;
   (10,9 s con 6 s por llamada, V42 de la 1.25). }
 function EnsureNodeCurrent(const AProfile: string; out AAccion: string): string;
 var
-  Bin, LocalSha, RemotoSha, Pc, Output, VerLocal, VerFile, TmpDir: string;
+  Bin, Residente, LocalSha, RemotoSha, Pc, Output, VerLocal, VerFile, TmpDir: string;
   Rc: Integer;
 begin
   Result := '';
@@ -1821,6 +1937,12 @@ begin
   // el SHA-256 de fichero de la casa (Lsp.ShaCache): tenia su propio THashSHA2
   // y leia el binario a mano (V84 de la 1.23.1)
   LocalSha := SinMayusculas(CachedFileSha256(Bin));
+  // en Linux, con su lanzador, que reside a su lado: el sello es de los dos
+  Residente := '';
+  if SistemaDePlataforma(PlataformaDelPerfil(AProfile.Trim)) <> spWindows then
+    Residente := BundledRunJobPath(PlataformaDelPerfil(AProfile.Trim));
+  if Residente <> '' then
+    LocalSha := LocalSha + ' ' + SinMayusculas(CachedFileSha256(Residente));
   // Carpeta PROPIA de esta comprobacion: el sello baja con su nombre remoto
   // (node.ver), asi que con un destino comun la comprobacion de un perfil se
   // llevaba por delante la de otro - dos Linux a la vez y cada uno leyendo el
@@ -1847,6 +1969,8 @@ begin
     begin
       // flag 1 = runnable: PAServer deja el fichero ejecutable en su carpeta
       Rc := Paclient(Pc, PaclientPut(Bin, NODE_PROJECT, 1, NODE_PROJECT), AProfile, Output);
+      if (Rc = 0) and (Residente <> '') then
+        Rc := Paclient(Pc, PaclientPut(Residente, NODE_PROJECT, 1, RUNJOB_PROJECT), AProfile, Output);
       if Rc <> 0 then
         Exit(MsgFmt(SR_REMOTERUN_PUT_FMT, [Rc, Output.Trim]));
       VerLocal := TPath.Combine(TmpDir, 'node-' + LocalSha.Substring(0, 12) + '.ver');

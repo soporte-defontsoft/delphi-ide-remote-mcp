@@ -43,6 +43,11 @@ function CabeceraDeVentanas(ACuantas: Integer): string;
 function LineaDeCambio(APixeles: Int64; AX, AY, AAncho, AAlto: Integer): string;
 function LeeLineaDeCambio(const AValor: string; out APixeles: Int64;
   out AX, AY, AAncho, AAlto: Integer): Boolean;
+{ El tamano del escritorio cuando la imagen viaja reducida ('  SCREEN=<ancho> <alto>',
+  NodeProtocolo.inc; Q2 de la 1.40): EL compositor, el del nodo, y su lector, el del
+  servidor, sobre lo que sigue a la marca; False si no es una. }
+function LineaDeTamano(AAncho, AAlto: Integer): string;
+function LeeLineaDeTamano(const AValor: string; out AAncho, AAlto: Integer): Boolean;
 { ATitulo es el de una ventana que nombra AParte (window= de delphi_desktop): lo
   contiene, sin mayusculas (SinMayusculas, EL pliegue). EL juez de los dos lados:
   el servidor recorta por el (VentanasDeLaSalida) y el nodo sube por el (raise,
@@ -120,6 +125,27 @@ end;
 function LineaDeCambio(APixeles: Int64; AX, AY, AAncho, AAlto: Integer): string;
 begin
   Result := Format('  ' + NODO_CAMBIO + '%d %d %d %d %d', [APixeles, AX, AY, AAncho, AAlto]);
+end;
+
+function LineaDeTamano(AAncho, AAlto: Integer): string;
+begin
+  Result := Format('  ' + NODO_TAMANO + '%d %d', [AAncho, AAlto]);
+end;
+
+function LeeLineaDeTamano(const AValor: string; out AAncho, AAlto: Integer): Boolean;
+var
+  Trozos: TArray<string>;
+begin
+  AAncho := 0;
+  AAlto := 0;
+  Trozos := AValor.Trim([#13, ' ']).Split([' '], TStringSplitOptions.ExcludeEmpty);
+  Result := (Length(Trozos) = 2) and TryStrToInt(Trozos[0], AAncho) and TryStrToInt(Trozos[1], AAlto) and
+    (AAncho > 0) and (AAlto > 0);
+  if not Result then
+  begin
+    AAncho := 0;
+    AAlto := 0;
+  end;
 end;
 
 function LeeLineaDeCambio(const AValor: string; out APixeles: Int64;

@@ -8,13 +8,13 @@
 > binary — it stops accidents and stray scripts, not a determined local user.)
 
 `McpDesktopNode` is the **compiled Linux64 binary** of the desktop node and `McpDesktopNode.exe` the Win64 one - the target gets the one that fits its PAServer profile
-(sources, in the source repository: [`src/DesktopNode/`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/tree/main/src/DesktopNode)). `McpRunJob` and `McpRunJob.exe` are the **native launcher** for Linux and Windows targets (one source, in the source repository: [`src/RunJob/`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/tree/main/src/RunJob)): PAServer starts an uploaded file only without arguments and waits for it, so for every remote execution - `remote-run` and every desktop gesture - the server sends this program as `run-<job>` next to a job file (binary, output, then one argument per line); it completes the graphical environment when missing, checks the binary is native, starts it unattended with the arguments as argv (on Windows, quoted as Delphi's `ParamStr` reads them: `RUN-025`), leaves a watcher that writes the exit code, and returns. No shell anywhere. It ships in
+(sources, in the source repository: [`src/DesktopNode/`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/tree/main/src/DesktopNode)). `McpRunJob` and `McpRunJob.exe` are the **native launcher** for Linux and Windows targets (one source, in the source repository: [`src/RunJob/`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/tree/main/src/RunJob)): PAServer starts an uploaded file only without arguments and waits for it, so for every remote execution - `remote-run` and every desktop gesture - the server sends this program as `run-<job>` next to a job file (binary, output, how long to wait, then one argument per line); it completes the graphical environment when missing, checks the binary is native, starts it unattended with the arguments as argv (on Windows, quoted as Delphi's `ParamStr` reads them: `RUN-025`), leaves a watcher that writes the exit code, and returns when the program ends or that time is over. On Linux it stays in the node's folder, and a fixed line of shell that carries nothing of the call starts it there. It ships in
 every release zip and next to the server exe in a deployment, and you never
 touch it by hand:
 
 - With `delphi_desktop` and `project` empty (the normal case), the server
   **pushes the right binary to each target on first use** and stamps
-  `node.ver` (its SHA-256) next to it.
+  `node.ver` (its SHA-256, and on Linux the launcher's too) next to it.
 - On every later session the stamp is compared **once per profile**; when this
   file changes (a server upgrade), the target heals itself on its next
   gesture — measured: 3.0 s for a gesture that also updated the node, 1.4 s

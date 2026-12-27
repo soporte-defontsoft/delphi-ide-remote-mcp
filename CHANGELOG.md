@@ -8,6 +8,30 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Changed
+
+- **`delphi_desktop` on a Linux target takes a fraction of the time.** Measured through the whole server, 1.39.0 against
+  this one, at 3440x1440: a capture of an application's window, 1.76 s to 0.69 (0.57 when a small image is asked for,
+  what agents ask for most); on a slower machine with a photo as wallpaper, a capture 5.6 s to 1.2, and a click 10.2 to
+  2.2. Three weeks of real use had put it second among what agents wait for, after the builds. What changed:
+  - the launcher of the target waits for the program and `paclient` comes back the moment it ends, where the server
+    slept between polls (also for `remote-run`, on Linux and on Windows); the output and the capture come down in one
+    trip, and the target is cleaned after the answer;
+  - on GNOME, with one monitor, the node reads the screen straight from the compositor (PipeWire, nothing to install)
+    where it asked the desktop's portal for a PNG, twice in a gesture. With several monitors, on KDE Plasma or if
+    anything fails, the portal, as before; `status` says which (`NODE-060`, `NODE-061`);
+  - the node sends the image already reduced to what the agent will see: a desktop with a photo went whole, 8 MB, to be
+    shrunk here. `region`, `window`, `hover` and `out=` still get every pixel;
+  - on Linux the launcher stays in the node's folder, stamped with it, instead of travelling (3 MB) in every gesture.
+- After a gesture on Linux the node waits a second for the application to answer, and somewhat more if the screen is
+  still moving: an application that answers after 0.7 s is in the capture, and one half painted is not.
+
+### Fixed
+
+- **The text of every reduced image was jagged**: a capture of `delphi_desktop` or `delphi_adb` and a `delphi_designer`
+  preview wider than `maxwidth`. The VCL puts its own stretch mode over the one the server asked for and dropped whole
+  rows and columns of pixels; each pixel is now the mean of those it covers, and small letters can be read.
+
 ## [1.39.0] - 2026-12-27
 
 A minor version, from three weeks of real use and what the agents asked for in their reports. **A long call no longer

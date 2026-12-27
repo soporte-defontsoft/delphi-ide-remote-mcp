@@ -14,6 +14,11 @@
   documentacion, sin adornos.
 
   Este fichero lo incluyen LOS DOS proyectos, para que no puedan
-  desincronizarse: McpDesktopNode.dpr y Lsp.RemoteRun.pas del servidor. }
+  desincronizarse: McpDesktopNode.dpr y Lsp.RemoteRun.pas del servidor.
 
-  NODE_KEY = '--mcp=nodo-d7f3a91c4e2b';
+  Y CAMBIA cuando cambia lo que el servidor le dice al nodo: dos servidores de
+  versiones distintas contra el mismo perfil se cambian el nodo uno a otro, y uno
+  que no entiende las opciones de la captura daba el gesto por hecho sin hacerlo.
+  Con otra clave no hace nada y lo dice. La 2, de la 1.40 (--ancho, mira). }
+
+  NODE_KEY = '--mcp=nodo-d7f3a91c4e2b-2';

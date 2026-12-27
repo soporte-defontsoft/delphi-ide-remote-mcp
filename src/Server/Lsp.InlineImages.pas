@@ -54,11 +54,17 @@ function WrapWithAttachedImages(const AText: string): TJSONArray;
   ANotaEnLineaFmt (con un %s: la escala) y ANotaFrame son las notas de la
   tool cuando las de la familia de escritorio no le valen: esas hablan de
   pulsar con tap, y lo que mide un agente en un preview del disenador se
-  escribe en el .dfm (1.17.0). Vacias = las de siempre. }
+  escribe en el .dfm (1.17.0). Vacias = las de siempre. AYaReducida: la escala a la que
+  AFile ya viene (la redujo el nodo en el destino, Q2 de la 1.40): la que se dice en
+  inlineScale es la de la imagen contra el escritorio, la redujera quien la redujera. }
 function DeliverCapture(const AToolName, AFile: string; AInline: Boolean;
   AMaxWidth, AOriginX, AOriginY: Integer; ATapScaleX, ATapScaleY: Double;
   AReturn: TJSONObject; const ANotaEnLineaFmt: string = '';
-  const ANotaFrame: string = ''; AEscW: Integer = 0; AEscH: Integer = 0): Boolean;
+  const ANotaFrame: string = ''; AEscW: Integer = 0; AEscH: Integer = 0;
+  AYaReducida: Double = 1.0): Boolean;
+{ El ancho de una imagen en linea pedida con maxwidth=AMaxWidth: 0, el de la casa. Lo
+  preguntan DeliverCapture y quien pide la captura ya reducida. }
+function AnchoEnLinea(AMaxWidth: Integer): Integer;
 
 { '' si una captura pedida con AInline y AOut tiene por donde salir; si no,
   la negativa CAPT-012, para darla ANTES de capturar. Por stdio no hay enlace
@@ -386,10 +392,17 @@ begin
   H := Max(1, Y1 - Y);
 end;
 
+function AnchoEnLinea(AMaxWidth: Integer): Integer;
+begin
+  Result := AMaxWidth;
+  if Result <= 0 then
+    Result := INLINE_MAXWIDTH;
+end;
+
 function DeliverCapture(const AToolName, AFile: string; AInline: Boolean;
   AMaxWidth, AOriginX, AOriginY: Integer; ATapScaleX, ATapScaleY: Double;
   AReturn: TJSONObject; const ANotaEnLineaFmt: string;
-  const ANotaFrame: string; AEscW: Integer; AEscH: Integer): Boolean;
+  const ANotaFrame: string; AEscW: Integer; AEscH: Integer; AYaReducida: Double): Boolean;
 var
   Leidos, Bytes: TArray<Byte>;
   Escala: Double;
@@ -453,9 +466,7 @@ begin
   SrcH := Round(H0 * ATapScaleY);
   if AInline and TFile.Exists(AFile) then
   begin
-    MaxW := AMaxWidth;
-    if MaxW <= 0 then
-      MaxW := INLINE_MAXWIDTH;
+    MaxW := AnchoEnLinea(AMaxWidth);
     // lo que no se dejo leer no se escala: se dice como cualquier fallo
     Fallo := FalloLectura;
     if Fallo = '' then
@@ -468,6 +479,7 @@ begin
       Fallo := CabeEnLineaBytes(Bytes, INLINE_MAX_BYTES, Cabe, Mime);
     if Fallo = '' then
     begin
+      Escala := Escala * AYaReducida;
       Bytes := Cabe;
       AttachImage(Bytes, Mime);
       PonFrame(W, H);

@@ -55,7 +55,7 @@ type
     FRegion: string;
     FWindow: string;
     FInline: Boolean;
-    FMaxWidth: Integer;
+     FMaxWidth: Integer;
     FFrame: string;
   public
     // inline: Boolean, true si no llega (el de delphi_designer)
@@ -182,12 +182,11 @@ end;
 // (el tamano de un escritorio como lo recuerda el servidor, 'WxH', y su lector:
 // TamanoEnTexto / LeeTamanoEnTexto, en Lsp.InlineImages desde la 1.33, J6)
 
-{ EL escritorio de un perfil cambio de tamano (D17 de la 1.29.3): el de la captura
-  ENTERA ACaptura (la bajada, antes de recortarla) contra el de la ultima que ESTE
-  workspace vio por APerfil, que el servidor recuerda en su casa
-  (FicheroDeEscritorioVisto). Lo apunta, y devuelve la nota si cambio; '' la
-  primera vez, si es el mismo o si no se pudo leer (sin tamano no se dice nada).
-  AW y AH, el de esta captura (0 si no se leyo). Caso de campo, 17-nov: de
+{ EL escritorio de un perfil cambio de tamano (D17 de la 1.29.3): el de esta captura,
+  AW x AH, contra el de la ultima que ESTE workspace vio por APerfil, que el
+  servidor recuerda en su casa (FicheroDeEscritorioVisto). Lo apunta, y devuelve la
+  nota si cambio; '' la primera vez, si es el mismo o si no se pudo leer (0: sin
+  tamano no se dice nada). Caso de campo, 17-nov: de
   1920x1080 a 3440x1440 por un escritorio remoto, y un agente siguio con las
   posiciones de antes y tardo veinte minutos en abrir un panel. }
 { El tamano del escritorio que ESTE workspace vio por APerfil en su ultima captura,
@@ -221,29 +220,46 @@ begin
     Result := MsgFmt(SR_DESKTOP_FRAME_OTRO_ESCRITORIO_FMT, [FW, FH, RW, RH]);
 end;
 
-function NotaDeTamanoDelEscritorio(const APerfil, ACaptura: string; out AW, AH: Integer): string;
+{ Lo que mide la imagen ACaptura, 0 x 0 si no se lee: solo su cabecera, la imagen
+  entera la leen despues el recorte y la entrega }
+procedure TamanoDeLaImagen(const ACaptura: string; out AW, AH: Integer);
+var
+  TamanoFichero: Int64;
+begin
+  try
+    if TamanoPngBytes(LeeTrozoDeBytes(ACaptura, LUGARES_DE_UNA_CAPTURA, 0, BYTES_DE_CABECERA_PNG,
+       TamanoFichero), AW, AH) then
+      Exit;
+  except
+    // sin tamano no se dice nada
+  end;
+  AW := 0;
+  AH := 0;
+end;
+
+{ El escritorio de esta captura: lo que dijo el nodo si la mando reducida (NODO_TAMANO),
+  y si no, lo que mide la imagen (AImgW x AImgH) }
+procedure TamanoDelEscritorio(const ASalida: string; AImgW, AImgH: Integer; out AW, AH: Integer);
+var
+  V: string;
+begin
+  AW := AImgW;
+  AH := AImgH;
+  for var L in LineasDelTexto(ASalida) do
+    if LineaDelNodo(L, NODO_TAMANO, V) and LeeLineaDeTamano(V, AW, AH) then
+      Exit;
+  AW := AImgW;
+  AH := AImgH;
+end;
+
+function NotaDeTamanoDelEscritorio(const APerfil: string; AW, AH: Integer): string;
 var
   Fichero, Ahora: string;
   W0, H0: Integer;
 begin
   Result := '';
-  AW := 0;
-  AH := 0;
-  try
-    // solo su cabecera: la imagen entera la leen despues el recorte y la entrega
-    var TamanoFichero: Int64;
-    if not TamanoPngBytes(LeeTrozoDeBytes(ACaptura, LUGARES_DE_UNA_CAPTURA, 0, BYTES_DE_CABECERA_PNG,
-       TamanoFichero), AW, AH) then
-    begin
-      AW := 0;
-      AH := 0;
-      Exit;
-    end;
-  except
-    AW := 0;
-    AH := 0;
+  if (AW <= 0) or (AH <= 0) then
     Exit; // sin tamano no se dice nada
-  end;
   var HabiaAntes := TamanoRecordado(APerfil, W0, H0);
   if HabiaAntes and (W0 = AW) and (H0 = AH) then
     Exit;
@@ -816,7 +832,8 @@ begin
   end;
   { La lista de ventanas viaja con CADA captura (24-sep): window= no manda
     nada al nodo; se recorta aqui con la lista que trae la captura. }
-  { screenshot y status corren el nodo sin argumentos: el nodo siempre
+  { status corre el nodo sin orden, y screenshot con la suya (NODO_ORDEN_MIRA, mas
+    abajo, con las opciones de la captura): el nodo siempre
     captura al arrancar y cuenta el estado del escritorio. }
 
   { Sin project (lo normal): el nodo EMPAQUETADO junto al servidor. El
@@ -858,8 +875,40 @@ begin
     habra sustituido antes de llegar aqui. }
   // la salida ENTERA: de ella se lee el protocolo del nodo (CAPTURE=, sus
   // ventanas, WINERR=); la cola es de lo que se da al agente (V99)
-  Res := RemoteRun(Params.Profile.Trim, Proj, '', Args, Plazo, False, False, DelServidor);
+  // la captura baja en el MISMO viaje que la salida, a una carpeta propia de la casa
+  // de las capturas: con un destino comun, dos maquinas a la vez se pisaban la imagen
+  // (Q2 de la 1.40; era un viaje mas, cuando la salida ya habia dicho su nombre)
+  Bajada := '';
+  if (Cmd <> 'status') and (CapturaSinSalidaDenegada(Params.Inline_, Params.Out_) = '') then
+  begin
+    var PropiaDeAntes, EnCasaDeAntes: string;
+    var EnLaCasaDeAntes: Boolean;
+    if CaptureTargetYTrabajo('', CAPTURE_SUB_DESKTOP, 'desktop-' + NombreSeguro(Params.Profile.Trim), CAPTURE_EXT,
+       CAPTURE_EXT, PropiaDeAntes, EnCasaDeAntes, EnLaCasaDeAntes) = '' then
+    begin
+      Bajada := NuevaCarpetaDescarga(TPath.GetDirectoryName(EnCasaDeAntes));
+      CrearCarpeta(Bajada);
+    end;
+  end;
+  { Al nodo del servidor, COMO quiere la captura (NodeProtocolo.inc): si el agente la ve
+    entera y en la respuesta, ya reducida a lo que va a ver - viajaba entera, 8 MB con
+    una foto de fondo, para encogerla aqui -; el recorte y el out= la piden entera. Y un
+    screenshot pide la captura sola, sin lo que cuenta status. El de un project= habla el
+    protocolo que tenga }
+  if DelServidor then
+  begin
+    var Como: TArray<string> := [];
+    if Params.Inline_ and (Params.Out_.Trim = '') and not ConRecorte and
+       not MatchStr(Cmd, ['status', 'hover']) and ((Cmd = 'raise') or (Params.Window.Trim = '')) then
+      Como := [NODO_OPCION_ANCHO + IntToStr(AnchoEnLinea(Params.MaxWidth))];
+    if Cmd = 'screenshot' then
+      Args := Args + [NODO_ORDEN_MIRA];
+    Insert(Como, Args, 1);
+  end;
+  Res := nil;
   try
+  Res := RemoteRun(Params.Profile.Trim, Proj, '', Args, Plazo, False, False, DelServidor, '',
+    IfThen(Bajada <> '', NODO_FICHERO_DE_LA_CAPTURA), Bajada);
     Salida := '';
     if Res.GetValue('output') <> nil then
       Salida := Res.GetValue<string>('output');
@@ -989,20 +1038,27 @@ begin
         Destino := TPath.GetDirectoryName(EnCasa);
       if Fallo = '' then
       begin
-      { La captura baja con SU nombre remoto (captura.png), igual para todos
-        los perfiles: con un destino comun, dos maquinas a la vez se pisaban la
-        imagen y una llamada acababa con la pantalla de la otra. Baja a una
-        carpeta propia y se queda con un nombre que dice de quien es. }
-      Bajada := NuevaCarpetaDescarga(Destino); // EL nombrador: el guard del borrado la reconoce
-      Fallo := FetchFromTarget(Params.Profile.Trim, Proj,
-        TPath.GetFileName(Remota), Bajada, Local);
+        // ya bajo con la salida; si no (el nodo de un project= la llama de otra
+        // manera, o ese viaje no la trajo), se pide aparte. Con SU nombre remoto, a
+        // una carpeta propia, y se queda con un nombre que dice de quien es
+        Local := '';
+        if Bajada <> '' then
+          Local := TPath.Combine(Bajada, TPath.GetFileName(Remota));
+        if not SameText(TPath.GetFileName(Remota), NODO_FICHERO_DE_LA_CAPTURA) or not TFile.Exists(Local) then
+        begin
+          if Bajada = '' then
+            Bajada := NuevaCarpetaDescarga(Destino); // EL nombrador: el guard del borrado la reconoce
+          Fallo := FetchFromTarget(Params.Profile.Trim, Proj, TPath.GetFileName(Remota), Bajada, Local);
+        end;
       end;
       if Fallo = '' then
       begin
         // el escritorio ENTERO de esta captura, antes de recortarla, contra el
         // ultimo que este workspace vio por este perfil (D17 de la 1.29.3)
-        var EscW, EscH: Integer;
-        var NotaTam := NotaDeTamanoDelEscritorio(Params.Profile.Trim, Local, EscW, EscH);
+        var EscW, EscH, ImgW, ImgH: Integer;
+        TamanoDeLaImagen(Local, ImgW, ImgH);
+        TamanoDelEscritorio(Salida, ImgW, ImgH, EscW, EscH);
+        var NotaTam := NotaDeTamanoDelEscritorio(Params.Profile.Trim, EscW, EscH);
         if NotaTam <> '' then
           Return.AddPair('desktopSizeNote', NotaTam);
         { La lista de ventanas viaja CON cada captura (David, 24-sep), en los
@@ -1081,11 +1137,6 @@ begin
           on E: Exception do
             Fallo := MsgFmt(SN_DESK_COLOCAR_CAPTURA_BAJADA_FMT, [E.Message]);
         end;
-        try
-          BorraArbol(Bajada); // SIEMPRE, sin cruzar enlaces: ver Lsp.Guard
-        except
-          // limpiar no puede tumbar la respuesta
-        end;
         // el origen del recorte, solo si el recorte quedo colocado: con el fallo
         // de colocarlo iban juntos (revisor de la noche, B-9)
         if (Fallo = '') and ConRecorte then
@@ -1109,10 +1160,18 @@ begin
             OX := RX;
             OY := RY;
           end;
+          // la que vino reducida del nodo: cada pixel suyo son TapX x TapY del escritorio
+          var TapX := 1.0;
+          var TapY := 1.0;
+          if (ImgW > 0) and (ImgH > 0) and (EscW <> ImgW) then
+          begin
+            TapX := EscW / ImgW;
+            TapY := EscH / ImgH;
+          end;
           // el frame lleva el escritorio ENTERO de la captura (D17, a): el de una con
           // region= o window= no es su srcW x srcH
           var EnLinea := DeliverCapture('delphi_desktop', Local, Params.Inline_,
-            Params.MaxWidth, OX, OY, 1.0, 1.0, Return, '', '', EscW, EscH);
+            Params.MaxWidth, OX, OY, TapX, TapY, Return, '', '', EscW, EscH, 1 / TapX);
           // ...y la de un gesto apuntado con el frame de OTRO escritorio: se dice, como
           // hecho (D17, c: lo que (b) no pudo ver, un cambio sin captura en medio)
           var FW, FH: Integer;
@@ -1154,18 +1213,7 @@ begin
         end;
       end
       else
-      begin
-        // una bajada que fallo deja su carpeta (FetchFromTarget la crea antes
-        // de lanzar paclient): se quita tambien, sin cruzar enlaces (2ai-B a
-        // de la 1.18.2: solo la rama buena la quitaba)
-        if Bajada <> '' then
-          try
-            BorraArbol(Bajada);
-          except
-            // limpiar no puede tumbar la respuesta
-          end;
         SinCaptura(Fallo);
-      end;
     end
     else if (Cmd <> 'status') and (Remota = '') then
     begin
@@ -1184,6 +1232,14 @@ begin
     end;
   finally
     Res.Free;
+    // la carpeta de ESTA bajada, por el camino que sea (tambien sin captura) y sin
+    // cruzar enlaces: solo la quitaba la rama buena (2ai-B a de la 1.18.2)
+    if Bajada <> '' then
+      try
+        BorraArbol(Bajada);
+      except
+        // limpiar no puede tumbar la respuesta
+      end;
   end;
 end;
 

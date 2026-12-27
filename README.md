@@ -304,7 +304,8 @@ in the source repository (the tag of your version holds the exact ones).
 **On Linux it speaks GNOME and KDE Plasma** (measured live on Zorin 18, and on Fedora 44 with
 both), and it needs nothing installed there. Each piece asks the desktop that is there: the
 session's environment from the user's systemd manager (so it works with PAServer running as a
-service), the capture through the desktop portal, the hands through GNOME's own remote desktop
+service), the capture straight from GNOME's compositor (PipeWire) or, on KDE Plasma and with several
+monitors, through the desktop portal, the hands through GNOME's own remote desktop
 interface or, where there is none, the desktop portal's - KDE Plasma asks the operator once to
 allow remote control (tick that it should not ask again; the node keeps that permission) -, and the
 screen scale from the compositor or, when it does not say it, measured.

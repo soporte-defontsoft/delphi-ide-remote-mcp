@@ -4,8 +4,9 @@ program McpDesktopNode;
 
 { UN NODO, DOS ESCRITORIOS. El mismo programa y las MISMAS ordenes sirven en
   Linux y en Windows; lo que cambia es con quien habla por debajo:
-    Linux   -> portal XDG + libei + X11, cargados en caliente ([Mld.DBus],
-               [Mld.Eis], [Mld.X11]). Hoy GNOME.
+    Linux   -> el flujo de pantalla de Mutter (PipeWire) o el portal XDG, libei y
+               X11, cargados en caliente ([Mld.PipeWire], [Mld.DBus], [Mld.Eis],
+               [Mld.X11]). GNOME y KDE Plasma.
     Windows -> GDI y SendInput, que ya vienen con el sistema ([Mld.Win]).
   El escritor de PNG y el contrato de salida (CAPTURE=<ruta>) son comunes. }
 
@@ -19,13 +20,14 @@ uses
   Lsp.Png in '..\Server\Lsp.Png.pas', // LA cabecera de un PNG: la del servidor, la misma
   Lsp.TextoDelNodo in '..\Server\Lsp.TextoDelNodo.pas', // el texto que manda el servidor: su inversa
   Lsp.Pascal in '..\Server\Lsp.Pascal.pas', // SinMayusculas: el pliegue de TituloCasa (raise, 1.30)
+  Mld.Captura in 'Mld.Captura.pas', // EL escritor de PNG de los dos escritorios
 {$IFDEF MSWINDOWS}
   Winapi.Windows,
-  Mld.Captura in 'Mld.Captura.pas',
   Mld.Win in 'Mld.Win.pas';
 {$ELSE}
   Mld.Dyn in 'Mld.Dyn.pas',
   Mld.DBus in 'Mld.DBus.pas',
+  Mld.PipeWire in 'Mld.PipeWire.pas',
   Mld.Teclado in 'Mld.Teclado.pas',
   Mld.Eis in 'Mld.Eis.pas',
   Mld.X11 in 'Mld.X11.pas',
@@ -36,22 +38,67 @@ const
 {$I NodeKey.inc}
 {$I NodeProtocolo.inc}
 {$I NodeMano.inc}
-  // donde deja el nodo su captura, junto a el: la que el servidor se trae
-  NOMBRE_DE_LA_CAPTURA = 'captura.png';
 
-{ Los argumentos van DESPLAZADOS uno: el primero es la clave que prueba que
-  llama el servidor MCP, y las ordenes empiezan detras. Todo el reparto de
-  abajo habla por estas dos funciones y no se entera. }
+var
+  { Como quiere el servidor la captura (NODO_OPCION_ANCHO): el ancho al que se reduce,
+    0 si entera }
+  GAnchoPedido: Integer = 0;
+  { Cuantos argumentos van delante de la orden: la clave y esas opciones }
+  GDelante: Integer = 1;
+
+{ Los argumentos van DESPLAZADOS: el primero es la clave que prueba que llama el
+  servidor MCP, detras las opciones de la captura (LeeLasOpciones) y despues la
+  orden. Todo el reparto de abajo habla por estas dos funciones y no se entera. }
 function Arg(AIndice: Integer): string;
 begin
-  Result := ParamStr(AIndice + 1);
+  Result := ParamStr(AIndice + GDelante);
 end;
 
 function Args: Integer;
 begin
-  Result := ParamCount - 1;
+  Result := ParamCount - GDelante;
   if Result < 0 then
     Result := 0;
+end;
+
+procedure LeeLasOpciones;
+var
+  A: string;
+begin
+  repeat
+    A := ParamStr(GDelante + 1);
+    if A.StartsWith(NODO_OPCION_ANCHO) then
+      GAnchoPedido := StrToIntDef(A.Substring(Length(NODO_OPCION_ANCHO)), 0)
+    else
+      Break;
+    Inc(GDelante);
+  until False;
+end;
+
+{ Escribe la captura que se lleva el servidor, como la pidio, y lo dice: su CAPTURE= y,
+  si va reducida, el tamano del escritorio. Los pixeles, AAlto filas de AAncho * 4 bytes
+  en orden B G R. La de los dos escritorios (Q2 de la 1.40). }
+function EscribeLaCaptura(const ARuta: string; const APixeles: TArray<Byte>; AAncho, AAlto: Integer): Boolean;
+var
+  Imagen: TArray<Byte>;
+  W, H: Integer;
+begin
+  Imagen := ReducePixeles(APixeles, AAncho, AAlto, GAnchoPedido, W, H);
+  Result := GuardarPNG(ARuta, @Imagen[0], W, H, W * 4, 32);
+  if not Result then
+    Exit;
+  Writeln(NODO_CAPTURA, ARuta);
+  if (W <> AAncho) or (H <> AAlto) then
+    Writeln(LineaDeTamano(AAncho, AAlto));
+end;
+
+{ Lo que cambio en la pantalla entre dos capturas en memoria, en su linea }
+procedure DiLoQueCambio(const AAntes, ADespues: TArray<Byte>; AAncho, AAlto: Integer);
+begin
+  if (Length(AAntes) = 0) or (Length(AAntes) <> Length(ADespues)) then
+    Exit;
+  var Cambio := CambioEntrePixeles(@AAntes[0], @ADespues[0], AAncho, AAlto, AAncho * 4, 4, 3);
+  Writeln(LineaDeCambio(Cambio.Pixeles, Cambio.X, Cambio.Y, Cambio.Ancho, Cambio.Alto));
 end;
 
 { La orden pedida, como la comparan los dos repartos (se leia a mano en tres
@@ -253,9 +300,11 @@ var
     Lista: TArray<TVentanaWin>;
     V: TVentanaWin;
   begin
-    if Escritorio.Capturar(Ruta) then
+    // en memoria, y al PNG como la quiere el servidor: reducida, o entera
+    if Escritorio.Capturar('') and not EscribeLaCaptura(Ruta, Escritorio.Pixeles, Escritorio.Ancho, Escritorio.Alto) then
+      NoPude(MsgFmt(SF_NODE_NO_ESCRIBIR_PNG_FMT, [Ruta]))
+    else if Escritorio.Error = '' then
     begin
-      Writeln(NODO_CAPTURA, Ruta);
       { El camino normal (BitBlt del escritorio) fallo y la captura salio por
         el de respaldo: se dice, porque le faltan el cursor y el fondo. }
       if Escritorio.Respaldo <> '' then
@@ -264,15 +313,7 @@ var
         1.35: un agente repetia un toque sin saber si el primero hizo algo), y
         solo si las dos salieron por BitBlt: la del respaldo no lleva el fondo. }
       if Hizo and AntesBien and (Escritorio.Respaldo = '') then
-      begin
-        var Despues := Escritorio.Pixeles;
-        if Length(Despues) = Length(Antes) then
-        begin
-          var Cambio := CambioEntrePixeles(@Antes[0], @Despues[0], Escritorio.Ancho, Escritorio.Alto,
-            Escritorio.Ancho * 4, 4, 3);
-          Writeln(LineaDeCambio(Cambio.Pixeles, Cambio.X, Cambio.Y, Cambio.Ancho, Cambio.Alto));
-        end;
-      end;
+        DiLoQueCambio(Antes, Escritorio.Pixeles, Escritorio.Ancho, Escritorio.Alto);
       { La lista de ventanas viaja CON cada captura (David, 24-sep), en
         pixeles de la imagen. PROTEGIDA: si falla, falla la lista y se
         dice; la captura ya esta escrita y no se pierde por esto. }
@@ -296,7 +337,7 @@ begin
     no lo es, como CP1252: en ANSI un titulo con acento salia bien solo por
     ese respaldo. En UTF-8, como el nodo Linux, no depende de adivinar. }
   SetTextCodePage(Output, CP_UTF8);
-  Ruta := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), NOMBRE_DE_LA_CAPTURA);
+  Ruta := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), NODO_FICHERO_DE_LA_CAPTURA);
   Escritorio := TEscritorioWin.Create;
   try
     Writeln(MsgText(SN_NODE_CONTROL_ESCRITORIO_WINDOWS));
@@ -315,11 +356,14 @@ begin
     // la de ANTES, solo en memoria (W23), y solo si hay un gesto que medir: 'ventanas' no hace
     // ninguno, y sin orden (la captura sola) tampoco: era una captura de mas en cada una
     // (revisor de correccion de la 1.35)
-    AntesBien := (Orden <> '') and (Orden <> NODO_ORDEN_VENTANAS) and Escritorio.Capturar('') and
+    AntesBien := (Orden <> '') and (Orden <> NODO_ORDEN_MIRA) and (Orden <> NODO_ORDEN_VENTANAS) and
+      Escritorio.Capturar('') and
       (Escritorio.Respaldo = '') and (Length(Escritorio.Pixeles) > 0);
     if AntesBien then
       Antes := Escritorio.Pixeles;
-    if Orden = NODO_ORDEN_VENTANAS then
+    if Orden = NODO_ORDEN_MIRA then
+      // la captura sola: es la de abajo
+    else if Orden = NODO_ORDEN_VENTANAS then
     begin
       { En Windows no hace falta pedirle al escritorio que las ensene: la
         lista con titulo y sitio va CON CADA captura (24-sep), asi que esta
@@ -495,41 +539,53 @@ end;
 {$ENDIF}
 
 {$IFDEF LINUX}
-function RecogerCaptura(const AOrigen: string): string;
+type
+  { Una captura del escritorio: en memoria por el flujo del compositor, o el PNG que dejo
+    el portal, que solo se descomprime si hace falta (PixelesDe) }
+  TFoto = record
+    Pixeles: TArray<Byte>; // Alto filas de Ancho * 4 bytes, en orden B G R
+    Png: TArray<Byte>;
+    Ancho, Alto: Integer;
+  end;
+
+{ El PNG que el portal escribio en ~/Imagenes del operador, a memoria, y el original
+  fuera: ni ensucia las carpetas del usuario ni deja copias sueltas. nil si no se
+  pudo leer. }
+function RecogerCaptura(const AOrigen: string): TArray<Byte>;
 begin
-  { El portal escribe en ~/Imagenes del operador. El nodo se la lleva a SU
-    carpeta (dentro del area de PAServer, de donde el servidor puede
-    traersela) y borra la original: ni ensucia las carpetas del usuario ni
-    deja copias sueltas. }
-  Result := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), NOMBRE_DE_LA_CAPTURA);
+  Result := nil;
   try
-    TFile.Copy(AOrigen, Result, True);
+    Result := TFile.ReadAllBytes(AOrigen);
     TFile.Delete(AOrigen);
   except
     on E: Exception do
-    begin
       Writeln(MsgFmt(SN_NODE_NO_RECOGER_CAPTURA_FMT, [E.Message]));
-      Result := AOrigen;
-    end;
   end;
 end;
 
-{ Ancho y alto de un PNG: lo que mide la captura, para convertir a sus
-  pixeles lo que X11 cuenta. La cabecera la lee Lsp.Png, la misma que el
-  servidor (11-oct-2026: aqui solo se miraban las letras de la firma). }
-function TamanoPng(const ARuta: string; out AAncho, AAlto: Integer): Boolean;
+{ Los pixeles de una foto; la del portal se lee la primera vez, y del orden de un PNG
+  (R G B, con alfa o sin el) al de las demas. nil si no se lee. }
+function PixelesDe(var AFoto: TFoto): TArray<Byte>;
 var
-  B: TBytes;
+  P: TPixelesPng;
+  Origen, Destino: PByte;
 begin
-  AAncho := 0;
-  AAlto := 0;
-  Result := False;
-  try
-    B := TFile.ReadAllBytes(ARuta);
-  except
-    Exit;
+  if (AFoto.Pixeles = nil) and (AFoto.Png <> nil) and PixelesDePng(AFoto.Png, P) and (P.Canales = 3) then
+  begin
+    SetLength(AFoto.Pixeles, P.Ancho * P.Alto * 4);
+    Origen := @P.Datos[0];
+    Destino := @AFoto.Pixeles[0];
+    for var I := 1 to P.Ancho * P.Alto do
+    begin
+      Destino[0] := Origen[2];
+      Destino[1] := Origen[1];
+      Destino[2] := Origen[0];
+      Destino[3] := 255;
+      Inc(Origen, P.BytesPorPixel);
+      Inc(Destino, 4);
+    end;
   end;
-  Result := TamanoPngBytes(B, AAncho, AAlto);
+  Result := AFoto.Pixeles;
 end;
 
 { Sonda: abre una libreria del sistema y resuelve una muestra de simbolos.
@@ -567,15 +623,26 @@ end;
 
 { --------------------------------------------------------------- LINUX --- }
 procedure EjecutarLinux;
+const
+  { lo que se espera al flujo de pantalla antes de ir al portal: su nodo y su primer
+    cuadro. En el Zorin, el mas lento medido, 0,54 s la primera vez }
+  MS_DEL_FLUJO = 2000;
+  { lo que la pantalla logica por su escala puede bailar de los pixeles, por el redondeo
+    de una escala con decimales }
+  MARGEN_DE_LA_ESCALA = 4;
 var
   Bus: TConexionBus;
   Manos: TManos;
   Pantallas: TArray<TPantalla>;
   Escala: Double;
   EscalaDelEscritorio: Boolean; // la dijo el escritorio (Mutter); si no, se mide
-  CapW, CapH: Integer;
-  Captura, RutaSesion, RutaSc, Stream: string;
-  AntesPng: TArray<Byte>; // la captura de antes del gesto, tal cual (W23 de la 1.35)
+  RutaSesion, RutaSc, Stream: string;
+  Flujo: TFlujoDePantalla; // los ojos directos; nil si se mira por el portal
+  PorQuePortal: string;    // ...y por que
+  CanalPreparado, ConManos, HayManos: Boolean;
+  FalloDeLasManos: string; // la linea que lo dice, ya compuesta
+  Antes, Despues: TFoto;   // la de antes del gesto y la de despues (W23 de la 1.35)
+  NodoPw: Cardinal;
   Descriptor, ObjX, ObjY: Integer;
   Orden, Frase: string;
   Sesion: TSesionGrafica;
@@ -585,31 +652,33 @@ var
   Bloqueada: Boolean;
 
   { La lista de ventanas que viaja CON la captura (David, 24-sep): detras de
-    cada CAPTURE=, en el mismo formato que el nodo Windows y en pixeles de
-    la imagen. Son los ojos X11: bajo Wayland ven lo que corre por Xwayland
+    cada CAPTURE=, en el mismo formato que el nodo Windows y en pixeles del
+    escritorio. Son los ojos X11: bajo Wayland ven lo que corre por Xwayland
     (toda aplicacion FMX), no las ventanas nativas Wayland. PROTEGIDA: si
     los ojos fallan, falla la lista y se dice; la captura ya esta escrita y
     no se pierde por esto. }
-  procedure ListarVentanas(const ACaptura: string);
+  function HayOjos: Boolean;
+  begin
+    if (Ojos = nil) and not SinOjos then
+    begin
+      Ojos := TOjos.Create;
+      SinOjos := not Ojos.Abrir;
+      if SinOjos then
+        Writeln(MsgFmt(SN_NODE_VENTANAS_SIN_OJOS_FMT, [Ojos.Error]));
+    end;
+    Result := not SinOjos;
+  end;
+
+  procedure ListarVentanas(AAncho, AAlto: Integer);
   var
     Lista: TArray<TVentana>;
     V: TVentana;
-    RaizW, RaizH, CapW, CapH: Integer;
+    RaizW, RaizH: Integer;
     FX, FY: Double;
   begin
-    if SinOjos then
-      Exit;
     try
-      if Ojos = nil then
-      begin
-        Ojos := TOjos.Create;
-        if not Ojos.Abrir then
-        begin
-          Writeln(MsgFmt(SN_NODE_VENTANAS_SIN_OJOS_FMT, [Ojos.Error]));
-          SinOjos := True;
-          Exit;
-        end;
-      end;
+      if not HayOjos then
+        Exit;
       if not Ojos.Principales(Lista) or not Ojos.TamanoRaiz(RaizW, RaizH) then
       begin
         Writeln(MsgFmt(SN_NODE_VENTANAS_NO_ENUMERARLAS_FMT, [Ojos.Error]));
@@ -617,10 +686,10 @@ var
       end;
       FX := 1;
       FY := 1;
-      if TamanoPng(ACaptura, CapW, CapH) then
+      if (AAncho > 0) and (AAlto > 0) then
       begin
-        FX := CapW / RaizW;
-        FY := CapH / RaizH;
+        FX := AAncho / RaizW;
+        FY := AAlto / RaizH;
       end
       else
         Writeln(MsgText(SN_NODE_VENTANAS_SIN_CONVERTIR));
@@ -635,57 +704,112 @@ var
     end;
   end;
 
-  { La captura del escritorio por el portal, con su CAPTURE= y las ventanas; si
-    no se pudo, NoPude con el motivo del bus (lo que lee RutaDeCaptura en el
-    servidor) y False. La de ANTES y la de DESPUES de un gesto: estaba escrita
-    dos veces, y F3 de la 1.30.1 fue que la de despues callaba (revisores de la
-    1.30.1). En Windows, una sola: Instantanea. }
-  { Lo que el gesto cambio en la pantalla (W23 de la 1.35): la captura de despues
-    contra la de antes, leidas por EL lector de pixeles (Lsp.Png), la gemela de la
-    comparacion del nodo Windows. La primera se guarda para la segunda; sin la de
-    antes o si una no se lee, nada (sin la linea, no se midio). }
-  procedure GuardaOCompara;
-  var
-    Ahora: TArray<Byte>;
-    PA, PD: TPixelesPng;
+  { La pantalla por el portal de aqui en adelante, y por que (NODE-061) }
+  procedure DejaElFlujo(AMotivo: string); // sin const: suele ser el Error del que se libera
   begin
-    try
-      Ahora := TFile.ReadAllBytes(Captura);
-    except
-      Ahora := nil;
-    end;
-    if AntesPng = nil then
+    FreeAndNil(Flujo);
+    PorQuePortal := AMotivo;
+  end;
+
+  { El escritorio entero, AHORA: del flujo del compositor o del portal. Si no se pudo,
+    NoPude con el motivo (lo que lee RutaDeCaptura en el servidor) y False. La de ANTES
+    y la de DESPUES de un gesto: F3 de la 1.30.1 fue que la de despues callaba. En
+    Windows, Instantanea. }
+  function Retrata(out AFoto: TFoto): Boolean;
+  var
+    Fichero: string;
+  begin
+    AFoto := Default(TFoto);
+    if Flujo <> nil then
     begin
-      AntesPng := Ahora;
+      if Flujo.Cuadro(AFoto.Pixeles, AFoto.Ancho, AFoto.Alto) then
+        Exit(True);
+      DejaElFlujo(Flujo.Error);
+    end;
+    Result := Bus.CapturarEscritorio(Fichero, 20000);
+    if not Result then
+    begin
+      NoPude(Bus.Error);
       Exit;
     end;
-    if PixelesDePng(AntesPng, PA) and PixelesDePng(Ahora, PD) and (PA.Ancho = PD.Ancho) and
-       (PA.Alto = PD.Alto) and (PA.BytesPorPixel = PD.BytesPorPixel) then
+    AFoto.Png := RecogerCaptura(Fichero);
+    Result := TamanoPngBytes(AFoto.Png, AFoto.Ancho, AFoto.Alto);
+    if not Result then
+      NoPude(MsgFmt(SN_NODE_NO_RECOGER_CAPTURA_FMT, [Fichero]));
+  end;
+
+  { La foto que se lleva el servidor, UNA por llamada: su fichero, su CAPTURE= y las
+    ventanas. La del portal que ya esta como se pidio, tal cual. }
+  procedure Entrega(var AFoto: TFoto);
+  var
+    Ruta: string;
+  begin
+    Ruta := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), NODO_FICHERO_DE_LA_CAPTURA);
+    if (AFoto.Png <> nil) and ((GAnchoPedido <= 0) or (AFoto.Ancho <= GAnchoPedido) or
+       (PixelesDe(AFoto) = nil)) then
     begin
-      var Cambio := CambioEntrePixeles(@PA.Datos[0], @PD.Datos[0], PA.Ancho, PA.Alto,
-        PA.Ancho * PA.BytesPorPixel, PA.BytesPorPixel, PA.Canales);
-      Writeln(LineaDeCambio(Cambio.Pixeles, Cambio.X, Cambio.Y, Cambio.Ancho, Cambio.Alto));
+      TFile.WriteAllBytes(Ruta, AFoto.Png);
+      Writeln(NODO_CAPTURA, Ruta);
+    end
+    else if not EscribeLaCaptura(Ruta, PixelesDe(AFoto), AFoto.Ancho, AFoto.Alto) then
+    begin
+      NoPude(MsgFmt(SF_NODE_NO_ESCRIBIR_PNG_FMT, [Ruta]));
+      Exit;
+    end;
+    ListarVentanas(AFoto.Ancho, AFoto.Alto);
+  end;
+
+  { La sesion de las manos y de la pantalla, preparada y en marcha. Si no, por que, en
+    la linea que lo dice: sin ella no hay gestos, pero la captura va por el portal. }
+  function PreparaElCanal: Boolean;
+  begin
+    Result := Bus.PrepararCanal(RutaSesion, RutaSc, Stream) and Bus.Arrancar(RutaSesion);
+    CanalPreparado := Result;
+    if not Result then
+      FalloDeLasManos := MsgFmt(SN_NODE_NO_PREPARAR_CANAL_FMT, [Bus.Error]);
+  end;
+
+  { Los ojos directos sobre esa sesion: pide el flujo y NO espera al primer cuadro }
+  procedure AbreElFlujo;
+  begin
+    if Bus.PorPortal then
+      PorQuePortal := MsgText(SF_NODE_SIN_MUTTER)
+    else if not Bus.NodoDelFlujo(Stream, MS_DEL_FLUJO, NodoPw) then
+      PorQuePortal := Bus.Error
+    else
+    begin
+      Flujo := TFlujoDePantalla.Create;
+      if not Flujo.Abrir(NodoPw) then
+        DejaElFlujo(Flujo.Error);
     end;
   end;
 
-  function Capturar: Boolean;
+  function AbreLasManos: Boolean;
   begin
-    Result := Bus.CapturarEscritorio(Captura, 20000);
-    if Result then
+    Result := False;
+    if not CanalPreparado and not PreparaElCanal then
+      Exit;
+    if not Bus.AbrirCanal(RutaSesion, Descriptor) then
     begin
-      Captura := RecogerCaptura(Captura);
-      Writeln(NODO_CAPTURA, Captura);
-      GuardaOCompara;
-      ListarVentanas(Captura);
-    end
-    else
-      NoPude(Bus.Error);
+      FalloDeLasManos := MsgFmt(SN_NODE_NO_ABRIR_CANAL_FMT, [Bus.Error]);
+      Exit;
+    end;
+    Manos := TManos.Create;
+    Manos.Escala := Escala;
+    // la rueda se pide al abrir, y solo para su orden (Mld.Eis.TManos.ConRueda)
+    Manos.ConRueda := Orden = NODO_ORDEN_RUEDA;
+    Result := Manos.Abrir(Descriptor, 'mcp-linux-desktop', 6000);
+    if not Result then
+      FalloDeLasManos := MsgFmt(SN_NODE_CANAL_NO_LISTO_FMT, [Manos.Error]);
   end;
 
 begin
     Ojos := nil;
     SinOjos := False;
-    AntesPng := nil;
+    Manos := nil;
+    Flujo := nil;
+    CanalPreparado := False;
+    FalloDeLasManos := '';
     Writeln(MsgText(SN_NODE_CONTROL_ESCRITORIO_LINUX));
     Writeln;
 
@@ -772,31 +896,49 @@ begin
       end
       else
         Writeln(MsgFmt(SN_NODE_NO_LEER_ESCALA_FMT, [Bus.Error]));
-      if not Capturar then
-        Exit;
-      Writeln;
-
-      Writeln(MsgText(SN_NODE_LAS_MANOS));
-      if not Bus.PrepararCanal(RutaSesion, RutaSc, Stream) then
-      begin
-        Writeln(MsgFmt(SN_NODE_NO_PREPARAR_CANAL_FMT, [Bus.Error]));
-        Exit;
-      end;
+      Orden := OrdenPedida;
+      ConManos := Orden <> NODO_ORDEN_MIRA;
       try
-        if not Bus.AbrirCanal(RutaSesion, Descriptor) then
-        begin
-          Writeln(MsgFmt(SN_NODE_NO_ABRIR_CANAL_FMT, [Bus.Error]));
+        // los ojos: el flujo de pantalla del compositor, si es Mutter y hay un monitor (el
+        // portal los da todos en una imagen); si algo falla, el portal, como siempre
+        if not EscalaDelEscritorio then
+          PorQuePortal := MsgText(SF_NODE_SIN_MUTTER)
+        else if Length(Pantallas) > 1 then
+          PorQuePortal := MsgFmt(SF_NODE_VARIOS_MONITORES_FMT, [Length(Pantallas)])
+        else if PreparaElCanal then
+          AbreElFlujo
+        else
+          PorQuePortal := Bus.Error;
+        // las manos, mientras el compositor prepara el primer cuadro: a la vez. Tambien en
+        // una captura sola, que no las usa: dicen lo que mide la pantalla logica, y sin
+        // compararla una imagen de otra medida daria coordenadas que caen en otro sitio
+        HayManos := (Flujo <> nil) and AbreLasManos;
+        if (Flujo <> nil) and not Flujo.EsperaCuadro(MS_DEL_FLUJO) then
+          DejaElFlujo(Flujo.Error);
+        // la imagen tiene que medir lo que las manos creen: el gesto va en SUS pixeles
+        if (Flujo <> nil) and HayManos and
+           ((Abs(Flujo.Ancho - Manos.Region.Ancho * Escala) > MARGEN_DE_LA_ESCALA) or
+            (Abs(Flujo.Alto - Manos.Region.Alto * Escala) > MARGEN_DE_LA_ESCALA)) then
+          DejaElFlujo(MsgFmt(SF_NODE_PIPEWIRE_TAMANO_FMT, [Flujo.Ancho, Flujo.Alto,
+            Round(Manos.Region.Ancho * Escala), Round(Manos.Region.Alto * Escala)]));
+        if Flujo <> nil then
+          Writeln(MsgText(SN_NODE_OJOS_DIRECTOS))
+        else
+          Writeln(MsgFmt(SN_NODE_OJOS_DEL_PORTAL_FMT, [PorQuePortal]));
+        if not Retrata(Antes) then
           Exit;
-        end;
-        Manos := TManos.Create;
-        try
-          Manos.Escala := Escala;
-          // la rueda se pide al abrir, y solo para su orden (Mld.Eis.TManos.ConRueda)
-          Orden := OrdenPedida;
-          Manos.ConRueda := Orden = NODO_ORDEN_RUEDA;
-          if not Manos.Abrir(Descriptor, 'mcp-linux-desktop', 6000) then
+        if ConManos then
+        begin
+          // por el portal las manos van detras de la captura: la primera vez sacan el
+          // dialogo de permiso, que saldria en ella
+          if not HayManos and (FalloDeLasManos = '') then
+            HayManos := AbreLasManos;
+          Writeln;
+          Writeln(MsgText(SN_NODE_LAS_MANOS));
+          if not HayManos then
           begin
-            Writeln(MsgFmt(SN_NODE_CANAL_NO_LISTO_FMT, [Manos.Error]));
+            Entrega(Antes);
+            Writeln(FalloDeLasManos);
             Exit;
           end;
           { Sin la escala de Mutter (Plasma no tiene su API) se MIDE: la captura
@@ -804,12 +946,11 @@ begin
             conversion que hace el nodo es justo la que hay entre las dos (en
             el Fedora con Plasma al 125%, xdg_output dio 1536 de ancho logico
             para una captura de 1920; 4-nov-2026). }
-          if not EscalaDelEscritorio and (Manos.Region.Ancho > 0) and
-             TamanoPng(Captura, CapW, CapH) then
+          if not EscalaDelEscritorio and (Manos.Region.Ancho > 0) and (Antes.Ancho > 0) then
           begin
-            Manos.Escala := CapW / Manos.Region.Ancho;
+            Manos.Escala := Antes.Ancho / Manos.Region.Ancho;
             Writeln(MsgFmt(SN_NODE_ESCALA_MEDIDA_FMT,
-              [CapW, Manos.Region.Ancho, NumeroEnTexto(Manos.Escala)]));
+              [Antes.Ancho, Manos.Region.Ancho, NumeroEnTexto(Manos.Escala)]));
           end;
           Writeln(MsgFmt(SN_NODE_LISTAS_PANTALLA_LOGICA_FMT,
             [Manos.Region.Ancho, Manos.Region.Alto, NumeroEnTexto(Manos.Escala)]));
@@ -977,7 +1118,7 @@ begin
             Frase := TextoDesde(2);
             var Hallada := False;
             var Lista: TArray<TVentana>;
-            if (Ojos <> nil) and not SinOjos and Ojos.Principales(Lista) then
+            if HayOjos and Ojos.Principales(Lista) then
               for var V in Lista do
                 if TituloCasa(V.Titulo, Frase) then
                 begin
@@ -1011,16 +1152,31 @@ begin
           end;
           if Hizo then
           begin
-            Sleep(PAUSA_TRAS_EL_GESTO);
+            // lo que se deja a la app para contestar y pintar; donde el compositor avisa de
+            // cada cambio, algo mas si aun se mueve
+            if Flujo <> nil then
+              Flujo.EsperaCalma(PAUSA_CON_OJOS_DIRECTOS, PANTALLA_QUIETA, TOPE_TRAS_EL_GESTO)
+            else
+              Sleep(PAUSA_TRAS_EL_GESTO);
             // la de despues, por la MISMA que la de antes: callada, el servidor
             // entregaba la captura de ANTES del gesto con ok (F3 de la 1.30.1)
-            Capturar;
-          end;
-        finally
-          Manos.Free;
-        end;
+            if Retrata(Despues) then
+            begin
+              if (Antes.Ancho = Despues.Ancho) and (Antes.Alto = Despues.Alto) then
+                DiLoQueCambio(PixelesDe(Antes), PixelesDe(Despues), Despues.Ancho, Despues.Alto);
+              Entrega(Despues);
+            end;
+          end
+          else
+            Entrega(Antes); // no hubo gesto: la que hay es la de ahora
+        end
+        else
+          Entrega(Antes);
       finally
-        Bus.CerrarSesion(RutaSesion);
+        Manos.Free;
+        Flujo.Free; // antes que la sesion que lo da
+        if CanalPreparado then
+          Bus.CerrarSesion(RutaSesion);
       end;
     finally
       Bus.Free;
@@ -1042,6 +1198,7 @@ begin
       Writeln(MsgText(SN_NODE_NO_SE_USA_MANO));
       Exit;
     end;
+    LeeLasOpciones;
 {$IF DEFINED(MSWINDOWS)}
     EjecutarWindows;
 {$ELSEIF DEFINED(LINUX)}

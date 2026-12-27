@@ -867,7 +867,7 @@ REGLAS = [
     # el '--put="?' de Lsp.BuildRunner lee la salida de msbuild: no compone nada
     # (y el plazo, --timeout=: a mano en cuatro sitios de Mcp.Tools.PAServer; forma 18 de la 1.26)
     ('una operacion de paclient compuesta a mano', r"--(?:get|put|Remove|password|timeout)=(?!\"\?)",
-     [('Lsp.RemoteRun.pas', 'PaclientGet'), ('Lsp.RemoteRun.pas', 'PaclientPut'),
+     [('Lsp.RemoteRun.pas', 'PaclientGetVarios'), ('Lsp.RemoteRun.pas', 'PaclientPut'),
       ('Lsp.RemoteRun.pas', 'PaclientRemove'), ('Lsp.RemoteRun.pas', 'PaclientPerfilNuevo'),
       ('Lsp.RemoteRun.pas', 'PaclientPlazo')],
      'Lsp.RemoteRun: PaclientGet, PaclientPut, PaclientRemove, PaclientPerfilNuevo y PaclientPlazo'),
@@ -1691,7 +1691,8 @@ REGLAS = [
      # su propio log (C5); el hash de lo que sube remote-run ya es el de Lsp.ShaCache (V84 de la 1.23.1)
      ('Lsp.LogSink.pas', 'LineasDe'),
      ('Mld.Sesion.pas', 'SesionGrafica'), ('McpDesktopNode.dpr', 'EjecutarLinux'),
-     ('McpRunJob.dpr', 'LanzarYVigilar'), ('McpDesktopNode.dpr', 'TamanoPng'),
+     # la captura que deja el portal en la carpeta del operador, a memoria (Q2 de la 1.40)
+     ('McpRunJob.dpr', 'LanzarYVigilar'), ('McpDesktopNode.dpr', 'RecogerCaptura'),
      ('McpRunJob.dpr', 'EsBinarioNativo'), ('McpRunJob.dpr', 'Arrancar'),
      # el token de las manos del portal, estado del NODO en el destino (B9 de la 1.28)
      ('Mld.DBus.pas', 'TokenDeLasManos'),
@@ -1775,7 +1776,8 @@ REGLAS = [
       ('Lsp.TodoONada.pas', 'TFotoDeFicheros.Restaura'),
       # programas que NO son el servidor: escriben donde el servidor les dijo, ya
       # comprobado, o en el destino
-      ('Mld.Captura.pas', 'GuardarPNG'), ('McpDesktopNode.dpr', 'RecogerCaptura'),
+      # (EjecutarLinux: la del portal que ya esta como la pidio el servidor, tal cual, en Entrega)
+      ('Mld.Captura.pas', 'GuardarPNG'), ('McpDesktopNode.dpr', 'EjecutarLinux'),
       ('FormRender.Fmx.pas', 'Atiende'), ('FormRender.Vcl.pas', 'GuardaPng'),
       # (lo convertido, en el --out que le da el servidor en su temporal, V71)
       ('FormRender.Comun.pas', 'ConvierteComoElIde'),

@@ -66,6 +66,10 @@ type
     procedure CambioEntrePixelesDaCuantosYDonde;
     [Test]
     procedure LineaDeCambioLectorInversoDelCompositor;
+    // Q2 de la 1.40
+    [Test] procedure EscalaEsLaMediaYNoTiraLineas;
+    [Test] procedure ReducirNoCambiaUnColorLiso;
+    [Test] procedure LineaDeTamanoLectorInversoDelCompositor;
   end;
 
 implementation
@@ -240,6 +244,83 @@ begin
   Assert.AreEqual(50, H);
   Assert.AreEqual(0.5, Esc, 0.0001);
   Assert.IsTrue(Length(Sal) > 0, 'sin bytes de salida');
+end;
+
+{ Rayas de un pixel, negra y blanca, a la mitad: cada pixel es la media de una y otra, y
+  no una de las dos. Con y sin canal alfa, que iban por dos caminos de la VCL y los dos
+  tiraban columnas: la letra de toda captura reducida salia dentada (ROJO en la 1.39.0:
+  salian 0 o 255) }
+procedure TImageTests.EscalaEsLaMediaYNoTiraLineas;
+var
+  Sal: TArray<Byte>;
+  P: TPixelesPng;
+  Esc: Double;
+  W, H: Integer;
+  Png: TPngImage;
+  S: TBytesStream;
+begin
+  for var ConAlfa := False to True do
+  begin
+    if ConAlfa then
+      Png := TPngImage.CreateBlank(COLOR_RGBALPHA, 8, 1000, 20)
+    else
+      Png := TPngImage.CreateBlank(COLOR_RGB, 8, 1000, 20);
+    S := TBytesStream.Create;
+    try
+      for var Y := 0 to 19 do
+      begin
+        for var X := 0 to 999 do
+          Png.Pixels[X, Y] := IfThen(Odd(X), clWhite, clBlack);
+        if ConAlfa then
+          FillChar(Png.AlphaScanline[Y]^, 1000, 255);
+      end;
+      Png.SaveToStream(S);
+      Assert.AreEqual('', EscalaPngBytes(Copy(S.Bytes, 0, S.Size), 500, Sal, Esc, W, H));
+    finally
+      S.Free;
+      Png.Free;
+    end;
+    Assert.IsTrue(PixelesDePng(Sal, P), 'la reducida se lee');
+    for var I := 0 to High(P.Datos) do
+      if (P.Datos[I] < 126) or (P.Datos[I] > 129) then
+        Assert.Fail(Format('alfa=%s: el byte %d vale %d, y la media de 0 y 255 es 127',
+          [BoolToStr(ConAlfa, True), I, P.Datos[I]]));
+  end;
+end;
+
+{ Los pesos de cada pixel suman justo uno, con una reduccion que no es entera (3440 a
+  1280): un color liso sale el mismo, sin bandas }
+procedure TImageTests.ReducirNoCambiaUnColorLiso;
+var
+  Ent, Sal: TArray<Byte>;
+  W, H: Integer;
+begin
+  SetLength(Ent, 3440 * 40 * 4);
+  for var I := 0 to High(Ent) do
+    Ent[I] := Byte(255 - (I mod 4) * 60);
+  Sal := ReducePixeles(Ent, 3440, 40, 1280, W, H);
+  Assert.AreEqual(1280, W);
+  Assert.AreEqual(15, H);
+  Assert.AreEqual(1280 * 15 * 4, Integer(Length(Sal)));
+  for var I := 0 to High(Sal) do
+    if (I mod 4 < 3) and (Sal[I] <> 255 - (I mod 4) * 60) then
+      Assert.Fail(Format('el byte %d vale %d', [I, Sal[I]]));
+  Assert.IsTrue(Iguales(Ent, ReducePixeles(Ent, 3440, 40, 0, W, H)), 'sin ancho pedido, la misma');
+  Assert.AreEqual(3440, W);
+end;
+
+procedure TImageTests.LineaDeTamanoLectorInversoDelCompositor;
+var
+  V: string;
+  W, H: Integer;
+begin
+  Assert.IsTrue(LineaDelNodo(LineaDeTamano(3440, 1440) + #13, NODO_TAMANO, V), 'con su marca');
+  Assert.IsTrue(LeeLineaDeTamano(V, W, H), V);
+  Assert.AreEqual('3440x1440', Format('%dx%d', [W, H]));
+  Assert.IsFalse(LeeLineaDeTamano('3440', W, H), 'le falta un numero');
+  Assert.IsFalse(LeeLineaDeTamano('0 1440', W, H), 'un cero no es un tamano');
+  Assert.AreEqual(0, H, 'y no deja medio dato');
+  Assert.AreEqual('', SalidaParaElAgente(LineaDeTamano(5, 1), False), 'no se le ensena');
 end;
 
 procedure TImageTests.EscalaNoTocaLoQueYaCabe;

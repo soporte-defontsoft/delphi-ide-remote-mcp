@@ -4,6 +4,12 @@
   NodeKey.inc. Estaba compuesto a mano en cinco sitios (revision del
   26-sep-2026). }
   NODO_CAPTURA = 'CAPTURE=';           // CAPTURE=<ruta del png>
+  { ...que el nodo deja junto a el con ESTE nombre: el servidor lo pide en el mismo
+    viaje que la salida, antes de leer la linea (Q2 de la 1.40) }
+  NODO_FICHERO_DE_LA_CAPTURA = 'captura.png';
+  { ...y el tamano del escritorio cuando la imagen que deja es mas pequena que el (la
+    pidio reducida: NODO_OPCION_ANCHO); sin la linea, el de la imagen (Q2 de la 1.40) }
+  NODO_TAMANO = 'SCREEN=';             // '  SCREEN=<ancho> <alto>'
   NODO_NO_PUDE = 'Could not capture:'; // Could not capture: <motivo>
   { ...y detras, si fue Windows quien dijo que no, SU codigo: el servidor
     juzga por el (ERROR_ACCESS_DENIED = sesion bloqueada o sin escritorio),
@@ -25,7 +31,8 @@
   // da, en cada arranque en Plasma, hermanas de NODE-030; R8 de la 1.29; NODE-059,
   // el cgroup del nodo Linux, que se decia sin etiqueta: B2 de la 1.31)
   NODO_RUTINA = 'NODE-002 NODE-003 NODE-004 NODE-017 NODE-020 NODE-024 ' +
-    'NODE-026 NODE-027 NODE-029 NODE-030 NODE-031 NODE-032 NODE-036 NODE-047 NODE-059';
+    'NODE-026 NODE-027 NODE-029 NODE-030 NODE-031 NODE-032 NODE-036 NODE-047 NODE-059 ' +
+    'NODE-060 NODE-061';
   { El uso de consola del nodo (y sus lineas de continuacion): nunca al
     agente. Un agente lo tomo por comandos de la tool (command=tecla, escribe;
     Hermes, 16-oct-2026). }
@@ -34,6 +41,13 @@
     (sin palabra, 'x y' es un clic). Las compone Mcp.Tools.Desktop y las leen
     los dos escritorios del nodo, el de Windows y el de Linux: estaban a mano
     en los tres (forma 17 de la 1.26). }
+  { Y delante de la orden, COMO quiere el servidor la captura: la reduce el nodo, a lo
+    que el agente va a ver, en vez de viajar entera para encogerla aqui (con una foto
+    de fondo son 8 MB contra 1; Q2 de la 1.40) }
+  NODO_OPCION_ANCHO = '--ancho=';      // --ancho=<pixeles como mucho>
+  { Sin orden, el nodo mira el escritorio entero, manos incluidas, y cuenta lo que ve:
+    es lo que pide status. mira es la captura sola. }
+  NODO_ORDEN_MIRA = 'mira';
   NODO_ORDEN_VENTANAS = 'ventanas';    // ensenar las ventanas
   NODO_ORDEN_ESCRIBE = 'escribe';      // escribe x y <texto>: pulsa y teclea
   NODO_ORDEN_TEXTO = 'texto';          // texto <texto>: teclea donde este el foco

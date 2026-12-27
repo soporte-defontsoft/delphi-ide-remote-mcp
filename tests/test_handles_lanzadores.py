@@ -75,7 +75,8 @@ try:
     launcher=os.path.join(remote,'run-1234.exe');shutil.copy(origin,launcher)
     # la salida y el pid, en la HERMANA de su carpeta (W16 de la 1.35: CarpetaDeLosTrabajos)
     jobs=remote+'.jobs';out=os.path.join(jobs,'1234.out');pidfile=os.path.join(jobs,'1234.pid')
-    with open(os.path.join(remote,'run-1234.job'),'w',encoding='utf-8') as f:f.write('Probe.exe\n1234.out\n'+script+'\n')
+    # la tercera linea, los ms que el lanzador espera al programa (Q2 de la 1.40)
+    with open(os.path.join(remote,'run-1234.job'),'w',encoding='utf-8') as f:f.write('Probe.exe\n1234.out\n60000\n'+script+'\n')
     job=subprocess.Popen([launcher],startupinfo=startup,close_fds=True,creationflags=subprocess.CREATE_NO_WINDOW)
     # 60 s como R6: con el run_all entero 10 no bastaron (P1-L5 de la 1.18.0: R7
     # cayo el 9-oct a las 17:23 y sola paso 9/0); lo que se mide es que arranque
@@ -91,6 +92,8 @@ try:
     if child_pid:
         mc.check('R8 programa remoto no recibe el evento ajeno',not event_in(child_pid,name))
     job.wait(60)
+    with open(out,encoding='utf-8-sig',errors='replace') as f:text=f.read()
+    mc.check('R10 el lanzador vuelve con la salida YA rematada: quien lo espera no sondea','___RC=17' in text,text)
     deadline=time.monotonic()+15;text=''
     while time.monotonic()<deadline:
         if os.path.isfile(out):

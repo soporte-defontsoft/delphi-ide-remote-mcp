@@ -24,6 +24,16 @@
     en Linux el gesto va por libei al compositor y la captura vuelve por el portal,
     y los dos viajes son suyos. }
   PAUSA_TRAS_EL_GESTO = {$IFDEF MSWINDOWS}400{$ELSE}800{$ENDIF};
+  { ...y con los ojos directos de Linux (Mld.PipeWire; Q2 de la 1.40) la captura es del
+    instante: el portal tardaba lo suyo en hacerla, y una app que contesta a los 700 ms
+    salia con los 800 y dejo de salir. De ahi PAUSA_CON_OJOS_DIRECTOS. Y algo mas si al
+    acabarla la pantalla aun se mueve: hasta que lleve quieta PANTALLA_QUIETA, y como
+    mucho TOPE_TRAS_EL_GESTO desde el gesto (una captura a medias la toma un modelo
+    pequeno por un gesto que no hizo nada). Medido con una app FMX que contesta a los
+    0, 450 y 700 ms }
+  PAUSA_CON_OJOS_DIRECTOS = 1000;
+  PANTALLA_QUIETA = 150;
+  TOPE_TRAS_EL_GESTO = 1600;
   { Solo en Linux (Mld.Eis): un boton se mantiene abajo, y entre las dos
     pulsaciones de un doble clic, PAUSA_BOTON_PULSADO; entre las teclas de una
     combinacion, al pulsarlas y al soltarlas, PAUSA_ENTRE_TECLAS. Windows no las
