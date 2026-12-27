@@ -42,9 +42,9 @@ with it as argument); V6 is green with both.
 
 Usage:  python tests/test_set_version_1201.py [path-to-DelphiLspMcp.exe]
 """
-import os, re, shutil, ctypes
+import os, re, shutil
 import mcp_cliente as mc
-from mcp_cliente import check
+from mcp_cliente import check, version_del_exe
 
 BASE = mc.carpeta('setversion1201')
 EXE = mc.copia_exe(BASE)
@@ -77,21 +77,6 @@ def esperado(antes):
     x = re.sub(r'([ \t]*)(<VerInfo_Keys>[^<]*FileVersion=)',
                lambda m: ''.join(m.group(1) + n + eol for n in NUM) + m.group(1) + m.group(2), antes)
     return re.sub(r'((?:File|Product)Version=)[\d.]+', r'\g<1>2.3.4.5', x)
-
-
-def version_del_exe(exe):
-    """El FILEVERSION del recurso de version de un binario ('' si no lo lleva)."""
-    v = ctypes.windll.version
-    n = v.GetFileVersionInfoSizeW(exe, None)
-    if not n:
-        return ''
-    buf = ctypes.create_string_buffer(n)
-    v.GetFileVersionInfoW(exe, 0, n, buf)
-    p, l = ctypes.c_void_p(), ctypes.c_uint()
-    if not v.VerQueryValueW(buf, '\\', ctypes.byref(p), ctypes.byref(l)):
-        return ''
-    ms, ls = ctypes.cast(p, ctypes.POINTER(ctypes.c_uint32))[2:4]
-    return '%d.%d.%d.%d' % (ms >> 16, ms & 0xffff, ls >> 16, ls & 0xffff)
 
 
 def set_version(dproj):

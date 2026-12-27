@@ -10,11 +10,16 @@
   D3 un programa no lo dice
   D4 con una carpeta para Debug y otra para Release, la de ESE build, con los dos .dcp ya en su sitio (ROJO con la candidata
      r1 de la 1.39: tras compilar Release contestaba el de Debug; segundo lector)
-  V1 set-property VerInfo_AutoIncVersion=true sin un VerInfo_Build en el grupo de ese build: lo avisa, con la version que
-     lleva hoy, la que tendria y la llamada que lo pone
-  V2 ...y es verdad: el build siguiente escribe esa version
-  V3 con su VerInfo_Build puesto, sin aviso, y msbuild cuenta desde el
-  V4 un proyecto nuevo (1.0.0.0) no baja: sin aviso (ROJO con la r1: "goes DOWN"), y sale 1.0.0.1
+  R1 un rename de &Type a Clase deja Clase, y no &Clase, en la declaracion y en dos usos de una linea, y compila (ROJO con
+     la r3 de la 1.39: Mistral 5 Nano, en su encargo dirigido)
+  V1 set-property VerInfo_AutoIncVersion=true con platform y config deja en ese grupo las dos claves con que msbuild cuenta
+     (VerInfo_Build y VerInfo_Keys), desde la version que lleva, y lo dice
+  V2 ...y es verdad en el BINARIO: 1.2.3.45 y despues 1.2.3.46 (ROJO con la r3: avisaba, y lo que mandaba poner subia el
+     contador y dejaba el binario siempre igual; esta bateria miraba el contador)
+  V3 con su VerInfo_Build puesto antes, cuenta desde el, tambien en el binario (ROJO con la r3)
+  V4 un proyecto nuevo: 1.0.0.0 y despues 1.0.0.1
+  V5 sin platform ni config no escribe en el grupo de ningun build: dice que se repita con ellos
+  V6 set-version despues: cuenta desde la nueva
   L1 una unidad que ningun proyecto alcanza se niega en diagnostics, como dice ahora su descripcion
 
 Uso:  python tests/test_fricciones_139.py [ruta-a-DelphiLspMcp.exe]
@@ -90,6 +95,13 @@ try:
     uso = [pregunta(t, C + 1) for t in ('delphi_definition', 'delphi_references')]
     check('P3 un uso no lo resuelve el motor, y se dice', all('a use of a name written with &' in r for r in uso), [r[-300:] for r in uso])
 
+    # ---- R: ...y su rename, escrito
+    r = call('delphi_rename_symbol', {'path': U, 'line': pos[0][0], 'character': pos[0][1], 'newname': 'Clase', 'mode': 'apply'})
+    queda = mc.lee(U)
+    r2, j = compila(P)
+    check('R1 &Type a Clase deja Clase, sin el &, tambien dos veces en una linea, y compila (ROJO con la r3)',
+          '    Clase: Integer;' in queda and '  Clase := Clase + 1;' in queda and mc.compila(r2), (queda, r[-600:], r2[:300]))
+
     # ---- D: el .dcp de un paquete
     PK, r = crea('project-package', 'Paquete')
     r, j = compila(PK)
@@ -115,32 +127,44 @@ try:
     check('D4 con una carpeta por configuracion, la de ese build (ROJO con la r1)',
           suya == {'Debug': ['dcpDebug'] * 2, 'Release': ['dcpRelease']}, suya)
 
-    # ---- V: el autoincremento
+    # ---- V: el autoincremento. El juez es el binario: el contador del .dproj puede subir y el no moverse
+    def dos_builds(dproj):
+        """La version de los binarios de dos builds seguidos de Release."""
+        v = []
+        for _ in range(2):
+            r, j = compila(dproj)
+            v.append(mc.version_del_exe(mc.real(j.get('output') or '')) if mc.compila(r) else r[:300])
+        return v
+
+    def del_grupo(dproj, cfg='Cfg_2_Win64'):
+        m = re.search(r'FileVersion=([\d.]*)', suyo(dproj, 'VerInfo_Keys', cfg))
+        return suyo(dproj, 'VerInfo_Build', cfg), m.group(1) if m else ''
+    SIEMBRA, OTRO = mc.trozo_de_formato('SF_CFG_AUTOINC_SIEMBRA_FMT', 0), mc.trozo_de_formato('SF_CFG_AUTOINC_SIN_GRUPO_FMT', 0)
     V, r = crea('project-vcl', 'Version')
     r0 = call('delphi_config', {'command': 'set-version', 'project': V, 'version': '1.2.3.45', 'include': True})
+    r = pon(V, 'VerInfo_AutoIncVersion', 'true')
+    check('V5 sin platform ni config: que se repita con ellos, y en el grupo de ningun build se escribe nada', OTRO in r
+          and '1.2.3.45' in r and SIEMBRA not in r and [del_grupo(V, g) for g in ('Cfg_1_Win64', 'Cfg_2_Win64')] == [('', '')] * 2, (r, r0))
     r = pon(V, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
-    check('V1 sin un VerInfo_Build en el grupo de ese build: el aviso, con la version de hoy, la que tendria y la llamada',
-          '1.2.3.45 now' in r and 'is 1.2.3.1 after' in r and 'name=VerInfo_Build' in r and 'platform=Win64 config=Release' in r, (r, r0))
-
-    def claves(d):
-        return [suyo(d, 'VerInfo_Keys', g) for g in ('Cfg_1_Win64', 'Cfg_2_Win64')]
-    r, j = compila(V)
-    check('V2 ...y es verdad: msbuild escribe esa version', mc.compila(r) and any('FileVersion=1.2.3.1;' in k for k in claves(V)),
-          (claves(V), r[:300]))
+    check('V1 con ellos, las dos claves con que cuenta msbuild en ese grupo, desde la version que lleva, y se dice',
+          SIEMBRA in r and '1.2.3.45' in r and del_grupo(V) == ('45', '1.2.3.45') and del_grupo(V, 'Cfg_1_Win64') == ('', ''), (r, del_grupo(V)))
+    v = dos_builds(V)
+    check('V2 ...y es verdad en el binario (ROJO con la r3)', v == ['1.2.3.45', '1.2.3.46'], (v, del_grupo(V)))
+    call('delphi_config', {'command': 'set-version', 'project': V, 'version': '2.0.0.10'})
+    v = dos_builds(V)
+    check('V6 set-version despues: cuenta desde la nueva', v == ['2.0.0.10', '2.0.0.11'], (v, del_grupo(V)))
     W, r = crea('project-vcl', 'Sembrada')
-    pon(W, 'VerInfo_IncludeVerInfo', 'true')
+    call('delphi_config', {'command': 'set-version', 'project': W, 'version': '1.0.0.7', 'include': True})
     pon(W, 'VerInfo_Build', '41', platform='Win64', config='Release')
     r = pon(W, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
-    r2, j = compila(W)
-    contado = [suyo(W, 'VerInfo_Build', g) for g in ('Cfg_1_Win64', 'Cfg_2_Win64')]
-    check('V3 con el suyo puesto, sin aviso, y cuenta desde el', 'name=VerInfo_Build' not in r and mc.compila(r2)
-          and '42' in contado, (r, contado))
+    v = dos_builds(W)
+    check('V3 con su VerInfo_Build puesto antes, desde el, tambien en el binario (ROJO con la r3)',
+          '1.0.0.41' in r and v == ['1.0.0.41', '1.0.0.42'], (r, v, del_grupo(W)))
     N, r = crea('project-vcl', 'Nueva')
-    pon(N, 'VerInfo_IncludeVerInfo', 'true')
+    call('delphi_config', {'command': 'set-version', 'project': N, 'version': '1.0.0.0', 'include': True})
     r = pon(N, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
-    r2, j = compila(N)
-    check('V4 de 1.0.0.0 no baja: sin aviso (ROJO con la r1), y sale 1.0.0.1', mc.es(r, 'SN_CFG_PROPERTY_PUESTA_FMT')
-          and 'name=VerInfo_Build' not in r and mc.compila(r2) and any('FileVersion=1.0.0.1;' in k for k in claves(N)), (r, claves(N)))
+    v = dos_builds(N)
+    check('V4 un proyecto nuevo, desde 1.0.0.0', mc.es(r, 'SN_CFG_PROPERTY_PUESTA_FMT') and v == ['1.0.0.0', '1.0.0.1'], (r, v))
 
     # ---- L: una unidad sin proyecto
     suelta = os.path.join(BASE, 'jail', 'suelta')

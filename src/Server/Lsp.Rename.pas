@@ -329,7 +329,9 @@ begin
         for var R in C.Renombres do
         begin
           var Suyas := 0;
-          for var M in TRegEx.Matches(VistaL, '(?i)' + PatronIdentEntero(R.Viejo)) do
+          // (con el & de un nombre escapado: el nuevo nunca es una palabra reservada, RENAME-014, y pedir Clase para un
+          // &Type dejaba &Clase; dirigido de la 1.39)
+          for var M in TRegEx.Matches(VistaL, '(?i)&?' + PatronIdentEntero(R.Viejo)) do
           begin
             var Es := (C.Explicita <> '') or (Length(R.Columnas) = 0);
             for var Col in R.Columnas do

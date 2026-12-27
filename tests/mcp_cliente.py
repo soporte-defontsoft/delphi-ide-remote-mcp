@@ -2248,6 +2248,21 @@ def lee(p):
     return open(p, 'rb').read().decode('utf-8-sig')
 
 
+def version_del_exe(exe):
+    """El FILEVERSION del recurso de version de un binario ('' si no lo lleva, o si no esta)."""
+    v = ctypes.windll.version
+    n = v.GetFileVersionInfoSizeW(exe, None)
+    if not n:
+        return ''
+    buf = ctypes.create_string_buffer(n)
+    v.GetFileVersionInfoW(exe, 0, n, buf)
+    p, l = ctypes.c_void_p(), ctypes.c_uint()
+    if not v.VerQueryValueW(buf, '\\', ctypes.byref(p), ctypes.byref(l)):
+        return ''
+    ms, ls = ctypes.cast(p, ctypes.POINTER(ctypes.c_uint32))[2:4]
+    return '%d.%d.%d.%d' % (ms >> 16, ms & 0xffff, ls >> 16, ls & 0xffff)
+
+
 # Un .groupproj sin proyectos, como lo deja el IDE: ninguna tool crea un grupo. Estaba escrito a mano en
 # test_config_relativa_131, test_mudanza y test_xml_ide_1221; test_config_relativa_131 y test_texto_de_ruta_129
 # (K8 del cierre de la 1.31) lo toman de aqui, las otras dos siguen con su copia

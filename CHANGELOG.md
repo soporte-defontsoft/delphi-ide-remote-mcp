@@ -59,11 +59,14 @@ the MCP `initialize` response (`serverInfo.version`).
 - Small ones that agents reported. The position `delphi_search` gives for `&Type` (the one of the `&`) works in
   `delphi_definition`, `delphi_hover`, `delphi_references` and `delphi_rename_symbol`, and their answers say that the
   engine resolves a name written with `&` only where it is declared. `delphi_build` of a package says where its `.dcp`
-  is (`dcp`). `delphi_config set-property VerInfo_AutoIncVersion=true` warns when the group of that build has no
-  `VerInfo_Build` of its own and its version is not at 0: msbuild counts from 1 there, and it says the version of now and
-  the one after the next build. `delphi_diagnostics` says in its description that a unit no project reaches is refused.
+  is (`dcp`). `delphi_diagnostics` says in its description that a unit no project reaches is refused.
   And a candidate says so in its version (`1.39.0-r2`), in the handshake, `delphi_workspace` and the reports: it said the
   published one, and an agent told its user that what was already installed was still to come.
+- **The version of a project that counts its builds went down.** `delphi_config set-property VerInfo_AutoIncVersion=true`
+  with `platform` and `config` writes in that group, next to it, the two keys msbuild counts with (`VerInfo_Build` and
+  `VerInfo_Keys`), from the version that build has: it starts at 1 without them, and a 2.1.0.45 was followed by a
+  2.1.0.1. Without `platform` and `config` it says to repeat the call with them. Measured in the version of the binaries.
+- `delphi_rename_symbol` of a name written with `&` left the `&`: asking `Clase` for `&Type` wrote `&Clase`.
 - An `insert` of several with a non-visual component or a frame among them judged ALL of them one by one, two or three
   loads of the form each: eight buttons with a `TTimer` in the middle take 7 loads now, and leave the same form.
 - `delphi_rename_symbol` and the skill say that a file a failed rename could not put back is named (`SYS-018`), and that
