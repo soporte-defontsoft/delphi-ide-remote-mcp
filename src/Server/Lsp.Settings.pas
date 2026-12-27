@@ -1011,6 +1011,27 @@ begin
   Result := ASeccion.Substring(Length('Workspace.')).Trim;
 end;
 
+{ Si una linea del settings.ini es 'clave=valor', y cuales son. Lo de antes del '=' con algo de una ruta o de una lista (una
+  barra, los dos puntos, un ';', unas comillas) no es una clave: es la entrada siguiente de una lista, en su linea
+  (TIniQueApunta.ReadLista), que puede llevar un '=' dentro. El valor, sin las comillas que lo rodean ENTERO, simples o
+  dobles, como las quita Windows (GetPrivateProfileString; medido el 27-dic-2026 en doce formas): con ellas,
+  ReadOnlyPaths='docs' no protegia docs y nadie lo decia (segundo lector de la 1.39). UNO para quien lee las listas y para
+  quien busca en las lineas crudas lo repetido }
+function EsClaveDelIni(const ALinea: string; out AClave, AValor: string): Boolean;
+begin
+  var T := ALinea.Trim;
+  var P := T.IndexOf('=');
+  Result := (P > 0) and (T.Substring(0, P).IndexOfAny(['\', '/', ':', ';', '"', '''']) < 0);
+  if Result then
+  begin
+    AClave := T.Substring(0, P).Trim;
+    AValor := T.Substring(P + 1).Trim;
+    if (AValor.Length > 1) and CharInSet(AValor.Chars[0], ['"', '''']) and
+       (AValor.Chars[0] = AValor.Chars[AValor.Length - 1]) then
+      AValor := AValor.Substring(1, AValor.Length - 2);
+  end;
+end;
+
 { Un copia-pega futuro puede dejar el MISMO token en dos [Workspace.*], la
   misma clave dos veces en una seccion, o la misma seccion dos veces. TIniFile
   no avisa de nada de eso: coge lo primero y calla, y un agente entra en una
@@ -1019,9 +1040,9 @@ end;
   arranque lo dice (David, 2026-09-23). }
 procedure ComprobarDuplicadosIni(const AIniPath: string);
 var
-  I, J, P: Integer;
+  I, J: Integer;
   Lineas: TArray<string>;
-  Seccion, T, Clave: string;
+  Seccion, T, Clave, Escrita, Valor: string;
   Claves, Secciones: TStringList;
 
   procedure Cierra(const ANombre: string);
@@ -1104,22 +1125,21 @@ begin
           Secciones.Add(Seccion);
         Continue;
       end;
-      P := T.IndexOf('=');
-      if P <= 0 then
+      if not EsClaveDelIni(T, Escrita, Valor) then
         Continue;
-      Clave := Seccion + '|' + T.Substring(0, P).Trim;
+      Clave := Seccion + '|' + Escrita;
       if Claves.IndexOf(Clave) >= 0 then
       begin
         if Seccion.StartsWith('Workspace.', True) then
         begin
           Cierra(NombreDeWorkspace(Seccion));
           GWorkspaceNotes := GWorkspaceNotes +
-            [MsgFmt(SL_GUARD_REPITE_CLAVE_CERRADO_FMT, [Seccion, T.Substring(0, P).Trim])];
+            [MsgFmt(SL_GUARD_REPITE_CLAVE_CERRADO_FMT, [Seccion, Escrita])];
         end
         else
         begin
           GWorkspaceNotes := GWorkspaceNotes +
-            [MsgFmt(SL_GUARD_REPITE_CLAVE_IGNORA_FMT, [Seccion, T.Substring(0, P).Trim])];
+            [MsgFmt(SL_GUARD_REPITE_CLAVE_IGNORA_FMT, [Seccion, Escrita])];
           if SameText(Clave, 'Server|DelphiVersion') then
             GServerIniDoble := True;
         end;
@@ -1384,6 +1404,10 @@ const
     CorsAllowedOrigins: 'http://localhost,http://127.0.0.1,https://localhost,https://127.0.0.1';
     SslEnabled: False; SslCertFile: ''; SslKeyFile: ''; SslRootCertFile: '');
 
+const
+  // las listas que PROTEGEN: una entrada que no se carga cierra el workspace
+  CLAVES_QUE_PROTEGEN: array[0..1] of string = ('ReadOnlyPaths', 'ReadOnlyRoots');
+
 type
   { El lector del settings.ini que apunta lo que le pregunta el servidor: lo
     que LoadSecurity lee ES el catalogo de sus claves, y no hay otro (B10 de
@@ -1395,10 +1419,23 @@ type
   TIniQueApunta = class(TIniFile)
   private
     FLeidas: TStringList; // 'seccion=clave' (una clave no lleva '=')
+    FListas: TStringList; // ...de ellas, las que se leyeron como lista (ReadLista)
   public
     constructor Create(const AFileName: string);
     destructor Destroy; override;
     function ReadString(const Section, Ident, Default: string): string; override;
+    { Las lineas de una seccion como las da Windows (GetPrivateProfileSection): sin la sangria, los comentarios (';', y
+      aqui tambien '#') ni las vacias, enteras y en su orden }
+    function LineasDe(const ASection: string): TArray<string>;
+    { Una clave que es una LISTA, entera: su linea y las de debajo, mientras la de antes acabe en ';' (o la clave no lleve
+      nada). El ';' es el que separa, como siempre, y el salto de linea solo ordena (David, 27-dic-2026: "uno debajo del
+      otro" y "vamos a respetar el punto y coma"). AFalta: hay una linea debajo que NO se lee, porque a la de antes le
+      falta el ';' (lo dice AvisaDeLoQueNoSeLee). Por las lineas y no por ReadString, que lee en 2.048 caracteres: una
+      lista mas larga se cortaba callada, con la ultima carpeta a medias o, si el corte caia tras una, la de ENCIMA de la
+      escrita, que es una raiz mas ancha (medido) }
+    function ReadLista(const Section, Ident: string; out AFalta: Boolean): string; overload;
+    function ReadLista(const Section, Ident: string): string; overload;
+    function EsLista(const ASection, AIdent: string): Boolean;
     function ValueExists(const Section, Ident: string): Boolean; override;
     function Leida(const ASection, AIdent: string): Boolean;
     function SeccionLeida(const ASection: string): Boolean;
@@ -1410,10 +1447,14 @@ begin
   FLeidas := TStringList.Create;
   FLeidas.Sorted := True;
   FLeidas.Duplicates := dupIgnore;
+  FListas := TStringList.Create;
+  FListas.Sorted := True;
+  FListas.Duplicates := dupIgnore;
 end;
 
 destructor TIniQueApunta.Destroy;
 begin
+  FListas.Free;
   FLeidas.Free;
   inherited;
 end;
@@ -1422,6 +1463,74 @@ function TIniQueApunta.ReadString(const Section, Ident, Default: string): string
 begin
   FLeidas.Add(SinMayusculas(Section) + '=' + SinMayusculas(Ident));
   Result := inherited ReadString(Section, Ident, Default);
+end;
+
+function TIniQueApunta.LineasDe(const ASection: string): TArray<string>;
+const
+  // 4.000 carpetas en sus lineas son 164.000 caracteres (medido)
+  HUECO_INICIAL = 64 * 1024;
+  HUECO_TOPE = 64 * 1024 * 1024;
+var
+  Hueco: TArray<Char>;
+  Cabe, Hay: Cardinal;
+begin
+  Cabe := HUECO_INICIAL;
+  while True do
+  begin
+    SetLength(Hueco, Cabe);
+    Hay := GetPrivateProfileSection(PChar(ASection), @Hueco[0], Cabe, PChar(FileName));
+    // con Cabe - 2 no cupo (lo dice asi)
+    if (Hay < Cabe - 2) or (Cabe >= HUECO_TOPE) then
+      Break;
+    Cabe := Cabe * 4;
+  end;
+  Result := nil;
+  if Hay = 0 then
+    Exit;
+  // Windows quita las que empiezan por ';' y no las de '#' (medido): aqui son un comentario las dos, como en
+  // ComprobarDuplicadosIni
+  for var L in string.Create(Hueco, 0, Hay).Split([#0], TStringSplitOptions.ExcludeEmpty) do
+    if not L.StartsWith('#') then
+      Result := Result + [L];
+end;
+
+function TIniQueApunta.ReadLista(const Section, Ident: string; out AFalta: Boolean): string;
+var
+  Clave, Valor: string;
+begin
+  FLeidas.Add(SinMayusculas(Section) + '=' + SinMayusculas(Ident));
+  FListas.Add(SinMayusculas(Section) + '=' + SinMayusculas(Ident));
+  Result := '';
+  AFalta := False;
+  var Dentro := False;
+  for var L in LineasDe(Section) do
+    if EsClaveDelIni(L, Clave, Valor) then
+    begin
+      if Dentro then
+        Break;
+      Dentro := SameText(Clave, Ident);
+      if Dentro then
+        Result := Valor;
+    end
+    else if Dentro then
+    begin
+      AFalta := (Result <> '') and not Result.EndsWith(';');
+      if AFalta then
+        Break;
+      Result := Result + L.Trim;
+    end;
+end;
+
+function TIniQueApunta.ReadLista(const Section, Ident: string): string;
+var
+  Falta: Boolean;
+begin
+  Result := ReadLista(Section, Ident, Falta);
+end;
+
+function TIniQueApunta.EsLista(const ASection, AIdent: string): Boolean;
+begin
+  Result := FListas.IndexOf(SinMayusculas(ASection) + '=' + SinMayusculas(AIdent)) >= 0;
 end;
 
 function TIniQueApunta.ValueExists(const Section, Ident: string): Boolean;
@@ -1456,31 +1565,45 @@ end;
 { Lo que el settings.ini trae y este servidor no lee, al arranque: una seccion
   que no pregunta nadie (con cuantas claves), o una clave de una que si se
   lee. Una seccion de workspace mal escrita ya tiene su aviso, que dice como
-  se escribe (SL_GUARD_WORKSPACE_*). }
+  se escribe (SL_GUARD_WORKSPACE_*). Y una linea que no es una clave ni sigue
+  a una lista (ReadLista): tras una clave que no lo es, o sin el ';' de la de
+  antes. Se dice de que clave es y no lo que pone, que puede ser un token. }
 procedure AvisaDeLoQueNoSeLee(AIni: TIniQueApunta);
 var
-  Secs, Claves: TStringList;
+  Secs: TStringList;
+  Clave, Valor: string;
 begin
   Secs := TStringList.Create;
-  Claves := TStringList.Create;
   try
     AIni.ReadSections(Secs);
     for var S in Secs do
     begin
-      Claves.Clear;
-      AIni.ReadSection(S, Claves);
-      if not AIni.SeccionLeida(S) then
-      begin
-        if not PareceWorkspaceMalEscrito(S) then
-          GWorkspaceNotes := GWorkspaceNotes + [MsgFmt(SL_GUARD_SECCION_NO_SE_LEE_FMT, [S, Claves.Count])];
-      end
-      else
-        for var K in Claves do
-          if not AIni.Leida(S, K) then
-            GWorkspaceNotes := GWorkspaceNotes + [MsgFmt(SL_GUARD_CLAVE_NO_SE_LEE_FMT, [S, K])];
+      var SeLee := AIni.SeccionLeida(S);
+      var Claves := 0;
+      var DeQuien := '';
+      var Sigue := False;
+      for var L in AIni.LineasDe(S) do
+        if EsClaveDelIni(L, Clave, Valor) then
+        begin
+          Inc(Claves);
+          DeQuien := Clave;
+          Sigue := AIni.EsLista(S, Clave) and ((Valor = '') or Valor.EndsWith(';'));
+          if SeLee and not AIni.Leida(S, Clave) then
+            GWorkspaceNotes := GWorkspaceNotes + [MsgFmt(SL_GUARD_CLAVE_NO_SE_LEE_FMT, [S, Clave])];
+        end
+        else if Sigue then
+          Sigue := L.Trim.EndsWith(';')
+        else if SeLee and (DeQuien <> '') then
+        begin
+          GWorkspaceNotes := GWorkspaceNotes + [MsgFmt(SL_GUARD_LINEA_SUELTA_FMT, [S, DeQuien,
+            (if AIni.EsLista(S, DeQuien) and MatchText(DeQuien, CLAVES_QUE_PROTEGEN) then
+              MsgText(SF_GUARD_LINEA_SUELTA_CIERRA) else '')])];
+          DeQuien := ''; // una vez por clave
+        end;
+      if not SeLee and not PareceWorkspaceMalEscrito(S) then
+        GWorkspaceNotes := GWorkspaceNotes + [MsgFmt(SL_GUARD_SECCION_NO_SE_LEE_FMT, [S, Claves])];
     end;
   finally
-    Claves.Free;
     Secs.Free;
   end;
 end;
@@ -1597,7 +1720,7 @@ begin
       // (leidas siempre, y el entorno gana: una clave que solo se leyera a
       // veces saldria como que no se lee - AvisaDeLoQueNoSeLee)
       var IniProfile := LowerCase(Ini.ReadString('Tools', 'Profile', 'full').Trim);
-      var IniOnly := EntradasDeLista(LowerCase(Ini.ReadString('Tools', 'Only', '')), True);
+      var IniOnly := EntradasDeLista(LowerCase(Ini.ReadLista('Tools', 'Only')), True);
       if PerfilDelEntorno = '' then
         GToolsProfile := IniProfile;
       if Length(GToolsOnly) = 0 then
@@ -1666,15 +1789,17 @@ begin
               W.Token := Ini.ReadString(S, 'AuthToken', '').Trim;
             W.ReadOnlyToken := Ini.ReadString(S, 'ReadOnlyToken', '').Trim;
             W.Profile := LowerCase(Ini.ReadString(S, 'Profile', '').Trim);
-            var RawRoots := Ini.ReadString(S, 'Roots', '');
+            var RawRoots := Ini.ReadLista(S, 'Roots');
             W.Roots := ParseRootsList(RawRoots, Fuera);
             AvisaDeSitiosNoCargados('[' + S + '] Roots=', False, Fuera);
+            // (una linea sin leer de una de estas dos es una proteccion que no se cargo, como una que no parsea)
+            var FaltaPuntoYComa: Boolean;
             W.ReadOnlyPaths := ParseReadOnlyList(
-              Ini.ReadString(S, 'ReadOnlyPaths', ''), W.Roots, Fuera);
-            var SinProteccion := AvisaDeSitiosNoCargados('[' + S + '] ReadOnlyPaths=', True, Fuera);
+              Ini.ReadLista(S, CLAVES_QUE_PROTEGEN[0], FaltaPuntoYComa), W.Roots, Fuera);
+            var SinProteccion := AvisaDeSitiosNoCargados('[' + S + '] ReadOnlyPaths=', True, Fuera) or FaltaPuntoYComa;
             // Mismo lector que Roots: son raices, solo que de lectura.
-            W.ReadOnlyRoots := ParseRootsList(Ini.ReadString(S, 'ReadOnlyRoots', ''), Fuera);
-            if AvisaDeSitiosNoCargados('[' + S + '] ReadOnlyRoots=', True, Fuera) then
+            W.ReadOnlyRoots := ParseRootsList(Ini.ReadLista(S, CLAVES_QUE_PROTEGEN[1], FaltaPuntoYComa), Fuera);
+            if AvisaDeSitiosNoCargados('[' + S + '] ReadOnlyRoots=', True, Fuera) or FaltaPuntoYComa then
               SinProteccion := True;
             W.Invalid := (RawRoots.Trim <> '') and (Length(W.Roots) = 0);
             // capability overrides; absent key = inherit the default
@@ -1683,9 +1808,9 @@ begin
             W.OvAllowBuildScripts := ReadTriState(Ini, S, 'AllowBuildScripts', 0);
             W.OvLibraryZone := ReadTriState(Ini, S, 'LibraryZone', 0);
             W.OvAgentConfinement := ReadTriState(Ini, S, 'AgentConfinement', 1);
-            W.GitRemotes := Ini.ReadString(S, 'GitRemotes', '').Trim;
-            W.RemoteHosts := Ini.ReadString(S, 'RemoteHosts', '').Trim;
-            W.RemoteProjects := EntradasDeLista(Ini.ReadString(S, 'RemoteRunProjects', ''), False);
+            W.GitRemotes := Ini.ReadLista(S, 'GitRemotes').Trim;
+            W.RemoteHosts := Ini.ReadLista(S, 'RemoteHosts').Trim;
+            W.RemoteProjects := EntradasDeLista(Ini.ReadLista(S, 'RemoteRunProjects'), False);
             W.VaultPath := Ini.ReadString(S, 'VaultPath', '').Trim;
             if VaultSinLetra(W.VaultPath) then
             begin
@@ -1695,14 +1820,14 @@ begin
               SinProteccion := True;
             end;
             W.OvVaultReadOnly := ReadTriState(Ini, S, 'VaultReadOnly', 1);
-            W.AdbDevices := EntradasDeLista(Ini.ReadString(S, 'AdbAllowedDevices', ''), True);
-            W.DesktopHosts := EntradasDeLista(Ini.ReadString(S, 'DesktopAllowedHosts', ''), True);
-            W.DesktopViewHosts := EntradasDeLista(Ini.ReadString(S, 'DesktopViewHosts', ''), True);
-            W.DbProjects := EntradasDeLista(Ini.ReadString(S, 'DbAllowedProjects', ''), True);
-            W.ApiProjects := EntradasDeLista(Ini.ReadString(S, 'ApiAllowedProjects', ''), True);
+            W.AdbDevices := EntradasDeLista(Ini.ReadLista(S, 'AdbAllowedDevices'), True);
+            W.DesktopHosts := EntradasDeLista(Ini.ReadLista(S, 'DesktopAllowedHosts'), True);
+            W.DesktopViewHosts := EntradasDeLista(Ini.ReadLista(S, 'DesktopViewHosts'), True);
+            W.DbProjects := EntradasDeLista(Ini.ReadLista(S, 'DbAllowedProjects'), True);
+            W.ApiProjects := EntradasDeLista(Ini.ReadLista(S, 'ApiAllowedProjects'), True);
             W.OvSharedSet := Ini.ValueExists(S, 'SharedFolders');
             if W.OvSharedSet then
-              W.OvSharedFolders := EntradasDeLista(LowerCase(Ini.ReadString(S, 'SharedFolders', '')), True);
+              W.OvSharedFolders := EntradasDeLista(LowerCase(Ini.ReadLista(S, 'SharedFolders')), True);
             if W.Invalid then
               GWorkspaceNotes := GWorkspaceNotes +
                 [MsgFmt(SL_GUARD_ROOTS_NO_PARSEA_FMT, [W.Name])];

@@ -59,7 +59,7 @@ const
   { La version que dice el servidor (el handshake, delphi_workspace, delphi_report, la bandeja). Una CANDIDATA lleva la que
     viene y su numero, 1.39.0-r2, y el ritual se lo quita (release_check no deja publicar con el): hasta la 1.39 decia la
     publicada, y el 27-dic-2026 un agente le dijo a David que lo que ya tenia puesto estaba sin desplegar (su informe) }
-  SERVER_VERSION = '1.39.0-r2';
+  SERVER_VERSION = '1.39.0-r3';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -13413,6 +13413,14 @@ const
     SL_MARCA_AVISO +
     ': section [%s] (%d keys) is not read by this server: it does nothing - a ' +
     'misspelled name, or one this version does not have (docs/CONFIGURATION.md).';
+  { Una linea del ini que no es una clave ni sigue a una lista (1.39). %s: la seccion, la clave de encima, y el cierre si
+    es una de las que protegen. No dice lo que pone: puede ser un token }
+  SL_GUARD_LINEA_SUELTA_FMT =
+    SL_MARCA_AVISO +
+    ': [%s] has a line below %s= that is NOT read. Only a list goes on in the next line, and only after a ";": ' +
+    'Roots=D:\One; and below it D:\Two;D:\Three (the last one needs none).%s';
+  SF_GUARD_LINEA_SUELTA_CIERRA =
+    ' That key protects: the workspace stays CLOSED (fail closed) until it is written right.';
   SL_GUARD_CLAVE_NO_SE_LEE_FMT =
     SL_MARCA_AVISO +
     ': [%s] %s= is not read by this server: it does nothing - a misspelled ' +

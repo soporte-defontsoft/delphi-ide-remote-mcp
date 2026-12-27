@@ -253,7 +253,10 @@ DelphiUpdate=13.1
 Token=shop-secret
 ; optional read-only twin, same roots
 ReadOnlyToken=shop-reviewer-secret
-Roots=D:\Projects\Shop;D:\Projects\Shared
+; (a list may go on in the lines below, after a ";": as many entries per line as you like, the last one needs none)
+Roots=D:\Projects\Shop;
+      D:\Projects\Shared;D:\Projects\Common
+      ; D:\Projects\Old;   (a line that begins with ";" is a comment)
 ; PROTECT folders INSIDE the jail: read, never write (never a folder outside the roots: see below)
 ReadOnlyPaths=vendor;third-party\libx
 ; SHOW folders OUTSIDE the jail: reference projects and code examples, read only, win over Roots

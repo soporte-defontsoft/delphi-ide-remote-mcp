@@ -19,6 +19,11 @@ the MCP `initialize` response (`serverInfo.version`).
   session, one that takes only JSON, and stdio get the whole answer when the call ends. `delphi_desktop` and
   `delphi_adb` always answer in the call. A result nobody collects in 10 minutes, or of a task its client asked to
   cancel, goes to that agent's mailbox (`SYS-041`); an unknown task is `SYS-051`.
+- **The lists of `settings.ini` may go on in the next line** (`Roots`, `ReadOnlyPaths`, `ReadOnlyRoots`,
+  `RemoteRunProjects`, hosts, devices, databases...), so a workspace with many projects can be read: after a `;`, as many
+  entries per line as you like, and a line that begins with `;` is a comment. The `;` is what separates, as always: below
+  a line without it nothing is read, the startup log says so, and if that key protects (`ReadOnlyPaths`,
+  `ReadOnlyRoots`) the workspace is closed. One line is as valid as before. An older server reads the first line only.
 - **A long call says where it is, and not only the seconds** (`SYS-040`), in its progress notifications and in the state
   of its task: `delphi_build` whether it is waiting for another build or what it is compiling, `delphi_test` that the
   tests are already running and when they are cut off, `delphi_references` and `delphi_rename_symbol` by which of the
@@ -32,6 +37,9 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
+- **A list of `settings.ini` longer than 2,047 characters was cut without a word** (about 45 folders): the last ones were
+  missing, and the one at the cut was left half written or, when the cut fell just after a folder, wider than written
+  (`N:\Projects` for `N:\Projects\OnlyThis`). It is read whole now, in one line or in several.
 - **A property set inside a `<Target>` of the project could take the reading of a build out of the workspace.** Its value is
   set while the build runs and the gate does not know it: it took it for empty. Two pieces that stay inside each on its
   own and leave together made the compiler read a unit from outside the roots (also in 1.37.0 and earlier), and the
