@@ -3781,6 +3781,8 @@ const
     'Anything else means the connection went: command=devices, and command=connect ' +
     'again (wireless debugging may have switched itself off; its port changes).';
   SF_ADB_NADA = 'nothing';
+  { la captura que se corto por el camino. %d = los bytes que llegaron }
+  SF_ADB_CAPTURA_A_MEDIAS_FMT = 'the picture did not arrive whole (%d bytes of it)';
 
   { connect: adb sale con 0 aunque no conecte (medido con adb 37.0.0: "cannot
     connect to <ip:port>: ... (10061)"); lo que no conecta lo dicen sus

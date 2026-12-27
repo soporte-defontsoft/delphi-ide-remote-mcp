@@ -61,7 +61,7 @@ type
     [SchemaDescription(SP_ADB_APP)]
     property App: string read FApp write FApp;
     // Donde se guarda, en LOCAL: una captura, como en delphi_desktop, por EL mismo resolutor
-    // (Lsp.Capturas.CaptureTargetYTrabajo: una carpeta, o un fichero con la extension real de la
+    // (Lsp.Capturas.CaptureTarget: una carpeta, o un fichero con la extension real de la
     // captura); el logcat, un fichero .txt o .log. Ruta nuestra (decia "aqui un FICHERO y alli una
     // CARPETA": desde la 1.0.13 no, revisor del paisaje C de la ronda 7 de la 1.35)
     [SchemaDescription(SP_ADB_OUT)]
@@ -125,9 +125,9 @@ uses
   Lsp.Discovery,
   Lsp.Dproj,
   Lsp.Guard,
-  Lsp.Puertas,   // ColocaProducto / ColocaContenido: un out= se coloca con la puerta, sellando lo que habia
+  Lsp.Puertas,   // ColocaContenido: un out= se coloca con la puerta, sellando lo que habia
   Lsp.ProcessLaunch, // EnComillas: un valor en una linea de orden
-  Lsp.Png,       // TamanoPngBytes: LA cabecera de un PNG
+  Lsp.Png,       // TamanoPngBytes: LA cabecera de un PNG; y si llego entero
   Lsp.Imagen,    // RecortaPngBytes: EL recortador de la familia de capturas (region=)
   Lsp.InlineImages, // DeliverCapture: la entrega de una captura, la de toda la casa
   Lsp.BuildRunner,
@@ -209,16 +209,67 @@ begin
   end;
 end;
 
+{ El demonio de adb (puerto 5037) tiene que sobrevivir a UNA llamada: lanzado desde
+  dentro del job moria con ella y cada conexion wifi se perdia entre una llamada y la
+  siguiente - connect decia "connected" y el devices siguiente no veia nada (medido
+  2026-09-23, con el movil de David). start-server es idempotente y barato; fuera del
+  job se queda. }
+procedure ArrancaAdb(const AAdb: string);
+begin
+  RunDetached(ComillasSinEscape(AAdb) + ' start-server', 15000);
+end;
+
 function RunAdb(const AAdb, AArgs: string; ATimeoutMs: Integer;
   out AExitCode: Cardinal): string;
 begin
-  // El demonio de adb (puerto 5037) tiene que sobrevivir a ESTA llamada:
-  // lanzado desde dentro del job moria con ella y cada conexion wifi se
-  // perdia entre una llamada y la siguiente - connect decia "connected" y
-  // el devices siguiente no veia nada (medido 2026-09-23, con el movil de
-  // David). start-server es idempotente y barato; fuera del job se queda.
-  RunDetached(ComillasSinEscape(AAdb) + ' start-server', 15000);
+  ArrancaAdb(AAdb);
   Result := RunCaptured(ComillasSinEscape(AAdb) + ' ' + AArgs, ATimeoutMs, AExitCode);
+end;
+
+const
+  { La captura y lo que mide la pantalla, en UN viaje: wm contesta mientras el
+    dispositivo hace el PNG, y sus lineas van delante. Eran cinco ordenes (un fichero en
+    /sdcard, su pull, su rm y las dos de wm): 1,64 s contra 1,03 en una Tab S6 Lite. La
+    imagen cruda con gzip, para hacer aqui el PNG, no gana nada: 0,99 (27-dic-2026) }
+  ADB_ORDEN_DE_CAPTURA = 'screencap -p | { wm size </dev/null; wm density </dev/null; cat; }';
+  { lo que tarde en hacerse y en llegar: por una wifi mala son segundos }
+  ADB_PLAZO_DE_CAPTURA_MS = 90000;
+
+{ La pantalla del dispositivo: su PNG, ENTERO, en APng, y lo que vino delante en ATexto:
+  las lineas de wm; sin imagen, por que no la hay. Por exec-out, que da los bytes tal
+  cual (el estropicio que se midio una vez era de la consola, no de una tuberia), y no
+  dice el codigo de alli: el juez es la imagen. }
+function CapturaDeAdb(const AAdb, ADevArg: string; out APng: TArray<Byte>;
+  out ATexto: string; out AExitCode: Cardinal): Boolean;
+var
+  Todo: TArray<Byte>;
+  Cortado: Boolean;
+  Desde: Integer;
+begin
+  ArrancaAdb(AAdb);
+  Todo := RunCapturedBytes(ComillasSinEscape(AAdb) + ' ' + ADevArg + 'exec-out ' +
+    EnComillas(ADB_ORDEN_DE_CAPTURA), ADB_PLAZO_DE_CAPTURA_MS, AExitCode, Cortado);
+  Desde := DondeEmpiezaElPng(Todo);
+  APng := nil;
+  if Desde >= 0 then
+    APng := Copy(Todo, Desde, MaxInt)
+  else
+    Desde := Length(Todo);
+  // por EL decodificador de la casa: una cortada en su firma no es texto, y la RTL lanzaba
+  ATexto := DecodificaHijo(Copy(Todo, 0, Desde), phConsola);
+  Result := PngEntero(APng);
+  if Result then
+    Exit;
+  // el porque es lo que dijo screencap, no lo que mide la pantalla
+  var Porque := '';
+  for var L in LineasDelTexto(ATexto) do
+    if (L.Trim <> '') and not L.StartsWith('Physical ') and not L.StartsWith('Override ') then
+      AnadeLinea(Porque, L.Trim);
+  if APng <> nil then
+    AnadeLinea(Porque, MsgFmt(SF_ADB_CAPTURA_A_MEDIAS_FMT, [Length(APng)]));
+  if Cortado then
+    AnadeLinea(Porque, MsgFmt(SN_PROCESO_CORTADO_FMT, [ADB_PLAZO_DE_CAPTURA_MS div 1000]));
+  ATexto := Porque;
 end;
 
 { LISTA QUE IMITA A UN JUEZ, declarada (WHEN SEEN de F1 de la 1.29): las
@@ -792,23 +843,13 @@ begin
   end
   else if Cmd = 'screenshot' then
   begin
-    // The agent's remote eyes (read-level, like logcat): capture on the
-    // device, pull to a server path, clean up. A direct exec-out redirect
-    // mangles the PNG through the console (measured) - hence the tmp file.
+    // The agent's remote eyes (read-level, like logcat), in one trip (CapturaDeAdb).
     // "out" ya no es obligatorio ni tiene que acabar en ".png" a mano: lo
     // resuelve CaptureTarget (Lsp.Capturas), el mismo para toda la familia de
-    // capturas. El formato sale del fichero que screencap escribe en el
-    // dispositivo, no de una segunda constante. Se resuelve ANTES de tocar
-    // el dispositivo: un argumento malo de quien llama se contesta sin
-    // preguntarle a nadie.
-    // en el dispositivo, un fichero de ESTA captura: el nombre unico de la casa
-    // (SelloUnico, abajo). Era uno fijo y sin cerrojo: dos capturas a la vez se
-    // llevaban la de la otra, o no encontraban la suya (revisor del paisaje de
-    // la 1.26, F, medido con un adb de mentira)
-    const DevDir = '/sdcard/';
-    const DevExt = '.png'; // lo que escribe screencap -p
-    var DevPng: string;
-    var Destino, Propia: string;
+    // capturas. Se resuelve ANTES de tocar el dispositivo: un argumento malo de
+    // quien llama se contesta sin preguntarle a nadie.
+    const DevExt = '.png'; // lo que da screencap -p
+    var Destino: string;
     var EnLaCasa: Boolean;
     // por stdio, inline=false sin out= no tendria por donde salir: se niega
     // antes de tocar el dispositivo (2ai de la 1.18.2)
@@ -837,35 +878,11 @@ begin
       if Denied <> '' then
         Exit(Denied);
     end;
-    // se baja SIEMPRE a un temporal nuestro y sin cerrojo (el pull tarda
-    // hasta 60 s); un out= se coloca despues con ColocaProducto, como preview
-    // y delphi_desktop: la puerta en el momento de escribir, la copia sellada
-    // de lo que habia y el cerrojo, en un solo sitio (revision de la 1.17.0).
-    // Los dos, por EL que lo decide (CaptureTargetYTrabajo)
-    Denied := CaptureTargetYTrabajo(Params.Out, CAPTURE_SUB_ANDROID, 'android',
-      DevExt, DevExt, Propia, Destino, EnLaCasa);
+    Denied := CaptureTarget(Params.Out, CAPTURE_SUB_ANDROID, 'android', DevExt, Destino, EnLaCasa);
     if Denied <> '' then
       Exit(Denied);
-    CrearCarpeta(TPath.GetDirectoryName(Destino));
-    DevPng := DevDir + TPath.GetFileName(Destino);
-    var ExitRm: Cardinal;
-    try
-      Output := RunAdb(Adb, DevArg + 'shell screencap -p ' + DevPng, 30000,
-        ExitCode);
-      if (ExitCode <> 0) or DeviceGone(Output) then
-        Exit(FalloDeAdb(Output, ExitCode)); // tambien con exit 0 (V63)
-      Output := RunAdb(Adb, DevArg + 'pull ' + DevPng + ' ' + EnComillas(Destino), 60000, ExitCode);
-    finally
-      // el rm, pase lo que pase: screencap abre el fichero ANTES de capturar
-      // (AOSP), y uno que fallaba salia sin rm y dejaba alli un PNG vacio
-      // con el nombre unico de esta captura (C15 de la 1.26). Con su propio
-      // codigo: pisaba el del pull, y el fallo de abajo decia el exit del rm
-      // junto a la salida del pull (V63 de la 1.23)
-      RunAdb(Adb, DevArg + 'shell rm ' + DevPng, 15000, ExitRm);
-    end;
-    // no hay captura: es un fallo aunque adb dijera 0, con el exit de verdad
-    // (se ponia un 1 a mano para que ResultadoAdb lo viera)
-    if not TFile.Exists(Destino) then
+    var Imagen: TArray<Byte>;
+    if not CapturaDeAdb(Adb, DevArg, Imagen, Output, ExitCode) then
       Exit(FalloDeAdb(Output, ExitCode));
     { La pantalla REAL del dispositivo, de `wm size` y `wm density`: lo
       que `input tap` entiende son pixeles de la pantalla en vigor (la
@@ -877,26 +894,14 @@ begin
       escala: screencap e input miran la misma orientacion. Se mide ANTES
       del recorte (1.33): una region con frame llega en pixeles de la
       pantalla y el recorte es del PNG. }
-    var SalidaWm := RunAdb(Adb, DevArg + 'shell wm size', 15000, ExitCode);
-    var Fisica := ValorWm(SalidaWm, 'Physical size');
-    var Forzada := ValorWm(SalidaWm, 'Override size');
-    var Densidad := '';
-    if Fisica <> '' then
-    begin
-      var SalidaDen := RunAdb(Adb, DevArg + 'shell wm density', 15000, ExitCode);
-      Densidad := ValorWm(SalidaDen, 'Override density');
-      if Densidad = '' then
-        Densidad := ValorWm(SalidaDen, 'Physical density');
-    end;
+    var Fisica := ValorWm(Output, 'Physical size');
+    var Forzada := ValorWm(Output, 'Override size');
+    var Densidad := ValorWm(Output, 'Override density');
+    if Densidad = '' then
+      Densidad := ValorWm(Output, 'Physical density');
     var ImgW, ImgH, DW, DH: Integer;
-    // el tamano de la captura ENTERA, la bajada antes de recortar (con ella se compara la
-    // escala), de los bytes leidos por la puerta: una que no se deja leer no se mide
-    var HayImagen: Boolean;
-    try
-      HayImagen := TamanoPngBytes(LeeBytes(Destino, LUGARES_DE_UNA_CAPTURA), ImgW, ImgH);
-    except
-      HayImagen := False;
-    end;
+    // el tamano de la captura ENTERA, antes de recortar: con ella se compara la escala
+    var HayImagen := TamanoPngBytes(Imagen, ImgW, ImgH);
     // del PNG a la pantalla en vigor: lo lleva el frame, el agente no multiplica
     var TSX: Double := 1.0;
     var TSY: Double := 1.0;
@@ -928,52 +933,34 @@ begin
       RW := Max(1, X1 - RX);
       RH := Max(1, Y1 - RY);
     end;
-    // el recorte, de la captura BAJADA y en memoria, por EL recortador de la familia
-    // (RecortaPngBytes, el de delphi_desktop), que lo ajusta al lienzo y dice el
-    // tamano de la entera; lo que se coloca ya es el recorte: en el out= del agente,
-    // o en un fichero NUEVO de la casa. La bajada se consume
+    // el recorte, en memoria, por EL recortador de la familia (RecortaPngBytes, el de
+    // delphi_desktop), que lo ajusta al lienzo y dice el tamano de la entera
     if ConRecorte then
     begin
       var Recorte: TArray<Byte>;
       var Fallo := '';
       try
-        Fallo := RecortaPngBytes(LeeBytes(Destino, LUGARES_DE_UNA_CAPTURA), RX, RY, RW, RH,
-          AnchoOrig, AltoOrig, Recorte);
+        Fallo := RecortaPngBytes(Imagen, RX, RY, RW, RH, AnchoOrig, AltoOrig, Recorte);
       except
         on E: Exception do
           Fallo := E.Message;
       end;
-      var Final := Propia;
-      var Lugar := ltJaula;
-      if EnLaCasa then
-      begin
-        Lugar := ltEntregables;
-        CaptureTarget('', CAPTURE_SUB_ANDROID, 'android', DevExt, Final);
-      end;
-      if Fallo = '' then
-        try
-          ColocaContenido(Final, Recorte, Lugar);
-        except
-          on E: Exception do
-            Fallo := E.Message;
-        end;
-      ConsumeAgentCapture(Destino); // la bajada es nuestra: no se queda
       if Fallo <> '' then
         Exit(MsgFmt(SR_ADB_RECORTE_FMT, [Fallo]));
-      Destino := Final;
-      Propia := Final;
+      Imagen := Recorte;
     end;
-    if Destino <> Propia then
-      try
-        ColocaProducto(Destino, Propia);
-        Destino := Propia;
-      except
-        on E: Exception do
-        begin
-          ConsumeAgentCapture(Destino); // el temporal es nuestro: no se queda
-          Exit(MsgExcepcion(E.ClassName, E.Message));
-        end;
-      end;
+    // y a su sitio, una vez, ya como se entrega: la casa de las capturas o el out= del
+    // agente, con la puerta en el momento de escribir, la copia sellada de lo que habia y
+    // el cerrojo (ColocaContenido)
+    var Lugar := ltJaula;
+    if EnLaCasa then
+      Lugar := ltEntregables;
+    try
+      ColocaContenido(Destino, Imagen, Lugar);
+    except
+      on E: Exception do
+        Exit(MsgExcepcion(E.ClassName, E.Message));
+    end;
     Return := TJSONObject.Create;
     try
       // ('screenshot' y su tamano los pone DeliverCapture, para toda tool

@@ -468,47 +468,28 @@ ADB = de_mentira('AdbFalso',
                  "    A := A + [ParamStr(I)];\n"
                  "  if (Length(A) >= 2) and (A[0] = '-s') then\n"
                  "    A := Copy(A, 2, MaxInt);\n"
-                 "  if (Length(A) >= 4) and (A[0] = 'shell') and (A[1] = 'screencap') then\n"
-                 "  begin\n"
+                 # RF3 (B de la 1.29.3): el logcat, tres lineas, y el get-state que lo precede
+                 "  if (Length(A) >= 1) and (A[0] = 'get-state') then\n"
+                 "    Writeln('device')\n" +
+                 mc.rama_de_la_captura('1x1',
                  "    if TFile.Exists(TPath.Combine(ExtractFilePath(ParamStr(0)), 'falla')) then\n"
                  "    begin\n"
-                 "      TFile.WriteAllText(TPath.Combine(Dev, TPath.GetFileName(A[3])), '');\n"
-                 "      Writeln('screencap: capture failed');\n"
-                 "      Halt(1);\n"
+                 "      Write('screencap: capture failed'#10'Physical size: 1x1'#10'Physical density: 160'#10);\n"
+                 "      Halt(0);\n"
                  "    end;\n"
-                 "    TFile.WriteAllBytes(TPath.Combine(Dev, TPath.GetFileName(A[3])),\n"
-                 "      TFile.ReadAllBytes(TPath.Combine(ExtractFilePath(ParamStr(0)), 'base.png')) +\n"
-                 "      TEncoding.ASCII.GetBytes(TGUID.NewGuid.ToString));\n"
-                 "    Sleep(3000);\n"
-                 "  end\n"
-                 "  else if (Length(A) >= 3) and (A[0] = 'pull') then\n"
-                 "  begin\n"
-                 "    if not TFile.Exists(TPath.Combine(Dev, TPath.GetFileName(A[1]))) then\n"
-                 "    begin\n"
-                 "      Writeln('adb: error: remote object ''' + A[1] + ''' does not exist');\n"
-                 "      Halt(1);\n"
-                 "    end;\n"
-                 "    TFile.Copy(TPath.Combine(Dev, TPath.GetFileName(A[1])), A[2], True);\n"
-                 "    Writeln(A[1] + ': 1 file pulled');\n"
-                 "  end\n"
-                 "  else if (Length(A) >= 3) and (A[0] = 'shell') and (A[1] = 'rm') then\n"
-                 "  begin\n"
-                 "    if TFile.Exists(TPath.Combine(Dev, TPath.GetFileName(A[2]))) then\n"
-                 "      TFile.Delete(TPath.Combine(Dev, TPath.GetFileName(A[2])));\n"
-                 "  end\n"
-                 # RF3 (B de la 1.29.3): el logcat, tres lineas, y el get-state que lo precede
-                 "  else if (Length(A) >= 1) and (A[0] = 'get-state') then\n"
-                 "    Writeln('device')\n"
+                 "    if TFile.Exists(TPath.Combine(ExtractFilePath(ParamStr(0)), 'corta')) then\n"
+                 "      SetLength(B, 50)\n"
+                 "    else if TFile.Exists(TPath.Combine(ExtractFilePath(ParamStr(0)), 'punta')) then\n"
+                 "      SetLength(B, 5)\n"
+                 "    else\n"
+                 "      B := B + TEncoding.ASCII.GetBytes(TGUID.NewGuid.ToString);\n"
+                 "    Sleep(3000);\n") +
                  "  else if (Length(A) >= 1) and (A[0] = 'logcat') then\n"
                  "  begin\n"
                  "    Writeln('11-21 12:00:00.000 I/Falso( 1): LINEA-UNO');\n"
                  "    Writeln('11-21 12:00:00.001 I/Falso( 1): LINEA-DOS');\n"
                  "    Writeln('11-21 12:00:00.002 I/Falso( 1): LINEA-TRES C:\\Windows\\notepad.exe');\n"
-                 "  end\n"
-                 "  else if (Length(A) >= 3) and (A[0] = 'shell') and (A[1] = 'wm') and (A[2] = 'size') then\n"
-                 "    Writeln('Physical size: 1x1')\n"
-                 "  else if (Length(A) >= 3) and (A[0] = 'shell') and (A[1] = 'wm') then\n"
-                 "    Writeln('Physical density: 160');\n")
+                 "  end;\n")
 # se compila en la jaula; el que nombra el SDK va FUERA: uno en una carpeta que la sesion escribe no se lanza
 # (ADB-035, revisor del paisaje de la 1.27), y RF0 lo mide con el de dentro
 ADB_DENTRO = ADB
@@ -582,19 +563,22 @@ check('RF dos capturas a la vez del mismo dispositivo: las dos salen, y cada una
       pa and pb and pa != pb and not mc.fallo(res.get('a', '')) and not mc.fallo(res.get('b', '')),
       (len(pa), len(pb), pa == pb, res.get('a', '')[:300], res.get('b', '')[:300]))
 
-# RF2 una captura que falla EN el dispositivo: screencap abre el fichero antes de capturar (AOSP), y uno que falla deja
-# alli un PNG vacio con el nombre unico de esta captura, que nadie volveria a borrar. El rm iba detras del pull y el
-# fallo salia antes. El adb de mentira hace lo mismo mientras haya un 'falla' junto a el
-FALLA = os.path.join(os.path.dirname(ADB), 'falla')
-open(FALLA, 'w').close()
-try:
-    captura('c', res)
-finally:
-    os.remove(FALLA)
-DEV = os.path.join(os.path.dirname(ADB), 'Dev')
-quedan = os.listdir(DEV) if os.path.isdir(DEV) else ['(sin Dev)']
-check('RF2 una captura que falla en el dispositivo no deja alli su fichero (el rm, pase lo que pase)',
-      mc.fallo(res.get('c', '')) and 'capture failed' in res.get('c', '') and not quedan, (quedan, res.get('c', '')[:300]))
+# RF2 una captura que falla EN el dispositivo: por exec-out adb sale con 0, y lo que dijo screencap es el porque (sin
+# las lineas de lo que mide la pantalla). Ya no hay fichero alli que se pueda quedar (1.40). RF2b una que se corta por el
+# camino trae su cabecera y su tamano, y no es una imagen: se dice, y no se escribe nada
+# RF2c y una cortada en su firma no es texto ni imagen: una negativa tambien, no una excepcion (segundo lector)
+for nombre, marca, dice_ in (('c', 'falla', 'capture failed'), ('d', 'corta', mc.trozo_de_formato('SF_ADB_CAPTURA_A_MEDIAS_FMT', 0, 50)),
+                             ('e', 'punta', 'PNG')):
+    MARCA = os.path.join(os.path.dirname(ADB), marca)
+    open(MARCA, 'w').close()
+    try:
+        captura(nombre, res)
+    finally:
+        os.remove(MARCA)
+    r = res.get(nombre, '')
+    check('RF2%s una captura que %s: se niega con su porque, y no deja fichero' % ({'corta': 'b', 'punta': 'c'}.get(marca, ''), marca),
+          mc.abre(r, 'SR_ADB_FALLO_FMT') and dice_ in r and 'Physical' not in r
+          and not os.path.exists(os.path.join(RF, nombre + '.png')), r[:400])
 
 # RF3 (B de la 1.29.3) logcat con out=: EL volcado de un texto (Lsp.Puertas.ColocaVolcado, el de delphi_build out=
 # tambien) - el fichero en UTF-8 con BOM con lo del dispositivo, sus lineas como las cuenta delphi_read, su tamano y

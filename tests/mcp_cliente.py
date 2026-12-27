@@ -2797,6 +2797,20 @@ def de_mentira(call, carpeta, nombre, cuerpo):
     return os.path.join(d, 'Win64', 'Release', nombre + '.exe')
 
 
+def rama_de_la_captura(tamano, antes=''):
+    """La rama (else if) del cuerpo de un adb de mentira (de_mentira; A, sus argumentos) que contesta a la
+    captura de delphi_adb: lo que mide la pantalla y, detras, los bytes de base.png, que esta junto a el. antes:
+    Pascal que se corre con esos bytes en B, para fallar o cambiarlos. Era un fichero alli, su pull, su rm y las
+    dos de wm, a mano en tres baterias."""
+    return ("  else if (Length(A) >= 2) and (A[0] = 'exec-out') and A[1].StartsWith('screencap -p') then\n"
+            "  begin\n"
+            "    var B := TFile.ReadAllBytes(TPath.Combine(ExtractFilePath(ParamStr(0)), 'base.png'));\n" + antes +
+            "    Write('Physical size: " + tamano + "'#10'Physical density: 160'#10);\n"
+            "    Flush(Output);\n"
+            "    FileWrite(GetStdHandle(STD_OUTPUT_HANDLE), B[0], Length(B));\n"
+            "  end\n")
+
+
 def apunta_adb(appd, adb):
     """El SDK de Android de un APPDATA de prueba (appdata_perfil) dice que su adb es ese: FindAdb lee
     SDKAdbPath de los .sdk. Estaba dentro de test_capacidades_126."""

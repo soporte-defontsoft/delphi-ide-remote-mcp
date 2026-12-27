@@ -23,6 +23,9 @@ the MCP `initialize` response (`serverInfo.version`).
   - the node sends the image already reduced to what the agent will see: a desktop with a photo went whole, 8 MB, to be
     shrunk here. `region`, `window`, `hover` and `out=` still get every pixel;
   - on Linux the launcher stays in the node's folder, stamped with it, instead of travelling (3 MB) in every gesture.
+- **A `delphi_adb` screenshot is one trip to the device instead of five**, 2.0 s to 1.2 on a tablet over wifi: the
+  picture comes straight through adb, with no file left on the device, while it says what its screen measures. A picture
+  cut on the way is now a failure that says so (`ADB-027`).
 - After a gesture on Linux the node waits a second for the application to answer, and somewhat more if the screen is
   still moving: an application that answers after 0.7 s is in the capture, and one half painted is not.
 

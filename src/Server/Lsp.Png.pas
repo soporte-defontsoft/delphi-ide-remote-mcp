@@ -91,6 +91,13 @@ function TrozoPng(const ATipo: AnsiString; const ADatos: TArray<Byte>): TArray<B
   hasta ahi). }
 function TrozosPng(const ABytes: TArray<Byte>; out ATrozos: TArray<TTrozoPng>): Boolean;
 
+{ Donde empieza el PNG que viene detras de otra cosa (lo que dijo antes el programa que
+  lo escribe): la posicion de FIRMA_PNG, o -1. }
+function DondeEmpiezaElPng(const ABytes: TArray<Byte>): Integer;
+{ Si es un PNG ENTERO: todos sus trozos, con su CRC, hasta el IEND. A uno cortado por el
+  camino no se le nota en la cabecera. }
+function PngEntero(const ABytes: TArray<Byte>): Boolean;
+
 { Los trozos IDAT de unos datos comprimidos, en pedazos de AMaximo bytes o
   menos: lo que escribe el nodo y en lo que se reparte un IDAT demasiado largo. }
 function IdatsDe(const AComprimido: TArray<Byte>;
@@ -244,6 +251,23 @@ begin
       Break;
   end;
   Result := True;
+end;
+
+function DondeEmpiezaElPng(const ABytes: TArray<Byte>): Integer;
+begin
+  for Result := 0 to Length(ABytes) - Length(FIRMA_PNG) do
+    if CompareMem(@ABytes[Result], @FIRMA_PNG[0], Length(FIRMA_PNG)) then
+      Exit;
+  Result := -1;
+end;
+
+function PngEntero(const ABytes: TArray<Byte>): Boolean;
+var
+  Trozos: TArray<TTrozoPng>;
+begin
+  Result := TrozosPng(ABytes, Trozos) and (Trozos <> nil) and (Trozos[High(Trozos)].Tipo = TROZO_IEND);
+  for var T in Trozos do
+    Result := Result and T.CrcBien;
 end;
 
 function IdatsDe(const AComprimido: TArray<Byte>; AMaximo: Integer): TArray<Byte>;

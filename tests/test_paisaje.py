@@ -37,7 +37,7 @@ FUERA = ('__delphi-patch', '__history', '__recovery', 'Compiled', 'UnitTests', '
 # CreateProcess\w*: tambien los lanzadores con nombre propio (CreateProcessConHandles,
 # CreateProcessEnContenedor), que desde la 1.11.3 la regla no veia (revisor de
 # baterias, 18-oct-2026: cuatro llamadas sin casa)
-LANZA = r'\b(?:RunCaptured(?:In|EnContenedor)?|RunDetached|CreateProcess\w*|ShellExecute\w*)\s*\('
+LANZA = r'\b(?:RunCaptured(?:In|Bytes|EnContenedor)?|RunDetached|CreateProcess\w*|ShellExecute\w*)\s*\('
 
 
 # (nombre, formato, casas: [(fichero, funcion o '*' = todo el fichero)], por que)
@@ -137,6 +137,8 @@ REGLAS = [
       # el lanzado se movio aqui desde BuildStyles (antes compilaba el .rc directo)
       ('Mcp.Tools.Styles.pas', 'CompilaRcEnContenedor'),
       ('Lsp.TestRunner.pas', 'CorreEnContenedor'), ('Mcp.Tools.Adb.pas', 'RunAdb'),
+      # el demonio de adb, que RunAdb arrancaba dentro, y la captura, que son bytes (1.40)
+      ('Mcp.Tools.Adb.pas', 'ArrancaAdb'), ('Mcp.Tools.Adb.pas', 'CapturaDeAdb'),
       ('Mcp.Tools.Git.pas', 'GitCorre'),
       # (el juez de un rename, Lsp.JuezCompilador, lanzo dcc por su cuenta del 24 al 25-dic-2026; desde entonces
       # compila por RunMsBuild, el de delphi_build: David, "hacer un MS Build este unificado en un sitio")

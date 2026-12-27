@@ -160,6 +160,14 @@ function RunCapturedIn(const ACmdLine, AWorkDir: string; ATimeoutMs: Integer;
   out AExitCode: Cardinal; const AEntorno: string = '';
   APagina: TPaginaDelHijo = phConsola): string;
 
+{ ...y lo que escribe un hijo cuya salida no es texto (una imagen), byte a byte. ACortado:
+  si se le mato por su plazo. }
+function RunCapturedBytes(const ACmdLine: string; ATimeoutMs: Integer;
+  out AExitCode: Cardinal; out ACortado: Boolean): TArray<Byte>;
+{ Lo que escribio un hijo en su tuberia, como texto, segun en que pagina escribe lo que no
+  es UTF-8. No falla nunca: lo que no es texto en ninguna sale letra a letra. }
+function DecodificaHijo(const ABytes: TArray<Byte>; APagina: TPaginaDelHijo): string;
+
 { Como RunCapturedIn, pero DENTRO del contenedor AC (Lsp.Sandbox), que ya
   tiene su carpeta preparada: AWorkDir. Falla cerrado: si Windows no lo lanza
   dentro, NO se lanza fuera - EOSError con el codigo de Windows (hasta la
@@ -568,10 +576,8 @@ begin
   Result := TPath.GetFileName(S);
 end;
 
-{ Lo que escribio un hijo en su tuberia, como texto, segun en que pagina
-  escribe lo que no es UTF-8 (TPaginaDelHijo). Sale de RunCore para que
-  phPorLinea decodifique cada linea con la regla de phAnsi. }
-function DecodificaHijo(const ABytes: TBytes; APagina: TPaginaDelHijo): string;
+{ Fuera de RunCore para que phPorLinea decodifique cada linea con la regla de phAnsi. }
+function DecodificaHijo(const ABytes: TArray<Byte>; APagina: TPaginaDelHijo): string;
 begin
   // phPorLinea: cada linea por su cuenta, con su salto. Una secuencia UTF-8
   // nunca lleva un byte 10, asi que partir por el no rompe ninguna
@@ -679,10 +685,11 @@ const
   CABEZA_DEL_CONFINADO = 16 * 1024 * 1024;
   COLA_DEL_CONFINADO = 16 * 1024 * 1024;
 
+{ Lo que escribio, en bytes: quien lo quiere como texto lo pasa por DecodificaHijo. }
 function RunCore(const ACmdLine, AWorkDir: string; ATimeoutMs: Integer;
   AContenedor: PContenedor; out AExitCode: Cardinal;
   out ATimedOut: Boolean; const AEntorno: string = '';
-  APagina: TPaginaDelHijo = phConsola; ATopeAlcanzado: PUInt64 = nil): string;
+  ATopeAlcanzado: PUInt64 = nil): TBytes;
 var
   SA: TSecurityAttributes;
   ReadH, WriteH: THandle;
@@ -985,7 +992,7 @@ begin
       end;
     end;
   end;
-  // lo que escribio, como texto (DecodificaHijo); recortado, '...' donde falta
+  // lo que escribio; recortado, '...' donde falta
   if Recortado then
   begin
     if Length(Cola) > COLA_DEL_CONFINADO then
@@ -999,7 +1006,7 @@ begin
     else
       Bytes := Bytes + Cola;
   end;
-  Result := DecodificaHijo(Bytes, APagina);
+  Result := Bytes;
 end;
 
 function AvisoDePaclient(const ASalida: string): string;
@@ -1024,11 +1031,17 @@ function RunCapturedIn(const ACmdLine, AWorkDir: string; ATimeoutMs: Integer;
 var
   Cortado: Boolean;
 begin
-  Result := RunCore(ACmdLine, AWorkDir, ATimeoutMs, nil, AExitCode, Cortado, AEntorno, APagina);
+  Result := DecodificaHijo(RunCore(ACmdLine, AWorkDir, ATimeoutMs, nil, AExitCode, Cortado, AEntorno), APagina);
   // matado por SU plazo: se dice, detras de lo que escribio. Salia como un "exit 1" mas, y un build de mas
   // de diez minutos, un git o un paclient cortados no se distinguian de un error suyo (E3 de cierre-1-37-0)
   if Cortado then
     AnadeLinea(Result, MsgFmt(SN_PROCESO_CORTADO_FMT, [(ATimeoutMs + 999) div 1000]));
+end;
+
+function RunCapturedBytes(const ACmdLine: string; ATimeoutMs: Integer;
+  out AExitCode: Cardinal; out ACortado: Boolean): TArray<Byte>;
+begin
+  Result := TArray<Byte>(RunCore(ACmdLine, '', ATimeoutMs, nil, AExitCode, ACortado));
 end;
 
 function RunCapturedEnContenedor(const ACmdLine, AWorkDir: string;
@@ -1039,8 +1052,8 @@ var
   Copia: TContenedor;
 begin
   Copia := AC; // RunCore lo quiere por puntero, y AC es const
-  Result := RunCore(ACmdLine, AWorkDir, ATimeoutMs, @Copia, AExitCode,
-    ATimedOut, AEntorno, APagina, ATopeAlcanzado);
+  Result := DecodificaHijo(RunCore(ACmdLine, AWorkDir, ATimeoutMs, @Copia, AExitCode,
+    ATimedOut, AEntorno, ATopeAlcanzado), APagina);
 end;
 
 { ---- el proceso vivo (P3 de la 1.32.0) ---- }

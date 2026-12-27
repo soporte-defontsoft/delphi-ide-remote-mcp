@@ -70,6 +70,7 @@ type
     [Test] procedure EscalaEsLaMediaYNoTiraLineas;
     [Test] procedure ReducirNoCambiaUnColorLiso;
     [Test] procedure LineaDeTamanoLectorInversoDelCompositor;
+    [Test] procedure ElPngDetrasDeUnTextoYElCortado;
   end;
 
 implementation
@@ -307,6 +308,32 @@ begin
       Assert.Fail(Format('el byte %d vale %d', [I, Sal[I]]));
   Assert.IsTrue(Iguales(Ent, ReducePixeles(Ent, 3440, 40, 0, W, H)), 'sin ancho pedido, la misma');
   Assert.AreEqual(3440, W);
+end;
+
+{ la captura de Android: el PNG viene detras de lo que mide la pantalla, y uno cortado por
+  el camino trae su tamano en la cabecera }
+procedure TImageTests.ElPngDetrasDeUnTextoYElCortado;
+var
+  Png, Todo: TArray<Byte>;
+  W, H, Donde: Integer;
+begin
+  Png := [];
+  for var B in FIRMA_PNG do
+    Png := Png + [B];
+  Png := Png + TrozoPng(TROZO_IHDR, DatosIhdr(7, 5)) + TrozoPng(TROZO_IDAT, [1, 2, 3]) + TrozoPng(TROZO_IEND, nil);
+  Todo := TArray<Byte>(TEncoding.ASCII.GetBytes('Physical size: 7x5'#10)) + Png;
+  Donde := DondeEmpiezaElPng(Todo);
+  Assert.AreEqual(19, Donde);
+  Assert.IsTrue(PngEntero(Copy(Todo, Donde, MaxInt)), 'entero');
+  Assert.IsTrue(PngEntero(Png + [9, 9]), 'lo que venga detras del IEND no lo estropea');
+  Assert.AreEqual(-1, DondeEmpiezaElPng(Copy(Todo, 0, 22)), 'media firma no es un PNG');
+  Assert.AreEqual(-1, DondeEmpiezaElPng(nil), 'nada');
+  for var N := 0 to Length(Png) - 1 do
+    Assert.IsFalse(PngEntero(Copy(Png, 0, N)), Format('cortado a los %d bytes', [N]));
+  Assert.IsTrue(TamanoPngBytes(Copy(Png, 0, 40), W, H) and (W = 7), 'y cortado, su cabecera si dice un tamano');
+  Todo := Copy(Png);
+  Todo[42] := Todo[42] xor 1; // un byte del IDAT
+  Assert.IsFalse(PngEntero(Todo), 'un byte cambiado');
 end;
 
 procedure TImageTests.LineaDeTamanoLectorInversoDelCompositor;

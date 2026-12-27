@@ -691,8 +691,8 @@ Every key is documented in depth in [`settings.example.ini`](../settings.example
   workspace's list are refused at **both** access levels, every device-addressing command
   must name its `device` explicitly (an implicit target could be an unlisted device that
   happens to be the only one attached) — and, like every list since v0.98, **absent means
-  NO devices**, never unrestricted - and then `tools/list` does not announce `delphi_adb` to that workspace (1.28; it stays callable and refuses, and `delphi_help` says why). A screenshot writes a file with a name of its own under
-  `/sdcard/` and removes it whatever happens, so two captures of one device at once each get their own.
+  NO devices**, never unrestricted - and then `tools/list` does not announce `delphi_adb` to that workspace (1.28; it stays callable and refuses, and `delphi_help` says why). A screenshot comes straight
+  through adb and leaves no file on the device, so two captures of one device at once each get their own.
 - **`[Server] DelphiVersion`**: the ONE RAD Studio this server uses - the BDS version number
   (`37.0` = RAD Studio 13, `23.0` = 12 Athens, `22.0` = 11 Alexandria), and only from here.
   Absent = the newest with DelphiLSP, which the server then writes here at its first start. A

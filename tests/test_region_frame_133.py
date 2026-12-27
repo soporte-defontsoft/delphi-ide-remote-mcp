@@ -174,25 +174,11 @@ try:
         "  if (Length(A) >= 1) and (A[0] = 'start-server') then\n"
         "    Exit;\n"
         "  TFile.AppendAllText(TPath.Combine(Aqui, 'lineas.txt'), string(GetCommandLine) + #13#10, TEncoding.UTF8);\n"
-        "  var Dev := TPath.Combine(Aqui, 'Dev');\n"
-        "  ForceDirectories(Dev);\n"
         "  if (Length(A) >= 2) and (A[0] = '-s') then\n"
         "    A := Copy(A, 2, MaxInt);\n"
         "  if (Length(A) >= 1) and (A[0] = 'get-state') then\n"
         "    Writeln('device')\n"
-        "  else if (Length(A) >= 4) and (A[0] = 'shell') and (A[1] = 'screencap') then\n"
-        "    TFile.Copy(TPath.Combine(Aqui, 'base.png'), TPath.Combine(Dev, TPath.GetFileName(A[3])), True)\n"
-        "  else if (Length(A) >= 3) and (A[0] = 'pull') then\n"
-        "    TFile.Copy(TPath.Combine(Dev, TPath.GetFileName(A[1])), A[2], True)\n"
-        "  else if (Length(A) >= 3) and (A[0] = 'shell') and (A[1] = 'rm') then\n"
-        "  begin\n"
-        "    if TFile.Exists(TPath.Combine(Dev, TPath.GetFileName(A[2]))) then\n"
-        "      TFile.Delete(TPath.Combine(Dev, TPath.GetFileName(A[2])));\n"
-        "  end\n"
-        "  else if (Length(A) >= 3) and (A[0] = 'shell') and (A[1] = 'wm') and (A[2] = 'size') then\n"
-        "    Writeln('Physical size: 80x40')\n"
-        "  else if (Length(A) >= 3) and (A[0] = 'shell') and (A[1] = 'wm') then\n"
-        "    Writeln('Physical density: 160');\n")
+        + mc.rama_de_la_captura('80x40').rstrip() + ";\n")
 finally:
     sc.cierra()
 # el adb que nombra el SDK va FUERA de la jaula: uno en una carpeta que la sesion escribe no se lanza (ADB-035)
@@ -232,7 +218,9 @@ try:
     check('preparacion: la captura entera trae tapScale 2 y el frame de la pantalla',
           entera.get('frame') == '40x20@80x40+0+0' and entera.get('tapScale') == {'x': 2, 'y': 2},
           (entera.get('frame'), entera.get('tapScale')))
-    ordenes()
+    o = ordenes()
+    check('A0b la captura es UNA orden de adb, y la del dispositivo le llega entera (ROJO en la 1.39.0: cinco)',
+          len(o) == 1 and o[0][:3] == ['-s', 'FALSO1', 'exec-out'] and len(o[0]) == 4, o)
     # A1: 10,5,20,10 de esa imagen = 20,10,40,20 de la pantalla = 10,5,20,10 del PNG
     j = mc.como_json(adb(command='screenshot', region='10,5,20,10', frame=entera.get('frame', ''))) or {}
     check('A1 screenshot con region+frame y tapScale 2: el recorte del PNG 10,5,20,10, con origin, y su frame en la pantalla',
