@@ -21,6 +21,9 @@
   V4 un proyecto nuevo: 1.0.0.0 y despues 1.0.0.1
   V5 sin platform ni config no escribe en el grupo de ningun build: dice que se repita con ellos
   V6 set-version despues: cuenta desde la nueva
+  V7 un grupo con su VerInfo_Keys y sin VerInfo_Build (el proyecto del informe, y 8 de los 46 reales que pueden bajar)
+  V8 sin platform ni config, los builds que bajarian se nombran aunque el de por defecto ya cuente
+  V9 el binario que no lleva la version lo dice (V7 a V9, segundo lector de la r5)
   L1 una unidad que ningun proyecto alcanza se niega en diagnostics, como dice ahora su descripcion
 
 Uso:  python tests/test_fricciones_139.py [ruta-a-DelphiLspMcp.exe]
@@ -145,11 +148,13 @@ try:
         m = re.search(r'FileVersion=([\d.]*)', suyo(dproj, 'VerInfo_Keys', cfg))
         return suyo(dproj, 'VerInfo_Build', cfg), m.group(1) if m else ''
     SIEMBRA, OTRO = mc.trozo_de_formato('SF_CFG_AUTOINC_SIEMBRA_FMT', 0), mc.trozo_de_formato('SF_CFG_AUTOINC_SIN_GRUPO_FMT', 0)
+    SIN_ELLA = mc.catalogo()['SF_CFG_AUTOINC_NO_INCLUIDA'].strip()
     V, r = crea('project-vcl', 'Version')
     r0 = call('delphi_config', {'command': 'set-version', 'project': V, 'version': '1.2.3.45', 'include': True})
     r = pon(V, 'VerInfo_AutoIncVersion', 'true')
     check('V5 sin platform ni config: que se repita con ellos, y en el grupo de ningun build se escribe nada', OTRO in r
-          and '1.2.3.45' in r and SIEMBRA not in r and [del_grupo(V, g) for g in ('Cfg_1_Win64', 'Cfg_2_Win64')] == [('', '')] * 2, (r, r0))
+          and 'Win64 Release (1.2.3.45)' in r and SIEMBRA not in r
+          and [del_grupo(V, g) for g in ('Cfg_1_Win64', 'Cfg_2_Win64')] == [('', '')] * 2, (r, r0))
     r = pon(V, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
     check('V1 con ellos, las dos claves con que cuenta msbuild en ese grupo, desde la version que lleva, y se dice',
           SIEMBRA in r and '1.2.3.45' in r and del_grupo(V) == ('45', '1.2.3.45') and del_grupo(V, 'Cfg_1_Win64') == ('', ''), (r, del_grupo(V)))
@@ -170,6 +175,21 @@ try:
     r = pon(N, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
     v = dos_builds(N)
     check('V4 un proyecto nuevo, desde 1.0.0.0', mc.es(r, 'SN_CFG_PROPERTY_PUESTA_FMT') and v == ['1.0.0.0', '1.0.0.1'], (r, v))
+    I, r = crea('project-vcl', 'DelInforme')
+    call('delphi_config', {'command': 'set-version', 'project': I, 'version': '2.98.0.3', 'include': True})
+    pon(I, 'VerInfo_Keys', 'CompanyName=;FileVersion=2.98.0.10;ProductVersion=2.98', platform='Win64', config='Release')
+    r = pon(I, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
+    v = dos_builds(I)
+    check('V7 un grupo con sus claves y sin contador, como el del informe (ROJO con la r5)',
+          '2.98.0.10' in r and v == ['2.98.0.10', '2.98.0.11'], (r, v, del_grupo(I)))
+    pon(I, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Debug')
+    r = pon(I, 'VerInfo_AutoIncVersion', 'true')
+    check('V8 sin platform ni config, nombra los builds que bajarian aunque el de por defecto ya cuente (ROJO con la r5)',
+          OTRO in r and 'Win32 Release (2.98.0.3)' in r and 'Win64' not in r[r.find(OTRO):], r)
+    r0 = pon(I, 'VerInfo_AutoIncVersion', 'true', platform='Win32', config='Release')
+    r = pon(P, 'VerInfo_AutoIncVersion', 'true', platform='Win64', config='Release')
+    check('V9 un binario que no lleva la version (una consola recien creada): lo dice; el que la lleva, no (ROJO con la r5)',
+          SIN_ELLA in r and SIEMBRA in r0 and SIN_ELLA not in r0, (r, r0))
 
     # ---- L: una unidad sin proyecto
     suelta = os.path.join(BASE, 'jail', 'suelta')

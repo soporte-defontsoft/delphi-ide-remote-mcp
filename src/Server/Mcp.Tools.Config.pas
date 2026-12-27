@@ -313,10 +313,10 @@ end;
 { msbuild cuenta la version (VerInfo_AutoIncVersion, su tarea IncrementBuildNumber) en el grupo de la configuracion y la
   plataforma que compila, y el binario la saca de la clave FileVersion del VerInfo_Keys de ese grupo. Sin las dos claves
   empieza en 1, y la version baja; con solo VerInfo_Build sube el contador y el binario sale siempre igual (medido en el
-  binario: el aviso de las candidatas r1 a r3 de la 1.39 mandaba poner solo esa). Las escribe en el grupo de APlat/ACfg
-  como las dejan msbuild y los proyectos reales (12 de 13), desde la version que lleva ese build, o desde su
-  VerInfo_Build si ya tenia uno. Contesta desde cual cuenta; '' = nada que poner: el grupo ya lleva sus claves, o ese
-  build no tiene una FileVersion (Android, iOS) }
+  binario: el aviso de las candidatas r1 a r3 de la 1.39 mandaba poner solo esa). Escribe la que falte, o las dos, en el
+  grupo de APlat/ACfg, como las dejan msbuild y los proyectos reales (12 de 13), desde la version que lleva ese build, o
+  desde su VerInfo_Build si ya tenia uno. Contesta desde cual cuenta; '' = nada que poner: el grupo ya lleva las dos, o
+  ese build no tiene una FileVersion de cuatro numeros (Android, iOS) }
 function SiembraLaCuenta(var AXml: string; const APlat, ACfg: string): string;
 var
   Nuevo, SuBuild, SusClaves: string;
@@ -326,25 +326,34 @@ begin
   var Partes := VersionDelProyecto(AXml, APlat, ACfg).Clave.Split(['.']);
   if Length(Partes) <> 4 then
     Exit;
+  // lo que ya lleva ESE grupo (quitarlo de una copia dice lo que habia, y no crea el grupo). Solo lo que le falta: con
+  // sus claves y sin contador, la forma del proyecto del informe, se daba por hecho y la version bajaba (segundo lector
+  // de la r5)
   Nuevo := AXml;
-  if not PonPropiedadDelBuild(Nuevo, ETIQUETAS_DE_VERSION[3], Partes[3], APlat, ACfg, False, SuBuild, Falta) then
+  if not PonPropiedadDelBuild(Nuevo, ETIQUETAS_DE_VERSION[3], '', APlat, ACfg, True, SuBuild, Falta) or
+     not PonPropiedadDelBuild(Nuevo, 'VerInfo_Keys', '', APlat, ACfg, True, SusClaves, Falta) then
     Exit;
-  if StrToIntDef(SuBuild, -1) >= 0 then
-  begin
+  var ConContador := StrToIntDef(SuBuild, -1) >= 0;
+  if ConContador and (SusClaves <> '') then
+    Exit;
+  if ConContador then
     Partes[3] := SuBuild;
-    // (el valor, por Partes: SuBuild es el out, que se vacia al entrar)
-    PonPropiedadDelBuild(Nuevo, ETIQUETAS_DE_VERSION[3], Partes[3], APlat, ACfg, False, SuBuild, Falta);
-  end;
-  var Claves := EffectiveProperty(AXml, 'VerInfo_Keys', APlat, ACfg).Split([';']);
-  for var I := 0 to High(Claves) do
-  begin
-    var Igual := Pos('=', Claves[I]);
-    if (Igual > 1) and SameText(Copy(Claves[I], 1, Igual - 1).Trim, 'FileVersion') then
-      Claves[I] := Copy(Claves[I], 1, Igual) + string.Join('.', Partes);
-  end;
-  if not PonPropiedadDelBuild(Nuevo, 'VerInfo_Keys', string.Join(';', Claves), APlat, ACfg, False, SusClaves, Falta) or
-     (SusClaves <> '') then
+  Nuevo := AXml;
+  if not ConContador and
+     not PonPropiedadDelBuild(Nuevo, ETIQUETAS_DE_VERSION[3], Partes[3], APlat, ACfg, False, SuBuild, Falta) then
     Exit;
+  if SusClaves = '' then
+  begin
+    var Claves := EffectiveProperty(AXml, 'VerInfo_Keys', APlat, ACfg).Split([';']);
+    for var I := 0 to High(Claves) do
+    begin
+      var Igual := Pos('=', Claves[I]);
+      if (Igual > 1) and SameText(Copy(Claves[I], 1, Igual - 1).Trim, 'FileVersion') then
+        Claves[I] := Copy(Claves[I], 1, Igual) + string.Join('.', Partes);
+    end;
+    if not PonPropiedadDelBuild(Nuevo, 'VerInfo_Keys', string.Join(';', Claves), APlat, ACfg, False, SusClaves, Falta) then
+      Exit;
+  end;
   AXml := Nuevo;
   Result := string.Join('.', Partes);
 end;
@@ -2517,21 +2526,39 @@ begin
   end;
   // el autoincremento cuenta en el grupo de cada build, y desde 1 si no lleva sus claves (informe de campo del
   // 26-dic-2026; E7 de la 1.39): con el build entero nombrado van con el; sin nombrarlo no se escribe en el grupo de
-  // ninguno, y se dice como. Una version que acaba en 0 no baja: nada que avisar
+  // ninguno, y se nombran los que bajarian: todos sus builds, que el de por defecto puede contar ya y otro no (segundo
+  // lector de la r5). Una version que acaba en 0 no baja: nada que avisar
   if SameText(Nombre, 'VerInfo_AutoIncVersion') and SameText(Valor, 'true') then
     if (Plat <> '') and (Cfg <> '') then
     begin
       var Desde := SiembraLaCuenta(Xml, Plat, Cfg);
       if Desde <> '' then
         Pisada := Pisada + MsgFmt(SF_CFG_AUTOINC_SIEMBRA_FMT, [Desde]);
+      var Lleva := VersionDelProyecto(Xml, Plat, Cfg);
+      if (Lleva.Clave <> '') and not Lleva.Incluida then
+        Pisada := Pisada + MsgText(SF_CFG_AUTOINC_NO_INCLUIDA);
     end
     else
     begin
-      var Copia := Xml;
-      var Lleva := SiembraLaCuenta(Copia, IfThen(Plat <> '', Plat, Info.PlataformaPorDefecto),
-        IfThen(Cfg <> '', Cfg, Info.ConfigPorDefecto));
-      if (Lleva <> '') and not Lleva.EndsWith('.0') then
-        Pisada := Pisada + MsgFmt(SF_CFG_AUTOINC_SIN_GRUPO_FMT, [Lleva]);
+      const TOPE_DE_BUILDS = 6;
+      var Plats, Cfgs, Bajan: TArray<string>;
+      Info.SusBuilds(Plats, Cfgs);
+      if Plat <> '' then
+        Plats := [Plat];
+      if Cfg <> '' then
+        Cfgs := [Cfg];
+      Bajan := [];
+      for var P in Plats do
+        for var C in Cfgs do
+        begin
+          var Copia := Xml;
+          var Lleva := SiembraLaCuenta(Copia, P, C);
+          if (Lleva <> '') and not Lleva.EndsWith('.0') then
+            Bajan := Bajan + [NombreDelBuild(P, C) + ' (' + Lleva + ')'];
+        end;
+      if Length(Bajan) > 0 then
+        Pisada := Pisada + MsgFmt(SF_CFG_AUTOINC_SIN_GRUPO_FMT, [string.Join(', ', Copy(Bajan, 0, TOPE_DE_BUILDS)) +
+          IfThen(Length(Bajan) > TOPE_DE_BUILDS, MsgFmt(SF_FILE_Y_MAS_FMT, [Length(Bajan) - TOPE_DE_BUILDS]))]);
     end;
   // lo que ya era no se escribe, ni copia (como set-active)
   if Xml = Original then

@@ -59,7 +59,7 @@ const
   { La version que dice el servidor (el handshake, delphi_workspace, delphi_report, la bandeja). Una CANDIDATA lleva la que
     viene y su numero, 1.39.0-r2, y el ritual se lo quita (release_check no deja publicar con el): hasta la 1.39 decia la
     publicada, y el 27-dic-2026 un agente le dijo a David que lo que ya tenia puesto estaba sin desplegar (su informe) }
-  SERVER_VERSION = '1.39.0-r5';
+  SERVER_VERSION = '1.39.0-r6';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -4133,14 +4133,20 @@ const
     'goes below it: remove-property %s and set-property again writes it at ' +
     'the end of its group.';
   { VerInfo_AutoIncVersion en el grupo de un build, con las dos claves con que cuenta (E7 de la 1.39; SiembraLaCuenta).
-    %0:s = la version desde la que cuenta }
+    %0:s = la version desde la que cuenta. Make no cuenta: AutoIncBuildNumber no va en su MakeDependsOn }
   SF_CFG_AUTOINC_SIEMBRA_FMT =
-    ' VerInfo_Build and VerInfo_Keys went into that same group with it: msbuild keeps the count there (without them, from ' +
-    '1) and the binary takes its version from there. That build counts from %0:s, one more after each build.';
-  { ...y sin decir de que build. %0:s = la version que lleva hoy el de por defecto }
+    ' That group has its own VerInfo_Build and VerInfo_Keys now: msbuild keeps the count there (from 1 without them), and ' +
+    'a binary that carries the version takes it from there. It counts from %0:s, one more after each whole build ' +
+    '(target=Make does not count).';
+  { ...y el binario de ese build no la lleva: subiria el contador y no se veria }
+  SF_CFG_AUTOINC_NO_INCLUIDA =
+    ' The binary of that build carries no version (VerInfo_IncludeVerInfo is not true for it): set-version with ' +
+    'include=true puts it in.';
+  { ...y sin decir de que build. %0:s = los que empezarian en 1, cada uno con la version que lleva }
   SF_CFG_AUTOINC_SIN_GRUPO_FMT =
-    ' NOTE: msbuild counts apart for each build, and from 1: repeat this call with platform= and config= for each build ' +
-    'you make, and that one counts from the version it has now, %0:s.';
+    ' NOTE: msbuild counts apart for each build, and from 1 where its own group says no number: the version of %0:s ' +
+    'would go down. Repeat this call with platform= and config= for each build you make, and that one goes on from the ' +
+    'version it has.';
 
   SN_CFG_PROPERTY_YA_FMT =
     '[CFG-137] %s is already %s for %s (the PropertyGroup %s): nothing ' +
