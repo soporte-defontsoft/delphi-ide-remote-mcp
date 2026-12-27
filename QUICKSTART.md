@@ -53,7 +53,8 @@ Roots=D:\Projects
   `Roots`** and nowhere else. Make it long and random, for example:
   `powershell -c "[guid]::NewGuid().ToString('N')+[guid]::NewGuid().ToString('N')"`.
 - `Roots=` is the jail: the folder (or folders, `;`-separated) that hold the
-  projects the agent may touch. Backslashes, a real drive.
+  projects the agent may touch. Backslashes, a real drive. A long list reads
+  better one below another: after a `;` it may go on in the next line.
 - To let the agent **read** code it must not touch - your other projects, to
   learn how things are done - add `ReadOnlyRoots=` with those folders, wherever
   they are: `Roots=D:\Sandbox` and `ReadOnlyRoots=D:\Projects` is an agent
@@ -121,6 +122,7 @@ tool reference is [docs/TOOLS.md](docs/TOOLS.md).
 | The server does not start: its `settings.ini` "is saved as" UTF-16 big endian or UTF-32, or has a UTF-8 BOM right before a section header | The Windows ini reader does not read those, and every section (or that one) would be lost. Save the file as UTF-8 without BOM, or as UTF-16 little endian ("UTF-16 LE" in Notepad). The message names the file, and the line of a stray BOM. |
 | The startup log says the `settings.ini` "could not be read", and every token is refused | Another process holds the file open exclusively, or the server's account has no read access to it: nothing in it is in force (no workspace; a stdio client started with a token answers `GUARD-030`). Close whatever holds it, or give the account read access, and restart the server. `delphi_workspace` says it too (`server.settingsUnreadable`). |
 | The startup log says a key "is no longer read", or a key or section "is not read by this server" | The first was retired (`AllowDesktopControl`, `AllowRun`, or a workspace's `DelphiVersion`, which now belongs to `[Server]`) and does nothing: remove it. The second (1.29.1) is a misspelled key or section, or one this version does not have: fix or remove it. |
+| The startup log says a section "has a line below ... that is NOT read" | A list goes on in the next line only after a `;`, and the line above has none (or that key is not a list). In `ReadOnlyPaths` or `ReadOnlyRoots` the workspace stays closed (`403`, `SYS-034`) until it is written right. |
 | `delphi_projects` finds nothing | `Roots=` does not point where the projects are (typo, wrong drive, forward slashes). |
 | `403` with `SYS-034` naming your workspace (a `401` before 1.18.2), and the startup log says an entry is "NOT loaded" | A place is declared by a path with its drive letter (`D:\...`, also on a share: map it to a letter). A root written as a network path (`\\server\share\x`), or as a relative one (`projects`, `\projects`), is not loaded, and a workspace with no root, or with a `ReadOnlyRoots` / `ReadOnlyPaths` / `VaultPath` entry that could not be loaded, admits nobody. The warning names the key and the entry. |
 | A root on a network drive letter fails under the service ("the drive cannot be found") | The service does not see the letters of the desktop session; at startup the server connects the ones the account has mapped with "reconnect at sign-in", and its log says what happened with each. |

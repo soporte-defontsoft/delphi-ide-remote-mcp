@@ -291,8 +291,7 @@ answers your client did not get go to THAT name's mailbox.
   a time: another call meanwhile (`SYS-043`), or one that finds the form
   changed (`DSGN-144`), writes nothing - repeat it. Each writes the form and its unit together, all
   or nothing, and a refusal says exactly what to do instead - including how
-  to add by hand what insert cannot place (a class the tables do not have, or
-  one that lives inside another component, such as a field inside its dataset:
+  to add by hand what insert cannot place (a class the tables do not have:
   its block, its published field, its unit in the uses, then
   `check-binding`). A frame of the project goes by `insert` too, by its class
   (one that would end up containing itself is refused, `DSGN-186`);
