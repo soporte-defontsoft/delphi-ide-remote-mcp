@@ -46,8 +46,8 @@ TEMP_JAULA = os.path.join(JAIL, mc.TEMPORALES)
 # que no vuelva a aparecer ninguna.
 VIEJAS = [os.path.join(tempfile.gettempdir(), n) for n in
           ('delphi-mcp-desktop', 'delphi-mcp-remoterun')]
-for v in VIEJAS:
-    mc.borra(v)
+# no se borran, que no las ha hecho esta bateria (las borraba al empezar, hasta el 28-dic-2026): se mira que sigan igual
+ESTABAN = {v: sorted(os.listdir(v)) if os.path.isdir(v) else None for v in VIEJAS}
 
 # Una migaja plantada a mano en la casa del servidor: al arrancar tiene que
 # desaparecer sola. Declarar una carpeta "borrable" no sirve de nada si no la
@@ -292,6 +292,8 @@ finally:
     except Exception:
         pass
     time.sleep(0.5)
+    check('las carpetas viejas del temporal de la maquina siguen como estaban: el servidor ya no escribe ahi',
+          {v: sorted(os.listdir(v)) if os.path.isdir(v) else None for v in VIEJAS} == ESTABAN, str(ESTABAN)[:300])
     mc.borra(BASE)
 
 mc.fin('test_round44')

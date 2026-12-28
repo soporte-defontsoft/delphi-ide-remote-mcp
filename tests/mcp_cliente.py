@@ -765,12 +765,48 @@ def _aparta_la_roja(ruta):
     return False
 
 
-def borra(ruta, pasadas=20):
-    """Borra un arbol aunque tenga ficheros de SOLO LECTURA (los objetos de un
+def por_que_no_se_borra(ruta, fuera=''):
+    """'' si las baterias pueden borrar esa ruta; si no, por que no. Solo mira: no toca nada. Solo lo de DENTRO de
+    RAIZ, y sin cruzar un enlace para llegar. borra() borraba cualquier ruta que le dieran (David, 28-dic-2026: "me
+    da mas miedo que una caja de bombas"). fuera: el motivo de quien borra algo SUYO en otro sitio (el NAS, otra
+    unidad); ahi el nombre tiene que decir de quien es: 'bateria', o el pid de esta."""
+    pelada = str(ruta or '').replace('\\\\?\\', '')
+    if not pelada.strip():
+        return 'la ruta viene vacia'
+    if not os.path.splitdrive(pelada)[0]:
+        return 'no dice en que unidad esta'
+
+    def entera(p):
+        # sin puntos, y en su forma larga: C:\Users\ABCDEF~1 es la misma carpeta que la de verdad. Lo que no
+        # existe no tiene forma larga: la de lo que lo contiene
+        hay, queda = os.path.abspath(p), ''
+        while not os.path.lexists(hay) and os.path.dirname(hay) != hay:
+            hay, queda = os.path.dirname(hay), '\\' + os.path.basename(hay) + queda
+        return os.path.normcase(larga(hay).rstrip('\\') + queda)
+    suya, casa = entera(pelada), entera(RAIZ)
+    if not suya.startswith(casa + '\\'):
+        nombre = os.path.basename(suya)
+        if fuera and ('bateria' in nombre or str(os.getpid()) in nombre):
+            return ''
+        return 'no esta dentro de %s%s' % (RAIZ, ', y su nombre no dice que sea de esta bateria' if fuera else '')
+    encima = os.path.dirname(suya)
+    while len(encima) >= len(casa):
+        if os.path.isjunction(encima) or os.path.islink(encima):
+            return 'se llega a ella cruzando el enlace %s' % encima
+        encima = os.path.dirname(encima)
+    return ''
+
+
+def borra(ruta, pasadas=20, fuera=''):
+    """EL borrado de las baterias: pregunta antes a por_que_no_se_borra, y si no se puede, RuntimeError.
+    Borra un arbol aunque tenga ficheros de SOLO LECTURA (los objetos de un
     .git los son): rmtree con ignore_errors los dejaba ahi, y la pasada
     siguiente de la bateria reventaba en makedirs (medido 2026-09-26 en
     test_v012, 148 objetos). Un enlace se quita como enlace, nunca lo de detras.
     La carpeta de una bateria ROJA no se borra: se aparta (_aparta_la_roja)."""
+    pega = por_que_no_se_borra(ruta, fuera)
+    if pega:
+        raise RuntimeError('NO SE BORRA %s: %s' % (ruta, pega))
     if os.path.isjunction(ruta) or os.path.islink(ruta):
         if os.path.isdir(ruta):
             os.rmdir(ruta)

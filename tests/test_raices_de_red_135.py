@@ -220,6 +220,6 @@ finally:
     srv.cierra()
     mc.borra(BASE)
     if RED:
-        mc.borra(RED)
+        mc.borra(RED, fuera='la carpeta que esta bateria crea en el NAS')
 
 mc.fin(TITULO)

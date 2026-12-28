@@ -118,7 +118,7 @@ try:
               for x, r in ((a, LOCAL), (b, RED))), (a[:500], b[:500]))
 finally:
     s.cierra()
-    mc.borra(RED)
+    mc.borra(RED, fuera='la carpeta que esta bateria crea en el NAS')
 
 mc.borra(BASE)
 mc.fin(TITULO)

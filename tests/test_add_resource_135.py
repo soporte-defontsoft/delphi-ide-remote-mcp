@@ -171,6 +171,6 @@ try:
 finally:
     srv.cierra()
     if RED:
-        mc.borra(RED)
+        mc.borra(RED, fuera='la carpeta que esta bateria crea en el NAS')
 mc.borra(BASE)
 mc.fin('1.35 (W24): add-resource y remove-resource, como Resources and Images del IDE')

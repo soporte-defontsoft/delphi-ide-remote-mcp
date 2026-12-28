@@ -118,7 +118,7 @@ check('run: dice que binario compilo y corrio, y existe', os.path.isfile(EXE_SUI
 # escribe HKCU). Hermana y no en otro sitio: las fuentes de prueba se buscan desde el exe (DesignerMetaGen,
 # Dproj) y lo que crea junto a el tiene que caer en la jaula (medido: copiado al scratchpad, 34 fallos).
 COPIA = os.path.join(os.path.dirname(os.path.dirname(EXE_SUITE)), 'CopiaDeLaBateria')
-mc.borra(COPIA)
+mc.borra(COPIA, fuera='la copia de la suite, junto a su exe')
 os.makedirs(COPIA)
 EXE_COPIA = os.path.join(COPIA, os.path.basename(EXE_SUITE))
 shutil.copy2(EXE_SUITE, EXE_COPIA)
@@ -129,7 +129,7 @@ finally:
     # EL borrador de las baterias, con paciencia: medido el 7-nov-2026, la carpeta se suelta 12 s despues
     # de acabar la suite (deja su __delphi-temp dentro; ningun proceso suyo sigue vivo, si el indexador de
     # Windows), y las 20 pasadas por defecto son ~10 s (un rmtree a secas, que calla, la dejo en la salida)
-    mc.borra(COPIA, pasadas=120)
+    mc.borra(COPIA, pasadas=120, fuera='la copia de la suite, junto a su exe')
 check('la copia de la suite no se queda en la salida del repo', not os.path.exists(COPIA), COPIA)
 salida = (r.stdout + r.stderr).decode('utf-8', 'replace')
 # lo que la suite NO midio (LspTests.Comun.NoSeMide): para DUnitX cuenta como pasado; aqui se dice y,

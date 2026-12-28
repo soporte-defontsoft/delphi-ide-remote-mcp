@@ -681,7 +681,7 @@ if not NETDIR or not os.path.isdir(NETDIR):
     print('NOTA J17: sin DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada) no se '
           'mide con git una raiz en una letra de red; la regla sola, en LspTests.Rutas')
 else:
-    mc.borra(RED)
+    mc.borra(RED, fuera='la carpeta que esta bateria crea en el NAS')
     MONO_R = os.path.join(RED, 'mono')              # el repo de OTRO, en la misma unidad
     A_R = os.path.join(MONO_R, 'a')                 # ...con una raiz de la sesion dentro
     DENTRO_R = os.path.join(RED, 'dentro')          # y otra raiz, con un repo que vive entero en ella
@@ -766,7 +766,7 @@ else:
     srv.cierra()
     # en la unidad de red no se deja nada, tampoco en rojo: no es la carpeta
     # temporal de las baterias (lo que fallo ya esta dicho en el check)
-    mc.borra(RED)
+    mc.borra(RED, fuera='la carpeta que esta bateria crea en el NAS')
 if mc.F == 0:
     git('worktree', 'remove', '--force', ENLAZADO, cwd=MONO)
     mc.borra(BASE)
