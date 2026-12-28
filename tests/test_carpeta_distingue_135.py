@@ -91,7 +91,7 @@ try:
           and 'Dentro.pas' not in r and 'Nieta.pas' not in r, r[:400])
     r = call('delphi_delete', {'path': CS})
     check('D6 borrar la carpeta: negado, y ella y lo suyo siguen ahi',
-          mc.fallo(r) and os.path.isfile(os.path.join(CS, 'Dentro.pas')) and
+          mc.abre(r, 'SR_GUARD_DISTINGUE_MAYUSCULAS_FMT') and os.path.isfile(os.path.join(CS, 'Dentro.pas')) and
           os.path.isfile(os.path.join(HIJA, 'Nieta.pas')), r[:300])
     r = call('delphi_read', {'path': os.path.join(NORMAL, 'Fuera.pas')})
     check('D7 control: la de al lado se lee', MARCA in r and not mc.fallo(r), r[:200])

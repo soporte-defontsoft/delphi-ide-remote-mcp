@@ -26,6 +26,9 @@ quedar es roto y callado.
   B2b los que rompe diciendo que el compilador no lo comprobo, los de SIN_COMPROBAR y ninguno mas
   B3 un rename negado no escribe nada
   B4 los que se aplicaban bien se siguen aplicando (APLICAN): arreglar uno roto no puede costar negar uno bueno
+  B4b ...y son TODOS los que se aplican: uno que no esta en la lista podria dejar de aplicarse sin que nadie lo viera
+     (el 28-dic-2026 eran 7)
+  B7 se niegan los de siempre: uno mas es un rename que se perdio; uno menos, uno que se gano, y hay que mirarlo
   B5 el compilador no avisa en falso: uno que queda igual no trae nada suyo
   B6 un rename que dice que se aplico ha cambiado algun fichero
 
@@ -81,7 +84,22 @@ APLICAN = {
     'c16/amp_metodo', 'c16/ayuda_alias', 'c16/ayuda_metodo', 'c16/ayuda_tipo', 'c16/constructor_virtual',
     'c16/gen_clase', 'c16/gen_defecto', 'c16/gen_lector', 'c16/global_valor', 'c16/heredado', 'c16/metaclase',
     'c16/metodo_valor', 'c16/prop_escritor', 'c16/prop_lector', 'c16/tapa_impl_a', 'c16/tapa_impl_b',
-    'c16/tapa_propio_a', 'c16/tapa_propio_d'}
+    'c16/tapa_propio_a', 'c16/tapa_propio_d', 'c2/param_sobrecarga1', 'c2/param_sobrecarga2', 'c2/sobrecarga_una',
+    'c3/prop_republicada', 'c4/for_var_dos', 'c4/for_var_uno', 'c4/t_defaultprop'}
+# ...y los que se niegan. Los demas se aplican, y la respuesta dice lo que rompen
+NIEGAN = {
+    'c1/external', 'c1/itf_misma_carpeta', 'c1/itf_searchpath_clase', 'c2/generico_lista_gen',
+    'c2/generico_lista_propia', 'c2/generico_lista_propia_sp', 'c2/generico_tpair', 'c2/nombre_programa',
+    'c2/unidad_desde_cualif', 'c2/unidad_desde_unit', 'c2/unidad_desde_uses', 'c3/ifdef_dos_decl',
+    'c3/inc_compartido', 'c3/nombre_programa', 'c3/unidad_sin_in_cualif', 'c3/unidad_sin_in_uses',
+    'c4/resolucion_cls', 'c4/resolucion_itf', 'c4/t_variante_bytes', 'c5/prop_rtl', 'c6/form_manejador',
+    'c6/raiz_tapada_global', 'c7/external_dpr', 'c7/external_impl', 'c7/generico_solo', 'c7/tpair_en_su_unidad',
+    'c7/unidad_puntos', 'c7/unidad_puntos_unit', 'c7/unidad_unit_sin_in', 'c8/cadena_getfield', 'c8/if_sizeof',
+    'c9/calificado_rtl', 'c9/hija_tlist_generica', 'c9/nodo_anidado', 'c9/variante_miembro', 'c10/coste_250',
+    'c11/param_en_inc', 'c12/cadena_misma_carpeta', 'c13/suelta_with', 'c14/anid2_c', 'c14/anid_c', 'c14/gen_a',
+    'c14/homo_b', 'c14/intfdecl', 'c14/kalias_b', 'c14/kalias_e', 'c15/gen_a', 'c16/amp_campo_uso',
+    'c16/enum_anidado', 'c16/enum_anidado_uso', 'c16/enum_scoped', 'c16/enum_scoped_uso', 'c16/gen_prop',
+    'c16/prop_stored'}
 CAMBIA_SU_SALIDA = {'c6/raiz_variable', 'c6/raiz_clase'}
 
 BASE = mc.carpeta('banco_rename_138')
@@ -188,6 +206,11 @@ try:
     ya_no = sorted(APLICAN - los('aplicado'))
     check('B4 los %d que se aplicaban bien se siguen aplicando' % len(APLICAN), not ya_no,
           [(k, veredicto[k], detalle[k]) for k in ya_no][:6])
+    sin_lista = sorted(los('aplicado') - APLICAN)
+    check('B4b ...y no falta ninguno en la lista', not sin_lista, sin_lista)
+    niegan = sorted(los('negado') ^ NIEGAN)
+    check('B7 se niegan los %d de siempre, ni uno mas ni uno menos' % len(NIEGAN), not niegan,
+          [(k, veredicto[k], detalle[k]) for k in niegan][:6])
     check('B6 un rename que dice que se aplico ha cambiado algun fichero', not los('aplicado sin escribir'),
           [(k, detalle[k]) for k in sorted(los('aplicado sin escribir'))][:6])
     en_falso = sorted(los('aplicado y avisado') - CAMBIA_SU_SALIDA)

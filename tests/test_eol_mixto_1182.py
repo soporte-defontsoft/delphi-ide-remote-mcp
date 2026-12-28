@@ -148,7 +148,7 @@ try:
     p = fichero('t16.txt', MIXTO)
     r = call('delphi_textedit', {'path': p, 'edits': [{'old': 'dos\ntres', 'new': 'dos\ntres'}]})
     check('T16 textedit: un BLOQUE con old == new no reescribe nada (la LF de "dos" sigue)',
-          lee(p) == MIXTO, '%s %s' % (lee(p), corto(r)))
+          mc.abre(r, 'SN_PATCH_EDITS_SIN_CAMBIOS_FMT') and lee(p) == MIXTO, '%s %s' % (lee(p), corto(r)))
 
     p = fichero('t17.txt', MIXTO)
     call('delphi_textedit', {'path': p, 'old': 'dos', 'new': 'dos\nNUEVA'})

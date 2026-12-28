@@ -43,6 +43,12 @@ def anunciadas(srv):
     return {t['name'] for t in ((m or {}).get('result') or {}).get('tools', [])}
 
 
+def adb_pasa(call, device):
+    """La lista lo deja pasar: contesta lo que viene DETRAS de ella (devices no lleva device, ADB-028). Un
+    'not adb_negado' lo cumplia tambien un silencio (28-dic-2026, contra un servidor mudo)."""
+    return mc.es(call('delphi_adb', {'command': 'devices', 'device': device}), 'SR_ADB_NO_VA_CON_COMANDO_FMT')
+
+
 def adb_negado(call, device):
     return mc.es(call('delphi_adb', {'command': 'devices', 'device': device}), 'SR_ADB_ALLOWLIST_FMT')
 
@@ -66,7 +72,7 @@ check('O2 [Tools] Only= del settings.ini con coma y blanco: se anuncian las dos'
 srv = stdio(3, {'DELPHI_MCP_ADB_DEVICES': LISTA})
 try:
     check('O3 DELPHI_MCP_ADB_DEVICES con coma y blanco: el segundo esta en la lista',
-          not adb_negado(srv.call, '192.0.2.2'))
+          adb_pasa(srv.call, '192.0.2.2'))
     check('O3 ...y uno que no esta sigue negado (ADB-005)', adb_negado(srv.call, '192.0.2.3'))
 finally:
     srv.cierra()
@@ -81,7 +87,7 @@ try:
     c = mc.Http(puerto, TOKEN)
     c.session('listas-operador')
     check('O4 AdbAllowedDevices= de un workspace con coma y blanco: el segundo esta en la lista',
-          not adb_negado(c.call, '192.0.2.2'))
+          adb_pasa(c.call, '192.0.2.2'))
     check('O4 ...y uno que no esta sigue negado (ADB-005)', adb_negado(c.call, '192.0.2.3'))
 finally:
     proc.kill()

@@ -30,7 +30,7 @@ S = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': WORK}), nombre='v163', t=120)
 try:
     S.call('delphi_paserver', {'command': 'add-profile', 'name': 'perfilVISIBLE', 'platform': 'Linux64',
                                'host': '192.0.2.9', 'pass_word': 'probe123SECRETO'})
-    S.call('delphi_paserver', {'command': 'add-profile', 'name': 'q', 'platform': 'Linux64',
+    S.call('delphi_paserver', {'command': 'add-profile', 'name': 'perfilCONTROL', 'platform': 'Linux64',
                                'host': '192.0.2.9', 'password': 'probe456CONTROL'})
 finally:
     S.cierra()
@@ -45,7 +45,7 @@ for f in glob.glob(os.path.join(os.path.dirname(EXE), 'logs', '*.log')):
 check('P1 (V163) un secreto con clave "pass_word" NO sale en claro en el log (como lo lee el binder)',
       'probe123SECRETO' not in texto, texto[-400:])
 check('P2 control: la clave literal "password" tambien queda enmascarada',
-      'probe456CONTROL' not in texto, texto[-400:])
+      'probe456CONTROL' not in texto and 'perfilCONTROL' in texto, texto[-400:])
 check('P3 control: un valor NO secreto ("name") sigue legible en el log (no se sobre-enmascara)',
       'perfilVISIBLE' in texto, texto[-400:])
 

@@ -50,6 +50,9 @@ DA_OTRO = {'campo_y_variable/Niv:g', 'parametro_como_rutina/Eco:p', 'records_en_
 CONFUNDE = DA_OTRO | {'campo_y_variable/Niv:f', 'parametro_como_rutina/Eco:r', 'records_en_una_linea/CX:a'}
 # ...y de los que hover describe a otro que se llama igual (los de DA_OTRO que hover conoce)
 HOVER_DE_OTRO = {'campo_y_variable/Niv:g'}
+# las cuentas de hoy (1.40.0, 28-dic-2026), que solo pueden crecer. Sin ellas, references podia dejar de contestar del todo
+# y sus dos checks salian verdes (miran lo que contesta), hover se conformaba con 400 y rename con el 80 %
+REFERENCES_CONTESTA, HOVER_CONTESTA, RENAME_SE_DEJA = 341, 539, 317
 
 fuentes, verdad = formas.lee()
 lineas = {f: t.split('\n') for f, t in fuentes.items()}
@@ -155,19 +158,22 @@ try:
             if sim not in HOVER_DE_OTRO:
                 ejemplos.append(dice(sim, (f, l, c), 'hover dice la linea %s: %s' % (m.group(2), ' '.join(r.split())[:160])))
     check('M4 hover en %d apariciones: ninguno describe la declaracion de OTRO del mismo nombre (ROJA sin el arreglo)' % hovers,
-          not ejemplos and hovers > 400, (len(ejemplos), ejemplos[:10]))
+          not ejemplos, (len(ejemplos), ejemplos[:10]))
+    check('M4d ...y contesta en las %d de siempre' % HOVER_CONTESTA, hovers >= HOVER_CONTESTA, hovers)
     check('M4b ...y su lista, al dia', not (HOVER_DE_OTRO - de_otro), sorted(HOVER_DE_OTRO - de_otro))
     j, r = pregunta('delphi_hover', papel['excepciones_anidadas/E:c']['='])
     check('M4c el segundo on E: de un except: su linea tal cual, y dice que el motor describia la del primero (LSP-067)',
           mc.es(r, 'SN_HOVER_DE_OTRA_DECLARACION_FMT') and 'EAbort' in r and 'EConvertError' not in r, r[:500])
 
-    sobran, faltan, inexactas, se_deja = [], [], [], 0
+    sobran, faltan, inexactas, mudas, se_deja = [], [], [], [], 0
     for sim, pp in sorted(papel.items()):
         suyos = set().union(*(sitios[x] for x in formas.familia(sim)))
         j, r = pregunta('delphi_references', pp['='])
         si, duda = filas(j, 'confirmed'), filas(j, 'unverified')
         if sim not in CONFUNDE and si - suyos:
             sobran.append(dice(sim, pp['='], sorted(x[1] + 1 for x in si - suyos)))
+        if not j:
+            mudas.append(sim)
         if j and sim not in CONFUNDE and sitios[sim] - si - duda:
             faltan.append(dice(sim, pp['='], sorted(x[1] + 1 for x in sitios[sim] - si - duda)))
         j, r = pregunta('delphi_rename_symbol', pp['='], newname=nombre[sim] + 'Zz')
@@ -177,8 +183,11 @@ try:
                 inexactas.append(dice(sim, pp['='], sorted(x[1] + 1 for x in filas(j, 'changes') ^ suyos)))
     check('M2 references desde las %d declaraciones: ninguna confirmada de otro' % len(papel), not sobran, sobran[:12])
     check('M2b ...y lo que falta se dice', not faltan, faltan[:12])
+    check('M2c ...y contesta en las %d de siempre' % REFERENCES_CONTESTA, len(papel) - len(mudas) >= REFERENCES_CONTESTA,
+          mudas[:12])
     check('M3 rename desde las %d: si se deja, sus apariciones y nada mas' % len(papel), not inexactas, inexactas[:12])
-    check('M3b ...y se deja en casi todas (la 1.37.0, en 1 de cada 4 no)', se_deja > 0.8 * len(papel), (se_deja, len(papel)))
+    check('M3b ...y se deja en las %d de siempre (la 1.37.0, en 1 de cada 4 no)' % RENAME_SE_DEJA, se_deja >= RENAME_SE_DEJA,
+          (se_deja, len(papel)))
 finally:
     s.cierra()
 

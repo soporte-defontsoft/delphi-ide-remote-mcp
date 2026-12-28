@@ -47,7 +47,7 @@ try:
     r = edita()
     check('E1 enlace a un fichero de fuera en el sitio de la copia: se niega, fuente y victima como estaban '
           '(ROJO contra el build de las 14:12)',
-          mc.rechazado(r) and open(U, 'rb').read() == FUENTE and open(VICTIMA, 'rb').read() == b'de otro\r\n',
+          mc.abre(r, 'SR_JAIL_LINK_FMT') and open(U, 'rb').read() == FUENTE and open(VICTIMA, 'rb').read() == b'de otro\r\n',
           r[:400])
 
     # E2: colgante (cada caso desde el mismo fuente: contra un build sin el arreglo, E1 lo cambia)
@@ -57,7 +57,7 @@ try:
     os.symlink(VICTIMA, COPIA)
     r = edita()
     check('E2 el mismo enlace colgante: se niega y la victima no se crea',
-          mc.rechazado(r) and open(U, 'rb').read() == FUENTE and not os.path.exists(VICTIMA), r[:400])
+          mc.abre(r, 'SR_JAIL_LINK_FMT') and open(U, 'rb').read() == FUENTE and not os.path.exists(VICTIMA), r[:400])
     os.remove(COPIA)
 
     # C1: sin enlace

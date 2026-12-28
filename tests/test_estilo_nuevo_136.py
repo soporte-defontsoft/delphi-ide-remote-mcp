@@ -82,7 +82,7 @@ try:
     r = srv.call('delphi_styles', {'command': 'insert', 'path': NUEVO, 'classname': 'TLayout', 'name': 'malo',
                                    'props': 'NoExisteEstaProp=1'}, t=300)
     check('N6 una propiedad que la clase no tiene: negada como set y nada escrito',
-          mc.rechazado(r) and bytes_de(NUEVO) == antes, r[:400])
+          mc.abre(r, 'SR_STYLES_FMX_LO_IGNORARIA_FMT') and bytes_de(NUEVO) == antes, r[:400])
 
     r = srv.call('delphi_styles', {'command': 'lint', 'path': NUEVO}, t=300)
     j = mc.como_json(r) or {}

@@ -51,7 +51,7 @@ try:
           mc.abre(t, 'SR_HELP_TOOL_NO_DISPONIBLE_FMT') and cat['SF_HELP_SIN_DESTINO_ADB'] in t, t[:400])
     t = srv.call('delphi_desktop', {'command': 'status', 'profile': 'no-existe-b10'})
     check('D4 ...siguen llamables: delphi_desktop contesta (una negativa suya, no "esa tool no existe")',
-          t != '' and not mc.es(t, 'SR_SYS_TOOL_NOT_FOUND_FMT'), t[:300])
+          mc.abre(t, 'SR_PASERVER_RUN_DISABLED'), t[:300])
 finally:
     srv.cierra()
 

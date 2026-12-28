@@ -274,7 +274,7 @@ try:
         {'old': 'rep', 'new': 'CAMBIADA', 'occurrence': 5},
     ])})
     check('R14c con el ancla repetida tampoco pasa de largo',
-          mc.rechazado(r) and open(f2, 'rb').read() == antes2, r[:220])
+          mc.abre(r, 'SR_PATCH_OCCURRENCE_FMT') and open(f2, 'rb').read() == antes2, r[:220])
     # R16: un ancla VACIA con occurrence en una tanda tumbaba la tool con un
     # Access violation (el mensaje de rechazo hacia ''.Split()[0]; medido
     # 2026-09-26 contra produccion). Se rechaza como cualquier otra.
@@ -282,7 +282,7 @@ try:
         {'old': '', 'new': 'CAMBIADA', 'occurrence': 5},
     ])})
     check('R16 ancla vacia + occurrence: se rechaza, sin Access violation',
-          mc.rechazado(r) and 'Access violation' not in r and
+          mc.abre(r, 'SR_PATCH_OCURRENCIA_SIN_TEXTO_FMT') and 'Access violation' not in r and
           open(f2, 'rb').read() == antes2, r[:220])
 
     # R17: el salto FINAL de new, una regla (LineasDeNew): uno es el fin de

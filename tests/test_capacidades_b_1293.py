@@ -187,12 +187,12 @@ try:
           (antes, r[:300]))
     r = call('delphi_build', {'project': DPROJ, 'out': os.path.join(FUERA, 'fuera.log')}, t=600)
     check('B3 out fuera de las raices: negado, nada escrito alli',
-          mc.fallo(r) and not mc.es(r, 'SR_SYS_UNKNOWN_PARAM_FMT') and not os.path.exists(os.path.join(FUERA, 'fuera.log')),
+          mc.abre(r, 'SR_JAIL_FMT') and not os.path.exists(os.path.join(FUERA, 'fuera.log')),
           r[:300])
     if HAY_ENLACE:
         r = call('delphi_build', {'project': DPROJ, 'out': os.path.join(ENLACE, 'por-el-enlace.log')}, t=600)
         check('B4 out por un junction a una victima fuera: negado, la victima intacta',
-              mc.fallo(r) and not mc.es(r, 'SR_SYS_UNKNOWN_PARAM_FMT') and os.listdir(VICTIMA) == [],
+              mc.abre(r, 'SR_JAIL_LINK_FMT') and os.listdir(VICTIMA) == [],
               (r[:300], os.listdir(VICTIMA)))
     else:
         check('B4 out por un junction (no se pudo plantar el junction)', False, 'mklink /J fallo')

@@ -171,8 +171,9 @@ respuestas = mc.en_paralelo(PORT, TOKEN, 'delphi_designer',
                             [{'command': 'lint', 'path': dst} for dst in copiados], t=300, nombre='dc')
 vigilante.para()
 check('corpus: ningun renderizador puso una ventana en la barra ni abrio un cuadro de dialogo',
-      vigilante.ventanas == 0 and vigilante.cuadros == 0, vigilante.resumen())
-check('corpus: ningun renderizador robo el foco', vigilante.foco == 0, vigilante.resumen())
+      vigilante.muestras > 10 and vigilante.ventanas == 0 and vigilante.cuadros == 0, vigilante.resumen())
+# (con sus muestras: si su hilo se cae no mira nada, y las cuentas a cero salian verdes)
+check('corpus: ningun renderizador robo el foco', vigilante.muestras > 10 and vigilante.foco == 0, vigilante.resumen())
 for dst, r in zip(copiados, respuestas):
     rel = os.path.relpath(dst, FORMS)
     if not any(mc.abre(r, c) for c in ('SN_DESIGNER_LINT_OK_FMT', 'SN_DESIGNER_LINT_BAD_FMT',

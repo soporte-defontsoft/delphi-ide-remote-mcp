@@ -269,7 +269,7 @@ try:
     n = len(LOG)
     r = pide('pin_http', method='POST', path='eco', body='{}')
     check('A2b CH2 un pin con baseUrl http: la entrada no se usa y al servidor no llega nada (llegaba con su token)',
-          mc.rechazado(r) and not llegaron(n) and 'token-pin-http-129' not in r, (r[:300], llegaron(n)))
+          mc.abre(r, 'SR_API_INUTILIZABLE_FMT') and not llegaron(n) and 'token-pin-http-129' not in r, (r[:300], llegaron(n)))
     # CH9 (revisor del paisaje de la 1.29): el fichero abierto con escritura por otro proceso (un editor) se lee
     # igual; su lector era TFile.ReadAllBytes, que niega la escritura a otro, y la llamada moria en una excepcion.
     # r+b abre con lectura y escritura y no toca un byte.
@@ -381,7 +381,7 @@ try:
     n = len(LOG)
     r = pide('eco', path='binario', out=fuera)
     check('A11 ...un out= fuera de la jaula se niega antes de llamar',
-          mc.rechazado(r) and not os.path.exists(fuera) and not llegaron(n), r[:300])
+          mc.abre(r, 'SR_JAIL_FMT') and not os.path.exists(fuera) and not llegaron(n), r[:300])
 
     r = pide('eco', path='grande')
     j = mc.como_json(r)

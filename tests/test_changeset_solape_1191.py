@@ -64,7 +64,7 @@ try:
           p.get('unresolved') == 1 and 'line 17 is the one operation 1' in str(op3.get('anchor', '')), r[:500])
     r = cs(command='commit', id=i)
     check('...y no hay commit: nada cambio en disco',
-          mc.rechazado(r) and open(U, newline='').read() == '\r\n'.join(FUENTE) and not os.path.exists(NUEVO), r[:300])
+          mc.abre(r, 'SR_CHANGESET_NOT_PREVIEWED') and open(U, newline='').read() == '\r\n'.join(FUENTE) and not os.path.exists(NUEVO), r[:300])
     cs(command='rollback', id=i)
 
     escribe()

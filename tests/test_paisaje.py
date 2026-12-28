@@ -3389,7 +3389,7 @@ check('mutante de los checks que no miden: se cazan los tres, y no el que dice l
 LITERALES, NO_NEGADAS, SOLO_NIEGAN = flojas(TEXTOS_PY)
 check('ningun check con una condicion cierta escrita', not LITERALES, LITERALES)
 check('"aceptado" es not mc.fallo(r), no not mc.rechazado(r)', not NO_NEGADAS, NO_NEGADAS)
-SOLO_NIEGAN_TOPE = 192  # 23-dic-2026 (236 antes de la revision de baterias de la 1.38)
+SOLO_NIEGAN_TOPE = 188  # 28-dic-2026 (192 antes del servidor mudo; 236 antes de la revision de baterias de la 1.38)
 check('los checks que solo niegan: %d, el tope declarado (solo puede encoger: si baja, se baja el tope)' % len(SOLO_NIEGAN),
       len(SOLO_NIEGAN) == SOLO_NIEGAN_TOPE, (SOLO_NIEGAN_TOPE, SOLO_NIEGAN))
 # ---- LAS GLOBALES DEL BUILD (revisor E, 21-oct-2026): cada /p:Nombre que la orden de

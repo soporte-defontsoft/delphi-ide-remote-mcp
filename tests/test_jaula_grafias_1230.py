@@ -47,7 +47,7 @@ try:
                      mc.abre(r, 'SR_JAIL_FMT') and not os.path.exists(nuevo), (r[:200], os.path.exists(nuevo)))
             r = srv.call('delphi_read', {'path': os.path.join(RAIZ, 'nada.txt')})
             mc.check('%s: DENTRO de la raiz se sirve, no GUARD-002 (la jaula no niega lo suyo)' % etiqueta,
-                     not mc.abre(r, 'SR_JAIL_FMT'), r[:200])
+                     mc.abre(r, 'SR_LSP_NO_FILE_FMT'), r[:200])
         finally:
             srv.cierra()
 finally:

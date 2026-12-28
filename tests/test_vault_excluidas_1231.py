@@ -76,11 +76,13 @@ try:
 
     check('E4 backups/ de la raiz sigue excluido', excluida(lee('backups/mcp/vieja/secreto.md')))
     r = nombres('secreto')
-    check('E4 ...y search no lo lista', 'secreto.md' not in r and 'marcaE4' not in contenido, (r[:300], contenido[:300]))
+    check('E4 ...y search no lo lista', mc.abre(r, 'SN_VAULT_SIN_RESULTADOS_RECUERDA_INDICE_FMT') and
+          'secreto.md' not in r and 'marcaE4' not in contenido, (r[:300], contenido[:300]))
     for rel in ('notas.bak.md', 'viejo.bak/nota.md', 'a.bak1.md'):
         check('E5 una copia .bak sigue excluida: %s' % rel, excluida(lee(rel)))
     r = nombres('notas') + nombres('bak1')
-    check('E5 ...y search no las lista', 'marcaE5' not in contenido and 'notas.bak.md' not in r and
+    check('E5 ...y search no las lista', mc.ids(r).count(mc.id_de('SN_VAULT_SIN_RESULTADOS_RECUERDA_INDICE_FMT')) == 2 and
+          'marcaE5' not in contenido and 'notas.bak.md' not in r and
           'a.bak1.md' not in r, (r[:300], contenido[:400]))
     for rel in ('.git/x.md', '.obsidian/x.md', 'projects/p/.claude/x.md', 'projects/p/.trash/x.md'):
         check('E6 los metadatos, a cualquier profundidad: %s' % rel, excluida(lee(rel)))

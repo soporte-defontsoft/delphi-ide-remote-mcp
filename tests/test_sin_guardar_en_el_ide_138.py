@@ -114,7 +114,7 @@ try:
     check('I4 ...y nombra solo la que esta a medias (ROJO)', 'UMain.pas' in nombra(r) and 'UOtra.pas' not in nombra(r), r[-500:])
 
     r = cambia('UMain.pas', 77, 78)
-    check('I5 una edicion que se niega: sin nota', mc.fallo(r) and mc.no_es(r, NOTA), r[-300:])
+    check('I5 una edicion que se niega: sin nota', mc.abre(r, 'SR_ANCLA_NO_ESTA_FMT') and mc.no_es(r, NOTA), r[-300:])
     r = s.call('delphi_read', {'path': en('UMain.pas')})
     check('I6 una lectura: sin nota', 'UNO = 3;' in r and mc.no_es(r, NOTA), r[-300:])
 

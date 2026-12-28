@@ -232,6 +232,6 @@ for url in ('ssh://?@evil.example/x', 'ssh://#@evil.example/x', 'ssh://\\x@evil.
     r = srv3.call('delphi_git', {'repo': os.path.join(BASE, 'clon3'), 'command': 'clone',
                   'message': url})
     check('GitRemotes vacio, clone %s: negado sin llegar a git' % url,
-          mc.rechazado(r) and not mc.llego_a_git(r), r[:200])
+          mc.abre(r, 'SR_GIT_REMOTE_AMBIGUA_FMT') and not mc.llego_a_git(r), r[:200])
 srv3.mata()
 mc.fin('git arg filter battery')

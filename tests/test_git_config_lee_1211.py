@@ -86,7 +86,7 @@ try:
     r, err = g(repo=REPO_RO, command='config', name='user.name')
     check('C4 en una raiz de solo lectura, leer va', not err and 'Bateria Lee' in r, r[:300])
     r, err = g(repo=REPO_RO, command='config', name='user.name', message='Intruso')
-    check('C4b ...y escribir no', err and lee(CFG_RO) == antes_ro, r[:300])
+    check('C4b ...y escribir no', mc.abre(r, 'SR_REFERENCE_ROOT_FMT') and lee(CFG_RO) == antes_ro, r[:300])
 
     r, err = g(command='config', name='core.editor')
     check('C5 otra clave sigue negada aunque sea para leer (GIT-024)',

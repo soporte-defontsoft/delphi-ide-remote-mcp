@@ -108,10 +108,10 @@ try:
     if HAY_SIM:
         r = srv.call('delphi_read', {'path': SIM})
         check('H1b P3 delphi_read de un symlink al enlace duro: negado y el secreto no sale (lo leia)',
-              mc.rechazado(r) and 'SECRETO-H2' not in r, r[:300])
+              mc.es(r, NEGATIVA) and 'SECRETO-H2' not in r, r[:300])
         r = srv.call('delphi_textedit', {'path': SIM, 'old': SECRETO, 'new': 'PISADO'})
         check('H5b P3 delphi_textedit por el symlink: negado y el de fuera intacto',
-              mc.rechazado(r) and open(SEC).read() == SECRETO, r[:300])
+              mc.es(r, NEGATIVA) and open(SEC).read() == SECRETO, r[:300])
     r = srv.call('delphi_search', {'root': STY, 'query': 'SECRETO-H2-1211', 'pattern': '*.txt'})
     check('H2 delphi_search no encuentra el secreto y dice que se salto el enlace (SEARCH-003)',
           'SECRETO-H2' not in r and '"total":0' in r and mc.es(r, 'SN_SEARCH_ILEGIBLES_FMT') and 'leak.txt' in r,

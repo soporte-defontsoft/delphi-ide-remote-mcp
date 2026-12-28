@@ -47,7 +47,7 @@ try:
     r = d(command='set', path=F, component='Arriba', prop='RadiusX', value='4')
     check('R1 RadiusX: la sugerencia es XRadius (ROJO: ninguna)', mc.fallo(r) and 'XRadius' in r and 'YRadius' not in r, r[:500])
     r = d(command='set', path=F, component='Arriba', prop='Radius', value='4')
-    check('R1 control: Radius a secas empata de verdad, sin elegir una', mc.fallo(r) and not re.search(r'mean .?[XY]Radius', r),
+    check('R1 control: Radius a secas empata de verdad, sin elegir una', mc.abre(r, 'SR_DESIGNER_SET_INVALIDO_FMT') and not re.search(r'mean .?[XY]Radius', r),
           r[:500])
 
     # ---------------------------------------------------------------------------------- E1, E2
