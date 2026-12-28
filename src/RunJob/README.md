@@ -1,8 +1,8 @@
 # `src/RunJob/` — the launcher PAServer starts on a target
 
-`McpRunJob` is the small console program the server uploads with every remote
-execution — `delphi_paserver remote-run` and every `delphi_desktop` gesture —
-and that PAServer starts on the target machine. One source, two builds:
+`McpRunJob` is the small console program behind every remote execution —
+`delphi_paserver remote-run` and every `delphi_desktop` gesture —: the server puts
+it on the target machine and PAServer starts it there. One source, two builds:
 `McpRunJob` (Linux64, ELF) and `McpRunJob.exe` (Win64), both shipped in
 [`node/`](../../node) next to the desktop nodes. `BuildGroup.bat quiet build
 Release` compiles and copies both.
