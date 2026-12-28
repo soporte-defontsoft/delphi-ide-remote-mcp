@@ -27,6 +27,13 @@ the MCP `initialize` response (`serverInfo.version`).
 - **A `delphi_adb` screenshot is one trip to the device instead of five**, 2.0 s to 1.2 on a tablet over wifi: the
   picture comes straight through adb, with no file left on the device, while it says what its screen measures. A picture
   cut on the way is now a failure that says so (`ADB-027`).
+- **A gesture measured on a window answers with that window**, legible, where it answered with the whole desktop shrunk to
+  1280 and the agent asked for another screenshot to see what its click had done. The `frame` already says what it was
+  looking at: `delphi_desktop` gives that same part back (or the window it is in), and the whole desktop, saying why, if
+  something changed outside it, as a dialog that opens (`DESK-040`, `DESK-041`). `key`, and `type` without `x,y`, take
+  the frame too. With `region=`, `out=` or no frame, as before.
+- Without `maxwidth`, a capture of `delphi_desktop` is at most 1280 wide **and** 1024x768 pixels of area: the area is what
+  a model pays for, and a window that is nearly square cost half again as much as the whole of a wide desktop.
 - After a gesture on Linux the node waits a second for the application to answer, and somewhat more if the screen is
   still moving: an application that answers after 0.7 s is in the capture, and one half painted is not.
 
@@ -35,11 +42,16 @@ the MCP `initialize` response (`serverInfo.version`).
 - **The text of every reduced image was jagged**: a capture of `delphi_desktop` or `delphi_adb` and a `delphi_designer`
   preview wider than `maxwidth`. The VCL puts its own stretch mode over the one the server asked for and dropped whole
   rows and columns of pixels; each pixel is now the mean of those it covers, and small letters can be read.
+- **A capture waited for the build of somebody else to end.** `delphi_desktop`, `delphi_adb` and `preview` put the picture
+  in the server's own folder under the lock of the project files, which a build holds from beginning to end: the click was
+  done at once and its answer came when the other agent's build finished, 49 s later in a measured case and minutes in
+  others. What the server leaves in its own house waits for nobody.
 - **A click that closed a window could kill the node on Linux** (`DESK-028`, "ended with code 1"): a window gone while the
   list of windows was being read is an error of the X server, and Xlib ends the program on it. The agent got the list of
   before the click; it happened to four real ones, on a dialog and on a tooltip.
 - The echo of a gesture (`NODE-014` and its family) names a pixel of the desktop and says so: it said "of the
   screenshot", and measured on a reduced one or on a crop it was another.
+- On a GNOME desktop with a scale, `windows` listed one that nobody sees ("mutter guard window").
 - A `region=` far wider or taller than the screen answered an internal error (`CAPT-008`); it is cut to the screen, as
   any other that goes past its edge.
 

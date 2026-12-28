@@ -90,6 +90,10 @@ function FrameOf(AImgW, AImgH, ASrcW, ASrcH, AOX, AOY: Integer; AEscW: Integer =
   de antes, de adb, del disenador - o no es un frame. La inversa de FrameOf, con
   EL mismo patron que FramePoint. }
 function EscritorioDelFrame(const AFrame: string; out AW, AH: Integer): Boolean;
+{ El trozo del escritorio que cubre la imagen de AFrame, en sus pixeles; False si es el
+  escritorio entero, si el frame no lo lleva o si no es un frame: el que miraba el agente
+  al medir un gesto sobre una ventana o una region (1.40). AImagen, el ancho de la imagen }
+function TrozoDelFrame(const AFrame: string; out X, Y, W, H, AImagen: Integer): Boolean;
 
 { x,y medidos sobre la imagen de AFrame -> pixeles del espacio de tap. Sin
   frame, AX/AY tal cual (pixeles de la captura, como siempre). '' = bien;
@@ -279,6 +283,13 @@ var
   IW, IH, SW, SH, OX, OY: Integer;
 begin
   Result := (LeeFrame(AFrame, IW, IH, SW, SH, OX, OY, AW, AH) = '') and (AW > 0) and (AH > 0);
+end;
+
+function TrozoDelFrame(const AFrame: string; out X, Y, W, H, AImagen: Integer): Boolean;
+var
+  IH, EW, EH: Integer;
+begin
+  Result := (LeeFrame(AFrame, AImagen, IH, W, H, X, Y, EW, EH) = '') and (EW > 0) and ((W < EW) or (H < EH));
 end;
 
 { UN punto de la imagen de un frame (AV, de 0 a AImagen) en pixeles de lo

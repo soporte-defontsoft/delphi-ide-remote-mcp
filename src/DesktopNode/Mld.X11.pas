@@ -87,6 +87,7 @@ uses
 
 const
   IsViewable = 2;
+  X_INPUT_ONLY = 2; // class de XWindowAttributes: recibe el raton y no se pinta (X.h)
   XA_CARDINAL = 6;
   XA_WINDOW = 33;
   { un XClientMessageEvent (Xlib.h) }
@@ -368,7 +369,6 @@ var
   Num, I: Cardinal;
   At: TXWindowAttributes;
   V: TVentana;
-  RaizW, RaizH: Integer;
 
   { Titulo y PID del primer descendiente que los tenga (pocos niveles: un
     marco lleva dentro al cliente, no un arbol). }
@@ -416,7 +416,6 @@ begin
     FError := MsgText(SF_NODE_SIN_CONEXION_X11);
     Exit(False);
   end;
-  TamanoRaiz(RaizW, RaizH);
   Hijos := nil;
   Num := 0;
   if XQueryTree(FDisp, XDefaultRootWindow(FDisp), Raiz, Padre, Hijos, Num) = 0 then
@@ -491,9 +490,10 @@ begin
         var Transparente := (Length(Opacidad) = 1) and (Opacidad[0] = 0);
         { Sin nombre no es una ventana para quien mira (un menu, un tooltip).
           Y la ventana GUARDIA de Mutter lleva nombre ("mutter guard window",
-          medido 24-sep) pero no es de nadie: sin PID y tapando la raiz entera. }
-        if (V.Titulo <> '') and not Transparente and not ((V.Pid = 0) and (V.X = 0) and (V.Y = 0) and
-           (V.Ancho = RaizW) and (V.Alto = RaizH)) then
+          medido 24-sep) pero no se ve: es de SOLO ENTRADA, y eso lo dice el
+          servidor X. Se la reconocia por tapar la raiz entera, y con escala en el
+          escritorio no la tapa: salia en cada lista del Fedora (28-dic-2026) }
+        if (V.Titulo <> '') and not Transparente and (At.Clase <> X_INPUT_ONLY) then
           AVentanas := AVentanas + [V];
       end;
       Inc(P);

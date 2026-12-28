@@ -507,6 +507,13 @@ image with a `frame` token. Measure x,y ON THAT IMAGE and call `tap` (or
 `type`, which presses there first: one trip) with those x,y and
 `frame=<the token, copied as it is>`: the server converts scale and crop
 origin for you - never divide by a scale or add an origin yourself.
+**Work on the window, not on the whole desktop**: `screenshot
+window="<title>"` once, and then every gesture with the `frame` of that image
+(`key` and `type` take it too) answers with that same window, at the same
+size: look at the answer, no other screenshot needed. When something changed
+outside it - a dialog, a window that closed - the answer is the whole desktop
+and says so (`DESK-041`): `windows` names what opened, `screenshot window=`
+shows it.
 `double-tap` is the double click there (a row or an icon that opens on it):
 two `tap` calls are two runs of the node, never one double click. `drag`
 presses at x,y and releases at `tox,toy`, both on the same screenshot: a
@@ -546,7 +553,7 @@ desktop pixels, what `region=` takes: a caret blink is a few pixels, a
 dialog is a box). No `screenChanged` = not measured (a fallback capture, a
 change of screen size, a failed capture, an older node). That capture is taken
 about a second after the gesture: what the application answers later (a query,
-a report) is not in it yet. Take a `screenshot`
+a report) is not in it yet, and it did not fail for that. Take a `screenshot`
 before repeating a gesture, and never repeat blind one that saves or sends.
 
 It needs `AllowRemoteRun` and the profile's host in `RemoteHosts`, as remote-run,

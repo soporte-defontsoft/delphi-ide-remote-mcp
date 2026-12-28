@@ -49,10 +49,20 @@
     que el agente va a ver, en vez de viajar entera para encogerla aqui (con una foto
     de fondo son 8 MB contra 1; Q2 de la 1.40) }
   NODO_OPCION_ANCHO = '--ancho=';      // --ancho=<pixeles como mucho>
+  { ...y, si el agente no dijo cuanto, tampoco mas de esta superficie (AnchoQueCabe) }
+  NODO_OPCION_PIXELES = '--pixeles=';  // --pixeles=<ancho por alto, como mucho>
   { ...y el trozo que va a ver (region=, o la ventana de window=): recortarlo aqui era
     traer la pantalla entera para quedarse con 30 KB, 2,4 s contra 0,8 en el Zorin }
   NODO_OPCION_TROZO = '--trozo=';      // --trozo=<x> <y> <ancho> <alto>
   NODO_OPCION_VENTANA = '--ventana=';  // --ventana=<parte de su titulo> (TituloCasa)
+  { ...o el trozo en el que el agente midio el gesto (su frame): se le devuelve ESE, y si
+    el gesto cambio algo fuera de el, la ventana que lo contiene, y si tambien fuera de
+    ella, el escritorio entero. Se le devolvia siempre entero y encogido, y no se leia:
+    pedia otra captura tras cada gesto (25 de las 66 llamadas de una sesion, 28-dic-2026) }
+  NODO_OPCION_MISMO = '--mismo=';      // --mismo=<x> <y> <ancho> <alto>
+  { ...y ESE trozo, al ancho de la imagen en la que midio: gasta lo que el eligio y lo que
+    midio en una imagen vale en la siguiente. Lo demas, a NODO_OPCION_ANCHO }
+  NODO_OPCION_ANCHO_MISMO = '--ancho-mismo='; // --ancho-mismo=<pixeles>
   { Sin orden, el nodo mira el escritorio entero, manos incluidas, y cuenta lo que ve:
     es lo que pide status. mira es la captura sola. }
   NODO_ORDEN_MIRA = 'mira';

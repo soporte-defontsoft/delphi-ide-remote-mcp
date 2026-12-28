@@ -73,6 +73,10 @@ type
     [Test] procedure ElPngDetrasDeUnTextoYElCortado;
     [Test]
     procedure ElTrozoQueRecortaElNodo;
+    [Test]
+    procedure LoQueCambiaFueraDelTrozo;
+    [Test]
+    procedure ElAnchoQueCabe;
   end;
 
 implementation
@@ -1380,6 +1384,68 @@ begin
   Assert.IsFalse(LeeTrozo('3 0 0 8', AX, AY, AW, AH), 'sin ancho no hay trozo');
   Assert.IsFalse(LeeTrozo('-3 0 20 8', AX, AY, AW, AH), 'negativo: lo ajusta el servidor');
   Assert.AreEqual('', SalidaParaElAgente(LineaDeTrozo(3, 0, 20, 8), False), 'no se le ensena');
+end;
+
+procedure TImageTests.LoQueCambiaFueraDelTrozo;
+var
+  Antes, Despues: TArray<Byte>;
+  X, Y, W, H, Ancho: Integer;
+
+  procedure Pinta(AX, AY, AW, AH: Integer);
+  begin
+    Despues := Copy(Antes);
+    for var F := AY to AY + AH - 1 do
+      for var C := AX to AX + AW - 1 do
+        Despues[(F * 400 + C) * 4] := 255;
+  end;
+
+begin
+  // un escritorio de 400 x 300 (una de cada 2000 partes son 60 pixeles) y el trozo 100,50 200x100
+  SetLength(Antes, 400 * 300 * 4);
+  Pinta(150, 80, 50, 50);
+  Assert.IsFalse(CambiaFuera(Antes, Despues, 400, 300, 100, 50, 200, 100), 'todo dentro');
+  Pinta(0, 0, 0, 0);
+  Assert.IsFalse(CambiaFuera(Antes, Despues, 400, 300, 100, 50, 200, 100), 'nada');
+  Pinta(390, 290, 10, 6);
+  Assert.IsFalse(CambiaFuera(Antes, Despues, 400, 300, 100, 50, 200, 100), 'el reloj: 60 justos');
+  Pinta(390, 280, 10, 7);
+  Assert.IsTrue(CambiaFuera(Antes, Despues, 400, 300, 100, 50, 200, 100), 'algo mas que el reloj');
+  Pinta(250, 100, 100, 100);
+  Assert.IsTrue(CambiaFuera(Antes, Despues, 400, 300, 100, 50, 200, 100), 'un dialogo que asoma');
+  Assert.IsFalse(CambiaFuera(Antes, Despues, 400, 300, 0, 0, 400, 300), 'fuera del escritorio entero no hay nada');
+  // y el trozo, el del frame de una ventana o una region; el de la pantalla entera no lo es
+  Assert.IsTrue(TrozoDelFrame('900x537@1250x746+10+20/3440x1440', X, Y, W, H, Ancho));
+  Assert.AreEqual(900, Ancho);
+  Assert.AreEqual('10 20 1250 746', TrozoEnTexto(X, Y, W, H));
+  Assert.IsFalse(TrozoDelFrame('1280x536@3440x1440+0+0/3440x1440', X, Y, W, H, Ancho), 'entera');
+  Assert.IsFalse(TrozoDelFrame('1280x800@2000x1200+0+0', X, Y, W, H, Ancho), 'sin el escritorio (Android, el disenador)');
+  Assert.IsFalse(TrozoDelFrame('una cosa', X, Y, W, H, Ancho), 'no es un frame');
+end;
+
+procedure TImageTests.ElAnchoQueCabe;
+const
+  TOPE = 1024 * 768;
+begin
+  Assert.AreEqual(1280, AnchoQueCabe(3440, 1440, 1280, TOPE), 'una pantalla ancha: manda el ancho');
+  Assert.AreEqual(1088, AnchoQueCabe(1350, 896, 1280, TOPE), 'una ventana casi cuadrada: la superficie');
+  Assert.AreEqual(700, AnchoQueCabe(700, 546, 1280, TOPE), 'la que cabe, la suya');
+  Assert.AreEqual(1280, AnchoQueCabe(1350, 896, 1280, 0), 'sin tope de superficie');
+  Assert.AreEqual(1350, AnchoQueCabe(1350, 896, 0, 0), 'sin ninguno');
+  Assert.AreEqual(1, AnchoQueCabe(2, 9000000, 0, TOPE), 'nunca nada');
+  // la que ya se redujo no se reduce otra vez, sea cual sea su forma
+  for var W := 300 to 3900 do
+    if W mod 37 = 0 then
+      for var H := 200 to 2400 do
+        if H mod 53 = 0 then
+        begin
+          var A := AnchoQueCabe(W, H, 1280, TOPE);
+          var B := Round(H * (A / W));
+          if B < 1 then
+            B := 1;
+          if AnchoQueCabe(A, B, 1280, TOPE) <> A then
+            Assert.Fail(Format('%d x %d da %d x %d, y esa se reduciria otra vez a %d', [W, H, A, B,
+              AnchoQueCabe(A, B, 1280, TOPE)]));
+        end;
 end;
 
 initialization

@@ -114,9 +114,9 @@ type
     property Window: string read FWindow write FWindow;
     [SchemaDescription(SP_ADBLINUX_INLINE)]
     property Inline_: Boolean read FInline write FInline;
-    [SchemaDescription(SP_ADBLINUX_MAXWIDTH)]
+    [SchemaDescription(SP_DESKTOP_MAXWIDTH)]
     property MaxWidth: Integer read FMaxWidth write FMaxWidth;
-    [SchemaDescription(SP_CAPTURE_FRAME)]
+    [SchemaDescription(SP_DESKTOP_FRAME)]
     property Frame: string read FFrame write FFrame;
   end;
 
@@ -159,6 +159,11 @@ uses
 const
   // lo que puede tardar el nodo en una llamada (el plazo de su remote-run, y lo que dice DESK-029)
   PLAZO_DEL_NODO_MS = 60000;
+  // la superficie de la que no pasa una captura sin maxwidth (AnchoQueCabe): a un modelo le
+  // cuesta por pixeles, y una ventana casi cuadrada a 1280 de ancho eran 1.450 tokens de los
+  // de Claude contra 915 de la pantalla ancha entera. Con esta, 1.050, y la letra se lee
+  // (medido con dos modelos el 28-dic-2026)
+  PIXELES_DE_UNA_CAPTURA = 1024 * 768;
 
 { type: el plazo del nodo para un texto de ACaracteres - el de siempre mas lo
   que tarda el nodo de Linux en teclearlo en el peor caso (cada caracter por
@@ -538,8 +543,11 @@ var
   // RegionConFrame: la region vino medida en la imagen de un frame (1.33); como Apunta,
   // pide que ese frame sea de ESTE escritorio, pero no es un gesto (sin PX,PY)
   // YaRecortada: el trozo lo hizo el nodo, y la imagen que bajo es ese trozo
-  EsWin, HayVentana, ConRecorte, YaRecortada, Apunta, RegionConFrame: Boolean;
-  RX, RY, RW, RH, TX, TY, TW, TH, AnchoOrig, AltoOrig, PX, PY, QX, QY, Plazo, LargoDelType: Integer;
+  // Mismo: el gesto se midio sobre un trozo del escritorio (MX, MY, MW, MH, el de su frame,
+  // en una imagen de MImagen de ancho) y se le pide al nodo de vuelta (NODO_OPCION_MISMO)
+  EsWin, HayVentana, ConRecorte, YaRecortada, Apunta, RegionConFrame, Mismo: Boolean;
+  RX, RY, RW, RH, TX, TY, TW, TH, MX, MY, MW, MH, MImagen, AnchoOrig, AltoOrig, PX, PY, QX, QY, Plazo,
+    LargoDelType: Integer;
   Recorte: TArray<Byte>;
   Ventanas: TJSONArray;
 
@@ -613,12 +621,20 @@ begin
   LargoDelType := 0;
   if (Params.Region.Trim <> '') and (Params.Window.Trim <> '') then
     Exit(MsgText(SR_ADBLINUX_REGION_OR_WINDOW));
-  // screenshot y key no llevan x,y: su frame va con region, o no convierte nada (D8)
-  if MatchStr(Cmd, ['screenshot', 'key']) then
+  // screenshot no lleva x,y: su frame va con region, o no convierte nada (D8). El de key y
+  // el de un type sin x,y dicen que miraba el agente, y es lo que se le devuelve (Mismo):
+  // solo tiene que ser un frame
+  if Cmd = 'screenshot' then
   begin
     var SinRegion := FrameSinRegion(Params.Frame, Params.Region);
     if SinRegion <> '' then
       Exit(SinRegion);
+  end
+  else if MatchStr(Cmd, ['key', 'type']) and (Params.Frame.Trim <> '') then
+  begin
+    var MalFrame := FramePoint(Params.Frame, '0', '0', PX, PY);
+    if MalFrame <> '' then
+      Exit(MalFrame);
   end;
   if Params.Region.Trim <> '' then
   begin
@@ -910,16 +926,36 @@ begin
     out= la guarda a toda su resolucion. El hover sin region= va entero: su recorte sale
     de las ventanas que toca (RecuadroDelPuntero). Y un screenshot pide la captura sola,
     sin lo que cuenta status. El de un project= habla el protocolo que tenga }
+  // un gesto medido sobre una ventana o una region la devuelve otra vez, y no la pantalla
+  // entera encogida, que no se lee: tras cada gesto venia otra captura (1.40). Con out= o
+  // inline=false el agente quiere la captura, no mirar: entera, como siempre
+  Mismo := DelServidor and not ConRecorte and Params.Inline_ and (Params.Out_.Trim = '') and
+    MatchStr(Cmd, ['tap', 'double-tap', 'drag', 'scroll', 'type', 'key']) and
+    TrozoDelFrame(Params.Frame, MX, MY, MW, MH, MImagen) and
+    // el que apunta ya se nego arriba; una tecla o un texto con el frame de OTRO escritorio
+    // se teclea igual, y ese trozo ya no es el que miraba: el escritorio entero
+    (Apunta or (FrameDeOtroEscritorio(Params.Profile.Trim, Params.Frame) = ''));
   if DelServidor then
   begin
     var Como: TArray<string> := [];
-    if ConRecorte then
+    if Mismo then
+    begin
+      Como := [NODO_OPCION_MISMO + TrozoEnTexto(MX, MY, MW, MH)];
+      // al ancho que pide ahora o, si no lo dice, al de la imagen en que midio
+      if Params.MaxWidth <= 0 then
+        Como := Como + [NODO_OPCION_ANCHO_MISMO + IntToStr(MImagen)];
+    end
+    else if ConRecorte then
       Como := [NODO_OPCION_TROZO + TrozoEnTexto(RX, RY, RW, RH)]
     else if (Cmd = 'screenshot') and (Params.Window.Trim <> '') then
       Como := [NODO_OPCION_VENTANA + TextoParaElNodo(Params.Window.Trim)];
     if Params.Inline_ and (Params.Out_.Trim = '') and (Cmd <> 'status') and
        ((Cmd <> 'hover') or ConRecorte) then
+    begin
       Como := Como + [NODO_OPCION_ANCHO + IntToStr(AnchoEnLinea(Params.MaxWidth))];
+      if Params.MaxWidth <= 0 then
+        Como := Como + [NODO_OPCION_PIXELES + IntToStr(PIXELES_DE_UNA_CAPTURA)];
+    end;
     if Cmd = 'screenshot' then
       Args := Args + [NODO_ORDEN_MIRA];
     Insert(Como, Args, 1);
@@ -1122,6 +1158,8 @@ begin
           RecuadroDelPuntero(PX, PY, Ventanas, RX, RY, RW, RH);
           ConRecorte := True;
         end;
+        if Mismo and TrozoDelNodo(Salida, TX, TY, TW, TH) then
+          ConRecorte := True;
         // el trozo que hizo el nodo, ya ajustado al lienzo por EL mismo (Lsp.Png.AjustaAlLienzo)
         YaRecortada := (Fallo = '') and ConRecorte and TrozoDelNodo(Salida, TX, TY, TW, TH);
         if YaRecortada then
@@ -1201,10 +1239,15 @@ begin
             TapX := DeW / ImgW;
             TapY := DeH / ImgH;
           end;
+          // la del mismo trozo vuelve al ancho de la imagen en que midio, que pudo ser mayor
+          // que el de la casa: no se reduce otra vez
+          var Tope := AnchoEnLinea(Params.MaxWidth);
+          if Mismo and YaRecortada and (Params.MaxWidth <= 0) then
+            Tope := Max(Tope, MImagen);
           // el frame lleva el escritorio ENTERO de la captura (D17, a): el de una con
           // region= o window= no es su srcW x srcH
           var EnLinea := DeliverCapture('delphi_desktop', Local, Params.Inline_,
-            Params.MaxWidth, OX, OY, TapX, TapY, Return, '', '', EscW, EscH, 1 / TapX);
+            Tope, OX, OY, TapX, TapY, Return, '', '', EscW, EscH, 1 / TapX);
           // ...y la de un gesto apuntado con el frame de OTRO escritorio: se dice, como
           // hecho (D17, c: lo que (b) no pudo ver, un cambio sin captura en medio)
           var FW, FH: Integer;
@@ -1218,7 +1261,7 @@ begin
               Return.AddPair('hoverNote', MsgFmt(SN_DESKTOP_HOVER_FMT, [PX - OX, PY - OY]))
           // un gesto que pulso fuera de la region que pidio el agente: su recorte no ensena
           // ese punto, y se dice (en un drag, tambien donde se suelta)
-          else if Apunta then
+          else if Apunta and not Mismo then
             if FueraDelRecorte(PX, PY) then
               Return.AddPair('gestureNote', MsgFmt(SN_DESKTOP_GESTO_FUERA_FMT, [Cmd, PX, PY]))
             else if (Cmd = 'drag') and FueraDelRecorte(QX, QY) then
@@ -1233,7 +1276,11 @@ begin
              EscritorioDelFrame(Params.Frame, FW, FH) and ((FW <> EscW) or (FH <> EscH)) then
             Return.AddPair('gestureFrameNote', MsgFmt(SN_DESKTOP_REGION_OTRO_ESCRITORIO_FMT,
               [EscW, EscH, FW, FH]));
-          if ConRecorte then
+          if Mismo and ConRecorte then
+            Return.AddPair('note', MsgText(SN_DESKTOP_EL_MISMO_TROZO))
+          else if Mismo and (Return.GetValue('changedBox') <> nil) then
+            Return.AddPair('note', MsgText(SN_DESKTOP_CAMBIO_FUERA))
+          else if ConRecorte then
             Return.AddPair('note', MsgFmt(SN_ADBLINUX_CROP_NOTE_FMT, [RX, RY]))
           // "mide sobre esta imagen": solo si el agente la va a tener (la de
           // un gesto por stdio, sin enlace, se consume: consumed; 2ai)

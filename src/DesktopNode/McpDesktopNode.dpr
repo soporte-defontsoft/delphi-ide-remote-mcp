@@ -39,19 +39,31 @@ const
 {$I NodeProtocolo.inc}
 {$I NodeMano.inc}
 
+type
+  { un trozo del escritorio, en sus pixeles }
+  TTrozo = record
+    X, Y, Ancho, Alto: Integer;
+  end;
+
 var
   { Como quiere el servidor la captura (NODO_OPCION_ANCHO): el ancho al que se reduce,
     0 si entera }
   GAnchoPedido: Integer = 0;
+  GPixelesPedidos: Integer = 0; // ...y la superficie de la que no pasa (NODO_OPCION_PIXELES)
   { ...y el trozo que quiere en vez del escritorio entero, en sus pixeles: el de
     NODO_OPCION_TROZO, o el de la ventana de NODO_OPCION_VENTANA, que lo pone DiVentana
     al pasar por ella. GHayTrozo dice si ya se sabe cual es }
   GPideTrozo: Boolean = False;
   GHayTrozo: Boolean = False;
   GVentanaPedida: string;
-  GTrozo: record
-    X, Y, Ancho, Alto: Integer;
-  end;
+  GTrozo: TTrozo;
+  { ...o el del gesto (NODO_OPCION_MISMO): el que midio el agente y la ventana que lo
+    contiene, la de mas arriba, y la pantalla de antes del gesto, para saber si cambio algo
+    fuera de ellos (EligeElMismo). Sin GMismo.Ancho no se pidio; sin GSuVentana.Ancho no
+    hay ninguna; sin GAntes no se midio }
+  GMismo, GSuVentana: TTrozo;
+  GAnchoMismo: Integer = 0; // el de la imagen en que midio (NODO_OPCION_ANCHO_MISMO)
+  GAntes: TArray<Byte>;
   { Cuantos argumentos van delante de la orden: la clave y esas opciones }
   GDelante: Integer = 1;
 
@@ -78,6 +90,8 @@ begin
     A := ParamStr(GDelante + 1);
     if A.StartsWith(NODO_OPCION_ANCHO) then
       GAnchoPedido := StrToIntDef(A.Substring(Length(NODO_OPCION_ANCHO)), 0)
+    else if A.StartsWith(NODO_OPCION_PIXELES) then
+      GPixelesPedidos := StrToIntDef(A.Substring(Length(NODO_OPCION_PIXELES)), 0)
     else if A.StartsWith(NODO_OPCION_TROZO) then
     begin
       GPideTrozo := True;
@@ -87,6 +101,13 @@ begin
     begin
       GPideTrozo := True;
       GVentanaPedida := TextoDelServidor(A.Substring(Length(NODO_OPCION_VENTANA)));
+    end
+    else if A.StartsWith(NODO_OPCION_ANCHO_MISMO) then
+      GAnchoMismo := StrToIntDef(A.Substring(Length(NODO_OPCION_ANCHO_MISMO)), 0)
+    else if A.StartsWith(NODO_OPCION_MISMO) then
+    begin
+      if not LeeTrozo(A.Substring(Length(NODO_OPCION_MISMO)), GMismo.X, GMismo.Y, GMismo.Ancho, GMismo.Alto) then
+        GMismo := Default(TTrozo);
     end
     else
       Break;
@@ -98,25 +119,64 @@ end;
   escritorios (Lsp.TextoDelNodo; E7 de la 1.28), y si es la que pidio el servidor, la
   primera que casa, su sitio: es el trozo. }
 procedure DiVentana(AX, AY, AAncho, AAlto: Integer; const ATitulo: string);
+var
+  Sitio: TTrozo;
 begin
   Writeln(LineaDeVentana(AX, AY, AAncho, AAlto, ATitulo));
+  Sitio.X := AX;
+  Sitio.Y := AY;
+  Sitio.Ancho := AAncho;
+  Sitio.Alto := AAlto;
+  // la que contiene el centro del trozo del gesto y esta mas arriba: Windows lista de
+  // arriba abajo (EnumWindows) y X11 de abajo arriba (XQueryTree)
+  if (GMismo.Ancho > 0) {$IFDEF MSWINDOWS} and (GSuVentana.Ancho = 0) {$ENDIF} and
+     Rect(AX, AY, AX + AAncho, AY + AAlto).Contains(
+       Point(GMismo.X + GMismo.Ancho div 2, GMismo.Y + GMismo.Alto div 2)) then
+    GSuVentana := Sitio;
   if GHayTrozo or not TituloCasa(TextoEnUnaLinea(ATitulo), GVentanaPedida) then
     Exit;
   GHayTrozo := True;
-  GTrozo.X := AX;
-  GTrozo.Y := AY;
-  GTrozo.Ancho := AAncho;
-  GTrozo.Alto := AAlto;
+  GTrozo := Sitio;
+end;
+
+{ El trozo que se devuelve tras un gesto (NODO_OPCION_MISMO), DESPUES de la lista de
+  ventanas: el primero, del que midio el agente y su ventana, fuera del cual no cambio
+  nada. Sin ninguno, o sin saber como estaba antes, el escritorio entero, como siempre. }
+procedure EligeElMismo(const ADespues: TArray<Byte>; AAncho, AAlto: Integer);
+begin
+  if (Length(GAntes) = 0) or (Length(GAntes) <> Length(ADespues)) then
+    Exit;
+  var Los := TArray<TTrozo>.Create(GMismo, GSuVentana);
+  for var I := 0 to High(Los) do
+  begin
+    var Este := Los[I];
+    // una "ventana" que es el escritorio entero (Program Manager, el fondo de Windows) no es
+    // un trozo: va entero, y el servidor dice que cambio algo fuera
+    if (Este.Ancho > 0) and AjustaAlLienzo(Este.X, Este.Y, Este.Ancho, Este.Alto, AAncho, AAlto) and
+       ((Este.Ancho < AAncho) or (Este.Alto < AAlto)) and
+       not CambiaFuera(GAntes, ADespues, AAncho, AAlto, Este.X, Este.Y, Este.Ancho, Este.Alto) then
+    begin
+      GPideTrozo := True;
+      GHayTrozo := True;
+      GTrozo := Este;
+      if (I = 0) and (GAnchoMismo > 0) then
+      begin
+        GAnchoPedido := GAnchoMismo;
+        GPixelesPedidos := 0;
+      end;
+      Exit;
+    end;
+  end;
 end;
 
 { Si la captura va entera y sin reducir: sin nada pedido, si ya cabe, o cuando el trozo
   pedido no se sabe cual es }
-function VaEntera(AAncho: Integer): Boolean;
+function VaEntera(AAncho, AAlto: Integer): Boolean;
 begin
   if GPideTrozo then
     Result := not GHayTrozo
   else
-    Result := (GAnchoPedido <= 0) or (AAncho <= GAnchoPedido);
+    Result := AnchoQueCabe(AAncho, AAlto, GAnchoPedido, GPixelesPedidos) = AAncho;
 end;
 
 { Escribe la captura que se lleva el servidor, como la pidio, y lo dice: su CAPTURE= y,
@@ -139,9 +199,10 @@ begin
   // un trozo que cae fuera: entera, y el servidor lo dice con su medida
   Cortada := GHayTrozo and AjustaAlLienzo(X, Y, TW, TH, AAncho, AAlto);
   if Cortada then
-    Imagen := ReducePixeles(RecortaPixeles(APixeles, AAncho, X, Y, TW, TH), TW, TH, GAnchoPedido, W, H)
+    Imagen := ReducePixeles(RecortaPixeles(APixeles, AAncho, X, Y, TW, TH), TW, TH,
+      AnchoQueCabe(TW, TH, GAnchoPedido, GPixelesPedidos), W, H)
   else if not GPideTrozo then
-    Imagen := ReducePixeles(APixeles, AAncho, AAlto, GAnchoPedido, W, H);
+    Imagen := ReducePixeles(APixeles, AAncho, AAlto, AnchoQueCabe(AAncho, AAlto, GAnchoPedido, GPixelesPedidos), W, H);
   Result := GuardarPNG(ARuta, @Imagen[0], W, H, W * 4, 32);
   if not Result then
     Exit;
@@ -377,6 +438,11 @@ var
     except
       on E: Exception do
         Writeln(MsgFmt(SN_NODE_VENTANAS_FALLO_LISTA_FMT, [E.Message]));
+    end;
+    if Hizo and AntesBien and (Escritorio.Respaldo = '') and (GMismo.Ancho > 0) then
+    begin
+      GAntes := Antes;
+      EligeElMismo(Escritorio.Pixeles, Escritorio.Ancho, Escritorio.Alto);
     end;
     // al PNG como la quiere el servidor: el trozo, reducida, o entera
     if not EscribeLaCaptura(Ruta, Escritorio.Pixeles, Escritorio.Ancho, Escritorio.Alto) then
@@ -810,7 +876,9 @@ var
     Ruta := TPath.Combine(TPath.GetDirectoryName(ParamStr(0)), NODO_FICHERO_DE_LA_CAPTURA);
     // antes que la imagen: de la lista sale el trozo de window= (DiVentana)
     ListarVentanas(AFoto.Ancho, AFoto.Alto);
-    if (AFoto.Png <> nil) and (VaEntera(AFoto.Ancho) or (PixelesDe(AFoto) = nil)) then
+    if GMismo.Ancho > 0 then
+      EligeElMismo(PixelesDe(AFoto), AFoto.Ancho, AFoto.Alto);
+    if (AFoto.Png <> nil) and (VaEntera(AFoto.Ancho, AFoto.Alto) or (PixelesDe(AFoto) = nil)) then
     begin
       TFile.WriteAllBytes(Ruta, AFoto.Png);
       Writeln(NODO_CAPTURA, Ruta);
@@ -1223,7 +1291,10 @@ begin
             if Retrata(Despues) then
             begin
               if (Antes.Ancho = Despues.Ancho) and (Antes.Alto = Despues.Alto) then
+              begin
                 DiLoQueCambio(PixelesDe(Antes), PixelesDe(Despues), Despues.Ancho, Despues.Alto);
+                GAntes := PixelesDe(Antes);
+              end;
               Entrega(Despues);
             end;
           end

@@ -136,10 +136,23 @@ function CambioEntrePixeles(AAntes, ADespues: PByte; AAncho, AAlto, ABytesPorLin
 function ReducePixeles(const APixeles: TArray<Byte>; AAncho, AAlto, AMaxAncho: Integer;
   out AW, AH: Integer): TArray<Byte>;
 
+{ El ancho al que se reduce una imagen de AAncho x AAlto para que no pase de AMaxAncho (0,
+  sin tope) ni, con su alto en proporcion, de AMaxPixeles (0, sin tope): lo que cuesta a un
+  modelo es la superficie, y una ventana casi cuadrada a 1280 de ancho costaba la mitad mas
+  que una pantalla ancha. El de una que ya sale de aqui es el suyo: no se reduce dos veces. }
+function AnchoQueCabe(AAncho, AAlto, AMaxAncho, AMaxPixeles: Integer): Integer;
+
 { Un recorte X, Y, W, H, ajustado al lienzo de AAncho x AAlto: lo que se sale por un lado
   se pierde, no se inventa. False si no queda nada. EL ajuste de los dos que recortan una
   captura: el servidor (Lsp.Imagen.RecortaPngBytes) y el nodo de escritorio. }
 function AjustaAlLienzo(var X, Y, W, H: Integer; AAncho, AAlto: Integer): Boolean;
+
+{ Si entre dos capturas (de la forma de ReducePixeles) cambio algo FUERA de un trozo ya
+  ajustado al lienzo: entonces ese trozo solo no ensena lo que hizo un gesto. Que es algo
+  y que es el reloj no lo dice nadie; regla de la casa: menos de una parte de cada 2000 de
+  la pantalla no cuenta (el reloj del panel son unos cientos de pixeles; un globo de ayuda,
+  el doble de esa parte). }
+function CambiaFuera(const AAntes, ADespues: TArray<Byte>; AAncho, AAlto, X, Y, W, H: Integer): Boolean;
 
 { ...y ese trozo de APixeles (la forma de ReducePixeles), ya ajustado }
 function RecortaPixeles(const APixeles: TArray<Byte>; AAncho, X, Y, W, H: Integer): TArray<Byte>;
@@ -486,6 +499,20 @@ begin
   Result.Alto := MaxY - MinY + 1;
 end;
 
+function AnchoQueCabe(AAncho, AAlto, AMaxAncho, AMaxPixeles: Integer): Integer;
+begin
+  Result := AAncho;
+  if (AMaxAncho > 0) and (Result > AMaxAncho) then
+    Result := AMaxAncho;
+  if (AMaxPixeles <= 0) or (AAncho <= 0) or (AAlto <= 0) then
+    Exit;
+  // una fila de margen: el redondeo del alto de la que ya se redujo
+  if Int64(Result) * Round(AAlto * (Result / AAncho)) > Int64(AMaxPixeles) + Result then
+    Result := Trunc(Sqrt(AMaxPixeles * (AAncho / AAlto)));
+  if Result < 1 then
+    Result := 1;
+end;
+
 function AjustaAlLienzo(var X, Y, W, H: Integer; AAncho, AAlto: Integer): Boolean;
 begin
   if X < 0 then
@@ -504,6 +531,17 @@ begin
   if H > AAlto - Y then
     H := AAlto - Y;
   Result := (W > 0) and (H > 0);
+end;
+
+function CambiaFuera(const AAntes, ADespues: TArray<Byte>; AAncho, AAlto, X, Y, W, H: Integer): Boolean;
+var
+  Todo, Dentro: Int64;
+  Desde: NativeInt;
+begin
+  Desde := (NativeInt(Y) * AAncho + X) * 4;
+  Todo := CambioEntrePixeles(@AAntes[0], @ADespues[0], AAncho, AAlto, AAncho * 4, 4, 3).Pixeles;
+  Dentro := CambioEntrePixeles(@AAntes[Desde], @ADespues[Desde], W, H, AAncho * 4, 4, 3).Pixeles;
+  Result := (Todo - Dentro) * 2000 > Int64(AAncho) * AAlto;
 end;
 
 function RecortaPixeles(const APixeles: TArray<Byte>; AAncho, X, Y, W, H: Integer): TArray<Byte>;

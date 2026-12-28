@@ -1283,7 +1283,15 @@ begin
   // con el) no puede cambiar la carpeta del destino por un enlace entre la
   // pregunta y la escritura (revisor de P4: se preguntaba fuera). Lo que
   // tarda - empaquetar, bajar, el logcat - queda fuera: aqui solo se coloca.
-  EnterFileEdit;
+  // Es el de los escritores de la JAULA, como en EscribeBytes: lo que el servidor
+  // deja en su casa (una captura en transito, con nombre suyo) no lo comparte con
+  // nadie. Un build lo tiene cogido de principio a fin, y cada captura y cada gesto
+  // esperaban a que compilara OTRO, con el clic ya hecho: 49, 45 y 28 s en una sola
+  // sesion, y en un mes de uso real uno de cada tres de mas de 30 s (medido el
+  // 28-dic-2026, 1.40)
+  var ConCerrojo := ALugar = ltJaula;
+  if ConCerrojo then
+    EnterFileEdit;
   try
   try
     Motivo := ColocacionDenegada(ADestino, ALugar);
@@ -1375,7 +1383,8 @@ begin
         end);
   end;
   finally
-    LeaveFileEdit;
+    if ConCerrojo then
+      LeaveFileEdit;
   end;
 end;
 

@@ -59,7 +59,7 @@ const
   { La version que dice el servidor (el handshake, delphi_workspace, delphi_report, la bandeja). Una CANDIDATA lleva la que
     viene y su numero, 1.39.0-r2, y el ritual se lo quita (release_check no deja publicar con el): hasta la 1.39 decia la
     publicada, y el 27-dic-2026 un agente le dijo a David que lo que ya tenia puesto estaba sin desplegar (su informe) }
-  SERVER_VERSION = '1.40.0-r2';
+  SERVER_VERSION = '1.40.0-r3';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -3095,8 +3095,9 @@ const
     'target, or this server if PAServer runs in its user session), like ' +
     'adb for Android: SEE and ACT. The server deploys and updates the ' +
     'node doing the work (leave "project" empty). FLOW: ' +
-    'command=screenshot (whole desktop); measure the pixel on that ' +
-    'image; tap that x,y with its frame - the node handles the screen ' +
+    'command=screenshot (window= for one app; else the whole desktop); ' +
+    'measure the pixel on that image; tap that x,y with its frame: the ' +
+    'answer shows that window again - the node handles the screen ' +
     'scale. Every capture lists "windows" (title, rectangle in desktop ' +
     'pixels; Linux: only X11/Xwayland ones, every FMX app). A gesture also ' +
     'answers screenChanged, its screen before vs after when measured (false: ' +
@@ -3235,6 +3236,11 @@ const
     '. x,y and region measured on it go with its frame: the server ' +
     'converts, never divide yourself.';
 
+  { ...y lo de delphi_desktop sin maxwidth: la superficie es lo que cuesta (1.40) }
+  SP_DESKTOP_MAXWIDTH = SP_ADBLINUX_MAXWIDTH +
+    ' 0 also keeps a tall one within 1024x768 pixels of area; on a gesture, ' +
+    'the size of the image you measured on.';
+
   { como pulsar lo dice CAPT-003, que va con toda imagen en linea (frameNote): aqui
     se repetia en cada captura (1.29.4, revision de mensajes del 23-nov) }
   SN_CAPTURE_INLINE_NOTE_FMT =
@@ -3314,6 +3320,11 @@ const
     'image; the server converts (scale, crop origin). Omitted: x,y in ' +
     'pixels of the whole desktop or device display (region: as region ' +
     'says).';
+  { ...y lo que solo hace delphi_desktop: el gesto devuelve lo que el agente miraba (1.40) }
+  SP_DESKTOP_FRAME = SP_CAPTURE_FRAME +
+    ' Measured on a window or region (key, type: pass it too): the gesture ' +
+    'answers with that same part again, no other screenshot needed; if ' +
+    'something changed outside it, with the whole desktop.';
 
   SN_CAPTURE_FRAME_NOTE =
     '[CAPT-003] To act on this image: x,y measured ON it + frame=<the frame ' +
@@ -3378,7 +3389,8 @@ const
     '[DESK-004 INVALID_PARAM] region goes with command=screenshot and the ' +
     'gestures (it crops the capture that comes back; the gesture acts on ' +
     'the whole desktop), window only with command=screenshot (it crops) and raise ' +
-    '(the window it brings to the front).';
+    '(the window it brings to the front). A gesture measured on a window answers with ' +
+    'that window again by itself: give the frame of its screenshot. Nothing was sent.';
   { raise (1.30): la ventana que se sube se nombra siempre; sin ella no hay a quien }
   SR_DESKTOP_RAISE_NEEDWINDOW =
     '[DESK-037 INVALID_PARAM] raise needs "window": part of the title of the window ' +
@@ -3456,6 +3468,15 @@ const
   SN_ADBLINUX_CROP_NOTE_FMT =
     '[DESK-009] A CROP of the desktop from (%d,%d): a dialog that opened ' +
     'outside it is not in this image. When in doubt, capture the whole desktop.';
+  { un gesto medido sobre una ventana o una region (su frame): que imagen es la que vuelve,
+    y por que a veces es la pantalla entera (1.40) }
+  SN_DESKTOP_EL_MISMO_TROZO =
+    '[DESK-040] The part you measured on, again (or its window): outside it, at most ' +
+    'something small changed.';
+  SN_DESKTOP_CAMBIO_FUERA =
+    '[DESK-041] Something changed outside the part you measured on, so this is the whole ' +
+    'desktop, with its own frame. "windows" lists what is open: screenshot window= shows one.';
+
   { Dos textos que sobrevivieron a delphi_desktop LOCAL (retirada en 1.0.16):
     los usa la tool por perfil cuando el destino es un Windows. }
   SN_DESKTOP_LOCKED =

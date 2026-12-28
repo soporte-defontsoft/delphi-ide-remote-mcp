@@ -18,8 +18,9 @@ scale measured BEFORE the crop takes the region from screen pixels to PNG pixels
   A4 control adb: region without frame with tapScale 2 - the answer is the same as before the reorder
   F5 desktop region of ten digits on a frame: CAPT-018 (X + W overflowed an Integer and the check let it through;
      D7 of the 1.33 reviewers), and the node does NOT run
-  F6 desktop screenshot / key with frame and no region: CAPT-019, nothing runs (it was silently ignored, even a
-     malformed one; D8)
+  F6 desktop screenshot with frame and no region: CAPT-019, nothing runs (it was silently ignored, even a
+     malformed one; D8). key takes a frame alone since 1.40 (the answer shows that part again), and a malformed one
+     is refused as what it is, CAPT-004
   A5 adb screenshot with frame and no region: CAPT-019, adb not even launched (D8)
   F7 desktop screenshot, region + a frame of ANOTHER desktop and no remembered size (the check before cannot
      know): the capture says DESK-039 - the note after it only looked at gestures (D13 of the 1.33 reviewers)
@@ -141,10 +142,11 @@ try:
           mc.abre(r, 'SR_CAPTURE_FRAME_REGION_OUT_FMT') and not args_del_nodo(r), r[:300])
 
     # F6: frame sin region en screenshot y en key (no llevan x,y): se ignoraba sin decirlo (D8)
-    for orden, extra in (('screenshot', {}), ('key', {'code': 'enter'})):
+    for orden, extra, que in (('screenshot', {}, 'SR_CAPTURE_FRAME_SIN_REGION'),
+                              ('key', {'code': 'enter'}, 'SR_CAPTURE_FRAME_BAD_FMT')):
         r = gesto(srv, orden, frame='esto no es un frame', **extra)
-        check('F6 %s con frame y sin region: CAPT-019 y el nodo NO corre (ROJO contra el build sin D8)' % orden,
-              mc.abre(r, 'SR_CAPTURE_FRAME_SIN_REGION') and not args_del_nodo(r), r[:300])
+        check('F6 %s con un frame malo y sin region: se niega y el nodo NO corre (ROJO contra el build sin D8)' % orden,
+              mc.abre(r, que) and not args_del_nodo(r), r[:300])
 
     # F7: sin tamano recordado (la comprobacion de antes no puede saberlo), un frame de otro escritorio
     if os.path.exists(RECUERDO):
