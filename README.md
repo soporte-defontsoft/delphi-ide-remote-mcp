@@ -7,7 +7,7 @@
 
 ![An AI agent, asked for one thing, adds a button to a Delphi form, writes its code, builds it for Linux, opens the application on the Linux machine, presses the button and checks what changed](docs/media/demo.gif)
 
-*One request, and what an agent did with it: a real run, shortened. The application, its orders and its customers are made up; the title card, the pointer and the red frames are drawn on top.*
+*One request, and what an agent did with it: a real run, shortened. The application, its orders and its customers are made up; the title card, the pointer and the red frames are drawn on top.* **[The whole run, step by step →](docs/DEMO.md)**: what the agent was told and what it said, every call with its time, and the code it wrote.
 
 **An MCP server that remote-controls a full RAD Studio (Delphi IDE) installation — language server, build system, deploy chain — so you can develop in Delphi from any platform. And the agent gets eyes and hands on a real screen too — an Android device, a Linux desktop (GNOME or KDE Plasma) or a Windows desktop behind a PAServer (the server's own included): it sees what is there and drives it.**
 
