@@ -28,7 +28,9 @@ import os
 import mcp_cliente as mc
 from mcp_cliente import check
 
-BASE = mc.carpeta('pasada_paisaje_135')
+# larga: con la 8.3 del temporal el servidor alarga la ruta con las mayusculas del DISCO, y T3 (la misma carpeta en dos
+# cajas) pasaba contra la 1.30.0, que tiene el fallo (medido el 28-dic-2026)
+BASE = mc.larga(mc.carpeta('pasada_paisaje_135'))
 JAIL = os.path.join(BASE, 'jail')
 VCL = os.path.join(JAIL, 'vcl')
 os.makedirs(VCL)
