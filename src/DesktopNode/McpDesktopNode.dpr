@@ -62,6 +62,7 @@ var
     fuera de ellos (EligeElMismo). Sin GMismo.Ancho no se pidio; sin GSuVentana.Ancho no
     hay ninguna; sin GAntes no se midio }
   GMismo, GSuVentana: TTrozo;
+  GMismoFoco: Boolean = False; // ...o la ventana del foco (NODO_MISMO_FOCO), antes de teclear
   GAnchoMismo: Integer = 0; // el de la imagen en que midio (NODO_OPCION_ANCHO_MISMO)
   GAntes: TArray<Byte>;
   { Cuantos argumentos van delante de la orden: la clave y esas opciones }
@@ -106,6 +107,7 @@ begin
       GAnchoMismo := StrToIntDef(A.Substring(Length(NODO_OPCION_ANCHO_MISMO)), 0)
     else if A.StartsWith(NODO_OPCION_MISMO) then
     begin
+      GMismoFoco := A = NODO_OPCION_MISMO + NODO_MISMO_FOCO;
       if not LeeTrozo(A.Substring(Length(NODO_OPCION_MISMO)), GMismo.X, GMismo.Y, GMismo.Ancho, GMismo.Alto) then
         GMismo := Default(TTrozo);
     end
@@ -150,11 +152,13 @@ begin
   for var I := 0 to High(Los) do
   begin
     var Este := Los[I];
+    if (Este.Ancho <= 0) or not AjustaAlLienzo(Este.X, Este.Y, Este.Ancho, Este.Alto, AAncho, AAlto) then
+      Continue;
     // una "ventana" que es el escritorio entero (Program Manager, el fondo de Windows) no es
-    // un trozo: va entero, y el servidor dice que cambio algo fuera
-    if (Este.Ancho > 0) and AjustaAlLienzo(Este.X, Este.Y, Este.Ancho, Este.Alto, AAncho, AAlto) and
-       ((Este.Ancho < AAncho) or (Este.Alto < AAlto)) and
-       not CambiaFuera(GAntes, ADespues, AAncho, AAlto, Este.X, Este.Y, Este.Ancho, Este.Alto) then
+    // un trozo, y la que hubiera encima no es la suya: va entero
+    if (Este.Ancho = AAncho) and (Este.Alto = AAlto) then
+      Exit;
+    if not CambiaFuera(GAntes, ADespues, AAncho, AAlto, Este.X, Este.Y, Este.Ancho, Este.Alto) then
     begin
       GPideTrozo := True;
       GHayTrozo := True;
@@ -490,6 +494,18 @@ begin
       (Escritorio.Respaldo = '') and (Length(Escritorio.Pixeles) > 0);
     if AntesBien then
       Antes := Escritorio.Pixeles;
+    if AntesBien and GMismoFoco then
+    begin
+      var Todas := Escritorio.Ventanas;
+      var Cual := Escritorio.ConFoco(Todas);
+      if Cual >= 0 then
+      begin
+        GMismo.X := Todas[Cual].X;
+        GMismo.Y := Todas[Cual].Y;
+        GMismo.Ancho := Todas[Cual].Ancho;
+        GMismo.Alto := Todas[Cual].Alto;
+      end;
+    end;
     if Orden = NODO_ORDEN_MIRA then
       // la captura sola: es la de abajo
     else if Orden = NODO_ORDEN_VENTANAS then
@@ -798,35 +814,69 @@ var
     Result := not SinOjos;
   end;
 
+  { Las ventanas, en pixeles de una captura de AAncho x AAlto. False, y dicho, si no se
+    pueden enumerar }
+  function LeeVentanas(AAncho, AAlto: Integer; out ALista: TArray<TVentana>): Boolean;
+  var
+    RaizW, RaizH: Integer;
+  begin
+    Result := False;
+    if not HayOjos then
+      Exit;
+    if not Ojos.Principales(ALista) or not Ojos.TamanoRaiz(RaizW, RaizH) then
+    begin
+      Writeln(MsgFmt(SN_NODE_VENTANAS_NO_ENUMERARLAS_FMT, [Ojos.Error]));
+      Exit;
+    end;
+    Result := True;
+    if (AAncho <= 0) or (AAlto <= 0) then
+    begin
+      Writeln(MsgText(SN_NODE_VENTANAS_SIN_CONVERTIR));
+      Exit;
+    end;
+    for var I := 0 to High(ALista) do
+    begin
+      ALista[I].X := Round(ALista[I].X * (AAncho / RaizW));
+      ALista[I].Y := Round(ALista[I].Y * (AAlto / RaizH));
+      ALista[I].Ancho := Round(ALista[I].Ancho * (AAncho / RaizW));
+      ALista[I].Alto := Round(ALista[I].Alto * (AAlto / RaizH));
+    end;
+  end;
+
+  { La ventana que tiene el foco antes de teclear, si se pidio (NODO_MISMO_FOCO) }
+  procedure MiraElFoco(AAncho, AAlto: Integer);
+  var
+    Todas: TArray<TVentana>;
+  begin
+    try
+      if not GMismoFoco or not LeeVentanas(AAncho, AAlto, Todas) then
+        Exit;
+      var Cual := Ojos.ConFoco(Todas);
+      if Cual < 0 then
+        Exit;
+      GMismo.X := Todas[Cual].X;
+      GMismo.Y := Todas[Cual].Y;
+      GMismo.Ancho := Todas[Cual].Ancho;
+      GMismo.Alto := Todas[Cual].Alto;
+    except
+      // sin saber cual, vuelve el escritorio entero: teclear no se pierde por esto
+      on E: Exception do
+        Writeln(MsgFmt(SN_NODE_VENTANAS_FALLO_LISTA_CLASE_FMT, [E.ClassName, E.Message]));
+    end;
+  end;
+
   procedure ListarVentanas(AAncho, AAlto: Integer);
   var
     Lista: TArray<TVentana>;
     V: TVentana;
-    RaizW, RaizH: Integer;
-    FX, FY: Double;
   begin
     try
-      if not HayOjos then
+      if not LeeVentanas(AAncho, AAlto, Lista) then
         Exit;
-      if not Ojos.Principales(Lista) or not Ojos.TamanoRaiz(RaizW, RaizH) then
-      begin
-        Writeln(MsgFmt(SN_NODE_VENTANAS_NO_ENUMERARLAS_FMT, [Ojos.Error]));
-        Exit;
-      end;
-      FX := 1;
-      FY := 1;
-      if (AAncho > 0) and (AAlto > 0) then
-      begin
-        FX := AAncho / RaizW;
-        FY := AAlto / RaizH;
-      end
-      else
-        Writeln(MsgText(SN_NODE_VENTANAS_SIN_CONVERTIR));
       Writeln(CabeceraDeVentanas(Length(Lista)));
       Writeln(MsgText(SN_NODE_NATIVAS_WAYLAND_NO_SALEN));
       for V in Lista do
-        DiVentana(Round(V.X * FX), Round(V.Y * FY), Round(V.Ancho * FX),
-          Round(V.Alto * FY), V.Titulo);
+        DiVentana(V.X, V.Y, V.Ancho, V.Alto, V.Titulo);
     except
       on E: Exception do
         Writeln(MsgFmt(SN_NODE_VENTANAS_FALLO_LISTA_CLASE_FMT, [E.ClassName, E.Message]));
@@ -1082,6 +1132,7 @@ begin
           end;
           Writeln(MsgFmt(SN_NODE_LISTAS_PANTALLA_LOGICA_FMT,
             [Manos.Region.Ancho, Manos.Region.Alto, NumeroEnTexto(Manos.Escala)]));
+          MiraElFoco(Antes.Ancho, Antes.Alto);
           { Las coordenadas son las de la CAPTURA: quien llama mide sobre la
             imagen y ya esta. La escala la aplica el nodo. }
           Hizo := False;

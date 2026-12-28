@@ -59,7 +59,7 @@ const
   { La version que dice el servidor (el handshake, delphi_workspace, delphi_report, la bandeja). Una CANDIDATA lleva la que
     viene y su numero, 1.39.0-r2, y el ritual se lo quita (release_check no deja publicar con el): hasta la 1.39 decia la
     publicada, y el 27-dic-2026 un agente le dijo a David que lo que ya tenia puesto estaba sin desplegar (su informe) }
-  SERVER_VERSION = '1.40.0-r3';
+  SERVER_VERSION = '1.40.0-r4';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -3100,9 +3100,10 @@ const
     'answer shows that window again - the node handles the screen ' +
     'scale. Every capture lists "windows" (title, rectangle in desktop ' +
     'pixels; Linux: only X11/Xwayland ones, every FMX app). A gesture also ' +
-    'answers screenChanged, its screen before vs after when measured (false: ' +
-    'identical captures - an effect may not show: never repeat blind a ' +
-    'gesture that saves or sends; else changedPixels and changedBox x,y,w,h, ' +
+    'answers screenChanged, its screen before vs about 1 s after when ' +
+    'measured: what the app does later (a save, a query) is not in it yet - ' +
+    'screenshot again, never repeat blind a gesture that saves or sends ' +
+    '(false: identical captures; else changedPixels and changedBox x,y,w,h, ' +
     'which region= takes; absent: not measured). Requires an ' +
     'open, unlocked graphical session of the user PAServer runs as; ' +
     'command=status says what to ask the operator for.';
@@ -3324,7 +3325,8 @@ const
   SP_DESKTOP_FRAME = SP_CAPTURE_FRAME +
     ' Measured on a window or region (key, type: pass it too): the gesture ' +
     'answers with that same part again, no other screenshot needed; if ' +
-    'something changed outside it, with the whole desktop.';
+    'something changed outside it, with the whole desktop. key, or type with no ' +
+    'x,y, without it: the window with the focus.';
 
   SN_CAPTURE_FRAME_NOTE =
     '[CAPT-003] To act on this image: x,y measured ON it + frame=<the frame ' +
@@ -3473,6 +3475,10 @@ const
   SN_DESKTOP_EL_MISMO_TROZO =
     '[DESK-040] The part you measured on, again (or its window): outside it, at most ' +
     'something small changed.';
+  { ...y lo tecleado sin frame: la ventana del foco }
+  SN_DESKTOP_VENTANA_DEL_FOCO =
+    '[DESK-042] The window that had the focus, where the keys went, or the one in its place ' +
+    'now: outside it, at most something small changed.';
   SN_DESKTOP_CAMBIO_FUERA =
     '[DESK-041] Something changed outside the part you measured on, so this is the whole ' +
     'desktop, with its own frame. "windows" lists what is open: screenshot window= shows one.';
@@ -3530,7 +3536,8 @@ const
   { el hover (D20 de la 1.29.3): donde quedo el puntero, en pixeles del recorte que viaja }
   SN_DESKTOP_HOVER_FMT =
     '[DESK-034] hover: pointer at (%d,%d) of this crop, nothing pressed. A tooltip shows in ' +
-    'the image (it can take a moment: hover again) and, if it is a window, in windows. To ' +
+    'the image (it can take a moment: hover again) and, if it is a window, in windows, ' +
+    'under the name of the program. To ' +
     'press there: tap with this frame.';
   { ...y con region= el recorte es el que pidio el agente: el puntero puede quedar fuera (1.29.4) }
   SN_DESKTOP_HOVER_FUERA_FMT =

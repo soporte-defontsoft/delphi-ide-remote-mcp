@@ -60,6 +60,10 @@
     ella, el escritorio entero. Se le devolvia siempre entero y encogido, y no se leia:
     pedia otra captura tras cada gesto (25 de las 66 llamadas de una sesion, 28-dic-2026) }
   NODO_OPCION_MISMO = '--mismo=';      // --mismo=<x> <y> <ancho> <alto>
+  { ...o, de lo que se teclea sin decir sobre que imagen, la ventana que tiene el foco: ahi van
+    las teclas. Volvia el escritorio entero, y un modelo que siguio midiendo en el, encogido,
+    le dio al boton de al lado (28-dic-2026) }
+  NODO_MISMO_FOCO = 'foco';            // --mismo=foco
   { ...y ESE trozo, al ancho de la imagen en la que midio: gasta lo que el eligio y lo que
     midio en una imagen vale en la siguiente. Lo demas, a NODO_OPCION_ANCHO }
   NODO_OPCION_ANCHO_MISMO = '--ancho-mismo='; // --ancho-mismo=<pixeles>

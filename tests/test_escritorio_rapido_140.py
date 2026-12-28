@@ -23,6 +23,7 @@ node\\ con el nombre del de Linux. Por eso lleva _nodo_de_escritorio en la scrat
   E14 un gesto medido sobre una ventana (su frame) la devuelve otra vez: se le pide al nodo (--mismo=), y si el nodo
       manda la pantalla entera porque algo cambio fuera, se dice (ROJO en la 1.40.0-r2: siempre entera); key y un type
       sin x,y lo aceptan (key contestaba CAPT-019); con out= o inline=false, entera
+  E15 lo que se teclea sin frame devuelve la ventana del foco (--mismo=foco)
   E13 mientras OTRO compila, una captura no espera a que acabe (ROJO en la 1.40.0-r2: se colocaba en la casa del
       servidor con el cerrojo de escritura, que el build tiene de principio a fin)
 
@@ -103,7 +104,8 @@ try:
         "      Ancho := ParamStr(I).Substring(8);\n"
         "    if ParamStr(I).StartsWith('--trozo=') then\n      Trozo := ParamStr(I).Substring(8);\n"
         "    if ParamStr(I).StartsWith('--ventana=') then\n      Trozo := '100 100 800 600';\n"
-        "    if ParamStr(I).StartsWith('--mismo=') then\n      Trozo := ParamStr(I).Substring(8);\n  end;\n"
+        "    if ParamStr(I).StartsWith('--mismo=') then\n      Trozo := ParamStr(I).Substring(8);\n"
+        "    if Trozo = 'foco' then\n      Trozo := '100 100 800 600';\n  end;\n"
         # un gesto que cambia algo fuera de donde se midio: entera, y lo que cambio
         "  if Todo.Contains('--mismo=') and Todo.EndsWith('fuera') then\n  begin\n    Trozo := '';\n"
         "    Writeln('  CHANGED=9000 0 0 900 900');\n  end;\n"
@@ -229,6 +231,14 @@ try:
     r, j, im, pet, arg = pide(srv, command='key', code='tab', frame='uno')
     check('E14d key con un frame que no lo es: se niega, y el nodo no corre',
           arg == [] and mc.es(r, 'SR_CAPTURE_FRAME_BAD_FMT'), (arg, r[:300]))
+    r, j, im, pet, arg = pide(srv, command='key', code='tab')
+    check('E15 una tecla sin decir sobre que imagen: vuelve la ventana del foco, y se dice (ROJO en la r2: entera)',
+          len(arg) == 1 and arg[0][:2] == ['--mismo=foco', '--ancho=1280'] and
+          (j.get('frame') or '').endswith('@800x600+100+100/3440x1440') and
+          mc.es(j.get('note'), 'SN_DESKTOP_VENTANA_DEL_FOCO'), (arg, j.get('frame'), j.get('note'), r[:200]))
+    r, j, im, pet, arg = pide(srv, command='type', text='hola', x='5', y='6')
+    check('E15b un type con x,y del escritorio y sin frame: entera, como un toque', len(arg) == 1 and
+          arg[0][0] == '--ancho=1280' and j.get('frame') == '1280x536@3440x1440+0+0/3440x1440', (arg, r[:200]))
     SALG = os.path.join(BASE, 'gesto.png')
     r, j, im, pet, arg = pide(srv, command='tap', x='200', y='150', frame=FV, out=SALG)
     check('E14e con out=, la captura entera, que es un fichero suyo', len(arg) == 1 and

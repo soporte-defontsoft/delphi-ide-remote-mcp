@@ -73,6 +73,8 @@ type
     function Combinacion(const ATeclas: array of Word): Boolean;
     { Las ventanas visibles con titulo, de arriba abajo en orden Z. }
     function Ventanas: TArray<TVentanaWin>;
+    { Cual de ALista tiene el foco, o -1: la de primer plano que dice Windows, o su duena }
+    function ConFoco(const ALista: TArray<TVentanaWin>): Integer;
     { SUBE una ventana de Ventanas al frente y le da el foco, la gemela de
       Mld.X11.Subir. Windows solo deja poner una ventana delante a quien acaba de
       recibir entrada (SetForegroundWindow): una pulsacion de Alt mandada por
@@ -870,6 +872,21 @@ begin
   V.Ancho := Vista.Right - Vista.Left;
   V.Alto := Vista.Bottom - Vista.Top;
   GLista.Add(V);
+end;
+
+function TEscritorioWin.ConFoco(const ALista: TArray<TVentanaWin>): Integer;
+begin
+  Result := -1;
+  var Delante := GetForegroundWindow;
+  if Delante = 0 then
+    Exit;
+  for var I := 0 to High(ALista) do
+    if ALista[I].Handle = Delante then
+      Exit(I);
+  var Duena := GetAncestor(Delante, GA_ROOTOWNER);
+  for var I := 0 to High(ALista) do
+    if ALista[I].Handle = Duena then
+      Exit(I);
 end;
 
 function TEscritorioWin.Ventanas: TArray<TVentanaWin>;

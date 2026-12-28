@@ -510,7 +510,8 @@ origin for you - never divide by a scale or add an origin yourself.
 **Work on the window, not on the whole desktop**: `screenshot
 window="<title>"` once, and then every gesture with the `frame` of that image
 (`key` and `type` take it too) answers with that same window, at the same
-size: look at the answer, no other screenshot needed. When something changed
+size: look at the answer, no other screenshot needed. Without a `frame`, `key`
+and `type` answer with the window that has the focus. When something changed
 outside it - a dialog, a window that closed - the answer is the whole desktop
 and says so (`DESK-041`): `windows` names what opened, `screenshot window=`
 shows it.

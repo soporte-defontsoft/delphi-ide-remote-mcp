@@ -31,7 +31,9 @@ the MCP `initialize` response (`serverInfo.version`).
   1280 and the agent asked for another screenshot to see what its click had done. The `frame` already says what it was
   looking at: `delphi_desktop` gives that same part back (or the window it is in), and the whole desktop, saying why, if
   something changed outside it, as a dialog that opens (`DESK-040`, `DESK-041`). `key`, and `type` without `x,y`, take
-  the frame too. With `region=`, `out=` or no frame, as before.
+  the frame too; without it, what is typed answers with the window that has the focus (`DESK-042`). With `region=` or
+  `out=`, as before. Measured with two small local models doing the same errand of eight steps in an application, before
+  and after: one went from 76 calls to 46 and from 16 minutes to 8, and no longer saved an order it had not been asked to.
 - Without `maxwidth`, a capture of `delphi_desktop` is at most 1280 wide **and** 1024x768 pixels of area: the area is what
   a model pays for, and a window that is nearly square cost half again as much as the whole of a wide desktop.
 - After a gesture on Linux the node waits a second for the application to answer, and somewhat more if the screen is

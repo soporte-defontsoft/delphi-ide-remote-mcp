@@ -66,6 +66,11 @@ type
       ventana de Wayland de otro tapaba la de la app y window= ensenaba lo suyo
       (sesion de Opus en la VM, 30-nov-2026). }
     function Subir(const AVentana: TVentana): Boolean;
+    { Cual de ALista (la de Principales) tiene el foco, o -1: la ventana activa que publica
+      el gestor, por la de primer nivel que la lleva dentro y, si esa no esta en la lista,
+      por su titulo (una app FMX en GNOME: la que Mutter gestiona es otra que la que lleva el
+      dibujo; lo mismo que hace Subir) }
+    function ConFoco(const ALista: TArray<TVentana>): Integer;
     { Lo que publica el gestor en la raiz (EWMH): la ventana activa (0 si ninguna)
       y las que gestiona en su orden de apilado, de abajo arriba }
     function Activa: Cardinal;
@@ -512,6 +517,39 @@ begin
   var A := Valores32(XDefaultRootWindow(FDisp), '_NET_ACTIVE_WINDOW', 1, XA_WINDOW);
   if Length(A) = 1 then
     Result := A[0];
+end;
+
+function TOjos.ConFoco(const ALista: TArray<TVentana>): Integer;
+var
+  Arriba, Raiz, Padre: NativeUInt;
+  Hijos: PNativeUInt;
+  Num: Cardinal;
+begin
+  Result := -1;
+  var A: NativeUInt := Activa;
+  if A = 0 then
+    Exit;
+  Arriba := A;
+  for var Nivel := 1 to 8 do
+  begin
+    Hijos := nil;
+    if XQueryTree(FDisp, Arriba, Raiz, Padre, Hijos, Num) = 0 then
+      Break;
+    if Hijos <> nil then
+      XFree(Hijos);
+    if (Padre = 0) or (Padre = Raiz) then
+      Break;
+    Arriba := Padre;
+  end;
+  for var I := 0 to High(ALista) do
+    if (ALista[I].Id = Arriba) or (ALista[I].Id = A) or (ALista[I].Cliente = A) then
+      Exit(I);
+  var Titulo := LeerTitulo(A);
+  if Titulo <> '' then
+    // de abajo arriba: la ultima es la que se ve
+    for var I := High(ALista) downto 0 do
+      if ALista[I].Titulo = Titulo then
+        Exit(I);
 end;
 
 function TOjos.Apiladas: TArray<Cardinal>;

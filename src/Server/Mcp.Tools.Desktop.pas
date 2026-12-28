@@ -545,7 +545,8 @@ var
   // YaRecortada: el trozo lo hizo el nodo, y la imagen que bajo es ese trozo
   // Mismo: el gesto se midio sobre un trozo del escritorio (MX, MY, MW, MH, el de su frame,
   // en una imagen de MImagen de ancho) y se le pide al nodo de vuelta (NODO_OPCION_MISMO)
-  EsWin, HayVentana, ConRecorte, YaRecortada, Apunta, RegionConFrame, Mismo: Boolean;
+  // DelFoco: se teclea sin decir sobre que imagen, y lo que vuelve es la ventana del foco
+  EsWin, HayVentana, ConRecorte, YaRecortada, Apunta, RegionConFrame, Mismo, DelFoco: Boolean;
   RX, RY, RW, RH, TX, TY, TW, TH, MX, MY, MW, MH, MImagen, AnchoOrig, AltoOrig, PX, PY, QX, QY, Plazo,
     LargoDelType: Integer;
   Recorte: TArray<Byte>;
@@ -935,6 +936,9 @@ begin
     // el que apunta ya se nego arriba; una tecla o un texto con el frame de OTRO escritorio
     // se teclea igual, y ese trozo ya no es el que miraba: el escritorio entero
     (Apunta or (FrameDeOtroEscritorio(Params.Profile.Trim, Params.Frame) = ''));
+  // sin frame, lo que se teclea va a la ventana que tiene el foco: esa es la que se ensena
+  DelFoco := DelServidor and not ConRecorte and Params.Inline_ and (Params.Out_.Trim = '') and
+    MatchStr(Cmd, ['type', 'key']) and not Apunta and (Params.Frame.Trim = '');
   if DelServidor then
   begin
     var Como: TArray<string> := [];
@@ -945,6 +949,8 @@ begin
       if Params.MaxWidth <= 0 then
         Como := Como + [NODO_OPCION_ANCHO_MISMO + IntToStr(MImagen)];
     end
+    else if DelFoco then
+      Como := [NODO_OPCION_MISMO + NODO_MISMO_FOCO]
     else if ConRecorte then
       Como := [NODO_OPCION_TROZO + TrozoEnTexto(RX, RY, RW, RH)]
     else if (Cmd = 'screenshot') and (Params.Window.Trim <> '') then
@@ -1158,7 +1164,7 @@ begin
           RecuadroDelPuntero(PX, PY, Ventanas, RX, RY, RW, RH);
           ConRecorte := True;
         end;
-        if Mismo and TrozoDelNodo(Salida, TX, TY, TW, TH) then
+        if (Mismo or DelFoco) and TrozoDelNodo(Salida, TX, TY, TW, TH) then
           ConRecorte := True;
         // el trozo que hizo el nodo, ya ajustado al lienzo por EL mismo (Lsp.Png.AjustaAlLienzo)
         YaRecortada := (Fallo = '') and ConRecorte and TrozoDelNodo(Salida, TX, TY, TW, TH);
@@ -1278,6 +1284,8 @@ begin
               [EscW, EscH, FW, FH]));
           if Mismo and ConRecorte then
             Return.AddPair('note', MsgText(SN_DESKTOP_EL_MISMO_TROZO))
+          else if DelFoco and ConRecorte then
+            Return.AddPair('note', MsgText(SN_DESKTOP_VENTANA_DEL_FOCO))
           else if Mismo and (Return.GetValue('changedBox') <> nil) then
             Return.AddPair('note', MsgText(SN_DESKTOP_CAMBIO_FUERA))
           else if ConRecorte then
