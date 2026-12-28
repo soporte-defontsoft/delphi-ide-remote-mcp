@@ -3482,8 +3482,10 @@ check('mutante del protocolo: una clave nueva cambia la firma',
       firma_del_protocolo(INC_PROTO + "\n  FR_NUEVA = 'NUEVA=';", COMUN_PROTO) != _ahora[1])
 check('mutante del protocolo: un argumento nuevo cambia la firma',
       firma_del_protocolo(INC_PROTO, COMUN_PROTO + "\n  if P = '--nuevo' then") != _ahora[1])
+# (cambiaba el "= 1", que desde la version 2 no esta: comparaba el texto consigo mismo y pasaba siempre; 28-dic-2026)
+_otro_numero = re.sub(r'(FR_PROTOCOLO_VERSION = )\d+', r'\g<1>999', INC_PROTO)
 check('mutante del protocolo: el numero solo no cambia la firma',
-      firma_del_protocolo(INC_PROTO.replace('FR_PROTOCOLO_VERSION = 1', 'FR_PROTOCOLO_VERSION = 2'), COMUN_PROTO) == _ahora[1])
+      _otro_numero != INC_PROTO and firma_del_protocolo(_otro_numero, COMUN_PROTO) == _ahora[1])
 # ...y el del conversor de estilos (forma 6 de la 1.26): sus claves, sus ordenes y sus codigos en
 # StyleConvertProtocolo.inc, que incluyen los dos lados. Cambia: sube SC_PROTOCOLO_VERSION y pon aqui la firma
 # la 2: SC_CLASE_SEP, el separador de SC_ERROR que Mcp.Tools.Styles leia a mano (DH6 de la 1.29)
