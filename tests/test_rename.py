@@ -223,8 +223,8 @@ check('apply aplicable: applied=true con el commit del changeset',
 check('apply: una edicion por linea tocada (4: decl, impl, uso, dpr)', j.get('editsApplied') == 4, j.get('editsApplied'))
 import re as _re
 uc = open(UCALC, encoding='utf-8-sig').read(); dp = open(DPR, encoding='utf-8-sig').read()
-check('apply: Doble ya no existe como palabra en UCalc.pas ni en Ren.dpr',
-      not _re.search(r'Doble', uc) and not _re.search(r'Doble', dp), (uc[:200], dp[:200]))
+check('apply: Doble ya no existe como palabra en Ren.dpr, y en UCalc.pas solo en el comentario',
+      _re.findall(r'\bDoble\b.*', uc) == ["Doble's for }"] and not _re.search(r'\bDoble\b', dp), (uc[:200], dp[:200]))
 check('apply: Duplica esta en la declaracion, la implementacion y los dos usos',
       uc.count('Duplica') == 3 and dp.count('Duplica') == 1, (uc.count('Duplica'), dp.count('Duplica')))
 check('apply: la copia previa esta en __delphi-patch',
