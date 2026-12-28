@@ -5,6 +5,10 @@
 
 ![Delphi IDE Remote MCP — RAD Studio as a remote backend for AI programming agents: any MCP client on one side, Windows/Linux/Android test targets on the other, one workspace-jailed server in the middle](docs/media/hero.webp)
 
+![An AI agent, asked for one thing, adds a button to a Delphi form, writes its code, builds it for Linux, opens the application on the Linux machine, presses the button and checks what changed](docs/media/demo.gif)
+
+*One request, and what an agent did with it: a real run, shortened. The application, its orders and its customers are made up; the title card, the pointer and the red frames are drawn on top.*
+
 **An MCP server that remote-controls a full RAD Studio (Delphi IDE) installation — language server, build system, deploy chain — so you can develop in Delphi from any platform. And the agent gets eyes and hands on a real screen too — an Android device, a Linux desktop (GNOME or KDE Plasma) or a Windows desktop behind a PAServer (the server's own included): it sees what is there and drives it.**
 
 📦 **[Download the ready-made Windows binary →](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/releases/latest)** (no Delphi needed to *run* the server binary; the machine it runs on needs its own licensed RAD Studio). 🚀 **[Quickstart: five steps from zero to the first call →](QUICKSTART.md)** — unzip on the Delphi PC, a five-line `settings.ini`, `-gui`, connect a client, `delphi_workspace`.
