@@ -54,7 +54,7 @@ try:
     r2 = s.call('delphi_move', {'path': os.path.join(os.path.dirname(papelera[0]), 'lote-123456789-*'),
                                 'dest': JAIL}) if papelera else ''
     check('R13 lote-123456789 vuelve de la papelera con su nombre, no como "lote"',
-          papelera and mc.abre(r2, 'SK_MOVE_MOVIDO_FMT') is not None and not mc.fallo(r2) and os.path.isfile(L13) and not os.path.exists(os.path.join(JAIL, 'lote')), (r[:200], r2[:300]))
+          papelera and mc.abre(r2, 'SK_MOVE_MOVIDO_FMT') and not mc.fallo(r2) and os.path.isfile(L13) and not os.path.exists(os.path.join(JAIL, 'lote')), (r[:200], r2[:300]))
     # --- R14 (J14) ---------------------------------------------------------------
     T14 = os.path.join(JAIL, mc.TEMPORALES, 'viejo')
     os.makedirs(T14)
