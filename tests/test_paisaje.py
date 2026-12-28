@@ -3011,7 +3011,8 @@ def imita_declarada(texto, nombre):
 for fichero, nombre in LISTAS_QUE_IMITAN:
     texto = next((t for f, t in TEXTOS if os.path.basename(f) == fichero), '')
     check('deuda declarada %s %s' % (fichero, nombre), imita_declarada(texto, nombre), fichero)
-    check('mutante lista sin declarar %s' % nombre,
+    # (declarada antes de estropearla: sin eso, un texto en el que no hay nada que estropear pasaba)
+    check('mutante lista sin declarar %s' % nombre, imita_declarada(texto, nombre) and
           not imita_declarada(texto.replace('LISTA QUE IMITA A UN JUEZ', 'sin declarar'), nombre))
 # BUILD-083 (cierre de la 1.32.0, K9): los codigos de la cadena de Android en red viven en
 # CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED (Lsp.BuildRunner: lista NUESTRA, declarada, que solo crece con una
@@ -3060,7 +3061,7 @@ check('mutante K10: TipoQueNoCasa sin apuntarlo se caza',
 for fichero,funcion in LISTAS_NEGRAS:
     texto=next(t for f,t in TEXTOS if os.path.basename(f)==fichero)
     check('deuda declarada '+fichero+' '+funcion,negra_declarada(texto,funcion))
-    check('mutante cabecera sin declarar '+funcion,
+    check('mutante cabecera sin declarar '+funcion, negra_declarada(texto,funcion) and
           not negra_declarada(texto.replace('LISTA NEGRA','sin declarar'),funcion))
 
 # ---- Lo que matamos, lo limpiamos (18-oct-2026): un TerminateProcess o un
