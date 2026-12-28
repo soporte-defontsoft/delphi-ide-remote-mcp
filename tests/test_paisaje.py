@@ -25,7 +25,7 @@ La config local/worktree de Git y los hosts de todos sus remotos son listas blan
 
 Uso:  python tests/test_paisaje.py
 """
-import ast, hashlib, os, re, glob
+import ast, functools, hashlib, os, re, glob
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -2198,9 +2198,11 @@ def fuentes():
     yield from unidades_de_vendor()
 
 
+@functools.lru_cache(maxsize=None)
 def codigo(texto):
     """Las lineas sin comentarios (// { } (* *)) y sin Lsp.Texts aparte; los
-    literales se quedan: los formatos SON literales."""
+    literales se quedan: los formatos SON literales. Cada fuente se limpia UNA vez: cada regla la pedia dos veces, 536
+    pasadas letra a letra por todo src (medido el 28-dic-2026: 264 s la bateria). Una tupla: nadie la cambia por debajo."""
     out, en_llave, en_paren = [], False, False
     for linea in texto.split('\n'):
         res, i, en_cad = [], 0, False
@@ -2220,7 +2222,7 @@ def codigo(texto):
                 if linea.startswith('(*', i): en_paren = True; i += 2; continue
             res.append(c); i += 1
         out.append(''.join(res))
-    return out
+    return tuple(out)
 
 
 CABECERA = re.compile(r'^(?:class\s+)?(?:function|procedure|constructor|destructor)\s+([\w.]+)', re.I)
