@@ -105,7 +105,9 @@ CAMBIA_SU_SALIDA = {'c6/raiz_variable', 'c6/raiz_clase'}
 BASE = mc.carpeta('banco_rename_138')
 J = os.path.join(BASE, 'jail')
 os.makedirs(J)
-s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv')), mc.entorno({'DELPHI_MCP_ROOTS': J}), nombre='banco-138', t=240)
+# un proyecto por caso, y sin tope un motor por proyecto: 211 vivos y 4,4 GB (medido el 28-dic-2026)
+s = mc.Stdio(mc.copia_exe(os.path.join(BASE, 'srv')), mc.entorno({'DELPHI_MCP_ROOTS': J, 'DELPHI_MCP_MAX_ENGINES': '8'}),
+             nombre='banco-138', t=240)
 
 
 def exporta(base, c):

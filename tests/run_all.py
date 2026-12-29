@@ -178,9 +178,9 @@ def corre(b):
                                         % PLAZO_POR_BATERIA_S)
     # con varias a la vez no se sabe de cual son: la cuenta es la del final, la de toda la suite
     # una bateria de bases de datos lleva en su carpeta la credencial de las de pruebas, y la quita al acabar; matada por
-    # su plazo no llega, y con una roja la carpeta se conserva (revisor de baterias de la 1.38)
+    # su plazo no llega (la de una roja, que se conserva, la quita _aparta_la_roja)
     if name.startswith('test_db_'):
-        mc.borra(os.path.join(RAIZ, name[len('test_'):], 'srv', 'connections'))
+        mc.sin_credenciales(os.path.join(RAIZ, name[len('test_'):]))
     dejados_b = ajenos.solo_nuestros(mc.atomos_rtl_dejados(atomos_b)) if TANDAS == 1 else []
     if dejados_b:
         atomos_de.append('%s (%s)' % (name, ', '.join(dejados_b[:3])))

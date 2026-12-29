@@ -739,6 +739,16 @@ def es_esta_maquina(host):
 PREFIJO_ROJA = 'roja_'
 
 
+def sin_credenciales(carpeta_):
+    """La credencial de las bases de prueba no se queda en la carpeta de una bateria que sale roja o que se corta: el
+    json de conexiones que puso junto a su servidor. run_all lo quitaba de <raiz>\\db_x, pero desde la 1.38 la roja ya
+    se llama roja_db_x cuando llega (29-dic-2026: seis copias en el temporal)"""
+    for sitio in ('srv', ''):
+        f = os.path.join(carpeta_, sitio, 'connections', 'databases', 'db-connections.json')
+        if os.path.isfile(f) and not por_que_no_se_borra(f):
+            os.remove(f)
+
+
 def _aparta_la_roja(ruta):
     """Si RUTA es la carpeta de esta bateria (la de carpeta()) y ya ha fallado algo, pasa a llamarse
     <raiz temporal>\\roja_<nombre> en vez de borrarse, y lo dice: dentro va el log de su servidor, con la respuesta
@@ -760,6 +770,7 @@ def _aparta_la_roja(ruta):
         except OSError:
             time.sleep(0.5)
         else:
+            sin_credenciales(guardada)
             imprime('NOTA: con un rojo, su carpeta se queda en %s' % guardada)
             return True
     return False
