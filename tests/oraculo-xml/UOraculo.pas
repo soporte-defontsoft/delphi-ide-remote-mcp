@@ -7,7 +7,7 @@
   es una hoja, su valor, por el juez y por el lector de Lsp.Dproj
   (TramosDeEtiqueta, AtributoDeTramo, ValorDeTramo). Una discrepancia es un
   fallo de uno de los dos; el lector es el del servidor, sin copias. Solo LEE.
-  Lo corre tests/test_oraculo_xml.py. Se comparan tal cual: las
+  Lo corre tests/python/test_oraculo_xml.py. Se comparan tal cual: las
   normalizaciones (los saltos de linea en LF, en el texto y en un atributo)
   las hacen el juez y el lector, no el oraculo. El juez carga con
   preserveWhiteSpace: sin el, MSXML recorta el texto de un elemento. }

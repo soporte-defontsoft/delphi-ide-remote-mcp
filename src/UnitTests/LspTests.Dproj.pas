@@ -84,7 +84,7 @@ type
   end;
 
   { EL analisis del XML de proyecto (1.20.1), lo que el oraculo contra MSXML
-    (tests/test_oraculo_xml.py) encontro y lo que la familia pide de el: un
+    (tests/python/test_oraculo_xml.py) encontro y lo que la familia pide de el: un
     lector, sus escritores y las posiciones para reescribir en su sitio. }
   [TestFixture]
   TXmlNucleoTests = class

@@ -87,7 +87,7 @@ def tools_list(exe=None):
             proc.wait(timeout=20)
         except subprocess.TimeoutExpired:
             import sys
-            sys.path.insert(0, os.path.join(REPO, 'tests'))
+            sys.path.insert(0, os.path.join(REPO, 'tests', 'python'))
             import mcp_cliente
             mcp_cliente.mata_y_recoge(proc)
         return version, tools

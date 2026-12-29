@@ -35,7 +35,7 @@ __recovery/
 *-deploy.zip
 
 # --- node/ binaries: build output of BuildGroup.bat Release, packaged by
-# tests/release_check.py (which refuses a missing or stale one). Never
+# tests/python/release_check.py (which refuses a missing or stale one). Never
 # versioned - the two ELFs were, until 2026-09-24, and grew the history
 # by 3 MB per rebuild while the two .exe were never in.
 node/McpDesktopNode
@@ -69,6 +69,6 @@ __pycache__/
 *.pyc
 release-out/
 # lo que tardo cada bateria en la ultima suite entera (run_all compara contra el)
-tests/.tiempos_run_all.json
+tests/python/.tiempos_run_all.json
 # cerrojo de las tareas programadas de Claude Code: entro por accidente en la v0.60
 .claude/scheduled_tasks.lock

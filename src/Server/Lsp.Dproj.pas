@@ -221,7 +221,7 @@ type
   dentro otra del mismo nombre, y lo que hay en un comentario, un CDATA o una
   instruccion de proceso no es una etiqueta -, con el que lee AllTagValues y
   escriben los editores del .dproj, el .deployproj y el .groupproj. Contrastado
-  con MSXML, el juez que carga el IDE, por tests/test_oraculo_xml.py. Una
+  con MSXML, el juez que carga el IDE, por tests/python/test_oraculo_xml.py. Una
   <ATag/> no tiene valor y solo sale si se piden (AConVacios: un grupo vacio
   que el IDE deja escrito es donde van las entradas de esa plataforma);
   AConOcultos, tambien las de dentro de un comentario o un CDATA (el escaner de
@@ -247,7 +247,7 @@ function AtributosDeTramo(const AXml: string; const ATramo: TTramoXml): TArray<T
   las entidades decodificadas y los saltos de linea en LF, como el texto. Los
   tabuladores y los saltos NO pasan a blancos, aunque XML lo pida: MSXML no lo
   hace, ni con preserveWhiteSpace ni sin el (medido el 17-oct-2026; lo vigila
-  el fichero plantado de tests/test_oraculo_xml.py). }
+  el fichero plantado de tests/python/test_oraculo_xml.py). }
 function ValorDeAtributo(const AXml: string; const AAtributo: TAtributoXml): string;
 { ...las que estan dentro de AGrupo }
 function TramosEnGrupo(const AXml, ATag: string; const AGrupo: TGrupoXml;
@@ -681,7 +681,7 @@ function InfoDeDproj(const AXml: string): TDprojInfo;
 { Un .dproj que no CIERRA su <Project>: un upload cortado (Hermes, 21-oct-2026:
   el bloque <Platforms> va al final y el build decia BUILD-046 "plataforma no
   habilitada") o una edicion a medias. GRAMATICA PROPIA, declarada: el juez
-  seria MSXML, el cargador del IDE, que es oraculo en tests/test_oraculo_xml y
+  seria MSXML, el cargador del IDE, que es oraculo en tests/python/test_oraculo_xml y
   no entra en el servidor (decision del 17-oct-2026); esta pregunta - abre la
   raiz y no la cierra - es la unica que se hace aqui, y UNA vez. }
 function DprojIncompleto(const AXml: string): Boolean;

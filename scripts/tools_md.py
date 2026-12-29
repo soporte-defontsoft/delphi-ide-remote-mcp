@@ -10,7 +10,7 @@ tools/list _meta.access; only the notes around the block are hand-written):
 
     python scripts/tools_md.py [ruta-al-DelphiLspMcp.exe]
 
-tests/test_docs_consistency.py falla si a una tool le falta el bloque o si
+tests/python/test_docs_consistency.py falla si a una tool le falta el bloque o si
 alguno difiere de lo que renderiza esto. Medido el 28-sep-2026, antes: 35 de
 41 descripciones y 127 parametros del TOOLS.md a mano decian otra cosa que el
 servidor, dos parametros (x e y de adb/desktop) compartian fila y ninguna
@@ -102,7 +102,7 @@ def render(tool):
 
 def tabla_de_alias(fuente=PUERTA):
     """(tool, alias, real) de la tabla de ApplyArgAliases, leida del fuente: el juez de que alias
-    hay. Un lector: lo usan este generador y tests/test_alias_1294.py."""
+    hay. Un lector: lo usan este generador y tests/python/test_alias_1294.py."""
     t = io.open(fuente, encoding='utf-8', errors='replace').read()
     i = t.index('Aliases: array')
     # el final de la tabla es el '));' de su ultima entrada: un comentario de dentro lleva ');'

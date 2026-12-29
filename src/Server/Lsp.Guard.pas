@@ -56,7 +56,7 @@ unit Lsp.Guard;
          gate, so it lets them in.
        - What it does NOT do: subtract. Everything under a reference root is
          readable, secrets included - point it at clean project folders.
-     Measured by tests/test_readonly_roots.py (two servers).
+     Measured by tests/python/test_readonly_roots.py (two servers).
 
   DONDE ESTA LO QUE ESTABA AQUI (la limpieza de la 1.18.0, 8-oct-2026: de
   8.207 lineas a unas 3.700, todo movido sin cambiar una linea de logica).

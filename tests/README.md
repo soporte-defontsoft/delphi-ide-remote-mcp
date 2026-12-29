@@ -1,5 +1,10 @@
 # `tests/` — the regression batteries and the release gate
 
+- `python/` - the regression batteries, the harness they share (`mcp_cliente.py`) and
+  the release gate.
+- `oraculo-xml/` - a small Delphi program one of them builds: MSXML, the parser the IDE
+  loads a `.dproj` with, as the judge of what the server writes.
+
 Python regression batteries - most of them end-to-end, driving the **built server
 binary** exactly like an MCP client would (stdio JSON-RPC or HTTP), and some static
 checks of the docs, the sources and the harness itself - plus the release gate:

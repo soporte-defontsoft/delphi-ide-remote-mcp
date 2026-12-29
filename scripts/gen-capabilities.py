@@ -8,7 +8,7 @@ Se ejecuta tras cada release (o cuando cambie el juego de tools):
 
 Arranca el exe en stdio con un vault de mentira (para que las vault_* se
 registren y el manifiesto refleje la superficie completa), pide tools/list y
-escribe el manifiesto. tests/test_docs_consistency.py falla si el manifiesto
+escribe el manifiesto. tests/python/test_docs_consistency.py falla si el manifiesto
 o el README divergen de la realidad.
 """
 import json, os, sys

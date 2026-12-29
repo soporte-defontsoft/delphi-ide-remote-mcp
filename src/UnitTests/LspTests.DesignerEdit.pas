@@ -6,7 +6,7 @@
   que apunta el lector de Pascal, el rango de una propiedad en TStyleDoc y
   los escritores del formato. Lo que pasa por la tabla del Delphi activo y
   por el disco (insert, set de una propiedad, el todo o nada) lo mide
-  tests/test_designer_edit.py contra el servidor, con preview de oraculo. }
+  tests/python/test_designer_edit.py contra el servidor, con preview de oraculo. }
 
 interface
 

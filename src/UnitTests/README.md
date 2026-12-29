@@ -35,7 +35,7 @@ area:
 
 It links the engine units from `../Server` (search path) and the vendored MCP
 plumbing from `../../vendor`. It does **not** ship. It runs in every regression:
-`tests/test_engine_dunitx.py` runs its logic fixtures through `delphi_test run`
+`tests/python/test_engine_dunitx.py` runs its logic fixtures through `delphi_test run`
 (in the test container) and the whole suite directly, with the whole repo as
 jail, so the tool that runs tests is measured on a real suite each release; what
 a machine cannot measure says so (`NOTA no se mide`, `LspTests.Comun.NoSeMide`)

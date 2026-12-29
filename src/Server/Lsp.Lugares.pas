@@ -21,7 +21,7 @@ unit Lsp.Lugares;
   de Guard la mascara de unidades. Debajo solo tiene a Lsp.Settings (las
   listas), Lsp.Rutas (las formas), Lsp.NetDrives (las letras) y
   Lsp.Discovery (el IDE). Las listas crudas de los sitios se recorren AQUI o
-  en Lsp.Settings, que las lee: tests/test_paisaje.py lo vigila, con la
+  en Lsp.Settings, que las lee: tests/python/test_paisaje.py lo vigila, con la
   deuda de hoy declarada. }
 
 interface

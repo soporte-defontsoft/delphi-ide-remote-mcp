@@ -254,7 +254,7 @@ Navigation semantics (measured on 37.0):
 Asked at every occurrence of every way of declaring a name in Pascal, with no
 server in between (1,383 positions, 2026-12-24; 13.1, and one case of each
 rule repeated in 13.2 with the same answers). It is what
-`tests/test_matriz_del_motor_138.py` keeps measured:
+`tests/python/test_matriz_del_motor_138.py` keeps measured:
 
 - `definition` gives the right **line and column 0**; the column is only there
   on the header of a routine's body. Whoever shows a column or a name has to

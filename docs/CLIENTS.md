@@ -160,5 +160,5 @@ a workspace declares a vault; `resources/list` is empty. When a client shows too
 own bridge to `prompts/*` and `resources/*`, not tools of this server: `delphi_help`
 lists the server's.
 
-The test batteries under `tests/` are minimal working MCP clients in plain
+The test batteries under `tests/python/` are minimal working MCP clients in plain
 Python stdlib — use them as reference implementations for both transports.

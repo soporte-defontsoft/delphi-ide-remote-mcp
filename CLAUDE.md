@@ -408,7 +408,7 @@ not a reason to go around it: write it down or send it with `delphi_report`.
 ## The exceptions, and they are few
 
 - **The whole project group** (`BuildGroup.bat`) and the **python batteries**
-  (`tests/run_all.py`, `tests/release_check.py`) — the server builds projects,
+  (`tests/python/run_all.py`, `tests/python/release_check.py`) — the server builds projects,
   not its own group, and the batteries are the harness, not a client.
 - **Whatever reads a credential** — a credential never travels through a tool.
 - **What is not Delphi work**: the knowledge vault and the server's own

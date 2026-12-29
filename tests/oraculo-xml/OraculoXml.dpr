@@ -8,7 +8,7 @@ uses
 
 begin
   try
-    // las carpetas a recorrer, una por argumento (tests/test_oraculo_xml.py);
+    // las carpetas a recorrer, una por argumento (tests/python/test_oraculo_xml.py);
     // --crudo delante, el mutante del oraculo
     var Carpetas: TArray<string> := [];
     var ConCrudo := False;

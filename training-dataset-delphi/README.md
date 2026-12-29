@@ -461,7 +461,7 @@ same judges, sampling and batches of 12, three passes.
 
 - No RAD Studio sources or documentation: the examples compile against the RTL, they do not copy it.
 - No code from this repository or from private projects.
-- No paths, user names or machine addresses. The repository's checks (`tests/test_docs_static.py`) run over every
+- No paths, user names or machine addresses. The repository's checks (`tests/python/test_docs_static.py`) run over every
   versioned file, this folder included.
 
 ## License

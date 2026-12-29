@@ -103,7 +103,7 @@ The language of the RTL's messages is Windows's: the per-exe override in
 ## Command line
 
 The server composes it in ONE place, `Lsp.FormRender.ComponeOrdenDeRender`
-(and `ParseaArgumentos` here is its inverse; `tests/test_paisaje.py` keeps
+(and `ParseaArgumentos` here is its inverse; `tests/python/test_paisaje.py` keeps
 anyone else from writing it). Every value travels as one quoted argument, so
 a value with a double quote or a control character is refused before
 anything is launched (`DSGN-065`): Delphi's argument reader has no escape for
@@ -297,7 +297,7 @@ END=<exit code>               --serve: the end of ONE answer
 
 What reaches the agent in `ERROR=` and `WARNING=` lives in
 `FormRender.Textos`, the renderers' message catalog (area `RENDER`, English,
-the tag first: `tests/test_catalogo.py` checks it with the server's and the
+the tag first: `tests/python/test_catalogo.py` checks it with the server's and the
 node's). A refusal of ours (a `--state` that names nothing, an unknown
 platform style) goes out tagged and the server passes it through as it is;
 anything else comes out as `<class>: <message>`.
@@ -372,7 +372,7 @@ and `lint` and a form edit ask this same reader about any form holding an inline
 
 ## Tests, in three layers
 
-- **`tests/test_designer_preview.py`** (every `run_all`): `preview` through the
+- **`tests/python/test_designer_preview.py`** (every `run_all`): `preview` through the
   server, against hand-made forms written into its jail - inherited forms,
   inline frames, crops, view states, styles, non-visuals, inline delivery,
   the refusals - checked by PIXEL.
@@ -387,7 +387,7 @@ and `lint` and a form edit ask this same reader about any form holding an inline
   `--fidelity print` forced in a session with a desktop. It cannot run in
   `delphi_test`'s container (no windows can be created there), so it runs
   from the user's session: build it with `delphi_build` and run
-  `python tests/rendertests_manual.py [passes]`, which runs it without and
+  `python tests/python/rendertests_manual.py [passes]`, which runs it without and
   with the guinea pigs of `DUMMY` and keeps the output of a red pass in
   `release-out`. **Run it after touching a renderer and before every
   release.** Its hand-made guinea pigs live in `Pruebas/`

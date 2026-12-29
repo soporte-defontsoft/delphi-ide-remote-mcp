@@ -11,7 +11,7 @@ fills its window early.
 
 ## The budget
 
-`tests/test_docs_tokens.py` (T1) keeps `tools/list` under **110,000
+`tests/python/test_docs_tokens.py` (T1) keeps `tools/list` under **110,000
 characters**, measured on everything a client can be served: every destination
 declared (so `delphi_adb`, `delphi_desktop`, `delphi_db` and `delphi_api` are in
 it) and a vault (the five `vault_*` tools). Not every client loads its tools on

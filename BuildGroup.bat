@@ -34,7 +34,7 @@ REM  del servidor - la de produccion o la de cualquier otra maquina -, con su
 REM  misma forma: los cuatro exe en la raiz y node\. Se rehace entera, para que
 REM  no se quede ahi un binario retirado (rmdir /s borra un junction sin entrar
 REM  en el: medido el 11-dic-2026). No lleva settings.ini, tokens, conexiones ni
-REM  drivers: son de cada maquina. tests\release_check.py empaqueta estos mismos
+REM  drivers: son de cada maquina. tests\python\release_check.py empaqueta estos mismos
 REM  binarios (CONTENT): uno nuevo entra en las dos listas el dia que nace.
 set "DIST=%~dp0DistribuirEjecutables"
 if /I "%~1"=="distribuir" (

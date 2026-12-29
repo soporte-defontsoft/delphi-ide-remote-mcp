@@ -11,7 +11,7 @@
   Los renderizadores ENTEROS no caben aqui: este ejecutor corre en el
   contenedor de delphi_test, que no deja crear ventanas, y el VCL y el FMX
   mueren al crear la form (medido el 7-oct-2026: 1 de 20). Esos 20 casos los
-  mide tests/test_designer_preview.py a traves del servidor, por pixel. }
+  mide tests/python/test_designer_preview.py a traves del servidor, por pixel. }
 
 interface
 
@@ -724,7 +724,7 @@ begin
   // --root solo si el designer pedido es el de la unidad; lo que es su raiz
   // lo juzga Lsp.DesignerMeta.RaizDeDiseno (LaRaizDeDisenoPorLaTabla, con una
   // tabla dada; con la de la instalacion y el motor, el registro del IDE y
-  // add-unit, tests/test_raiz_de_diseno_1202.py). Aqui, lo que no llega al
+  // add-unit, tests/python/test_raiz_de_diseno_1202.py). Aqui, lo que no llega al
   // juez
   // un X.fmx al lado de un X.dfm: la unidad es del .dfm, no del .fmx pedido
   Unidad('UDos', 'TDos', '(TFrame)');
