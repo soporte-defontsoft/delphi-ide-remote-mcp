@@ -9,9 +9,10 @@ cada caso, medido antes de tocar). O cambia y compila, o se niega diciendo donde
   T4 un uso en un .inc de una carpeta del search path: se niega (el motor no lo confirma). ROJO: aplicado, E2003
   T5 la raiz de un modulo de datos, con un form que nadie lista atado a el (DataSource = DM.DS1): cambia tambien.
      ROJO: se quedaba en DM.DS1, sin decirlo
-  T6 un preview con el motor en marcha cuesta decimas. ROJO en la r4 (1,6 s en un proyecto de tres unidades, 0,2 en la
-     1.36.2): por cada carpeta de la Library del IDE se comparaban las ~60, en el disco. Lo vio la comparacion de
-     tiempos de la puerta, ninguna bateria: todas median que acertara
+  T6 saber que compila el proyecto cuesta decimas. ROJO en la r4 (1,6 s en cada rename y cada references de un proyecto
+     de tres unidades, 0,2 en la 1.36.2): por cada carpeta de la Library del IDE se comparaban las ~60, en el disco. Lo
+     vio la comparacion de tiempos de la puerta, ninguna bateria: todas median que acertara. Se mide con references:
+     desde la 1.38 un preview compila el proyecto (0,5 s del compilador), y con el tope de 1 s salia roja al azar
 
 Usage:  python tests/python/test_rename_search_path_137.py [path-to-DelphiLspMcp.exe]
 """
@@ -138,12 +139,12 @@ try:
 
     # T6 (el mejor de cuatro: la carga de la maquina suma, nunca resta)
     proy, dpr = proyecto('AppSeis', 'uses UBase;\nbegin\n  Writeln(Suma(3, 4));\nend.\n', 'NucleoUno')
-    tardo = []  # (segundos, applicable) de cada uno: solo cuenta el tiempo de uno que contesto bien (M07, auditoria de la 1.37)
+    tardo = []  # (segundos, si acerto) de cada uno: solo cuenta el tiempo de uno que contesto bien (M07, auditoria de la 1.37)
     for _ in range(4):
         t0 = time.time()
-        r = s.call('delphi_rename_symbol', {'path': dpr, 'line': 4, 'character': 11, 'newname': 'Mas'}, t=600)
-        tardo.append((round(time.time() - t0, 2), (mc.como_json(r) or {}).get('applicable') is True))
-    check('T6 un preview en caliente, por debajo de 1 s (ROJO en la r4: 1,6 el mejor; ahora, 0,2)',
+        r = s.call('delphi_references', {'path': dpr, 'line': 4, 'character': 11}, t=600)
+        tardo.append((round(time.time() - t0, 2), 'AppSeis.dpr' in str((mc.como_json(r) or {}).get('confirmed'))))
+    check('T6 references en caliente, por debajo de 1 s (ROJO en la r4: 1,6 el mejor; ahora, 0,4)',
           min((x for x, bien in tardo if bien), default=99) < 1.0, (tardo, r[-400:]))
 finally:
     s.cierra()
