@@ -464,7 +464,7 @@ r0 = g(REPO, command='push', remote='origin', ref='main')
 git('branch', '--set-upstream-to=origin/main', 'main', cwd=REPO)
 r = g(REPO, command='push', remote='origin')
 check('J16 (control) push sin nombres desde un repo corriente funciona',
-      not mc.fallo(r0) and not mc.fallo(r), corto(r0 + ' | ' + r))
+      not mc.fallo(r0) and mc.llego_a_git(r0) and not mc.fallo(r) and mc.llego_a_git(r), corto(r0 + ' | ' + r))
 
 # J13 - las formas de la direccion de un remoto
 CON_ESPACIO = os.path.join(DENTRO, 'mi repo.git')
@@ -489,7 +489,7 @@ check('J13 ...y fuera no ha cambiado nada, ni se ha bajado nada',
 git('remote', 'add', 'conespacio', URL_DENTRO, cwd=REPO)
 r = g(REPO, command='fetch', remote='conespacio')
 check('J13 (control) file:///<unidad>:/<ruta> de una carpeta de dentro, con su espacio tal cual, funciona',
-      not mc.fallo(r), corto(r))
+      not mc.fallo(r) and mc.llego_a_git(r), corto(r))
 
 # J14 - un worktree enlazado de DENTRO cuyo repo vive FUERA, de remoto (1.19.0:
 # como direccion de un remoto del repo; la rama x6, la que push enviaria)

@@ -40,7 +40,8 @@ try:
         r = srv.call('delphi_styles', {'path': STY, 'command': 'build'}, 120)
         check('S1 build con el .style bloqueado: un error, no un cuelgue', not mc.sin_respuesta(r)
               and (mc.fallo(r) or '"ok":false' in r), r[:300])
-        check('S2 ...y el servidor sigue contestando', not mc.fallo(srv.call('delphi_list', {'root': JAIL})))
+        r = srv.call('delphi_list', {'root': JAIL})
+        check('S2 ...y el servidor sigue contestando', not mc.fallo(r) and 'total' in (mc.como_json(r) or {}), r[:200])
     finally:
         k32.CloseHandle(h)
     r = srv.call('delphi_styles', {'path': STY, 'command': 'build'}, 120)

@@ -52,6 +52,11 @@ def preview(p):
     return call('delphi_designer', {'command': 'preview', 'path': p, 'out': p + '.png', 'inline': False})
 
 
+def se_dibujo(r):
+    """El preview dejo su imagen: su respuesta dice donde."""
+    return not mc.fallo(r) and str((mc.como_json(r) or {}).get('screenshot', '')).endswith('.png')
+
+
 try:
     D = form('Uno')
     t = lint(D)
@@ -73,7 +78,7 @@ try:
         t = lint(D)
         check('lint de %s: CLEAN' % valor, mc.es(t, 'SN_DESIGNER_LINT_OK_FMT'), t[:300])
         t = preview(D)
-        check('preview de %s: se dibuja' % valor, not mc.fallo(t) and not mc.es(t, NIEGA), t[:300])
+        check('preview de %s: se dibuja' % valor, not mc.es(t, NIEGA) and se_dibujo(t), t[:300])
 
     # solo lo que la edicion trae; lint, todo
     D = form('Dos')
@@ -106,7 +111,7 @@ try:
     poner(H, 'C:\\Program Files\\foo.png')
     t = preview(D)
     check('la nota dice la verdad (1): un hermano con el literal ya NO niega el preview de una form que no '
-          'lo usa (D4; ROJO contra 41e0f2fd: DSGN-115)', not mc.fallo(t) and not mc.es(t, NIEGA), t[:300])
+          'lo usa (D4; ROJO contra 41e0f2fd: DSGN-115)', not mc.es(t, NIEGA) and se_dibujo(t), t[:300])
     d5 = os.path.dirname(D)
     with open(os.path.join(d5, 'UHija.pas'), 'w', newline='') as f:
         f.write('unit UHija;\r\n\r\ninterface\r\n\r\nuses\r\n  Vcl.Forms, UF;\r\n\r\ntype\r\n'

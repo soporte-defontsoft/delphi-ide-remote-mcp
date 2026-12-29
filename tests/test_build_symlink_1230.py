@@ -60,7 +60,10 @@ def puede_symlink(link, target):
 
 def fixture(nombre):
     carpeta = os.path.join(BASE, nombre)
-    srv.call('delphi_create', {'kind': 'project-console', 'name': 'Fixture', 'dir': carpeta})
+    r = srv.call('delphi_create', {'kind': 'project-console', 'name': 'Fixture', 'dir': carpeta})
+    # sin el proyecto no habria carpeta donde poner el enlace, y se tomaba por "aqui no se pueden crear": un servidor
+    # roto salia sin medir, no rojo
+    assert os.path.isfile(os.path.join(carpeta, 'Fixture.dproj')), r[:200]
     return carpeta, os.path.join(carpeta, 'Fixture.dproj')
 
 

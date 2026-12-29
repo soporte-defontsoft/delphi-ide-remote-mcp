@@ -2184,7 +2184,9 @@ def sdk_por_defecto(call, plataforma):
     (delphi_paserver profiles, ideSdkDefaults: 'Linux64 = zorin18.sdk', del registro del
     IDE). '' si no tiene ninguno: entonces esa plataforma no se compila aqui y la bateria
     lo dice (NOTA). Tres baterias llevaban zorin18 a mano."""
-    for d in (como_json(call('delphi_paserver', {'command': 'profiles'})) or {}).get('ideSdkDefaults', []):
+    # el servidor siempre lo trae, aunque sea sin ninguno: si falta, no ha contestado, y "aqui no hay SDK" seria
+    # una excusa suya (KeyError, y la bateria sale roja)
+    for d in (como_json(call('delphi_paserver', {'command': 'profiles'})) or {})['ideSdkDefaults']:
         p, igual, sdk = str(d).partition('=')
         if igual and p.strip().lower() == plataforma.lower():
             sdk = sdk.strip()
@@ -2241,8 +2243,9 @@ def espera_tablas(call, tope=240):
 def tabla_lista(r):
     """La respuesta de espera_info / espera_tablas dice que la tabla del
     disenador esta lista: ni se esta generando ni ha fallado. Estaba escrito
-    igual en diecisiete baterias, con el id a mano (V56)."""
-    return not es(r, 'SR_DESIGNER_GENERANDOSE_FMT') and not fallo(r)
+    igual en diecisiete baterias, con el id a mano (V56). Y trae la clase por la que se
+    pregunta: un "no falla" a secas lo cumple tambien un servidor que no ha hecho nada."""
+    return not es(r, 'SR_DESIGNER_GENERANDOSE_FMT') and not fallo(r) and '"class"' in r
 
 
 def build_ok(call, dproj, platform='Win64', config='Debug'):

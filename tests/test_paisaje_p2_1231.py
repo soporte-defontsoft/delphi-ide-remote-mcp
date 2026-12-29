@@ -43,6 +43,19 @@ k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, 
 k32.CloseHandle.argtypes = [ctypes.c_void_p]
 
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='p2-battery', t=300)
+
+
+def lo_trabaja(tool, r):
+    """Lo que contesta cada una de las cuatro cuando acepta el fichero: el lint de un .inc se niega por lo que es, no
+    por no ser fuente; y en su primera letra no hay ningun simbolo que buscar."""
+    if tool == 'delphi_diagnostics':
+        return (mc.es(r, 'SR_LSP_LINT_INCLUDE_FMT') or mc.es(r, 'SR_LSP_LINT_SIN_AJUSTES_FMT')
+                or '"diagnostics"' in r)
+    if tool == 'delphi_symbols':
+        return r.startswith(('[]', '[{'))
+    return mc.es(r, 'SR_REFS_NO_DEFINITION_FMT') or mc.es(r, 'SR_LSP_NO_IDENTIFIER')
+
+
 call = srv.call
 try:
     # Y1: el 2 abierto sin compartir (GENERIC_READ, share 0): nadie mas lo lee
@@ -116,7 +129,7 @@ try:
                 check('Y6 control: %s niega %s (LSP-017)' % (tool, nombre), mc.es(r, 'SR_LSP_NOT_SOURCE_FMT'), r[:200])
             else:
                 check('Y6 %s acepta %s como fuente (no LSP-NOT_SOURCE)' % (tool, nombre),
-                      not mc.sin_respuesta(r) and not mc.es(r, 'SR_LSP_NOT_SOURCE_FMT'), r[:200])
+                      not mc.sin_respuesta(r) and not mc.es(r, 'SR_LSP_NOT_SOURCE_FMT') and lo_trabaja(tool, r), r[:200])
 finally:
     srv.cierra()
 

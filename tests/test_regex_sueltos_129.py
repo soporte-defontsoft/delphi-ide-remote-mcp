@@ -28,6 +28,12 @@ with open(os.path.join(JAIL, 'u16.pas'), 'wb') as f:
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='rx129', t=60)
 
 
+def la_miro(r):
+    """Miro el fichero, y la palabra entera no esta: son trescientas mil letras seguidas."""
+    j = mc.como_json(r) or {}
+    return not mc.fallo(r) and j.get('filesScanned') == 1 and j.get('total') == 0
+
+
 def busca(q, rx):
     r = srv.call('delphi_search', {'root': JAIL, 'query': q, 'regex': rx, 'pattern': '*.pas'})
     j = mc.como_json(r)
@@ -54,14 +60,14 @@ try:
     r = srv.call('delphi_search', {'root': JAIL, 'query': 'a', 'regex': True, 'wholeword': True,
                                    'pattern': 'larga.pas'}, t=180)
     dt = time.time() - t0
-    check('X5 regex + wholeword en una linea de 300.000 caracteres: lineal (< 20 s)', dt < 20 and not mc.fallo(r),
+    check('X5 regex + wholeword en una linea de 300.000 caracteres: lineal (< 20 s)', dt < 20 and la_miro(r),
           '%.1f s | %s' % (dt, r[:160]))
     # X6: el camino literal plegaba la linea entera en cada vuelta (7 s en 100.000 caracteres, x4 al doblarla)
     t0 = time.time()
     r = srv.call('delphi_search', {'root': JAIL, 'query': 'a', 'regex': False, 'wholeword': True,
                                    'pattern': 'larga.pas'}, t=180)
     dt = time.time() - t0
-    check('X6 busqueda literal + wholeword en la misma linea: lineal (< 20 s)', dt < 20 and not mc.fallo(r),
+    check('X6 busqueda literal + wholeword en la misma linea: lineal (< 20 s)', dt < 20 and la_miro(r),
           '%.1f s | %s' % (dt, r[:160]))
 finally:
     srv.cierra()

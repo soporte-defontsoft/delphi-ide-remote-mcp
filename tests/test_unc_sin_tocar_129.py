@@ -36,7 +36,9 @@ try:
         control = srv.call(tool, args('local'), 120)
         r, red = mc.red_durante(HOSTS[unc], lambda: srv.call(tool, args(unc), 120))
         check('%s con un UNC en el search path del .dproj: contesta, y no conecta con ese host' % tool,
-              not mc.fallo(control) and not mc.fallo(r) and not red, (red, control[:200], r[:200]))
+              # "contesta" es que habla de ese proyecto: un {"ok": true} de quien no lo ha leido tampoco conecta con nadie
+              not mc.fallo(control) and 'P.dpr' in control and not mc.fallo(r) and 'P.dpr' in r and not red,
+              (red, control[:200], r[:200]))
 finally:
     srv.cierra()
 mc.borra(BASE)

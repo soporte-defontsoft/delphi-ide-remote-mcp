@@ -108,7 +108,8 @@ try:
         mc.fin('clase homonima (F24)', sin_checks='TeeGrid no esta instalado: Tee.Grid.Columns.TColumn no esta en la '
                                                   'tabla FMX de esta maquina (%s)' % i[:120])
         raise SystemExit
-    check('H0 info de Tee.Grid.Columns.TColumn contesta con la clase', not mc.fallo(i), i[:300])
+    check('H0 info de Tee.Grid.Columns.TColumn contesta con la clase', not mc.fallo(i)
+          and (mc.como_json(i) or {}).get('class') == 'TColumn', i[:300])
     antes = bytes_de()
     r = srv.call('delphi_designer', {'command': 'set', 'path': FMX, 'component': 'Column1', 'prop': 'ClassName',
                                      'value': 'Tee.Grid.Columns.TColumn'}, t=300)
