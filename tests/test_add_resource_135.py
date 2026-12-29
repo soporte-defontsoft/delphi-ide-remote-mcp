@@ -33,7 +33,7 @@ BASE = mc.carpeta('add_resource_135')
 JAIL = os.path.join(BASE, 'jail')
 os.makedirs(JAIL)
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=sys.argv[1] if len(sys.argv) > 1 else None)
-NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
+NETDIR = mc.carpeta_dada('DELPHI_MCP_TEST_NETDIR')
 RED = os.path.join(NETDIR, 'add_resource_135_%d' % os.getpid()) if NETDIR and os.path.isdir(NETDIR) else ''
 if RED:
     os.makedirs(RED)

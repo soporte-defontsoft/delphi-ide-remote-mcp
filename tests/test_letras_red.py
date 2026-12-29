@@ -114,7 +114,7 @@ RAIZ_CERRADA = '%s:\\cerrada' % CERRADA
 RAIZ_ENTORNO = '%s:\\entorno' % ENTORNO
 RAIZ_VAULT = '%s:\\vault' % VAULT
 
-NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
+NETDIR = mc.carpeta_dada('DELPHI_MCP_TEST_NETDIR')
 NET_FALTA = NETDIR + '\\no-existe-lr' if NETDIR else ''
 
 # las entradas que NO son una ruta con letra (un host que no existe: no se

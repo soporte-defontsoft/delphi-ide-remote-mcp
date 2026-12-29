@@ -367,12 +367,11 @@ else:
         s.cierra()
 mc.borra(CORTA)
 
-# R6: la otra raiz, en el disco de este repo si no es el del temporal
-otro_disco = os.path.splitdrive(os.path.abspath(mc.REPO))[0]
-OTRO = os.path.join(otro_disco + os.sep, 'mcp-otra-unidad-%d' % os.getpid())
+# R6: la otra raiz, en un disco fijo que no es el del temporal
+OTRO = mc.en_otro_disco('mcp-otra-unidad')
 try:
-    if otro_disco.lower() == os.path.splitdrive(BASE)[0].lower():
-        raise OSError('el repo y el temporal estan en el mismo disco')
+    if not OTRO:
+        raise OSError('no hay otro disco fijo que el del temporal')
     os.makedirs(OTRO)
 except OSError as e:
     print('NOTA: R6 no se mide: %s' % e)

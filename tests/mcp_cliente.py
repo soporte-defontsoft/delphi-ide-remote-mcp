@@ -1452,6 +1452,41 @@ def unidades_fijas():
             if mapa & (1 << i) and ctypes.windll.kernel32.GetDriveTypeW(letra + ':\\') == 3]
 
 
+def carpeta_dada(variable):
+    """La carpeta que se da a las baterias en esa variable, creada si falta (borrarla entera entre dos pasadas no
+    apaga lo que se mide en ella); '' sin variable, o si no se puede crear."""
+    dada = os.environ.get(variable, '').strip().rstrip('\\')
+    try:
+        if dada:
+            os.makedirs(dada, exist_ok=True)
+    except OSError:
+        return ''
+    return dada
+
+
+def en_otro_disco(nombre):
+    """<casa>\\<nombre>-<pid>, sin crear, en un disco FIJO que no es el del temporal; '' si no lo hay. La casa es la
+    que diga DELPHI_MCP_TEST_DISKDIR o, sin ella, delphi-mcp-tests en ese disco, que se quita al salir si queda
+    vacia. UN sitio: cuatro baterias dejaban la suya donde queria cada una (la raiz del disco, el sandbox, el repo),
+    y luego nadie sabia de quien era (David, 29-dic-2026). La quita quien la crea, con borra(..., fuera=...)."""
+    la_del_temporal = os.path.splitdrive(larga(tempfile.gettempdir()))[0].upper()
+    casa = carpeta_dada('DELPHI_MCP_TEST_DISKDIR')
+    if not casa:
+        otra = next((l + ':' for l in unidades_fijas() if l + ':' != la_del_temporal), '')
+        if not otra:
+            return ''
+        casa = otra + '\\' + os.path.basename(RAIZ)
+
+        def quita_vacia():
+            with contextlib.suppress(OSError):
+                os.rmdir(casa)
+        atexit.register(quita_vacia)
+    letra = os.path.splitdrive(casa)[0].upper()
+    if letra == la_del_temporal or letra[:1] not in unidades_fijas():
+        raise RuntimeError('DELPHI_MCP_TEST_DISKDIR (%s) no esta en otro disco fijo que el del temporal' % casa)
+    return os.path.join(casa, '%s-%d' % (nombre, os.getpid()))
+
+
 def espera_puerto(puerto, proc=None, segundos=30):
     """True en cuanto 127.0.0.1:puerto acepta conexiones; False si se agota
     el plazo o si proc (el servidor) muere antes. Sustituye al sleep fijo."""

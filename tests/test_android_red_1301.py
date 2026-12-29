@@ -38,7 +38,7 @@ import threading
 import mcp_cliente as mc
 from mcp_cliente import check
 
-NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
+NETDIR = mc.carpeta_dada('DELPHI_MCP_TEST_NETDIR')
 if not NETDIR:
     print('NOTA: sin DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada) no se mide BUILD-083')
     mc.fin('1.30.1: BUILD-083, el azar de Android en una unidad de red',

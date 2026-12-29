@@ -29,7 +29,7 @@ estaba.
       unico de fuera que lee el contenedor del ayudante, es DSGN-115 desde la
       unidad de su carpeta, y el form no cambia; uno de una carpeta cualquiera
       se ordena (V65 de la 1.24)
-  M5  la carpeta actual del servidor (en el repo) sale como estaba
+  M5  la carpeta actual del servidor sale como estaba
   M6  la puerta del build juzga un search path "\\x" donde lo lee dcc, desde
       la carpeta del .dproj (en la que corre msbuild): era la unidad del
       PROCESO, y un proyecto legitimo se negaba (BUILD-050)
@@ -244,7 +244,7 @@ finally:
     srv.cierra()
 
 # ------------------------------------------------------------------ M5
-check('M5 la carpeta actual del servidor (en el repo) sale como estaba',
+check('M5 la carpeta actual del servidor sale como estaba',
       sorted(os.listdir(OTRA)) == ANTES_OTRA, set(os.listdir(OTRA)) ^ set(ANTES_OTRA))
 
 mc.borra(BASE)  # con el servidor va su caja de paquetes: cien megas (V65 de la 1.24)

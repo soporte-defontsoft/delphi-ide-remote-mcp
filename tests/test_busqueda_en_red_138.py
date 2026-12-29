@@ -23,7 +23,7 @@ import mcp_cliente as mc
 from mcp_cliente import check
 
 TITULO = '1.38: buscar en una unidad de red, lo mismo que en local'
-NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
+NETDIR = mc.carpeta_dada('DELPHI_MCP_TEST_NETDIR')
 if not (NETDIR and os.path.isdir(NETDIR)):
     print('NOTA: sin DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada) no se mide; el paseo con y '
           'sin hilos, en LspTests.Busqueda')

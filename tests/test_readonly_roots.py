@@ -60,15 +60,13 @@ NEST = os.path.join(MINE, 'conref', 'RefDentro')
 os.makedirs(NEST, exist_ok=True)
 open(os.path.join(NEST, 'dentro.txt'), 'w').write('referencia')
 open(os.path.join(MINE, 'conref', 'mio.txt'), 'w').write('mio')
-# a second write root on ANOTHER drive, when the machine has one (the repo)
-OTRA = os.path.join(REPO, 'tests', '__mudanza-otra-unidad')
-HAY_OTRA = os.path.splitdrive(REPO)[0].lower() != os.path.splitdrive(BASE)[0].lower()
+# a second write root on ANOTHER fixed drive, when the machine has one
+OTRA = mc.en_otro_disco('mudanza-otra-unidad')
+HAY_OTRA = OTRA != ''
 if HAY_OTRA:
-    # tiene que estar en OTRA unidad, asi que vive en el repo: se barre al
-    # empezar (lo que dejo una pasada rota) y al salir PASE LO QUE PASE
-    borra(OTRA)
+    # se quita al salir PASE LO QUE PASE
     os.makedirs(OTRA)
-    atexit.register(borra, OTRA)
+    atexit.register(mc.borra, OTRA, fuera='la raiz que esta bateria crea en el otro disco')
 
 
 def Server(env):

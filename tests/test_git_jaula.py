@@ -675,7 +675,7 @@ check('J19 control: un formato con = (format=dated) y una ruta relativa siguen l
 srv.cierra()
 
 # J17 - las raices en una LETRA DE RED
-NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip()
+NETDIR = mc.carpeta_dada('DELPHI_MCP_TEST_NETDIR')
 RED = os.path.join(NETDIR, 'bateria-git-red') if NETDIR else ''
 if not NETDIR or not os.path.isdir(NETDIR):
     print('NOTA J17: sin DELPHI_MCP_TEST_NETDIR (una carpeta de una unidad de red conectada) no se '

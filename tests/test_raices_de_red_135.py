@@ -50,7 +50,7 @@ for d in (LOCAL, OTRA):
 
 # una raiz en una letra que esta maquina no tiene
 AUSENTE = next((c + ':\\r2-ausente' for c in 'ZYXWVUTSRQPONMLKJIHGFE' if not os.path.exists(c + ':\\')), '')
-NETDIR = os.environ.get('DELPHI_MCP_TEST_NETDIR', '').strip().rstrip('\\')
+NETDIR = mc.carpeta_dada('DELPHI_MCP_TEST_NETDIR')
 RED = os.path.join(NETDIR, 'raices_de_red_135_%d' % os.getpid()) if NETDIR and os.path.isdir(NETDIR) else ''
 if RED:
     os.makedirs(RED)

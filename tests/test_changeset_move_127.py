@@ -18,7 +18,6 @@ compara la unidad REAL, con razon: alli Windows renombra.)
 Uso:  python tests/test_changeset_move_127.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
-import shutil
 import sys
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -28,17 +27,11 @@ BASE = mc.carpeta('changeset-move-127')
 EXE = mc.copia_exe(os.path.join(BASE, 'srv'), src=exe_src)
 JAIL = os.path.join(BASE, 'jail')
 os.makedirs(JAIL)
-# La OTRA unidad, el sandbox de pruebas en vivo de la casa. Sin el, o en el mismo volumen que la jaula, no hay
-# nada que medir y se DICE (sin_checks): era un assert y una ruta que se daba por supuesta; y el makedirs y
+# La OTRA unidad, un disco fijo que no es el de la jaula (mc.en_otro_disco). Sin el no hay nada que medir y se
+# DICE (sin_checks): era un assert y una ruta que se daba por supuesta; y el makedirs y
 # el servidor iban antes del try, sin el finally que quita OTRA (revisor de baterias de la 1.27)
-# dentro de test-mcp-server: la carpeta de las pruebas, que se vacia entera al limpiar (David, 9-nov-2026)
-SANDBOX = r'D:\SandBox-lsp\testsserver\test-mcp-server'
-OTRA = os.path.join(SANDBOX, 'changeset-move-127-%d' % os.getpid())
-SIN = None
-if not os.path.isdir(SANDBOX):
-    SIN = 'no hay sandbox de pruebas en vivo (%s) en esta maquina' % SANDBOX
-elif os.path.splitdrive(OTRA)[0].upper() == os.path.splitdrive(mc.larga(JAIL))[0].upper():
-    SIN = 'la jaula (%s) y el sandbox estan en la misma unidad: no hay dos volumenes' % JAIL
+OTRA = mc.en_otro_disco('changeset-move-127')
+SIN = None if OTRA else 'no hay otro disco fijo que el de la jaula (%s): no hay dos volumenes' % JAIL
 A = os.path.join(JAIL, 'a.txt')
 C = os.path.join(JAIL, 'c.txt')
 PUENTE = os.path.join(JAIL, 'puente')
@@ -87,7 +80,7 @@ if not SIN:
         if srv:
             srv.cierra()
         mc.borra(PUENTE)   # el enlace como enlace, nunca lo de detras
-        shutil.rmtree(OTRA, ignore_errors=True)
+        mc.borra(OTRA, fuera='la carpeta que esta bateria crea en el otro disco')
 
 mc.borra(BASE)
 mc.fin('el move de un changeset por la regla del move 1.27', sin_checks=SIN)

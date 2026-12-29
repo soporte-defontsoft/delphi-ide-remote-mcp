@@ -21,9 +21,7 @@ MOVE-012/011 INTERNAL).
 Variante atributos ilegibles (E6-E9): una junction denegada cuya carpeta tampoco
 se puede listar hace fallar GetFileAttributes (err 5) y no se sabe si es un
 enlace; Windows la atraviesa igual. En %TEMP% no pasa (ACE de capacidad
-heredadas), asi que se mide en DELPHI_MCP_TEST_ACLDIR o, por defecto, en el
-sandbox D:/SandBox-lsp/testsserver/test-mcp-server si existe (la carpeta de las pruebas, que se vacia
-entera al limpiar: David, 9-nov-2026).
+heredadas), asi que se mide en otro disco fijo (mc.en_otro_disco).
 
   E6 crear a traves de la junction: GUARD-001 (ROJO contra r1222al)
   E7 leer a traves de ella: GUARD-001, sin el contenido de fuera (ROJO contra r1222al)
@@ -142,22 +140,17 @@ mc.borra(BASE)
 
 # ---- variante "atributos ilegibles": GetFileAttributes del tramo FALLA
 # (ACCESS_DENIED) y no se sabe si es un enlace. En %TEMP% no se planta (ACE
-# heredadas de capacidad dejan leer 0x410); se mide en DELPHI_MCP_TEST_ACLDIR,
+# heredadas de capacidad dejan leer 0x410); se mide en otro disco fijo,
 # creando SOLO el propio subarbol y borrandolo al acabar.
 if not temp_planta:
     print('NOTA: en %TEMP% GetFileAttributes de la junction denegada NO falla (ACE heredadas '
-          'de capacidad): la variante \"atributos ilegibles\" no se planta aqui; se mide en '
-          'DELPHI_MCP_TEST_ACLDIR')
+          'de capacidad): la variante "atributos ilegibles" no se planta aqui; se mide en otro disco fijo')
 
-ACLDIR = os.environ.get('DELPHI_MCP_TEST_ACLDIR', '').strip() or (
-    os.path.normpath('D:/SandBox-lsp/testsserver/test-mcp-server')
-    if os.path.isdir('D:/SandBox-lsp/testsserver/test-mcp-server') else '')
-if not ACLDIR:
-    print('NOTA: no se mide la variante atributos ilegibles: ni DELPHI_MCP_TEST_ACLDIR '
-          'ni el sandbox D:/SandBox-lsp/testsserver/test-mcp-server (hace falta un volumen donde '
-          'GetFileAttributes de una junction denegada falle con ACCESS_DENIED)')
+AB = mc.en_otro_disco('enlace_ilegible_1230')
+if not AB:
+    print('NOTA: no se mide la variante atributos ilegibles: hace falta otro disco fijo, donde '
+          'GetFileAttributes de una junction denegada falle con ACCESS_DENIED')
 else:
-    AB = os.path.join(ACLDIR, 'bateria_enlace_ilegible_1230')   # SOLO nuestro subarbol; con ese nombre borra() la deja quitar
     AJAIL = os.path.join(AB, 'jail')
     AD = os.path.join(AJAIL, 'D')          # carpeta no listable (deny)
     AJ = os.path.join(AD, 'J')             # junction dentro -> fuera de la raiz
@@ -171,7 +164,6 @@ else:
     try:
         # todo el montaje dentro del try: si mklink o una ACE fallan, el finally
         # quita las ACE y borra el subarbol igual (nada queda en el sandbox)
-        mc.borra(AB, fuera='la carpeta que esta bateria crea en DELPHI_MCP_TEST_ACLDIR')
         for d in (AD, AD2, AT):
             os.makedirs(d)
         open(os.path.join(AT, 'secreto.txt'), 'w').write('SECRETO-DE-FUERA')
@@ -179,7 +171,7 @@ else:
         for n in ('m.txt', 'c.txt'):
             open(os.path.join(AJAIL, n), 'w').write('x')
         subprocess.run(['cmd', '/c', 'mklink', '/J', AJ, AT], capture_output=True)
-        assert os.path.isdir(AJ), 'sin junction en ACLDIR'
+        assert os.path.isdir(AJ), 'sin junction en ' + AB
         aexe = mc.copia_exe(os.path.join(AB, 'srv'))
         assert icacls(AD, '/deny', USR + ':(RD,RA,REA)') == 0
         apuestas.append([AD])
@@ -189,7 +181,7 @@ else:
         apuestas.append([AD2])
         if not attrs_ilegibles(AJ):
             print('NOTA: en %s la junction denegada no hace fallar GetFileAttributes '
-                  '(ACE de capacidad heredadas): la variante no se mide alli' % ACLDIR)
+                  '(ACE de capacidad heredadas): la variante no se mide alli' % AB)
         else:
             asrv = mc.Stdio(aexe, mc.entorno({'DELPHI_MCP_ROOTS': AJAIL}),
                             nombre='test-enlace-ilegible-acl', t=300)
@@ -218,5 +210,5 @@ else:
             icacls(*(a + ['/remove:d', USR]))
         if os.path.isdir(AJ):
             os.rmdir(AJ)  # la junction, nunca su destino
-        mc.borra(AB, fuera='la carpeta que esta bateria crea en DELPHI_MCP_TEST_ACLDIR')
+        mc.borra(AB, fuera='la carpeta que esta bateria crea en el otro disco')
 mc.fin('un enlace que no se puede seguir se juzga cerrado, V4 de la 1.23')
