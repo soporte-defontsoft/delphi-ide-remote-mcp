@@ -73,10 +73,18 @@ os.environ[mc.SUITE] = '1'
 # antes la cache se llevaba la de esa suite (L6 de la revision 3 de la 1.35)
 # ...tambien en la suite entera: barrer la raiz primero borraba las baterias y la cache de la otra suite antes de
 # ver su _cleanexe (mc.borra insiste veinte pasadas; revisor del paisaje, ronda 4)
-BARRIDAS = [CLEAN, RAIZ] if not only else [CLEAN, mc.CACHE_BATERIAS]
-for _b in BARRIDAS:
+# Lo de DENTRO de la raiz, uno a uno, y no la raiz: mc.borra solo quita lo que hay dentro de ella, y pedirsela entera
+# dejaba la suite sin arrancar (29-dic-2026)
+def de_la_raiz():
+    dentro = os.listdir(RAIZ) if os.path.isdir(RAIZ) else []
+    return [CLEAN] + [os.path.join(RAIZ, n) for n in dentro if n != os.path.basename(CLEAN)]
+
+
+_quedan = []
+for _b in de_la_raiz() if not only else [CLEAN, mc.CACHE_BATERIAS]:
     mc.borra(_b)
     if os.path.exists(_b):
+        _quedan = [_b]
         break
 # Si algo sigue ahi despues del rmtree es que OTRA regresion (o una bateria suelta)
 # lo tiene cogido (su exe esta en uso). Dos suites a la vez comparten la raiz temporal
@@ -85,7 +93,6 @@ for _b in BARRIDAS:
 # murio con FileExistsError en esta misma linea, sin explicar nada). Se miraba solo
 # _cleanexe: lo demas de la raiz que no se iba seguia ahi en silencio, y la suite
 # corria sobre los restos que el barrido existe para quitar (Z7#3)
-_quedan = [b for b in BARRIDAS if os.path.exists(b)]
 if _quedan:
     sys.exit('Parece que hay OTRA regresion (o una bateria suelta) en marcha: no puedo vaciar\n  '
              + '\n  '.join(_quedan) + '\nporque algo de dentro esta en uso. Dos a la vez '
@@ -408,10 +415,11 @@ if not mc.ADB_ANTES and mc.adb_vivo():
 # ...y no se deja nada en el %TEMP% de la maquina. Con rojas se conserva: lo
 # que dejo la bateria que fallo es la evidencia.
 if not failed:
-    mc.borra(RAIZ if not only else CLEAN)
-    # ...y si algo no se fue, se dice (el barrido era silencioso: Z7#3)
-    if os.path.exists(RAIZ if not only else CLEAN):
-        print('NOTA: no se pudo vaciar %s: algo de dentro sigue en uso' % (RAIZ if not only else CLEAN))
+    for _b in de_la_raiz() if not only else [CLEAN]:
+        mc.borra(_b)
+        # ...y si algo no se fue, se dice (el barrido era silencioso: Z7#3)
+        if os.path.exists(_b):
+            print('NOTA: no se pudo quitar %s: algo de dentro sigue en uso' % _b)
     # ...ni caches del LSP de proyectos de baterias en el %LOCALAPPDATA% REAL: las
     # baterias tienen la suya (mc.entorno), asi que una ahi es de una bateria
     # que no paso por entorno (con una roja se conservan: son la evidencia)
