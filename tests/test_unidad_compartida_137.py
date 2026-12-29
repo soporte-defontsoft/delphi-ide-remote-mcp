@@ -401,7 +401,7 @@ else:
               j.get('identifier') == 'FreeAndNil' and 'mcp-otra-unidad' not in str(j.get('skippedRoots')), (j.get('skippedRoots'), r[:300]))
     finally:
         s.cierra()
-        mc.borra(OTRO)
+        mc.borra(OTRO, fuera='la raiz que esta bateria crea en el otro disco')
 
 mc.borra(BASE)
 mc.fin('1.37.0: una unidad que compilan varios proyectos')

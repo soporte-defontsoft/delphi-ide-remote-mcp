@@ -157,7 +157,7 @@ if not ACLDIR:
           'ni el sandbox D:/SandBox-lsp/testsserver/test-mcp-server (hace falta un volumen donde '
           'GetFileAttributes de una junction denegada falle con ACCESS_DENIED)')
 else:
-    AB = os.path.join(ACLDIR, 'test_enlace_ilegible_1230')   # SOLO nuestro subarbol
+    AB = os.path.join(ACLDIR, 'bateria_enlace_ilegible_1230')   # SOLO nuestro subarbol; con ese nombre borra() la deja quitar
     AJAIL = os.path.join(AB, 'jail')
     AD = os.path.join(AJAIL, 'D')          # carpeta no listable (deny)
     AJ = os.path.join(AD, 'J')             # junction dentro -> fuera de la raiz
@@ -171,7 +171,7 @@ else:
     try:
         # todo el montaje dentro del try: si mklink o una ACE fallan, el finally
         # quita las ACE y borra el subarbol igual (nada queda en el sandbox)
-        mc.borra(AB)
+        mc.borra(AB, fuera='la carpeta que esta bateria crea en DELPHI_MCP_TEST_ACLDIR')
         for d in (AD, AD2, AT):
             os.makedirs(d)
         open(os.path.join(AT, 'secreto.txt'), 'w').write('SECRETO-DE-FUERA')
@@ -218,5 +218,5 @@ else:
             icacls(*(a + ['/remove:d', USR]))
         if os.path.isdir(AJ):
             os.rmdir(AJ)  # la junction, nunca su destino
-        mc.borra(AB)
+        mc.borra(AB, fuera='la carpeta que esta bateria crea en DELPHI_MCP_TEST_ACLDIR')
 mc.fin('un enlace que no se puede seguir se juzga cerrado, V4 de la 1.23')
