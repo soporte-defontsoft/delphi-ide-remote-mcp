@@ -63,7 +63,7 @@ try:
     T6 = os.path.join(JAIL, 'T6')
     crea('project-fmx', 'T6App', dir=T6)
     FMX = os.path.join(T6, 'UMain.fmx')
-    assert not bytes_de(FMX).startswith(BOM), bytes_de(FMX)[:8]  # nace sin BOM (O1)
+    check('T6 un form recien creado nace sin BOM (O1)', not bytes_de(FMX).startswith(BOM), bytes_de(FMX)[:8])
     r = dsg(command='insert', path=FMX, classname='TButton', component='Botón')
     check('T6 un componente con acento en un form recien creado (sin BOM): entra (ROJO: DSGN-111 sin salida)',
           J(r).get('inserted') == 'Botón', r[:400])
