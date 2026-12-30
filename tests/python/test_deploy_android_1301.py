@@ -111,6 +111,10 @@ try:
     j = deploy(D)
     check('A3 una junction en la carpeta del paquete a una victima de fuera: la victima sale intacta',
           os.path.isfile(os.path.join(VICTIMA, 'dentro.txt')), os.listdir(VICTIMA))
+    # segun el Windows, el RemoveDir de .NET quita la junction y aun asi dice que no pudo
+    # (MSB3231, visto en la VM el 30-dic-2026): el siguiente sale
+    if j.get('success') is False and 'MSB3231' in j.get('firstError', '') and not os.path.lexists(ENLACE):
+        j = deploy(D)
     check('A3 ...el Deploy sale y la junction ya no esta', salio(j, D) and not os.path.lexists(ENLACE),
           (str(j)[:500], os.path.lexists(ENLACE)))
 
