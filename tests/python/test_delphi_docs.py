@@ -388,7 +388,8 @@ try:
               and not mc.es(r.get('note', ''), 'SN_DOCS_SIN_SECCION_FMT'), str(r)[:300])
         r = mc.como_json(docs({'id': 'system:System.DynamicArray.htm#assigning, comparing and copying dynamic arrays'}))
         check('D16 un ancla que no es su titulo con _ (.2C por la coma), en minusculas',
-              r.get('id') == 'system:System.DynamicArray.htm#Assigning.2C_comparing_and_copying_dynamic_arrays'
+              # (la ayuda de la 13.2, de un MediaWiki mas nuevo, deja la coma en el ancla)
+              r.get('id', '').replace('.2C', ',') == 'system:System.DynamicArray.htm#Assigning,_comparing_and_copying_dynamic_arrays'
               and r.get('text', '').startswith('### Assigning, comparing and copying'), str(r)[:300])
         r = mc.como_json(docs({'id': 'system:System.SysUtils.FormatDateTime.htm#Description'}))
         texto = r.get('text', '')

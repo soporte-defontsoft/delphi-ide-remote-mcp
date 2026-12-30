@@ -328,11 +328,14 @@ try:
 
 
     j = compila('normal')
-    check('V12 sin hints, sin lista', j.get('success') is True and 'hints' not in j, str(j)[:300])
+    AJENAS = mc.de_la_maquina(j.get('hints'))
+    check('V12 sin hints, sin lista', j.get('success') is True and len(j.get('hints') or []) == AJENAS and
+          ('hints' in j) == (AJENAS > 0), str(j)[:300])
     con_rutinas(1)
     j = compila('normal')
     h = j.get('hints') or []
-    check('V12 normal: el hint en su lista, con su sitio', len(h) == 1 and 'H2077' in h[0] and 'Pistas.dpr(' in h[0] and 'hintsTotal' not in j, str(j)[:400])
+    check('V12 normal: el hint en su lista, con su sitio', sum('H2077' in x and 'Pistas.dpr(' in x for x in h) == 1 and
+          len(h) == 1 + AJENAS and 'hintsTotal' not in j, str(j)[:400])
     check('V12 ...ni entre los warnings ni repetido en la cola', not any('H2077' in w for w in j.get('warnings', [])) and 'H2077' not in (j.get('outputTail') or ''), str(j)[:400])
     j = compila('quiet')
     check('V12 quiet: nada, ni lista ni cola', j.get('success') is True and 'hints' not in j and 'H2077' not in json.dumps(j), str(j)[:400])
@@ -341,7 +344,7 @@ try:
     con_rutinas(60)
     j = compila('normal')
     h = j.get('hints') or []
-    check('V12 con muchos: su tope y la cuenta de todos', len(h) == 50 and j.get('hintsTotal') == 60, (len(h), j.get('hintsTotal')))
+    check('V12 con muchos: su tope y la cuenta de todos', len(h) == 50 and j.get('hintsTotal') == 60 + AJENAS, (len(h), j.get('hintsTotal')))
     check('V12 ...y los que no caben tampoco van a la cola', 'H2077' not in (j.get('outputTail') or ''), (j.get('outputTail') or '')[:300])
 
     # V132b - la tercera unidad del rename

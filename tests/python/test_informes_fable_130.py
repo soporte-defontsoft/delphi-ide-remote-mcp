@@ -98,14 +98,15 @@ try:
     con_rutinas(60)
     j = mc.como_json(compila('normal'))
     h = j.get('hints') or []
-    check('H1 su tope y la cuenta de todos (como antes)', len(h) == 50 and j.get('hintsTotal') == 61, (len(h), j.get('hintsTotal')))
+    ajenas = mc.de_la_maquina(h)
+    check('H1 su tope y la cuenta de todos (como antes)', len(h) == 50 and j.get('hintsTotal') == 61 + ajenas, (len(h), j.get('hintsTotal')))
     nota = j.get('hintsNote') or ''
     check('H1 ...y la nota de como verlos todos: cuantos de cuantos, out= y files=',
-          mc.abre(nota, 'SN_BUILD_HINTS_CORTADOS_FMT') and '50 of 61' in nota and 'out=' in nota and 'files=' in nota, nota)
+          mc.abre(nota, 'SN_BUILD_HINTS_CORTADOS_FMT') and '50 of %d' % (61 + ajenas) in nota and 'out=' in nota and 'files=' in nota, nota)
     con_rutinas(3)
     j = mc.como_json(compila('normal'))
     check('H1 control: sin corte, ni hintsTotal ni la nota', j.get('success') is True and 'hintsTotal' not in j
-          and 'hintsNote' not in j and len(j.get('hints') or []) == 4, str(j)[:300])
+          and 'hintsNote' not in j and len(j.get('hints') or []) == 4 + ajenas, str(j)[:300])
 
     # F1 - files=
     todos_h, todos_w = j.get('hints') or [], j.get('warnings') or []
@@ -118,7 +119,7 @@ try:
           and len(w) == 1 and de(w, 'UOtra.pas') == w, str(j)[:400])
     fn = j.get('filesNote') or ''
     check('F1 ...y la nota cuenta lo de otros ficheros (0 warnings, 3 hints)',
-          mc.abre(fn, 'SN_BUILD_SOLO_FICHEROS_FMT') and 'UOtra.pas' in fn and '0 warnings and 3 hints' in fn, fn)
+          mc.abre(fn, 'SN_BUILD_SOLO_FICHEROS_FMT') and 'UOtra.pas' in fn and '0 warnings and %d hints' % (3 + ajenas) in fn, fn)
     check('F1 ...y lo dejado fuera no se cuela por la cola', 'H2077' not in (j.get('outputTail') or ''),
           (j.get('outputTail') or '')[:300])
     j = mc.como_json(compila('normal', files='*.dpr; nada*.pas'))

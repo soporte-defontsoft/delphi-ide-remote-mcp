@@ -3019,6 +3019,13 @@ def compila(r):
     return como_json(r).get('success') is True
 
 
+def de_la_maquina(hints):
+    """De los hints de un build, cuantos son de la maquina y no del proyecto: el
+    compilador da una H2675 por cada carpeta del Library path que no existe, a
+    cualquier proyecto (visto en la 13.2, 30-dic-2026)."""
+    return sum('H2675' in x for x in hints or [])
+
+
 def como_json(t):
     """El texto de una tool como objeto; {} si no lo es."""
     try:
