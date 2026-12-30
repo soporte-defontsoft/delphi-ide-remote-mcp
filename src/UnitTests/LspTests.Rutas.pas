@@ -2047,6 +2047,9 @@ begin
   Assert.AreEqual('Vcl.Forms', CitaTrasElCodigo(
     'C:\p\P.dpk(1): warning W1033: The unit ''Vcl.Forms'' has been implicitly imported into package ''P''', 'W1033'));
   Assert.AreEqual('', CitaTrasElCodigo('C:\p\U.pas(3): error F2613: sin cita', 'F2613'), 'sin cita, nada');
+  // los compiladores LLVM de la 13.2 (Linux64, Android64), linea medida el 30-dic-2026
+  Assert.AreEqual('UNoEsta', CitaTrasElCodigo(
+    'C:\p\P.dpr(6): error F1027: Unit not found: ''UNoEsta'' or binary equivalents (.dcu/.o)', 'F1027'));
   // C3 de la 1.29.2: la forma de dcc, la que msbuild deja sin convertir cuando dcc
   // corta el principio de la linea (lineas medidas el 13-nov-2026)
   Assert.AreEqual('FMX.Editors', CitaTrasElCodigo(

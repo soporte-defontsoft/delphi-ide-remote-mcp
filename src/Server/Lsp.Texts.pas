@@ -14492,7 +14492,7 @@ const
     'copies) skipped (buildEventsSkipped). Package (.dpk): answer adds ' +
     'implicitImports (units of OTHER packages compiled in, W1033) and ' +
     'requiresSuggested (their packages, for delphi_config add-requires). ' +
-    'Unit dcc cannot find (F2613): missingUnits. The binary: output; an ' +
+    'Unit dcc cannot find (F2613, F1027): missingUnits. The binary: output; an ' +
     'output folder it supplied: outputSupplied.';
 
   // Descripciones que estaban en linea en Mcp.Tools.DelphiLsp.pas (paso 3d, 27-sep-2026)
@@ -15586,6 +15586,11 @@ const
   // Textos que estaban en linea en UTrayMain.pas (el resto, 27-sep-2026)
   SF_SYS_TRAY_CAPTION_FMT =
     'DelphiLSP MCP Service v%s - %s';
+
+  { El cuadro de la bandeja que no puede abrir su puerto: el motivo
+    (SE_SYS_PORT_TAKEN_FMT) y lo que hace despues. }
+  SF_SYS_TRAY_SIN_PUERTO_FMT =
+    '%s'#13#10#13#10'This copy closes now.';
 
   SF_SYS_TRAY_HINT_FMT =
     'DelphiLSP MCP Service v%s'#13#10 +

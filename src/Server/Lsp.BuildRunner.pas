@@ -1772,7 +1772,9 @@ begin
   end;
 end;
 
-{ F2613 "Unit 'X' not found" / F1026 "File not found: 'X.dcu'": the unit
+{ F2613 "Unit 'X' not found" / F1027 "Unit not found: 'X' or binary equivalents"
+  (los compiladores LLVM de Delphi 13.2, Linux64 y Android64; medido el
+  30-dic-2026) / F1026 "File not found: 'X.dcu'": the unit
   names the compiler could not resolve, in order, without duplicates. Por el
   CODIGO y el primer '...' que lo sigue, no por la prosa inglesa: un dcc
   traducido (dcc32370.de/.fr/.ja) dejaba missingUnits vacio y en quiet ni
@@ -1789,6 +1791,8 @@ begin
     begin
       // por EL juez del codigo de la linea y su primera cita (CitaTrasElCodigo)
       Name := CitaTrasElCodigo(AErrors.Items[I].Value, 'F2613');
+      if Name = '' then
+        Name := CitaTrasElCodigo(AErrors.Items[I].Value, 'F1027');
       if Name = '' then
       begin
         Name := CitaTrasElCodigo(AErrors.Items[I].Value, 'F1026');
