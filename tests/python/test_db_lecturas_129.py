@@ -184,7 +184,7 @@ try:
         check('L3 %s rows: total 6, sus tipos JSON, el binario fuera por defecto' % motor,
               j.get('total') == 6 and j.get('shown') == 6 and j.get('hasMore') is False and f1.get('id') == 1
               and f1.get('nombre') == 'Ana 50%'
-              and f1.get('importe') == 1.5 and f1.get('activo') is False and f1.get('alta') == '2024-01-01T00:00:00'
+              and f1.get('importe') == 1.5 and f1.get('activo') is False and f1.get('alta') == arnes.fecha_de(motor, '2024-01-01T00:00:00')
               and 'foto' not in f1 and mc.es(j.get('note', ''), 'SN_DB_ROWS'), r[:600])
         r = db({'command': 'rows', 'db': D, 'table': TABLA, 'fields': ['id', 'foto'], 'filters': [
             {'field': 'id', 'op': 'equals', 'value': 1}]})

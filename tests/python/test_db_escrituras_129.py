@@ -95,7 +95,7 @@ try:
             {'field': 'activo', 'value': True}]})
         f = (filas().get('rows') or [{}])[0]
         check('E1 %s insert: affected 1 y la fila tal cual (acento, comodines, fecha y hora, decimal, booleano)'
-              % motor, afectadas(r) == 1 and f == {'id': 1, 'nombre': NOMBRE, 'alta': '2025-02-03T04:05:06',
+              % motor, afectadas(r) == 1 and f == {'id': 1, 'nombre': NOMBRE, 'alta': arnes.fecha_de(motor, '2025-02-03T04:05:06'),
                                                     'importe': 12.34, 'activo': True}, (r[:300], f))
         r = db({'command': 'insert', 'db': D, 'table': TABLA, 'values': [
             {'field': 'id', 'value': '2'}, {'field': 'importe', 'value': '7.50'}, {'field': 'nombre', 'value': None},
@@ -118,7 +118,7 @@ try:
             'filters': [{'field': 'id', 'op': 'greater', 'value': 0}]})
         fs = filas(fields=['activo', 'alta']).get('rows')
         check('E5 %s update de varias filas: affected 2' % motor,
-              afectadas(r) == 2 and fs == [{'activo': False, 'alta': '2026-11-06T00:00:00'}] * 2, (r[:300], fs))
+              afectadas(r) == 2 and fs == [{'activo': False, 'alta': arnes.fecha_de(motor, '2026-11-06T00:00:00')}] * 2, (r[:300], fs))
         # CH7 (1.29): lo que la base dice sale por la mascara de unidades (C:\ -> srvc:\) y el agente lo devuelve
         # tal cual: el update escribia srvc:\ en la base. De vuelta, por EL inverso de la mascara (una unidad
         # servida: la de la jaula). ROJO contra 958be0fe: en la base quedaba srvc:\ y el equals con la real no

@@ -13,6 +13,7 @@ import socket
 import subprocess
 import threading
 import time
+import winreg
 import mcp_cliente as mc
 
 PROD_JSON = r'C:\Delphi-mcp-Server\connections\databases\db-connections.json'
@@ -42,6 +43,24 @@ def prepara(nombre, titulo):
     exe = mc.copia_exe(srv)
     shutil.copytree(PROD_PG, os.path.join(srv, 'drivers', 'PG'))
     return base, jail, srv, exe, e['mssql'], e['pg']
+
+
+def fecha_de(motor, fecha):
+    """Una fecha ('2025-02-03T04:05:06') como la da delphi_db desde ese motor en ESTA maquina. El controlador de SQL
+    Server que trae Windows no conoce datetime2 y la da como un texto suyo, '2025-02-03 04:05:06.0000000': es lo que
+    hay donde nadie ha puesto otro (la maquina virtual de la 13.2, 30-dic-2026). Cual hay lo dice Windows, su lista
+    de controladores."""
+    if motor != 'mssql':
+        return fecha
+    hay = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\ODBC\ODBCINST.INI\ODBC Drivers') as k:
+            hay = [winreg.EnumValue(k, i)[0].lower() for i in range(winreg.QueryInfoKey(k)[1])]
+    except OSError:
+        pass
+    if any('sql server' in n and ('odbc driver' in n or 'native client' in n) for n in hay):
+        return fecha
+    return fecha.replace('T', ' ') + '.0000000'
 
 
 CLAVES_DE_CONEXION = ('engine', 'provider', 'server', 'port', 'database', 'user', 'password')
