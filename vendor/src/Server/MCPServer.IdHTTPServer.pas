@@ -32,6 +32,11 @@ uses
   MCPServer.JsonRpcProcessor;
 
 type
+  // [local change 2026-12-30] the port this server was told to open is taken:
+  // its message names it (SE_SYS_PORT_TAKEN_FMT). Its own class, so that a host
+  // with a face (the tray) can tell its operator and go
+  EMCPPortTaken = class(Exception);
+
   // [local change] tells the host which access level the current request
   // authenticated at, so it can flag the worker thread (read-only vs full).
   TAccessLevelEvent = reference to procedure(AReadOnly: Boolean);
@@ -475,7 +480,7 @@ begin
     FHTTPServer.Active := True;
   except
     on E: EIdCouldNotBindSocket do
-      raise Exception.Create(MsgFmt(SE_SYS_PORT_TAKEN_FMT,
+      raise EMCPPortTaken.Create(MsgFmt(SE_SYS_PORT_TAKEN_FMT,
         [FPort, IfThen(Assigned(E.InnerException), E.InnerException.Message,
           E.Message).Replace(#13#10, ' ').Replace(#10, ' ')]));
   end;

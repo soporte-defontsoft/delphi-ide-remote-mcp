@@ -220,7 +220,9 @@ TOK_GUI = 'parche-1301-gui'
 with open(os.path.join(TRAYDIR, 'settings.ini'), 'w') as f:
     f.write('\n'.join(['[Server]', 'Port=%d' % PUERTO_GUI, 'BindIP=127.0.0.1', '',
                        '[Workspace.Parche]', 'Token=%s' % TOK_GUI, 'Roots=%s' % JAIL, '']))
-gui = subprocess.Popen([EXE_GUI, '/gui', '-readonly'], env=mc.entorno())
+# en un escritorio aparte, como test_tray: su icono no sale en el de quien corre la bateria
+APARTE = mc.EscritorioAparte('mcp-bateria-parche')
+gui = APARTE.lanza('"%s" /gui -readonly' % EXE_GUI, TRAYDIR, mc.entorno())
 TID_GUI = mc.hilo_principal(gui.pid)
 try:
     arriba = mc.espera_puerto(PUERTO_GUI, gui, 40)
@@ -239,6 +241,7 @@ finally:
     except Exception:
         pass
     mc.atomos_rtl_recoge(gui.pid, TID_GUI)
+    APARTE.cierra()
 
 PUERTO = mc.puerto_libre()
 # F2c necesita que el cuerpo llegue al log: sin token, el servidor HTTP contesta 401 ANTES de leerlo (medido el

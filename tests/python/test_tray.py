@@ -27,10 +27,14 @@ cubria nadie:
       proceso SE VA cuando el despachador de servicios vuelve. En produccion
       se quedaba 30 s tras cada parada, hasta que el SCM lo mataba
 
+  T7  una segunda copia con el mismo puerto lo dice en un cuadro y se
+      cierra sola; la primera sigue atendiendo
+
 Usage:  python tests/python/test_tray.py [path-to-DelphiLspMcp.exe]
 """
 import json
 import os
+import shutil
 import subprocess
 import time
 import mcp_cliente as mc
@@ -94,7 +98,10 @@ def vivo(pid):
 
 # sin las DELPHI_MCP_* de quien lanza la bateria: el puerto, la jaula y el
 # token salen de SU settings.ini y de nada mas
-gui = subprocess.Popen([EXE, '/gui'], env=mc.entorno())
+# Las dos bandejas (T7 abre otra), en un escritorio aparte: ni su icono ni su cuadro salen en el de quien corre la
+# bateria (David, 30-dic-2026: dos iconos iguales en su maquina, y habia que saber de quien era cada uno)
+APARTE = mc.EscritorioAparte('mcp-bateria-tray')
+gui = APARTE.lanza('"%s" /gui' % EXE, BASE, mc.entorno())
 # su hilo principal, medido VIVO: T5 la cierra a lo bruto (es lo que mide) y sus
 # atomos globales del RTL se recogen despues (mc.atomos_rtl_recoge; 19-oct-2026)
 TID_GUI = mc.hilo_principal(gui.pid)
@@ -175,6 +182,21 @@ try:
         check('T4b delphi_diagnostics (motor LSP) contesta en bandeja',
               False, e)
 
+    # ---------------------------------------------------------------- T7
+    # una segunda copia con el mismo puerto: se quedaba en la bandeja sin atender a nadie, con el motivo en el globo del
+    # icono
+    SEGUNDA = os.path.join(BASE, 'segunda')
+    EXE2 = mc.copia_exe(SEGUNDA)
+    shutil.copy(os.path.join(BASE, 'settings.ini'), SEGUNDA)
+    otra = APARTE.lanza('"%s" /gui' % EXE2, SEGUNDA, mc.entorno())
+    dicho = APARTE.cuadro(otra.pid, 30)
+    check('T7 la segunda copia con el mismo puerto (%d) lo dice en un cuadro, con el puerto y lo que hace. ROJO contra '
+          '1.40.0: se quedaba callada en la bandeja' % PORT_GUI,
+          str(PORT_GUI) in dicho and 'This copy closes now.' in dicho, dicho[:300] or 'ningun cuadro en 30 s')
+    rc2 = otra.wait(20)
+    check('T7b ...y al cerrarlo se va sola, con codigo 1. ROJO contra 1.40.0', rc2 == 1, 'rc=%s (None = sigue viva)' % rc2)
+    check('T7c la primera sigue atendiendo', contesta(cg.call_msg('delphi_workspace', {})))
+
     # ---------------------------------------------------------------- T5
     hijos = hijos_lsp(gui.pid)
     check('T5 la bandeja tiene hijos DelphiLSP que perder (%d)' % len(hijos),
@@ -201,6 +223,7 @@ finally:
     except Exception:
         pass
     mc.atomos_rtl_recoge(gui.pid, TID_GUI)
+    APARTE.cierra()
     try:
         term.kill()
     except Exception:

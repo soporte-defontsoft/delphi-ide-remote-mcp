@@ -85,7 +85,8 @@ Local changes (each marked "[local change]" in the code, most with its date):
   token configured everything else gets 401; OPTIONS exempt; OnAccessLevel
   on every request) or the host's OnAuthorize, which knows the per-workspace
   tokens; the Bearer scheme accepted (HandleParseAuthentication); a JSON 401
-  with a hint; BindIP; a port that cannot be bound is named; FilesRoute /
+  with a hint; BindIP; a port that cannot be bound is named, in an exception
+  of its own (EMCPPortTaken); FilesRoute /
   OnFileRequest for direct downloads behind the same gate; session ids
   checked against the host's registry (an unknown, expired or evicted id
   gets 404 -32001 with the request's id, on POST and GET); the handshake

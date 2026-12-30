@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
+## [Unreleased]
+
+### Fixed
+
+- **A batch of edits could write on the line it had just written, and answer OK.** In `delphi_changeset`, and in the
+  `edits` of `delphi_edit` and `delphi_textedit`, when a step inserts lines and one of them equals the line that followed,
+  the next step (`atline`, `occurrence`, `toline`) took the new one for the old one: `Dos;` replaced by `Dos; / except /
+  Otro;` just before an `except`, and "delete that `except`" deleted the one just inserted; with a range, it deleted the
+  new code. Where a step wrote is now known, not worked out by comparing the file before and after.
+- **`delphi_docs` with the help of Delphi 13.2**: 257 pages of it only lead to another one, and none was followed: reading
+  `topics:FormatDateTime.htm` answered the name of the page and not the page. That help links its own pages by their web
+  address, where the one of 13.1 names the file. 255 of them now give their page; the other two are in no help installed.
+  What the help of 13.1 answers is the same, byte for byte.
+- **`delphi_build` for Linux64 or Android64 with Delphi 13.2 had lost `missingUnits`**, the folder where a unit that is not
+  found lives: its new compilers say it in other words (`F1027`).
+- **A second copy of the server in the tray says so and closes.** With its port taken it stayed there, attending nobody,
+  with the reason only in the log and in the hint of its icon: two equal icons and no way to tell which one worked.
+
 ## [1.40.0] - 2026-12-28
 
 A minor version about one tool: `delphi_desktop`, an agent's eyes and hands on the desktop of a Linux or a Windows

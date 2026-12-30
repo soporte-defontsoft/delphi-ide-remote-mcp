@@ -47,6 +47,7 @@ type
     FLogLock: TCriticalSection;
     FLogTimer: TTimer;
     FLinesPerFile: Integer;
+    procedure SinPuerto(const AMotivo: string);
     procedure AddLog(const S: string);
     procedure DrainLog(Sender: TObject);
     procedure WMSysCommand(var Msg: TWMSysCommand); message WM_SYSCOMMAND;
@@ -145,7 +146,7 @@ begin
   // builds it once for all three.
   FHost := TMcpHost.Create;
   // Sin su Delphi (o lo que impida montarlo) no hay servidor que escuchar:
-  // el motivo al log y al icono, como un puerto ocupado. Fuera de un try
+  // el motivo al log y al icono. Fuera de un try
   // salia el cuadro de excepcion de la VCL (5-oct-2026).
   TrayIcon.Icon.Assign(Application.Icon);
   try
@@ -179,12 +180,27 @@ begin
     FHost.LogStartupNotes;
     TLogger.Info(MsgText(SL_SYS_TRAY_ICON_SERVER_RUNNING));
   except
+    on E: EMCPPortTaken do
+      SinPuerto(E.Message);
     on E: Exception do
     begin
       TLogger.Error(MsgFmt(SL_SYS_ERROR_STARTING_SERVER_FMT, [E.Message]));
       TrayIcon.Hint := MsgFmt(SF_SYS_SERVICE_ERROR_FMT, [E.Message]);
     end;
   end;
+end;
+
+{ El puerto lo tiene otro, casi siempre otra copia de este servidor: se dice en
+  un cuadro y esta se cierra. Se quedaba en la bandeja sin atender a nadie, con
+  el motivo en el log y en el globo del icono: dos iconos iguales y ninguna
+  senal de cual servia (David, 30-dic-2026, en la VM). }
+procedure TFormTray.SinPuerto(const AMotivo: string);
+begin
+  TLogger.Error(MsgFmt(SL_SYS_ERROR_STARTING_SERVER_FMT, [AMotivo]));
+  MessageBox(0, PChar(MsgFmt(SF_SYS_TRAY_SIN_PUERTO_FMT, [AMotivo])), PChar(Caption),
+    MB_OK or MB_ICONWARNING or MB_SETFOREGROUND);
+  ExitCode := 1;
+  MiExitClick(nil);
 end;
 
 { Minimize = back to the tray. With MainFormOnTaskbar=False a VCL minimize

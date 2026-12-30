@@ -577,6 +577,137 @@ def consola(args, **kw):
     return subprocess.run(args, capture_output=True, encoding='oem', errors='replace', **kw)
 
 
+class EscritorioAparte:
+    """Un escritorio de WinSta0 que nadie activa: lo que se lanza en el no se ve en el de quien corre la bateria, ni le
+    llega una tecla. Era de test_nodo_teclas; lo necesita test_tray para el cuadro de la bandeja (30-dic-2026)."""
+
+    def __init__(self, nombre):
+        from ctypes import wintypes as w
+        self.nombre = nombre
+        self.u = ctypes.WinDLL('user32', use_last_error=True)
+        self.k = ctypes.WinDLL('kernel32', use_last_error=True)
+        self.u.CreateDesktopW.restype = w.HANDLE
+        self.u.CreateDesktopW.argtypes = [w.LPCWSTR, w.LPCWSTR, ctypes.c_void_p, w.DWORD, w.DWORD, ctypes.c_void_p]
+        self.u.CloseDesktop.argtypes = [w.HANDLE]
+        self.u.SetThreadDesktop.argtypes = [w.HANDLE]
+        self.k.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+        self.k.GetExitCodeProcess.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
+        self.k.CloseHandle.argtypes = [w.HANDLE]
+        self.h = self.u.CreateDesktopW(nombre, None, None, 0, 0x10000000, None)  # GENERIC_ALL
+        if not self.h:
+            raise OSError('CreateDesktop: %d' % ctypes.get_last_error())
+        self.procesos = {}
+
+    class Programa:
+        """Lo lanzado en el, con lo que las baterias le piden a un Popen."""
+
+        def __init__(self, aparte, pid):
+            self.aparte, self.pid = aparte, pid
+
+        def wait(self, segundos):
+            """Con que codigo sale; None si no sale en ese plazo."""
+            return self.aparte.espera(self.pid, segundos)
+
+        def poll(self):
+            return self.wait(0)
+
+    def lanza(self, orden, carpeta, env=None):
+        """El Programa lanzado en el; con env, ese entorno y no el de la bateria."""
+        from ctypes import wintypes as w
+
+        class SI(ctypes.Structure):
+            _fields_ = [('cb', w.DWORD), ('lpReserved', w.LPWSTR), ('lpDesktop', w.LPWSTR), ('lpTitle', w.LPWSTR)] + [
+                (n, w.DWORD) for n in ('dwX', 'dwY', 'dwXSize', 'dwYSize', 'dwXCountChars', 'dwYCountChars',
+                                       'dwFillAttribute', 'dwFlags')] + [
+                ('wShowWindow', w.WORD), ('cbReserved2', w.WORD), ('lpReserved2', ctypes.c_void_p),
+                ('hStdInput', w.HANDLE), ('hStdOutput', w.HANDLE), ('hStdError', w.HANDLE)]
+
+        class PI(ctypes.Structure):
+            _fields_ = [('hProcess', w.HANDLE), ('hThread', w.HANDLE), ('dwProcessId', w.DWORD), ('dwThreadId', w.DWORD)]
+        self.k.CreateProcessW.argtypes = [w.LPCWSTR, w.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, w.BOOL, w.DWORD,
+                                          ctypes.c_void_p, w.LPCWSTR, ctypes.POINTER(SI), ctypes.POINTER(PI)]
+        si = SI()
+        si.cb = ctypes.sizeof(si)
+        si.lpDesktop = 'WinSta0\\' + self.nombre
+        pi = PI()
+        bloque, extra = None, 0
+        if env is not None:
+            bloque = ctypes.create_unicode_buffer(''.join('%s=%s\0' % kv for kv in sorted(env.items())) + '\0')
+            extra = 0x400  # CREATE_UNICODE_ENVIRONMENT
+        if not self.k.CreateProcessW(None, ctypes.create_unicode_buffer(orden), None, None, False,
+                                     0x08000000 | extra, bloque, carpeta, ctypes.byref(si), ctypes.byref(pi)):
+            raise OSError('CreateProcess: %d' % ctypes.get_last_error())
+        self.k.CloseHandle(pi.hThread)
+        self.procesos[pi.dwProcessId] = pi.hProcess
+        return self.Programa(self, pi.dwProcessId)
+
+    def espera(self, pid, segundos):
+        from ctypes import wintypes as w
+        if self.k.WaitForSingleObject(self.procesos[pid], int(segundos * 1000)) != 0:
+            return None
+        rc = w.DWORD()
+        self.k.GetExitCodeProcess(self.procesos[pid], ctypes.byref(rc))
+        return rc.value
+
+    def cuadro(self, pid, segundos):
+        """El cuadro de dialogo de Windows (un MessageBox) que ese proceso abra en ese plazo: su texto, y se cierra como
+        con la X. '' si no abre ninguno. En un hilo suyo, que es quien pasa al escritorio aparte."""
+        from ctypes import wintypes as w
+        import threading
+        dicho = []
+
+        def mira():
+            u = self.u
+            CADA = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+            u.EnumDesktopWindows.argtypes = [w.HANDLE, CADA, w.LPARAM]
+            u.EnumChildWindows.argtypes = [w.HWND, CADA, w.LPARAM]
+            u.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+            u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+            u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, ctypes.c_void_p, w.UINT, w.UINT, ctypes.c_void_p]
+            u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+            if not u.SetThreadDesktop(self.h):
+                dicho.append('SetThreadDesktop: %d' % ctypes.get_last_error())
+                return
+            hasta = time.time() + segundos
+            while time.time() < hasta:
+                vistos = []
+
+                def una(h, _):
+                    suyo = w.DWORD()
+                    u.GetWindowThreadProcessId(h, ctypes.byref(suyo))
+                    clase = ctypes.create_unicode_buffer(64)
+                    u.GetClassNameW(h, clase, 64)
+                    if suyo.value == pid and clase.value == '#32770':
+                        vistos.append(h)
+                    return True
+                u.EnumDesktopWindows(self.h, CADA(una), 0)
+                if vistos:
+                    textos = []
+
+                    def hijo(h, _):
+                        b = ctypes.create_unicode_buffer(4096)
+                        u.SendMessageTimeoutW(h, 0x0D, 4096, b, 2, 2000, None)  # WM_GETTEXT, SMTO_ABORTIFHUNG
+                        textos.append(b.value)
+                        return True
+                    u.EnumChildWindows(vistos[0], CADA(hijo), 0)
+                    u.PostMessageW(vistos[0], 0x10, 0, 0)  # WM_CLOSE
+                    dicho.append('\n'.join(x for x in textos if x))
+                    return
+                time.sleep(0.1)
+        h = threading.Thread(target=mira)
+        h.start()
+        h.join()
+        return dicho[0] if dicho else ''
+
+    def cierra(self):
+        for pid, h in self.procesos.items():
+            if self.k.WaitForSingleObject(h, 0) != 0:
+                subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
+            self.k.CloseHandle(h)
+        self.procesos = {}
+        self.u.CloseDesktop(self.h)
+
+
 def memoria_pico(pid):
     """Los bytes PRIVADOS que el proceso pid ha llegado a tener (PeakPagefileUsage
     de GetProcessMemoryInfo): lo que mide si un servidor leyo entero algo que

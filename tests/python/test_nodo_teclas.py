@@ -27,8 +27,7 @@ salida distingue lo que se mide:
 
 Usage:  python tests/python/test_nodo_teclas.py [path-to-McpDesktopNode.exe]
 """
-import ctypes, os, re, shutil, subprocess, sys
-import ctypes.wintypes as w
+import os, re, shutil, sys
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -39,35 +38,6 @@ REPO = mc.REPO
 NODO_SRC = mc.binario_del_nodo('McpDesktopNode.exe')
 if len(sys.argv) > 1 and os.path.basename(sys.argv[1]).lower() == 'mcpdesktopnode.exe':
     NODO_SRC = sys.argv[1]
-u32 = ctypes.WinDLL('user32', use_last_error=True)
-k32 = ctypes.WinDLL('kernel32', use_last_error=True)
-
-
-class STARTUPINFOW(ctypes.Structure):
-    _fields_ = [('cb', w.DWORD), ('lpReserved', w.LPWSTR), ('lpDesktop', w.LPWSTR),
-                ('lpTitle', w.LPWSTR), ('dwX', w.DWORD), ('dwY', w.DWORD),
-                ('dwXSize', w.DWORD), ('dwYSize', w.DWORD), ('dwXCountChars', w.DWORD),
-                ('dwYCountChars', w.DWORD), ('dwFillAttribute', w.DWORD), ('dwFlags', w.DWORD),
-                ('wShowWindow', w.WORD), ('cbReserved2', w.WORD), ('lpReserved2', ctypes.c_void_p),
-                ('hStdInput', w.HANDLE), ('hStdOutput', w.HANDLE), ('hStdError', w.HANDLE)]
-
-
-class PROCESS_INFORMATION(ctypes.Structure):
-    _fields_ = [('hProcess', w.HANDLE), ('hThread', w.HANDLE),
-                ('dwProcessId', w.DWORD), ('dwThreadId', w.DWORD)]
-
-
-u32.CreateDesktopW.restype = w.HANDLE
-u32.CreateDesktopW.argtypes = [w.LPCWSTR, w.LPCWSTR, ctypes.c_void_p, w.DWORD, w.DWORD, ctypes.c_void_p]
-u32.CloseDesktop.argtypes = [w.HANDLE]
-k32.CreateProcessW.argtypes = [w.LPCWSTR, w.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, w.BOOL,
-                               w.DWORD, ctypes.c_void_p, w.LPCWSTR,
-                               ctypes.POINTER(STARTUPINFOW), ctypes.POINTER(PROCESS_INFORMATION)]
-k32.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
-k32.CloseHandle.argtypes = [w.HANDLE]
-GENERIC_ALL = 0x10000000
-CREATE_NO_WINDOW = 0x08000000
-
 
 def clave_del_nodo():
     """La clave que el servidor le pasa al nodo (NodeKey.inc, la incluyen los
@@ -77,36 +47,19 @@ def clave_del_nodo():
 
 
 def en_escritorio_aparte(nodo, args, base):
-    """El nodo con 'args' en un escritorio de WinSta0 que nadie activa; su
-    salida, por un fichero."""
-    desk = 'mcp-bateria-teclas'
-    hdesk = u32.CreateDesktopW(desk, None, None, 0, GENERIC_ALL, None)
-    if not hdesk:
-        raise OSError('CreateDesktop: %d' % ctypes.get_last_error())
+    """El nodo con 'args' en un escritorio de WinSta0 que nadie activa
+    (mc.EscritorioAparte); su salida, por un fichero."""
+    aparte = mc.EscritorioAparte('mcp-bateria-teclas')
     try:
         # un fichero por llamada: uno que quedase escribiendo no pisa al siguiente
         out = os.path.join(base, 'salida-%d.txt' % len(os.listdir(base)))
-        cmd = 'cmd.exe /c ""%s" %s > "%s" 2>&1"' % (nodo, ' '.join([clave_del_nodo()] + args), out)
-        si = STARTUPINFOW()
-        si.cb = ctypes.sizeof(si)
-        si.lpDesktop = 'WinSta0\\' + desk
-        pi = PROCESS_INFORMATION()
-        if not k32.CreateProcessW(None, ctypes.create_unicode_buffer(cmd), None, None, False,
-                                  CREATE_NO_WINDOW, None, base, ctypes.byref(si), ctypes.byref(pi)):
-            raise OSError('CreateProcess: %d' % ctypes.get_last_error())
-        try:
-            if k32.WaitForSingleObject(pi.hProcess, 30000) != 0:
-                # agotado: el arbol entero (cmd y lo que lanzo) fuera, y se dice
-                subprocess.run(['taskkill', '/PID', str(pi.dwProcessId), '/T', '/F'],
-                               capture_output=True)
-                return 'TIMEOUT: el nodo no acabo en 30 s'
-        finally:
-            k32.CloseHandle(pi.hThread)
-            k32.CloseHandle(pi.hProcess)
+        p = aparte.lanza('cmd.exe /c ""%s" %s > "%s" 2>&1"' % (nodo, ' '.join([clave_del_nodo()] + args), out), base)
+        if p.wait(30) is None:
+            return 'TIMEOUT: el nodo no acabo en 30 s'
         with open(out, 'rb') as f:
             return f.read().decode('utf-8', 'replace')
     finally:
-        u32.CloseDesktop(hdesk)
+        aparte.cierra()
 
 
 def codigo(salida):
