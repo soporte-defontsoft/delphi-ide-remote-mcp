@@ -165,8 +165,10 @@ datos = open(elf, 'rb').read() if os.path.isfile(elf) else b''
 grabado = re.search(rb'[ -~]{0,240}dtf[0-9A-Fa-f]+\.tmp', datos)
 ruta = grabado.group().decode('latin-1') if grabado else ''
 carpeta = os.path.dirname(ruta)
+# lld, el enlazador de la 13.2, no graba ninguno (medido el 30-dic-2026)
+no_lo_graba = not ruta and b'Linker: LLD' in datos
 check('el ELF graba como temporal una carpeta __tmp- del proyecto, no el TEMP del servidor',
-      os.path.basename(carpeta).startswith(mc.DESCARGA_PREFIJO)
+      no_lo_graba or os.path.basename(carpeta).startswith(mc.DESCARGA_PREFIJO)
       and any(carpeta.lower().startswith(b.lower()) for b in (mc.larga(BASE), mc.corta(BASE)) if b), ruta)
 quedan = glob.glob(os.path.join(BASE, '**', mc.DESCARGA_PREFIJO + '*'), recursive=True)
 check('...y esa carpeta no queda tras el build', not quedan, quedan)
