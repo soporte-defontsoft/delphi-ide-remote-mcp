@@ -10,26 +10,29 @@ OTRO agente, en otro fichero, esperaba a que acabara. Es lo que ya paso con el
 juez del orden del disenador (revisor 5 de la noche, A3). Ahora lo piden las
 tools al volver (Lsp.JuicioDeForms.AvisosDelLector).
 
-  K1 A edita el form pesado (y su lector tarda); B, medio segundo despues,
-     escribe un .txt en la misma jaula: B acaba ANTES que A (con el lector
-     dentro del cerrojo, B esperaba a A)
+  K1 A edita un form y su lector se queda PARADO (suspendido, andamio); B
+     escribe entonces un .txt en la misma jaula: B acaba, con A aun sin
+     contestar (con el lector dentro del cerrojo, B esperaba a A)
   K2 y A trae el juicio del lector igual (lo pidio, fuera): el form carga, sin
      EDIT-127
 
-Si la maquina no da la secuencia (sin la Sample, o el lector demasiado rapido
-para separar las dos cosas) la bateria sale SIN_CHECKS, no en falso verde.
+Media con un lector lento de verdad, el de una Sample de 2,5 MB. En cuanto el
+servidor fue mas rapido (0,81 s, el 30-dic-2026) no se distinguia esperar de no
+esperar y salia SIN_CHECKS; parado, la secuencia la pone la bateria. Sin la
+Sample sale SIN_CHECKS, no en falso verde.
 
 Uso:  python tests/python/test_lector_cerrojo_120.py [ruta-al-exe]
 """
 import atexit
 import os
 import shutil
+import threading
+import time
 import mcp_cliente as mc
 from mcp_cliente import check
 
 TOKEN = 'lector-cerrojo-token'
-B_DELAY = 0.5      # B entra cuando A ya escribio y su lector esta cargando
-MIN_A = 1.0        # A tiene que durar al menos esto para separar "espera" de "no espera"
+B_ESPERA = 15      # lo que se espera a B con el lector de A parado: el servidor da a A un minuto
 
 WORK = mc.carpeta('lector-cerrojo-120')
 atexit.register(mc.borra, WORK)
@@ -50,7 +53,6 @@ try:
 except Exception:
     proc.kill()
     raise
-SKIP = None
 if not os.path.isfile(os.path.join(SAMPLE, 'GridLinkFormUnit1.dfm')):
     proc.kill()
     mc.fin('el lector fuera del cerrojo 120',
@@ -66,45 +68,60 @@ try:
     # el lector en caliente (la primera carga de los paquetes, fria, no cuenta)
     cli.call('delphi_designer', {'path': dfm, 'command': 'lint'}, t=300)
 
-    (ra, a_fin), (rb, b_dur), _ = mc.a_la_vez(
-        cli.call, ('delphi_edit', {'path': dfm, 'old': '    Left = 152', 'new': '    Left = 153'}, 300),
-        ('delphi_textedit', {'path': txt, 'old': 'dos', 'new': 'tres'}, 300), B_DELAY)
-    res = {'a': ra, 'b': rb}
-    b_fin = B_DELAY + b_dur
-    print('  (A tardo %.2f s; B acabo a los %.2f s)' % (a_fin, b_fin))
-    # (revisor de baterias, 18-oct-2026) antes de decidir que no se puede
-    # medir: A y B contestaron y escribieron. Un edit que fallaba deprisa (un
-    # ancla cambiada, un hilo colgado: a_fin 0) daba SKIP, y tras los dos K0
-    # la bateria salia verde sin decirlo
-    check('K1 preparacion: A contesto y escribio (Left = 153), y B tambien (tres)',
-          not mc.fallo(res.get('a', '')) and b'Left = 153' in open(dfm, 'rb').read()
-          and not mc.fallo(res.get('b', '')) and b'tres' in open(txt, 'rb').read(),
-          (res.get('a', '')[:200], res.get('b', '')[:200]))
-    if a_fin < MIN_A:
-        # con los K0 ya contados lo dice fin(sin_checks=) igual (E02 de la 1.36.1: antes se lo comia, y aqui iba una NOTA)
-        SKIP = ('K1 y K2 no se miden: A tardo %.2f s: el lector es demasiado rapido aqui para separar espera de no '
-                'espera' % a_fin)
-    else:
-        # lo que tarda B frente a lo que A pasa con su lector: con el lector
-        # DENTRO del cerrojo B espera casi todo (mutante del 16-oct: 43,5 s de
-        # 45,3); fuera, nada (0,04 s de 3,3). "Acaba antes que A" pasaba en
-        # los dos: era una guarda que no media
-        check('K1 B (otro fichero) no espera al lector de A: tarda menos de la mitad de lo que A pasa con el',
-              not mc.fallo(res.get('b', '')) and b_dur < (a_fin - B_DELAY) / 2,
-              (a_fin, b_fin, res.get('b', '')[:200]))
-        check('K2 A escribio y trae el juicio del lector (el form carga: sin EDIT-127)',
-              not mc.fallo(res.get('a', '')) and not mc.es(res.get('a', ''), 'SN_EDIT_AVISO_LECTOR_FMT')
-              and b'Left = 153' in open(dfm, 'rb').read(), res.get('a', '')[-400:])
-        # (revisor de baterias de la 1.27) el control de K2: en el MISMO form, un valor que el lector no carga
-        # (Left de DataSource1, que TComponent guarda por codigo y las tablas no juzgan) SI trae EDIT-127; sin
-        # el, "sin EDIT-127" pasaba tambien con un lector que nadie pedia
-        r = cli.call('delphi_edit', {'path': dfm, 'old': '    Left = 153', 'new': "    Left = 'x'"}, t=300)
-        check('K2 control: con un valor que el lector no carga, el mismo edit SI trae EDIT-127',
-              not mc.fallo(r) and mc.es(r, 'SN_EDIT_AVISO_LECTOR_FMT'), r[-400:])
+    # A edita, y sus ayudantes - el juez vivo que dejo el lint, o uno nuevo - se paran en cuanto se ven
+    res, parados = {}, []
+
+    def llama(quien, tool, args):
+        res[quien] = cli.call(tool, args, t=300)
+
+    def escrito():
+        return b'Left = 153' in open(dfm, 'rb').read()
+
+    def para_los_que_haya():
+        for p in mc.renderizadores_hijos_de(proc.pid):
+            if p not in parados and mc.suspende(p):
+                parados.append(p)
+
+    para_los_que_haya()
+    a = threading.Thread(target=llama, args=('a', 'delphi_edit', {'path': dfm, 'old': '    Left = 152', 'new': '    Left = 153'}))
+    b = threading.Thread(target=llama, args=('b', 'delphi_textedit', {'path': txt, 'old': 'dos', 'new': 'tres'}))
+    try:
+        a.start()
+        fin = time.monotonic() + 30
+        while a.is_alive() and not escrito() and time.monotonic() < fin:
+            para_los_que_haya()
+            time.sleep(0.01)
+        # escrito: lo que le queda a A es su lector
+        a_escribio = escrito()
+        b.start()
+        fin = time.monotonic() + B_ESPERA
+        while b.is_alive() and time.monotonic() < fin:
+            para_los_que_haya()
+            time.sleep(0.01)
+        b_acabo, a_seguia = not b.is_alive(), a.is_alive()
+    finally:
+        for p in parados:
+            mc.reanuda(p)
+    a.join(120)
+    b.join(120)
+    check('K1 preparacion: A escribio (Left = 153) y su lector se quedo parado', a_escribio and parados,
+          (a_escribio, parados, res.get('a', '')[:200]))
+    check('K1 B (otro fichero) no espera al lector de A: acaba y escribe con A aun sin contestar',
+          b_acabo and a_seguia and not mc.fallo(res.get('b', '')) and b'tres' in open(txt, 'rb').read(),
+          ('B acabo=%s, A seguia=%s' % (b_acabo, a_seguia), res.get('b', '')[:200]))
+    check('K2 A escribio y trae el juicio del lector (el form carga: sin EDIT-127)',
+          'a' in res and not mc.fallo(res['a']) and not mc.es(res['a'], 'SN_EDIT_AVISO_LECTOR_FMT')
+          and not mc.es(res['a'], 'SN_EDIT_LECTOR_SIN_CONFIRMAR_FMT') and escrito(), res.get('a', '')[-400:])
+    # (revisor de baterias de la 1.27) el control de K2: en el MISMO form, un valor que el lector no carga
+    # (Left de DataSource1, que TComponent guarda por codigo y las tablas no juzgan) SI trae EDIT-127; sin
+    # el, "sin EDIT-127" pasaba tambien con un lector que nadie pedia
+    r = cli.call('delphi_edit', {'path': dfm, 'old': '    Left = 153', 'new': "    Left = 'x'"}, t=300)
+    check('K2 control: con un valor que el lector no carga, el mismo edit SI trae EDIT-127',
+          not mc.fallo(r) and mc.es(r, 'SN_EDIT_AVISO_LECTOR_FMT'), r[-400:])
 finally:
     try:
         proc.kill()
     except Exception:
         pass
 
-mc.fin('el lector fuera del cerrojo 120', sin_checks=SKIP)
+mc.fin('el lector fuera del cerrojo 120')
