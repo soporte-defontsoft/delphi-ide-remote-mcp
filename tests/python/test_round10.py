@@ -9,7 +9,8 @@ this server has ever called broken code working.
   R1  paserver test-connection dials only allowed hosts (SSRF, second door)
   R3  changeset commit refuses on a changed file instead of crashing
   B2  a dotted RTL namespace cannot hijack the compiler's own units
-  B3  deleting a folder tells the truth, and a retry does not re-copy
+  B3  deleting a folder tells the truth: whole, or - with somebody inside -
+      not at all, and a retry leaves no copy either
   B4  a bad project kind names the kinds that exist
   B5  a caller's mistake is never "Error executing tool:"
   B6  commit reports the delta once per FILE, with the right sign
@@ -28,7 +29,7 @@ this server has ever called broken code working.
 
 Usage:  python tests/python/test_round10.py [path-to-DelphiLspMcp.exe]
 """
-import json, os, re, base64
+import json, os, re, base64, subprocess
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -150,19 +151,22 @@ check('B4 un kind de proyecto inventado nombra los que existen',
 D = os.path.join(BASE, 'paraborrar')
 os.makedirs(os.path.join(D, 'sub'))
 open(os.path.join(D, 'sub', 'a.txt'), 'w').write('a')
+# con un programa dentro (su carpeta actual) Windows no deja llevarsela: ni la mitad, ni una copia por intento
+antes = len(mc.copias(BASE, None, 'CAJON_BORRADOS'))
+dentro = subprocess.Popen(['ping', '-n', '60', '127.0.0.1'], cwd=D, stdout=subprocess.DEVNULL)
+try:
+    for intento in (1, 2):
+        r = A.call('delphi_delete', {'path': D})
+        check('B3 una carpeta en uso, intento %d: se niega, sigue entera y no hay copia' % intento,
+              mc.abre(r, 'SR_FILE_DELETE_LOCKED_FMT') and os.path.isfile(os.path.join(D, 'sub', 'a.txt')) and
+              len(mc.copias(BASE, None, 'CAJON_BORRADOS')) == antes, r[:300])
+finally:
+    dentro.kill()
+    dentro.wait()
 r = A.call('delphi_delete', {'path': D})
-check('B3 borrado de carpeta: o BORRADO de verdad, o dice exactamente que queda',
-      (mc.abre(r, 'SK_FILE_BORRADO_PAPELERA_FMT') and not os.path.isdir(D)) or (mc.es(r, 'SN_FILE_DELETE_EMPTY_SHELL_FMT') or mc.es(r, 'SR_FILE_DELETE_PARTIAL_FMT')),
-      (r[:200], os.path.isdir(D)))
-if os.path.isdir(D):
-    import glob
-    before = len(mc.copias(BASE, None, 'CAJON_BORRADOS'))
-    r = A.call('delphi_delete', {'path': D})
-    after = len(mc.copias(BASE, None, 'CAJON_BORRADOS'))
-    check('B3 reintentar sobre el cascaron vacio NO hace otra copia', after == before,
-          (before, after, r[:150]))
-else:
-    print('NOTA: B3 no se mide: la carpeta se borro entera a la primera (no quedo cascaron)')
+check('B3 ya sin nadie dentro: borrada de verdad, con UNA copia',
+      mc.abre(r, 'SK_FILE_BORRADO_PAPELERA_FMT') and not os.path.isdir(D) and
+      len(mc.copias(BASE, None, 'CAJON_BORRADOS')) == antes + 1, r[:300])
 
 # ------------------------------------------------------------------- B5 -----
 GHOST = os.path.join(PRJ, 'NoExiste.pas')

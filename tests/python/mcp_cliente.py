@@ -1845,25 +1845,25 @@ def destino_real_pedido():
     return os.environ.get(DESTINO_REAL, '') == '1'
 
 
-def adb_vivo():
-    """True si hay un servidor de adb escuchando en su puerto."""
+def adb_vivo(puerto=None):
+    """True si hay un servidor de adb escuchando en ese puerto; sin el, en el de las baterias."""
     try:
-        with socket.create_connection(('127.0.0.1', ADB_PUERTO), timeout=0.5):
+        with socket.create_connection(('127.0.0.1', puerto or ADB_PUERTO), timeout=0.5):
             return True
     except OSError:
         return False
 
 
-def adb_para():
-    """Para el servidor de adb (host:kill) y espera a que suelte el puerto."""
+def adb_para(puerto=None):
+    """Para el servidor de adb (host:kill) y espera a que suelte el puerto; sin puerto, el de las baterias."""
     try:
-        with socket.create_connection(('127.0.0.1', ADB_PUERTO), timeout=2) as s:
+        with socket.create_connection(('127.0.0.1', puerto or ADB_PUERTO), timeout=2) as s:
             s.sendall(b'0009host:kill')
             s.recv(4)
     except OSError:
         pass
     for _ in range(20):
-        if not adb_vivo():
+        if not adb_vivo(puerto):
             return True
         time.sleep(0.25)
     return False

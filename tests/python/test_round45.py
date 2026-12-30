@@ -391,16 +391,18 @@ try:
     # job de la llamada y moria con ella, y una conexion wifi se perdia entre
     # un connect y el devices siguiente (medido 2026-09-23 con un movil).
     # Sin dispositivo aqui, lo que se mide es el demonio: vivo tras la llamada.
-    # (revisor de baterias, 18-oct-2026) un adb que ya corria (el del IDE, el
-    # de otra bateria) dejaba G5 en verde sin medir nada: se mide solo si NO
-    # vivia antes, y el de David no se para (puede tener un movil por wifi)
-    antes = mc.adb_vivo()
-    a = call('delphi_adb', {'command': 'devices'})
-    if antes:
-        print('NOTA: G5 no medible: ya habia un servidor de adb escuchando antes de la llamada')
-    else:
+    # En un puerto SUYO, donde no hay ninguno: en el de las baterias podia vivir
+    # ya el de otra, y entonces no media nada
+    puerto_adb = mc.puerto_libre()
+    con_adb = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL, 'DELPHI_MCP_ADB_DEVICES': DEV,
+                                        'ANDROID_ADB_SERVER_PORT': str(puerto_adb)}), nombre='r45-adb', t=60)
+    try:
+        a = con_adb.call('delphi_adb', {'command': 'devices'})
         check('G5 el demonio adb.exe sobrevive a la llamada (fuera del job)',
-              '"devices"' in a and mc.adb_vivo(), a[:200])
+              '"devices"' in a and mc.adb_vivo(puerto_adb), a[:200])
+    finally:
+        con_adb.cierra()
+        mc.adb_para(puerto_adb)
 finally:
     try:
         proc.kill()
