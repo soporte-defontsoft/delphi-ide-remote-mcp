@@ -2399,6 +2399,24 @@ var
   end;
 
 
+  // ALineas sin sus blancos y ordenadas, para buscar en ellas (EstaLaLinea). Se comparaba cada linea
+  // del escritor con todas las nuestras, recortando las dos cada vez: un set en un form con una imagen
+  // de 1 MB eran 22 s, y con una de 2,5 se negaba por tiempo (DSGN-185; medido el 30-dic-2026)
+  function ParaBuscar(const ALineasDe: TArray<string>): TArray<string>;
+  begin
+    SetLength(Result, Length(ALineasDe));
+    for var I := 0 to High(ALineasDe) do
+      Result[I] := ALineasDe[I].Trim;
+    TArray.Sort<string>(Result);
+  end;
+
+  function EstaLaLinea(const AEnOrden: TArray<string>; const ALinea: string): Boolean;
+  var
+    I: NativeInt;
+  begin
+    Result := TArray.BinarySearch<string>(AEnOrden, ALinea.Trim, I);
+  end;
+
   // las lineas ADesde..AHasta de ADoc son las de ARangos, o en blanco (esas
   // las quita el IDE al guardar)
   function SoloPropiedades(ADoc: TStyleDoc; const ARangos: TArray<TRangoDeLineas>;
@@ -2775,19 +2793,18 @@ var
           Exit;
       end;
       // lo que el escritor escribe de la raiz y no esta en el nuestro (sin lo que se quita)
+      var LasQueQuedan: TArray<string> := nil;
+      for var N in Nuestras do
+        for var J := N.Ini to N.Fin do
+          if not Quitada[J] then
+            LasQueQuedan := LasQueQuedan + [ADoc.Lines[J]];
+      LasQueQuedan := ParaBuscar(LasQueQuedan);
       var Nuevas: TArray<TRangoDeLineas> := [];
       for var S in Suyas do
       begin
         var Estan := True;
         for var K := S.Ini to S.Fin do
-        begin
-          var Esta := False;
-          for var N in Nuestras do
-            for var J := N.Ini to N.Fin do
-              if not Quitada[J] and (ADoc.Lines[J].Trim = DocR.Lines[K].Trim) then
-                Esta := True;
-          Estan := Estan and Esta;
-        end;
+          Estan := Estan and EstaLaLinea(LasQueQuedan, DocR.Lines[K]);
         if not Estan then
           Nuevas := Nuevas + [S];
       end;
@@ -3134,14 +3151,11 @@ begin
           // (cada una con la propiedad suya: DeCambiada)
           var Cambiadas: TArray<string> := [];
           var DeCambiada: TArray<string> := [];
+          var LasNuestras := ParaBuscar(Copy(Doc.Lines, Desde, Hasta - Desde + 1));
           for var S in Suyas do
             for var K := S.Ini to S.Fin do
             begin
-              var Estaba := False;
-              for var J := Desde to Hasta do
-                if Doc.Lines[J].Trim = DocE.Lines[K].Trim then
-                  Estaba := True;
-              if not Estaba then
+              if not EstaLaLinea(LasNuestras, DocE.Lines[K]) then
               begin
                 Cambiadas := Cambiadas + [DocE.Lines[K].Trim];
                 DeCambiada := DeCambiada + [S.Prop];

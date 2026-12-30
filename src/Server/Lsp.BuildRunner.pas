@@ -685,6 +685,12 @@ const
   CABEZA_DEL_CONFINADO = 16 * 1024 * 1024;
   COLA_DEL_CONFINADO = 16 * 1024 * 1024;
 
+  // lo que cabe en el tubo por el que un hijo nos da su salida (RunCore, TProcesoVivo). Con el
+  // de Windows por defecto (4 KB) se quedaba parado, con el tubo lleno, hasta la siguiente vuelta
+  // de nuestro sondeo (50 ms): un formulario de 900 KB tardaba de 1,2 a 4,5 s en llegar en CADA
+  // carga, y asi 0,06 (medido el 30-dic-2026)
+  TUBO_DEL_HIJO = 1024 * 1024;
+
 { Lo que escribio, en bytes: quien lo quiere como texto lo pasa por DecodificaHijo. }
 function RunCore(const ACmdLine, AWorkDir: string; ATimeoutMs: Integer;
   AContenedor: PContenedor; out AExitCode: Cardinal;
@@ -752,7 +758,7 @@ begin
   FillChar(SA, SizeOf(SA), 0);
   SA.nLength := SizeOf(SA);
   SA.bInheritHandle := True;
-  if not CreatePipe(ReadH, WriteH, @SA, 0) then
+  if not CreatePipe(ReadH, WriteH, @SA, TUBO_DEL_HIJO) then
     raise Exception.Create(MsgText(SE_BUILD_CREATEPIPE_FAILED));
   SetHandleInformation(ReadH, HANDLE_FLAG_INHERIT, 0);
 
@@ -1080,7 +1086,7 @@ begin
     SA.nLength := SizeOf(SA);
     SA.bInheritHandle := True;
     // su salida (el extremo de leer, nuestro) y su entrada (el de escribir, nuestro)
-    if not CreatePipe(FLee, EscribeHijo, @SA, 0) or not CreatePipe(LeeHijo, FEscribe, @SA, 0) then
+    if not CreatePipe(FLee, EscribeHijo, @SA, TUBO_DEL_HIJO) or not CreatePipe(LeeHijo, FEscribe, @SA, 0) then
       raise Exception.Create(MsgText(SE_BUILD_CREATEPIPE_FAILED));
     SetHandleInformation(FLee, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(FEscribe, HANDLE_FLAG_INHERIT, 0);
@@ -1217,6 +1223,9 @@ const
   // del confinado): carga los paquetes del agente, y sin tope lo que escribiera llegaba entero al
   // servicio (S7/L5 de la revision 3 de la 1.35). Pasado, no contesto: se le para
   TOPE_DE_UNA_RESPUESTA = CABEZA_DEL_CONFINADO + COLA_DEL_CONFINADO;
+  // cada cuanto se mira si ya contesto. Mas a menudo que RunCore (50 ms), que se entera al
+  // momento porque su hijo acaba: este sigue vivo, y lo que se duerma de mas se paga en cada carga
+  SONDEO_DEL_VIVO_MS = 10;
 var
   Bytes, Fin: TBytes;
   Buffer: array [0 .. 65535] of Byte;
@@ -1298,13 +1307,13 @@ begin
       end;
       Continue;
     end;
-    // nada ahora: hasta el plazo y no mas, a golpes de 50 ms como RunCore
+    // nada ahora: hasta el plazo y no mas, a golpes de SONDEO_DEL_VIVO_MS
     var Resta: UInt64 := 0;
     var Ahora := GetTickCount64;
     if Ahora < Deadline then
       Resta := Deadline - Ahora;
-    if Resta > 50 then
-      Resta := 50;
+    if Resta > SONDEO_DEL_VIVO_MS then
+      Resta := SONDEO_DEL_VIVO_MS;
     if WaitForSingleObject(FProceso, DWORD(Resta)) = WAIT_OBJECT_0 then
     begin
       // murio: lo que quede en el tubo, y fuera

@@ -180,7 +180,10 @@ uses
 
 threadvar
   TSalidaHecha: string; // lo que la tool de ESTA llamada ya enmascaro (EnmascaraSalvoContenido)
-  TCitasHechas: string; // las citas (CitaDeLinea) y el contenido (ContenidoTalCual) de ESTA llamada, cada uno seguido de #0
+  // las citas (CitaDeLinea) y el contenido (ContenidoTalCual) de ESTA llamada, por su ClaveDeCita; nil si no hay.
+  // Era un texto con todas seguidas, que se copiaba y se recorria entero por cada linea de la respuesta: un get
+  // de una imagen de 2,5 MB en un form tardaba 58 s (medido el 30-dic-2026)
+  TCitasHechas: TDictionary<string, Boolean>;
 
 const
   { El host con el que sale enmascarado el de una ruta de red (\\srvhost\...):
@@ -414,22 +417,34 @@ begin
     Result := Result.Substring(0, Result.Length - 1);
 end;
 
+procedure ApuntaCita(const AClave: string);
+begin
+  if TCitasHechas = nil then
+    TCitasHechas := TDictionary<string, Boolean>.Create;
+  TCitasHechas.AddOrSetValue(AClave, True);
+end;
+
+procedure OlvidaCitas;
+begin
+  FreeAndNil(TCitasHechas);
+end;
+
 // la linea es una cita que CitaDeLinea compuso en esta llamada
 function EsCitaHecha(const ALinea: string): Boolean;
 var
   L: string;
 begin
   Result := False;
-  if TCitasHechas = '' then
+  if TCitasHechas = nil then
     Exit;
   L := ClaveDeCita(ALinea);
-  Result := (L <> '') and (Pos(#0 + L + #0, #0 + TCitasHechas) > 0);
+  Result := (L <> '') and TCitasHechas.ContainsKey(L);
 end;
 
 function CitaDeLinea(N: Integer; const ATexto: string): string;
 begin
   Result := IntToStr(N) + '|' + ATexto;
-  TCitasHechas := TCitasHechas + ClaveDeCita(Result) + #0;
+  ApuntaCita(ClaveDeCita(Result));
 end;
 
 function ContenidoTalCual(const ATexto: string): string;
@@ -440,7 +455,7 @@ begin
   begin
     var S := ClaveDeCita(L);
     if S <> '' then
-      TCitasHechas := TCitasHechas + S + #0;
+      ApuntaCita(S);
   end;
 end;
 
@@ -448,7 +463,7 @@ end;
 // compuso ESTA llamada (EsCitaHecha); sin nada compuesto, entera
 function EnmascaraCadena(const ATexto: string): string;
 begin
-  if TCitasHechas = '' then
+  if TCitasHechas = nil then
     Exit(MaskDriveText('', ATexto));
   Result := EnmascaraLineas(ATexto, EsCitaHecha);
 end;
@@ -693,7 +708,7 @@ begin
     TSalidaHecha := '';
     if AText = Hecha then
     begin
-      TCitasHechas := '';
+      OlvidaCitas;
       Exit(AText);
     end;
   end;
@@ -712,10 +727,10 @@ begin
   // compuestas: se adivinaba por la forma ('^\s*\d+\|') y pasaba cualquier
   // linea que lo pareciera (revision del 4-oct-2026). Y en un JSON, cadena a
   // cadena (V70)
-  if (AToolName <> '') and (TCitasHechas <> '') then
+  if (AToolName <> '') and (TCitasHechas <> nil) then
   begin
     Result := EnmascaraConCitas(AText);
-    TCitasHechas := '';
+    OlvidaCitas;
     Exit;
   end;
   // LA CASA del servidor, antes del barrido (que le pondria su unidad
@@ -974,7 +989,7 @@ end;
 procedure OlvidaSalidaHecha;
 begin
   TSalidaHecha := '';
-  TCitasHechas := '';
+  OlvidaCitas;
 end;
 
 initialization

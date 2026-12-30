@@ -1654,16 +1654,27 @@ begin
   // solo una cadena partida: lo demas de varias lineas se queda en su marca
   if (AForm[AIni].Fin = AIni) or ((Result <> '') and not Result.EndsWith('+')) then
     Exit;
+  // los trozos, y juntos UNA vez: pegarlos de uno en uno copiaba lo que ya llevaba en cada uno, y el lint
+  // de un form con un SVG de 2,7 MB en 35.000 trozos tardaba 104 s (V20 de la 1.41, uso real)
+  var Trozos: TArray<string> := nil;
+  if Result <> '' then
+    Trozos := [Result];
   for var K := AIni + 1 to AForm[AIni].Fin do
-    Result := Trim(Result + ' ' + ALineas[K].Trim);
+  begin
+    var T := ALineas[K].Trim;
+    if T <> '' then
+      Trozos := Trozos + [T];
+  end;
+  Result := string.Join(' ', Trozos);
 end;
 
 function ElementosDeLista(const ALineas: TArray<string>; AIni, AFin: Integer): TArray<string>;
 var
-  Elem, T: string;
+  Elem: TArray<string>; // los trozos del que se esta leyendo: juntos UNA vez, como en ValorEnteroDe
+  T: string;
 begin
   Result := [];
-  Elem := '';
+  Elem := nil;
   for var K := AIni + 1 to AFin do
   begin
     T := ALineas[K].Trim;
@@ -1676,15 +1687,15 @@ begin
       T := T.Substring(0, T.Length - 1).TrimRight;
     if T = '' then
       Continue;
-    Elem := Trim(Elem + ' ' + T);
+    Elem := Elem + [T];
     // una cadena larga, en trozos que acaban en '+' (como ValorEnteroDe)
-    if Elem.EndsWith('+') then
+    if T.EndsWith('+') then
       Continue;
-    Result := Result + [Elem];
-    Elem := '';
+    Result := Result + [string.Join(' ', Elem)];
+    Elem := nil;
   end;
-  if Elem <> '' then
-    Result := Result + [Elem];
+  if Elem <> nil then
+    Result := Result + [string.Join(' ', Elem)];
 end;
 
 function EsValorDeBloque(const AValor: string): Boolean;
