@@ -43,8 +43,10 @@ try:
         r = srv.call('delphi_build', {'project': DPROJ, 'platform': 'Linux64', 'sdk': SDK}, 900)
         j = mc.como_json(r) or {}
         errores = '\n'.join(j.get('errors') or [])
+        # el ld de GNU (Delphi 13.1) o lld (13.2), cada uno con sus palabras: las dos las lee el servidor (LibreriasQueNoEncuentra)
         check('E1 el build falla con el "cannot find -lc10noexiste" del enlazador',
-              j.get('success') is False and 'cannot find -lc10noexiste' in errores, r[:500])
+              j.get('success') is False and any(x in errores for x in (
+                  'cannot find -lc10noexiste', 'unable to find library -lc10noexiste')), r[:500])
         nota = j.get('sdkLinkNote', '')
         check('E2 ...y sdkLinkNote es BUILD-035, que nombra libc10noexiste.so (falta la libreria en esa maquina)',
               mc.abre(nota, 'SN_BUILD_DEVLINK_MISSING_FMT') and 'libc10noexiste.so' in nota, (nota[:300], r[:300]))
