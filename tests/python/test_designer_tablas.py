@@ -394,6 +394,10 @@ def no_espero(cli, etiqueta, gesto, args, nuevo):
     open(OTRO, 'w').write('uno\n')
     (rg, tg), (rt, tt), seguia = mc.a_la_vez(
         cli.call, ('delphi_designer', args, 300), ('delphi_textedit', {'path': OTRO, 'old': 'uno', 'new': nuevo}))
+    # DSGN-185: juzgarla paso de lo que aguanta un cliente, y pide repetir la misma
+    # llamada, que ya va preparada (una maquina lenta: 52 s)
+    if mc.es(rg, 'SR_DESIGNER_JUEZ_TARDO_FMT'):
+        rg = cli.call('delphi_designer', args)
     if tg < 1:
         print('NOTA %s no se mide: %s acabo en %.1f s, sin dar tiempo a esperarle' % (etiqueta, gesto, tg))
         return rg
