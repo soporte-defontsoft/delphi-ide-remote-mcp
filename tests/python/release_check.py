@@ -46,7 +46,8 @@ def check(name, ok, detail=''):
 texts = open(os.path.join(REPO, 'src', 'Server', 'Lsp.Texts.pas'), encoding='utf-8').read()
 ver = re.search(r"SERVER_VERSION = '([^']+)'", texts).group(1)
 ch = open(os.path.join(REPO, 'CHANGELOG.md'), encoding='utf-8').read()
-head = re.search(r'^## \[([^\]]+)\] - ', ch, re.M).group(1)
+# la PRIMERA cabecera, con fecha o sin ella: la 1.39.0 y la 1.40.0 se publicaron con un [Unreleased] vacio encima
+head = re.search(r'^## \[([^\]]+)\]', ch, re.M).group(1)
 check('SERVER_VERSION == CHANGELOG head (%s)' % ver, ver == head, head)
 check('SERVER_VERSION no es la de una candidata', re.fullmatch(r'\d+\.\d+\.\d+', ver), ver)
 
