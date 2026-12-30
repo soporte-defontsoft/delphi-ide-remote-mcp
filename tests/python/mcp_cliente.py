@@ -2801,6 +2801,30 @@ def patron_de_formato(nombre, hueco=r'(.*?)', formato=None):
     return hueco.join(re.escape(t) for t in trozos_de_formato(nombre, formato))
 
 
+def registro_del_servidor(suya):
+    """Todo lo que lleva dicho en su registro el servidor de esa carpeta (o la de sus logs), por su orden: los
+    bloques cerrados y el vivo. Cada 2.000 lineas actual.log pasa a llamarse por su sello, y hasta el volcado
+    siguiente no hay otro: leido a mano, a media prueba no estaba (lsp_paralelo, el 30-dic-2026), o lo que se
+    buscaba se habia ido ya con el bloque. '' si no hay ninguno."""
+    def hay():
+        # sin la extension: '<sello>' va antes que '<sello>-2', y 'actual' detras de todos
+        return sorted(os.path.join(raiz, f)[:-4] for raiz, _, ficheros in os.walk(suya) for f in ficheros
+                      if f.lower().endswith('.log'))
+
+    # si gira entre que se listan y se leen, otra vez: el vivo ya no esta, o es otro y el bloque nuevo no se leyo
+    for _ in range(20):
+        suyos, txt = hay(), ''
+        try:
+            for f in suyos:
+                with open(f + '.log', encoding='utf-8', errors='replace') as h:
+                    txt += h.read()
+            if hay() == suyos:
+                return txt
+        except OSError:
+            time.sleep(0.05)
+    raise RuntimeError('el registro del servidor no se deja leer entero: %s' % suya)
+
+
 def pasadas_del_ayudante(srv):
     """Las pasadas del ayudante del IDE que lleva el log del servidor cuya copia vive en SRV (las lineas de
     SL_RENDER_TIEMPOS_FMT, una por pasada), cuando el log ya no crece: el registrador escribe un poco despues de
@@ -2810,13 +2834,7 @@ def pasadas_del_ayudante(srv):
     patron = re.compile(patron_de_formato('SL_RENDER_TIEMPOS_FMT'))
 
     def cuenta():
-        n = 0
-        for raiz, _, ficheros in os.walk(srv):
-            for f in ficheros:
-                if f.lower().endswith('.log'):
-                    with open(os.path.join(raiz, f), encoding='utf-8', errors='replace') as h:
-                        n += sum(1 for linea in h if patron.search(linea))
-        return n
+        return sum(1 for linea in registro_del_servidor(srv).splitlines() if patron.search(linea))
 
     n, quietas = cuenta(), 0
     for _ in range(40):
@@ -3782,10 +3800,17 @@ def atomos_rtl_recoge(pid, tid):
 def mata_y_recoge(p, t=15):
     """El kill de verdad de un servidor de bateria que no ha salido solo, y lo
     que deja: su hilo principal se mide ANTES (muerto ya no se ve), se espera
-    a que muera y se recogen sus atomos del RTL (atomos_rtl_recoge)."""
+    a que mueran los dos y se recogen sus atomos del RTL (atomos_rtl_recoge). El
+    hilo tambien: el proceso se senala antes, y unos ms el hilo contesta que
+    sigue y no se recogia nada (medido el 30-dic-2026)."""
     if p.poll() is not None:
         return
     tid = hilo_principal(p.pid)
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.OpenThread.restype = ctypes.c_void_p
+    k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    hilo = k32.OpenThread(0x00100000, False, tid) if tid else None  # SYNCHRONIZE
     try:
         # el kill de Popen, el de VERDAD: el de ServidorHttp es la parada suave,
         # que vuelve aqui si no sale, y sin consola (el CTRL_BREAK no le llega)
@@ -3793,8 +3818,12 @@ def mata_y_recoge(p, t=15):
         # colgo el release_check 52 minutos (medido el 19-oct-2026)
         subprocess.Popen.kill(p)
         p.wait(t)
+        if hilo:
+            k32.WaitForSingleObject(hilo, 10000)
     except Exception:
         pass
+    if hilo:
+        k32.CloseHandle(hilo)
     atomos_rtl_recoge(p.pid, tid)
 
 

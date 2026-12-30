@@ -49,15 +49,11 @@ EXE = mc.copia_exe(BASE)
 S = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': BASE, 'DELPHI_MCP_READONLY_PATHS': SOLO}), nombre='deploy1301',
              t=900)
 # el log del servidor de la bateria: junto a su copia del exe
-LOG = os.path.join(BASE, 'logs', 'actual.log')
+LOGS = os.path.join(BASE, 'logs')
 
 
 def lee_log():
-    try:
-        with open(LOG, encoding='utf-8', errors='replace') as f:
-            return f.read()
-    except OSError:
-        return ''
+    return mc.registro_del_servidor(LOGS)
 
 
 def proyecto(base, nombre):

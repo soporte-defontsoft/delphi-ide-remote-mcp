@@ -143,11 +143,8 @@ def foto_procesos():
 
 def finales_de_motor():
     """Lo que el servidor dijo de como acabo cada motor que no acabo limpio."""
-    try:
-        with open(os.path.join(SRVDIR, 'logs', 'actual.log'), encoding='utf-8', errors='replace') as f:
-            return [l.strip()[-160:] for l in f if 'lsp: ENGINE' in l]
-    except OSError as e:
-        return ['sin log: %s' % e]  # una lista, como la de arriba: P8 se queda con las ultimas
+    return [l.strip()[-160:] for l in mc.registro_del_servidor(os.path.join(SRVDIR, 'logs')).splitlines()
+            if 'lsp: ENGINE' in l]
 
 
 def choca(v):

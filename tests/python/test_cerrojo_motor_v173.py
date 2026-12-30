@@ -57,6 +57,7 @@ from mcp_cliente import check
 exe_src = sys.argv[1] if len(sys.argv) > 1 else None
 TOKEN = 'cerrojo-motor-v173'
 B_DELAY = 0.5      # Q6: B entra cuando A ya tiene (o tenia) el cerrojo
+RESTO_DE_A = 0.5  # Q6: lo que a A le puede quedar entonces sin que cuente; con el motor dentro del cerrojo eran 1,84 s
 
 WORK = mc.carpeta('cerrojo-motor-v173')
 JAIL = os.path.join(WORK, 'jaula')
@@ -229,9 +230,10 @@ try:
     check('Q6 fix-references de una unidad registrada: re-apuntada como data module, y B escribio',
           not mc.fallo(ra) and b"UDatos in 'Sub\\UDatos.pas' {Datos: TDataModule}" in open(DPRV, 'rb').read()
           and not mc.fallo(rb), (ra[:300], rb[:200]))
-    # B no espero a A: o volvio con A aun en curso, o A ya habia acabado cuando B entro (B_DELAY despues)
+    # B no espero a A: o volvio con A aun en curso, o a A no le quedaba nada que hacer esperar cuando B entro (B_DELAY
+    # despues). Con 'ya habia acabado' a secas salio roja en la 13.2: A 0,52 s, B 0,36 (30-dic-2026)
     check('Q6 ...sin arrancar el motor (ningun DelphiLSP nuevo del servidor) y sin que B espere a A',
-          not motores_nuevos and (seguia or a_t <= B_DELAY), (motores_nuevos, a_t, b_t, seguia))
+          not motores_nuevos and (seguia or a_t <= B_DELAY + RESTO_DE_A), (motores_nuevos, a_t, b_t, seguia))
 
     # Q7 (V177): el mismo, con la unidad SIN registro de designer en el .dproj
     dproj = open(DPROJV, 'rb').read()

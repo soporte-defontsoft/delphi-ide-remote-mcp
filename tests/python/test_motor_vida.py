@@ -44,7 +44,7 @@ BASE = mc.carpeta('motor-vida')
 SRVDIR = os.path.join(BASE, 'srv')
 EXE = mc.copia_exe(SRVDIR)
 TOKEN = 'test-token-vida'
-LOG = os.path.join(SRVDIR, 'logs', 'actual.log')
+LOGS = os.path.join(SRVDIR, 'logs')
 NL = chr(10)
 
 
@@ -86,11 +86,8 @@ def apuntado(que, minimo=1, segundos=8):
     # segundo: se esperan, hasta ese tope, las que tiene que haber
     t0 = time.time()
     while True:
-        try:
-            r = [' '.join(l.split())[:200] for l in open(LOG, encoding='utf-8', errors='replace')
-                 if 'lsp: ENGINE' in l and que in l]
-        except Exception:
-            r = []
+        r = [' '.join(l.split())[:200] for l in mc.registro_del_servidor(LOGS).splitlines()
+             if 'lsp: ENGINE' in l and que in l]
         if len(r) >= minimo or time.time() - t0 > segundos:
             return r
         time.sleep(0.5)

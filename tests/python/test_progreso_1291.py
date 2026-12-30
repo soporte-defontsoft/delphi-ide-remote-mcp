@@ -326,8 +326,8 @@ try:
         # C4: cancelled tras el primer latido, y cuelga. Con RST (SO_LINGER 0): tras un cierre normal la
         # primera escritura a ese socket suele entrar, el transporte no fallaba y la guarda de "una vez"
         # (GDejada) no se ejercitaba - el revisor de la 1.29.1: C4 pasaba tambien sin ella
-        LOG = os.path.join(SRV, 'logs', 'actual.log')
-        log_antes = os.path.getsize(LOG) if os.path.isfile(LOG) else 0
+        LOGS = os.path.join(SRV, 'logs')
+        log_antes = len(mc.registro_del_servidor(LOGS))
         c = http.client.HTTPConnection('127.0.0.1', puerto, timeout=60)
         p = mc.params_modernos(LARGA, 'progreso')
         p['_meta']['progressToken'] = 'tok-c4'
@@ -345,9 +345,7 @@ try:
         nuevo_log = ''
         while time.time() < hasta and 'SSE stream lost before its answer' not in nuevo_log:
             time.sleep(1)
-            with open(LOG, encoding='utf-8', errors='replace') as fl:
-                fl.seek(log_antes)
-                nuevo_log = fl.read()
+            nuevo_log = mc.registro_del_servidor(LOGS)[log_antes:]
         time.sleep(3)
         check('C4 (preparacion) el transporte tampoco pudo escribirla: la segunda vez que se intenta dejar',
               'SSE stream lost before its answer' in nuevo_log, nuevo_log[-400:])

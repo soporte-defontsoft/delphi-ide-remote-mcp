@@ -26,7 +26,7 @@ exe_src = sys.argv[1] if len(sys.argv) > 1 else None
 BASE = mc.carpeta('motor_mapa_128')
 SRVDIR = os.path.join(BASE, 'srv')
 EXE = mc.copia_exe(SRVDIR, src=exe_src)
-LOG = os.path.join(SRVDIR, 'logs', 'actual.log')
+LOGS = os.path.join(SRVDIR, 'logs')
 JAIL = os.path.join(BASE, 'jail')
 os.makedirs(JAIL)
 srv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': JAIL}), nombre='motor-mapa', t=300)
@@ -54,10 +54,7 @@ def rehechos(minimo=0, segundos=8):
     segundo: se esperan hasta ese tope las que tiene que haber)."""
     t0 = time.time()
     while True:
-        try:
-            r = [l for l in open(LOG, encoding='utf-8', errors='replace') if 'lsp: ENGINE' in l and 'by in' in l]
-        except OSError:
-            r = []
+        r = [l for l in mc.registro_del_servidor(LOGS).splitlines() if 'lsp: ENGINE' in l and 'by in' in l]
         if len(r) >= minimo or time.time() - t0 > segundos:
             return r
         time.sleep(0.5)
