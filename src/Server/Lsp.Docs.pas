@@ -97,6 +97,22 @@ function PaginaComoTexto(const AHtml, AAncla: string): TPaginaDoc;
 function IdDeEnlace(const AHref, ACorto: string;
   const AAyudas: TArray<TAyudaInstalada> = nil): string;
 
+{ La pagina a la que lleva un enlace del docwiki, la web de la ayuda de Delphi:
+  'https://docwiki.embarcadero.com/Libraries/Updates/en/System.SysUtils.Format#a'
+  -> AWiki 'Libraries', APagina 'System.SysUtils.Format.htm', AAncla 'a'. En la
+  ayuda de Delphi 13.2 los enlaces de topics.chm y codeexamples.chm a OTRA
+  ayuda van asi, donde la de la 13.1 pone ms-its: (medido el 30-dic-2026). El
+  nombre, como lo escribe el .chm: lo que no cabe en un nombre de fichero, 'XX
+  (:, '3A), y .Col, -Col (HTML Help se guarda .col: 1.670 paginas, ninguna
+  con el punto). False si no es una pagina de sus tres wikis. }
+function PaginaDelDocwiki(const AHref: string; out AWiki, APagina, AAncla: string): Boolean;
+
+{ Si las paginas de ese wiki van en esa ayuda: las de RADStudio en topics.chm,
+  las de CodeExamples en codeexamples.chm y las de Libraries en las demas (en
+  cual, lo dice quien la tiene). El wiki no nombra el .chm, y hay titulos en
+  dos (FireDAC es de RADStudio y de Libraries). }
+function AyudaDelWiki(const AWiki, ACorto: string): Boolean;
+
 { EL nombre de una ayuda por su fichero ('C:\..\Indy10.chm' -> 'indy10'), el
   primero de los que da AyudasInstaladas (a otra con el mismo, un numero). }
 function NombreBaseDeAyuda(const AFichero: string): string;
@@ -183,6 +199,8 @@ uses
   Lsp.Codificacion, // BomUtf8En y CodecDeCharset: los codecs son de la casa
   Lsp.Texts,     // SF_DOCS_ANCESTROS_FMT
   System.Character,
+  System.NetEncoding,
+  System.Net.URLClient,
   Lsp.Pascal,
   Lsp.NetDrives,
   Lsp.Dproj,     // ExpandeMacros: EL expansor de $(X)
@@ -664,6 +682,61 @@ begin
     H := H.Substring(2);
   PaginaYAncla(ConBarrasNormales(H), Pagina, Ancla);
   Result := IdDePagina(ACorto, Pagina, Ancla);
+end;
+
+const
+  WIKI_TEMAS = 'RADStudio';
+  WIKI_EJEMPLOS = 'CodeExamples';
+  WIKI_LIBRERIAS = 'Libraries';
+  AYUDA_TEMAS = 'topics';
+  AYUDA_EJEMPLOS = 'codeexamples';
+
+function PaginaDelDocwiki(const AHref: string; out AWiki, APagina, AAncla: string): Boolean;
+const
+  // lo que Windows no admite en un nombre de fichero
+  NO_CABEN: TSysCharSet = ['\', '/', ':', '*', '?', '"', '<', '>', '|'];
+var
+  U: TURI;
+  T: TArray<string>;
+  Titulo: string;
+begin
+  Result := False;
+  AWiki := '';
+  APagina := '';
+  AAncla := '';
+  // el juez de la URL, TURI; con lo que no es una URL lanza
+  try
+    U := TURI.Create(DecodificaEntidades(AHref.Trim));
+  except
+    Exit;
+  end;
+  if not SameText(U.Host, 'docwiki.embarcadero.com') then
+    Exit;
+  // /<wiki>/<version>/en/<titulo>, y el titulo puede llevar barras
+  T := U.Path.Split(['/']);
+  if (Length(T) < 5) or (T[0] <> '') or (T[4] = '') or not SameText(T[3], 'en') or
+    not MatchText(T[1], [WIKI_TEMAS, WIKI_EJEMPLOS, WIKI_LIBRERIAS]) then
+    Exit;
+  Titulo := TNetEncoding.URL.URLDecode(string.Join('/', Copy(T, 4, MaxInt))).Replace(' ', '_');
+  for var C in Titulo do
+    if CharInSet(C, NO_CABEN) then
+      APagina := APagina + '''' + IntToHex(Ord(C), 2)
+    else
+      APagina := APagina + C;
+  APagina := APagina.Replace('.Col', '-Col') + '.htm';
+  AWiki := T[1];
+  AAncla := U.Fragment;
+  Result := True;
+end;
+
+function AyudaDelWiki(const AWiki, ACorto: string): Boolean;
+begin
+  if SameText(AWiki, WIKI_TEMAS) then
+    Result := ACorto = AYUDA_TEMAS
+  else if SameText(AWiki, WIKI_EJEMPLOS) then
+    Result := ACorto = AYUDA_EJEMPLOS
+  else
+    Result := SameText(AWiki, WIKI_LIBRERIAS) and not MatchStr(ACorto, [AYUDA_TEMAS, AYUDA_EJEMPLOS]);
 end;
 
 function PartesDeId(const AId: string; out ACorto, APagina, AAncla: string): Boolean;
@@ -1446,6 +1519,10 @@ type
     function Mapas(const ACorto: string): TArray<TArray<Byte>>;
     function Ayuda(const ACorto: string; out AAyuda: TAyudaInstalada): Boolean;
     function Html(const AId: string; out AHtml: string): Boolean;
+    { La pagina a la que redirige otra de ACorto, y su HTML: por su enlace
+      (IdDeEnlace) o, si es del docwiki, en la ayuda que la tenga. False si
+      ninguna instalada la tiene. }
+    function Destino(const ARedirige, ACorto: string; out AId, AHtml: string): Boolean;
   end;
 
 constructor TAbiertos.Create(const AAyudas: TArray<TAyudaInstalada>);
@@ -1506,6 +1583,26 @@ begin
   Result := Assigned(C) and C.Lee(Pagina, B);
   if Result then
     AHtml := TextoDeBytes(B);
+end;
+
+function TAbiertos.Destino(const ARedirige, ACorto: string; out AId, AHtml: string): Boolean;
+var
+  Wiki, Pagina, Ancla: string;
+begin
+  AId := IdDeEnlace(ARedirige, ACorto, FAyudas);
+  if AId <> '' then
+    Exit(Html(AId, AHtml));
+  AHtml := '';
+  if PaginaDelDocwiki(ARedirige, Wiki, Pagina, Ancla) then
+    for var A in FAyudas do
+      if AyudaDelWiki(Wiki, A.Corto) then
+      begin
+        AId := IdDePagina(A.Corto, Pagina, Ancla);
+        if Html(AId, AHtml) then
+          Exit(True);
+      end;
+  AId := '';
+  Result := False;
 end;
 
 { Los mapas de una ayuda: index.hhk / index.hhc, o los que tenga con otro nombre. }
@@ -1734,8 +1831,7 @@ begin
         var Pag := PaginaComoTexto(Html, '');
         if not PartesDeId(Id, Corto, Pagina, Ancla) then
           Continue;
-        Id := IdDeEnlace(Pag.Redirige, Corto, AAyudas);
-        if (Id = '') or not Abiertos.Html(Id, Html) then
+        if not Abiertos.Destino(Pag.Redirige, Corto, Id, Html) then
           Continue;
       end;
       if Paginas.ContainsKey(PaginaDe(Id)) then
@@ -1808,9 +1904,8 @@ begin
     if APagina.Redirige <> '' then
     begin
       AnclaPedida := Ancla;
-      var Destino := IdDeEnlace(APagina.Redirige, Corto, AAyudas);
-      var Html2: string;
-      if (Destino <> '') and Abiertos.Html(Destino, Html2) then
+      var Destino, Html2: string;
+      if Abiertos.Destino(APagina.Redirige, Corto, Destino, Html2) then
       begin
         PartesDeId(Destino, Corto, Pagina, Ancla);
         // la seccion pedida viaja con la redireccion si el destino no trae

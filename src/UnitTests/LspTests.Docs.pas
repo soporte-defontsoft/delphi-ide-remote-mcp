@@ -48,6 +48,8 @@ type
     [Test]
     procedure ElIdDeUnEnlace;
     [Test]
+    procedure LaPaginaDeUnEnlaceDelDocwiki;
+    [Test]
     procedure UnIdSoloNombraPaginasDeDentro;
     [Test]
     procedure ElPadrePorSuFormaNoPorSuFrase;
@@ -473,6 +475,49 @@ begin
   Assert.AreEqual('ide:x.htm', IdDeEnlace('ms-its:IDE.chm::/x.htm', 'vcl', Ayudas), 'de otra carpeta, el primero');
   Assert.AreEqual('system:x.htm', IdDeEnlace('ms-its:system.chm::/x.htm', 'vcl', Ayudas),
     'uno que no esta instalado: su nombre base, como sin lista');
+end;
+
+procedure TDocsPurasTests.LaPaginaDeUnEnlaceDelDocwiki;
+const
+  WEB = 'https://docwiki.embarcadero.com/';
+
+  procedure Da(const AEnlace, AEsperado: string);
+  var
+    Wiki, Pagina, Ancla: string;
+  begin
+    if PaginaDelDocwiki(AEnlace, Wiki, Pagina, Ancla) then
+      Assert.AreEqual(AEsperado, Wiki + '|' + Pagina + '|' + Ancla, AEnlace)
+    else
+      Assert.AreEqual(AEsperado, '', AEnlace);
+  end;
+
+begin
+  // los enlaces de verdad de la ayuda de la 13.2 (30-dic-2026)
+  Da(WEB + 'Libraries/Updates/en/System.SysUtils.FormatDateTime', 'Libraries|System.SysUtils.FormatDateTime.htm|');
+  Da(WEB + 'Libraries/Florence/en/System.Bindings', 'Libraries|System.Bindings.htm|');
+  Da(WEB + 'RADStudio/Athens/en/Programs_and_Units_(Delphi)#The_Initialization_Section',
+    'RADStudio|Programs_and_Units_(Delphi).htm|The_Initialization_Section');
+  // .Col es de HTML Help: el fichero lleva un guion
+  Da(WEB + 'Libraries/Updates/en/System.Generics.Collections.TDictionary',
+    'Libraries|System.Generics-Collections.TDictionary.htm|');
+  // lo que no cabe en un nombre de fichero, y lo que la URL codifica
+  Da(WEB + 'RADStudio/Florence/en/Master-Detail_Relationship_(M/D)',
+    'RADStudio|Master-Detail_Relationship_(M''2FD).htm|');
+  Da('http://docwiki.embarcadero.com/RADStudio/Rio/en/What%27s_New', 'RADStudio|What''s_New.htm|');
+  Da(WEB + 'CodeExamples/Updates/en/FormatDateTime_(C++)', 'CodeExamples|FormatDateTime_(C++).htm|');
+  // lo que no es una pagina de la ayuda
+  Da(WEB + 'Libraries/Updates/en/', '');
+  Da(WEB + 'Libraries/Florence/ja/System', '');
+  Da(WEB + 'InterBase/2020/en/Main_Page', '');
+  Da('https://www.embarcadero.com/Libraries/Updates/en/System', '');
+  Da('ms-its:system.chm::/System.SysUtils.htm', '');
+  Da('X.htm', '');
+  Da('', '');
+  // en que ayuda va cada wiki
+  Assert.IsTrue(AyudaDelWiki('RADStudio', 'topics') and AyudaDelWiki('CodeExamples', 'codeexamples') and
+    AyudaDelWiki('Libraries', 'system') and AyudaDelWiki('Libraries', 'teechart'));
+  Assert.IsFalse(AyudaDelWiki('Libraries', 'topics') or AyudaDelWiki('RADStudio', 'libraries') or
+    AyudaDelWiki('CodeExamples', 'topics') or AyudaDelWiki('InterBase', 'system'));
 end;
 
 procedure TDocsPurasTests.UnIdSoloNombraPaginasDeDentro;
