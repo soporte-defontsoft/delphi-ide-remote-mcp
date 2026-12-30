@@ -57,7 +57,8 @@ try:
         w = j.get('warnings') or []
         h = j.get('hints') or []
         check('%s: va a warnings[], una vez' % v, len(w) == 1 and 'W1054' in w[0] and 'nota: error de prueba' in w[0], str(j)[:500])
-        check('%s: los hints a hints[], una vez' % v, len(h) == 2 and all('H1054' in x for x in h), str(j)[:500])
+        check('%s: los hints a hints[], una vez' % v, len(h) == 2 + mc.de_la_maquina(h) and
+              sum('H1054' in x for x in h) == 2, str(j)[:500])
         check('%s: sin firstError' % v, 'firstError' not in j, str(j)[:300])
         check('%s: ni repetidos en la cola' % v, 'W1054' not in (j.get('outputTail') or '') and 'H1054' not in (j.get('outputTail') or ''), (j.get('outputTail') or '')[-400:])
     j = compila(P)
@@ -71,10 +72,12 @@ try:
         j = compila(P, v)
         check('carpeta con " error E", %s: ningun error' % v, j.get('success') is True and j.get('errors') == [], str(j)[:400])
         check('carpeta con " error E", %s: el aviso y el hint, solos' % v,
-              len(j.get('warnings') or []) == 1 and len(j.get('hints') or []) == 1, str(j)[:400])
+              len(j.get('warnings') or []) == 1 and
+              len(j.get('hints') or []) == 1 + mc.de_la_maquina(j.get('hints')), str(j)[:400])
     P = consola('QCarp', 'Mi warning Wizard', A)
     j = compila(P, 'verbose')
-    check('carpeta con " warning W", verbose: un aviso y un hint', len(j.get('warnings') or []) == 1 and len(j.get('hints') or []) == 1, str(j)[:400])
+    check('carpeta con " warning W", verbose: un aviso y un hint', len(j.get('warnings') or []) == 1 and
+          len(j.get('hints') or []) == 1 + mc.de_la_maquina(j.get('hints')), str(j)[:400])
 
     # la casa del servidor no se ve
     check('verbose: la linea de msbuild no ensena donde deja sus logs', 'logfile' not in json.dumps(j).lower() and 'flp' not in json.dumps(j).lower(), json.dumps(j)[:400])
