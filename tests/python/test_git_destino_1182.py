@@ -10,8 +10,9 @@ ProtegidoDenegado(Destino, True) lo niega ANTES con MOVE-020 y no escribe nada.
   V2 el control: sin ese ReadOnlyPaths, worktree add funciona y escribe el arbol
      (si no, V1 no mide nada)
 
-clone comparte la puerta (ProtegidoDenegado(Repo, True) en la misma funcion),
-pero pide un remoto http con GitRemotes: no se mide aqui (NOTA).
+  V3 lo mismo con clone, de un repositorio servido aqui (mc.repo_por_http):
+     MOVE-020, y ni la carpeta
+  V4 su control: sin ese ReadOnlyPaths, clone escribe el arbol
 
 Uso:  python tests/python/test_git_destino_1182.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -44,7 +45,7 @@ EXE = mc.copia_exe(os.path.join(BASE, 'srv'))
 
 
 def arranca(ro=''):
-    env = {'DELPHI_MCP_ROOTS': JAIL}
+    env = {'DELPHI_MCP_ROOTS': JAIL, 'DELPHI_MCP_GIT_REMOTES': '127.0.0.1'}
     if ro:
         env['DELPHI_MCP_READONLY_PATHS'] = ro
     return mc.Stdio(EXE, mc.entorno(env), nombre='git-destino', t=120)
@@ -72,7 +73,27 @@ try:
 finally:
     srv.cierra()
 
-print('NOTA V3 (clone) no se mide aqui: comparte la puerta (ProtegidoDenegado(Repo, True) en la misma '
-      'funcion de Mcp.Tools.Git) pero pide un remoto http con GitRemotes; medido por el revisor del 2r')
+# ---- V3 y V4: clone, la otra orden que escribe un arbol donde se le dice
+web, url = mc.repo_por_http(REPO, BASE)
+try:
+    CL3 = os.path.join(JAIL, 'cl3')
+    srv = arranca(os.path.join(CL3, 'U.dfm'))
+    try:
+        r = srv.call('delphi_git', {'repo': CL3, 'command': 'clone', 'message': url})
+        check('V3 clone cuyo destino CONTIENE un ReadOnlyPaths: MOVE-020 y no escribe nada',
+              mc.abre(r, 'SR_MUDANZA_DESTINO_PROTEGIDO_FMT') and not os.path.exists(CL3), (r[:260], os.path.exists(CL3)))
+    finally:
+        srv.cierra()
+    CL4 = os.path.join(JAIL, 'cl4')
+    srv = arranca()
+    try:
+        r = srv.call('delphi_git', {'repo': CL4, 'command': 'clone', 'message': url})
+        check('V4 el control: sin ReadOnlyPaths, clone escribe el arbol',
+              not mc.fallo(r) and os.path.isfile(os.path.join(CL4, 'U.dfm')), r[:260])
+    finally:
+        srv.cierra()
+finally:
+    web.shutdown()
+
 mc.borra(BASE)
 mc.fin('git destino protegido 1182')

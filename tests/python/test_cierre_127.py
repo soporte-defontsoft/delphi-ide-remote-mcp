@@ -164,15 +164,7 @@ try:
     open(os.path.join(origen, 'a.txt'), 'w').write('uno\n')
     crudo('add', '.')
     crudo('-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-q', '-m', 'uno')
-    bare = os.path.join(git_base, 'rem.git')
-    crudo('init', '-q', '--bare', bare)
-    crudo('push', '-q', bare, 'HEAD:refs/heads/principal')
-    crudo('update-server-info', cwd=bare)
-    web = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(
-        type('Callado', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}),
-        directory=git_base))
-    threading.Thread(target=web.serve_forever, daemon=True).start()
-    url = 'http://127.0.0.1:%d/rem.git' % web.server_port
+    web, url = mc.repo_por_http(origen, git_base)
     gsrv = mc.Stdio(EXE, mc.entorno({'DELPHI_MCP_ROOTS': BASE, 'DELPHI_MCP_GIT_REMOTES': '127.0.0.1'}),
                     nombre='cierre6', t=600)
     quedan, respuestas = [], []

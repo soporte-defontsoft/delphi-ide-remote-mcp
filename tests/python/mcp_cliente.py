@@ -1552,6 +1552,23 @@ def servidor_http_de_mentira(puerto, manejador):
     return srv
 
 
+def repo_por_http(repo, carpeta):
+    """Un repositorio de git servido en 127.0.0.1, para clonarlo sin salir a Internet: su copia sin arbol de trabajo,
+    en <carpeta>\\rem.git. Devuelve (el servidor, que se para con .shutdown(), y la URL que se clona); el servidor bajo
+    prueba lleva ese host en sus GitRemotes."""
+    import functools
+    import http.server
+    bare = os.path.join(carpeta, 'rem.git')
+    for orden in (['git', 'clone', '-q', '--bare', repo, bare], ['git', '-C', bare, 'update-server-info']):
+        subprocess.run(orden, check=True, capture_output=True, stdin=subprocess.DEVNULL)
+
+    class _Ficheros(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    srv = servidor_http_de_mentira(0, functools.partial(_Ficheros, directory=carpeta))
+    return srv, 'http://127.0.0.1:%d/rem.git' % srv.server_port
+
+
 def letras_libres(cuantas):
     """Letras que no son una unidad de esta sesion ni un mapeo persistente de
     la cuenta: para el servidor, letras que no existen y que no puede conectar.

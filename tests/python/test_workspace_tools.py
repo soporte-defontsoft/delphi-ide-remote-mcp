@@ -51,7 +51,7 @@ for _i in range(5):
 # apuntaban al Lsp.Guard.pas y al .dproj DEL REPO, y si el veto volviera atras la bateria
 # los reescribiria (revisor de baterias de la 1.27)
 _env = mc.entorno({'DELPHI_MCP_ROOTS': BASE, 'DELPHI_MCP_READONLY_ROOTS': REPO,
-                   'DELPHI_MCP_GIT_REMOTES': 'github.com'})
+                   'DELPHI_MCP_GIT_REMOTES': '127.0.0.1'})
 # 'servidor' y no 'srv': mas abajo 'srv' es la ficha de delphi_workspace
 servidor = mc.Stdio(EXE, _env, inicializa=False, t=90)
 assert servidor.inicializa('ws-battery'), 'no initialize response'
@@ -586,31 +586,26 @@ try:
 finally:
     mc.borra(tmpup)
 
-# --- git clone: whole repo in one call (network; skipped if offline) ---
+# --- git clone: whole repo in one call. El repo, el de arriba, servido aqui: antes era el nuestro de GitHub, que
+# contaba un clon por pasada y sin red no media nada ---
 tmpcl = _fixed('clone')
+web, url = mc.repo_por_http(GIT_REPO, tmpcl)
 try:
     dest = os.path.join(tmpcl, 'repo')
-    out = call('delphi_git', {"repo": dest, "command": "clone",
-        "message": "https://github.com/soporte-defontsoft/delphi-ide-remote-mcp.git"}, 600)  # la URL de hoy, no la redireccion del nombre viejo
-    if 'exit=0' in out:
-        check('git clone: repo entero en una llamada',
-              os.path.isdir(os.path.join(dest, 'src')), out[:150])
-        out2 = call('delphi_git', {"repo": dest, "command": "clone",
-            "message": "https://github.com/soporte-defontsoft/delphi-ide-remote-mcp.git"})
-        check('git clone: no re-clona sobre un repo existente',
-              mc.resultado(out2) == 'DENIED' and mc.abre(out2, 'SR_GIT_YA_ES_REPOSITORIO_FMT'), out2[:120])
-        out3 = call('delphi_git', {"repo": dest, "command": "pull"}, 300)
-        check('git pull: permitido', mc.llego_a_git(out3), out3[:120])
-    else:
-        # (revisor de baterias, 18-oct-2026) SKIP solo si git corrio y fallo
-        # (la red): una negativa del servidor contaba como "sin red"
-        check('git clone: la puerta deja llegar a git (github.com en GitRemotes)',
-              mc.llego_a_git(out), out[:200])
-        print('SKIP - git clone (sin red o repo inaccesible):', out[:100])
+    out = call('delphi_git', {"repo": dest, "command": "clone", "message": url}, 600)
+    check('git clone: repo entero en una llamada',
+          'exit=0' in out and 'dato 4' in open(os.path.join(dest, 'dato.txt')).read() and
+          subprocess.run(['git', '-C', dest, 'rev-list', '--count', 'HEAD'], capture_output=True, text=True).stdout.strip() == '5', out[:150])
+    out2 = call('delphi_git', {"repo": dest, "command": "clone", "message": url})
+    check('git clone: no re-clona sobre un repo existente',
+          mc.resultado(out2) == 'DENIED' and mc.abre(out2, 'SR_GIT_YA_ES_REPOSITORIO_FMT'), out2[:120])
+    out3 = call('delphi_git', {"repo": dest, "command": "pull"}, 300)
+    check('git pull: permitido', mc.llego_a_git(out3) and 'exit=0' in out3, out3[:120])
     out = call('delphi_git', {"repo": dest, "command": "clone",
                               "message": "file:///C:/Windows"})
     check('git clone: URL no http/ssh rechazada', mc.resultado(out) in ('INVALID_PARAM', 'NOT_FOUND') and mc.es(out, 'SR_GIT_CLONE_URLS_ACCEPTED'), out[:120])
 finally:
+    web.shutdown()
     mc.borra(tmpcl)
 
 # --- delphi_textedit (non-Delphi text files) ---
