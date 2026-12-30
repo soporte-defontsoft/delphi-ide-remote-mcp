@@ -1126,11 +1126,11 @@ const
     'delphi_report and say what for.';
 
   SN_PROJECTS_HIDDEN_FMT =
-    '[PROJ-004] %d .dproj/.groupproj hidden: COPIES (backups of this ' +
-    'server in __delphi-patch, of the IDE in __history), build artifacts ' +
-    'and temporaries, git''s own folder, or the knowledge vault. They are ' +
-    'not projects you can open. To see the copies or the artifacts, pass ' +
-    'that folder as "root".%s';
+    '[PROJ-004] %d folder(s) not looked into: COPIES (backups of this ' +
+    'server in __delphi-patch, of the IDE in __history), build output ' +
+    'and temporaries, git''s own folder, or the knowledge vault. A project ' +
+    'in them is not one you can open. To see the copies or the artifacts, ' +
+    'pass that folder as "root".%s';
   { ...y donde se lee el vault, solo si este workspace tiene las tools vault_*
     (ToolHiddenFromList, la de delphi_help): remitia a ellas tambien donde no
     estan (Hermes, completo de la 1.30.0) }

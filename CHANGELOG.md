@@ -8,8 +8,21 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Changed
+
+- **A large form is worked on without waiting.** Measured on a real form of 900 KB (its icons): inserting a button, from
+  13 s to 3.6; setting a property, from 6.5 to 1.6; `lint`, from 3.4 to 1.8. On a small form, 15 to 29 % less per gesture.
+  The IDE's helper hands the whole form back on every load, and it stood waiting for the server to make room.
+- **`delphi_projects` over a network drive** no longer goes into the folders whose projects it does not show (backups,
+  build output, `.git`): 15,600 of 17,600 on the NAS it was measured on, where an answer took more than 100 s and now takes
+  5 to 25. `hidden` counts those folders, not the projects inside them (`PROJ-004`).
+
 ### Fixed
 
+- **A form with a large image could not be changed.** With one of 2.5 MB in it, every `delphi_designer set` was refused
+  after a minute (`DSGN-185`), and `get` of that component took another one: they take 0.9 s and 0.1.
+- **`lint` of a form with a very long text in one property** (an SVG, an HTML page) took time with the square of its
+  length: 104 s on a sample of RAD Studio with 2.7 MB of it, now 2.6. So did any other form in the same folder.
 - **A batch of edits could write on the line it had just written, and answer OK.** In `delphi_changeset`, and in the
   `edits` of `delphi_edit` and `delphi_textedit`, when a step inserts lines and one of them equals the line that followed,
   the next step (`atline`, `occurrence`, `toline`) took the new one for the old one: `Dos;` replaced by `Dos; / except /

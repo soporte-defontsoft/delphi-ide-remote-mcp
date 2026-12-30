@@ -1067,11 +1067,11 @@ REGLAS = [
     # lectores recorrian el arbol y filtraban despues con SkipBajoLaRaiz, y dos lo olvidaron - el
     # proyecto de una unidad era la copia del dia de la papelera, y discover juzgaba la ruta
     # ABSOLUTA (SkipIdeArtifacts(F)): un antepasado llamado Release lo escondia todo. Casas: el
-    # paseo de codigo, quien CUENTA lo escondido (delphi_projects) y quien juzga UN fichero (upload)
+    # paseo de codigo (quien CUENTA lo escondido, delphi_projects, se lo pide a el: 1.41) y quien juzga
+    # UN fichero (upload)
     ('el filtro de lo que no es codigo de un paseo a mano',
      r'\bSkipBajoLaRaiz\(|\bSkipIdeArtifacts\(\s*\w+\s*\)',
      [('Lsp.Busqueda.pas', 'WalkBajoLaRaiz'),
-      ('Mcp.Tools.Workspace.pas', 'TDelphiProjectsTool.ExecuteWithParams'),
       ('Mcp.Tools.Workspace.pas', 'SubirNucleo')],
      'WalkBajoLaRaiz (Lsp.Busqueda): WalkFiles sin ENTRAR en lo que SkipBajoLaRaiz salta bajo la raiz; '
      'tras un remove-unit, el proyecto de una unidad era la copia del dia de la papelera (V114, medido)'),

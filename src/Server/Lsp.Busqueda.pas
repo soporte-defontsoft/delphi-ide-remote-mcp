@@ -244,15 +244,17 @@ function SkipBajoLaRaiz(const APath, ARaiz: string; AAllowTrash: Boolean = False
 
 { EL paseo de un arbol de CODIGO: WalkFiles sin ENTRAR en lo que
   SkipBajoLaRaiz salta bajo ARaiz (artefactos, temporales, .git y la
-  papelera). Para quien lee el arbol; quien cuenta lo escondido (delphi_list,
-  delphi_search, delphi_projects) recorre y juzga cada fichero. Cada lector
+  papelera). Para quien lee el arbol; quien cuenta los FICHEROS escondidos (delphi_list,
+  delphi_search) recorre y juzga cada uno. Cada lector
   escribia el paseo y luego el filtro, nueve veces, y dos lo olvidaron: el
   proyecto de una unidad era la copia del dia de la papelera tras un
   remove-unit, y discover no veia nada bajo un antepasado llamado Release
   (V114 de la 1.23.1, medido). AAlEntrar, el de WalkFiles. AOmiteAdemas, si va:
-  otra carpeta de debajo que no se recorre (la que quien llama ya recorrio). }
+  otra carpeta de debajo que no se recorre (la que quien llama ya recorrio). AAlOmitir, si
+  va: cada carpeta en la que no se entra (delphi_projects dice cuantas son). }
 function WalkBajoLaRaiz(const ARaiz: string; const AMasks: TArray<string>;
-  const AAlEntrar: TCarpetaSellada = nil; const AOmiteAdemas: TOmiteAlCopiar = nil): TArray<string>;
+  const AAlEntrar: TCarpetaSellada = nil; const AOmiteAdemas: TOmiteAlCopiar = nil;
+  const AAlOmitir: TVisitaRuta = nil): TArray<string>;
 
 const
   SKIP_ARTIFACTS = 'artifacts';
@@ -1422,7 +1424,7 @@ begin
 end;
 
 function WalkBajoLaRaiz(const ARaiz: string; const AMasks: TArray<string>;
-  const AAlEntrar: TCarpetaSellada; const AOmiteAdemas: TOmiteAlCopiar): TArray<string>;
+  const AAlEntrar: TCarpetaSellada; const AOmiteAdemas: TOmiteAlCopiar; const AAlOmitir: TVisitaRuta): TArray<string>;
 var
   Raiz: string;
 begin
@@ -1434,6 +1436,8 @@ begin
     begin
       Result := SkipBajoLaRaiz(IncludeTrailingPathDelimiter(ACarpeta), Raiz) or
         (Assigned(AOmiteAdemas) and AOmiteAdemas(ACarpeta));
+      if Result and Assigned(AAlOmitir) then
+        AAlOmitir(ACarpeta);
     end);
 end;
 

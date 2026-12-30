@@ -9,7 +9,8 @@
   Y3 lo mismo con "implementation // nota" (V202; ROJA)
   Y4 delphi_projects con un .dproj en __history: la nota PROJ-004 dice tambien del vault (V209; ROJA);
      desde la 1.30.0, sin vault en el workspace no manda a las tools vault_*, que no tiene (Hermes,
-     completo de la 1.30.0), y con vault si (Y4b, otro servidor)
+     completo de la 1.30.0), y con vault si (Y4b, otro servidor). Y4c (1.41): no entra en las carpetas que esconde, y
+     dice cuantas son (ROJA contra la 1.40.0: entraba, y en un NAS eran 100 s)
   Y5 delphi_references: la definicion trae character0, el de su declaracion (V210; ROJA)
   Y6 delphi_diagnostics, delphi_symbols, delphi_references y delphi_rename_symbol aceptan un .inc y un
      .dpk como fuente (lo que ahora dicen sus "path": el juez es SOURCE_EXTS; V212; control)
@@ -19,7 +20,9 @@
 Uso:  python tests/python/test_paisaje_p2_1231.py [ruta-a-DelphiLspMcp.exe]
 """
 import ctypes
+import json
 import os
+import re
 import sys
 import mcp_cliente as mc
 from mcp_cliente import check
@@ -84,6 +87,16 @@ try:
     r = call('delphi_projects', {'root': os.path.join(JAIL, 'pr')})
     check('Y4 projects: PROJ-004 nombra tambien el vault, y sin vault en el workspace no manda a vault_*',
           mc.es(r, 'SN_PROJECTS_HIDDEN_FMT') and 'vault' in r and 'vault_*' not in r, r[:400])
+    # Y4c: en las carpetas que esconde no entra. Dos, con tres proyectos dentro
+    open(os.path.join(hist, 'MasViejo.dproj'), 'w').write('<Project/>\n')
+    os.makedirs(os.path.join(JAIL, 'pr', 'Win64', 'Release'))
+    open(os.path.join(JAIL, 'pr', 'Win64', 'Release', 'Copia.dproj'), 'w').write('<Project/>\n')
+    open(os.path.join(JAIL, 'pr', 'Vivo.dproj'), 'w').write('<Project/>\n')
+    j = json.loads(call('delphi_projects', {'root': os.path.join(JAIL, 'pr'), 'name': 'NoHay'}))
+    check('Y4c projects cuenta las carpetas en las que no entra (2), no los .dproj de dentro (3); y con un nombre que '
+          'no casa dice cuantos hay (1)',
+          j.get('hidden') == 2 and j.get('total') == 0 and mc.es(j.get('note', ''), 'SN_PROJECTS_NO_MATCH_FMT') and
+          re.search(r'\b1\b', j['note'].split('NoHay')[1]) is not None, json.dumps(j)[:500])
     # Y4b: con vault, si dice como leerlo
     VAULT = os.path.join(BASE, 'vault')
     os.makedirs(VAULT)

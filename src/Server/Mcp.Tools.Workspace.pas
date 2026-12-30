@@ -1601,6 +1601,39 @@ begin
   end;
 end;
 
+{ Los proyectos bajo ARaiz; en AOcultas, cuantas carpetas no se han mirado: copias, artefactos,
+  temporales, .git y el vault. NO se entra en ellas, y se dice cuantas son. Se recorrian enteras
+  para contar los .dproj que escondian: en un NAS, 15.605 carpetas de 17.612, y la respuesta tardaba
+  66 y 100 s, con el cliente ya rendido (uso real, dic-2026) }
+function ProyectosBajo(const ARaiz: string; out AOcultas: Integer): TArray<string>;
+var
+  Cuantas: Integer;
+begin
+  Cuantas := 0;
+  // UN paseo con las dos mascaras (8.3 de la 1.18.0): eran dos, uno por
+  // extension, y los .groupproj de una carpeta salian lejos de sus .dproj
+  var Mascaras := MascarasDe(PROJECT_EXTS);
+  // Si quien llama NOMBRA la papelera (o una carpeta de artefactos) como
+  // raiz, es que la quiere: misma regla que delphi_list. Apuntar aqui a
+  // __delphi-patch contestaba total 0 teniendo dos .dproj dentro - "no
+  // hay nada" cuando la verdad era "hay, y no te los enseno".
+  if SkipIdeArtifacts(IncludeTrailingPathDelimiter(ARaiz)) then
+    Result := WalkFiles(ARaiz, Mascaras)
+  else
+    Result := WalkBajoLaRaiz(ARaiz, Mascaras, nil,
+      function(const ACarpeta: string): Boolean
+      begin
+        Result := InVault(IncludeTrailingPathDelimiter(ACarpeta));
+      end,
+      // Contadas, no tragadas: un cero sin explicacion es la mentira
+      // que llevamos todo el dia quitando de este servidor.
+      procedure(const ACarpeta: string)
+      begin
+        Inc(Cuantas);
+      end);
+  AOcultas := Cuantas;
+end;
+
 function TDelphiProjectsTool.ExecuteWithParams(const Params: TDelphiProjectsParams): string;
 var
   Return: TJSONObject;
@@ -1608,7 +1641,7 @@ var
   RootDir, F, Filt: string;
   Entry: TJSONObject;
   Repo: string;
-  AllCount: Integer;
+  Ocultas: Integer;
 begin
   if Params.Root <> '' then
   begin
@@ -1680,7 +1713,7 @@ begin
   // proyecto, la misma ruta otra vez (1.15.0). El de un proyecto es el que
   // empieza su carpeta, y delphi_git acepta cualquier ruta de dentro
   var Repos := TListaDeRutas.Create; // como las compara NTFS (Lsp.Rutas)
-  var Ramas := TStringList.Create;
+  var Ramas: TArray<string> := nil; // la de Repos[I]
   // Donde estan, no solo cuantos: en una maquina de trabajo la lista la
   // COPAN los componentes de terceros y sus copias de seguridad (medido el
   // 2026-09-20 en este servidor: de 7025 proyectos, 6420 eran backups de
@@ -1688,62 +1721,71 @@ begin
   // Una pagina de 50 de esos no vale para nada; el reparto por carpeta si,
   // porque dice a que "root" volver a llamar.
   var Ocultos := 0;
+  var Todos := 0; // tambien los que no casan con el nombre pedido
+  var Pagina: TArray<string> := nil;
   var PorCarpeta := Default(TPorCarpeta);
   try
     for RootDir in Roots do
     begin
       if (RootDir.Trim = '') or not TDirectory.Exists(RootDir.Trim) then
         Continue;
-      // Si quien llama NOMBRA la papelera (o una carpeta de artefactos) como
-      // raiz, es que la quiere: misma regla que delphi_list. Apuntar aqui a
-      // __delphi-patch contestaba total 0 teniendo dos .dproj dentro - "no
-      // hay nada" cuando la verdad era "hay, y no te los enseno".
-      var RaizEnArtefactos := SkipIdeArtifacts(
-        IncludeTrailingPathDelimiter(RootDir.Trim));
-      // UN paseo con las dos mascaras (8.3 de la 1.18.0): eran dos, uno por
-      // extension, y los .groupproj de una carpeta salian lejos de sus .dproj
-      for F in WalkFiles(RootDir.Trim, MascarasDe(PROJECT_EXTS)) do
+      for F in ProyectosBajo(RootDir.Trim, Ocultas) do
         begin
-          if not RaizEnArtefactos and (SkipBajoLaRaiz(F, RootDir.Trim) or InVault(F)) then
-          begin
-            // Contados, no tragados: un cero sin explicacion es la mentira
-            // que llevamos todo el dia quitando de este servidor.
-            Inc(Ocultos);
-            Continue;
-          end;
+          Inc(Todos);
           if (Filt <> '') and not SinMayusculas(TPath.GetFileName(F)).Contains(Filt) then
             Continue;
           PorCarpeta.Add(F, RootDir.Trim);
           if Pag.Entra then
-          begin
-            Entry := Lista.Add(F);
-            Entry.AddPair('kind', LowerCase(TPath.GetExtension(F)).Substring(1));
-            if ReadOnlyRootOf(F) <> '' then
-              Entry.AddPair('readOnly', TJSONBool.Create(True)); // referencia: se lee, no se toca
-            // Which OTHER folders this project compiles against. Without it
-            // nobody can explain how a test project with two units in its
-            // uses builds against three from next door - it cost an agent a
-            // call to delphi_config to find out (field round 11).
-            if EsDproj(F) then
-            begin
-              var SP := ProjectSearchDirs(F);
-              if Length(SP) > 0 then
-              begin
-                var SPArr := TJSONArray.Create;
-                Entry.AddPair('compilesAgainst', SPArr);
-                for var SDir in SP do
-                  SPArr.Add(SDir);
-              end;
-            end;
-            Repo := RepoOf(F);
-            if (Repo <> '') and (Repos.IndexOf(Repo) < 0) then
-            begin
-              Repos.Add(Repo);
-              Ramas.Add(RamaDelRepo(Repo));
-            end;
-          end;
+            Pagina := Pagina + [F];
         end;
+      Inc(Ocultos, Ocultas);
     end;
+    // lo que se dice de cada uno de la pagina, de varios a la vez si alguno vive en una unidad de red
+    // (VariasALaVez): leer su .dproj y subir buscando su repositorio son decenas de preguntas al disco,
+    // y en un NAS eran 0,3 s por proyecto, uno detras de otro
+    var Lugar := '';
+    for F in Pagina do
+      if not EsRutaLocal(F) then
+        Lugar := F;
+    var ContraQue: TArray<TArray<string>>;
+    var SusRepos: TArray<string>;
+    SetLength(ContraQue, Length(Pagina));
+    SetLength(SusRepos, Length(Pagina));
+    VariasALaVez(Lugar, Length(Pagina),
+      procedure(I: Integer)
+      begin
+        // Which OTHER folders this project compiles against. Without it
+        // nobody can explain how a test project with two units in its
+        // uses builds against three from next door - it cost an agent a
+        // call to delphi_config to find out (field round 11).
+        if EsDproj(Pagina[I]) then
+          ContraQue[I] := ProjectSearchDirs(Pagina[I]);
+        SusRepos[I] := RepoOf(Pagina[I]);
+      end);
+    for var K := 0 to High(Pagina) do
+    begin
+      Entry := Lista.Add(Pagina[K]);
+      Entry.AddPair('kind', LowerCase(TPath.GetExtension(Pagina[K])).Substring(1));
+      if ReadOnlyRootOf(Pagina[K]) <> '' then
+        Entry.AddPair('readOnly', TJSONBool.Create(True)); // referencia: se lee, no se toca
+      if Length(ContraQue[K]) > 0 then
+      begin
+        var SPArr := TJSONArray.Create;
+        Entry.AddPair('compilesAgainst', SPArr);
+        for var SDir in ContraQue[K] do
+          SPArr.Add(SDir);
+      end;
+      Repo := SusRepos[K];
+      if (Repo <> '') and (Repos.IndexOf(Repo) < 0) then
+        Repos.Add(Repo);
+    end;
+    // ...y la rama de cada repositorio, igual: son dos o tres git por cada uno
+    SetLength(Ramas, Repos.Count);
+    VariasALaVez(Lugar, Repos.Count,
+      procedure(I: Integer)
+      begin
+        Ramas[I] := RamaDelRepo(Repos[I]);
+      end);
     Pag.Report(Return);
     if Pag.HayMas then
     begin
@@ -1755,16 +1797,10 @@ begin
     if (Pag.Total = 0) and (Filt <> '') then
     begin
       // {"total":0} for a name that matches nothing reads as "this server has
-      // no projects" (field round 10). Count them without the filter and say
-      // which of the two it is.
-      AllCount := 0;
-      for RootDir in Roots do
-        if (RootDir.Trim <> '') and TDirectory.Exists(RootDir.Trim) then
-          for F in WalkFiles(RootDir.Trim, MascarasDe(PROJECT_EXTS)) do
-            if not (SkipBajoLaRaiz(F, RootDir.Trim) or InVault(F)) then
-              Inc(AllCount);
+      // no projects" (field round 10). Say how many there are without it (se
+      // recorria todo otra vez para contarlos).
       Return.AddPair('note', MsgFmt(SN_PROJECTS_NO_MATCH_FMT,
-        [Params.Name.Trim, AllCount]));
+        [Params.Name.Trim, Todos]));
     end;
     if Ocultos > 0 then
     begin
@@ -1794,7 +1830,6 @@ begin
     Lista.Cuelga(Return, 'projects');
     Result := Return.ToJSON;
   finally
-    Ramas.Free;
     Repos.Free;
     Lista.Free;
     Return.Free;
