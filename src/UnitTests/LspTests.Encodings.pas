@@ -810,6 +810,15 @@ begin
   ZonaDelCambio(['a', 'b', 'c'], ['a', 'X', 'Y', 'Z', 'c'], Desde, Delta);
   Assert.AreEqual<Integer>(5, LineaTrasCambio(3, Desde, Delta));
   Assert.AreEqual<Integer>(0, LineaTrasCambio(0, Desde, Delta));
+  // lo insertado acaba igual que lo que venia detras: sabiendo que linea se
+  // sustituyo, el 'except' de antes es el de abajo (30-dic-2026)
+  ZonaDelCambio(['try', 'Dos', 'except', 'Tres'], ['try', 'Dos', 'except', 'Otro', 'except', 'Tres'], Desde, Delta, 2);
+  Assert.AreEqual<Integer>(5, LineaTrasCambio(3, Desde, Delta), 'el except de antes baja dos');
+  Assert.AreEqual<Integer>(1, LineaTrasCambio(1, Desde, Delta));
+  // ...y al reves: lo de encima no baja aunque se repita debajo
+  ZonaDelCambio(['x', 'A', 'b'], ['x', 'A', 'x', 'A', 'b'], Desde, Delta, 2);
+  Assert.AreEqual<Integer>(1, LineaTrasCambio(1, Desde, Delta), 'la x de encima se queda');
+  Assert.AreEqual<Integer>(5, LineaTrasCambio(3, Desde, Delta));
 end;
 
 procedure TNombradorTests.MotorPascalPorExtension;

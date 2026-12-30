@@ -172,6 +172,11 @@ function LineasDondeCasaElAncla(const ALines: TArray<string>; const AAncla: stri
   500). Estaba escrito dentro de la guarda de sangria; lo pregunta tambien
   la puerta de una tanda, en el fichero de antes (A15). }
 function IniciosDelAncla(const ALines: TArray<string>; const AAncla: string): TArray<Integer>;
+{ La primera linea (1-based) que sustituye una edicion en ALines, sus lineas de
+  antes de aplicarla: la de su desempate (AAtLine) o la unica en que esta su
+  ancla; 0 si no se sabe. Con ella mueve ZonaDelCambio lo que viene despues, en
+  la tanda de delphi_edit y en el commit de un changeset. }
+function LineaQueSustituye(const ALines: TArray<string>; const AAncla: string; AAtLine: Integer): Integer;
 { La linea que edita un ancla de UNA linea entre las que casan (AHits, 0-based,
   de LineasDondeCasaElAncla, al menos una): la unica, o la de atline (AAtLine,
   1-based) si es de ellas. '' y su indice en AIdx; si no, LA negativa de las
@@ -1082,6 +1087,18 @@ begin
     Result := MsgFmt(SR_EDIT_SIN_END_FINAL_FMT, [TPath.GetFileName(APath)]);
 end;
 
+function LineaQueSustituye(const ALines: TArray<string>; const AAncla: string; AAtLine: Integer): Integer;
+begin
+  if AAtLine > 0 then
+    Exit(AAtLine);
+  Result := 0;
+  if AAncla = '' then
+    Exit;
+  var Donde := IniciosDelAncla(ALines, AAncla);
+  if Length(Donde) = 1 then
+    Result := Donde[0] + 1;
+end;
+
 function IniciosDelAncla(const ALines: TArray<string>; const AAncla: string): TArray<Integer>;
 var
   Ancla: TArray<string>;
@@ -1783,7 +1800,7 @@ begin
           if Delta <> 0 then
           begin
             var Desde, DeltaZ: Integer;
-            ZonaDelCambio(AntesL, DespuesL, Desde, DeltaZ);
+            ZonaDelCambio(AntesL, DespuesL, Desde, DeltaZ, LineaQueSustituye(AntesL, Anc, EnLinea));
             for var K := N to High(Ocurr) do
             begin
               Ocurr[K] := LineaTrasCambio(Ocurr[K], Desde, DeltaZ);

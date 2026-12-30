@@ -1390,7 +1390,7 @@ begin
                   // las siguientes de ESTE fichero: solo lo que queda por
                   // debajo de lo que cambio este paso se mueve
                   var Desde, Delta: Integer;
-                  ZonaDelCambio(AntesL, DespuesL, Desde, Delta);
+                  ZonaDelCambio(AntesL, DespuesL, Desde, Delta, LineaQueSustituye(AntesL, Op.OldLine, Op.AtLine));
                   for var J := I + 1 to C.Ops.Count - 1 do
                     if Identidad[J] = Identidad[I] then
                       Lineas[J] := LineaTrasCambio(Lineas[J], Desde, Delta);

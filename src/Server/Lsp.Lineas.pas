@@ -149,8 +149,15 @@ function TieneSalto(const AText: string): Boolean;
   para la tanda (AplicaTanda) y el commit del changeset: el commit movia todo
   por el cambio del fichero ENTERO y editaba la linea equivocada con COMMIT
   COMPLETE (decima revision). LineaTrasCambio aplica el movimiento (0 = sin
-  linea, se queda en 0). }
-procedure ZonaDelCambio(const AAntes, ADespues: TArray<string>; out ADesde, ADelta: Integer);
+  linea, se queda en 0).
+  ALinea, la primera linea (1-based, de ANTES) que el cambio sustituyo, si se
+  sabe: comparando los dos textos no se distingue lo insertado de lo que ya
+  estaba cuando se parecen. 'Dos;' por 'Dos; / except / Otro;' delante de un
+  'except' tomaba el nuevo por el viejo, el viejo no se movia, y la siguiente
+  de la tanda escribia sobre lo que acababa de poner la primera, contestando
+  OK (30-dic-2026, medido en delphi_changeset y en delphi_edit edits). }
+procedure ZonaDelCambio(const AAntes, ADespues: TArray<string>; out ADesde, ADelta: Integer;
+  ALinea: Integer = 0);
 function LineaTrasCambio(ALinea, ADesde, ADelta: Integer): Integer;
 { El texto acaba en un salto de linea (LF, CRLF o un CR suelto). Se miraba
   de dos formas (solo LF en delphi_textedit; octava revision). }
@@ -506,11 +513,14 @@ end;
 
 { Cuantas lineas iguales hay delante (APre) y, sin pisar esas, detras (ASuf)
   entre AAntes y ADespues. Estaba escrito en LineasQueSeQuedan y en
-  ZonaDelCambio (WHEN SEEN de F1 de la 1.29). }
-procedure ExtremosIguales(const AAntes, ADespues: TArray<string>; out APre, ASuf: Integer);
+  ZonaDelCambio (WHEN SEEN de F1 de la 1.29). ATope, las de delante que como
+  mucho pueden ser iguales. }
+procedure ExtremosIguales(const AAntes, ADespues: TArray<string>; out APre, ASuf: Integer;
+  ATope: Integer = MaxInt);
 begin
   APre := 0;
-  while (APre < Length(AAntes)) and (APre < Length(ADespues)) and (AAntes[APre] = ADespues[APre]) do
+  while (APre < ATope) and (APre < Length(AAntes)) and (APre < Length(ADespues)) and
+        (AAntes[APre] = ADespues[APre]) do
     Inc(APre);
   ASuf := 0;
   while (ASuf < Length(AAntes) - APre) and (ASuf < Length(ADespues) - APre) and
@@ -672,12 +682,13 @@ begin
   Result := ConSalto(Format('unit %s;'#10#10'interface'#10#10'implementation'#10#10'end.'#10, [AUnitName]), ASalto);
 end;
 
-procedure ZonaDelCambio(const AAntes, ADespues: TArray<string>; out ADesde, ADelta: Integer);
+procedure ZonaDelCambio(const AAntes, ADespues: TArray<string>; out ADesde, ADelta: Integer;
+  ALinea: Integer);
 var
   Pre, Suf: Integer;
 begin
   ADelta := Length(ADespues) - Length(AAntes);
-  ExtremosIguales(AAntes, ADespues, Pre, Suf);
+  ExtremosIguales(AAntes, ADespues, Pre, Suf, if ALinea > 0 then ALinea - 1 else MaxInt);
   ADesde := Length(AAntes) - Suf + 1;
 end;
 

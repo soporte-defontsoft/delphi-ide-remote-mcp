@@ -7,6 +7,14 @@ de antes cambiaron por encima en SU fichero. Dos huecos medidos el 7-nov-2026 en
   C2 el atline no seguia a un move: lo apilado sobre el destino de un move no se recolocaba por las ediciones
      de antes del move sobre el origen, y el ancla caia en otra linea
 
+Y uno del 30-dic-2026, medido con la 1.40.0 al usar la tool en este repo: donde cayo un paso se sacaba de comparar el
+fichero de antes con el de despues, y lo insertado que acaba como lo que venia detras se tomaba por lo de antes. El paso
+siguiente escribia sobre lo que acababa de poner el primero, contestando OK. La misma regla mueve las entradas de "edits":
+
+  C4 changeset: editar la 2 metiendo dos lineas, la primera igual que la 3, y quitar la 3
+  C5 edits de delphi_textedit y de delphi_edit: lo mismo, con occurrence y toline
+  C6 dos lineas iguales seguidas: quitar una y editar la otra
+
 Uso:  python tests/python/test_changeset_atline_129.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
@@ -61,6 +69,37 @@ try:
     check('C3 move C->D, create C y quitar una linea de cada uno: cada atline en su fichero',
           mc.abre(r, 'SN_CHANGESET_COMMITTED_FMT') and hay_c == b'x2\r\n' and hay_d == b'a1\r\na2\r\na3\r\na4\r\n',
           (r[:240], hay_c, hay_d))
+    # C4
+    K = os.path.join(JAIL, 'k.txt')
+    open(K, 'wb').write(b'uno\r\ndos\r\nfin\r\ntres\r\n')
+    r = lote([{'kind': 'edit', 'path': K, 'old': 'dos', 'new': 'dos\r\nfin\r\notro'},
+              {'kind': 'delete-line', 'path': K, 'atline': 3, 'old': 'fin'}])
+    hay = open(K, 'rb').read()
+    check('C4 lo insertado se parece a lo que venia detras: se quita la linea de antes, no la nueva. ROJO contra 1.40.0',
+          mc.abre(r, 'SN_CHANGESET_COMMITTED_FMT') and hay == b'uno\r\ndos\r\nfin\r\notro\r\ntres\r\n', (r[:240], hay))
+    # C5
+    open(K, 'wb').write(b'uno\r\ndos\r\nfin\r\ntres\r\ncuatro\r\n')
+    EDITS = [{'old': 'dos', 'new': 'dos\nfin\notro'}, {'old': 'fin', 'occurrence': 1, 'toline': 4, 'new': 'FIN'}]
+    r = srv.call('delphi_textedit', {'path': K, 'edits': EDITS})
+    hay = open(K, 'rb').read()
+    check('C5 edits de delphi_textedit: el rango empieza en la linea de antes y no se come lo recien escrito. ROJO contra 1.40.0',
+          hay == b'uno\r\ndos\r\nfin\r\notro\r\nFIN\r\ncuatro\r\n', (r[:240], hay))
+    P = os.path.join(JAIL, 'UTanda.pas')
+    CABEZA = b'unit UTanda;\r\n\r\ninterface\r\n\r\nimplementation\r\n\r\nprocedure Uno;\r\nbegin\r\n  try\r\n    Dos;\r\n'
+    PIE = b'  end;\r\nend;\r\n\r\nend.\r\n'
+    open(P, 'wb').write(CABEZA + b'  except\r\n    Tres;\r\n' + PIE)
+    r = srv.call('delphi_edit', {'path': P, 'edits': [{'old': '    Dos;', 'new': '    Dos;\n  except\n    Otro;'},
+                                                     {'old': '  except', 'occurrence': 1, 'delete': True}]})
+    hay = open(P, 'rb').read()
+    check('C5 ...y en delphi_edit, con delete. ROJO contra 1.40.0',
+          hay == CABEZA + b'  except\r\n    Otro;\r\n    Tres;\r\n' + PIE, (r[:240], hay[-90:]))
+    # C6
+    open(K, 'wb').write(b'a\r\nx\r\nx\r\nb\r\n')
+    r = lote([{'kind': 'delete-line', 'path': K, 'atline': 2, 'old': 'x'},
+              {'kind': 'edit', 'path': K, 'old': 'x', 'new': 'Y', 'atline': 3}])
+    hay = open(K, 'rb').read()
+    check('C6 dos lineas iguales seguidas, quitar la primera y editar la segunda: cada una la suya. ROJO contra 1.40.0',
+          mc.abre(r, 'SN_CHANGESET_COMMITTED_FMT') and hay == b'a\r\nY\r\nb\r\n', (r[:240], hay))
 finally:
     srv.cierra()
     mc.borra(BASE)
