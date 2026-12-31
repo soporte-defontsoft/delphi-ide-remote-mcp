@@ -21,7 +21,8 @@
   - una que ESCRIBE en sus rutas (dentro, o la carpeta que las contiene): se
     niega (SYS-043), diciendo cual sigue y desde cuando; salvo un build o
     un test sobre otro build o test (EN_LA_FILA_DEL_BUILD): esos ya esperan
-    su turno solos;
+    su turno solos; y salvo preguntar por un trabajo del destino, o pararlo,
+    mientras un remote-run lo espera (DEL_TRABAJO_DEL_DESTINO);
   - una que LEE sus rutas: contesta como siempre y lleva SYS-044: lo que ve
     puede estar a medias.
   Que operaciones son LARGAS es una regla de la casa sin juez (cuanto tarda
@@ -70,6 +71,7 @@ uses
 
 const
   TOOL_DEL_DISENADOR = 'delphi_designer';
+  TOOL_DEL_DESTINO = 'delphi_paserver';
   // las tools cuyas llamadas que ESCRIBEN se apuntan: las que recorren o
   // reescriben un arbol, o lanzan un build (las del 7-nov-2026 lo eran). Y las que
   // juzgan antes de escribir, el disenador y el rename: no rompian nada (DSGN-144; las
@@ -78,7 +80,7 @@ const
   // a segundo plano, esa otra puede ser del MISMO agente (David, 26-dic-2026).
   // Gramatica de la casa, UNA (test_paisaje)
   OPERACIONES_LARGAS: array[0..8] of string = ('delphi_move', 'delphi_delete',
-    'delphi_build', 'delphi_package', 'delphi_test', 'delphi_git', 'delphi_paserver',
+    'delphi_build', 'delphi_package', 'delphi_test', 'delphi_git', TOOL_DEL_DESTINO,
     TOOL_DEL_DISENADOR, 'delphi_rename_symbol');
   // ...y de esas dos, solo sobre SU fichero: no recorren un arbol. Una llamada que nombra la carpeta donde esta (un
   // delphi_create en el proyecto, un commit del repo) no le quita nada, y se negaba durante los minutos de un set de
@@ -94,6 +96,11 @@ const
   // el mismo proyecto a la vez (medido el 9-nov-2026 por
   // test_delphi_test_servicio, S5-S7). Gramatica de la casa, UNA (test_paisaje)
   EN_LA_FILA_DEL_BUILD: array[0..1] of string = ('delphi_build', 'delphi_test');
+
+  // las de delphi_paserver que van a un trabajo del destino por su numero: del proyecto solo cogen el nombre, y no
+  // escriben en su carpeta. kill es lo que para un trabajo, y se negaba (SYS-043) mientras el remote-run que lo
+  // lanzo seguia esperandolo, hasta 300 s (V19 de la 1.41, medido). Gramatica de la casa, UNA (test_paisaje)
+  DEL_TRABAJO_DEL_DESTINO: array[0..2] of string = ('jobs', 'output', 'kill');
 
 type
   TOperacion = record
@@ -164,15 +171,17 @@ end;
 
 { La negativa SYS-043 si alguna de ARutas la tiene una operacion larga de
   OTRA llamada; salvo un build o un test (AToolName) sobre otro build o test,
-  que esperan su turno solos. Con el cerrojo tomado. }
-function CruceConOtra(const ARutas: TArray<string>; const AToolName: string): string;
+  que esperan su turno solos; y salvo ADelTrabajo (DEL_TRABAJO_DEL_DESTINO) sobre otra
+  de delphi_paserver. Con el cerrojo tomado. }
+function CruceConOtra(const ARutas: TArray<string>; const AToolName: string; ADelTrabajo: Boolean = False): string;
 var
   Ruta: string;
 begin
   Result := '';
   for var Op in GOps do
     if (Op.Hilo <> TThread.CurrentThread.ThreadID) and SeTocan(ARutas, AToolName, Op, Ruta) and
-       not (MatchText(AToolName, EN_LA_FILA_DEL_BUILD) and MatchText(Op.Tool, EN_LA_FILA_DEL_BUILD)) then
+       not (MatchText(AToolName, EN_LA_FILA_DEL_BUILD) and MatchText(Op.Tool, EN_LA_FILA_DEL_BUILD)) and
+       not (ADelTrabajo and SameText(Op.Tool, TOOL_DEL_DESTINO)) then
       Exit(MsgFmt(SR_SYS_OPERACION_EN_CURSO_FMT, [Ruta, Op.Tool, Desde(Op), Segundos(Op)]));
 end;
 
@@ -199,7 +208,10 @@ begin
   // lo que LEE no se niega ni se apunta: si toca algo en curso lo dice su nota
   if LlamadaLee(AToolName, AArguments, Que) then
     Exit;
-  Larga := MatchText(AToolName, OPERACIONES_LARGAS);
+  var DelTrabajo := SameText(AToolName, TOOL_DEL_DESTINO) and Assigned(AArguments) and
+    MatchText(AArguments.GetValue<string>('command', '').Trim, DEL_TRABAJO_DEL_DESTINO);
+  // (preguntar por un trabajo tampoco se apunta: no le cambia nada a nadie)
+  Larga := MatchText(AToolName, OPERACIONES_LARGAS) and not DelTrabajo;
   Agente := AgenteDeLaLlamada('');
   // la huella: la tool y sus argumentos tal como pasaron la entrada (rutas ya
   // traducidas y alargadas: la misma llamada da la misma huella)
@@ -220,7 +232,7 @@ begin
           TRutas := nil; // una negativa no lleva la nota SYS-044
           Exit(MsgFmt(SR_SYS_OPERACION_REPETIDA_FMT, [Op.Tool, Desde(Op), Segundos(Op)]));
         end;
-    Result := CruceConOtra(Rutas, AToolName);
+    Result := CruceConOtra(Rutas, AToolName, DelTrabajo);
     if Result <> '' then
     begin
       TRutas := nil;

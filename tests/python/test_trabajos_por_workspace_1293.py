@@ -16,12 +16,16 @@ de dos workspaces de test_git_otro_workspace_128, los dos con la MISMA raiz y el
   W4 control: A, kill sin job: su lista trae su trabajo
   W5 control: A, output de su trabajo: lo lee y sigue vivo
   W6 control: A, kill de su trabajo: lo para
+  W7 (V19 de la 1.41) mientras un remote-run de A espera a su trabajo, A pregunta por el, lee lo que lleva y lo para:
+     ROJO contra la 1.40.0 (SYS-043, y habia que esperar a que el remote-run se cansase), y el que esperaba vuelve
 
 Uso:  python tests/python/test_trabajos_por_workspace_1293.py [ruta-a-DelphiLspMcp.exe]
 """
 import os
 import shutil
 import sys
+import threading
+import time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -106,6 +110,30 @@ try:
           'empiezo' in r and j.get('stillRunning') is True, r[:400])
     r, j = pas(a, 'kill', job=JA)
     check('W6 control: A para su trabajo', not mc.fallo(r) and not mc.es(r, 'SR_REMOTERUN_JOB_AJENO_FMT'), r[:400])
+
+    # W7: otro cliente del mismo agente, que el primero esta esperando
+    a2 = cliente(TA, 'agente-a')
+    vuelta = {}
+
+    def espera():
+        t0 = time.time()
+        vuelta['r'], vuelta['j'] = pas(a, 'remote-run', exe=PROJNAME + '.exe', args='largo.py', timeoutms=40000)
+        vuelta['s'] = time.time() - t0
+
+    h = threading.Thread(target=espera)
+    h.start()
+    JB, tope = '', time.time() + 20
+    while not JB and time.time() < tope:  # hasta que su trabajo sale en la lista
+        time.sleep(1)
+        r, j = pas(a2, 'jobs')
+        JB = next((x for x in j.get('jobs') or [] if x != JA), '')
+    check('W7 mientras el remote-run espera, jobs contesta con su trabajo', bool(JB) and h.is_alive(), (JB, r[:500]))
+    r, j = pas(a2, 'output', job=JB)
+    check('W7 ...output, lo que lleva escrito', 'empiezo' in r and h.is_alive(), r[:400])
+    r, j = pas(a2, 'kill', job=JB)
+    h.join(60)
+    check('W7 ...y kill lo para: el que esperaba vuelve antes de su plazo', not mc.fallo(r) and vuelta.get('s', 99) < 35 and
+          vuelta['j'].get('jobId') == JB and vuelta['j'].get('stillRunning') is not True, (r[:300], vuelta.get('s'), str(vuelta.get('r'))[:400]))
 finally:
     proc.kill()
 
