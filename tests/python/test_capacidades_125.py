@@ -530,7 +530,9 @@ try:
     j = renombra_local('I, J: Integer', 'I', 'Cuenta')
     check('V40 una local: aplicable, solo en su rutina, con las de la anidada (su declaracion y tres usos)', j.get('applicable') is True and j.get('occurrences') == 4 and j.get('filesTouched') == 1, str(j)[:700])
     check('V40 ...y dice su alcance, sin homonimos de otras rutinas ni de otras unidades', j.get('localTo', {}).get('routine') == 'Uno' and 'lookalikes' not in j and j.get('filesScanned') == 1, str(j)[:500])
-    check('V40 una cadena con su nombre no bloquea: a una local no se llega por ahi, y se avisa', not any(mc.es(b, 'SR_RENAME_STRINGS_FMT') for b in j.get('blockers', [])) and j.get('mentionsCount', 0) >= 1, str(j)[:500])
+    check('V40 una cadena con su nombre no es para mirarla (RENAME-051): a una local no se llega por ahi; va con las menciones',
+          not mc.es(str(j.get('warnings')), 'SN_RENAME_STRINGS_FMT') and mc.es(str(j.get('warnings')), 'SN_RENAME_MENTIONS_FMT') and
+          j.get('mentionsCount', 0) >= 1, str(j)[:500])
     j = renombra_local('I, J: Integer', 'I', 'Otro')
     check('V40 un nombre libre en su rutina pero usado fuera: aplicable', j.get('applicable') is True, str(j)[:500])
     j = renombra_local('I, J: Integer', 'I', 'J')

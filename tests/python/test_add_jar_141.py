@@ -101,7 +101,7 @@ try:
           mc.abre(r, 'SN_JAR_REMOVED_FMT') and crudo() == antes and os.path.isfile(SUJAR), r[:300])
     r = cfg('remove-jar', path='libs\\saludo.jar')
     check('J5 ...y otra vez: CFG-184, y que no tiene ninguno',
-          mc.abre(r, 'SR_JAR_NO_ESTA_FMT') and 'has: none' in r and crudo() == antes, r[:300])
+          mc.abre(r, 'SR_JAR_NO_ESTA_FMT') and mc.trozo_de_formato('SF_NINGUNO', 0) in r and crudo() == antes, r[:300])
 
     ajeno = jar(os.path.join(FUERA, 'ajeno.jar'))
     r = cfg('add-jar', path=ajeno)

@@ -461,7 +461,7 @@ REGLAS = [
       ('MCPServer.JsonRpcProcessor.pas', 'TMCPJsonRpcProcessor.AnotaModerno')],
      'VisibilidadDePalabra, su inversa PalabraDeVisibilidad y RangoDeSeccion (Lsp.PascalDecl): la palabra de '
      'una seccion, como la escribe el IDE y donde va'),
-    # LA gramatica de una cadena que NOMBRA codigo (RENAME-020, 1.33): que literal es un nombre que el codigo
+    # LA gramatica de una cadena que NOMBRA codigo (RENAME-051, 1.33): que literal es un nombre que el codigo
     # busca al ejecutar (FindComponent('X'), FindType('Unidad.TX'), una lista 'A;B') y cual es prosa que lo
     # nombra. No hay juez (ni dcc ni el IDE saben que cadena se busca por nombre): gramatica PROPIA, UNA
     ('la forma de una cadena que nombra codigo, a mano', r"Split\(\[\s*',',\s*';',\s*'\|'\s*\]\)",
@@ -850,6 +850,10 @@ REGLAS = [
     ('una lista de las que se ponen en fila solas', r"'delphi_build',\s*'delphi_test'",
      [('Lsp.EnCurso.pas', '*')],
      'EN_LA_FILA_DEL_BUILD (Lsp.EnCurso): la pregunta EmpiezaLlamada antes de negar con SYS-043'),
+    # ...y cuales van a un trabajo del destino por su numero, y no a la carpeta del proyecto (V19 de la 1.41)
+    ('una lista de las que preguntan por un trabajo del destino', r"'jobs',\s*'output',\s*'kill'",
+     [('Lsp.EnCurso.pas', '*')],
+     'DEL_TRABAJO_DEL_DESTINO (Lsp.EnCurso): la pregunta EmpiezaLlamada antes de negar con SYS-043'),
     ('el numero de un nombre mDNS de adb leido a mano', r"Pos\(\s*'\)\.'",
      [('Lsp.Settings.pas', 'DispositivoSinNumeroMdns')],
      'DispositivoSinNumeroMdns (Lsp.Settings): lo leen BadDeviceName y AdbTargetAllowed'),
@@ -2289,6 +2293,7 @@ check('las fuentes del grupo se leen (83 unidades el 6-oct-2026: al menos 70)', 
 PLANTADO = {
     'una lista de las operaciones largas': "  L := ['delphi_move', 'delphi_delete'];",
     'una lista de las que se ponen en fila solas': "  L := ['delphi_build', 'delphi_test'];",
+    'una lista de las que preguntan por un trabajo del destino': "  L := ['jobs', 'output', 'kill'];",
     'un fichero que nace acabado en salto a mano': "  if not Body.EndsWith(CRLF) then X := 1;",
     'una fecha con los separadores de la region': "  S := FormatDateTime('yyyy-mm-dd hh:nn', Now);",
     'un numero con la coma de la region': "  S := FormatFloat('0.00', Escala);",
@@ -3390,7 +3395,7 @@ check('mutante de los checks que no miden: se cazan los tres, y no el que dice l
 LITERALES, NO_NEGADAS, SOLO_NIEGAN = flojas(TEXTOS_PY)
 check('ningun check con una condicion cierta escrita', not LITERALES, LITERALES)
 check('"aceptado" es not mc.fallo(r), no not mc.rechazado(r)', not NO_NEGADAS, NO_NEGADAS)
-SOLO_NIEGAN_TOPE = 187  # 29-dic-2026 (192 antes del servidor mudo; 236 antes de la revision de baterias de la 1.38)
+SOLO_NIEGAN_TOPE = 186  # 31-dic-2026 (187 el 29; 192 antes del servidor mudo; 236 antes de la revision de baterias de la 1.38)
 check('los checks que solo niegan: %d, el tope declarado (solo puede encoger: si baja, se baja el tope)' % len(SOLO_NIEGAN),
       len(SOLO_NIEGAN) == SOLO_NIEGAN_TOPE, (SOLO_NIEGAN_TOPE, SOLO_NIEGAN))
 # ---- LAS GLOBALES DEL BUILD (revisor E, 21-oct-2026): cada /p:Nombre que la orden de

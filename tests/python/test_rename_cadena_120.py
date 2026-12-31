@@ -6,13 +6,14 @@ miraba las cadenas de los ficheros que el rename TOCA. Hermes renombro ProbeValu
 con 'ProbeValueRenamed120 Hola' en otra unidad: un aviso RENAME-007 y applicable=true - un
 rename que deja un FindComponent apuntando a un nombre que ya no existe, y el compilador
 calla. Ahora references cuenta aparte las menciones que caen en una CADENA, en todo el
-alcance (stringMentionsCount, por la vista del lexico), y rename bloquea con esa cuenta.
+alcance (stringMentionsCount, por la vista del lexico), y rename lo dice con su sitio (hasta la
+1.41 lo negaba: RENAME-020).
 
-  N1 una cadena con el nombre en otra unidad: applicable=false con RENAME-020
+  N1 una cadena con el nombre en otra unidad: RENAME-051 la pone para mirar, con su linea
      (ROJO en 3cc31fc: applicable=true y solo el aviso)
   N2 references lo cuenta: stringMentionsCount=1 de mentionsCount=2 (cadena y comentario)
   N3 control: el nombre solo en un COMENTARIO de otra unidad no bloquea
-  N4 control: una cadena en la unidad tocada sigue bloqueando
+  N4 control: una cadena en la unidad tocada, lo mismo
 
 Uso:  python tests/python/test_rename_cadena_120.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -53,9 +54,10 @@ try:
 
     j = mc.como_json(call('delphi_rename_symbol', {'path': comun, 'line': 2, 'character': 12,
                                                    'newname': 'Saludar'}, 300))
-    blk = ' '.join(j.get('blockers') or [])
-    check('N1 una cadena con el nombre en OTRA unidad: applicable=false con RENAME-020',
-          j.get('applicable') is False and mc.es(blk, 'SR_RENAME_STRINGS_FMT'), str(j)[:600])
+    dicho = ' '.join(j.get('warnings') or [])
+    check('N1 una cadena con el nombre en OTRA unidad: aplicable, y RENAME-051 la pone para mirar, con su linea',
+          j.get('applicable') is True and mc.es(dicho, 'SN_RENAME_STRINGS_FMT') and "UOtra.pas:4 NOMBRE = 'Saluda';" in dicho,
+          str(j)[:600])
 
     r = mc.como_json(call('delphi_references', {'path': comun, 'line': 2, 'character': 12}, 300))
     check('N2 references: stringMentionsCount=1 de mentionsCount=2 (la cadena y el comentario)',
@@ -72,8 +74,8 @@ try:
                  "procedure Llama;\nbegin\n  Saluda;\n  Despide;\n  Writeln('Saluda');\nend;\nend.\n")
     j = mc.como_json(call('delphi_rename_symbol', {'path': comun, 'line': 2, 'character': 12,
                                                    'newname': 'Saludar'}, 300))
-    check('N4 control: una cadena en la unidad tocada sigue bloqueando',
-          j.get('applicable') is False and mc.tiene(' '.join(j.get('blockers') or []), 'RENAME-020'),
+    check('N4 control: una cadena en la unidad tocada, lo mismo',
+          j.get('applicable') is True and mc.es(' '.join(j.get('warnings') or []), 'SN_RENAME_STRINGS_FMT'),
           str(j)[:600])
 finally:
     srv.cierra()

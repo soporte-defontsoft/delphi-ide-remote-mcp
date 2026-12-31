@@ -1746,9 +1746,8 @@ var
   // por nombre): para un rename no son prosa (stringMentionsCount, 1.20)
   MencionesEnCadena: Integer;
   // ...y de ellas, las que ademas SON un nombre de codigo ('X', 'Unidad.TX',
-  // 'A;B'; Lsp.Pascal.CadenaQueNombra): las que bloquean un rename (RENAME-020).
-  // La prosa ('Rutina: %s ...') ya no (un proyecto FMX real, 10-dic-2026), y van con su
-  // fichero y linea: el bloqueo decia cuantas, no donde
+  // 'A;B'; Lsp.Pascal.CadenaQueNombra): las que un rename pone para mirar (RENAME-051),
+  // con su fichero y su linea. La prosa ('Rutina: %s ...') no (un proyecto FMX real, 10-dic-2026)
   NombresEnCadena: TList<TCandidate>;
   VistaLines: TStringList;        // las lineas de su CODIGO (Lsp.Pascal)
   VistaLine: string;
@@ -3194,10 +3193,12 @@ var
         Result := K;
   end;
 
-  { True si este uso cambiaria de destino: queda apuntado en Salida }
-  function MiraElUso(const AFile, ALinea: string; ALine, ACol: Integer; AEnInterface: Boolean): Boolean;
+  { El uso, si con el nombre nuevo cambiaria de destino; nil si no. ASinDestino: hoy no va a ninguna declaracion }
+  function MiraElUso(const AFile, ALinea: string; ALine, ACol: Integer; AEnInterface: Boolean;
+    out ASinDestino: Boolean): TJSONObject;
   begin
-    Result := False;
+    Result := nil;
+    ASinDestino := False;
     var Ves := UsesEnOrden(Texto, AEnInterface);
     // (en el nuestro, UNO: el de un fichero que nadie lista recorre la raiz entera para saber de quien es)
     var Resolutor := (if ASoloSuProyecto then ElNuestro else ResolutorDeUnidades(AFile));
@@ -3227,14 +3228,14 @@ var
       if PosicionEn(Ves, Resolutor, TPath.GetFileNameWithoutExtension(Destino)) > PosNueva then
         Exit;
     end;
-    var Uso := TJSONObject.Create;
-    Salida.AddElement(Uso);
-    Uso.AddPair('path', AFile);
-    PonPosicion(Uso, ALine, ACol);
-    Uso.AddPair('text', ALinea);
-    if Destino <> '' then
-      PonResuelto(Uso, Destino, -1);
-    Result := True;
+    Result := TJSONObject.Create;
+    Result.AddPair('path', AFile);
+    PonPosicion(Result, ALine, ACol);
+    Result.AddPair('text', ALinea);
+    // Pending: el motor lo conoce y no sabe donde se declara (una unidad de la que solo hay .dcu): va a algo
+    ASinDestino := (Destino = '') and not Pending;
+    if not ASinDestino then
+      PonResuelto(Result, Destino, -1);
   end;
 
 begin
@@ -3257,11 +3258,14 @@ begin
     // compilada UNA vez por llamada, no en cada linea de cada fuente (como UsosEnDisenadores)
     var RNuevo := TRegEx.Create(Patron);
     Vistos := nil;
+    // los ficheros con un uso que hoy va a otra declaracion, que son los que niegan: el tope es de ellos. Con el de
+    // todos, veinte de usos sin declarar callaban al veintiuno, que si se la llevaba (segundo lector de la 1.41)
+    var ConDestino := 0;
     // (AFicheros, lo ultimo: casi todos estan ya en las carpetas)
     for var K := 0 to Length(ACarpetas) do
       for var F in (if K < Length(ACarpetas) then WalkBajoLaRaiz(ACarpetas[K], MascarasDe(SOURCE_EXTS)) else AFicheros) do
       begin
-        if Salida.Count >= TOPE_FICHEROS then
+        if ConDestino >= TOPE_FICHEROS then
           Exit;
         if RutaEnLista(F, Vistos) or RutaEnLista(F, AEscritos) then
           Continue;
@@ -3282,6 +3286,7 @@ begin
         var EnInterface := True;
         var Mirados := 0;
         var Hecho := False;
+        var ElSinDestino: TJSONObject := nil; // el primero de este fichero; cuenta si ninguno va a otra declaracion
         for var I := 0 to High(Lineas) do
         begin
           // LA regla de la seccion (FinDeSeccion): aqui estaba otra vez, con
@@ -3294,14 +3299,34 @@ begin
             if Copy(Lineas[I], 1, M.Index - 1).TrimRight.EndsWith('.') then
               Continue;
             Inc(Mirados);
-            Hecho := (Mirados > TOPE_POR_FICHERO) or
-              MiraElUso(F, Reales[I].TrimRight([#13, #10]), I, M.Index - 1, EnInterface);
+            Hecho := Mirados > TOPE_POR_FICHERO;
             if Hecho then
               Break;
+            var SinDestino: Boolean;
+            var Uso := MiraElUso(F, Reales[I].TrimRight([#13, #10]), I, M.Index - 1, EnInterface, SinDestino);
+            if Uso = nil then
+              Continue;
+            // uno sin destino no acaba el fichero: el siguiente puede ir a otra unidad
+            if not SinDestino then
+            begin
+              Salida.AddElement(Uso);
+              Inc(ConDestino);
+              FreeAndNil(ElSinDestino);
+              Hecho := True;
+              Break;
+            end;
+            if ElSinDestino = nil then
+              ElSinDestino := Uso
+            else
+              Uso.Free;
           end;
           if Hecho then
             Break;
         end;
+        if (ElSinDestino <> nil) and (Salida.Count - ConDestino < TOPE_FICHEROS) then
+          Salida.AddElement(ElSinDestino)
+        else
+          ElSinDestino.Free;
       end;
   except
     Salida.Free;

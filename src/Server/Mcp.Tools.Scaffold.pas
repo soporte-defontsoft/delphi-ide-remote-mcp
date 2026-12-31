@@ -101,9 +101,10 @@ const
   // lista de cada uno: pegado delante de la lista compuesta, un kind sin otros
   // diria "takes name no parameters" (el delete del changeset lo decia: Hermes,
   // dirigido 1.29b)
-  KINDS: array [0 .. 25] of string = (
+  KINDS: array [0 .. 27] of string = (
     'project-console', 'name dir', 'project-vcl', 'name dir', 'project-fmx', 'name dir',
     'project-package', 'name dir', 'project-test', 'name dir', 'project-library', 'name dir',
+    'project-group', 'name dir',
     'form-vcl', 'name project formname dir ancestor autocreate',
     'form-fmx', 'name project formname dir ancestor autocreate',
     'frame-vcl', 'name project formname dir ancestor', 'frame-fmx', 'name project formname dir ancestor',
@@ -187,7 +188,9 @@ begin
   AutoCrea := True;
   if (Params.AutoCreate.Trim <> '') and not LeeSiNo(Params.AutoCreate, AutoCrea) then
     Exit(MsgFmt(SR_CREATE_AUTOCREATE_NO_ES_SINO_FMT, [Params.AutoCreate.Trim]));
-  if K.StartsWith('project-') then
+  if K = 'project-group' then
+    Result := CreateDelphiGroup(Params.Dir, Params.Name)
+  else if K.StartsWith('project-') then
     Result := CreateDelphiProject(Params.Dir, Params.Name, K.Substring(8))
   else if K.StartsWith('form-') then
     Result := CreateDelphiForm(Params.Project, Params.Name, Params.FormName,

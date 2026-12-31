@@ -65,8 +65,8 @@ type
     [Test] procedure ElPliegueNoLlevaElIdiomaDelUsuario;
     [Test]
     procedure LaPalabraDelNombre;
-    // RENAME-020 (1.33): una cadena que ES un nombre de codigo bloquea un
-    // rename; la prosa que lo nombra, no (delphi_report de un proyecto FMX, 9-dic-2026)
+    // RENAME-051 (1.33): una cadena que ES un nombre de codigo se pone para mirar
+    // en un rename; la prosa que lo nombra, no (delphi_report de un proyecto FMX, 9-dic-2026)
     [Test] procedure UnaCadenaQueNombraFrenteALaProsa;
     [Test] procedure LaCadenaDeUnaColumnaComoLaLeeDcc;
   end;

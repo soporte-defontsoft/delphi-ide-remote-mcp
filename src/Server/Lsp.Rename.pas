@@ -561,6 +561,14 @@ begin
     if Juez.Motivo <> '' then
     begin
       Todos := False;
+      // ...y el que no compilaba, si compila ahora: es la salida que manda RENAME-043 (renombrar de vuelta), y se
+      // quedaba sin decir (B2 de la 1.41; vigilar F10)
+      var Error := '';
+      if Juez.NoCompilaba then
+        if Juez.CompilaAhora(Error, NoSePudo) then
+          AWarnings.Add(MsgFmt(SN_RENAME_YA_COMPILA_FMT, [TPath.GetFileName(Juez.Proyecto)]))
+        else if NoSePudo = '' then
+          AWarnings.Add(MsgFmt(SN_RENAME_SIGUE_SIN_COMPILAR_FMT, [TPath.GetFileName(Juez.Proyecto), Error]));
       Continue;
     end;
     var Nombre := TPath.GetFileName(Juez.Proyecto);
@@ -774,7 +782,7 @@ var
   Touched: TList<string>;
   Item, Chg: TJSONObject;
   DesignerHits, StringHits: Integer;
-  StringPlaces: string; // donde estan las cadenas que bloquean: fichero:linea
+  StringPlaces: string; // donde estan las cadenas que son el nombre entero: fichero:linea y su texto
   EsLocal: Boolean;
   SinNadie: Boolean;    // la unidad del simbolo no la compila ningun proyecto: no hay compilador que preguntar
   Suelta: Boolean;      // ...y el simbolo no es local: su alcance es su carpeta
@@ -789,7 +797,7 @@ var
   NieganSinListar: Integer;     // parecidos que niegan y no vienen en la lista (va cortada a 25)
   Truncada: Boolean;
   Grupo: TArray<string>;        // los demas proyectos de su project group: con el nuestro, EL alcance
-  AvisoDeGuardadas: string;     // el aviso de lo que un form guarda en una cadena, como se dijo (RENAME-005)
+  AvisosDeLasBaratas: TArray<string>; // los avisos de LasNegativasBaratas, como se dijeron: la segunda vez se rehacen
   DeSuMotor: TJSONArray;        // los parecidos que el motor de SU proyecto da por otro simbolo (RENAME-024)
   PorSuProyecto: Integer;       // ...y cuantos son
 
@@ -1269,8 +1277,7 @@ var
     Warnings.Add(MsgFmt(SN_RENAME_NADIE_SABE_FMT, [ANewName, string.Join(', ', Sitios) + Mas, Ident]));
   end;
 
-  // LO QUE NIEGA SIN COMPILAR (pasos 3 a 5): un form que ata el nombre (RENAME-019), una cadena que lo nombra
-  // (RENAME-020), un fichero que cambia y no se escribe (RENAME-028), el nombre nuevo ya escrito en uno de los que
+  // LO QUE NIEGA SIN COMPILAR (pasos 3 a 5): un form que ata el nombre (RENAME-019), un fichero que cambia y no se escribe (RENAME-028), el nombre nuevo ya escrito en uno de los que
   // se escriben (RENAME-021) y una llamada que cambiaria de destino en uno que no (RENAME-023). Todo sale de los
   // ficheros que se escriben (Touched): se mira ANTES de compilar - un rename que ya era "no" compilaba el proyecto
   // entero para decirlo -, y otra vez si el compilador cambia esos ficheros
@@ -1282,13 +1289,13 @@ var
   begin
     // (la segunda vez, sin lo que dijo la primera. Solo pudo ser esto: lo demas que dice va con una negativa, y con
     // una negativa no se compila)
-    if Result.GetValue('designerKept') <> nil then
-    begin
-      Result.RemovePair('designerKept').Free;
-      for var K := Warnings.Count - 1 downto 0 do
-        if Warnings.Items[K].Value = AvisoDeGuardadas then
-          Warnings.Remove(K).Free;
-    end;
+    for var Clave in TArray<string>.Create('designerKept', 'retargeted') do
+      if Result.GetValue(Clave) <> nil then
+        Result.RemovePair(Clave).Free;
+    for var K := Warnings.Count - 1 downto 0 do
+      if MatchStr(Warnings.Items[K].Value, AvisosDeLasBaratas) then
+        Warnings.Remove(K).Free;
+    AvisosDeLasBaratas := [];
 
     // 3. what a text rename would silently break: EL paseo de los designers
     // (Lsp.References.UsosEnDisenadores), el mismo con que references los
@@ -1358,10 +1365,7 @@ var
           Atan := Atan + [C];
       EnForms := Atan;
       if Guardadas <> nil then
-      begin
-        AvisoDeGuardadas := MsgFmt(SN_RENAME_EN_CADENA_DE_FORM_FMT, [Guardadas.Count, Ident]);
-        Warnings.Add(AvisoDeGuardadas);
-      end;
+        AvisosDeLasBaratas := AvisosDeLasBaratas + [MsgFmt(SN_RENAME_EN_CADENA_DE_FORM_FMT, [Guardadas.Count, Ident])];
     end;
     DesignerHits := Length(EnForms);
     if ADelLlamador then
@@ -1415,11 +1419,6 @@ var
       for var D in DsgIlegibles do
         IleArr.Add(D);
     end;
-    // (a una local no se llega por su nombre en una cadena: ni RTTI ni
-    // FindComponent; se queda en el aviso de las menciones)
-    if (StringHits > 0) and not EsLocal then
-      Blockers.Add(MsgFmt(SR_RENAME_STRINGS_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, StringHits), StringPlaces]));
-
     // lo que cambia y no se escribe se dice YA, como en la raiz de un form (RENAME-028): el preview salia
     // applicable y el apply se negaba. Los del llamador los juzga el (RenombraRaiz)
     if not ADelLlamador then
@@ -1464,12 +1463,25 @@ var
         ConElNuevo.ToStringArray, Length(Grupo) = 0);
       if Cambian.Count > 0 then
       begin
-        Blockers.Add(MsgFmt(SR_RENAME_CAMBIA_DESTINO_FMT, [Cambian.Count, ANewName]));
+        // las que hoy van a otra declaracion compilan igual y harian otra cosa: se niega. Las que no van a ninguna que el
+        // motor diga son casi siempre un identificador sin declarar - quien cambio antes los usos, o renombra de vuelta
+        // tras un RENAME-043 -, y se decia de ellas que "resuelven a otra unidad": con el nombre nuevo, compilan. Si
+        // alguna si iba a algo, lo dice el compilador con el rename escrito
+        var DeOtro := 0;
+        for var V in Cambian do
+          if TJSONObject(V).GetValue('resolvedTo') <> nil then
+            Inc(DeOtro);
+        if DeOtro > 0 then
+          Blockers.Add(MsgFmt(SR_RENAME_CAMBIA_DESTINO_FMT, [DeOtro, ANewName]));
+        if DeOtro < Cambian.Count then
+          AvisosDeLasBaratas := AvisosDeLasBaratas + [MsgFmt(SN_RENAME_YA_LO_LLAMAN_FMT, [Cambian.Count - DeOtro, ANewName])];
         Result.AddPair('retargeted', Cambian);
       end
       else
         Cambian.Free;
     end;
+    for var S in AvisosDeLasBaratas do
+      Warnings.Add(S);
   end;
 
 begin
@@ -1716,31 +1728,45 @@ begin
       // de documentacion bastaba para que la tool dijera que no se puede.
       // Ya vienen separadas de origen; aqui son un aviso, porque el nombre
       // viejo SI se queda escrito ahi y eso hay que repasarlo a mano.
+      var Menciones := 0;
       if Refs.GetValue('mentionsCount') <> nil then
       begin
-        var Menciones := Refs.GetValue('mentionsCount').GetValue<Integer>;
+        Menciones := Refs.GetValue('mentionsCount').GetValue<Integer>;
         // los nombres de delphi_references: ahi 'mentions' es la LISTA y
         // 'mentionsCount' la cuenta; aqui 'mentions' era la cuenta (1.15.0)
         Result.AddPair('mentionsCount', TJSONNumber.Create(Menciones));
-        if Menciones > 0 then
-          Warnings.Add(MsgFmt(SN_RENAME_MENTIONS_FMT, [Menciones]));
       end;
       // ...y las que caen en una CADENA (FindComponent, RTTI por nombre), de
       // TODO el alcance: las cuenta references por el lexico. Aqui se
       // miraban solo los ficheros tocados, y una cadena en otra unidad
       // pasaba como prosa con applicable=true (Hermes, 1.20)
       // Solo las que SON un nombre de codigo (Lsp.Pascal.CadenaQueNombra):
-      // una de prosa ('Rutina: %s ...') ya no bloquea, va en el aviso de las
-      // menciones (un proyecto FMX real, 10-dic-2026). Y con su sitio: el bloqueo decia
+      // una de prosa ('Rutina: %s ...') va en el aviso de las menciones (un
+      // proyecto FMX real, 10-dic-2026). Y con su sitio y su linea: se decia
       // cuantas y el agente tenia que buscarlas
       if Refs.GetValue('nameStringsCount') <> nil then
         StringHits := Refs.GetValue('nameStringsCount').GetValue<Integer>;
+      // (las que son el nombre entero llevan su aviso, con su linea: aqui no se cuentan otra vez)
+      if not EsLocal then
+        Dec(Menciones, StringHits);
+      if Menciones > 0 then
+        Warnings.Add(MsgFmt(SN_RENAME_MENTIONS_FMT, [Menciones]));
+      var Sitios: TArray<string> := [];
       if Refs.GetValue('nameStrings') is TJSONArray then
         for var V in TJSONArray(Refs.GetValue('nameStrings')) do
           if V is TJSONObject then
-            StringPlaces := StringPlaces + IfThen(StringPlaces <> '', '; ') +
-              TJSONObject(V).GetValue<string>('path', '') + ':' +
-              IntToStr(TJSONObject(V).GetValue<Integer>('line', 0));
+            Sitios := Sitios + [TJSONObject(V).GetValue<string>('path', '') + ':' +
+              IntToStr(TJSONObject(V).GetValue<Integer>('line', 0)) + ' ' +
+              LineaCitada(TJSONObject(V).GetValue<string>('text', '').Trim)];
+      StringPlaces := string.Join('; ', Sitios);
+      // (references da como mucho veinticinco: las demas se cuentan, y con que verlas)
+      if StringHits > Length(Sitios) then
+        StringPlaces := StringPlaces + MsgFmt(SF_RENAME_CADENAS_DE_MAS_FMT, [StringHits - Length(Sitios), Ident]);
+      // (a una local no se llega por su nombre en una cadena: ni RTTI ni FindComponent; va con las menciones)
+      // Se dicen y no se niega (B1 de la 1.41): nada aqui distingue el nombre que se busca del texto de un boton, y
+      // negarse mandaba a hacerlo a mano, o a cambiar el texto del boton para pasar (Sonnet, 25-dic-2026)
+      if (StringHits > 0) and not EsLocal then
+        Warnings.Add(MsgFmt(SN_RENAME_STRINGS_FMT, [MsgCuenta(SF_CUENTA_APARICIONES, StringHits), StringPlaces]));
 
       // one unverified candidate = not applicable, the adopted rule
       Arr := Refs.GetValue('unverified') as TJSONArray;
@@ -1840,7 +1866,7 @@ begin
       Refs.Free;
     end;
 
-    // 3-5. LO QUE NIEGA SIN COMPILAR, antes de compilar: un form que ata el nombre, una cadena que lo nombra, un
+    // 3-5. LO QUE NIEGA SIN COMPILAR, antes de compilar: un form que ata el nombre, un
     // fichero que no se escribe, el nombre nuevo ya escrito, una llamada que cambiaria de destino. Iba detras del
     // compilador, y un rename que ya era "no" compilaba antes el proyecto entero, con el cerrojo de escritura
     // cogido (rev5 y rev7 de la 1.38, medido)

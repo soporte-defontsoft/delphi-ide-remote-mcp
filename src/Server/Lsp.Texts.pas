@@ -1107,13 +1107,13 @@ const
     'strings (%d are listed in "mentions"). They are not references - ' +
     'there is nothing there for the compiler to resolve - so they do not ' +
     'count as "unverified". A COMMENT never blocks delphi_rename_symbol, ' +
-    'which renames code, not prose; a STRING LITERAL that IS a code name ' +
-    '(''X'', ''Unit.TX'', a list ''A;B'') DOES (RENAME-020), anywhere in ' +
-    'the scope: FindComponent, MethodAddress or RTTI find it by name at run ' +
-    'time, and a rename would leave it pointing at a name that no longer ' +
-    'exists (they are listed in "nameStrings"). A string where the name is ' +
-    'prose (a message, a log) only warns. If you want the comments or the ' +
-    'messages to say the new name too, change them by hand with delphi_edit.';
+    'which renames code, not prose. A STRING LITERAL that IS the name ' +
+    '(''X'', ''Unit.TX'', a list ''A;B'') does not block it either, but it is ' +
+    'yours to look at (RENAME-051; "nameStrings"): FindComponent, ' +
+    'MethodAddress or RTTI find it by name at run time, and a rename would ' +
+    'leave it pointing at a name that no longer exists. If you want the ' +
+    'comments or the messages to say the new name too, change them by hand ' +
+    'with delphi_edit.';
 
   SR_READONLY_PATH_FMT =
     '[GUARD-012 DENIED] "%s" falls under a READ-ONLY entry of this ' +
@@ -4547,8 +4547,6 @@ const
   { [el .jar, el .dproj, los que tiene] }
   SR_JAR_NO_ESTA_FMT =
     '[CFG-184 NOT_FOUND] %0:s is not a .jar of %1:s, which has: %2:s. Nothing was done.';
-  SF_JAR_NINGUNO =
-    'none';
   SR_JAR_NO_ES_JAR_FMT =
     '[CFG-185 INVALID_PARAM] add-jar takes a .jar with Java classes, and %s is not one. Nothing was ' +
     'done.';
@@ -6187,13 +6185,12 @@ const
     'uses) and after (what it says is what is left to change). Strict: ' +
     'unverifiable or silently breaking (unverified ' +
     'reference, unreadable file, hit in .dfm/.fmx (a form''s own class or ' +
-    'variable renames the whole form instead) or as the whole text of ' +
-    'a string (''X'', ''Unit.TX''), ' +
+    'variable renames the whole form instead), ' +
     'symbol outside the workspace, new name already in the code of files ' +
     'it writes, a call elsewhere changing target) = applicable=false ' +
     'with reasons; apply writes nothing. Renames CODE only: comment ' +
-    'mentions keep the old name (on an occurrence''s line too), listed ' +
-    'as warnings.';
+    'mentions keep the old name (on an occurrence''s line too), and so do ' +
+    'strings, one that IS the name (''X'', ''Unit.TX'') too: listed as warnings, for you to look at.';
 
   { EL alcance de un rename (David, 24-dic-2026: "un proyecto de Delphi es un proyecto suelto o es un proyecto que
     pertenece a un project group. Nada mas"; "lo que pasa en otra carpeta y en otro proyecto, a nosotros nos
@@ -6386,6 +6383,12 @@ const
   SN_RENAME_SIN_COMPILAR_FMT =
     '[RENAME-045] The compiler did not check this rename: %s. It was judged by the engine and the rules of this ' +
     'tool alone, as before 1.38: build after applying.';
+  { detras de RENAME-045, con el rename ya escrito en un proyecto que no compilaba (B2 de la 1.41): si compila ahora.
+    %0:s el proyecto, %1:s su primer error }
+  SN_RENAME_YA_COMPILA_FMT =
+    '[RENAME-052] %0:s did not build before this rename; with it written, it BUILDS.';
+  SN_RENAME_SIGUE_SIN_COMPILAR_FMT =
+    '[RENAME-053] %0:s did not build before this rename and does not build with it written: %1:s.';
   { %0:d los que son el simbolo, %1:d los que son otro }
   SN_RENAME_RESUELTOS_FMT =
     '[RENAME-046] The engine left some places with this name in doubt and the compiler settled them: %0:d are this ' +
@@ -6505,17 +6508,16 @@ const
     '[RENAME-031 INVALID_PARAM] %s: no form of its own to rename (its .dfm ' +
     'or .fmx, its class and its Name).';
 
-  SR_RENAME_STRINGS_FMT =
-    '[RENAME-020 DENIED] %s as the WHOLE text of a string literal (''X'', ' +
-    '''Unit.TX'', an item of a list ''A;B''): %s. That is how code finds a ' +
-    'name at run time (FindComponent(''X''), MethodAddress, RTTI, ' +
-    'FindClass(''TX'')), and nothing here can tell it from a text that is ' +
-    'only spelled the same: renamed, a string that is looked up would point ' +
-    'to a name that no longer exists, and the compiler does not warn. If it ' +
-    'is only a text, the rename is yours to do by hand (the lines of ' +
-    '"changes", with delphi_changeset); if it is a name, change the string ' +
-    'with them. A string with the name inside a longer text is a warning, ' +
-    'like a comment.';
+  { hasta la 1.41 era una negativa (RENAME-020). %0:s cuantas, %1:s donde, con su linea }
+  SN_RENAME_STRINGS_FMT =
+    '[RENAME-051] LOOK AT THESE: %0:s as the WHOLE text of a string literal (''X'', ''Unit.TX'', an item of ' +
+    'a list ''A;B''), which a rename does not change: %1:s. If the program looks that name up at run time ' +
+    '(FindComponent(''X''), MethodAddress, FindClass(''TX''), RTTI), change the string too, with delphi_edit: it ' +
+    'would not find it, and the compiler does not warn. If it is only a text (a caption, a message, a field of ' +
+    'a table), it stays.';
+  { las que no caben. %0:d cuantas, %1:s el nombre viejo }
+  SF_RENAME_CADENAS_DE_MAS_FMT =
+    ' (and %0:d more, not listed: delphi_search for ''%1:s'', with its quotes, finds them all)';
 
   { V132a de la 1.23.1: mira el nombre nuevo SOLO en los ficheros que
     escribe, y lo decia como si mirase todo el proyecto }
@@ -6531,6 +6533,12 @@ const
     'a call to "%s" resolves today to another unit, and the renamed symbol''s unit comes ' +
     'later in their uses, so it would take those calls over; it still compiles. Qualify ' +
     'those calls with their unit, or pick another name.';
+
+  { ...y las que hoy no van a ninguna declaracion que el motor diga. %0:d cuantos ficheros, %1:s el nombre nuevo }
+  SN_RENAME_YA_LO_LLAMAN_FMT =
+    '[RENAME-054] In %0:d file(s) this rename does not write ("retargeted", without "resolvedTo"), "%1:s" is ' +
+    'already called and today it reaches no declaration the engine can tell: with the new name those calls reach ' +
+    'this symbol.';
 
   SN_RENAME_DESIGNER_HIT_FMT =
     '[RENAME-005] %0:s in %1:s: %2:s';
@@ -10485,12 +10493,9 @@ const
     'neither a <Projects> item nor a </PropertyGroup> to add the project after';
   SF_GRUPO_SIN_FINAL =
     'no <Import nor </Project> to write its build targets before';
-  { detras de CFG-094, al anadir un proyecto a un grupo que no esta: como nace uno (ninguna tool lo crea todavia) }
+  { detras de CFG-094, al anadir un proyecto a un grupo que no esta: como nace uno }
   SF_GRUPO_COMO_NACE =
-    ' If it is a NEW group: no tool creates one yet. delphi_upload writes it as given - an IDE group is a ' +
-    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003"> with a <PropertyGroup> holding its ' +
-    '<ProjectGuid> and, at the end, the <Import Project="$(BDS)\Bin\CodeGear.Group.Targets"/> - and then ' +
-    'add-project adds each project to it.';
+    ' If it is a NEW group, delphi_create kind=project-group creates it; then add-project adds each project to it.';
   SN_GRUPO_NO_ESTABA_FMT =
     '[GROUP-006] %s is not in the group %s: I did not touch anything.';
   SN_GRUPO_QUITADO_FMT =
@@ -10636,7 +10641,8 @@ const
   SF_CREATE_AMBITOS_DE_UN_VCL_NUEVO = 'the unit scope names of a VCL project the IDE creates';
 
   SR_CREATE_PROJECT_KIND =
-    '[CREATE-011 INVALID_PARAM] I can only make six kinds of project: ' +
+    '[CREATE-011 INVALID_PARAM] I can only make six kinds of project, and a group of them ' +
+    '(kind=project-group): ' +
     'kind=project-console, kind=project-vcl, kind=project-fmx, ' +
     'kind=project-library (a DLL, .dpr + .dproj), ' +
     'kind=project-package (a runtime package, .dpk + .dproj) and ' +
@@ -14031,6 +14037,10 @@ const
     '[CREATE-023 DENIED] A project %s already exists in %s. The ' +
     'scaffolder never overwrites.';
 
+  SK_CREATE_GRUPO_FMT =
+    '[CREATE-043] CREATED the project group %s, with no projects yet: delphi_config command=add-project, once ' +
+    'per project (project= this group, path= its .dproj), adds them and their build targets.';
+
   SK_CREATE_CREADO_PROYECTO_FMT =
     '[CREATE-024] CREATED project %s (%s) in %s'#10 +
     '  files: %s'#10 +
@@ -14548,9 +14558,9 @@ const
     'project-wide: text scan, each candidate confirmed by the compiler ' +
     'engine (SAME symbol only; homonyms rejected). Name in a COMMENT or ' +
     'string literal: not a reference, not unverified; in "mentions". ' +
-    'Comment, or a string where it is prose: harmless. A string that IS a ' +
-    'code name (''X'', ''Unit.TX'', ''A;B''; in "nameStrings"): blocks ' +
-    'delphi_rename_symbol (RENAME-020), FindComponent/RTTI by name. Bounded: leftovers ' +
+    'Comment, or a string where it is prose: harmless. A string that IS the ' +
+    'name (''X'', ''Unit.TX'', ''A;B''; in "nameStrings"): FindComponent/RTTI may ' +
+    'look it up; delphi_rename_symbol leaves it (RENAME-051). Bounded: leftovers ' +
     'listed as unverified, never silently dropped; unreadable files as ' +
     'unreadable. Name in "unit X;": no symbol the engine resolves; who ' +
     'uses a unit: delphi_search its name in uses clauses. Uses in ' +
@@ -14876,7 +14886,7 @@ const
     'project-console | project-vcl | project-fmx | project-library (DLL) ' +
     '| project-package (requires rtl; units go into contains via ' +
     'kind=unit or delphi_config add-unit) | project-test (green at ' +
-    'birth) | form-vcl | form-fmx | frame-vcl | frame-fmx | datamodule | ' +
+    'birth) | project-group (.groupproj, empty) | form-vcl | form-fmx | frame-vcl | frame-fmx | datamodule | ' +
     'unit | include (never registered; for {$I}).';
 
   SP_CREATE_DIR =

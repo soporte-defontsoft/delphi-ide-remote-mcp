@@ -1049,7 +1049,21 @@ begin
     var Grupos := TramosDeEtiqueta(Texto, 'PropertyGroup');
     if Length(Grupos) = 0 then
       Exit(MsgFmt(SR_GRUPO_FORMA_FMT, [TPath.GetFileName(AGroup), MsgText(SF_GRUPO_SIN_SITIO_PROYECTO)]));
-    Insert(NL + '    <ItemGroup>' + NL + Item + '    </ItemGroup>', Texto, Grupos[0].Cierra);
+    // el ItemGroup vacio que deja el grupo al quitarle el ultimo proyecto (el <ItemGroup/> del IDE, tambien) es el
+    // sitio: se le ponia otro delante y el vacio se quedaba (G4 de grupo_nuevo_141)
+    var Donde := Grupos[0].Cierra;
+    for var V in TramosDeEtiqueta(Texto, 'ItemGroup', True) do
+      if Copy(Texto, V.Ini, V.Fin - V.Ini).Trim = '' then
+      begin
+        ConSuLinea(Texto, V.Abre, V.Cierra, Desde, Hasta);
+        // (el que no esta en su propia linea, escrito a mano detras de otra etiqueta, se queda)
+        if Copy(Texto, Desde - Length(NL), Length(NL)) <> NL then
+          Break;
+        Delete(Texto, Desde, Hasta - Desde);
+        Donde := Desde - Length(NL);
+        Break;
+      end;
+    Insert(NL + '    <ItemGroup>' + NL + Item + '    </ItemGroup>', Texto, Donde);
   end;
   // 2. sus tres targets, delante de Build (o de lo que cierra el grupo)
   var Targets := '';

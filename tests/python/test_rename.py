@@ -121,8 +121,8 @@ check('cero sin confirmar (unverifiedCount; la lista, unverified, no sale vacia)
 # el '{ it''s what Doble''s for }' del fixture: las comillas de dentro de un
 # comentario no abren una cadena (1.10.0, el lexico de la casa; antes "'s
 # what Doble'" contaba como un literal que lo nombraba y bloqueaba)
-check('un apostrofo dentro de un comentario no es un literal que bloquee',
-      not any(mc.es(b, 'SR_RENAME_STRINGS_FMT') for b in j.get('blockers', [])), str(j.get('blockers'))[:300])
+check('un apostrofo dentro de un comentario no es un literal con el nombre',
+      not mc.es(str(j.get('warnings')), 'SN_RENAME_STRINGS_FMT') and j.get('applicable') is True, str(j.get('warnings'))[:300])
 
 # 2. invalid ident / reserved
 r = call('delphi_rename_symbol', {'path': UCALC, 'line': 4, 'character': 9, 'newname': '9mal'})
@@ -135,7 +135,8 @@ check('palabra reservada bloquea', j.get('applicable') is False and any(mc.es(b,
 
 # 3. string literal hit: renaming ConCadena
 j = J(call('delphi_rename_symbol', {'path': UCALC, 'line': 5, 'character': 9, 'newname': 'OtraCosa'}))
-check('mencion en literal de cadena bloquea', j.get('applicable') is False and any(mc.es(b, 'SR_RENAME_STRINGS_FMT') for b in j.get('blockers', [])), str(j)[:400])
+check('un literal que ES el nombre: aplicable, y RENAME-051 lo pone para mirar (hasta la 1.41 bloqueaba)',
+      j.get('applicable') is True and mc.es(str(j.get('warnings')), 'SN_RENAME_STRINGS_FMT'), str(j)[:400])
 
 # 4. collision: rename Doble -> Existente (word already there)
 j = J(call('delphi_rename_symbol', {'path': UCALC, 'line': 4, 'character': 9, 'newname': 'Existente'}))
@@ -202,10 +203,10 @@ j = J(call('delphi_rename_symbol', {'path': UCALC, 'line': li, 'character': co, 
 check('simbolo de la RTL bloqueado (definicion fuera del workspace)',
       j.get('applicable') is False and any(mc.es(b, 'SR_RENAME_LIBRARY') for b in j.get('blockers', [])), str(j)[:400])
 
-# 7. mode=apply on a NON applicable rename: nothing written (ConCadena has a
-# string-literal hit). Until 1.0.17 apply was refused outright.
+# 7. mode=apply on a NON applicable rename: nothing written (Existente is already
+# there). Until 1.0.17 apply was refused outright.
 MID = sha_all()
-j = J(call('delphi_rename_symbol', {'path': UCALC, 'line': 5, 'character': 9, 'newname': 'OtraCosa', 'mode': 'apply'}))
+j = J(call('delphi_rename_symbol', {'path': UCALC, 'line': 4, 'character': 9, 'newname': 'Existente', 'mode': 'apply'}))
 check('apply sobre un rename NO aplicable: applied=false y los blockers',
       j.get('applied') is False and j.get('applicable') is False and j.get('blockers'), str(j)[:300])
 check('...y no escribio NADA', sha_all() == MID, 'algo cambio en el disco')

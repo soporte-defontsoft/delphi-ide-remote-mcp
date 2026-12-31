@@ -322,29 +322,27 @@ try:
     check('R2 el form que incrusta el frame: LINT CLEAN (el IDE decia "Class TDocumentoVentaFrame not found")',
           mc.es(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:400])
 
-    # ---- R3: una cadena que nombra la clase en codigo bloquea, como en un rename ----
+    # ---- R3: una cadena que nombra la clase en codigo se dice, como en un rename (hasta la 1.41 lo negaba) ----
     # (revisor de baterias de la 1.34: R3a iba PRIMERO, con el 'Form2' del manejador aun en UForm2.pas, y esa
     # cadena sola ya bloquea - medido: sin el FindClass en el fixture, R3a seguia verde. Ahora el manejador
     # primero; luego, sin el, la cadena de la CLASE sola, y la negativa nombra su sitio y no el del manejador)
     l0, c0 = posicion(P['UForm2.pas'], 'Form2: TForm2;')
     # ...la cadena del manejador, que es el Name: FindComponent('Form2') no se distingue de ella
     antes = huellas()
-    r = call('delphi_rename_symbol', {'path': P['UForm2.pas'], 'line': l0, 'character': c0, 'newname': 'Otro',
-                                      'mode': 'apply'})
-    check('R3 \'Form2\' en el codigo de su manejador: no aplicable (RENAME-020), dice el sitio y nada escrito',
-          mc.como_json(r).get('applied') is False and mc.es(r, 'SR_RENAME_STRINGS_FMT')
+    r = call('delphi_rename_symbol', {'path': P['UForm2.pas'], 'line': l0, 'character': c0, 'newname': 'Otro'})
+    check('R3 \'Form2\' en el codigo de su manejador: aplicable, y dice el sitio (RENAME-051)',
+          mc.como_json(r).get('applicable') is True and mc.es(r, 'SN_RENAME_STRINGS_FMT')
           and 'UForm2.pas:26' in r and huellas() == antes, r[:600])
     FORM2_PAS = FORM2_PAS.replace("'Form2';", "'Segundo';")
     escribe(P['UForm2.pas'], FORM2_PAS)
     escribe(P['UUsa.pas'], USA_PAS.replace('TDocumentoVentaFrame', 'TDocumentoVenta').replace(
         '  Form2.Show;', "  if FindClass('TForm2') = nil then;\n  Form2.Show;"))
     antes = huellas()
-    r = call('delphi_rename_symbol', {'path': P['UForm2.pas'], 'line': l0, 'character': c0, 'newname': 'Otro',
-                                      'mode': 'apply'})
+    r = call('delphi_rename_symbol', {'path': P['UForm2.pas'], 'line': l0, 'character': c0, 'newname': 'Otro'})
     j = mc.como_json(r)
-    check('R3 FindClass(\'TForm2\') sola (el manejador ya no la nombra): no aplicable (RENAME-020, por la clase), '
-          'nombra UUsa.pas y no el manejador, y nada escrito',
-          j.get('applied') is False and mc.es(r, 'SR_RENAME_STRINGS_FMT') and 'UUsa.pas:' in r
+    check('R3 FindClass(\'TForm2\') sola (el manejador ya no la nombra): aplicable, y RENAME-051 (por la clase) '
+          'nombra UUsa.pas con su linea y no el manejador',
+          j.get('applicable') is True and mc.es(r, 'SN_RENAME_STRINGS_FMT') and "UUsa.pas:" in r and "FindClass('TForm2')" in r
           and 'UForm2.pas:26' not in r and huellas() == antes, r[:600])
     escribe(P['UUsa.pas'], USA_PAS.replace('TDocumentoVentaFrame', 'TDocumentoVenta'))
 

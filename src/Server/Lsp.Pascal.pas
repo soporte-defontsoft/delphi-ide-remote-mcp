@@ -295,10 +295,10 @@ function DeshazComillasDobles(const AContenido: string): string;
 // por , ; o |, con () opcional detras de cada uno, y un tramo es ANombre. Lo
 // demas (espacios entre palabras, %s, :, otra puntuacion) es PROSA: un mensaje,
 // un log. Gramatica PROPIA y declarada: no hay juez (ni el compilador ni el IDE
-// saben que cadena se busca por nombre). La de RENAME-020: bloqueaba con
-// cualquier cadena que llevara la palabra, y en un proyecto FMX real (
-// 10-dic-2026, 103 ficheros) 24 mensajes 'Rutina: ...' impedian renombrar 19
-// rutinas; el agente renombraba a mano, que es peor (delphi_report de 9-dic).
+// saben que cadena se busca por nombre). La de RENAME-051 (hasta la 1.41, la
+// negativa RENAME-020, que contaba cualquier cadena que llevara la palabra: en un proyecto FMX real (
+// 10-dic-2026, 103 ficheros, 24 mensajes 'Rutina: ...' impedian renombrar 19
+// rutinas); el agente renombraba a mano, que es peor (delphi_report de 9-dic).
 function CadenaQueNombra(const ACadena, ANombre: string): Boolean;
 // Si ANombre[AIni..AIni+ALargo-1] es una PALABRA del nombre, como se escribe un
 // identificador o el nombre de un fichero: delante el principio, algo que no es

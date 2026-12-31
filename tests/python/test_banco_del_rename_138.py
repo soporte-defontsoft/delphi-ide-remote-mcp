@@ -12,6 +12,8 @@ DESPUES. El veredicto no sale de un texto de la respuesta:
   sin comprobar  se aplico, ya no compila o escribe otra cosa, y la respuesta dice que el compilador NO pudo
             comprobarlo (compilerChecked=false, RENAME-045) y manda compilar, o que la unidad es suelta y solo se
             miro su carpeta (RENAME-040)
+  por mirar  se aplico, y lo que ya no va es un nombre escrito en una cadena que el programa busca al ejecutar: la
+            respuesta la pone para mirar, con su linea (RENAME-051, desde la 1.41; antes, negado: RENAME-020)
   roto      se aplico, ya no compila o escribe otra cosa, y nadie lo dijo
   negado    no se aplico (y entonces no puede haber escrito nada)
 
@@ -24,6 +26,7 @@ quedar es roto y callado.
      una cadena, por RTTI, por OLE, lo que exporta una DLL)
   B2 ...y esa lista esta al dia: lo que ya no rompe callado sale de ella (deuda declarada, que solo encoge)
   B2b los que rompe diciendo que el compilador no lo comprobo, los de SIN_COMPROBAR y ninguno mas
+  B2c los que rompe por una cadena, los de POR_MIRAR y ninguno mas, y en cada uno la respuesta nombra su linea
   B3 un rename negado no escribe nada
   B4 los que se aplicaban bien se siguen aplicando (APLICAN): arreglar uno roto no puede costar negar uno bueno
   B4b ...y son TODOS los que se aplican: uno que no esta en la lista podria dejar de aplicarse sin que nadie lo viera
@@ -38,6 +41,7 @@ Medido el 24-dic-2026 con esta bateria: la 1.37.0 publicada rompia 41 de los 148
 Uso:  python tests/python/test_banco_del_rename_138.py [exe]      (MCP_BANCO_TABLA=1: el veredicto de cada caso)
 """
 import os
+import re
 import sys
 import json
 import importlib
@@ -59,6 +63,9 @@ ROTOS_CONOCIDOS = {
 # que lee de fuera de las raices (la puerta del build lo niega) y un .dpr sin .dproj (RENAME-040: suelto)
 SIN_COMPROBAR = {
     'c5/uso_fuera_jaula', 'c5/uso_fuera_sp', 'c11/sin_dproj', 'c11/sin_dproj_dpr'}
+# ...y los que rompen porque el nombre va tambien en una cadena que se busca al ejecutar: lo que lleva la linea que la
+# respuesta tiene que poner para mirar (RENAME-051; B1 de la 1.41: hasta entonces se negaban)
+POR_MIRAR = {'c8/cadena_getfield': "GetField('Valor')", 'c12/cadena_misma_carpeta': "'AlIniciar'"}
 # los que se aplican y el programa queda igual (39 antes del compilador)
 APLICAN = {
     'c2/atrib_nombre_entero', 'c2/cabecera_partida', 'c2/cabecera_partida_impl', 'c2/ifdef_descuadra',
@@ -94,9 +101,9 @@ NIEGAN = {
     'c3/inc_compartido', 'c3/nombre_programa', 'c3/unidad_sin_in_cualif', 'c3/unidad_sin_in_uses',
     'c4/resolucion_cls', 'c4/resolucion_itf', 'c4/t_variante_bytes', 'c5/prop_rtl', 'c6/form_manejador',
     'c6/raiz_tapada_global', 'c7/external_dpr', 'c7/external_impl', 'c7/generico_solo', 'c7/tpair_en_su_unidad',
-    'c7/unidad_puntos', 'c7/unidad_puntos_unit', 'c7/unidad_unit_sin_in', 'c8/cadena_getfield', 'c8/if_sizeof',
+    'c7/unidad_puntos', 'c7/unidad_puntos_unit', 'c7/unidad_unit_sin_in', 'c8/if_sizeof',
     'c9/calificado_rtl', 'c9/hija_tlist_generica', 'c9/nodo_anidado', 'c9/variante_miembro', 'c10/coste_250',
-    'c11/param_en_inc', 'c12/cadena_misma_carpeta', 'c13/suelta_with', 'c14/anid2_c', 'c14/anid_c', 'c14/gen_a',
+    'c11/param_en_inc', 'c13/suelta_with', 'c14/anid2_c', 'c14/anid_c', 'c14/gen_a',
     'c14/homo_b', 'c14/intfdecl', 'c14/kalias_b', 'c14/kalias_e', 'c15/gen_a', 'c16/amp_campo_uso',
     'c16/enum_anidado', 'c16/enum_anidado_uso', 'c16/enum_scoped', 'c16/enum_scoped_uso', 'c16/gen_prop',
     'c16/prop_stored'}
@@ -173,6 +180,8 @@ def corre(clave, c):
     if not dice and ((j.get('compilerChecked') is False and mc.es(r, 'SN_RENAME_SIN_COMPILAR_FMT'))
                      or mc.es(r, 'SN_RENAME_SIN_PROYECTO_FMT')):
         return 'sin comprobar', (antes, despues, mc.ids(r)[:6])
+    if not dice and mc.es(r, 'SN_RENAME_STRINGS_FMT'):
+        return 'por mirar', (antes, despues, ' '.join(j.get('warnings') or []))
     return ('dicho' if dice else 'roto'), (antes, despues, dice[:3])
 
 
@@ -203,6 +212,10 @@ try:
           sorted(ROTOS_CONOCIDOS - rotos))
     check('B2b los que rompe diciendo que el compilador no pudo comprobarlo (RENAME-045): los %d de siempre' % len(SIN_COMPROBAR),
           los('sin comprobar') == SIN_COMPROBAR, sorted(los('sin comprobar') ^ SIN_COMPROBAR))
+    check('B2c los que rompe por una cadena que se busca al ejecutar: los %d de siempre, cada uno con su linea para mirar (RENAME-051)'
+          % len(POR_MIRAR), los('por mirar') == set(POR_MIRAR) and
+          all(re.search(r'\.pas:\d+ .*' + re.escape(que), detalle[k][2]) for k, que in POR_MIRAR.items()),
+          [(k, detalle[k]) for k in sorted(los('por mirar') | set(POR_MIRAR))][:4])
     check('B3 un rename negado no escribe nada', not los('negado y escribio'),
           [(k, detalle[k]) for k in sorted(los('negado y escribio'))][:6])
     ya_no = sorted(APLICAN - los('aplicado'))

@@ -117,6 +117,7 @@ type
     class destructor Destroy;
   private
     FProyecto, FMotivo, FCasa, FCarpetaDcc: string;
+    FNoCompilaba: Boolean;
     FAnsi: TDictionary<string, Boolean>;      // ClaveDeRuta -> su fuente es ANSI (EsAnsi)
     FConCodigo: TDictionary<string, Boolean>; // ClaveDeRuta -> trae codigo por un include (TraeCodigoIncluido)
     FDesde: UInt64;
@@ -139,6 +140,10 @@ type
     function AliasDe(const ACompleto: string): TArray<TAliasHomonimo>;
     function LoNuevo(const AAntes, AAhora: TCompilado): TArray<THallazgoDeDcc>;
     function Compara(out ANoSePudo: string): TArray<THallazgoDeDcc>;
+    { La de despues: False y el motivo si no hay nada que mirar (no cabe, la niega su puerta, se corto) }
+    function CompilaDespues(out AAhora: TCompilado; out ANoSePudo: string): Boolean;
+    { El primer error de lo que dijo dcc, con su fichero y su linea }
+    function PrimerError(const ADicho: TCompilado): string;
     { Si el fuente APath es ANSI y lleva algo que no es ASCII: dcc cuenta las columnas en los BYTES DEL FICHERO, y
       en uno asi no son los de UTF-8 }
     function EsAnsi(const APath: string): Boolean;
@@ -172,6 +177,11 @@ type
     { Quien lo pidio decide que no juzga (su proyecto no compila lo que cambia): AMotivo pasa a ser el suyo, y
       Despues ya no compila }
     procedure NoJuzga(const AMotivo: string);
+    { El proyecto no compilaba como estaba (Motivo, con su primer error): no hay con que comparar, pero si se puede
+      decir si compila ahora }
+    property NoCompilaba: Boolean read FNoCompilaba;
+    { ...y eso: '' y True si compila; con su primer error, si no. ANoSePudo si no se pudo mirar }
+    function CompilaAhora(out AError, ANoSePudo: string): Boolean;
     { Las declaraciones a las que va ANombre, escrito en la linea ALinea (0-based) de APath, columna ACol (0-based, UTF-16),
       cuyo texto es ATexto: una; ninguna si el indice no lo tiene (una rama que no se compila, un fichero que no es
       de este proyecto, un include); varias si no se sabe - dcc apunta los usos de un include a la unidad que lo
@@ -372,18 +382,23 @@ begin
     Exit(MsgFmt(SF_JUEZ_NO_ACABO_FMT, [(FBase.Ms + 999) div 1000]));
   if FBase.Codigo <> 0 then
   begin
-    var Que := '';
-    for var M in FBase.Mensajes do
-      if (Que = '') and CharInSet(M.Codigo[1], ['E', 'F']) then
-      begin
-        // el fichero, con su nombre de verdad: dcc lo dice en minusculas, y es el que el agente pega en la llamada siguiente
-        var Fichero := (if M.Path <> '' then TPath.GetFileName(M.Path) else M.Nombre);
-        Que := (if Fichero <> '' then Fichero + '(' + IntToStr(M.Linea + 1) + ') ' else '') + M.Codigo + ' ' + M.Texto;
-      end;
-    Exit(MsgFmt(SF_JUEZ_NO_COMPILABA_FMT, [Que]));
+    FNoCompilaba := True;
+    Exit(MsgFmt(SF_JUEZ_NO_COMPILABA_FMT, [PrimerError(FBase)]));
   end;
   if Length(FBase.Usos) = 0 then
     Exit(MsgText(SF_JUEZ_SIN_INDICE));
+end;
+
+function TJuezCompilador.PrimerError(const ADicho: TCompilado): string;
+begin
+  for var M in ADicho.Mensajes do
+    if CharInSet(M.Codigo[1], ['E', 'F']) then
+    begin
+      // el fichero, con su nombre de verdad: dcc lo dice en minusculas, y es el que el agente pega en la llamada siguiente
+      var Fichero := (if M.Path <> '' then TPath.GetFileName(M.Path) else M.Nombre);
+      Exit((if Fichero <> '' then Fichero + '(' + IntToStr(M.Linea + 1) + ') ' else '') + M.Codigo + ' ' + M.Texto);
+    end;
+  Result := '';
 end;
 
 { Una compilacion del proyecto donde esta, por EL lanzador de msbuild (Lsp.BuildRunner.RunMsBuild, el de
@@ -1205,33 +1220,53 @@ begin
   end;
 end;
 
-function TJuezCompilador.Compara(out ANoSePudo: string): TArray<THallazgoDeDcc>;
+function TJuezCompilador.CompilaDespues(out AAhora: TCompilado; out ANoSePudo: string): Boolean;
 var
   Tope: Integer;
 begin
-  Result := [];
-  ANoSePudo := FMotivo;
-  if ANoSePudo <> '' then
-    Exit;
+  Result := False;
   // (la de antes acaba de apuntar lo que tarda: si eso ya no cabe en lo que queda, esta no se lanza)
   ANoSePudo := TopeDeDcc(MsgText(SF_JUEZ_LA_DE_DESPUES), Tope);
   if ANoSePudo <> '' then
     Exit;
   // (con su puerta delante otra vez, la del build: lo que dcc abra ahora puede no ser lo que se juzgo antes)
-  var Ahora := Corre(Tope);
-  FMsDeDespues := Ahora.Ms;
-  if Ahora.Negado <> '' then
-  begin
-    ANoSePudo := MsgFmt(SF_JUEZ_PUERTA_FMT, [Ahora.Negado]);
-    Exit;
-  end;
+  AAhora := Corre(Tope);
+  FMsDeDespues := AAhora.Ms;
+  if AAhora.Negado <> '' then
+    ANoSePudo := MsgFmt(SF_JUEZ_PUERTA_FMT, [AAhora.Negado])
   // cortado por su plazo: no ha dicho nada del cambio
-  if Ahora.Cortado then
-  begin
-    ANoSePudo := MsgFmt(SF_JUEZ_NO_ACABO_FMT, [(Ahora.Ms + 999) div 1000]);
-    Exit;
+  else if AAhora.Cortado then
+    ANoSePudo := MsgFmt(SF_JUEZ_NO_ACABO_FMT, [(AAhora.Ms + 999) div 1000])
+  else
+    Result := True;
+end;
+
+function TJuezCompilador.Compara(out ANoSePudo: string): TArray<THallazgoDeDcc>;
+var
+  Ahora: TCompilado;
+begin
+  Result := [];
+  ANoSePudo := FMotivo;
+  if (ANoSePudo = '') and CompilaDespues(Ahora, ANoSePudo) then
+    Result := LoNuevo(FBase, Ahora);
+end;
+
+function TJuezCompilador.CompilaAhora(out AError, ANoSePudo: string): Boolean;
+var
+  Ahora: TCompilado;
+begin
+  AError := '';
+  Result := False;
+  try
+    if not CompilaDespues(Ahora, ANoSePudo) then
+      Exit;
+    Result := Ahora.Codigo = 0;
+    if not Result then
+      AError := PrimerError(Ahora);
+  except
+    on E: Exception do
+      ANoSePudo := E.Message; // el disco: no haber podido mirar, como en Despues
   end;
-  Result := LoNuevo(FBase, Ahora);
 end;
 
 function TJuezCompilador.LoCompila(const APath: string): Boolean;

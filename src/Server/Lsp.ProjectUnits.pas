@@ -2035,7 +2035,7 @@ begin
         for var J in TramosDeEtiqueta(Xml, 'JavaReference', True) do
           Hay := Hay + [AtributoDeTramo(Xml, J, 'JavaReference', 'Include')];
         Exit(MsgFmt(SR_JAR_NO_ESTA_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj),
-          (if Hay = nil then MsgText(SF_JAR_NINGUNO) else string.Join(', ', Hay))]));
+          ONinguno(string.Join(', ', Hay))]));
       end;
       ConSuLinea(Xml, T.Abre, T.Cierra, Desde, Hasta);
       Delete(Xml, Desde, Hasta - Desde);

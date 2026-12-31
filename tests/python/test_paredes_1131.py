@@ -33,8 +33,8 @@ podia hacer el agente. Esta bateria mide cada uno.
       sin chunkBase64); con maxbytes=1048576, el trozo. Antes, todo en base64
       hasta 4 MB: un zip de 1,37 MB eran 3,6 millones de caracteres
   W9  los textos que no decian la verdad: la nota de las menciones (LSP-015)
-      y la descripcion de delphi_references dicen que una cadena SI bloquea el
-      rename (RENAME-020); WS-020, delphi_fetch y su maxbytes dicen 1 MB; region
+      y la descripcion de delphi_references dicen que una cadena que ES el nombre
+      hay que mirarla (RENAME-051; hasta la 1.41 bloqueaba el rename); WS-020, delphi_fetch y su maxbytes dicen 1 MB; region
       y window dicen que no se combinan
   W10 (10-oct-2026, David) las notas de ARRANQUE dicen cada raiz y referencia
       que no se alcanza, con su motivo (la letra ausente, la carpeta local que no
@@ -211,11 +211,11 @@ try:
         return props.get(p, {}).get('description', '')
 
     cat = mc.catalogo()
-    check('W9 la nota de las menciones (LSP-015) dice que una cadena SI bloquea el rename (RENAME-020)',
-          mc.id_de('SR_RENAME_STRINGS_FMT') in cat['SN_REFS_MENTIONS_FMT'] and 'do not block' not in cat['SN_REFS_MENTIONS_FMT'],
+    check('W9 la nota de las menciones (LSP-015) dice que una cadena que ES el nombre hay que mirarla (RENAME-051)',
+          mc.id_de('SN_RENAME_STRINGS_FMT') in cat['SN_REFS_MENTIONS_FMT'] and 'do not block' not in cat['SN_REFS_MENTIONS_FMT'],
           cat['SN_REFS_MENTIONS_FMT'][:300])
     check('W9 ...y la descripcion de delphi_references (decia "listed but harmless")',
-          mc.id_de('SR_RENAME_STRINGS_FMT') in desc('delphi_references') and 'listed but harmless' not in desc('delphi_references'),
+          mc.id_de('SN_RENAME_STRINGS_FMT') in desc('delphi_references') and 'listed but harmless' not in desc('delphi_references'),
           desc('delphi_references')[:400])
     fetch = desc('delphi_fetch') + ' | ' + prop('delphi_fetch', 'maxbytes') + ' | ' + cat['SN_WS_DOWNLOAD_WITH_FETCH']
     # (la descripcion de la tool ya no lo repite: lo dice su maxbytes, que es donde se decide; 1.38)

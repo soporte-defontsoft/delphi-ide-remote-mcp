@@ -30,6 +30,11 @@ function CreateDelphiUnit(const ADprPath, AUnitName, AContent: string;
 function CreateDelphiInclude(const ADprPath, AName, AContent, ADir: string;
   const AEol: string = ''): string;
 
+{ Un grupo de proyectos (.groupproj) VACIO, con la forma del IDE, en la carpeta ABSOLUTA ADir (C4 de
+  la 1.41). Sus proyectos los mete delphi_config add-project (Lsp.Mudanzas.AnadeProyectoAGrupo), que
+  escribe tambien los targets que este no lleva todavia. }
+function CreateDelphiGroup(const ADir, AName: string): string;
+
 { LA regla de un nombre de unit NUEVO: un identificador (con puntos), y
   ningun tramo palabra reservada, ni el nombre de una unit de la biblioteca
   que resuelve dcc, ni colgando de uno de sus espacios de nombres (el juez,
@@ -1389,6 +1394,13 @@ end;
 function CreaFuenteSuelto(const ADir, ANombre, AExt, ABody: string; out ARuta: string): string;
 begin
   ARuta := '';
+  // una unidad virtual que esta sesion no sirve: CFG-006 por su juez, no "dir tiene que ser absoluta"
+  if ADir.Trim <> '' then
+  begin
+    Result := UnidadNoServidaDenegada(ADir.Trim);
+    if Result <> '' then
+      Exit;
+  end;
   if (ADir.Trim = '') or not EsRutaAbsoluta(ADir.Trim) then
     Exit(MsgText(SR_CREATE_SUELTO_DIR));
   // aqui se juzga el FICHERO, con EL juez de un nombre suelto; el nombre de
@@ -1490,6 +1502,32 @@ begin
     Result := ConAvisosDeLlaves(MsgFmt(SK_CREATE_CREADA_UNIT_LINEAS_FMT,
       [AUnitName, PasPath, Length(LineasDelTexto(Body)), Enc, Salto, Result]), PasPath, Body) + NotaDeNombreTapado(AUnitName, ADprPath);
   end;
+end;
+
+function CreateDelphiGroup(const ADir, AName: string): string;
+var
+  Nombre, Ruta: string;
+begin
+  Nombre := AName.Trim;
+  if TieneExtension(Nombre, GROUPPROJ_EXTS) then
+    Nombre := TPath.ChangeExtension(Nombre, '').TrimRight(['.']);
+  // la de un grupo del IDE (medida en uno de los ejemplos de RAD Studio) sin sus proyectos
+  Result := CreaFuenteSuelto(ADir, Nombre, GROUPPROJ_EXTS[0],
+    '<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">' + CRLF +
+    '    <PropertyGroup>' + CRLF +
+    LineaXml('        ', 'ProjectGuid', NewGuidStr) +
+    '    </PropertyGroup>' + CRLF +
+    '    <ProjectExtensions>' + CRLF +
+    '        <Borland.Personality>Default.Personality.12</Borland.Personality>' + CRLF +
+    '        <Borland.ProjectType/>' + CRLF +
+    '        <BorlandProject>' + CRLF +
+    '            <Default.Personality/>' + CRLF +
+    '        </BorlandProject>' + CRLF +
+    '    </ProjectExtensions>' + CRLF +
+    '    <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists(''$(BDS)\Bin\CodeGear.Group.Targets'')"/>' + CRLF +
+    '</Project>' + CRLF, Ruta);
+  if Result = '' then
+    Result := MsgFmt(SK_CREATE_GRUPO_FMT, [Ruta]);
 end;
 
 function CreateDelphiInclude(const ADprPath, AName, AContent, ADir: string;

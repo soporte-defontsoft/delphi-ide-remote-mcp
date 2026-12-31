@@ -157,7 +157,7 @@ try:
     check('S2 uno ajeno dentro de nuestra carpeta no niega el rename, y se nombra (ROJO: RENAME-020)',
           j.get('applicable') is True and 'UDentro.pas' in str(j.get('otherFiles')) and j.get('otherFilesCount') == 1,
           (j.get('blockers'), j.get('otherFiles')))
-    mc.borra(dentro)  # en el mismo project group si contaria, y su cadena lo niega (RENAME-020)
+    mc.borra(dentro)  # en el mismo project group si contaria, y su cadena se diria (RENAME-051)
 
     # los cinco, en UN project group: es el alcance de un rename (y solo para este caso: los de despues miden el de
     # un proyecto suelto)
