@@ -68,6 +68,14 @@ var
   { Cuantos argumentos van delante de la orden: la clave y esas opciones }
   GDelante: Integer = 1;
 
+function TrozoDe(AX, AY, AAncho, AAlto: Integer): TTrozo;
+begin
+  Result.X := AX;
+  Result.Y := AY;
+  Result.Ancho := AAncho;
+  Result.Alto := AAlto;
+end;
+
 { Los argumentos van DESPLAZADOS: el primero es la clave que prueba que llama el
   servidor MCP, detras las opciones de la captura (LeeLasOpciones) y despues la
   orden. Todo el reparto de abajo habla por estas dos funciones y no se entera. }
@@ -121,14 +129,9 @@ end;
   escritorios (Lsp.TextoDelNodo; E7 de la 1.28), y si es la que pidio el servidor, la
   primera que casa, su sitio: es el trozo. }
 procedure DiVentana(AX, AY, AAncho, AAlto: Integer; const ATitulo: string);
-var
-  Sitio: TTrozo;
 begin
   Writeln(LineaDeVentana(AX, AY, AAncho, AAlto, ATitulo));
-  Sitio.X := AX;
-  Sitio.Y := AY;
-  Sitio.Ancho := AAncho;
-  Sitio.Alto := AAlto;
+  var Sitio := TrozoDe(AX, AY, AAncho, AAlto);
   // la que contiene el centro del trozo del gesto y esta mas arriba: Windows lista de
   // arriba abajo (EnumWindows) y X11 de abajo arriba (XQueryTree)
   if (GMismo.Ancho > 0) {$IFDEF MSWINDOWS} and (GSuVentana.Ancho = 0) {$ENDIF} and
@@ -499,12 +502,7 @@ begin
       var Todas := Escritorio.Ventanas;
       var Cual := Escritorio.ConFoco(Todas);
       if Cual >= 0 then
-      begin
-        GMismo.X := Todas[Cual].X;
-        GMismo.Y := Todas[Cual].Y;
-        GMismo.Ancho := Todas[Cual].Ancho;
-        GMismo.Alto := Todas[Cual].Alto;
-      end;
+        GMismo := TrozoDe(Todas[Cual].X, Todas[Cual].Y, Todas[Cual].Ancho, Todas[Cual].Alto);
     end;
     if Orden = NODO_ORDEN_MIRA then
       // la captura sola: es la de abajo
@@ -854,10 +852,7 @@ var
       var Cual := Ojos.ConFoco(Todas);
       if Cual < 0 then
         Exit;
-      GMismo.X := Todas[Cual].X;
-      GMismo.Y := Todas[Cual].Y;
-      GMismo.Ancho := Todas[Cual].Ancho;
-      GMismo.Alto := Todas[Cual].Alto;
+      GMismo := TrozoDe(Todas[Cual].X, Todas[Cual].Y, Todas[Cual].Ancho, Todas[Cual].Alto);
     except
       // sin saber cual, vuelve el escritorio entero: teclear no se pierde por esto
       on E: Exception do

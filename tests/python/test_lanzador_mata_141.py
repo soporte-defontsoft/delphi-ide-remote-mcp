@@ -90,28 +90,28 @@ try:
     check('fixture: un programa de ruta larga (%d letras), corriendo' % len(otra), v.poll() is None, v.returncode)
     r, queda = mata(PROY, '1', v.pid)
     check('M1 un .pid de un programa de ruta larga de OTRA carpeta: vivo, y se dice que es de otro',
-          sigue(v) and mc.tiene(r, 'JOB-008') and 'another program' in r, r[:400])
+          sigue(v) and mc.es(r, 'SR_JOB_NO_PUDE_MATAR_FMT') and 'another program' in r, r[:400])
     check('M2 ...y su .pid se va', not queda and bool(r), r[:200])
 
     corta = os.path.join(BASE, 'corta')
     os.makedirs(corta)
     v = victima(corta)
     r, queda = mata(PROY, '2', v.pid)
-    check('M3 control: uno de ruta corta de otra carpeta, vivo tambien', sigue(v) and mc.tiene(r, 'JOB-008'), r[:400])
+    check('M3 control: uno de ruta corta de otra carpeta, vivo tambien', sigue(v) and mc.es(r, 'SR_JOB_NO_PUDE_MATAR_FMT'), r[:400])
 
     v = victima(PROY)
     r, queda = mata(PROY, '3', v.pid)
     check('M4 control: el de SU carpeta, muerto (137) y dicho', not sigue(v) and v.returncode == 137 and
-          mc.tiene(r, 'JOB-007') and not queda, (v.returncode, r[:400]))
+          mc.es(r, 'SK_JOB_TERMINADO_EL_TRABAJO_FMT') and not queda, (v.returncode, r[:400]))
 
     suya = larga(os.path.join(BASE, 'suya'), 225)
     v = victima(suya, 'Victima-de-nombre-tan-largo-que-se-pasa-del-tope.exe')
     r, queda = mata(suya, '4', v.pid)
     check('M5 control: el de su carpeta, con una ruta de mas de 260 letras, muerto tambien', not sigue(v) and v.returncode == 137 and
-          mc.tiene(r, 'JOB-007'), (v.returncode, r[:400]))
+          mc.es(r, 'SK_JOB_TERMINADO_EL_TRABAJO_FMT'), (v.returncode, r[:400]))
 
     r, queda = mata(PROY, '5', 4)
-    check('M6 uno que no se deja matar: se dice, y su .pid sigue', mc.tiene(r, 'JOB-008') and queda, (queda, r[:400]))
+    check('M6 uno que no se deja matar: se dice, y su .pid sigue', mc.es(r, 'SR_JOB_NO_PUDE_MATAR_FMT') and queda, (queda, r[:400]))
 finally:
     for p in VIVOS:
         if p.poll() is None:

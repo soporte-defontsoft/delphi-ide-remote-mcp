@@ -55,7 +55,7 @@ type
     FRegion: string;
     FWindow: string;
     FInline: Boolean;
-     FMaxWidth: Integer;
+    FMaxWidth: Integer;
     FFrame: string;
   public
     // inline: Boolean, true si no llega (el de delphi_designer)
@@ -537,7 +537,7 @@ function GestoEnElTarget(const Params: TDesktopLinuxParams): string;
 var
   Cmd, Salida, Destino, Local, Fallo, Remota, Proj, Nota: string;
   Args: TArray<string>;
-  Bajada, Propia: string;
+  Bajada, Propia, SuNombre: string; // SuNombre: el de sus capturas, que dice de que maquina son
   Res: TJSONObject;
   Return: TJSONObject;
   // RegionConFrame: la region vino medida en la imagen de un frame (1.33); como Apunta,
@@ -909,13 +909,14 @@ begin
   // la captura baja en el MISMO viaje que la salida, a una carpeta propia de la casa
   // de las capturas: con un destino comun, dos maquinas a la vez se pisaban la imagen
   // (Q2 de la 1.40; era un viaje mas, cuando la salida ya habia dicho su nombre)
+  SuNombre := 'desktop-' + NombreSeguro(Params.Profile.Trim);
   Bajada := '';
   if (Cmd <> 'status') and (CapturaSinSalidaDenegada(Params.Inline_, Params.Out_) = '') then
   begin
     var PropiaDeAntes, EnCasaDeAntes: string;
     var EnLaCasaDeAntes: Boolean;
-    if CaptureTargetYTrabajo('', CAPTURE_SUB_DESKTOP, 'desktop-' + NombreSeguro(Params.Profile.Trim), CAPTURE_EXT,
-       CAPTURE_EXT, PropiaDeAntes, EnCasaDeAntes, EnLaCasaDeAntes) = '' then
+    if CaptureTargetYTrabajo('', CAPTURE_SUB_DESKTOP, SuNombre, CAPTURE_EXT, CAPTURE_EXT, PropiaDeAntes,
+       EnCasaDeAntes, EnLaCasaDeAntes) = '' then
     begin
       Bajada := NuevaCarpetaDescarga(TPath.GetDirectoryName(EnCasaDeAntes));
       CrearCarpeta(Bajada);
@@ -1087,8 +1088,7 @@ begin
       // se queda es el out= del agente, con su formato; aqui el de lo que
       // viaja, CAPTURE_EXT
       var EnCasa: string;
-      Fallo := CaptureTargetYTrabajo(Params.Out_, CAPTURE_SUB_DESKTOP,
-        'desktop-' + NombreSeguro(Params.Profile.Trim),
+      Fallo := CaptureTargetYTrabajo(Params.Out_, CAPTURE_SUB_DESKTOP, SuNombre,
         TPath.GetExtension(Remota), CAPTURE_EXT, Propia, EnCasa, EnLaCasa);
       { Con un "out" rechazado Propia viene VACIA, y calcular su carpeta
         reventaba con "File name is empty" en vez de dar la negativa - lo
