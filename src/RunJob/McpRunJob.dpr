@@ -508,26 +508,52 @@ function QueryFullProcessImageNameW(hProcess: THandle; dwFlags: DWORD;
   comparadas tal cual no casaban y kill decia "otro programa" del suyo
   (medido 2026-09-23 en la bateria, que vive en %TEMP%). }
 function RutaLarga(const APath: string): string;
+const
+  SIN_TOPE = '\\?\'; // sin el, Windows no mira una de mas de MAX_PATH
 var
-  Buf: array [0 .. MAX_PATH] of WideChar;
-  N: DWORD;
+  Buf: TArray<Char>;
 begin
-  N := GetLongPathNameW(PChar(APath), @Buf[0], Length(Buf));
-  if (N > 0) and (N < DWORD(Length(Buf))) then
-    Result := PWideChar(@Buf[0])
-  else
-    Result := APath;
+  // siempre sin SIN_TOPE: asi puede llegar la carpeta (ParamStr(0) es como lo arrancaron), y el proceso, no
+  Result := APath;
+  if Result.StartsWith(SIN_TOPE) then
+    Delete(Result, 1, Length(SIN_TOPE));
+  var Pregunta := Result;
+  if (Length(Result) >= MAX_PATH) and (Copy(Result, 2, 2) = ':\') then
+    Pregunta := SIN_TOPE + Result;
+  var N := GetLongPathNameW(PChar(Pregunta), nil, 0); // cuanto hace falta, con su cero
+  if N = 0 then
+    Exit;
+  SetLength(Buf, N);
+  if GetLongPathNameW(PChar(Pregunta), PChar(Buf), N) >= N then
+    Exit;
+  Result := PChar(Buf);
+  if Result.StartsWith(SIN_TOPE) then
+    Delete(Result, 1, Length(SIN_TOPE));
+end;
+
+{ El binario que ejecuta un proceso, como lo dice Windows; '' si no contesta. Con sitio para cualquiera: con
+  el de MAX_PATH no contestaba de uno de ruta larga (medido el 28-dic-2026: 322 letras, error 122), y quien
+  mata daba por suyo lo que no pudo comprobar }
+function RutaDelProceso(AProceso: THandle): string;
+const
+  LA_MAS_LARGA = 32768;
+var
+  Buf: TArray<Char>;
+begin
+  Result := '';
+  SetLength(Buf, LA_MAS_LARGA);
+  var N: DWORD := LA_MAS_LARGA;
+  if QueryFullProcessImageNameW(AProceso, 0, PChar(Buf), N) then
+    SetString(Result, PChar(Buf), N);
 end;
 
 { Mata el proceso de un trabajo de ESTA carpeta. El PID sale del .pid que
   escribio el lanzador o del nombre del vigia, nunca de quien llama - y como
   un PID se reutiliza, antes de matar se comprueba que el proceso ejecuta un
-  binario de ESTA carpeta: otra cosa no se toca. }
+  binario de ESTA carpeta: otra cosa no se toca, ni uno del que no se sabe (V9 de la 1.41). }
 function MatarProceso(APid: Int64; const ACarpeta: string; out AComo: string): Boolean;
 var
   H: THandle;
-  Ruta: array [0 .. MAX_PATH] of WideChar;
-  N: DWORD;
 begin
   AComo := 'OpenProcess';
   H := OpenProcess(PROCESS_TERMINATE or PROCESS_QUERY_LIMITED_INFORMATION, False, DWORD(APid));
@@ -543,10 +569,13 @@ begin
   end;
   AComo := 'TerminateProcess';
   try
-    N := Length(Ruta);
-    if QueryFullProcessImageNameW(H, 0, @Ruta[0], N) and
-       not RutaLarga(string(PWideChar(@Ruta[0]))).StartsWith(
-         IncludeTrailingPathDelimiter(RutaLarga(ACarpeta)), True) then
+    var Binario := RutaDelProceso(H);
+    if Binario = '' then
+    begin
+      AComo := 'QueryFullProcessImageName';
+      Exit(False);
+    end;
+    if not RutaLarga(Binario).StartsWith(IncludeTrailingPathDelimiter(RutaLarga(ACarpeta)), True) then
     begin
       AComo := MsgText(SF_JOB_PID_DE_OTRO_PROGRAMA);
       Exit(False);
@@ -782,15 +811,20 @@ begin
         else
         begin
           var Como := '';
-          if MatarProceso(Pid, Carpeta, Como) then
+          var Matado := MatarProceso(Pid, Carpeta, Como);
+          var Fallo := GetLastError; // el de matarlo, antes de escribir nada
+          if Matado then
             Anade(Salida, MsgFmt(SK_JOB_TERMINADO_EL_TRABAJO_FMT, [Args[0].Trim,
               Pid, Origen, Como]) + LineaRC(0))
           else if Como = COMO_YA_TERMINADO then
             Anade(Salida, MsgFmt(SN_JOB_NINGUN_TRABAJO_VIVO_FMT, [Args[0].Trim]) + LineaRC(3))
           else
             Anade(Salida, MsgFmt(SR_JOB_NO_PUDE_MATAR_FMT, [Args[0].Trim,
-              Pid, Como, SysErrorMessage(GetLastError)]) + LineaRC(1));
-          BorraPid(TPath.Combine(CarpetaDeLosTrabajos(Carpeta), NombreDeLaSalida(Args[0].Trim)));
+              Pid, Como, SysErrorMessage(Fallo)]) + LineaRC(1));
+          // si no se pudo matar, sigue vivo y su .pid es lo unico que lo encuentra: borrado igual, el segundo
+          // intento decia que no habia ningun trabajo vivo (V10 de la 1.41)
+          if Matado or (Como = COMO_YA_TERMINADO) or (Como = MsgText(SF_JOB_PID_DE_OTRO_PROGRAMA)) then
+            BorraPid(TPath.Combine(CarpetaDeLosTrabajos(Carpeta), NombreDeLaSalida(Args[0].Trim)));
         end;
       end;
       Exit;
