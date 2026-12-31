@@ -180,9 +180,10 @@ answers your client did not get go to THAT name's mailbox.
   search-and-replace: the preview exists precisely because designers,
   string literals (FindComponent/RTTI/StyleLookup) and homonyms break
   silently: a string that IS the name, in ANY unit of the scope - `'X'`,
-  `'Unit.TX'`, a list like `'A;B'` - leaves it not applicable (`RENAME-020`,
-  with the unit and line of each); a string where the name is prose, a
-  message, only warns, like a comment. A namesake in another unit (a second
+  `'Unit.TX'`, a list like `'A;B'` - is not renamed, and `RENAME-051` gives you
+  each with its unit, its line and its text: change the ones the program looks
+  up at run time, leave the captions; a string where the name is prose, a
+  message, only counts, like a comment. A namesake in another unit (a second
   `TFoo`) or an overload is
   never taken for yours: `via: "override"` in `delphi_references` is the
   inheritance family as the engine resolves it, and a namesake leaves the
@@ -583,7 +584,8 @@ in frame. Do the gesture you came for and nothing else.
 
 - `delphi_create` scaffolds console/VCL/FMX projects, DLLs, runtime packages
   and DUnitX test projects (`project-test`: runner + first fixture, green
-  at birth; `delphi_test` runs it), and inside a
+  at birth; `delphi_test` runs it), an empty group (`project-group`; then
+  `delphi_config command=add-project`, once per project), and inside a
   project: `form-vcl`/`form-fmx`, `frame-vcl`/`frame-fmx`, `datamodule`
   and `unit` (a plain .pas; with no project and an absolute `dir`,
   standalone), plus `include` (a .inc for `{$I}`, never registered).
@@ -615,7 +617,9 @@ in frame. Do the gesture you came for and nothing else.
   `view` lists the project's `units`. A file INTO the executable (an
   image, data) is `add-resource path=<file>` (`name=` its id, `value=` its
   type, RCDATA): the IDE's Resources and Images, read at run time with
-  `TResourceStream`; `remove-resource` takes it out.
+  `TResourceStream`; `remove-resource` takes it out. A `.jar` of your own in
+  an Android project is `add-jar path=<file>` (the IDE's Libraries > Add);
+  `remove-jar` takes it out.
 - `delphi_build` runs MSBuild. The result declares the real `output`
   path - trust it, do not guess - and `errors`, `warnings` and `hints` as
   MSBuild classifies them (warnings and hints only with `verbosity=normal` or `verbose`: the default `quiet` does not ask for them). `target=Deploy` on Android builds the

@@ -17,8 +17,9 @@ evidence". El lote es UNO para delphi_edit y delphi_textedit (Lsp.Patch.AplicaTa
   E7 delphi_textedit, UNA edicion que borra la ultima linea: su eco dice que ensena las lineas de alrededor del cambio.
      Decia "Verification" y "Lines 2-2 of 2", y un agente lo leyo como el fichero entero (Mistral, 24-dic-2026)
   E8 delphi_edit, lo mismo con la misma frase (UNA para las dos tools)
+  E9 (1.41) una entrada que mete lineas y una de ellas es igual a la que habia detras: hasta cual escribio, y no hasta la vieja
 
-ROJAS contra la 1.31.0: E1, E2, E4, E5. Contra la 1.37.0: E7, E8.
+ROJAS contra la 1.31.0: E1, E2, E4, E5. Contra la 1.37.0: E7, E8. Contra la 1.40.0: E9.
 
 Uso:  python tests/python/test_eco_tanda_132.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -102,6 +103,13 @@ try:
     check('E8 ...y delphi_edit lo dice con la misma frase',
           'The lines around the change' in r and not mc.fallo(r)
           and '// linea 12' not in open(PAS, encoding='utf-8').read(), r[:500])
+    IGUAL = os.path.join(JAIL, 'igual.txt')
+    open(IGUAL, 'w', encoding='utf-8', newline='\n').write('uno\ndos\ntres\ncuatro\n')
+    r = srv.call('delphi_textedit', {'path': IGUAL, 'edits': [{'old': 'dos', 'new': 'dos\ntres\notra'}]})
+    n1, t1 = eco_de(r, 1)
+    check('E9 lo que mete acaba en la 4, aunque una de sus lineas sea la que habia detras: el eco no llega a la vieja (la 5)',
+          mc.abre(r, 'SN_PATCH_EDITS_OK_FMT') and open(IGUAL, 'rb').read() == b'uno\ndos\ntres\notra\ntres\ncuatro\n' and
+          n1 == 4 and t1.startswith('otra') and 'through line 5' not in t1, r[:500])
 finally:
     srv.cierra()
     mc.borra(BASE)

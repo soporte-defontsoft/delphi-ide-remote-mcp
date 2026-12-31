@@ -26,6 +26,12 @@ type
   ERender = class(Exception);
   EFrameCiclico = class(ERender);
 
+  { Un control alineado y donde estaba antes de que la peticion tocara el form (TomaLosSitios) }
+  TSitioDeAntes = record
+    Comp: TComponent;
+    X, Y: Double;
+  end;
+
   TPeticion = record
     Path: string;        // --path <dfm|fmx>
     Salida: string;      // --out <png>
@@ -84,6 +90,8 @@ type
     Puestas: TArray<string>;
     PorQueFalto: string; // el motivo de la primera que no se dejo poner (PonLasPuestas)
     Dejadas: TArray<string>; // cada una con el valor que tenia recien puesta (ApuntaComoQueda)
+    Sitios: TArray<TSitioDeAntes>; // los alineados, donde estaban antes de la primera (TomaLosSitios)
+    SitiosTomados: Boolean;
     // --convert text|binary: EL conversor del IDE, sin cargar el form (V71):
     // los bytes de --path en la otra forma, escritos en --out
     Convierte: string;
@@ -3264,12 +3272,15 @@ begin
   GPeticion.Dejadas := GPeticion.Dejadas + [Queda];
 end;
 
+procedure TomaLosSitios(ARaiz: TComponent); forward;
+
 function CadaNuevo(ACargador: TCargador; ARaiz: TComponent; const AEntra: TProc<Integer, Boolean>;
   const ATrasLoSuyo: TProc): Boolean;
 begin
   Result := Length(GPeticion.Nuevos) > 1;
   if not Result then
     Exit;
+  TomaLosSitios(ARaiz);
   for var I := 0 to High(GPeticion.Nuevos) do
   begin
     AEntra(I, MatchText(GPeticion.Nuevos[I], GPeticion.Soltados));
@@ -3290,6 +3301,7 @@ end;
 
 procedure PonLasPuestas(ACargador: TCargador; ARaiz: TComponent; const APuestas: TArray<string>);
 begin
+  TomaLosSitios(ARaiz);
   for var P in APuestas do
     try
       AplicaEstado(ACargador, ARaiz, P);
@@ -3306,18 +3318,77 @@ begin
     end;
 end;
 
-{ Los hermanos con el MISMO Align a los que esta peticion les pidio sitio, otra vez en el suyo y todos a la
-  vez. Uno alineado se recoloca con cada sitio que se le pone, y a los de alrededor con el: puestos uno detras de
-  otro, el tercero (Left=20) se comparaba con el segundo ya apretado (pidio 10 y estaba en 60) y se colaba
-  delante. Nueve botones de una barra salian en otro orden que el de sus Left (informe de campo del 30-dic-2026;
-  en la VCL, igual). Leidos de un fichero los ordena su sitio escrito, y eso es lo que se pide. De uno solo, nada }
+{ El sitio de un control, en la VCL (Left, Top) y en FMX (Position); False si no es uno }
+function LeeSitio(AComp: TComponent; out AX, AY: Double): Boolean;
+begin
+  Result := IsPublishedProp(AComp, 'Position') and (GetObjectProp(AComp, 'Position') <> nil) and
+    IsPublishedProp(GetObjectProp(AComp, 'Position'), 'X');
+  if Result then
+  begin
+    AX := GetFloatProp(GetObjectProp(AComp, 'Position'), 'X');
+    AY := GetFloatProp(GetObjectProp(AComp, 'Position'), 'Y');
+    Exit;
+  end;
+  Result := IsPublishedProp(AComp, 'Left') and IsPublishedProp(AComp, 'Top');
+  if Result then
+  begin
+    AX := GetOrdProp(AComp, 'Left');
+    AY := GetOrdProp(AComp, 'Top');
+  end;
+end;
+
+procedure PonSitio(AComp: TComponent; AX, AY: Double);
+begin
+  if IsPublishedProp(AComp, 'Position') then
+  begin
+    SetFloatProp(GetObjectProp(AComp, 'Position'), 'X', AX);
+    SetFloatProp(GetObjectProp(AComp, 'Position'), 'Y', AY);
+    Exit;
+  end;
+  SetOrdProp(AComp, 'Left', Round(AX));
+  SetOrdProp(AComp, 'Top', Round(AY));
+end;
+
+{ Si AComp esta alineado, a su Align escrito }
+function EstaAlineado(AComp: TComponent): Boolean;
+begin
+  var PI := GetPropInfo(AComp, 'Align');
+  Result := (PI <> nil) and (PI.PropType^.Kind = tkEnumeration) and not SinAlinear(GetEnumProp(AComp, PI));
+end;
+
+procedure CadaComponenteConRuta(ARaiz: TComponent; const AHaz: TProc<TComponent, string>); forward;
+
+{ Donde esta cada alineado del form antes de que esta peticion toque nada, una vez: con el primero que se pone
+  se corren, y ReponLosSitios los necesita donde estaban }
+procedure TomaLosSitios(ARaiz: TComponent);
+begin
+  if GPeticion.SitiosTomados then
+    Exit;
+  GPeticion.SitiosTomados := True;
+  CadaComponenteConRuta(ARaiz,
+    procedure(C: TComponent; ARuta: string)
+    begin
+      var S: TSitioDeAntes;
+      S.Comp := C;
+      if EstaAlineado(C) and LeeSitio(C, S.X, S.Y) then
+        GPeticion.Sitios := GPeticion.Sitios + [S];
+    end);
+end;
+
+{ Los hermanos alineados a los que esta peticion les pidio sitio, otra vez en el suyo y todos a la
+  vez, y los que ya estaban, donde estaban (TomaLosSitios). Uno alineado se recoloca con cada sitio que se le pone,
+  y a los de alrededor con el: puestos uno detras de otro, el tercero (Left=20) se comparaba con el segundo ya
+  apretado (pidio 10 y estaba en 60) y se colaba delante. Nueve botones de una barra salian en otro orden que el de
+  sus Left (informe de campo del 30-dic-2026; en la VCL, igual); y con otros ya en la barra, uno viejo acababa entre
+  dos nuevos pedidos detras de el (segundo lector de la 1.41). Leidos de un fichero los ordena su sitio escrito, y
+  eso es lo que se pide. Todos los de un padre, sea cual sea su Align: Left y LeftTop van en la misma fila. De uno
+  solo, nada }
 procedure ReponLosSitios(ACargador: TCargador; ARaiz: TComponent);
 const
   SITIOS: array [0 .. 3] of string = ('.Left', '.Top', '.Position.X', '.Position.Y');
 type
   TGrupo = record
     Quien: TComponent;
-    Align: string;
     Suyos: TArray<TComponent>;
     Puestas: TArray<string>;
   end;
@@ -3327,20 +3398,15 @@ var
   procedure Apunta(AComp: TComponent; const APuesta: string);
   begin
     var Quien := ACargador.QuienLoAlinea(AComp);
-    var PI := GetPropInfo(AComp, 'Align');
-    if (Quien = nil) or (PI = nil) or (PI.PropType^.Kind <> tkEnumeration) then
-      Exit;
-    var Align := GetEnumProp(AComp, PI);
-    if SinAlinear(Align) then
+    if (Quien = nil) or not EstaAlineado(AComp) then
       Exit;
     var G := 0;
-    while (G <= High(Grupos)) and not ((Grupos[G].Quien = Quien) and (Grupos[G].Align = Align)) do
+    while (G <= High(Grupos)) and (Grupos[G].Quien <> Quien) do
       Inc(G);
     if G > High(Grupos) then
     begin
       SetLength(Grupos, G + 1);
       Grupos[G].Quien := Quien;
-      Grupos[G].Align := Align;
     end;
     if TArray.IndexOf<TComponent>(Grupos[G].Suyos, AComp) < 0 then
       Grupos[G].Suyos := Grupos[G].Suyos + [AComp];
@@ -3366,6 +3432,9 @@ begin
     begin
       ACargador.ParaDeAlinear(G.Quien, True);
       try
+        for var S in GPeticion.Sitios do
+          if ACargador.QuienLoAlinea(S.Comp) = G.Quien then
+            PonSitio(S.Comp, S.X, S.Y);
         for var P in G.Puestas do
           AplicaEstado(ACargador, ARaiz, P);
       finally

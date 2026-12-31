@@ -551,6 +551,28 @@ procedure RespondeSiSeVe(AForm: TForm; ARaiz, AComp: TComponent);
 var
   C: TControl;
 
+  { El --state que ensena a X: el de la pagina activa de su padre, si la tiene (la propiedad Active... que publica y es
+    de la clase de X: ActivePage de un TPageControl, ActiveCard de un TCardPanel, cuya tarjeta no publica Visible); si
+    no, su Visible }
+  function ComoSeEnsena(X: TControl): string;
+  var
+    Props: PPropList;
+  begin
+    Result := PuestaDeRuta(RutaDeComponente(ARaiz, X) + '.Visible', 'True');
+    if X.Parent = nil then
+      Exit;
+    var N := GetPropList(X.Parent, Props);
+    try
+      for var I := 0 to N - 1 do
+        if (Props^[I].PropType^.Kind = tkClass) and StartsText('Active', GetPropName(Props^[I])) and
+           X.InheritsFrom(GetTypeData(Props^[I].PropType^)^.ClassType) then
+          Exit(PuestaDeRuta(RutaDeComponente(ARaiz, X.Parent) + '.' + GetPropName(Props^[I]), X.Name));
+    finally
+      if N > 0 then
+        FreeMem(Props);
+    end;
+  end;
+
   // si APadre es C o lo contiene
   function LoContiene(APadre: TControl): Boolean;
   begin
@@ -569,10 +591,7 @@ begin
   begin
     if not SePinta(X) then
     begin
-      var Estado := RutaDeComponente(ARaiz, X) + '.Visible=True';
-      if X is TTabSheet then
-        Estado := RutaDeComponente(ARaiz, X.Parent) + '.ActivePage=' + X.Name;
-      Responde(FR_NOT_SHOWN, RutaDeComponente(ARaiz, X) + FR_ESTADO_SEP + Estado);
+      Responde(FR_NOT_SHOWN, RutaDeComponente(ARaiz, X) + FR_ESTADO_SEP + ComoSeEnsena(X));
       Exit;
     end;
     X := X.Parent;

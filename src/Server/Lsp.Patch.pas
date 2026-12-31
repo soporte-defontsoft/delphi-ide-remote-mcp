@@ -1836,7 +1836,7 @@ begin
           if Cambio < Reales then
           begin
             var DesdeE, DeltaE: Integer;
-            ZonaDelCambio(AntesL, DespuesL, DesdeE, DeltaE);
+            ZonaDelCambio(AntesL, DespuesL, DesdeE, DeltaE, LineaQueSustituye(AntesL, Anc, EnLinea));
             EcoIni[N - 1] := Cambio;
             EcoFin[N - 1] := Max(Cambio, Length(DespuesL) - (Length(AntesL) - DesdeE + 1) - 1);
           end

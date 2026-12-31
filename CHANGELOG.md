@@ -8,8 +8,32 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ## [Unreleased]
 
+### Added
+
+- **`delphi_config add-jar` and `remove-jar`**: a `.jar` of your own in an Android project, what the IDE does in
+  Libraries > Add. An Android build puts its classes in `classes.dex`. From a field report: no tool wrote that entry.
+- **`delphi_create kind=project-group`**: an empty `.groupproj`; `delphi_config add-project` fills it. With the same
+  projects it is, byte for byte, the one the IDE writes. No tool created one, and an agent spent six
+  calls writing it by hand.
+
 ### Changed
 
+- **`delphi_rename_symbol` is not refused because a text of the program is spelled like the symbol** (a button that says
+  `Guardar` and a method `Guardar`). It renames the code, leaves the text, and `RENAME-051` lists each one with its line:
+  nobody can tell a caption from a name the program looks up at run time, so you look. It was `RENAME-020`, and an agent
+  was seen changing the caption to get past it.
+- **...and in a project that did not build, it says whether it builds now** (`RENAME-052`, `RENAME-053`). Calls that
+  already have the new name, with nobody declaring it, no longer stop it (`RENAME-054`; `RENAME-023` said of them that they
+  went to another unit).
+- **A `set` with `items` that mixes texts and positions loads the form once**, not once per entry: 25 entries on a form of
+  270 controls, from 14.8 s to 1.9.
+- **`get` of a component or a style with an image** says which lines of the file are its data and how many bytes, instead
+  of printing them in hexadecimal: a `TImage` with a background of 2.5 MB was 39,000 lines (`DSGN-287`).
+- **`delphi_paserver` `jobs`, `output` and `kill`** answer while a `remote-run` of the same project is waiting for its
+  program. They were refused until it stopped waiting, and `kill` is what stops it.
+- **`delphi_adb logcat` with `filter`** over a slow link brings the recent lines when the whole log does not arrive in
+  time, and says that it was cut here and not by the device (`ADB-050`, `ADB-051`, `ADB-052`).
+- **`vault_search target=content`** cites a very long line around the match, not whole (`VAULT-047`).
 - **A large form is worked on without waiting.** Measured on a real form of 900 KB (its icons): inserting a button, from
   13 s to 3.6; setting a property, from 6.5 to 1.6; `lint`, from 3.4 to 1.8. On a small form, 15 to 29 % less per gesture.
   The IDE's helper hands the whole form back on every load, and it stood waiting for the server to make room.
@@ -19,6 +43,25 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
+- **Several siblings with the same `Align` in one `insert` or `set` came out in another order**, and the answer was OK.
+  Each took its place as it arrived and moved the ones before it; now their places are given again when all are in.
+- **`delphi_designer preview` showed something else where a control is covered.** A non-visual component whose class is not
+  installed was painted as a control, a box over whatever was there. On a VCL form `state=Panel1.Visible=False` changed
+  nothing: the designer of the VCL paints what is hidden; now it goes. And `component=` says that something covers it whole
+  and what (`DSGN-285`), or that it is in a page that is not the active one (`DSGN-286`), as it did in FMX.
+- **`preview` said that a class was not installed when it was.** Some design packages do not load outside the
+  IDE (nine of 153 on the machine it was measured on, the one of dbExpress among them): `packagesNotLoaded` names them and
+  says why (`DSGN-288`).
+- **An Android project with `EL_SecureFileSharing=true` did not package** (`E8200`, `xml/provider_paths not found`): the
+  IDE adds that file to the deployment when the box is ticked. `delphi_build` adds it now and says so (`BUILD-103`).
+- **`delphi_definition` gave an empty `range`**, with its start and its end in the same column. It covers the name.
+- **The launcher that runs a program on a target could end one that was not its own**: with the process number reused by a
+  program of another folder whose path is longer than 260 characters, or when Windows does not say its path. It refuses,
+  and it keeps the number of the one it could not end.
+- **`flatten` of an inherited form lost the interfaces of the ancestor without saying it.** It compiles, and `Supports`
+  answers no at run time. `notCarried` names them.
+- **Two Android deploys at a time**: `MSB3061` has the note of the other codes of that clash (`BUILD-083`).
+- **`delphi_config remove-project` of the last project of a group, and `add-project` after it**, left an empty `ItemGroup`.
 - **A form with a large image could not be changed.** With one of 2.5 MB in it, every `delphi_designer set` was refused
   after a minute (`DSGN-185`), and `get` of that component took another one: they take 0.9 s and 0.1.
 - **`lint` of a form with a very long text in one property** (an SVG, an HTML page) took time with the square of its

@@ -15,13 +15,17 @@ los textos, ellos solos, no tocan nada mas que su linea, y eso se mide.
   A3 FMX, set de los sitios de cuatro que estan en orden, al reves
   A4 FMX, dos Align=Right: el de sitio menor, a la izquierda
   A5 FMX, control: Margins.Left no es un sitio (el orden sigue siendo el de los sitios)
-  B1, B2, B3 como A1, A2 y A3, en la VCL (alLeft, Left)
+  A6 FMX, insert de dos en una barra que ya tenia tres: el sitio de los de antes cuenta (segundo lector de la 1.41: uno
+     viejo acababa entre los dos nuevos)
+  A7 FMX, set que cambia el sitio de dos de esos cinco: los otros tres, donde estaban
+  A8 FMX, Left, LeftTop y LeftCenter van en la misma fila: tambien en el orden de sus sitios
+  B1, B2, B3, B6, B7 como A1, A2, A3, A6 y A7, en la VCL (alLeft, Left)
   B4 VCL, control: el ancho pedido a un alTop no se guarda, y con un boton anclado dentro la lista va de una en una (DSGN-221)
   T1 un Caption y un Left movido, en un panel con un anclado: juntas (DSGN-277), con el texto y el sitio pedidos
   T2 ...y el mismo form, byte a byte, que las mismas entradas de una en una
   T3 control: un Caption que SI mueve (una etiqueta con AutoSize): de una en una (DSGN-221), como siempre
 
-Rojo contra la 1.40.0: A1, A2, A3, A4, A5, B1, B3, T1. (B2, no: alli salia bien de casualidad.)
+Rojo contra la 1.40.0: A1, A2, A3, A4, A5, A6, A7, A8, B1, B3, B6, B7, T1. (B2, no: alli salia bien de casualidad.)
 
 Uso:  python tests/python/test_alineados_141.py [exe]
 """
@@ -104,7 +108,21 @@ try:
         r = disena('set', F, [{'component': puestos[k], 'prop': m['x'], 'value': str(30 - 10 * k)} for k in range(4)])
         check('%s3 %s, set de sus sitios al reves de como estan: el orden pedido' % (p, m['marco']),
               not mc.fallo(r) and en_orden(F, puestos[::-1], m['x']), (sitios(F, puestos, m['x']), r[:300]))
+        cinco = ['v0', 'v1', 'v2', 'n0', 'n1']
+        r = disena('insert', F, [barra(m, 'Sexta')] + [colocado(m, cinco[k], 'Sexta', 50 * k, 50) for k in range(3)])
+        check('fixture: tres en la barra', not mc.fallo(r) and en_orden(F, cinco[:3], m['x']), (sitios(F, cinco[:3], m['x']), r[:300]))
+        r = disena('insert', F, [boton(m, cinco[k], 'Sexta', 50 * k, 50) for k in (3, 4)])
+        check('%s6 %s, insert de dos en una barra que ya tenia tres: los cinco, en el orden de sus sitios' % (p, m['marco']),
+              not mc.fallo(r) and en_orden(F, cinco, m['x']), (sitios(F, cinco, m['x']), r[:300]))
+        r = disena('set', F, [{'component': 'v1', 'prop': m['x'], 'value': '150'}, {'component': 'n0', 'prop': m['x'], 'value': '50'}])
+        check('%s7 %s, set que cambia el sitio de dos de los cinco: los otros tres, donde estaban' % (p, m['marco']),
+              not mc.fallo(r) and en_orden(F, ['v0', 'n0', 'v2', 'v1', 'n1'], m['x']), (sitios(F, cinco, m['x']), r[:300]))
         if m is FMX:
+            fila = ['f%d' % k for k in range(5)]
+            r = disena('insert', F, [barra(m, 'Septima')] + [boton(m, fila[k], 'Septima', 40 * k, 40, al)
+                                                             for k, al in enumerate(('Left', 'LeftTop', 'Left', 'LeftCenter', 'Left'))])
+            check('A8 fmx, Left, LeftTop y LeftCenter en la misma fila: en el orden de sus sitios',
+                  not mc.fallo(r) and en_orden(F, fila, m['x']), (sitios(F, fila, m['x']), r[:300]))
             r = disena('insert', F, [barra(m, 'Tercera')] + [boton(m, n, 'Tercera', x, 80, 'Right') for n, x in (('d0', 100), ('d1', 300))])
             check('A4 fmx, dos alineados a la derecha: el de sitio menor, a la izquierda',
                   not mc.fallo(r) and en_orden(F, ['d0', 'd1'], m['x']), (sitios(F, ['d0', 'd1'], m['x']), r[:300]))

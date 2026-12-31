@@ -12,6 +12,7 @@ El recorte de un control tapado ensenaba lo de encima sin decirlo; en FMX si se 
   V4 component= de uno tapado entero: DSGN-285, con quien lo tapa y el state que lo ensena
   V5 ese state: el que tapaba no se pinta, y del de debajo ya no se dice nada
   V6 component= de uno en una pagina que no es la activa: DSGN-286, con el ActivePage que lo ensena; y con el, nada
+  V6b ...y en una tarjeta de un TCardPanel, que no publica Visible: el state que dice es su ActiveCard, y con el se ve
   V7 controles, sin nota: uno tapado a medias, una imagen con un rotulo encima, el que tapa, y uno de la pagina activa
   V8 una clase de un paquete INSTALADO que no se deja cargar fuera del IDE (TSQLConnection, dbExpress): si sale sustituida,
      packagesNotLoaded dice que paquetes son y por que (V12: decia solo que no estaba instalado)
@@ -124,6 +125,37 @@ VCL = """object FormMain: TFormMain
     AutoSize = False
     Caption = 'x'
   end
+  object Tarjetas: TCardPanel
+    Left = 440
+    Top = 180
+    Width = 150
+    Height = 100
+    ActiveCard = Carta1
+    TabOrder = 6
+    object Carta1: TCard
+      Left = 1
+      Top = 1
+      Width = 148
+      Height = 98
+      CardIndex = 0
+      TabOrder = 0
+    end
+    object Carta2: TCard
+      Left = 1
+      Top = 1
+      Width = 148
+      Height = 98
+      CardIndex = 1
+      TabOrder = 1
+      object EnCarta: TButton
+        Left = 20
+        Top = 20
+        Width = 75
+        Height = 25
+        TabOrder = 0
+      end
+    end
+  end
   object RaroVisual: TControlRaroXyz
     Left = 300
     Top = 200
@@ -220,6 +252,12 @@ try:
           mc.abre(n, 'SN_DSGN_PREVIEW_NO_SE_PINTA_FMT') and 'state=Paginas.ActivePage=Dos' in n, n)
     n = nota(F, 'EnDos', state='Paginas.ActivePage=Dos')
     check('V6 ...y con el, nada', n == '', n)
+    n = nota(F, 'EnCarta')
+    dice = n.partition('state=')[2].split(' ')[0]
+    check('V6b uno en una tarjeta que no es la activa: DSGN-286, con el ActiveCard que lo ensena',
+          mc.abre(n, 'SN_DSGN_PREVIEW_NO_SE_PINTA_FMT') and dice == 'Tarjetas.ActiveCard=Carta2', n)
+    n = nota(F, 'EnCarta', state=dice)
+    check('V6b ...y con el, nada', n == '', n)
     dichas = [nota(F, c) for c in ('MedioTapado', 'Medio', 'Fondo', 'Tapa', 'EnUna')]
     check('V7 controles sin nota: tapado a medias, encima de otro, una imagen con un rotulo, el que tapa, el de la pagina activa',
           dichas == [''] * 5, dichas)
