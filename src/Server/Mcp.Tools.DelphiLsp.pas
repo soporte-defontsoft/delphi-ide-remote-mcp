@@ -238,10 +238,11 @@ begin
   end;
 end;
 
-{ Cada ubicacion de AResp (result: un Location o una lista), con la columna de
-  AIdent, lo preguntado, en esa linea (ColumnaDelNombrado): el motor da la 0, o la
-  del nombre de la rutina si es una cabecera. Si no lo nombra (un nombre del
-  compilador, System.pas), la 0 pasa al primer identificador (RoutineIdentCol). Solo
+{ Cada ubicacion de AResp (result: un Location o una lista), con el range de
+  AIdent, lo preguntado, en esa linea (ColumnaDelNombrado): el motor da la columna 0, o la
+  del nombre de la rutina si es una cabecera, y siempre un rango vacio (medido, 11 de 11). Si no lo nombra
+  (un nombre del compilador, System.pas), la 0 pasa al primer identificador (RoutineIdentCol). El final, detras
+  del nombre que hay ahi: salia igual que el principio (V1 de la 1.41). Solo
   sobre lo que ya paso por NegativaDeFuera: leer el destino antes de juzgarlo es la
   lectura escondida (medida M1). }
 procedure ColumnaEnElNombre(AResp: TJSONObject; const AIdent: string);
@@ -263,35 +264,42 @@ procedure ColumnaEnElNombre(AResp: TJSONObject; const AIdent: string);
       Exit;
     var Ruta := TLspClient.UriToPath(Uri.Value);
     var Col := -1;
+    var LaLinea := '';
     try
       var Lineas := LineasDelTexto(TLspClient.LoadSourceCode(Ruta));
-      if (L.GetValue<Integer> >= 0) and (L.GetValue<Integer> <= High(Lineas)) and (AIdent <> '') and
-         not MismoIdentificador(IdentifierAt(Lineas[L.GetValue<Integer>], C.GetValue<Integer>), AIdent) then
-        Col := ColumnaDelNombrado(Lineas[L.GetValue<Integer>], AIdent);
+      if (L.GetValue<Integer> >= 0) and (L.GetValue<Integer> <= High(Lineas)) then
+        LaLinea := Lineas[L.GetValue<Integer>];
+      if (LaLinea <> '') and (AIdent <> '') and
+         not MismoIdentificador(IdentifierAt(LaLinea, C.GetValue<Integer>), AIdent) then
+        Col := ColumnaDelNombrado(LaLinea, AIdent);
     except
       // sin leerlo no hay columna que poner
     end;
     if (Col < 0) and (C.GetValue<Integer> = 0) then
       Col := RoutineIdentCol(Ruta, L.GetValue<Integer>);
-    if Col > 0 then
+    if Col < 0 then
+      Col := C.GetValue<Integer>;
+    // uno que no es vacio (el del cuerpo entero de una rutina) se queda, con su principio en el nombre
+    var Fin := TJSONObject(Rng).GetValue('end');
+    if Fin is TJSONObject then
     begin
-      TJSONObject(Start).RemovePair('character').Free;
-      TJSONObject(Start).AddPair('character', TJSONNumber.Create(Col));
-      // ...y el end, si quedaba detras en la misma linea: el motor da un rango
-      // vacio en la 0 y quedaba al reves (start 15, end 0; medido en vivo)
-      var Fin := TJSONObject(Rng).GetValue('end');
-      if Fin is TJSONObject then
+      var FL := TJSONObject(Fin).GetValue('line');
+      var FC := TJSONObject(Fin).GetValue('character');
+      if (FL <> nil) and (FC <> nil) and ((FL.GetValue<Integer> > L.GetValue<Integer>) or
+         (FC.GetValue<Integer> > Col)) then
       begin
-        var FL := TJSONObject(Fin).GetValue('line');
-        var FC := TJSONObject(Fin).GetValue('character');
-        if (FL <> nil) and (FC <> nil) and (FL.GetValue<Integer> = L.GetValue<Integer>) and
-           (FC.GetValue<Integer> < Col) then
-        begin
-          TJSONObject(Fin).RemovePair('character').Free;
-          TJSONObject(Fin).AddPair('character', TJSONNumber.Create(Col));
-        end;
+        TJSONObject(Start).RemovePair('character').Free;
+        TJSONObject(Start).AddPair('character', TJSONNumber.Create(Col));
+        Exit;
       end;
     end;
+    var Empieza := -1;
+    var Nombre := IdentifierAt(LaLinea, Col, Empieza); // el que hay en la columna que se contesta
+    if Empieza <> Col then
+      Nombre := '';
+    var Linea := L.GetValue<Integer>; // lo de dentro del range se libera con el
+    TJSONObject(AV).RemovePair('range').Free;
+    TJSONObject(AV).AddPair('range', RangoDeNombre(Linea, Col, Nombre));
   end;
 
 begin

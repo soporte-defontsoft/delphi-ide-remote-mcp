@@ -229,6 +229,9 @@ function DefinicionDeLoPreguntado(AClient: TLspClient; const APath: string;
 
 { La respuesta de una definition con OTRO sitio: AIdent en la columna ACol de la linea ALinea de AUri }
 function RespuestaEn(const AUri: string; ALinea, ACol: Integer; const AIdent: string): TJSONObject;
+{ El range de un nombre AIdent en su linea, como lo da un LSP: del primero de sus caracteres a detras del
+  ultimo. EL compositor (RespuestaEn, y el que completa el vacio del motor en delphi_definition) }
+function RangoDeNombre(ALinea, ACol: Integer; const AIdent: string): TJSONObject;
 
 { LA primera ubicacion del result de una respuesta textDocument/* del motor:
   un Location o un LocationLink (targetUri, targetSelectionRange o
@@ -585,7 +588,7 @@ begin
     Result := ColumnaDelNombrado(AVista[ALinea], AIdent) >= 0;
 end;
 
-function RespuestaEn(const AUri: string; ALinea, ACol: Integer; const AIdent: string): TJSONObject;
+function RangoDeNombre(ALinea, ACol: Integer; const AIdent: string): TJSONObject;
 
   function Posicion(AColumna: Integer): TJSONObject;
   begin
@@ -596,13 +599,17 @@ function RespuestaEn(const AUri: string; ALinea, ACol: Integer; const AIdent: st
 
 begin
   Result := TJSONObject.Create;
+  Result.AddPair('start', Posicion(ACol));
+  Result.AddPair('end', Posicion(ACol + Length(AIdent)));
+end;
+
+function RespuestaEn(const AUri: string; ALinea, ACol: Integer; const AIdent: string): TJSONObject;
+begin
+  Result := TJSONObject.Create;
   var Lugar := TJSONObject.Create;
   Result.AddPair('result', Lugar);
   Lugar.AddPair('uri', AUri);
-  var Rango := TJSONObject.Create;
-  Lugar.AddPair('range', Rango);
-  Rango.AddPair('start', Posicion(ACol));
-  Rango.AddPair('end', Posicion(ACol + Length(AIdent)));
+  Lugar.AddPair('range', RangoDeNombre(ALinea, ACol, AIdent));
 end;
 
 { Si lo de ACol en ALinea se declara ahi por su FORMA: el nombre de un 'on E:' o de un 'for var I'. No hay a

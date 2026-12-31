@@ -18,6 +18,8 @@ desde la 1.20 kind=implementation es definition.
      descripcion; el motor contesta ahi la declaracion (Mistral por Hermes, 24-dic-2026; ROJAS contra la 1.37.0)
   D8 lo mismo con un metodo, TFoo.Bar, y con la segunda de dos sobrecargas (ROJAS igual), esta con su rango entero
   D9 controles: desde la declaracion, el cuerpo; desde un parametro de esa cabecera, el parametro
+  D10 (V1 de la 1.41) el range de una respuesta es el nombre: empieza en su primera letra y acaba detras de la ultima.
+     ROJA contra la 1.40.0: acababa donde empezaba, un rango vacio
 
 Uso:  python tests/python/test_definition_implementation_120.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -76,6 +78,18 @@ try:
     f3, l3, j3 = destino('declaration')
     check('D3 kind=declaration: la de la interface de UComun (linea0 2)',
           f3 == 'UComun.pas' and l3 == 2, str(j3)[:300])
+    def nombrado(j):
+        """El texto que abarca el range de la respuesta, en su fichero ('' si es vacio o de varias lineas)."""
+        a, b = ((j.get('range') or {}).get(x) or {} for x in ('start', 'end'))
+        if a.get('line') is None or a.get('line') != b.get('line'):
+            return ''
+        ruta = {'UComun.pas': comun, 'UClaseZ.pas': clase}.get(os.path.basename(str(j.get('path', ''))))
+        return open(ruta).read().splitlines()[a['line']][a['character']:b['character']] if ruta else ''
+
+    check('D10 el range de definition y el de declaration son el nombre, Saluda (ROJA contra la 1.40.0: vacios)',
+          [nombrado(j1), nombrado(j3)] == ['Saluda', 'Saluda'], (j1.get('range'), j3.get('range')))
+    j = mc.como_json(call('delphi_definition', {'path': clase, 'line': 8, 'character': 15, 'kind': 'declaration'}, 300))
+    check('D10 ...y el de un metodo, Bar, dentro de su clase', nombrado(j) == 'Bar', j.get('range'))
     for caso, path, linea, col, esperada in (
             ('D4 desde la cabecera del cuerpo de Saluda', comun, 4, 12, 2),
             ('D5 desde la cabecera del cuerpo de TFoo.Bar', clase, 8, 15, 5),
