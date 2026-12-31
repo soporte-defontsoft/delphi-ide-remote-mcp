@@ -244,6 +244,21 @@ check('search content: ruta + linea + texto',
 out = s.call('vault_search', {"target": "content", "pattern": "linea viva",
                               "subfolder": "projects"})
 check('search content: subfolder acota', 'context.md' in out and 'fuera.md' not in out, out[:200])
+# (V2 de la 1.41) una fila de tabla de 6.000 letras: solo lo de alrededor del acierto, con su numero de linea, y se dice.
+# ROJA contra la 1.40.0: la linea entera
+LARGA = os.path.join(VAULT, 'projects', 'larga.md')
+with open(LARGA, 'w', encoding='utf-8', newline='\n') as f:
+    f.write('| corta AGUJA |\n| ' + 'a' * 3000 + ' AGUJA ' + 'z' * 3000 + ' |\n')
+out = s.call('vault_search', {"target": "content", "pattern": "AGUJA", "subfolder": "projects"})
+filas = [l for l in out.splitlines() if 'larga.md:' in l]
+check('search content: de una linea larga, 300 letras de alrededor del acierto (VAULT-047)',
+      len(filas) == 2 and filas[0].endswith(':1: | corta AGUJA |') and
+      re.search(r':2: \.\.\.a{140,150} AGUJA z{140,150}\.\.\.$', filas[1]) is not None and
+      mc.es(out, 'SN_VAULT_LINEAS_LARGAS_FMT'), out[:900])
+out = s.call('vault_search', {"target": "content", "pattern": "corta AGUJA", "subfolder": "projects"})
+check('search content: control: sin lineas largas, sin esa nota', 'corta AGUJA' in out and
+      not mc.es(out, 'SN_VAULT_LINEAS_LARGAS_FMT'), out[:300])
+os.remove(LARGA)
 out = s.call('vault_search', {"target": "content", "pattern": "no-existe-esto-xyz"})
 check('search: sin resultados lo dice y recuerda el indice',
       mc.es(out, 'SN_VAULT_SIN_RESULTADOS_RECUERDA_INDICE_FMT'), out[:150])

@@ -201,6 +201,9 @@ function PrincipioDeTexto(const ATexto: string; AMax: Integer): string;
   (Lsp.Patch.EcoDeLinea), que cortaban cada uno a su manera, el extracto sin
   marca (C15 de la 1.26). }
 function LineaCitada(const ALinea: string; AMax: Integer = 120): string;
+{ ...y la de un acierto, que puede estar muy dentro de ella: AMax caracteres de alrededor de los ALargo que
+  empiezan en AIni (1-based, en ALinea tal cual), con '...' por donde se corta }
+function LineaCitadaEn(const ALinea: string; AIni, ALargo, AMax: Integer): string;
 { La linea ALinea (1-based) de ALineas como la nombra una respuesta: LineaCitada
   a 120. La de un error del parser, la de una forma que no es la del IDE, la
   de un uso que impide borrar, la que el lector de un form salto o la que su
@@ -225,7 +228,8 @@ uses
   Lsp.Mascara,   // MaskDriveText
   Lsp.Texts,     // MsgFmt: la nota del recorte
   Lsp.Rutas,
-  Lsp.Lineas;    // LineasDelTexto, EL troceador
+  Lsp.Lineas,    // LineasDelTexto, EL troceador
+  System.Math;
 
 function LineasDeSalida: Integer;
 begin
@@ -563,6 +567,22 @@ begin
   Result := ALinea.Trim;
   if Length(Result) > AMax then
     Result := PrincipioDeTexto(Result, AMax) + '...';
+end;
+
+function LineaCitadaEn(const ALinea: string; AIni, ALargo, AMax: Integer): string;
+begin
+  if Length(ALinea.Trim) <= AMax then
+    Exit(ALinea.Trim);
+  // el acierto, en medio; pegado a un extremo, lo que sobre a ese lado va al otro
+  var Desde := AIni - Max(0, AMax - ALargo) div 2;
+  Desde := Max(1, Min(Desde, Length(ALinea) - AMax + 1));
+  if (Desde > 1) and ALinea[Desde].IsLowSurrogate then
+    Inc(Desde); // no partir un par UTF-16
+  Result := PrincipioDeTexto(Copy(ALinea, Desde, MaxInt), AMax);
+  if Desde + Length(Result) <= Length(ALinea) then
+    Result := Result + '...';
+  if Desde > 1 then
+    Result := '...' + Result;
 end;
 
 function ExtractoDeLinea(const ALineas: TArray<string>; ALinea: Integer): string;

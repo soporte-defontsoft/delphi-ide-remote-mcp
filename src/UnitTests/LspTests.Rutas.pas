@@ -2185,6 +2185,11 @@ begin
     'otro codigo de la misma cadena: es el proyecto');
   Assert.IsFalse(Juzga(['C:\RAD\37.0\bin\CodeGear.Deployment.targets(685,5): error : Required local file "a.txt" not found']),
     'sin codigo: es el proyecto');
+  Assert.IsTrue(Juzga(['C:\RAD\37.0\bin\CodeGear.Deployment.targets(1075,5): error MSB3061: Unable to delete file ' +
+    '".\Android64\Debug\Rb3\bin\Rb3.apk". Could not find a part of the path ''N:\x\Rb3.apk''.']), 'el quinto, sin su carpeta');
+  Assert.IsFalse(Juzga(['C:\RAD\37.0\bin\CodeGear.Deployment.targets(1075,5): error MSB3061: Unable to delete file ' +
+    '".\Android64\Debug\Rb3\bin\Rb3.apk". The process cannot access the file because it is being used by another process.']),
+    '...y con el .apk en uso no: eso es del agente');
   Assert.IsFalse(Juzga(['D:\Proyecto\Rb.dproj(12,5): error E0009: Cannot create file']),
     'el codigo del azar, pero no de la instalacion');
   Assert.IsFalse(Juzga(['C:\RAD\37.0\bin\CodeGear.Deployment.targets(2475,5): error E0009: x',

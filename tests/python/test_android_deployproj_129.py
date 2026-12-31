@@ -9,12 +9,17 @@ de Linux64/Win64 (BUILD-014): msbuild paraba con E8712 (AndroidManifest.xml does
   Q1 ...el grupo de Linux64 sigue tal cual, y el de Android64 lleva su manifiesto y su salida con la config
   Q2 otro Deploy: nada que anadir, el .deployproj no cambia y sin nota
   Q3 el grupo vacio del IDE para Android64 (y uno de Win64): se llena, sale el .apk y el de Win64 no se toca
+  Q4 (V33 de la 1.41, informe de campo) EL_SecureFileSharing=true en un proyecto que ya desplegaba: el Deploy sale, con
+     provider_paths.xml dentro del .apk, y BUILD-103 lo dice. ROJO contra la 1.40.0 (E8200, xml/provider_paths not found)
+  Q4 ...en las dos configuraciones, y solo eso; otro Deploy no lo repite
+  Q5 un manifiesto nuevo con la propiedad puesta (add-deployfile lo genera sin compilar): ya lo lleva; sin ella, no
 
 Uso:  python tests/python/test_android_deployproj_129.py [ruta-a-DelphiLspMcp.exe]
 """
 import hashlib
 import os
 import re
+import zipfile
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -92,6 +97,42 @@ try:
     j = deploy(D1)
     check('Q2 otro Deploy: sale, el .deployproj no cambia y sin nota del manifiesto',
           j.get('success') is True and huella(D1) == h and not j.get('deployManifest'), str(j)[:300])
+
+    # ------------------------------------------------------------------ Q4
+    antes = lee(D1)
+    check('Q4 control: sin la propiedad, el manifiesto no nombra provider_paths.xml', 'provider_paths' not in antes, antes[-400:])
+    r = S.call('delphi_config', {'command': 'set-property', 'project': D1, 'platform': 'Android64',
+                                 'name': 'EL_SecureFileSharing', 'value': 'true'})
+    j = deploy(D1)
+    dentro = zipfile.ZipFile(apk(D1)).namelist() if os.path.isfile(apk(D1)) else []
+    check('Q4 EL_SecureFileSharing=true en uno que ya desplegaba: sale, y el .apk lleva provider_paths.xml. ROJO contra la 1.40.0',
+          j.get('success') is True and 'res/xml/provider_paths.xml' in dentro, (r[:200], str(j)[:500], dentro[:40]))
+    x = lee(D1)
+    check('Q4 ...BUILD-103 lo dice, y el manifiesto gana una entrada por configuracion y nada mas',
+          mc.abre(j.get('deployManifest', ''), 'SN_BUILD_ANDROID_RECURSOS_FMT') and
+          x.count('<DeployFile ') == antes.count('<DeployFile ') + 2 and x.count('AndroidFileProvider') == 2 and
+          all("\\%s\\provider_paths.xml\" Condition=\"'$(Config)'=='%s'\"" % (c, c) in x for c in ('Debug', 'Release')),
+          (j.get('deployManifest'), re.findall(r'<DeployFile [^>]*provider[^>]*>', x)))
+    h = huella(D1)
+    j = deploy(D1)
+    check('Q4 ...y otro Deploy no lo repite', j.get('success') is True and huella(D1) == h and not j.get('deployManifest'),
+          str(j)[:300])
+
+    # ------------------------------------------------------------------ Q5
+    for nombre, puesta in (('Af', True), ('Ag', False)):
+        D5 = proyecto(nombre, '')
+        os.remove(os.path.splitext(D5)[0] + '.deployproj')
+        if puesta:
+            S.call('delphi_config', {'command': 'set-property', 'project': D5, 'platform': 'Android64',
+                                     'name': 'EL_SecureFileSharing', 'value': 'true'})
+        dato = os.path.join(os.path.dirname(D5), 'dato.txt')
+        with open(dato, 'w') as f:
+            f.write('x')
+        r = S.call('delphi_config', {'command': 'add-deployfile', 'project': D5, 'platform': 'Android64', 'config': 'Debug',
+                                     'path': dato, 'remotedir': 'assets\\internal'})
+        check('Q5 un manifiesto nuevo, %s la propiedad: %s' % (('con', 'lo lleva') if puesta else ('sin', 'no lo nombra')),
+              not mc.fallo(r) and 'ProjectAndroidManifest' in lee(D5) and
+              lee(D5).count('AndroidFileProvider') == (2 if puesta else 0), (r[:300], lee(D5).count('AndroidFileProvider')))
 
     # ------------------------------------------------------------------ Q3
     WIN = grupo_salida('Win64', 'Ae', 'Ae.exe')

@@ -7919,6 +7919,15 @@ const
     'area, and FMX paints later siblings on top - what this crop shows of it ' +
     'is theirs. state=%s.Visible=False draws it without the first one.';
 
+  { las dos de la VCL (V27 de la 1.41). %0:s el pedido, %1:s lo que lo tapa o no se pinta, %2:s el state que lo ensena }
+  SN_DSGN_PREVIEW_TAPADO_VCL_FMT =
+    '[DSGN-285] %0:s is covered: %1:s is painted over all of it (the VCL designer paints a control with ' +
+    'Visible = False too), and this crop shows that. state=%2:s draws the form without it; the file ' +
+    'stays as it is.';
+  SN_DSGN_PREVIEW_NO_SE_PINTA_FMT =
+    '[DSGN-286] %0:s is NOT drawn: %1:s is not shown (a page that is not the active one, for one), and ' +
+    'this crop shows what is in its place. state=%2:s draws it; the file stays as it is.';
+
   SR_DESIGNER_PREVIEW_SIN_COMPONENTE_FMT =
     '[DSGN-066 NOT_FOUND] There is no component %s drawn in %s, so there ' +
     'is nothing to crop to: delphi_designer command=tree lists its ' +
@@ -8408,6 +8417,10 @@ const
   SF_DESIGNER_APLANA_PERDIDO_FMT = '%0:s.%1:s = %2:s (%3:s)';
   { uno de notCarried: %0:s la clase que se quita, %1:s su rutina, %2:s la clase que la sobrescribe }
   SF_DESIGNER_APLANA_OVERRIDE_FMT = '%0:s.%1:s (%2:s overrides it: its virtual leaves with %0:s)';
+  { ...y una interfaz de su lista, que la clase que se aplana no lleva en la suya: compila igual y falla al
+    ejecutar (informe de campo del 30-dic-2026) }
+  SF_DESIGNER_APLANA_INTERFAZ_FMT = '%0:s: interface %1:s (%2:s no longer implements it: Supports gives False, ' +
+    'and the compiler does not say so)';
   { %0:s la clase, %1:s las lineas: Componente.Evento = Metodo (Clase) }
   SR_DESIGNER_APLANA_MANEJADORES_FMT =
     '[DSGN-234 INVALID_PARAM] Flattening %0:s would lose handlers that only a class it stops ' +
@@ -9636,7 +9649,8 @@ const
     'the same time - from another agent, server or machine: E0009 Cannot create ' +
     'file ...\res\..., E0018 Unable to delete directory, E2312 ' +
     'NoSuchFileException ...\assets, MSB4018 CopyFiles or ' +
-    'WriteLinesToFileIfChanged. It is not your project. Repeating at once fails ' +
+    'WriteLinesToFileIfChanged, MSB3061 Unable to delete file (Could not find a ' +
+    'part of the path). It is not your project. Repeating at once fails ' +
     'again: wait until no other Android Deploy is running on that share, then ' +
     'a minute or two more (measured: it came back 50 to 80 seconds after the ' +
     'other one stopped), and repeat the same call - or build the project from ' +
@@ -11917,6 +11931,13 @@ const
     'styles/strings/colors, default icons and splash artwork, the compiled ' +
     'library -; the other platforms'' entries were not touched.';
 
+  { ...y cuando lo unico que le faltaba era un recurso que el build genera por una propiedad del proyecto
+    (EL_SecureFileSharing; V33 de la 1.41). %s sus nombres }
+  SN_BUILD_ANDROID_RECURSOS_FMT =
+    '[BUILD-103] Added to the project''s .deployproj, in the configurations that build it: %s. The build ' +
+    'generates it because of a property of the project (Secure File Sharing), and the AndroidManifest names ' +
+    'it: without it the package does not assemble. The IDE adds the same entry.';
+
   SN_BUILD_ANDROID_NEW =
     '[BUILD-039] No .deployproj existed, so the standard Android ' +
     'deployment manifest was generated next to the project (generated ' +
@@ -12587,6 +12608,11 @@ const
 
   SN_VAULT_RESULTADOS_FMT =
     '[VAULT-040] %d result(s)%s:';
+  { en target=content, si alguna linea es larga (una fila de una tabla puede tener 3.000 letras, y 50 de ellas
+    llenaban el contexto; V2 de la 1.41). %d el tope }
+  SN_VAULT_LINEAS_LARGAS_FMT =
+    '[VAULT-047] Of a line over %d characters, only the part around the match ("..." marks the cut): ' +
+    'vault_read with its number in offset and limit=1 gives it whole.';
 
   SN_VAULT_SIN_RESULTADOS_RECUERDA_INDICE_FMT =
     '[VAULT-013] No results for "%s" (%s). Remember: the index ' +

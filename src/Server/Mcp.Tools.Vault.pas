@@ -621,6 +621,8 @@ begin
 end;
 
 function TVaultSearchTool.ExecuteWithParams(const Params: TVaultSearchParams): string;
+const
+  TOPE_DE_LINEA = 300; // caracteres de cada acierto
 var
   Notes: TStringList;
   Root, Rel, Pat, Line: string;
@@ -630,7 +632,9 @@ var
   ByContent: Boolean;
   Expr: TExprDelAgente;
   F: string;
+  Largas: Boolean; // alguna linea va cortada
 begin
+  Largas := False;
   // EL juez: sin declarar (VAULT-035) o declarado e inalcanzable (VAULT-043)
   Result := VaultNoDisponible;
   if Result <> '' then
@@ -713,7 +717,10 @@ begin
           case Expr.Busca(Line, 1, Ini, Lon) of
             rbCasa:
               if Pag.Entra then
-                Sb.AppendLine(Format('%s:%d: %s', [Rel, LineNo, Line.Trim]));
+              begin
+                Sb.AppendLine(Format('%s:%d: %s', [Rel, LineNo, LineaCitadaEn(Line, Ini, Lon, TOPE_DE_LINEA)]));
+                Largas := Largas or (Length(Line.Trim) > TOPE_DE_LINEA);
+              end;
             rbSeRinde:
               Exit(MsgFmt(SR_SEARCH_REGEX_CARA_FMT, [LineNo, Rel]));
           end;
@@ -743,6 +750,8 @@ begin
       // el tope, si es el que corto (la nota de TPagina, la de toda lista)
       if Pag.NotaDeTope <> '' then
         Result := Result + #10 + Pag.NotaDeTope;
+      if Largas then
+        Result := Result + #10 + MsgFmt(SN_VAULT_LINEAS_LARGAS_FMT, [TOPE_DE_LINEA]);
       Result := Result + #10#10 + Sb.ToString;
     end;
   finally
