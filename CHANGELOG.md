@@ -71,6 +71,9 @@ the MCP `initialize` response (`serverInfo.version`).
   the next step (`atline`, `occurrence`, `toline`) took the new one for the old one: `Dos;` replaced by `Dos; / except /
   Otro;` just before an `except`, and "delete that `except`" deleted the one just inserted; with a range, it deleted the
   new code. Where a step wrote is now known, not worked out by comparing the file before and after.
+- **`delphi_changeset`: a `commit` refused after a `preview` that said `ready`.** An anchor that is one line of the file
+  before the changeset goes to that line even when an earlier step inserts another equal to it, as the tool says; the commit
+  looked for it again in the changed file and undid everything (`EDIT-077`).
 - **`delphi_docs` with the help of Delphi 13.2**: 257 pages of it only lead to another one, and none was followed: reading
   `topics:FormatDateTime.htm` answered the name of the page and not the page. That help links its own pages by their web
   address, where the one of 13.1 names the file. 255 of them now give their page; the other two are in no help installed.

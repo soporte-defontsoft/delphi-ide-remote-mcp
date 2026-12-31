@@ -14,6 +14,8 @@ siguiente escribia sobre lo que acababa de poner el primero, contestando OK. La 
   C4 changeset: editar la 2 metiendo dos lineas, la primera igual que la 3, y quitar la 3
   C5 edits de delphi_textedit y de delphi_edit: lo mismo, con occurrence y toline
   C6 dos lineas iguales seguidas: quitar una y editar la otra
+  C7 un ancla sin atline, unica en el fichero de antes, y un paso anterior del lote que mete otra linea igual: el preview
+     decia ready y el commit se negaba (EDIT-077), cuando las anclas son las del fichero de antes (31-dic-2026)
 
 Uso:  python tests/python/test_changeset_atline_129.py [ruta-a-DelphiLspMcp.exe]
 """
@@ -100,6 +102,21 @@ try:
     hay = open(K, 'rb').read()
     check('C6 dos lineas iguales seguidas, quitar la primera y editar la segunda: cada una la suya. ROJO contra 1.40.0',
           mc.abre(r, 'SN_CHANGESET_COMMITTED_FMT') and hay == b'a\r\nY\r\nb\r\n', (r[:240], hay))
+    # C7
+    open(K, 'wb').write(b'uno\r\ndos\r\ntres\r\ncuatro\r\n')
+    r = lote([{'kind': 'edit', 'path': K, 'old': 'uno', 'new': 'uno\r\ntres'},
+              {'kind': 'edit', 'path': K, 'old': 'cuatro', 'new': 'tres\r\ncuatro'},
+              {'kind': 'edit', 'path': K, 'old': 'tres', 'new': 'TRES'}])
+    hay = open(K, 'rb').read()
+    check('C7 un ancla unica en el fichero de antes va a su linea aunque un paso anterior meta otras iguales. ROJO contra 1.40.0',
+          mc.abre(r, 'SN_CHANGESET_COMMITTED_FMT') and hay == b'uno\r\ntres\r\ndos\r\nTRES\r\ntres\r\ncuatro\r\n', (r[:240], hay))
+    open(P, 'wb').write(CABEZA + b'  except\r\n    Tres;\r\n' + PIE)
+    r = lote([{'kind': 'edit', 'path': P, 'old': '    Dos;', 'new': '    Tres;\r\n    Dos;'},
+              {'kind': 'edit', 'path': P, 'old': '    Tres;', 'new': '    raise;'}])
+    hay = open(P, 'rb').read()
+    check('C7 ...y en un fuente de Delphi: el codigo que se copia arriba y se cambia abajo. ROJO contra 1.40.0',
+          mc.abre(r, 'SN_CHANGESET_COMMITTED_FMT') and
+          hay == CABEZA.replace(b'    Dos;', b'    Tres;\r\n    Dos;') + b'  except\r\n    raise;\r\n' + PIE, (r[:240], hay[-110:]))
 finally:
     srv.cierra()
     mc.borra(BASE)

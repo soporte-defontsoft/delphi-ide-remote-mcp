@@ -124,6 +124,7 @@ type
     OldLine: string;   // edit: the anchor line
     NewText: string;   // edit: replacement
     AtLine: Integer;   // edit: 1-based disambiguation, 0 = unset
+    EnLinea: Integer;  // edit sin atline: donde encontro su ancla el preview, en el fichero de ANTES del lote (0 = no lo hay)
     Content: string;   // create
   end;
 
@@ -1183,6 +1184,12 @@ begin
             begin
               Obj.AddPair('anchor', 'ok');
               Escritas.AddOrSetValue(ClaveDeLinea(Op.Path, LineaAncla), I + 1);
+              // ...y el commit va a ESA linea, movida por los pasos de antes: volvia a buscar el
+              // ancla en el fichero ya cambiado y, si uno de antes habia metido otra igual, se
+              // negaba (EDIT-077) tras un preview que decia ready (tandas al azar, 31-dic-2026)
+              var Apilada := C.Ops[I]; // (Op puede llevar la ruta de hoy, no la suya)
+              Apilada.EnLinea := LineaAncla;
+              C.Ops[I] := Apilada;
             end
             else
             begin
@@ -1286,7 +1293,7 @@ begin
         var Lineas: TArray<Integer>;
         SetLength(Lineas, C.Ops.Count);
         for I := 0 to C.Ops.Count - 1 do
-          Lineas[I] := C.Ops[I].AtLine;
+          Lineas[I] := (if C.Ops[I].AtLine > 0 then C.Ops[I].AtLine else C.Ops[I].EnLinea);
         // La identidad de cada fichero a lo largo del lote: un move la lleva de
         // su ruta a la nueva, y lo que se apilo despues sobre la nueva es el
         // MISMO fichero, al que movieron las lineas los pasos de antes del move
