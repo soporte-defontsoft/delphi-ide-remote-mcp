@@ -304,6 +304,7 @@ begin
   Estilos.EnEstilos := True;
   Result := Result + [Estilos];
   Result := Result + [Sitio('RcCompile', 'Include'), Sitio('RcItem', 'Include'),
+    Sitio('JavaReference', 'Include'),
     Sitio('DeployFile', 'LocalName'), Sitio('Import', 'Project', '.optset'),
     Sitio('Import', 'Condition', '.optset', True)];
 end;

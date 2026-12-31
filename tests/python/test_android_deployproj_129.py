@@ -100,7 +100,8 @@ try:
 
     # ------------------------------------------------------------------ Q4
     antes = lee(D1)
-    check('Q4 control: sin la propiedad, el manifiesto no nombra provider_paths.xml', 'provider_paths' not in antes, antes[-400:])
+    check('Q4 control: sin la propiedad, el manifiesto no nombra provider_paths.xml',
+          'AndroidManifest.xml' in antes and 'provider_paths' not in antes, antes[-400:])
     r = S.call('delphi_config', {'command': 'set-property', 'project': D1, 'platform': 'Android64',
                                  'name': 'EL_SecureFileSharing', 'value': 'true'})
     j = deploy(D1)

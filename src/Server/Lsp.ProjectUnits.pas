@@ -187,6 +187,9 @@ function RemoveProjectUnit(const AProject, APasPath: string;
   inversa. Bajo el cerrojo de las ediciones y TODO O NADA, como add-unit. }
 function AddProjectResource(const AProject, AFile, AId, ATipo: string): string;
 function RemoveProjectResource(const AProject, AFile: string): string;
+{ Libraries de una plataforma Android en el IDE (V34 de la 1.41, de David): AFile, un .jar propio,
+  como JavaReference del .dproj; o quitarlo. msbuild lo mete en classes.dex. Coge el cerrojo. }
+function ProjectJar(const AProject, AFile: string; AQuita: Boolean): string;
 
 { Re-points an existing entry to where its file is now (fix-references: the
   file found by its name; the file's header decides the unit name). }
@@ -1777,14 +1780,14 @@ begin
     '        </RcItem>' + AEol;
 end;
 
-{ Donde el IDE pone un RcItem: tras el ultimo que haya; si no, tras las unidades (las
-  DCCReference) y antes de las BuildConfiguration, medido; sin ellas, tras el DelphiCompile; sin
-  el, donde iria una unidad (InsertDccRef). }
-function InsertRcItem(const Xml, AElement: string): string;
+{ Donde el IDE pone un item AEtiqueta del proyecto (RcItem, JavaReference): tras el ultimo que
+  haya; si no, tras las unidades (las DCCReference) y antes de las BuildConfiguration, medido; sin
+  ellas, tras el DelphiCompile; sin el, donde iria una unidad (InsertDccRef). }
+function InsertItem(const Xml, AEtiqueta, AElement: string): string;
 var
   Desde, At: Integer;
 begin
-  var Tras := TramosDeEtiqueta(Xml, 'RcItem', True);
+  var Tras := TramosDeEtiqueta(Xml, AEtiqueta, True);
   if Length(Tras) = 0 then
     Tras := TramosDeEtiqueta(Xml, 'DCCReference', True);
   if Length(Tras) = 0 then
@@ -1795,12 +1798,12 @@ begin
   Result := Copy(Xml, 1, At - 1) + AElement + Copy(Xml, At, MaxInt);
 end;
 
-{ El RcItem del fichero de clave AClave (ClaveDeIncludeDe) en Xml, el .dproj ADproj }
-function FindRcItem(const Xml, ADproj, AClave: string; out ATramo: TTramoXml): Boolean;
+{ El item AEtiqueta del fichero de clave AClave (ClaveDeIncludeDe) en Xml, el .dproj ADproj }
+function FindItem(const Xml, ADproj, AEtiqueta, AClave: string; out ATramo: TTramoXml): Boolean;
 begin
   Result := False;
-  for var T in TramosDeEtiqueta(Xml, 'RcItem', True) do
-    if ClaveDeIncludeDe(ADproj, AtributoDeTramo(Xml, T, 'RcItem', 'Include')) = AClave then
+  for var T in TramosDeEtiqueta(Xml, AEtiqueta, True) do
+    if ClaveDeIncludeDe(ADproj, AtributoDeTramo(Xml, T, AEtiqueta, 'Include')) = AClave then
     begin
       ATramo := T;
       Exit(True);
@@ -1835,7 +1838,7 @@ begin
   Xml := PatchLoadText(Dproj, EncX);
   var Incluido := IncludeFor(Dproj, AFile);
   var Clave := ClaveDeIncludeDe(Dproj, Incluido);
-  if FindRcItem(Xml, Dproj, Clave, T) then
+  if FindItem(Xml, Dproj, 'RcItem', Clave, T) then
     Exit(MsgFmt(SN_RECURSO_PRESENT_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj),
       ValorDentro(Xml, 'ResourceId', T)]));
   var Usados: TArray<string> := [];
@@ -1882,7 +1885,7 @@ begin
   var Info := ReadDproj(Dproj);
   var Cfg := Info.ConfigPorDefecto;
   var Plat := Info.PlataformaPorDefecto;
-  Xml := InsertRcItem(Xml, RcItemXml(Incluido, Tipo, Id, SaltoDominante(Xml)));
+  Xml := InsertItem(Xml, 'RcItem', RcItemXml(Incluido, Tipo, Id, SaltoDominante(Xml)));
   var YaSeDespliega := False;
   var ClaseQueYa := '';
   for var D in DesplieguesDelProyecto(Xml) do
@@ -1929,7 +1932,7 @@ begin
     Exit;
   Xml := PatchLoadText(Dproj, EncX);
   var Clave := ClaveDeIncludeDe(Dproj, AFile);
-  if not FindRcItem(Xml, Dproj, Clave, T) then
+  if not FindItem(Xml, Dproj, 'RcItem', Clave, T) then
     Exit(MsgFmt(SN_RECURSO_ABSENT_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj)]));
   var Id := ValorDentro(Xml, 'ResourceId', T);
   ConSuLinea(Xml, T.Abre, T.Cierra, Desde, Hasta);
@@ -1996,6 +1999,73 @@ begin
       begin
         Result := RemoveProjectResourceNucleo(AProject, AFile);
       end);
+  finally
+    LeaveFileEdit;
+  end;
+end;
+
+{ EL escritor del JavaReference de un .jar, como lo escribe el IDE (medido en cuatro ejemplos de
+  Embarcadero, 31-dic-2026): Disabled vacio, que es que si se usa. }
+function JavaReferenceXml(const AInclude, AEol: string): string;
+begin
+  Result := '        <JavaReference ' + XmlAtributo('Include', AInclude) + '>' + AEol +
+    '            <Disabled/>' + AEol +
+    '        </JavaReference>' + AEol;
+end;
+
+function ProjectJar(const AProject, AFile: string; AQuita: Boolean): string;
+var
+  Dpr, Dproj, Enc, EncX, Xml: string;
+  T: TTramoXml;
+  Desde, Hasta: Integer;
+begin
+  EnterFileEdit;
+  try
+    Result := ResolveProjectPair(AProject, Dpr, Dproj);
+    if Result <> '' then
+      Exit;
+    Xml := PatchLoadText(Dproj, EncX);
+    var Incluido := IncludeFor(Dproj, AFile);
+    var Esta := FindItem(Xml, Dproj, 'JavaReference', ClaveDeIncludeDe(Dproj, Incluido), T);
+    if AQuita then
+    begin
+      if not Esta then
+      begin
+        var Hay: TArray<string> := [];
+        for var J in TramosDeEtiqueta(Xml, 'JavaReference', True) do
+          Hay := Hay + [AtributoDeTramo(Xml, J, 'JavaReference', 'Include')];
+        Exit(MsgFmt(SR_JAR_NO_ESTA_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj),
+          (if Hay = nil then MsgText(SF_JAR_NINGUNO) else string.Join(', ', Hay))]));
+      end;
+      ConSuLinea(Xml, T.Abre, T.Cierra, Desde, Hasta);
+      Delete(Xml, Desde, Hasta - Desde);
+      PatchSaveText(Dproj, Xml, EncX);
+      Exit(MsgFmt(SN_JAR_REMOVED_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj)]));
+    end;
+    if not SameText(TPath.GetExtension(AFile), '.jar') then
+      Exit(MsgFmt(SR_JAR_NO_ES_JAR_FMT, [TPath.GetFileName(AFile)]));
+    if not TFile.Exists(AFile) then
+      Exit(MsgFmt(SR_JAR_MISSING_FMT, [AFile]));
+    // en el IDE, Libraries cuelga de una plataforma Android: sin ella, o en un paquete, msbuild no
+    // hace classes.dex (CodeGear.Common.Targets, BuildClassesDex) y el .jar no iria a ningun sitio
+    var EsDeAndroid := False;
+    for var P in ReadDproj(Dproj).Activas do
+      EsDeAndroid := EsDeAndroid or (SistemaDePlataforma(P) = spAndroid);
+    if not EsDeAndroid or EsFuenteDePaquete(PatchLoadText(Dpr, Enc)) then
+      Exit(MsgFmt(SR_JAR_SIN_ANDROID_FMT, [TPath.GetFileName(Dproj)]));
+    var Suyo := JavaReferenceXml(Incluido, SaltoDominante(Xml));
+    if Esta then
+    begin
+      // el que el IDE tiene desmarcado (Disabled a True) se marca; el que ya va, se queda como esta
+      if not EsVerdadDeMsbuild(ValorDentro(Xml, 'Disabled', T)) then
+        Exit(MsgFmt(SN_JAR_PRESENT_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj)]));
+      ConSuLinea(Xml, T.Abre, T.Cierra, Desde, Hasta);
+      Xml := Copy(Xml, 1, Desde - 1) + Suyo + Copy(Xml, Hasta, MaxInt);
+    end
+    else
+      Xml := InsertItem(Xml, 'JavaReference', Suyo);
+    PatchSaveText(Dproj, Xml, EncX);
+    Result := MsgFmt(SN_JAR_ADDED_FMT, [TPath.GetFileName(AFile), TPath.GetFileName(Dproj)]);
   finally
     LeaveFileEdit;
   end;

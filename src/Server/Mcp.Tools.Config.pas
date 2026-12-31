@@ -73,7 +73,7 @@ type
     // tambien: se quedo fuera de la lista y un DeployFile de la maquina del autor
     // no se podia quitar del .dproj, que solo escribe delphi_config (informe de
     // fable, 6-nov-2026)
-    [NombreSiComando('remove-unit,remove-searchpath,remove-project,remove-deployfile,remove-resource')]
+    [NombreSiComando('remove-unit,remove-searchpath,remove-project,remove-deployfile,remove-resource,remove-jar')]
     property Path: string read FPath write FPath;
     // VARIAS carpetas de add/remove-searchpath en una llamada (1.21.4), una
     // LISTA como paths de delphi_git: la jaula juzga cada una, y en
@@ -2679,7 +2679,7 @@ const
   { los comandos de delphi_config con sus parametros: EL juez de cuales hay (la negativa de uno
     que no lo es, CFG-084, se compone de aqui: era una tercera lista a mano y no tenia los de
     W24) y de que parametros lleva cada uno (ParametroQueSobra) }
-  COMANDOS_DE_CONFIG: array [0 .. 47] of string = (
+  COMANDOS_DE_CONFIG: array [0 .. 51] of string = (
     'view', 'section',
     'add-platform', 'platform sdk profile',
     'remove-platform', 'platform',
@@ -2700,6 +2700,8 @@ const
     'remove-unit', 'path',
     'add-resource', 'path name value',
     'remove-resource', 'path',
+    'add-jar', 'path',
+    'remove-jar', 'path',
     'fix-references', '',
     'save-as', 'name',
     'add-project', 'path',
@@ -2872,14 +2874,14 @@ begin
     if Length(RutasUnidades) > 0 then
       RutaUnidad := RutasUnidades[0];
   end
-  else if MatchText(Cmd, ['remove-unit', 'remove-resource']) and (Params.Path.Trim <> '') then
+  else if MatchText(Cmd, ['remove-unit', 'remove-resource', 'remove-jar']) and (Params.Path.Trim <> '') then
   begin
     Result := RutaEnLaCarpeta(TPath.GetDirectoryName(Proj), Params.Path, Params.Path, RutaUnidad);
     if Result <> '' then
       Exit;
   end
-  // add-resource (W24): el fichero, como el de add-unit (el resolutor y el juez de su texto)
-  else if (Cmd = 'add-resource') and (Params.Path.Trim <> '') then
+  // add-resource (W24) y add-jar: el fichero, como el de add-unit (el resolutor y el juez de su texto)
+  else if MatchText(Cmd, ['add-resource', 'add-jar']) and (Params.Path.Trim <> '') then
   begin
     Result := RutaQueEntra(TPath.GetDirectoryName(Proj), Params.Path, True, RutaUnidad);
     if Result <> '' then
@@ -2931,15 +2933,19 @@ begin
     Exit(ArreglaReferencias(Params.Project));
   // Resources and Images (W24 de la 1.35): cogen el cerrojo ellos, como add-unit; el fichero que
   // entra se LEE (va dentro del exe) y el proyecto se escribe
-  if MatchText(Cmd, ['add-resource', 'remove-resource']) then
+  // ...y Libraries (V34 de la 1.41): el .jar entra en el .apk
+  if MatchText(Cmd, ['add-resource', 'remove-resource', 'add-jar', 'remove-jar']) then
   begin
+    var EsJar := MatchText(Cmd, ['add-jar', 'remove-jar']);
     if RutaUnidad = '' then
-      Exit(MsgText(SR_RECURSO_NEED_PATH));
+      Exit(if EsJar then MsgText(SR_JAR_NEED_PATH) else MsgText(SR_RECURSO_NEED_PATH));
     Result := WriteTargetDenied(Params.Project);
-    if (Result = '') and (Cmd = 'add-resource') then
+    if (Result = '') and MatchText(Cmd, ['add-resource', 'add-jar']) then
       Result := ReadPathDenied(RutaUnidad);
     if Result <> '' then
       Exit;
+    if EsJar then
+      Exit(ProjectJar(Params.Project, RutaUnidad, Cmd = 'remove-jar'));
     if Cmd = 'add-resource' then
       Exit(AddProjectResource(Params.Project, RutaUnidad, Params.Name, Params.Value));
     Exit(RemoveProjectResource(Params.Project, RutaUnidad));
