@@ -220,10 +220,20 @@ begin
 end;
 
 function RunAdb(const AAdb, AArgs: string; ATimeoutMs: Integer;
-  out AExitCode: Cardinal): string;
+  out AExitCode: Cardinal): string; overload;
 begin
   ArrancaAdb(AAdb);
   Result := RunCaptured(ComillasSinEscape(AAdb) + ' ' + AArgs, ATimeoutMs, AExitCode);
+end;
+
+{ ...y si lo paro nuestro plazo, aparte (ACortado): la linea que lo dice detras de la salida (SYS-049)
+  la quitaba el filter del logcat, y salia como un fallo de adb }
+function RunAdb(const AAdb, AArgs: string; ATimeoutMs: Integer; out AExitCode: Cardinal;
+  out ACortado: Boolean): string; overload;
+begin
+  ArrancaAdb(AAdb);
+  Result := DecodificaHijo(RunCapturedBytes(ComillasSinEscape(AAdb) + ' ' + AArgs, ATimeoutMs, AExitCode,
+    ACortado), phConsola);
 end;
 
 const
@@ -234,6 +244,11 @@ const
   ADB_ORDEN_DE_CAPTURA = 'screencap -p | { wm size </dev/null; wm density </dev/null; cat; }';
   { lo que tarde en hacerse y en llegar: por una wifi mala son segundos }
   ADB_PLAZO_DE_CAPTURA_MS = 90000;
+  { el log ENTERO del dispositivo: 32 MB en 4,7 s por la wifi de aqui (31-dic-2026). Si no llega, lo
+    ultimo: 20.000 lineas son 1,1 s por la misma. Entre los dos, los 45 s que esperaba antes }
+  ADB_PLAZO_DEL_LOG_MS = 30000;
+  ADB_PLAZO_DE_LO_ULTIMO_MS = 15000;
+  ADB_LO_ULTIMO = 20000;
 
 { La pantalla del dispositivo: su PNG, ENTERO, en APng, y lo que vino delante en ATexto:
   las lineas de wm; sin imagen, por que no la hay. Por exec-out, que da los bytes tal
@@ -672,11 +687,24 @@ begin
     // app 27.000 atras; el volcado entero, 32,8 MB en 4,8 s). El -e de logcat
     // filtraria en el dispositivo, pero solo el MENSAJE: la etiqueta que el
     // contrato de filter nombra dejaria de casar. Sin filter, las N ultimas
-    if Params.Filter.Trim <> '' then
-      Output := RunAdb(Adb, DevArg + 'logcat -d -v time', 45000, ExitCode)
+    const UN_LOG = 'logcat -d -v time';
+    var Cortado := False;
+    var Incompleto := '';
+    if Params.Filter.Trim = '' then
+      Output := RunAdb(Adb, DevArg + UN_LOG + ' -t ' + IntToStr(N), ADB_PLAZO_DEL_LOG_MS +
+        ADB_PLAZO_DE_LO_ULTIMO_MS, ExitCode, Cortado)
     else
-      Output := RunAdb(Adb, DevArg + 'logcat -d -v time -t ' + IntToStr(N),
-        45000, ExitCode);
+    begin
+      Output := RunAdb(Adb, DevArg + UN_LOG, ADB_PLAZO_DEL_LOG_MS, ExitCode, Cortado);
+      // adb manda lo VIEJO primero: lo que no llego es lo reciente, que es lo que se busca. Solo eso, otra vez
+      if Cortado then
+      begin
+        Output := RunAdb(Adb, DevArg + UN_LOG + ' -t ' + IntToStr(ADB_LO_ULTIMO), ADB_PLAZO_DE_LO_ULTIMO_MS,
+          ExitCode, Cortado);
+        if not Cortado and (ExitCode = 0) then
+          Incompleto := MsgFmt(SN_ADB_LOGCAT_LO_ULTIMO_FMT, [ADB_PLAZO_DEL_LOG_MS div 1000, ADB_LO_ULTIMO]);
+      end;
+    end;
     // a lost device must say so, not hide as "(logcat vacio)" - but only
     // when adb ITSELF failed. The dump's content is the device's own system
     // log, which naturally carries "failed to connect"/"offline" noise:
@@ -690,8 +718,9 @@ begin
     // dispositivo perdido, salia como el log entero, y con ellas (el log del
     // propio dispositivo las trae) el volcado crudo dentro del fallo (A10 de
     // la 1.29, medido con la tablet: exit 255 y 3.788 de unas 5.300 lineas)
-    var Incompleto := '';
-    if ExitCode <> 0 then
+    if Cortado then // lo paramos nosotros: su codigo no es un error de adb
+      Incompleto := MsgFmt(SN_ADB_LOGCAT_CORTADO_FMT, [(ADB_PLAZO_DEL_LOG_MS + ADB_PLAZO_DE_LO_ULTIMO_MS) div 1000])
+    else if ExitCode <> 0 then
     begin
       if Output.Trim = '' then
         Exit(FalloDeAdb(Output, ExitCode));
@@ -720,8 +749,11 @@ begin
     else
       Txt := Output.TrimRight;
     if Txt.Trim = '' then
-      Txt := IfThen(Params.Filter.Trim <> '', MsgFmt(SN_ADB_LOGCAT_VACIO_CONTENGAN_FMT,
-        [Params.Filter.Trim]), MsgText(SN_ADB_LOGCAT_VACIO_SIN_LINEAS));
+      if Incompleto <> '' then // no llego entero: "vacio" seria decir de mas
+        Txt := MsgText(SN_ADB_LOGCAT_NO_EN_LO_QUE_LLEGO)
+      else
+        Txt := IfThen(Params.Filter.Trim <> '', MsgFmt(SN_ADB_LOGCAT_VACIO_CONTENGAN_FMT,
+          [Params.Filter.Trim]), MsgText(SN_ADB_LOGCAT_VACIO_SIN_LINEAS));
     if Params.Out.Trim <> '' then
     begin
       // The dump goes to a FILE the agent reads in ranges (delphi_read

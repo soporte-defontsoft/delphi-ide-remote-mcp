@@ -3859,6 +3859,18 @@ const
     '[ADB-036] adb ended with exit code %d before finishing the dump: what ' +
     'is here is only what arrived, not the whole log. command=devices says ' +
     'whether the device is still there; then repeat.';
+  { ...y el que paramos nosotros por el plazo, que salia como si fuera cosa de adb (cinco informes, del 28 al
+    30-dic-2026). adb manda lo viejo primero: lo que falta es lo reciente. Con filter se pide otra vez, solo lo
+    ultimo. %d los segundos y las lineas }
+  SN_ADB_LOGCAT_LO_ULTIMO_FMT =
+    '[ADB-050] The device''s whole log did not arrive in %d s (a slow link), so only its %d most recent ' +
+    'lines were searched: a line older than those is not here.';
+  SN_ADB_LOGCAT_CORTADO_FMT =
+    '[ADB-051] CUT OFF by this server after %d s, with the log still arriving (a slow link): what is here ' +
+    'is only what arrived, and the most recent lines are the ones missing. Without filter, a small lines ' +
+    'asks the device for its last ones only.';
+  SN_ADB_LOGCAT_NO_EN_LO_QUE_LLEGO =
+    '[ADB-052] (none of the lines that arrived is one you asked for)';
 
   SN_ADB_SCREENSHOT =
     '[ADB-011] The device screen comes in this answer (with ' +
