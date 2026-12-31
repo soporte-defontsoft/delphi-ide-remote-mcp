@@ -1391,7 +1391,7 @@ function AbreFormParaJuzgar(const APath: string; ANecesitaPas, ANecesitaTabla: B
 function JuezQueTardo(const F: TFormEnEdicion): string; forward;
 function CambioDesdeQueSeJuzgo(const F: TFormEnEdicion; const AAntes, AAntesPas: TArray<Byte>): string; forward;
 function EscribeLoJuzgado(const F: TFormEnEdicion; const AAntes, AAntesPas: TArray<Byte>;
-  const AEscribe: TFunc<string>): string; forward;
+  const ATexto, APas: string; const AEscribe: TFunc<string>): string; forward;
 function DondeLoDejaElIde(var F: TFormEnEdicion; const ALineas: TArray<string>;
   const ANomObj, ANomPadre: string; var AIni: Integer; ALargo: Integer; ASinTabOrder: Boolean;
   out ANota: string; out ATabOrder: Integer; const AUnidad: string = '';
@@ -4256,7 +4256,9 @@ begin
   var PosY := INSERT_Y;
   if NoVisual and not Dentro then
     SitioDeNoVisual(F, PosX, PosY);
-  if Dentro then
+  // ...y ninguno un control FMX que no publica Position (un TMultiView): se escribia igual, y ni el IDE abria el form
+  // ni un programa lo creaba ("Property Position.X does not exist", medido el 1-ene-2027)
+  if Dentro or ((SitioX <> '') and not Publica(F.Tabla, ClsId, SitioX.Substring(0, SitioX.IndexOf('.')))) then
     // sin sitio propio
   else if SitioX <> '' then
     Bloque := Bloque + LineasDePropiedad(IndProp, SitioX, [FlotanteFmx(INSERT_X)]) +
@@ -4668,7 +4670,7 @@ begin
     // con el cerrojo: el form y la unidad son los que se juzgaron
     var Texto := F.Doc.TextoDe(F.Doc.Lines);
     var Pas := F.PasTexto;
-    Result := EscribeLoJuzgado(F, Antes, AntesPas,
+    Result := EscribeLoJuzgado(F, Antes, AntesPas, Texto, Pas,
       function: string
       begin
         Result := EscribeFormYUnidad(F, Texto, Pas, True);
@@ -5190,7 +5192,7 @@ begin
     end;
     var Texto := F.Doc.TextoDe(F.Doc.Lines);
     var Pas := F.PasTexto;
-    Result := EscribeLoJuzgado(F, Antes, AntesPas,
+    Result := EscribeLoJuzgado(F, Antes, AntesPas, Texto, Pas,
       function: string
       begin
         Result := EscribeFormYUnidad(F, Texto, Pas, True);
@@ -6818,7 +6820,7 @@ begin
     if not P.NadaCambia then
     begin
       // con el cerrojo: el form es el que se juzgo
-      Result := EscribeLoJuzgado(F, Antes, AntesPas,
+      Result := EscribeLoJuzgado(F, Antes, AntesPas, F.Doc.TextoDe(F.Doc.Lines), '',
         function: string
         begin
           Result := F.Doc.Guarda; // solo si el parser del IDE lee el resultado (9.B)
@@ -6930,7 +6932,7 @@ begin
     if not P.NadaCambia then
     begin
       // con el cerrojo: el form es el que se juzgo
-      Result := EscribeLoJuzgado(F, Antes, AntesPas,
+      Result := EscribeLoJuzgado(F, Antes, AntesPas, F.Doc.TextoDe(F.Doc.Lines), '',
         function: string
         begin
           Result := F.Doc.Guarda; // una escritura, si el parser del IDE la lee (9.B)
@@ -7702,7 +7704,7 @@ begin
     if Cambia then
     begin
       // con el cerrojo: el form y la unidad son los que se juzgaron
-      Result := EscribeLoJuzgado(F, Antes, AntesPas,
+      Result := EscribeLoJuzgado(F, Antes, AntesPas, F.Doc.TextoDe(F.Doc.Lines), F.PasTexto,
         function: string
         begin
           Result := EscribeFormYUnidad(F, F.Doc.TextoDe(F.Doc.Lines), F.PasTexto, F.PasTexto <> PasAntes);
@@ -8331,7 +8333,7 @@ begin
     if Cambia then
     begin
       // con el cerrojo: el form es el que se juzgo
-      Result := EscribeLoJuzgado(F, Antes, AntesPas,
+      Result := EscribeLoJuzgado(F, Antes, AntesPas, F.Doc.TextoDe(F.Doc.Lines), '',
         function: string
         begin
           Result := F.Doc.Guarda; // una escritura, si el parser del IDE la lee (9.B)
@@ -8613,7 +8615,7 @@ begin
       else
         QuitadasOtras := QuitadasOtras + [E];
     // con el cerrojo: el form es el que se juzgo
-    Result := EscribeLoJuzgado(F, Antes, AntesPas,
+    Result := EscribeLoJuzgado(F, Antes, AntesPas, F.Doc.TextoDe(Lineas), '',
       function: string
       begin
         F.Doc.SetLines(Lineas);
@@ -8719,7 +8721,7 @@ begin
       Exit;
     Linea := Obj.StartLine;
     // con el cerrojo: el form y la unidad son los que se juzgaron
-    Result := EscribeLoJuzgado(F, Antes, AntesPas,
+    Result := EscribeLoJuzgado(F, Antes, AntesPas, Dfm, Pas,
       function: string
       begin
         Result := EscribeFormYUnidad(F, Dfm, Pas, Pas <> F.PasTexto);
@@ -9182,7 +9184,7 @@ begin
       Exit(MsgFmt(SR_DESIGNER_APLANA_NO_CARGA_FMT, [F.DfmNombre, Motivo]));
     // ...y lo que leyo, que se vuelve a mirar antes de escribir (CambioDesdeQueSeJuzgo)
     F.LeidoPorElJuez := F.LeidoPorElJuez + R2.Leidos;
-    Result := EscribeLoJuzgado(F, Antes, AntesPas,
+    Result := EscribeLoJuzgado(F, Antes, AntesPas, Texto, PasNuevo,
       function: string
       begin
         Result := EscribeFormYUnidad(F, Texto, PasNuevo, True);
@@ -9738,6 +9740,23 @@ begin
   Result := '';
 end;
 
+{ La negativa si lo que se va a escribir (ATexto, con su unidad APas; '' = la del disco) no lo carga el lector del
+  IDE y el form como estaba si; '' si no, o si no se sabe. El juez del orden y el de las propiedades ya se lo
+  preguntan a ese lector, pero si no podia lo tomaban por "no contesta": se escribia igual, con una nota de otra
+  cosa y ok, y ni el IDE abria el form ni un programa lo creaba (un TMultiView con su TargetControl dentro; tandas al
+  azar, 1-ene-2027). Uno que ya no cargaba antes no lo niega. En el camino bueno no cuesta nada: solo pregunta si en
+  esta llamada el lector no pudo con alguna propuesta }
+function NoSeAbriria(const F: TFormEnEdicion; const ATexto, APas: string): string;
+begin
+  Result := '';
+  if not ElLectorNoPudo(F.Dfm) then
+    Exit;
+  var R := JuicioDeLaCarga(F.Dfm, ATexto, F.Doc.Encoding, '', APas, F.JuzgandoDesde);
+  if (R.Fallo <> '') and (R.Error <> '') and
+     (JuicioDeLaCarga(F.Dfm, F.TextoAntes, F.Doc.Encoding, '', '', F.JuzgandoDesde).Fallo = '') then
+    Result := MsgFmt(SR_DESIGNER_YA_NO_SE_ABRIRIA_FMT, [F.DfmNombre, R.Error]);
+end;
+
 { EL final de toda edicion del disenador que escribe: con el cerrojo de
   escritura, solo comprobar que el form (y la unidad, y lo que leyo el juez)
   son los que se juzgaron (CambioDesdeQueSeJuzgo) y escribir (AEscribe); '' si
@@ -9746,8 +9765,11 @@ end;
   delete lo tuvo con el juez dentro del cerrojo (J9 de la 1.28; C1-2 del revisor
   del paisaje de la 1.28). }
 function EscribeLoJuzgado(const F: TFormEnEdicion; const AAntes, AAntesPas: TArray<Byte>;
-  const AEscribe: TFunc<string>): string;
+  const ATexto, APas: string; const AEscribe: TFunc<string>): string;
 begin
+  Result := NoSeAbriria(F, ATexto, APas);
+  if Result <> '' then
+    Exit;
   EnterFileEdit;
   try
     Result := CambioDesdeQueSeJuzgo(F, AAntes, AAntesPas);
@@ -10384,7 +10406,7 @@ begin
         Exit(YaEsta);
     // con el cerrojo, solo releer y escribir: el fichero tiene que ser el que
     // se juzgo (revisor 5 de la noche, A3)
-    Result := EscribeLoJuzgado(F, Antes, AntesPas,
+    Result := EscribeLoJuzgado(F, Antes, AntesPas, F.Doc.TextoDe(Lineas), '',
       function: string
       begin
         F.Doc.SetLines(Lineas);
@@ -10532,7 +10554,7 @@ begin
       SinSoltarlo(F.Dfm, Texto, F.Doc.Encoding, '', F.JuzgandoDesde), Imp.Nombres + [NombreDe(Obj)],
       EnOtros, QuitadasEnOtros));
     // con el cerrojo: el form y la unidad son los que se juzgaron
-    Result := EscribeLoJuzgado(F, Antes, AntesPas,
+    Result := EscribeLoJuzgado(F, Antes, AntesPas, Dfm, Pas,
       function: string
       begin
         Result := EscribeFormYUnidad(F, Dfm, Pas, Pas <> F.PasTexto);

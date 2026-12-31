@@ -43,6 +43,11 @@ the MCP `initialize` response (`serverInfo.version`).
 
 ### Fixed
 
+- **`delphi_designer` could write a form that neither the IDE opens nor a program creates, and answer OK.** `insert` of a
+  `TMultiView` gave it a `Position`, which that class does not publish (`Property Position.X does not exist` when the form is
+  created). And with a change the IDE's own form reader cannot load (a `TMultiView` whose `TargetControl` ends up inside it),
+  `set` took its complaint for "no answer" and wrote it. It is refused now, with what the reader said (`DSGN-289`); a form
+  that did not load before is not refused for it.
 - **Several siblings with the same `Align` in one `insert` or `set` came out in another order**, and the answer was OK.
   Each took its place as it arrived and moved the ones before it; now their places are given again when all are in.
 - **`delphi_designer preview` showed something else where a control is covered.** A non-visual component whose class is not

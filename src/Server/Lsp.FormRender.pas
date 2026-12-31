@@ -664,6 +664,9 @@ function ComoLoEscribeElIde(const APath, ATexto, AEnc: string; out AEscrito: str
 function JuicioDeLaCarga(const APath, ATexto, AEnc: string; const ASoltado: string = '';
   const AUnidad: string = ''; ADesde: UInt64 = 0; const AQuitado: string = '';
   AOrdenes: Boolean = False; const ASinSitio: string = ''): TRespuestaRender;
+{ Si el lector del IDE no pudo cargar alguna propuesta de AForm en esta llamada (una excepcion suya, no un
+  plazo): barato, y lo que hace falta para preguntarlo de verdad antes de escribir (Lsp.DesignerEdit.NoSeAbriria) }
+function ElLectorNoPudo(const AForm: string): Boolean;
 { Del juicio ARespuesta (con AOrdenes), el orden del escritor del componente ARuta (la
   raiz por su nombre, lo de un frame en linea por su ruta); [] si no lo dijo }
 function OrdenDelEscritorDe(const ARespuesta: TRespuestaRender; const ARuta: string): TArray<string>;
@@ -3376,6 +3379,17 @@ begin
   RecuerdaEnLaLlamada(CAJON_HERMANOS, AForm, [AForm]);
 end;
 
+const
+  // los forms cuya propuesta no pudo cargar el lector del IDE en esta llamada (JuezDelIde)
+  CAJON_NO_CARGO = 'FormRender.noCargo';
+
+function ElLectorNoPudo(const AForm: string): Boolean;
+var
+  Nada: TArray<string>;
+begin
+  Result := RecordadoEnLaLlamada(CAJON_NO_CARGO, ClaveDeRuta(AForm), Nada);
+end;
+
 function CorreRender(const APeticion: TPeticionRender): TRespuestaRender;
 var
   Exe, Nombre, Salida, Fallo: string;
@@ -3819,6 +3833,9 @@ begin
     if AUnidad <> '' then
       Pet.UnidadPropuesta := TPath.Combine(Dir, TPath.GetFileName(UnidadDeDesigner(APath)));
     Result := CorreRender(Pet);
+    // el lector del IDE no pudo con lo propuesto (no que tardara): quien va a escribir lo pregunta
+    if (Result.Error <> '') and not Result.Vencida then
+      RecuerdaEnLaLlamada(CAJON_NO_CARGO, ClaveDeRuta(APath), [Result.Error]);
     // agoto el tope de una carga: lo que quede de la llamada no se gasta en otra igual (con los editores no
     // cuenta: el juicio sin ellos puede contestar). La que VENCIO, no la que tardo: una de dos vueltas que contesta
     // rozando el tope dejaba sin juez los tres minutos que le quedaban a la llamada (revisor de la 1.38)

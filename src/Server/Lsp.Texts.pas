@@ -8132,6 +8132,13 @@ const
     '[DSGN-280 DENIED] %1:s does not take a %0:s now: dropped on it, the VCL says "%2:s". Written as text the form ' +
     'would still load, with that control outside the cells of its parent, and the IDE would remove it when it saves ' +
     'the form. Nothing was written. Put it in another parent, or make room in this one first.';
+  { Lo que se iba a escribir no lo carga el lector del IDE, y el form como estaba si (Lsp.DesignerEdit.NoSeAbriria):
+    un TMultiView con su TargetControl dentro de el (medido el 1-ene-2027: set parent= y set prop= lo escribian y
+    contestaban ok, con la frase dentro de una nota de otra cosa). [el form, lo que dijo] }
+  SR_DESIGNER_YA_NO_SE_ABRIRIA_FMT =
+    '[DSGN-289 DENIED] The IDE''s own form reader loads %0:s as it is now, and does not load it with this change: ' +
+    '"%1:s". The form would not open, and a program would fail when it creates it. Nothing was written. If those ' +
+    'words are about something only this server lacks, write the line with delphi_edit.';
   { ...y set parent= sin juez, de uno que su padre guarda en una coleccion. [el que se mueve, su padre, el motivo] }
   SR_DESIGNER_SIGUE_EN_SU_PADRE_FMT =
     '[DSGN-281 DENIED] %0:s was not moved and nothing was written. %1:s keeps its controls in a collection of its own ' +
