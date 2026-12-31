@@ -1033,10 +1033,15 @@ begin
 end;
 
 function TStyleDoc.BlockText(AObj: TStyleObj): string;
+const
+  // un bloque binario de hasta estas lineas se ensena entero: no estorba (un color, una fuente)
+  BINARIO_CORTO = 4;
 var
   I: Integer;
   L: TStringList;
+  Form: TArray<TLineaForm>;
 begin
+  Form := Clasificadas;
   L := TStringList.Create;
   try
     // cada linea con su numero, como delphi_read (CitaDeLinea): es lo que se
@@ -1044,8 +1049,22 @@ begin
     // enmascarada: una ruta de un valor (Picture.FileName) salia srvd: y el
     // ancla no casaba con el disco (revision de la 1.13.0; David: el get de
     // delphi_designer como delphi_read - y el de delphi_styles, su gemelo)
-    for I := AObj.StartLine - 1 to AObj.EndLine - 1 do
+    // ...menos el hexadecimal de una imagen: el get de un TImage con un fondo de 2,5 MB eran 39.000 lineas
+    // que a nadie le dicen nada (V25 de la 1.41). Su primera linea si, y en lugar de las demas, cuantas son
+    I := AObj.StartLine - 1;
+    while I < AObj.EndLine do
+    begin
       L.Add(CitaDeLinea(I + 1, FLines[I]));
+      if (Form[I].Clase = clfPropiedad) and Form[I].Valor.StartsWith('{') and (Form[I].Fin - I > BINARIO_CORTO) then
+      begin
+        var Cifras := 0;
+        for var K := I + 1 to Form[I].Fin do
+          Inc(Cifras, Length(FLines[K].Trim.TrimRight(['}'])));
+        L.Add(MsgFmt(SN_DSGN_BINARIO_SIN_ENSENAR_FMT, [I + 2, Form[I].Fin + 1, Cifras div 2]));
+        I := Form[I].Fin;
+      end;
+      Inc(I);
+    end;
     Result := string.Join(#10, L.ToStringArray);
   finally
     L.Free;

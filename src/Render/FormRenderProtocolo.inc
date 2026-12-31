@@ -7,7 +7,7 @@
   FR_PROTOCOL = 'PROTOCOL=';     // PROTOCOL=<FR_PROTOCOLO_VERSION>, lo primero que escribe: un ayudante y un servidor
                                  // de versiones distintas no se entienden, y sin decirlo se leerian mal (V25)
   // Se sube al cambiar una clave de aqui o un argumento del ayudante (test_paisaje lo vigila)
-  FR_PROTOCOLO_VERSION = 23; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+  FR_PROTOCOLO_VERSION = 24; // la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
                             // la 9: los VALORES de abajo como constantes (C2-3 de la 1.28; en el cable, los mismos);
                             // la 10: --scale y SCALE= (C2 de la 1.29); la 11: el estilo none y windows
                             // y la fidelidad canvas como constantes (DH4 de la 1.29; en el cable, los mismos);
@@ -26,7 +26,7 @@
                             // juicio de una tanda de set en UNA carga, F2 de la 1.35): uno de la 21 se quedaba con
                             // el ultimo; la 23: --new y --dropped repetidos, un insert de varios en UNA carga
                             // (insert items=, 1.38), NOTSET=, UNDONE= y --unplaced: uno de la 22 se quedaba con
-                            // el ultimo
+                            // el ultimo; la 24: PLACED=, COVEREDBY= y NOTSHOWN= (1.41)
   // Los interruptores del ayudante, aqui tambien: los compone el servidor
   // (Lsp.FormRender.ComponeOrdenDeRender) y los lee el ayudante
   // (FormRender.Comun.ParseaArgumentos). Se escribian a mano en los dos lados
@@ -148,6 +148,8 @@
   FR_FIDELITY = 'FIDELITY=';     // FIDELITY=window (pintada real, sesion interactiva) | print (WM_PRINT, sesion 0) | canvas (FMX)
   FR_SESSION = 'SESSION=';       // SESSION=<id de sesion de Windows> (0 = servicio)
   FR_PACKAGES = 'PACKAGES=';     // PACKAGES=<cargados>/<conocidos> de diseno del IDE (0/0 = no hicieron falta)
+  FR_PACKAGE_FAILED = 'PACKAGEFAILED='; // PACKAGEFAILED=<bpl>: <por que>, uno por paquete instalado que no se deja cargar
+                                 // fuera del IDE (repetible): sus clases salen sustituidas y SI estan instaladas (1.41)
   FR_PHASE = 'PHASE=';           // PHASE=<FR_FASE_*> al empezar y al acabar los paquetes del IDE: de un ayudante que
                                  // el servidor para, su ultima fase dice si se paro cargandolos (1.26)
   FR_FASE_PAQUETES = 'packages';
@@ -169,6 +171,12 @@
                                  // agente necesita saber que existen aunque no los vea (David, 7-oct-2026)
   FR_RECT = 'RECT=';             // RECT=<Nombre>=<izq>,<arriba>,<ancho>,<alto> del componente pedido, en pixeles del png
                                  // (a unidades del fichero, con SCALE=)
+  FR_COVERED_BY = 'COVEREDBY=';  // COVEREDBY=<ruta>,<ruta>...: lo que se pinta encima del componente pedido y lo tapa
+                                 // ENTERO, su hermano o el de uno de los suyos hacia arriba (la VCL; en FMX lo dicen
+                                 // las cajas). Sin la clave, algo de el se ve (1.41)
+  FR_NOT_SHOWN = 'NOTSHOWN=';    // NOTSHOWN=<ruta>|<estado>: el, o uno de los suyos hacia arriba, no se pinta (una pagina
+                                 // que no es la activa), y el --state que lo ensena (la VCL; 1.41)
+  FR_ESTADO_SEP = '|';           // ...entre los dos
   FR_STYLE = 'STYLE=';           // STYLE=<que estilo se aplico y de donde>
   FR_WARNING = 'WARNING=';       // WARNING=<aviso> (repetible)
   FR_PARTIAL = 'PARTIAL=';       // PARTIAL=<ancestro o fichero> sin el que se leyo el form (repetible): el
@@ -218,6 +226,9 @@
                                  // poner sobre el form cargado, un evento o una referencia a otro modulo (1.38)
   FR_UNDONE = 'UNDONE=';         // UNDONE=<Componente.Prop> (repetible): la de un --set que OTRO --set de despues
                                  // dejo con otro valor (dos TRadioButton marcados, 1.38)
+  FR_PLACED = 'PLACED=';         // PLACED=<Componente.Prop> (repetible): el sitio de un --set de uno de varios
+                                 // hermanos con el mismo Align, puestos todos a la vez: dice su ORDEN, y el valor
+                                 // que queda es el que le da su Align (1.41)
   FR_UNAPPLIED = 'UNAPPLIED=';   // UNAPPLIED=<valor> (repetible): lo que el lector leyo y NO pudo aplicar, el
                                  // nombre del metodo de un evento (no hay codigo) o una referencia a un
                                  // componente que no resolvio en el form (la de otro modulo). El escritor no

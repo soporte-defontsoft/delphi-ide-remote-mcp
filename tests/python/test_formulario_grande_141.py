@@ -20,7 +20,9 @@ Medido con un formulario de verdad (900 KB, sus iconos) y uno fabricado con una 
      y con la maquina ocupada alguna bajaba del segundo (salio verde contra la 1.40.0, el 30-dic-2026)
   G4 set del Width de un form con un icono de 0,5 MB (Icon.Data): el camino de la raiz, que compara lo del PROPIO form:
      escrito, en menos de TOPE_S
-  G5 get de la imagen, en menos de TOPE_S, con su primera y su ultima linea
+  G5 get de la imagen, en menos de TOPE_S: sin el hexadecimal, que eran 39.000 lineas; en su sitio, DSGN-287 con cuales
+     son y cuantos bytes, y las demas con el numero que tienen en el fichero (V25)
+  G5b get de un texto de 16.000 lineas: entero, en menos de TOPE_S (lo de 3)
   G6 lint de un form con un texto de 1 MB en trozos: limpio, en menos de TOPE_S
   G7 un programa de una vez (RunCore): delphi_git show de un commit de 6 MB, en menos de TOPE_S
 
@@ -118,8 +120,15 @@ try:
     check('G4 set del Width de un form con un icono grande: escrito, en menos de %.0f s' % TOPE_S,
           mc.es(r, 'SN_DESIGNER_IDE_GUARDA_EN_OTRAS_FMT') and d < TOPE_S, ('%.1f s' % d, r[:300]))
     r, d = mide('delphi_designer', {'command': 'get', 'path': F, 'component': 'Foto'})
-    check('G5 get de la imagen, con su primera y su ultima linea, en menos de %.0f s' % TOPE_S,
-          'object Foto: TImage' in r and datos[-1].strip() in r and d < TOPE_S, ('%.1f s' % d, r[:200], r[-200:]))
+    ls = open(F, encoding='utf-8-sig').read().split('\n')
+    ini, fin = ls.index('    Picture.Data = {') + 2, ls.index(datos[-1]) + 1  # las del hexadecimal, desde 1
+    final = ls.index('  end', fin) + 1
+    check('G5 get de la imagen: DSGN-287 en lugar del hexadecimal, con sus lineas y sus bytes, y las demas con su numero, '
+          'en menos de %.0f s' % TOPE_S,
+          'object Foto: TImage' in r and len(r) < 3000 and datos[-1].strip() not in r and
+          '%d|    Picture.Data = {\n' % (ini - 1) in r and
+          '[DSGN-287] lines %d-%d of the file are not shown: %d bytes' % (ini, fin, sum(len(x.strip().rstrip('}')) for x in datos) // 2) in r
+          and r.rstrip().endswith('%d|  end' % final) and d < TOPE_S, ('%.1f s' % d, (ini, fin, final), r[:300], r[-300:]))
 
     # G6
     r = s.call('delphi_create', {'kind': 'project-vcl', 'name': 'App', 'dir': os.path.join(JAIL, 'texto')})
@@ -135,6 +144,9 @@ try:
     r, d = mide('delphi_designer', {'command': 'lint', 'path': T})
     check('G6 lint de un form con un texto de 1 MB en trozos: limpio, en menos de %.0f s' % TOPE_S,
           mc.es(r, 'SN_DESIGNER_LINT_OK_FMT') and d < TOPE_S, ('%.1f s' % d, r[:300]))
+    r, d = mide('delphi_designer', {'command': 'get', 'path': T, 'component': 'Largo'})
+    check('G5b get de un texto de 16.000 lineas: entero, en menos de %.0f s' % TOPE_S,
+          trozos[0].strip() in r and trozos[-1].strip() in r and d < TOPE_S, ('%.1f s' % d, r[:200], r[-200:]))
 
     # G7
     REPO = os.path.join(JAIL, 'repo')

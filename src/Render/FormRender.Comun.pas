@@ -156,6 +156,13 @@ type
     function ClaseSustituto: TComponentClass; virtual; abstract;
     function CreaSustituto(AOwner: TComponent; const AClase: string): TComponent; virtual; abstract;
     function ClaseFrame: TComponentClass; virtual; abstract;
+    { ...y quien alinea a un control (su Parent; nil si no es un control o no lo tiene) y que deje de
+      hacerlo un momento: al volver, coloca a todos de una vez (ReponLosSitios) }
+    function QuienLoAlinea(AComp: TComponent): TComponent; virtual; abstract;
+    procedure ParaDeAlinear(AQuien: TComponent; APara: Boolean); virtual; abstract;
+    { Un control al que el estado de vista le puso Visible=False, escondido de verdad aunque el form este en
+      diseno (AplicaEstadoDeVista) }
+    procedure Esconde(AObj: TPersistent); virtual; abstract;
   public
     constructor Create;
     destructor Destroy; override;
@@ -165,6 +172,11 @@ type
     function FicheroDeClase(const ACarpeta, AClase, AQuienLaNombra: string): string;
     { Lee AFichero (y antes sus ancestros, si su raiz es 'inherited') en AInstancia }
     procedure Lee(const AFichero: string; AInstancia: TComponent);
+    { Los sustitutos de lo que en su fichero es NO visual (EscritoComoNoVisual), por uno que tampoco se ve: al
+      crearlos no se sabia (el lector solo da la clase), y una caja rosa de 185 x 41 tapaba lo que hubiera
+      debajo de su icono (informe de campo del 30-dic-2026). Solo para ensenar el form: el juez de lo que
+      guarda el IDE (--write) no lo pide }
+    procedure RehazLosNoVisuales(ARaiz: TComponent);
     { Solo ese fichero, sin ancestros }
     procedure LeeUno(const AFichero: string; AInstancia: TComponent);
     property Sustituidas: TStringList read FSustituidas;
@@ -315,7 +327,8 @@ function CadaNuevo(ACargador: TCargador; ARaiz: TComponent; const AEntra: TProc<
   SOLO esas en el texto. Se paraba en la primera y todo iba al texto: un insert con un OnClick
   perdia el TabOrder y los Anchors pedidos con el (LC1 de la 1.38) }
 procedure PonLasPuestas(ACargador: TCargador; ARaiz: TComponent; const APuestas: TArray<string>);
-{ Tras la ultima: falla si alguna no se dejo poner, y dice las que cambio OTRA puesta despues
+{ Tras la ultima: coloca a los hermanos alineados por los sitios pedidos (ReponLosSitios), falla si
+  alguna no se dejo poner, y dice las que cambio OTRA puesta despues
   (UNDONE=): dos TRadioButton marcados en la misma tanda, y el segundo desmarca al primero. Se mide,
   el valor de recien puesta contra el de ahora, sin saber que clases lo hacen (LC3 de la 1.38) }
 procedure RemataLasPuestas(ACargador: TCargador; ARaiz: TComponent);
@@ -485,6 +498,9 @@ function ComponenteDeRuta(ARaiz: TComponent; const ARuta: string): TComponent;
   como lee la RTL una referencia (ComponenteDeRuta): Marco1.LblAviso, uno
   dentro de un frame inline. Lanza si no existe. }
 procedure AplicaEstado(ACargador: TCargador; ARoot: TComponent; const AEspec: string);
+{ ...el de --state: ademas, un Visible=False esconde. En diseno la VCL pinta lo oculto, y pedirlo no cambiaba el
+  dibujo ni se decia (informe de campo del 30-dic-2026) }
+procedure AplicaEstadoDeVista(ACargador: TCargador; ARoot: TComponent; const AEspec: string);
 
 { El icono de una clase como lo tiene el paquete de diseno: RCDATA
   '<CLASE>128_PNG' (el IDE actual) en los paquetes cargados o, si no, en los
@@ -528,6 +544,8 @@ function RectHaciaFuera(const AR: TRectF; AEscala: Single = 1): TRect;
   tienen y el designer no los ensena sueltos). UN criterio para dibujarlos y
   para listarlos: estaba escrito en los dos renderizadores. }
 function NoVisualesDe(ARaiz: TComponent; AClaseControl: TClass): TArray<TComponent>;
+{ La clase de uno de ellos, la que escribe el form (la de uno sustituido es la nuestra) }
+function ClaseDeNoVisual(AComp: TComponent): string;
 { 'Nombre:Clase,Nombre:Clase' para NONVISUALS=, con sus separadores del protocolo }
 function ListaDeNoVisuales(const ALista: TArray<TComponent>): string;
 
@@ -635,6 +653,7 @@ var
   GModulos: TList<HMODULE>;          // paquetes cargados de verdad (su codigo corre)
   GModulosDatos: TDictionary<string, HMODULE>; // paquetes abiertos solo como datos (iconos)
   GConocidos: TStringList;           // rutas de los Known Packages
+  GNoSeDejaron: TArray<string>;      // los que fallaron al cargar, con su excepcion
   GPaquetesCargados: Boolean = False;
   // la fase de los paquetes, para el vigia (otro hilo: solo los lee)
   GCargandoPaquetes: Boolean = False;
@@ -879,6 +898,8 @@ end;
 procedure RespondePaquetes(ACargados, AConocidos: Integer);
 begin
   Responde(FR_PACKAGES, IntToStr(ACargados) + FR_RAZON_SEP + IntToStr(AConocidos));
+  for var S in GNoSeDejaron do
+    Responde(FR_PACKAGE_FAILED, S);
 end;
 
 procedure RespondeRect(const ANombre: string; AX, AY, AAncho, AAlto: Integer);
@@ -909,6 +930,8 @@ end;
 procedure RespondeLoCargado(ACargador: TCargador; ARaiz: TComponent; AEsFrame: Boolean;
   ACargados, AConocidos: Integer; AClaseControl: TClass; var AYaLeido: Boolean);
 begin
+  if not GPeticion.Escribe then
+    ACargador.RehazLosNoVisuales(ARaiz);
   RespondeRaiz(ARaiz.Name, Cabecera(GPeticion.Path).Clase, AEsFrame);
   RespondePaquetes(ACargados, AConocidos);
   Responde(FR_COMPONENTS, IntToStr(ARaiz.ComponentCount));
@@ -1378,12 +1401,15 @@ begin
   Result := TFile.ReadAllText(APas);
 end;
 
-function Cabecera(const AFichero: string): TCabecera;
+{ Las lineas de un designer como texto, sea el fichero texto o binario; [] si el IDE no lo toma por un form }
+function LineasDelDesigner(const AFichero: string; out ANoLaCargaElIde, ABinario: Boolean): TArray<string>;
 var
   Bytes: TBytes;
   Lineas: TStringList;
 begin
-  Result := Default(TCabecera);
+  Result := [];
+  ANoLaCargaElIde := False;
+  ABinario := False;
   Lineas := TStringList.Create;
   try
     Bytes := TFile.ReadAllBytes(AFichero);
@@ -1394,28 +1420,37 @@ begin
     // carpeta" (A28 de la 1.23)
     if ElIdeNoLoTomaPorForm(Bytes) then
     begin
-      Result.NoLaCargaElIde := True;
+      ANoLaCargaElIde := True;
       Exit;
     end;
     // la forma por el lector de la casa (Lsp.DesignerForma): el binario del
     // IDE lleva cabecera de recurso, y un texto UTF-16 empieza por FF FE
     if DesignerShapeOf(Bytes) <> dsText then
     begin
-      Result.Binario := True;
+      ABinario := True;
       // EL conversor de la casa, el del servidor (P10 de la segunda revision
       // de la 1.17.0: este ayudante tenia el suyo)
       Lineas.Text := DesignerBinarioATexto(Bytes);
     end
     else
       Lineas.LoadFromFile(AFichero);
-    // EL lector de la raiz (Lsp.DesignerForma), el del servidor: la primera
-    // linea no vacia, si es de objeto - aqui se tomaba la primera linea de
-    // objeto de CUALQUIER sitio, la de uno anidado tambien (P10); y por
-    // LineaDeObjeto: con \w un nombre con acento se cortaba (1.17.0)
-    LineaRaizDeDesigner(Lineas.ToStringArray, Result.Palabra, Result.Nombre, Result.Clase);
+    Result := Lineas.ToStringArray;
   finally
     Lineas.Free;
   end;
+end;
+
+function Cabecera(const AFichero: string): TCabecera;
+begin
+  Result := Default(TCabecera);
+  var Lineas := LineasDelDesigner(AFichero, Result.NoLaCargaElIde, Result.Binario);
+  if Result.NoLaCargaElIde then
+    Exit;
+  // EL lector de la raiz (Lsp.DesignerForma), el del servidor: la primera
+  // linea no vacia, si es de objeto - aqui se tomaba la primera linea de
+  // objeto de CUALQUIER sitio, la de uno anidado tambien (P10); y por
+  // LineaDeObjeto: con \w un nombre con acento se cortaba (1.17.0)
+  LineaRaizDeDesigner(Lineas, Result.Palabra, Result.Nombre, Result.Clase);
 end;
 
 function AncestroDeClase(const AFichero, AClase: string; ALeidos: TStrings): string;
@@ -2168,8 +2203,11 @@ begin
       GPaquetesHechos := ACargados;
       Traza(Format('%s: %d clases, %d ms', [GPaqueteActual, GRegistradas.Count - Antes, Reloj.ElapsedMilliseconds]));
     except
+      // de un acceso a nil (los servicios del IDE, que aqui no hay) su direccion no le dice nada a nadie
+      on E: EAccessViolation do
+        GNoSeDejaron := GNoSeDejaron + [GPaqueteActual + ': ' + E.ClassName];
       on E: Exception do
-        Traza(Format('%s: no carga: %s: %s', [GPaqueteActual, E.ClassName, E.Message]));
+        GNoSeDejaron := GNoSeDejaron + [Format('%s: %s: %s', [GPaqueteActual, E.ClassName, E.Message])];
     end;
   end;
   GCargandoPaquetes := False;
@@ -2385,6 +2423,18 @@ begin
   end;
 end;
 
+procedure AplicaEstadoDeVista(ACargador: TCargador; ARoot: TComponent; const AEspec: string);
+var
+  Comp, Valor, Hoja: string;
+  PI: PPropInfo;
+begin
+  AplicaEstado(ACargador, ARoot, AEspec);
+  LeePuestaDeRuta(AEspec, Comp, Valor);
+  var Obj := PropiedadDePuesta(ACargador, ARoot, AEspec, Comp, Hoja, PI);
+  if SameText(Hoja, 'Visible') and (PI.PropType^ = TypeInfo(Boolean)) and (GetOrdProp(Obj, PI) = 0) then
+    ACargador.Esconde(Obj);
+end;
+
 { ---- iconos de los no visuales ---- }
 
 function PosicionDeNoVisual(AComp: TComponent): TPoint;
@@ -2409,6 +2459,105 @@ function RectHaciaFuera(const AR: TRectF; AEscala: Single): TRect;
 begin
   Result := Rect(Floor(AR.Left * AEscala), Floor(AR.Top * AEscala), Ceil(AR.Right * AEscala),
     Ceil(AR.Bottom * AEscala));
+end;
+
+type
+  { El sitio de un no visual cuya clase no esta instalada }
+  TNoVisualSustituto = class(TComponent)
+  public
+    Clase: string;
+  end;
+
+function ClaseDeNoVisual(AComp: TComponent): string;
+begin
+  Result := (if AComp is TNoVisualSustituto then TNoVisualSustituto(AComp).Clase else AComp.ClassName);
+end;
+
+{ Si ALineas, un form, escribe a ANombre: AClase, un hijo directo de su raiz, como a un componente NO visual: con su
+  Left y su Top (el sitio de su icono, DesignInfo) y ningun tamano. Un control escribe siempre los suyos; medido el
+  31-dic-2026: en 3.097 forms VCL, los 85.293 controles con Left y Top llevan Width y Height (sin ellos, solo no
+  visuales y los TToolButton de su barra), y en 1.316 de FMX los 1.330 con Left y Top solos son no visuales (un control
+  lleva Position o Size) }
+function EscritoComoNoVisual(const ALineas: TArray<string>; const ANombre, AClase: string): Boolean;
+
+  function Sangria(const ALinea: string): Integer;
+  begin
+    Result := Length(ALinea) - Length(ALinea.TrimLeft);
+  end;
+
+var
+  Clave, Nombre, Clase: string;
+begin
+  Result := False;
+  for var I := 1 to High(ALineas) do
+    if LineaDeObjeto(ALineas[I], Clave, Nombre, Clase) and SameText(Nombre, ANombre) and SameText(Clase, AClase) then
+    begin
+      var Suya := Sangria(ALineas[I]);
+      if Suya <> Sangria(ALineas[0]) + 2 then
+        Exit;
+      var Izquierda := False;
+      var Arriba := False;
+      for var J := I + 1 to High(ALineas) do
+      begin
+        // sus propiedades acaban en su primer hijo o en su end
+        if (Sangria(ALineas[J]) <= Suya) or LineaDeObjeto(ALineas[J], Clave, Nombre, Clase) then
+          Break;
+        if Sangria(ALineas[J]) <> Suya + 2 then
+          Continue; // de dentro de un bloque
+        var Prop := ALineas[J].Trim;
+        if StartsText('Width =', Prop) or StartsText('Height =', Prop) or StartsText('Position.', Prop) or
+           StartsText('Size.', Prop) then
+          Exit;
+        Izquierda := Izquierda or StartsText('Left =', Prop);
+        Arriba := Arriba or StartsText('Top =', Prop);
+      end;
+      Exit(Izquierda and Arriba);
+    end;
+end;
+
+procedure TCargador.RehazLosNoVisuales(ARaiz: TComponent);
+var
+  Clase, Ruta: string;
+begin
+  var Leidos := TDictionary<string, TArray<string>>.Create; // cada fichero, una vez
+  try
+    for var I := ARaiz.ComponentCount - 1 downto 0 do
+    begin
+      var C := ARaiz.Components[I];
+      if (C.ClassType <> ClaseSustituto) or not FEscritas.TryGetValue(C, Clase) then
+        Continue;
+      var Fichero := EscritoEn(C, Ruta);
+      if Fichero = '' then
+        Fichero := GPeticion.Path;
+      var Lineas: TArray<string>;
+      if not Leidos.TryGetValue(Fichero, Lineas) then
+      begin
+        try
+          var NoCarga, Binario: Boolean;
+          Lineas := LineasDelDesigner(Fichero, NoCarga, Binario);
+        except
+          Lineas := nil; // sin leerlo no se sabe: se queda como esta
+        end;
+        Leidos.Add(Fichero, Lineas);
+      end;
+      if not EscritoComoNoVisual(Lineas, C.Name, Clase) then
+        Continue;
+      var Sitio := C.DesignInfo; // en FMX, el Left y el Top que lee TComponent; en la VCL, los del panel
+      if IsPublishedProp(C, 'Left') then
+        Sitio := MakeLong(Word(GetOrdProp(C, 'Left')), Word(GetOrdProp(C, 'Top')));
+      var Nuevo := TNoVisualSustituto.Create(ARaiz);
+      Nuevo.Clase := Clase;
+      Nuevo.DesignInfo := Sitio;
+      var Nombre := C.Name;
+      FEscritas.Remove(C);
+      C.Free;
+      Nuevo.Name := Nombre;
+      Nuevo.ComponentIndex := Min(I, ARaiz.ComponentCount - 1);
+      FEscritas.AddOrSetValue(Nuevo, Clase);
+    end;
+  finally
+    Leidos.Free;
+  end;
 end;
 
 function NoVisualesDe(ARaiz: TComponent; AClaseControl: TClass): TArray<TComponent>;
@@ -2444,7 +2593,7 @@ begin
   begin
     if Result <> '' then
       Result := Result + FR_NOVISUALES_SEP;
-    Result := Result + C.Name + FR_NOVISUAL_CLASE_SEP + C.ClassName;
+    Result := Result + C.Name + FR_NOVISUAL_CLASE_SEP + ClaseDeNoVisual(C);
   end;
 end;
 
@@ -2963,6 +3112,12 @@ begin
   Result := ANombre + FR_NOMBRE_SEP + ALista;
 end;
 
+{ El Align de los que no lo tienen, por su nombre, en la VCL y en FMX }
+function SinAlinear(const AAlign: string): Boolean;
+begin
+  Result := MatchText(AAlign, ['alNone', 'None']);
+end;
+
 type
   // Notification y SetParentComponent son protegidos en TComponent
   TComponenteAvisable = class(TComponent);
@@ -3151,10 +3306,85 @@ begin
     end;
 end;
 
+{ Los hermanos con el MISMO Align a los que esta peticion les pidio sitio, otra vez en el suyo y todos a la
+  vez. Uno alineado se recoloca con cada sitio que se le pone, y a los de alrededor con el: puestos uno detras de
+  otro, el tercero (Left=20) se comparaba con el segundo ya apretado (pidio 10 y estaba en 60) y se colaba
+  delante. Nueve botones de una barra salian en otro orden que el de sus Left (informe de campo del 30-dic-2026;
+  en la VCL, igual). Leidos de un fichero los ordena su sitio escrito, y eso es lo que se pide. De uno solo, nada }
+procedure ReponLosSitios(ACargador: TCargador; ARaiz: TComponent);
+const
+  SITIOS: array [0 .. 3] of string = ('.Left', '.Top', '.Position.X', '.Position.Y');
+type
+  TGrupo = record
+    Quien: TComponent;
+    Align: string;
+    Suyos: TArray<TComponent>;
+    Puestas: TArray<string>;
+  end;
+var
+  Grupos: TArray<TGrupo>;
+
+  procedure Apunta(AComp: TComponent; const APuesta: string);
+  begin
+    var Quien := ACargador.QuienLoAlinea(AComp);
+    var PI := GetPropInfo(AComp, 'Align');
+    if (Quien = nil) or (PI = nil) or (PI.PropType^.Kind <> tkEnumeration) then
+      Exit;
+    var Align := GetEnumProp(AComp, PI);
+    if SinAlinear(Align) then
+      Exit;
+    var G := 0;
+    while (G <= High(Grupos)) and not ((Grupos[G].Quien = Quien) and (Grupos[G].Align = Align)) do
+      Inc(G);
+    if G > High(Grupos) then
+    begin
+      SetLength(Grupos, G + 1);
+      Grupos[G].Quien := Quien;
+      Grupos[G].Align := Align;
+    end;
+    if TArray.IndexOf<TComponent>(Grupos[G].Suyos, AComp) < 0 then
+      Grupos[G].Suyos := Grupos[G].Suyos + [AComp];
+    Grupos[G].Puestas := Grupos[G].Puestas + [APuesta];
+  end;
+
+var
+  Ruta, Valor: string;
+begin
+  Grupos := nil;
+  for var P in GPeticion.Puestas do
+    if LeePuestaDeRuta(P, Ruta, Valor) then
+      for var S in SITIOS do
+        if EndsText(S, Ruta) then
+        begin
+          // (Margins.Left no nombra a nadie: su componente seria "Boton.Margins")
+          var C := ComponenteDeRuta(ARaiz, Ruta.Substring(0, Ruta.Length - S.Length));
+          if C <> nil then
+            Apunta(C, P);
+        end;
+  for var G in Grupos do
+    if Length(G.Suyos) > 1 then
+    begin
+      ACargador.ParaDeAlinear(G.Quien, True);
+      try
+        for var P in G.Puestas do
+          AplicaEstado(ACargador, ARaiz, P);
+      finally
+        ACargador.ParaDeAlinear(G.Quien, False);
+      end;
+      for var P in G.Puestas do
+      begin
+        ApuntaComoQueda(ACargador, ARaiz, P);
+        LeePuestaDeRuta(P, Ruta, Valor);
+        Responde(FR_PLACED, Ruta);
+      end;
+    end;
+end;
+
 procedure RemataLasPuestas(ACargador: TCargador; ARaiz: TComponent);
 begin
   if GPeticion.PorQueFalto <> '' then
     raise ERender.Create(GPeticion.PorQueFalto);
+  ReponLosSitios(ACargador, ARaiz);
   for var D in GPeticion.Dejadas do
     if ComoQueda(ACargador, ARaiz, D) <> D then
     begin
@@ -3258,7 +3488,7 @@ begin
       if (PI <> nil) and (PI.PropType^.Kind = tkEnumeration) then
       begin
         var A := GetEnumProp(C, PI);
-        if not SameText(A, 'alNone') and not SameText(A, 'None') then
+        if not SinAlinear(A) then
         begin
           if GClaseDeVentana <> nil then
             A := A + FR_LISTA_SEP + (if C.InheritsFrom(GClaseDeVentana) then FR_ALIGNED_VENTANA

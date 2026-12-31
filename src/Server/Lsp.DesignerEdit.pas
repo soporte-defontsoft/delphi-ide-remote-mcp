@@ -7760,16 +7760,16 @@ begin
   Result := True;
 end;
 
-{ La primera propiedad de APuestas (las puestas en AObj, AComponente) que NO va en ASueltas -las que
+{ Las propiedades de APuestas (las puestas en AObj, AComponente) que NO van en ASueltas -las que
   el ayudante pone sobre el objeto ya cargado, compuestas por PuestaDeRuta-, como "Componente.Prop":
-  se lee con el form. '' si van todas. La que su clase guarda por codigo sin publicarla (el Left y el
+  se leen con el form. La que su clase guarda por codigo sin publicarla (el Left y el
   Top de uno no visual: el sitio de su icono) no cuenta: ni mueve a nadie ni nadie la mueve.
   Ni las de ASinEfecto (Componente.Prop), las que el ayudante no pudo poner: un evento no hace
   nada en el form, se lea cuando se lea }
-function LaQueNoVaSuelta(const F: TFormEnEdicion; AObj: TStyleObj; const AComponente: string;
-  const APuestas, ASueltas, ASinEfecto: TArray<string>): string;
+function LasQueNoVanSueltas(const F: TFormEnEdicion; AObj: TStyleObj; const AComponente: string;
+  const APuestas, ASueltas, ASinEfecto: TArray<string>): TArray<string>;
 begin
-  Result := '';
+  Result := [];
   var IdC := '';
   if (AObj = nil) or (F.Tabla = nil) or not F.Tabla.ClaseDeNombre(AObj.ClassName_, IdC) then
     IdC := '';
@@ -7782,8 +7782,46 @@ begin
       if LeePuestaDeRuta(S, Ruta, Valor) and SameText(Ruta, AComponente + '.' + P) then
         Va := True;
     if not Va then
-      Exit(AComponente + '.' + P);
+      Result := Result + [AComponente + '.' + P];
   end;
+end;
+
+{ Si dos forms escritos por el IDE (ACon, ASin) son el mismo quitando las lineas de APuestas (Componente.Prop) }
+function SoloCambianSusLineas(const ACon, ASin, APuestas: TArray<string>): Boolean;
+
+  function SinEllas(const AEscrito: TArray<string>): string;
+  begin
+    var Doc := TStyleDoc.DeTexto(string.Join(#13#10, AEscrito));
+    try
+      var Fuera: TArray<Boolean>;
+      SetLength(Fuera, Length(Doc.Lines));
+      for var P in APuestas do
+      begin
+        var Punto := Pos('.', P);
+        var O := ObjetoPorNombre(Doc, Copy(P, 1, Punto - 1));
+        var Ini, Fin: Integer;
+        if (O <> nil) and Doc.PropLines(O, Copy(P, Punto + 1, MaxInt), Ini, Fin) then
+          for var I := Ini to Fin do
+            Fuera[I] := True;
+      end;
+      var Quedan: TArray<string>;
+      SetLength(Quedan, Length(Doc.Lines));
+      var N := 0;
+      for var I := 0 to High(Doc.Lines) do
+        if not Fuera[I] then
+        begin
+          Quedan[N] := Doc.Lines[I];
+          Inc(N);
+        end;
+      SetLength(Quedan, N);
+      Result := string.Join(#13#10, Quedan);
+    finally
+      Doc.Free;
+    end;
+  end;
+
+begin
+  Result := (Length(ACon) > 0) and (Length(ASin) > 0) and (SinEllas(ACon) = SinEllas(ASin));
 end;
 
 { Lo puesto de TODOS los de una tanda para un juez solo, compuesto como lo compone para uno
@@ -7844,8 +7882,10 @@ end;
   .fmx de 5.700 lineas y la tanda sin tiempo), tambien vale cuando TODO lo puesto fue al objeto YA
   cargado (Sueltas): el ayudante lo pone uno detras de otro en esa carga, que es lo que hace el
   Inspector del IDE, y lo que movieron se recoge al final, de la tanda entera (AEnOtros,
-  AQuitadasEnOtros); AEnOrden: alguna toco mas que lo suyo, y asi se dice. Una cadena o un bloque se lee CON el form, antes que lo demas: con uno de esos
-  y algo movido, el orden no es el pedido, y va la de siempre.
+  AQuitadasEnOtros); AEnOrden: alguna toco mas que lo suyo, y asi se dice. Una cadena o un bloque se lee CON el
+  form, antes que lo demas: con uno de esos y algo movido, el orden no es el pedido. Da igual si ELLOS solos no
+  tocan nada mas que su linea, y se mide con una carga mas, la de los textos solos (V32 de la 1.41: un
+  StyleLookup entre 25 movimientos mandaba las 25 entradas de una en una); si tocan algo, va la de siempre.
   True con APuestos y el form en memoria como los dejaria la de siempre; False si no vale, con el
   porque (APorQueNo, para el DSGN-254 de quien se quede sin tiempo), y quien llama vuelve al form
   de antes y las juzga una detras de otra - una negativa, un juez que no contesta, lo dicen alli,
@@ -7919,17 +7959,16 @@ begin
   var DeCadaUno: TArray<TArray<string>>;
   if not ComponeLaTanda(F, Nombres, Puestas, EnTexto, AlJuez, Sueltas, DeCadaUno) then
     Exit;
-  // la primera propiedad que se lee CON el form, y no sobre el objeto cargado ('' = ninguna)
-  var LeidaConElForm := '';
+  // las propiedades que se leen CON el form, y no sobre el objeto cargado
+  var LeidasConElForm: TArray<string> := [];
   var Otros := Copy(Nombres, 1, MaxInt);
   var SinEfecto: TArray<string> := [];
   for var Vez := 1 to 2 do
   begin
-    LeidaConElForm := '';
+    LeidasConElForm := [];
     for var I := 0 to N - 1 do
-      if LeidaConElForm = '' then
-        LeidaConElForm := LaQueNoVaSuelta(F, ObjetoPorNombre(F.Doc, Nombres[I]), Nombres[I], Puestas[I], DeCadaUno[I],
-          SinEfecto);
+      LeidasConElForm := LeidasConElForm + LasQueNoVanSueltas(F, ObjetoPorNombre(F.Doc, Nombres[I]), Nombres[I],
+        Puestas[I], DeCadaUno[I], SinEfecto);
     // en el orden de la tanda, no por componentes
     var EnSuOrden: TArray<string> := [];
     for var P in AOrden do
@@ -7954,8 +7993,9 @@ begin
       Exit;
   end;
   // una que el ayudante no pudo poner sobre el objeto cargado: todo leido con el form, como en uno
-  if (Length(Sueltas) > 0) and (Tanda.Juicio.Error <> '') then
-    LeidaConElForm := Nombres[0];
+  var TodoConElForm := (Length(Sueltas) > 0) and (Tanda.Juicio.Error <> '');
+  if TodoConElForm then
+    LeidasConElForm := [Nombres[0]];
   if (Length(Sueltas) = 0) or (Tanda.Juicio.Error <> '') then
     Tanda.Juicio := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(EnTexto), F.Doc.Encoding, Nombres[0],
       F.JuzgandoDesde, nil, False, '', '', False, nil, Otros);
@@ -7990,11 +8030,6 @@ begin
   var Lineas := LoQueHizoEnOtros(F, F.Doc.Lines, EscritoCon, EscritoSinUnaVez(@F, APuestos[0].SinLoPuesto),
     Nombres, AEnOtros, AQuitadasEnOtros);
   AEnOrden := (Length(AEnOtros) > 0) or (Length(AQuitadasEnOtros) > 0);
-  if AEnOrden and (LeidaConElForm <> '') then
-  begin
-    APorQueNo := MsgFmt(SF_DESIGNER_TANDA_MEZCLA_FMT, [LeidaConElForm]);
-    Exit;
-  end;
   F.Doc.SetLines(Lineas);
   F.Doc.Reparsea;
   // 7. ...ni en su bloque nada del setter ademas de lo puesto (lo de la carga sale igual)
@@ -8009,23 +8044,37 @@ begin
         APuestos[I].SinLoPuesto, Escritas, Quitadas, DeLaCarga, QuitadasPorLaCarga);
       if (Length(Escritas) > 0) or (Length(Quitadas) > 0) then
         AEnOrden := True;
-      if AEnOrden and (LeidaConElForm <> '') then
-      begin
-        APorQueNo := MsgFmt(SF_DESIGNER_TANDA_MEZCLA_FMT, [LeidaConElForm]);
-        Exit;
-      end;
     end;
+  // ...y si se movio algo, lo que se leyo con el form (los textos, los bloques), el solo, no toca nada
+  if AEnOrden and (Length(LeidasConElForm) > 0) then
+  begin
+    var NoTocan := False;
+    if not TodoConElForm then
+    begin
+      var LosTextos := PropiedadesComoLasEscribeElIde(F.Dfm, F.Doc.TextoDe(AlJuez), F.Doc.Encoding, Nombres[0],
+        F.JuzgandoDesde, nil, False, '', '', False, nil, Otros);
+      F.LeidoPorElJuez := F.LeidoPorElJuez + LosTextos.Leidos;
+      NoTocan := (LosTextos.Fallo = '') and (LosTextos.Error = '') and
+        SoloCambianSusLineas(LosTextos.Escrito, Sin.Juicio.Escrito, LeidasConElForm);
+    end;
+    if not NoTocan then
+    begin
+      APorQueNo := MsgFmt(SF_DESIGNER_TANDA_MEZCLA_FMT, [LeidasConElForm[0]]);
+      Exit;
+    end;
+  end;
   // 8. ...y en la VCL, si movieron algo, ninguna que el form no guarda como se pidio: una detras de otra,
   // esa se deshace con lo que movio, y aqui se quedaba lo que movio (revisor de la 1.38, medido: el Width de
   // un panel alTop no cambiaba y su boton de la derecha se iba 180 pixeles fuera). Ni un Align: sus Explicit*
   // son los limites que tenia, y dependen de lo que dejo la anterior. En FMX da lo mismo de las dos formas
   // (medido: 52 de 52 tandas al azar del revisor y unas 80 sobre forms de ejemplo, byte a byte), y alli
-  // pedir el tamano de uno alineado es lo corriente
+  // pedir el tamano de uno alineado es lo corriente. El sitio de varios hermanos alineados si vale (Colocadas):
+  // dice su orden, y una detras de otra es justo lo que los revuelve (V30 de la 1.41)
   if AEnOrden and not EsDesignerFmx(F.Dfm) then
     for var I := 0 to N - 1 do
       for var Info in APuestos[I].Infos do
       begin
-        if Info.GuardadaComo <> '' then
+        if (Info.GuardadaComo <> '') and not MatchText(Nombres[I] + '.' + Info.Prop, Tanda.Juicio.Colocadas) then
           APorQueNo := MsgFmt(SF_DESIGNER_TANDA_DEVUELTA_FMT, [Nombres[I] + '.' + Info.Prop])
         else if SameText(Info.Prop, 'Align') then
           APorQueNo := MsgFmt(SF_DESIGNER_TANDA_ALIGN_FMT, [Nombres[I]]);
@@ -9113,6 +9162,14 @@ begin
                TRegEx.IsMatch(string.Join(' ', Copy(CodigoPas, Mia.LineaIni, Mia.LineaFin - Mia.LineaIni + 1)),
                  '\boverride\b', [roIgnoreCase]) then
               NoLlevados := NoLlevados + [MsgFmt(SF_DESIGNER_APLANA_OVERRIDE_FMT, [T.Nombre, Rt.Nombre, Cls.Nombre])];
+      for var Int in T.Interfaces do
+      begin
+        var Suya := False; // la clase que se aplana la nombra tambien en su lista
+        for var Mia in Cls.Interfaces do
+          Suya := Suya or MismoIdentificador(UltimoTrozo(Mia), UltimoTrozo(Int));
+        if not Suya then
+          NoLlevados := NoLlevados + [MsgFmt(SF_DESIGNER_APLANA_INTERFAZ_FMT, [T.Nombre, Int, Cls.Nombre])];
+      end;
       for var Pr in T.Propiedades do
         NoLlevados := NoLlevados + [T.Nombre + '.' + Pr.Nombre];
     end;

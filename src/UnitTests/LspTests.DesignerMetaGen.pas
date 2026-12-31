@@ -305,6 +305,7 @@ begin
     T := Tipo(U, 'TFoo');
     Assert.IsNotNull(T, 'la declaracion adelantada no tapa la de verdad');
     Assert.AreEqual('TBar', T.Ancestro, 'el ancestro sin sus <...> ni las interfaces');
+    Assert.AreEqual('IUno,IDos', string.Join(',', T.Interfaces), 'y ellas, aparte');
     Assert.IsTrue(Prop(T, 'Nada', P) and (P.Visibilidad = vpDefecto));
     Assert.IsTrue(Prop(T, 'Items', P) and P.ConIndices and (P.Visibilidad = vpPublica));
     Assert.IsTrue(Prop(T, 'Cuantos', P) and P.DeClase);

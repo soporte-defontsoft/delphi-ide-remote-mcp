@@ -232,6 +232,7 @@ type
     // antes de cargar el form no lo dice, y el juez vivo no sabria que lleva (A4 del
     // revisor de la 1.32.0)
     PaquetesCargados: Integer;
+    PaquetesFallidos: TArray<string>; // PACKAGEFAILED=: instalados que no se dejan cargar fuera del IDE, y por que
     DijoPaquetes: Boolean;
     // RECYCLE=: el ayudante quedo tocado y no atiende otra peticion (el juez vivo)
     Reciclar: Boolean;
@@ -284,6 +285,12 @@ type
     NoPuestas: TArray<string>;
     // UNDONE=: las Componente.Prop de APuestas que otra puesta de despues dejo con otro valor
     Deshechas: TArray<string>;
+    // PLACED=: ...y los sitios de hermanos con el mismo Align, que dicen su orden
+    Colocadas: TArray<string>;
+    // de un componente pedido de la VCL. COVEREDBY=: lo que se pinta encima y lo tapa entero. NOTSHOWN=: lo que no
+    // se pinta, el o uno de los suyos hacia arriba, y el state que lo ensena
+    TapadoPor: TArray<string>;
+    NoSePinta, ComoSePinta: string;
     // PARENTOF=: del componente pedido, si SU clase dice que vive dentro de otro
     // (HasParent) y en cual quedo ('' = en ninguno); sin la clave, no vive en otro
     ViveDentro: Boolean;
@@ -1257,6 +1264,8 @@ begin
       // juez vivo lo leia a mano de la salida (C1 del revisor de la 1.32.0)
       Result.PaquetesCargados := StrToIntDef(Copy(V, 1, Pos(FR_RAZON_SEP, V + FR_RAZON_SEP) - 1), 0);
     end
+    else if Es(FR_PACKAGE_FAILED) then
+      Result.PaquetesFallidos := Result.PaquetesFallidos + [V]
     else if Es(FR_RECYCLE) then
       Result.Reciclar := True
     else if Es(FR_ALIGNED) then
@@ -1409,6 +1418,15 @@ begin
       Result.NoPuestas := Result.NoPuestas + [V]
     else if Es(FR_UNDONE) then
       Result.Deshechas := Result.Deshechas + [V]
+    else if Es(FR_PLACED) then
+      Result.Colocadas := Result.Colocadas + [V]
+    else if Es(FR_COVERED_BY) then
+      Result.TapadoPor := V.Split([FR_LISTA_SEP])
+    else if Es(FR_NOT_SHOWN) then
+    begin
+      Result.NoSePinta := PrimerTrozo(V, [FR_ESTADO_SEP]);
+      Result.ComoSePinta := V.Substring(Length(Result.NoSePinta) + Length(FR_ESTADO_SEP));
+    end
     else if Es(FR_PARTIAL) then
       Result.SinLeer := Result.SinLeer + [V]
     else if Es(FR_READ) then

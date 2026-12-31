@@ -120,6 +120,7 @@ type
     Base: string;              // alias: el destino; conjunto: su base; subrango: el bajo
     Alto: string;              // subrango: el alto
     Ancestro: string;          // clase: el primero de su lista, sin <...>; '' = TObject
+    Interfaces: TArray<string>; // clase: las de su lista, detras del ancestro, sin <...>
     Propiedades: TArray<TPropiedadPas>;
     Generica: Boolean;
     // los nombres de sus parametros genericos, como van escritos: TFoo<K, V:
@@ -1676,6 +1677,13 @@ begin
             T.AncestroColumna := FIni[FUltimoIdent] - FLineas[T.AncestroLinea];
           end;
           // las interfaces de la lista, hasta el ')'
+          while Mira = ',' do
+          begin
+            Toma;
+            var Una := LeeNombreDeTipo;
+            if Una <> '' then
+              T.Interfaces := T.Interfaces + [Una];
+          end;
           Prof := 1;
           while not Fin do
           begin

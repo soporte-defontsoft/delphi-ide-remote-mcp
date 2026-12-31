@@ -2160,6 +2160,8 @@ end;
   con un agente el 16-nov: el recorte de un panel con Visible = False era la rejilla
   de debajo, y lo dio por bueno. Por las cajas del MISMO render (R.Cajas) y por los
   jueces de layout (OcultoEn, PuedeSolaparse, LoPisa); las lineas, por LineaDeCaja.
+  La VCL si pinta en diseno lo oculto, y sus cajas no dicen que se ve: lo mide su
+  ayudante sobre el form ya puesto (COVEREDBY= y NOTSHOWN=; V27 de la 1.41).
   '' si no hay nada que decir. }
 function NotaDelComponente(const R: TRespuestaRender; const ARuta, AComponente: string): string;
 var
@@ -2181,6 +2183,11 @@ var
 
 begin
   Result := '';
+  if R.NoSePinta <> '' then
+    Exit(MsgFmt(SN_DSGN_PREVIEW_NO_SE_PINTA_FMT, [AComponente, R.NoSePinta, R.ComoSePinta]));
+  if Length(R.TapadoPor) > 0 then
+    Exit(MsgFmt(SN_DSGN_PREVIEW_TAPADO_VCL_FMT, [AComponente, string.Join(', ', R.TapadoPor),
+      string.Join('.Visible=False;', R.TapadoPor) + '.Visible=False']));
   if Length(R.Cajas) = 0 then
     Exit;
   DocN := TStyleDoc.LeeONil(ARuta); // sin documento: sin linea
@@ -2449,6 +2456,13 @@ begin
     begin
       Return.AddPair('substituted', ArrayDeTextos(R.Sustituidas));
       Return.AddPair('substitutedNote', MsgText(SN_DESIGNER_SUSTITUIDAS));
+      // instalados, y su codigo revienta al cargar fuera del IDE: decir solo "no esta instalado" era falso (V12 de
+      // la 1.41; medido, nueve de 153 aqui, y con ellos TSQLConnection o TAbZipKit)
+      if Length(R.PaquetesFallidos) > 0 then
+      begin
+        Return.AddPair('packagesNotLoaded', ArrayDeTextos(R.PaquetesFallidos));
+        Return.AddPair('packagesNotLoadedNote', MsgText(SN_DESIGNER_PAQUETES_FALLIDOS));
+      end;
     end;
     if Length(R.Ignoradas) > 0 then
     begin

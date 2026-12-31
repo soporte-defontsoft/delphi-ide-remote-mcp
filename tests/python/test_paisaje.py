@@ -1246,7 +1246,7 @@ REGLAS = [
     # servidor se lo pide (V71 de la 1.23.1)
     ('el conversor de forms fuera del ayudante de 32 bits',
      r"\bDesignerBinarioATexto\s*\(|\bDesignerTextoARecurso\s*\(",
-     [('FormRender.Comun.pas', 'Cabecera'), ('FormRender.Comun.pas', 'EscribeComoElIde'),
+     [('FormRender.Comun.pas', 'LineasDelDesigner'), ('FormRender.Comun.pas', 'EscribeComoElIde'),
       ('FormRender.Comun.pas', 'ConvierteComoElIde')],
      'ConversionDelIde (Lsp.FormRender): en el servidor, Win64, Extended es Double y un flotante convertido '
      'salia con otras cifras - to-text con 17 decimales, to-binary con otros bytes (V71, medido con '
@@ -1663,7 +1663,7 @@ REGLAS = [
       ('Lsp.Capturas.pas', 'ReclamaCaptura'),
       # programas que NO son el servidor: los renderizadores y el conversor leen lo que
       # el servidor ya paso por su puerta; el nodo y el lanzador corren en el destino
-      ('FormRender.Comun.pas', 'Cabecera'),
+      ('FormRender.Comun.pas', 'LineasDelDesigner'),
       # (el .pas que decide lo que se carga, anotado: era de AncestroDeClase y de
       # MaestroDeVista, su gemela para una vista FMX; V120 de la 1.24)
       ('FormRender.Comun.pas', 'TextoDeUnidadAnotada'),
@@ -3028,7 +3028,7 @@ _K2_NOTA = set(re.findall(r'\b(E\d{4}|MSB\d{4})\b', mc.catalogo().get('SN_BUILD_
 check('BUILD-083: la nota nombra los codigos de CODIGOS_DEL_AZAR_DE_ANDROID_EN_RED (%d), ni uno mas ni uno menos'
       % len(_K2_CONST), len(_K2_CONST) >= 4 and _K2_CONST == _K2_NOTA, (sorted(_K2_CONST), sorted(_K2_NOTA)))
 check('mutante BUILD-083: un codigo de mas en la constante se caza',
-      codigos_de_k2(_BR_K2.replace("'E0018')", "'E0018', 'E9999')")) != _K2_NOTA)
+      codigos_de_k2(_BR_K2.replace("'MSB3061')", "'MSB3061', 'E9999')")) != _K2_NOTA)
 
 # ---- K10 del cierre de la 1.32.0: lo que lee el lector del IDE para una EDICION se apunta en F.LeidoPorElJuez,
 # para mirarlo otra vez antes de escribir. TipoQueNoCasa preguntaba por un heredado del ancestro y no lo
@@ -3446,7 +3446,7 @@ check('mutante de los eventos: un /p:PreBuildEvent= escrito a mano se caza',
 # 1.27-, y uno que ParseaArgumentos leyera a mano). Si cambia uno sin
 # subirlo, un ayudante viejo y un servidor nuevo se creen iguales. Cambia: sube FR_PROTOCOLO_VERSION y
 # pon aqui el numero y la firma que dice el fallo
-FIRMA_DEL_PROTOCOLO = (23, '84c54c01a2c63be0')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
+FIRMA_DEL_PROTOCOLO = (24, '92139d4cacf2816d')  # la 6: --set (B2 de la 1.28); la 7: <pintada> en BOX= (B11); la 8: BYCODE= (C9);
 # la 9: los valores de los argumentos y las claves como constantes del .inc (C2-3 de la 1.28); la 10: --scale y SCALE= (C2
 # de la 1.29); la 11: el estilo none/windows y la fidelidad canvas como constantes (DH4 de la 1.29); la 12: los
 # separadores de NONVISUALS= como constantes (B-I18 de la 1.29); la 13: --bplsuffix, el sufijo medido (F1-2 de la 1.29);
@@ -3459,7 +3459,8 @@ FIRMA_DEL_PROTOCOLO = (23, '84c54c01a2c63be0')  # la 6: --set (B2 de la 1.28); l
 # aplanado, P5 de la 1.32.0); la 20: ALIGNED=, el Align cargado de cada control (B4 del revisor de la 1.32.0); la
 # 21: ALIGNED= dice en la VCL si es de ventana o grafico, y sus dos valores como constantes (P4 del revisor del diff);
 # la 22: --component repetido, ORDER=, UNSTORED=, BYCODE= y PARENTOF= de CADA uno (una tanda de set en UNA carga, F2
-# de la 1.35): mismas claves y argumentos, como la 16; uno de la 21 se quedaba con el ultimo
+# de la 1.35): mismas claves y argumentos, como la 16; uno de la 21 se quedaba con el ultimo;
+# la 24: PLACED=, el sitio de hermanos alineados puestos a la vez, y COVEREDBY= y NOTSHOWN=, si se ve el componente pedido, y PACKAGEFAILED=, los paquetes que no cargan (V30, V27 y V12 de la 1.41)
 # (un campo nuevo en el VALOR de una clave no cambia la firma, que mira claves y argumentos: ese
 # numero se sube a mano, y el lector exige los campos de su version: BOX= de ocho no se lee)
 

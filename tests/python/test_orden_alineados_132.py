@@ -80,6 +80,20 @@ def en_fichero(path, nombres):
     return sorted(nombres, key=sitios.get) if min(sitios.values()) >= 0 else None
 
 
+def tres_paneles(form):
+    """P1, P2 y P3, alLeft: en el fichero en ese orden y a la vista P1, P3, P2. Asi los dejaba el insert en lote hasta la
+    1.41 (V30: los colocaba revueltos); desde ella salen en su orden, y P2 y P3 se cruzan aqui, en el texto."""
+    r = d(command='insert', path=form, items=[
+        {'classname': 'TPanel', 'component': n, 'props': 'Left=10;Align=alLeft;Width=60'} for n in ('P1', 'P2', 'P3')])
+    with open(form, 'rb') as f:
+        t = f.read()
+    for n, x in ((b'P2', b'120'), (b'P3', b'60')):
+        t = re.sub(rb'(object ' + n + rb': TPanel\r\n +Left = )\d+', lambda m: m.group(1) + x, t, count=1)
+    with open(form, 'wb') as f:
+        f.write(t)
+    return r
+
+
 try:
     for _fw, _r in mc.espera_tablas(lambda tool, args, t=120: s.call(tool, args, t=t)):
         check('fixture: tabla del disenador %s lista' % _fw, mc.tabla_lista(_r), _r[:200])
@@ -120,8 +134,7 @@ try:
     s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Av', 'dir': VCL})
     V = (glob.glob(os.path.join(VCL, '*.dfm')) or [''])[0]
     P = ['P1', 'P2', 'P3']
-    r = d(command='insert', path=V, items=[{'classname': 'TPanel', 'component': n, 'props': 'Left=10;Align=alLeft;Width=60'}
-                                           for n in P])
+    r = tres_paneles(V)
     antes_vista = a_la_vista(V, P, 'x')
     r = d(command='set', path=V, component='P1', after='P3')
     check('A4 VCL alLeft: set after= del primero detras del ultimo, y a la vista de izquierda a derecha el orden del '
@@ -163,8 +176,7 @@ try:
     os.makedirs(VM)
     s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Am', 'dir': VM})
     M = (glob.glob(os.path.join(VM, '*.dfm')) or [''])[0]
-    r = d(command='insert', path=M, items=[{'classname': 'TPanel', 'component': n, 'props': 'Left=10;Align=alLeft;Width=60'}
-                                           for n in ('P1', 'P2', 'P3')])
+    r = tres_paneles(M)
     r2 = d(command='insert', path=M, classname='TSplitter', component='S', props='Left=90')
     G = ['P1', 'P2', 'P3', 'S']
     v0 = a_la_vista(M, G, 'x')
@@ -246,8 +258,7 @@ try:
     os.makedirs(VX)
     s.call('delphi_create', {'kind': 'project-vcl', 'name': 'Ax', 'dir': VX})
     MX = (glob.glob(os.path.join(VX, '*.dfm')) or [''])[0]
-    r = d(command='insert', path=MX, items=[{'classname': 'TPanel', 'component': n, 'props': 'Left=10;Align=alLeft;Width=60'}
-                                            for n in ('P1', 'P2', 'P3')])
+    r = tres_paneles(MX)
     r2 = d(command='insert', path=MX, classname='TSplitter', component='S', props='Left=90')
     G = ['P1', 'P2', 'P3', 'S']
     v = a_la_vista(MX, G, 'x')

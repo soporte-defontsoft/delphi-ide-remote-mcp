@@ -23,7 +23,8 @@ fichero, deja el fichero IDENTICO byte a byte.
   J7 una cuyo setter escribe MAS en su propio bloque (el Caption largo de un TLabel con AutoSize le cambia el Width):
      la de siempre (DSGN-221), nada en otros, y el fichero igual que con los sueltos - el paso 7 de PoneJuntos, que
      ninguna recorria (en J1 el Caption del rotulo no cambiaba nada; revisor de baterias de la 1.35)
-  J8 (1.38) una con texto y algo que mueve a otros: una detras de otra, y la nota dice por que y como evitarlo
+  J8 (1.38) una con texto y algo que mueve a otros: juntas desde la 1.41 si el texto, el solo, no mueve nada (3 pasadas:
+     con lo puesto, sin nada y con los textos solos); si mueve, una detras de otra, T3 de test_alineados_141
   J9 (1.38) una nota que se repite va ENTERA la primera vez y despues solo su codigo
   J10 (1.38, revisor) un valor que el form no se queda (el Width de un panel alTop) y que al ponerse mueve a otro (su boton
       de la derecha): el fichero de los sueltos, con el boton en su sitio (la primera version lo dejaba fuera del panel)
@@ -172,10 +173,10 @@ try:
     r, pt, ft, ps, fs = tanda_y_sueltos(F, [{'component': 'Uno', 'prop': 'Text', 'value': "'mezcla'"},
                                             {'component': 'Cabecera', 'prop': 'Height', 'value': '70'}])
     j = mc.como_json(r) or {}
-    check('J8 un texto y algo que mueve a otros: una detras de otra (DSGN-221), la nota dice cual es el texto y que lo '
-          'demas va en una carga, y el fichero IDENTICO al de los sueltos',
-          not mc.fallo(r) and mc.es(str(j.get('note')), 'SN_DESIGNER_SET_ITEMS_FMT') and 'Uno.Text' in str(j.get('note'))
-          and ft == fs and b"Text = 'mezcla'" in ft, (r[-700:], ft == fs))
+    check('J8 un texto que no mueve nada y algo que mueve a otros: juntas (DSGN-277) en 3 pasadas del ayudante como mucho, '
+          'y el fichero IDENTICO al de los sueltos (ROJO contra la 1.40.0: DSGN-221)',
+          not mc.fallo(r) and mc.es(str(j.get('note')), 'SN_DESIGNER_SET_ITEMS_EN_ORDEN_FMT') and 1 <= pt <= 3
+          and ft == fs and b"Text = 'mezcla'" in ft, (r[-700:], pt, ps, ft == fs))
 
     # J9
     r = d(command='set', path=F, items=[{'component': 'Uno', 'prop': 'TabStop', 'value': 'True'},

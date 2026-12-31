@@ -58,6 +58,9 @@ type
     function ClaseSustituto: TComponentClass; override;
     function CreaSustituto(AOwner: TComponent; const AClase: string): TComponent; override;
     function ClaseFrame: TComponentClass; override;
+    function QuienLoAlinea(AComp: TComponent): TComponent; override;
+    procedure ParaDeAlinear(AQuien: TComponent; APara: Boolean); override;
+    procedure Esconde(AObj: TPersistent); override;
   end;
 
 { TCargadorFmx }
@@ -87,6 +90,33 @@ end;
 function TCargadorFmx.ClaseFrame: TComponentClass;
 begin
   Result := TFrame;
+end;
+
+function TCargadorFmx.QuienLoAlinea(AComp: TComponent): TComponent;
+begin
+  Result := nil;
+  if AComp is TControl then
+    Result := TControl(AComp).Parent;
+end;
+
+procedure TCargadorFmx.Esconde(AObj: TPersistent);
+begin
+  // nada: FMX no pinta en diseno uno con Visible = False (TControl.ShowInDesigner)
+end;
+
+procedure TCargadorFmx.ParaDeAlinear(AQuien: TComponent; APara: Boolean);
+begin
+  // sin BeginUpdate: avisa a todos los de dentro, y aqui solo se trata de no recolocarlos
+  if AQuien is TControl then
+  begin
+    TControlCrack(AQuien).FDisableAlign := APara;
+    TControlCrack(AQuien).Realign;
+  end
+  else if AQuien is TCustomForm then
+  begin
+    TFormCrack(AQuien).FDisableAlign := APara;
+    TFormCrack(AQuien).Realign;
+  end;
 end;
 
 { Las clases estandar de FMX, desde el uses }
@@ -287,7 +317,7 @@ begin
       ABmp.Canvas.Fill.Color := TAlphaColors.White;
       ABmp.Canvas.FillRect(R, 0, 0, [], 1);
       ABmp.Canvas.DrawRect(R, 0, 0, [], 1);
-      if IconoPngDeClase(C.ClassName, Png) then
+      if IconoPngDeClase(ClaseDeNoVisual(C), Png) then
       begin
         Icono := TBitmap.Create;
         M := TMemoryStream.Create;
@@ -305,7 +335,7 @@ begin
       else
       begin
         ABmp.Canvas.Fill.Color := TAlphaColors.Black;
-        ABmp.Canvas.FillText(R, C.ClassName.Substring(1, 3), False, 1, [], TTextAlign.Center, TTextAlign.Center);
+        ABmp.Canvas.FillText(R, ClaseDeNoVisual(C).Substring(1, 3), False, 1, [], TTextAlign.Center, TTextAlign.Center);
       end;
       ABmp.Canvas.Fill.Color := TAlphaColors.Black;
       ABmp.Canvas.FillText(Caja.Nombre, C.Name, False, 1, [], TTextAlign.Center, TTextAlign.Leading);
@@ -775,7 +805,7 @@ begin
       RespondeEscala(Round(Escala * 100), 100);
       Responde(FR_STYLE, AplicaEstilo(F));
       for var S in GPeticion.Estados do
-        AplicaEstado(Cargador, Raiz, S); // sus mensajes, con la clase que escribe el fichero
+        AplicaEstadoDeVista(Cargador, Raiz, S); // sus mensajes, con la clase que escribe el fichero
       Reloj := TStopwatch.StartNew;
       Bmp := TBitmap.Create(Round(F.ClientWidth * Escala), Round(F.ClientHeight * Escala));
       Bmp.BitmapScale := Escala;

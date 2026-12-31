@@ -37,7 +37,8 @@ uses
   Vcl.WinXCtrls, Vcl.WinXPanels, Vcl.WinXPickers, Vcl.WinXCalendars, Vcl.NumberBox,
   Vcl.TitleBarCtrls, Vcl.ControlList, Vcl.VirtualImageList, Vcl.ImageCollection,
   Vcl.Samples.Spin,
-  Vcl.Imaging.pngimage, Vcl.Imaging.jpeg, Vcl.Imaging.GIFImg;
+  Vcl.Imaging.pngimage, Vcl.Imaging.jpeg, Vcl.Imaging.GIFImg,
+  System.StrUtils;
 
 type
   { Un panel con el nombre de la clase que no existe en ningun paquete }
@@ -78,6 +79,9 @@ type
     function ClaseSustituto: TComponentClass; override;
     function CreaSustituto(AOwner: TComponent; const AClase: string): TComponent; override;
     function ClaseFrame: TComponentClass; override;
+    function QuienLoAlinea(AComp: TComponent): TComponent; override;
+    procedure ParaDeAlinear(AQuien: TComponent; APara: Boolean); override;
+    procedure Esconde(AObj: TPersistent); override;
   end;
 
   { Application.OnException sin cuadro: una excepcion que llegue al bucle de
@@ -148,6 +152,34 @@ end;
 function TCargadorVcl.ClaseFrame: TComponentClass;
 begin
   Result := TFrame;
+end;
+
+function TCargadorVcl.QuienLoAlinea(AComp: TComponent): TComponent;
+begin
+  Result := nil;
+  if AComp is TControl then
+    Result := TControl(AComp).Parent;
+end;
+
+procedure TCargadorVcl.Esconde(AObj: TPersistent);
+begin
+  if not (AObj is TControl) then
+    Exit;
+  // en diseno la VCL pinta lo oculto, salvo lo que dice que no (csNoDesignVisible, lo de una pagina que no es la
+  // activa). Visible otra vez y a False: con el estilo puesto, y tambien si ya venia oculto del fichero
+  var C := TControl(AObj);
+  C.Visible := True;
+  C.ControlStyle := C.ControlStyle + [csNoDesignVisible];
+  C.Visible := False;
+end;
+
+procedure TCargadorVcl.ParaDeAlinear(AQuien: TComponent; APara: Boolean);
+begin
+  if AQuien is TWinControl then
+    if APara then
+      TWinControl(AQuien).DisableAlign
+    else
+      TWinControl(AQuien).EnableAlign;
 end;
 
 { Las clases estandar las registra el renderizador desde su uses, como hace
@@ -406,7 +438,7 @@ begin
       ABmp.Canvas.Brush.Color := clWindow;
       ABmp.Canvas.Pen.Color := clGray;
       ABmp.Canvas.Rectangle(R);
-      if IconoPngDeClase(C.ClassName, Png) then
+      if IconoPngDeClase(ClaseDeNoVisual(C), Png) then
       begin
         Imagen := TPngImage.Create;
         M := TMemoryStream.Create;
@@ -424,7 +456,7 @@ begin
       begin
         // sin icono en ningun paquete: las iniciales de la clase
         ABmp.Canvas.Brush.Style := bsClear;
-        var Ini := C.ClassName.Substring(1, 3);
+        var Ini := ClaseDeNoVisual(C).Substring(1, 3);
         ABmp.Canvas.TextOut(R.Left + (R.Width - ABmp.Canvas.TextWidth(Ini)) div 2,
           R.Top + (R.Height - ABmp.Canvas.TextHeight(Ini)) div 2, Ini);
         ABmp.Canvas.Brush.Style := bsSolid;
@@ -484,6 +516,91 @@ begin
           end;
           Exit(True);
         end;
+end;
+
+{ Si la VCL pinta a C, en el form como esta: en diseno, tambien lo oculto }
+function SePinta(C: TControl): Boolean;
+begin
+  Result := C.Visible or ((csDesigning in C.ComponentState) and not (csNoDesignVisible in C.ControlStyle));
+end;
+
+{ Lo que hay encima de todo en el punto P (del cliente de AEn), sin contar lo que deja ver lo de debajo: un control
+  grafico que no pinta su caja entera (un TBevel, un TLabel transparente), salvo que sea ABuscado. Los de ventana van
+  encima de los graficos, y de cada clase, el ultimo: el orden de Controls }
+function ElDeEncima(AEn: TWinControl; const P: TPoint; ABuscado: TControl): TControl;
+begin
+  Result := nil;
+  for var I := AEn.ControlCount - 1 downto 0 do
+  begin
+    var C := AEn.Controls[I];
+    if not SePinta(C) or not PtInRect(C.BoundsRect, P) or
+       (not (C is TWinControl) and (C <> ABuscado) and not (csOpaque in C.ControlStyle)) then
+      Continue;
+    if C is TWinControl then
+      Result := ElDeEncima(TWinControl(C), C.ParentToClient(P, AEn), ABuscado);
+    if Result = nil then
+      Result := C;
+    Exit;
+  end;
+end;
+
+{ NOTSHOWN= y COVEREDBY=, del componente que se pide: el recorte ensena su SITIO, y lo que se ve ahi puede ser de
+  otro (informe de campo del 30-dic-2026: un boton debajo de tres paneles). Tapado, si en ninguno de nueve puntos
+  suyos es el, o algo suyo, lo de encima: uno a medias se ve }
+procedure RespondeSiSeVe(AForm: TForm; ARaiz, AComp: TComponent);
+var
+  C: TControl;
+
+  // si APadre es C o lo contiene
+  function LoContiene(APadre: TControl): Boolean;
+  begin
+    var X := C;
+    while (X <> nil) and (X <> APadre) do
+      X := X.Parent;
+    Result := X <> nil;
+  end;
+
+begin
+  if not (AComp is TControl) then
+    Exit;
+  C := TControl(AComp);
+  var X := C;
+  while (X <> nil) and (X <> AForm) do
+  begin
+    if not SePinta(X) then
+    begin
+      var Estado := RutaDeComponente(ARaiz, X) + '.Visible=True';
+      if X is TTabSheet then
+        Estado := RutaDeComponente(ARaiz, X.Parent) + '.ActivePage=' + X.Name;
+      Responde(FR_NOT_SHOWN, RutaDeComponente(ARaiz, X) + FR_ESTADO_SEP + Estado);
+      Exit;
+    end;
+    X := X.Parent;
+  end;
+  if (C.Parent = nil) or (C.Width <= 0) or (C.Height <= 0) then
+    Exit;
+  var Encima: TArray<string> := [];
+  for var I := 0 to 2 do
+    for var J := 0 to 2 do
+    begin
+      var P := Point(C.Left + (2 * I + 1) * C.Width div 6, C.Top + (2 * J + 1) * C.Height div 6);
+      if C.Parent <> AForm then
+        P := C.Parent.ClientToParent(P, AForm);
+      var Otro := ElDeEncima(AForm, P, C);
+      if (Otro = nil) or LoContiene(Otro) then
+        Exit; // el, o el fondo de los suyos: algo suyo se ve, o cae fuera de lo que se ve de su padre
+      // el que lo tapa, dentro del que contiene a los dos
+      while (Otro.Parent <> nil) and not LoContiene(Otro.Parent) do
+        Otro := Otro.Parent;
+      if Otro.Parent = C then
+        Exit; // algo de dentro de el
+      var Quien := RutaDeComponente(ARaiz, Otro);
+      if Quien = '' then
+        Quien := Otro.ClassName;
+      if not MatchText(Quien, Encima) then
+        Encima := Encima + [Quien];
+    end;
+  Responde(FR_COVERED_BY, string.Join(FR_LISTA_SEP, Encima));
 end;
 
 { Donde queda cada control del form ya mostrado, en coordenadas del cliente de la form:
@@ -933,7 +1050,7 @@ begin
       // el estado de vista va DESPUES de mostrar: un ActivePage puesto antes
       // llega al control nativo con la seleccion vieja
       for var S in GPeticion.Estados do
-        AplicaEstado(Cargador, Raiz, S); // sus mensajes, con la clase que escribe el fichero
+        AplicaEstadoDeVista(Cargador, Raiz, S); // sus mensajes, con la clase que escribe el fichero
       Repinta(F);
       Bmp := Captura(F, Captor, Usado);
       Esconde(F);
@@ -944,7 +1061,10 @@ begin
       end;
       if GPeticion.Componente <> '' then
         if RectDe(F, Raiz, GPeticion.Componente, R) then
-          RespondeRect(GPeticion.Componente, R.Left, R.Top, R.Width, R.Height)
+        begin
+          RespondeRect(GPeticion.Componente, R.Left, R.Top, R.Width, R.Height);
+          RespondeSiSeVe(F, Raiz, ComponenteDeRuta(Raiz, GPeticion.Componente));
+        end
         else
           Aviso(MsgFmt(SN_RENDER_SIN_COMPONENTE_FMT, [GPeticion.Componente, Raiz.Name]));
       // las cajas y, si hay salida, la imagen del MISMO render, como el de FMX (D7 de la

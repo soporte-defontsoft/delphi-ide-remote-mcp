@@ -60,13 +60,13 @@ try:
                                         {'component': 'Cabecera', 'props': 'Height=80;Caption=Cab'}])
     j = mc.como_json(r) or {}
     items = j.get('items') or []
-    otros = (items[1].get('othersWritten') if len(items) > 1 else None) or []
+    otros = j.get('othersWritten') or []  # de la lista entera: el Caption no mueve nada y van juntas (V32 de la 1.41)
     check('S1 set items de dos componentes: los dos escritos en una llamada, el vecino alClient realineado por el '
-          'segundo y la respuesta con set, items y DSGN-221 (ROJO contra la 1.31: items no va con set)',
+          'segundo y la respuesta con set, items y DSGN-277 (ROJO contra la 1.31: items no va con set)',
           not mc.fallo(r) and "Caption = 'Aceptar'" in bloque(F, 'Boton') and 'Height = 80' in bloque(F, 'Cabecera')
           and "Caption = 'Cab'" in bloque(F, 'Cabecera') and 'Top = 80' in bloque(F, 'Cuerpo')
           and j.get('set') == ['Boton', 'Cabecera'] and len(items) == 2
-          and any(x.startswith('Cuerpo: Top = 80') for x in otros) and mc.es(r, 'SN_DESIGNER_SET_ITEMS_FMT'),
+          and any(x.startswith('Cuerpo: Top = 80') for x in otros) and mc.es(r, 'SN_DESIGNER_SET_ITEMS_EN_ORDEN_FMT'),
           (r[:600], bloque(F, 'Cuerpo')))
 
     # S2

@@ -1830,8 +1830,8 @@ const
 
   SN_BUILD_DEPLOYED_FMT =
     '[BUILD-006] Deployed via profile "%s" to %s-%s/%s/ (the target''s PAServer ' +
-    'scratch dir), ready to run. Each deploy REWRITES that folder: keep elsewhere ' +
-    'what the app stores beside its binary. Its file list: delphi_config ' +
+    'scratch dir), ready to run. Each deploy REWRITES that folder, and what is behind ' +
+    'a link in it: keep elsewhere what the app stores beside its binary. Its file list: delphi_config ' +
     'command=view section=deploy (add-deployfile adds); the count: verbosity=verbose.';
 
   { W1033 en un paquete: units de OTROS paquetes compiladas dentro del
@@ -3209,7 +3209,8 @@ const
     '(with frame, of that image); that piece only, full resolution (to ' +
     'read small dialogs). On a gesture (hover too, instead of its ' +
     'pointer crop): crops only the returned capture; the gesture acts at ' +
-    'x,y. Press on the crop: x,y measured on it + its frame. Not with ' +
+    'x,y. Leave it out when the frame is of a window or a region: that part ' +
+    'comes back anyway. Press on the crop: x,y measured on it + its frame. Not with ' +
     'window: for part of a window, region = its "windows" origin + ' +
     'offset (desktop pixels, no frame). When in doubt (dialogs may open ' +
     'elsewhere), capture the whole desktop.';
@@ -3239,8 +3240,8 @@ const
 
   { ...y lo de delphi_desktop sin maxwidth: la superficie es lo que cuesta (1.40) }
   SP_DESKTOP_MAXWIDTH = SP_ADBLINUX_MAXWIDTH +
-    ' 0 also keeps a tall one within 1024x768 pixels of area; on a gesture, ' +
-    'the size of the image you measured on.';
+    ' 0 also keeps a tall one within 1024x768 pixels of area; on a gesture ' +
+    'measured on a window or a region, the size of that image.';
 
   { como pulsar lo dice CAPT-003, que va con toda imagen en linea (frameNote): aqui
     se repetia en cada captura (1.29.4, revision de mensajes del 23-nov) }
@@ -4532,6 +4533,33 @@ const
   SR_RECURSO_NEED_PATH =
     '[CFG-173 INVALID_PARAM] Missing "path": the file to add as a resource, or to remove. ' +
     'Nothing was done.';
+
+  { add-jar / remove-jar (V34 de la 1.41): Libraries de una plataforma Android en el IDE.
+    [el .jar, el .dproj] }
+  SN_JAR_ADDED_FMT =
+    '[CFG-181] ADDED %0:s to %1:s, as Libraries > Add of the IDE does (its JavaReference): an ' +
+    'Android build puts its classes in classes.dex. Delphi calls them through JNI declarations ' +
+    '(Androidapi.JNIBridge), which this does not write.';
+  SN_JAR_PRESENT_FMT =
+    '[CFG-182] %0:s was already in %1:s. Nothing was written.';
+  SN_JAR_REMOVED_FMT =
+    '[CFG-183] REMOVED %0:s from %1:s: its JavaReference. The file stays on disk.';
+  { [el .jar, el .dproj, los que tiene] }
+  SR_JAR_NO_ESTA_FMT =
+    '[CFG-184 NOT_FOUND] %0:s is not a .jar of %1:s, which has: %2:s. Nothing was done.';
+  SF_JAR_NINGUNO =
+    'none';
+  SR_JAR_NO_ES_JAR_FMT =
+    '[CFG-185 INVALID_PARAM] add-jar takes a .jar with Java classes, and %s is not one. Nothing was ' +
+    'done.';
+  SR_JAR_MISSING_FMT =
+    '[CFG-186 NOT_FOUND] %s does not exist.' + SF_RUTA_NO_EXISTE_SALIDA + ' Nothing was done.';
+  { [el .dproj] }
+  SR_JAR_SIN_ANDROID_FMT =
+    '[CFG-187 INVALID_PARAM] %s is not an Android application, and a .jar goes only into one: ' +
+    'add-platform platform=Android64 first (not in a package). Nothing was done.';
+  SR_JAR_NEED_PATH =
+    '[CFG-188 INVALID_PARAM] Missing "path": the .jar to add, or to remove. Nothing was done.';
 
   SN_CONFIG_PATHS_ADDED_FMT =
     '[CFG-128] ADDED %d folder(s) to the search path of %s: %s.%s The ' +
@@ -7944,11 +7972,17 @@ const
     'for real: fidelity=window.';
 
   SN_DESIGNER_SUSTITUIDAS =
-    '[DSGN-068] substituted: classes no enabled package registers, drawn ' +
-    'as a pink box with the class name, at their place and size. If they ' +
-    'should exist, the package that brings them is not installed in this ' +
-    'RAD Studio, or is disabled in its IDE (delphi_components lists what is ' +
-    'and marks the disabled).';
+    '[DSGN-068] substituted: classes no package loaded here registers, drawn ' +
+    'as a pink box with the class name, at their place and size (a non-visual ' +
+    'one, like the rest: nonvisual=true). If they should exist, the package that ' +
+    'brings them is not installed in this RAD Studio, or is disabled in its IDE ' +
+    '(delphi_components lists what is and marks the disabled), or is one of ' +
+    'packagesNotLoaded, if that is here.';
+
+  SN_DESIGNER_PAQUETES_FALLIDOS =
+    '[DSGN-288] packagesNotLoaded: packages that ARE installed and fail to load outside the IDE, each ' +
+    'with its reason. A class of one of them is substituted here only: the IDE shows it, and a build ' +
+    'does not care.';
 
   SN_DESIGNER_NO_VISUALES_OCULTOS =
     '[DSGN-069] nonVisual: the non-visual components of the form, NOT ' +
@@ -9380,7 +9414,7 @@ const
     'delphi_config set-property / remove-property for a property (a ' +
     'keystore, a manifest, an icon: the group of that platform and ' +
     'configuration), remove-unit / remove-searchpath for a unit or a search ' +
-    'path, remove-deployfile for a file to ship - they take the entry as the ' +
+    'path, remove-deployfile for a file to ship, remove-jar for a .jar - they take the entry as the ' +
     'project lists it, even one that points outside.';
 
   SF_BUILD_LECTURA_ESCRITA_FMT = ' (written in the project as %s)';
@@ -14298,7 +14332,7 @@ const
     'profile) | set-active | set-property | remove-property | ' +
     'get-property | add-searchpath | remove-searchpath | add-deployfile ' +
     '| remove-deployfile | add-unit | remove-unit | add-resource | ' +
-    'remove-resource | add-requires (see ' +
+    'remove-resource | add-jar | remove-jar | add-requires (see ' +
     'requires) | save-as | fix-references | add-project | ' +
     'remove-project. Each: see description.';
 
@@ -14365,7 +14399,8 @@ const
     'remove-unit keeps file on disk; a uses entry under {$IFDEF} is never ' +
     'rewritten: edit it with delphi_edit. add/remove-resource: IDE Resources ' +
     'and Images, path= a file into the exe (add: name= id, Resource_<n>; value= ' +
-    'type, RCDATA). fix-references (project or group): ' +
+    'type, RCDATA). add/remove-jar: IDE Libraries of Android, path= your .jar. ' +
+    'fix-references (project or group): ' +
     're-points what was moved by hand, by name in workspace; one match ' +
     'only, never a guess. save-as name=X: IDE Save Project As. On a ' +
     '.groupproj: view lists its projects; add/remove-project write what ' +
@@ -16175,6 +16210,12 @@ const
     '%s (%s) lines %d-%d of %s:'#13#10 +
     '%s';
 
+  { en el get de un componente o de un estilo, en lugar del hexadecimal de una imagen. Primera y ultima linea del
+    fichero que no se ensenan, y los bytes }
+  SN_DSGN_BINARIO_SIN_ENSENAR_FMT =
+    '    [DSGN-287] lines %d-%d of the file are not shown: %d bytes of binary data in hexadecimal (an image, ' +
+    'for one).';
+
   SF_DSGN_LADO_A_CERO_FMT =
     '%s: %s (%s) is %s x %s: with one side at zero it is not ' +
     'visible, even if the form loads';
@@ -16423,7 +16464,7 @@ const
     'was written.';
   SR_DESIGNER_ORDEN_SIN_CLASE_FMT =
     '[DSGN-140 INVALID_PARAM] %s cannot be ordered there: the renderer could ' +
-    'not load the class %s (of %s) - no installed package registers it, or ' +
+    'not load the class %s (of %s) - no package that loads outside the IDE registers it, or ' +
     'it is a frame whose .dfm is not in the form''s folder -, so where the IDE ' +
     'would write it cannot be asked.';
   SR_DESIGNER_ORDEN_INCOMPLETO_FMT =

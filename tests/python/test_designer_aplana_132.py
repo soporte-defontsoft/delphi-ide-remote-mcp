@@ -20,6 +20,7 @@ en el uses. Un manejador que solo tiene un ancestro se perderia: se niega y se d
   F5 el proyecto compila (dcc es el juez del .pas)
   F6 una form que no hereda: la negativa (nada que aplanar), nada escrito
   F7 (guarda, regla 7) el padre sigue igual: flatten no toca los ficheros de la cadena
+  F9 las interfaces de la clase que se quita, dichas en notCarried (V31 de la 1.41)
 """
 import os
 import mcp_cliente as mc
@@ -183,6 +184,25 @@ try:
     nc = (mc.como_json(r) or {}).get('notCarried') or []
     check('F8 un override de un virtual del padre: notCarried lo dice, el compilador lo pedira (B7 del revisor) (ROJO)',
           not mc.fallo(r) and any(x.startswith('TFPadre.Saluda (TFHija2 overrides it') for x in nc), (r[:500], nc))
+
+    # F9 (V31 de la 1.41, informe de campo): las interfaces de la clase que se quita; compila igual, y Supports falla
+    # al ejecutar. La que la hija nombra en su lista sigue con ella
+    escribe('UPadre3.pas', 'unit UPadre3;\n\ninterface\n\nuses\n  System.Classes, Vcl.Controls, Vcl.Forms;\n\ntype\n'
+            '  IUno = interface\n  end;\n\n  IDos = interface\n  end;\n\n  ICon<T, U> = interface\n  end;\n\n'
+            '  TFPadre3 = class(TForm, IUno, UPadre3.IDos, ICon<Integer, string>)\n  end;\n\nimplementation\n\n'
+            '{$R *.dfm}\n\nend.\n')
+    escribe('UPadre3.dfm', "object FPadre3: TFPadre3\n  Caption = 'Padre3'\n  TextHeight = 15\nend\n")
+    escribe('UHija3.pas', 'unit UHija3;\n\ninterface\n\nuses\n  System.Classes, Vcl.Controls, Vcl.Forms, UPadre3;\n\n'
+            'type\n  TFHija3 = class(TFPadre3, IUno)\n  end;\n\nimplementation\n\n{$R *.dfm}\n\nend.\n')
+    escribe('UHija3.dfm', "inherited FHija3: TFHija3\n  Caption = 'Hija3'\n  TextHeight = 15\nend\n")
+    for u in ('UPadre3.pas', 'UHija3.pas'):
+        r = s.call('delphi_config', {'command': 'add-unit', 'project': DPROJ, 'path': os.path.join(P, u)}, t=120)
+    r = s.call('delphi_designer', {'command': 'flatten', 'path': os.path.join(P, 'UHija3.dfm')}, t=300)
+    nc = (mc.como_json(r) or {}).get('notCarried') or []
+    check('F9 las interfaces de la clase que se quita: notCarried las nombra, menos la que la hija lleva en su lista '
+          '(ROJO con la 1.40.0)', not mc.fallo(r) and
+          [x.split(' (')[0] for x in nc] == ['TFPadre3: interface UPadre3.IDos', 'TFPadre3: interface ICon'] and
+          all('Supports' in x for x in nc), (r[:500], nc))
 finally:
     s.cierra()
 
