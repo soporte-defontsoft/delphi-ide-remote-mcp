@@ -1,6 +1,6 @@
 # Roadmap
 
-Status page as of 2026-12-28 (current release v1.40.0, published that day; 44 tools).
+Status page as of 2027-01-01 (current release v1.41.0, published that day; 44 tools).
 
 ## Delivered
 
@@ -104,9 +104,11 @@ Status page as of 2026-12-28 (current release v1.40.0, published that day; 44 to
 
 - The desktop of a target, measured gesture by gesture and with small local models doing an errand in an application: on Linux a capture or a click in a fraction of the time (the screen read from GNOME's compositor, one trip for the capture and the output); a gesture that answers with the window it was measured on, and what is typed with the window that has the focus; letters that can be read in a reduced image; a capture that does not wait for somebody else's build; an Android screenshot in one trip (1.40.0)
 
+- From the reports of the agents and thousands of random operations on the samples of RAD Studio: a form with a connection open at design time edited without losing it; a rename that leaves the texts spelled like the symbol and lists them, and says whether a project that did not build builds now; the designer that refuses what the IDE would not open, several times faster on large forms; a `.jar` in an Android project and an empty project group; `delphi_references` that outlives a dead engine; a changeset that applies what its preview resolved; the help and the build errors of Delphi 13.2; and the regression batteries also in Delphi, one program that runs without Python or the repository (1.41.0)
+
 ## Next
 
-1.41 opens with what the use of 1.40 brings. Written down for it: SQLite and Access files in `delphi_db`; answers that would save a call; Skia4Delphi projects on Android and Linux, and a desktop with two monitors at different scales. With low priority, builds of different projects at the same time: only if deciding which can go together costs less than waiting for its turn.
+1.42 opens with what the use of 1.41 brings. Written down for it: SQLite and Access files in `delphi_db`; answers that would save a call; Skia4Delphi projects on Android and Linux, and a desktop with two monitors at different scales. With low priority, builds of different projects at the same time: only if deciding which can go together costs less than waiting for its turn.
 
 Before that, 1.29.1 closed the last list, each item done, measured, declared or declined. The project is in maintenance: what follows are patches, and a declared item reopens only with a case from the field - as 1.29.2 did with what an agent hit in its work (a compiler message dcc cut short, a boolean mode named the way it is asked, the unit of a name the compiler does not know), and 1.29.3 with what another week of its work showed (the wheel and the pointer on a target desktop, the end of a log, a whole build log in a file, a way on after every refusal that left none). 1.30 opened what the field asked for as capabilities, each with its case, and 1.30.1 closed what its first days showed (an Android Deploy that could empty a folder outside the roots, a version key read as "not set", the random failures of Android on a network drive named in the answer). 1.32.0 closed the last list again (the field's asks for the designer and the styles, what a harness of 92 questions through Hermes measured, and what three reviewers and Hermes' full test found in the candidate), and 1.33.0 what a bench of the tool descriptions and the reviews before it found. 1.34.0 closed what the field asked next of the designer: items added to a collection without sending it whole (an image to a `TImageList`), one property inside an item, and the rename of a form's root. 1.35.0 closed what the field and seven review rounds found next: the class change, files inside the executable, the screen a gesture changed, and a build gate that asks the IDE's targets themselves.
 
@@ -133,7 +135,7 @@ Before that, 1.29.1 closed the last list, each item done, measured, declared or 
 - A more restricted token (LPAC) for the resource compiler of `delphi_styles build`: measured on 2026-10-24 that it would not lift the styles-folder rule of 1.21.0 (`STYLE-052`), since `C:\Windows` and `Program Files` grant read to restricted application packages as well; the `.rc` it compiles is composed by the server from a whitelist
 - Attaching a style to a StyleBook as the IDE does (an embedded style): styles are worked on as text `.style` files and built with `delphi_styles build`
 - Watching a running application from inside (accessibility trees): what runs is seen through the captures of the desktop node and `delphi_adb`
-- Renaming a unit as one operation: a move touches only what it names, and `delphi_config fix-references` re-points the projects
+- Renaming a unit as one operation: a move touches only what it names. `delphi_rename_symbol` on the unit's name gives the steps (`RENAME-041`), and `delphi_config fix-references` re-points units that moved, not renamed ones (`CFG-189`)
 - Dead code by symbol as an operation of the server: no agent asked for one (measured in 1.28 over some 41,000 calls of the test agents), and the compiler's own hints already come through `delphi_diagnostics` and `delphi_build`
 - The defaults a component's constructor sets, read from its source: `preview` draws them - it builds the real control -, `insert` writes the size the constructor gives as the IDE stores it, and `layout` judges the box the renderer measured; beyond `insert`/`set`/`delete`, the designer binds events (1.29)
 - Remote debugging from the agent (breakpoints through the IDE's remote debugger): not on the list of any version, and a build plus `delphi_test` or `remote-run` with its output covers what the agents asked for

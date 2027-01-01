@@ -220,15 +220,25 @@ answers your client did not get go to THAT name's mailbox.
   is the other symbol's now -, and the note says which way out applies.
   `compilerChecked: false` (`RENAME-045`): the compiler could not check (the
   project did not build before, no `.dproj`, a build too long for one call),
-  so `delphi_build` after applying. It is false too next to a new error of
+  so `delphi_build` after applying; for a project that did not build, the
+  answer to `apply` says whether it builds now (`RENAME-052`, `RENAME-053`). It is false too next to a new error of
   `RENAME-043`: fix that error first, the uses were not compared. If `applicable` is false, the
   blockers say exactly why - fix them or leave the name alone; apply
   writes nothing in that case. One of them is `RENAME-023`: a unit the
   rename does not write would silently call your new name instead of what
-  it calls today (`retargeted` names it), and that compiles. Two warnings
+  it calls today (`retargeted` names it), and that compiles. Three warnings
   to read before applying: `RENAME-049` (calls that already carry the new
-  name and that the compiler does not resolve, with their lines) and
-  `RENAME-050` (a routine of a DLL: the exported name changes too).
+  name and that the compiler does not resolve, with their lines),
+  `RENAME-050` (a routine of a DLL: the exported name changes too) and
+  `RENAME-054` (files the rename does not write already call the new name,
+  which reaches nothing today: with the rename they reach your symbol).
+- Renaming a UNIT is renaming its file, by hand: `delphi_move` the `.pas`
+  and its form; with `delphi_edit`, its `unit` line and its entry in the
+  `.dpr` or `.dpk`; then `delphi_config add-unit` with the new `.pas` and
+  `remove-unit` with the old one (not before that entry is changed: it would
+  take its `CreateForm` out); then the uses the next build names.
+  `fix-references` does not find a renamed file (`CFG-189`). A project is
+  `delphi_config save-as`.
 - A local is looked for in its routine only, and the answer says so
   (`localTo`), so a common name like `I` can be renamed. A parameter is not
   a local: its header lives in two places.
@@ -332,7 +342,9 @@ answers your client did not get go to THAT name's mailbox.
   frame) previews until that value changes.
 - `RENDER-027` (the IDE's design packages still loading), `DSGN-185` (an
   edit judged too slowly, nothing written) or `DSGN-290` (it waited too long
-  for its turn, behind a build or another write): repeat the same call. A batch of
+  for its turn, behind a build or another write): repeat the same call.
+  `DSGN-289` is not one to repeat: the form loads now and would not with your
+  change, so nothing was written; it carries the reader's words. A batch of
   `items` out of that time answers `DSGN-254` instead: repeated whole it
   takes as long - put the entry it names in another call or, if it names
   none, send at most the number it gives. A write
@@ -486,7 +498,9 @@ masked (`<project/alias>`).
   `.dproj`: `command=output` reads what it wrote since (a line
   `[RUN-034] --- N new line(s) below` marks what is new since your last
   read) and `command=kill` stops only that job, on that machine.
-  `command=jobs profile= project=` lists the jobs of that project.
+  `command=jobs profile= project=` lists the jobs of that project. The
+  three answer while a `remote-run` of that project is still waiting for its
+  program: `jobs` gives its id and `kill` stops it.
 - Only the NATIVE binary that project deployed can run (the native
   launcher, McpRunJob, verifies the file signature). Remember
   `target=Deploy` REWRITES that folder: copy state you need before
@@ -629,7 +643,8 @@ in frame. Do the gesture you came for and nothing else.
   a Deploy that stops with `MSB3231` in `CleanAndroidApkRootDir` goes
   through the second time. On a network drive an Android Deploy fails inside
   RAD Studio's own chain when ANOTHER Android Deploy runs on the same share
-  at the same time (`E0009`, `E0018`, `E2312`, `MSB4018`): the answer says so
+  at the same time (`E0009`, `E0018`, `E2312`, `MSB4018`, or `MSB3061` with "Could not find a
+  part of the path"): the answer says so
   (`networkDriveNote`, `BUILD-083`). Repeating at once fails again: wait a
   minute or two with nothing else deploying there and repeat, or build from a
   local disk; without that note the failure is another one. The
@@ -845,4 +860,4 @@ not even in `tools/list` (`delphi_help` says which key opens them). A `403` with
 `SYS-034` on the handshake means your token is right and its workspace is
 closed (one of its settings - its roots, a protection - did not load): the operator's side, not yours.
 
-<!-- contract reviewed: v1.40.0 -->
+<!-- contract reviewed: v1.41.0 -->
