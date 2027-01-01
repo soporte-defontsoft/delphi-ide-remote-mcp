@@ -503,7 +503,8 @@ const
   LO_QUE_EL_MOTOR_NO_DICE = 'the type parameter (T) of a generic method, a field of type T of a generic class seen ' +
     'through an instance of it (or from another unit), an interface method that a property of that interface reads or writes, ' +
     'a constant declared inside a class asked at its declaration when its own unit does not use it (ask at a use), ' +
-    'a use of a name written with & (&Type: it resolves only where it is declared, and delphi_hover not even there)';
+    'a use of a name written with & (&Type: it resolves only where it is declared, and delphi_hover not even there), ' +
+    'the name of a unit in its own header (ask at a uses clause that names it)';
   // (no se sabe si aun indexa o si no lo dira nunca, y se dicen las dos)
   SR_LSP_WARMING =
     '[LSP-025 DENIED] The engine recognizes the symbol at that ' +
@@ -6334,9 +6335,10 @@ const
     'add-searchpath to its folder).';
   SR_RENAME_UNIDAD_FMT =
     '[RENAME-041 DENIED] "%s" is in the name of a unit, and a unit is its file: with only the text changed, its .pas ' +
-    'would keep the old name and the project would stop compiling. delphi_move the .pas (and its form) to the new ' +
-    'name, change its "unit" line with delphi_edit, re-point the projects with delphi_config command=fix-references, ' +
-    'and edit the uses of the other units (delphi_search names them).';
+    'would keep the old name and the project would stop compiling. By hand: delphi_move the .pas, and its form, to the ' +
+    'new name; with delphi_edit, its "unit" line and its entry in the .dpr or .dpk (name and path); then, for the ' +
+    '.dproj, delphi_config add-unit with the new .pas and remove-unit with the old one (never before that entry is ' +
+    'changed: remove-unit would take its CreateForm out); and the uses of the other units, which the next delphi_build names.';
   SR_RENAME_IMPORTADA_FMT =
     '[RENAME-042 DENIED] %0:s is imported from a library by its own name (external, without "name"): renamed, the ' +
     'program would look for the new one there and not start. Add name ''%0:s'' to its external (delphi_edit), ' +
@@ -16137,6 +16139,10 @@ const
 
   SF_USES_NO_ENCONTRADAS_WORKSPACE_FMT =
     '  not found in the workspace: %s';
+  { ...y, en un proyecto, el caso que no se busca: el fichero que cambio de nombre }
+  SN_ARREGLA_RENOMBRADAS =
+    '  [CFG-189] They are looked for by file name: one you RENAMED is not found. Write its new name and path in its entry of the ' +
+    '.dpr or .dpk (delphi_edit); then, for the .dproj, add-unit with the new .pas and remove-unit with the old one.';
 
   // Textos que estaban en linea en Mcp.Tools.Components.pas (el resto, 27-sep-2026)
   SF_COMP_NO_EXISTE =

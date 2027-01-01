@@ -1332,27 +1332,43 @@ begin
       Exit(Motivo);
     Base := TPath.GetDirectoryName(Dpr);
     Borde := BordeDesde(Base);
+    var Listadas: TArray<string> := [];
     for var PU in ProjectUnits(Dpr, False) do
+      if PU.Include <> '' then
+        Listadas := Listadas + [PU.Include];
+    // ...y las que el .dpr o el .dpk nombra sin su 'in' (contains UConsts;): de esas, el fichero lo dice su DCCReference.
+    // Movida una, contestaba "0 re-pointed, 0 that do not appear" con el proyecto sin compilar (F2613; un paquete de los
+    // ejemplos del IDE, 1-ene-2027)
+    if TFile.Exists(Dproj) then
     begin
-      if PU.Include = '' then
+      var EncD: string;
+      for var Incl in AllTagAttr(PatchLoadText(Dproj, EncD), 'DCCReference', 'Include') do
+        if SameText(TPath.GetExtension(Incl), '.pas') then
+          Listadas := Listadas + [Incl];
+    end;
+    var Miradas: TArray<string> := [];
+    for var Include in Listadas do
+    begin
+      Abs := RutaDeInclude(Dpr, Include);
+      if RutaEnLista(Abs, Miradas) then
         Continue;
-      Abs := RutaDeInclude(Dpr, PU.Include);
+      Miradas := Miradas + [Abs];
       if (Abs = '') or (ReadPathDenied(Abs) <> '') or TFile.Exists(Abs) then
         Continue;
-      var Cands := FicherosBajo(Borde, EsDeNombre(TPath.GetFileName(PU.Include)), 5, Saltadas);
+      var Cands := FicherosBajo(Borde, EsDeNombre(TPath.GetFileName(Include)), 5, Saltadas);
       if Length(Cands) = 1 then
       begin
         // solo cuenta si se hizo: se contaba el intento
         var Resp := RenameProjectUnit(Dpr, Abs, Cands[0]);
         if Reapuntada(Resp) then
-          Hechos := Hechos + [PU.Include + ' -> ' + IncludeFor(Dpr, Cands[0])]
+          Hechos := Hechos + [Include + ' -> ' + IncludeFor(Dpr, Cands[0])]
         else
-          Fallidas := Fallidas + [PU.Include + ': ' + PrimerTrozo(Resp, [#10])];
+          Fallidas := Fallidas + [Include + ': ' + PrimerTrozo(Resp, [#10])];
       end
       else if Length(Cands) = 0 then
-        Sin := Sin + [PU.Include]
+        Sin := Sin + [Include]
       else
-        Varios := Varios + [PU.Include];
+        Varios := Varios + [Include];
     end;
     // Las rutas de busqueda que no existen: se dicen (no hay nombre que buscar)
     if TFile.Exists(Dproj) then
@@ -1375,7 +1391,11 @@ begin
   if Length(Hechos) > 0 then
     Result := Result + #10 + MsgFmt(SF_USES_REAPUNTADAS_FMT, [string.Join('; ', Hechos)]);
   if Length(Sin) > 0 then
+  begin
     Result := Result + #10 + MsgFmt(SF_USES_NO_ENCONTRADAS_WORKSPACE_FMT, [string.Join('; ', Sin)]);
+    if not EsGrupoDeProyectos(AProject) then
+      Result := Result + #10 + MsgText(SN_ARREGLA_RENOMBRADAS);
+  end;
   if Length(Varios) > 0 then
     Result := Result + #10 + MsgFmt(SN_ARREGLA_VARIOS_FMT, [string.Join('; ', Varios)]);
   if Length(RutasFaltan) > 0 then

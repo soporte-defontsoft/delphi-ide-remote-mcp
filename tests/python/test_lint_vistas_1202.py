@@ -44,12 +44,14 @@ registradas).
   R2b control: una propiedad que TForm3D no tiene: el aviso
   S1 (si hay Samples) la vista Delphi de ListCollections CLEAN (leida sin su
      ancestro la miden V4/V5; C++ no: este MCP es solo de Delphi)
-  S2 el TitlebarPanel de la VCL: el lector se salta "No ActionBand style unit"
-     y un AV de vclactnband, excepciones que NO son suyas (el ayudante lo dice
-     por la clase, IGNORED=<de quien>|...: el codigo de un componente en este
-     entorno): DSGN-154 con el motivo, no un aviso. V3 es su control: un
-     "Ancestor for X not found" SI es del lector y sigue siendo aviso
-  S3 el IBX2FDMigration: "InterBase library gds32.dll not found", igual
+  S2 el TitlebarPanel de la VCL, con un TActionManager: el lector lo carga y
+     LINT CLEAN. Hasta la 1.41 se saltaba "No ActionBand style unit" y un AV de
+     vclactnband (al ayudante le faltaba la unidad del estilo): DSGN-154
+  S3 el IBX2FDMigration: "InterBase library gds32.dll not found", excepcion que
+     NO es suya (el ayudante lo dice por la clase, IGNORED=<de quien>|...: el
+     codigo de un componente en este entorno): DSGN-154 con el motivo, no un
+     aviso. V3 es su control: un "Ancestor for X not found" SI es del lector y
+     sigue siendo aviso
   S4 el ListViewMultiDetailAppearance: su ItemAppearanceClassName es una clase
      del PROYECTO (la registra MultiDetailAppearanceU) que el lector no carga:
      lo saltado bajo ItemAppearanceObjects no se confirma (DSGN-154), no es
@@ -238,7 +240,7 @@ try:
     # proyecto entero a la jaula (el lint lee el .pas de al lado)
     import shutil
     for clave, carpeta, form, pista in (
-            ('S2', os.path.join('Object Pascal', 'VCL', 'Titlebar', 'TitlebarPanel'), 'Main.dfm', 'ActionBand'),
+            ('S2', os.path.join('Object Pascal', 'VCL', 'Titlebar', 'TitlebarPanel'), 'Main.dfm', ''),
             ('S3', os.path.join('Object Pascal', 'Database', 'FireDAC', 'Tool', 'reFind', 'IBX2FDMigration', 'Demo'),
              'DataMod.dfm', 'gds32'),
             ('S4', os.path.join('Object Pascal', 'Multi-Device Samples', 'User Interface', 'ListView',
@@ -250,6 +252,10 @@ try:
         destino = os.path.join(JAIL, clave)
         shutil.copytree(origen, destino, ignore=shutil.ignore_patterns('__history', '__recovery', 'Win32', 'Win64'))
         r = dsg({'command': 'lint', 'path': os.path.join(destino, form)}, t=300)
+        if clave == 'S2':
+            check('S2 Main.dfm, con un TActionManager: el lector lo carga, LINT CLEAN. ROJO contra 1.40.0',
+                  mc.abre(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:500])
+            continue
         check('%s %s: lo que el lector dijo no es del fichero (%s): DSGN-154 con el motivo, no un aviso'
               % (clave, form, pista),
               mc.abre(r, 'SN_DESIGNER_LINT_SIN_LECTOR_FMT') and pista in r and not mc.es(r, 'SN_DESIGNER_LINT_BAD_FMT'),

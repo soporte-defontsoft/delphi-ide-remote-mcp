@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 r"""1.41: el disenador no deja escrito un form que ni el IDE abre ni un programa crea.
 
-Tres fallos encontrados el 1-ene-2027 con operaciones al azar sobre los ejemplos del IDE y con la paleta entera:
+Cuatro fallos encontrados el 1-ene-2027 con operaciones al azar sobre los ejemplos del IDE y con la paleta entera:
 
   1. insert le escribia Position.X y Position.Y, que esa clase no publica: "Property Position.X does not exist" al crear
      el form (medido con un programa). La respuesta lo decia en su lint, y lo escribia igual.
@@ -9,6 +9,8 @@ Tres fallos encontrados el 1-ene-2027 con operaciones al azar sobre los ejemplos
      contesta": se escribia, con ok y con la frase dentro de una nota de otra cosa. Por seis puertas.
   3. insert de un TActionManager (VCL) no ponia en el uses la unidad de su estilo, que el IDE si pone: el programa
      compilaba y reventaba al crear el form (una violacion de acceso leyendo StyleName).
+  4. lint avisaba, y set lo negaba, de una subpropiedad que dos descendientes publican con tipos distintos: cogia el
+     primero (EnhancedCode de una respuesta de Indy: un texto en POP3, un objeto en SMTP).
 
     I1 insert de un TMultiView: sin Position, sin avisos de lint, y el lector del IDE lo carga entero
     I2 control: un TPanel si lleva su sitio
@@ -19,8 +21,10 @@ Tres fallos encontrados el 1-ene-2027 con operaciones al azar sobre los ejemplos
     A1 insert de un TActionManager: la unidad de su estilo, en el uses, y el lector del IDE lo carga
     A2 ...y un TActionToolBar suelto, que tambien la necesita
     A3 control: un TActionList no la pide
+    E1 insert de un TIdSMTPServer: lo que escribe el IDE pasa el lint; E2 ...y set pone su EnhancedCode.Subject
+    E3 control: una subpropiedad que no publica ninguno se sigue negando (DSGN-087)
 
-Rojo contra la 1.40.0: A1, A2, I1, N1, N2, N3, N4, N5 (y, por la Position de I1, los que miran si el form carga entero).
+Rojo contra la 1.40.0: A1, A2, E1, E2, I1, N1, N2, N3, N4, N5 (y, por la Position de I1, los que miran si el form carga entero).
 
 Uso:  python tests/python/test_no_se_abriria_141.py [exe]
 """
@@ -99,6 +103,15 @@ try:
         check('%s insert de un %s: %s, y carga%s' % (letra, clase, 'la unidad de su estilo en el uses' if pide else 'sin ella',
               '. ROJO contra 1.40.0' if pide else ''),
               mc.como_json(r).get('inserted') == 'Uno' and (b'Vcl.PlatformDefaultStyleActnCtrls' in leidos()[1]) == pide and carga(), r[:500])
+    r = disena('insert', classname='TIdSMTPServer', component='Correo')
+    l = disena('lint')
+    check('E1 insert de un TIdSMTPServer: lo que escribe el IDE pasa el lint. ROJO contra 1.40.0',
+          mc.como_json(r).get('inserted') == 'Correo' and b'EnhancedCode.Subject = 5' in leidos()[0] and mc.abre(l, 'SN_DESIGNER_LINT_OK_FMT'),
+          l[:500])
+    r = disena('set', component='Correo', prop='ReplyUnknownCommand.EnhancedCode.Subject', value='7')
+    check('E2 ...y set lo cambia. ROJO contra 1.40.0', b'EnhancedCode.Subject = 7' in leidos()[0] and carga(), r[:400])
+    r = disena('set', component='Correo', prop='ReplyUnknownCommand.NoExiste', value='7')
+    check('E3 control: lo que no publica ninguno, negado', mc.es(r, 'SR_DESIGNER_SET_INVALIDO_FMT'), r[:400])
 finally:
     s.cierra()
 mc.fin('no se abriria 1.41')

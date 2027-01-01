@@ -121,9 +121,10 @@ type
     class function DeFichero(const AFichero: string): TMetaTable;
     { Una hija, nieta... de AClase que publica AProp (la primera que se
       encuentra, por generaciones): la instancia de una propiedad objeto
-      puede ser de un descendiente del tipo declarado. }
+      puede ser de un descendiente del tipo declarado. ANoCoinciden: dos de
+      ellas la publican con tipos distintos, y no se sabe cual es la de aqui. }
     function PublicadaEnDescendiente(const AClase, AProp: string;
-      out ADescendiente: string): Boolean;
+      out ADescendiente: string; out ANoCoinciden: Boolean): Boolean;
     // Lo que publican AClase y todos sus descendientes, sin repetir, para el
     // aviso de lo que no publica nadie de la familia (cortado como PropNames)
     function PublicadasDeLaFamilia(const AClase: string): string;
@@ -1143,23 +1144,35 @@ begin
 end;
 
 function TMetaTable.PublicadaEnDescendiente(const AClase, AProp: string;
-  out ADescendiente: string): Boolean;
+  out ADescendiente: string; out ANoCoinciden: Boolean): Boolean;
 var
-  Raiz, Prop, Hallada: string;
+  Raiz, Prop, Hallada, Tipo: string;
+  Varios: Boolean;
 begin
   // la primera por generaciones, sin contar a AClase (la de la clave, para
   // el cierre: un parametro const no se captura)
   Raiz := ClaveDeIdentificador(AClase);
   Prop := AProp;
   Hallada := '';
+  Varios := False;
   RecorreFamilia(AClase,
     function(const C: string): Boolean
     begin
-      Result := (C <> Raiz) and Props.ContainsKey(ClaveProp(C, Prop));
-      if Result then
-        Hallada := C;
+      var P: TPropRec;
+      if (C <> Raiz) and Props.TryGetValue(ClaveProp(C, Prop), P) then
+      begin
+        if Hallada = '' then
+        begin
+          Hallada := C;
+          Tipo := ClaveDeIdentificador(P.TypeId);
+        end
+        else
+          Varios := ClaveDeIdentificador(P.TypeId) <> Tipo;
+      end;
+      Result := Varios;
     end);
   ADescendiente := Hallada;
+  ANoCoinciden := Varios;
   Result := Hallada <> '';
 end;
 
@@ -1360,9 +1373,15 @@ begin
     // TTextSettings and holds a TLabelTextSettings, chosen by code): what
     // a descendant publishes is not denied. The object of a form line is
     // its exact class: no such leeway at segment 0.
+    var NoCoinciden := False;
     if not M.Props.TryGetValue(Key, R) and (SIdx > 0) and
-       M.PublicadaEnDescendiente(Cur, Seg, Desc) then
+       M.PublicadaEnDescendiente(Cur, Seg, Desc, NoCoinciden) then
     begin
+      // dos descendientes la publican con tipos distintos (EnhancedCode de las respuestas de Indy: un texto en POP3, un
+      // objeto en SMTP): cual es el de aqui lo sabe el codigo del componente. Con el primero, lint avisaba de lo que
+      // escribe el IDE en un TIdSMTPServer recien puesto, y set lo negaba (1-ene-2027, la paleta entera)
+      if NoCoinciden then
+        Exit;
       Cur := Desc;
       Key := ClaveProp(Cur, Seg);
       M.Classes.TryGetValue(Cur, CurShow);

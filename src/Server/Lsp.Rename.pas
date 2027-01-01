@@ -1512,20 +1512,29 @@ begin
     // EL identificador (Lsp.Pascal): un nombre con una enye o un acento es
     // legal, y aqui se negaba por llevar una letra fuera de A-Z (censo del
     // 4-oct-2026)
+    var NoSePuede := '';
     if not EsIdentificador(ANewName) then
+      NoSePuede := MsgFmt(SR_RENAME_BAD_IDENT_FMT, [ANewName])
+    else if EsPalabraReservada(ANewName) then // la lista del lexico (Lsp.Pascal)
+      NoSePuede := MsgFmt(SR_RENAME_RESERVED_FMT, [ANewName])
+    else if not EsRutaDeProyecto(AFilePath) then
     begin
-      Blockers.Add(MsgFmt(SR_RENAME_BAD_IDENT_FMT, [ANewName]));
-      // un nombre ilegal es una llamada mal hecha, no "no aplicable"
-      Result.AddPair('error', MsgFmt(SR_RENAME_BAD_IDENT_FMT, [ANewName]));
-      Result.AddPair('applicable', TJSONBool.Create(False));
-      Result.AddPair('blockers', Blockers);
-      Blockers := nil;
-      Exit;
+      // el nombre de la unidad en su cabecera: el motor calla ahi y salia LSP-003 ("text that is not a symbol"), donde
+      // apunta quien quiere renombrar la unidad (1-ene-2027)
+      var EncF: string;
+      var Fuente := LineasDelTexto(PatchLoadText(AFilePath, EncF));
+      if (ALine >= 0) and (ALine < Length(Fuente)) then
+      begin
+        var Aqui := IdentifierAt(Fuente[ALine], ACharacter);
+        if (Aqui <> '') and EsLaCabeceraDeSuUnidad(AFilePath, ALine, Aqui) then
+          NoSePuede := MsgFmt(SR_RENAME_UNIDAD_FMT, [Aqui]);
+      end;
     end;
-    if EsPalabraReservada(ANewName) then // la lista del lexico (Lsp.Pascal)
+    // una llamada mal hecha, no "no aplicable"
+    if NoSePuede <> '' then
     begin
-      Blockers.Add(MsgFmt(SR_RENAME_RESERVED_FMT, [ANewName]));
-      Result.AddPair('error', MsgFmt(SR_RENAME_RESERVED_FMT, [ANewName]));
+      Blockers.Add(NoSePuede);
+      Result.AddPair('error', NoSePuede);
       Result.AddPair('applicable', TJSONBool.Create(False));
       Result.AddPair('blockers', Blockers);
       Blockers := nil;

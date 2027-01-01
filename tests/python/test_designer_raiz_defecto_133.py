@@ -31,7 +31,7 @@ under another name would bring a new line and be lost).
   R13 a form with a component whose class is not installed changes its Width too (RED against c21d17a7: ok and nothing
      done, in 10 of the 138 VCL forms of the samples)
   R14 ...and when the judge of the root is not valid (a component whose code fails while loading: a jump nobody owns),
-     the answer says so, DSGN-164, as for any component (it was silent). With the TitlebarPanel sample of RAD Studio
+     the answer says so, DSGN-164, as for any component (it was silent). With a TIBDatabase that connects, without its DLL
   R15 two properties of the root that undo each other in one call: the one that lost says so (DSGN-278), with what it holds
      if the file has it (RED against c21d17a7: Width was "the value its class already gives", ClientWidth said nothing)
 
@@ -222,18 +222,13 @@ try:
           and mc.es(ps.get('ClientWidth', {}).get('storedNote', ''), 'SN_DESIGNER_IDE_LO_CAMBIO_OTRA_FMT')
           and 'ClientWidth = %d' % cw == ps.get('Width', {}).get('storedIn'), r[:900])
 
-    muestra = os.path.join(os.environ.get('PUBLIC', r'C:\Users\Public'), 'Documents', 'Embarcadero', 'Studio', '37.0', 'Samples',
-                           'Object Pascal', 'VCL', 'Titlebar', 'TitlebarPanel', 'Main.dfm')
-    if os.path.isfile(muestra):
-        d14 = os.path.join(RAIZ, 'titulo')
-        os.makedirs(d14)
-        for ext in ('.dfm', '.pas'):
-            mc.escribe_bytes(os.path.join(d14, 'Main' + ext), open(muestra[:-4] + ext, 'rb').read())
-        j = pon(os.path.join(d14, 'Main.dfm'), 'FrmMain', 'Width', '777')
-        check('R14 un salto sin dueno al cargar: escrito como se dio y dicho (DSGN-164)', j.get('ok')
-              and mc.es(str(j), 'SN_DESIGNER_PROPIEDADES_SIN_JUEZ_FMT'), str(j)[:600])
-    else:
-        print('NOTA: R14 no se mide: sin los ejemplos de RAD Studio (%s)' % mc.real(muestra))
+    # el de InterBase, conectado al abrir, en una maquina sin su DLL (era el TitlebarPanel de los ejemplos, que desde la
+    # 1.41 se lee entero)
+    f14 = form_vcl('FrmIb', "  object Base: TIBDatabase\r\n    Connected = True\r\n    DatabaseName = 'x:y.gdb'\r\n    Params.Strings = (\r\n"
+                   "      'user_name=SYSDBA')\r\n    LoginPrompt = False\r\n    Left = 8\r\n    Top = 8\r\n  end\r\n")
+    j = pon(f14, 'FrmIb', 'Width', '777')
+    check('R14 un salto sin dueno al cargar: escrito como se dio y dicho (DSGN-164)', j.get('ok')
+          and mc.es(str(j), 'SN_DESIGNER_PROPIEDADES_SIN_JUEZ_FMT'), str(j)[:600])
 finally:
     srv.cierra()
 

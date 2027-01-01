@@ -903,22 +903,26 @@ procedure TDesignerMetaGenTests.LoQuePublicaUnDescendiente;
 var
   M: TMetaTable;
   D: string;
+  Varios: Boolean;
 begin
   M := TMetaTable.Create([
     'C TLabel', 'P TLabel TextSettings c TTextSettings',
     'C TTextSettings', 'H TTextSettings TPersistent', 'P TTextSettings Font c TFont',
     'C TLabelTextSettings', 'H TLabelTextSettings TTextSettings',
     'C TNietaTextSettings', 'H TNietaTextSettings TLabelTextSettings',
-    'P TNietaTextSettings Trimming e TTextTrimming']);
+    'P TNietaTextSettings Trimming e TTextTrimming', 'P TNietaTextSettings Codigo o string', 'C TCodigo',
+    'C TOtraNieta', 'H TOtraNieta TLabelTextSettings', 'P TOtraNieta Trimming e TTextTrimming', 'P TOtraNieta Codigo c TCodigo']);
   try
-    Assert.IsTrue(M.PublicadaEnDescendiente('TTextSettings', 'Trimming', D), 'una nieta');
+    Assert.IsTrue(M.PublicadaEnDescendiente('TTextSettings', 'Trimming', D, Varios), 'una nieta');
     Assert.AreEqual('tnietatextsettings', D);
-    Assert.IsFalse(M.PublicadaEnDescendiente('TTextSettings', 'NoExiste', D));
-    Assert.IsFalse(M.PublicadaEnDescendiente('TNietaTextSettings', 'Font', D),
+    Assert.IsFalse(Varios, 'las dos nietas, del mismo tipo');
+    Assert.IsTrue(M.PublicadaEnDescendiente('TTextSettings', 'Codigo', D, Varios) and Varios, 'un texto en una y un objeto en otra');
+    Assert.IsFalse(M.PublicadaEnDescendiente('TTextSettings', 'NoExiste', D, Varios));
+    Assert.IsFalse(M.PublicadaEnDescendiente('TNietaTextSettings', 'Font', D, Varios),
       'hacia arriba no: lo del ancestro ya lo tiene la clase');
     // lo que publica la familia entera, para el aviso de lo que no publica nadie
-    Assert.AreEqual('Font, Trimming', M.PublicadasDeLaFamilia('TTextSettings'));
-    Assert.AreEqual('Trimming', M.PublicadasDeLaFamilia('TNietaTextSettings'));
+    Assert.AreEqual('Font, Trimming, Codigo', M.PublicadasDeLaFamilia('TTextSettings'));
+    Assert.AreEqual('Trimming, Codigo', M.PublicadasDeLaFamilia('TNietaTextSettings'));
   finally
     M.Free;
   end;

@@ -54,6 +54,13 @@ the MCP `initialize` response (`serverInfo.version`).
 - **`delphi_references` and `delphi_rename_symbol` lost the whole answer when Delphi's engine died in the middle**, and said
   "repeat", which did not help: it dies each time in the same use (15 of 15 in a sample of RAD Studio). Another engine
   takes over, and the use that did it is listed as not verified, with the reason (`LSP-070`).
+- **Renaming a unit by hand has steps that work.** `delphi_rename_symbol` on the name in the unit's header answered that it
+  was not a symbol (`LSP-003`); it says now that a unit is its file and how to rename it (`RENAME-041`). Those steps sent to
+  `fix-references`, which looks for a file by its name and did not find a renamed one (`CFG-189` says so now).
+- **`delphi_config command=fix-references` re-points a unit that the `.dpr` or the `.dpk` lists without its `in`.** Moved,
+  the answer was "0 re-pointed" and the project did not compile.
+- **`delphi_designer` no longer warns of, or refuses, a subproperty that two classes publish with different types**
+  (`ReplyUnknownCommand.EnhancedCode` of a `TIdSMTPServer`, as the IDE writes it).
 - **Several siblings with the same `Align` in one `insert` or `set` came out in another order**, and the answer was OK.
   Each took its place as it arrived and moved the ones before it; now their places are given again when all are in.
 - **`delphi_designer preview` showed something else where a control is covered.** A non-visual component whose class is not
