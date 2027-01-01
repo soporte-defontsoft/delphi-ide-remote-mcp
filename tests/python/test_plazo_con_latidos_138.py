@@ -186,7 +186,8 @@ def p6(s):
     build.start()
     msbuild = []
     while build.is_alive() and not msbuild:
-        msbuild = [p for p in mc.hijos_de(s.proc.pid, 'MSBuild.exe') if mc.suspende(p)]
+        # (por la foto de procesos: preguntar a PowerShell tarda mas que este build; regresion de la 1.41.0)
+        msbuild = [p for p in mc.renderizadores_hijos_de(s.proc.pid, 'msbuild.exe') if mc.suspende(p)]
     antes = [lee(s.dfm), lee(otros[0])]
     hilos = [threading.Thread(target=hace, args=a) for a in (
         ('suelta', 'delphi_designer', {'command': 'set', 'path': s.dfm, 'component': 'Viejo', 'prop': 'Caption', 'value': 'tras la cola'}),

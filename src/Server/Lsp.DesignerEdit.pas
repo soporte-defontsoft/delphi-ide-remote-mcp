@@ -1877,8 +1877,7 @@ begin
   // UTF-8 con BOM si su parser no lee el nombre en la suya (T6 del cierre de la 1.34).
   // Se le pregunta con el nombre como valor de una linea de un form de sonda
   // (FormDeSonda, LineasDePropiedad): lo que leera alli el parser
-  DfmEnc := EncName(EncAlEscribir(F.Dfm, EncKindOf(F.Doc.Encoding), TFile.ReadAllBytes(F.Dfm),
-    True, FormDeSonda(LineasDePropiedad(SangriaDeNivel(1), 'P', [ANombre]))));
+  DfmEnc := EncDelFormAlEscribir(F.Dfm, F.Doc.Encoding, FormDeSonda(LineasDePropiedad(SangriaDeNivel(1), 'P', [ANombre])));
   Result := NombreQueElFicheroNoLee(ANombre, F.Dfm, DfmEnc, F.Pas, PasEnc);
 end;
 

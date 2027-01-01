@@ -1585,17 +1585,11 @@ begin
     Exit;
   // EL juez de antes de escribir (Lsp.DesignerBin.NegativaDelParser); si ya
   // no se leia, se dice asi (el arreglo es otro: delphi_edit)
-  // ...en la codificacion en que lo ESCRIBIRA su escritor (EncAlEscribir: un form
+  // ...en la codificacion en que lo ESCRIBIRA su escritor (EncDelFormAlEscribir: un form
   // ASCII que recibe un nombre con acento pasa a UTF-8 con BOM, T6 de la 1.34), no
   // en la leida: con ella el parser negaba lo que el escritor iba a dejar bien
-  var Enc := FEnc;
-  if TFile.Exists(FPath) then
-    try
-      Enc := EncName(EncAlEscribir(FPath, EncKindOf(FEnc), LeeBytes(FPath, [ltJaula]), True, ATexto));
-    except
-      // fuera de la jaula no se escribe (lo niega el escritor): se juzga en la leida
-    end;
-  Result := NegativaDelParser(TPath.GetFileName(FPath), TextoDe(FLeidas), ATexto, Enc, True);
+  Result := NegativaDelParser(TPath.GetFileName(FPath), TextoDe(FLeidas), ATexto,
+    EncDelFormAlEscribir(FPath, FEnc, ATexto), True);
 end;
 
 { ---- files ---- }

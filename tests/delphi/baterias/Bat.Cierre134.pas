@@ -25,7 +25,7 @@ interface
 implementation
 
 uses
-  System.SysUtils, System.StrUtils, Bat.Arnes, Bat.Prueba, Lsp.Texts;
+  System.SysUtils, System.StrUtils, System.JSON, Bat.Arnes, Bat.Prueba, Lsp.Texts;
 
 {$TEXTBLOCK LF}
 
@@ -94,6 +94,17 @@ begin
     BytesDe(FMX).StartsWith(BOM) and TalCual(T6 + '\UMain.pas').Contains('Botón: TButton;'), Copy(BytesDe(FMX), 1, 8));
   R := Dsg(['command', 'lint', 'path', FMX]);
   Check('T6 ...y el parser del IDE lo lee (lint)', Es(R, SN_DESIGNER_LINT_OK_FMT), Copy(R, 1, 400));
+  // ...y en la VCL, con la tanda y una propiedad: la copia que se le pregunta al lector del IDE va en la codificacion en
+  // que se escribira (regresion de la 1.41.0: DSGN-289 lo negaba)
+  var T6V := Jaula + '\T6V';
+  Crea('project-vcl', 'T6VApp', ['dir', T6V]);
+  var DFM := T6V + '\UMain.dfm';
+  R := Dsg(['command', 'insert', 'path', DFM, 'items', TJSONObject.ParseJSONValue(
+    '[{"classname": "TPanel", "component": "Año"}, {"classname": "TButton", "component": "Botón", "parent": "Año"}]')]);
+  Check('T6 ...y una tanda en la VCL, uno dentro de otro', Iguales(TJson.De(R)['inserted'].Textos, ['Año', 'Botón']) and
+    BytesDe(DFM).StartsWith(BOM), Copy(R, 1, 400));
+  R := Dsg(['command', 'set', 'path', DFM, 'component', 'Botón', 'prop', 'Caption', 'value', 'Señal']);
+  Check('T6 ...y sus propiedades despues', TJson.De(R)['ok'].Si, Copy(R, 1, 400));
   // F1 y F2: append a lo heredado y a la raiz
   var F1 := Jaula + '\F1';
   Crea('project-vcl', 'F1App', ['dir', F1]);

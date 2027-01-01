@@ -3835,7 +3835,10 @@ begin
       // UTF-16 tumbaba el juicio con EDIT-078 "nothing written" cuando el
       // escritor de verdad (PatchSaveText) si escribia (revisor propio de la
       // 1.18.1); lo NUEVO lo sigue negando ese escritor
-      EscribeTexto(Cand, ATexto, ltTemporal, EncKindOf(AEnc), False);
+      // ...en la codificacion en que la ESCRIBIRA ese escritor, no en la que se leyo: un form
+      // recien creado es ASCII sin BOM, y con su primer nombre con acento se guarda en UTF-8 con BOM. En la de
+      // antes el lector no lo leia, y DSGN-289 lo negaba (regresion de la 1.41.0; hasta la 1.40, sin juez)
+      EscribeTexto(Cand, ATexto, ltTemporal, EncKindOf(EncDelFormAlEscribir(APath, AEnc, ATexto)), False);
       // la unidad como quedara (un insert anade su campo y su uses): el ayudante la
       // lee con su detector, asi que va en UTF-8 con BOM, quepa lo que quepa
       if AUnidad <> '' then

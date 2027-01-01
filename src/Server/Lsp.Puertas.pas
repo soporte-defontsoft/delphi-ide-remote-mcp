@@ -290,6 +290,11 @@ function LecturaCambiada(const APath: string; const AB: TArray<Byte>; AK: TEncKi
   empezar y al acabar la llamada. }
 function EncAlEscribir(const APath: string; AK: TEncKind;
   const AAntes: TArray<Byte>; AExiste: Boolean; const ATexto: string): TEncKind;
+{ ...y la misma pregunta por un form o un estilo que ya existe, APath, leido en AEnc: en cual quedara con el texto
+  ATexto. La hace todo el que JUZGA lo que se va a escribir, que se juzga como quedara y no como estaba: el parser
+  (Lsp.Styles), el nombre de un componente (DSGN-111) y el lector del IDE (Lsp.FormRender.JuezDelIde). Uno que no
+  se puede leer por la jaula no se escribe: la leida }
+function EncDelFormAlEscribir(const APath, AEnc, ATexto: string): string;
 { Nada de una llamada anterior en este hilo: los bytes de antes que apunto
   EncAlEscribir. AEnLlamada: empieza una (la puerta de cada llamada,
   Lsp.Host) o acaba (el filtro de salida), como los adjuntos de
@@ -810,6 +815,17 @@ begin
     Result := ldComoLoDejo
   else
     Result := ldOtroLoCambio;
+end;
+
+function EncDelFormAlEscribir(const APath, AEnc, ATexto: string): string;
+begin
+  Result := AEnc;
+  if not IsAscii(ATexto) and TFile.Exists(APath) then
+    try
+      Result := EncName(EncAlEscribir(APath, EncKindOf(AEnc), LeeBytes(APath, [ltJaula]), True, ATexto));
+    except
+      // la leida
+    end;
 end;
 
 function EncAlEscribir(const APath: string; AK: TEncKind;

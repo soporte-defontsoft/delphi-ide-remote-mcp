@@ -73,6 +73,18 @@ try:
     r = dsg(command='lint', path=FMX)
     check('T6 ...y el parser del IDE lo lee (lint)', mc.es(r, 'SN_DESIGNER_LINT_OK_FMT'), r[:400])
 
+    # ...y en la VCL, con la tanda y el cambio de nombre: la copia que se le pregunta al lector del IDE va en la
+    # codificacion en que se escribira (regresion de la 1.41.0: DSGN-289 lo negaba)
+    T6V = os.path.join(JAIL, 'T6V')
+    crea('project-vcl', 'T6VApp', dir=T6V)
+    DFM = os.path.join(T6V, 'UMain.dfm')
+    r = dsg(command='insert', path=DFM, items=[{'classname': 'TPanel', 'component': 'Año'},
+                                               {'classname': 'TButton', 'component': 'Botón', 'parent': 'Año'}])
+    check('T6 ...y una tanda en la VCL, uno dentro de otro', J(r).get('inserted') == ['Año', 'Botón'] and
+          bytes_de(DFM).startswith(BOM), r[:400])
+    r = dsg(command='set', path=DFM, component='Botón', prop='Caption', value='Señal')
+    check('T6 ...y sus propiedades despues', J(r).get('ok') is True, r[:400])
+
     # ---- F1 y F2: append a lo heredado y a la raiz ----
     F1 = os.path.join(JAIL, 'F1')
     crea('project-vcl', 'F1App', dir=F1)
