@@ -1281,8 +1281,38 @@ end;
 function ArreglaReferenciasNucleo(const AProject: string): string;
 var
   Base, Borde, Abs, Dpr, Dproj, Motivo: string;
-  Hechos, Sin, Varios, RutasFaltan, Fallidas, Saltadas: TArray<string>;
+  Hechos, Sin, Varios, RutasFaltan, Fallidas, Saltadas, Miradas: TArray<string>;
+
+  { Una unidad que el proyecto lista como AInclude, AAbs, si no esta ahi: a ADonde si se sabe; si no, al unico fichero de
+    su nombre }
+  procedure Reapunta(const AInclude, AAbs, ADonde: string);
+  begin
+    Miradas := Miradas + [AAbs];
+    if (AAbs = '') or (ReadPathDenied(AAbs) <> '') or TFile.Exists(AAbs) then
+      Exit;
+    var Cands: TArray<string> := [ADonde];
+    if ADonde = '' then
+      Cands := FicherosBajo(Borde, EsDeNombre(TPath.GetFileName(AInclude)), 5, Saltadas);
+    if Length(Cands) = 0 then
+      Sin := Sin + [AInclude]
+    else if Length(Cands) > 1 then
+      Varios := Varios + [AInclude]
+    else if not SameFileName(TPath.GetDirectoryName(Dpr), TPath.GetDirectoryName(Dproj)) then
+      // (un .dpr que no esta junto a su .dproj: cada uno escribe la ruta desde otra carpeta)
+      Fallidas := Fallidas + [AInclude + ': ' + MsgText(SF_ARREGLA_DPR_APARTE)]
+    else
+    begin
+      // solo cuenta si se hizo: se contaba el intento
+      var Resp := RenameProjectUnit(Dpr, AAbs, Cands[0]);
+      if Reapuntada(Resp) then
+        Hechos := Hechos + [AInclude + ' -> ' + IncludeFor(Dpr, Cands[0])]
+      else
+        Fallidas := Fallidas + [AInclude + ': ' + PrimerTrozo(Resp, [#10])];
+    end;
+  end;
+
 begin
+  Miradas := [];
   Hechos := [];
   Fallidas := [];
   Saltadas := [];
@@ -1332,46 +1362,35 @@ begin
       Exit(Motivo);
     Base := TPath.GetDirectoryName(Dpr);
     Borde := BordeDesde(Base);
-    // lo que lista cada uno, con la ruta escrita y el fichero: la del .dpr desde su carpeta, y la del .dproj desde la
-    // suya, que con un MainSource en otra no es la misma (segundo lector de la 1.41)
-    var Listadas: TArray<TPair<string, string>> := [];
     for var PU in ProjectUnits(Dpr, False) do
-      if PU.Include <> '' then
-        Listadas := Listadas + [TPair<string, string>.Create(PU.Include, RutaDeInclude(Dpr, PU.Include))];
-    // ...y las que el .dpr o el .dpk nombra sin su 'in' (contains UConsts;): de esas, el fichero lo dice su DCCReference.
-    // Movida una, contestaba "0 re-pointed, 0 that do not appear" con el proyecto sin compilar (F2613; un paquete de los
-    // ejemplos del IDE, 1-ene-2027)
+    begin
+      // (con el .dpr en otra carpeta, dcc abre el in desde la del .dproj: RutasQueLista)
+      if (PU.Include = '') or TFile.Exists(RutaDeInclude(Dproj, PU.Include)) then
+        Continue;
+      Reapunta(PU.Include, RutaDeInclude(Dpr, PU.Include), '');
+    end;
+    // ...y lo que lista el .dproj, desde SU carpeta, y ya no esta. Si el .dpr o el .dpk nombra esa unidad en un fichero que
+    // si esta, es ese (arreglado a mano, que el .dproj no se deja): por su nombre se podia dar con una copia vieja y
+    // cambiar tambien el .dpr, que estaba bien. Y si la nombra sin su 'in' (contains UConsts;), por su nombre: movida
+    // una, contestaba "0 re-pointed, 0 that do not appear" con el proyecto sin compilar (F2613; un paquete de los
+    // ejemplos del IDE, y el segundo lector de la 1.41)
     if TFile.Exists(Dproj) then
     begin
       var EncD: string;
+      var Suyas := ProjectUnits(Dpr, False); // como han quedado
       for var Incl in AllTagAttr(PatchLoadText(Dproj, EncD), 'DCCReference', 'Include') do
-        if SameText(TPath.GetExtension(Incl), '.pas') then
-          Listadas := Listadas + [TPair<string, string>.Create(Incl, RutaDeInclude(Dproj, Incl))];
-    end;
-    var Miradas: TArray<string> := [];
-    for var L in Listadas do
-    begin
-      var Include := L.Key;
-      Abs := L.Value;
-      if RutaEnLista(Abs, Miradas) then
-        Continue;
-      Miradas := Miradas + [Abs];
-      if (Abs = '') or (ReadPathDenied(Abs) <> '') or TFile.Exists(Abs) then
-        Continue;
-      var Cands := FicherosBajo(Borde, EsDeNombre(TPath.GetFileName(Include)), 5, Saltadas);
-      if Length(Cands) = 1 then
       begin
-        // solo cuenta si se hizo: se contaba el intento
-        var Resp := RenameProjectUnit(Dpr, Abs, Cands[0]);
-        if Reapuntada(Resp) then
-          Hechos := Hechos + [Include + ' -> ' + IncludeFor(Dpr, Cands[0])]
-        else
-          Fallidas := Fallidas + [Include + ': ' + PrimerTrozo(Resp, [#10])];
-      end
-      else if Length(Cands) = 0 then
-        Sin := Sin + [Include]
-      else
-        Varios := Varios + [Include];
+        Abs := RutaDeInclude(Dproj, Incl);
+        if not SameText(TPath.GetExtension(Incl), '.pas') or (Abs = '') or RutaEnLista(Abs, Miradas) then
+          Continue;
+        var DelDpr := '';
+        for var PU in Suyas do
+          if (PU.Include <> '') and MismoIdentificador(PU.UnitName, TPath.GetFileNameWithoutExtension(Incl)) then
+            DelDpr := RutaDeInclude(Dpr, PU.Include);
+        if (DelDpr <> '') and not TFile.Exists(DelDpr) then
+          Continue; // ya se ha dicho, con el .dpr
+        Reapunta(Incl, Abs, DelDpr);
+      end;
     end;
     // Las rutas de busqueda que no existen: se dicen (no hay nombre que buscar)
     if TFile.Exists(Dproj) then

@@ -23,8 +23,10 @@ llevaba a ninguna parte:
     F3 control: otra vez fix-references, 0 cambios y ni un byte
     F4 el .dpr ya arreglado a mano, y el .dproj no: fix-references cambia su entrada, y no anade otra a cada llamada
     F5 control: un proyecto sano con su .dpr en otra carpeta (MainSource src\App.dpr): 0 cambios y ni un byte
+    F6 el .dpr bien, el .dproj viejo, y una copia antigua de la unidad en otra carpeta: la del .dpr manda, y el .dpr ni un
+       byte (por su nombre daba con la copia y cambiaba el .dpr); F7 la entrada nueva ya en el .dproj: no se pone dos veces
     R4 rename sobre el nombre de un programa: RENAME-055 (save-as), no los pasos de una unidad
-       (F4, F5 y R4, del segundo lector de la 1.41: rojas contra la r2)
+       (F4, F5 y R4, del segundo lector de la 1.41: rojas contra la r2; F6, contra la r3)
 
 Rojo contra la 1.40.0: R1, P2, F1 y F2.
 
@@ -128,6 +130,26 @@ try:
     r2 = s.call('delphi_config', {'command': 'fix-references', 'project': dproj})
     check('F4 el .dpr arreglado a mano y el .dproj no: su entrada pasa a la nueva, una sola, y la segunda vez nada que hacer',
           suyas == ['sub\\UConstsF4.pas'] and ': 0 re-pointed, 0 that' in r2 and compila(dproj), '%s | %s | %s' % (suyas, r[:300], r2[:200]))
+
+    d = os.path.join(JAIL, 'F6')
+    dproj, prin = os.path.join(d, 'ProF6.dproj'), os.path.join(d, 'ProF6.dpr')
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'ProF6', 'dir': d})
+    s.call('delphi_create', {'kind': 'unit', 'name': 'UConstsF6', 'dir': d, 'project': dproj})
+    for que, dest in ((True, 'viejo'), (False, 'bueno')):
+        s.call('delphi_move', {'path': os.path.join(d, 'UConstsF6.pas'), 'dest': os.path.join(d, dest, 'UConstsF6.pas'), 'copy': que})
+    linea = next(l for l in mc.lee(prin).splitlines() if 'UConstsF6.pas' in l)
+    s.call('delphi_edit', {'path': prin, 'old': linea, 'new': linea.replace("'UConstsF6.pas'", "'bueno\\UConstsF6.pas'")})
+    foto = mc.lee(prin)
+    r = s.call('delphi_config', {'command': 'fix-references', 'project': dproj})
+    suyas = [x for x in referencias(dproj) if 'UConstsF6' in x]
+    check('F6 el .dpr bien y una copia vieja en otra carpeta: el .dproj a la del .dpr, y el .dpr ni un byte', suyas == ['bueno\\UConstsF6.pas']
+          and mc.lee(prin) == foto and compila(dproj), '%s | %s' % (suyas, r[:400]))
+    mc.escribe_bytes(prin, foto.replace("'bueno\\UConstsF6.pas'", "'UConstsF6.pas'").encode('utf-8-sig'))
+    os.remove(os.path.join(d, 'viejo', 'UConstsF6.pas'))
+    r = s.call('delphi_config', {'command': 'fix-references', 'project': dproj})
+    suyas = [x for x in referencias(dproj) if 'UConstsF6' in x]
+    check('F7 la entrada nueva ya en el .dproj y el .dpr viejo: el .dpr, arreglado, y una sola', suyas == ['bueno\\UConstsF6.pas']
+          and "'bueno\\UConstsF6.pas'" in mc.lee(prin) and compila(dproj), '%s | %s' % (suyas, r[:400]))
 
     d = os.path.join(JAIL, 'F5')
     dproj, prin = os.path.join(d, 'ProF5.dproj'), os.path.join(d, 'src', 'ProF5.dpr')

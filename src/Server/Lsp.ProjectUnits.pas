@@ -2488,7 +2488,8 @@ begin
       Text := Copy(Text, 1, S - 1) + Copy(Text, S + L, MaxInt)
     else if FindDccRef(Text, Dproj, Dpr, OldInclude, S, L) or FindDccRef(Text, Dproj, Dpr, ElQueHabia, S, L) then
       Text := Copy(Text, 1, S - 1) + DccRefXml(Info, NewInclude) + Copy(Text, S + L, MaxInt)
-    else
+    // (la nueva ya esta: otra seria la misma dos veces)
+    else if not FindDccRef(Text, Dproj, Dpr, NewInclude, S, L) then
     begin
       E := InsertDccRef(Text, DccRefXml(Info, NewInclude));
       Text := E;

@@ -92,6 +92,9 @@ type
     Dejadas: TArray<string>; // cada una con el valor que tenia recien puesta (ApuntaComoQueda)
     Sitios: TArray<TSitioDeAntes>; // los alineados, donde estaban antes de la primera (TomaLosSitios)
     SitiosTomados: Boolean;
+    // que ficheros se han leido sobre cada raiz (la del form, con los de sus ancestros, o la de un frame), en su orden:
+    // ReponLoSinAbrir
+    LeidosEn: TArray<TPair<TComponent, string>>;
     // --convert text|binary: EL conversor del IDE, sin cargar el form (V71):
     // los bytes de --path en la otra forma, escritos en --out
     Convierte: string;
@@ -2943,10 +2946,29 @@ begin
   FIgnoradas.Add(EnCabezaYPartes(AOrigen, Fichero, AMensaje));
 end;
 
+type
+  { El BeforeConnect de toda conexion que se lee: aqui no se conecta a ninguna base. El ayudante corre sin red (desde la
+    1.24), asi que nunca lo conseguia, y lo intentaba hasta agotar el plazo: 50 s por cada orden del disenador sobre un
+    form con una conexion abierta en diseno (medido el 1-ene-2027). Un EAbort, que la VCL y FMX callan }
+  TSinConectar = class
+    class procedure Antes(Sender: TObject);
+  end;
+
+class procedure TSinConectar.Antes(Sender: TObject);
+begin
+  Abort;
+end;
+
 procedure TCargador.SetName(Reader: TReader; Component: TComponent; var Name: string);
 var
   E: TEscritoEn;
 begin
+  var PI := GetPropInfo(Component, 'BeforeConnect', [tkMethod]);
+  if PI <> nil then
+  begin
+    var M: TNotifyEvent := TSinConectar.Antes;
+    SetMethodProp(Component, PI, TMethod(M));
+  end;
   // el nombre no se toca: se apunta donde esta escrito
   E.Fichero := FLeyendo;
   E.Raiz := FRaizLeyendo;
@@ -2988,6 +3010,7 @@ begin
     if Texto.Size > 0 then
       Move(Texto.Memory^, Bytes[0], Texto.Size);
     AnotaLeido(FLeidos, AFichero, Bytes);
+    GPeticion.LeidosEn := GPeticion.LeidosEn + [TPair<TComponent, string>.Create(AInstancia, AFichero)];
     // texto, flujo TPF0 o el recurso del IDE: el flujo que lee TReader
     DesignerAFlujo(Texto, Bin);
     Bin.Position := 0;
@@ -3592,6 +3615,125 @@ begin
     end);
 end;
 
+{ Las propiedades del componente ANombre en ALineas, un form en texto: de APrimera a la linea de delante de ADetras, con
+  ASangria. Solo los del propio form: lo de dentro de un frame en linea vive en su fichero. False si no esta }
+function SusPropiedades(ALineas: TStrings; const ANombre: string; out APrimera, ADetras, ASangria: Integer): Boolean;
+var
+  Clave, Nombre, Clase: string;
+
+  function SangriaDe(const ALinea: string): Integer;
+  begin
+    Result := Length(ALinea) - Length(ALinea.TrimLeft);
+  end;
+
+begin
+  Result := False;
+  var DelFrame := -1; // la sangria del frame en linea en el que se esta; -1 si en ninguno
+  for var I := 0 to ALineas.Count - 1 do
+  begin
+    var Suya := SangriaDe(ALineas[I]);
+    if (DelFrame >= 0) and (Suya <= DelFrame) then
+      DelFrame := -1;
+    if (DelFrame >= 0) or not LineaDeObjeto(ALineas[I], Clave, Nombre, Clase) then
+      Continue;
+    if SameText(Nombre, ANombre) then
+    begin
+      APrimera := I + 1;
+      ADetras := APrimera;
+      ASangria := Suya + 2;
+      while (ADetras < ALineas.Count) and (SangriaDe(ALineas[ADetras]) >= ASangria) and
+            not LineaDeObjeto(ALineas[ADetras], Clave, Nombre, Clase) do
+        Inc(ADetras);
+      Exit(True);
+    end;
+    if SameText(Clave, 'inline') then
+      DelFrame := Suya;
+  end;
+end;
+
+{ Lo que el form pide que este abierto y cargado no lo esta (Connected y Active de una conexion o un conjunto de datos,
+  que la VCL y FireDAC intentan abrir al acabar la carga y, en diseno, se tragan el fallo), otra vez en lo escrito
+  (AEscrito), en su sitio. El escritor no lo da, y quien tocaba otra cosa de ese componente se lo quitaba al form, con
+  "nothing to undo": el programa dejaba de conectar sin que nada lo dijera (segundo lector de la 1.41; asi desde antes de
+  la 1.40). Lo que pide, lo que dicen sus ficheros, del primer ancestro a el (el ultimo que lo nombra), y lo que se acaba
+  de poner (--set), que manda }
+procedure ReponLoSinAbrir(ARaiz: TComponent; AEscrito: TStrings);
+const
+  LAS_QUE_ABREN: array [0 .. 1] of string = ('Connected', 'Active');
+var
+  Suyos: TObjectList<TStringList>;
+  Primera, Detras, Sangria: Integer;
+
+  // del form y de sus ancestros, leidos la primera vez que hace falta: casi ninguno la hace
+  procedure LeeLosSuyos;
+  begin
+    if Suyos <> nil then
+      Exit;
+    Suyos := TObjectList<TStringList>.Create;
+    for var L in GPeticion.LeidosEn do
+      if L.Key = ARaiz then
+      begin
+        var Bytes := TFile.ReadAllBytes(L.Value);
+        var Texto := TStringList.Create;
+        Suyos.Add(Texto);
+        if DesignerShapeOf(Bytes) = dsText then
+          Texto.LoadFromFile(L.Value)
+        else
+          Texto.Text := DesignerBinarioATexto(Bytes);
+      end;
+  end;
+
+  function LaPideAbierta(const ANombre, AProp: string): Boolean;
+  begin
+    Result := False;
+    for var Texto in Suyos do
+      if SusPropiedades(Texto, ANombre, Primera, Detras, Sangria) then
+        for var I := Primera to Detras - 1 do
+          if SameText(Texto[I].Trim, AProp + ' = True') then
+            Result := True
+          else if SameText(Texto[I].Trim, AProp + ' = False') then
+            Result := False;
+    for var P in GPeticion.Puestas do
+      if StartsText(ANombre + '.' + AProp + '=', P) then
+        Result := P.EndsWith('=True', True);
+  end;
+
+begin
+  Suyos := nil;
+  try
+    for var K := 0 to ARaiz.ComponentCount - 1 do
+    begin
+      var Comp := ARaiz.Components[K];
+      for var Prop in LAS_QUE_ABREN do
+      begin
+        var PI := GetPropInfo(Comp, Prop, [tkEnumeration]);
+        if (PI = nil) or (GetOrdProp(Comp, PI) <> 0) then
+          Continue;
+        LeeLosSuyos;
+        if not LaPideAbierta(Comp.Name, Prop) or not SusPropiedades(AEscrito, Comp.Name, Primera, Detras, Sangria) then
+          Continue;
+        // delante de la primera que el escritor pone detras: una publicada posterior, o las que se escriben por codigo
+        // (Left y Top de un no visual), que van al final
+        var Orden := OrdenDelEscritor(Comp).Split([FR_LISTA_SEP]);
+        while Primera < Detras do
+        begin
+          var Linea := AEscrito[Primera];
+          if Length(Linea) - Length(Linea.TrimLeft) = Sangria then
+          begin
+            var La := IndexText(Linea.Trim.Split([' ', '.'])[0], Orden);
+            if (La < 0) or (La > IndexText(Prop, Orden)) then
+              Break;
+          end;
+          Inc(Primera);
+        end;
+        AEscrito.Insert(Primera, StringOfChar(' ', Sangria) + Prop + ' = True');
+      end;
+    end;
+  finally
+    Suyos.Free;
+  end;
+end;
+
 procedure EscribeComoElIde(ARaiz: TComponent);
 var
   Bin: TMemoryStream;
@@ -3607,6 +3749,7 @@ begin
       Move(Bin.Memory^, Bytes[0], Bin.Size);
     // a texto por EL conversor de la casa (Lsp.DesignerForma), el del servidor
     Lineas.Text := DesignerBinarioATexto(Bytes);
+    ReponLoSinAbrir(ARaiz, Lineas);
     for var L in Lineas do
       Responde(FR_WRITTEN, L);
     // ...y con --orders, el orden del escritor de CADA componente (ORDER=, uno por

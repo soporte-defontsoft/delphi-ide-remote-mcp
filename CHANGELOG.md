@@ -48,6 +48,11 @@ the MCP `initialize` response (`serverInfo.version`).
   created). And with a change the IDE's own form reader cannot load (a `TMultiView` whose `TargetControl` ends up inside it),
   `set` took its complaint for "no answer" and wrote it. It is refused now, with what the reader said (`DSGN-289`); a form
   that did not load before is not refused for it.
+- **A form with a connection open at design time lost its `Connected = True`** when any other property of it was set (its
+  icon moved, for instance), and the answer said there was nothing to undo; the same for the `Active = True` of a query. The
+  program stopped connecting. The designer works without network, so it never could open them, and it tried until its time was
+  over: 50 seconds for each command on such a form. It does not try now, and what the form asks for stays. Setting
+  `Connected` or `Active` to True works too.
 - **`insert` of a `TActionManager` left a program that compiled and failed when it created the form** (an access violation
   reading `StyleName`): the unit of its style was not in the `uses`, where the IDE puts it. The same for a `TActionToolBar` or
   a `TActionMainMenuBar`. Every component class of the palette, VCL and FMX, was inserted in a form and created by a program.
