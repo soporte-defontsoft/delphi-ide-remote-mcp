@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 r"""1.41: el disenador no deja escrito un form que ni el IDE abre ni un programa crea.
 
-Dos fallos encontrados el 1-ene-2027 con operaciones al azar sobre los ejemplos del IDE, los dos con un TMultiView:
+Tres fallos encontrados el 1-ene-2027 con operaciones al azar sobre los ejemplos del IDE y con la paleta entera:
 
   1. insert le escribia Position.X y Position.Y, que esa clase no publica: "Property Position.X does not exist" al crear
      el form (medido con un programa). La respuesta lo decia en su lint, y lo escribia igual.
   2. El lector del IDE no cargaba lo propuesto (un TargetControl dentro del propio TMultiView), y se tomaba por "no
      contesta": se escribia, con ok y con la frase dentro de una nota de otra cosa. Por seis puertas.
+  3. insert de un TActionManager (VCL) no ponia en el uses la unidad de su estilo, que el IDE si pone: el programa
+     compilaba y reventaba al crear el form (una violacion de acceso leyendo StyleName).
 
     I1 insert de un TMultiView: sin Position, sin avisos de lint, y el lector del IDE lo carga entero
     I2 control: un TPanel si lleva su sitio
@@ -14,8 +16,11 @@ Dos fallos encontrados el 1-ene-2027 con operaciones al azar sobre los ejemplos 
        items: DSGN-289 con lo que dijo el lector, y el form y su unidad como estaban
     C1 control: mover ese mismo control a otro sitio se escribe
     C2 control: en un form que YA no cargaba, un set de otra cosa no se niega por ello
+    A1 insert de un TActionManager: la unidad de su estilo, en el uses, y el lector del IDE lo carga
+    A2 ...y un TActionToolBar suelto, que tambien la necesita
+    A3 control: un TActionList no la pide
 
-Rojo contra la 1.40.0: I1, N1, N2, N3, N4, N5 (y, por la Position de I1, los que miran si el form carga entero).
+Rojo contra la 1.40.0: A1, A2, I1, N1, N2, N3, N4, N5 (y, por la Position de I1, los que miran si el form carga entero).
 
 Uso:  python tests/python/test_no_se_abriria_141.py [exe]
 """
@@ -85,6 +90,15 @@ try:
     check('fixture: un form que ya no carga', not carga())
     r = disena('set', component='Panel', prop='Tag', value='7')
     check('C2 control: en un form que ya no cargaba, un set de otra cosa se escribe', b'Tag = 7' in leidos()[0], r[:400])
+    for letra, clase, pide in (('A1', 'TActionManager', True), ('A2', 'TActionToolBar', True), ('A3 control:', 'TActionList', False)):
+        d = os.path.join(JAIL, clase)
+        s.call('delphi_create', {'kind': 'project-vcl', 'name': 'App', 'dir': d})
+        F = os.path.join(d, 'UMain.dfm')
+        U = F[:-4] + '.pas'
+        r = disena('insert', classname=clase, component='Uno')
+        check('%s insert de un %s: %s, y carga%s' % (letra, clase, 'la unidad de su estilo en el uses' if pide else 'sin ella',
+              '. ROJO contra 1.40.0' if pide else ''),
+              mc.como_json(r).get('inserted') == 'Uno' and (b'Vcl.PlatformDefaultStyleActnCtrls' in leidos()[1]) == pide and carga(), r[:500])
 finally:
     s.cierra()
 mc.fin('no se abriria 1.41')

@@ -323,6 +323,12 @@ type
   Mcp.Tools.DelphiLsp; references lo necesito para V181 de la 1.23.1). }
 function SymChildren(const ANode: TJSONObject): TJSONArray;
 
+{ El error del motor es que revento por DENTRO (-32603, "Internal server error"):
+  no habla de lo que se le pidio. LA pregunta de ErrorDelMotor y de signature,
+  que con el no culpa a la posicion (S6 de la 1.32), y de rename, que no toma ese
+  uso por uno que no va a ningun sitio (Lsp.References.UsosQueCambiariaDeDestino). }
+function EsFalloInternoDelMotor(AErr: TJSONValue): Boolean;
+
 implementation
 
 uses
@@ -350,6 +356,11 @@ begin
     Result := TJSONArray(C)
   else
     Result := nil;
+end;
+
+function EsFalloInternoDelMotor(AErr: TJSONValue): Boolean;
+begin
+  Result := (AErr is TJSONObject) and (TJSONObject(AErr).GetValue<Integer>('code', 0) = -32603);
 end;
 
 const

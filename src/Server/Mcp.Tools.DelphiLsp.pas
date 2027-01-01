@@ -645,14 +645,6 @@ const
   fichero sin proyecto (la nota trae LSP-021), la pista LSP-036 - junto a su
   .dproj suele contestar (8-oct-2026). Lo componian a mano RenderResult y
   symbols. }
-{ El error del motor es que revento por DENTRO (-32603, "Internal server error"):
-  no habla de lo que se le pidio. LA pregunta de ErrorDelMotor y de signature,
-  que con el no culpa a la posicion (S6 de la 1.32). }
-function EsFalloInternoDelMotor(AErr: TJSONValue): Boolean;
-begin
-  Result := (AErr is TJSONObject) and (TJSONObject(AErr).GetValue<Integer>('code', 0) = -32603);
-end;
-
 function ErrorDelMotor(AErr: TJSONValue; const ANote: string): string;
 begin
   Result := MsgFmt(SR_LSP_ERROR_FMT, [AErr.ToJSON]);

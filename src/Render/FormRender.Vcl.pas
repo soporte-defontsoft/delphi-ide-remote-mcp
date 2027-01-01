@@ -34,6 +34,10 @@ uses
   Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.StdCtrls, Vcl.Buttons, Vcl.Mask, Vcl.Grids, Vcl.Menus,
   Vcl.ActnList, Vcl.Dialogs, Vcl.ExtDlgs, Vcl.CheckLst, Vcl.ValEdit, Vcl.ToolWin, Vcl.Tabs,
   Vcl.ActnMan, Vcl.ActnCtrls, Vcl.ActnMenus, Vcl.CategoryButtons, Vcl.ButtonGroup,
+  // el estilo por defecto de las ActionBand se registra al inicializarse esta, y nadie mas la nombra: sin el, un
+  // TActionManager reventaba al leerse, y el editor del IDE no la pedia para el uses del form (medido el 1-ene-2027:
+  // un programa con uno recien insertado no creaba el form)
+  Vcl.PlatformDefaultStyleActnCtrls,
   Vcl.WinXCtrls, Vcl.WinXPanels, Vcl.WinXPickers, Vcl.WinXCalendars, Vcl.NumberBox,
   Vcl.TitleBarCtrls, Vcl.ControlList, Vcl.VirtualImageList, Vcl.ImageCollection,
   Vcl.Samples.Spin,
@@ -923,6 +927,21 @@ begin
   end;
 end;
 
+{ La unidad del estilo de una ActionBand (GUnidadQueUsa): sin ella en el uses no hay ninguno registrado, y un programa
+  con un TActionManager no crea el form (una violacion de acceso al leer StyleName). El IDE la pone al soltarlo, y ningun
+  editor de seleccion de sus paquetes la pide (medido el 1-ene-2027). La dice el estilo que lleva puesto }
+function UnidadDeSuEstilo(AObj: TComponent): string;
+begin
+  Result := '';
+  var Estilo: TActionBarStyle := nil;
+  if AObj is TCustomActionManager then
+    Estilo := TActionManager(AObj).Style
+  else if AObj is TCustomActionBar then
+    Estilo := TCustomActionBar(AObj).Style;
+  if Estilo <> nil then
+    Result := Estilo.UnitName;
+end;
+
 { UNA peticion: la de la linea de ordenes o, con --serve, la de una linea de la
   entrada. Lo que carga se libera aqui; los paquetes del IDE se quedan }
 function Atiende(const AArgs: TArray<string>): Integer;
@@ -1109,6 +1128,7 @@ end;
 function Main: Integer;
 begin
   try
+    GUnidadQueUsa := UnidadDeSuEstilo;
     Result := SirveOAtiende(PreparaProceso, Atiende);
   finally
     Application.OnException := nil;

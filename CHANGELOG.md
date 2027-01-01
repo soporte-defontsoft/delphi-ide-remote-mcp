@@ -48,6 +48,12 @@ the MCP `initialize` response (`serverInfo.version`).
   created). And with a change the IDE's own form reader cannot load (a `TMultiView` whose `TargetControl` ends up inside it),
   `set` took its complaint for "no answer" and wrote it. It is refused now, with what the reader said (`DSGN-289`); a form
   that did not load before is not refused for it.
+- **`insert` of a `TActionManager` left a program that compiled and failed when it created the form** (an access violation
+  reading `StyleName`): the unit of its style was not in the `uses`, where the IDE puts it. The same for a `TActionToolBar` or
+  a `TActionMainMenuBar`. Every component class of the palette, VCL and FMX, was inserted in a form and created by a program.
+- **`delphi_references` and `delphi_rename_symbol` lost the whole answer when Delphi's engine died in the middle**, and said
+  "repeat", which did not help: it dies each time in the same use (15 of 15 in a sample of RAD Studio). Another engine
+  takes over, and the use that did it is listed as not verified, with the reason (`LSP-070`).
 - **Several siblings with the same `Align` in one `insert` or `set` came out in another order**, and the answer was OK.
   Each took its place as it arrived and moved the ones before it; now their places are given again when all are in.
 - **`delphi_designer preview` showed something else where a control is covered.** A non-visual component whose class is not

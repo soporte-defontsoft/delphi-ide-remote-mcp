@@ -1083,6 +1083,10 @@ const
     '[LSP-061] Only another project compiles this line (%s), by its search path, and the engine of that ' +
     'project could not be asked or did not answer: it may use the symbol. delphi_definition on it, asked ' +
     'again in a moment, usually tells.';
+  { el motor de Delphi se murio al preguntarle por ese uso (Lsp.References.JuzgaYSigue) }
+  SN_REFS_EL_MOTOR_MURIO =
+    '[LSP-070] The Delphi engine stopped working when it was asked about this use: a fault of its own, not of the ' +
+    'code. It is not judged here, and the rest was asked to a new one. Look at the line.';
   SN_REFS_SU_PROYECTO_NO_CONTESTA_FMT =
     '[LSP-054] This line belongs to another project (%s), and the engine of ' +
     'that project could not be asked or did not answer (it did not start, or ' +

@@ -1543,6 +1543,7 @@ type
     Linea: Integer;
     Suyo: string;
     Juez: string;
+    MatoAlMotor: Boolean; // el motor se murio al preguntarle por el (JuzgaYSigue)
   end;
 
 { Donde se declara lo que hay en un sitio (ARuta, la linea ALinea 0-based; -1 = sin ella), en su JSON. De una
@@ -1740,6 +1741,7 @@ var
   F, Text, LineText: string;
   AllFiles: TList<string>;
   I, P, ScanCol, FilesOpened: Integer;
+  MotoresMuertos: Integer; // los que se murieron juzgando candidatos (JuzgaYSigue)
   Confirmed, Unverified: TJSONArray;
   Menciones: TList<TCandidate>;   // el nombre aparece, pero en prosa
   // ...y de ellas, las que caen dentro de una CADENA (FindComponent('X'), RTTI
@@ -1936,6 +1938,37 @@ var
       Result := vOtro;
     finally
       R.Free;
+    end;
+  end;
+
+  { Juzga un candidato y, si el motor se muere con esa pregunta, sigue con otro: ese uso queda sin verificar, con su
+    motivo. DelphiLSP revienta por dentro en ciertos usos ('X.Lista.Tope := X.Lista.Tope + 1', X de otra unidad) y, tras
+    dos o tres, se cuelga: references y rename de ese simbolo perdian la respuesta entera a los 20 s y contestaban LSP-033,
+    "repite", siempre (15 de 15 en el ImageListDemo de los ejemplos del IDE; tandas al azar, 1-ene-2027). Si se paro a
+    proposito (su carpeta se mueve, git reescribe el arbol) AcquireFor no da otro, y lo dice }
+  procedure JuzgaYSigue(var AJ: TJuzgado);
+  const
+    TOPE_DE_MOTORES_MUERTOS = 3; // unos 25 s cada uno
+  begin
+    try
+      AJ.Veredicto := Juzga(Client, Cadena, AJ.C, AJ.Uri, AJ.Linea);
+    except
+      on ELspClient do
+      begin
+        if (not Client.Stopped and Client.EngineAlive) or (MotoresMuertos >= TOPE_DE_MOTORES_MUERTOS) then
+          raise;
+        Inc(MotoresMuertos);
+        // la reserva de la operacion entera, del uno al otro (el finally suelta el que quede)
+        var Otro := Session.AcquireFor(FullPath, Settings);
+        Otro.Reserva;
+        Client.Suelta;
+        Client := Otro;
+        Cadena.CambiaDeMotor(Client);
+        OpenedFiles.Clear;
+        FilesOpened := 0;
+        AJ.Veredicto := vSinResolver;
+        AJ.MatoAlMotor := True;
+      end;
     end;
   end;
 
@@ -2546,6 +2579,7 @@ begin
     Juzgados := TList<TJuzgado>.Create;
     Vistos := TList<TJuzgado>.Create;
     FilesOpened := 0;
+    MotoresMuertos := 0;
     OpenedFiles := TDictionary<string, Boolean>.Create;
     var ListaMiProyecto := TDictionary<string, Boolean>.Create; // fichero -> lo lista el proyecto del objetivo
     var SinAbrir := 0; // los de "unverified" que no se preguntaron: su fichero paso del tope
@@ -2595,7 +2629,7 @@ begin
           OpenedFiles.Add(ClaveDeRuta(Cand.Path), True);
           Inc(FilesOpened);
         end;
-        J.Veredicto := Juzga(Client, Cadena, Cand, J.Uri, J.Linea);
+        JuzgaYSigue(J);
         Vistos.Add(J);
       end;
       VaPor('');
@@ -2640,7 +2674,10 @@ begin
               Continue;
             end;
           end;
-          Unverified.Add(CandidateJson(Cand));
+          var UObj := CandidateJson(Cand);
+          if J.MatoAlMotor then
+            UObj.AddPair('note', MsgText(SN_REFS_EL_MOTOR_MURIO));
+          Unverified.Add(UObj);
           Inc(SinResolver);
           Continue;
         end;
@@ -3208,6 +3245,7 @@ var
     var Pending: Boolean;
     var Resp := Client.DefinitionResolved(TLspClient.PathToUri(AFile), ALine, ACol + 1, Pending);
     var Destino := '';
+    var Reventado := EsFalloInternoDelMotor(Resp.GetValue('error'));
     try
       var Uri: string;
       var LineaDef: Integer;
@@ -3232,8 +3270,9 @@ var
     Result.AddPair('path', AFile);
     PonPosicion(Result, ALine, ACol);
     Result.AddPair('text', ALinea);
-    // Pending: el motor lo conoce y no sabe donde se declara (una unidad de la que solo hay .dcu): va a algo
-    ASinDestino := (Destino = '') and not Pending;
+    // Pending: el motor lo conoce y no sabe donde se declara (una unidad de la que solo hay .dcu): va a algo. Y si
+    // revento por dentro no ha dicho que no vaya a nada: no se sabe
+    ASinDestino := (Destino = '') and not Pending and not Reventado;
     if not ASinDestino then
       PonResuelto(Result, Destino, -1);
   end;

@@ -28,6 +28,11 @@ while they fitted in its pipe, and with no bound once it was full.
       of a second project stops the least recently used one (the first
       project's), the log says why, and going back to the first starts
       another and answers
+  V5  the engine dies in the middle of a delphi_references (suspended here;
+      DelphiLSP does it by itself in some uses, 15 of 15 in a sample of the
+      IDE): the answer comes whole - every use, confirmed or unverified, the
+      one that killed it with LSP-070 - from another engine. RED against 1.40.0:
+      LSP-033 and nothing else
 
 Usage:  python tests/python/test_motor_vida.py [path-to-DelphiLspMcp.exe]
 """
@@ -221,6 +226,33 @@ try:
     colgado, dt = se_va(proc, motor3)
     check('V2b ...y el proceso colgado ya no esta, y el log lo dice otra vez',
           not colgado and len(apuntado('no sign of life', n_antes + 1)) > n_antes, 'sigue %s' % colgado)
+
+    # V5 - el motor se muere a mitad de un references
+    USOS = 300   # el tope de candidatos de references es 400
+    d6, dpr6 = proyecto(uno, 'Seis')
+    con_usos = os.path.join(d6, 'UUsos.pas')
+    with open(con_usos, 'w') as f:
+        f.write('unit UUsos;' + NL * 2 + 'interface' + NL * 2 + 'var' + NL + '  Cuenta: Integer;' + NL * 2 + 'procedure Suma;' + NL * 2
+                + 'implementation' + NL * 2 + 'procedure Suma;' + NL + 'begin' + NL + ('  Inc(Cuenta);' + NL) * USOS + 'end;' + NL * 2 + 'end.' + NL)
+    ok6, h = caliente(uno, dpr6)   # antes de add-unit, que mueve la linea que mira
+    uno.call('delphi_config', {'command': 'add-unit', 'project': dpr6, 'path': con_usos})
+    entero = mc.como_json(uno.call('delphi_references', {'path': con_usos, 'line': 5, 'character': 4}))
+    motor6 = mc.motores_en(proc.pid, d6)
+    check('V5 (preparacion) references de una variable con %d usos, y su declaracion' % USOS,
+          ok6 and len(motor6) == 1 and len(mc.aciertos(entero, 'confirmed')) == USOS + 1, str(entero)[:200])
+    res = {}
+    hilo = threading.Thread(target=pide, args=(puerto, res, 'delphi_references', {'path': con_usos, 'line': 5, 'character': 4}))
+    hilo.start()
+    time.sleep(0.6)
+    parado6 = hilo.is_alive() and mc.suspende(motor6[0])
+    hilo.join(TOPE)
+    v, dt = res.get('v', '(sin respuesta en %d s)' % TOPE), res.get('dt', TOPE)
+    j = mc.como_json(v) if v.startswith('{') else {}
+    check('V5 el motor muere a mitad de un references: contesta otro, y estan todos (%.0f s). ROJO contra 1.40.0' % dt,
+          parado6 and len(mc.aciertos(j, 'confirmed')) == USOS and len(mc.aciertos(j, 'unverified')) == 1,
+          ' '.join(v.split())[:200])
+    check('V5 ...el uso que se le pregunto, sin verificar y con su motivo', mc.es(v, 'SN_REFS_EL_MOTOR_MURIO'), str(j.get('unverified'))[:300])
+    check('V5 ...y el motor es otro', mc.motores_en(proc.pid, d6) not in ([], motor6), '%s, antes %s' % (mc.motores_en(proc.pid, d6), motor6))
 finally:
     acaba(proc)
 

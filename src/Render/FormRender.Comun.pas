@@ -434,6 +434,11 @@ type
   { Crea la form del renderizador y lee en ella el fichero de la peticion }
   TCreaYLee = reference to function(ACargador: TCargador; out ARaiz: TComponent): TComponent;
 
+var
+  { Una unidad que un componente ya cargado necesita en el uses del form y que ningun editor de seleccion pide: la dice
+    el, por su marco ('' = ninguna; sin asignar, no hay). La VCL: la del estilo de una ActionBand (UnidadDeSuEstilo) }
+  GUnidadQueUsa: function(AObj: TComponent): string;
+
 { La form de la peticion leida con su modo de paquetes, IGUAL en los dos
   renderizadores: con 'auto', una pasada con lo estandar y, si sustituyo
   alguna clase, otra con los paquetes del IDE y un cargador nuevo (ANuevo) -
@@ -2114,6 +2119,8 @@ begin
             P.Value.ClassName + FR_EDITOR_CLASE_SEP + P.Key.ClassName;
         end;
       end;
+    if Assigned(GUnidadQueUsa) then
+      Pedidas.Apunta(GUnidadQueUsa(AObj));
     Result := String.Join(FR_LISTA_SEP, Pedidas.Lista.ToStringArray);
   finally
     Pedidas.Lista.Free;

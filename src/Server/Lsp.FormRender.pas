@@ -3833,8 +3833,9 @@ begin
     if AUnidad <> '' then
       Pet.UnidadPropuesta := TPath.Combine(Dir, TPath.GetFileName(UnidadDeDesigner(APath)));
     Result := CorreRender(Pet);
-    // el lector del IDE no pudo con lo propuesto (no que tardara): quien va a escribir lo pregunta
-    if (Result.Error <> '') and not Result.Vencida then
+    // el lector del IDE no pudo con lo propuesto (no que tardara, ni un --set que no se deja poner sobre el form cargado,
+    // un evento: eso va en el texto): quien va a escribir lo pregunta
+    if (Result.Error <> '') and not Result.Vencida and (Length(Result.NoPuestas) = 0) then
       RecuerdaEnLaLlamada(CAJON_NO_CARGO, ClaveDeRuta(APath), [Result.Error]);
     // agoto el tope de una carga: lo que quede de la llamada no se gasta en otra igual (con los editores no
     // cuenta: el juicio sin ellos puede contestar). La que VENCIO, no la que tardo: una de dos vueltas que contesta
