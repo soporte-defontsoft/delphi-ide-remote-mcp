@@ -25,6 +25,8 @@ llevaba a ninguna parte:
     F5 control: un proyecto sano con su .dpr en otra carpeta (MainSource src\App.dpr): 0 cambios y ni un byte
     F6 el .dpr bien, el .dproj viejo, y una copia antigua de la unidad en otra carpeta: la del .dpr manda, y el .dpr ni un
        byte (por su nombre daba con la copia y cambiaba el .dpr); F7 la entrada nueva ya en el .dproj: no se pone dos veces
+    F8 el .dpr nombra otra unidad de fuera de las raices, con su entrada vieja en el .dproj: fix-references sigue con las
+       demas, y contesta lo mismo exista o no ese fichero (GUARD-002 y nada mas, en la r4)
     R4 rename sobre el nombre de un programa: RENAME-055 (save-as), no los pasos de una unidad
        (F4, F5 y R4, del segundo lector de la 1.41: rojas contra la r2; F6, contra la r3)
 
@@ -150,6 +152,26 @@ try:
     suyas = [x for x in referencias(dproj) if 'UConstsF6' in x]
     check('F7 la entrada nueva ya en el .dproj y el .dpr viejo: el .dpr, arreglado, y una sola', suyas == ['bueno\\UConstsF6.pas']
           and "'bueno\\UConstsF6.pas'" in mc.lee(prin) and compila(dproj), '%s | %s' % (suyas, r[:400]))
+
+    d = os.path.join(JAIL, 'F8')
+    dproj, prin = os.path.join(d, 'ProF8.dproj'), os.path.join(d, 'ProF8.dpr')
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'ProF8', 'dir': d})
+    for un in ('UFueraF8', 'UMovidaF8'):
+        s.call('delphi_create', {'kind': 'unit', 'name': un, 'dir': d, 'project': dproj})
+    os.makedirs(os.path.join(BASE, 'fuera'))
+    os.replace(os.path.join(d, 'UFueraF8.pas'), os.path.join(BASE, 'fuera', 'UFueraF8.pas'))
+    os.makedirs(os.path.join(d, 'sub'))
+    os.replace(os.path.join(d, 'UMovidaF8.pas'), os.path.join(d, 'sub', 'UMovidaF8.pas'))
+    mc.escribe_bytes(prin, open(prin, 'rb').read().replace(b"'UFueraF8.pas'", b"'..\\..\\fuera\\UFueraF8.pas'"))
+    foto, dichos = (mc.lee(prin), mc.lee(dproj)), []
+    for existe in (True, False):
+        mc.escribe_bytes(prin, foto[0].encode('utf-8-sig'))
+        mc.escribe_bytes(dproj, foto[1].encode('utf-8-sig'))
+        if not existe:
+            os.remove(os.path.join(BASE, 'fuera', 'UFueraF8.pas'))
+        dichos.append(s.call('delphi_config', {'command': 'fix-references', 'project': dproj}))
+    check('F8 una unidad de fuera de las raices: las demas, re-apuntadas, y la misma respuesta exista o no', dichos[0] == dichos[1]
+          and ': 1 re-pointed' in dichos[0] and 'sub\\UMovidaF8.pas' in referencias(dproj) and 'UFueraF8' not in dichos[0], ' | '.join(x[:300] for x in dichos))
 
     d = os.path.join(JAIL, 'F5')
     dproj, prin = os.path.join(d, 'ProF5.dproj'), os.path.join(d, 'src', 'ProF5.dpr')

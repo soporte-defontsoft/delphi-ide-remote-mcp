@@ -1365,7 +1365,10 @@ begin
     for var PU in ProjectUnits(Dpr, False) do
     begin
       // (con el .dpr en otra carpeta, dcc abre el in desde la del .dproj: RutasQueLista)
-      if (PU.Include = '') or TFile.Exists(RutaDeInclude(Dproj, PU.Include)) then
+      if PU.Include = '' then
+        Continue;
+      var DesdeElDproj := RutaDeInclude(Dproj, PU.Include);
+      if (DesdeElDproj <> '') and ExisteYSeLee(DesdeElDproj) then
         Continue;
       Reapunta(PU.Include, RutaDeInclude(Dpr, PU.Include), '');
     end;
@@ -1387,8 +1390,10 @@ begin
         for var PU in Suyas do
           if (PU.Include <> '') and MismoIdentificador(PU.UnitName, TPath.GetFileNameWithoutExtension(Incl)) then
             DelDpr := RutaDeInclude(Dpr, PU.Include);
-        if (DelDpr <> '') and not TFile.Exists(DelDpr) then
-          Continue; // ya se ha dicho, con el .dpr
+        // una de fuera de lo que esta sesion puede leer, ni se mira (ni si existe); una que no esta, ya se ha dicho con
+        // el .dpr
+        if (DelDpr <> '') and not ExisteYSeLee(DelDpr) then
+          Continue;
         Reapunta(Incl, Abs, DelDpr);
       end;
     end;

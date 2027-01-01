@@ -14,8 +14,13 @@ agotar el plazo: 50 segundos. Ya no lo intenta, y lo que dice el fichero se qued
     K6 control: un TClientDataSet con sus datos dentro del form se sigue abriendo: Active = True lo escribe el escritor
     K7 flatten de un form heredado: la conexion abierta del ancestro, en el aplanado
     K8 en FMX, K1
+    K9 control: un TClientDataSet CERRADO con un agregado activo (Active = True dentro de un item): cerrado sigue
+    K10 control: Active=True de uno que no se puede abrir por otra causa (sin datos ni consulta): no se escribe
+    K11 un modulo con 100 consultas cerradas: un set no tarda por ellas
+    K12 un TADOQuery con su propia ConnectionString, abierto: se queda, y sin esperar
+        (de la tercera lectura; K9 a K11, rojas contra la r4)
 
-Rojo contra la 1.40.0: K1, K2, K4, K7 y K8 (despacio: cada orden agota su plazo).
+Rojo contra la 1.40.0: K1, K2, K4, K7, K8 y K12 (despacio: cada orden agota su plazo).
 
 Uso:  python tests/python/test_conexion_viva_141.py [ruta\DelphiLspMcp.exe]
 """
@@ -95,6 +100,36 @@ try:
     mc.escribe_bytes(F, con_datos.encode())
     r = disena('set', component='Cds', prop='Tag', value='4')
     check('K6 control: un TClientDataSet abierto lo sigue estando', 'Active = True' in suyo('Cds') and 'Tag = 4' in suyo('Cds'), r[:400])
+
+    mc.escribe_bytes(F, cerradas.replace('  object Cds: TClientDataSet' + NL + '    Aggregates = <>', '  object Cds: TClientDataSet' + NL
+                                         + NL.join(('    Aggregates = <', '      item', '        Active = True', "        AggregateName = 'Suma'",
+                                                    '        Visible = False', '      end>'))).encode())
+    r = disena('set', component='Cds', prop='Left', value='99')
+    check('K9 control: un TClientDataSet cerrado con un agregado activo sigue cerrado', 'Left = 99' in suyo('Cds') and '        Active = True' in suyo('Cds')
+          and NL + '    Active = True' not in suyo('Cds'), suyo('Cds') + r[:300])
+    for n in ('Cds', 'Consulta'):
+        mc.escribe_bytes(F, cerradas.replace('    Connection = Con' + NL, '').encode())
+        r = disena('set', component=n, prop='Active', value='True')
+        check('K10 control: %s.Active = True, y no hay que abrir: no se escribe' % n, 'Active = ' not in suyo(n) and suyo(n), r[:400])
+    muchas = ''.join('  object Q%d: TFDQuery%s    Connection = Con%s    SQL.Strings = (%s      %s)%s    Left = %d%s    Top = 300%s  end%s' % (
+        i, NL, NL, NL, (NL + '      ').join("'select campo%d from tabla'" % k for k in range(90)), NL, i * 4, NL, NL, NL) for i in range(100))
+    tiempos = []
+    for texto in (cerradas, cerradas[:cerradas.rindex('end')] + muchas + 'end' + NL):
+        mc.escribe_bytes(F, texto.encode())
+        disena('set', component='Reloj', prop='Interval', value='60')
+        t0 = time.time()
+        r = disena('set', component='Reloj', prop='Interval', value='70')
+        tiempos.append(time.time() - t0)
+    check('K11 con 100 consultas cerradas (%d lineas), un set: %.1f s' % (mc.lee(F).count(NL), tiempos[1]), 'Interval = 70' in mc.lee(F) and tiempos[1] < 6, r[:300])
+    mc.escribe_bytes(F, cerradas.encode())
+    disena('insert', classname='TADOQuery', component='Suelta')
+    mc.escribe_bytes(F, mc.lee(F).replace('  object Suelta: TADOQuery' + NL, '  object Suelta: TADOQuery' + NL + '    Active = True' + NL
+                                          + "    ConnectionString = 'Provider=SQLOLEDB.1;Data Source=10.255.255.1'" + NL).replace('    Parameters = <>', "    Parameters = <>" + NL + "    SQL.Strings = (" + NL + "      'select 1')").encode())
+    t0 = time.time()
+    r = disena('set', component='Suelta', prop='Left', value='99')
+    dt = time.time() - t0
+    check('K12 un TADOQuery con su propia conexion, abierto: se queda, y sin esperar (%.1f s). ROJO contra 1.40.0' % dt,
+          '    Active = True' in suyo('Suelta') and 'Left = 99' in suyo('Suelta') and dt < 10, suyo('Suelta') + r[:300])
 
     # K7: la conexion la pone el ancestro
     mc.escribe_bytes(F, vivas.encode())
