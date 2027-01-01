@@ -2,6 +2,8 @@
 
 - `python/` - the regression batteries, the harness they share (`mcp_cliente.py`) and
   the release gate.
+- `delphi/` - the same batteries in Delphi, one console program: see
+  [its README](delphi/README.md).
 - `oraculo-xml/` - a small Delphi program one of them builds: MSXML, the parser the IDE
   loads a `.dproj` with, as the judge of what the server writes.
 

@@ -6,7 +6,16 @@ All notable changes to this project are documented here. The format follows
 adds tools/capabilities and PATCH fixes. The server reports its version in
 the MCP `initialize` response (`serverInfo.version`).
 
-## [Unreleased]
+## [1.41.0] - 2027-01-01
+
+A minor version about the form designer, renaming and Android projects. Most of it comes from what agents reported while
+working on real projects, and from thousands of random operations on copies of the samples of RAD Studio, each one judged
+by the compiler or by the IDE's own form reader. **A form with a database connection open at design time can be edited and
+keeps it open**; before, it was refused after 50 seconds, or the line was lost. A rename is no longer stopped by a caption
+that is spelled like the symbol. Large forms take between a half and a quarter of the time. Two things are new: a `.jar`
+in an Android project and an empty project group. And the regression batteries are also in Delphi. Validated before the
+release through Hermes on a second machine by Mistral 5 Nano Preview: a full test of every tool, 766 calls, and one of
+nine points on what changed, 132.
 
 ### Added
 
@@ -118,70 +127,10 @@ the MCP `initialize` response (`serverInfo.version`).
 - **A second copy of the server in the tray says so and closes.** With its port taken it stayed there, attending nobody,
   with the reason only in the log and in the hint of its icon: two equal icons and no way to tell which one worked.
 
-## [1.40.0] - 2026-12-28
-
-A minor version about one tool: `delphi_desktop`, an agent's eyes and hands on the desktop of a Linux or a Windows
-target. **A gesture takes a fraction of the time on Linux** (a click, on the slower of the two machines measured, from
-10.2 s to 2.2) **and answers with the window it was measured on**, legible, where the agent had to ask for another
-screenshot: of two small local models doing the same errand in an application, one went from 76 calls to 46 and from 16
-minutes to 8. The letters of a reduced image can be read. A capture no longer waits for somebody else's build to end, a
-window that closes no longer kills the node on Linux, and a screenshot of an Android device is one trip instead of five.
-No parameter is new; without `maxwidth` an image is no larger than what a model pays for. Validated before the release
-through Hermes on a second machine by Mistral 5 Nano Preview (a full test of every tool, 801 calls, an errand in a real
-application first) and, on an earlier candidate, by Qwen4 35B-A3B NVFP4 (that kind of errand).
-
-### Changed
-
-- **`delphi_desktop` on a Linux target takes a fraction of the time.** Measured through the whole server, 1.39.0 against
-  this one, at 3440x1440: a capture of an application's window, 1.76 s to 0.69 (0.57 when a small image is asked for,
-  what agents ask for most); on a slower machine with a photo as wallpaper, a capture 5.6 s to 1.2, and a click 10.2 to
-  2.2. Three weeks of real use had put it second among what agents wait for, after the builds. What changed:
-  - the launcher of the target waits for the program and `paclient` comes back the moment it ends, where the server
-    slept between polls (also for `remote-run`, on Linux and on Windows); the output and the capture come down in one
-    trip, and the target is cleaned after the answer;
-  - on GNOME, with one monitor, the node reads the screen straight from the compositor (PipeWire, nothing to install)
-    where it asked the desktop's portal for a PNG, twice in a gesture. With several monitors, on KDE Plasma or if
-    anything fails, the portal, as before; `status` says which (`NODE-060`, `NODE-061`);
-  - the node sends only what the agent will see: the piece of `region=` or `window=`, reduced to `maxwidth`. A desktop
-    with a photo went whole, 8 MB, to be cropped and shrunk here (one window of it, 2.4 s to 0.8). `out=` still gets
-    every pixel;
-  - on Linux the launcher stays in the node's folder, stamped with it, instead of travelling (3 MB) in every gesture.
-- **A `delphi_adb` screenshot is one trip to the device instead of five**, 2.0 s to 1.2 on a tablet over wifi: the
-  picture comes straight through adb, with no file left on the device, while it says what its screen measures. A picture
-  cut on the way is now a failure that says so (`ADB-027`).
-- **A gesture measured on a window answers with that window**, legible, where it answered with the whole desktop shrunk to
-  1280 and the agent asked for another screenshot to see what its click had done. The `frame` already says what it was
-  looking at: `delphi_desktop` gives that same part back (or the window it is in), and the whole desktop, saying why, if
-  something changed outside it, as a dialog that opens (`DESK-040`, `DESK-041`). `key`, and `type` without `x,y`, take
-  the frame too; without it, what is typed answers with the window that has the focus (`DESK-042`). With `region=` or
-  `out=`, as before. Measured with two small local models doing the same errand of eight steps in an application, before
-  and after: one went from 76 calls to 46 and from 16 minutes to 8, and no longer saved an order it had not been asked to.
-- Without `maxwidth`, a capture of `delphi_desktop` is at most 1280 wide **and** 1024x768 pixels of area: the area is what
-  a model pays for, and a window that is nearly square cost half again as much as the whole of a wide desktop.
-- After a gesture on Linux the node waits a second for the application to answer, and somewhat more if the screen is
-  still moving: an application that answers after 0.7 s is in the capture, and one half painted is not.
-
-### Fixed
-
-- **The text of every reduced image was jagged**: a capture of `delphi_desktop` or `delphi_adb` and a `delphi_designer`
-  preview wider than `maxwidth`. The VCL puts its own stretch mode over the one the server asked for and dropped whole
-  rows and columns of pixels; each pixel is now the mean of those it covers, and small letters can be read.
-- **A capture waited for the build of somebody else to end.** `delphi_desktop`, `delphi_adb` and `preview` put the picture
-  in the server's own folder under the lock of the project files, which a build holds from beginning to end: the click was
-  done at once and its answer came when the other agent's build finished, 49 s later in a measured case and minutes in
-  others. What the server leaves in its own house waits for nobody.
-- **A click that closed a window could kill the node on Linux** (`DESK-028`, "ended with code 1"): a window gone while the
-  list of windows was being read is an error of the X server, and Xlib ends the program on it. The agent got the list of
-  before the click; it happened to four real ones, on a dialog and on a tooltip.
-- The echo of a gesture (`NODE-014` and its family) names a pixel of the desktop and says so: it said "of the
-  screenshot", and measured on a reduced one or on a crop it was another.
-- On a GNOME desktop with a scale, `windows` listed one that nobody sees ("mutter guard window").
-- A `region=` far wider or taller than the screen answered an internal error (`CAPT-008`); it is cut to the screen, as
-  any other that goes past its edge.
-
 ## Earlier versions
 
 Each earlier line is kept whole, entry by entry, in `docs/changelog/`:
+- [1.40](docs/changelog/1.40.md)
 - [1.39](docs/changelog/1.39.md)
 - [1.38](docs/changelog/1.38.md)
 - [1.37](docs/changelog/1.37.md)

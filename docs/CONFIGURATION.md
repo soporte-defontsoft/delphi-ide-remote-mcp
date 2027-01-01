@@ -149,9 +149,9 @@ the constructors and property setters of the installed components, as the IDE do
 opens a form, but inside a Windows container of its own with no capabilities, one per call:
 without the container nothing is drawn (`DSGN-177`), so a form shows no live data from outside
 it. What the agent writes - the form - is judged first (a value with the shape of a path outside
-the roots is refused by its text before the renderer starts), and a component that waits (a
-design-time connection with nothing to open) ends at the renderer's budget (`RENDER-007`, 60 s,
-nothing left behind). Loading the IDE's design packages has a budget of its own, 50 s in a preview (60 s when the call asked for progress) (when the renderer only measures the boxes - `layout` on a VCL form, and the check after `insert` or `set parent=` on either framework - the call waits 45 s in all and the renderer gets 30 s, its packages included; an FMX form's `layout` keeps a preview's time, since its boxes come only from the renderer), inside what
+the roots is refused by its text before the renderer starts), and a component that waits
+for something ends at the renderer's budget (`RENDER-007`, 60 s, nothing left behind); a
+connection open at design time is not tried (1.41). Loading the IDE's design packages has a budget of its own, 50 s in a preview (60 s when the call asked for progress) (when the renderer only measures the boxes - `layout` on a VCL form, and the check after `insert` or `set parent=` on either framework - the call waits 45 s in all and the renderer gets 30 s, its packages included; an FMX form's `layout` keeps a preview's time, since its boxes come only from the renderer), inside what
 an MCP client waits: the first render after Microsoft Defender updates its signatures, about three
 times a day, on a machine with third-party design packages, can need more, because it checks each
 package it has not seen under those signatures, up to about 10 s each (measured 2026-11-01 on a

@@ -347,10 +347,10 @@ needed for it. The server never installs or modifies firewall policy.
 Third-party components remain available. Design mode avoids application event
 handlers, but loaded components still run their constructors and property setters,
 as the IDE runs them when it opens a form - in the container, which is what bounds
-them. A component that waits - a design-time connection with nothing to open - ends
-at the helper's budget with `RENDER-007` (measured 2026-10-14 with a `TFDConnection`
-set to `Connected = True` and no database to open: 60 s, nothing written, no process
-left). Loading the IDE's design packages has a budget of its own, `--packagestimeout`
+them. A component that waits for something ends at the helper's budget with
+`RENDER-007`: 60 s, nothing written, no process left. A connection open at design time
+is no longer one of them (1.41): nothing is connected while a form is loaded - only an
+in-memory SQLite opens -, and what the form asks for stays in it. Loading the IDE's design packages has a budget of its own, `--packagestimeout`
 (from the server, 50 s for a preview - 60 s when the call asked for progress - and 30 s for a VCL form's `layout`, inside what an MCP client waits): a helper still loading them
 then answers `RENDER-027` with how many it loaded and the one it was on (a package that
 hangs while it loads is named twice in a row). That is how a first load ends:
