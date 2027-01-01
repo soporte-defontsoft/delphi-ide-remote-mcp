@@ -46,7 +46,8 @@ const
   1.27): ADesde, el instante en que empezo la llamada que espera
   (EmpiezaLaEspera); 0 = ninguna, sin plazo ('' y AQuedaMs 0). Con tiempo, '' y
   en AQuedaMs lo que le queda; sin el, AFmt con AQue (lo que se juzgaba) y los
-  segundos pasados: DSGN-185 si es una edicion que ya no se escribe, y
+  segundos pasados: DSGN-185 si es una edicion que ya no se escribe (DSGN-290 si fue por esperar su
+  turno, EdicionSinTiempo), y
   SR_DSGN_JUEZ_SIN_TIEMPO_FMT (DSGN-188) si lo juzgado ya esta escrito o es un lint. Lo
   preguntan el juez del IDE antes de lanzarse (JuezDelIde: el de una edicion del
   disenador, el de lo que delphi_edit, el changeset o una subida acaban de
@@ -60,10 +61,8 @@ function EmpiezaLaEspera: UInt64;
 { Los ms que la llamada que empezo en ADesde lleva con LO SUYO: sin lo que espero su turno de escribir
   (Lsp.MemoriaDeLaLlamada.EsperoSuTurno), que no es de lo que juzga }
 function LlevaConLoSuyo(ADesde: UInt64): Int64;
-{ DSGN-290 con AQue (el form) si esa llamada gasto esperando su turno lo que necesitaba para juzgarse: no le
-  queda una carga del form, o la mitad de lo que espera un cliente sin latidos. '' si le queda. Se pregunta al
-  coger el turno, antes de cargar nada: con lo que sobraba se cargaba a medias, y la culpa era del form
-  (DSGN-185, DSGN-254) o de un componente heredado que no dio tiempo a buscar (DSGN-078) }
+{ DSGN-290 con AQue (el form) si, esperando su turno, a esa llamada no le queda ni MINIMO_PARA_JUZGAR_MS; '' si
+  le queda. Se pregunta al coger el turno, antes de cargar nada: con lo que sobraba se cargaba a medias }
 function EsperoDemasiado(ADesde: UInt64; const AQue: string): string;
 
 type
@@ -3725,6 +3724,26 @@ begin
   Result := GetTickCount64;
 end;
 
+const
+  // una carga normal del form son 1 a 3 s, y 9,4 la primera con la cache de disco fria (RENDER_TIEMPO_MS, abajo)
+  MINIMO_PARA_JUZGAR_MS = 10000;
+  // una espera mas corta no le quita a nadie el tiempo de juzgarse
+  COLA_QUE_SE_DICE_MS = 5000;
+
+{ Lo que se le dice a la edicion de AQue que se quedo sin el tiempo de su cliente (AEspera): que fue su turno de
+  escribir (DSGN-290) si sin esperarlo habria tenido mas - todo su plazo, o la carga entera que no le dieron -; si no,
+  lo que tardo en juzgarse (DSGN-185). Un form que se cuelga al cargar gasta una carga entera, espere o no }
+function EdicionSinTiempo(ADesde: UInt64; const AQue: string; AEspera: Integer): string;
+begin
+  var Cola := EsperoSuTurno(ADesde);
+  var Suyo := LlevaConLoSuyo(ADesde);
+  var LeTocaba := (if GCargaAgotada = ADesde then Min(AEspera, RENDER_TIEMPO_MS - MARGEN_DEL_VIGIA_MS) else AEspera);
+  if (Cola >= COLA_QUE_SE_DICE_MS) and (Suyo < LeTocaba) then
+    Result := MsgFmt(SR_DESIGNER_ESPERO_SU_TURNO_FMT, [AQue, Cola div 1000])
+  else
+    Result := MsgFmt(SR_DESIGNER_JUEZ_TARDO_FMT, [AQue, Suyo div 1000]);
+end;
+
 function PlazoDelCliente(ADesde: UInt64; const AFmt, AQue: string; out AQuedaMs: Integer): string;
 begin
   Result := '';
@@ -3733,10 +3752,11 @@ begin
     Exit;
   var Pasado := GetTickCount64 - ADesde;
   var Espera := EsperaDelCliente(ESPERA_DEL_CLIENTE_MS);
-  // DSGN-185 dice lo que tardo en JUZGARSE; los demas, lo que lleva la llamada
-  var Lleva := (if EsMsg(AFmt, SR_DESIGNER_JUEZ_TARDO_FMT) then LlevaConLoSuyo(ADesde) else Int64(Pasado));
   if (Pasado >= UInt64(Espera)) or (GCargaAgotada = ADesde) then
-    Exit(MsgFmt(AFmt, [AQue, Lleva div 1000]));
+    if EsMsg(AFmt, SR_DESIGNER_JUEZ_TARDO_FMT) then
+      Exit(EdicionSinTiempo(ADesde, AQue, Espera))
+    else
+      Exit(MsgFmt(AFmt, [AQue, Pasado div 1000]));
   AQuedaMs := Integer(UInt64(Espera) - Pasado);
 end;
 
@@ -3748,10 +3768,10 @@ end;
 function EsperoDemasiado(ADesde: UInt64; const AQue: string): string;
 begin
   Result := '';
-  var Cola := EsperoSuTurno(ADesde);
   var Espera := EsperaDelCliente(ESPERA_DEL_CLIENTE_MS);
-  if (ADesde <> 0) and (Cola > Espera - Min(RENDER_TIEMPO_MS, Espera div 2)) then
-    Result := MsgFmt(SR_DESIGNER_ESPERO_SU_TURNO_FMT, [AQue, Cola div 1000]);
+  if (ADesde <> 0) and (EsperoSuTurno(ADesde) >= COLA_QUE_SE_DICE_MS) and
+     (GetTickCount64 - ADesde > UInt64(Espera - MINIMO_PARA_JUZGAR_MS)) then
+    Result := EdicionSinTiempo(ADesde, AQue, Espera);
 end;
 
 { La propuesta ATexto para APath, escrita en una carpeta de descarga de ESTA

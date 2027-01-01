@@ -9177,9 +9177,9 @@ const
   SR_DESIGNER_ESPERO_SU_TURNO_FMT =
     '[DSGN-290 DENIED] This edit of %0:s waited %1:d s for its turn - another call was writing on ' +
     'this server, or building (nothing is written while a build runs) - and what was left of the ' +
-    'time a client waits for an answer was too short to judge it, so nothing was written: an edit ' +
-    'that lands after the client gave up gets repeated, and lands twice. Nothing is wrong with the ' +
-    'form or with the edit: repeat the same call.';
+    'time a client waits for an answer was not enough for it, so nothing was written: an edit that ' +
+    'lands after the client gave up gets repeated, and lands twice. The wait says nothing of the ' +
+    'form or of the edit: repeat the same call.';
 
   { ...y el mismo plazo, agotado, cuando lo juzgado ya esta escrito o es un lint:
     por que no se le pregunto al lector (Lsp.FormRender.LoQueNoCargaElIde; A3 de

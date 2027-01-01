@@ -1111,36 +1111,51 @@ procedure TFormRenderTests.LaColaNoEsTiempoDeLoJuzgado;
 var
   Queda: Integer;
 
-  // lo que se le dice a una llamada que lleva ALleva ms, AEnCola de ellos esperando su turno de escribir
+  // lo que se le dice a una edicion que lleva ALleva ms, AEnCola de ellos esperando su turno de escribir: al coger el
+  // turno, y al acabarsele el plazo juzgandose
   function AlCogerlo(ALleva, AEnCola: Integer): string;
   begin
     OlvidaLaLlamada;
     HaEsperadoSuTurno(AEnCola);
     Result := EsperoDemasiado(EmpiezaLaEspera - UInt64(ALleva), 'F.dfm');
   end;
+  function AlJuzgarse(ALleva, AEnCola: Integer): string;
+  begin
+    OlvidaLaLlamada;
+    HaEsperadoSuTurno(AEnCola);
+    Result := PlazoDelCliente(EmpiezaLaEspera - UInt64(ALleva), SR_DESIGNER_JUEZ_TARDO_FMT, 'F.dfm', Queda);
+  end;
+  procedure EsLaCola(const R, ASegundos: string);
+  begin
+    Assert.IsTrue(EsMsg(R, SR_DESIGNER_ESPERO_SU_TURNO_FMT) and R.Contains(' waited ' + ASegundos + ' s '), R);
+  end;
+  procedure EsElJuicio(const R, ASegundos: string);
+  begin
+    Assert.IsTrue(EsMsg(R, SR_DESIGNER_JUEZ_TARDO_FMT) and R.Contains(' took ' + ASegundos + ' s,'), R);
+  end;
 
 begin
   // (informe de campo, 1-ene-2027: 273 s detras de un Deploy, y DSGN-254 decia que el form tardaba en juzgarse)
   try
-    // un cliente sin latidos: con menos de la mitad de su plazo por delante no se carga nada, y se dice que fue la cola
-    Assert.AreEqual('', AlCogerlo(25000, 24000), 'le queda para juzgarse');
-    var R := AlCogerlo(31000, 30000);
-    Assert.IsTrue(EsMsg(R, SR_DESIGNER_ESPERO_SU_TURNO_FMT) and R.Contains(' 30 s '), R);
-    // ...y lo que tarda en juzgarse no es lo que lleva la llamada
-    OlvidaLaLlamada;
+    // sin latidos, 50 s: una edicion que espero 38 se juzga con lo que queda; con menos de 10 por delante, no
+    Assert.AreEqual('', AlCogerlo(38100, 38000), 'le queda para juzgarse');
+    EsLaCola(AlCogerlo(42100, 42000), '42');
+    // sin cola no se adelanta nada: a los 42 s suyos sigue, y a los 51 lo que tardo fue juzgarse
+    Assert.AreEqual('', AlCogerlo(42000, 0));
+    EsElJuicio(AlJuzgarse(51000, 0), '51');
+    EsElJuicio(AlJuzgarse(51000, 2000), '49');
+    EsLaCola(AlJuzgarse(51000, 20000), '20');
+    EsElJuicio(AlJuzgarse(75000, 20000), '55');
+    // lo demas dice lo que lleva la llamada, espere a lo que espere
     HaEsperadoSuTurno(20000);
-    var Desde := EmpiezaLaEspera - UInt64(ESPERA_DEL_CLIENTE_MS) - 1000;
-    R := PlazoDelCliente(Desde, SR_DESIGNER_JUEZ_TARDO_FMT, 'F.dfm', Queda);
-    Assert.IsTrue(EsMsg(R, SR_DESIGNER_JUEZ_TARDO_FMT) and R.Contains(' took 31 s'), R);
-    R := PlazoDelCliente(Desde, SR_DSGN_JUEZ_SIN_TIEMPO_FMT, 'F.dfm', Queda);
+    var R := PlazoDelCliente(EmpiezaLaEspera - 51000, SR_DSGN_JUEZ_SIN_TIEMPO_FMT, 'F.dfm', Queda);
     Assert.IsTrue(EsMsg(R, SR_DSGN_JUEZ_SIN_TIEMPO_FMT) and R.Contains(' taken 51 s'), R);
     // lo que espero ANTES de empezar no es suyo
     Assert.AreEqual(Int64(0), EsperoSuTurno(EmpiezaLaEspera + 1000));
-    // con latidos espera mas, y le tiene que quedar una carga del form; a los 300 s hay quien corta pase lo que pase
+    // con latidos, 240 s, y no mas: hay quien corta a los 300 pase lo que pase
     LaLlamadaLate(NuevoPorDonde);
-    Assert.AreEqual('', AlCogerlo(161000, 160000), 'con latidos, le queda para una carga');
-    R := AlCogerlo(274000, 273000);
-    Assert.IsTrue(EsMsg(R, SR_DESIGNER_ESPERO_SU_TURNO_FMT) and R.Contains(' 273 s '), R);
+    Assert.AreEqual('', AlCogerlo(200100, 200000), 'con latidos, le queda');
+    EsLaCola(AlCogerlo(273100, 273000), '273');
   finally
     LaLlamadaLate(nil);
     OlvidaLaLlamada;

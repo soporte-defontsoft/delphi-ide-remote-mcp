@@ -346,6 +346,22 @@ begin
   end;
 end;
 
+{ Si FMX pinta AControl en el form: lo que pinta es un control dentro de otro, hasta el form. La opcion de un
+  TMainMenu es un TControl, pero cuelga de lo que no lo es; y las de dentro de un TMenuItem no se colocan hasta que se
+  abre. Salian en layout como cajas de 50x50 en la esquina, encima de la barra, y preview component= recortaba ese
+  trozo del form (completo de la 1.41 con Mistral 5 Nano). UNA pregunta, la de RespondeCajas y la de RectDe }
+function LoPintaElForm(AControl: TControl): Boolean;
+begin
+  var C := AControl;
+  while C.ParentControl <> nil do
+  begin
+    C := C.ParentControl;
+    if C is TMenuItem then
+      Exit(False);
+  end;
+  Result := C.Parent is TCommonCustomForm;
+end;
+
 { El nombre como lee la RTL una referencia (FindNestedComponent): uno de
   dentro de un frame inline va como Marco1.LblAviso (revision de la 1.17.0) }
 function RectDe(AForm: TForm; ARaiz: TComponent; const ANombre: string; AEscala: Single; out R: TRect): Boolean;
@@ -358,6 +374,8 @@ begin
   if C = nil then
     C := ComponenteDeRuta(AForm, ANombre);
   if C = nil then
+    Exit;
+  if (C is TControl) and not LoPintaElForm(TControl(C)) then
     Exit;
   if C is TControl then
   begin
@@ -417,10 +435,8 @@ end;
   presentacion de un control, no del form, pero se baja por ello: un TTabItem, un
   TScrollBox o un TExpander guardan a sus hijos en un contenido que no se guarda.
   De esos hijos se dice tambien ese contenido, su contenedor de verdad: el padre con
-  nombre puede ser otra cosa, como la pestana de un TTabItem.
-  Por lo que no es un control no se baja: FMX no pinta en el form lo que cuelga de ello
-  (la opcion de un TMainMenu es un TControl sin ParentControl, y salia como una caja de
-  50x50 encima de la barra; completo de la 1.41 con Mistral 5 Nano). }
+  nombre puede ser otra cosa, como la pestana de un TTabItem. Lo que no
+  se pinta en el form no tiene caja (LoPintaElForm). }
 procedure RespondeCajas(AForm: TForm; ARaiz: TComponent; ACargador: TCargador);
 
   procedure De(APadre: TFmxObject; const ARutaPadre: string; AContenido: TControl);
@@ -433,7 +449,7 @@ procedure RespondeCajas(AForm: TForm; ARaiz: TComponent; ACargador: TCargador);
         var C := TControl(Hijo);
         var RF := C.AbsoluteRect;
         var Ruta := RutaDeComponente(ARaiz, C);
-        if Ruta <> '' then
+        if (Ruta <> '') and LoPintaElForm(C) then
         begin
           var Dentro := '';
           if AContenido <> nil then
@@ -454,7 +470,9 @@ procedure RespondeCajas(AForm: TForm; ARaiz: TComponent; ACargador: TCargador);
           De(C, ARutaPadre, AContenido);
       end
       else if Hijo is TControl then
-        De(Hijo, ARutaPadre, TControl(Hijo));
+        De(Hijo, ARutaPadre, TControl(Hijo))
+      else
+        De(Hijo, ARutaPadre, AContenido);
     end;
   end;
 

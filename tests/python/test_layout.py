@@ -526,11 +526,21 @@ open(p_menu, 'w', newline='').write(
     "  object Menu: TMainMenu\n    Left = 10\n    Top = 60\n    object Archivo: TMenuItem\n      Text = 'Archivo'\n"
     "      object Salir: TMenuItem\n        Text = 'Salir'\n      end\n    end\n  end\n"
     '  object Barra: TToolBar\n    Size.Width = 640.000000000000000000\n    Size.Height = 40.000000000000000000\n'
-    '    Size.PlatformDefault = False\n    TabOrder = 0\n' + edit_fmx('EnLaBarra', 5, 5, 100) + '  end\nend\n')
+    '    Size.PlatformDefault = False\n    TabOrder = 0\n' + edit_fmx('EnLaBarra', 5, 5, 100) + '  end\n'
+    '  object BarraDeMenu: TMenuBar\n    Position.Y = 60.000000000000000000\n    Size.Width = 640.000000000000000000\n'
+    '    Size.Height = 40.000000000000000000\n    Size.PlatformDefault = False\n'
+    "    object Ver: TMenuItem\n      Text = 'Ver'\n      object Zoom: TMenuItem\n        Text = 'Zoom'\n      end\n"
+    "      object Tema: TMenuItem\n        Text = 'Tema'\n      end\n    end\n  end\nend\n")
 r = call({'command': 'layout', 'path': p_menu})
 j = json.loads(r) if r.startswith('{') else {}
-check('V74z las opciones de un TMainMenu no son controles del form: ni caja ni solape (ROJO en la 1.40.0)',
-      [b.get('name') for b in j.get('boxes', [])] == ['Barra', 'EnLaBarra'] and j.get('overlapping') == [] and j.get('clean') is True, r[:900])
+check('V74z las opciones de un TMainMenu no son controles del form, ni se colocan las de un menu sin abrir: ni caja ni solape '
+      '(ROJO en la 1.40.0)',
+      [b.get('name') for b in j.get('boxes', [])] == ['Barra', 'EnLaBarra', 'BarraDeMenu', 'Ver'] and j.get('overlapping') == [] and j.get('clean') is True, r[:900])
+
+for n in ('Archivo', 'Zoom'):
+    r = call({'command': 'preview', 'path': p_menu, 'component': n, 'maxwidth': 100})
+    check('V74z preview component=%s: no hay nada suyo dibujado, y no el trozo de form de debajo (ROJO en la 1.40.0)' % n,
+          mc.es(r, 'SR_DESIGNER_PREVIEW_SIN_COMPONENTE_FMT'), r[:400])
 
 # A2 (revisor del paisaje de la 1.27): el juez de FMX y el de la VCL eran dos copias que ya divergian.
 # FMX daba las coordenadas de un aviso ABSOLUTAS, del form, con el mismo texto que en la VCL las da

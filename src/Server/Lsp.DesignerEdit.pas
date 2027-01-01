@@ -9708,7 +9708,7 @@ begin
 end;
 
 { '' si esta edicion lleva juzgandose menos de lo que espera un cliente; si no,
-  DSGN-185 y no se escribe. El cliente se rinde al minuto y el servidor no se
+  DSGN-185 (o DSGN-290) y no se escribe. El cliente se rinde al minuto y el servidor no se
   entera: la escritura llegaba despues, y el reintento la duplicaba. Lo que tarda la
   primera vez (las tablas, la caja de paquetes) ya esta listo al repetir. }
 function JuezQueTardo(const F: TFormEnEdicion): string;
@@ -9717,10 +9717,6 @@ var
 begin
   // EL plazo del cliente, el mismo que el juez del IDE (Lsp.FormRender.PlazoDelCliente)
   Result := PlazoDelCliente(F.JuzgandoDesde, SR_DESIGNER_JUEZ_TARDO_FMT, F.DfmNombre, Queda);
-  // ...o su turno de escribir, ya juzgada: lo que mas se llevo de los dos
-  var Cola := EsperoSuTurno(F.JuzgandoDesde);
-  if (Result <> '') and (Cola > LlevaConLoSuyo(F.JuzgandoDesde)) then
-    Result := MsgFmt(SR_DESIGNER_ESPERO_SU_TURNO_FMT, [F.DfmNombre, Cola div 1000]);
 end;
 
 { CON el cerrojo, justo antes de escribir: '' si el form -y la unidad, si se

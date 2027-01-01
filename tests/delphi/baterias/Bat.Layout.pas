@@ -1003,11 +1003,36 @@ end) and (not Texto_ or ((Bx['pnl2']['w'].Num = 200) and (Bx['pnl2']['h'].Num = 
         Size.PlatformDefault = False
         TabOrder = 0
 
-    ''' + EditFmx('EnLaBarra', 5, 5, 100) + '  end'#10'end'#10, Ansi);
+    ''' + EditFmx('EnLaBarra', 5, 5, 100) + '''
+      end
+      object BarraDeMenu: TMenuBar
+        Position.Y = 60.000000000000000000
+        Size.Width = 640.000000000000000000
+        Size.Height = 40.000000000000000000
+        Size.PlatformDefault = False
+        object Ver: TMenuItem
+          Text = 'Ver'
+          object Zoom: TMenuItem
+            Text = 'Zoom'
+          end
+          object Tema: TMenuItem
+            Text = 'Tema'
+          end
+        end
+      end
+    end
+
+    ''', Ansi);
   R := Call(['command', 'layout', 'path', PMenu]);
   J := TJson.De(R);
-  Check('V74z las opciones de un TMainMenu no son controles del form: ni caja ni solape (ROJO en la 1.40.0)',
-    Iguales(J['boxes'].TextosDe(['name']), ['Barra', 'EnLaBarra']) and J['overlapping'].Vacia and J['clean'].Si, Copy(R, 1, 900));
+  Check('V74z las opciones de un TMainMenu no son controles del form, ni se colocan las de un menu sin abrir: ni caja ni ' +
+    'solape (ROJO en la 1.40.0)', Iguales(J['boxes'].TextosDe(['name']), ['Barra', 'EnLaBarra', 'BarraDeMenu', 'Ver']) and J['overlapping'].Vacia and J['clean'].Si, Copy(R, 1, 900));
+  for var N in ['Archivo', 'Zoom'] do
+  begin
+    R := Call(['command', 'preview', 'path', PMenu, 'component', N, 'maxwidth', 100]);
+    Check(Format('V74z preview component=%s: no hay nada suyo dibujado, y no el trozo de form de debajo (ROJO en la 1.40.0)', [N]),
+      Es(R, SR_DESIGNER_PREVIEW_SIN_COMPONENTE_FMT), Copy(R, 1, 400));
+  end;
   // A2 (revisor del paisaje de la 1.27): el juez de FMX y el de la VCL eran dos copias que ya divergian. FMX daba las
   // coordenadas de un aviso ABSOLUTAS, del form, con el mismo texto que en la VCL las da relativas al padre que nombra ('and
   // "Caja" is only 100 x 100'), y no eximia de 'fuera del padre' a un contenedor que coloca a sus hijos (un TFlowLayout), como
