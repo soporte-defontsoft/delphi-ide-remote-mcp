@@ -417,7 +417,10 @@ end;
   presentacion de un control, no del form, pero se baja por ello: un TTabItem, un
   TScrollBox o un TExpander guardan a sus hijos en un contenido que no se guarda.
   De esos hijos se dice tambien ese contenido, su contenedor de verdad: el padre con
-  nombre puede ser otra cosa, como la pestana de un TTabItem. }
+  nombre puede ser otra cosa, como la pestana de un TTabItem.
+  Por lo que no es un control no se baja: FMX no pinta en el form lo que cuelga de ello
+  (la opcion de un TMainMenu es un TControl sin ParentControl, y salia como una caja de
+  50x50 encima de la barra; completo de la 1.41 con Mistral 5 Nano). }
 procedure RespondeCajas(AForm: TForm; ARaiz: TComponent; ACargador: TCargador);
 
   procedure De(APadre: TFmxObject; const ARutaPadre: string; AContenido: TControl);
@@ -451,9 +454,7 @@ procedure RespondeCajas(AForm: TForm; ARaiz: TComponent; ACargador: TCargador);
           De(C, ARutaPadre, AContenido);
       end
       else if Hijo is TControl then
-        De(Hijo, ARutaPadre, TControl(Hijo))
-      else
-        De(Hijo, ARutaPadre, AContenido);
+        De(Hijo, ARutaPadre, TControl(Hijo));
     end;
   end;
 

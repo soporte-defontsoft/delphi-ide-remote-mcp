@@ -54,6 +54,13 @@ const
   arrancan las unidades, y la tool se registraba antes de que existiera el log (LspUnitTests, access violation al
   arrancar; medido con la pila) }
 function EsperaDelCliente(ASinLatido: Integer): Integer;
+{ Lo que la llamada de ESTE hilo espero su turno de escribir (Lsp.Puertas.EnterFileEdit): otra escribia, o compilaba
+  (msbuild corre con ese cerrojo cogido). Cuenta en lo que espera su cliente, pero no es lo que tarda lo que ella
+  hace, y se dice (Lsp.FormRender.EsperoDemasiado): una edicion del disenador detras de un Deploy de otra sesion,
+  273 s, contestaba que el form tardaba en juzgarse (informe de campo, 1-ene-2027). EsperoSuTurno, los ms desde
+  ADesde (GetTickCount64); se olvida con la llamada }
+procedure HaEsperadoSuTurno(AMs: UInt64);
+function EsperoSuTurno(ADesde: UInt64): Int64;
 { El latido de la llamada de este hilo, en marcha con su por donde va o parado, nil (Lsp.Progreso, CorreConLatido) }
 procedure LaLlamadaLate(const APorDonde: IPorDonde);
 function NuevoPorDonde: IPorDonde;
@@ -69,6 +76,7 @@ implementation
 
 uses
   System.Math,
+  System.Classes,     // TThread.GetTickCount64
   System.SyncObjs,
   System.Generics.Collections;
 
@@ -82,6 +90,7 @@ threadvar
   TRecordados: TDictionary<string, TArray<string>>;
   TObjetos: TDictionary<string, IInterface>;
   GPorDonde: IPorDonde; // nil = sin latido; lo quita LaLlamadaLate(nil) al acabar la llamada
+  TEsperas: TArray<TPair<UInt64, UInt64>>; // cuando acabo cada espera, y cuanto duro
 
 // la llave de un recuerdo: el cajon y la clave, exactos (como se comparaban)
 function Llave(const ACajon, AClave: string): string;
@@ -123,6 +132,20 @@ end;
 function EsperaDelCliente(ASinLatido: Integer): Integer;
 begin
   Result := (if GPorDonde <> nil then Max(ASinLatido, ESPERA_CON_LATIDO_MS) else ASinLatido);
+end;
+
+procedure HaEsperadoSuTurno(AMs: UInt64);
+begin
+  TEsperas := TEsperas + [TPair<UInt64, UInt64>.Create(TThread.GetTickCount64, AMs)];
+end;
+
+function EsperoSuTurno(ADesde: UInt64): Int64;
+begin
+  Result := 0;
+  for var E in TEsperas do
+    if E.Key > ADesde then
+      // (una que empezo antes de ADesde cuenta solo desde el)
+      Inc(Result, Int64(Min(E.Value, E.Key - ADesde)));
 end;
 
 type
@@ -191,6 +214,7 @@ begin
   TRecordados := nil;
   TObjetos.Free;
   TObjetos := nil;
+  TEsperas := nil;
 end;
 
 end.

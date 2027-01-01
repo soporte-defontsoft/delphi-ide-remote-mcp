@@ -330,8 +330,9 @@ answers your client did not get go to THAT name's mailbox.
   `preview` refuses (`DSGN-183`, a note): the form stays valid, but neither
   it nor a form of its folder that takes a class from it (an ancestor, a
   frame) previews until that value changes.
-- `RENDER-027` (the IDE's design packages still loading) or `DSGN-185` (an
-  edit judged too slowly, nothing written): repeat the same call. A batch of
+- `RENDER-027` (the IDE's design packages still loading), `DSGN-185` (an
+  edit judged too slowly, nothing written) or `DSGN-290` (it waited too long
+  for its turn, behind a build or another write): repeat the same call. A batch of
   `items` out of that time answers `DSGN-254` instead: repeated whole it
   takes as long - put the entry it names in another call or, if it names
   none, send at most the number it gives. A write

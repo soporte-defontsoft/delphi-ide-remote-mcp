@@ -7536,7 +7536,7 @@ const
     'apart) | prop (one property in detail: legal enum/set members; what ' +
     'an integer with named constants takes (TColor, TCursor...)) | tree ' +
     '(component tree: name, class, line) | get (one component''s block, ' +
-    'verbatim) | lint (IDE''s own form parser first; then properties the ' +
+    'verbatim; an image''s data: only where it is) | lint (IDE''s own form parser first; then properties the ' +
     'class does not publish and values their type refuses, judged as set ' +
     'judges them (property of a project class: left to set); objects it ' +
     'cannot check (class not in table, or ambiguous) and unknown ' +
@@ -9171,6 +9171,16 @@ const
     'what is slow the first time is ready now. If it is slow every time, ' +
     'something in the form waits when it loads (a connection with nothing to ' +
     'open, usually): change that with delphi_edit.';
+  { ...y el que se fue esperando su turno de escribir: otra llamada escribia, o compilaba (informe de
+    campo, 1-ene-2027: 273 s detras de un Deploy, y DSGN-254 echaba la culpa al form y mandaba partir
+    la tanda). %0:s el form, %1:d los segundos de espera }
+  SR_DESIGNER_ESPERO_SU_TURNO_FMT =
+    '[DSGN-290 DENIED] This edit of %0:s waited %1:d s for its turn - another call was writing on ' +
+    'this server, or building (nothing is written while a build runs) - and what was left of the ' +
+    'time a client waits for an answer was too short to judge it, so nothing was written: an edit ' +
+    'that lands after the client gave up gets repeated, and lands twice. Nothing is wrong with the ' +
+    'form or with the edit: repeat the same call.';
+
   { ...y el mismo plazo, agotado, cuando lo juzgado ya esta escrito o es un lint:
     por que no se le pregunto al lector (Lsp.FormRender.LoQueNoCargaElIde; A3 de
     la 1.27). Los mismos argumentos que DSGN-185: el form y los segundos. Con su

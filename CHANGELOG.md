@@ -56,6 +56,10 @@ the MCP `initialize` response (`serverInfo.version`).
   instance), and the answer said there was nothing to undo: the program stopped connecting. The designer works without
   network; it tried to connect until its time was over, 50 seconds for each command, or the attempt failed at once and the
   line was gone. It does not try now, and what the form asks for stays. Setting `Connected` or `Active` to True works too.
+- **An edit of the designer that had waited behind a build blamed the form.** Nothing is written while a build runs: a
+  `set` that waited 273 s for a deploy of another session answered that the form was slow to judge and that the batch
+  had to be split (`DSGN-254`, `DSGN-185`). It says now that it was the wait, before loading anything, and that the same
+  call goes in when repeated (`DSGN-290`). From a field report.
 - **`insert` of a `TActionManager` left a program that compiled and failed when it created the form** (an access violation
   reading `StyleName`): the unit of its style was not in the `uses`, where the IDE puts it. The same for a `TActionToolBar` or
   a `TActionMainMenuBar`. Every component class of the palette, VCL and FMX, was inserted in a form and created by a program.
@@ -77,6 +81,8 @@ the MCP `initialize` response (`serverInfo.version`).
   installed was painted as a control, a box over whatever was there. On a VCL form `state=Panel1.Visible=False` changed
   nothing: the designer of the VCL paints what is hidden; now it goes. And `component=` says that something covers it whole
   and what (`DSGN-285`), or that it is in a page that is not the active one (`DSGN-286`), as it did in FMX.
+- **`layout` of an FMX form with a `TMainMenu` listed its items as controls of the form**, boxes of 50x50 in the corner
+  that overlapped whatever was there. FMX does not draw them in the form.
 - **`preview` said that a class was not installed when it was.** Some design packages do not load outside the
   IDE (nine of 153 on the machine it was measured on, the one of dbExpress among them): `packagesNotLoaded` names them and
   says why (`DSGN-288`).

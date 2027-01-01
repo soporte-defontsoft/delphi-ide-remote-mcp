@@ -57,6 +57,14 @@ function PlazoDelCliente(ADesde: UInt64; const AFmt, AQue: string; out AQuedaMs:
 { ...y su reloj: el ADesde de una llamada que empieza ahora. Lo toma la tool al
   empezar y viaja hasta el juez }
 function EmpiezaLaEspera: UInt64;
+{ Los ms que la llamada que empezo en ADesde lleva con LO SUYO: sin lo que espero su turno de escribir
+  (Lsp.MemoriaDeLaLlamada.EsperoSuTurno), que no es de lo que juzga }
+function LlevaConLoSuyo(ADesde: UInt64): Int64;
+{ DSGN-290 con AQue (el form) si esa llamada gasto esperando su turno lo que necesitaba para juzgarse: no le
+  queda una carga del form, o la mitad de lo que espera un cliente sin latidos. '' si le queda. Se pregunta al
+  coger el turno, antes de cargar nada: con lo que sobraba se cargaba a medias, y la culpa era del form
+  (DSGN-185, DSGN-254) o de un componente heredado que no dio tiempo a buscar (DSGN-078) }
+function EsperoDemasiado(ADesde: UInt64; const AQue: string): string;
 
 type
   TPeticionRender = record
@@ -3725,9 +3733,25 @@ begin
     Exit;
   var Pasado := GetTickCount64 - ADesde;
   var Espera := EsperaDelCliente(ESPERA_DEL_CLIENTE_MS);
+  // DSGN-185 dice lo que tardo en JUZGARSE; los demas, lo que lleva la llamada
+  var Lleva := (if EsMsg(AFmt, SR_DESIGNER_JUEZ_TARDO_FMT) then LlevaConLoSuyo(ADesde) else Int64(Pasado));
   if (Pasado >= UInt64(Espera)) or (GCargaAgotada = ADesde) then
-    Exit(MsgFmt(AFmt, [AQue, Pasado div 1000]));
+    Exit(MsgFmt(AFmt, [AQue, Lleva div 1000]));
   AQuedaMs := Integer(UInt64(Espera) - Pasado);
+end;
+
+function LlevaConLoSuyo(ADesde: UInt64): Int64;
+begin
+  Result := Max(Int64(0), Int64(GetTickCount64 - ADesde) - EsperoSuTurno(ADesde));
+end;
+
+function EsperoDemasiado(ADesde: UInt64; const AQue: string): string;
+begin
+  Result := '';
+  var Cola := EsperoSuTurno(ADesde);
+  var Espera := EsperaDelCliente(ESPERA_DEL_CLIENTE_MS);
+  if (ADesde <> 0) and (Cola > Espera - Min(RENDER_TIEMPO_MS, Espera div 2)) then
+    Result := MsgFmt(SR_DESIGNER_ESPERO_SU_TURNO_FMT, [AQue, Cola div 1000]);
 end;
 
 { La propuesta ATexto para APath, escrita en una carpeta de descarga de ESTA

@@ -4816,12 +4816,19 @@ begin
   Recorre(AItems);
 end;
 
+{ Si AMsg es que la edicion se quedo sin el tiempo de su cliente: juzgandola (DSGN-185) o esperando su
+  turno (DSGN-290). No dice nada de lo que se juzgaba, y nadie lo envuelve en un motivo que si lo diga }
+function SinTiempoDelCliente(const AMsg: string): Boolean;
+begin
+  Result := EsMsg(AMsg, SR_DESIGNER_JUEZ_TARDO_FMT) or EsMsg(AMsg, SR_DESIGNER_ESPERO_SU_TURNO_FMT);
+end;
+
 { La negativa de un LOTE de ATotal entradas que se quedo sin el tiempo del cliente
   (AResult, el DSGN-185 de una entrada, con AJuzgadas a tiempo, o del juicio del form
   entero antes de escribirlas, AJuzgadas = ATotal): DSGN-254, con cuantas caben en una
   llamada por lo que costo cada una (la llamada entera a partes iguales entre las
   juzgadas y la que no cupo; caben las que dejan sitio para el juicio final). Otro
-  resultado pasa tal cual. Los dos lotes del disenador (InsertaVarios, PoneVarios),
+  resultado pasa tal cual, tambien el de la cola (DSGN-290: partir la tanda no la acorta). Los dos lotes del disenador (InsertaVarios, PoneVarios),
   dentro y despues del bucle: DSGN-185 decia "repite la llamada", y repetida tardaba
   igual (C7 de la 1.34, informe de campo; en vivo, la primera version decia las dos cosas).
   APorQueNo: por que cada entrada pidio su propia carga (PoneJuntos), para quitarlo y que la
@@ -4834,7 +4841,7 @@ begin
   Result := AResult;
   if (ATotal < 2) or (F.JuzgandoDesde = 0) or not EsMsg(AResult, SR_DESIGNER_JUEZ_TARDO_FMT) then
     Exit;
-  var Pasado: Int64 := GetTickCount64 - F.JuzgandoDesde;
+  var Pasado := LlevaConLoSuyo(F.JuzgandoDesde);
   var Cada: Int64 := Max(Int64(1), Pasado div (AJuzgadas + 1));
   // menos que el lote (que no cupo), y al menos una; si ni una cabe, la salida de
   // DSGN-185: algo en el form espera al cargar (revisores del cierre de la 1.34)
@@ -5153,7 +5160,7 @@ var
       end;
       // sin tiempo: cuantos cupieron, para partir la lista
       // (un lote de una: su DSGN-196 de siempre, abajo)
-      if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) and (Length(Entradas) > 1) then
+      if SinTiempoDelCliente(Result) and (Length(Entradas) > 1) then
         Exit(LoteSinTiempo(F, Result, Length(Entradas), I, PorQueNo, DelForm));
       Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Entradas), Entradas[I].Clase, Result]));
     end;
@@ -7525,7 +7532,7 @@ begin
     end;
     if Tanda.Juicio.Fallo <> '' then
     begin
-      if EsMsg(Tanda.Juicio.Fallo, SR_DESIGNER_JUEZ_TARDO_FMT) then
+      if SinTiempoDelCliente(Tanda.Juicio.Fallo) then
         Exit(Tanda.Juicio.Fallo);
       Exit(MsgFmt(SR_DESIGNER_CLASE_NO_CARGA_FMT, [Nombres[0], ACambios[DeQuien[0]].Nueva,
         IfThen(Tanda.Juicio.Error <> '', Tanda.Juicio.Error, MsgCuerpo(Tanda.Juicio.Fallo))]));
@@ -8323,7 +8330,7 @@ begin
       begin
         // sin tiempo: cuantos cupieron, para partir la lista
           // (un lote de una: su DSGN-196 de siempre, abajo)
-          if EsMsg(Result, SR_DESIGNER_JUEZ_TARDO_FMT) and (Length(Filas) > 1) then
+          if SinTiempoDelCliente(Result) and (Length(Filas) > 1) then
             Exit(LoteSinTiempo(F, Result, Length(Filas), I, PorQueNo));
         Exit(MsgConCausa(SR_DESIGNER_ITEMS_ENTRADA_FMT, Result, [I + 1, Length(Filas), Filas[I][0].Trim, Result]));
       end;
@@ -8997,7 +9004,7 @@ begin
     // EL juez: el form cargado con su cadena y escrito por el escritor del IDE (plano),
     // con el orden de cada componente
     R := JuicioDeLaCarga(F.Dfm, F.Doc.TextoDe(F.Doc.Lines), F.Doc.Encoding, '', '', F.JuzgandoDesde, '', True);
-    if (R.Fallo <> '') and EsMsg(R.Fallo, SR_DESIGNER_JUEZ_TARDO_FMT) then
+    if SinTiempoDelCliente(R.Fallo) then
       Exit(R.Fallo);
     var Motivo := MotivoDelJuicio(R);
     if Motivo <> '' then
@@ -9177,7 +9184,7 @@ begin
     end;
     // el lector del IDE carga el form plano con su unidad nueva: sin eso, no se escribe
     var R2 := JuicioDeLaCarga(F.Dfm, Texto, F.Doc.Encoding, '', PasNuevo, F.JuzgandoDesde);
-    if (R2.Fallo <> '') and EsMsg(R2.Fallo, SR_DESIGNER_JUEZ_TARDO_FMT) then
+    if SinTiempoDelCliente(R2.Fallo) then
       Exit(R2.Fallo);
     Motivo := MotivoDelJuicio(R2);
     if Motivo <> '' then
@@ -9687,6 +9694,8 @@ begin
     LeaveFileEdit;
   end;
   F.JuzgandoDesde := Desde;
+  if Result = '' then
+    Result := EsperoDemasiado(Desde, F.DfmNombre);
   if (Result = '') and ANecesitaTabla then
   try
     Result := PonTabla(F);
@@ -9708,6 +9717,10 @@ var
 begin
   // EL plazo del cliente, el mismo que el juez del IDE (Lsp.FormRender.PlazoDelCliente)
   Result := PlazoDelCliente(F.JuzgandoDesde, SR_DESIGNER_JUEZ_TARDO_FMT, F.DfmNombre, Queda);
+  // ...o su turno de escribir, ya juzgada: lo que mas se llevo de los dos
+  var Cola := EsperoSuTurno(F.JuzgandoDesde);
+  if (Result <> '') and (Cola > LlevaConLoSuyo(F.JuzgandoDesde)) then
+    Result := MsgFmt(SR_DESIGNER_ESPERO_SU_TURNO_FMT, [F.DfmNombre, Cola div 1000]);
 end;
 
 { CON el cerrojo, justo antes de escribir: '' si el form -y la unidad, si se

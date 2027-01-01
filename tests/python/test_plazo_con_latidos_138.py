@@ -15,6 +15,10 @@ llegar a mitad: el disenador y el rename se apuntan en Lsp.EnCurso, como un buil
   P4 mientras P2 sigue, otra llamada: editar la unidad de ese form, SYS-043; un set del form, SYS-043; leerlo contesta y
      lleva SYS-044; y al acabar, la edicion pasa (ROJO sin el arreglo: se escribia, y P2 tiraba lo juzgado)
   P5 mientras un rename apply sigue, una edicion de su fichero: SYS-043 (ROJO sin el arreglo)
+  P6 (1.41) tres ediciones del disenador detras de un build de otro proyecto que tarda mas de 50 s: la que espera sin
+     latidos dice que fue la cola (DSGN-290), tambien en una tanda, y no que el form tarda en juzgarse ni que se parta la
+     lista (informe de campo del 1-ene-2027: 273 s detras de un Deploy; ROJO en la 1.40.0: DSGN-185 y DSGN-254); la que
+     late se escribe al acabar el build; y repetida, entra
 
 La lentitud, medida y no esperada: los ayudantes que pintan corren unas centesimas de cada dos segundos (mc.suspende).
 
@@ -164,6 +168,54 @@ def p3(s):
           ('%.1f s' % dt, r[:300]))
 
 
+def p6(s):
+    d = os.path.dirname(s.dfm)
+    otros = [os.path.join(d, 'U%s.dfm' % n) for n in ('Dos', 'Tres')]
+    for o in otros:
+        r = s.llama('delphi_create', {'kind': 'form-vcl', 'name': os.path.basename(o)[:-4], 'project': os.path.join(d, 'App.dproj')})
+        check('fixture: otro form (%s)' % os.path.basename(o), not mc.fallo(r) and os.path.isfile(o), r[:200])
+    r = s.llama('delphi_create', {'kind': 'project-console', 'name': 'Lento', 'dir': os.path.join(s.jail, 'Lento')})
+    check('fixture: el proyecto que compila', not mc.fallo(r), r[:200])
+    res = {}
+
+    def hace(clave, tool, args, latido=False):
+        t0 = time.time()
+        res[clave] = (s.llama(tool, args, latido), time.time() - t0)
+
+    build = threading.Thread(target=hace, args=('build', 'delphi_build', {'project': os.path.join(s.jail, 'Lento', 'Lento.dproj')}, True))
+    build.start()
+    msbuild = []
+    while build.is_alive() and not msbuild:
+        msbuild = [p for p in mc.hijos_de(s.proc.pid, 'MSBuild.exe') if mc.suspende(p)]
+    antes = [lee(s.dfm), lee(otros[0])]
+    hilos = [threading.Thread(target=hace, args=a) for a in (
+        ('suelta', 'delphi_designer', {'command': 'set', 'path': s.dfm, 'component': 'Viejo', 'prop': 'Caption', 'value': 'tras la cola'}),
+        ('tanda', 'delphi_designer', {'command': 'insert', 'path': otros[0], 'items': TANDA[:2]}),
+        ('late', 'delphi_designer', {'command': 'insert', 'path': otros[1], 'classname': 'TButton', 'component': 'B'}, True))]
+    try:
+        for h in hilos:
+            h.start()
+        time.sleep(SIN_LATIDO + 2)
+    finally:
+        for p in msbuild:
+            mc.reanuda(p)
+    for h in hilos + [build]:
+        h.join(300)
+    check('fixture: el build estuvo parado y acabo bien', msbuild and (mc.como_json(res['build'][0]) or {}).get('success') is True,
+          (msbuild, res['build'][0][:300]))
+    r, dt = res['suelta']
+    check('P6 una edicion que espero su turno mas de lo que aguanta su cliente lo dice: DSGN-290 (ROJO en la 1.40.0: DSGN-185)',
+          mc.es(r, 'SR_DESIGNER_ESPERO_SU_TURNO_FMT') and dt >= SIN_LATIDO and lee(s.dfm) == antes[0], ('%.1f s' % dt, r[:300]))
+    r, dt = res['tanda']
+    check('P6 ...y una tanda, sin mandar partirla (ROJO en la 1.40.0: DSGN-254)',
+          mc.es(r, 'SR_DESIGNER_ESPERO_SU_TURNO_FMT') and lee(otros[0]) == antes[1], ('%.1f s' % dt, r[:300]))
+    r, dt = res['late']
+    check('P6 ...y la de un cliente que late se escribe en cuanto le toca', not mc.fallo(r) and b'object B: TButton' in lee(otros[1]) and
+          dt >= SIN_LATIDO, ('%.1f s' % dt, r[:300]))
+    r = s.llama('delphi_designer', {'command': 'set', 'path': s.dfm, 'component': 'Viejo', 'prop': 'Caption', 'value': 'tras la cola'})
+    check('P6 ...y repetida, entra', not mc.fallo(r) and b"Caption = 'tras la cola'" in lee(s.dfm), r[:300])
+
+
 def p5(s):
     r = s.llama('delphi_edit', {'path': s.pas, 'insert': 'rutina-global', 'visible': True,
                                 'code': 'function Cuenta: Integer;\nbegin\n  Result := 1;\nend;'})
@@ -190,7 +242,7 @@ def p5(s):
 
 servidores = []
 try:
-    casos = [(p1, 'antiguo'), (p2, 'moderno'), (p3, 'colgado')]
+    casos = [(p1, 'antiguo'), (p2, 'moderno'), (p3, 'colgado'), (p6, 'cola')]
     for _f, n in casos:
         s = Servidor(n)
         servidores.append(s)

@@ -980,6 +980,34 @@ end) and (not Texto_ or ((Bx['pnl2']['w'].Num = 200) and (Bx['pnl2']['h'].Num = 
     J['zeroSize'].Txt.Contains('ECero') and J['outsideParent'].Txt.Contains('EFuera') and J['clean'].No, Copy(R, 1, 900));
   Check('V74e lo que cabe en su pagina y lo que se alcanza con el scroll no se dicen',
     not TraeAlguna(J['outsideParent'].Txt, ['EBien', 'EOtra', 'ELejos']), Copy(R, 1, 900));
+  // las opciones de un menu: TMenuItem es un TControl, pero cuelga de un TMainMenu, que no lo es, y FMX no lo pinta en el
+  // form. Salian como cajas de 50x50 en la esquina, encima de lo que hubiera (completo de la 1.41 con Mistral 5 Nano)
+  var PMenu := ExtractFileDir(PDentro) + '\M.fmx';
+  Escribe(PMenu, '''
+    object F: TF
+      ClientHeight = 480
+      ClientWidth = 640
+      object Menu: TMainMenu
+        Left = 10
+        Top = 60
+        object Archivo: TMenuItem
+          Text = 'Archivo'
+          object Salir: TMenuItem
+            Text = 'Salir'
+          end
+        end
+      end
+      object Barra: TToolBar
+        Size.Width = 640.000000000000000000
+        Size.Height = 40.000000000000000000
+        Size.PlatformDefault = False
+        TabOrder = 0
+
+    ''' + EditFmx('EnLaBarra', 5, 5, 100) + '  end'#10'end'#10, Ansi);
+  R := Call(['command', 'layout', 'path', PMenu]);
+  J := TJson.De(R);
+  Check('V74z las opciones de un TMainMenu no son controles del form: ni caja ni solape (ROJO en la 1.40.0)',
+    Iguales(J['boxes'].TextosDe(['name']), ['Barra', 'EnLaBarra']) and J['overlapping'].Vacia and J['clean'].Si, Copy(R, 1, 900));
   // A2 (revisor del paisaje de la 1.27): el juez de FMX y el de la VCL eran dos copias que ya divergian. FMX daba las
   // coordenadas de un aviso ABSOLUTAS, del form, con el mismo texto que en la VCL las da relativas al padre que nombra ('and
   // "Caja" is only 100 x 100'), y no eximia de 'fuera del padre' a un contenedor que coloca a sus hijos (un TFlowLayout), como

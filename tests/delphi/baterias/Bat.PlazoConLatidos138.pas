@@ -16,6 +16,10 @@
     P4 mientras P2 sigue, otra llamada: editar la unidad de ese form, SYS-043; un set del form, SYS-043; leerlo contesta y
        lleva SYS-044; y al acabar, la edicion pasa (ROJO sin el arreglo: se escribia, y P2 tiraba lo juzgado)
     P5 mientras un rename apply sigue, una edicion de su fichero: SYS-043 (ROJO sin el arreglo)
+    P6 (1.41) tres ediciones del disenador detras de un build de otro proyecto que tarda mas de 50 s: la que espera sin
+       latidos dice que fue la cola (DSGN-290), tambien en una tanda, y no que el form tarda en juzgarse ni que se parta la
+       lista (informe de campo del 1-ene-2027: 273 s detras de un Deploy; ROJO en la 1.40.0: DSGN-185 y DSGN-254); la que
+       late se escribe al acabar el build; y repetida, entra
 
   La lentitud, medida y no esperada: los ayudantes que pintan corren unas centesimas de cada dos segundos (mc.suspende).
 
@@ -45,6 +49,7 @@ type
     procedure Prepara(const AJaula: string);
     { La tanda: lo que contesta, y lo que tarda. }
     function Inserta(ALatido: Boolean; out ATardo: Double): string;
+    function Tanda(ACuantos: Integer): TJSONArray;
     { Sus ayudantes, los que haya en cada momento, AParado ms parados de cada AParado + 25, hasta que AAcaba. }
     procedure Frena(AParado: Integer; AAcaba: TFunc<Boolean>);
     function LosDos: string; // el form y su unidad, como estan en el disco
@@ -57,6 +62,7 @@ type
     procedure P2(S: TServidorDe138);
     procedure P3(S: TServidorDe138);
     procedure P5(S: TServidorDe138);
+    procedure P6(S: TServidorDe138);
   protected
     function Ayudantes: TArray<string>; override;
   public
@@ -68,7 +74,7 @@ const
   CUANTOS = 20;
 
 var
-  Cerrojo: TObject; // los Check de los tres hilos, de uno en uno
+  Cerrojo: TObject; // los Check de los cuatro hilos, de uno en uno
 
 procedure Comprueba(const ANombre: string; AOk: Boolean; const ADetalle: string);
 begin
@@ -127,15 +133,19 @@ begin
   Comprueba(Format('fixture: el proyecto y un primer control (%s)', [Nombre]), not Fallo(R), Copy(R, 1, 200));
 end;
 
-function TServidorDe138.Inserta(ALatido: Boolean; out ATardo: Double): string;
+function TServidorDe138.Tanda(ACuantos: Integer): TJSONArray;
 begin
   // las no visuales van de una en una (los controles, desde la 1.39, juntos aunque haya una por medio): muchas cargas, y ninguna
   // larga
-  var Tanda := TJSONArray.Create;
-  for var I := 1 to CUANTOS do
-    Tanda.AddElement(Obj(['classname', 'TTimer', 'component', Format('Reloj%d', [I]), 'props', Format('Interval=%d', [100 * I])]));
+  Result := TJSONArray.Create;
+  for var I := 1 to ACuantos do
+    Result.AddElement(Obj(['classname', 'TTimer', 'component', Format('Reloj%d', [I]), 'props', Format('Interval=%d', [100 * I])]));
+end;
+
+function TServidorDe138.Inserta(ALatido: Boolean; out ATardo: Double): string;
+begin
   var T0 := Segundos;
-  Result := Llama('delphi_designer', ['command', 'insert', 'path', Dfm, 'items', Tanda], ALatido);
+  Result := Llama('delphi_designer', ['command', 'insert', 'path', Dfm, 'items', Tanda(CUANTOS)], ALatido);
   ATardo := Segundos - T0;
 end;
 
@@ -325,6 +335,69 @@ begin
   Check('P5 ...y el rename acaba bien', not Fallo(Suya) and (Veces('function Cuantos: Integer;', Crudo(S.Pas)) = 2), Copy(Suya, 1, 2000));
 end;
 
+procedure TPlazoConLatidos138.P6(S: TServidorDe138);
+var
+  Dijo: array[0..3] of string; // el build, la suelta, la de la tanda y la que late
+  Tardo: array[0..3] of Double;
+  Dos, Tres, Suya: string;
+begin
+  Suya := ExtractFileDir(S.Dfm);
+  Dos := Suya + '\UDos.dfm';
+  Tres := Suya + '\UTres.dfm';
+  for var Otro in [Dos, Tres] do
+  begin
+    var R := S.Llama('delphi_create', ['kind', 'form-vcl', 'name', ChangeFileExt(ExtractFileName(Otro), ''), 'project', Suya + '\App.dproj']);
+    Comprueba(Format('fixture: otro form (%s)', [ExtractFileName(Otro)]), not Fallo(R) and TFile.Exists(Otro), Copy(R, 1, 200));
+  end;
+  var Lento := ExtractFileDir(Suya) + '\Lento';
+  var Rc := S.Llama('delphi_create', ['kind', 'project-console', 'name', 'Lento', 'dir', Lento]);
+  Comprueba('fixture: el proyecto que compila', not Fallo(Rc), Copy(Rc, 1, 200));
+  for var I := 0 to High(Dijo) do
+    Tardo[I] := 0;
+  var Hilos := EnHilos(4, procedure(I: Integer)
+    begin
+      var T0 := Segundos;
+      case I of
+        0: Dijo[I] := S.Llama('delphi_build', ['project', Lento + '\Lento.dproj'], True);
+        1: Dijo[I] := S.Llama('delphi_designer', ['command', 'set', 'path', S.Dfm, 'component', 'Viejo', 'prop', 'Caption', 'value',
+          'tras la cola']);
+        2: Dijo[I] := S.Llama('delphi_designer', ['command', 'insert', 'path', Dos, 'items', S.Tanda(2)]);
+      else
+        Dijo[I] := S.Llama('delphi_designer', ['command', 'insert', 'path', Tres, 'classname', 'TButton', 'component', 'B'], True);
+      end;
+      Tardo[I] := Segundos - T0;
+    end);
+  Hilos[0].Start;
+  var Parados: TArray<Integer> := nil;
+  while Hilos[0].Vivo and (Parados = nil) do
+    for var P in HijosDe(S.Proc.Pid, 'MSBuild.exe') do
+      if Suspende(P) then
+        Parados := Parados + [P];
+  var Antes := Crudo(S.Dfm);
+  var AntesDos := Crudo(Dos);
+  try
+    for var I := 1 to High(Hilos) do
+      Hilos[I].Start;
+    Sleep(Round((SinLatido + 2) * 1000));
+  finally
+    for var P in Parados do
+      Reanuda(P);
+  end;
+  for var H in Hilos do
+    H.Espera(300);
+  Comprueba('fixture: el build estuvo parado y acabo bien', (Parados <> nil) and TJson.De(Dijo[0])['success'].Si,
+    Dice([Length(Parados), Copy(Dijo[0], 1, 300)]));
+  Comprueba('P6 una edicion que espero su turno mas de lo que aguanta su cliente lo dice: DSGN-290 (ROJO en la 1.40.0: DSGN-185)',
+    Es(Dijo[1], SR_DESIGNER_ESPERO_SU_TURNO_FMT) and (Tardo[1] >= SinLatido) and (Crudo(S.Dfm) = Antes),
+    Dice([Format('%.1f s', [Tardo[1]]), Copy(Dijo[1], 1, 300)]));
+  Comprueba('P6 ...y una tanda, sin mandar partirla (ROJO en la 1.40.0: DSGN-254)', Es(Dijo[2], SR_DESIGNER_ESPERO_SU_TURNO_FMT) and
+    (Crudo(Dos) = AntesDos), Dice([Format('%.1f s', [Tardo[2]]), Copy(Dijo[2], 1, 300)]));
+  Comprueba('P6 ...y la de un cliente que late se escribe en cuanto le toca', not Fallo(Dijo[3]) and
+    Crudo(Tres).Contains('object B: TButton') and (Tardo[3] >= SinLatido), Dice([Format('%.1f s', [Tardo[3]]), Copy(Dijo[3], 1, 300)]));
+  var R := S.Llama('delphi_designer', ['command', 'set', 'path', S.Dfm, 'component', 'Viejo', 'prop', 'Caption', 'value', 'tras la cola']);
+  Comprueba('P6 ...y repetida, entra', not Fallo(R) and Crudo(S.Dfm).Contains('Caption = ''tras la cola'''), Copy(R, 1, 300));
+end;
+
 procedure TPlazoConLatidos138.Mide;
 var
   Los: TArray<TServidorDe138>;
@@ -335,7 +408,7 @@ begin
   Cerrojo := TObject.Create;
   Los := nil;
   try
-    for var Nombre in ['antiguo', 'moderno', 'colgado'] do
+    for var Nombre in ['antiguo', 'moderno', 'colgado', 'cola'] do
     begin
       var Suya := Base + '\' + Nombre;
       CreaCarpeta(Suya);
@@ -345,14 +418,16 @@ begin
       Los := Los + [TServidorDe138.Create(ArrancaHttp(Puerto, ['DELPHI_MCP_BIND_IP=127.0.0.1'], Suyo), Puerto, Nombre)];
       Los[High(Los)].Prepara(Suya);
     end;
-    var Hilos := EnHilos(3, procedure(I: Integer)
+    var Hilos := EnHilos(4, procedure(I: Integer)
       begin
         if I = 0 then
           P1(Los[0])
         else if I = 1 then
           P2(Los[1])
+        else if I = 2 then
+          P3(Los[2])
         else
-          P3(Los[2]);
+          P6(Los[3]);
       end);
     for var H in Hilos do
       H.Start;

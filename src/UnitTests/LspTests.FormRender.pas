@@ -70,6 +70,8 @@ type
     procedure LaMemoriaDeLaLlamada;
     [Test]
     procedure TandaPideLoDeCadaComponente;
+    [Test]
+    procedure LaColaNoEsTiempoDeLoJuzgado;
   end;
 
 { Una UNION de carpeta (punto de montaje) AUnion -> ADestino, para las pruebas
@@ -1103,6 +1105,46 @@ begin
   Assert.AreEqual<Integer>(0, Length(DelComponente(R.PorCodigoDe, 'Label1')), 'uno que no dijo: nada');
   Assert.AreEqual('Height', string.Join(',', R.NuncaGuardadas), 'el de siempre: el del ultimo');
   Assert.AreEqual('Hint', string.Join(',', R.Orden), 'el de siempre: el del ultimo');
+end;
+
+procedure TFormRenderTests.LaColaNoEsTiempoDeLoJuzgado;
+var
+  Queda: Integer;
+
+  // lo que se le dice a una llamada que lleva ALleva ms, AEnCola de ellos esperando su turno de escribir
+  function AlCogerlo(ALleva, AEnCola: Integer): string;
+  begin
+    OlvidaLaLlamada;
+    HaEsperadoSuTurno(AEnCola);
+    Result := EsperoDemasiado(EmpiezaLaEspera - UInt64(ALleva), 'F.dfm');
+  end;
+
+begin
+  // (informe de campo, 1-ene-2027: 273 s detras de un Deploy, y DSGN-254 decia que el form tardaba en juzgarse)
+  try
+    // un cliente sin latidos: con menos de la mitad de su plazo por delante no se carga nada, y se dice que fue la cola
+    Assert.AreEqual('', AlCogerlo(25000, 24000), 'le queda para juzgarse');
+    var R := AlCogerlo(31000, 30000);
+    Assert.IsTrue(EsMsg(R, SR_DESIGNER_ESPERO_SU_TURNO_FMT) and R.Contains(' 30 s '), R);
+    // ...y lo que tarda en juzgarse no es lo que lleva la llamada
+    OlvidaLaLlamada;
+    HaEsperadoSuTurno(20000);
+    var Desde := EmpiezaLaEspera - UInt64(ESPERA_DEL_CLIENTE_MS) - 1000;
+    R := PlazoDelCliente(Desde, SR_DESIGNER_JUEZ_TARDO_FMT, 'F.dfm', Queda);
+    Assert.IsTrue(EsMsg(R, SR_DESIGNER_JUEZ_TARDO_FMT) and R.Contains(' took 31 s'), R);
+    R := PlazoDelCliente(Desde, SR_DSGN_JUEZ_SIN_TIEMPO_FMT, 'F.dfm', Queda);
+    Assert.IsTrue(EsMsg(R, SR_DSGN_JUEZ_SIN_TIEMPO_FMT) and R.Contains(' taken 51 s'), R);
+    // lo que espero ANTES de empezar no es suyo
+    Assert.AreEqual(Int64(0), EsperoSuTurno(EmpiezaLaEspera + 1000));
+    // con latidos espera mas, y le tiene que quedar una carga del form; a los 300 s hay quien corta pase lo que pase
+    LaLlamadaLate(NuevoPorDonde);
+    Assert.AreEqual('', AlCogerlo(161000, 160000), 'con latidos, le queda para una carga');
+    R := AlCogerlo(274000, 273000);
+    Assert.IsTrue(EsMsg(R, SR_DESIGNER_ESPERO_SU_TURNO_FMT) and R.Contains(' 273 s '), R);
+  finally
+    LaLlamadaLate(nil);
+    OlvidaLaLlamada;
+  end;
 end;
 
 initialization

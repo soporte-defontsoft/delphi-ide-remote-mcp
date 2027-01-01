@@ -518,6 +518,20 @@ check('V74d lo de lado cero y lo que se sale de su pagina, dichos, con la pagina
 check('V74e lo que cabe en su pagina y lo que se alcanza con el scroll no se dicen',
       not any(n in json.dumps(j.get('outsideParent')) for n in ('EBien', 'EOtra', 'ELejos')), r[:900])
 
+# las opciones de un menu: TMenuItem es un TControl, pero cuelga de un TMainMenu, que no lo es, y FMX no lo pinta en el
+# form. Salian como cajas de 50x50 en la esquina, encima de lo que hubiera (completo de la 1.41 con Mistral 5 Nano)
+p_menu = os.path.join(BASE, 'dentro', 'M.fmx')
+open(p_menu, 'w', newline='').write(
+    'object F: TF\n  ClientHeight = 480\n  ClientWidth = 640\n'
+    "  object Menu: TMainMenu\n    Left = 10\n    Top = 60\n    object Archivo: TMenuItem\n      Text = 'Archivo'\n"
+    "      object Salir: TMenuItem\n        Text = 'Salir'\n      end\n    end\n  end\n"
+    '  object Barra: TToolBar\n    Size.Width = 640.000000000000000000\n    Size.Height = 40.000000000000000000\n'
+    '    Size.PlatformDefault = False\n    TabOrder = 0\n' + edit_fmx('EnLaBarra', 5, 5, 100) + '  end\nend\n')
+r = call({'command': 'layout', 'path': p_menu})
+j = json.loads(r) if r.startswith('{') else {}
+check('V74z las opciones de un TMainMenu no son controles del form: ni caja ni solape (ROJO en la 1.40.0)',
+      [b.get('name') for b in j.get('boxes', [])] == ['Barra', 'EnLaBarra'] and j.get('overlapping') == [] and j.get('clean') is True, r[:900])
+
 # A2 (revisor del paisaje de la 1.27): el juez de FMX y el de la VCL eran dos copias que ya divergian.
 # FMX daba las coordenadas de un aviso ABSOLUTAS, del form, con el mismo texto que en la VCL las da
 # relativas al padre que nombra ('and "Caja" is only 100 x 100'), y no eximia de 'fuera del padre' a un

@@ -897,7 +897,13 @@ end;
 
 procedure EnterFileEdit;
 begin
-  GLock.Enter;
+  // lo que se espera aqui no es tiempo de la llamada (HaEsperadoSuTurno)
+  if not GLock.TryEnter then
+  begin
+    var Pide := TThread.GetTickCount64;
+    GLock.Enter;
+    HaEsperadoSuTurno(TThread.GetTickCount64 - Pide);
+  end;
   Inc(TVecesEnCerrojo);
 end;
 
