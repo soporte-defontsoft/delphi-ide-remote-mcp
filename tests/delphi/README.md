@@ -12,6 +12,20 @@ server's messages and the pieces of its sources a battery reads travel inside th
 program, so it can be copied to another machine, or deployed there by PAServer, and
 run. A battery that does judge the sources says that it does not measure there.
 
+## Why in Delphi
+
+- **This is a Delphi project.** The server, its helpers and its unit tests are written in Delphi, and its regression
+  batteries are too: who works in Delphi reads them, debugs them in the IDE and changes them without another language.
+- **Who is not at the Delphi machine works through this server**, and has no console there to start a Python script. A
+  Delphi project needs none: the server compiles the batteries, deploys them with PAServer, runs them and reads what they
+  answer, as it does with any other project.
+- **They are an example of what one Delphi program does**: hundreds of batteries that speak MCP over stdio and HTTP,
+  with several servers at once, in one executable with nothing to install.
+- **Each set watches the other.** Writing them again was a review of the Python ones, and the same check has to give the
+  same in both.
+
+Both sets are kept for now: a check added or changed in one goes in the other too, under the same name.
+
 ## Layout
 
 | Folder | What is in it |
