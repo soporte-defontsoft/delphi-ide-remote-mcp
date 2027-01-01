@@ -2,9 +2,10 @@
 REM ============================================================================
 REM  BuildGroup.bat - compila el GRUPO entero (MCP-delphi.groupproj):
 REM  el servidor (DelphiLspMcp), DelphiStyleConvert, LspUnitTests, McpRunJob, el nodo
-REM  de escritorio y los dos renderizadores de forms (DelphiFormRenderVcl/Fmx,
-REM  src\Render). Cada proyecto compila en SU plataforma por defecto (Win64
-REM  el servidor, LspUnitTests y McpRunJob, Linux64 el nodo, Win32 los
+REM  de escritorio, los dos renderizadores de forms (DelphiFormRenderVcl/Fmx,
+REM  src\Render) y las baterias en Delphi (tests\delphi\Baterias). Cada proyecto
+REM  compila en SU plataforma por defecto (Win64
+REM  el servidor, LspUnitTests, McpRunJob y Baterias, Linux64 el nodo, Win32 los
 REM  renderizadores - cargan los paquetes del IDE de 32 bits - y el conversor
 REM  de estilos - su escritor de texto es el del IDE, V141 de la 1.23.1) y
 REM  ADEMAS, en Release, el nodo se

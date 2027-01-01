@@ -15,6 +15,9 @@ the MCP `initialize` response (`serverInfo.version`).
 - **`delphi_create kind=project-group`**: an empty `.groupproj`; `delphi_config add-project` fills it. With the same
   projects it is, byte for byte, the one the IDE writes. No tool created one, and an agent spent six
   calls writing it by hand.
+- **The regression batteries, also in Delphi** (`tests/delphi/`, the eighth project of the group): one console program
+  with all of them inside, check by check those of Python. It needs no Python and no repository, only a server beside it:
+  it runs on another Windows machine, copied or deployed by PAServer. The Python ones stay, now in `tests/python/`.
 
 ### Changed
 

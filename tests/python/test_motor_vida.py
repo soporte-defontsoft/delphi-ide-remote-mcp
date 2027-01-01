@@ -269,7 +269,8 @@ try:
           parado6 and len(mc.aciertos(j, 'confirmed')) == USOS and len(mc.aciertos(j, 'unverified')) == 1,
           ' '.join(v.split())[:200])
     check('V5 ...el uso que se le pregunto, sin verificar y con su motivo', mc.es(v, 'SN_REFS_EL_MOTOR_MURIO'), str(j.get('unverified'))[:300])
-    check('V5 ...y el motor es otro', mc.motores_en(proc.pid, d6) not in ([], motor6), '%s, antes %s' % (mc.motores_en(proc.pid, d6), motor6))
+    ahora6 = mc.motores_en(proc.pid, d6)
+    check('V5 ...y el motor es otro', bool(ahora6) and ahora6 != motor6, '%s, antes %s' % (ahora6, motor6))
     for tras in (0.5, 1.1, 1.7):
         a_tiempo, v, dt = a_mitad(tras, termina)
         j = mc.como_json(v) if v.startswith('{') else {}

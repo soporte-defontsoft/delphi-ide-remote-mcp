@@ -1,0 +1,813 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup>
+        <ProjectGuid>{17212114-A6E6-4CAB-A781-AD5CC657D468}</ProjectGuid>
+        <MainSource>Baterias.dpr</MainSource>
+        <Base>True</Base>
+        <Config Condition="'$(Config)'==''">Debug</Config>
+        <ProjectName Condition="'$(ProjectName)'==''">Baterias</ProjectName>
+        <TargetedPlatforms>3</TargetedPlatforms>
+        <AppType>Console</AppType>
+        <FrameworkType>None</FrameworkType>
+        <ProjectVersion>20.4</ProjectVersion>
+        <Platform Condition="'$(Platform)'==''">Win64</Platform>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Base' or '$(Base)'!=''">
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Win32' and '$(Base)'=='true') or '$(Base_Win32)'!=''">
+        <Base_Win32>true</Base_Win32>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Win64' and '$(Base)'=='true') or '$(Base_Win64)'!=''">
+        <Base_Win64>true</Base_Win64>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Debug' or '$(Cfg_1)'!=''">
+        <Cfg_1>true</Cfg_1>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="('$(Platform)'=='Win32' and '$(Cfg_1)'=='true') or '$(Cfg_1_Win32)'!=''">
+        <Cfg_1_Win32>true</Cfg_1_Win32>
+        <CfgParent>Cfg_1</CfgParent>
+        <Cfg_1>true</Cfg_1>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Config)'=='Release' or '$(Cfg_2)'!=''">
+        <Cfg_2>true</Cfg_2>
+        <CfgParent>Base</CfgParent>
+        <Base>true</Base>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base)'!=''">
+        <SanitizedProjectName>Baterias</SanitizedProjectName>
+        <DCC_ExeOutput>.\$(Platform)\$(Config)</DCC_ExeOutput>
+        <DCC_DcuOutput>.\$(Platform)\$(Config)\dcu</DCC_DcuOutput>
+        <VerInfo_Locale>1033</VerInfo_Locale>
+        <DCC_Namespace>System;Xml;Data;Datasnap;Web;Soap;$(DCC_Namespace)</DCC_Namespace>
+        <DCC_E>false</DCC_E>
+        <DCC_N>false</DCC_N>
+        <DCC_S>false</DCC_S>
+        <DCC_F>false</DCC_F>
+        <DCC_K>false</DCC_K>
+        <DCC_UnitSearchPath>..\..\src\Render;..\..\src\DesktopNode;..\..\src\Server;..\..\vendor\src\Core;..\..\vendor\src\Protocol;..\..\vendor\src\Managers;..\..\vendor\src\Server;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_SYMBOL_PLATFORM>false</DCC_SYMBOL_PLATFORM>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base_Win32)'!=''">
+        <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;Bde;$(DCC_Namespace)</DCC_Namespace>
+        <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
+        <BT_BuildType>Debug</BT_BuildType>
+        <DCC_ConsoleTarget>true</DCC_ConsoleTarget>
+        <UWP_DelphiLogo44>$(BDS)\bin\Artwork\Windows\UWP\delphi_UwpDefault_44.png</UWP_DelphiLogo44>
+        <UWP_DelphiLogo150>$(BDS)\bin\Artwork\Windows\UWP\delphi_UwpDefault_150.png</UWP_DelphiLogo150>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Base_Win64)'!=''">
+        <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
+        <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProgramID=com.embarcadero.$(MSBuildProjectName);ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=</VerInfo_Keys>
+        <DCC_ConsoleTarget>true</DCC_ConsoleTarget>
+        <UWP_DelphiLogo44>$(BDS)\bin\Artwork\Windows\UWP\delphi_UwpDefault_44.png</UWP_DelphiLogo44>
+        <UWP_DelphiLogo150>$(BDS)\bin\Artwork\Windows\UWP\delphi_UwpDefault_150.png</UWP_DelphiLogo150>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_1)'!=''">
+        <DCC_Define>DEBUG;$(DCC_Define)</DCC_Define>
+        <DCC_DebugDCUs>true</DCC_DebugDCUs>
+        <DCC_Optimize>false</DCC_Optimize>
+        <DCC_GenerateStackFrames>true</DCC_GenerateStackFrames>
+        <DCC_DebugInfoInExe>true</DCC_DebugInfoInExe>
+        <DCC_RemoteDebug>true</DCC_RemoteDebug>
+        <DCC_IntegerOverflowCheck>true</DCC_IntegerOverflowCheck>
+        <DCC_RangeChecking>true</DCC_RangeChecking>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_1_Win32)'!=''">
+        <DCC_RemoteDebug>false</DCC_RemoteDebug>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(Cfg_2)'!=''">
+        <DCC_LocalDebugSymbols>false</DCC_LocalDebugSymbols>
+        <DCC_Define>RELEASE;$(DCC_Define)</DCC_Define>
+        <DCC_SymbolReferenceInfo>0</DCC_SymbolReferenceInfo>
+        <DCC_DebugInformation>0</DCC_DebugInformation>
+    </PropertyGroup>
+    <ItemGroup>
+        <DelphiCompile Include="$(MainSource)">
+            <MainSource>MainSource</MainSource>
+        </DelphiCompile>
+        <RcCompile Include="Fuentes.rc">
+            <Form>Fuentes.res</Form>
+        </RcCompile>
+        <DCCReference Include="arnes\Bat.Arnes.pas"/>
+        <DCCReference Include="baterias\Bat.FormUtf8SinBom.pas"/>
+        <DCCReference Include="baterias\Bat.GitLogTope.pas"/>
+        <DCCReference Include="baterias\Bat.VaultEnlace.pas"/>
+        <DCCReference Include="baterias\Bat.TextEditStyle.pas"/>
+        <DCCReference Include="baterias\Paisaje\Bat.Paisaje.pas"/>
+        <DCCReference Include="arnes\Bat.Lanzador.pas"/>
+        <DCCReference Include="baterias\Paisaje\Bat.Paisaje.Reglas.pas"/>
+        <DCCReference Include="baterias\Paisaje\Bat.Paisaje.Sueltas.pas"/>
+        <DCCReference Include="baterias\Paisaje\Bat.Paisaje.Buscador.pas"/>
+        <DCCReference Include="baterias\Paisaje\Bat.Paisaje.Formas.pas"/>
+        <DCCReference Include="arnes\Bat.Formas.pas"/>
+        <DCCReference Include="baterias\Bat.MatrizDelMotor.pas"/>
+        <DCCReference Include="baterias\BancoRename\Bat.BancoRename.Proyectos.pas"/>
+        <DCCReference Include="baterias\BancoRename\Bat.BancoRename.Casos1.pas"/>
+        <DCCReference Include="baterias\BancoRename\Bat.BancoRename.Casos2.pas"/>
+        <DCCReference Include="baterias\BancoRename\Bat.BancoRename.pas"/>
+        <DCCReference Include="baterias\Bat.Catalogo.pas"/>
+        <DCCReference Include="baterias\Bat.VaultIndice.pas"/>
+        <DCCReference Include="baterias\Bat.NodoReparto.pas"/>
+        <DCCReference Include="arnes\Bat.Escritorio.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerCorpus.pas"/>
+        <DCCReference Include="arnes\Bat.Prueba.pas"/>
+        <DCCReference Include="baterias\Bat.AliasValor1231.pas"/>
+        <DCCReference Include="baterias\Bat.BorrarCarpetaUnion119.pas"/>
+        <DCCReference Include="baterias\Bat.BuscadorProyectos1302.pas"/>
+        <DCCReference Include="baterias\Bat.ChangesetSolape1191.pas"/>
+        <DCCReference Include="baterias\Bat.ColorSinAlfaForm1231.pas"/>
+        <DCCReference Include="baterias\Bat.CreateformConsola1193.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerNil1182.pas"/>
+        <DCCReference Include="baterias\Bat.EstiloNuevo136.pas"/>
+        <DCCReference Include="baterias\Bat.EstiloTapadoEscritor135.pas"/>
+        <DCCReference Include="baterias\Bat.InsertTrasEnd1182.pas"/>
+        <DCCReference Include="baterias\Bat.InsertUnaRutina1211.pas"/>
+        <DCCReference Include="baterias\Bat.Menores133.pas"/>
+        <DCCReference Include="baterias\Bat.Nacer1230.pas"/>
+        <DCCReference Include="baterias\Bat.Published134.pas"/>
+        <DCCReference Include="baterias\Bat.PurgaEnlaceColgante1182.pas"/>
+        <DCCReference Include="baterias\Bat.RenameCadena120.pas"/>
+        <DCCReference Include="baterias\Bat.RutaLarga129.pas"/>
+        <DCCReference Include="baterias\Bat.UsesCondicional133.pas"/>
+        <DCCReference Include="baterias\Bat.VaultExcluidas1231.pas"/>
+        <DCCReference Include="baterias\Bat.XmlIde1221.pas"/>
+        <DCCReference Include="baterias\Bat.AnclaBloque120.pas"/>
+        <DCCReference Include="baterias\Bat.BuildDprojTruncado1214.pas"/>
+        <DCCReference Include="baterias\Bat.ConQuienVa120.pas"/>
+        <DCCReference Include="baterias\Bat.EventosPorLaTabla1202.pas"/>
+        <DCCReference Include="baterias\Bat.GitReposDebajo133.pas"/>
+        <DCCReference Include="baterias\Bat.GitMayusculas1192.pas"/>
+        <DCCReference Include="baterias\Bat.GitUntrack1214.pas"/>
+        <DCCReference Include="baterias\Bat.ParserForm.pas"/>
+        <DCCReference Include="baterias\Bat.Round32.pas"/>
+        <DCCReference Include="baterias\Bat.Round33.pas"/>
+        <DCCReference Include="baterias\Bat.RutasTexto1231.pas"/>
+        <DCCReference Include="baterias\Bat.StylesPartes132.pas"/>
+        <DCCReference Include="baterias\Bat.UploadNotaProyecto1213.pas"/>
+        <DCCReference Include="baterias\Bat.Textos124.pas"/>
+        <DCCReference Include="baterias\Bat.Valor32Bits120.pas"/>
+        <DCCReference Include="baterias\Bat.LiteralSuelto1182.pas"/>
+        <DCCReference Include="baterias\Bat.Bloque31230.pas"/>
+        <DCCReference Include="baterias\Bat.EolMixto1182.pas"/>
+        <DCCReference Include="baterias\Bat.Round39.pas"/>
+        <DCCReference Include="baterias\Bat.Autocreate129.pas"/>
+        <DCCReference Include="baterias\Bat.Ayudas1181.pas"/>
+        <DCCReference Include="baterias\Bat.BinarioReescritura129.pas"/>
+        <DCCReference Include="baterias\Bat.BuildComodin129.pas"/>
+        <DCCReference Include="baterias\Bat.CampoHomonimo1231.pas"/>
+        <DCCReference Include="baterias\Bat.DeleteTempEnlaceV164.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerSinNombre1182.pas"/>
+        <DCCReference Include="baterias\Bat.EsVcl1230.pas"/>
+        <DCCReference Include="baterias\Bat.FragmentoSalto130.pas"/>
+        <DCCReference Include="baterias\Bat.GitArgfilter.pas"/>
+        <DCCReference Include="baterias\Bat.GitConsejos1193.pas"/>
+        <DCCReference Include="baterias\Bat.GitPapelera1231.pas"/>
+        <DCCReference Include="baterias\Bat.Hermanas1230.pas"/>
+        <DCCReference Include="baterias\Bat.LiteralNota125.pas"/>
+        <DCCReference Include="baterias\Bat.LogMaskV163.pas"/>
+        <DCCReference Include="baterias\Bat.MudanzaEnSuSitio135.pas"/>
+        <DCCReference Include="baterias\Bat.PackageLee127.pas"/>
+        <DCCReference Include="baterias\Bat.Paquete1230.pas"/>
+        <DCCReference Include="baterias\Bat.RenameProsa133.pas"/>
+        <DCCReference Include="baterias\Bat.RequiresDproj129.pas"/>
+        <DCCReference Include="baterias\Bat.Revisores130.pas"/>
+        <DCCReference Include="baterias\Bat.Round28.pas"/>
+        <DCCReference Include="baterias\Bat.Round29.pas"/>
+        <DCCReference Include="baterias\Bat.Round49.pas"/>
+        <DCCReference Include="baterias\Bat.Round51.pas"/>
+        <DCCReference Include="baterias\Bat.RutasConBarra1211.pas"/>
+        <DCCReference Include="baterias\Bat.SearchDeployproj129.pas"/>
+        <DCCReference Include="baterias\Bat.SetPropertyGrupos129.pas"/>
+        <DCCReference Include="baterias\Bat.UsesComentarios129.pas"/>
+        <DCCReference Include="baterias\Bat.VaultArbol127.pas"/>
+        <DCCReference Include="baterias\Bat.VaultEnlaceV166.pas"/>
+        <DCCReference Include="baterias\Bat.BuildCarpeta1231.pas"/>
+        <DCCReference Include="baterias\Bat.CampoOtraClase135.pas"/>
+        <DCCReference Include="baterias\Bat.BuildTestConfig118.pas"/>
+        <DCCReference Include="baterias\Bat.EscriturasDelBuild135.pas"/>
+        <DCCReference Include="baterias\Bat.LibreriaSinGendll129.pas"/>
+        <DCCReference Include="baterias\Bat.JuicioFinal1182.pas"/>
+        <DCCReference Include="baterias\Bat.LintStyles129.pas"/>
+        <DCCReference Include="baterias\Bat.MotorSearchpathMacroV160.pas"/>
+        <DCCReference Include="baterias\Bat.ListasColecciones132.pas"/>
+        <DCCReference Include="baterias\Bat.MotoresTope136.pas"/>
+        <DCCReference Include="baterias\Bat.PropiedadEfectiva127.pas"/>
+        <DCCReference Include="baterias\Bat.MotorSinCarpeta1182.pas"/>
+        <DCCReference Include="baterias\Bat.RaizAnidadaConfineV167.pas"/>
+        <DCCReference Include="baterias\Bat.RecursosCondicion136.pas"/>
+        <DCCReference Include="baterias\Bat.SalidasDeLosTargets135.pas"/>
+        <DCCReference Include="baterias\Bat.SearchComodin1294.pas"/>
+        <DCCReference Include="baterias\Bat.UrlDeRed1231.pas"/>
+        <DCCReference Include="baterias\Bat.UsesClausulaCondicional135.pas"/>
+        <DCCReference Include="baterias\Bat.ChangesetResumen1193.pas"/>
+        <DCCReference Include="baterias\Bat.FamiliaCabeceras1182.pas"/>
+        <DCCReference Include="baterias\Bat.RenderAncestro124.pas"/>
+        <DCCReference Include="baterias\Bat.Round21.pas"/>
+        <DCCReference Include="baterias\Bat.AddSearchpathDproj127.pas"/>
+        <DCCReference Include="baterias\Bat.Ancla1230.pas"/>
+        <DCCReference Include="baterias\Bat.ArbolIlegible1184.pas"/>
+        <DCCReference Include="baterias\Bat.ArtefactoEncima1182.pas"/>
+        <DCCReference Include="baterias\Bat.BuildCualifica1211.pas"/>
+        <DCCReference Include="baterias\Bat.BuildMacrosV118.pas"/>
+        <DCCReference Include="baterias\Bat.ConfigPaisaje1231.pas"/>
+        <DCCReference Include="baterias\Bat.CopiasYArtefactos1230.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerModalresult1191.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerProps.pas"/>
+        <DCCReference Include="baterias\Bat.Dunit138.pas"/>
+        <DCCReference Include="baterias\Bat.E22501294.pas"/>
+        <DCCReference Include="baterias\Bat.EstilosPisados1293.pas"/>
+        <DCCReference Include="baterias\Bat.HelpVisibles120.pas"/>
+        <DCCReference Include="baterias\Bat.JuezRaizMotor1192.pas"/>
+        <DCCReference Include="baterias\Bat.LayoutRuta127.pas"/>
+        <DCCReference Include="baterias\Bat.LectorOtroFichero128.pas"/>
+        <DCCReference Include="baterias\Bat.LintRaiz1192.pas"/>
+        <DCCReference Include="baterias\Bat.ProtocoloRender125.pas"/>
+        <DCCReference Include="baterias\Bat.RaizDeDiseno1202.pas"/>
+        <DCCReference Include="baterias\Bat.RcLector1202.pas"/>
+        <DCCReference Include="baterias\Bat.Round34.pas"/>
+        <DCCReference Include="baterias\Bat.RutasDelDisco1231.pas"/>
+        <DCCReference Include="baterias\Bat.SetPropiedadUsuario1192.pas"/>
+        <DCCReference Include="baterias\Bat.StylesSetIgnorado1213.pas"/>
+        <DCCReference Include="baterias\Bat.Sys015Todos1293.pas"/>
+        <DCCReference Include="baterias\Bat.VistasUnidadJaulaV165.pas"/>
+        <DCCReference Include="arnes\Bat.Ide.pas"/>
+        <DCCReference Include="baterias\Bat.AddUnitPaths135.pas"/>
+        <DCCReference Include="baterias\Bat.BuildCortado1292.pas"/>
+        <DCCReference Include="baterias\Bat.BuildEvaluacion.pas"/>
+        <DCCReference Include="baterias\Bat.BuildOutputext1213.pas"/>
+        <DCCReference Include="baterias\Bat.BuildPrefijo1220.pas"/>
+        <DCCReference Include="baterias\Bat.CarpetaProyecto133.pas"/>
+        <DCCReference Include="baterias\Bat.CompletionPrefijo1182.pas"/>
+        <DCCReference Include="baterias\Bat.CreateHeredado124.pas"/>
+        <DCCReference Include="baterias\Bat.DefinitionImplementation120.pas"/>
+        <DCCReference Include="baterias\Bat.DeleteProyectoLateral1192.pas"/>
+        <DCCReference Include="baterias\Bat.DeployAndroid1301.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerAplana132.pas"/>
+        <DCCReference Include="baterias\Bat.E2250Subcarpeta130.pas"/>
+        <DCCReference Include="baterias\Bat.EnlaceFalta128.pas"/>
+        <DCCReference Include="baterias\Bat.EventosDeBuild1231.pas"/>
+        <DCCReference Include="baterias\Bat.GitPapelera1191.pas"/>
+        <DCCReference Include="baterias\Bat.JaulaMayusculas135.pas"/>
+        <DCCReference Include="baterias\Bat.LintVistas1202.pas"/>
+        <DCCReference Include="baterias\Bat.LookupsSinJuez129.pas"/>
+        <DCCReference Include="baterias\Bat.MascaraOpcion127.pas"/>
+        <DCCReference Include="baterias\Bat.MotorMapa128.pas"/>
+        <DCCReference Include="baterias\Bat.NombreBinario129.pas"/>
+        <DCCReference Include="baterias\Bat.Paisaje137Forms.pas"/>
+        <DCCReference Include="baterias\Bat.ProyectoRamas135.pas"/>
+        <DCCReference Include="baterias\Bat.RecursoInyeccion135.pas"/>
+        <DCCReference Include="baterias\Bat.RenderEnlaces118.pas"/>
+        <DCCReference Include="baterias\Bat.RestoreCabecera1191.pas"/>
+        <DCCReference Include="baterias\Bat.Round22.pas"/>
+        <DCCReference Include="baterias\Bat.Round43.pas"/>
+        <DCCReference Include="baterias\Bat.Round47.pas"/>
+        <DCCReference Include="baterias\Bat.RutaControles.pas"/>
+        <DCCReference Include="baterias\Bat.SetSinCambio1293.pas"/>
+        <DCCReference Include="baterias\Bat.StylesRcLista1230.pas"/>
+        <DCCReference Include="baterias\Bat.Subida1230.pas"/>
+        <DCCReference Include="baterias\Bat.SueltosDisco1181.pas"/>
+        <DCCReference Include="baterias\Bat.TablaDelBuild127.pas"/>
+        <DCCReference Include="baterias\Bat.TextoDeRuta129.pas"/>
+        <DCCReference Include="baterias\Bat.UnidadesQueVeDcc1231.pas"/>
+        <DCCReference Include="baterias\Bat.UsesAmbitos1231.pas"/>
+        <DCCReference Include="baterias\Bat.V0461.pas"/>
+        <DCCReference Include="baterias\Bat.VistaFmx1231.pas"/>
+        <DCCReference Include="baterias\Bat.BindingSinTabla135.pas"/>
+        <DCCReference Include="baterias\Bat.BorrarLote1231.pas"/>
+        <DCCReference Include="baterias\Bat.BuildGrupos1215.pas"/>
+        <DCCReference Include="baterias\Bat.BuildListaMacro1215.pas"/>
+        <DCCReference Include="baterias\Bat.CasaIlegible1230.pas"/>
+        <DCCReference Include="baterias\Bat.ChangesetUnidad1192.pas"/>
+        <DCCReference Include="baterias\Bat.Completo1301.pas"/>
+        <DCCReference Include="baterias\Bat.ControlEnRuta1294.pas"/>
+        <DCCReference Include="baterias\Bat.CorsV161V162.pas"/>
+        <DCCReference Include="baterias\Bat.CreateLargo135.pas"/>
+        <DCCReference Include="baterias\Bat.CuarentenaPuerta1184.pas"/>
+        <DCCReference Include="baterias\Bat.DeployRemotehost.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerIde1221.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerRaizDefecto133.pas"/>
+        <DCCReference Include="baterias\Bat.DirigidoQwen4135.pas"/>
+        <DCCReference Include="baterias\Bat.GitCloneRama129.pas"/>
+        <DCCReference Include="baterias\Bat.GitIgnorado1193.pas"/>
+        <DCCReference Include="baterias\Bat.JaulaGrafias1230.pas"/>
+        <DCCReference Include="baterias\Bat.MemoriaLlamadaStdio135.pas"/>
+        <DCCReference Include="baterias\Bat.Messages.pas"/>
+        <DCCReference Include="baterias\Bat.PlataformaDeclarada.pas"/>
+        <DCCReference Include="baterias\Bat.PreviewComponente1293.pas"/>
+        <DCCReference Include="baterias\Bat.PreviewRaiz1192.pas"/>
+        <DCCReference Include="baterias\Bat.PurgeQueda1214.pas"/>
+        <DCCReference Include="baterias\Bat.RegexSueltos129.pas"/>
+        <DCCReference Include="baterias\Bat.RenameSuProyecto128.pas"/>
+        <DCCReference Include="baterias\Bat.SearchpathLista1214.pas"/>
+        <DCCReference Include="baterias\Bat.SeccionVisible127.pas"/>
+        <DCCReference Include="baterias\Bat.TaborderHeredado1182.pas"/>
+        <DCCReference Include="baterias\Bat.BuildEvaluador1220.pas"/>
+        <DCCReference Include="baterias\Bat.BuildPerfil119.pas"/>
+        <DCCReference Include="baterias\Bat.DiagnosticsDebajo1191.pas"/>
+        <DCCReference Include="baterias\Bat.FrameHeredado129.pas"/>
+        <DCCReference Include="baterias\Bat.GitDestino1182.pas"/>
+        <DCCReference Include="baterias\Bat.GitOtroWorkspace128.pas"/>
+        <DCCReference Include="baterias\Bat.GitRepoEntero118.pas"/>
+        <DCCReference Include="baterias\Bat.LibraryPlataforma1231.pas"/>
+        <DCCReference Include="baterias\Bat.Menores132.pas"/>
+        <DCCReference Include="baterias\Bat.NumeroDelParser1202.pas"/>
+        <DCCReference Include="baterias\Bat.Puerta1221.pas"/>
+        <DCCReference Include="baterias\Bat.ReferencesArtefacto129.pas"/>
+        <DCCReference Include="baterias\Bat.RemoveFuera1213.pas"/>
+        <DCCReference Include="baterias\Bat.RenderUnc118.pas"/>
+        <DCCReference Include="baterias\Bat.RevisorPaisaje1280.pas"/>
+        <DCCReference Include="baterias\Bat.Round30.pas"/>
+        <DCCReference Include="baterias\Bat.Round38.pas"/>
+        <DCCReference Include="baterias\Bat.Round40.pas"/>
+        <DCCReference Include="baterias\Bat.Freno.pas"/>
+        <DCCReference Include="baterias\Bat.Ayudas1170.pas"/>
+        <DCCReference Include="baterias\Bat.BuildSymlink1230.pas"/>
+        <DCCReference Include="baterias\Bat.ChangesetAtline129.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerNombres1182.pas"/>
+        <DCCReference Include="baterias\Bat.FormAncho1182.pas"/>
+        <DCCReference Include="baterias\Bat.FuentePrincipal133.pas"/>
+        <DCCReference Include="baterias\Bat.GitMeta.pas"/>
+        <DCCReference Include="baterias\Bat.HeredadoSinBloque1230.pas"/>
+        <DCCReference Include="baterias\Bat.PapeleraEnlace133.pas"/>
+        <DCCReference Include="baterias\Bat.PropRuta120.pas"/>
+        <DCCReference Include="baterias\Bat.ReferenciasFamilia1192.pas"/>
+        <DCCReference Include="baterias\Bat.RenameAvisos138.pas"/>
+        <DCCReference Include="baterias\Bat.RenderLeido1182.pas"/>
+        <DCCReference Include="baterias\Bat.Round10.pas"/>
+        <DCCReference Include="baterias\Bat.Round23.pas"/>
+        <DCCReference Include="baterias\Bat.Round25.pas"/>
+        <DCCReference Include="baterias\Bat.Round41.pas"/>
+        <DCCReference Include="baterias\Bat.TestNobuildJaulaV160.pas"/>
+        <DCCReference Include="arnes\Bat.Maquina.pas"/>
+        <DCCReference Include="baterias\Bat.AliasPista1293.pas"/>
+        <DCCReference Include="baterias\Bat.AliasTecleado132.pas"/>
+        <DCCReference Include="baterias\Bat.AliasUnidad1231.pas"/>
+        <DCCReference Include="baterias\Bat.AndroidDeployproj129.pas"/>
+        <DCCReference Include="baterias\Bat.BuildLeeIde127.pas"/>
+        <DCCReference Include="baterias\Bat.BuildMacros1220.pas"/>
+        <DCCReference Include="baterias\Bat.BuildSalidaProtegida1183.pas"/>
+        <DCCReference Include="baterias\Bat.BuildSalidaSuplida1213.pas"/>
+        <DCCReference Include="baterias\Bat.ChangesetEnlace1230.pas"/>
+        <DCCReference Include="baterias\Bat.Cierre134.pas"/>
+        <DCCReference Include="baterias\Bat.ClaseHomonima136.pas"/>
+        <DCCReference Include="baterias\Bat.DeployPerfil1294.pas"/>
+        <DCCReference Include="baterias\Bat.DobleEnvio120.pas"/>
+        <DCCReference Include="baterias\Bat.EcoTanda132.pas"/>
+        <DCCReference Include="baterias\Bat.EnlaceColgante1182.pas"/>
+        <DCCReference Include="baterias\Bat.FormSinBom134.pas"/>
+        <DCCReference Include="baterias\Bat.FormaDelIde1202.pas"/>
+        <DCCReference Include="baterias\Bat.GitRefs.pas"/>
+        <DCCReference Include="baterias\Bat.Informes138.pas"/>
+        <DCCReference Include="baterias\Bat.ListasOperador1231.pas"/>
+        <DCCReference Include="baterias\Bat.MissingUnits.pas"/>
+        <DCCReference Include="baterias\Bat.Paisaje137.pas"/>
+        <DCCReference Include="baterias\Bat.PaqueteAndroid1231.pas"/>
+        <DCCReference Include="baterias\Bat.PasadaPaisaje135.pas"/>
+        <DCCReference Include="baterias\Bat.PlataformaComando1230.pas"/>
+        <DCCReference Include="baterias\Bat.PreviewOculto129.pas"/>
+        <DCCReference Include="baterias\Bat.PrimerStyle138.pas"/>
+        <DCCReference Include="baterias\Bat.PurgaInstancias.pas"/>
+        <DCCReference Include="baterias\Bat.PurgaTemporales.pas"/>
+        <DCCReference Include="baterias\Bat.RaizAnclados135.pas"/>
+        <DCCReference Include="baterias\Bat.Recortes1294.pas"/>
+        <DCCReference Include="baterias\Bat.RenameSearchPath137.pas"/>
+        <DCCReference Include="baterias\Bat.Revisores132.pas"/>
+        <DCCReference Include="baterias\Bat.RevisoresTanda3133.pas"/>
+        <DCCReference Include="baterias\Bat.Round12.pas"/>
+        <DCCReference Include="baterias\Bat.Round16.pas"/>
+        <DCCReference Include="baterias\Bat.Round20.pas"/>
+        <DCCReference Include="baterias\Bat.Round35.pas"/>
+        <DCCReference Include="baterias\Bat.RutaSinUri1182.pas"/>
+        <DCCReference Include="baterias\Bat.SdksPerfil127.pas"/>
+        <DCCReference Include="baterias\Bat.SeguridadP1231.pas"/>
+        <DCCReference Include="baterias\Bat.SetClase135.pas"/>
+        <DCCReference Include="baterias\Bat.SetEvento129.pas"/>
+        <DCCReference Include="baterias\Bat.StylesEscritor1231.pas"/>
+        <DCCReference Include="baterias\Bat.StylesLintPasJaulaV173j.pas"/>
+        <DCCReference Include="baterias\Bat.TestTimeout1182.pas"/>
+        <DCCReference Include="baterias\Bat.Textos1230.pas"/>
+        <DCCReference Include="baterias\Bat.TopeEnlace135.pas"/>
+        <DCCReference Include="baterias\Bat.UnidadesDelIde135.pas"/>
+        <DCCReference Include="baterias\Bat.BuildImports.pas"/>
+        <DCCReference Include="baterias\Bat.BuscadorEnlaces1311.pas"/>
+        <DCCReference Include="baterias\Bat.ChangesetMove127.pas"/>
+        <DCCReference Include="baterias\Bat.ColumnaAcentos1221.pas"/>
+        <DCCReference Include="baterias\Bat.CompletionTrigger1211.pas"/>
+        <DCCReference Include="baterias\Bat.Config1181.pas"/>
+        <DCCReference Include="baterias\Bat.ConfigRelativa131.pas"/>
+        <DCCReference Include="baterias\Bat.DllDeLaCasa1291.pas"/>
+        <DCCReference Include="baterias\Bat.EstiloSinNombre1182.pas"/>
+        <DCCReference Include="baterias\Bat.Evidente1230.pas"/>
+        <DCCReference Include="baterias\Bat.InformeFlashnext132.pas"/>
+        <DCCReference Include="baterias\Bat.JaulaBuild135.pas"/>
+        <DCCReference Include="baterias\Bat.JaulaLectoresGuardas.pas"/>
+        <DCCReference Include="baterias\Bat.JaulaRecorridos.pas"/>
+        <DCCReference Include="baterias\Bat.LectorCerrojo120.pas"/>
+        <DCCReference Include="baterias\Bat.LineaDelMotor1231.pas"/>
+        <DCCReference Include="baterias\Bat.MascaraCasa1182.pas"/>
+        <DCCReference Include="baterias\Bat.MotorSalida1231.pas"/>
+        <DCCReference Include="baterias\Bat.OrdenesDelBuild135.pas"/>
+        <DCCReference Include="baterias\Bat.PapeleraRutaLarga1302.pas"/>
+        <DCCReference Include="baterias\Bat.PaquetesDelMotor138.pas"/>
+        <DCCReference Include="baterias\Bat.PurgaBordes1184.pas"/>
+        <DCCReference Include="baterias\Bat.Raiz134.pas"/>
+        <DCCReference Include="baterias\Bat.RaizCierre134.pas"/>
+        <DCCReference Include="baterias\Bat.RefsProyecto1211.pas"/>
+        <DCCReference Include="baterias\Bat.RemoveAlias83135.pas"/>
+        <DCCReference Include="baterias\Bat.ReparseNoEnlace124.pas"/>
+        <DCCReference Include="baterias\Bat.RevisorPaisaje129.pas"/>
+        <DCCReference Include="baterias\Bat.Ronda16Menores.pas"/>
+        <DCCReference Include="baterias\Bat.Round46.pas"/>
+        <DCCReference Include="baterias\Bat.SaveAs129.pas"/>
+        <DCCReference Include="baterias\Bat.SetItems132.pas"/>
+        <DCCReference Include="baterias\Bat.SetMoverJuez135.pas"/>
+        <DCCReference Include="baterias\Bat.SitioVirtual1182.pas"/>
+        <DCCReference Include="baterias\Bat.Textos1231.pas"/>
+        <DCCReference Include="baterias\Bat.UncSinTocar129.pas"/>
+        <DCCReference Include="baterias\Bat.VaultTail1302.pas"/>
+        <DCCReference Include="baterias\Bat.VigiladosForms138.pas"/>
+        <DCCReference Include="baterias\Bat.XmlFamilia1201.pas"/>
+        <DCCReference Include="baterias\Bat.Alias1294.pas"/>
+        <DCCReference Include="baterias\Bat.Auditoria1201.pas"/>
+        <DCCReference Include="baterias\Bat.BuildInFuera1230.pas"/>
+        <DCCReference Include="baterias\Bat.BuildJuez125.pas"/>
+        <DCCReference Include="baterias\Bat.BuildSinCmd1182.pas"/>
+        <DCCReference Include="baterias\Bat.Campo134.pas"/>
+        <DCCReference Include="baterias\Bat.CapacidadesB1293.pas"/>
+        <DCCReference Include="baterias\Bat.CarpetaDistingue135.pas"/>
+        <DCCReference Include="baterias\Bat.CompletionCursor132.pas"/>
+        <DCCReference Include="baterias\Bat.Db129.pas"/>
+        <DCCReference Include="baterias\Bat.DefinesDcc129.pas"/>
+        <DCCReference Include="baterias\Bat.Designer.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerBinary.pas"/>
+        <DCCReference Include="baterias\Bat.DprEntradas1230.pas"/>
+        <DCCReference Include="baterias\Bat.FolderLeavesDocs1214.pas"/>
+        <DCCReference Include="baterias\Bat.GitAcentos1193.pas"/>
+        <DCCReference Include="baterias\Bat.GitEnlaceArbol119.pas"/>
+        <DCCReference Include="baterias\Bat.GitLfsMuro.pas"/>
+        <DCCReference Include="baterias\Bat.GitOperaciones119.pas"/>
+        <DCCReference Include="baterias\Bat.GitPorRuta119.pas"/>
+        <DCCReference Include="baterias\Bat.GitReescribe1182.pas"/>
+        <DCCReference Include="baterias\Bat.Identificadores.pas"/>
+        <DCCReference Include="baterias\Bat.LookupSinEstilo1231.pas"/>
+        <DCCReference Include="baterias\Bat.MascaraContenido.pas"/>
+        <DCCReference Include="baterias\Bat.Mudanza.pas"/>
+        <DCCReference Include="baterias\Bat.OrdenAlineados132.pas"/>
+        <DCCReference Include="baterias\Bat.OtraUnidad1231.pas"/>
+        <DCCReference Include="baterias\Bat.Paisaje137Build.pas"/>
+        <DCCReference Include="baterias\Bat.ReadonlyRoots.pas"/>
+        <DCCReference Include="baterias\Bat.ReadonlyRutas83.pas"/>
+        <DCCReference Include="baterias\Bat.RenderJaula118.pas"/>
+        <DCCReference Include="baterias\Bat.Round37.pas"/>
+        <DCCReference Include="baterias\Bat.Round9.pas"/>
+        <DCCReference Include="baterias\Bat.RutaNoExiste1293.pas"/>
+        <DCCReference Include="baterias\Bat.SiNo1231.pas"/>
+        <DCCReference Include="baterias\Bat.ToBinary1182.pas"/>
+        <DCCReference Include="baterias\Bat.UnidadesServidas135.pas"/>
+        <DCCReference Include="baterias\Bat.Vigilados138.pas"/>
+        <DCCReference Include="arnes\Bat.Paclient.pas"/>
+        <DCCReference Include="baterias\Bat.AddResource135.pas"/>
+        <DCCReference Include="baterias\Bat.ClaseEnCabecera138.pas"/>
+        <DCCReference Include="baterias\Bat.ClaseLista135.pas"/>
+        <DCCReference Include="baterias\Bat.ClavesRuta1231.pas"/>
+        <DCCReference Include="baterias\Bat.Contratos1221.pas"/>
+        <DCCReference Include="baterias\Bat.DeployConfig127.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerCarga1182.pas"/>
+        <DCCReference Include="baterias\Bat.GitCommitRutas133.pas"/>
+        <DCCReference Include="baterias\Bat.GitConfigLee1211.pas"/>
+        <DCCReference Include="baterias\Bat.GitReferenciaIntacta.pas"/>
+        <DCCReference Include="baterias\Bat.GitTagBorra1291.pas"/>
+        <DCCReference Include="baterias\Bat.GitWorktree.pas"/>
+        <DCCReference Include="baterias\Bat.IniDuplicados.pas"/>
+        <DCCReference Include="baterias\Bat.InsertItems129.pas"/>
+        <DCCReference Include="baterias\Bat.LintAgrupado135.pas"/>
+        <DCCReference Include="baterias\Bat.MacosSinBinarios1293.pas"/>
+        <DCCReference Include="baterias\Bat.MenorQue138.pas"/>
+        <DCCReference Include="baterias\Bat.Notas1292.pas"/>
+        <DCCReference Include="baterias\Bat.OrdenPropiedad1221.pas"/>
+        <DCCReference Include="baterias\Bat.ProjectLibrary129.pas"/>
+        <DCCReference Include="baterias\Bat.PuertaLeer.pas"/>
+        <DCCReference Include="baterias\Bat.RaizTamano138.pas"/>
+        <DCCReference Include="baterias\Bat.Revision3Seguridad135.pas"/>
+        <DCCReference Include="baterias\Bat.RevisionSeguridad135.pas"/>
+        <DCCReference Include="baterias\Bat.Round18.pas"/>
+        <DCCReference Include="baterias\Bat.SinGuardarEnElIde138.pas"/>
+        <DCCReference Include="baterias\Bat.TablaDeAntes1311.pas"/>
+        <DCCReference Include="baterias\Bat.TeclaNombre1294.pas"/>
+        <DCCReference Include="baterias\Bat.UploadCorrupt1192.pas"/>
+        <DCCReference Include="baterias\Bat.Confine.pas"/>
+        <DCCReference Include="baterias\Bat.EntornoHijos127.pas"/>
+        <DCCReference Include="baterias\Bat.FicherosOperador1230.pas"/>
+        <DCCReference Include="baterias\Bat.FormAncho1230.pas"/>
+        <DCCReference Include="baterias\Bat.GemeloPuerta1182.pas"/>
+        <DCCReference Include="baterias\Bat.GitBranches.pas"/>
+        <DCCReference Include="baterias\Bat.GitJaula113.pas"/>
+        <DCCReference Include="baterias\Bat.Identity.pas"/>
+        <DCCReference Include="baterias\Bat.LectorPuertas120.pas"/>
+        <DCCReference Include="baterias\Bat.PapeleraRestaura1311.pas"/>
+        <DCCReference Include="baterias\Bat.PreviewEscala129.pas"/>
+        <DCCReference Include="baterias\Bat.RaicesDeRed135.pas"/>
+        <DCCReference Include="baterias\Bat.Revision4Seguridad135.pas"/>
+        <DCCReference Include="baterias\Bat.Round45.pas"/>
+        <DCCReference Include="baterias\Bat.Round36.pas"/>
+        <DCCReference Include="baterias\Bat.Paredes1141.pas"/>
+        <DCCReference Include="baterias\Bat.SetVersion1201.pas"/>
+        <DCCReference Include="baterias\Bat.Paredes1131.pas"/>
+        <DCCReference Include="baterias\Bat.Changeset.pas"/>
+        <DCCReference Include="baterias\Bat.InsertNoVisual1320.pas"/>
+        <DCCReference Include="baterias\Bat.PaclientAjeno.pas"/>
+        <DCCReference Include="baterias\Bat.PorQueSinVerificar138.pas"/>
+        <DCCReference Include="baterias\Bat.Round44.pas"/>
+        <DCCReference Include="baterias\Bat.RutasAMedias1230.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerFmx1231.pas"/>
+        <DCCReference Include="baterias\Bat.RegexPila.pas"/>
+        <DCCReference Include="baterias\Bat.CapturasEnEspera1182.pas"/>
+        <DCCReference Include="baterias\Bat.ConfigProperty1220.pas"/>
+        <DCCReference Include="baterias\Bat.Round50.pas"/>
+        <DCCReference Include="baterias\Bat.BuzonWorkspace.pas"/>
+        <DCCReference Include="baterias\Bat.Listas1150.pas"/>
+        <DCCReference Include="baterias\Bat.Cierre138.pas"/>
+        <DCCReference Include="baterias\Bat.SetJuntas135.pas"/>
+        <DCCReference Include="baterias\Bat.IniListas139.pas"/>
+        <DCCReference Include="baterias\Bat.PreviewC9129.pas"/>
+        <DCCReference Include="baterias\Bat.InsertDentro139.pas"/>
+        <DCCReference Include="baterias\Bat.InsertJuntas138.pas"/>
+        <DCCReference Include="baterias\Bat.RutinaPorNombre138.pas"/>
+        <DCCReference Include="baterias\Bat.Fricciones139.pas"/>
+        <DCCReference Include="baterias\Bat.JuezVivo132.pas"/>
+        <DCCReference Include="baterias\Bat.Round42.pas"/>
+        <DCCReference Include="baterias\Bat.JaulaGenerica.pas"/>
+        <DCCReference Include="baterias\Bat.Round14.pas"/>
+        <DCCReference Include="baterias\Bat.UnidadCompartida137.pas"/>
+        <DCCReference Include="baterias\Bat.AuditoriaRename138.pas"/>
+        <DCCReference Include="baterias\Bat.MotorFuera.pas"/>
+        <DCCReference Include="arnes\Bat.Web.pas"/>
+        <DCCReference Include="baterias\Bat.DesktopRan1291.pas"/>
+        <DCCReference Include="baterias\Bat.Cierre127.pas"/>
+        <DCCReference Include="baterias\Bat.DesktopSalida1231.pas"/>
+        <DCCReference Include="baterias\Bat.DocsTokens.pas"/>
+        <DCCReference Include="baterias\Bat.DiagnosticsALaVez136.pas"/>
+        <DCCReference Include="baterias\Bat.EnlaceDuro1182.pas"/>
+        <DCCReference Include="baterias\Bat.PerfilPorLista1230.pas"/>
+        <DCCReference Include="baterias\Bat.Plataformas1202.pas"/>
+        <DCCReference Include="baterias\Bat.RcIniAnsi135.pas"/>
+        <DCCReference Include="baterias\Bat.RecursosBuscados135.pas"/>
+        <DCCReference Include="baterias\Bat.Round17.pas"/>
+        <DCCReference Include="baterias\Bat.EstadoInvariante1231.pas"/>
+        <DCCReference Include="baterias\Bat.PaseoCodigo1231.pas"/>
+        <DCCReference Include="baterias\Bat.PurgaRepo118.pas"/>
+        <DCCReference Include="baterias\Bat.ColaSalida1231.pas"/>
+        <DCCReference Include="baterias\Bat.PaclientNombre1231.pas"/>
+        <DCCReference Include="baterias\Bat.Raise130.pas"/>
+        <DCCReference Include="baterias\Bat.Hover1293.pas"/>
+        <DCCReference Include="baterias\Bat.RegionGesto1294.pas"/>
+        <DCCReference Include="baterias\Bat.Rueda1293.pas"/>
+        <DCCReference Include="baterias\Bat.Round24.pas"/>
+        <DCCReference Include="baterias\Bat.Parche1251.pas"/>
+        <DCCReference Include="baterias\Bat.DelphiTest.pas"/>
+        <DCCReference Include="baterias\Bat.Alias83.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerOtros131.pas"/>
+        <DCCReference Include="baterias\Bat.EscritorioPermiso125.pas"/>
+        <DCCReference Include="baterias\Bat.EstilosDerivados1182.pas"/>
+        <DCCReference Include="baterias\Bat.Layout.pas"/>
+        <DCCReference Include="baterias\Bat.OutputNuevo1293.pas"/>
+        <DCCReference Include="baterias\Bat.PaisajeP21231.pas"/>
+        <DCCReference Include="baterias\Bat.RenderDesactivado124.pas"/>
+        <DCCReference Include="baterias\Bat.Round11.pas"/>
+        <DCCReference Include="baterias\Bat.Round8.pas"/>
+        <DCCReference Include="baterias\Bat.Sdk.pas"/>
+        <DCCReference Include="baterias\Bat.ServiceSmoke.pas"/>
+        <DCCReference Include="baterias\Bat.Styles.pas"/>
+        <DCCReference Include="baterias\Bat.AddUnitRc135.pas"/>
+        <DCCReference Include="baterias\Bat.AnuncioDestinos128.pas"/>
+        <DCCReference Include="baterias\Bat.AuditoriaSalidas136.pas"/>
+        <DCCReference Include="baterias\Bat.BuildToctou118.pas"/>
+        <DCCReference Include="baterias\Bat.ColeccionAppend134.pas"/>
+        <DCCReference Include="baterias\Bat.Desktop1301.pas"/>
+        <DCCReference Include="baterias\Bat.EditaYPregunta138.pas"/>
+        <DCCReference Include="baterias\Bat.EnlaceDuroLectura1211.pas"/>
+        <DCCReference Include="baterias\Bat.EscritorioTamano1293.pas"/>
+        <DCCReference Include="baterias\Bat.PackageSujeta135.pas"/>
+        <DCCReference Include="baterias\Bat.PantallaCambio135.pas"/>
+        <DCCReference Include="baterias\Bat.PreviewEntero136.pas"/>
+        <DCCReference Include="baterias\Bat.PuertaEscribir.pas"/>
+        <DCCReference Include="baterias\Bat.QuitaCarpeta128.pas"/>
+        <DCCReference Include="baterias\Bat.RegionFrame133.pas"/>
+        <DCCReference Include="baterias\Bat.Rename.pas"/>
+        <DCCReference Include="baterias\Bat.RenderCom124.pas"/>
+        <DCCReference Include="baterias\Bat.RenderLejano124.pas"/>
+        <DCCReference Include="baterias\Bat.Round15.pas"/>
+        <DCCReference Include="baterias\Bat.Round19.pas"/>
+        <DCCReference Include="baterias\Bat.StylesBloqueado129.pas"/>
+        <DCCReference Include="baterias\Bat.StylesIlegible135.pas"/>
+        <DCCReference Include="baterias\Bat.TrabajoVivoDeploy135.pas"/>
+        <DCCReference Include="baterias\Bat.UnionVolumen119.pas"/>
+        <DCCReference Include="baterias\Bat.R9Concurrency.pas"/>
+        <DCCReference Include="baterias\Bat.TrabajosPorWorkspace1293.pas"/>
+        <DCCReference Include="baterias\Bat.EnCurso1291.pas"/>
+        <DCCReference Include="baterias\Bat.Paisaje137Resto.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerOrden.pas"/>
+        <DCCReference Include="baterias\Bat.EnlaceDuroCopias1211.pas"/>
+        <DCCReference Include="baterias\Bat.BuildListaBlanca1212.pas"/>
+        <DCCReference Include="baterias\Bat.Guard.pas"/>
+        <DCCReference Include="baterias\Bat.EscritorGuardado.pas"/>
+        <DCCReference Include="baterias\Bat.Scaffold.pas"/>
+        <DCCReference Include="baterias\Bat.Contratos1222.pas"/>
+        <DCCReference Include="baterias\Bat.JuezPlazo127.pas"/>
+        <DCCReference Include="baterias\Bat.DelphiPatch.pas"/>
+        <DCCReference Include="baterias\Bat.HandlesHeredados.pas"/>
+        <DCCReference Include="baterias\Bat.HandlesLanzadores.pas"/>
+        <DCCReference Include="baterias\Bat.RenderFmxDiseno118.pas"/>
+        <DCCReference Include="baterias\Bat.RenderHijos118.pas"/>
+        <DCCReference Include="baterias\Bat.DosALaVez138.pas"/>
+        <DCCReference Include="baterias\Bat.GitLfsSistema118.pas"/>
+        <DCCReference Include="baterias\Bat.GitProgramas.pas"/>
+        <DCCReference Include="baterias\Bat.EjemplosConexiones129.pas"/>
+        <DCCReference Include="baterias\Bat.SubidasAjenas136.pas"/>
+        <DCCReference Include="baterias\Bat.ApiLoginPorApi135.pas"/>
+        <DCCReference Include="arnes\Bat.Handles.pas"/>
+        <DCCReference Include="baterias\Bat.Round48.pas"/>
+        <DCCReference Include="baterias\Bat.Round13.pas"/>
+        <DCCReference Include="baterias\Bat.NodoTeclas.pas"/>
+        <DCCReference Include="baterias\Bat.DocsConsistency.pas"/>
+        <DCCReference Include="baterias\Bat.DocsStatic.pas"/>
+        <DCCReference Include="baterias\Bat.JuezPorMsbuild138.pas"/>
+        <DCCReference Include="arnes\Bat.ToolsMd.pas"/>
+        <DCCReference Include="baterias\Bat.Autocontrol.pas"/>
+        <DCCReference Include="baterias\Bat.HijoSinFinalizar1212.pas"/>
+        <DCCReference Include="baterias\Bat.PorDondeVa139.pas"/>
+        <DCCReference Include="arnes\Bat.Atomos.pas"/>
+        <DCCReference Include="baterias\Bat.Protocolo2026.pas"/>
+        <DCCReference Include="baterias\Bat.DeshacerAjeno136.pas"/>
+        <DCCReference Include="baterias\Bat.PlazoConLatidos138.pas"/>
+        <DCCReference Include="baterias\Bat.LogDisco.pas"/>
+        <DCCReference Include="baterias\Bat.GitLfs118.pas"/>
+        <DCCReference Include="baterias\Bat.Tray.pas"/>
+        <DCCReference Include="baterias\Bat.CompilacionAparte138.pas"/>
+        <DCCReference Include="baterias\Bat.DesktopCasa1182.pas"/>
+        <DCCReference Include="baterias\Bat.CfgDelPrincipal138.pas"/>
+        <DCCReference Include="baterias\Bat.MotorVida.pas"/>
+        <DCCReference Include="baterias\Bat.Atomos1202.pas"/>
+        <DCCReference Include="baterias\Bat.Parche1301.pas"/>
+        <DCCReference Include="baterias\Bat.CerrojoMotorV173.pas"/>
+        <DCCReference Include="baterias\Bat.GitConfigCerrado.pas"/>
+        <DCCReference Include="baterias\Bat.ApiSesion130.pas"/>
+        <DCCReference Include="baterias\Bat.Tareas139.pas"/>
+        <DCCReference Include="baterias\Bat.EscritorioRapido140.pas"/>
+        <DCCReference Include="arnes\Bat.Db.pas"/>
+        <DCCReference Include="baterias\Bat.DbNombres129.pas"/>
+        <DCCReference Include="baterias\Bat.DbClave129.pas"/>
+        <DCCReference Include="baterias\Bat.DbEscrituras129.pas"/>
+        <DCCReference Include="baterias\Bat.DbEstructura129.pas"/>
+        <DCCReference Include="baterias\Bat.DbLecturas129.pas"/>
+        <DCCReference Include="baterias\Bat.DbPlazoLlamada129.pas"/>
+        <DCCReference Include="baterias\Bat.EnlaceIlegible1230.pas"/>
+        <DCCReference Include="baterias\Bat.Concurrencia.pas"/>
+        <DCCReference Include="baterias\Bat.AndroidRed1301.pas"/>
+        <DCCReference Include="baterias\Bat.BusquedaEnRed138.pas"/>
+        <DCCReference Include="baterias\Bat.EngineDunitx.pas"/>
+        <DCCReference Include="baterias\Bat.OraculoXml.pas"/>
+        <DCCReference Include="arnes\Bat.PruebaRename.pas"/>
+        <DCCReference Include="baterias\Bat.RenameCompilador138.pas"/>
+        <DCCReference Include="baterias\Bat.RenameRevisores138.pas"/>
+        <DCCReference Include="baterias\Bat.RaizUnidad.pas"/>
+        <DCCReference Include="baterias\Bat.RemoterunOut1291.pas"/>
+        <DCCReference Include="baterias\Bat.DelphiDocs.pas"/>
+        <DCCReference Include="baterias\Bat.GetSdk1230.pas"/>
+        <DCCReference Include="baterias\Bat.Progreso1291.pas"/>
+        <DCCReference Include="baterias\Bat.DelphiTestServicio.pas"/>
+        <DCCReference Include="baterias\Bat.DelphiTestContenedor.pas"/>
+        <DCCReference Include="baterias\Bat.ProjectUnits.pas"/>
+        <DCCReference Include="baterias\Bat.CapturaPuertas1182.pas"/>
+        <DCCReference Include="baterias\Bat.Capacidades126.pas"/>
+        <DCCReference Include="baterias\Bat.JsonNuestro1202.pas"/>
+        <DCCReference Include="baterias\Bat.LectorClases.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerEdit.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerPreview.pas"/>
+        <DCCReference Include="baterias\Bat.Capacidades125.pas"/>
+        <DCCReference Include="baterias\Bat.Vault.pas"/>
+        <DCCReference Include="baterias\Bat.InformesFable130.pas"/>
+        <DCCReference Include="baterias\Bat.V012.pas"/>
+        <DCCReference Include="baterias\Bat.Remoterun.pas"/>
+        <DCCReference Include="baterias\Bat.WorkspaceTools.pas"/>
+        <DCCReference Include="baterias\Bat.LetrasRed.pas"/>
+        <DCCReference Include="baterias\Bat.UnDelphi.pas"/>
+        <DCCReference Include="baterias\Bat.HttpAuth.pas"/>
+        <DCCReference Include="baterias\Bat.GitJaula.pas"/>
+        <DCCReference Include="baterias\Bat.DeployAdb.pas"/>
+        <DCCReference Include="baterias\Bat.Paserver.pas"/>
+        <DCCReference Include="baterias\Bat.LspParalelo.pas"/>
+        <DCCReference Include="baterias\Bat.Api129.pas"/>
+        <DCCReference Include="baterias\Bat.Round31.pas"/>
+        <DCCReference Include="baterias\Bat.DesignerTablas.pas"/>
+        <DCCReference Include="baterias\Bat.Resultados.pas"/>
+        <DCCReference Include="arnes\Bat.Pasada.pas"/>
+        <DCCReference Include="arnes\Bat.Dejado.pas"/>
+        <DCCReference Include="arnes\Bat.Llamadas.pas"/>
+        <DCCReference Include="arnes\Bat.Publica.pas"/>
+        <DCCReference Include="arnes\Bat.Documentos.pas"/>
+        <DCCReference Include="arnes\Bat.RenderTests.pas"/>
+        <DCCReference Include="baterias\Bat.ArnesReutilizar1361.pas"/>
+        <DCCReference Include="baterias\Bat.FormularioGrande141.pas"/>
+        <DCCReference Include="baterias\Bat.Logcat141.pas"/>
+        <DCCReference Include="baterias\Bat.Alineados141.pas"/>
+        <DCCReference Include="baterias\Bat.LanzadorMata141.pas"/>
+        <DCCReference Include="baterias\Bat.PreviewTapado141.pas"/>
+        <DCCReference Include="baterias\Bat.AddJar141.pas"/>
+        <DCCReference Include="baterias\Bat.GrupoNuevo141.pas"/>
+        <DCCReference Include="baterias\Bat.RenameDudas141.pas"/>
+        <DCCReference Include="baterias\Bat.NoSeAbriria141.pas"/>
+        <DCCReference Include="baterias\Bat.UnidadRenombrada141.pas"/>
+        <DCCReference Include="baterias\Bat.ConexionViva141.pas"/>
+        <BuildConfiguration Include="Base">
+            <Key>Base</Key>
+        </BuildConfiguration>
+        <BuildConfiguration Include="Debug">
+            <Key>Cfg_1</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
+        <BuildConfiguration Include="Release">
+            <Key>Cfg_2</Key>
+            <CfgParent>Base</CfgParent>
+        </BuildConfiguration>
+    </ItemGroup>
+    <ProjectExtensions>
+        <Borland.Personality>Delphi.Personality.12</Borland.Personality>
+        <Borland.ProjectType>Application</Borland.ProjectType>
+        <BorlandProject>
+            <Delphi.Personality>
+                <Source>
+                    <Source Name="MainSource">Baterias.dpr</Source>
+                </Source>
+            </Delphi.Personality>
+            <Platforms>
+                <Platform value="Win32">True</Platform>
+                <Platform value="Win64">True</Platform>
+            </Platforms>
+            <Deployment Version="5">
+                <DeployFile LocalName="..\..\DistribuirEjecutables\DelphiFormRenderFmx.exe" Configuration="Release" Class="File">
+                    <Platform Name="Win64">
+                        <RemoteName>DelphiFormRenderFmx.exe</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="..\..\DistribuirEjecutables\DelphiFormRenderVcl.exe" Configuration="Release" Class="File">
+                    <Platform Name="Win64">
+                        <RemoteName>DelphiFormRenderVcl.exe</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="..\..\DistribuirEjecutables\DelphiLspMcp.exe" Configuration="Release" Class="File">
+                    <Platform Name="Win64">
+                        <RemoteName>DelphiLspMcp.exe</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="..\..\DistribuirEjecutables\DelphiStyleConvert.exe" Configuration="Release" Class="File">
+                    <Platform Name="Win64">
+                        <RemoteName>DelphiStyleConvert.exe</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="..\..\DistribuirEjecutables\node\McpDesktopNode" Configuration="Release" Class="File">
+                    <Platform Name="Win64">
+                        <RemoteDir>.\node\</RemoteDir>
+                        <RemoteName>McpDesktopNode</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="..\..\DistribuirEjecutables\node\McpDesktopNode.exe" Configuration="Release" Class="File">
+                    <Platform Name="Win64">
+                        <RemoteDir>.\node\</RemoteDir>
+                        <RemoteName>McpDesktopNode.exe</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="..\..\DistribuirEjecutables\node\McpRunJob" Configuration="Release" Class="File">
+                    <Platform Name="Win64">
+                        <RemoteDir>.\node\</RemoteDir>
+                        <RemoteName>McpRunJob</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="..\..\DistribuirEjecutables\node\McpRunJob.exe" Configuration="Release" Class="File">
+                    <Platform Name="Win64">
+                        <RemoteDir>.\node\</RemoteDir>
+                        <RemoteName>McpRunJob.exe</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+            </Deployment>
+        </BorlandProject>
+    </ProjectExtensions>
+    <Import Project="$(BDS)\Bin\CodeGear.Delphi.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')"/>
+    <Import Project="$(MSBuildProjectName).deployproj" Condition="Exists('$(MSBuildProjectName).deployproj')"/>
+    <Import Project="$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj" Condition="Exists('$(APPDATA)\Embarcadero\$(BDSAPPDATABASEDIR)\$(PRODUCTVERSION)\UserTools.proj')"/>
+</Project>

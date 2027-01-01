@@ -1,0 +1,104 @@
+﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <Import Condition="Exists('$(BDS)\bin\CodeGear.Deployment.targets')" Project="$(BDS)\bin\CodeGear.Deployment.targets"/>
+    <ProjectExtensions>
+        <ProjectFileVersion>12</ProjectFileVersion>
+    </ProjectExtensions>
+    <ItemGroup Condition="'$(Platform)'=='Win64' And '$(Config)'=='Debug'">
+        <DeployFile Include="Win64\Debug\Baterias.exe" Condition="'$(Config)'=='Debug'">
+            <RemoteDir>Baterias\</RemoteDir>
+            <RemoteName>Baterias.exe</RemoteName>
+            <DeployClass>ProjectOutput</DeployClass>
+            <Operation>1</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+            <Required>True</Required>
+        </DeployFile>
+    </ItemGroup>
+    <ItemGroup Condition="'$(Platform)'=='Win64' And '$(Config)'=='Release'">
+        <DeployFile Include="Win64\Release\Baterias.exe" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\</RemoteDir>
+            <RemoteName>Baterias.exe</RemoteName>
+            <DeployClass>ProjectOutput</DeployClass>
+            <Operation>1</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+            <Required>True</Required>
+        </DeployFile>
+    </ItemGroup>
+    <ItemGroup Condition="'$(Platform)'=='Win64'">
+        <DeployFile Include="..\..\DistribuirEjecutables\node\McpDesktopNode" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\node\</RemoteDir>
+            <RemoteName>McpDesktopNode</RemoteName>
+            <DeployClass>File</DeployClass>
+            <Operation>0</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+        </DeployFile>
+        <DeployFile Include="..\..\DistribuirEjecutables\node\McpDesktopNode.exe" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\node\</RemoteDir>
+            <RemoteName>McpDesktopNode.exe</RemoteName>
+            <DeployClass>File</DeployClass>
+            <Operation>0</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+        </DeployFile>
+        <DeployFile Include="..\..\DistribuirEjecutables\node\McpRunJob" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\node\</RemoteDir>
+            <RemoteName>McpRunJob</RemoteName>
+            <DeployClass>File</DeployClass>
+            <Operation>0</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+        </DeployFile>
+        <DeployFile Include="..\..\DistribuirEjecutables\node\McpRunJob.exe" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\node\</RemoteDir>
+            <RemoteName>McpRunJob.exe</RemoteName>
+            <DeployClass>File</DeployClass>
+            <Operation>0</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+        </DeployFile>
+        <DeployFile Include="..\..\DistribuirEjecutables\DelphiStyleConvert.exe" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\</RemoteDir>
+            <RemoteName>DelphiStyleConvert.exe</RemoteName>
+            <DeployClass>File</DeployClass>
+            <Operation>0</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+        </DeployFile>
+        <DeployFile Include="..\..\DistribuirEjecutables\DelphiFormRenderFmx.exe" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\</RemoteDir>
+            <RemoteName>DelphiFormRenderFmx.exe</RemoteName>
+            <DeployClass>File</DeployClass>
+            <Operation>0</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+        </DeployFile>
+        <DeployFile Include="..\..\DistribuirEjecutables\DelphiFormRenderVcl.exe" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\</RemoteDir>
+            <RemoteName>DelphiFormRenderVcl.exe</RemoteName>
+            <DeployClass>File</DeployClass>
+            <Operation>0</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+        </DeployFile>
+        <DeployFile Include="..\..\DistribuirEjecutables\DelphiLspMcp.exe" Condition="'$(Config)'=='Release'">
+            <RemoteDir>Baterias\</RemoteDir>
+            <RemoteName>DelphiLspMcp.exe</RemoteName>
+            <DeployClass>File</DeployClass>
+            <Operation>0</Operation>
+            <LocalCommand/>
+            <RemoteCommand/>
+            <Overwrite>True</Overwrite>
+        </DeployFile>
+    </ItemGroup>
+</Project>

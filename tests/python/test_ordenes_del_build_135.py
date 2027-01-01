@@ -411,7 +411,7 @@ try:
     check('C6 control: el valor de O5 en un proyecto SIN targets de despliegue compila (keytool no esta en su '
           'cadena: el juez es lo que importa)', compila(r), r[:300])
 
-    d, p = proyecto('C1', '<PropertyGroup><PF_AliasKeyDebug>defontsoft</PF_AliasKeyDebug><DCC_ExeOutput>.\\Mi '
+    d, p = proyecto('C1', '<PropertyGroup><PF_AliasKeyDebug>mialias</PF_AliasKeyDebug><DCC_ExeOutput>.\\Mi '
                     'Salida\\$(Platform)\\$(Config)</DCC_ExeOutput></PropertyGroup>')
     r = build(p)
     check('C1 control: <PF_AliasKeyDebug> como los reales y una salida con espacios: compila', compila(r), r[:300])

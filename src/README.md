@@ -1,10 +1,11 @@
 # `src/` — seven projects, one per folder
 
-Everything Delphi in this repository lives here, **one project per folder** (the two
+The server and everything it ships or runs lives here, **one project per folder** (the two
 form renderers share theirs), and all seven are in
 [`MCP-delphi.groupproj`](../MCP-delphi.groupproj), so a
 *Build All* in the IDE or `BuildGroup.bat` at the root compiles every one of
-them. What each is for, whether it ships, and when it runs:
+them. The group has an eighth, the regression batteries in Delphi, in
+[`tests/delphi/`](../tests/delphi). What each of the seven is for, whether it ships, and when it runs:
 
 | Folder | Project | What it is for | Ships in the release zip? | When it runs |
 |---|---|---|---|---|
@@ -17,7 +18,7 @@ them. What each is for, whether it ships, and when it runs:
 
 Three things ship that are **not** projects: `settings.example.ini` (the
 configuration template), `connections/` (examples of the database and API
-connections files) and `docs/`. The Python batteries in `tests/python/` are the
+connections files) and `docs/`. The batteries, in `tests/python/` and in `tests/delphi/`, are the
 harness, not a client, and the vendored MCP plumbing in `vendor/` is frozen against its
 upstream: its local changes are listed in `vendor/VENDOR.md`.
 

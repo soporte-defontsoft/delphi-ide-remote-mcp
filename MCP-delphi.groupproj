@@ -24,6 +24,9 @@
         <Projects Include="src\Render\DelphiFormRenderFmx.dproj">
             <Dependencies/>
         </Projects>
+        <Projects Include="tests\delphi\Baterias.dproj">
+            <Dependencies/>
+        </Projects>
     </ItemGroup>
     <ProjectExtensions>
         <Borland.Personality>Default.Personality.12</Borland.Personality>
@@ -95,14 +98,23 @@
     <Target Name="DelphiFormRenderFmx:Make">
         <MSBuild Projects="src\Render\DelphiFormRenderFmx.dproj" Targets="Make"/>
     </Target>
+    <Target Name="Baterias">
+        <MSBuild Projects="tests\delphi\Baterias.dproj"/>
+    </Target>
+    <Target Name="Baterias:Clean">
+        <MSBuild Projects="tests\delphi\Baterias.dproj" Targets="Clean"/>
+    </Target>
+    <Target Name="Baterias:Make">
+        <MSBuild Projects="tests\delphi\Baterias.dproj" Targets="Make"/>
+    </Target>
     <Target Name="Build">
-        <CallTarget Targets="McpDesktopNode;DelphiLspMcp;DelphiStyleConvert;McpRunJob;LspUnitTests;DelphiFormRenderVcl;DelphiFormRenderFmx"/>
+        <CallTarget Targets="McpDesktopNode;DelphiLspMcp;DelphiStyleConvert;McpRunJob;LspUnitTests;DelphiFormRenderVcl;DelphiFormRenderFmx;Baterias"/>
     </Target>
     <Target Name="Clean">
-        <CallTarget Targets="McpDesktopNode:Clean;DelphiLspMcp:Clean;DelphiStyleConvert:Clean;McpRunJob:Clean;LspUnitTests:Clean;DelphiFormRenderVcl:Clean;DelphiFormRenderFmx:Clean"/>
+        <CallTarget Targets="McpDesktopNode:Clean;DelphiLspMcp:Clean;DelphiStyleConvert:Clean;McpRunJob:Clean;LspUnitTests:Clean;DelphiFormRenderVcl:Clean;DelphiFormRenderFmx:Clean;Baterias:Clean"/>
     </Target>
     <Target Name="Make">
-        <CallTarget Targets="McpDesktopNode:Make;DelphiLspMcp:Make;DelphiStyleConvert:Make;McpRunJob:Make;LspUnitTests:Make;DelphiFormRenderVcl:Make;DelphiFormRenderFmx:Make"/>
+        <CallTarget Targets="McpDesktopNode:Make;DelphiLspMcp:Make;DelphiStyleConvert:Make;McpRunJob:Make;LspUnitTests:Make;DelphiFormRenderVcl:Make;DelphiFormRenderFmx:Make;Baterias:Make"/>
     </Target>
     <Import Project="$(BDS)\Bin\CodeGear.Group.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Group.Targets')"/>
 </Project>

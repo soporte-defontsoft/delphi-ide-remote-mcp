@@ -320,14 +320,15 @@ included. That is by design - a filter on what gets typed into which window woul
 guarantee. Give an agent a desktop profile the way you would give it a seat at that machine. It is a
 permission of its own, per host: `DesktopAllowedHosts` sees and acts, `DesktopViewHosts` only sees.
 
-## One repo, one project group, seven projects
+## One repo, one project group, eight projects
 
 In the source repository, open [`MCP-delphi.groupproj`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/blob/main/MCP-delphi.groupproj) and the IDE loads
 the whole family: the
 server itself (`src/Server/`, what every release ships), the style converter and the two form
 renderers that ship next to it, the desktop node and the run-job launcher that travel to the
-targets (`node/`), and the engine's DUnitX suite. [`src/README.md`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/blob/main/src/README.md) maps the seven
-projects - what each is for, whether it ships, when it runs - and each folder carries its own
+targets (`node/`), the engine's DUnitX suite, and the regression batteries in Delphi
+(`tests/delphi/`). [`src/README.md`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/blob/main/src/README.md) maps the seven in `src/`
+and says what each is for, whether it ships and when it runs; each folder carries its own
 README. Build everything with one command: **`BuildGroup.bat quiet build Release`** (it also builds
 the node and the launcher for Linux64 and refreshes the four binaries in `node/`, so the release
 payload and the self-updating targets stay in step), and leaves what to deploy in one folder,
@@ -382,6 +383,8 @@ switches and reach lists: **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)**. Pe
 ## Tests
 
 `tests/python/` contains the regression batteries counted in the status line at the top: most are end-to-end and talk real MCP (stdio and HTTP) to the built server, with byte-level verification for the editing tools, and some check the docs, the sources and the harness itself without a server. They share one client, `tests/python/mcp_cliente.py`: the scratch folder, the copy of the exe, a server start that waits until the port answers, the stdio and HTTP clients and the PASS/FAIL counter. `python tests/python/run_all.py` runs them all against a clean copy of the built exe and prints the totals. Highlights: safe editing (`test_delphi_patch.py`), workspace jail and escape attempts (`test_guard.py`, and `test_round46.py` with real NTFS junctions), auth and access levels (`test_http_auth.py`), real project scaffolding + builds (`test_scaffold.py`), the recoverable trash and its ownership rules, the designer tools (layout semantics measured against the VCL), concurrency (`test_concurrencia.py`: bursts of simultaneous agents editing one file, registering units in one project, filing reports, packaging, screenshotting and building while that binary runs — every one checked against the disk afterwards),  remote execution end-to-end against a real `paclient` stub that starts the native launcher on the job file (`test_remoterun.py`), and docs/runtime consistency (`test_docs_consistency.py`).
+
+**The same batteries, in Delphi (1.41): [`tests/delphi/`](https://github.com/soporte-defontsoft/delphi-ide-remote-mcp/blob/main/tests/delphi/README.md).** One console program, `Baterias.exe`, with all of them inside, check by check and under the same names. It needs no Python and no repository, only a server beside it, so it can be copied to another Windows machine, or deployed there by PAServer, and run. `Baterias <server.exe> -j 3` runs them three at a time. Both sets are kept for now.
 
 Each security fix is paired with the vector it closes **and** with a counter-test proving it did not over-tighten — a fix that refuses too much is a bug too.
 
