@@ -1544,6 +1544,7 @@ type
     Suyo: string;
     Juez: string;
     MatoAlMotor: Boolean; // el motor se murio al preguntarle por el (JuzgaYSigue)
+    SinPreguntar: Boolean; // ...y a este ya no se le pregunto: iban demasiados
   end;
 
 { Donde se declara lo que hay en un sitio (ARuta, la linea ALinea 0-based; -1 = sin ella), en su JSON. De una
@@ -1945,31 +1946,47 @@ var
     motivo. DelphiLSP revienta por dentro en ciertos usos ('X.Lista.Tope := X.Lista.Tope + 1', X de otra unidad) y, tras
     dos o tres, se cuelga: references y rename de ese simbolo perdian la respuesta entera a los 20 s y contestaban LSP-033,
     "repite", siempre (15 de 15 en el ImageListDemo de los ejemplos del IDE; tandas al azar, 1-ene-2027). Si se paro a
-    proposito (su carpeta se mueve, git reescribe el arbol) AcquireFor no da otro, y lo dice }
-  procedure JuzgaYSigue(var AJ: TJuzgado);
+    proposito (su carpeta se mueve, git reescribe el arbol) AcquireFor no da otro, y lo dice. AAbre: su fichero aun
+    no esta abierto en el motor al que se pregunta }
+  procedure JuzgaYSigue(var AJ: TJuzgado; AAbre: Boolean);
   const
-    TOPE_DE_MOTORES_MUERTOS = 3; // unos 25 s cada uno
+    TOPE_DE_MOTORES_MUERTOS = 3; // unos 25 s cada uno: los de detras quedan sin preguntar, con lo ya juzgado
+
+    function MotorCaido: Boolean;
+    begin
+      Result := Client.Stopped or not Client.EngineAlive;
+    end;
+
   begin
+    AJ.SinPreguntar := MotoresMuertos >= TOPE_DE_MOTORES_MUERTOS;
+    if AJ.SinPreguntar then
+      Exit;
     try
+      // didOpen + warm, en el motor AL QUE SE PREGUNTA: AcquireFor buscaba el del candidato, y una unidad compartida
+      // arrancaba el de otro proyecto para nada (menor de la ronda 16, medido)
+      if AAbre then
+        Session.AbreEn(Client, AJ.C.Path);
       AJ.Veredicto := Juzga(Client, Cadena, AJ.C, AJ.Uri, AJ.Linea);
+      // un motor que cae subiendo por la familia no lanza (AncestroDe se lo traga, y dice "sin ancestro"): de uno caido
+      // solo se cree lo que confirma
+      if (AJ.Veredicto in [vMismo, vPariente]) or not MotorCaido then
+        Exit;
     except
       on ELspClient do
-      begin
-        if (not Client.Stopped and Client.EngineAlive) or (MotoresMuertos >= TOPE_DE_MOTORES_MUERTOS) then
+        if not MotorCaido then
           raise;
-        Inc(MotoresMuertos);
-        // la reserva de la operacion entera, del uno al otro (el finally suelta el que quede)
-        var Otro := Session.AcquireFor(FullPath, Settings);
-        Otro.Reserva;
-        Client.Suelta;
-        Client := Otro;
-        Cadena.CambiaDeMotor(Client);
-        OpenedFiles.Clear;
-        FilesOpened := 0;
-        AJ.Veredicto := vSinResolver;
-        AJ.MatoAlMotor := True;
-      end;
     end;
+    AJ.Veredicto := vSinResolver;
+    AJ.MatoAlMotor := True;
+    Inc(MotoresMuertos);
+    // la reserva de la operacion entera, del uno al otro (el finally suelta el que quede)
+    var Otro := Session.AcquireFor(FullPath, Settings);
+    Otro.Reserva;
+    Client.Suelta;
+    Client := Otro;
+    Cadena.CambiaDeMotor(Client);
+    OpenedFiles.Clear;
+    FilesOpened := 0;
   end;
 
   { Si otra aparicion resolvio justo a la linea de AC: ahi se declara ESE otro simbolo, y el motor calla
@@ -2614,7 +2631,8 @@ begin
           Vistos.Add(J);
           Continue;
         end;
-        if not OpenedFiles.ContainsKey(ClaveDeRuta(Cand.Path)) then
+        var SinAbrirlo := not OpenedFiles.ContainsKey(ClaveDeRuta(Cand.Path));
+        if SinAbrirlo then
         begin
           if FilesOpened >= AMaxFiles then
           begin
@@ -2622,14 +2640,10 @@ begin
             Inc(SinAbrir);
             Continue;
           end;
-          // didOpen + warm, en el motor AL QUE SE PREGUNTA: AcquireFor buscaba
-          // el del candidato, y una unidad compartida arrancaba el de otro
-          // proyecto para nada (menor de la ronda 16, medido)
-          Session.AbreEn(Client, Cand.Path);
           OpenedFiles.Add(ClaveDeRuta(Cand.Path), True);
           Inc(FilesOpened);
         end;
-        JuzgaYSigue(J);
+        JuzgaYSigue(J, SinAbrirlo);
         Vistos.Add(J);
       end;
       VaPor('');
@@ -2676,9 +2690,12 @@ begin
           end;
           var UObj := CandidateJson(Cand);
           if J.MatoAlMotor then
-            UObj.AddPair('note', MsgText(SN_REFS_EL_MOTOR_MURIO));
+            UObj.AddPair('note', MsgText(SN_REFS_EL_MOTOR_MURIO))
+          else if J.SinPreguntar then
+            UObj.AddPair('note', MsgText(SN_REFS_SIN_PREGUNTAR));
           Unverified.Add(UObj);
-          Inc(SinResolver);
+          if not J.SinPreguntar then
+            Inc(SinResolver);
           Continue;
         end;
         // su proyecto, cuando es OTRO: lo juzga ademas su motor, abajo
@@ -3273,7 +3290,9 @@ var
     // Pending: el motor lo conoce y no sabe donde se declara (una unidad de la que solo hay .dcu): va a algo. Y si
     // revento por dentro no ha dicho que no vaya a nada: no se sabe
     ASinDestino := (Destino = '') and not Pending and not Reventado;
-    if not ASinDestino then
+    if Reventado and (Destino = '') then
+      Result.AddPair('resolvedTo', MsgText(SF_REFS_NO_SE_SABE))
+    else if not ASinDestino then
       PonResuelto(Result, Destino, -1);
   end;
 

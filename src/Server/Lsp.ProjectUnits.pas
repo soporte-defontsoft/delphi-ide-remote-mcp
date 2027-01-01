@@ -2480,7 +2480,13 @@ begin
   if TFile.Exists(Dproj) then
   begin
     Text := PatchLoadText(Dproj, Enc);
-    if FindDccRef(Text, Dproj, Dpr, OldInclude, S, L) then
+    // la entrada vieja es la del fichero que se dijo: el .dpr puede nombrar ya el nuevo (arreglado a mano, que su
+    // .dproj no se deja), y se anadia otra a cada llamada sin quitar esa (segundo lector de la 1.41)
+    var ElQueHabia := IncludeFor(Dpr, TPath.GetFullPath(AOldPasPath));
+    if (ClaveDeIncludeDe(Dpr, ElQueHabia) <> ClaveDeIncludeDe(Dpr, NewInclude)) and
+       FindDccRef(Text, Dproj, Dpr, NewInclude, S, L) and FindDccRef(Text, Dproj, Dpr, ElQueHabia, S, L) then
+      Text := Copy(Text, 1, S - 1) + Copy(Text, S + L, MaxInt)
+    else if FindDccRef(Text, Dproj, Dpr, OldInclude, S, L) or FindDccRef(Text, Dproj, Dpr, ElQueHabia, S, L) then
       Text := Copy(Text, 1, S - 1) + DccRefXml(Info, NewInclude) + Copy(Text, S + L, MaxInt)
     else
     begin

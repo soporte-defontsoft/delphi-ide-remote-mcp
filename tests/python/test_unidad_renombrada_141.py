@@ -21,6 +21,10 @@ llevaba a ninguna parte:
        dos ficheros y el proyecto compila
     F2 ...y en un paquete (.dpk)
     F3 control: otra vez fix-references, 0 cambios y ni un byte
+    F4 el .dpr ya arreglado a mano, y el .dproj no: fix-references cambia su entrada, y no anade otra a cada llamada
+    F5 control: un proyecto sano con su .dpr en otra carpeta (MainSource src\App.dpr): 0 cambios y ni un byte
+    R4 rename sobre el nombre de un programa: RENAME-055 (save-as), no los pasos de una unidad
+       (F4, F5 y R4, del segundo lector de la 1.41: rojas contra la r2)
 
 Rojo contra la 1.40.0: R1, P2, F1 y F2.
 
@@ -67,6 +71,9 @@ try:
     r2 = pide('UFicha.pas', 0, 7, '1A')
     check('R3 control: el nombre nuevo ilegal dice lo suyo', mc.es(r, 'SR_RENAME_RESERVED_FMT') and mc.es(r2, 'SR_RENAME_BAD_IDENT_FMT'),
           r[:200] + r2[:200])
+    r = pide('App.dpr', 0, 9, 'Otro')
+    check('R4 rename sobre el nombre de un programa: RENAME-055, no los pasos de una unidad', mc.es(r, 'SR_RENAME_PROYECTO_FMT')
+          and not mc.es(r, 'SR_RENAME_UNIDAD_FMT'), r[:400])
     fuente = mc.lee(os.path.join(d, 'UFicha.pas')).splitlines()
     clase = re.search(r'(\w+) = class\(TForm\)', '\n'.join(fuente)).group(1)
     en = next(i for i, l in enumerate(fuente) if clase + ' = class' in l)
@@ -109,6 +116,33 @@ try:
         foto = mc.lee(prin), mc.lee(dproj)
         r = s.call('delphi_config', {'command': 'fix-references', 'project': dproj})
         check('F3 control: otra vez, nada que hacer y ni un byte (%s)' % ext, (mc.lee(prin), mc.lee(dproj)) == foto and ': 0 re-pointed, 0 that' in r, r)
+    d = os.path.join(JAIL, 'F4')
+    dproj, prin = os.path.join(d, 'ProF4.dproj'), os.path.join(d, 'ProF4.dpr')
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'ProF4', 'dir': d})
+    s.call('delphi_create', {'kind': 'unit', 'name': 'UConstsF4', 'dir': d, 'project': dproj})
+    s.call('delphi_move', {'path': os.path.join(d, 'UConstsF4.pas'), 'dest': os.path.join(d, 'sub', 'UConstsF4.pas')})
+    linea = next(l for l in mc.lee(prin).splitlines() if 'UConstsF4.pas' in l)
+    s.call('delphi_edit', {'path': prin, 'old': linea, 'new': linea.replace("'UConstsF4.pas'", "'sub\\UConstsF4.pas'")})
+    r = s.call('delphi_config', {'command': 'fix-references', 'project': dproj})
+    suyas = [x for x in referencias(dproj) if 'UConstsF4' in x]
+    r2 = s.call('delphi_config', {'command': 'fix-references', 'project': dproj})
+    check('F4 el .dpr arreglado a mano y el .dproj no: su entrada pasa a la nueva, una sola, y la segunda vez nada que hacer',
+          suyas == ['sub\\UConstsF4.pas'] and ': 0 re-pointed, 0 that' in r2 and compila(dproj), '%s | %s | %s' % (suyas, r[:300], r2[:200]))
+
+    d = os.path.join(JAIL, 'F5')
+    dproj, prin = os.path.join(d, 'ProF5.dproj'), os.path.join(d, 'src', 'ProF5.dpr')
+    s.call('delphi_create', {'kind': 'project-console', 'name': 'ProF5', 'dir': d})
+    s.call('delphi_create', {'kind': 'unit', 'name': 'UConstsF5', 'dir': d, 'project': dproj})
+    os.makedirs(os.path.join(d, 'src'))
+    for f in ('ProF5.dpr', 'UConstsF5.pas'):
+        os.replace(os.path.join(d, f), os.path.join(d, 'src', f))
+    mc.escribe_bytes(prin, open(prin, 'rb').read().replace(b"UConstsF5 in 'UConstsF5.pas'", b'UConstsF5'))
+    x = open(dproj, 'rb').read().replace(b'<MainSource>ProF5.dpr</MainSource>', b'<MainSource>src\\ProF5.dpr</MainSource>')
+    mc.escribe_bytes(dproj, x.replace(b'Include="UConstsF5.pas"', b'Include="src\\UConstsF5.pas"'))
+    foto = mc.lee(prin), mc.lee(dproj)
+    r = s.call('delphi_config', {'command': 'fix-references', 'project': dproj})
+    check('F5 control: el .dpr en otra carpeta y todo en su sitio: nada que hacer, y ni un byte', foto == (mc.lee(prin), mc.lee(dproj))
+          and 'src\\UConstsF5.pas' in foto[1] and ': 0 re-pointed, 0 that' in r, r[:400])
 finally:
     s.cierra()
 

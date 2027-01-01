@@ -189,6 +189,10 @@ type
     procedure LeeUno(const AFichero: string; AInstancia: TComponent);
     property Sustituidas: TStringList read FSustituidas;
     property Ignoradas: TStringList read FIgnoradas;
+    { Apunta algo que el lector no supo leer: de quien es (FR_ORIGEN_*, o la clase de una excepcion del codigo de un
+      componente), el fichero que se leia y que dijo. Tambien para lo que un componente se traga en diseno y sin lo
+      que no se guardaria igual (FormRender.Vcl.TEstilosDeAccion) }
+    procedure NoSupoLeer(const AOrigen, AMensaje: string);
     property Avisos: TStringList read FAvisos;
     { Lo que Lee NO pudo leer y sin lo que leyo el form: un ancestro sin .pas
       que lo diga o sin fichero en la carpeta (PARTIAL=) }
@@ -435,6 +439,8 @@ type
   TCreaYLee = reference to function(ACargador: TCargador; out ARaiz: TComponent): TComponent;
 
 var
+  { El cargador que esta leyendo un fichero (LeeUno); nil si ninguno }
+  GCargadorLeyendo: TCargador = nil;
   { Una unidad que un componente ya cargado necesita en el uses del form y que ningun editor de seleccion pide: la dice
     el, por su marco ('' = ninguna; sin asignar, no hay). La VCL: la del estilo de una ActionBand (UnidadDeSuEstilo) }
   GUnidadQueUsa: function(AObj: TComponent): string;
@@ -2921,6 +2927,12 @@ begin
     Origen := FR_ORIGEN_FRAME_CICLICO
   else if (E <> nil) and not ((E is EFilerError) or (E is EParserError)) then
     Origen := E.ClassName;
+  NoSupoLeer(Origen, Message);
+  Handled := True;
+end;
+
+procedure TCargador.NoSupoLeer(const AOrigen, AMensaje: string);
+begin
   // el fichero que se leia: el de un frame si la excepcion salio de su lectura
   // (su Lee ya devolvio FLeyendo al de fuera), y si no, el que se lee
   var Fichero := (if FFalloEn <> '' then FFalloEn else FLeyendo);
@@ -2928,8 +2940,7 @@ begin
   // la linea de IGNORED= ya compuesta, por SU escritor: se guardaba
   // 'origen|fichero|mensaje' a mano para partirlo al responder (F4 de los
   // revisores de la 1.33)
-  FIgnoradas.Add(EnCabezaYPartes(Origen, Fichero, Message));
-  Handled := True;
+  FIgnoradas.Add(EnCabezaYPartes(AOrigen, Fichero, AMensaje));
 end;
 
 procedure TCargador.SetName(Reader: TReader; Component: TComponent; var Name: string);
@@ -2990,7 +3001,13 @@ begin
       Reader.OnError := ReaderError;
       Reader.OnSetName := SetName;
       Reader.OnAncestorNotFound := AncestorNotFound;
-      Reader.ReadRootComponent(AInstancia);
+      var DeFuera := GCargadorLeyendo; // (un frame se lee dentro de la lectura de su form)
+      GCargadorLeyendo := Self;
+      try
+        Reader.ReadRootComponent(AInstancia);
+      finally
+        GCargadorLeyendo := DeFuera;
+      end;
     finally
       Reader.Free;
     end;

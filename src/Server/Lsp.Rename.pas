@@ -193,17 +193,20 @@ begin
   ACambios := ACambios + [C];
 end;
 
-{ Si AIdent, en la linea ALinea de ARuta, es el nombre de la unidad (o un trozo de el) en su cabecera. Una unidad es su
-  fichero: cambiado solo el texto, el .pas se quedaba con el viejo y el proyecto no compilaba (F2613; revisor de la
-  1.38: se negaba porque el motor callaba ahi) }
-function EsLaCabeceraDeSuUnidad(const ARuta: string; ALinea: Integer; const AIdent: string): Boolean;
+{ La negativa si AIdent, en la linea ALinea de ARuta, es el nombre de la unidad (o un trozo de el) en su cabecera; '' si
+  no. Una unidad es su fichero: cambiado solo el texto, el .pas se quedaba con el viejo y el proyecto no compilaba (F2613;
+  revisor de la 1.38: se negaba porque el motor callaba ahi). La de un programa o un paquete es el proyecto entero, y eso
+  si es una operacion (segundo lector de la 1.41: se le daban los pasos de una unidad) }
+function EsLaCabeceraDeSuUnidad(const ARuta: string; ALinea: Integer; const AIdent: string): string;
 var
   Enc: string;
   Cab: TCabeceraFuente;
 begin
   var Codigo := CodigoPascal(PatchLoadText(ARuta, Enc));
-  Result := CabeceraDeFuente(Codigo, Cab) and (High(LineasDelTexto(Copy(Codigo, 1, Cab.NombreIni))) = ALinea) and
-    TRegEx.IsMatch(Cab.Nombre, '(?i)(^|\.)' + TRegEx.Escape(AIdent) + '(\.|$)');
+  if not (CabeceraDeFuente(Codigo, Cab) and (High(LineasDelTexto(Copy(Codigo, 1, Cab.NombreIni))) = ALinea) and
+     TRegEx.IsMatch(Cab.Nombre, '(?i)(^|\.)' + TRegEx.Escape(AIdent) + '(\.|$)')) then
+    Exit('');
+  Result := (if Cab.Palabra = 'unit' then MsgFmt(SR_RENAME_UNIDAD_FMT, [AIdent]) else MsgFmt(SR_RENAME_PROYECTO_FMT, [AIdent]));
 end;
 
 { Si la rutina AIdent, cuya cabecera empieza en la linea ALinea de AVista, se importa por SU nombre: external sin name
@@ -1517,7 +1520,7 @@ begin
       NoSePuede := MsgFmt(SR_RENAME_BAD_IDENT_FMT, [ANewName])
     else if EsPalabraReservada(ANewName) then // la lista del lexico (Lsp.Pascal)
       NoSePuede := MsgFmt(SR_RENAME_RESERVED_FMT, [ANewName])
-    else if not EsRutaDeProyecto(AFilePath) then
+    else
     begin
       // el nombre de la unidad en su cabecera: el motor calla ahi y salia LSP-003 ("text that is not a symbol"), donde
       // apunta quien quiere renombrar la unidad (1-ene-2027)
@@ -1526,8 +1529,8 @@ begin
       if (ALine >= 0) and (ALine < Length(Fuente)) then
       begin
         var Aqui := IdentifierAt(Fuente[ALine], ACharacter);
-        if (Aqui <> '') and EsLaCabeceraDeSuUnidad(AFilePath, ALine, Aqui) then
-          NoSePuede := MsgFmt(SR_RENAME_UNIDAD_FMT, [Aqui]);
+        if Aqui <> '' then
+          NoSePuede := EsLaCabeceraDeSuUnidad(AFilePath, ALine, Aqui);
       end;
     end;
     // una llamada mal hecha, no "no aplicable"
@@ -1596,8 +1599,12 @@ begin
       Suelta := SinNadie and not EsLocal;
       if Suelta then
         Warnings.Add(MsgFmt(SN_RENAME_SIN_PROYECTO_FMT, [TPath.GetFileName(DefPath)]));
-      if (PathDenied(DefPath) = '') and EsLaCabeceraDeSuUnidad(DefPath, DefLine, Ident) then
-        Blockers.Add(MsgFmt(SR_RENAME_UNIDAD_FMT, [Ident]));
+      if PathDenied(DefPath) = '' then
+      begin
+        var DeCabecera := EsLaCabeceraDeSuUnidad(DefPath, DefLine, Ident);
+        if DeCabecera <> '' then
+          Blockers.Add(DeCabecera);
+      end;
       // la clase o la variable global de la RAIZ de un form: se renombra el
       // form entero con su Name (RenombraRaiz, 1.34; era RENAME-019 por su
       // cabecera en el designer). La clase es T + Name, como la escribe el IDE

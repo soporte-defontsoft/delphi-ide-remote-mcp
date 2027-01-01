@@ -757,9 +757,21 @@ begin
       try
         FTransport.SendJson(AJson);
       except
-        if FStopped then
-          raise ELspClient.Create(MsgText(SR_LSP_ENGINE_STOPPED));
-        raise;
+        on E: Exception do
+        begin
+          // a un motor cuyo proceso ha muerto no se le puede escribir: es un motor parado, no un fallo de dentro
+          // (SYS-006, "WriteFile to LSP stdin failed (232)"; segundo lector de la 1.41). La tuberia se rompe un poco
+          // antes de que Windows de el proceso por acabado: se le espera
+          if E is ELspTransport then
+            for var I := 1 to 100 do
+              if FStopped or not FTransport.ProcessAlive then
+                Break
+              else
+                Sleep(10);
+          if FStopped or ((E is ELspTransport) and not FTransport.ProcessAlive) then
+            raise ELspClient.Create(MsgText(SR_LSP_ENGINE_STOPPED));
+          raise;
+        end;
       end;
     finally
       EndWait;

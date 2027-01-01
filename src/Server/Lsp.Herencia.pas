@@ -69,8 +69,8 @@ type
       en 0 y es suyo. test_paisaje: nadie llama a AncestroDe salvo este. }
     function Siguiente(var AFile: string; var ALinea: Integer; var ASalto: Integer): Boolean;
     property Client: TLspClient read FClient;
-    { Lo que queda, con otro motor: el suyo murio a mitad (references). Lo leido sigue valiendo; lo que se abrio en
-      el otro, no }
+    { Lo que queda, con otro motor: el suyo murio a mitad (references). Las unidades leidas siguen valiendo; lo que se
+      abrio en el otro, no, ni los ancestros que dijo: "sin ancestro" puede ser de cuando caia }
     procedure CambiaDeMotor(AClient: TLspClient);
     { Que ficheros valen como destino de un salto; nil = todo lo que el motor
       puede ensenar (references: solo los del barrido, que un parentesco de
@@ -181,6 +181,7 @@ procedure TCadenaPorElMotor.CambiaDeMotor(AClient: TLspClient);
 begin
   FClient := AClient;
   FAbiertos.Clear;
+  FSaltos.Clear;
 end;
 
 destructor TCadenaPorElMotor.Destroy;

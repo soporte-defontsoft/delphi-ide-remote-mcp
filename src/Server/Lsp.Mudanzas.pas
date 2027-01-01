@@ -1332,10 +1332,12 @@ begin
       Exit(Motivo);
     Base := TPath.GetDirectoryName(Dpr);
     Borde := BordeDesde(Base);
-    var Listadas: TArray<string> := [];
+    // lo que lista cada uno, con la ruta escrita y el fichero: la del .dpr desde su carpeta, y la del .dproj desde la
+    // suya, que con un MainSource en otra no es la misma (segundo lector de la 1.41)
+    var Listadas: TArray<TPair<string, string>> := [];
     for var PU in ProjectUnits(Dpr, False) do
       if PU.Include <> '' then
-        Listadas := Listadas + [PU.Include];
+        Listadas := Listadas + [TPair<string, string>.Create(PU.Include, RutaDeInclude(Dpr, PU.Include))];
     // ...y las que el .dpr o el .dpk nombra sin su 'in' (contains UConsts;): de esas, el fichero lo dice su DCCReference.
     // Movida una, contestaba "0 re-pointed, 0 that do not appear" con el proyecto sin compilar (F2613; un paquete de los
     // ejemplos del IDE, 1-ene-2027)
@@ -1344,12 +1346,13 @@ begin
       var EncD: string;
       for var Incl in AllTagAttr(PatchLoadText(Dproj, EncD), 'DCCReference', 'Include') do
         if SameText(TPath.GetExtension(Incl), '.pas') then
-          Listadas := Listadas + [Incl];
+          Listadas := Listadas + [TPair<string, string>.Create(Incl, RutaDeInclude(Dproj, Incl))];
     end;
     var Miradas: TArray<string> := [];
-    for var Include in Listadas do
+    for var L in Listadas do
     begin
-      Abs := RutaDeInclude(Dpr, Include);
+      var Include := L.Key;
+      Abs := L.Value;
       if RutaEnLista(Abs, Miradas) then
         Continue;
       Miradas := Miradas + [Abs];

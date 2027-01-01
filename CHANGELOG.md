@@ -56,9 +56,11 @@ the MCP `initialize` response (`serverInfo.version`).
   takes over, and the use that did it is listed as not verified, with the reason (`LSP-070`).
 - **Renaming a unit by hand has steps that work.** `delphi_rename_symbol` on the name in the unit's header answered that it
   was not a symbol (`LSP-003`); it says now that a unit is its file and how to rename it (`RENAME-041`). Those steps sent to
-  `fix-references`, which looks for a file by its name and did not find a renamed one (`CFG-189` says so now).
+  `fix-references`, which looks for a file by its name and did not find a renamed one (`CFG-189` says so now). On the name of
+  a program or a package it names `delphi_config save-as` (`RENAME-055`).
 - **`delphi_config command=fix-references` re-points a unit that the `.dpr` or the `.dpk` lists without its `in`.** Moved,
-  the answer was "0 re-pointed" and the project did not compile.
+  the answer was "0 re-pointed" and the project did not compile. And the entry of the `.dproj`, when the one of the `.dpr`
+  was already corrected by hand.
 - **`delphi_designer` no longer warns of, or refuses, a subproperty that two classes publish with different types**
   (`ReplyUnknownCommand.EnhancedCode` of a `TIdSMTPServer`, as the IDE writes it).
 - **Several siblings with the same `Align` in one `insert` or `set` came out in another order**, and the answer was OK.

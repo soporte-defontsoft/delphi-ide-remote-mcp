@@ -34,10 +34,12 @@ uses
   Vcl.ExtCtrls, Vcl.ComCtrls, Vcl.StdCtrls, Vcl.Buttons, Vcl.Mask, Vcl.Grids, Vcl.Menus,
   Vcl.ActnList, Vcl.Dialogs, Vcl.ExtDlgs, Vcl.CheckLst, Vcl.ValEdit, Vcl.ToolWin, Vcl.Tabs,
   Vcl.ActnMan, Vcl.ActnCtrls, Vcl.ActnMenus, Vcl.CategoryButtons, Vcl.ButtonGroup,
-  // el estilo por defecto de las ActionBand se registra al inicializarse esta, y nadie mas la nombra: sin el, un
-  // TActionManager reventaba al leerse, y el editor del IDE no la pedia para el uses del form (medido el 1-ene-2027:
-  // un programa con uno recien insertado no creaba el form)
-  Vcl.PlatformDefaultStyleActnCtrls,
+  // los estilos de las ActionBand que trae Delphi: cada unidad registra el suyo al inicializarse, y nadie mas las
+  // nombra. Sin ninguno, un TActionManager reventaba al leerse y el editor del IDE no pedia la unidad del suyo para el
+  // uses del form (medido el 1-ene-2027: un programa con uno recien insertado no creaba el form). Con uno solo era peor:
+  // el StyleName de otro se cambiaba por ese al guardar, callando (segundo lector de la 1.41)
+  Vcl.PlatformDefaultStyleActnCtrls, Vcl.StdStyleActnCtrls, Vcl.XPStyleActnCtrls,
+  Vcl.Consts, // SMissingActionBarStyleName, lo que dice la VCL de uno que no esta
   Vcl.WinXCtrls, Vcl.WinXPanels, Vcl.WinXPickers, Vcl.WinXCalendars, Vcl.NumberBox,
   Vcl.TitleBarCtrls, Vcl.ControlList, Vcl.VirtualImageList, Vcl.ImageCollection,
   Vcl.Samples.Spin,
@@ -94,6 +96,14 @@ type
     procedure Excepcion(Sender: TObject; E: Exception);
   end;
 
+  { La lista de estilos de las ActionBand, que dice cuando un form pide uno que no hay (el Ribbon, uno de terceros). La
+    VCL se traga ese fallo en diseno (TCustomActionManager.ReadStyleProp), deja el de por defecto y eso es lo que
+    escribiria: cuenta como no leido, y quien edita el form conserva su linea }
+  TEstilosDeAccion = class(TActionBarStyleList)
+  public
+    function IndexOf(const S: string): Integer; override;
+  end;
+
 procedure TFormOculta.CMShowingChanged(var Message: TMessage);
 begin
   // a proposito: ni ShowWindow ni activacion
@@ -131,6 +141,13 @@ end;
 procedure TSinCuadro.Excepcion(Sender: TObject; E: Exception);
 begin
   Aviso(MsgFmt(SN_RENDER_EXCEPCION_BUCLE_FMT, [E.ClassName, E.Message]));
+end;
+
+function TEstilosDeAccion.IndexOf(const S: string): Integer;
+begin
+  Result := inherited IndexOf(S);
+  if (Result < 0) and (S <> '') and (GCargadorLeyendo <> nil) then
+    GCargadorLeyendo.NoSupoLeer(Exception.ClassName, Format(SMissingActionBarStyleName, [S]));
 end;
 
 { TCargadorVcl }
@@ -734,6 +751,14 @@ begin
   if GSinCuadro = nil then
     GSinCuadro := TSinCuadro.Create;
   Application.OnException := GSinCuadro.Excepcion;
+  if not (ActionBarStyles is TEstilosDeAccion) then
+  begin
+    var DeLaVcl := ActionBarStyles;
+    var Nuestra := TEstilosDeAccion.Create;
+    Nuestra.Assign(DeLaVcl);
+    ActionBarStyles := Nuestra;
+    DeLaVcl.Free;
+  end;
   Application.ShowHint := False;
   RegistraEstandar;
   // ALIGNED= dice por ella si un control es de ventana o grafico (P4 del revisor del diff de la 1.32.0)

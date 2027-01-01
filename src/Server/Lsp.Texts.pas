@@ -59,7 +59,7 @@ const
   { La version que dice el servidor (el handshake, delphi_workspace, delphi_report, la bandeja). Una CANDIDATA lleva la que
     viene y su numero, 1.39.0-r2, y el ritual se lo quita (release_check no deja publicar con el): hasta la 1.39 decia la
     publicada, y el 27-dic-2026 un agente le dijo a David que lo que ya tenia puesto estaba sin desplegar (su informe) }
-  SERVER_VERSION = '1.41.0-r2';
+  SERVER_VERSION = '1.41.0-r3';
 
   // ---------------------------------------------------------------------
   // Virtual drive units (the path contract with the client)
@@ -1086,8 +1086,12 @@ const
     'again in a moment, usually tells.';
   { el motor de Delphi se murio al preguntarle por ese uso (Lsp.References.JuzgaYSigue) }
   SN_REFS_EL_MOTOR_MURIO =
-    '[LSP-070] The Delphi engine stopped working when it was asked about this use: a fault of its own, not of the ' +
-    'code. It is not judged here, and the rest was asked to a new one. Look at the line.';
+    '[LSP-070] The Delphi engine stopped while it was asked about this use (it is not an error of your code). It is ' +
+    'not judged here, and the rest was asked to a new one. Look at the line.';
+  { ...y los de detras, cuando ya van demasiados }
+  SN_REFS_SIN_PREGUNTAR =
+    '[LSP-071] Not asked: the Delphi engine had already stopped several times in this answer, with uses before this ' +
+    'one. Look at the line.';
   SN_REFS_SU_PROYECTO_NO_CONTESTA_FMT =
     '[LSP-054] This line belongs to another project (%s), and the engine of ' +
     'that project could not be asked or did not answer (it did not start, or ' +
@@ -6214,6 +6218,8 @@ const
     'the engine; left alone.';
   { el "resolvedTo" de lo que se declara en una unit que esta sesion no puede leer (PonResuelto) }
   SF_REFS_DE_FUERA = 'outside this workspace';
+  { ...o no se sabe: el motor revento por dentro al preguntarle (EsFalloInternoDelMotor) }
+  SF_REFS_NO_SE_SABE = 'not known: the Delphi engine failed when asked about this line';
   { los sitios que se quedan con el nombre viejo en un fichero que SI se escribe: los que son otro (con su
     resolvedTo) y los que el motor no sabe decir, el parametro de una cabecera por ejemplo. %0:d cuantos,
     %1:d los que se listan }
@@ -6339,6 +6345,9 @@ const
     'new name; with delphi_edit, its "unit" line and its entry in the .dpr or .dpk (name and path); then, for the ' +
     '.dproj, delphi_config add-unit with the new .pas and remove-unit with the old one (never before that entry is ' +
     'changed: remove-unit would take its CreateForm out); and the uses of the other units, which the next delphi_build names.';
+  SR_RENAME_PROYECTO_FMT =
+    '[RENAME-055 DENIED] "%s" is the name of a project, and a project is its files: delphi_config command=save-as ' +
+    'name=<the new name> writes them with it (the old .dpr and .dproj stay: delphi_delete them).';
   SR_RENAME_IMPORTADA_FMT =
     '[RENAME-042 DENIED] %0:s is imported from a library by its own name (external, without "name"): renamed, the ' +
     'program would look for the new one there and not start. Add name ''%0:s'' to its external (delphi_edit), ' +
@@ -6536,7 +6545,7 @@ const
   { V132b de la 1.25: la tercera unidad, medida con dcc }
   SR_RENAME_CAMBIA_DESTINO_FMT =
     '[RENAME-023 DENIED] In %d file(s) this rename does not write ("retargeted"), ' +
-    'a call to "%s" resolves today to another unit, and the renamed symbol''s unit comes ' +
+    'a call to "%s" resolves today to another unit ("resolvedTo" says to what, or that it is not known), and the renamed symbol''s unit comes ' +
     'later in their uses, so it would take those calls over; it still compiles. Qualify ' +
     'those calls with their unit, or pick another name.';
 

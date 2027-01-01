@@ -33,10 +33,13 @@ while they fitted in its pipe, and with no bound once it was full.
       IDE): the answer comes whole - every use, confirmed or unverified, the
       one that killed it with LSP-070 - from another engine. RED against 1.40.0:
       LSP-033 and nothing else
+  V6  ...and when its process dies (killed here, three times, at other moments):
+      writing to a dead engine answered SYS-006 "WriteFile to LSP stdin failed"
+      and the answer was lost, 3 times out of 7 (second reader of 1.41)
 
 Usage:  python tests/python/test_motor_vida.py [path-to-DelphiLspMcp.exe]
 """
-import os, subprocess, threading, time
+import os, signal, subprocess, threading, time
 import mcp_cliente as mc
 from mcp_cliente import check
 
@@ -240,19 +243,38 @@ try:
     motor6 = mc.motores_en(proc.pid, d6)
     check('V5 (preparacion) references de una variable con %d usos, y su declaracion' % USOS,
           ok6 and len(motor6) == 1 and len(mc.aciertos(entero, 'confirmed')) == USOS + 1, str(entero)[:200])
-    res = {}
-    hilo = threading.Thread(target=pide, args=(puerto, res, 'delphi_references', {'path': con_usos, 'line': 5, 'character': 4}))
-    hilo.start()
-    time.sleep(0.6)
-    parado6 = hilo.is_alive() and mc.suspende(motor6[0])
-    hilo.join(TOPE)
-    v, dt = res.get('v', '(sin respuesta en %d s)' % TOPE), res.get('dt', TOPE)
+
+    def a_mitad(tras, mata):
+        """Un references con el motor de la carpeta muerto (mata) a los tantos segundos: si dio tiempo, la respuesta y lo que tardo."""
+        res, suyos = {}, mc.motores_en(proc.pid, d6)
+        hilo = threading.Thread(target=pide, args=(puerto, res, 'delphi_references', {'path': con_usos, 'line': 5, 'character': 4}))
+        hilo.start()
+        time.sleep(tras)
+        a_tiempo = len(suyos) == 1 and hilo.is_alive() and mata(suyos[0])
+        hilo.join(TOPE)
+        return a_tiempo, res.get('v', '(sin respuesta en %d s)' % TOPE), res.get('dt', TOPE)
+
+    def termina(pid):
+        tid = mc.hilo_principal(pid)
+        os.kill(pid, signal.SIGTERM)   # en Windows, TerminateProcess
+        t0 = time.time()
+        while mc.pid_vivo(pid) and time.time() - t0 < 5:
+            time.sleep(0.02)
+        mc.atomos_rtl_recoge(pid, tid)
+        return True
+
+    parado6, v, dt = a_mitad(0.6, mc.suspende)
     j = mc.como_json(v) if v.startswith('{') else {}
     check('V5 el motor muere a mitad de un references: contesta otro, y estan todos (%.0f s). ROJO contra 1.40.0' % dt,
           parado6 and len(mc.aciertos(j, 'confirmed')) == USOS and len(mc.aciertos(j, 'unverified')) == 1,
           ' '.join(v.split())[:200])
     check('V5 ...el uso que se le pregunto, sin verificar y con su motivo', mc.es(v, 'SN_REFS_EL_MOTOR_MURIO'), str(j.get('unverified'))[:300])
     check('V5 ...y el motor es otro', mc.motores_en(proc.pid, d6) not in ([], motor6), '%s, antes %s' % (mc.motores_en(proc.pid, d6), motor6))
+    for tras in (0.5, 1.1, 1.7):
+        a_tiempo, v, dt = a_mitad(tras, termina)
+        j = mc.como_json(v) if v.startswith('{') else {}
+        check('V6 su proceso, terminado a los %.1f s: estan todos (%.0f s)' % (tras, dt), a_tiempo and len(mc.aciertos(j, 'confirmed')) >= USOS
+              and len(mc.aciertos(j, 'confirmed')) + len(mc.aciertos(j, 'unverified')) == USOS + 1, ' '.join(v.split())[:300])
 finally:
     acaba(proc)
 

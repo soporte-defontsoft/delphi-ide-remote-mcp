@@ -21,10 +21,14 @@ Cuatro fallos encontrados el 1-ene-2027 con operaciones al azar sobre los ejempl
     A1 insert de un TActionManager: la unidad de su estilo, en el uses, y el lector del IDE lo carga
     A2 ...y un TActionToolBar suelto, que tambien la necesita
     A3 control: un TActionList no la pide
+    T1 un TActionManager con otro estilo de los de Delphi (XP Style): un set de otra cosa lo conserva, y lint limpio; T2
+       ...y set StyleName lo pone
+    T3 ...con uno que esta instalacion no tiene (Ribbon - Luna): se conserva, y el lint lo dice (DSGN-154). El arreglo
+       de A1 traia uno solo, y el lector lo ponia en lugar de cualquier otro, callando (segundo lector de la 1.41)
     E1 insert de un TIdSMTPServer: lo que escribe el IDE pasa el lint; E2 ...y set pone su EnhancedCode.Subject
     E3 control: una subpropiedad que no publica ninguno se sigue negando (DSGN-087)
 
-Rojo contra la 1.40.0: A1, A2, E1, E2, I1, N1, N2, N3, N4, N5 (y, por la Position de I1, los que miran si el form carga entero).
+Rojo contra la 1.40.0: A1, A2, T1 (el lint), E1, E2, I1, N1, N2, N3, N4, N5 (y, por la Position de I1, los que miran si el form carga entero).
 
 Uso:  python tests/python/test_no_se_abriria_141.py [exe]
 """
@@ -103,6 +107,24 @@ try:
         check('%s insert de un %s: %s, y carga%s' % (letra, clase, 'la unidad de su estilo en el uses' if pide else 'sin ella',
               '. ROJO contra 1.40.0' if pide else ''),
               mc.como_json(r).get('inserted') == 'Uno' and (b'Vcl.PlatformDefaultStyleActnCtrls' in leidos()[1]) == pide and carga(), r[:500])
+    d = os.path.join(JAIL, 'estilos')
+    s.call('delphi_create', {'kind': 'project-vcl', 'name': 'App', 'dir': d})
+    F = os.path.join(d, 'UMain.dfm')
+    U = F[:-4] + '.pas'
+    disena('insert', classname='TActionManager', component='Acciones')
+    con_el = leidos()[0]
+    for letra, estilo, suyo in (('T1', 'XP Style', True), ('T3', 'Ribbon - Luna', False)):
+        mc.escribe_bytes(F, con_el.replace(b"StyleName = 'Platform Default'", b"StyleName = '%s'" % estilo.encode()))
+        habia = estilo.encode() in leidos()[0]
+        l = disena('lint')
+        r = disena('set', component='Acciones', prop='Left', value='99')
+        check("%s un TActionManager con el estilo '%s': set de otra cosa lo conserva" % (letra, estilo), habia
+              and b"StyleName = '%s'" % estilo.encode() in leidos()[0] and b'Left = 99' in leidos()[0], r[:500])
+        check('%s ...y el lint: %s' % (letra, 'limpio. ROJO contra 1.40.0' if suyo else 'que no esta, sin darlo por bueno'),
+              mc.abre(l, 'SN_DESIGNER_LINT_OK_FMT') if suyo else mc.abre(l, 'SN_DESIGNER_LINT_SIN_LECTOR_FMT') and estilo in l, l[:500])
+    mc.escribe_bytes(F, con_el)
+    r = disena('set', component='Acciones', prop='StyleName', value="'XP Style'")
+    check('T2 set StyleName a otro de los de Delphi: escrito', b"StyleName = 'XP Style'" in leidos()[0] and carga(), r[:500])
     r = disena('insert', classname='TIdSMTPServer', component='Correo')
     l = disena('lint')
     check('E1 insert de un TIdSMTPServer: lo que escribe el IDE pasa el lint. ROJO contra 1.40.0',
