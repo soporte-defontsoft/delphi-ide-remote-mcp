@@ -19,6 +19,8 @@ agotar el plazo: 50 segundos. Ya no lo intenta, y lo que dice el fichero se qued
     K11 un modulo con 100 consultas cerradas: un set no tarda por ellas
     K12 un TADOQuery con su propia ConnectionString, abierto: se queda, y sin esperar
         (de la tercera lectura; K9 a K11, rojas contra la r4)
+    K13 connected y active en minusculas, como los admite Pascal: cierran, abren una sola vez con su nombre, y se quedan
+        (de la cuarta; roja contra la r5)
 
 Rojo contra la 1.40.0: K1, K2, K4, K7, K8 y K12 (despacio: cada orden agota su plazo).
 
@@ -121,6 +123,15 @@ try:
         r = disena('set', component='Reloj', prop='Interval', value='70')
         tiempos.append(time.time() - t0)
     check('K11 con 100 consultas cerradas (%d lineas), un set: %.1f s' % (mc.lee(F).count(NL), tiempos[1]), 'Interval = 70' in mc.lee(F) and tiempos[1] < 6, r[:300])
+    for n, p in (('Con', 'Connected'), ('Consulta', 'Active')):
+        mc.escribe_bytes(F, vivas.encode())
+        r = disena('set', component=n, prop=p.lower(), value='False')
+        cierra = not re.search('(?i)^    %s =' % p, suyo(n), re.M)
+        mc.escribe_bytes(F, cerradas.replace('  object Con: TFDConnection' + NL, "  object Con: TFDConnection%s    Params.Strings = (%s      'DriverID=MSSQL')%s" % (NL, NL, NL)).encode())
+        disena('set', component=n, prop=p.lower(), value='True')
+        disena('set', component=n, prop='Left', value='99')
+        check('K13 %s.%s en minusculas: False la quita, y True la pone una vez, con su nombre, y se queda' % (n, p), cierra
+              and re.findall('(?im)^    %s = .*?$' % p, suyo(n).replace(NL, '\n')) == ['    %s = True' % p] and 'Left = 99' in suyo(n), r[:300] + suyo(n))
     mc.escribe_bytes(F, cerradas.encode())
     disena('insert', classname='TADOQuery', component='Suelta')
     mc.escribe_bytes(F, mc.lee(F).replace('  object Suelta: TADOQuery' + NL, '  object Suelta: TADOQuery' + NL + '    Active = True' + NL

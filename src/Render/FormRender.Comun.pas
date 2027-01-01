@@ -584,6 +584,7 @@ implementation
 uses
   System.Math,       // Floor y Ceil (RectHaciaFuera); el primero: los de detras ganan
   System.TypInfo,
+  System.Generics.Defaults,
   System.IOUtils,
   System.RegularExpressions,
   System.RTLConsts,
@@ -3080,16 +3081,16 @@ begin
   Lineas := LineasDelDesigner(AFichero, NoCarga, Binario);
   for var I := 0 to High(Lineas) do
     for var Prop in LAS_QUE_ABREN do
-      if Lineas[I].Contains(' ' + Prop + ' = ') then
+      if Lineas[I].EndsWith('e', True) then // True o False
       begin
         var Linea := Lineas[I].Trim;
-        if not StartsStr(Prop + ' = ', Linea) then
+        if not StartsText(Prop + ' = ', Linea) then
           Continue;
         var P: TPideAbrir;
         P.Raiz := ARaiz;
         P.Nombre := DeQuien(I);
         P.Prop := Prop;
-        P.Si := Linea = Prop + ' = True';
+        P.Si := SameText(Linea, Prop + ' = True');
         if P.Nombre <> '' then
           GPeticion.PidenAbrir := GPeticion.PidenAbrir + [P];
       end;
@@ -3776,7 +3777,8 @@ var
 begin
   if (GPeticion.PidenAbrir = nil) and (GPeticion.AbiertasEnFalso = nil) then
     Exit;
-  Pedidas := TDictionary<string, Boolean>.Create;
+  // (por como los nombra Pascal: el agente puede escribir connected)
+  Pedidas := TDictionary<string, Boolean>.Create(TIStringComparer.Ordinal);
   try
     for var P in GPeticion.PidenAbrir do
       if P.Raiz = ARaiz then
@@ -3813,7 +3815,7 @@ begin
         end;
         Inc(Primera);
       end;
-      AEscrito.Insert(Primera, StringOfChar(' ', Sangria) + Prop + ' = True');
+      AEscrito.Insert(Primera, StringOfChar(' ', Sangria) + GetPropName(PI) + ' = True');
     end;
   finally
     Pedidas.Free;
